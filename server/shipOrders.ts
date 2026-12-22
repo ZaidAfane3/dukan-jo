@@ -8,7 +8,7 @@ import { invoiceEmailSoon } from "./invoiceEmails";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { audit, type Staff } from "./staff";
 import { holdsStockAfter, lineColour, type LineColour } from "@/components/safeOrder";
-import { cliqOpenFor } from "./commission";
+import { cliqOpenFor } from "./wallet";
 import { archiveSet, deliveredSet, holdsStockNow, keepCliqAfterUndelivered, levelOf, moveOrderStock, paidSet, shopLock, type ShipState } from "./storeOrders";
 import { noteOrderChange, noteStatusMove } from "./reportData";
 import { SHIP_LEVELS, type ShipLevel } from "@/components/diwan/platformSettings";

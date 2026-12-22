@@ -392,13 +392,6 @@ export type Content = {
       storeBusy: string;
       /* a visitor's message from his store's contact form: {name} who, {contact} his email or phone (with its separator) */
       contactMessage: string;
-      /* his Wallet's commission payment: confirmed ({amount}) or not ({reason}: why, with its separator) */
-      commissionConfirmed: string;
-      commissionRejected: string;
-      /* Bastah answered his objection to the commission (#{case}): every order accepted, some, or none */
-      objectionAccepted: string;
-      objectionPartly: string;
-      objectionRejected: string;
       /* he turned it off himself in Settings */
       twoStepOffSelf: string;
       /* 2-step sign-in was turned on in Settings: its codes go to his email, or by WhatsApp to {to} (the number
@@ -844,8 +837,8 @@ export const content: Record<Lang, Content> = {
           formula: ["Gross sales", "=", "Product price", "×", "Quantity"],
         },
         netSales: { title: "Net sales", desc: "What the products sold came to after discounts, without delivery fees.", formula: ["Net sales", "=", "Gross sales", "−", "Discounts"] },
-        netProfit: { title: "Net profit", desc: "What you keep of your net sales after the cost of the products, Bastah's commission and the free delivery you paid for. Delivery fees customers paid aren't in it.", formula: ["Net profit", "=", "Net sales", "−", "Total costs"] },
-        totalCosts: { title: "Total costs", desc: "The costs of these sales: the cost of the products sold, Bastah's commission and the free delivery you paid for. Delivery fees customers paid pass on to the courier, so they aren't a cost." },
+        netProfit: { title: "Net profit", desc: "What you keep of your net sales after the cost of the products and the free delivery you paid for. Delivery fees customers paid aren't in it.", formula: ["Net profit", "=", "Net sales", "−", "Total costs"] },
+        totalCosts: { title: "Total costs", desc: "The costs of these sales: the cost of the products sold and the free delivery you paid for. Delivery fees customers paid pass on to the courier, so they aren't a cost." },
         discounts: { title: "Discounts", desc: "What discount codes and offers took off the products. A free delivery isn't a discount here." },
         cogs: { title: "Cost of goods sold", desc: "What the products you sold cost you, from the cost saved with each product on the order the day it sold." },
         shipping: { title: "Free delivery you paid for", desc: "The delivery fees a free delivery discount waived, which you still pay the courier: exact with Bastah Ship, an estimate with your own courier." },
@@ -977,11 +970,6 @@ export const content: Record<Lang, Content> = {
         campaignStopped: "Bastah stopped your campaign “{subject}” while it was sending. Customers it hadn't reached yet won't get it. Contact support to know why.",
         storeBusy: "Your store reached {max} orders in an hour, so new customers are being asked to try again shortly.",
         contactMessage: "New message from {name}{contact}",
-        commissionConfirmed: "Bastah confirmed your commission payment of {amount} JOD",
-        commissionRejected: "Bastah couldn't confirm your commission payment{reason}",
-        objectionAccepted: "Bastah accepted your objection #{case} to the commission",
-        objectionPartly: "Bastah partly accepted your objection #{case} to the commission",
-        objectionRejected: "Bastah turned down your objection #{case} to the commission",
         twoStepOffSelf: "2-step sign-in was turned off on your account in Settings. You can turn it on again there. If this wasn't you, change your password now.",
         twoStepOnEmail: "2-step sign-in was turned on for your account in Settings: sign-in codes now go to your email. If this wasn't you, change your password now and contact Bastah support.",
         twoStepOnPhone: "2-step sign-in was turned on for your account in Settings: sign-in codes now go on WhatsApp to {to}. If this wasn't you, change your password now and contact Bastah support.",
@@ -1414,8 +1402,8 @@ export const content: Record<Lang, Content> = {
           formula: ["إجمالي المبيعات", "=", "سعر المنتج", "×", "الكمية"],
         },
         netSales: { title: "صافي المبيعات", desc: "قيمة المنتجات المباعة بعد الخصومات، دون رسوم التوصيل.", formula: ["صافي المبيعات", "=", "إجمالي المبيعات", "−", "الخصومات"] },
-        netProfit: { title: "صافي الأرباح", desc: "ما يبقى لك من صافي المبيعات بعد تكلفة المنتجات وعمولة بسطة والتوصيل المجاني الذي تحمّلته. رسوم التوصيل التي دفعها العملاء لا تدخل فيه.", formula: ["صافي الأرباح", "=", "صافي المبيعات", "−", "إجمالي التكاليف"] },
-        totalCosts: { title: "إجمالي التكاليف", desc: "تكاليف هذه المبيعات: تكلفة المنتجات المباعة، وعمولة بسطة، والتوصيل المجاني الذي تحمّلته. رسوم التوصيل التي دفعها العملاء تمرّ إلى شركة التوصيل، فليست تكلفة." },
+        netProfit: { title: "صافي الأرباح", desc: "ما يبقى لك من صافي المبيعات بعد تكلفة المنتجات والتوصيل المجاني الذي تحمّلته. رسوم التوصيل التي دفعها العملاء لا تدخل فيه.", formula: ["صافي الأرباح", "=", "صافي المبيعات", "−", "إجمالي التكاليف"] },
+        totalCosts: { title: "إجمالي التكاليف", desc: "تكاليف هذه المبيعات: تكلفة المنتجات المباعة والتوصيل المجاني الذي تحمّلته. رسوم التوصيل التي دفعها العملاء تمرّ إلى شركة التوصيل، فليست تكلفة." },
         discounts: { title: "الخصومات", desc: "ما خصمته أكواد الخصم والعروض من المنتجات. التوصيل المجاني ليس خصمًا هنا." },
         cogs: { title: "تكلفة المنتجات المباعة", desc: "ما كلّفتك المنتجات التي بعتها، من التكلفة المحفوظة مع كل منتج في الطلب يوم بيعه." },
         shipping: { title: "توصيل مجاني تحمّلته", desc: "رسوم التوصيل التي أعفى منها خصم توصيل مجاني، وتدفعها أنت لشركة التوصيل: دقيقة مع شحن بسطة، وتقديرية مع مندوبك الخاص." },
@@ -1547,11 +1535,6 @@ export const content: Record<Lang, Content> = {
         campaignStopped: "أوقفت بسطة حملتك «{subject}» أثناء إرسالها. لن تصل إلى العملاء الذين لم تصلهم بعد. تواصل مع الدعم لمعرفة السبب.",
         storeBusy: "وصل متجرك إلى {max} طلب خلال ساعة، لذلك يُطلب من العملاء الجدد المحاولة مرة أخرى بعد قليل.",
         contactMessage: "رسالة جديدة من {name}{contact}",
-        commissionConfirmed: "أكّدت بسطة دفعة العمولة بقيمة {amount} د.أ",
-        commissionRejected: "لم تتمكّن بسطة من تأكيد دفعة العمولة{reason}",
-        objectionAccepted: "قبلت بسطة اعتراضك #{case} على العمولة",
-        objectionPartly: "قبلت بسطة اعتراضك #{case} على العمولة جزئيًا",
-        objectionRejected: "لم تقبل بسطة اعتراضك #{case} على العمولة",
         twoStepOffSelf: "أُوقف التحقق بخطوتين في حسابك من الإعدادات. يمكنك تشغيله من جديد من هناك. إذا لم تكن أنت، فغيّر كلمة المرور الآن.",
         twoStepOnEmail: "شُغّل التحقق بخطوتين في حسابك من الإعدادات: تصل رموز الدخول الآن إلى بريدك. إذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم بسطة.",
         twoStepOnPhone: "شُغّل التحقق بخطوتين في حسابك من الإعدادات: تصل رموز الدخول الآن عبر واتساب إلى {to}. إذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم بسطة.",

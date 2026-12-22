@@ -346,7 +346,7 @@
 .rp-sum-val b { min-width: 96px; text-align: end; font-size: 15px; font-variant-numeric: tabular-nums; }
 .rp-sum-val b.good { color: var(--r-good); }
 .rp-sum-val b.bad { color: var(--r-bad); }
-/* a line beside the sums, not one of them (the commission base) */
+/* a line beside the sums, not one of them (refunds, sales with unknown cost) */
 .rp-sum-val b.aside { color: var(--r-muted); font-weight: 600; }
 @media (max-width: 560px) {
   .rp-big { font-size: 28px; }

@@ -3,8 +3,8 @@
 /* «الأرشيف»: the delivered orders the merchant is done with (/orders/archive). The owner's mock-up of 13 Dec 2026
    (redesign/work-in-progress-dashboard-diwan.html V.archive): the time delivered orders leave the board by themselves
    (his own, or Diwan's default until he chooses), a search, the archived orders as cards, each opening its panel or going
-   back to the board. Archiving only hides an order from the board: it stays a delivered order for the home page, Reports
-   and Bastah's commission, and nothing here is deleted (components/orderArchive.ts, server/storeOrders.ts). Diwan can
+   back to the board. Archiving only hides an order from the board: it stays a delivered order for the home page and
+   Reports, and nothing here is deleted (components/orderArchive.ts, server/storeOrders.ts). Diwan can
    switch the archive off (platform setting order_archive): then the page says so and the server refuses every change. */
 
 import { useEffect, useMemo, useState } from "react";

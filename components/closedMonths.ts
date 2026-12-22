@@ -1,20 +1,17 @@
 /* Closed months (owner, 20 Dec 2026): a month that has ended (in Jordan time) is worked out ONCE, saved, and never worked
-   out again. Its Reports figures, its Bastah commission statement and every report file with EVERY column are kept as
-   they were when it closed, so a month already sent to an accountant or paid on never moves, even if a calculation is
-   later found wrong. Anything recorded afterwards (a refund, a cancel, a move back, Bastah's answer to an objection, a
-   payment recorded late, a hand order saved late with an older time) counts in the month it was recorded in, the open
+   out again. Its Reports figures and every report file with EVERY column are kept as they were when it closed, so a
+   month already sent to an accountant never moves, even if a calculation is later found wrong. Anything recorded
+   afterwards (a refund, a cancel, a move back, a hand order saved late with an older time) counts in the month it was recorded in, the open
    one: every shared function already dates each entry by its own moment, and the closed month is never read again.
 
    This file is the ONE closing function (closeMonth) and the one way months are added up into a quarter or a year
-   (mergeFigures, mergeFileParts, mergeStatements). The server closes a real store's months (server/closedMonths.ts,
+   (mergeFigures, mergeFileParts). The server closes a real store's months (server/closedMonths.ts,
    table closed_months); the platform tour closes its made-up store's months in the browser with the very same function
    (components/tourClosedMonths.ts). Every figure comes from the shared functions the pages use (storeNumbers.ts,
    sectionNumbers.ts, reportColumns.ts): one source of numbers.
 
    No React and no browser APIs: plain functions over plain data, the same on the server and in the browser. */
 
-import type { CommissionStatement, StatementOrder } from "./commissionStatement";
-import { closeStatement } from "./commissionStatement";
 import { jordanDayKey, jordanDayStart, jordanParts } from "./jordanTime";
 import type { Product } from "./records";
 import {
@@ -71,19 +68,6 @@ export const monthPeriod = (m: MonthKey): Period => {
   const [year, month] = parts(m);
   return { kind: "month", year, month };
 };
-/** The Jordan days a commission statement covers (app/api/wallet/statement): `from` to `to` (yyyy-mm-dd, put in
-    order), never past the store's today: a day still to come holds nothing, and a far end (9999-12-31) made the server
-    work out each month up to it, live, one by one (r1 PR #47); and never before the store's first month (`first`, the
-    month it was made in: server/closedMonths.ts storeFirstMonth): a month before it holds nothing, and a far start
-    (0001-01-01) made the server go through some 24,000 empty months (r2 PR #47). Any length in between is kept as asked. */
-export function statementSpan(from: string, to: string, today: string, first?: MonthKey | null): { from: string; to: string } {
-  if (from > to) [from, to] = [to, from];
-  if (to > today) to = today;
-  if (first && from < `${first}-01`) from = `${first}-01`;
-  if (from > to) from = to;
-  return { from, to };
-}
-
 /** A month has ended in Jordan time by `now` */
 export const monthEnded = (m: MonthKey, now: number): boolean => monthSpan(m).to <= now;
 
@@ -99,15 +83,13 @@ export const closable = (m: MonthKey, now: number): boolean => monthSpan(m).to +
 
 /** What a closed month's closing read, as high-water marks (closed months, owner 20 Dec 2026, C2): the highest id it saw
     of the store's status changes (h: order_status_history, which also records the saves of his own orders: a hand
-    order's first save is its "made" row), refunds (r: order_refunds), payments (p), payment corrections (e: payment_edits)
-    and objections raised (o: commission_objections); and, for the changes made by updating a row (no new id), the rows it
-    saw changed inside the month: refunds undone (u: order_refunds ids) and objections answered (a: commission_objections
-    ids). Anything above a mark (or not in the list) was not seen when the month closed, so it belongs to a LATER month
+    order's first save is its "made" row) and refunds (r: order_refunds); and, for the change made by updating a row (no
+    new id), the refunds it saw undone inside the month (u: order_refunds ids). Anything above a mark (or not in the list) was not seen when the month closed, so it belongs to a LATER month
     (markedAt), even when its own time is inside the closed one; anything at or below it is inside the closed month. */
-export type MonthMarks = { h: number; r: number; p: number; e: number; o: number; u: number[]; a: number[] };
+export type MonthMarks = { h: number; r: number; u: number[] };
 /** Every closed month of a store with its moment and marks, oldest first (server/closedMonths.ts markBook) */
 export type MarkBook = readonly { month: MonthKey; closedAt: number; marks: MonthMarks }[];
-export type MarkKind = "h" | "r" | "p" | "e" | "o" | "u" | "a";
+export type MarkKind = "h" | "r" | "u";
 
 /** The moment a recorded change counts at (the one watermark rule): its own time `at`, unless that falls in a closed month
     whose closing did not see it (its id above the month's mark, or not in its list): then the moment that month closed,
@@ -126,14 +108,14 @@ export function markedAt(book: MarkBook | null | undefined, kind: MarkKind, id: 
   return t;
 }
 
-/** Marks as kept (closed_months.marks): themselves when they look right */
+/** Marks as kept (closed_months.marks) when they look right: the ones read here (a month closed earlier may hold more) */
 export function cleanMarks(v: unknown): MonthMarks | null {
   if (!v || typeof v !== "object") return null;
   const m = v as Record<string, unknown>;
   const n = (k: string) => (typeof m[k] === "number" && Number.isFinite(m[k]) ? (m[k] as number) : null);
   const list = (k: string) => (Array.isArray(m[k]) && (m[k] as unknown[]).every((x) => typeof x === "number") ? (m[k] as number[]) : null);
-  const h = n("h"), r = n("r"), p = n("p"), e = n("e"), o = n("o"), u = list("u"), a = list("a");
-  return h === null || r === null || p === null || e === null || o === null || !u || !a ? null : { h, r, p, e, o, u, a };
+  const h = n("h"), r = n("r"), u = list("u");
+  return h === null || r === null || !u ? null : { h, r, u };
 }
 
 /** The months a period is made of, oldest first, up to the month `now` is in (none in the future): a month, a quarter,
@@ -228,7 +210,6 @@ export function pageFigures(
   orders: ReportOrder[],
   products: Product[],
   span: Span,
-  rateBp: number,
   history: readonly { day: string; visits: number }[] | null,
   hashKey: (k: string) => string = (k) => k,
 ): PageFigures {
@@ -238,7 +219,7 @@ export function pageFigures(
   const { people, unknown } = periodPeople(orders, span);
   const kept = people.map((p) => ({ ...p, k: hashKey(p.k) }));
   return {
-    sum: summaryFigures(orders, products, span, rateBp),
+    sum: summaryFigures(orders, products, span),
     o: ordersReport(orders, span),
     c: customersOf(kept, unknown, span),
     x: sectionNumbers(orders, products, span),
@@ -293,22 +274,10 @@ function addSales(list: readonly SalesFigures[]): SalesFigures {
   };
 }
 
-type Commission = PageFigures["sum"]["commission"];
-const addCommission = (list: readonly Commission[]): Commission => ({
-  fee: addJod(list.map((c) => c.fee)),
-  rates: Array.from(new Set(list.flatMap((c) => c.rates))).sort((a, b) => a - b),
-  answered: addN(list.map((c) => c.answered)),
-  adjusted: addJod(list.map((c) => c.adjusted)),
-  base: addJod(list.map((c) => c.base)),
-  orders: addN(list.map((c) => c.orders)),
-});
-
 function addSummary(list: readonly PageFigures["sum"][]): PageFigures["sum"] {
   const r = list.map((s) => s.refunds);
   return {
     figures: addSales(list.map((s) => s.figures)),
-    commission: addCommission(list.map((s) => s.commission)),
-    wallet: addCommission(list.map((s) => s.wallet)),
     cogs: addJod(list.map((s) => s.cogs)),
     cogsBack: addJod(list.map((s) => s.cogsBack)),
     freeDelivery: addJod(list.map((s) => s.freeDelivery)),
@@ -445,63 +414,6 @@ export function mergeFigures(list: readonly PageFigures[], span: Span): PageFigu
   };
 }
 
-/* ============================== the commission statement ============================== */
-
-/** A statement that opens on `openingFils` (the closing balance of the month before, when that one is closed: each month
-    opens where the last ended), its own moves kept (commission, back, answers, payments), its closing worked out from
-    them, to the fils */
-export function chainStatement(s: CommissionStatement, openingFils: number): CommissionStatement {
-  if (toFils(s.opening) === openingFils) return s;
-  const closing = openingFils + toFils(s.commission) - toFils(s.back) + toFils(s.adjusted) - toFils(s.paid);
-  return { ...s, opening: fromFils(openingFils), closing: fromFils(closing) };
-}
-
-/** The statement of several months (oldest first) as one period's: the first one's opening, the last one's closing and
-    moment, the commission, back, answers and payments added up, the orders and payments one after the other */
-export function mergeStatements(list: readonly CommissionStatement[]): CommissionStatement {
-  if (list.length === 1) return list[0];
-  const first = list[0];
-  const last = list[list.length - 1];
-  const fils = (k: "commission" | "back" | "adjusted" | "paid") => list.reduce((n, s) => n + toFils(s[k]), 0);
-  const opening = toFils(first.opening);
-  const s = closeStatement({ from: first.from, to: last.to, asOf: last.asOf, openingFils: opening, closingFils: toFils(last.closing), backFils: fils("back"), orders: list.flatMap((x) => x.orders), payments: list.flatMap((x) => x.payments) });
-  return s;
-}
-
-/** A statement row's own key: its order and the moment this stint of owing was delivered (a row of the months added up
-    and the same row of the whole period's own statement have the same key) */
-export const statementRowKey = (o: Pick<StatementOrder, "n" | "delivered">): string => `${o.n}|${o.delivered}`;
-/** What a quarter's or a year's statement reads at the period's end for each row (C3): its state, when it was due, what
-    was paid on it and is left to pay, and Bastah's answer to an objection on it */
-export type StatementEnd = Pick<StatementOrder, "state" | "dueAt" | "covered" | "left" | "objection">;
-/** Each row's end values of a period's own statement, read at the period's end, by statementRowKey */
-export function statementEnds(s: CommissionStatement): Record<string, StatementEnd> {
-  const out: Record<string, StatementEnd> = {};
-  for (const o of s.orders) out[statementRowKey(o)] = { state: o.state, dueAt: o.dueAt, covered: o.covered, left: o.left, objection: o.objection };
-  return out;
-}
-/** The months' statement added up (mergeStatements) with each row's state, paid on it, left to pay and objection as they
-    stood at the period's end (its end's: a row not in it, an order deleted since, keeps its own). Every balance line is
-    the months' own (opening, commission, back, answers, payments, closing), so the rows' "left to pay" and the closing
-    balance describe the same moment. */
-export function withStatementEnd(s: CommissionStatement, end: Record<string, StatementEnd> | null | undefined): CommissionStatement {
-  if (!end) return s;
-  return { ...s, orders: s.orders.map((o) => (end[statementRowKey(o)] ? { ...o, ...end[statementRowKey(o)] } : o)) };
-}
-
-/** chainStatement for a store whose statement is worked out from its orders as they are now, with no dated moves (the
-    platform tour, components/tourClosedMonths.ts): a closed month that changed since (an order refunded, cancelled or
-    moved back after it closed) makes the live opening differ from the saved closing; the difference is this month's
-    own line (commission back when it went down, an answer when it went up), so the open month opens where the last one
-    closed and closes where the store's Wallet stands now */
-export function chainBooked(s: CommissionStatement, openingFils: number): CommissionStatement {
-  const diff = toFils(s.opening) - openingFils;
-  if (!diff) return s;
-  const back = toFils(s.back) + (diff < 0 ? -diff : 0);
-  const adjusted = toFils(s.adjusted) + (diff > 0 ? diff : 0);
-  return { ...s, opening: fromFils(openingFils), back: fromFils(back), adjusted: fromFils(adjusted) };
-}
-
 /* ============================== the report files ============================== */
 
 /** What a month keeps beside its files so the months of a quarter or a year add up: the Orders file's net sales (whole
@@ -510,8 +422,8 @@ export function chainBooked(s: CommissionStatement, openingFils: number): Commis
     deleted during a quarter is one row; n:<name> only when its id is not known) */
 export type FileAux = { orders: { net: number; sold: number }; people: PersonRow[]; pay: PayRow[]; stock: string[] };
 
-/** One month's part of a file: the file with every column, what it keeps beside it, and its statement */
-export type FilePart = { file: FrozenFile; aux: FileAux; statement: CommissionStatement | null };
+/** One month's part of a file: the file with every column, and what it keeps beside it */
+export type FilePart = { file: FrozenFile; aux: FileAux };
 
 /** What a month's files are made from */
 export type MonthInput = {
@@ -522,13 +434,8 @@ export type MonthInput = {
   /** instead of the carts, the line the file has (a closed month: the server keeps carts for 30 days only) */
   cartsNote?: Record<Lang, string>;
   stockAtEnd?: Record<number, number | null>;
-  statement: CommissionStatement | null;
-  rateBp: number;
   /** the moment the files are made (closing: the moment the month closed) */
   now: number;
-  /** closing the last month of a quarter (and of a year): that period's own commission statement read at its end, whose
-      rows' state, paid on it and left to pay the quarter's (year's) statement shows (C3) */
-  endStatements?: { quarter?: CommissionStatement | null; year?: CommissionStatement | null };
   /** not every store order could be read: the orders placed before this moment are not in it (components/orderCut.ts).
       A month is never closed from such data: it is served live, with the note, until it can be read whole. */
   cutBefore?: number | null;
@@ -542,8 +449,6 @@ const fileInput = (lang: Lang, m: MonthInput): FileInput => ({
   carts: m.carts,
   ...(m.cartsNote ? { cartsNote: m.cartsNote[lang] } : {}),
   ...(m.stockAtEnd ? { stockAtEnd: m.stockAtEnd } : {}),
-  statement: m.statement,
-  rateBp: m.rateBp,
   now: new Date(m.now),
 });
 
@@ -608,17 +513,11 @@ function totalOf(section: number, ids: readonly string[], cells: readonly Raw[][
 /** A file of a period made of several months (oldest first): each closed month's saved part and the open month's live
     one when it is inside. Day files and lists one after the other, their Total line added up from the months' Totals
     (an average or a rate worked out again from the added parts); customers, ways to pay and products added up by
-    their key; the statement from the months' statements (mergeStatements). `ctx`: the language, rate and moment for
-    rows written again. */
+    their key. `ctx`: the language and moment for rows written again. */
 export function mergeFileParts(section: number, parts: readonly FilePart[], period: Period, ctx: FileInput, end?: EndFile | null): FrozenFile {
   if (parts.length === 1) return parts[0].file;
   const lang = ctx.lang;
   const t = (ar: string, en: string) => (lang === "ar" ? ar : en);
-  if (section === 8) {
-    const list = parts.map((p) => p.statement).filter((s): s is CommissionStatement => s !== null);
-    /* each row's state, paid on it and left to pay as they stood at the period's end (C3) */
-    return buildRaw(8, period, { ...ctx, statement: list.length ? withStatementEnd(mergeStatements(list), end?.statement) : null });
-  }
   if (section === 2) {
     const people = addPeople(parts.map((p) => p.aux.people));
     /* lost orders are read at the period's end: its own end's, never the months' added up */
@@ -690,7 +589,7 @@ export function mergeFileParts(section: number, parts: readonly FilePart[], peri
   const top: [string, string][] = [];
   for (const p of withRows) for (const l of p.file.top) if (!top.some((x) => x[0] === l[0])) top.push(l);
   for (const n of notes) top.push([t("ملاحظة", "Note"), n]);
-  const out = { ...first, head, cells, total, top, bottom: [], more: [] };
+  const out = { ...first, head, cells, total, top };
   return end?.rows ? withEnd(section, out, end) : out;
 }
 
@@ -699,7 +598,7 @@ export function mergeFileParts(section: number, parts: readonly FilePart[], peri
 /** What a quarter's or a year's file reads at the period's end (Column.end), as it stood at the end of its last month:
     for the day files and the order lines, those columns of each row (by its day, or its order) and of the Total line;
     for Customers each one's lost orders (by their key); for Payments every way to pay's row */
-export type EndFile = { ids: string[]; rows?: Record<string, Raw[]>; total?: Raw[] | null; lost?: Record<string, number>; pay?: PayRow[]; statement?: Record<string, StatementEnd> };
+export type EndFile = { ids: string[]; rows?: Record<string, Raw[]>; total?: Raw[] | null; lost?: Record<string, number>; pay?: PayRow[] };
 
 /** What the Reports page reads at a quarter's or a year's end: the orders placed in it as they stood then (the orders
     report, each day's orders, the orders by channel, the delivery ways and the open orders with no courier), what was
@@ -718,8 +617,8 @@ export type EndFigures = {
 };
 
 /** A quarter's or a year's end: worked out ONCE, when its last month closes (closeMonth), from the same data; the open
-    period's now. `statement`: each statement row's end values (statementEnds of the period's own statement) */
-export type PeriodEnd = { figures: EndFigures; files: Record<Lang, (EndFile | null)[]>; statement?: Record<string, StatementEnd> };
+    period's now */
+export type PeriodEnd = { figures: EndFigures; files: Record<Lang, (EndFile | null)[]> };
 
 /* the files whose end columns are found again by their rows: the day files (by the day) and the order lines (by the
    order: its number and the moment it was placed) */
@@ -765,12 +664,11 @@ export function endFigures(p: Period, m: MonthInput): EndFigures {
   };
 }
 
-/** A quarter's or a year's end, from the data of the moment it is worked out (`sections`: the files wanted; all).
-    `statement`: the period's own commission statement read at its end (its rows' end values are kept) */
-export function periodEnd(p: Period, m: MonthInput, hashKey: (k: string) => string, sections?: readonly number[], statement?: CommissionStatement | null): PeriodEnd {
+/** A quarter's or a year's end, from the data of the moment it is worked out (`sections`: the files wanted; all) */
+export function periodEnd(p: Period, m: MonthInput, hashKey: (k: string) => string, sections?: readonly number[]): PeriodEnd {
   const files = { ar: [] as (EndFile | null)[], en: [] as (EndFile | null)[] };
   for (const lang of ["ar", "en"] as const) for (let s = 0; s < SECTIONS; s++) files[lang].push(!sections || sections.includes(s) ? endFile(s, lang, p, m, hashKey) : null);
-  return { figures: endFigures(p, m), files, ...(statement ? { statement: statementEnds(statement) } : {}) };
+  return { figures: endFigures(p, m), files };
 }
 
 /* a file made of months with its end columns read at the period's end (the merged rows' own value when the end has no
@@ -848,8 +746,7 @@ export type ClosedMonthData = {
   /** the moment it closed (ms) */
   closedAt: number;
   figures: PageFigures;
-  statement: CommissionStatement | null;
-  /** every report file (by its section, 0-8) with every column, in each language */
+  /** every report file (by its section, 0-7) with every column, in each language */
   files: Record<Lang, FrozenFile[]>;
   aux: FileAux;
   /** the end of the quarter (and of the year) this month ends, worked out when it closed */
@@ -880,7 +777,7 @@ export function closedVisits(month: MonthKey, rows: readonly { day: string; visi
     the page (monthsStatus) instead of a closing day (C5) */
 export function closeBefore(month: MonthKey): ClosedMonthData {
   const end = monthSpan(month).to;
-  const d = closeMonth(month, { orders: [], products: [], visits: closedVisits(month, []), carts: null, cartsNote: CLOSED_CARTS_NOTE, statement: null, rateBp: 0, now: end }, { hashKey: (k) => k });
+  const d = closeMonth(month, { orders: [], products: [], visits: closedVisits(month, []), carts: null, cartsNote: CLOSED_CARTS_NOTE, now: end }, { hashKey: (k) => k });
   return { ...d, before: true };
 }
 
@@ -892,43 +789,38 @@ export const CLOSED_CARTS_NOTE: Record<Lang, string> = {
 };
 
 /** The number of report file types (reportColumns.ts REPORT_TYPES) */
-const SECTIONS = 9;
+const SECTIONS = 8;
 
-/** Closes a month: works out, ONCE, everything the Reports page, the files and the statement show of it, from the store's
-    orders, products, visits and statement as they are when it closes. `openingFils`: the closing balance of the month
-    before when that one is closed (the statement opens there). `hashKey`: how a customer's key is kept. The server
-    (server/closedMonths.ts) and the tour (components/tourClosedMonths.ts) both close with this. */
-export function closeMonth(month: MonthKey, m: MonthInput, opts: { hashKey: (k: string) => string; openingFils?: number | null }): ClosedMonthData {
+/** Closes a month: works out, ONCE, everything the Reports page and the files show of it, from the store's orders, products
+    and visits as they are when it closes. `hashKey`: how a customer's key is kept. The server (server/closedMonths.ts) and the tour (components/tourClosedMonths.ts) both close with this. */
+export function closeMonth(month: MonthKey, m: MonthInput, opts: { hashKey: (k: string) => string }): ClosedMonthData {
   const span = monthSpan(month);
   const period = monthPeriod(month);
-  const statement = m.statement && opts.openingFils !== undefined && opts.openingFils !== null ? chainStatement(m.statement, opts.openingFils) : m.statement;
-  const input: MonthInput = { ...m, statement };
   const files = { ar: [] as FrozenFile[], en: [] as FrozenFile[] };
-  for (const lang of ["ar", "en"] as const) for (let s = 0; s < SECTIONS; s++) files[lang].push(monthFile(s, lang, period, input));
+  for (const lang of ["ar", "en"] as const) for (let s = 0; s < SECTIONS; s++) files[lang].push(monthFile(s, lang, period, m));
   const ending = periodsEndingIn(month);
   const ends: NonNullable<ClosedMonthData["ends"]> = {};
-  if (ending.quarter) ends.quarter = periodEnd(ending.quarter, input, opts.hashKey, undefined, m.endStatements?.quarter);
-  if (ending.year) ends.year = periodEnd(ending.year, input, opts.hashKey, undefined, m.endStatements?.year);
+  if (ending.quarter) ends.quarter = periodEnd(ending.quarter, m, opts.hashKey);
+  if (ending.year) ends.year = periodEnd(ending.year, m, opts.hashKey);
   return {
     v: 1,
     month,
     closedAt: m.now,
-    figures: pageFigures(m.orders, m.products, span, m.rateBp, m.visits?.history ?? null, opts.hashKey),
-    statement,
+    figures: pageFigures(m.orders, m.products, span, m.visits?.history ?? null, opts.hashKey),
     files,
-    aux: fileAux(input, span, opts.hashKey),
+    aux: fileAux(m, span, opts.hashKey),
     ...(ending.quarter || ending.year ? { ends } : {}),
   };
 }
 
 /** A saved month's part of one file */
-export const savedPart = (d: ClosedMonthData, section: number, lang: Lang): FilePart => ({ file: d.files[lang][section], aux: d.aux, statement: d.statement });
+export const savedPart = (d: ClosedMonthData, section: number, lang: Lang): FilePart => ({ file: d.files[lang][section], aux: d.aux });
 
 /** A month's part of one file worked out now (live): the open month, or one that ended but is not closed, each from its
     own input (MonthSource.live) */
 export function livePart(month: MonthKey, section: number, lang: Lang, m: MonthInput, hashKey: (k: string) => string = (k) => k): FilePart {
   const span = periodSpans(monthPeriod(month), m.now).span;
-  return { file: monthFile(section, lang, monthPeriod(month), m), aux: fileAux(m, span, hashKey), statement: m.statement };
+  return { file: monthFile(section, lang, monthPeriod(month), m), aux: fileAux(m, span, hashKey) };
 }
 
 /** A month's year and month for its name */
@@ -943,27 +835,77 @@ export const monthNow = (now: number): { year: number; month: number } => {
   return { year: p.y, month: p.m };
 };
 
-/** A closed month's data as it may have been kept (the server's answer, the tour's copy): itself when it looks right */
+/* a column's place in a saved file */
+const placeOf = (f: FrozenFile, id: string) => f.ids.indexOf(id);
+
+/* A saved file with only the columns its type still has, so it adds up with files made now (mergeFileParts reads every
+   part by the same columns) */
+function keptColumns(f: FrozenFile): FrozenFile {
+  const known = new Set(FILES[f.section].columns.map((c) => c.id));
+  const at = f.ids.map((id, i) => (known.has(id) ? i : -1)).filter((i) => i >= 0);
+  const only = <T,>(row: readonly T[]) => at.map((i) => row[i]);
+  return { section: f.section, lang: f.lang, ids: only(f.ids), head: only(f.head), note: f.note, cells: f.cells.map(only), total: f.total && only(f.total), top: f.top };
+}
+
+/* The total costs and profit (whole fils) of one row of a Sales file saved while Bastah's commission was still a cost,
+   without it: costs = cost of goods + sales tax due + free delivery, profit = net sales after refunds − sales with
+   unknown cost − costs (sectionNumbers.ts profitIn). The row keeps the tax and the free delivery of every order, the
+   costs only those of the orders with every cost known, so null (not known) when the row has a tax or a free delivery
+   and also an order with an unknown cost. */
+function withoutCommission(f: FrozenFile, row: readonly Raw[]): { costs: number; profit: number } | null {
+  const n = (id: string) => {
+    const v = row[placeOf(f, id)];
+    return typeof v === "number" ? toFils(v) : 0;
+  };
+  const extra = n("vatDue") + n("freeDelivery");
+  const unknown = ["unknownCost", "cogsUnknown", "handTotalOnly"].some((id) => n(id) !== 0);
+  if (unknown && ["vatDue", "vat", "vatRefunds", "freeDelivery"].some((id) => n(id) !== 0)) return null;
+  const costs = n("cogs") + extra;
+  return { costs, profit: n("afterRefunds") - n("unknownCost") - costs };
+}
+
+/* A month saved while Bastah still took a commission, as one closed now: its commission figures, columns and statement
+   left out, and its costs and profit without the commission, each day's worked out again from the day's own saved
+   figures (withoutCommission). When a day's cannot be known exactly, the month keeps the costs and profit it closed
+   with. */
+function dropCommission(d: ClosedMonthData): ClosedMonthData {
+  const { commission, wallet: _wallet, ...sum } = d.figures.sum as PageFigures["sum"] & { commission?: unknown; wallet?: unknown };
+  if (commission === undefined) return d;
+  const sales = d.files.ar[0];
+  const days = sales.cells.map((row) => withoutCommission(sales, row));
+  const known = days.every((x) => x !== null) ? (days as { costs: number; profit: number }[]) : null;
+  const whole = known && { costs: fromFils(addN(known.map((x) => x.costs))), profit: fromFils(addN(known.map((x) => x.profit))) };
+  const put = (f: FrozenFile, row: readonly Raw[], v: { costs: number; profit: number }): Raw[] => row.map((c, i) => (i === placeOf(f, "costs") ? v.costs : i === placeOf(f, "profit") ? v.profit : c));
+  const file = (f: FrozenFile): FrozenFile =>
+    keptColumns(
+      f.section === 0 && known && whole
+        ? { ...f, cells: f.cells.map((row, i) => put(f, row, { costs: fromFils(known[i].costs), profit: fromFils(known[i].profit) })), total: f.total && put(f, f.total, whole) }
+        : f,
+    );
+  const files = (list: readonly FrozenFile[]) => list.slice(0, SECTIONS).map(file);
+  const { statement: _statement, ...rest } = d as ClosedMonthData & { statement?: unknown };
+  return { ...rest, figures: { ...d.figures, sum: { ...sum, ...(whole ?? {}) } }, files: { ar: files(d.files.ar), en: files(d.files.en) } };
+}
+
+/** A closed month's data as it may have been kept (the server's answer, the tour's copy) when it looks right, without
+    the commission an older one was saved with (dropCommission) */
 export function cleanClosed(v: unknown): ClosedMonthData | null {
   if (!v || typeof v !== "object") return null;
   const d = v as Partial<ClosedMonthData>;
   if (d.v !== 1 || typeof d.month !== "string" || !MONTH_RE.test(d.month) || typeof d.closedAt !== "number") return null;
   if (!d.figures || !d.files || !Array.isArray(d.files.ar) || !Array.isArray(d.files.en) || !d.aux) return null;
-  return d as ClosedMonthData;
+  return dropCommission(d as ClosedMonthData);
 }
 
 /* ============================== a period: its closed months and the open one ============================== */
 
 /** Where a period's months come from: the closed ones as saved (closing them first when they are not yet), and the input
     of a month worked out now: the open month's, or that of a month that ended but is not closed (its data could not be
-    read whole, or it has not settled yet): its OWN statement (chained on the last closing), its stock at its end and,
-    instead of carts, the closed-carts line (C1), never the open month's. `endStatement`: a period's own commission
-    statement over its days, read at its end (or now while it runs), for the rows of a quarter's or a year's statement (C3); left
-    out: none. The server (app/api/closed-months) and the tour (tourClosedMonths.ts) give one. */
+    read whole, or it has not settled yet): its OWN stock at its end and, instead of carts, the closed-carts line (C1),
+    never the open month's. The server (app/api/closed-months) and the tour (tourClosedMonths.ts) give one. */
 export type MonthSource = {
   closed: (months: readonly MonthKey[]) => Promise<Map<MonthKey, ClosedMonthData>>;
   live: (month: MonthKey) => Promise<MonthInput>;
-  endStatement?: (p: Period) => Promise<CommissionStatement | null>;
   hashKey: (k: string) => string;
 };
 
@@ -1054,7 +996,7 @@ export async function periodFigures(p: Period, now: number, src: MonthSource): P
       if (d) out.push(d.figures);
       else {
         const i = await live.of(m);
-        out.push(pageFigures(i.orders, i.products, { from: monthSpan(m).from, to: Math.min(monthSpan(m).to, whole.to) }, i.rateBp, i.visits?.history ?? null, src.hashKey));
+        out.push(pageFigures(i.orders, i.products, { from: monthSpan(m).from, to: Math.min(monthSpan(m).to, whole.to) }, i.visits?.history ?? null, src.hashKey));
       }
     }
     return out;
@@ -1069,7 +1011,7 @@ export async function periodFigures(p: Period, now: number, src: MonthSource): P
   let prevFigures: PageFigures;
   if (open) {
     const i = await live.of(monthOf(now));
-    prevFigures = pageFigures(i.orders, i.products, prev, i.rateBp, i.visits?.history ?? null, src.hashKey);
+    prevFigures = pageFigures(i.orders, i.products, prev, i.visits?.history ?? null, src.hashKey);
   } else prevFigures = await merged(before, prevMonths, periodSpans(before, now).span);
   return { figures, prev: prevFigures, months: months.map((m) => stateOf(m, closed.get(m))), cutBefore: await live.cutBefore() };
 }
@@ -1090,31 +1032,19 @@ export async function periodFile(p: Period, section: number, lang: Lang, now: nu
   const closed = await src.closed(months);
   const live = liveInputs(src);
   const parts: FilePart[] = [];
-  let rateBp: number | null = null;
   for (const m of months) {
     const d = closed.get(m);
     if (d) parts.push(savedPart(d, section, lang));
     else {
-      const input = await live.of(m);
-      rateBp = input.rateBp;
-      parts.push(livePart(m, section, lang, input, src.hashKey));
+      parts.push(livePart(m, section, lang, await live.of(m), src.hashKey));
     }
   }
   let end: EndFile | null = null;
   if (months.length > 1) {
     const saved = endOf(p, months, closed);
-    if (saved) end = section === 8 ? (saved.statement ? { ids: [], statement: saved.statement } : null) : (saved.files[lang][section] ?? null);
-    if (section === 8 && !end?.statement && src.endStatement) {
-      /* the period's own statement read at its end (or now, while it runs): its rows' end values */
-      const s = await src.endStatement(p);
-      end = s ? { ids: [], statement: statementEnds(s) } : null;
-    } else if (section !== 8 && !saved) {
-      const input = await live.of(months[months.length - 1]);
-      rateBp ??= input.rateBp;
-      end = endFile(section, lang, p, atEnd(p, input), src.hashKey);
-    }
+    end = saved ? (saved.files[lang][section] ?? null) : endFile(section, lang, p, atEnd(p, await live.of(months[months.length - 1])), src.hashKey);
   }
-  const ctx: FileInput = { lang, orders: [], products: [], visits: null, carts: null, statement: null, rateBp: rateBp ?? 0, now: new Date(now) };
+  const ctx: FileInput = { lang, orders: [], products: [], visits: null, carts: null, now: new Date(now) };
   return { file: mergeFileParts(section, parts, p, ctx, end), months: months.map((m) => stateOf(m, closed.get(m))), cutBefore: await live.cutBefore() };
 }
 
@@ -1128,6 +1058,6 @@ export function cleanFrozen(v: unknown): FrozenFile | null {
   if (!f.cells.every((r) => Array.isArray(r) && r.every((c) => c === null || typeof c === "string" || typeof c === "number"))) return null;
   if (f.total !== null && !Array.isArray(f.total)) return null;
   if (f.note !== null && typeof f.note !== "string") return null;
-  if (!lines(f.top) || !lines(f.bottom) || !Array.isArray(f.more)) return null;
+  if (!lines(f.top)) return null;
   return f as FrozenFile;
 }

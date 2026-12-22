@@ -13,8 +13,7 @@ const SALE = `((o.payment_method NOT IN ('card', 'cliq') AND o.status = 'deliver
 
 /* Diwan's first page (the redesign mock-up's dhome, html:1315-1318). All live, counts and totals only (Diwan never looks at
    a merchant's products, orders or customers):
-   - the four "waiting" tiles: commission payments merchants sent to confirm, courier proofs to review, open tickets and
-     new store reports, and (for the figures kept from before) bug reports and ideas and documents;
+   - the three "waiting" tiles: courier proofs to review, open tickets and new store reports, and (for the figures kept from before) bug reports and ideas and documents;
    - the main numbers (stores, new this week, active, published: opened to customers at least once);
    - sales across all stores in the period (7 or 30 days: one bar a day; all: the last 12 months, one bar a month), the
      total over the same days or months as the bars;
@@ -41,14 +40,12 @@ export const GET = staffRoute("shops.read", async (req) => {
         FROM shops s`),
     pool.query(`
       /* tickets: the support tickets the Tickets page lists under "Needs work" (bug reports and ideas have their own
-         board): every one not solved or closed. payments: the commission payments merchants sent that wait for the team
-         (the Payments page's queue). proofs: courier proofs waiting on Documents. */
+         board): every one not solved or closed. proofs: courier proofs waiting on Documents. */
       SELECT (SELECT count(*) FROM tickets WHERE kind = 'support' AND status NOT IN ('resolved', 'closed'))::int AS tickets,
              (SELECT count(*) FROM tickets WHERE kind IN ('bug', 'idea') AND status NOT IN ('resolved', 'closed'))::int AS feedback,
              (SELECT count(*) FROM store_reports WHERE status = 'new')::int AS reports,
              (SELECT count(*) FROM documents WHERE status = 'waiting' AND removed_at IS NULL AND NOT draft)::int AS documents,
-             (SELECT count(*) FROM documents WHERE kind = 'courier_proof' AND status = 'waiting' AND removed_at IS NULL AND NOT draft)::int AS proofs,
-             (SELECT count(*) FROM commission_notices WHERE status = 'waiting')::int AS payments`),
+             (SELECT count(*) FROM documents WHERE kind = 'courier_proof' AND status = 'waiting' AND removed_at IS NULL AND NOT draft)::int AS proofs`),
     pool.query(
       `SELECT s.account_id AS id, s.name, s.slug, s.theme_id, ct.name AS theme_name, s.created_at, s.setup_done, (${STATUS_SQL}) AS status
          FROM shops s LEFT JOIN catalog_themes ct ON ct.id = s.theme_id

@@ -1,19 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-/* the server's answers the files read (abandoned carts, the commission statement, the store's rate), faked */
-const calls: string[] = [];
+/* the server's answers the files read (abandoned carts, stock), faked */
 let answers: Record<string, unknown> = {};
 vi.mock("./merchantApi", () => ({
   onServer: () => true,
   merchantCall: async (path: string) => {
-    calls.push(path);
     const key = Object.keys(answers).find((k) => path.startsWith(k));
     return key ? { status: 200, data: answers[key] } : { status: 500, data: {} };
   },
 }));
 
-import { buildStatement, toFils, type StatementOrder, type StatementPayment } from "./commissionStatement";
-import { commissionOf } from "./commission";
 import type { Product } from "./records";
 import {
   addDays,
@@ -27,13 +23,12 @@ import {
   pickedColumns,
   reportPeriod,
   salesSplit,
-  tourStatement,
   TYPE_ORDER,
   type FileInput,
   type ReportOrder,
 } from "./reportColumns";
 import { readReports, reportCsv, reportTable, writeReports, REPORTS_KEY, type ReportInputs, type SavedReport } from "./reportFiles";
-import { paymentsReport, RANGE_PERIODS } from "./storeNumbers";
+import { paymentsReport, RANGE_PERIODS, toFils } from "./storeNumbers";
 
 /* ---------- a sample store ---------- */
 
@@ -53,17 +48,17 @@ const PHONES = ["0791112233", "0789998877", "0771234567", "+962791112233"];
 const EMAILS = ["al***@example.com", "alice@example.com", "bob@mail.jo"];
 
 const ORDERS: ReportOrder[] = [
-  /* 18 Dec: a store order delivered, a 4.000 discount, 3.000 delivery; the server sent its commission */
-  { id: 1001, customer: "Alice", phone: PHONES[0], email: EMAILS[0], emailKey: "a1b2c3d4e5f60718", total: 39, status: "delivered", channel: 1, items: [{ id: 1, name: "Shirt", qty: 2, price: 20, size: "S", cost: 8 }], fulfil: "delivery", city: "Amman", address: "Street 1, building 2", pay: "cash", discount: 4, discountNames: ["SAVE4"], delivery: 3, shipBy: "dukkan", ship: { level: "express" }, payment: "unpaid", commissionBp: 250, commission: 0.9, commissionAt: at("18", "16:00"), created: at("18", "10:00") },
+  /* 18 Dec: a store order delivered, a 4.000 discount, 3.000 delivery */
+  { id: 1001, customer: "Alice", phone: PHONES[0], email: EMAILS[0], emailKey: "a1b2c3d4e5f60718", total: 39, status: "delivered", channel: 1, items: [{ id: 1, name: "Shirt", qty: 2, price: 20, size: "S", cost: 8 }], fulfil: "delivery", city: "Amman", address: "Street 1, building 2", pay: "cash", discount: 4, discountNames: ["SAVE4"], delivery: 3, shipBy: "dukkan", ship: { level: "express" }, payment: "unpaid", doneAt: at("18", "16:00"), created: at("18", "10:00") },
   /* 18 Dec: a CliQ store order nobody marked paid: a test order */
-  { id: 1002, customer: "Test buyer", phone: PHONES[3], email: EMAILS[2], total: 7.5, status: "pending", channel: 1, items: [{ id: 2, name: "Mug", qty: 1, price: 5.5 }], pay: "cliq", delivery: 2, payment: "test", commissionBp: 250, created: at("18", "11:00") },
+  { id: 1002, customer: "Test buyer", phone: PHONES[3], email: EMAILS[2], total: 7.5, status: "pending", channel: 1, items: [{ id: 2, name: "Mug", qty: 1, price: 5.5 }], pay: "cliq", delivery: 2, payment: "test", created: at("18", "11:00") },
   /* 17 Dec: added by hand from WhatsApp with only a total, being prepared (a sale for the Orders page) */
   { id: 1003, customer: '=HYPERLINK("http://x","y")', phone: PHONES[1], total: 12.345, status: "processing", channel: 0, source: 0, pay: "cash", created: at("17", "09:00") },
   /* 19 Dec: Alice again, on its way (cash to collect), her own courier's option */
-  { id: 1004, customer: "Alice", phone: PHONES[0], email: EMAILS[0], emailKey: "a1b2c3d4e5f60718", total: 23, status: "shipping", channel: 1, items: [{ id: 1, name: "Shirt", qty: 1, price: 20, size: "M", colour: { id: "c1", ar: "أحمر", en: "Red", hex: "#ff0000" } }], fulfil: "delivery", city: "Zarqa", pay: "cash", delivery: 3, shipBy: "own", speedName: { en: "Evening", ar: "مسائي" }, payment: "unpaid", commissionBp: 250, created: at("19", "09:00") },
+  { id: 1004, customer: "Alice", phone: PHONES[0], email: EMAILS[0], emailKey: "a1b2c3d4e5f60718", total: 23, status: "shipping", channel: 1, items: [{ id: 1, name: "Shirt", qty: 1, price: 20, size: "M", colour: { id: "c1", ar: "أحمر", en: "Red", hex: "#ff0000" } }], fulfil: "delivery", city: "Zarqa", pay: "cash", delivery: 3, shipBy: "own", speedName: { en: "Evening", ar: "مسائي" }, payment: "unpaid", created: at("19", "09:00") },
   /* 19 Dec: Bob's order, cancelled */
-  { id: 1005, customer: "Bob", phone: PHONES[2], total: 13, status: "cancelled", channel: 1, items: [{ id: 2, name: "Mug", qty: 2, price: 5.5 }], pay: "cash", delivery: 2, fulfil: "pickup", shipBy: "pickup", payment: "unpaid", commissionBp: 250, created: at("19", "10:00") },
-].map((o) => (o.channel === 1 ? { ...o, store: true } : o)) as ReportOrder[];
+  { id: 1005, customer: "Bob", phone: PHONES[2], total: 13, status: "cancelled", channel: 1, items: [{ id: 2, name: "Mug", qty: 2, price: 5.5 }], pay: "cash", delivery: 2, fulfil: "pickup", shipBy: "pickup", payment: "unpaid", created: at("19", "10:00") },
+];
 
 const VISITS = {
   lastHour: { visitors: 0, visits: 0, views: 0 },
@@ -79,24 +74,12 @@ const VISITS = {
   products: [],
 };
 
-const STATEMENT_ORDERS: StatementOrder[] = [
-  { n: 900, placed: at("01", "10:00"), delivered: at("02", "10:00"), base: 100, bp: 250, fee: 2.5, dueAt: at("05", "10:00"), state: "paid", covered: 2.5, left: 0, objection: null },
-  { n: 1001, placed: at("18", "10:00"), delivered: at("18", "16:00"), base: 36, bp: 250, fee: 0.9, dueAt: at("21", "16:00"), state: "due", covered: 0, left: 0.9, objection: null },
-  { n: 950, placed: at("14", "10:00"), delivered: at("15", "10:00"), base: 50, bp: null, fee: 0, dueAt: at("18", "10:00"), state: "waived", covered: 0, left: 0, objection: { n: 7, reason: "returned", decision: "waive", corrected: null } },
-];
-const STATEMENT_PAYMENTS: StatementPayment[] = [
-  { day: "2026-12-03", amount: 1, method: "cliq", reference: "TX-1" },
-  { day: "2026-12-16", amount: 1.5, method: "bank", reference: "TX-2" },
-];
-
 const input = (extra: Partial<FileInput> = {}): FileInput => ({
   lang: "en",
   orders: ORDERS,
   products: PRODUCTS,
   visits: VISITS,
   carts: [{ name: "", lines: [{ name: "Shirt", qty: 1, size: "M" }], total: 20, updatedAt: at("18", "20:00"), reminders: 1, remindedAt: at("19", "08:00"), recovered: true, order: 1004, recoveredAt: at("19", "09:00") }],
-  statement: buildStatement(STATEMENT_ORDERS, STATEMENT_PAYMENTS, "2026-12-13", "2026-12-19"),
-  rateBp: 250,
   now: NOW,
   ...extra,
 });
@@ -144,9 +127,8 @@ describe("each file type's columns and values for a sample store", () => {
       "Delivery fees (JOD)": "3.00",
       "Total charged to customers (JOD)": "39.00",
       "Cash (JOD)": "39.00",
-      "Bastah commission (all orders) (JOD)": "0.90",
       "Cost of goods (JOD)": "16.00",
-      "Profit (JOD)": "19.10",
+      "Profit (JOD)": "20.00",
     });
     const d17 = rows.find((r) => r.Day === "17 December 2026");
     /* an order added by hand with only a total has no lines: no units, its sales left out of the profit (0 profit, its
@@ -155,7 +137,7 @@ describe("each file type's columns and values for a sample store", () => {
     const d19 = rows.find((r) => r.Day === "19 December 2026");
     expect(d19).toMatchObject({ "Sold orders": "0", "Still on the way at the end of the period (orders)": "1", "Still on the way at the end of the period (net sales) (JOD)": "20.00" });
     const total = rows[rows.length - 1];
-    expect(total).toMatchObject({ Day: "Total", "Sold orders": "2", "Gross sales (products) (JOD)": "52.345", "Net sales (products) (JOD)": "48.345", "Total charged to customers (JOD)": "51.345", "Profit (JOD)": "19.10" });
+    expect(total).toMatchObject({ Day: "Total", "Sold orders": "2", "Gross sales (products) (JOD)": "52.345", "Net sales (products) (JOD)": "48.345", "Total charged to customers (JOD)": "51.345", "Profit (JOD)": "20.00" });
     /* the step-1 columns are offered now that the data is kept */
     expect(head.some((h) => h.startsWith("VAT"))).toBe(true);
     expect(head.some((h) => h.startsWith("Refunds"))).toBe(true);
@@ -191,14 +173,12 @@ describe("each file type's columns and values for a sample store", () => {
       "Total (JOD)": "39.00",
       "Way to pay": "Cash on delivery",
       "Paid or not at the end of the period": "Paid",
-      "Commission rate": "2.5%",
-      "Commission (JOD)": "0.90",
       "Cost of goods (JOD)": "16.00",
     });
     expect(o["Date delivered"]).toBe("18 Dec 2026");
-    expect(rows[0]).toMatchObject({ Channel: "By hand · WhatsApp", "Gross sales (JOD)": "12.345", "Paid or not at the end of the period": "Paid", "Commission rate": "", "Cost of goods (JOD)": "Cost unknown" });
-    expect(rows[2]).toMatchObject({ "Paid or not at the end of the period": "Test: nothing charged", "Commission rate": "" });
-    expect(rows[3]).toMatchObject({ "Products and quantities": "Shirt (M، Red) × 1", "Delivery way and speed": "Your own courier · Evening", "Paid or not at the end of the period": "To collect", "Commission (JOD)": "", "Commission rate": "2.5%" });
+    expect(rows[0]).toMatchObject({ Channel: "By hand · WhatsApp", "Gross sales (JOD)": "12.345", "Paid or not at the end of the period": "Paid", "Cost of goods (JOD)": "Cost unknown" });
+    expect(rows[2]).toMatchObject({ "Paid or not at the end of the period": "Test: nothing charged" });
+    expect(rows[3]).toMatchObject({ "Products and quantities": "Shirt (M، Red) × 1", "Delivery way and speed": "Your own courier · Evening", "Paid or not at the end of the period": "To collect" });
     expect(rows[4]).toMatchObject({ "Status at the end of the period": "Cancelled", "Paid or not at the end of the period": "" });
     /* no Total line: cancelled and test orders are listed too */
     expect(rows.some((r) => Object.values(r).includes("Total"))).toBe(false);
@@ -252,24 +232,6 @@ describe("each file type's columns and values for a sample store", () => {
     expect(file(3, { visits: null }).rows[0].Day).toBe("Not tracked yet for this store");
   });
 
-  it("Bastah commission statement: opening at the top, closing at the bottom, payments as their own table", () => {
-    const { b, rows } = file(8);
-    /* the period 13-19 Dec: 950 (waived, 0) and 1001 (0.900) */
-    expect(rows.map((r) => r["Order no."])).toEqual(["#950", "#1001"]);
-    expect(rows[0]).toMatchObject({ "Commission (JOD)": "0.00", State: "Commission waived", "Objection no.": "#7", "Objection reason": "Order was returned", "Bastah's answer": "Commission waived", Rate: "Set by Bastah's answer" });
-    expect(rows[1]).toMatchObject({ "Base (JOD)": "36.00", Rate: "2.5%", "Commission (JOD)": "0.90", State: "Due", "Paid on it (JOD)": "0.00", "Left to pay (JOD)": "0.90" });
-    /* opening: 2.500 delivered 2 Dec − 1.000 paid 3 Dec = 1.500; closing: 1.500 + 0.900 − 1.500 = 0.900 */
-    /* money written as a bare number, its currency in the label (a negative balance stays a number in the CSV) */
-    expect(b.top[0]).toEqual(["Opening balance (JOD)", "1.50"]);
-    expect(b.top[1][0]).toBe("Figures as they stood on");
-    expect(b.bottom.map((l) => l[1])).toEqual(["1.50", "0.90", "1.50", "0.90"]);
-    expect(b.more[0].rows).toEqual([
-      ["Recorded on", "Paid on (as written)", "Entry", "Amount (JOD)", "Way", "Reference"],
-      ["16 December 2026", "16 December 2026", "Payment", "1.50", "Bank transfer", "TX-2"],
-    ]);
-    expect(file(8, { statement: null }).rows[0]["Order no."]).toBe("Not tracked yet for this store");
-  });
-
   it("every type: the header and every row have the picked columns, in Arabic too", () => {
     for (const section of TYPE_ORDER) {
       for (const lang of ["ar", "en"] as const) {
@@ -311,7 +273,7 @@ function fakeStorage() {
 describe("the column choice is kept with the report", () => {
   beforeEach(fakeStorage);
   it("saves and reads back the columns he ticked", () => {
-    const r: SavedReport = { id: 1, name: "Month", section: 7, range: 2, format: 0, columns: ["number", "total", "commission"] };
+    const r: SavedReport = { id: 1, name: "Month", section: 7, range: 2, format: 0, columns: ["number", "total", "paid"] };
     writeReports([r]);
     expect(readReports()).toEqual([r]);
   });
@@ -334,14 +296,20 @@ describe("the column choice is kept with the report", () => {
     expect(legacyColumns(2)).toEqual(["customer", "city", "orders", "spent"]);
   });
   it("broken saved columns are cleaned, and none left falls back", () => {
-    localStorage.setItem(REPORTS_KEY, JSON.stringify([{ id: 4, name: "Odd", section: 1, range: 0, format: 0, columns: ["<script>", 5, "day", "day"] }, { id: 5, name: "Odd2", section: 8, range: 0, format: 0, columns: ["zzz"] }]));
+    localStorage.setItem(REPORTS_KEY, JSON.stringify([{ id: 4, name: "Odd", section: 1, range: 0, format: 0, columns: ["<script>", 5, "day", "day"] }, { id: 5, name: "Odd2", section: 7, range: 0, format: 0, columns: ["zzz"] }]));
     const [a, b] = readReports();
     expect(a.columns).toEqual(["day"]);
-    expect(pickedColumns(b.section, b.columns)).toEqual(defaultColumns(8));
+    expect(pickedColumns(b.section, b.columns)).toEqual(defaultColumns(7));
   });
-  it("the new types 7 and 8 are kept; a type past them is not", () => {
-    localStorage.setItem(REPORTS_KEY, JSON.stringify([{ id: 6, name: "Lines", section: 8, range: 2, format: 0 }, { id: 7, name: "Bad", section: 9, range: 0, format: 0 }]));
+  it("type 7 is kept; the commission statement (type 8, dropped 22 Dec 2026) and any type past it are not", () => {
+    localStorage.setItem(REPORTS_KEY, JSON.stringify([{ id: 6, name: "Lines", section: 7, range: 2, format: 0 }, { id: 7, name: "Statement", section: 8, range: 0, format: 0, columns: ["number", "commission"] }, { id: 8, name: "Bad", section: 9, range: 0, format: 0 }]));
     expect(readReports().map((r) => r.id)).toEqual([6]);
+  });
+  it("a report saved with commission columns opens with its other columns; with only those, with its type's own", () => {
+    localStorage.setItem(REPORTS_KEY, JSON.stringify([{ id: 1, name: "Sales", section: 0, range: 2, format: 0, columns: ["day", "net", "commission", "commissionAnswers"] }, { id: 2, name: "Lines", section: 7, range: 2, format: 0, columns: ["rate", "commission"] }]));
+    const [a, b] = readReports();
+    expect(pickedColumns(a.section, a.columns)).toEqual(["day", "net"]);
+    expect(pickedColumns(b.section, b.columns)).toEqual(defaultColumns(7));
   });
 });
 
@@ -357,8 +325,6 @@ describe("privacy: no phone, address or email in any file", () => {
         carts: [{ name: "Carla", contact: "+962791112233", channel: "phone", city: "Irbid", items: 1, products: ["Shirt"], lines: [{ name: "Shirt", qty: 1, image: "", size: "M" }], total: 20, updatedAt: "2026-12-18T17:00:00Z", reminders: 0, remindedAt: null, recovered: false, order: null, recoveredAt: null }, { name: "", contact: "al***@example.com", channel: "email", city: "Amman", items: 2, lines: [{ name: "Mug", qty: 2, image: "" }], total: 11, updatedAt: "2026-12-18T18:00:00Z", reminders: 2, remindedAt: "2026-12-19T06:00:00Z", recovered: false, order: null, recoveredAt: null }],
         next: null,
       },
-      "/api/wallet/statement": { result: "ok", statement: buildStatement(STATEMENT_ORDERS, STATEMENT_PAYMENTS, "2026-12-13", "2026-12-19") },
-      "/api/wallet": { result: "ok", wallet: { settings: { rateBp: 250 } } },
       "/api/stock-history": { result: "ok", stock: { 1: 4, 2: null } },
     };
   });
@@ -389,65 +355,13 @@ describe("privacy: no phone, address or email in any file", () => {
     expect(csv).toMatch(/,12\.345\r?\n|,12\.345$/m);
     expect(csv).not.toContain("'-");
   });
-  it("the commission statement's CSV has its balances and the payments table", async () => {
-    const t = await reportTable({ id: 1, name: "Statement", section: 8, range: 0, format: 0 }, reportInputs());
-    const csv = reportCsv(t as NonNullable<typeof t>);
-    expect(csv).toContain("Opening balance (JOD),1.50");
-    expect(csv).toContain("Closing balance (JOD),0.90");
-    expect(csv).toContain("Payments to Bastah (confirmed only)");
-    expect(calls.some((c) => c === "/api/wallet/statement?from=2026-12-13&to=2026-12-19")).toBe(true);
-  });
-  it("a statement whose numbers do not close is refused (no file)", async () => {
-    const s = buildStatement(STATEMENT_ORDERS, STATEMENT_PAYMENTS, "2026-12-13", "2026-12-19");
-    answers["/api/wallet/statement"] = { result: "ok", statement: { ...s, closing: s.closing + 0.001 } };
-    expect(await reportTable({ id: 1, name: "Statement", section: 8, range: 0, format: 0 }, reportInputs())).toBeNull();
-  });
 });
-
-/* ---------- the commission statement adds up, to the fils ---------- */
 
 /* a repeatable random source */
 function rng(seed: number) {
   let s = seed >>> 0;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
 }
-
-describe("commission statement: opening + commission − payments = closing, exactly", () => {
-  it("for random orders and payments over random periods", () => {
-    const r = rng(42);
-    for (let run = 0; run < 300; run++) {
-      const orders: StatementOrder[] = [];
-      const n = Math.floor(r() * 40);
-      for (let i = 0; i < n; i++) {
-        const base = Math.round(r() * 500_000) / 1000;
-        const fee = r() < 0.1 ? 0 : commissionOf(base, [250, 300, 275, 199][Math.floor(r() * 4)]);
-        const delivered = jordanMidnight("2026-01-01") + Math.floor(r() * 360) * 86_400_000 + Math.floor(r() * 86_400_000);
-        orders.push({ n: i, placed: delivered - 3_600_000, delivered, base, bp: 250, fee, dueAt: delivered, state: "due", covered: 0, left: fee, objection: null });
-      }
-      const payments: StatementPayment[] = Array.from({ length: Math.floor(r() * 15) }, () => ({ day: addDays("2026-01-01", Math.floor(r() * 360)), amount: Math.round(r() * 50_000) / 1000, method: "cliq", reference: "" }));
-      const a = addDays("2026-01-01", Math.floor(r() * 300));
-      const b = addDays(a, Math.floor(r() * 90));
-      const s = buildStatement(orders, payments, a, b);
-      expect(toFils(s.opening) + toFils(s.commission) - toFils(s.paid)).toBe(toFils(s.closing));
-      expect(s.orders.reduce((f, o) => f + toFils(o.fee), 0)).toBe(toFils(s.commission));
-      expect(s.payments.reduce((f, p) => f + toFils(p.amount), 0)).toBe(toFils(s.paid));
-      /* the closing is everything delivered up to the end less everything paid up to the end */
-      const upTo = orders.filter((o) => new Date(o.delivered + 3 * 3_600_000).toISOString().slice(0, 10) <= b).reduce((f, o) => f + toFils(o.fee), 0);
-      const paidUpTo = payments.filter((p) => p.day <= b).reduce((f, p) => f + toFils(p.amount), 0);
-      expect(toFils(s.closing)).toBe(upTo - paidUpTo);
-      /* the next period opens on this one's closing */
-      expect(buildStatement(orders, payments, addDays(b, 1), addDays(b, 10)).opening).toBe(s.closing);
-      /* every amount is whole fils */
-      for (const v of [s.opening, s.commission, s.paid, s.closing]) expect(Math.abs(v * 1000 - Math.round(v * 1000))).toBeLessThan(1e-6);
-    }
-  });
-  it("the tour's statement closes too", () => {
-    const delivered = ORDERS.filter((o) => o.status === "delivered");
-    const s = tourStatement(ORDERS, 250, 72, "2026-12-13", "2026-12-19", NOW.getTime());
-    expect(s.orders.map((o) => o.n)).toEqual(delivered.map((o) => o.id));
-    expect(toFils(s.opening) + toFils(s.commission) - toFils(s.paid)).toBe(toFils(s.closing));
-  });
-});
 
 /* ---------- the money split, random orders ---------- */
 
@@ -489,7 +403,7 @@ describe("the sales split holds to the fils for random orders", () => {
       }
       const days = rows.slice(0, -1);
       const total = rows[rows.length - 1];
-      for (const k of ["Gross sales (products) (JOD)", "Net sales (products) (JOD)", "Total charged to customers (JOD)", "Bastah commission (all orders) (JOD)"]) {
+      for (const k of ["Gross sales (products) (JOD)", "Net sales (products) (JOD)", "Total charged to customers (JOD)", "Total costs (orders with every cost known) (JOD)", "Profit (JOD)"]) {
         expect(days.reduce((s, row) => s + f(row[c(k)]), 0)).toBe(f(total[c(k)]));
       }
       /* the Total line is the period's own figure */

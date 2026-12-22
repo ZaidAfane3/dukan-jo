@@ -29,33 +29,6 @@ export function storePayment(pay: CountedOrder["pay"], status: string, raw: stri
   return (pay === "cash" ? status === "delivered" : raw === "paid") ? "paid" : raw === "unpaid" ? "unpaid" : "test";
 }
 
-/** Whether a store order owes Bastah its commission in a state (the Wallet's rule, server/commission.ts ledger): delivered,
-    and paid (cash: with the delivery; card or CliQ: once he marked the payment received). Never for an order he keeps
-    himself. */
-export const owesIn = (pay: CountedOrder["pay"], status: string | null, raw: string): boolean =>
-  status === "delivered" && (pay === "cash" || raw === "paid");
-
-/** The moves in and out of "owes commission" of a store order, replayed from its history (owesIn after each change; the
-    first one "on" is when its commission began). Rows with no status before them (an order older than the history) start
-    from the first row's `from`; an order that already owed then starts "on" at `created`. The one rule the merchant's
-    pages (factsOf `owes`) and the commission statement (server/commissionStatement.ts) both read. */
-export function owesMoves(o: Pick<CountedOrder, "pay" | "status" | "payment"> & { created?: number }, rows: readonly HistoryRow[]): StateMove[] {
-  const firstStatus = rows.find((r) => r.field === "status");
-  const firstPay = rows.find((r) => r.field === "payment");
-  let status: string | null = firstStatus ? firstStatus.from : o.status;
-  let raw = firstPay?.from ?? (o.payment === "paid" ? "paid" : o.payment === "unpaid" ? "unpaid" : "test");
-  let was = owesIn(o.pay, status, raw);
-  const out: StateMove[] = was ? [{ at: o.created ?? rows[0]?.at ?? 0, on: true }] : [];
-  for (const r of rows) {
-    if (r.field === "status") status = r.to;
-    else raw = r.to;
-    const now = owesIn(o.pay, status, raw);
-    if (now !== was) out.push({ at: r.at, on: now });
-    was = now;
-  }
-  return out;
-}
-
 /** An order's facts from its history and refunds. `o`: the order as it is now (its way to pay never changes; `created`:
     when it was placed, the day an order that was already a sale before its history began counts on); `store`: a store
     order (its payment moves are in the history), else one he keeps himself (its payment, if any, is as it is now).
@@ -64,8 +37,7 @@ export function owesMoves(o: Pick<CountedOrder, "pay" | "status" | "payment"> & 
     The report rules (owner, 19 Dec 2026: "last week's data never changes"): a sale stays a sale on the day it first
     became one, forever (`soldAt`, kept whatever it is now); every later change in or out of a sale is its own move on
     its own day (`moves`: a refund, a cancel or a move back after it was sold, and a sale again after one), so a period
-    counts what happened in it and never changes after it ended. A store order's moves in and out of owing commission
-    are kept the same way (`owes`). With no history rows nothing of this is known: the pages go by the order as it is. */
+    counts what happened in it and never changes after it ended. With no history rows nothing of this is known: the pages go by the order as it is. */
 export function factsOf(o: Now & { created?: number }, rows: readonly HistoryRow[], refunds: readonly RefundRow[], store: boolean): OrderFacts {
   const out: OrderFacts = {};
   const firstStatus = rows.find((r) => r.field === "status");
@@ -139,7 +111,6 @@ export function factsOf(o: Now & { created?: number }, rows: readonly HistoryRow
     out.steps = steps;
     if (sentAt !== undefined) out.sentAt = sentAt;
   }
-  if (rows.length && store) out.owes = owesMoves({ ...o, created: o.created }, rows);
   /* the last dates only while the order is still so now */
   const now = saleState(o);
   if (now === "sale" && paidAt !== undefined) out.paidAt = paidAt;

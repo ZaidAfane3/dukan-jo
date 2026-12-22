@@ -144,7 +144,7 @@ export function notSavedText(lang: Lang, missing: unknown, rawWhy: unknown): str
 
 /** The rule's inputs from Diwan's settings as the pages have them. `cliqOpen`: whether his Bastah Card opens CliQ
     (walletCard.ts cliqForSell): false leaves CliQ out of the ways to pay, as the server does (server/storeOrders.ts
-    sellPlatform, commission.ts gatePays), so a store whose only way is a CliQ still locked is "pay" missing here too */
+    sellPlatform, wallet.ts gatePays), so a store whose only way is a CliQ still locked is "pay" missing here too */
 export const sellPlatformOf = (s: PublicSettingsLike, cliqOpen?: boolean) => ({ pays: gateCliq(storePays(s), cliqOpen), shipCities: shipCityLists(s) });
 
 /** readyToSell for a setup (the saved one when left out) with Diwan's settings as this page has them */

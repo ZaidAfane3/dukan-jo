@@ -1,6 +1,5 @@
 "use client";
 
-import { CopyGlyph, CopyStatus, useCopyFeedback } from "@/components/CopyButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
@@ -20,25 +19,23 @@ import { collectInPeriod, fromFils, orderAt, toFils, type CountedOrder } from ".
 import { BastahLogo } from "./BastahLogo";
 import { BASTAH_B } from "./bastahLogoArt";
 import { DateRangePicker } from "./dash/DatePicker";
-import { CLIQ_LEVEL, commissionOf, levelOf, daysText, deliveredText, hoursText, ordersText, rateText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./commission";
-import { Bank, FILE_MAX, growIn, Icon, IC, Line, money, payByText, reduced, shrinkOut, TICK, TT, wait, WalletGlyph, WalletToast, X_PATH, ZIG_POINTS, type IconKey, type Lang, type WalletToastMsg } from "./walletBits";
-import Link from "next/link";
+import { CLIQ_LEVEL, levelOf, deliveredText, ordersText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./bastahCard";
+import { growIn, Icon, IC, Line, money, reduced, shrinkOut, TICK, wait, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
 import "./wallet.css";
 import { EmptyState } from "./dash/EmptyState";
 
 /* The merchant's Wallet («المحفظة»): his store's money, as the owner approved it on 12 Dec 2026 (the mock-up
-   redesign/wip/payments.js, its words word for word). Customers pay him directly; Bastah never holds their money. He owes
-   Bastah a commission on each delivered order, paid within the hours Diwan set, and his Bastah Card rises with his
-   delivered orders (the Silver card opens CliQ for his customers). Every number comes from the server
-   (GET /api/wallet, server/commission.ts); in the tour, or for a guest, the page shows his store with nothing in it.
+   redesign/wip/payments.js, its words word for word). Customers pay him directly; Bastah never holds their money. His
+   Bastah Card rises with his delivered orders (the Silver card opens CliQ for his customers). Every number comes from
+   the server (GET /api/wallet, server/wallet.ts); in the tour, or for a guest, the page shows his store with nothing in
+   it.
 
-   Motion: the pop-ups grow out of the button that opened them and shrink back into it, the slip prints once, the stamp
-   lands; transform and opacity only, plain fades with reduced motion. The card never moves: only its shine follows the
+   Motion: the pop-ups grow out of the button that opened them and shrink back into it; transform and opacity only, plain fades with reduced motion. The card never moves: only its shine follows the
    cursor. */
 
 type Per = "month" | "day";
 type Range = { from: string; to: string } | null;
-type Tab = "all" | WalletPay | "due";
+type Tab = "all" | WalletPay;
 
 /* the four ways to pay, in the mock-up's order; card and Apple Pay are coming soon, not tied to the cards */
 type MethodKey = "cash" | "cliq" | "card" | "applepay";
@@ -65,12 +62,6 @@ function words(lang: Lang) {
         { sh: t("ملكي", "Royal"), adj: t("الملكية", "Royal"), card: t("البطاقة الملكية", "the Royal card"), Card: t("البطاقة الملكية", "The Royal card") },
       ][i],
     jod: t("د.أ", "JOD"),
-    stamp: t("بانتظار التأكيد", "Awaiting confirmation"),
-    when: (hours: number) =>
-      t(
-        `للطلبات الجديدة: كل عمولة تُدفع خلال ${hoursText(hours, "ar")} من انتهاء فترة الإرجاع لطلبها، أو من التوصيل إن لم تكن لديك فترة إرجاع. ويحتفظ كل طلب بمدة الدفع ومهلة السماح اللتين طُلب بهما.`,
-        `For new orders: each commission is due ${hoursText(hours, "en")} after its order's return period ends, or after delivery if you have no return period. Each order keeps the hours to pay and grace days it was placed with.`,
-      ),
   };
 }
 type W = ReturnType<typeof words>;
@@ -224,16 +215,11 @@ function BastahCard({ level, w, store, mini = false, onOpen, expanded }: { level
 
 /** What the page shows with no server to ask (the tour, a guest): the store, and nothing in it yet */
 function emptyWallet(from: string, to: string, today: string): WalletData {
-  const c = SETTING_DEFAULTS.commission;
   return {
     store: { name: loadSetup()?.name ?? "", number: "" },
-    settings: c,
-    payee: SETTING_DEFAULTS.commission_payee,
+    settings: SETTING_DEFAULTS.bastah_card,
     level: { delivered: 0, index: 0, cliqOpen: false, kept: false },
-    period: { from, to, today, sales: 0, byPay: { cash: 0, cliq: 0, card: 0 }, commissionPaid: 0, cashToCollect: 0, commission: 0 },
-    due: { amount: 0, late: 0, pastGrace: 0, payBy: null, held: 0 },
-    objection: { on: false, reviewDays: SETTING_DEFAULTS.commission_objection.reviewDays, latest: null },
-    notice: null,
+    period: { from, to, today, sales: 0, byPay: { cash: 0, cliq: 0, card: 0 }, cashToCollect: 0 },
     pays: ["cash"],
     rows: [],
     rowsCut: 0,
@@ -242,16 +228,11 @@ function emptyWallet(from: string, to: string, today: string): WalletData {
 }
 
 /** What the platform tour shows: the made-up store's own store orders (demoData.ts), worked out the way the server works
-    out a real store's (server/commission.ts) and the way the tour's statement does (reportColumns.ts tourStatement):
-    customers' payments and Bastah's commission on each delivered order, due within the hours to pay after delivery and
-    paid when they end (the tour's made-up payment, dated on its due moment, so "Commission paid" for a period is the
-    statement's "Paid to Bastah" for it); refunded ones owe nothing; cash orders placed in the period and still on their
-    way at its end, never one already a sale in it, are money to collect (storeNumbers collectInPeriod, Reports'
-    Payments rule). Every sum in whole fils. The tour pays nothing and objects to nothing (those buttons need a
-    signed-in store). */
+    out a real store's (server/wallet.ts): what customers paid on each delivered order; cash orders placed in the period
+    and still on their way at its end, never one already a sale in it, are money to collect (storeNumbers collectInPeriod,
+    Reports' Payments rule). Every sum in whole fils. */
 export function tourWallet(from: string, to: string, today: string): WalletData {
   const w = emptyWallet(from, to, today);
-  const s = w.settings;
   let orders: NonNullable<ReturnType<typeof cleanOrder>>[];
   try {
     orders = parseList(localStorage.getItem("seen-orders"), cleanOrder).filter((o) => o.channel === 1);
@@ -261,67 +242,37 @@ export function tourWallet(from: string, to: string, today: string): WalletData 
   const now = Date.now();
   const dayOf = (t: number) => storeToday(new Date(t));
   const inPeriod = (t: number) => dayOf(t) >= from && dayOf(t) <= to;
-  /* the period's end: the end of its last day, or now for one running to today (the statement's asOf) */
+  /* the period's end: the end of its last day, or now for one running to today */
   const end = Math.min(now, dayNumberStart((dayNumberOfKey(to) ?? 0) + 1));
   const delivered = orders.filter((o) => o.status === "delivered").length;
-  const index = levelOf(delivered, s);
+  const index = levelOf(delivered, w.settings);
   const rows: WalletRow[] = [];
-  const f = { sales: 0, paid: 0, collect: 0, commission: 0, due: 0, cash: 0, cliq: 0, card: 0 };
-  let payByNext: number | null = null;
+  const f = { sales: 0, collect: 0, cash: 0, cliq: 0, card: 0 };
   for (const o of [...orders].sort((a, b) => b.created - a.created)) {
     const pay = o.pay ?? "cash";
-    const fee = commissionOf(o.total - (o.delivery ?? 0), s.rateBp);
-    const row = { n: o.id, customer: o.customer, pay, amount: o.total, at: o.created };
-    let sold = false;
-    if (o.status === "delivered") {
-      const done = o.doneAt ?? o.created;
-      const payBy = done + s.payHours * 3_600_000;
-      sold = inPeriod(done);
-      if (payBy > now) {
-        rows.push({ ...row, fee, state: "due", hoursLeft: Math.max(1, Math.ceil((payBy - now) / 3_600_000)) });
-        f.due += toFils(fee);
-        payByNext = payByNext === null ? payBy : Math.min(payByNext, payBy);
-      } else if (sold) rows.push({ ...row, fee, state: "paid" });
-      /* paid on its due moment: in the period that moment falls in (tourStatement's payment day) */
-      if (payBy <= now && inPeriod(payBy)) f.paid += toFils(fee);
-      if (sold) {
-        f.sales += toFils(o.total);
-        f[pay] += toFils(o.total);
-        f.commission += toFils(fee);
-      }
-    } else if (o.status === "refunded") {
-      if (inPeriod(o.created)) rows.push({ ...row, fee: null, state: "back" });
-    } else if (o.status !== "cancelled") rows.push({ ...row, fee, state: "after" });
+    const sold = o.status === "delivered" && inPeriod(o.doneAt ?? o.created);
+    if (sold) {
+      f.sales += toFils(o.total);
+      f[pay] += toFils(o.total);
+    }
+    if (o.status !== "cancelled" && inPeriod(o.created)) rows.push({ n: o.id, customer: o.customer, pay, amount: o.total, ...(o.status === "refunded" ? { back: true as const } : {}), at: o.created });
     /* the tour's orders keep no history: as they are now, before the period's end (orderAt) */
     if (pay === "cash" && collectInPeriod(inPeriod(o.created), sold, orderAt({ ...o, channel: 1 } as unknown as CountedOrder, end))) f.collect += toFils(o.total);
   }
-  const period = {
-    ...w.period,
-    sales: fromFils(f.sales),
-    commissionPaid: fromFils(f.paid),
-    commission: fromFils(f.commission),
-    cashToCollect: fromFils(f.collect),
-    byPay: { cash: fromFils(f.cash), cliq: fromFils(f.cliq), card: fromFils(f.card) },
-  };
-  const due = { ...w.due, amount: fromFils(f.due), payBy: payByNext };
   const cliqOpen = index >= CLIQ_LEVEL;
   const chosen = loadSetup()?.pays ?? ["cash"];
   return {
     ...w,
-    /* «اعترض على العمولة» opens the tour's own statement (components/WalletObjection.tsx tourObjection) */
-    objection: { ...w.objection, on: true },
     level: { delivered, index, cliqOpen, kept: false },
-    period,
-    due,
+    period: { ...w.period, sales: fromFils(f.sales), cashToCollect: fromFils(f.collect), byPay: { cash: fromFils(f.cash), cliq: fromFils(f.cliq), card: fromFils(f.card) } },
     pays: chosen.filter((p): p is "cash" | "cliq" => p === "cash" || (p === "cliq" && cliqOpen)),
     rows,
     now,
   };
 }
 
-/* object: «اعترض على العمولة», opening on the math (start 1) or on his case's stub (start 4) */
-type Kind = "card" | "flow" | "pay";
-type Modal = { kind: Kind; btn: HTMLElement | null } | null;
+/* the card pop-up, and the button it grows out of (null: closed) */
+type Modal = { btn: HTMLElement | null } | null;
 
 export function Wallet() {
   const { lang } = usePrefs();
@@ -344,8 +295,6 @@ export function Wallet() {
   const asked = useRef(0);
   const [tab, setTab] = useState<Tab>("all");
   const [modal, setModal] = useState<Modal>(null);
-  const tableRef = useRef<HTMLElement>(null);
-  const payBtnRef = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async () => {
     const day = storeToday();
@@ -411,15 +360,14 @@ export function Wallet() {
     if (window.location.hash === "#wl-methods") document.getElementById("wl-methods")?.scrollIntoView({ block: "start" });
   }, [d]);
   const level = d?.level.index ?? 0;
-  const settings = d?.settings ?? SETTING_DEFAULTS.commission;
+  const settings = d?.settings ?? SETTING_DEFAULTS.bastah_card;
   const steps = thresholdsOf(settings);
   const delivered = d?.level.delivered ?? 0;
   const next = level < 3 ? steps[level + 1] : null;
   const pct = next ? Math.min(100, (delivered / next) * 100) : 100;
   const leftText = next === null ? t("وصلت إلى أعلى بطاقة", "You're on the highest card") : delivered >= next ? `${t("وصلت إلى ", "You reached ")}${w.level(level + 1).card}` : `${ordersText(next - delivered, lang)}${t(" حتى ", " to ")}${w.level(level + 1).card}`;
 
-  const open = (kind: Kind, btn: HTMLElement | null) => setModal({ kind, btn });
-  const waiting = d?.notice?.status === "waiting";
+  const open = (btn: HTMLElement | null) => setModal({ btn });
 
   /* the level-up replay on the page (a preview: nothing is saved): the hero card shows Silver, the page scrolls to the
      ways to pay and CliQ's tile opens and switches on, then all of it goes back as it is after a few seconds */
@@ -482,25 +430,12 @@ export function Wallet() {
     }
   };
 
-  /* the objection page's «الأرقام صحيحة، سأدفع» comes back here as /wallet?pay=1: the pay pop-up opens once the Wallet
-     is in, when something is due and no receipt is waiting (else he just lands on his Wallet) */
-  const payAsked = useRef(false);
-  useEffect(() => {
-    if (payAsked.current || !d || typeof window === "undefined") return;
-    const q = new URLSearchParams(window.location.search);
-    if (q.get("pay") !== "1") return;
-    payAsked.current = true;
-    q.delete("pay");
-    history.replaceState(null, "", window.location.pathname + (q.size ? `?${q}` : ""));
-    if (d.due.amount > 0 && d.notice?.status !== "waiting" && onServer()) setModal({ kind: "pay", btn: payBtnRef.current });
-  }, [d]);
-
   return (
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="wallet" subtabs={[t("المحفظة", "Wallet")]} activeSub={0} />
       <CardDefs />
       <main data-lang-fade className="wl mx-auto max-w-[1720px] space-y-7 px-5 py-8 md:px-10">
-        {/* the head: the page's name and the two round buttons (the card's progress, how the money reaches him) */}
+        {/* the head: the page's name and the round button (the card's progress) */}
         <div className="wl-head">
           <div>
             {/* PARITY: use PageHead */}
@@ -519,24 +454,9 @@ export function Wallet() {
               pct={pct}
               lang={lang}
               tip={`${t("تقدّم بطاقتك: ", "Your card progress: ")}${leftText}`}
-              expanded={modal?.kind === "card"}
-              onClick={(e) => open("card", e.currentTarget)}
+              expanded={!!modal}
+              onClick={(e) => open(e.currentTarget)}
             />
-            <button
-              type="button"
-              className="wl-hb"
-              aria-haspopup="dialog"
-              aria-expanded={modal?.kind === "flow"}
-              aria-label={t("كيف تصلك أموالك؟", "How does your money reach you?")}
-              data-tip={t("كيف تصلك أموالك؟", "How does your money reach you?")}
-              onClick={(e) => open("flow", e.currentTarget)}
-            >
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
-                <circle cx="12" cy="12" r="9.5" />
-                <path d="M12 7.2v6" />
-                <circle cx="12" cy="16.6" r=".5" fill="currentColor" />
-              </svg>
-            </button>
           </div>
         </div>
 
@@ -555,11 +475,11 @@ export function Wallet() {
           !failed && <div className="wl-panel h-[420px] animate-pulse" aria-busy="true" />
         ) : (
           <>
-            {/* the store's card beside the period's money and the commission due */}
+            {/* the store's card beside the period's money */}
             <section className="wl-panel wl-hero">
               <div className="wl-hero-top">
                 <div className="wl-own">
-                  <BastahCard level={fresh === "idle" ? level : Math.max(level, CLIQ_LEVEL)} w={w} store={d.store} expanded={modal?.kind === "card"} onOpen={(btn) => open("card", btn)} />
+                  <BastahCard level={fresh === "idle" ? level : Math.max(level, CLIQ_LEVEL)} w={w} store={d.store} expanded={!!modal} onOpen={open} />
                   <p className="wl-own-cap">
                     <b>{w.level(fresh === "idle" ? level : Math.max(level, CLIQ_LEVEL)).Card}</b>
                     <span> · {deliveredText(fresh === "idle" ? delivered : Math.max(delivered, steps[CLIQ_LEVEL]), lang)}</span>
@@ -583,39 +503,24 @@ export function Wallet() {
                     />
                   </div>
                   <Figures w={w} d={d} when={when} />
-                  <Strip
-                    w={w}
-                    d={d}
-                    lang={lang}
-                    waiting={waiting}
-                    payBtnRef={payBtnRef}
-                    onPay={(btn) => open("pay", btn)}
-                    onSeeOrders={() => {
-                      setTab("due");
-                      tableRef.current?.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" });
-                    }}
-                  />
                 </div>
               </div>
             </section>
 
             <Methods w={w} d={d} lang={lang} flip={flip} fresh={fresh} />
 
-            <Payments w={w} d={d} lang={lang} tab={tab} setTab={setTab} sectionRef={tableRef} from={p.from} to={p.to} />
+            <Payments w={w} d={d} lang={lang} tab={tab} setTab={setTab} />
           </>
         )}
       </main>
 
       {modal && d && (
         <ModalHost
-          key={modal.kind}
           modal={modal}
           w={w}
           d={d}
           lang={lang}
           close={() => setModal(null)}
-          payBtnRef={payBtnRef}
-          sent={(at) => setData((x) => (x ? { ...x, notice: { status: "waiting", at } } : x))}
           replayed={replayed}
         />
       )}
@@ -735,7 +640,7 @@ function PeriodControls({ w, per, range, today, open, setOpen, pick, pickRange }
   );
 }
 
-/* ---------- the three figures ---------- */
+/* ---------- the figures ---------- */
 function Amount({ w, v }: { w: W; v: number; lang: Lang }) {
   const num = <b dir="ltr">{money(v)}</b>;
   const cur = <small className="cur">{w.jod}</small>;
@@ -762,32 +667,6 @@ function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
       <div className="wl-fig">
         <p className="wl-fl">
           <span className="wl-fic">
-            <Icon k="paid" />
-          </span>
-          <span>{`${t("عمولات مدفوعة ", "Commission paid ")}${when}`}</span>
-        </p>
-        <Amount w={w} v={d.period.commissionPaid} lang={lang} />
-        <p className="wl-fn">
-          {/* each order keeps the rate it was placed at: when the period's orders were charged at another, today's rate is
-              named as today's and the period's own are listed (R24) */}
-          {(d.period.rates ?? []).some((r) => r !== d.settings.rateBp) ? (
-            <>
-              {t("النسبة اليوم ", "Today's rate ")}
-              <span dir="ltr">{rateText(d.settings.rateBp)}%</span>
-              {t("، وتحتفظ الطلبات الأقدم بنسبتها (هذه الفترة: ", "; older orders keep theirs (this period: ")}
-              <span dir="ltr">{(d.period.rates ?? []).map((r) => `${rateText(r)}%`).join(" · ")}</span>
-              {t(")", ")")}
-            </>
-          ) : (
-            <>
-              <span dir="ltr">{rateText(d.settings.rateBp)}%</span> {t("من كل طلب مُسلَّم", "of each delivered order")}
-            </>
-          )}
-        </p>
-      </div>
-      <div className="wl-fig">
-        <p className="wl-fl">
-          <span className="wl-fic">
             <Icon k="cash" />
           </span>
           <span>{t("يُحصَّل عند التوصيل", "Collected on delivery")}</span>
@@ -795,153 +674,6 @@ function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
         <Amount w={w} v={d.period.cashToCollect} lang={lang} />
         <p className="wl-fn">{t("طلبات نقدية لم تصل بعد", "Cash orders not delivered yet")}</p>
       </div>
-    </div>
-  );
-}
-
-
-/* ---------- the commission due (all time; it never follows the period) ---------- */
-/* a magnifier over a receipt (the objection button), two-tone: the lens is the one Lavender-tint shape */
-const AuditIcon = () => (
-  <TT
-    size={18}
-    tint="M20 15.5a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0Z"
-    d={["M10.5 20.2L9 19.2l-2 1.3-2-1.3V4.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v5", "M8 7.5h5M8 10.5h3.5", "M20 15.5a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0Z", "M19 18l2.5 2.5"]}
-  />
-);
-
-function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
-  w: W; d: WalletData; lang: Lang; waiting: boolean; payBtnRef: React.RefObject<HTMLButtonElement | null>;
-  onPay: (btn: HTMLElement) => void; onSeeOrders: () => void;
-}) {
-  const t = w.t;
-  const due = d.due.amount > 0;
-  /* «اعترض على العمولة» opens its own page (/wallet/objection: money is serious, so a plain statement, not a pop-up),
-     while Diwan has objections on and something is due or was charged in the period. His latest case (open, or answered
-     in the last 30 days) turns it into «تابع اعتراضك», to the same page, and an open one shows the amber pill. */
-  const latest = d.objection.latest;
-  const isOpen = latest?.status === "open";
-  const canObject = (onServer() || demoActive()) && d.objection.on && (due || d.period.commission > 0);
-  const caseNo = latest ? <span dir="ltr">#{latest.n}</span> : null;
-  /* the late part split by its grace period: past it (ended) and still in it, in whole fils */
-  const pastGrace = Math.min(d.due.pastGrace ?? 0, d.due.late);
-  const inGrace = fromFils(toFils(d.due.late) - toFils(pastGrace));
-  const cm = (v: number) => (
-    <>
-      {w.jod} <span dir="ltr">{money(v)}</span>
-    </>
-  );
-  return (
-    <div className="wl-strip">
-      <div className="wl-s1">
-        <div className="wl-sst">
-          <p className="wl-sl">
-            <span>{t("عمولة بسطة المستحقة", "Bastah commission due")}</span>
-            <span className="wl-badge">{t("غير مدفوعة · منذ البداية", "Unpaid · All time")}</span>
-          </p>
-          <Amount w={w} v={d.due.amount} lang={lang} />
-        </div>
-        <i className="wl-svl" aria-hidden />
-        <div className="wl-sdl">
-          {/* his open objection (its orders' commission is set aside: not in the amount above, and never late until
-              Bastah answers): the amber pill, above the pay-by line as in the mock-up */}
-          {isOpen && (
-            <p className="o">
-              <span className="wl-opill">
-                {t("اعتراض قيد المراجعة · ", "Objection under review · ")}
-                {caseNo}
-              </span>
-            </p>
-          )}
-          {due ? (
-            <>
-              {/* only a deadline still ahead (never a time already past) */}
-              {d.due.payBy !== null && d.due.payBy > d.now && (
-                <p className="a">
-                  {t("ادفع قبل ", "Pay by ")}
-                  <bdi>{payByText(d.due.payBy, lang)}</bdi>
-                </p>
-              )}
-              {/* the late part still in its grace period, and the part whose grace period has ended (R24) */}
-              {inGrace > 0 && (
-                <p className="b">
-                  {t("منها ", "Of it, ")}
-                  <b>
-                    {cm(inGrace)}
-                    {t(" متأخرة", " is late")}
-                  </b>
-                  {t("، في مهلة السماح", ", in the grace period")}
-                </p>
-              )}
-              {pastGrace > 0 && (
-                <p className="b">
-                  {t("منها ", "Of it, ")}
-                  <b>
-                    {cm(pastGrace)}
-                    {t(" متأخرة", " is late")}
-                  </b>
-                  {t("، انتهت مهلة السماح", ", the grace period has ended")}
-                </p>
-              )}
-            </>
-          ) : (
-            <p className="b">{t("لا عمولة مستحقة عليك الآن.", "No commission due right now.")}</p>
-          )}
-          {/* the last notice he sent was not accepted: Bastah's reason, until he sends a new one */}
-          {d.notice?.status === "rejected" && (
-            <p className="r" role="status">
-              {t("لم نتمكّن من تأكيد دفعتك الأخيرة", "We couldn't confirm your last payment")}
-              {d.notice.reason ? (
-                <>
-                  {t(": ", ": ")}
-                  <bdi>{d.notice.reason}</bdi>
-                </>
-              ) : null}
-            </p>
-          )}
-        </div>
-        {(due || canObject || (latest && onServer())) && (
-          <div className="wl-acts">
-            {latest && onServer() ? (
-              <Link href="/wallet/objection" className="wl-objbtn">
-                <AuditIcon />
-                {t("تابع اعتراضك", "Follow your objection")}
-              </Link>
-            ) : (
-              canObject && (
-                <Link href="/wallet/objection" className="wl-objbtn">
-                  <AuditIcon />
-                  {t("اعترض على العمولة", "Question this commission")}
-                </Link>
-              )
-            )}
-            {due &&
-              (waiting ? (
-                <span className="wl-sact">
-                  <span className="wl-stamp sm">{w.stamp}</span>
-                </span>
-              ) : (
-                onServer() && (
-                  <button ref={payBtnRef} type="button" className="wl-paybtn" aria-haspopup="dialog" onClick={(e) => onPay(e.currentTarget)}>
-                    {t("ادفع العمولة", "Pay commission")}
-                  </button>
-                )
-              ))}
-          </div>
-        )}
-      </div>
-      {due && (
-        <div className="wl-s2">
-          <span className="wl-when">{w.when(d.settings.payHours)}</span>
-          {/* where the focus lands once the receipt is sent: the pay button it was on has turned into the stamp */}
-          <button id="wl-seeorders" type="button" className="wl-go" onClick={onSeeOrders}>
-            {t("اعرض الطلبات", "See the orders")}
-            <span className="ar" aria-hidden>
-              {lang === "ar" ? "←" : "→"}
-            </span>
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -1074,28 +806,6 @@ function Methods({ w, d, lang, flip, fresh }: { w: W; d: WalletData; lang: Lang;
 }
 
 /* ---------- the payments table ---------- */
-function stateWords(w: W, lang: Lang, r: WalletRow): string {
-  const t = w.t;
-  switch (r.state) {
-    case "return":
-      return t("في فترة الإرجاع", "In return period");
-    case "after":
-      return t("بعد التوصيل", "After delivery");
-    case "due":
-      return `${t("مستحقة · باقٍ ", "Due · ")}${hoursText(r.hoursLeft ?? 1, lang)}${t("", " left")}`;
-    case "paid":
-      return t("مدفوعة", "Paid");
-    case "late":
-      /* its grace period over (graceLeft 0): never said to be still in it (R24) */
-      return r.graceLeft === 0 ? t("متأخرة · انتهت مهلة السماح", "Late · grace ended") : t("متأخرة · مهلة السماح", "Late · grace period");
-    case "back":
-      return t("مسترجع", "Refunded");
-    case "held":
-      return t("معترض عليه", "Disputed");
-    case "waived":
-      return t("أُلغيت العمولة", "Commission waived");
-  }
-}
 /* "how long ago", in the mock-up's short words: «قبل 3 د», «قبل ساعة», «قبل ساعتين», «أمس», «قبل يومين» /
    "3 min ago", "1 h ago", "Yesterday", "2 days ago" */
 function ago(ms: number, now: number, lang: Lang) {
@@ -1113,17 +823,11 @@ function ago(ms: number, now: number, lang: Lang) {
   if (d === 1) return ar ? "أمس" : "Yesterday";
   return ar ? (d === 2 ? "قبل يومين" : d <= 10 ? `قبل ${d} أيام` : `قبل ${d} يومًا`) : `${d} days ago`;
 }
-function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
-  w: W; d: WalletData; lang: Lang; tab: Tab; setTab: (t: Tab) => void; sectionRef: React.RefObject<HTMLElement | null>; from: string; to: string;
-}) {
+function Payments({ w, d, lang, tab, setTab }: { w: W; d: WalletData; lang: Lang; tab: Tab; setTab: (t: Tab) => void }) {
   const t = w.t;
   /* the tabs: everything, and each way to pay his card has opened (CliQ once it is open) */
   const tabs: [Tab, string][] = [["all", t("الكل", "All")], ["cash", w.method("cash").name], ...(d.level.cliqOpen ? ([["cliq", w.method("cliq").name]] as [Tab, string][]) : [])];
-  const inPeriod = (r: WalletRow) => {
-    const day = storeToday(new Date(r.at));
-    return day >= from && day <= to;
-  };
-  const rows = d.rows.filter((r) => (tab === "due" ? r.state === "due" || r.state === "late" : inPeriod(r) && (tab === "all" || r.pay === tab)));
+  const rows = d.rows.filter((r) => tab === "all" || r.pay === tab);
   const cell = (v: number) => (
     <span className="wl-num">
       {`${w.jod} `}
@@ -1132,11 +836,11 @@ function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
     </span>
   );
   return (
-    <section ref={sectionRef} className="wl-panel wl-sec scroll-mt-24" aria-labelledby="wl-pays">
+    <section className="wl-panel wl-sec" aria-labelledby="wl-pays">
       <div className="wl-sec-head">
         <div>
           <h2 id="wl-pays">{t("الدفعات", "Payments")}</h2>
-          <p>{t("كل دفعة مع طلبها وطريقتها، وعمولة بسطة عليها.", "Every payment with its order, its method and Bastah's commission on it.")}</p>
+          <p>{t("كل دفعة مع طلبها وطريقتها.", "Every payment with its order and its method.")}</p>
         </div>
         <div className="wl-tabs" role="tablist" aria-label={t("طريقة الدفع", "Payment method")}>
           {tabs.map(([k, label]) => (
@@ -1154,16 +858,11 @@ function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
               <th>{t("العميل", "Customer")}</th>
               <th>{t("الطريقة", "Method")}</th>
               <th className="end">{t("المبلغ", "Amount")}</th>
-              <th className="end">{t("عمولة بسطة", "Bastah commission")}</th>
-              <th>{t("حالة العمولة", "Commission status")}</th>
             </tr>
           </thead>
           <tbody>
             {rows.length ? (
-              rows.map((r) => {
-                const back = r.state === "back";
-                const fee = r.fee ?? commissionOf(r.amount, d.settings.rateBp);
-                return (
+              rows.map((r) => (
                   <tr key={r.n} className="clk" onClick={() => (window.location.href = `/orders?open=${r.n}`)}>
                     <td className="muted">
                       <a href={`/orders?open=${r.n}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>
@@ -1180,88 +879,56 @@ function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
                         {w.method(r.pay).name}
                       </span>
                     </td>
-                    <td className={`end${back ? " back" : ""}`}>{cell(r.amount)}</td>
-                    {/* due or late and partly paid: what is left of it to pay (what "due now" counts), its whole commission under it */}
-                    <td className={`end${r.state === "paid" || back ? " muted" : ""}`}>
-                      {back ? (
-                        "—"
-                      ) : r.left !== undefined && (r.state === "due" || r.state === "late") ? (
-                        <>
-                          {cell(r.left)}
-                          <div className="small">
-                            {t("باقٍ من ", "left of ")}
-                            {`${w.jod} `}
-                            <span dir="ltr">{money(fee)}</span>
-                          </div>
-                        </>
-                      ) : (
-                        cell(fee)
-                      )}
-                    </td>
-                    <td>
-                      <span
-                        className={`wl-pill ${r.state}`}
-                        title={r.state === "late" ? (r.graceLeft === 0 ? t("انتهت مهلة السماح", "The grace period has ended") : `${t("باقٍ ", "")}${daysText(r.graceLeft ?? 0, lang)}${t(" من مهلة السماح", " of the grace period left")}`) : undefined}
-                      >
-                        {stateWords(w, lang, r)}
-                      </span>
+                    <td className="end">
+                      <span className={r.back ? "back" : undefined}>{cell(r.amount)}</span>
+                      {r.back && <div className="small">{t("مسترجع", "Refunded")}</div>}
                     </td>
                   </tr>
-                );
-              })
+              ))
             ) : (
               <tr>
-                <td colSpan={6} className="none">
-                  <EmptyState compact icon="coin" hint={tab === "due" ? t("لا عمولة مستحقة عليك الآن.", "No commission due right now.") : t("لا دفعات بهذه الطريقة بعد.", "No payments with this method yet.")} />
+                <td colSpan={4} className="none">
+                  <EmptyState compact icon="coin" hint={t("لا دفعات بهذه الطريقة بعد.", "No payments with this method yet.")} />
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
-      {/* the table keeps the period's newest settled orders (server/commission.ts ROWS_MAX); every order still owing is
-          always in it, so only older paid ones can be left out, and it says how many */}
-      {tab !== "due" && d.rowsCut > 0 && (
+      {/* the table keeps the period's newest orders (server/wallet.ts ROWS_MAX) and says how many it left out */}
+      {tab === "all" && d.rowsCut > 0 && (
         <p className="mt-3 text-xs font-medium text-muted">
-          {lang === "ar"
-            ? `لا يظهر هنا ${ordersText(d.rowsCut, "ar")} من أوائل هذه الفترة لا عمولة مستحقة عليها. كل طلب عليه عمولة مستحقة ظاهر في الجدول.`
-            : `${ordersText(d.rowsCut, "en")} from earlier in this period, with nothing left to pay, ${d.rowsCut === 1 ? "isn't" : "aren't"} shown here. Every order with commission due is in the table.`}
+          {lang === "ar" ? `لا يظهر هنا ${ordersText(d.rowsCut, "ar")} من أوائل هذه الفترة.` : `${ordersText(d.rowsCut, "en")} from earlier in this period ${d.rowsCut === 1 ? "isn't" : "aren't"} shown here.`}
         </p>
       )}
     </section>
   );
 }
 
-/* ---------- the pop-ups ---------- */
-function ModalHost({ modal, w, d, lang, close, payBtnRef, sent, replayed }: {
-  modal: NonNullable<Modal>; w: W; d: WalletData; lang: Lang; close: () => void; payBtnRef: React.RefObject<HTMLButtonElement | null>;
-  sent: (at: number) => void; replayed: () => void;
-}) {
+/* ---------- the card pop-up ---------- */
+function ModalHost({ modal, w, d, lang, close, replayed }: { modal: NonNullable<Modal>; w: W; d: WalletData; lang: Lang; close: () => void; replayed: () => void }) {
   const bd = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
-  const busy = useRef(false);
   useEffect(() => {
     if (bd.current && box.current) growIn(bd.current, box.current, modal.btn);
     box.current?.querySelector<HTMLElement>("[data-close]")?.focus({ preventScroll: true });
   }, [modal.btn]);
-  /* the pop-up shrinks back into its button (the pay button may have been drawn again meanwhile: its newest); `then`
-     replaces the plain close and its focus return (a sent receipt: the pay button is gone by then) */
+  /* the pop-up shrinks back into its button; `then` replaces the plain close and its focus return */
   const shut = useCallback(
-    async (ms?: number, then?: () => void) => {
+    async (then?: () => void) => {
       if (closing.current || !bd.current || !box.current) return;
       closing.current = true;
-      const back = modal.kind === "pay" ? payBtnRef.current ?? modal.btn : modal.btn;
-      await shrinkOut(bd.current, box.current, back, ms);
+      await shrinkOut(bd.current, box.current, modal.btn);
       if (then) return then();
       close();
-      back?.focus({ preventScroll: true });
+      modal.btn?.focus({ preventScroll: true });
     },
-    [close, modal, payBtnRef],
+    [close, modal],
   );
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy.current) {
+      if (e.key === "Escape") {
         e.preventDefault();
         void shut();
       }
@@ -1270,68 +937,35 @@ function ModalHost({ modal, w, d, lang, close, payBtnRef, sent, replayed }: {
     return () => document.removeEventListener("keydown", esc);
   }, [shut]);
   const t = w.t;
-  const titleId = `wl-mt-${modal.kind}`;
   return (
-    <div ref={bd} className="wl-modal" onMouseDown={(e) => e.target === bd.current && !busy.current && void shut()}>
-      {modal.kind === "pay" ? (
-        <div ref={box} className="wl-rcpt" role="dialog" aria-modal="true" aria-labelledby="wl-payf">
-          <PayDialog
-            w={w}
-            d={d}
-            lang={lang}
-            setBusy={(b) => (busy.current = b)}
-            cancel={() => void shut()}
-            /* the receipt is sent: the pay button turns into the «بانتظار التأكيد» stamp, and the focus goes to «اعرض
-               الطلبات» beside it (as in the mock-up), not to the button that just left, where a keyboard user would lose
-               his place */
-            done={async (at) => {
-              await shut(350, () => {
-                close();
-                sent(at);
-                requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("wl-seeorders")?.focus({ preventScroll: true })));
-              });
-            }}
-          />
-        </div>
-      ) : (
-        <div ref={box} className="wl-mbox" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-          <div className="wl-mhead">
-            <div>
-              <p className="wl-lbl">{modal.kind === "card" ? t("بطاقة بسطة", "Bastah Card") : t("المحفظة", "Wallet")}</p>
-              <h3 id={titleId}>
-                {modal.kind === "card" ? (
-                  <>
-                    {t("بطاقتك الآن ", "You're on the ")}
-                    {w.level(d.level.index).adj}
-                    {t("", " card")}
-                  </>
-                ) : (
-                  t("كيف تصلك أموالك", "How your money reaches you")
-                )}
-              </h3>
-            </div>
-            <button type="button" className="wl-x" data-close aria-label={t("إغلاق", "Close")} onClick={() => void shut()}>
-              <Line d={X_PATH} size={14} />
-            </button>
+    <div ref={bd} className="wl-modal" onMouseDown={(e) => e.target === bd.current && void shut()}>
+      <div ref={box} className="wl-mbox" role="dialog" aria-modal="true" aria-labelledby="wl-mt-card">
+        <div className="wl-mhead">
+          <div>
+            <p className="wl-lbl">{t("بطاقة بسطة", "Bastah Card")}</p>
+            <h3 id="wl-mt-card">
+              {t("بطاقتك الآن ", "You're on the ")}
+              {w.level(d.level.index).adj}
+              {t("", " card")}
+            </h3>
           </div>
-          {modal.kind === "card" ? (
-            <CardModal
-              w={w}
-              d={d}
-              lang={lang}
-              onReplayed={() =>
-                void shut(undefined, () => {
-                  close();
-                  modal.btn?.focus({ preventScroll: true });
-                  replayed();
-                })
-              }
-            />
-          ) : (
-            <FlowModal w={w} d={d} lang={lang} />
-          )}
+          <button type="button" className="wl-x" data-close aria-label={t("إغلاق", "Close")} onClick={() => void shut()}>
+            <Line d={X_PATH} size={14} />
+          </button>
         </div>
-      )}
+        <CardModal
+          w={w}
+          d={d}
+          lang={lang}
+          onReplayed={() =>
+            void shut(() => {
+              close();
+              modal.btn?.focus({ preventScroll: true });
+              replayed();
+            })
+          }
+        />
+      </div>
     </div>
   );
 }
@@ -1514,343 +1148,6 @@ function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang
             </button>
           </div>
         )}
-      </div>
-    </>
-  );
-}
-
-function FlowModal({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
-  const t = w.t;
-  const ex = 50;
-  const fee = commissionOf(ex, d.settings.rateBp);
-  const g = d.settings.graceDays;
-  const n = (v: number) => (
-    <span className="num">
-      {`${w.jod} `}
-      <span dir="ltr">{money(v)}</span>
-
-    </span>
-  );
-  const steps: [IconKey, string, React.ReactNode][] = [
-    ["pay", t("العميل يدفع لك", "The customer pays you"), <>{n(ex)} {t("مباشرة إلى حسابك بكليك أو البطاقة أو Apple Pay، أو نقدًا عند التوصيل", "straight to your account by CliQ, card or Apple Pay, or in cash on delivery")}</>],
-    ["wait", t("تنتهي فترة الإرجاع", "The return period ends"), t("أو يُسلَّم الطلب إن لم تكن لديك فترة إرجاع. الطلب المسترجع بلا عمولة.", "or the order is delivered, if you have no return period. A returned order owes no commission.")],
-    ["dk", t("تدفع لبسطة عمولتها", "You pay Bastah its commission"), <>{n(fee)} {t("خلال ", "within ")}{hoursText(d.settings.payHours, lang)}{t(" من ذلك", " from then")}</>],
-  ];
-  const rungs: [keyof typeof IC, string][] = [
-    ["now", t("تصبح العمولة متأخرة فورًا، دون إنذار", "It's overdue right away, with no further notice")],
-    ["bell", t(`نذكّرك، ولديك مهلة ${daysText(g, "ar")}`, `We remind you, and you get ${g} more ${g === 1 ? "day" : "days"}`)],
-    ["pause", t("بعدها يتوقف متجرك مؤقتًا، بعد إشعارك", "Then your store is paused, after we tell you")],
-    ["court", t("ثم نطالب بالمبلغ أمام المحاكم مع المصاريف", "Then we claim it in court, with the costs")],
-  ];
-  return (
-    <>
-      <p className="wl-msub">
-        {t(
-          "يدفع لك عملاؤك مباشرة، وتدفع أنت لبسطة عمولتها عن كل طلب. مثلًا، طلب بقيمة 50 دينارًا:",
-          "Your customers pay you directly, and you pay Bastah its commission on each order. For example, a 50 JOD order:",
-        )}
-      </p>
-      <p className="wl-msub">
-        {t(
-          "النسبة ومدة الدفع ومهلة السماح هنا هي الحالية، للطلبات الجديدة؛ ويحتفظ كل طلب بما طُلب به.",
-          "The rate, hours to pay and grace days here are today's, for new orders; each order keeps the ones it was placed with.",
-        )}
-      </p>
-      <ol className="wl-jflow">
-        {steps.map(([k, b, s], i) => (
-          <li key={k}>
-            <span className="wl-jic">
-              {/* «تدفع لبسطة عمولتها»: Bastah's square app icon, not the B alone (owner, 16 Dec 2026) */}
-              {k === "dk" ? <img src="/brand/bastah-app-icon-lavender.svg" alt="" width={36} height={36} className="block rounded-[9px]" /> : <Icon k={k} size={36} />}
-            </span>
-            <span className="wl-jn">{i + 1}</span>
-            <b>{b}</b>
-            <small>{s}</small>
-          </li>
-        ))}
-      </ol>
-      <section className="wl-late" aria-labelledby="wl-late-t">
-        <h4 id="wl-late-t">{t("إن تأخّرت في الدفع", "If you pay late")}</h4>
-        <ol className="wl-rungs">
-          {rungs.map(([k, s], i) => (
-            <li key={k} className={`r${i + 1}`}>
-              <span className="wl-ric">
-                <Icon k={k} size={18} />
-              </span>
-              <span>{s}</span>
-            </li>
-          ))}
-        </ol>
-        <p className="wl-safe">
-          <Icon k="safe" size={16} />
-          <span>{t("بياناتك تبقى محفوظة، ويعود متجرك فور الدفع", "Your data stays safe, and your store reopens as soon as you pay")}</span>
-        </p>
-      </section>
-    </>
-  );
-}
-
-/* ---------- «ادفع العمولة»: Bastah's printer prints the commission slip; the proof goes with «دفعتُ — أرسل الإشعار» ---------- */
-
-function SlipRow({ w, label, value, ltr = false }: { w: W; label: string; value: string; ltr?: boolean }) {
-  const t = w.t;
-  /* the whole row copies its value; the small copy icon (components/CopyButton.tsx, the owner's pick for tight places)
-     turns into a tick, and a failed copy says so instead of pretending */
-  const { state, pulse, copy } = useCopyFeedback();
-  return (
-    <button
-      type="button"
-      className={`wl-sr${state === "copied" ? " done" : ""}`}
-      title={t("انقر للنسخ", "Click to copy")}
-      onClick={() => void copy(value)}
-    >
-      {/* the small copy icon sits beside the label, never over the value (a long IBAN wraps under it freely) */}
-      <span className="k">
-        {label}
-        <span className="wl-cpi" aria-hidden>
-          <CopyGlyph state={state} pulse={pulse} size={14} />
-        </span>
-      </span>
-      <span className="v" {...(ltr ? { dir: "ltr" } : {})}>
-        <bdi>{value}</bdi>
-      </span>
-      <CopyStatus state={state} copied={t("تم النسخ", "Copied")} failed={t("تعذّر النسخ", "Couldn't copy")} />
-    </button>
-  );
-}
-
-function PayDialog({ w, d, lang, setBusy, cancel, done }: { w: W; d: WalletData; lang: Lang; setBusy: (b: boolean) => void; cancel: () => void; done: (at: number) => Promise<void> }) {
-  const t = w.t;
-  const [file, setFile] = useState<File | null>(null);
-  const [url, setUrl] = useState("");
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
-  const [over, setOver] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [stamped, setStamped] = useState(false);
-  const slip = useRef<HTMLDivElement>(null);
-  const stamp = useRef<HTMLSpanElement>(null);
-  /* where the stamp lands: brought into view inside the pop-up while the dots show */
-  const spot = useRef<HTMLDivElement>(null);
-  const key = useRef(Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, "0")).join(""));
-  const bank = lang === "ar" ? d.payee.bank.ar : d.payee.bank.en;
-
-  /* the slip prints once, out of the printer's mouth */
-  useEffect(() => {
-    if (!reduced()) slip.current?.animate([{ transform: "translateY(-100%)" }, { transform: "none" }], { duration: 1500, delay: 380, easing: "cubic-bezier(.33,1,.68,1)", fill: "backwards" });
-  }, []);
-  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
-  /* the stamp lands on the slip: 1.25 → 1 with a slight settle */
-  useEffect(() => {
-    if (!stamped || !stamp.current) return;
-    stamp.current.animate(
-      reduced()
-        ? [{ opacity: 0 }, { opacity: 1 }]
-        : [
-            { transform: "rotate(-9deg) scale(1.25)", opacity: 0 },
-            { transform: "rotate(-9deg) scale(.98)", opacity: 1, offset: 0.72 },
-            { transform: "rotate(-9deg) scale(1)", opacity: 1 },
-          ],
-      { duration: reduced() ? 200 : 350, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" },
-    );
-  }, [stamped]);
-
-  const take = (f: File | null | undefined) => {
-    if (!f) return;
-    if (!/^image\//.test(f.type) && f.type !== "application/pdf") return setError(t("أرفق إثبات الدفع أولًا، صورة أو PDF.", "Attach the proof of payment first, an image or a PDF."));
-    if (f.size > FILE_MAX) return setError(t("الملف أكبر من 5 ميجابايت. أرفق ملفًا أصغر.", "The file is larger than 5 MB. Attach a smaller one."));
-    setError("");
-    setFile(f);
-    setUrl(/^image\//.test(f.type) ? URL.createObjectURL(f) : "");
-  };
-
-  const send = async () => {
-    if (sending) return;
-    if (!file) return setError(t("أرفق إثبات الدفع أولًا، صورة أو PDF.", "Attach the proof of payment first, an image or a PDF."));
-    setSending(true);
-    setBusy(true);
-    setError("");
-    /* as the mock-up: while sending, scroll the slip (and, on a narrow screen, the pop-up) so the stamp's spot is in view */
-    const at = spot.current;
-    if (at)
-      for (const box of [at.closest(".wl-slipw"), at.closest(".wl-rcpt")]) {
-        if (!(box instanceof HTMLElement) || box.scrollHeight <= box.clientHeight + 1) continue;
-        const r = at.getBoundingClientRect(), e = box.getBoundingClientRect();
-        const mid = r.top + r.height / 2 - e.top;
-        if (mid < 60 || mid > e.height - 60) box.scrollTo({ top: box.scrollTop + mid - e.height / 2, behavior: reduced() ? "auto" : "smooth" });
-      }
-    const data = await new Promise<string>((res) => {
-      const r = new FileReader();
-      r.onload = () => res(String(r.result).replace(/^data:[^,]*,/, ""));
-      r.onerror = () => res("");
-      r.readAsDataURL(file);
-    });
-    /* the dots for about half a second, and for as long as the server takes */
-    const [r] = await Promise.all([merchantCall("/api/wallet/notice", "POST", { data, type: file.type, name: file.name, note, key: key.current }), wait(reduced() ? 150 : 500)]);
-    if (!r || r.status !== 200) {
-      setSending(false);
-      setBusy(false);
-      const why = r?.data?.result;
-      return setError(
-        why === "invalid"
-          ? t("أرفق إثبات الدفع أولًا، صورة أو PDF.", "Attach the proof of payment first, an image or a PDF.")
-          : why === "waiting"
-            ? t("أرسلت إشعارًا من قبل، وهو بانتظار التأكيد.", "You already sent a receipt, and it is awaiting confirmation.")
-            : why === "nothing-due"
-              ? t("لا عمولة مستحقة عليك الآن.", "No commission due right now.")
-              : why === "too-many-tries"
-                ? t("محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا.", "Too many tries. Wait a few minutes and try again.")
-                : why === "storage-full"
-                  ? t("لا تستطيع بسطة استقبال ملفات جديدة الآن. حاول لاحقًا.", "Bastah can't take new files right now. Try again later.")
-                  : t("لم يُرسل الإشعار. تحقّق من الاتصال وحاول مجددًا.", "The receipt wasn't sent. Check your connection and try again."),
-      );
-    }
-    setStamped(true);
-    await wait((reduced() ? 200 : 350) + 1200);
-    setBusy(false);
-    await done(Number(r.data?.notice?.at) || Date.now());
-  };
-
-  return (
-    <>
-      <div className="wl-pst">
-        <div className="wl-prn">
-          <div className="wl-prn-top">
-            <span className="wl-prn-id">
-              <BastahLogo variant="mark" tone="on-dark" height={18} hidden />
-              {t("عمولة بسطة", "Bastah commission")}
-            </span>
-            <span className="wl-prn-led" aria-hidden />
-          </div>
-          <div className="wl-mouth" aria-hidden>
-            <i />
-          </div>
-        </div>
-        <div className="wl-slipw">
-          <div className="wl-slip" ref={slip}>
-            <div className="wl-sh">
-              <h3>{t("عمولة بسطة المستحقة", "Bastah commission due")}</h3>
-              <div className="val">
-                {lang === "ar" ? (
-                  <>
-                    <small>{w.jod}</small>
-                    <b dir="ltr">{money(d.due.amount)}</b>
-                  </>
-                ) : (
-                  <>
-                    <b dir="ltr">{money(d.due.amount)}</b>
-                    <small>{w.jod}</small>
-                  </>
-                )}
-              </div>
-              {d.due.payBy !== null && d.due.payBy > d.now && (
-                <small>
-                  {t("ادفع قبل ", "Pay by ")}
-                  <bdi>{payByText(d.due.payBy, lang)}</bdi>
-                </small>
-              )}
-              <span className="wl-when">{w.when(d.settings.payHours)}</span>
-            </div>
-            <div className="wl-scols">
-              <div className="wl-ssec">
-                <b>
-                  <img className="wl-sic" src={LOGOS.cliq} alt="CliQ" />
-                </b>
-                <SlipRow w={w} label={t("الاسم المستعار", "Alias")} value={d.payee.cliqAlias} ltr />
-                <SlipRow w={w} label={t("الاسم", "Name")} value={d.payee.cliqName} ltr />
-                <SlipRow w={w} label={t("البنك", "Bank")} value={bank} />
-              </div>
-              <div className="wl-ssec">
-                <b>
-                  <span className="wl-sic">
-                    <Bank />
-                  </span>
-                  {t("تحويل بنكي", "Bank transfer")}
-                </b>
-                <SlipRow w={w} label={t("اسم البنك", "Bank name")} value={bank} />
-                <SlipRow w={w} label={t("اسم الحساب", "Account name")} value={d.payee.accountName} ltr />
-                <SlipRow w={w} label={t("رقم الآيبان (IBAN)", "IBAN")} value={d.payee.iban} ltr />
-              </div>
-            </div>
-            <div className="wl-ssec wl-sone">
-              <SlipRow w={w} label={t("اكتب رقم متجرك في ملاحظة التحويل", "Put your store number in the transfer note")} value={`#${d.store.number}`} ltr />
-            </div>
-            <div ref={spot} className="wl-stampw" aria-hidden>
-              {stamped && (
-                <span ref={stamp} className="wl-stamp big">
-                  {w.stamp}
-                </span>
-              )}
-            </div>
-            <div className="wl-zig" aria-hidden>
-              <svg viewBox="0 0 100 10" preserveAspectRatio="none" fill="currentColor">
-                <polygon points={ZIG_POINTS} />
-              </svg>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="wl-form">
-        <div className="wl-fhead">
-          <div>
-            <h3 id="wl-payf">{t("أرسل إثبات الدفع", "Send your proof of payment")}</h3>
-            <p>{t("بعد التحويل، أرفق صورة الإيصال لنتأكد منه.", "After you transfer, attach the receipt so we can confirm it.")}</p>
-          </div>
-          <button type="button" className="wl-x" data-close aria-label={t("إغلاق", "Close")} disabled={sending} onClick={cancel}>
-            <Line d={X_PATH} size={14} />
-          </button>
-        </div>
-        <div className="wl-proof">
-          {file ? (
-            <div className="wl-chip">
-              {url ? <img src={url} alt="" /> : <span className="wl-pdf">PDF</span>}
-              <span>
-                <bdi>{file.name}</bdi>
-                <small>{t("إثبات الدفع", "Proof of payment")}</small>
-              </span>
-              <button type="button" className="wl-hb" aria-label={t("إزالة الملف", "Remove the file")} disabled={sending} onClick={() => (setFile(null), setUrl(""))}>
-                <Line d={X_PATH} size={13} />
-              </button>
-            </div>
-          ) : (
-            <label
-              className={`wl-drop${over ? " over" : ""}${error && !file ? " bad" : ""}`}
-              onDragOver={(e) => (e.preventDefault(), setOver(true))}
-              onDragLeave={() => setOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setOver(false);
-                take(e.dataTransfer.files?.[0]);
-              }}
-            >
-              <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" onChange={(e) => take(e.target.files?.[0])} />
-              <Line d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" size={36} width={1.6} />
-              <span>
-                <b>{t("أرفق إثبات الدفع", "Attach proof of payment")}</b>
-                <small>{t("صورة أو PDF، أو اسحبه إلى هنا", "An image or a PDF, or drop it here")}</small>
-              </span>
-              <span className="wl-browse">{t("تصفّح", "Browse")}</span>
-            </label>
-          )}
-        </div>
-        <label className="wl-lbl2" htmlFor="wl-note">
-          {t("ملاحظات (اختياري)", "Notes (optional)")}
-        </label>
-        <textarea id="wl-note" className="wl-ta" rows={3} maxLength={300} dir="auto" value={note} disabled={sending} onChange={(e) => setNote(e.target.value)} />
-        {error && (
-          <p className="wl-err" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="button" className={`wl-send${sending ? " sending" : ""}`} aria-busy={sending} onClick={() => void send()}>
-          <span className="lbl">{t("دفعتُ — أرسل الإشعار", "I've paid — send the receipt")}</span>
-          <span className="dots" aria-hidden>
-            <i />
-            <i />
-            <i />
-          </span>
-        </button>
       </div>
     </>
   );

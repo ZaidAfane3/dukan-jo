@@ -350,21 +350,11 @@ export function Drawer({ label, onClose, children }: { label: string; onClose: (
   );
 }
 
-/** One money line of the order summary (a fee the page adds: Bastah's commission on the objection page) */
-export const SumRow = ({ label, children }: { label: React.ReactNode; children: React.ReactNode }) => (
-  <div className="ob-row">
-    <span>{label}</span>
-    <span>{children}</span>
-  </div>
-);
-
 /** The order panel: number, time and status, the customer, the products and under them every money line of the order as
     one receipt (owner, 15 Dec 2026: "everything should be under the summary of order"): the products' subtotal, the
-    discount (a code's or an automatic one's, with their names), the delivery fee, any fees, the total, then how it is paid and whether it is paid. Then the delivery, the
+    discount (a code's or an automatic one's, with their names), the delivery fee, the total, then how it is paid and whether it is paid. Then the delivery, the
     page's extras, the journey through the five stages, and the footer's invoice and one-step move. No money line lives
-    anywhere else in the panel. `fees`: fee lines in the total the page adds (SumRow), before the total. `below`: money
-    that is not in the total (Bastah's commission on the objection page), as its own block under a divider at the end
-    of the summary, so the lines above still add up to the total. `payAction`: what the page
+    anywhere else in the panel. `payAction`: what the page
     does with the payment («تم استلام الدفع»), under its status. `extras`: what the page keeps that the mock-up has no
     place for (reaching the customer, the Bastah Ship state, the customer's note, cancelling, deleting). */
 export function OrderPanel({
@@ -373,8 +363,6 @@ export function OrderPanel({
   onClose,
   onMove,
   invoice,
-  fees,
-  below,
   payAction,
   extras,
 }: {
@@ -385,8 +373,6 @@ export function OrderPanel({
   onMove?: (to: StatusKey) => void;
   /* «الفاتورة» (components/InvoiceSheet.tsx OrderInvoice): left out when Diwan switched invoice printing off */
   invoice?: React.ReactNode;
-  fees?: React.ReactNode;
-  below?: React.ReactNode;
   payAction?: React.ReactNode;
   extras?: React.ReactNode;
 }) {
@@ -495,7 +481,6 @@ export function OrderPanel({
               <span>{feeText}</span>
             </div>
           )}
-          {fees}
           <div className="ob-row ob-tot">
             <b>{b.total}</b>
             <b><Money n={row.total} lang={lang} /></b>
@@ -518,7 +503,6 @@ export function OrderPanel({
               {payAction}
             </div>
           )}
-          {below && <div className="ob-sum-pay">{below}</div>}
         </div>
 
         {/* «التوصيل»: how it reaches the customer and where (its fee is in the summary above). The mock-up's

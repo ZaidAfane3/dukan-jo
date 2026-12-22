@@ -460,8 +460,8 @@ export const ShopSkeleton = () => (
     latest tickets */
 export const HomeSkeleton = () => (
   <div className="space-y-[18px]">
-    <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-      {Array.from({ length: 4 }, (_, i) => (
+    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+      {Array.from({ length: 3 }, (_, i) => (
         <div key={i} className={`${card} !p-4 flex min-h-[88px] flex-col justify-center gap-2.5`}>
           <Bone className="h-7 w-10" />
           <Bone className="h-3 w-28" />

@@ -12,44 +12,39 @@ PostgreSQL.
 - **Website:** the landing page, solutions, industries, FAQ, about, contact, privacy and terms, in Arabic (right to left,
   the default) and English (`/en/...`).
 - **Sign-up and setup:** account (email or phone, optional 2-step code), store setup and onboarding.
-- **Merchant dashboard:** orders (board, archive, invoices), products, wallet (commission and the «اعترض» objection),
+- **Merchant dashboard:** orders (board, archive, invoices), products, wallet (what customers paid by way to pay, and the Bastah Card),
   marketing (abandoned carts, discounts, campaigns, repurchase reminders, customer notifications), info pages, reports
   (the overview, «أقسام التقارير» / report sections: summary, sales and orders at `/reports?view=sections`, and report
-  files: nine types as CSV or PDF, each with the columns the merchant picks, from one column list in
-  `components/reportColumns.ts`, including the order lines and the Bastah commission statement: a new report starts on
+  files: eight types as CSV or PDF, each with the columns the merchant picks, from one column list in
+  `components/reportColumns.ts`, including the order lines: a new report starts on
   the type's «نظرة سريعة» / Quick look columns, adjusted with switches in folding sections, each column with a «؟» that
   says what it counts (`components/ReportColumnPicker.tsx`, rules in `components/reportPicker.ts`); never a customer's
   phone, address or email), settings, support tickets. What the reports need is kept when it happens (`server/reportData.ts`, rules in
   `components/reportFacts.ts`): every order status and payment change (`order_status_history`), refunds
   (`order_refunds`), every stock change (`stock_history`), each order line's cost price, VAT rate and SKU from when it
-  was sold, the delivery fee a free delivery discount waived, and each order's commission rate, hours to pay and grace
-  days. Every report figure (the home page, Reports and the files) comes from one shared function per figure, in whole
+  was sold, and the delivery fee a free delivery discount waived. Every report figure (the home page, Reports and the files) comes from one shared function per figure, in whole
   fils and Jordan days: a sale counts on the day it became one (read from that history, `components/orderHistory.ts`)
   and stays there; a later refund (or cancel or move back) is its own entry on its own day, so a period that ended never
   changes; counts and amounts of a past period (still to collect, on the way, orders by status, test orders, every
   Order lines cell) are as they stood at its end, and a file's day rows read their orders at the end of the file's
   period, so they add up to its Total. Profit = net sales after refunds − sales with unknown cost − total costs (cost
-  of goods less goods returned, Bastah's commission as its own dated entries, free delivery he paid for, and the sales
+  of goods less goods returned, free delivery he paid for, and the sales
   tax due for a store with a tax number), where total costs and profit count only the orders whose every cost is known
   (`components/sectionNumbers.ts` profitIn, summaryFigures). Reports read every store order page by page
   (`GET /api/orders?all=1&before=…`, 10,000 a page, each page with only its own orders' status history), up to 300,000
   orders (`components/orderCut.ts`); past that, the home page, Reports and every file built from the orders say, for
-  every period, that orders placed before the oldest one read, and their later sales, refunds and commission, are not
-  counted. The Bastah commission statement
-  is the Wallet's own ledger as it stood at the period's end (commission given back on its own line); a commission
-  payment counts on the day Bastah recorded it (its typed paid-on day is shown), and a corrected payment is kept in
-  `payment_edits` as a reversal and a new entry on the day of the correction. **Closed months:** a month that has
-  ended (Jordan time) is worked out once and saved (`closed_months`, sealed: every Summary figure, the month's
-  commission statement and every report file's rows with every column), then read as saved, never worked out again
+  every period, that orders placed before the oldest one read, and their later sales and refunds, are not
+  counted. **Closed months:** a month that has
+  ended (Jordan time) is worked out once and saved (`closed_months`, sealed: every Summary figure and
+  every report file's rows with every column), then read as saved, never worked out again
   (`components/closedMonths.ts` closeMonth, `server/closedMonths.ts`, `GET /api/closed-months`). There is no timer: a
-  month is closed the first time Reports, a file or the statement needs it after it ended (saved with `ON CONFLICT DO
-  NOTHING`, so two requests at once keep one row; the months before it are closed first, each statement opening on the
-  last one's closing), and only once it has settled, 30 minutes after it ended (`SETTLE_MS`), from one consistent
+  month is closed the first time Reports or a file needs it after it ended (saved with `ON CONFLICT DO
+  NOTHING`, so two requests at once keep one row; the months before it are closed first), and only once it has settled, 30 minutes after it ended (`SETTLE_MS`), from one consistent
   snapshot of the database. Each closed month also saves its watermark (`closed_months.marks`, `server/closedMarks.ts`:
-  the highest id it saw of status history, refunds, payments, payment corrections and objections): anything it did not
-  see (a refund, a cancel, Bastah's answer to an objection, a payment, one of his own orders saved late, or a change
+  the highest id it saw of status history and refunds): anything it did not
+  see (a refund, a cancel, one of his own orders saved late, or a change
   stamped just before midnight but saved after the closing) counts once, in a later month (`markedAt`). A month that
-  ended but is not closed is worked out from its own days, statement, stock at its end and the closed-carts line; a
+  ended but is not closed is worked out from its own days, stock at its end and the closed-carts line; a
   month before the store opened says so («قبل افتتاح متجرك»). The tour keeps its status changes in its own storage
   (`components/tourMoves.ts`) so its months follow the same rule. Report files and the Reports page cover this
   month (live, «الشهر الحالي · لم ينتهِ بعد») or any month, quarter or year: its closed months as saved («شهر مُقفل ·
@@ -161,7 +156,7 @@ checkout, order page and emails follow it; the merchant's forms ask the store's 
 `components/demoData.ts`). The store designer opens in it but is view-only. Every dashboard feature shows sample data
 there: two years of orders (most in the last three months, so Reports can compare periods), new and returning
 customers, discounts, sizes and colours, brands, cost prices and SKUs, Bastah Ship / own courier / pickup, refunds, abandoned
-carts at every stage, cart reminders, customer notifications, pages, the bell, the Wallet and its objection statement.
+carts at every stage, cart reminders, customer notifications, pages, the bell, the Wallet.
 Its past months are closed in the browser with the same closing function (`components/tourClosedMonths.ts`, kept in
 the tab's storage).
 A new dashboard feature gets its sample data in `demoData.ts` too (`components/demoData.test.ts` checks the basics).

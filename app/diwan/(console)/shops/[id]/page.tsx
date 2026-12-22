@@ -22,7 +22,6 @@ import { domainForPeople, type DomainError, type DomainState } from "@/component
 import { findTheme } from "@/components/themes";
 import { latin } from "@/components/digits";
 import { dateLocale } from "@/components/content";
-import { ShopCommission } from "@/components/diwan/ShopCommission";
 
 type Shop = {
   id: string;
@@ -89,7 +88,7 @@ type Shop = {
 };
 /* a part of the store's history: its newest rows and how many there are; null when this role can't see that part */
 type Part<R> = { rows: R[]; count: number } | null;
-/* purpose: "commission" when it pays Bastah's commission (only those lower what the store owes on its Wallet) */
+/* purpose: "commission" on a payment marked while Bastah took a commission (until 22 Dec 2026), else empty */
 type PayRow = { id: string; amount: string; method: string; reference: string; paid_on: string; note: string; purpose: string | null; marked_by: string | null };
 type ThemeRow = { id: string; theme_id: string; theme_name: Bi | null; price: string; method: string | null; paid_at: string };
 type TicketRow = { number: number; subject: string; kind: TKind; status: TStatus; priority: TPriority; created_at: string; updated_at: string };
@@ -443,10 +442,6 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
               </Info>
             </div>
 
-            {/* Bastah's commission and the Bastah Card for this store: its card, what it owes, its own values and the
-                payment notices its merchant sent from his Wallet (components/diwan/ShopCommission.tsx) */}
-            {d.can.billing && <ShopCommission id={id} onChange={s.reload} />}
-
             {/* the store's history with Bastah, newest first in each part */}
             <h2 className="mb-4 mt-10 text-xl font-extrabold tracking-tight">{t("History with Bastah", "السجل مع بسطة")}</h2>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -463,7 +458,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                       <>
                         {[
                           f.date(r.paid_on),
-                          r.purpose === "commission" ? t("Bastah's commission", "عمولة بسطة") : t("not the commission", "ليست للعمولة"),
+                          r.purpose === "commission" ? t("Bastah's commission", "عمولة بسطة") : "",
                           r.marked_by ? t(`marked by ${r.marked_by}`, `سجّلها ${r.marked_by}`) : "",
                         ]
                           .filter(Boolean)
@@ -877,10 +872,6 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [pay, setPay] = useState({ amount: "", method: "cliq", reference: "", paidOn: todayJo() });
-  /* the payment is toward Bastah's commission: it lowers what the store owes on its Wallet (server/commission.ts).
-     Ticked at first: Bastah has no plans, so what a store pays it is its commission unless staff untick it (a payment
-     marked wrong is put right with "Correct"). */
-  const [forCommission, setForCommission] = useState(true);
   const [busy, setBusy] = useState(false);
   /* every action here needs the staff member's own password with it (server/staffConfirm.ts passwordAgain) */
   const [myPassword, setMyPassword] = useState("");
@@ -1011,14 +1002,10 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
           </label>
         </div>
         <input maxLength={300} dir="auto" placeholder={t("Note (optional)", "ملاحظة (اختياري)")} value={note} onChange={(e) => setNote(e.target.value)} className={field} />
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={forCommission} onChange={(e) => setForCommission(e.target.checked)} className="size-4 accent-primary" />
-          {t("This pays Bastah's commission (it lowers what the store owes on its Wallet)", "هذه دفعة لعمولة بسطة (تُنقص ما على المتجر في محفظته)")}
-        </label>
       </>
     );
     /* a payment on its own: Bastah has no plans or free trial, so nothing is extended with it */
-    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey, ...(forCommission ? { purpose: "commission" } : {}) });
+    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey });
   }
 
   return (

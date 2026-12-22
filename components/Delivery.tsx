@@ -557,7 +557,7 @@ export const payWords = {
 export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; id: string; value: Payment[]; onChange: (v: Payment[]) => void; error?: string }) {
   const t = payWords[lang];
   /* CliQ opens with the Silver Bastah Card (or stays on for a store that had it before the cards): until then it is
-     greyed here, as the checkout and the server refuse it (server/commission.ts). It can be turned on only once the
+     greyed here, as the checkout and the server refuse it (server/wallet.ts). It can be turned on only once the
      card says it is open (walletCard.ts cliqOffered): not while the card is on its way, nor when it could not be read */
   const card = useWalletCard();
   const bastahOn = storePays(usePublicSettings());

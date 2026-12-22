@@ -21,7 +21,7 @@ export { STORE_ORDERS_PAGES } from "./orderCut";
 
 /** Every store order of the signed-in merchant, newest first, page by page (GET /api/orders?all=1, then &before=<next>
     until "next" is null). `cutBefore`: when STORE_ORDERS_PAGES pages were read and there are more, the time the oldest
-    order read was placed (an older order was not read: neither it nor its later sale, refund or commission is in any
+    order read was placed (an older order was not read: neither it nor its later sale or refund is in any
     figure, components/orderCut.ts cutNote), else null. Throws when the server can't be reached,
     says no, or a page takes longer than 30 s. */
 export async function fetchStoreOrders(signal: AbortSignal, get: typeof fetch = fetch): Promise<{ rows: StoreOrderRow[]; hand: Map<number, OrderFacts>; cutBefore: number | null }> {
@@ -63,7 +63,7 @@ export type StoreOrders = {
   /** When the numbers were last read */
   at: Date | null;
   /** Not every store order could be read (more than STORE_ORDERS_PAGES pages): the time the oldest one read was placed;
-      the orders placed before it, and their later sales, refunds and commission, are in no figure, so every page and
+      the orders placed before it, and their later sales and refunds, are in no figure, so every page and
       file built from these orders says so whatever its period (components/orderCut.ts cutNote); null when every order
       was read */
   cutBefore: number | null;

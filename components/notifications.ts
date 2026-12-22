@@ -16,7 +16,7 @@ export type LocalKind = "taskDone" | "couponCreated" | "reminderSent" | "remindA
 /* supportViewed is no longer sent ("Log in as merchant" was removed on 2026-11-16); kept so older messages still read */
 export type ServerKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
-  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected" | "objectionAnswered" | "contactMessage";
+  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "contactMessage";
 export type NotificationKind = LocalKind | ServerKind;
 
 /** Which filter tab a notification belongs to (matches the tab order in content.ts). */
@@ -45,9 +45,6 @@ export const NOTIFICATION_TAB: Record<NotificationKind, 1 | 2 | 3 | 4 | 5> = {
   campaignStopped: 1, /* Bastah stopped one of his marketing campaigns */
   contactMessage: 5, /* a visitor wrote from his store's contact form (Store activity) */
   storeBusy: 1, /* his store took as many orders as it can in an hour: new customers are asked to try again */
-  commissionConfirmed: 4, /* Bastah confirmed the commission he paid (Payments) */
-  commissionRejected: 4, /* Bastah could not confirm it */
-  objectionAnswered: 4, /* Bastah answered his objection to the commission */
   supportViewed: 1,
   announcement: 1,
 };
@@ -78,7 +75,7 @@ function localList(): AppNotification[] {
 
 /* ---------------- from the server ---------------- */
 
-const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "twoStepOn", "lowStock", "outOfStock", "campaignStopped", "storeBusy", "commissionConfirmed", "commissionRejected", "objectionAnswered", "contactMessage"]);
+const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "twoStepOn", "lowStock", "outOfStock", "campaignStopped", "storeBusy", "contactMessage"]);
 let serverList: AppNotification[] = [];
 /* the server's list has been answered at least once since the page loaded (an empty answer counts) */
 let serverAnswered = false;
@@ -254,10 +251,6 @@ export function notificationLink(item: AppNotification): string | null {
   if (item.kind === "campaignStopped") return "/marketing/campaigns";
   /* his store was turning customers away for an hour's worth of orders: Orders, where they all are */
   if (item.kind === "storeBusy") return "/orders";
-  /* his commission payment was confirmed or not: his Wallet, where what he owes and the reason show */
-  if (item.kind === "commissionConfirmed" || item.kind === "commissionRejected") return "/wallet";
-  /* his objection to the commission was answered: his Wallet, with the case's stub open (each order's answer) */
-  if (item.kind === "objectionAnswered") return "/wallet/objection";
   /* "Support ticket #1008 was created": Support, with that ticket open when it was sent to Bastah */
   if (item.kind === "ticketCreated") {
     const n = /^#(\d+)$/.exec(item.params.id ?? "")?.[1];
@@ -331,12 +324,6 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return fill(w.outOfStock);
     case "campaignStopped":
       return fill(w.campaignStopped);
-    case "commissionConfirmed":
-      return fill(w.commissionConfirmed, { amount: amount(p.amount) });
-    case "commissionRejected":
-      return fill(w.commissionRejected, { reason: p.reason ? `${w.sep}${iso(p.reason)}` : "" });
-    case "objectionAnswered":
-      return fill(p.result === "accepted" ? w.objectionAccepted : p.result === "partly" ? w.objectionPartly : w.objectionRejected);
     case "contactMessage":
       /* who wrote and how to reach him; the message itself shows under it (DashboardBar body) */
       return fill(w.contactMessage, { contact: p.subject ? `${w.sep}${iso(p.subject)}` : "" });

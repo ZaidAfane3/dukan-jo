@@ -1108,7 +1108,7 @@ export function Orders() {
 
   /* Archiving: only delivered orders, and only while Diwan has the archive on. A store order goes through the server
      (POST /api/orders/archive); one kept in this browser keeps its mark there. It stays a delivered order everywhere
-     else (home page, Reports, Bastah's commission). */
+     else (home page, Reports). */
   const archiveRows = async (rows: Row[]): Promise<boolean> => {
     if (!setting.on || !rows.length || rows.some((x) => x.status !== "delivered")) return false;
     const now = Date.now();

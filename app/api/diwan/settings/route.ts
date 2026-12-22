@@ -10,13 +10,13 @@ import { audit, staffRoute } from "@/server/staff";
 import { forgetConfirmation, hasRealPassword, staffConfirmed } from "@/server/staffConfirm";
 import { inTransaction } from "@/server/tickets";
 import { notify } from "@/server/notify";
-import type { Bi, CommissionSettings, BastahShip, PaymentMethods } from "@/components/diwan/platformSettings";
+import type { Bi, CardSettings, BastahShip, PaymentMethods } from "@/components/diwan/platformSettings";
 import { orderPays } from "@/components/safeOrder";
 import { storePaysFrom } from "@/server/storeOrders";
 import { plainParams } from "@/server/crypto";
-import { gatePays, keepCliq, keepOrderTerms, termsChanged, onlyCliq, publishedPayState } from "@/server/commission";
+import { gatePays, keepCliq, onlyCliq, publishedPayState } from "@/server/wallet";
 import { readSettings } from "@/server/settings";
-import { CLIQ_LEVEL, levelOf } from "@/components/commission";
+import { CLIQ_LEVEL, levelOf } from "@/components/bastahCard";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +47,7 @@ export const GET = staffRoute("settings", async (_req, me) => {
     no way to pay is answered 409 "confirm" with how many (`stores`) until it is sent again with `confirm: true`, and those
     stores' merchants are told in their bell once it is saved.
     The card thresholds: a higher Silver takes CliQ away from stores below it. A published store whose only way to pay is
-    CliQ keeps it (server/commission.ts keepCliqIfOnlyWay, cliq_kept), so its checkout still works; the save is answered
+    CliQ keeps it (server/wallet.ts keepCliqIfOnlyWay, cliq_kept), so its checkout still works; the save is answered
     409 "confirm" with how many such stores (`stores`, `why: "cliq"`) until it is sent again with `confirm: true`.
     Bastah Ship's cities: the Cities card sends `renamed` ([{ from, to }], English names) with a city renamed in place;
     a city deleted and written again with the same Arabic name is a rename too (platformSettings cityMoves). A renamed
@@ -138,11 +138,9 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
         throw REFUSED;
       }
     }
-    /* a new default commission rate, hours to pay or grace days: orders placed before keep the ones they had */
-    if (key === "commission") {
-      const was = now as CommissionSettings;
-      const to = value as CommissionSettings;
-      if (termsChanged(was, to)) await keepOrderTerms(c, was);
+    if (key === "bastah_card") {
+      const was = now as CardSettings;
+      const to = value as CardSettings;
       /* a higher Silver: the published stores it takes below Silver whose only way to pay is CliQ keep CliQ */
       if (to.silver > was.silver) {
         /* through this transaction's connection, never a second one while it is held (r3 PR #47) */
@@ -224,15 +222,15 @@ async function tellCityGone(before: BastahShip, moves: { from: Bi; to: Bi | null
 
 /* The published stores that can take a way to pay now (their own choice of the ways Bastah has on: safeOrder orderPays;
    shops.store_pays null: never chosen, every way; CliQ only while it is open to the store: its Silver card or kept,
-   server/commission.ts) and could take none after this change */
+   server/wallet.ts) and could take none after this change */
 async function storesLeftWithoutPay(c: { query: (sql: string, values?: unknown[]) => Promise<{ rows: QueryResultRow[] }> }, before: PaymentMethods, after: PaymentMethods): Promise<string[]> {
   const was = storePaysFrom(before);
   const will = storePaysFrom(after);
   /* through the caller's transaction, never a second connection while it is held (r3 PR #47) */
-  const { commission } = await readSettings(["commission"] as const, c);
+  const { bastah_card } = await readSettings(["bastah_card"] as const, c);
   return (await publishedPayState(c))
     .filter((st) => {
-      const cliq = st.kept || levelOf(st.delivered, commission) >= CLIQ_LEVEL;
+      const cliq = st.kept || levelOf(st.delivered, bastah_card) >= CLIQ_LEVEL;
       return gatePays(orderPays(was, st.chosen), cliq).length > 0 && gatePays(orderPays(will, st.chosen), cliq).length === 0;
     })
     .map((st) => st.id);

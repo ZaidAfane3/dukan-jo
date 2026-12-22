@@ -21,7 +21,7 @@ Questions for merchants:
 Decision on Bastah Ship (from the owner): when a store offers free delivery as a promotion and delivers with
 Bastah Ship, the store pays for it. The delivery fee (3 JOD per order) is deducted from the order amount that is
 paid out to the merchant, and the customer pays no delivery. The owner also said a percentage is "added"; we still
-need to confirm what that percentage is (Bastah's commission on the order, or on the delivery fee).
+need to confirm what that percentage is (it is not a commission: merchants pay Bastah a fixed subscription, owner, 22 Dec 2026).
 
 ## Confirming before deleting an order (C8)
 

@@ -17,13 +17,12 @@ export const STORE_ORDERS_CAP = ALL_ORDERS_PAGE * STORE_ORDERS_PAGES;
 
 /** The note shown when not every store order could be read (`cutBefore`: the time the oldest order read was placed),
     null when every order was read. It shows for every period, not only one starting before the cut: an order placed
-    before it that was not read can still become a sale, be refunded or start owing commission later, in any period
-    (R32). The moment is written to the minute: orders placed earlier on that same day were not read either. `label`:
+    before it that was not read can still become a sale or be refunded later, in any period (R32). The moment is written to the minute: orders placed earlier on that same day were not read either. `label`:
     the file's line name; `text`: what the page and the file say. */
 export function cutNote(cutBefore: number | null | undefined, lang: Lang): { label: string; text: string } | null {
   if (cutBefore == null || !Number.isFinite(cutBefore)) return null;
   const at = new Date(cutBefore).toLocaleString(dateLocale(lang), { timeZone: JORDAN_TZ, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
   return lang === "ar"
-    ? { label: "ملاحظة: الطلبات", text: `لديك طلبات أكثر مما تقرؤه هذه الأرقام: الطلبات المقدَّمة قبل ${at}، وما جرى عليها بعد ذلك من بيع واسترجاع وعمولة، غير محسوبة.` }
-    : { label: "Note: orders", text: `You have more orders than these figures read: orders placed before ${at}, and their later sales, refunds and commission, are not counted.` };
+    ? { label: "ملاحظة: الطلبات", text: `لديك طلبات أكثر مما تقرؤه هذه الأرقام: الطلبات المقدَّمة قبل ${at}، وما جرى عليها بعد ذلك من بيع واسترجاع، غير محسوبة.` }
+    : { label: "Note: orders", text: `You have more orders than these figures read: orders placed before ${at}, and their later sales and refunds, are not counted.` };
 }

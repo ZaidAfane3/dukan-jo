@@ -216,17 +216,17 @@ function words(ar: boolean) {
       costs: {
         title: t("إجمالي التكاليف (طلبات معروفة التكلفة)", "Total costs (orders with every cost known)"),
         desc: t(
-          "تكاليف الطلبات التي تُعرف تكلفة كل منتجاتها، وهي التي يُحسب منها الربح: تكلفة المنتجات المباعة (بعد طرح البضاعة المرتجعة)، وعمولة بسطة، والتوصيل المجاني الذي تحمّلته، وضريبة المبيعات المستحقة إن كان لمتجرك رقم ضريبي. عمولة الطلبات غير معروفة التكلفة وضريبتها وتوصيلها المجاني لا تدخل هنا (تظهر في سطورها، التي تشمل كل الطلبات). كل منها في يومه، فلا تتغير أرقام فترة انتهت. رسوم التوصيل التي دفعها العملاء ليست تكلفة: تمرّ إلى شركة التوصيل.",
-          "The costs of the orders whose every product has a known cost, the ones the profit is worked out from: the cost of the products sold (less the goods that came back), Bastah's commission, the free delivery you paid for, and the sales tax due when your store has a tax number. The commission, tax and free delivery of orders with an unknown cost aren't in it (they show in their own lines, which cover every order). Each on its own day, so a period that ended never changes. Delivery fees customers paid aren't a cost: they pass on to the courier.",
+          "تكاليف الطلبات التي تُعرف تكلفة كل منتجاتها، وهي التي يُحسب منها الربح: تكلفة المنتجات المباعة (بعد طرح البضاعة المرتجعة)، والتوصيل المجاني الذي تحمّلته، وضريبة المبيعات المستحقة إن كان لمتجرك رقم ضريبي. ضريبة الطلبات غير معروفة التكلفة وتوصيلها المجاني لا يدخلان هنا (يظهران في سطريهما، اللذين يشملان كل الطلبات). كل منها في يومه، فلا تتغير أرقام فترة انتهت. رسوم التوصيل التي دفعها العملاء ليست تكلفة: تمرّ إلى شركة التوصيل.",
+          "The costs of the orders whose every product has a known cost, the ones the profit is worked out from: the cost of the products sold (less the goods that came back), the free delivery you paid for, and the sales tax due when your store has a tax number. The tax and free delivery of orders with an unknown cost aren't in it (they show in their own lines, which cover every order). Each on its own day, so a period that ended never changes. Delivery fees customers paid aren't a cost: they pass on to the courier.",
         ),
-        /* of the orders whose every cost is known only: the Commission, Free delivery and Sales tax lines cover every order */
-        formula: [t("إجمالي التكاليف", "Total costs"), "=", t("تكلفة المنتجات", "Cost of goods"), "+", t("عمولتها", "Their Bastah commission"), "+", t("توصيلها المجاني", "Their free delivery"), "+", t("ضريبتها المستحقة", "Their sales tax due"), t("(للطلبات معروفة التكلفة فقط)", "(orders with every cost known only)")],
+        /* of the orders whose every cost is known only: the Free delivery and Sales tax lines cover every order */
+        formula: [t("إجمالي التكاليف", "Total costs"), "=", t("تكلفة المنتجات", "Cost of goods"), "+", t("توصيلها المجاني", "Their free delivery"), "+", t("ضريبتها المستحقة", "Their sales tax due"), t("(للطلبات معروفة التكلفة فقط)", "(orders with every cost known only)")],
       },
       profit: {
         title: t("صافي الربح", "Net profit"),
         desc: t(
-          "ما يبقى لك من الطلبات التي تُعرف تكلفة كل منتجاتها: صافي المبيعات بعد المرتجعات، ناقص مبيعات الطلبات غير معروفة التكلفة (تظهر وحدها في «مبيعات بتكلفة غير معروفة»، كي لا تظهر ربحًا كاملًا)، ناقص إجمالي التكاليف. الطلب المسترجع يُطرح ربحه في يوم استرجاعه، وتعود عمولته وضريبته وبضاعته في اليوم نفسه. رسوم التوصيل التي دفعها العملاء لا تدخل في الربح، وضريبة المبيعات ليست مالك.",
-          "What you keep from the orders whose every product has a known cost: net sales after refunds, less the sales of orders with an unknown cost (shown apart under “Sales with unknown cost”, so they never show as 100% profit), less total costs. A refunded order's profit is taken off on the day of the refund, with its commission, tax and goods coming back that day. Delivery fees customers paid aren't in the profit, and sales tax isn't your money.",
+          "ما يبقى لك من الطلبات التي تُعرف تكلفة كل منتجاتها: صافي المبيعات بعد المرتجعات، ناقص مبيعات الطلبات غير معروفة التكلفة (تظهر وحدها في «مبيعات بتكلفة غير معروفة»، كي لا تظهر ربحًا كاملًا)، ناقص إجمالي التكاليف. الطلب المسترجع يُطرح ربحه في يوم استرجاعه، وتعود ضريبته وبضاعته في اليوم نفسه. رسوم التوصيل التي دفعها العملاء لا تدخل في الربح، وضريبة المبيعات ليست مالك.",
+          "What you keep from the orders whose every product has a known cost: net sales after refunds, less the sales of orders with an unknown cost (shown apart under “Sales with unknown cost”, so they never show as 100% profit), less total costs. A refunded order's profit is taken off on the day of the refund, with its tax and goods coming back that day. Delivery fees customers paid aren't in the profit, and sales tax isn't your money.",
         ),
         formula: [t("صافي الربح", "Net profit"), "=", t("صافي المبيعات بعد المرتجعات", "Net sales after refunds"), "−", t("مبيعات بتكلفة غير معروفة", "Sales with unknown cost"), "−", t("إجمالي التكاليف", "Total costs")],
       },
@@ -283,32 +283,6 @@ function words(ar: boolean) {
           "The delivery fees a free delivery discount waived on your sold orders, on the day of the sale. You still pay the courier for them, so they're your cost, even if the order is refunded after it went out. A sold order cancelled before it went out gives it back on the day it was cancelled. Exact with Bastah Ship, an estimate with your own courier. Covers every order, those with an unknown cost too.",
         ),
       },
-      commission: {
-        title: t("عمولة بسطة (كل الطلبات)", "Bastah commission (all orders)"),
-        desc: t(
-          "نسبة بسطة من طلبات متجرك الإلكتروني التي سُلِّمت، على المنتجات بعد الخصم ودون رسوم التوصيل. الطلبات التي تضيفها بنفسك أو من معاينة متجرك بلا عمولة. تُحسب العمولة في يوم بدئها (التسليم والدفع)، والطلب الذي يُسترجع أو يُلغى أو يعود عن «تم التوصيل» بعدها تُعاد عمولته في يوم ذلك، فلا تتغير أرقام فترة انتهت. يشمل كل الطلبات، ومنها غير معروفة التكلفة. إن اختلف رقم المحفظة لهذه الأيام ظهر تحت هذا السطر.",
-          "Bastah's share of your delivered online-store orders, on the products after discounts and without the delivery fee. Orders you add yourself or from your store preview have none. It counts on the day it began (delivered and paid); an order refunded, cancelled or moved back after that gives its commission back on that day, so a period that ended never changes. Covers every order, those with an unknown cost too. When your Wallet's figure for these days differs, it shows under this line.",
-        ),
-        formula: [t("عمولة بسطة", "Bastah commission"), "=", t("أساس العمولة", "Commission base"), "×", t("نسبة العمولة", "Commission rate")],
-      },
-      commissionBase: {
-        title: t("أساس العمولة", "Commission base"),
-        desc: t(
-          "صافي مبيعات طلبات متجرك الإلكتروني المُسلَّمة التي تُحسب عليها العمولة: المنتجات بعد الخصم ودون رسوم التوصيل. لا يساوي صافي المبيعات بالضرورة: الطلبات التي تضيفها بنفسك بلا عمولة، وقد يُعفى طلب أو تُصحَّح عمولته بعد اعتراضك.",
-          "The net sales of your delivered online-store orders that owe commission: products after discounts, without delivery fees. It isn't always your net sales: orders you add yourself owe none, and Bastah's answer to an objection can waive or correct an order's commission.",
-        ),
-      },
-      /* under the commission line: the rate it was worked out at (each order keeps the rate it was placed at: one rate
-         when every order of the period had it, none delivered yet: the store's rate now), or that the orders had
-         different rates; and when Bastah's answer to an objection set some of it */
-      rateNote: (rate: string) => t(`بنسبة ${rate}% من كل طلب مُسلَّم`, `${rate}% of each delivered order`),
-      rateMixed: t("بنسبة كل طلب يوم طلبه", "At each order's rate from the day it was placed"),
-      /* the Wallet's commission for the same days (it counts an order on the day it was delivered), when it differs */
-      walletNote: (amount: string) => t(`في المحفظة لهذه الأيام: ${amount} (تُحسب يوم التسليم)`, `In your Wallet for these days: ${amount} (counted on the day delivered)`),
-      rateAnswered: t("مع ردّ بسطة على اعتراضك", "With Bastah's answer to your objection"),
-      /* Bastah's answers given in these days to objections (waived or corrected commission), on the day of the answer,
-         whichever day the order was delivered: already inside the commission line (below 0: taken off) */
-      rateAdjusted: (amount: string) => t(`يشمل ردود بسطة على اعتراضاتك في هذه الأيام: ${amount}`, `Includes Bastah's answers to your objections in these days: ${amount}`),
       /* no cost saved on anything sold: the profit is not known, and this says how to get it (the cost is saved with
          each order line when it sells, so it shows on orders placed after a cost price is added) */
       addCosts: t("أضف سعر التكلفة لمنتجاتك لترى الربح في الطلبات القادمة.", "Add cost prices to your products to see profit on your next orders."),
@@ -526,7 +500,7 @@ function words(ar: boolean) {
       format: t("صيغة الملف", "File format"),
       formats: ["Excel (CSV)", "PDF"],
       /* by the saved section number (components/reportColumns.ts FILES); the form offers them in TYPE_ORDER */
-      types: [t("المبيعات", "Sales"), t("الطلبات", "Orders"), t("العملاء", "Customers"), t("الزوار", "Visitors"), t("السلات المتروكة", "Abandoned carts"), t("المدفوعات", "Payments"), t("المخزون", "Inventory"), t("الطلبات بالتفصيل", "Order lines"), t("كشف عمولة بسطة", "Bastah commission statement")],
+      types: [t("المبيعات", "Sales"), t("الطلبات", "Orders"), t("العملاء", "Customers"), t("الزوار", "Visitors"), t("السلات المتروكة", "Abandoned carts"), t("المدفوعات", "Payments"), t("المخزون", "Inventory"), t("الطلبات بالتفصيل", "Order lines")],
       /* the saved report's line in «إدارة التقارير» */
       columnsLine: (n: number, all: number) => (ar ? `الأعمدة: ${n} من ${all}` : `Columns: ${n} of ${all}`),
       /* the column picker (owner, 20 Dec 2026: IDEA 2 «مجموعات جاهزة وأقسام» of Downloads/Dukkan-QA/column-picker-ideas.html,

@@ -29,7 +29,7 @@ inputs that are not API routes, and the checks every route shares.
 | `app/invoice`, `app/unsubscribe`, `app/unsubscribe/bastah` `?t=` | Signed tokens, checked on the server; a wrong one shows the "link expired / not found" page. Opening an unsubscribe page changes nothing on the server (mail scanners open links); its own script then sends the one-click POST (owner, 19 Dec 2026). |
 | Visitor address (`cf-connecting-ip`, `x-forwarded-for`) | `server/auth.ts` `visitorIp`: Cloudflare's header first, cut to 64 characters, IPv6 counted by its /64. Safe because the app port is only open on 127.0.0.1 and visitors come through the Cloudflare tunnel (docker-compose.yml). |
 | Uploads: store pictures and video (`/api/media?kind=`) | `kind` from a fixed list; body read with the kind's byte limit; the type is read from the bytes (`components/safe.ts` `checkImageBytes`), never the name or declared type; pictures re-checked for size, completeness and dimensions; SVG never stored. |
-| Uploads: documents, wallet notice and objection files | `server/documents.ts` `checkUpload`: base64 only, at most 5 MB, JPEG/PNG/WebP/PDF read from the bytes (SVG refused), hidden data removed (EXIF/GPS, PDF author). Served back with `nosniff`, a sandboxing CSP, and PDFs always downloaded. File names: `cleanFileName` (no folders, no markup). |
+| Uploads: documents | `server/documents.ts` `checkUpload`: base64 only, at most 5 MB, JPEG/PNG/WebP/PDF read from the bytes (SVG refused), hidden data removed (EXIF/GPS, PDF author). Served back with `nosniff`, a sandboxing CSP, and PDFs always downloaded. File names: `cleanFileName` (no folders, no markup). |
 | Uploads: ticket pictures | `server/tickets.ts` `sniffBytes`, size limit `TICKET_PICTURE_BYTES`; served with `nosniff`. |
 | Instagram sign-in callback | `app/api/instagram/callback`: the `state` must match this browser's one-time cookie and account; the code is cleaned before use. |
 | Campaign open and click links | Signed tokens (`?t=`), at most 200 characters; a click only ever redirects to a page on Bastah's own address. |
@@ -107,10 +107,6 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/diwan/campaigns/[id]` | GET | staff (shops.read) | read only | staff ceiling | - | URL part | own |
 | `/api/diwan/campaigns/[id]/stop` | POST | staff (shops.status) | yes | staff ceiling | - | URL part | own |
 | `/api/diwan/campaigns` | GET | staff (shops.read) | read only | staff ceiling | - | query | own |
-| `/api/diwan/commission-notices/[id]/file` | GET | staff (billing) | read only | staff ceiling | - | URL part | own |
-| `/api/diwan/commission-notices` | GET | staff (billing) | read only | staff ceiling | - | - | own |
-| `/api/diwan/commission-objections/[id]/file` | GET | staff (billing) | read only | staff ceiling | - | URL part | own |
-| `/api/diwan/commission-objections` | GET | staff (billing) | read only | staff ceiling | - | - | own |
 | `/api/diwan/complaints/[id]` | PATCH | staff (complaints) | yes | staff ceiling | JSON max 6_000 B | URL part | own |
 | `/api/diwan/complaints` | GET, POST | staff (complaints) | yes | staff ceiling | JSON max 6_000 B | query | own |
 | `/api/diwan/documents/[id]/file` | GET | staff (documents) | read only | staff ceiling | - | URL part | own |
@@ -148,9 +144,6 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/diwan/ship/orders` | GET | staff (ship.orders) | read only | staff ceiling | - | query | own |
 | `/api/diwan/ship` | GET | staff (settings) | read only | staff ceiling | - | query | own |
 | `/api/diwan/ship/stores` | GET | staff (shops.read) | read only | staff ceiling | - | query | own |
-| `/api/diwan/shops/[id]/commission/notices/[nid]` | POST | staff (billing) | yes | staff ceiling | JSON max 4_000 B, staff password again | URL part | own |
-| `/api/diwan/shops/[id]/commission/objections/[oid]` | POST | staff (billing) | yes | staff ceiling | JSON max 16_000 B, staff password again | URL part | own |
-| `/api/diwan/shops/[id]/commission` | GET, PUT | staff (billing) | yes | staff ceiling | JSON max 4_000 B, staff password again | URL part | own |
 | `/api/diwan/shops/[id]/contacts` | POST | staff (shops.read) | yes | own + staff ceiling | JSON max 4_000 B, staff password again | URL part | own |
 | `/api/diwan/shops/[id]/notes` | GET, POST | staff (shops.read) | yes | staff ceiling | JSON max 4_000 B | query, URL part | own |
 | `/api/diwan/shops/[id]/payments` | POST | staff (billing) | yes | staff ceiling | JSON max 4_000 B, staff password again | URL part | own |
@@ -244,7 +237,5 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/tickets` | GET, POST | merchant, own data | yes | own + account ceiling | JSON max 11_000_000 B | - | own |
 | `/api/visits` | GET | merchant, own data | read only | account ceiling | - | - | own |
 | `/api/wallet/card` | GET | merchant, own data | read only | - | - | - | own |
-| `/api/wallet/notice` | POST | merchant, own data | yes | own | JSON max file (5 MB as base64) | - | own |
-| `/api/wallet/objection` | GET, POST | merchant, own data | yes | own | JSON max file (5 MB as base64) + 16_000 B | query | own |
 | `/api/wallet` | GET | merchant, own data | read only | - | - | query | own |
 | `/media/[id]` | GET, HEAD | anyone | read only | own | - | query, URL part | own |

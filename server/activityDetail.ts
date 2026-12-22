@@ -99,7 +99,7 @@ function detailOf(action: string, meta: Record<string, unknown> | null, staffNam
       const status = action === "document.review" ? str(after?.status) : null;
       return { changes, ...(before && after && !same(before[noteKey], after[noteKey]) ? { changedFields: [noteKey] } : {}), ...(status ? { status } : {}) };
     }
-    /* an objection to the commission: its case number, what it disputed (raised) or how it was answered */
+    /* an objection to the commission (old lines only): its case number, what it disputed (raised) or how it was answered */
     case "shop.objection_raise":
       return { order: str(m.case) ?? undefined, amount: str(m.amount) ?? undefined };
     case "shop.objection_answer":

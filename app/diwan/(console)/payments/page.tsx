@@ -3,12 +3,11 @@
 import { useRef, useState } from "react";
 import { shaped, typedText, useListScroll, useListState } from "@/components/diwan/useListState";
 import { METHODS, MethodBadge, methodText, PayLogo, Select, ShopAndOwner, ShopOnly, todayJo, useUrlParam } from "@/components/diwan/shopBits";
-import { Btn, card, DataTable, downloadCsv, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
+import { Btn, card, DataTable, downloadCsv, field, Loaded, LoadMore, PageHead, send, td, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { tell } from "@/components/diwan/dialogs";
 import { askOwnPassword, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { PaymentsSkeleton } from "@/components/diwan/skeletons";
 import { EditPaymentDialog } from "@/components/diwan/PaymentEdit";
-import { OpenCommissionObjections, WaitingCommissionNotices, type OpenObjections, type WaitingNotices } from "@/components/diwan/ShopCommission";
 import { FilterBar } from "@/components/diwan/Filters";
 import type { Bi } from "@/components/storefront/config";
 import { findTheme } from "@/components/themes";
@@ -35,8 +34,7 @@ type Pay = {
   theme_id: string | null;
   /* the theme store's name for it (catalog_themes); empty for a code theme whose name Diwan never changed */
   theme_name: Bi | null;
-  /* a marked payment's: "commission" when it pays Bastah's commission (only those lower what the store owes on its
-     Wallet), else empty */
+  /* "commission" on a payment marked while Bastah took a commission (until 22 Dec 2026), else empty */
   purpose: string | null;
 };
 /* a card with a little less room inside (a second padding class would lose to the card's own p-5) */
@@ -98,10 +96,6 @@ export default function PaymentsPage() {
   const setQ = (x: string) => setList({ q: x });
   const params = new URLSearchParams({ ...(kind ? { kind } : {}), ...(shop ? { shop } : {}), ...(method ? { method } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
   const s = useMore<Data>(`/api/diwan/payments?${params}`, (d, n) => (n < d.pages ? `page=${n + 1}` : null));
-  /* the commission payments waiting for confirmation and the open objections, shown above the list when there are any */
-  const waiting = useApi<WaitingNotices>("/api/diwan/commission-notices");
-  const objections = useApi<OpenObjections>("/api/diwan/commission-objections");
-  const firstLoad = (x: { data: unknown; error: string | null; loading: boolean }) => x.loading && !x.data && !x.error;
   useListScroll(s);
   const pickMethod = (m: string) => setMethod(m);
   /* no payment and no theme at all (kinds counts both, for the same store), not "none match": the tabs, search and
@@ -112,7 +106,7 @@ export default function PaymentsPage() {
       ? t(`Theme: ${themeLabel(t, r)}`, `ثيم: ${themeLabel(t, r)}`)
       : r.purpose === "commission"
         ? t("Payment: Bastah's commission", "دفعة: عمولة بسطة")
-        : t("Payment: not the commission", "دفعة: ليست للعمولة");
+        : t("Payment", "دفعة");
   /* a theme bought while its checkout takes no money: its listed price, and that nothing was charged */
   const notCharged = (r: Pay) => r.kind === "theme" && !THEME_CHECKOUT_CHARGES;
 
@@ -260,13 +254,9 @@ export default function PaymentsPage() {
       </FilterBar>
       )}
 
-      <WaitingCommissionNotices s={waiting} />
-      <OpenCommissionObjections s={objections} />
-
       <ShopOnly id={shop} name={s.data?.shopName} number={s.data?.shopNumber} onClear={() => setShop("")} />
 
-      {/* the list waits for the two boxes above it the first time, so it doesn't move down when they arrive */}
-      <Loaded s={firstLoad(waiting) || firstLoad(objections) ? { ...s, data: null, error: null } : s} skeleton={<PaymentsSkeleton />}>
+      <Loaded s={s} skeleton={<PaymentsSkeleton />}>
         {(d) => (
           <div className="space-y-6">
             {tab === "themes" && !THEME_CHECKOUT_CHARGES ? (

@@ -12,7 +12,7 @@ import { LogoMark, resolveLogo } from "./storefront/parts";
 import { loadConfig } from "./storefront/storage";
 import type { LogoConfig } from "./storefront/config";
 import { merchantMoney } from "./moneyText";
-import { rateText } from "./commission";
+import { rateText } from "./moneyText";
 import { invoiceTax, sheetVat } from "./sheetVat";
 import { JORDAN_TZ } from "./jordanTime";
 import { qrMatrix, qrPath } from "./qr";

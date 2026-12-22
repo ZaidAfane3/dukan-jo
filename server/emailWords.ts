@@ -29,7 +29,7 @@ import type { Email, EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "
    - invoiceEmail          server/invoiceEmails.ts, a store's invoice to its customer (a button to the invoice's page)
    - customerMailFrame     server/customerMail.ts, the parts around a merchant's own message to one customer («راسل العميل»
                            on an order, a reply to a contact-form message)
-   - objectionAnsweredEmail, announcementEmail   NOT SENT YET: sample only, for the owner's preview (the bell has them)
+   - announcementEmail     NOT SENT YET: sample only, for the owner's preview (the bell has it)
 
    Notices go out in the language the reader uses Bastah in (accounts.lang / staff.lang, server/lang.ts): wordsIn. Someone
    whose language isn't saved yet gets the site's default, Arabic: an email is never in both languages (owner decision
@@ -485,47 +485,6 @@ export const twoStepOnEmail = (lang: EmailLang, phone = ""): EmailWords => {
         subject: "2-step sign-in was turned on for your Bastah account",
         heading: "2-step sign-in is on",
         text: `2-step sign-in was turned on for your account in Settings, with your password. ${phone ? `Sign-in codes now go on WhatsApp to ${ltr(phone)}.` : "Sign-in codes now go to your email."}\nIf this wasn't you, change your password now and contact Bastah support.`,
-        button,
-      };
-};
-
-/** Bastah's staff confirmed the commission payment the merchant sent from his Wallet (`amount`: what Bastah marked as
-    received). The same meaning as the bell's line (components/content.ts commissionConfirmed). */
-export const commissionConfirmedEmail = (lang: EmailLang, p: { amount: string | number }): EmailWords => {
-  const button = { label: lang === "ar" ? "افتح المحفظة" : "Open your Wallet", url: link("/wallet") };
-  return lang === "ar"
-    ? {
-        subject: "أكّدت بسطة دفعة العمولة",
-        heading: "تم تأكيد دفعة العمولة",
-        text: "أكّدت بسطة دفعة العمولة التي أرسلتها، شكرًا لك.\nيمكنك رؤيتها في المحفظة.",
-        details: [{ label: "المبلغ المستلم", value: jod(p.amount, lang) }],
-        button,
-      }
-    : {
-        subject: "Bastah confirmed your commission payment",
-        heading: "Commission payment confirmed",
-        text: "Bastah confirmed the commission payment you sent. Thank you.\nYou can see it in your Wallet.",
-        details: [{ label: "Amount received", value: jod(p.amount, lang) }],
-        button,
-      };
-};
-
-/** Bastah's staff could not confirm the commission payment the merchant sent from his Wallet (`reason`: what they
-    wrote, when they did). The same meaning as the bell's line (components/content.ts commissionRejected). */
-export const commissionRejectedEmail = (lang: EmailLang, p: { reason?: string }): EmailWords => {
-  const reason = line(p.reason);
-  const button = { label: lang === "ar" ? "افتح المحفظة" : "Open your Wallet", url: link("/wallet") };
-  return lang === "ar"
-    ? {
-        subject: "لم تتمكّن بسطة من تأكيد دفعة العمولة",
-        heading: "لم تُؤكَّد دفعة العمولة",
-        text: `لم تتمكّن بسطة من تأكيد دفعة العمولة.${reason ? `\nالسبب: ${reason}` : ""}\nافتح المحفظة لمعرفة التفاصيل.`,
-        button,
-      }
-    : {
-        subject: "Bastah couldn't confirm your commission payment",
-        heading: "Commission payment not confirmed",
-        text: `Bastah couldn't confirm your commission payment.${reason ? `\nReason: ${reason}` : ""}\nOpen your Wallet to see the details.`,
         button,
       };
 };
@@ -1028,43 +987,8 @@ export const bastahCampaignFoot = (lang: EmailLang): { text: string; link: strin
     : { text: "You got this email because you have a store on Bastah. Replies to it aren't read.", link: "Stop Bastah's marketing emails" };
 
 /* ---------------- not sent yet: sample only (scripts/email-samples.mjs) ----------------
-   The owner asked for a sample of every email (2026-12-14). These two reach the merchant's bell today but not his
-   mailbox; their words wait here so the day they are emailed (server/notify.ts EMAILED) they read as the samples did. */
-
-export type ObjectionResult = "accepted" | "partly" | "rejected";
-
-/** NOT SENT YET. Bastah answered the merchant's objection to the commission (#`case`): every disputed order accepted,
-    some, or none. `back`: what comes off what he owes, when anything does. The same meaning as the bell's line
-    (components/content.ts objectionAccepted / objectionPartly / objectionRejected). */
-export function objectionAnsweredEmail(lang: EmailLang, p: { case: number | string; result: ObjectionResult; orders: number; back?: string | number }): EmailWords {
-  const ar = lang === "ar";
-  const button = { label: ar ? "اعرض الرد" : "See the answer", url: link("/wallet") };
-  const result = {
-    accepted: ar ? "مقبول" : "Accepted",
-    partly: ar ? "مقبول جزئيًا" : "Partly accepted",
-    rejected: ar ? "غير مقبول" : "Not accepted",
-  }[p.result];
-  const details: EmailDetail[] = [
-    { label: ar ? "رقم الاعتراض" : "Objection", value: `#${p.case}` },
-    { label: ar ? "الطلبات المعترض عليها" : "Orders disputed", value: String(p.orders) },
-    { label: ar ? "النتيجة" : "Result", value: result },
-    ...(p.back !== undefined && Number(p.back) > 0 ? [{ label: ar ? "يُخصم من المستحق" : "Taken off what you owe", value: jod(p.back, lang) }] : []),
-  ];
-  if (ar) {
-    const said = {
-      accepted: ["قبلت بسطة اعتراضك على العمولة", "قُبل اعتراضك", "راجع فريق بسطة اعتراضك وقبله، وعُدّلت العمولة على الطلبات التي اعترضت عليها."],
-      partly: ["قبلت بسطة اعتراضك على العمولة جزئيًا", "قُبل جزء من اعتراضك", "راجع فريق بسطة اعتراضك وقبل جزءًا منه. ترى في المحفظة الرد على كل طلب وسببه."],
-      rejected: ["لم تقبل بسطة اعتراضك على العمولة", "لم يُقبل اعتراضك", "راجع فريق بسطة اعتراضك ولم يجد ما يغيّر العمولة. ترى في المحفظة سبب الرد على كل طلب."],
-    }[p.result];
-    return { subject: `${said[0]} #${p.case}`, heading: said[1], text: said[2], details, button };
-  }
-  const said = {
-    accepted: ["Bastah accepted your objection to the commission", "Your objection was accepted", "Bastah's team looked at your objection and accepted it. The commission on the orders you disputed was corrected."],
-    partly: ["Bastah partly accepted your objection to the commission", "Part of your objection was accepted", "Bastah's team looked at your objection and accepted part of it. Your Wallet shows the answer for each order and why."],
-    rejected: ["Bastah turned down your objection to the commission", "Your objection was not accepted", "Bastah's team looked at your objection and found nothing that changes the commission. Your Wallet shows why, for each order."],
-  }[p.result];
-  return { subject: `${said[0]} #${p.case}`, heading: said[1], text: said[2], details, button };
-}
+   The owner asked for a sample of every email (2026-12-14). This one reaches the merchant's bell today but not his
+   mailbox; its words wait here so the day it is emailed (server/notify.ts EMAILED) it reads as the sample did. */
 
 /** NOT SENT YET. An announcement from Bastah's team (Diwan > Announcements), which today shows only in the merchant's
     bell: its title and text are what the team wrote, in his language. */

@@ -1,15 +1,12 @@
-/* The platform tour's Wallet agrees with the tour's statement and Reports for the same period (R24, findings #10, #43):
-   "Commission paid" = the statement's "Paid to Bastah" (each made-up payment dated on its due moment), and "Collected on
-   delivery" = Reports' Payments "Still to collect" (cash orders placed in the period and still on their way at its
-   end, storeNumbers collectInPeriod), never every open cash order of all time. Failed before the fix. */
+/* The platform tour's Wallet agrees with the tour's Reports for the same period (R24, finding #43): "Collected on
+   delivery" = Reports' Payments "Still to collect" (cash orders placed in the period and still on their way at its end,
+   storeNumbers collectInPeriod), never every open cash order of all time. Failed before the fix. */
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { demoSeed } from "./demoData";
 import { cleanOrder, parseList, storeToday } from "./records";
 import { localRows } from "./useStoreOrders";
 import { paymentsReport, toFils } from "./storeNumbers";
-import { tourStatement, type ReportOrder } from "./reportColumns";
 import { dayNumberOfKey, dayNumberStart, keyOfDayNumber } from "./jordanTime";
-import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { tourWallet } from "./Wallet";
 
 const seed = demoSeed("en") as { local: Record<string, string> };
@@ -23,10 +20,9 @@ beforeAll(() => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
-it("the tour Wallet's commission paid and cash to collect = the tour statement's and Reports' for each month", () => {
+it("the tour Wallet's cash to collect = Reports' for each month", () => {
   const rows = localRows(parseList(seed.local["seen-orders"], cleanOrder), new Map(), true);
   const store = rows.filter((o) => o.channel === 1);
-  const c = SETTING_DEFAULTS.commission;
   const now = Date.now();
   const today = storeToday();
   /* this month and the five before it */
@@ -40,9 +36,6 @@ it("the tour Wallet's commission paid and cash to collect = the tour statement's
   let collectSeen = 0;
   for (const { from, to } of months) {
     const w = tourWallet(from, to, today);
-    const st = tourStatement(store as unknown as ReportOrder[], c.rateBp, c.payHours, from, to, now);
-    expect(toFils(w.period.commissionPaid), `${from}: commission paid`).toBe(toFils(st.paid));
-    expect(toFils(w.period.commission), `${from}: commission`).toBe(toFils(st.commission));
     const span = { from: dayNumberStart(dayNumberOfKey(from) as number), to: Math.min(now, dayNumberStart((dayNumberOfKey(to) as number) + 1)) };
     const pr = paymentsReport(store, span);
     expect(toFils(w.period.cashToCollect), `${from}: cash to collect`).toBe(toFils(pr.cash.toCollect));

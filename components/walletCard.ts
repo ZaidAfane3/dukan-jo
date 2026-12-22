@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { merchantCall, onServer } from "./merchantApi";
 
-/* The signed-in merchant's Bastah Card in short (GET /api/wallet/card, server/commission.ts): whether CliQ is open to his
+/* The signed-in merchant's Bastah Card in short (GET /api/wallet/card, server/wallet.ts): whether CliQ is open to his
    customers (from the Silver card, or kept from before the cards) and the delivered orders still to go. The pages that
    offer CliQ (Delivery.tsx PaysPicker) show it locked until then; the server refuses it at checkout as well. In the tour
    or for a guest nothing is asked (open: null), and the pages show CliQ as before.
@@ -67,7 +67,7 @@ export function cardFromWallet(open: boolean, left: number): void {
 }
 
 /** Whether a page may offer CliQ or say it works (the ways-to-pay switch, the "customers can pay with" lists): only once
-    the card says it is open, as the server gates it (server/commission.ts gatePays). In the tour or for a guest, as
+    the card says it is open, as the server gates it (server/wallet.ts gatePays). In the tour or for a guest, as
     before. While the card is on its way, or could not be read, it is not offered. */
 export const cliqOffered = (card: WalletCard): boolean => card.open === true || (card.read && !card.asked);
 

@@ -30,13 +30,13 @@ const client = {
   release: () => {},
 };
 vi.mock("./db", () => ({ db: async () => ({ connect: async () => client, query: client.query }) }));
-vi.mock("./settings", () => ({ readSetting: async () => ({ on: true, hours: 48 }), readSettings: async () => ({ payment_methods: {}, commission: undefined }) }));
+vi.mock("./settings", () => ({ readSetting: async () => ({ on: true, hours: 48 }), readSettings: async () => ({ payment_methods: {} }) }));
 vi.mock("./notify", () => ({ notify: async () => {}, emailNotice: () => {}, emailStockNotices: () => {} }));
 vi.mock("./orderNotices", () => ({ orderNoticeSoon: () => {}, orderReceivedSoon: () => {} }));
 vi.mock("./invoiceEmails", () => ({ invoiceEmailSoon: () => {} }));
 vi.mock("./stockAlerts", () => ({ noteStockAlerts: async () => {}, stockCrossings: () => [] }));
 vi.mock("./nextOrderCodes", async (orig) => ({ ...(await orig<object>()), giveNextCode: async () => {}, nextCodesFollowOrder: async () => {} }));
-vi.mock("./commission", async (orig) => ({ ...(await orig<object>()), cliqOpenFor: async () => false, keepCliqIfOnlyWay: async () => {} }));
+vi.mock("./wallet", async (orig) => ({ ...(await orig<object>()), cliqOpenFor: async () => false, keepCliqIfOnlyWay: async () => {} }));
 
 const { setStoreOrderStatus, confirmStoreOrderPayment } = await import("./storeOrders");
 const { noteMerchantSave, noteStatusMove, storeTax } = await import("./reportData");

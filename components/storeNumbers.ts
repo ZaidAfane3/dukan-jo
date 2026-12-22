@@ -55,7 +55,7 @@ const countsAsSale = (o: CountedOrder) => saleState(o) === "sale";
     and file («ما زال للتحصيل») and the Wallet («يُحصّل عند التسليم») share. */
 export const stillToCollect = (o: Pick<CountedOrder, "status" | "channel" | "pay" | "payment">): boolean => saleState(o) === "expected";
 /** The one rule for money "still to collect" in a period (owner, 20 Dec 2026, R17/R24), shared by Reports' Payments
-    (paymentsReport) and the Wallet's «يُحصّل عند التسليم» (server/commission.ts walletOf): the order was placed in the
+    (paymentsReport) and the Wallet's «يُحصّل عند التسليم» (server/wallet.ts walletOf): the order was placed in the
     period, it was still to collect as it stood at the period's end (`atEnd`: orderAt(o, end)), and it did NOT become a
     sale in the period (a sale moved back is already in the period's sales; its move back is a refund on its day), so
     the same money is never counted both as received and as still to collect. */
@@ -299,7 +299,7 @@ export function percentChange(current: number, previous: number, decimals: 0 | 1
 /** One order's money, split the one way every screen and file shows it (owner, 19 Dec 2026), in whole fils:
       gross      its products before discounts (each line's price × quantity)
     − discounts  what its discounts took off the products (a free delivery is never in it: it saves the fee, not this)
-    = net        its products after discounts (what Bastah's commission is worked out on)
+    = net        its products after discounts
     + delivery   what the customer paid for delivery (0 when it was free)
     = total      what the customer was charged (the order's total)
     An order added by hand with only a total (no product lines): the total is its gross sales, with no discount and no

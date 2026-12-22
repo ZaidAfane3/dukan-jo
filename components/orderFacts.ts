@@ -24,7 +24,7 @@ export const STEP1_DATA = true;
     delivered, or a test order, gave no money back: it is not counted as a refund) */
 export type RefundFact = { amount: number; at: number; undoneAt: number | null; sold: boolean };
 
-/** One change of a yes/no state of an order (a sale, owing commission): `on` true when it became so, false when it stopped */
+/** One change of a yes/no state of an order (a sale): `on` true when it became so, false when it stopped */
 export type StateMove = { at: number; on: boolean };
 
 /** What an order's status history says (components/orderHistory.ts factsOf), and the fee a free delivery waived */
@@ -35,9 +35,6 @@ export type OrderFacts = {
   /** every later change in or out of a sale, oldest first (on false: refunded, cancelled or moved back after it was
       sold; on true: a sale again). Present (maybe empty) only when its status history is known. */
   moves?: StateMove[];
-  /** a store order's changes in and out of owing Bastah's commission (delivered and paid), oldest first, the first "on"
-      included. Present only when its status history is known. */
-  owes?: StateMove[];
   /** the last time it became a sale, while it still is one: when its money came in */
   paidAt?: number;
   /** the last time it was cancelled / refunded, while it still is */
@@ -104,9 +101,6 @@ export function saleDate(order: Order & WithFacts): number | null {
 
 /** Its later moves in and out of a sale, or null when its status history is not known */
 export const saleMovesOf = (order: Order & WithFacts): readonly StateMove[] | null => order.facts?.moves ?? null;
-/** A store order's moves in and out of owing commission, or null when its status history is not known */
-export const owesMovesOf = (order: Order & WithFacts): readonly StateMove[] | null => order.facts?.owes ?? null;
-
 /** Its states over time (oldest first), or null when its status history is not known */
 export const stepsOf = (order: Order & WithFacts): readonly OrderStep[] | null => order.facts?.steps ?? null;
 /** The first time it went out (out for delivery or delivered): a time, "never" when its history is known and it never
@@ -155,8 +149,6 @@ export function cleanFacts(v: unknown): OrderFacts | undefined {
   };
   const moves = movesOf(x.moves);
   if (moves) out.moves = moves;
-  const owes = movesOf(x.owes);
-  if (owes) out.owes = owes;
   if (Array.isArray(x.steps)) {
     const steps: OrderStep[] = [];
     for (const s of x.steps.slice(0, 200) as Record<string, unknown>[]) {

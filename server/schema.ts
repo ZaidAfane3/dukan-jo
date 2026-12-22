@@ -468,6 +468,14 @@ export const DIWAN_SCHEMA = `
      has no free trial) and 'site_content' (the landing page's words, once saved from Diwan > Website; the website's copy
      lives in code, components/siteContent.ts). */
   DELETE FROM platform_settings WHERE key IN ('trial_days', 'site_content');
+  /* The Bastah Card thresholds, once saved with the commission ('commission'), have their own setting since 22 Dec 2026:
+     the ones staff saved are copied once, with who saved them. Never over a 'bastah_card' already there, so it is safe
+     to run again; the old row stays, unread. */
+  INSERT INTO platform_settings (key, value, updated_by, updated_at)
+    SELECT 'bastah_card', jsonb_build_object('silver', value->'silver', 'gold', value->'gold', 'black', value->'black'), updated_by, updated_at
+      FROM platform_settings
+     WHERE key = 'commission' AND value->'silver' IS NOT NULL AND value->'gold' IS NOT NULL AND value->'black' IS NOT NULL
+    ON CONFLICT (key) DO NOTHING;
 
   /* ---------- theme and app marketplace ---------- */
   CREATE TABLE IF NOT EXISTS developers (
@@ -1017,11 +1025,9 @@ export const DIWAN_SCHEMA = `
   ALTER TABLE payments ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
   ALTER TABLE payments ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
   ALTER TABLE payments ADD COLUMN IF NOT EXISTS edited_by BIGINT REFERENCES staff (id);
-  /* Each correction of a payment (owner, 19 Dec 2026, R15): when, by whom, and its values before and after, so the
-     commission statement can replay a payment's history (server/commission.ts paymentEntriesOf): a correction is the old
-     amount reversed and the new one entered on the moment it was made, and a closed statement never changes. Written in
+  /* Each correction of a payment (owner, 19 Dec 2026, R15): when, by whom, and its values before and after. Written in
      the same step as the correction (app/api/diwan/payments/[id] PATCH). Corrections made before this was kept are only
-     in the activity log: those payments count as they are now, from when they were recorded. */
+     in the activity log. */
   CREATE TABLE IF NOT EXISTS payment_edits (
     id            BIGSERIAL PRIMARY KEY,
     payment_id    BIGINT NOT NULL REFERENCES payments (id) ON DELETE CASCADE,
@@ -1370,27 +1376,30 @@ export const DIWAN_SCHEMA = `
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
 
-  /* ---------- Bastah's commission and the Bastah Card (components/commission.ts, server/commission.ts) ----------
+  /* ---------- the Bastah Card and the Wallet (components/bastahCard.ts, server/wallet.ts), and the old commission ----------
+     Bastah takes no commission since 22 Dec 2026 (owner). What was kept for it stays, no longer read or written, so no
+     data is lost: store_orders.commission_bp / commission_hours / commission_grace_days, shop_commission,
+     commission_notices, commission_objections, commission_objection_orders, payments.notice_id, and payments.purpose
+     (only shown on old payments). The notes on them below say what they were for.
      Added 2026-12-12 (objections 2026-12-13). Only new tables and columns: no existing row is changed, but for
      first_delivered_at below, given its order's own delivered_at. */
   /* delivered_at: when the order was last marked delivered (server/storeOrders.ts setStoreOrderStatus, Bastah Ship's mark
      in server/shipOrders.ts); NULL while it is not delivered. Orders delivered before this column have none: the
-     commission reads their delivery time from ship_at or updated_at instead (server/commission.ts DELIVERED_AT, which
+     Wallet reads their delivery time from ship_at or updated_at instead (which
      reads first_delivered_at below first).
      commission_bp / commission_hours: the commission rate (hundredths of a percent) and the hours to pay as they were for
      the store when the order was placed (the terms: "at the rate shown in your dashboard when the order is placed"), so a
      later change applies to new orders only. NULL on orders placed before: they take the store's values as they are now, and
-     are given those values before Diwan changes them (server/commission.ts keepOrderTerms), so they never change either. */
+     were given those values before Diwan changed them, so they never changed either. */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
   /* first_delivered_at (added 2026-12-15): the first time the order became delivered, never changed after (the same
-     deliveredSet keeps it). Bastah's commission is owed from it (server/commission.ts DELIVERED_AT), so moving an order out
-     of Delivered and back never restarts its time to pay. Orders delivered before it take their delivered_at, once
+     deliveredSet keeps it). Orders delivered before it take their delivered_at, once
      (only rows that have one and none yet: safe to run again). */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS first_delivered_at TIMESTAMPTZ;
   UPDATE store_orders SET first_delivered_at = delivered_at WHERE first_delivered_at IS NULL AND delivered_at IS NOT NULL;
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_bp INTEGER;
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_hours INTEGER;
-  /* a store's delivered orders, counted for its card and its commission */
+  /* a store's delivered orders, counted for its card */
   CREATE INDEX IF NOT EXISTS store_orders_delivered ON store_orders (account_id) WHERE status = 'delivered';
 
   /* One store's own commission values, set on its Diwan page; a NULL column takes Diwan's default (platform_settings
@@ -1452,7 +1461,7 @@ export const DIWAN_SCHEMA = `
      disputes (commission_objection_orders), his optional note (sealed) and proof (sealed bytes, server/documents.ts
      checkUpload), and Bastah's answer. Its id is the case number he sees ("#12"). One open objection per store. While it
      is open, the disputed orders' commission is set aside (not due, never late); once answered, each order's decision
-     changes what the ledger counts for it (server/commission.ts ledger), never the order itself. result: accepted (no
+     changed what was counted for it, never the order itself. result: accepted (no
      order kept), partly, or rejected (every order kept). answer: the staff member's note to the merchant (sealed). */
   CREATE TABLE IF NOT EXISTS commission_objections (
     id          BIGSERIAL PRIMARY KEY,
@@ -1515,7 +1524,7 @@ export const DIWAN_SCHEMA = `
      (owner, 12 Dec 2026: grandfathered): those stores are written here once, the first time this runs (start_seeds
      'cliq-kept'), and never again. "Had CliQ on": it chose CliQ among its ways to pay (shops.store_pays), or it is
      published and never chose (store_pays NULL: every way Bastah has on, CliQ among them). Later rows: a published store
-     whose card fell below Silver while CliQ was its only way to pay (server/commission.ts keepCliqIfOnlyWay). */
+     whose card fell below Silver while CliQ was its only way to pay (server/wallet.ts keepCliqIfOnlyWay). */
   CREATE TABLE IF NOT EXISTS cliq_kept (
     account_id BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
     at         TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -1593,7 +1602,7 @@ export const DIWAN_SCHEMA = `
 
   /* ---------- the order archive (components/orderArchive.ts, server/storeOrders.ts) ----------
      Added 2026-12-13. Only new columns: no existing row is changed. Archiving only takes a delivered order off the
-     merchant's board: it stays a delivered order everywhere else (the home page, Reports, Bastah's commission).
+     merchant's board: it stays a delivered order everywhere else (the home page, Reports).
      archived_at: when he moved it to the archive himself (dragged onto «الأرشيف», or the selection bar); NULL: not by hand.
      board_at: when he put it back on the board from the archive; the archive time he chose counts again from then, so an
      order put back does not leave again at once. A delivered order with neither is archived once his chosen time has
@@ -1812,7 +1821,7 @@ export const DIWAN_SCHEMA = `
      commission_grace_days: the grace days after an order's commission is late, as they were for the store when the order
      was placed (like commission_hours above), so a later change in Diwan never changes an older order's grace (owner,
      19 Dec 2026: "if we change the commission today, last week's commission and data must never change"). NULL on orders
-     placed before: given the values they have now before Diwan changes them (server/commission.ts keepOrderTerms).
+     placed before. No longer written (22 Dec 2026).
      delivery_waived: the delivery fee the order would have paid when a free delivery discount (a coupon, an automatic
      one or the "free delivery over X" offer) made it free: what the merchant pays the courier for it. NULL: no fee was
      waived. Who delivers it is ship_by, kept with the order when it was placed: 'dukkan' (Bastah Ship's price from

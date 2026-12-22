@@ -1,6 +1,5 @@
 /* The one profit identity (owner, 19 Dec 2026, R13/R14): profit = net sales after refunds − total costs, where total costs
-   are exactly the cost rows shown (cost of goods less the goods coming back, Bastah's commission as the Commission row
-   dates it, free delivery he paid for, the sales tax due), on every Summary, every Sales file row and its Total; and
+   are exactly the cost rows shown (cost of goods less the goods coming back, free delivery he paid for, the sales tax due), on every Summary, every Sales file row and its Total; and
    closed periods never change (R15). Orders go through the real pipeline: their status history → factsOf → JSON →
    serverRows, as GET /api/orders sends them. */
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,12 +18,11 @@ import {
   salesFigures,
   salesSeries,
   saleEntries,
-  toFils,
   type CountedOrder,
   type Period,
   type Span,
 } from "./storeNumbers";
-import { commissionIn, profitIn, promotionName, promotionNames, summaryFigures, FREE_DELIVERY_WORDS, type OrderCommission } from "./sectionNumbers";
+import { profitIn, promotionName, promotionNames, summaryFigures, FREE_DELIVERY_WORDS } from "./sectionNumbers";
 import { buildFile, FILES, type ReportOrder } from "./reportColumns";
 import { activityData } from "./ReportsActivity";
 import { jordanDayNumber, jordanDayStart } from "./jordanTime";
@@ -32,14 +30,12 @@ import { cleanOrder, FREE_DELIVERY_OFFER } from "./records";
 import { discountWords } from "./discountsContent";
 import * as storeNumbers from "./storeNumbers";
 
-const RATE = 500;
 const NOW = new Date("2027-01-20T12:00:00+03:00");
 const t = (d: string, hm = "12:00") => new Date(`${d}T${hm}:00+03:00`).getTime();
 const st = (from: string | null, to: string, at: number): HistoryRow => ({ field: "status", from, to, at });
 const pay = (from: string, to: string, at: number): HistoryRow => ({ field: "payment", from, to, at });
 const NOV: Period = { kind: "month", year: 2026, month: 11 };
 const DEC: Period = { kind: "month", year: 2026, month: 12 };
-const JAN: Period = { kind: "month", year: 2027, month: 1 };
 const BOTH: Period = { kind: "custom", from: "2026-11-01", to: "2026-12-31" };
 const sp = (p: Period) => periodSpans(p, NOW).span;
 const F = (n: number) => Math.round(n * 1000);
@@ -50,14 +46,13 @@ afterEach(() => vi.useRealTimers());
 function storeOrder(row: Record<string, unknown>, history: HistoryRow[], refunds: RefundRow[] = [], extraFacts: Partial<OrderFacts> = {}): ReportOrder[] {
   const o = row as { status: string; pay: string; payment: string; created: number };
   const facts = { ...factsOf({ status: o.status as never, channel: 1, pay: o.pay as never, payment: o.payment as never, created: o.created }, history, refunds, true), ...extraFacts };
-  const wire = JSON.parse(JSON.stringify([{ serverId: String(row.id), customer: "C", phone: "0790000000", fulfil: "delivery", commissionBp: RATE, delivery: 0, ...row, facts }]));
+  const wire = JSON.parse(JSON.stringify([{ serverId: String(row.id), customer: "C", phone: "0790000000", fulfil: "delivery", delivery: 0, ...row, facts }]));
   return serverRows(wire) as unknown as ReportOrder[];
 }
-const input = (orders: ReportOrder[], now = NOW) => ({ lang: "en" as const, orders, products: [], visits: null, carts: null, statement: null, rateBp: RATE, now });
+const input = (orders: ReportOrder[], now = NOW) => ({ lang: "en" as const, orders, products: [], visits: null, carts: null, now });
 const show = (s: ReturnType<typeof summaryFigures>) => ({
   net: F(s.figures.net),
   cogs: F(s.cogs),
-  com: F(s.commission.fee),
   free: F(s.freeDelivery),
   vat: s.vat === null ? null : F(s.vat),
   costs: F(s.costs),
@@ -75,58 +70,56 @@ const fileCells = (rows: string[][], day: string, names: string[]) => {
   return names.map((n) => F(Number(row[rows[0].findIndex((h) => h.startsWith(n))])));
 };
 
-describe("Bastah's commission in profit is the Commission row's own (findings 5, 10, 11, 15, 21, 30, 31, 38, 46)", () => {
-  it("CliQ paid 28 Nov, delivered 3 Dec: November keeps the whole margin, December the commission; each month adds up", () => {
-    const orders = storeOrder({ id: 1, total: 100, status: "delivered", items: oud, pay: "cliq", payment: "paid", created: t("2026-11-20"), doneAt: t("2026-12-03"), commissionAt: t("2026-12-03") }, [
+describe("A sale's profit is on the day it became a sale, and a refund or cancel takes it off on its own day (findings 5, 10, 11, 15, 21, 30, 31, 38, 46)", () => {
+  it("CliQ paid 28 Nov, delivered 3 Dec: November keeps the whole margin, the delivery adds nothing in December; each month adds up", () => {
+    const orders = storeOrder({ id: 1, total: 100, status: "delivered", items: oud, pay: "cliq", payment: "paid", created: t("2026-11-20"), doneAt: t("2026-12-03") }, [
       st(null, "pending", t("2026-11-20")),
       pay("test", "paid", t("2026-11-28")),
       st("pending", "delivered", t("2026-12-03")),
     ]);
-    const n = summaryFigures(orders, [], sp(NOV), RATE);
-    const d = summaryFigures(orders, [], sp(DEC), RATE);
-    expect(show(n)).toMatchObject({ net: 100_000, cogs: 60_000, com: 0, costs: 60_000, profit: 40_000 });
-    expect(show(d)).toMatchObject({ net: 0, com: 5_000, costs: 5_000, profit: -5_000 });
+    const n = summaryFigures(orders, [], sp(NOV));
+    const d = summaryFigures(orders, [], sp(DEC));
+    expect(show(n)).toMatchObject({ net: 100_000, cogs: 60_000, costs: 60_000, profit: 40_000 });
+    expect(show(d)).toMatchObject({ net: 0, cogs: 0, costs: 0, profit: 0 });
     adds(n);
     adds(d);
     /* the Sales file's day rows add up across too */
-    const b = buildFile(0, ["day", "afterRefunds", "costs", "commission", "cogs", "profit"], { kind: "custom", from: "2026-11-27", to: "2026-12-04" }, input(orders));
-    const cols = ["Net sales after refunds", "Total costs", "Bastah commission", "Cost of goods", "Profit"];
-    expect(fileCells(b.rows, "28 November", cols)).toEqual([100_000, 60_000, 0, 60_000, 40_000]);
-    expect(fileCells(b.rows, "3 December", cols)).toEqual([0, 5_000, 5_000, 0, -5_000]);
-    expect(fileCells(b.rows, "Total", cols)).toEqual([100_000, 65_000, 5_000, 60_000, 35_000]);
+    const b = buildFile(0, ["day", "afterRefunds", "costs", "cogs", "profit"], { kind: "custom", from: "2026-11-27", to: "2026-12-04" }, input(orders));
+    const cols = ["Net sales after refunds", "Total costs", "Cost of goods", "Profit"];
+    expect(fileCells(b.rows, "28 November", cols)).toEqual([100_000, 60_000, 60_000, 40_000]);
+    expect(fileCells(b.rows, "3 December", cols)).toEqual([0, 0, 0, 0]);
+    expect(fileCells(b.rows, "Total", cols)).toEqual([100_000, 60_000, 60_000, 40_000]);
   });
 
-  it("card paid then cancelled before delivery: never owed, so no commission in profit, ever", () => {
+  it("card paid then cancelled before delivery: the sale and its goods come back, so nothing is left", () => {
     const orders = storeOrder({ id: 2, total: 100, status: "cancelled", items: oud, pay: "card", payment: "paid", created: t("2026-12-01") }, [
       st(null, "pending", t("2026-12-01")),
       pay("test", "paid", t("2026-12-10")),
       st("pending", "cancelled", t("2026-12-12")),
     ]);
-    const all = { from: t("2025-01-01", "00:00"), to: t("2028-01-01", "00:00") };
-    expect(commissionIn(orders, all, RATE, "sold").fee).toBe(0);
-    const d = summaryFigures(orders, [], sp(DEC), RATE);
-    /* sold on 10 Dec (100 − 60), cancelled on 12 Dec (the sale given back, the goods back): 0, no commission lost */
-    expect(show(d)).toMatchObject({ net: 100_000, refunds: 100_000, after: 0, com: 0, cogs: 0, costs: 0, profit: 0 });
+    const d = summaryFigures(orders, [], sp(DEC));
+    /* sold on 10 Dec (100 − 60), cancelled on 12 Dec (the sale given back, the goods back): 0 */
+    expect(show(d)).toMatchObject({ net: 100_000, refunds: 100_000, after: 0, cogs: 0, costs: 0, profit: 0 });
     adds(d);
-    const b = buildFile(0, ["day", "net", "commission", "cogs", "profit"], DEC, input(orders));
-    const cols = ["Net sales", "Bastah commission", "Cost of goods", "Profit"];
-    expect(fileCells(b.rows, "10 December", cols)).toEqual([100_000, 0, 60_000, 40_000]);
-    expect(fileCells(b.rows, "12 December", cols)).toEqual([0, 0, -60_000, -40_000]);
+    const b = buildFile(0, ["day", "net", "cogs", "profit"], DEC, input(orders));
+    const cols = ["Net sales", "Cost of goods", "Profit"];
+    expect(fileCells(b.rows, "10 December", cols)).toEqual([100_000, 60_000, 40_000]);
+    expect(fileCells(b.rows, "12 December", cols)).toEqual([0, -60_000, -40_000]);
   });
 
-  it("an objection answer and a refund are treated alike in profit and costs (finding 14)", () => {
+  it("a refund in a later month takes the margin off there; both months together make nothing (finding 14)", () => {
     const refunded = storeOrder({ id: 3, total: 100, status: "refunded", items: oud, pay: "cash", payment: "test", created: t("2026-11-09") }, [
       st(null, "pending", t("2026-11-09")),
       st("pending", "delivered", t("2026-11-10")),
       st("delivered", "refunded", t("2026-12-05")),
     ], [{ amount: 100, at: t("2026-12-05"), undoneAt: null }]);
-    const d = summaryFigures(refunded, [], sp(DEC), RATE);
-    /* December: the refund takes the margin off (−100 + 60 goods back) and gives the commission back (+5) */
-    expect(show(d)).toMatchObject({ net: 0, refunds: 100_000, after: -100_000, cogs: -60_000, com: -5_000, costs: -65_000, profit: -35_000 });
+    const d = summaryFigures(refunded, [], sp(DEC));
+    /* December: the refund takes the margin off (−100 + 60 goods back) */
+    expect(show(d)).toMatchObject({ net: 0, refunds: 100_000, after: -100_000, cogs: -60_000, costs: -60_000, profit: -40_000 });
     adds(d);
     /* November and December together: a refunded sale makes nothing */
-    const both = summaryFigures(refunded, [], sp(BOTH), RATE);
-    expect(show(both)).toMatchObject({ after: 0, com: 0, cogs: 0, costs: 0, profit: 0 });
+    const both = summaryFigures(refunded, [], sp(BOTH));
+    expect(show(both)).toMatchObject({ after: 0, cogs: 0, costs: 0, profit: 0 });
     adds(both);
   });
 });
@@ -137,17 +130,17 @@ describe("Sales tax (R14, findings 17, 26)", () => {
   it("profit is net of the tax inside the prices; the tax is a cost row", () => {
     const o = taxed("delivered", [st(null, "pending", t("2026-11-19")), st("pending", "delivered", t("2026-11-20"))]);
     expect(orderVat(o[0])).toBe(16_000);
-    const n = summaryFigures(o, [], sp(NOV), RATE);
-    /* 116 − 60 cost − 5.000 commission (5% of 100? no: of the net 116 = 5.800) − 16 tax */
-    expect(show(n)).toMatchObject({ net: 116_000, vat: 16_000, com: 5_800, costs: 81_800, profit: 34_200 });
+    const n = summaryFigures(o, [], sp(NOV));
+    /* 116 − 60 cost − 16 tax */
+    expect(show(n)).toMatchObject({ net: 116_000, vat: 16_000, costs: 76_000, profit: 40_000 });
     adds(n);
   });
   it("a refund in a later month gives the tax back there; November stays", () => {
     const o = taxed("refunded", [st(null, "pending", t("2026-11-19")), st("pending", "delivered", t("2026-11-20")), st("delivered", "refunded", t("2026-12-05"))], [
       { amount: 116, at: t("2026-12-05"), undoneAt: null },
     ]);
-    expect(show(summaryFigures(o, [], sp(NOV), RATE))).toMatchObject({ vat: 16_000 });
-    const d = summaryFigures(o, [], sp(DEC), RATE);
+    expect(show(summaryFigures(o, [], sp(NOV)))).toMatchObject({ vat: 16_000 });
+    const d = summaryFigures(o, [], sp(DEC));
     expect(show(d)).toMatchObject({ vat: -16_000, refunds: 116_000 });
     expect(F(d.vatRefunds)).toBe(16_000);
     adds(d);
@@ -186,7 +179,7 @@ describe("Free delivery he paid for (findings 4, 18, 19)", () => {
     ], [], free);
     const pending = storeOrder({ id: 4104, ...base, status: "pending", pay: "cash", payment: "test", created: t("2026-12-01") }, [st(null, "pending", t("2026-12-01"))], [], free);
     const orders = [...cancelledEarly, ...refundedLate, ...neverSold, ...pending];
-    const d = summaryFigures(orders, [], sp(DEC), RATE);
+    const d = summaryFigures(orders, [], sp(DEC));
     expect(F(d.freeDelivery)).toBe(3_000);
     adds(d);
     /* November-style split: the cancelled sale's fee is on the sale day and given back on the cancel day */
@@ -212,7 +205,7 @@ describe("Free delivery he paid for (findings 4, 18, 19)", () => {
     const b = buildFile(0, ["day", "net", "profit"], DEC, input(own));
     expect(b.rows[0][2]).toBe("Profit (estimated for your own courier) (JOD)");
     expect(buildFile(0, ["day", "profit"], DEC, { ...input(own), lang: "ar" }).rows[0][1]).toContain("تقديري");
-    expect(summaryFigures(own, [], sp(DEC), RATE).estimated).toBe(true);
+    expect(summaryFigures(own, [], sp(DEC)).estimated).toBe(true);
   });
 });
 
@@ -329,11 +322,10 @@ type Plan = {
   waived?: { fee: number; exact: boolean };
   /* every change, in time order */
   events: { at: number; field: "status" | "payment"; to: string }[];
-  answer?: { fee: number; at: number };
 };
 
-/** The order as it was known at `T`: its history, refunds and answer up to then (null: not placed yet) */
-function knownAt(p: Plan, T: number): (CountedOrder & OrderCommission) | null {
+/** The order as it was known at `T`: its history, and refunds up to then (null: not placed yet) */
+function knownAt(p: Plan, T: number): (CountedOrder) | null {
   if (p.created >= T) return null;
   let status = "pending";
   let raw = "test";
@@ -355,7 +347,6 @@ function knownAt(p: Plan, T: number): (CountedOrder & OrderCommission) | null {
   const now = { status: status as CountedOrder["status"], channel: (p.store ? 1 : 0) as 0 | 1, pay: p.pay, payment };
   const facts = { ...factsOf({ ...now, created: p.created }, rows, refunds, p.store), ...(p.waived ? { waived: p.waived } : {}) };
   const clean = cleanFacts(JSON.parse(JSON.stringify(facts)));
-  const answered = p.answer && p.answer.at < T ? p.answer : null;
   return {
     id: p.id,
     customer: `C${p.id % 37}`,
@@ -365,9 +356,8 @@ function knownAt(p: Plan, T: number): (CountedOrder & OrderCommission) | null {
     items: p.items,
     created: p.created,
     ...now,
-    ...(p.store ? { store: true as const, commissionBp: [100, 250, 500][p.id % 3], ...(answered ? { commission: answered.fee, commissionAnswered: true as const, commissionAnsweredAt: answered.at } : {}) } : {}),
     ...(clean ? { facts: clean } : {}),
-  } as CountedOrder & OrderCommission;
+  } as CountedOrder;
 }
 
 function randomStore(seed: number, costed: number): Plan[] {
@@ -404,8 +394,7 @@ function randomStore(seed: number, costed: number): Plan[] {
       events.push({ at, field: "status", to: next });
       status = next;
     }
-    const answer = store && r() < 0.1 ? { fee: r() < 0.5 ? 0 : int(0, 3000) / 1000, at: created + int(1, 60) * 86_400_000 } : undefined;
-    plans.push({ id: i, store, pay, created, items, total: (gross - discount + delivery) / 1000, delivery: delivery / 1000, ...(waived ? { waived } : {}), events, ...(answer ? { answer } : {}) });
+    plans.push({ id: i, store, pay, created, items, total: (gross - discount + delivery) / 1000, delivery: delivery / 1000, ...(waived ? { waived } : {}), events });
   }
   return plans;
 }
@@ -417,7 +406,7 @@ const months: { y: number; m: number }[] = [
   { y: 2026, m: 12 },
 ];
 const monthSpan = ({ y, m }: { y: number; m: number }): Span => ({ from: jordanDayStart(y, m, 1), to: jordanDayStart(y, m + 1, 1) });
-const ADDITIVE = ["net", "cogs", "com", "free", "costs", "profit", "refunds", "after", "unknown"] as const;
+const ADDITIVE = ["net", "cogs", "free", "costs", "profit", "refunds", "after", "unknown"] as const;
 
 describe("property: random stores with history", () => {
   for (const seed of [11, 23, 47]) {
@@ -427,11 +416,11 @@ describe("property: random stores with history", () => {
       const END = t("2027-03-01", "00:00");
       vi.useFakeTimers();
       vi.setSystemTime(END);
-      const all = plans.map((p) => knownAt(p, END)).filter((o): o is CountedOrder & OrderCommission => o !== null);
+      const all = plans.map((p) => knownAt(p, END)).filter((o): o is CountedOrder => o !== null);
       const sums = Object.fromEntries(ADDITIVE.map((k) => [k, 0])) as Record<(typeof ADDITIVE)[number], number>;
       let vatSum = 0;
       for (const m of months) {
-        const s = summaryFigures(all, [], monthSpan(m), RATE);
+        const s = summaryFigures(all, [], monthSpan(m));
         adds(s);
         const v = show(s);
         for (const k of ADDITIVE) sums[k] += v[k];
@@ -440,10 +429,9 @@ describe("property: random stores with history", () => {
         const at = monthSpan(m).to;
         for (const T of [at, at + 9 * 86_400_000]) {
           vi.setSystemTime(T);
-          const then = plans.map((p) => knownAt(p, T)).filter((o): o is CountedOrder & OrderCommission => o !== null);
-          const s2 = summaryFigures(then, [], monthSpan(m), RATE);
+          const then = plans.map((p) => knownAt(p, T)).filter((o): o is CountedOrder => o !== null);
+          const s2 = summaryFigures(then, [], monthSpan(m));
           expect(show(s2)).toEqual(v);
-          expect(F(s2.wallet.fee)).toBe(F(s.wallet.fee));
           expect(ordersReport(then, monthSpan(m))).toEqual(ordersReport(all, monthSpan(m)));
           expect(paymentsReport(then, monthSpan(m))).toEqual(paymentsReport(all, monthSpan(m)));
           expect(customersReport(then, monthSpan(m))).toEqual(customersReport(all, monthSpan(m)));
@@ -452,7 +440,7 @@ describe("property: random stores with history", () => {
         }
       }
       /* the four months as one range = the sum of the months */
-      const range = summaryFigures(all, [], { from: monthSpan(months[0]).from, to: monthSpan(months[3]).to }, RATE);
+      const range = summaryFigures(all, [], { from: monthSpan(months[0]).from, to: monthSpan(months[3]).to });
       adds(range);
       const rv = show(range);
       for (const k of ADDITIVE) expect(rv[k]).toBe(sums[k]);
@@ -464,7 +452,7 @@ describe("property: random stores with history", () => {
         const [after, unknown, costs, profit] = fileCells(b.rows, row[0], cols);
         expect(after - unknown - costs).toBe(profit);
       }
-      const nov = show(summaryFigures(all, [], monthSpan({ y: 2026, m: 11 }), RATE));
+      const nov = show(summaryFigures(all, [], monthSpan({ y: 2026, m: 11 })));
       expect(fileCells(b.rows, "Total", cols)).toEqual([nov.after, nov.unknown, nov.costs, nov.profit]);
     });
   }
@@ -473,13 +461,13 @@ describe("property: random stores with history", () => {
     const plans = randomStore(99, 0.7);
     vi.useFakeTimers();
     vi.setSystemTime(t("2027-03-01", "00:00"));
-    const all = plans.map((p) => knownAt(p, t("2027-03-01", "00:00"))).filter((o): o is CountedOrder & OrderCommission => o !== null);
+    const all = plans.map((p) => knownAt(p, t("2027-03-01", "00:00"))).filter((o): o is CountedOrder => o !== null);
     const costedOnly = all.filter((o) => (o.items ?? []).every((l) => l.cost !== undefined));
     expect(costedOnly.length).toBeLessThan(all.length);
     for (const m of months) {
-      expect(profitIn(all, monthSpan(m), RATE).profit).toBe(profitIn(costedOnly, monthSpan(m), RATE).profit);
+      expect(profitIn(all, monthSpan(m)).profit).toBe(profitIn(costedOnly, monthSpan(m)).profit);
       /* and with every cost known the identity holds exactly */
-      adds(summaryFigures(costedOnly, [], monthSpan(m), RATE));
+      adds(summaryFigures(costedOnly, [], monthSpan(m)));
     }
   });
 });
@@ -499,7 +487,7 @@ describe("as it stood at the period's end, in every file (R21, R22)", () => {
       const END = t("2027-03-01", "00:00");
       vi.useFakeTimers();
       vi.setSystemTime(END);
-      const all = plans.map((p) => knownAt(p, END)).filter((o): o is CountedOrder & OrderCommission => o !== null) as ReportOrder[];
+      const all = plans.map((p) => knownAt(p, END)).filter((o): o is CountedOrder => o !== null) as ReportOrder[];
       for (const m of months)
         for (const section of [0, 1] as const) {
           const b = buildFile(section, every(section), { kind: "month", year: m.y, month: m.m }, input(all, new Date(END)));
@@ -522,7 +510,7 @@ describe("as it stood at the period's end, in every file (R21, R22)", () => {
         const at = monthSpan(m).to;
         const made = (T: number) => {
           vi.setSystemTime(T);
-          const then = plans.map((p) => knownAt(p, T)).filter((o): o is CountedOrder & OrderCommission => o !== null) as ReportOrder[];
+          const then = plans.map((p) => knownAt(p, T)).filter((o): o is CountedOrder => o !== null) as ReportOrder[];
           return TYPES.map((s) => buildFile(s, every(s), { kind: "month", year: m.y, month: m.m }, input(then, new Date(T))).rows);
         };
         const first = made(at);
@@ -557,17 +545,17 @@ describe("as it stood at the period's end, in every file (R21, R22)", () => {
     expect(paymentsReport([o], sp(NOV)).cash.toCollect).toBe(25);
   });
 
-  it("Order lines of a closed month: status, paid, commission and dates as they stood at its end (findings 18, 28, 33)", () => {
-    const o = storeOrder({ id: 80, total: 100, status: "refunded", items: oud, pay: "cash", payment: "paid", created: t("2026-11-10"), doneAt: t("2026-11-12"), commissionAt: t("2026-11-12") }, [
+  it("Order lines of a closed month: status, paid and dates as they stood at its end (findings 18, 28, 33)", () => {
+    const o = storeOrder({ id: 80, total: 100, status: "refunded", items: oud, pay: "cash", payment: "paid", created: t("2026-11-10"), doneAt: t("2026-11-12") }, [
       st(null, "pending", t("2026-11-10")),
       st("pending", "delivered", t("2026-11-12")),
       st("delivered", "refunded", t("2026-12-05")),
     ], [{ amount: 100, at: t("2026-12-05"), undoneAt: null }]);
-    const ids = ["number", "deliveredAt", "status", "paid", "commission", "paidAt", "refundedAt"];
+    const ids = ["number", "deliveredAt", "status", "paid", "paidAt", "refundedAt"];
     const later = buildFile(7, ids, NOV, input(o)).rows[1];
-    expect(later).toEqual(["#80", "12 Nov 2026", "Delivered", "Paid", "5.00", "12 Nov 2026", ""]);
-    /* December: refunded then, its commission given back (0 left) */
-    expect(buildFile(7, ids, { kind: "custom", from: "2026-11-01", to: "2026-12-31" }, input(o)).rows[1]).toEqual(["#80", "12 Nov 2026", "Refunded", "", "0.00", "", "5 Dec 2026"]);
+    expect(later).toEqual(["#80", "12 Nov 2026", "Delivered", "Paid", "12 Nov 2026", ""]);
+    /* December: refunded then */
+    expect(buildFile(7, ids, { kind: "custom", from: "2026-11-01", to: "2026-12-31" }, input(o)).rows[1]).toEqual(["#80", "12 Nov 2026", "Refunded", "", "", "5 Dec 2026"]);
   });
 });
 

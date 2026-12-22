@@ -13,20 +13,17 @@
    the customer paid passes on to it). Styled by components/reports.css (.rp-sec…). */
 
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { dateLocale } from "./content";
 import { EmptyState } from "./dash/EmptyState";
-import { merchantCall, onServer } from "./merchantApi";
 import { merchantMoney } from "./moneyText";
 import { ordersCopy, type StatusKey } from "./ordersContent";
-import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { useCategoryItems } from "./productFields";
-import { storeToday, type Product } from "./records";
+import type { Product } from "./records";
 import { AnimatedNumber, Change, changeOf, InfoTip, Money, pctDecimals, type HelpInfo } from "./reportBits";
 import { promotionName, SECTION_TOP, summaryFigures, type Row, type Way } from "./sectionNumbers";
 import { reportsCopy } from "./reportsContent";
 import { ReportsActivity, type ActivityData } from "./ReportsActivity";
-import { rateText } from "./commission";
 import { useCartSums } from "./storeCartsSummary";
 import { shownCategory } from "./storefront/categories";
 import { divFils, fromFils, ratePercent, toFils } from "./storeNumbers";
@@ -37,36 +34,6 @@ export type SectionTab = "summary" | "sales" | "orders";
 export const SECTION_TABS: readonly SectionTab[] = ["summary", "sales", "orders"];
 
 type Lang = "ar" | "en";
-
-/** Bastah's commission rate for this store: its own (the Wallet's answer, GET /api/wallet, for a signed-in store: Bastah's
-    rate, or the store's own one set by Bastah's team), else Bastah's starting rate (the tour, a store not signed in: the
-    commission is not one of the public settings, and such a store owes none) */
-export function useCommissionRate(): number {
-  const all = SETTING_DEFAULTS.commission.rateBp;
-  const [own, setOwn] = useState<number | null>(null);
-  useEffect(() => {
-    if (!onServer()) return;
-    let live = true;
-    let timer = 0;
-    /* asked again every 20 seconds until it comes (a failed read would otherwise leave Bastah's starting rate in place of
-       the store's own for the whole visit) */
-    const ask = () => {
-      const day = storeToday();
-      void merchantCall(`/api/wallet?from=${day}&to=${day}`, "GET").then((r) => {
-        if (!live) return;
-        const v = r?.status === 200 ? Number(r.data.wallet?.settings?.rateBp) : NaN;
-        if (Number.isFinite(v) && v >= 0) setOwn(v);
-        else timer = window.setTimeout(ask, 20_000);
-      });
-    };
-    ask();
-    return () => {
-      live = false;
-      window.clearTimeout(timer);
-    };
-  }, []);
-  return own ?? all;
-}
 
 /* ---------------------------------------------------------------- small pieces */
 
@@ -244,12 +211,10 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
   const s = w.sec;
   const cur = w.currency;
   const money = (n: number) => `${merchantMoney(n)} ${cur}`;
-  const rate = useCommissionRate();
   const cats = useCategoryItems(products);
 
-  /* the Summary's money, every sales row by the day the order became a sale so they add up, refunds on their own day, and
-     the Wallet's commission for these days apart (sectionNumbers.ts summaryFigures), with the orders, customers and the
-     sections' rows, all in the period's figures */
+  /* the Summary's money, every sales row by the day the order became a sale so they add up, refunds on their own day
+     (sectionNumbers.ts summaryFigures), with the orders, customers and the sections' rows, all in the period's figures */
   const n = { f: figures.sum.figures, fp: prev.sum.figures, o: figures.o, op: prev.o, c: figures.c, cp: prev.c, x: figures.x, xp: prev.x, sum: figures.sum, sumPrev: prev.sum };
 
   const { f, fp, o, op, c, cp, x, xp, sum, sumPrev } = n;
@@ -267,28 +232,16 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
 
   if (tab === "summary") {
     /* every entry on its own day (sectionNumbers.ts summaryFigures): net sales after refunds − sales with unknown cost −
-       total costs = net profit, always, to the fils; the Wallet's commission for these days (by the day delivered) is a
-       note under the commission row when it differs */
-    const { commission: fee, wallet, costs: totalCosts, profit: netProfit, refunds, afterRefunds, unknownCost } = sum;
+       total costs = net profit, always, to the fils */
+    const { costs: totalCosts, profit: netProfit, refunds, afterRefunds, unknownCost } = sum;
     const profitNote = profitNoteOf(sum, s, money);
     /* the unknown-cost line shows whenever this period or the one before has some */
     const showUnknown = unknownCost !== 0 || sumPrev.unknownCost !== 0;
-    const feePrev = sumPrev.commission;
     const before = { costs: sumPrev.costs, profit: sumPrev.profit };
-    /* the rate the period's commission was worked out at: one rate when every order had it (none delivered yet: the
-       store's rate now), else each order's own; and when Bastah's answer to an objection set some of it (an answer given
-       in these days: how much it changed, on the answer's day) */
-    const rateLine = [
-      fee.rates.length > 1 ? s.rateMixed : s.rateNote(rateText(fee.rates[0] ?? rate)),
-      fee.adjusted ? s.rateAdjusted(money(fee.adjusted)) : fee.answered ? s.rateAnswered : "",
-      wallet.fee !== fee.fee ? s.walletNote(money(wallet.fee)) : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
     /* the free delivery he paid for: exact with Bastah Ship, an estimate with his own courier */
     const freeNote = f.freeDeliveryEstimated ? s.estimated : undefined;
     /* `tone` "bad": a cost, where lower is better (its change badge is red when it rises); `aside`: a line beside the
-       sums (the commission base), not one of them */
+       sums (refunds, sales with unknown cost), not one of them */
     const rows: { info: HelpInfo; value: number | null; before: number | null; tone?: "good" | "bad"; note?: string; href?: string; aside?: boolean }[] = [
       { info: s.gross, value: f.gross, before: fp.gross, note: f.totalOnly ? s.totalOnly(f.totalOnly) : undefined },
       { info: s.discounts, value: f.discounts, before: fp.discounts, tone: "bad" },
@@ -299,8 +252,6 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
       { info: s.delivery, value: f.delivery, before: fp.delivery },
       { info: s.charged, value: f.charged, before: fp.charged },
       { info: s.cogs, value: sum.cogs, before: sumPrev.cogs, tone: "bad", note: f.cogsUnknown ? s.unknownCost(f.cogsUnknown) : undefined },
-      { info: s.commission, value: fee.fee, before: feePrev.fee, tone: "bad", note: rateLine },
-      { info: s.commissionBase, value: fee.base, before: feePrev.base, aside: true },
       { info: s.freeDelivery, value: sum.freeDelivery, before: sumPrev.freeDelivery, tone: "bad", note: freeNote },
       /* a store with a tax number: the sales tax inside its sales, less the tax given back with refunds (not his money) */
       ...(sum.vat !== null || sumPrev.vat !== null ? [{ info: s.vat, value: sum.vat ?? 0, before: sumPrev.vat ?? 0, tone: "bad" as const }] : []),

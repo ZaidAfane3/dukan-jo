@@ -54,7 +54,7 @@ async function payments(req: NextRequest, staff: Staff, exporting: boolean) {
                  })`);
   }
   /* both kinds as one set of rows with the same columns; a purchase has no reference, note, staff member or purpose (a
-     marked payment's purpose is "commission" when it pays Bastah's commission, server/commission.ts) */
+     marked payment's purpose is "commission" when it paid the commission Bastah took until 22 Dec 2026) */
   const joins = `FROM (
         SELECT 'payment' AS kind, pay.id, pay.account_id, pay.amount, pay.method, pay.reference, pay.paid_on, pay.note,
                st.name AS marked_by, pay.created_at, NULL::text AS theme_id, NULL::jsonb AS theme_name, pay.purpose

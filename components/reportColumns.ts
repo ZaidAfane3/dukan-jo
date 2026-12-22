@@ -1,4 +1,4 @@
-/* The report files' columns (owner, 19 Dec 2026): every column a report file can have, for each of the nine file types
+/* The report files' columns (owner, 19 Dec 2026): every column a report file can have, for each of the eight file types
    the merchant makes on the Reports page («إنشاء تقرير», components/ReportsPanels.tsx), and the ONE function that gives
    each column's value. The CSV and the PDF (components/reportFiles.ts) are both made from here, so the two can never
    disagree, and the merchant ticks the columns he wants for each saved report.
@@ -18,27 +18,24 @@
 
    No React and no browser APIs: the files and the tests read it the same way. */
 
-import { rateText, type ObjectionDecision, type ObjectionReason } from "./commission";
-import { buildStatement, type CommissionStatement, type PaymentEntryKind, type StatementOrder, type StatementPayment, type StatementState } from "./commissionStatement";
 import { dateLocale } from "./content";
 import { merchantMoney, roundFils } from "./moneyText";
 import { cancelDate, deliveryWaived, lineCostAtSale, paidDate, refundDate, STEP1_DATA, stepsOf } from "./orderFacts";
 import { ordersCopy } from "./ordersContent";
 import type { Product } from "./records";
-import { storeToday } from "./records";
-import { commissionEntries, commissionIn, orderCommissionOf, owesCommission, profitIn, promotionName, promotionNames, summaryFigures, wayOf, type OrderCommission } from "./sectionNumbers";
+import { profitIn, promotionName, promotionNames, summaryFigures, wayOf } from "./sectionNumbers";
 import { collectInPeriod, customerKey, customerTotals, divFils, freeDeliveryEntries, fromFils, inventoryReport, isSale, isTestOrder, orderAt, orderSplit, ordersReport, orderVat, paymentsReport, periodSpans, placedOrders, ratePercent, refundsIn, saleEntries, salesFigures, saleState, soldIn, toFils, type CountedOrder, type Period, type SalesFigures, type Span } from "./storeNumbers";
 import { dayNumberOfKey, dayNumberStart, jordanDayKey, jordanDayNumber, jordanDays, JORDAN_TZ, keyOfDayNumber } from "./jordanTime";
 import { VISITS_DAYS_KEPT, type VisitStats } from "./visitStats";
 
 export type Lang = "ar" | "en";
 
-/** An order as the files read it: the Orders page's (components/useStoreOrders.ts StoreOrderRow), with what the server
-    sends about Bastah's commission, Bastah Ship's speed and his own courier's option */
+/** An order as the files read it: the Orders page's (components/useStoreOrders.ts StoreOrderRow), with Bastah Ship's
+    speed and his own courier's option */
 /* `placed`: when the order was really made, kept only when it counts from a later moment (`created`: its first save to
    the server came after the month it was made in had closed or ended: storeOrderRows.ts savedLate, C6); the files show
    this one as its time placed, with a "saved late" mark */
-export type ReportOrder = CountedOrder & OrderCommission & { ship?: { level?: string }; speedName?: { en: string; ar: string }; placed?: number };
+export type ReportOrder = CountedOrder & { ship?: { level?: string }; speedName?: { en: string; ar: string }; placed?: number };
 
 /** An abandoned cart as the files read it (GET /api/abandoned-carts, server/storeCarts.ts CartRow): never its contact */
 export type ReportCart = {
@@ -89,10 +86,9 @@ export function reportPeriod(p: Period, now: Date): ReportPeriod {
 
 /** The orders each row of the period needs, found in one pass (owner, 19 Dec 2026: a file is built in O(orders + rows),
     never by reading every order again for each day): every order goes into each row one of its own moments falls in (it
-    was placed, it became a sale, a later refund or sale again, its commission began or was given back). A row's figures
-    read only its own orders, and every figure counts an order only by one of those moments, so a row's figures are the
-    same as over all the orders. */
-export function rowOrders(x: Pick<Ctx, "orders" | "period" | "rateBp">): ReportOrder[][] {
+    was placed, it became a sale, a later refund or sale again). A row's figures read only its own orders, and every
+    figure counts an order only by one of those moments, so a row's figures are the same as over all the orders. */
+export function rowOrders(x: Pick<Ctx, "orders" | "period">): ReportOrder[][] {
   const rows = x.period.days;
   const out: ReportOrder[][] = rows.map(() => []);
   const { from, to } = x.period.span;
@@ -115,7 +111,6 @@ export function rowOrders(x: Pick<Ctx, "orders" | "period" | "rateBp">): ReportO
     };
     add(o.created);
     for (const e of saleEntries(o)) add(e.at);
-    for (const e of commissionEntries(o, x.rateBp, "sold")) add(e.at);
     for (const i of at) out[i].push(o);
   }
   return out;
@@ -123,9 +118,9 @@ export function rowOrders(x: Pick<Ctx, "orders" | "period" | "rateBp">): ReportO
 
 /* ============================== the money: the Reports page's own functions ==============================
    The money figures every file reads, each the one shared function the dashboard and the Reports page read
-   (storeNumbers.ts salesFigures and orderSplit, sectionNumbers.ts summaryFigures, commissionIn and orderCommissionOf),
-   so a file can never disagree with a screen: gross − discounts = net; net + delivery = charged; profit = net − cost of
-   goods − commission − free delivery he paid for (sales with no known cost left out). A day's sales are on the day the
+   (storeNumbers.ts salesFigures and orderSplit, sectionNumbers.ts summaryFigures), so a file can never disagree with a
+   screen: gross − discounts = net; net + delivery = charged; profit = net − cost of goods − sales tax due − free
+   delivery he paid for (sales with no known cost left out). A day's sales are on the day the
    order became a sale (storeNumbers.ts salesDay), like everywhere. */
 
 const inSpan = (o: Pick<CountedOrder, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
@@ -179,14 +174,8 @@ function splitOf(s: SalesFigures): SalesSplit {
 
 /** The profit of the sales in `span` (sectionNumbers.ts profitIn, as the Summary shows it): the orders whose every cost
     is known; 0 when none is */
-export function salesProfit(orders: ReportOrder[], _products: Product[], span: Span, rateBp: number): number {
-  return fromFils(profitIn(orders, span, rateBp).profit);
-}
-
-/** Bastah's commission of the sales in `span`, on the day each became a sale (sectionNumbers.ts commissionIn "sold", as
-    the Summary counts it), so a day's sales, costs and profit stay on one line */
-export function salesCommission(orders: ReportOrder[], span: Span, rateBp: number): number {
-  return commissionIn(orders, span, rateBp, "sold").fee;
+export function salesProfit(orders: ReportOrder[], _products: Product[], span: Span): number {
+  return fromFils(profitIn(orders, span).profit);
 }
 
 export type OrderMoney = { gross: number; discount: number; net: number; delivery: number; charged: number };
@@ -236,10 +225,6 @@ export type FileInput = {
   /* each product's stock at the end of the period (server/reportData.ts stockAt), by its id; undefined: not read (the
      tour, whose stock never changed: as it is now) */
   stockAtEnd?: Record<number, number | null>;
-  /* the commission statement of the period; null when there is none (not signed in and not the tour) */
-  statement: CommissionStatement | null;
-  /* Bastah's commission rate for this store now, for orders that kept none (sectionNumbers orderCommissionOf) */
-  rateBp: number;
   now: Date;
 };
 
@@ -267,8 +252,7 @@ export type Column<R> = {
   total?: (rows: R[], x: Ctx) => Raw;
 };
 
-/** One file type: its columns, its rows, whether it ends on a "Total" line, and (the commission statement) lines above
-    and below the table and tables after it */
+/** One file type: its columns, its rows, whether it ends on a "Total" line, and lines above the table */
 export type FileDef<R> = {
   section: number;
   columns: Column<R>[];
@@ -278,7 +262,7 @@ export type FileDef<R> = {
   /* the "Total" line as one row of the whole period, worked out by the same function over the whole span (the one the
      Reports page reads), never added up from the rows */
   total?: (x: Ctx) => R;
-  extras?: (x: Ctx) => { top: [string, string][]; bottom: [string, string][]; more: { title: string; rows: string[][] }[] };
+  top?: (x: Ctx) => [string, string][];
 };
 
 const col = <R,>(c: Column<R>) => c;
@@ -286,31 +270,10 @@ const col = <R,>(c: Column<R>) => c;
 /* ---------- words the cells use ---------- */
 
 const statusName = (s: CountedOrder["status"], lang: Lang) => ordersCopy[lang].statuses[s];
-const PAY_NAMES = { cash: ["الدفع عند الاستلام", "Cash on delivery"], cliq: ["كليك", "CliQ"], card: ["بطاقة", "Card"], none: ["غير مسجّلة", "Not recorded"], bank: ["تحويل بنكي", "Bank transfer"] } as const;
+const PAY_NAMES = { cash: ["الدفع عند الاستلام", "Cash on delivery"], cliq: ["كليك", "CliQ"], card: ["بطاقة", "Card"], none: ["غير مسجّلة", "Not recorded"] } as const;
 const payName = (k: keyof typeof PAY_NAMES, x: Ctx) => x.t(PAY_NAMES[k][0], PAY_NAMES[k][1]);
 const WAY_NAMES = { dukkan: ["شحن بسطة", "Bastah Ship"], own: ["مندوبك الخاص", "Your own courier"], pickup: ["استلام من المتجر", "Pickup from the store"], nothing: ["لا شيء للتوصيل", "Nothing to deliver"], none: ["لم تُختر بعد", "Not chosen yet"] } as const;
 const LEVEL_NAMES: Record<string, readonly [string, string]> = { standard: ["عادي", "Standard"], express: ["سريع", "Express"], sameDay: ["في نفس اليوم", "Same day"] };
-const STATE_NAMES: Record<StatementState, readonly [string, string]> = {
-  due: ["مستحقة", "Due"],
-  late: ["متأخرة", "Late"],
-  paid: ["مدفوعة", "Paid"],
-  held: ["معلّقة: اعتراض مفتوح", "Set aside: objection open"],
-  waived: ["أُلغيت العمولة", "Commission waived"],
-  back: ["أُعيدت العمولة: أُرجع أو أُلغي أو لم يعد موصلًا", "Commission back: refunded, cancelled or moved back"],
-};
-const REASON_NAMES: Record<ObjectionReason, readonly [string, string]> = {
-  cancelled: ["الطلب أُلغي", "Order was cancelled"],
-  returned: ["الطلب أُرجع", "Order was returned"],
-  not_delivered: ["لم يُسلَّم", "Not delivered"],
-  wrong_amount: ["المبلغ غير صحيح", "Wrong amount"],
-  other: ["سبب آخر", "Other"],
-};
-const DECISION_NAMES: Record<ObjectionDecision | "open", readonly [string, string]> = {
-  open: ["قيد المراجعة", "Under review"],
-  waive: ["أُلغيت العمولة", "Commission waived"],
-  correct: ["صُحّح المبلغ", "Amount corrected"],
-  keep: ["تبقى كما هي", "Kept as it is"],
-};
 const pair = (x: Ctx, p: readonly [string, string]) => x.t(p[0], p[1]);
 
 /* ============================== 1. Sales (one row per day) ============================== */
@@ -318,9 +281,6 @@ const pair = (x: Ctx, p: readonly [string, string]) => x.t(p[0], p[1]);
 type SalesRow = {
   day: string;
   m: SalesSplit;
-  commission: number;
-  /* of it: Bastah's answers given that day to objections (waived or corrected commission), whichever day the order was */
-  answers: number;
   /* the cost rows of the Summary (sectionNumbers.ts summaryFigures): cost of goods less the goods coming back, the goods
      coming back, free delivery he paid for, the sales tax given back with refunds and the sales tax due (null: no
      order kept a rate), and their total */
@@ -346,13 +306,11 @@ type SalesRow = {
     function), so net sales after refunds − sales with unknown cost − total costs = profit on every row and the Total, as
     on the Summary. `asOf`: the end of the file's whole period, the moment its orders still on their way are read at
     (R22: so the day rows add up to the Total) */
-function salesRow(day: string, orders: ReportOrder[], products: Product[], span: Span, rateBp: number, asOf: number): SalesRow {
-  const s = summaryFigures(orders, products, span, rateBp, { asOf, wallet: false });
+function salesRow(day: string, orders: ReportOrder[], products: Product[], span: Span, asOf: number): SalesRow {
+  const s = summaryFigures(orders, products, span, { asOf });
   return {
     day,
     m: splitOf(s.figures),
-    commission: s.commission.fee,
-    answers: s.commission.adjusted,
     cogs: s.cogs,
     cogsBack: s.cogsBack,
     free: s.freeDelivery,
@@ -370,7 +328,7 @@ function salesRow(day: string, orders: ReportOrder[], products: Product[], span:
 
 function salesRows(x: Ctx): SalesRow[] {
   const by = rowOrders(x);
-  return x.period.days.map(({ day, span }, i) => salesRow(day, by[i], x.products, span, x.rateBp, x.period.span.to));
+  return x.period.days.map(({ day, span }, i) => salesRow(day, by[i], x.products, span, x.period.span.to));
 }
 
 /* free delivery with his own courier is an estimate (owner): said in the column's name when the file has some */
@@ -380,7 +338,7 @@ const SALES: FileDef<SalesRow> = {
   section: 0,
   totals: true,
   rows: salesRows,
-  total: (x) => salesRow("", x.orders, x.products, x.period.span, x.rateBp, x.period.span.to),
+  total: (x) => salesRow("", x.orders, x.products, x.period.span, x.period.span.to),
   columns: [
     col<SalesRow>({ id: "day", ar: "اليوم", en: "Day", kind: "day", on: true, legacy: true, value: (r) => r.day }),
     col<SalesRow>({ id: "sold", ar: "الطلبات المباعة", en: "Sold orders", kind: "count", on: true, sum: true, value: (r) => r.m.sold }),
@@ -395,9 +353,6 @@ const SALES: FileDef<SalesRow> = {
     col<SalesRow>({ id: "payNone", ar: "طريقة دفع غير مسجّلة", en: "Way to pay not recorded", kind: "money", sum: true, value: (r) => r.m.pay.none }),
     col<SalesRow>({ id: "onWayCount", end: true, ar: "طلبات في الطريق في نهاية الفترة", en: "Still on the way at the end of the period (orders)", kind: "count", sum: true, value: (r) => r.m.onWay.orders }),
     col<SalesRow>({ id: "onWayAmount", end: true, ar: "قيمة الطلبات في الطريق في نهاية الفترة (صافي المبيعات)", en: "Still on the way at the end of the period (net sales)", kind: "money", sum: true, value: (r) => r.m.onWay.amount }),
-    col<SalesRow>({ id: "commission", ar: "عمولة بسطة (كل الطلبات)", en: "Bastah commission (all orders)", kind: "money", sum: true, value: (r) => r.commission }),
-    /* already inside the commission column: an answer is on the day Bastah gave it, never on the order's own day */
-    col<SalesRow>({ id: "commissionAnswers", ar: "منها ردود بسطة على اعتراضات", en: "Of which Bastah's answers to objections", kind: "money", sum: true, value: (r) => r.answers }),
     /* the orders whose every cost is known (the others are in «مبيعات بتكلفة غير معروفة»), less the cost of goods coming
        back on a refund's day (the next column) */
     col<SalesRow>({ id: "cogs", ar: "تكلفة البضاعة", en: "Cost of goods", kind: "money", sum: true, value: (r) => r.cogs }),
@@ -407,9 +362,9 @@ const SALES: FileDef<SalesRow> = {
     /* the sales tax due (a store with a tax number): the tax inside the sales less the tax given back with refunds; 0 on a
        day with none */
     col<SalesRow>({ id: "vatDue", ar: "ضريبة المبيعات المستحقة (كل الطلبات)", en: "Sales tax due (all orders)", kind: "money", step1: true, sum: true, value: (r) => r.vatDue ?? 0 }),
-    /* the costs of the orders whose every cost is known (cost of goods + their Bastah commission, free delivery and sales
-       tax due; the Commission, Free delivery and Sales tax columns cover every order): net sales after refunds − sales
-       with unknown cost − this = profit */
+    /* the costs of the orders whose every cost is known (cost of goods + their free delivery and sales tax due; the Free
+       delivery and Sales tax columns cover every order): net sales after refunds − sales with unknown cost − this =
+       profit */
     col<SalesRow>({ id: "costs", ar: "إجمالي التكاليف (طلبات معروفة التكلفة)", en: "Total costs (orders with every cost known)", kind: "money", sum: true, value: (r) => r.costs, more: (rows, x) => (rows.some((r) => r.costsEstimated) ? pair(x, ESTIMATED) : "") }),
     /* from the orders whose every cost is known; the others' net sales after refunds in the next column */
     col<SalesRow>({ id: "profit", ar: "الربح", en: "Profit", kind: "money", on: true, sum: true, value: (r) => r.profit, more: (rows, x) => (rows.some((r) => r.costsEstimated) ? pair(x, ESTIMATED) : "") }),
@@ -478,29 +433,23 @@ const ORDERS: FileDef<OrdersRow> = {
 /* ============================== 3. Order lines (one row per order) ============================== */
 
 /* `o` the order as it is now (its lines, money, customer: never changed by a status move), `a` as it stood at the end
-   of the period (R21: status, paid or not, commission, its dates), so re-making a closed period's file later gives the
+   of the period (R21: status, paid or not, its dates), so re-making a closed period's file later gives the
    same cells */
 type LineRow = { o: ReportOrder; a: ReportOrder; m: OrderMoney; at: LineAt };
 
-/** What an Order lines row shows of an order's moves, as it stood just before `end` (R21): its Bastah commission (its
-    commission entries before then: sectionNumbers.ts commissionEntries, the Wallet's own; null when it never owed by
-    then), whether Bastah's answer to an objection had set it, the free delivery it had cost him, and the day it was
-    first delivered, last became a sale (paid), was cancelled or refunded while still so at `end` (from its history
+/** What an Order lines row shows of an order's moves, as it stood just before `end` (R21): whether its free delivery had
+    cost him, and the day it was first delivered, last became a sale (paid), was cancelled or refunded while still so at `end` (from its history
     steps; an order whose history is not known: its kept dates, when before `end`) */
-type LineAt = { commission: number | null; answered: boolean; free: boolean; delivered: number | null; paid: number | null; cancelled: number | null; refunded: number | null };
+type LineAt = { free: boolean; delivered: number | null; paid: number | null; cancelled: number | null; refunded: number | null };
 
-function lineAt(o: ReportOrder, a: ReportOrder, end: number, rateBp: number): LineAt {
+function lineAt(o: ReportOrder, a: ReportOrder, end: number): LineAt {
   const before = (t: number | null | undefined) => (t != null && t > 0 && t < end ? t : null);
-  const es = commissionEntries(o, rateBp, "delivered").filter((e) => e.at < end);
-  const fee = es.reduce((n, e) => n + toFils(e.fee), 0);
   const free = freeDeliveryEntries(o).filter((e) => e.at < end).reduce((n, e) => n + e.fils, 0) > 0;
   const steps = stepsOf(o);
   if (!steps?.length) {
     return {
-      commission: es.length ? fromFils(fee) : null,
-      answered: es.some((e) => e.bp === null),
       free,
-      delivered: a.status === "delivered" ? before(o.commissionAt ?? o.doneAt) : null,
+      delivered: a.status === "delivered" ? before(o.doneAt) : null,
       paid: saleState(a) === "sale" ? before(paidDate(o)) : null,
       cancelled: a.status === "cancelled" ? before(cancelDate(o)) : null,
       refunded: a.status === "refunded" ? before(refundDate(o)) : null,
@@ -520,11 +469,7 @@ function lineAt(o: ReportOrder, a: ReportOrder, end: number, rateBp: number): Li
     if (st.status === "refunded" && prev?.status !== "refunded") refunded = st.at;
     prev = cur;
   }
-  /* the first delivery as the server counts it (the Wallet's) when known */
-  if (delivered !== null && o.commissionAt && o.commissionAt < end) delivered = Math.min(delivered, o.commissionAt);
   return {
-    commission: es.length ? fromFils(fee) : null,
-    answered: es.some((e) => e.bp === null),
     free,
     delivered,
     paid: saleState(a) === "sale" ? paid : null,
@@ -587,7 +532,7 @@ const LINES: FileDef<LineRow> = {
       .sort((a, b) => a.created - b.created || a.id - b.id)
       .map((o) => {
         const a = orderAt(o, x.period.span.to);
-        return { o, a, m: orderMoney(o), at: lineAt(o, a, x.period.span.to, x.rateBp) };
+        return { o, a, m: orderMoney(o), at: lineAt(o, a, x.period.span.to) };
       }),
   columns: [
     col<LineRow>({ id: "number", ar: "رقم الطلب (رقم الفاتورة)", en: "Order no. (invoice no.)", kind: "text", on: true, value: (r) => `#${r.o.id}` }),
@@ -614,19 +559,6 @@ const LINES: FileDef<LineRow> = {
     col<LineRow>({ id: "total", ar: "المجموع", en: "Total", kind: "money", on: true, sum: true, value: (r) => r.m.charged }),
     col<LineRow>({ id: "pay", ar: "طريقة الدفع", en: "Way to pay", kind: "text", value: (r, x) => payName(r.o.pay ?? "none", x) }),
     col<LineRow>({ id: "paid", end: true, ar: "مدفوع أم لا في نهاية الفترة", en: "Paid or not at the end of the period", kind: "text", value: (r, x) => paidState(r, x) }),
-    col<LineRow>({
-      id: "rate",
-      end: true,
-      ar: "نسبة العمولة",
-      en: "Commission rate",
-      kind: "text",
-      value: (r, x) => {
-        if (!owesCommission(r.o) || isTestOrder(r.a)) return "";
-        if (r.at.answered) return x.t("حدّدها رد بسطة على الاعتراض", "Set by Bastah's answer to an objection");
-        return `${rateText(r.o.commissionBp ?? x.rateBp)}%`;
-      },
-    }),
-    col<LineRow>({ id: "commission", end: true, ar: "العمولة", en: "Commission", kind: "money", sum: true, value: (r) => r.at.commission }),
     col<LineRow>({ id: "cogs", ar: "تكلفة البضاعة", en: "Cost of goods", kind: "money", value: (r, x) => orderCostOfGoods(r.o) ?? x.t("التكلفة غير معروفة", "Cost unknown") }),
     /* from its status history (empty when not kept: an older order, the tour) */
     col<LineRow>({ id: "paidAt", end: true, ar: "تاريخ الدفع", en: "Payment date", kind: "date", step1: true, value: (r) => r.at.paid }),
@@ -981,18 +913,14 @@ const VISITORS: FileDef<VisitRow> = {
     });
   },
   /* a line above the table when some of its days' visitors and views are not kept */
-  extras: (x) => ({
-    top: [
-      ...(x.visits && x.period.from < visitorsKeptFrom(x) && !x.visits.days.some((d) => d.day <= x.period.from)
-        ? [[x.t("الزوار ومشاهدات الصفحات", "Visitors and page views"), x.t(`محفوظة لآخر ${VISITOR_DAYS_KEPT} يومًا فقط: الأيام الأقدم «غير محفوظ». الزيارات محفوظة لسنتين.`, `Kept for the last ${VISITOR_DAYS_KEPT} days only: older days say "Not kept". Visits are kept for two years.`)] as [string, string]]
-        : []),
-      ...(x.visits && x.period.from < visitsKeptFrom(x)
-        ? [[x.t("الزيارات", "Visits"), x.t(`محفوظة لآخر ${VISITS_DAYS_KEPT} يومًا فقط: الأيام الأقدم «غير محفوظ».`, `Kept for the last ${VISITS_DAYS_KEPT} days only: older days say "Not kept".`)] as [string, string]]
-        : []),
-    ],
-    bottom: [],
-    more: [],
-  }),
+  top: (x) => [
+    ...(x.visits && x.period.from < visitorsKeptFrom(x) && !x.visits.days.some((d) => d.day <= x.period.from)
+      ? [[x.t("الزوار ومشاهدات الصفحات", "Visitors and page views"), x.t(`محفوظة لآخر ${VISITOR_DAYS_KEPT} يومًا فقط: الأيام الأقدم «غير محفوظ». الزيارات محفوظة لسنتين.`, `Kept for the last ${VISITOR_DAYS_KEPT} days only: older days say "Not kept". Visits are kept for two years.`)] as [string, string]]
+      : []),
+    ...(x.visits && x.period.from < visitsKeptFrom(x)
+      ? [[x.t("الزيارات", "Visits"), x.t(`محفوظة لآخر ${VISITS_DAYS_KEPT} يومًا فقط: الأيام الأقدم «غير محفوظ».`, `Kept for the last ${VISITS_DAYS_KEPT} days only: older days say "Not kept".`)] as [string, string]]
+      : []),
+  ],
   columns: [
     col<VisitRow>({ id: "day", ar: "اليوم", en: "Day", kind: "day", on: true, legacy: true, value: (r) => r.day }),
     col<VisitRow>({ id: "visitors", ar: "الزوار", en: "Visitors", kind: "count", sum: true, value: (r, x) => r.visitors ?? pair(x, NOT_KEPT), total: (rows, x) => keptTotal(rows, x, (r) => r.visitors) }),
@@ -1017,99 +945,16 @@ const VISITORS: FileDef<VisitRow> = {
   ],
 };
 
-/* ============================== 9. Bastah commission statement (one row per delivered store order) ============================== */
-
-/* a payment entry: as recorded, or one of the two entries of a correction (the old amount reversed, the new one entered) */
-const ENTRY_NAMES: Record<PaymentEntryKind, readonly [string, string]> = {
-  paid: ["دفعة", "Payment"],
-  reversed: ["تصحيح: عكس المبلغ السابق", "Correction: earlier amount reversed"],
-  corrected: ["تصحيح: المبلغ الصحيح", "Correction: amount now"],
-};
-
-const STATEMENT: FileDef<StatementOrder> = {
-  section: 8,
-  rows: (x) => x.statement?.orders ?? "untracked",
-  columns: [
-    col<StatementOrder>({ id: "number", ar: "رقم الطلب", en: "Order no.", kind: "text", on: true, value: (r) => `#${r.n}` }),
-    col<StatementOrder>({ id: "placedAt", ar: "تاريخ الطلب", en: "Date placed", kind: "date", value: (r) => r.placed }),
-    col<StatementOrder>({ id: "deliveredAt", ar: "تاريخ التوصيل", en: "Date delivered", kind: "date", on: true, value: (r) => r.delivered }),
-    col<StatementOrder>({ id: "base", ar: "أساس العمولة", en: "Base", kind: "money", value: (r) => r.base }),
-    col<StatementOrder>({ id: "rate", ar: "النسبة", en: "Rate", kind: "text", value: (r, x) => (r.bp === null ? x.t("حدّدها رد بسطة", "Set by Bastah's answer") : `${rateText(r.bp)}%`) }),
-    col<StatementOrder>({ id: "commission", ar: "العمولة", en: "Commission", kind: "money", on: true, value: (r) => r.fee }),
-    col<StatementOrder>({ id: "dueAt", ar: "تاريخ الاستحقاق", en: "Due date", kind: "datetime", value: (r) => r.dueAt }),
-    col<StatementOrder>({ id: "state", ar: "الحالة", en: "State", kind: "text", on: true, value: (r, x) => pair(x, STATE_NAMES[r.state]) }),
-    col<StatementOrder>({ id: "covered", ar: "المدفوع منها", en: "Paid on it", kind: "money", value: (r) => r.covered }),
-    col<StatementOrder>({ id: "left", ar: "المتبقي", en: "Left to pay", kind: "money", on: true, value: (r) => r.left }),
-    col<StatementOrder>({ id: "objection", ar: "رقم الاعتراض", en: "Objection no.", kind: "text", value: (r) => (r.objection ? `#${r.objection.n}` : "") }),
-    col<StatementOrder>({ id: "reason", ar: "سبب الاعتراض", en: "Objection reason", kind: "text", value: (r, x) => (r.objection ? pair(x, REASON_NAMES[r.objection.reason]) : "") }),
-    col<StatementOrder>({ id: "answer", ar: "رد بسطة", en: "Bastah's answer", kind: "text", value: (r, x) => (r.objection ? pair(x, DECISION_NAMES[r.objection.decision ?? "open"]) : "") }),
-    col<StatementOrder>({ id: "corrected", ar: "المبلغ المصحّح", en: "Corrected amount", kind: "money", value: (r) => r.objection?.corrected ?? null }),
-  ],
-  extras: (x) => {
-    const s = x.statement;
-    if (!s) return { top: [], bottom: [], more: [] };
-    const m = (n: number) => money(n);
-    const cur = x.t("د.أ", "JOD");
-    /* the currency in the line's name and a bare number in its cell, so a spreadsheet reads -5.00 as a number (a cell
-       "-5.00 JOD" is text starting like a formula, written with a ' first) */
-    const line = (ar: string, en: string, n: number): [string, string] => [`${x.t(ar, en)} (${cur})`, m(n)];
-    return {
-      top: [
-        line("الرصيد في بداية الفترة", "Opening balance", s.opening),
-        /* every figure as it stood then, never as it is today */
-        [x.t("الأرقام كما كانت في", "Figures as they stood on"), cellText("datetime", s.asOf, x)],
-      ],
-      bottom: [
-        line("الرصيد في بداية الفترة", "Opening balance", s.opening),
-        /* no + or − in front: a cell starting with + is a formula to a spreadsheet (and would be written with a ' first) */
-        line("عمولة الطلبات التي بدأت عمولتها في الفترة: وُصّلت ودُفعت (تُضاف)", "Commission on orders delivered and paid in the period (added)", s.commission),
-        /* a refund, cancel or move back in the period of an order whose commission began before (or in) it: its own line,
-           so an earlier statement never changes */
-        ...(s.back !== 0
-          ? [line("عمولة أُعيدت: طلبات أُرجعت أو أُلغيت أو لم تعد موصلة في الفترة (تُطرح)", "Commission back: orders refunded, cancelled or moved back in the period (taken off)", s.back)]
-          : []),
-        /* only when Bastah answered, in the period, an objection on an order delivered before it */
-        ...(s.adjusted !== 0
-          ? [line("ردود بسطة على اعتراضات لطلبات سابقة (تُضاف، والسالب يُطرح)", "Bastah's answers to objections on earlier orders (added; below 0 taken off)", s.adjusted)]
-          : []),
-        /* by the day Bastah recorded each payment (and any correction of one), never an earlier paid-on day (R15) */
-        line("المدفوع لبسطة المسجَّل في الفترة (يُطرح)", "Paid to Bastah, recorded in the period (taken off)", s.paid),
-        line("الرصيد في نهاية الفترة", "Closing balance", s.closing),
-      ],
-      more: [
-        {
-          title: x.t("المدفوع لبسطة (المؤكَّد فقط)", "Payments to Bastah (confirmed only)"),
-          /* each payment on the day Bastah recorded it (it counts in the period of that day, so a closed statement never
-             changes), the day the merchant says he paid beside it, and a correction as its two entries (R15) */
-          rows: [
-            [
-              x.t("تاريخ التسجيل", "Recorded on"),
-              x.t("تاريخ الدفع (كما كُتب)", "Paid on (as written)"),
-              x.t("القيد", "Entry"),
-              `${x.t("المبلغ", "Amount")} (${cur})`,
-              x.t("طريقة الدفع", "Way"),
-              x.t("المرجع", "Reference"),
-            ],
-            ...(s.payments.length
-              ? s.payments.map((p: StatementPayment) => [dayText(p.day, x.lang), dayText(p.paidOn ?? p.day, x.lang), pair(x, ENTRY_NAMES[p.entry ?? "paid"]), m(p.amount), payName(p.method, x), p.reference])
-              : [[x.t("لا مدفوعات في هذه الفترة", "No payments in this period"), "", "", "", "", ""]]),
-          ],
-        },
-      ],
-    };
-  },
-};
-
 /* ============================== the registry ============================== */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-/** Every file type, by its saved section number (0-6 kept from before the picker, 7 and 8 new) */
-export const FILES: Record<number, FileDef<any>> = { 0: SALES, 1: ORDERS, 2: CUSTOMERS, 3: VISITORS, 4: CARTS, 5: PAYMENTS, 6: INVENTORY, 7: LINES, 8: STATEMENT };
+/** Every file type, by its saved section number (0-6 kept from before the picker, 7 new) */
+export const FILES: Record<number, FileDef<any>> = { 0: SALES, 1: ORDERS, 2: CUSTOMERS, 3: VISITORS, 4: CARTS, 5: PAYMENTS, 6: INVENTORY, 7: LINES };
 /* eslint-enable @typescript-eslint/no-explicit-any */
-export const REPORT_TYPES = 9;
+export const REPORT_TYPES = 8;
 /** The order the types are offered in (the owner's list): Sales, Orders, Order lines, Customers, Payments, Inventory,
-    Abandoned carts, Visitors, Bastah commission statement */
-export const TYPE_ORDER = [0, 1, 7, 2, 5, 6, 4, 3, 8] as const;
+    Abandoned carts, Visitors */
+export const TYPE_ORDER = [0, 1, 7, 2, 5, 6, 4, 3] as const;
 
 /** A column as the picker shows it */
 export type ColumnInfo = { id: string; ar: string; en: string; on: boolean };
@@ -1205,10 +1050,8 @@ function cellText(kind: Kind, v: Raw, x: Ctx): string {
 export type Built = {
   /** the column names (money ones with the currency) and the rows, as text */
   rows: string[][];
-  /** lines above and below the table, and tables after it (the commission statement) */
+  /** lines above the table */
   top: [string, string][];
-  bottom: [string, string][];
-  more: { title: string; rows: string[][] }[];
   untracked: boolean;
 };
 
@@ -1228,8 +1071,6 @@ export type FrozenFile = {
   /** the "Total" line's cells (null in a column with no total), or null when the file has none */
   total: Raw[] | null;
   top: [string, string][];
-  bottom: [string, string][];
-  more: { title: string; rows: string[][] }[];
 };
 
 /** The columns a file type writes now (step-1 ones only once their data is kept) */
@@ -1258,12 +1099,12 @@ export function buildRaw(section: number, period: Period, input: FileInput, give
   const data = given ? given.rows : def.rows(x);
   const list = Array.isArray(data) ? data : [];
   const head = cols.map((c) => `${input.lang === "ar" ? c.ar : c.en}${c.more ? c.more(list, x) : ""}${c.kind === "money" ? ` (${cur})` : ""}`);
-  const extras = given ? { top: [], bottom: [], more: [] } : def.extras ? def.extras(x) : { top: [], bottom: [], more: [] };
-  const base = { section, lang: input.lang, ids: cols.map((c) => c.id), head, cells: [] as Raw[][], total: null, top: [] as [string, string][], bottom: [] as [string, string][], more: [] as FrozenFile["more"] };
+  let top = given ? [] : (def.top?.(x) ?? []);
+  const base = { section, lang: input.lang, ids: cols.map((c) => c.id), head, cells: [] as Raw[][], total: null, top: [] as [string, string][] };
   if (data === "untracked") return { ...base, note: x.t("لا يُتتبّع بعد لهذا المتجر", "Not tracked yet for this store") };
   if (!Array.isArray(data)) return { ...base, note: data.note };
   /* a long period's day files have one row per month, and say so above the table */
-  if (x.period.monthly) extras.top = [[x.t("الصفوف", "Rows"), x.t(`صف لكل شهر: الفترة أطول من ${DAY_ROWS_MAX} يوم`, `One row per month: the period is longer than ${DAY_ROWS_MAX} days`)], ...extras.top];
+  if (x.period.monthly) top = [[x.t("الصفوف", "Rows"), x.t(`صف لكل شهر: الفترة أطول من ${DAY_ROWS_MAX} يوم`, `One row per month: the period is longer than ${DAY_ROWS_MAX} days`)], ...top];
   const cells = data.map((r) => cols.map((c) => c.value(r, x)));
   let total: Raw[] | null = null;
   if (data.length && def.totals) {
@@ -1276,7 +1117,7 @@ export function buildRaw(section: number, period: Period, input: FileInput, give
       return sumCells(c.kind, cells.map((row) => row[i]));
     });
   }
-  return { ...base, note: null, cells, total, ...extras };
+  return { ...base, note: null, cells, total, top };
 }
 
 /** A file's table with the columns `ids`, written from a file with every column (buildRaw, or a closed month's saved
@@ -1291,7 +1132,7 @@ export function formatFile(f: FrozenFile, ids: readonly string[]): Built {
   const at = cols.map((c) => f.ids.indexOf(c.id));
   const cur = t("د.أ", "JOD");
   const head = cols.map((c, i) => (at[i] >= 0 ? f.head[at[i]] : `${lang === "ar" ? c.ar : c.en}${c.kind === "money" ? ` (${cur})` : ""}`));
-  if (f.note !== null) return { rows: [head, [f.note, ...head.slice(1).map(() => "")]], top: [], bottom: [], more: [], untracked: true };
+  if (f.note !== null) return { rows: [head, [f.note, ...head.slice(1).map(() => "")]], top: [], untracked: true };
   const cell = (row: readonly Raw[], i: number) => (at[i] >= 0 ? cellText(cols[i].kind, row[at[i]], x) : "");
   const rows = [head, ...f.cells.map((r) => cols.map((_, i) => cell(r, i)))];
   if (!f.cells.length) rows.push([t("لا بيانات في هذه الفترة", "No data in this period"), ...head.slice(1).map(() => "")]);
@@ -1308,43 +1149,10 @@ export function formatFile(f: FrozenFile, ids: readonly string[]): Built {
     }
     rows.push(line);
   }
-  return { rows, top: f.top.map((l) => [...l] as [string, string]), bottom: f.bottom.map((l) => [...l] as [string, string]), more: f.more.map((m) => ({ title: m.title, rows: m.rows.map((r) => [...r]) })), untracked: false };
+  return { rows, top: f.top.map((l) => [...l] as [string, string]), untracked: false };
 }
 
 /** A file's table with the columns `ids` (pickedColumns), from `input`, for the saved report's period */
 export function buildFile(section: number, ids: readonly string[], period: Period, input: FileInput): Built {
   return formatFile(buildRaw(section, period, input), ids);
-}
-
-/* ============================== the tour's statement ============================== */
-
-/** The platform tour's commission statement, from its made-up store orders, worked out as the tour's Wallet does
-    (components/Wallet.tsx tourWallet): each delivered order's commission is due within the hours to pay after delivery
-    and paid when they end (one payment each, by CliQ); nothing is objected to. As a real store's, as it stood at the end
-    of the period (or now, for one running to today). */
-export function tourStatement(orders: ReportOrder[], rateBp: number, payHours: number, from: string, to: string, now: number): CommissionStatement {
-  const asOf = Math.min(now, jordanMidnight(addDays(to, 1)));
-  const all: StatementOrder[] = [];
-  const payments: StatementPayment[] = [];
-  for (const o of orders) {
-    const c = orderCommissionOf(o, rateBp);
-    if (!c || c.at >= asOf) continue;
-    const dueAt = c.at + payHours * 3_600_000;
-    const paid = dueAt <= asOf;
-    all.push({
-      n: o.id,
-      placed: o.created,
-      delivered: c.at,
-      base: roundFils(o.total - (o.delivery ?? 0)),
-      bp: c.bp,
-      fee: c.fee,
-      dueAt,
-      state: paid ? "paid" : "due",
-      covered: paid ? c.fee : 0,
-      left: paid ? 0 : c.fee,
-      objection: null,
-    });
-    if (paid && c.fee > 0) payments.push({ day: storeToday(new Date(dueAt)), amount: c.fee, method: "cliq", reference: "" });
-  }
-  return buildStatement(all, payments, from, to, asOf);
 }

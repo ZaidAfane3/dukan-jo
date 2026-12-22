@@ -4,7 +4,7 @@
    A delivered order leaves the merchant's board for the archive: when he drags it onto «الأرشيف» (or archives it from
    the selection bar), or by itself once the time he chose on the Archive page has passed since it was delivered (or
    since he put it back on the board). Archiving only hides it from the board: it stays a delivered order for the home
-   page, Reports and Bastah's commission, and it can always be put back.
+   page and Reports, and it can always be put back.
 
    A cancelled or refunded order goes to the archive by itself the moment it gets that status (owner, 14 Dec 2026:
    there is nothing left to do with it). Put back on the board, it follows the delivered orders' rule from then on (his

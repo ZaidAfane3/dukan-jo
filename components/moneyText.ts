@@ -54,3 +54,6 @@ export function moneyText(n: number, style: MoneyStyle = {}): string {
 
 /** An amount as the merchant's own pages write it: "22.00", "18.50", "14.475" */
 export const merchantMoney = (n: number) => moneyText(n, MERCHANT_MONEY);
+
+/** A rate as people read it, from hundredths of a percent: "16", "2.5" (Latin digits) */
+export const rateText = (rateBp: number): string => String(Math.round(rateBp) / 100);

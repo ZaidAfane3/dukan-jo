@@ -602,8 +602,7 @@ const PAGES_ADDED_LATER = [
   /* the website's own pages (components/site/sitePages.ts), added 2026-12-07 ("guides": pages deleted
      16 Dec 2026, the name stays reserved) */
   "solutions", "industries", "guides", "faq", "about", "contact",
-  /* the merchant's Wallet (app/wallet), added 2026-12-12; its pages under it (/wallet/objection, the commission objection,
-     13 Dec) are covered by this one name, as a store's address is one path part */
+  /* the merchant's Wallet (app/wallet), added 2026-12-12 */
   "wallet",
   /* the dashboard's Store design page (app/store-design), added 2026-12-13 */
   "store-design",

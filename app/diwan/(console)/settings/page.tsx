@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DISCOUNT_FEATURES, LEGAL_PAGES, LIMITS, okIban, okLevels, okSupportEmail, rateBpOf, wholeIn, okSupportNumber, PAY_METHODS, THEME_CHECKOUT_CHARGES, type Bi, type DiscountFeature, type PayMethod, type PlatformSettings, type SettingKey, type SupportContact } from "@/components/diwan/platformSettings";
+import { DISCOUNT_FEATURES, LEGAL_PAGES, LIMITS, okLevels, okSupportEmail, wholeIn, okSupportNumber, PAY_METHODS, THEME_CHECKOUT_CHARGES, type Bi, type DiscountFeature, type PayMethod, type PlatformSettings, type SettingKey, type SupportContact } from "@/components/diwan/platformSettings";
 import { replyWithin, supportLinks } from "@/components/platformPublic";
 import { ARCHIVE_HOURS } from "@/components/orderArchive";
 import { boardCopy } from "@/components/ordersContent";
 import { latin } from "@/components/digits";
-import { rateText } from "@/components/commission";
 import { askConfirm, Dialog } from "@/components/diwan/dialogs";
 import { PayLogo } from "@/components/diwan/shopBits";
 import { Badge, Btn, SaveBtn, card, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
@@ -69,10 +68,8 @@ export default function SettingsPage() {
               <CampaignOpens e={d.settings.merchant_campaign_opens} />
               <HeardAboutCard e={d.settings.heard_about} />
             </div>
-            {/* Bastah's commission and the Bastah Card, and where merchants pay it (their Wallet's pay slip); a store can
-                have its own commission values on its page */}
-            <Commission e={d.settings.commission} />
-            <Payee e={d.settings.commission_payee} />
+            {/* the delivered orders each Bastah Card needs (Silver opens CliQ), the same for every store */}
+            <BastahCards e={d.settings.bastah_card} />
             {/* what the merchant's home page offers on top of its figures: his own goal colour, the change badges */}
             <HomeOptions e={d.settings.home_options} />
             {/* the emails a store's customer gets after each step of his order, and whether campaigns count opens and
@@ -89,7 +86,6 @@ export default function SettingsPage() {
             <div className="xl:col-span-2">
               <DiscountSwitches e={d.settings.discount_features} />
             </div>
-            <Objections e={d.settings.commission_objection} />
             <div className="xl:col-span-2">
               <LegalTemplates e={d.settings.store_legal_templates} legal={d.legal} />
             </div>
@@ -1774,41 +1770,29 @@ function TemplateCard({ info, onChange }: { info: Data["template"]; onChange: ()
   );
 }
 
-/* ---------------- Bastah's commission ---------------- */
+/* ---------------- the Bastah Cards ---------------- */
 
-/* The commission merchants pay Bastah on each delivered order, the time they have to pay it, the grace after, and the
-   delivered orders each Bastah Card needs (Silver opens CliQ for a store's customers). Sample values until decided; a
-   store can have its own commission, time to pay and grace on its page, but the cards' numbers are the same for every
-   store (owner, 14 Dec 2026). A new rate or time applies to orders placed after the change. */
-function Commission({ e }: { e: Entry<"commission"> }) {
+/* The delivered orders each Bastah Card needs (Silver opens CliQ for a store's customers), the same for every store
+   (owner, 14 Dec 2026) */
+function BastahCards({ e }: { e: Entry<"bastah_card"> }) {
   const t = useT();
-  const s = useSaver("commission", e);
-  const asText = (v: typeof e.value) => ({
-    rate: rateText(v.rateBp),
-    payHours: String(v.payHours),
-    graceDays: String(v.graceDays),
-    silver: String(v.silver),
-    gold: String(v.gold),
-    black: String(v.black),
-  });
+  const s = useSaver("bastah_card", e);
+  const asText = (v: typeof e.value) => ({ silver: String(v.silver), gold: String(v.gold), black: String(v.black) });
   const [text, setText] = useState(asText(e.value));
   useEffect(() => setText(asText(s.value)), [s.value]);
-  const rateBp = rateBpOf(text.rate);
-  const payHours = wholeIn(text.payHours, LIMITS.payHoursMin, LIMITS.payHoursMax);
-  const graceDays = wholeIn(text.graceDays, 0, LIMITS.graceDaysMax);
   const silver = wholeIn(text.silver, 1, LIMITS.levelMax);
   const gold = wholeIn(text.gold, 1, LIMITS.levelMax);
   const black = wholeIn(text.black, 1, LIMITS.levelMax);
   const levelsOk = silver !== null && gold !== null && black !== null && okLevels(silver, gold, black);
   const box = (k: keyof typeof text, label: string, bad: boolean, hint: string) => (
     <div>
-      <label htmlFor={`commission-${k}`} className="mb-1 block text-xs font-semibold text-muted">{label}</label>
+      <label htmlFor={`card-${k}`} className="mb-1 block text-xs font-semibold text-muted">{label}</label>
       <input
-        id={`commission-${k}`}
+        id={`card-${k}`}
         dir="ltr"
         type="text"
-        inputMode={k === "rate" ? "decimal" : "numeric"}
-        maxLength={k === "rate" ? 5 : 6}
+        inputMode="numeric"
+        maxLength={6}
         className={`${field} w-32`}
         value={text[k]}
         aria-invalid={bad}
@@ -1819,27 +1803,17 @@ function Commission({ e }: { e: Entry<"commission"> }) {
   );
   return (
     <Section
-      title={t("Bastah's commission and cards", "عمولة بسطة والبطاقات")}
+      title={t("Bastah Cards", "بطاقات بسطة")}
       sub={t(
-        "The default for every store: the commission on each delivered order, the time to pay it and the grace after, and the delivered orders each Bastah Card needs. A store's page can set its own commission, time to pay and grace; the cards are the same for every store. A new commission, time to pay or grace applies to orders placed after the change; orders placed before keep theirs.",
-        "القيمة الافتراضية لكل المتاجر: العمولة على كل طلب مُسلَّم، ومدة دفعها ومهلة السماح بعدها، والطلبات المُسلَّمة التي تحتاجها كل بطاقة من بطاقات بسطة. يمكن تحديد عمولة ومدة دفع ومهلة سماح خاصة في صفحة المتجر، أما البطاقات فواحدة لكل المتاجر. تسري العمولة أو مدة الدفع أو مهلة السماح الجديدة على الطلبات بعد التغيير، وتبقى للطلبات السابقة قيمها.",
+        "The delivered orders each Bastah Card needs, the same for every store.",
+        "الطلبات المُسلَّمة التي تحتاجها كل بطاقة من بطاقات بسطة، وهي واحدة لكل المتاجر.",
       )}
       info={s.info}
       state={s.state}
       button={s.button}
-      onSave={() =>
-        void s.save(
-          rateBp !== null && payHours !== null && graceDays !== null && levelsOk
-            ? { rateBp, payHours, graceDays, silver: silver as number, gold: gold as number, black: black as number }
-            : ({ rateBp: NaN } as unknown as typeof e.value),
-        )
-      }
+      /* numbers that fail the rules are still sent (NaN goes as null), so the server refuses them and the card says so */
+      onSave={() => void s.save(levelsOk ? { silver, gold, black } : { silver: NaN, gold: NaN, black: NaN })}
     >
-      <div className="flex flex-wrap gap-4">
-        {box("rate", t("Commission (%)", "العمولة (%)"), rateBp === null, t("A percent from 0 to 50, up to two decimals.", "نسبة من 0 إلى 50، حتى منزلتين عشريتين."))}
-        {box("payHours", t("Hours to pay", "ساعات الدفع"), payHours === null, t("1 to 720 hours.", "من 1 إلى 720 ساعة."))}
-        {box("graceDays", t("Grace days", "أيام السماح"), graceDays === null, t("0 to 90 days.", "من 0 إلى 90 يومًا."))}
-      </div>
       <div className="flex flex-wrap gap-4">
         {box("silver", t("Silver card at (opens CliQ)", "البطاقة الفضية عند (تفتح كليك)"), silver === null || !levelsOk, t("Silver below Gold below Royal.", "الفضية قبل الذهبية قبل الملكية."))}
         {box("gold", t("Gold card at", "البطاقة الذهبية عند"), gold === null, t("A whole number of orders.", "عدد طلبات صحيح."))}
@@ -1899,104 +1873,6 @@ function HomeOptions({ e }: { e: Entry<"home_options"> }) {
           </button>
         </div>
       ))}
-    </Section>
-  );
-}
-
-/* Objections to the commission (the merchant's Wallet: «اعترض على العمولة»): on or off, and how many working days an
-   answer usually takes (his case stub says it). Off: no new objections (the button is gone and the server refuses
-   them); the ones open still show on his Wallet and are still answered on the store's page. */
-function Objections({ e }: { e: Entry<"commission_objection"> }) {
-  const t = useT();
-  const s = useSaver("commission_objection", e);
-  const v = s.value;
-  const [days, setDays] = useState(String(e.value.reviewDays));
-  useEffect(() => setDays(String(s.value.reviewDays)), [s.value.reviewDays]);
-  const n = wholeIn(days, 1, LIMITS.reviewDaysMax);
-  return (
-    <Section
-      /* the mock-up's card «العمولة» (W.objSettings): the switch's row, then the answer time */
-      title={t("Commission", "العمولة")}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      onSave={() => void s.save({ on: v.on, reviewDays: n ?? NaN })}
-    >
-      <div className="flex items-center justify-between gap-4 border-b border-fg/10 py-3">
-        <span>
-          <span className="block text-sm font-semibold">{t("Objections to the commission", "الاعتراض على العمولة")}</span>
-          <span className="mt-0.5 block text-[12.5px] leading-relaxed text-muted">
-            {t("Shows “Question this commission” in every store's Wallet.", "يظهر زر «اعترض على العمولة» في محفظة كل متجر.")}
-          </span>
-          {/* off: no new objections (the server refuses them); the open ones still show and are still answered */}
-          {!v.on && <span className="mt-0.5 block text-[12.5px] text-muted">{t("Off: open objections are still answered on the store's page.", "عند الإيقاف: يبقى الرد على الاعتراضات المفتوحة في صفحة المتجر.")}</span>}
-        </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={v.on}
-          aria-label={t("Objections to the commission", "الاعتراض على العمولة")}
-          onClick={() => s.setValue({ ...v, on: !v.on })}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-ink" : "bg-fg/20"}`}
-        >
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v.on ? "start-[1.375rem]" : "start-0.5"}`} />
-        </button>
-      </div>
-      <div>
-        <label htmlFor="objection-days" className="mb-1 block text-xs font-semibold text-muted">
-          {t("Time for Bastah's team to answer an objection (working days)", "مدة رد فريق بسطة على الاعتراض (أيام عمل)")}
-        </label>
-        <input
-          id="objection-days"
-          dir="ltr"
-          type="text"
-          inputMode="numeric"
-          maxLength={2}
-          className={`${field} w-32`}
-          value={days}
-          aria-invalid={n === null}
-          onChange={(x) => setDays(latin(x.target.value))}
-        />
-        {n === null && <p className="mt-1 text-xs text-red-600">{t("A whole number of days from 1 to 30.", "عدد أيام صحيح من 1 إلى 30.")}</p>}
-      </div>
-    </Section>
-  );
-}
-
-/* Where merchants pay the commission: shown on their Wallet's pay slip, each line copyable */
-function Payee({ e }: { e: Entry<"commission_payee"> }) {
-  const t = useT();
-  const s = useSaver("commission_payee", e);
-  const v = s.value;
-  const set = (patch: Partial<typeof v>) => s.setValue({ ...v, ...patch });
-  const line = (id: string, label: string, value: string, onChange: (x: string) => void, ltr = false, max = LIMITS.payeeLine) => (
-    <div>
-      <label htmlFor={`payee-${id}`} className="mb-1 block text-xs font-semibold text-muted">{label}</label>
-      <input id={`payee-${id}`} dir={ltr ? "ltr" : "auto"} maxLength={max} className={field} value={value} aria-invalid={!value.trim()} onChange={(x) => onChange(x.target.value)} />
-    </div>
-  );
-  const ibanBad = !okIban(v.iban);
-  return (
-    <Section
-      title={t("Where merchants pay the commission", "أين يدفع التجار العمولة")}
-      sub={t("Shown on the merchant's pay slip in his Wallet. Every line is needed.", "تظهر على إيصال الدفع في محفظة التاجر. كل سطر مطلوب.")}
-      info={s.info}
-      state={s.state}
-      button={s.button}
-      onSave={() => void s.save()}
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        {line("alias", t("CliQ alias", "الاسم المستعار في كليك"), v.cliqAlias, (x) => set({ cliqAlias: x }), true, LIMITS.cliqAlias)}
-        {line("cliq-name", t("Name on CliQ", "الاسم في كليك"), v.cliqName, (x) => set({ cliqName: x }), true)}
-        {line("bank-en", t("Bank (English)", "البنك (بالإنجليزية)"), v.bank.en, (x) => set({ bank: { ...v.bank, en: x } }), true)}
-        {line("bank-ar", t("Bank (Arabic)", "البنك (بالعربية)"), v.bank.ar, (x) => set({ bank: { ...v.bank, ar: x } }))}
-        {line("account", t("Account name", "اسم الحساب"), v.accountName, (x) => set({ accountName: x }), true)}
-        <div>
-          <label htmlFor="payee-iban" className="mb-1 block text-xs font-semibold text-muted">{t("IBAN", "رقم الآيبان (IBAN)")}</label>
-          <input id="payee-iban" dir="ltr" maxLength={LIMITS.iban} className={field} value={v.iban} aria-invalid={ibanBad} onChange={(x) => set({ iban: x.target.value.toUpperCase() })} />
-          {ibanBad && <p className="mt-1 text-xs text-red-600">{t("Two letters, two digits, then 11 to 30 letters or digits.", "حرفان ثم رقمان ثم 11 إلى 30 حرفًا أو رقمًا.")}</p>}
-        </div>
-      </div>
     </Section>
   );
 }

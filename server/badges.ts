@@ -7,9 +7,7 @@ import { can, type Staff } from "./staff";
    what someone outside (a merchant, a customer) or another staff member did counts, never the staff member's own work.
    What counts on each page:
      shops:      stores made (a new merchant account)
-     payments:   themes bought with a price, payments another staff member marked as received, and merchants'
-                 commission payment notices still waiting to be confirmed, and their objections to the commission still
-                 open (both from their Wallet)
+     payments:   themes bought with a price, and payments another staff member marked as received
      ship:       orders for Bastah Ship to deliver (not the ones the merchant still has to confirm, nor cancelled ones),
                  from when they became Bastah's to deliver (a big order: when the merchant confirmed it)
      tickets:    support tickets opened, or that the merchant wrote in again (a ticket counts once however many messages)
@@ -34,9 +32,7 @@ const TICKETS_SQL = (kinds: string) => `SELECT count(DISTINCT m.ticket_id) FROM 
 const COUNT_SQL: Record<BadgeTab, string> = {
   shops: `SELECT count(*) FROM shops s WHERE s.created_at > seen.at`,
   payments: `SELECT (SELECT count(*) FROM payments p WHERE p.created_at > seen.at AND p.marked_by IS DISTINCT FROM $1)
-                  + (SELECT count(*) FROM theme_purchases tp WHERE tp.price > 0 AND tp.paid_at > seen.at)
-                  + (SELECT count(*) FROM commission_notices n WHERE n.status = 'waiting' AND n.created_at > seen.at)
-                  + (SELECT count(*) FROM commission_objections ob WHERE ob.status = 'open' AND ob.created_at > seen.at)`,
+                  + (SELECT count(*) FROM theme_purchases tp WHERE tp.price > 0 AND tp.paid_at > seen.at)`,
   /* as the Orders list's "Waiting" (server/shipOrders.ts) */
   ship: `SELECT count(*) FROM store_orders o WHERE o.ship_by = 'dukkan' AND o.ship_ready_at > seen.at
            AND o.ship_state = 'waiting' AND o.status NOT IN ('review', 'cancelled', 'refunded')`,

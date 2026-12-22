@@ -238,11 +238,16 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
       use; a Claude Code login only runs its code scan, not the pentest). Target: localhost or a staging copy with a
       test merchant and test store. Never the live site or anything on Railway without Zaid's OK: those servers are his.
 
-## Bastah's own tax on commission (owner, 19 Dec 2026)
-- [ ] **Sales tax on Bastah's commission and a Bastah tax invoice for every commission payment.** The terms already
-      promise both; the app has neither today. Decide with the accountant: the tax rate on the commission, the invoice
-      numbering, and where the merchant downloads the invoice (Wallet). The merchant's commission statement then shows the
-      tax and the invoice number on each payment.
+## Subscription instead of a commission (owner, 22 Dec 2026)
+- [ ] **Bastah takes no commission; merchants pay a fixed subscription.** The commission, its statement, its payments and
+      the «اعترض» objection were removed. The old code is kept in the branch `archive-commission-2026-12-22`; its database
+      tables and columns are still there, unused. Still to decide and build: the price, how merchants pay it, any free
+      time, and what happens when it isn't paid. Nothing charges merchants until then.
+- [ ] **The terms say nothing about what Bastah charges.** The commission sections were taken out; the subscription needs
+      its own section (price, renewal, non-payment, cancelling, refunds), checked by a lawyer.
+- [ ] **Sales tax on the subscription and a Bastah tax invoice for each payment:** decide with the accountant.
+
+## Stores' sales tax rates (owner, 19 Dec 2026)
 - [ ] **Confirm the stores' sales tax (VAT) rates with the accountant.** Diwan > Settings > «نسب ضريبة المبيعات» holds the
       rates a store registered for sales tax picks for its products and the standard one (sample: 16% standard, with
       10, 8, 5, 4, 2, 1 and 0%; platform setting `sales_tax`). Prices are tax-included. Each order line keeps the rate it
@@ -250,10 +255,10 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
 
 ## Closed months for reports (owner, 20 Dec 2026)
 - [x] **Each month is worked out once and saved, then never worked out again.** On the 1st of a month the server saves
-      the month that just ended: every Summary figure (sales, refunds, commission, costs, profit, sales tax) and every
-      report file's rows. Reports, the files and the commission statement read a closed month from what was saved, so a
+      the month that just ended: every Summary figure (sales, refunds, costs, profit, sales tax) and every
+      report file's rows. Reports and the files read a closed month from what was saved, so a
       month already sent to an accountant or paid on can never move, even if a calculation later turns out wrong.
-      Anything that happens afterwards (a refund, a cancel, Bastah's answer to an objection, a payment recorded late)
+      Anything that happens afterwards (a refund, a cancel)
       goes into the month it happens in. The current month stays live and says it isn't closed yet.
 - [x] **Report files by whole periods only:** a month, a quarter or a year (quarters and years are the saved months added
       together). Drop "last 7 days", "last 30 days" and custom ranges from the files; the dashboard keeps its live recent
@@ -264,7 +269,6 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
       months in the browser with the same function. Fix round 5 (20 Dec 2026): a month closes only 30 minutes after it
       ends; a change the closing did not see (saved after it, whatever its time) goes into a later month, never lost and
       never twice (each closed month saves what it saw: `closed_months.marks`).
-- [ ] **Closed months: still open.** The Wallet's own period picker still works its statement out from the ledger for
-      any days (whole months of the statement file read the saved months); the first request after a long time can be
+- [ ] **Closed months: still open.** The first request after a long time can be
       slow (it closes every month back to the store's first); a quarter's or year's "same days last time" badges come
       from saved whole months, the open month's from live figures.

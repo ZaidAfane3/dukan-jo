@@ -26,7 +26,6 @@ const GROUP_ICONS: Record<GroupKey, React.ReactNode> = {
   tax: (<><path className="tn" d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z" /><path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z" /><path d="M9.5 13.5l5-5M9.6 8.8v.01M14.4 13.2v.01" /></>),
   stock: (<><rect className="tn" x="5" y="12" width="6.5" height="6.5" rx="1" /><rect x="5" y="12" width="6.5" height="6.5" rx="1" /><rect x="12.5" y="12" width="6.5" height="6.5" rx="1" /><rect x="8.7" y="5" width="6.5" height="7" rx="1" /><path d="M3 18.5h18" /></>),
   visits: (<><circle className="tn" cx="12" cy="12" r="3.6" /><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3.6" /></>),
-  objection: (<><path className="tn" d="M6 4.5h11l-2.5 4 2.5 4H6z" /><path d="M6 21V4.5h11l-2.5 4 2.5 4H6" /></>),
   details: (<><path className="tn" d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3-8.7 8.7z" /><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3-8.7 8.7z" /><circle cx="8" cy="8" r="1.4" /></>),
 };
 const Icon = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (

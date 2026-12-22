@@ -19,7 +19,7 @@ type Overview = {
   inactive: number;
   suspended: number;
   published: number;
-  waiting: { tickets: number; feedback: number; reports: number; documents: number; proofs: number; payments: number };
+  waiting: { tickets: number; feedback: number; reports: number; documents: number; proofs: number };
   newest: NewStore[];
   sales: { total: string; unit: "day" | "month"; bars: { at: string; total: string }[] };
   tickets: { number: string; subject: string; status: TStatus; updated_at: string; store: string | null }[];
@@ -27,7 +27,7 @@ type Overview = {
 };
 
 /* Diwan's first page, the redesign mock-up's dhome (html:1315-1318): the greeting with the date in the pill, the period
-   tabs, four tiles of what waits for the team, the newest stores beside the onboarding funnel (with the latest internal
+   tabs, three tiles of what waits for the team, the newest stores beside the onboarding funnel (with the latest internal
    note), then the sales across all stores beside the latest tickets. The figures row of before stays at the foot.
    Everything is live from the database: counts and totals only (Diwan never looks at a merchant's products, orders or
    customers). */
@@ -59,11 +59,10 @@ export default function OverviewPage() {
       <Loaded s={s} skeleton={<HomeSkeleton />}>
         {(d) => (
           <div className="space-y-[18px]">
-            {/* what waits for the team (html:1316, 414-419): four tiles in one row, the first dark, each opening its page */}
-            <div className="diwan-stagger grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+            {/* what waits for the team (html:1316, 414-419): three tiles in one row, the first dark, each opening its page */}
+            <div className="diwan-stagger grid grid-cols-1 gap-3.5 sm:grid-cols-3">
               {[
-                { n: d.waiting.payments, label: t("Payments to confirm", "مدفوعات بانتظار التأكيد"), href: "/diwan/payments", hot: true },
-                { n: d.waiting.proofs, label: t("Courier proofs to review", "إثباتات توصيل للمراجعة"), href: "/diwan/documents" },
+                { n: d.waiting.proofs, label: t("Courier proofs to review", "إثباتات توصيل للمراجعة"), href: "/diwan/documents", hot: true },
                 { n: d.waiting.tickets, label: t("Open tickets", "تذاكر مفتوحة"), href: "/diwan/tickets" },
                 { n: d.waiting.reports, label: t("Store reports", "بلاغات متاجر"), href: "/diwan/complaints" },
               ].map((q) => (

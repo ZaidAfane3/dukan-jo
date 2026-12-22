@@ -129,7 +129,7 @@ export function InfoTip({ info: h, align = "start" }: { info: HelpInfo; align?: 
 }
 
 /** Whether a change is good news, bad news or none: a rise is good, a fall bad, except on a figure where lower is better
-    (`lowerIsBetter`: discounts, costs, commission, refund or cancellation rate, orders with no courier), where a rise is
+    (`lowerIsBetter`: discounts, costs, refund or cancellation rate, orders with no courier), where a rise is
     bad and a fall good. The one rule every change badge on the Reports pages is coloured by. */
 export const changeTone = (value: number, lowerIsBetter = false): "good" | "bad" | "flat" =>
   value === 0 ? "flat" : value > 0 !== lowerIsBetter ? "good" : "bad";

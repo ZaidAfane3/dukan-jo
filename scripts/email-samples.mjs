@@ -119,8 +119,6 @@ const EMAILS = [
   [MERCHANTS, "Support replied", "Bastah's support answered a ticket.", notice((l) => W.ticketRepliedEmail(l, { number: 318, subject: tr("مشكلة في رفع صور المنتجات", "Trouble uploading product photos")(l) }))],
   [MERCHANTS, "Document approved", "Bastah approved a document the merchant sent.", notice((l) => W.documentStatusEmail(l, { name: tr("السجل التجاري", "Commercial registration")(l), approved: true }))],
   [MERCHANTS, "Document not accepted", "Bastah did not accept a document.", notice((l) => W.documentStatusEmail(l, { name: tr("السجل التجاري", "Commercial registration")(l), approved: false, note: tr("الصورة غير واضحة، أرسل صورة أوضح.", "The photo is blurry; please send a clearer one.")(l) }))],
-  [MERCHANTS, "Commission payment confirmed", "Bastah confirmed the commission the merchant paid.", notice((l) => W.commissionConfirmedEmail(l, { amount: "12.75" }))],
-  [MERCHANTS, "Commission payment not confirmed", "Bastah could not confirm it.", notice((l) => W.commissionRejectedEmail(l, { reason: tr("لم نجد تحويلًا بهذا الرقم المرجعي في حسابنا", "We couldn't find a transfer with this reference in our account")(l) }))],
   [MERCHANTS, "Store suspended", "Bastah suspended the store.", notice((l) => W.shopSuspendedEmail(l, { reason: tr("طلبات متكررة لم تُسلَّم للزبائن", "Repeated orders not delivered to customers")(l) }))],
   [MERCHANTS, "Store reopened", "Bastah opened the store again.", notice((l) => W.shopReactivatedEmail(l))],
   /* server/merchantCampaigns.ts emailOf: the words are the team's, written in Diwan */
@@ -144,7 +142,6 @@ const EMAILS = [
       };
     },
   ],
-  [MERCHANTS, "Objection answered", "Bastah answered the merchant's objection to the commission.", notice((l) => W.objectionAnsweredEmail(l, { case: 27, result: "partly", orders: 3, back: "4.2" })), "Not sent yet: the merchant sees it in the bell only."],
   [MERCHANTS, "Announcement from Bastah", "Bastah's team posts an announcement in Diwan.", notice((l) => W.announcementEmail(l, { title: tr("صفحات متجرك صارت أسرع", "Your store's pages are faster")(l), body: tr("حسّنا طريقة تحميل الصور، فصارت صفحات المتاجر تفتح أسرع على الهاتف.\nلا تحتاج إلى فعل شيء.", "We improved how pictures load, so store pages open faster on phones.\nYou don't need to do anything.")(l) })), "Not sent yet: the merchant sees it in the bell only."],
 
   /* ---- a store's customers ---- */

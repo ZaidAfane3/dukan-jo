@@ -49,7 +49,7 @@ Rules:
 - Focus rings: 2px Purple text on light, Lavender on Dark/Royal.
 - Switches ON: Lavender track, white knob.
 - Two-tone icons: `var(--icon-line)` (Dark) stroke + one `var(--icon-tint)` (Lavender tint) shape, no tiles.
-- Error/warning reds and ambers are separate and stay as they are; an orange "pending"/objection status pill is a status
+- Error/warning reds and ambers are separate and stay as they are; an orange "pending" status pill is a status
   colour, not the brand.
 - Merchant store theme colours (`--sf-*`, sold themes, colours merchants pick) are theirs; only the default offered to a
   new store is Lavender `#ae72ff`.

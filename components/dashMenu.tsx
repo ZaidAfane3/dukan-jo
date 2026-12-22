@@ -50,7 +50,7 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
         { label: "SKU", href: null },
       ],
     },
-    /* the store's money: sales by way to pay, Bastah's commission and the Bastah Card (components/Wallet.tsx). It folds
+    /* the store's money: sales by way to pay and the Bastah Card (components/Wallet.tsx). It folds
        into the wallet and Returns, which is shown but can't be opened yet («قريبًا» beside it, like SKU; owner, 18 Dec
        2026) */
     {
@@ -59,7 +59,7 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
       icon: tt("card"),
       section: "wallet",
       sub: [
-        { label: ar ? "المحفظة" : "Wallet", href: "/wallet", also: ["/wallet/objection"] },
+        { label: ar ? "المحفظة" : "Wallet", href: "/wallet" },
         { label: ar ? "المرتجعات" : "Returns", href: null },
       ],
     },

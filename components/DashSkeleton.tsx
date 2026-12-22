@@ -16,7 +16,6 @@ export type DashVariant =
   | "products"
   | "reports"
   | "wallet"
-  | "objection"
   | "reminders"
   | "repurchase"
   | "delivery"
@@ -527,8 +526,8 @@ function Reports() {
   );
 }
 
-/* Wallet (components/Wallet.tsx, wallet.css): the head with its two round buttons, the month's card (the Bastah card's
-   picture and its caption beside the month's sales, its figures and the commission strip), the payment methods (four
+/* Wallet (components/Wallet.tsx, wallet.css): the head with its round button, the month's card (the Bastah card's
+   picture and its caption beside the month's sales, its figures), the payment methods (four
    cards), then the payments */
 function Wallet() {
   return (
@@ -539,10 +538,7 @@ function Wallet() {
           <Line h={42} ar={59} w="w-[26rem]" bar="h-8" />
           <Line h={21} ar={27} w="w-72" bar="h-3.5" className="mt-1.5" />
         </div>
-        <div className="mb-1 flex gap-2">
-          <Skeleton className="h-8 w-8 !rounded-full" />
-          <Skeleton className="h-8 w-8 !rounded-full" />
-        </div>
+        <Skeleton className="mb-1 h-8 w-8 !rounded-full" />
       </div>
       <div className={`${box} p-10`}>
         <div className="grid grid-cols-[260px_minmax(0,1fr)] items-center gap-12">
@@ -558,19 +554,14 @@ function Wallet() {
                 <Skeleton className="h-8 w-8 !rounded-full" />
               </div>
             </div>
-            <div className="grid h-[130px] grid-cols-[1.35fr_1fr_1fr] items-end gap-8">
-              {[0, 1, 2].map((i) => (
+            <div className="grid h-[130px] grid-cols-[1.35fr_1fr] items-end gap-8">
+              {[0, 1].map((i) => (
                 <div key={i} className="space-y-2.5">
                   <Skeleton className="h-3.5 w-32 max-w-full !rounded-md" />
                   <Skeleton className={i ? "h-7 w-24" : "h-11 w-40"} />
                   <Skeleton className="h-3 w-36 max-w-full !rounded-md" />
                 </div>
               ))}
-            </div>
-            <div className="grid h-[149px] content-center gap-4 rounded-[18px] bg-soft px-7">
-              <Skeleton className="h-4 w-60 !rounded-md" />
-              <Skeleton className="h-8 w-32" />
-              <Skeleton className="h-3.5 w-56 !rounded-md" />
             </div>
           </div>
         </div>
@@ -601,40 +592,6 @@ function Wallet() {
         </div>
         <Skeleton className="h-11 w-full" />
         <Skeleton className="mt-3 h-11 w-full" />
-      </div>
-    </>
-  );
-}
-
-/* Wallet > Question this commission (components/WalletObjection.tsx): the head with the way back to the Wallet, the
-   steps (three numbered circles) in their card, then the first step's card */
-function Objection() {
-  return (
-    <>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <Chip w="w-[89px]" className="mb-3 rtl:h-[38px]" />
-          <Line h={38} w="w-[24rem]" bar="h-8" />
-        </div>
-        <Skeleton className="mb-1 h-4 w-[69px] !rounded-md" />
-      </div>
-      <div className={`${box} px-6 pb-[22px] pt-[26px]`}>
-        <div className="mx-auto grid max-w-[880px] grid-cols-3">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="grid justify-items-center gap-2.5">
-              <Skeleton className="h-[46px] w-[46px] !rounded-full" />
-              <Skeleton className="h-3 w-12 !rounded-md" />
-              <Skeleton className="h-4 w-28 !rounded-md" />
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className={`${box} grid gap-[22px] px-[30px] py-7`}>
-        <Skeleton className="h-6 w-96 max-w-full !rounded-md" />
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-12 w-full" />
-        ))}
-        <Skeleton className="h-28 w-full !rounded-[18px]" />
       </div>
     </>
   );
@@ -1245,7 +1202,6 @@ const PAGES: Record<DashVariant, { body: () => React.JSX.Element; main: string; 
   products: { body: Products, main: WIDE, group: "products", crumb: "w-16" },
   reports: { body: Reports, main: WIDE, crumb: "w-14" },
   wallet: { body: Wallet, main: `${WIDE} space-y-7`, crumb: "w-12" },
-  objection: { body: Objection, main: `${WIDE} space-y-6`, crumb: "w-12" },
   reminders: { body: () => <Reminders />, main: WIDE, group: "marketing", crumb: "w-28" },
   repurchase: { body: () => <Reminders lines={2} />, main: WIDE, group: "marketing", crumb: "w-36" },
   delivery: { body: Delivery, main: `${WIDE} space-y-5`, group: "store", crumb: "w-28" },

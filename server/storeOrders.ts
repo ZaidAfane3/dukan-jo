@@ -8,7 +8,6 @@ import { latin } from "@/components/digits";
 import { cleanCategoryList } from "@/components/storefront/categories";
 import { cleanSetup } from "@/components/safeAccount";
 import { maskEmail } from "@/components/safeEmail";
-import { orderCommission } from "@/components/commission";
 import { roundFils } from "@/components/moneyText";
 import {
   checkCheckout, checkoutShipMode, freeCovers, freeKeys, ownSpeeds, shipSpeeds, speedKey, type SpeedOffer, holdsStockAfter, isUnlimited, kindHasSizes, lineColour, productColours, tookColoursOf, type LineColour, LIMITED_STOCK_MAX, mergeSoldOnline, newSizeTwice, orderPays, productKind, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
@@ -26,7 +25,7 @@ import { findNextCode, giveNextCode, nextCodeComes, nextCodeFor, nextCodesFollow
 import { noteShopperOrder, shopperReady } from "./shoppers";
 import { readSetting, readSettings } from "./settings";
 import { customerLang } from "./storeEnglish";
-import { ANSWERED_FEE, cardOf, cliqOpenFor, deliveredAtOf, gatePays, keepCliqIfOnlyWay, storeCommission } from "./commission";
+import { cardOf, cliqOpenFor, gatePays, keepCliqIfOnlyWay } from "./wallet";
 import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts";
 import { ARCHIVE_HOURS, ARCHIVED_AT_ONCE, archivable, type ArchiveSetting } from "@/components/orderArchive";
 import { INVOICE_KEY } from "@/components/ordersContent";
@@ -137,7 +136,7 @@ export function storePaysFrom(methods: Record<string, { on: boolean }>): Payment
 
 /** After a delivered order of the store stopped being delivered (his status change, or Bastah Ship's mark undone:
     server/shipOrders.ts): its card may have fallen below Silver, and CliQ closes then unless it is its only way to pay
-    (server/commission.ts keepCliqIfOnlyWay). `wasOpen`: whether CliQ was open to the store before the change
+    (server/wallet.ts keepCliqIfOnlyWay). `wasOpen`: whether CliQ was open to the store before the change
     (cliqOpenFor, read in the same transaction before the UPDATE): a store that never had CliQ open keeps nothing.
     Inside the change's transaction, after it. */
 export async function keepCliqAfterUndelivered(c: PoolClient, accountId: string | number, wasOpen: boolean): Promise<void> {
@@ -151,7 +150,7 @@ export async function keepCliqAfterUndelivered(c: PoolClient, accountId: string 
     Bastah Ship serves. Read by the store save (app/api/store PUT, "not-ready") and Diwan's store page. */
 export async function sellPlatform(accountId?: string | number): Promise<{ pays: Payment[]; shipCities: { en: string[]; ar: string[] } }> {
   const s = await readSettings(["payment_methods", "dukkan_ship"] as const);
-  /* for one store: CliQ only once it is open to it (server/commission.ts), as its checkout offers */
+  /* for one store: CliQ only once it is open to it (server/wallet.ts), as its checkout offers */
   const open = accountId === undefined ? true : await cliqOpenFor(accountId);
   return {
     pays: gatePays(storePaysFrom(s.payment_methods as unknown as Record<string, { on: boolean }>), open),
@@ -388,10 +387,9 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const ownBlocked = checkoutShipMode(setup) === "own" && !(await courierApproved(c, id, setup?.shipping?.phone));
     const offer = ownBlocked ? null : storeDelivery(checkoutShipMode(setup), { price: ship.price, cities: { en: ship.cities.map((x) => x.en), ar: ship.cities.map((x) => x.ar) } }, setup?.shipping ?? {});
     const pickup = setup?.pickup === true;
-    /* CliQ only once the store holds the Silver Bastah Card, or kept for it (cliq_kept, server/commission.ts): the
+    /* CliQ only once the store holds the Silver Bastah Card, or kept for it (cliq_kept, server/wallet.ts): the
        same rule as its public page, so a customer can't pay by CliQ by sending it from an old page or by hand */
-    const card = await storeCommission(id, c);
-    const pays = gatePays(orderPays(storePaysFrom(settings.payment_methods as unknown as Record<string, { on: boolean }>), setup?.pays), (await cardOf(id, c, card)).cliqOpen);
+    const pays = gatePays(orderPays(storePaysFrom(settings.payment_methods as unknown as Record<string, { on: boolean }>), setup?.pays), (await cardOf(id, c)).cliqOpen);
     /* the store's choices as they are now, sent with a refusal: he may have changed his cities, delivery, pickup or ways
        to pay while the customer had the page open, so the cart offers these instead and the next try can go through
        (cities null: no home delivery) */
@@ -540,9 +538,9 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const inserted = await c.query(
       `INSERT INTO store_orders (account_id, number, items, subtotal, discount, delivery_fee, total, coupon, fulfil,
                                  customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key, ship_by, status, stock_taken, fee_open,
-                                 commission_bp, commission_hours, lang, discounts, customer_phone_hash, customer_email_hash, ship_level, ship_speed, delivery_note, next_coupon,
-                                 commission_grace_days, delivery_waived, tax_number)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
+                                 lang, discounts, customer_phone_hash, customer_email_hash, ship_level, ship_speed, delivery_note, next_coupon,
+                                 delivery_waived, tax_number)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30)
        RETURNING id`,
       [
         /* the lines (product names, sizes) and the coupon code are the shop's own words, kept unsealed: made safe first */
@@ -550,9 +548,6 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
         /* the customer's details are private: sealed, and opened again only for the shop's own owner (GET /api/orders) */
         seal(v.customer), v.phone ? seal(v.phone) : null, v.email ? seal(v.email) : null,
         v.city ? seal(v.city) : null, v.address ? seal(v.address) : null, v.note ? seal(v.note) : null, v.pay, attempt, shipBy, big ? "review" : "pending", feeOpen,
-        /* Bastah's commission rate and hours to pay as they are for this store now: a later change applies to orders
-           placed after it (the terms), never to this one */
-        card.rateBp, card.payHours,
         /* the language the customer ordered in: his order emails come in it (server/orderNotices.ts); for a store in one
            language, always that language (server/storeEnglish.ts) */
         orderLang,
@@ -568,8 +563,6 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
         /* the next-order coupon running now: its code for the customer is made from it once the order is delivered
            (server/nextOrderCodes.ts giveNextCode), counted from that day */
         nextFrom?.id ?? null,
-        /* the grace days after its commission is late, as they are for this store now (like the rate and hours above) */
-        card.graceDays,
         /* the delivery fee a free delivery discount waived (see above), NULL when none was */
         waived,
         /* the store's sales tax number as it is now ('' while it is not registered), kept for its invoice (R33) */
@@ -720,21 +713,6 @@ export type MerchantStoreOrder = {
   archived?: number;
   boardAt?: number;
   doneAt?: number;
-  /* Bastah's commission rate kept with the order when it was placed (hundredths of a percent): Reports works its
-     commission out at this rate, so a later rate change never changes older orders (owner, 18 Dec 2026); left out on an
-     order placed before rates were kept (the store's rate now, as server/commission.ts) */
-  commissionBp?: number;
-  /* a delivered order's commission as the Wallet's ledger counts it (server/commission.ts ledger: Bastah's answer to an
-     objection applied), and the time it counts from (the first time it was delivered: the Wallet's day for it); left
-     out on an order not delivered (but for one Bastah answered: then the amount the answer set). `commission` is also
-     left out on an older order with no kept rate and no answer (Reports works it out at the store's rate now, as the
-     ledger does); `commissionAnswered`: Bastah waived or corrected it, answering an objection */
-  commission?: number;
-  commissionAnswered?: true;
-  /* when Bastah gave that answer (commission_objections.reviewed_at): Reports counts what it changed on that day, never
-     in the order's own period (owner, 19 Dec 2026: last week's data never changes) */
-  commissionAnsweredAt?: number;
-  commissionAt?: number;
   /* what its history says and the fee a free delivery waived (components/orderFacts.ts OrderFacts): the waived fee on
      every list; the dates and refunds only with ?all=1 (allStoreOrders), which the dashboard and Reports read */
   facts?: OrderFacts;
@@ -794,29 +772,12 @@ export function merchantRow(r: QueryResultRow): MerchantStoreOrder {
     ...(r.archived_now ? { archived: ms(r.archived_now) } : {}),
     ...(r.board_at ? { boardAt: ms(r.board_at) } : {}),
     ...(r.status === "delivered" && r.done_at ? { doneAt: ms(r.done_at) } : {}),
-    ...(r.commission_bp != null && Number.isFinite(Number(r.commission_bp)) ? { commissionBp: Number(r.commission_bp) } : {}),
-    ...commissionOfRow(r),
     /* the fee a free delivery discount waived (he pays the courier for it): exact for Bastah Ship's price, his own
        courier's fee as he set it is an estimate */
     ...(Number(r.delivery_waived) > 0 ? { facts: { waived: { fee: roundFils(Number(r.delivery_waived)), exact: r.ship_by === "dukkan" } } } : {}),
     /* the tax number kept when it was placed (R33), for its invoice */
     ...(r.tax_number != null ? { taxNumber: cleanTaxNumber(String(r.tax_number)) } : {}),
   };
-}
-
-/** A delivered order's commission and its time, as the Wallet counts them (MerchantStoreOrder.commission): the one rule
-    of components/commission.ts orderCommission, with Bastah's answer to an objection (commission_fixed: ANSWERED_FEE) */
-function commissionOfRow(r: QueryResultRow): Pick<MerchantStoreOrder, "commission" | "commissionAnswered" | "commissionAnsweredAt" | "commissionAt"> {
-  const answered = r.commission_fixed == null ? null : roundFils(Number(r.commission_fixed));
-  /* Bastah's answer and when it was given (commission_objections.reviewed_at), whatever the order's status is now:
-     Reports counts the answer's difference on that day, and a later refund gives back the answered amount */
-  const answer = answered === null ? {} : { commissionAnswered: true as const, ...(r.commission_answered_at ? { commissionAnsweredAt: new Date(r.commission_answered_at).getTime() } : {}) };
-  if (r.status !== "delivered") return answered === null ? {} : { commission: answered, ...answer };
-  const at = r.commission_at ? { commissionAt: new Date(r.commission_at).getTime() } : {};
-  const bp = r.commission_bp != null && Number.isFinite(Number(r.commission_bp)) ? Number(r.commission_bp) : null;
-  /* an older order with no kept rate and no answer: Reports works it out at the store's rate now (as the ledger does) */
-  if (answered === null && bp === null) return at;
-  return { commission: orderCommission(Number(r.subtotal) - Number(r.discount), bp ?? 0, answered), ...answer, ...at };
 }
 
 /* ---------------- the archive (components/orderArchive.ts) ---------------- */
@@ -889,13 +850,8 @@ export async function setStoreArchiveHours(accountId: string, hours: number | nu
 }
 
 const ROW = `id, number, created_at, status, items, subtotal, discount, discounts, delivery_fee, total, coupon, fulfil, customer_name, customer_phone,
-             customer_email, customer_email_hash, city, address, notes, delivery_note, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed, commission_bp, delivery_waived, tax_number,
-             board_at, CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END AS done_at,
-             CASE WHEN status = 'delivered' THEN ${deliveredAtOf("")} END AS commission_at,
-             (SELECT ${ANSWERED_FEE} FROM commission_objection_orders oo JOIN commission_objections ob ON ob.id = oo.objection_id
-               WHERE oo.order_id = store_orders.id) AS commission_fixed,
-             (SELECT ob.reviewed_at FROM commission_objection_orders oo JOIN commission_objections ob ON ob.id = oo.objection_id
-               WHERE oo.order_id = store_orders.id AND (${ANSWERED_FEE}) IS NOT NULL) AS commission_answered_at`;
+             customer_email, customer_email_hash, city, address, notes, delivery_note, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed, delivery_waived, tax_number,
+             board_at, CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END AS done_at`;
 
 /** How many store orders the Orders page asks for at a time */
 export const ORDERS_PAGE = 100;
@@ -1018,8 +974,8 @@ const PAID_SET = paidSet("$3");
 /** delivered_at and first_delivered_at, set in the same UPDATE as the status (`p`: the new status's parameter; in SET,
     status is still the one the order had). delivered_at: the moment it becomes delivered, kept while it stays delivered,
     cleared when it moves away (the order board's times). first_delivered_at: the first time it became delivered, never
-    changed after: Bastah's commission is owed from it (server/commission.ts DELIVERED_AT), so moving an order out of
-    Delivered and back (or undoing Bastah Ship's mark and marking it again) never restarts its time to pay. */
+    changed after, so moving an order out of Delivered and back (or undoing Bastah Ship's mark and marking it again) never
+    changes the day it was first delivered. */
 export const deliveredSet = (p: string) =>
   `delivered_at = CASE WHEN ${p}::text <> 'delivered' THEN NULL WHEN status = 'delivered' THEN delivered_at ELSE now() END,
    first_delivered_at = CASE WHEN ${p}::text = 'delivered' THEN COALESCE(first_delivered_at, delivered_at, now()) ELSE first_delivered_at END`;
@@ -1163,7 +1119,7 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
     await noteStatusMove(c, { ...ref, from: o.status, to: status, total: Number(o.total) });
     await noteOrderChange(c, { ...ref, field: "payment", from: o.payment_status, to: String(up.rows[0]?.payment_status ?? o.payment_status) });
     /* a delivered order moved back (refunded, cancelled, not delivered after all) may take his card below Silver: CliQ
-       closes then, unless it was open and is his only way to pay (server/commission.ts keepCliqIfOnlyWay) */
+       closes then, unless it was open and is his only way to pay (server/wallet.ts keepCliqIfOnlyWay) */
     if (undelivered) await keepCliqAfterUndelivered(c, accountId, cliqWasOpen);
     /* delivered: the customer's code for his next order is made now, once (server/nextOrderCodes.ts); it works at once,
        and its own email goes within the hour (server/nextCodeEmails.ts) */

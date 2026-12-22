@@ -9,7 +9,7 @@ import { safePicture, sanitizeDesign, sanitizePages } from "@/components/safeDes
 import { defaultConfig, type PageRef, type StorefrontConfig } from "@/components/storefront/config";
 import { stripPaidLooks, withLookOf } from "@/components/themeLooks";
 import { db } from "./db";
-import { cliqOpenFor } from "./commission";
+import { cliqOpenFor } from "./wallet";
 import { courierApproved } from "./courierProof";
 import { keepLegalPages } from "./legalPages";
 import { pagesForShow } from "@/components/diwan/platformSettings";
@@ -241,7 +241,7 @@ export async function shapePublicStore(
     ...(setup?.pays ? { pays: setup.pays } : {}),
   };
   /* CliQ is offered only once the store holds the Silver Bastah Card, or kept from before the cards
-     (server/commission.ts): below it his ways to pay are sent without CliQ (none chosen: every way but CliQ), so the
+     (server/wallet.ts): below it his ways to pay are sent without CliQ (none chosen: every way but CliQ), so the
      checkout offers what the server accepts for his orders */
   if (cliqOpen && !(await cliqOpen())) publicSetup.pays = (setup?.pays ?? (["cliq", "cash", "card"] as const)).filter((p) => p !== "cliq");
 

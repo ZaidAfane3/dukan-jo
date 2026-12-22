@@ -44,7 +44,7 @@ import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
 import { reportsCopy } from "./reportsContent";
 import { activityData, ReportsActivity, Seg } from "./ReportsActivity";
-import { ReportSections, SECTION_TABS, useCommissionRate, type SectionTab } from "./ReportSections";
+import { ReportSections, SECTION_TABS, type SectionTab } from "./ReportSections";
 import { bestSellers, monthEnded, monthOf, monthsOfPeriod, monthsStatus, pageFigures, previousPeriod, periodFigures, SETTLE_MS, type MonthState, type PageFigures } from "./closedMonths";
 import { browserSource } from "./tourClosedMonths";
 import { ReportsPanels, TwoTone, type PanelKind } from "./ReportsPanels";
@@ -390,8 +390,6 @@ const real = {
     testPlaced: "Test orders placed, not counted (card or CliQ, nothing charged): {n}",
     failed: "Your orders couldn't be loaded. Check your connection and try again.",
     retry: "Try again",
-    /* under the old page's total costs, which has no commission row */
-    withCommission: (amount: string) => `Includes Bastah's commission: ${amount}`,
     noTaxNumber: "No tax number for this store",
     orders: { title: "Orders", desc: "Every order placed in the period, whatever its status. Card or CliQ test orders (nothing was charged) are not counted, here or in any report." },
     average: { title: "Average sold order", desc: "The net sales of one sold order on average (products after discounts, without delivery fees).", formula: ["Average sold order", "=", "Net sales", "÷", "Sold orders"] },
@@ -439,7 +437,6 @@ const real = {
     testPlaced: "طلبات تجريبية وصلت في الفترة، لا تُحتسب (بطاقة أو كليك، لم يُخصم أي مبلغ): {n}",
     failed: "تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.",
     retry: "حاول مرة أخرى",
-    withCommission: (amount: string) => `يشمل عمولة بسطة: ${amount}`,
     noTaxNumber: "لا يوجد رقم ضريبي لهذا المتجر",
     orders: { title: "الطلبات", desc: "كل الطلبات التي وصلت خلال الفترة، أيًّا كانت حالتها. لا تُحتسب الطلبات التجريبية بالبطاقة أو كليك (لم يُخصم فيها أي مبلغ)، هنا ولا في أي تقرير." },
     average: { title: "متوسط الطلب", desc: "صافي مبيعات الطلب المباع الواحد في المتوسط (المنتجات بعد الخصومات، دون رسوم التوصيل).", formula: ["متوسط الطلب", "=", "صافي المبيعات", "÷", "الطلبات المباعة"] },
@@ -1474,19 +1471,17 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
     if (focusBack) requestAnimationFrame(() => periodBox.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true }));
   }, []);
 
-  /* this month's figures and the same first days of last month's, from the store's orders now (the commission at the
-     store's own rate, as the Wallet reads it) */
-  const rate = useCommissionRate();
+  /* this month's figures and the same first days of last month's, from the store's orders now */
   const history = visits.stats?.history ?? null;
   const liveResult = useMemo((): PeriodResult | null => {
     if (!isLive) return null;
     return {
-      figures: pageFigures(data.orders, data.products, span, rate, history),
-      prev: pageFigures(data.orders, data.products, prev, rate, history),
+      figures: pageFigures(data.orders, data.products, span, history),
+      prev: pageFigures(data.orders, data.products, prev, history),
       months: [{ month: monthOf(now.getTime()), closedAt: null }],
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLive, data.orders, data.products, history, rate, span.from, span.to, prev.from, prev.to]);
+  }, [isLive, data.orders, data.products, history, span.from, span.to, prev.from, prev.to]);
   const closed = useClosedFigures(isLive ? null : chosen, {
     orders: data.orders,
     products: data.products,
@@ -1634,7 +1629,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
 
       {cut && data.state !== "failed" && (
         /* not every store order could be read: said for every period, the change badges' period before included (an
-           unread older order can be sold, refunded or owe commission in any of them: R26, R32) */
+           unread older order can be sold or refunded in any of them: R26, R32) */
         <p role="status" className="rp-card" style={{ color: "var(--r-bad)", margin: "0 0 12px" }}>
           {cut.text}
         </p>
@@ -1768,11 +1763,10 @@ function CreateSplit({ lang, onCreate, onManage }: { lang: "ar" | "en"; onCreate
 /* The older Reports view's Summary (/reports?section=…): the report sections' Summary over its own period, worked out
    now from the store's orders (that view keeps its own periods) */
 function OldSummary({ lang, orders, products, span, prev, period, at }: { lang: "ar" | "en"; orders: StoreOrders["orders"]; products: Product[]; span: Span; prev: Span; period: number; at: Date }) {
-  const rate = useCommissionRate();
   const f = useMemo(
-    () => ({ figures: pageFigures(orders, products, span, rate, null), prev: pageFigures(orders, products, prev, rate, null) }),
+    () => ({ figures: pageFigures(orders, products, span, null), prev: pageFigures(orders, products, prev, null) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [orders, products, rate, span.from, span.to, prev.from, prev.to],
+    [orders, products, span.from, span.to, prev.from, prev.to],
   );
   return <ReportSections lang={lang} tab="summary" figures={f.figures} prev={f.prev} products={products} period={period} activity={activityData([], null, null, at)} activityOn={false} />;
 }

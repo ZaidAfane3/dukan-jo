@@ -85,16 +85,9 @@ export type StoreLegalTemplates = Record<LegalPage, LegalTemplate>;
    An empty field is left out wherever it would be shown. */
 export type SupportContact = { phone: string; whatsapp: string; email: string };
 
-/* Bastah's commission and the Bastah Card (components/commission.ts, server/commission.ts). Not decided yet (owner,
-   12 Dec 2026): these are sample starting values staff change in Diwan, and a store can have its own rate, hours and
-   grace on its Diwan page (shop_commission); the card thresholds are the same for every store (owner, 14 Dec 2026). rateBp: the commission in hundredths of a percent (250 = 2.5%) of each delivered order's products
-   after the discount; payHours: the hours the merchant has to pay it, counted from the end of the store's return period
-   for the order (from delivery while there is none); graceDays: the grace after it is late; silver / gold / black: the
-   delivered orders each card needs (the Purple card is the start, 0). */
-export type CommissionSettings = { rateBp: number; payHours: number; graceDays: number; silver: number; gold: number; black: number };
-/* Where merchants pay Bastah its commission, shown on the Wallet's pay slip: the CliQ alias and the name on it, the bank
-   (both languages), the account name and the IBAN */
-export type CommissionPayee = { cliqAlias: string; cliqName: string; bank: Bi; accountName: string; iban: string };
+/* The Bastah Card (components/bastahCard.ts, server/wallet.ts): the delivered orders each card needs, the same for every
+   store (owner, 14 Dec 2026); the Purple card is the start (0), and Silver opens CliQ for the store's customers. */
+export type CardSettings = { silver: number; gold: number; black: number };
 /* The merchant home page's extras (components/Dashboard.tsx): goalColor = no longer used (the goal bar's colour option
    was removed, owner 16 Dec 2026; kept in the type so saved values still read);
    changeBadges = each figure of the month summary shows its change from the same days of last month (off: no badges).
@@ -145,11 +138,6 @@ export type ReportsFeatures = { activity: boolean; files: boolean };
 export const DISCOUNT_FEATURES = ["prod", "bxgy", "order", "ship", "auto", "who", "oneEach", "combine", "cities", "cap", "minQty"] as const;
 export type DiscountFeature = (typeof DISCOUNT_FEATURES)[number];
 export type DiscountFeatures = Record<DiscountFeature, boolean>;
-/* A merchant's objection to the commission (his Wallet's «اعترض على العمولة», server/objections.ts): on = merchants can
-   raise new ones (off: the Wallet shows no button and the server refuses new ones; open ones still show and staff still
-   answer them); reviewDays = the working days Bastah's team usually takes to answer, told to the merchant on his case
-   stub. Both sample values (owner, 13 Dec 2026). */
-export type CommissionObjection = { on: boolean; reviewDays: number };
 /* The limit on guessing a store's discount codes (owner, decision #36, 17 Dec 2026; server/couponGuesses.ts): only
    wrong codes count, and a right code is never refused for anyone else's guesses.
    - visitorStore: wrong codes one visitor (network address) may type in `blockHours` at one store, counted per store
@@ -191,8 +179,7 @@ export type PlatformSettings = {
   /* how soon Bastah's support team usually answers a ticket, in whole hours (1 to 168, a week): the merchant Support
      page says "We usually reply within N hours." */
   support_reply_hours: number;
-  commission: CommissionSettings;
-  commission_payee: CommissionPayee;
+  bastah_card: CardSettings;
   info_pages: InfoPagesSwitches;
   order_notices: OrderNotices;
   campaign_tracking: CampaignTracking;
@@ -201,7 +188,6 @@ export type PlatformSettings = {
      leaves the board by itself until the merchant chooses his own (hours; 0: only when he moves it) */
   order_archive: ArchiveSetting;
   discount_features: DiscountFeatures;
-  commission_objection: CommissionObjection;
   coupon_guesses: CouponGuesses;
   campaign_limits: CampaignLimits;
   sales_tax: SalesTax;
@@ -314,14 +300,14 @@ export type SettingKey = keyof PlatformSettings;
    may connect a domain he already owns since 16 Dec 2026: custom_domains, a switch only; buying one comes later). The same goes for "trial_days": Bastah has no plans and no free trial.
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
-   (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "coupon_guesses", "campaign_limits", "sales_tax"];
+   (components/platformDefaults.ts). Removed on 2026-12-22, with the commission: "commission" (its card thresholds are now
+   "bastah_card", copied once by server/schema.ts), "commission_payee" and "commission_objection". A row still saved under any of these keys is never read, sent or shown. */
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "bastah_card", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "coupon_guesses", "campaign_limits", "sales_tax"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
    merchant's Discounts page shows only the kinds and options that are on).
-   The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
-   his store's own values. Bastah's support contact is public on purpose: a suspended merchant reads it without being
+   The card thresholds are not: a signed-in merchant reads them on his Wallet (GET /api/wallet). Bastah's support contact is public on purpose: a suspended merchant reads it without being
    signed in. The home page's switches (home_options) are only on/off for what a merchant's own home page shows. */
 /* The order archive's switch and starting time are no secret: the merchant pages read them (a store's own time comes with
    its orders, GET /api/orders). Nor is the custom domains switch: the Store link page hides its card with it, nor the
@@ -385,17 +371,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   /* the email the website gave before; no phone or WhatsApp until staff write a real one (the old +962 6 000 0000 was a placeholder) */
   support_contact: { phone: "", whatsapp: "", email: "hello@bastah.co" },
   support_reply_hours: 2,
-  /* SAMPLE values, not decided (owner, 12 Dec 2026): 2.5%, 72 hours to pay, 7 days' grace; Silver at 5 delivered
-     orders (it opens CliQ; owner 16 Dec 2026, was 20), Gold at 75, the top card at 100 */
-  commission: { rateBp: 250, payHours: 72, graceDays: 7, silver: 5, gold: 75, black: 100 },
-  /* SAMPLE account details, not a real account: staff write the real ones in Diwan before launch */
-  commission_payee: {
-    cliqAlias: "BASTAH",
-    cliqName: "BASTAH LLC",
-    bank: { en: "Arab Bank", ar: "البنك العربي" },
-    accountName: "BASTAH LLC",
-    iban: "JO00 0000 0000 0000 0000 0000 0000 00",
-  },
+  /* Silver at 5 delivered orders (it opens CliQ; owner 16 Dec 2026, was 20), Gold at 75, the top card at 100 */
+  bastah_card: { silver: 5, gold: 75, black: 100 },
   /* SAMPLE default: the editor as the mock-up has it, every part on; staff can switch each off */
   info_pages: { rich: true, auto: true, ownPolicies: true },
   /* every step on (each store still chooses its own; the refund email starts off there); SAMPLE limit of 200 a day */
@@ -407,8 +384,6 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   order_archive: ARCHIVE_DEFAULT,
   /* SAMPLE starting value (not decided): every kind and option of the Discounts page on */
   discount_features: { prod: true, bxgy: true, order: true, ship: true, auto: true, who: true, oneEach: true, combine: true, cities: true, cap: true, minQty: true },
-  /* SAMPLE values (owner, 13 Dec 2026): objections on, answered within 3 working days */
-  commission_objection: { on: true, reviewDays: 3 },
   /* SAMPLE starting value (owner, 13 Dec 2026): on */
   invoice_printing: { on: true },
   /* SAMPLE starting value (14 Dec 2026): on */
@@ -540,16 +515,12 @@ export const LIMITS = {
   ownSpeedsMax: 8, shipPolicy: 200, shipFeatures: 8, shipFeature: 80, legalTitle: 80, legalBody: 6000,
   supportNumber: 20, supportEmail: 120,
   replyHoursMin: 1, replyHoursMax: 168,
-  /* the commission: at most 50% (5000 hundredths of a percent), 1 hour to 30 days to pay, up to 90 days' grace, and a
-     card at most 100,000 delivered orders away */
-  rateBpMax: 5000, payHoursMin: 1, payHoursMax: 720, graceDaysMax: 90, levelMax: 100_000,
-  payeeLine: 80, cliqAlias: 40, iban: 42,
+  /* a card at most 100,000 delivered orders away */
+  levelMax: 100_000,
   /* a store's order emails in a day: 1 to 100,000 */
   noticesPerDayMax: 100_000,
   /* the WhatsApp messages Bastah sends in a day, all together: 1 to 100,000 */
   smsPerDayMax: 100_000,
-  /* the working days an objection usually takes to answer: 1 to 30 */
-  reviewDaysMax: 30,
   /* the days an emailed invoice link keeps opening its invoice: 1 to 365 */
   invoiceLinkDaysMax: 365,
   /* the "How did you hear about Bastah?" pop-up: at most 12 choices of 40 letters, and his own words with «أخرى» at most
@@ -572,24 +543,9 @@ export function wholeIn(v: unknown, min: number, max: number): number | null {
   return Number.isInteger(n) && n >= min && n <= max ? n : null;
 }
 
-/** A commission rate typed as a percent ("2.5", "2,5", "٢٫٥": at most two decimals) in hundredths of a percent (250), or null */
-export function rateBpOf(v: unknown): number | null {
-  if (typeof v === "number") return Number.isFinite(v) ? wholeIn(Math.round(v * 100), 0, LIMITS.rateBpMax) : null;
-  if (typeof v !== "string") return null;
-  const t = latin(v).trim().replace(/[٫,]/g, ".");
-  if (!/^\d{1,2}(\.\d{1,2})?$/.test(t)) return null;
-  return wholeIn(Math.round(Number(t) * 100), 0, LIMITS.rateBpMax);
-}
-
 /** The three card thresholds in order (Silver below Gold below Black), or null */
 export function okLevels(silver: number, gold: number, black: number): boolean {
   return silver >= 1 && silver < gold && gold < black && black <= LIMITS.levelMax;
-}
-
-/** An IBAN as staff write it: letters, digits and spaces, 15 to 34 letters and digits; kept as written (upper case) */
-export function okIban(v: string): boolean {
-  const t = v.replace(/\s+/g, "");
-  return /^[A-Za-z]{2}\d{2}[A-Za-z0-9]{11,30}$/.test(t);
 }
 
 /** A support phone or WhatsApp number as staff write it: empty, or 8 to 15 digits with only spaces, dashes, brackets and
@@ -825,19 +781,14 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       return Number.isInteger(n) && n >= LIMITS.replyHoursMin && n <= LIMITS.replyHoursMax ? n : null;
     }
 
-    case "commission": {
-      /* each a whole number in its range (the rate in hundredths of a percent), the cards in order; anything else is
-         refused, never rounded or cut */
+    case "bastah_card": {
+      /* each a whole number of delivered orders, in order; anything else is refused, never rounded or cut */
       if (!isObj(v)) return null;
-      const rateBp = wholeIn(v.rateBp, 0, LIMITS.rateBpMax);
-      const payHours = wholeIn(v.payHours, LIMITS.payHoursMin, LIMITS.payHoursMax);
-      const graceDays = wholeIn(v.graceDays, 0, LIMITS.graceDaysMax);
       const silver = wholeIn(v.silver, 1, LIMITS.levelMax);
       const gold = wholeIn(v.gold, 1, LIMITS.levelMax);
       const black = wholeIn(v.black, 1, LIMITS.levelMax);
-      if (rateBp === null || payHours === null || graceDays === null || silver === null || gold === null || black === null) return null;
-      if (!okLevels(silver, gold, black)) return null;
-      return { rateBp, payHours, graceDays, silver, gold, black };
+      if (silver === null || gold === null || black === null || !okLevels(silver, gold, black)) return null;
+      return { silver, gold, black };
     }
 
     case "info_pages": {
@@ -845,26 +796,6 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       return { rich: v.rich, auto: v.auto, ownPolicies: v.ownPolicies };
     }
 
-    case "commission_payee": {
-      /* every line written (the slip shows each one), the IBAN in its shape; too long is refused, never cut */
-      if (!isObj(v) || !isObj(v.bank)) return null;
-      const line = (x: unknown, max: number) => (typeof x === "string" && x.trim() && x.replace(/\s+/g, " ").trim().length <= max ? cleanLine(x, max) : null);
-      const cliqAlias = line(v.cliqAlias, LIMITS.cliqAlias);
-      const cliqName = line(v.cliqName, LIMITS.payeeLine);
-      const accountName = line(v.accountName, LIMITS.payeeLine);
-      const bankEn = line(v.bank.en, LIMITS.payeeLine);
-      const bankAr = line(v.bank.ar, LIMITS.payeeLine);
-      const iban = line(typeof v.iban === "string" ? latin(v.iban).toUpperCase() : v.iban, LIMITS.iban);
-      if (!cliqAlias || !cliqName || !accountName || !bankEn || !bankAr || !iban || !okIban(iban)) return null;
-      return { cliqAlias, cliqName, bank: { en: bankEn, ar: bankAr }, accountName, iban };
-    }
-
-    case "commission_objection": {
-      /* on or off, and a whole number of working days from 1 to 30; anything else is refused, never rounded */
-      if (!isObj(v) || typeof v.on !== "boolean") return null;
-      const reviewDays = wholeIn(v.reviewDays, 1, LIMITS.reviewDaysMax);
-      return reviewDays === null ? null : { on: v.on, reviewDays };
-    }
     case "discount_features": {
       /* each switch on or off; one missing (a value saved before it existed) keeps its starting value */
       if (!isObj(v)) return null;

@@ -460,7 +460,6 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     note("n4", "outOfStock", { name: nameOf(8) }, 60 * 26, true),
     ...(lastDelivered ? [note("n5", "shipDelivered", { number: String(lastDelivered.id) }, 60 * 20, true)] : []),
     note("n6", "ticketReplied", { number: "1042", subject: L("Changing my pickup address", "تغيير عنوان الاستلام") }, 60 * 30, true),
-    note("n7", "commissionConfirmed", { amount: "18.250" }, 60 * 50, true),
     note("n8", "couponCreated", { code: "OILS20" }, 60 * 48, true),
   ];
 

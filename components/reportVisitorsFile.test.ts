@@ -14,7 +14,7 @@ const Z = { visitors: 0, visits: 0, views: 0 };
 /* the server's answer: `days` the last 30 days (with visitors and views), `history` each day's visits over two years */
 const visitsOf = (history: { day: string; visits: number }[], days: { day: string; visitors: number; visits: number; views: number }[] = []) =>
   ({ lastHour: Z, today: Z, yesterday: Z, week: Z, days30: Z, month: Z, minutes: [], hours: [], days, sources: [], products: [], history }) as FileInput["visits"];
-const input = (orders: ReportOrder[], extra: Partial<FileInput> = {}): FileInput => ({ lang: "en", orders, products: [], visits: null, carts: null, statement: null, rateBp: 250, now: NOW, ...extra });
+const input = (orders: ReportOrder[], extra: Partial<FileInput> = {}): FileInput => ({ lang: "en", orders, products: [], visits: null, carts: null, now: NOW, ...extra });
 const order = (id: number, iso: string) => ({ id, customer: "A", phone: "", total: 10, status: "delivered", channel: 0, pay: "cash", created: J(iso) }) as ReportOrder;
 
 function file(period: Period, i: FileInput, ids = columnsOf(3).map((c) => c.id)) {

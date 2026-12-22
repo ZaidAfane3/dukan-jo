@@ -1,17 +1,13 @@
-import { BastahLogo } from "./BastahLogo";
-import { dateLocale } from "./content";
 import { merchantMoney } from "./moneyText";
 import { StackToast, ToastHost } from "./dash/Toast";
 
-/* The Wallet's small shared pieces (components/Wallet.tsx and its objection pop-up, components/WalletObjection.tsx): the
-   amounts as the mock-up writes them, the two-tone icons, the pop-ups' grow-and-shrink motion, the pay-by time and the
-   paper slip's zig-zag edge. */
+/* The Wallet's small pieces (components/Wallet.tsx): the amounts as the mock-up writes them, the two-tone icons and the
+   pop-up's grow-and-shrink motion. */
 
 export type Lang = "ar" | "en";
 
-/** An amount on the Wallet and its objection page: to the fils, as every merchant page writes it (moneyText.ts
-    merchantMoney: "2,459.92", "22.00", "0.234", never cut to 2 decimals), thousands with commas, Latin digits, so the
-    commission shown is exactly what is owed and matches Reports and the statement file (R24) */
+/** An amount on the Wallet: to the fils, as every merchant page writes it (moneyText.ts merchantMoney: "2,459.92",
+    "22.00", "0.234", never cut to 2 decimals), thousands with commas, Latin digits, so it matches Reports (R24) */
 export const money = (n: number) => merchantMoney(Number(n || 0));
 
 /* ---------- two-tone icons (the icon rule: Dark line, one Lavender-tint shape; tokens in wallet.css) ---------- */
@@ -43,11 +39,7 @@ export const IC = {
   check: { tint: "M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z", d: ["M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z", "M8 12L10.6667 15L16 9"] },
   lock: { tint: "M5 11C5 9.8954 5.8954 9 7 9H17C18.1046 9 19 9.8954 19 11V19C19 20.1046 18.1046 21 17 21H7C5.8954 21 5 20.1046 5 19V11Z", d: ["M5 11C5 9.8954 5.8954 9 7 9H17C18.1046 9 19 9.8954 19 11V19C19 20.1046 18.1046 21 17 21H7C5.8954 21 5 20.1046 5 19V11Z", "M8 9V7C8 4.7909 9.7909 3 12 3C14.2091 3 16 4.7909 16 7V9"] },
 } as const;
-/** an icon's name: one of IC's, or "dk", Bastah's B alone (components/BastahLogo.tsx: Purple on light; a logo is never
-    redrawn as a two-tone line icon) */
-export type IconKey = keyof typeof IC | "dk";
-export const Icon = ({ k, size = 24 }: { k: IconKey; size?: number }) =>
-  k === "dk" ? <BastahLogo variant="mark" height={size} hidden /> : <TT tint={IC[k].tint} d={[...IC[k].d]} size={size} />;
+export const Icon = ({ k, size = 24 }: { k: keyof typeof IC; size?: number }) => <TT tint={IC[k].tint} d={[...IC[k].d]} size={size} />;
 
 /** A one-line icon in the text colour (the small controls: close, copy, upload) */
 export const Line = ({ d, size = 18, width = 1.9 }: { d: string; size?: number; width?: number }) => (
@@ -57,9 +49,6 @@ export const Line = ({ d, size = 18, width = 1.9 }: { d: string; size?: number; 
 );
 export const X_PATH = "M7 7l10 10M17 7L7 17";
 export const TICK = "M5 12.5l4.2 4L19 7";
-/* a small bank (pediment and columns), two-tone */
-export const Bank = () => <TT tint="M3.5 9.5L12 4l8.5 5.5Z" d={["M3.5 9.5L12 4l8.5 5.5Z", "M6 12.5v5M10 12.5v5M14 12.5v5M18 12.5v5M3.5 20h17"]} />;
-
 /* ---------- motion: a dialog grows out of the control that opened it and shrinks back into it ---------- */
 export const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -80,22 +69,6 @@ export async function shrinkOut(bd: HTMLElement, box: HTMLElement, btn: HTMLElem
   await wait(ms + 10);
 }
 
-/** "Mon 14 Dec, 10:00 AM" / «الاثنين 14 ديسمبر، 10:00 ص», Jordan time */
-export function payByText(ms: number, lang: Lang) {
-  const loc = dateLocale(lang);
-  /* the mock-up's form: «الاثنين 14 ديسمبر، 10:00 ص» / "Mon 14 Dec, 10:00 AM" (no comma after the weekday, AM in capitals) */
-  const at = new Date(ms);
-  const one = (o: Intl.DateTimeFormatOptions) => at.toLocaleDateString(loc, { ...o, timeZone: "Asia/Amman" });
-  const ar = lang === "ar";
-  const day = `${one({ weekday: ar ? "long" : "short" })} ${one({ day: "numeric" })} ${one({ month: ar ? "long" : "short" })}`;
-  const time = at.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Amman" });
-  return `${day}${ar ? "، " : ", "}${ar ? time : time.toUpperCase()}`;
-}
-
-/* ---------- the printer's paper ---------- */
-export const FILE_MAX = 5 * 1024 * 1024;
-export const ZIG_POINTS = "0,0 5,10 10,0 15,10 20,0 25,10 30,0 35,10 40,0 45,10 50,0 55,10 60,0 65,10 70,0 75,10 80,0 85,10 90,0 95,10 100,0";
-
 /* ---------- the page head's eyebrow chip («المحفظة» with the Wallet's own icon, as in the side menu) ---------- */
 /* PARITY: use PageHead (the shared page head, branch build-shared-2026-12-13) once it is merged */
 export const WalletGlyph = () => (
@@ -104,7 +77,7 @@ export const WalletGlyph = () => (
   </svg>
 );
 
-/* ---------- a short toast: a line and a smaller one under it (a switch flipped, an objection raised) ---------- */
+/* ---------- a short toast: a line and a smaller one under it (a switch flipped) ---------- */
 export type WalletToastMsg = { title: string; sub: string; bad?: boolean };
 /** The toast, in the shared toast stack (components/dash/Toast.tsx): its live region stays on the page, so a screen
     reader hears each new message; a new message comes in as a new toast */

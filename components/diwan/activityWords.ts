@@ -38,11 +38,10 @@ const W: Record<string, [en: string, ar: string]> = {
   "shop.payment": ["Marked a payment as received", "سجّل دفعة"],
   /* testing D-5: a recorded payment corrected (the values before are in the line's details) */
   "shop.payment_edit": ["Corrected a recorded payment", "صحّح دفعة مسجّلة"],
-  /* Bastah's commission (a store's Diwan page): its own values, and the merchant's payment notices from his Wallet */
+  /* the commission Bastah took until 22 Dec 2026: old lines only */
   "shop.commission": ["Changed a store's commission", "غيّر عمولة متجر"],
   "shop.commission_confirm": ["Confirmed a commission payment", "أكّد دفعة عمولة"],
   "shop.commission_reject": ["Didn't accept a commission payment", "لم يقبل دفعة عمولة"],
-  /* a merchant's objection to the commission: raised by him from his Wallet (no staff member), answered on his store's page */
   "shop.objection_raise": ["A merchant objected to the commission", "اعترض تاجر على العمولة"],
   "shop.objection_answer": ["Answered an objection to the commission", "ردّ على اعتراض على العمولة"],
   /* no longer written (Bastah has no plans or free trial since 2026-11-16); kept so older log lines still read in words */
@@ -151,6 +150,8 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   reports_features: ["Merchant reports", "تقارير التاجر"],
   order_archive: ["Order archive", "أرشيف الطلبات"],
   discount_features: ["Discounts", "الخصومات"],
+  bastah_card: ["Bastah Cards", "بطاقات بسطة"],
+  /* no longer settings (removed 22 Dec 2026): their old lines keep their names */
   commission: ["Bastah's commission and cards", "عمولة بسطة والبطاقات"],
   commission_payee: ["Where merchants pay the commission", "أين يدفع التجار العمولة"],
   commission_objection: ["Objections to the commission", "الاعتراض على العمولة"],

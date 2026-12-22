@@ -4,7 +4,6 @@
 
 import { cleanOrder, FREE_DELIVERY_OFFER } from "./records";
 import { jordanDayKey } from "./jordanTime";
-import type { OrderCommission } from "./sectionNumbers";
 import type { CountedOrder } from "./storeNumbers";
 import { cleanFacts, type OrderFacts, type WithFacts } from "./orderFacts";
 import { factsOf, type HistoryRow, type RefundRow } from "./orderHistory";
@@ -18,24 +17,9 @@ import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
 /** A store order as the Orders page and the numbers read it: serverId is its id on the server, payment "test" means it
     was placed while payment is not open (nothing was charged). */
 /* `speedName`: his own courier's option the order goes with, as he named it (left out: standard, or not his courier) */
-/* commissionBp: the commission rate kept with the order on the server; commission, commissionAnswered, commissionAt: a
-   delivered order's commission as the Wallet counts it, whether Bastah's answer to an objection set it, and the time it
-   counts from (server/storeOrders.ts MerchantStoreOrder) */
 /* facts: what its status history says and the fee a free delivery waived (components/orderFacts.ts), when the server
    sent them */
-export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string }; placed?: number } & OrderCommission & WithFacts;
-
-/** The commission parts of a server row, each checked */
-function commissionPartsOf(r: Record<string, unknown>): OrderCommission {
-  const num = (v: unknown, max: number) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max;
-  return {
-    ...(num(r.commissionBp, 10_000) ? { commissionBp: r.commissionBp as number } : {}),
-    ...(num(r.commission, 1e9) ? { commission: r.commission as number } : {}),
-    ...(r.commissionAnswered === true ? { commissionAnswered: true as const } : {}),
-    ...(r.commissionAnswered === true && num(r.commissionAnsweredAt, 8.64e15) && (r.commissionAnsweredAt as number) > 0 ? { commissionAnsweredAt: r.commissionAnsweredAt as number } : {}),
-    ...(num(r.commissionAt, 8.64e15) && (r.commissionAt as number) > 0 ? { commissionAt: r.commissionAt as number } : {}),
-  };
-}
+export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string }; placed?: number } & WithFacts;
 
 /** Bastah Ship's delivery of a store order, when Bastah Ship delivers it (staff mark it in Diwan), and the speed it goes
     at (an older order, or an answer without it: standard) */
@@ -88,13 +72,12 @@ export function savedLate<T extends CountedOrder & WithFacts>(o: T): T & { place
 }
 
 /** His browser's orders as the numbers read them: with their facts (withHandFacts); in the platform tour its made-up
-    store orders (channel 1) are store orders Bastah counts commission on, as the tour's Wallet does, and every tour
-    order changed in the tour is dated by its changes (`moves`: the tour's status log, tourFacts). Outside the tour a
-    channel-1 order kept in his browser is from his own store preview: no commission, as in the Wallet. */
+    store orders (channel 1) and every tour order changed in the tour are dated by its made-up facts and its changes
+    (`moves`: the tour's status log, tourFacts). */
 export const localRows = (orders: CountedOrder[], facts: Map<number, OrderFacts>, tour: boolean, moves: readonly TourMove[] = []): StoreOrderRow[] => {
   const rows = withHandFacts(orders, facts);
   if (!tour) return rows;
-  return rows.map((o) => (o.channel === 1 ? { ...o, store: true as const, ...tourFacts(o, moves) } : moves.some((m) => m.id === o.id) ? { ...o, ...tourFacts(o, moves) } : o));
+  return rows.map((o) => (o.channel === 1 || moves.some((m) => m.id === o.id) ? { ...o, ...tourFacts(o, moves) } : o));
 };
 
 /** One status change made in the platform tour (kept in the tour's storage: tourClosedMonths.ts noteTourMove): the
@@ -145,7 +128,7 @@ export function serverRows(list: unknown): StoreOrderRow[] {
     const r = x as Record<string, unknown>;
     const o = cleanOrder(r);
     /* counted from its first save when a closed month did not see it being made (savedLate; its own time stays, `placed`) */
-    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push(savedLate({ ...o, channel: 1, serverId: r.serverId, store: true, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName), ...commissionPartsOf(r), ...factsPart(r.facts) }));
+    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push(savedLate({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName), ...factsPart(r.facts) }));
   }
   return out;
 }

@@ -27,7 +27,7 @@ const pages: { href: string; en: string; ar: string; kw: string; icon: DkIconNam
   { href: "/orders", en: "Manage orders", ar: "إدارة الطلبات", kw: "order orders sales customers manage الطلبات مبيعات عملاء", icon: "orders" },
   { href: "/orders/invoices", en: "Invoice customization", ar: "تخصيص الفواتير", kw: "invoice receipt bill pdf فاتورة فواتير", icon: "invoices" },
   { href: "/products", en: "Products", ar: "المنتجات", kw: "product items inventory stock price quantity مخزون سعر كمية أصناف", icon: "products" },
-  { href: "/wallet", en: "Wallet", ar: "المحفظة", kw: "wallet money commission card payments balance محفظة عمولة بطاقة مدفوعات رصيد", icon: "card" },
+  { href: "/wallet", en: "Wallet", ar: "المحفظة", kw: "wallet money card payments balance محفظة بطاقة مدفوعات رصيد", icon: "card" },
   { href: "/marketing/abandoned-carts", en: "Abandoned carts", ar: "السلات المتروكة", kw: "cart marketing recover سلة تسويق", icon: "carts" },
   { href: "/marketing/discounts", en: "Discounts", ar: "الخصومات", kw: "discounts coupon discount code automatic buy get free delivery shipping marketing خصومات خصم كوبون كود تلقائي اشتر توصيل مجاني تسويق", icon: "discounts" },
   { href: "/marketing/campaigns", en: "Campaigns", ar: "حملات تسويقية", kw: "campaign email newsletter send customers sms whatsapp marketing حملة حملات بريد رسائل إرسال عملاء واتساب تسويق", icon: "campaigns" },

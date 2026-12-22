@@ -30,7 +30,6 @@ data migration that rewrites saved values; read old shape, default the new field
   from the browser; refused with `choices` like the other checkout refusals.
 - **Order**: keep `ship_level` and the fee on the order; the merchant's order page and the customer's confirmation show
   the level («سريع»). Diwan > Bastah Ship orders list shows a level badge and can filter/sort by it (same day first).
-- Commission stays on products only (delivery fees are not commissioned).
 - Own-courier stores: their own options (decided 14 Dec 2026, below).
 
 ## Owner decisions to park

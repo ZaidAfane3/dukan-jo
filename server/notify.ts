@@ -4,7 +4,7 @@ import { PRIVATE_PARAMS, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmailSoon } from "./email";
 import {
-  commissionConfirmedEmail, commissionRejectedEmail, contactMessageEmail, documentStatusEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
+  contactMessageEmail, documentStatusEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
   ticketRepliedEmail, twoStepOffEmail, twoStepOnEmail, wordsIn,
 } from "./emailWords";
 import { stockAlertEmail, type ReceiptOrder } from "./emailWords";
@@ -39,12 +39,6 @@ import type { StockAlert } from "./stockAlerts";
      outOfStock      { id, name }               an order took a product's last piece (server/stockAlerts.ts)
      campaignStopped { subject }                Bastah's staff stopped one of his marketing campaigns while it was
                                                 sending (Diwan > Campaigns, server/campaigns.ts)
-     commissionConfirmed { amount }             Bastah confirmed his commission payment (his Wallet's notice); emailed
-                                                too, always (app/api/diwan/shops/[id]/commission/notices/[nid])
-     commissionRejected  { reason }             Bastah could not confirm it, and why (the Wallet says it too); emailed
-                                                too, always
-     objectionAnswered { case, result }         Bastah answered his objection to the commission (#case): accepted,
-                                                partly accepted or turned down (bell only; his Wallet's stub shows each order)
      storeBusy       { max }                    the store took `max` orders in an hour, so new customers are asked to
                                                 try again shortly; at most one an hour, bell only (server/storeBusy.ts)
      contactMessage  { name, subject, note }    a visitor wrote from the store's contact form (server/storeContact.ts):
@@ -60,7 +54,7 @@ import type { StockAlert } from "./stockAlerts";
 export type NotifyKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
   | "paymentReceived" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn"
-  | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected" | "objectionAnswered" | "contactMessage";
+  | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "contactMessage";
 
 /* the free-text details (a ticket's subject, a staff note, a suspension reason) are stored encrypted; numbers, kinds
    and statuses stay plain so the bell can find a ticket's notices. db() opens them again on the way out. */
@@ -92,9 +86,6 @@ export function emailNotice(accountId: string | number, kind: NotifyKind, params
    Sent with sendEmailSoon: never waited for and never thrown, so an email can't slow down or undo what caused it. */
 const EMAILED = new Set<NotifyKind>([
   "orderPlaced", "ticketReplied", "documentStatus", "shopSuspended", "shopReactivated", "shipFailed", "twoStepOff", "twoStepOn",
-  /* his commission payment confirmed or turned down: always emailed, with no switch on Customize notifications (owner
-     decision 2026-12-14), so they stay out of PREF_OF */
-  "commissionConfirmed", "commissionRejected",
   /* a visitor's message from his store's contact form: the email tells him, and its button opens it to reply */
   "contactMessage",
 ]);
@@ -122,10 +113,6 @@ function wordsFor(kind: NotifyKind, p: Params, noticeId?: string | number): Word
       return (l) => twoStepOffEmail(l, p.by === "self");
     case "twoStepOn":
       return (l) => twoStepOnEmail(l, p.method === "phone" ? String(p.to ?? "") : "");
-    case "commissionConfirmed":
-      return (l) => commissionConfirmedEmail(l, { amount: String(p.amount ?? "0") });
-    case "commissionRejected":
-      return (l) => commissionRejectedEmail(l, { reason: String(p.reason ?? "") });
     case "contactMessage": {
       /* subject: "email · phone", either one alone, as server/storeContact.ts put it */
       const ways = String(p.subject ?? "").split(" · ");
@@ -154,7 +141,7 @@ async function owner(accountId: string): Promise<{ to: string; lang: unknown; pr
 /* The notices a merchant can switch off by email on Settings, Customize notifications (components/notifyPrefs.ts
    LIVE_EMAIL), by the event they belong to. Read when the email goes, so a switch turned off a moment ago (while new
    orders were being grouped, say) already counts. The bell gets every notice whatever he chose: it is his record. The
-   others (a ticket answered, a paper checked, the store suspended, his commission payment answered...) are about his
+   others (a ticket answered, a paper checked, the store suspended...) are about his
    account and are always emailed. */
 const PREF_OF: Partial<Record<NotifyKind, NotifyEvent>> = { orderPlaced: "newOrder", lowStock: "lowStock", outOfStock: "outOfStock" };
 

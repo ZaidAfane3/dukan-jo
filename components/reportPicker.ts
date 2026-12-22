@@ -9,14 +9,12 @@
    opens with its own columns on. The file always has at least one column he picked (a day file's day does not count):
    a change that would leave none is refused (null). A day file's
    «اليوم» / Day column (Sales, Orders, Visitors: what its rows are) is always in, first, and in no section (owner, 20 Dec
-   2026: no «التواريخ» / Dates section; the other dates sit with what they date). No «عمولة بسطة» section either (owner,
-   20 Dec 2026): Bastah's commission is a cost, in «التكاليف والربح»; on the commission statement, where every column is
-   the commission, its amounts are in «المبيعات والمبالغ». */
+   2026: no «التواريخ» / Dates section; the other dates sit with what they date). */
 
 import { columnsOf, defaultColumns } from "./reportColumns";
 
 /** The sections, in the order they are shown (a type shows only the ones it has columns in) */
-export const GROUP_ORDER = ["money", "orders", "pay", "costs", "tax", "stock", "visits", "objection", "details"] as const;
+export const GROUP_ORDER = ["money", "orders", "pay", "costs", "tax", "stock", "visits", "details"] as const;
 export type GroupKey = (typeof GROUP_ORDER)[number];
 
 /** The columns always in a type's file, in no section: a day file's day (what its rows are) */
@@ -30,7 +28,6 @@ export const COLUMN_GROUPS: Record<number, Record<string, GroupKey>> = {
     sold: "orders", onWayCount: "orders", onWayAmount: "orders", handTotalOnly: "orders",
     gross: "money", discounts: "money", net: "money", delivery: "money", charged: "money",
     cash: "pay", cliq: "pay", card: "pay", payNone: "pay",
-    commission: "costs", commissionAnswers: "costs",
     cogs: "costs", cogsBack: "costs", cogsUnknown: "costs", freeDelivery: "costs", costs: "costs", profit: "costs", unknownCost: "costs",
     vatDue: "tax", refundsCount: "tax", refundsAmount: "tax", refundsNet: "tax", afterRefunds: "tax", vat: "tax", vatRefunds: "tax",
   },
@@ -46,7 +43,7 @@ export const COLUMN_GROUPS: Record<number, Record<string, GroupKey>> = {
     placedAt: "orders", deliveredAt: "orders", status: "orders", cancelledAt: "orders", refundedAt: "orders",
     gross: "money", discount: "money", discountCode: "money", delivery: "money", total: "money",
     pay: "pay", paid: "pay", paidAt: "pay",
-    rate: "costs", commission: "costs", cogs: "costs", freeDelivery: "costs",
+    cogs: "costs", freeDelivery: "costs",
     vat: "tax",
   },
   /* Customers */
@@ -65,13 +62,6 @@ export const COLUMN_GROUPS: Record<number, Record<string, GroupKey>> = {
   4: { customer: "details", products: "details", left: "details", total: "money", status: "orders", reminders: "orders", lastReminder: "orders", order: "orders", orderAt: "orders" },
   /* Visitors */
   3: { visitors: "visits", visits: "visits", views: "visits", conversion: "visits", orders: "orders" },
-  /* Bastah commission statement */
-  8: {
-    number: "details", placedAt: "details", deliveredAt: "details",
-    base: "money", rate: "money", commission: "money",
-    dueAt: "pay", state: "pay", covered: "pay", left: "pay",
-    objection: "objection", reason: "objection", answer: "objection", corrected: "objection",
-  },
 };
 
 /** The section a column is in (a column added later and not yet placed: Details) */
