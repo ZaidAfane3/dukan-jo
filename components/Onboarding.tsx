@@ -1,7 +1,8 @@
 "use client";
 
 import { rowIcons, type TwoToneIcon } from "./setupIcons";
-import { OpenedBadge, OpenedPays } from "./StoreOpenedPopup";
+import { OpenedBadge } from "./StoreOpenedPopup";
+import { StoreOpenCard } from "./StoreOpenCard";
 import { QTY_DIGITS, StockChoice } from "./StockChoice";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -12,9 +13,8 @@ import { proofSent } from "./sellWhy";
 import { FlagJO } from "./Flag";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
-import { shipCityShown, shipServes, shipWords, storePays, usePublicSettings, useSettingsChecked, type StorePay } from "./platformPublic";
+import { shipCityShown, shipServes, shipWords, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
 import { storeAddress, storeUrl } from "./siteAddress";
-import { ShareMenu } from "./ShareMenu";
 import { CopyButton } from "./CopyButton";
 import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
 import { STORE_STATUS_EVENT } from "./StoreStatus";
@@ -1758,29 +1758,24 @@ const liveWords = {
     title: "Your store is live", sub: "Customers can visit it now at this address:", open: "Open store", copy: "Copy link", copied: "Copied", dashboard: "Go to dashboard",
     /* the setup's end leaves the store closed until he opens it on his home page (owner, 15 Dec 2026) */
     readyTitle: "Your store is ready", readySub: "It isn't open to customers yet. Open it from your dashboard's home page whenever you're ready. Its address:", readyGo: "Go to dashboard to open it",
-    pays: "Your customers can pay by",
   },
   ar: {
     title: "متجرك مفتوح الآن", sub: "يستطيع العملاء زيارته الآن على هذا العنوان:", open: "افتح المتجر", copy: "نسخ الرابط", copied: "تم النسخ", dashboard: "اذهب إلى لوحة التحكم",
     readyTitle: "متجرك جاهز", readySub: "لم يُفتح للعملاء بعد. افتحه من الصفحة الرئيسية في لوحة التحكم متى كنت مستعدًا. عنوانه:", readyGo: "اذهب إلى لوحة التحكم لفتحه",
-    pays: "طرق الدفع المتاحة لعملائك",
   },
 };
 
-/** Every task is done and the store's design is saved, so customers can see it: its address, open it, copy or share the
-    link, and how customers can pay (the ways Bastah's staff turned on in Diwan; merchants do not choose them) */
-/* `chosen`: the ways to pay he turned on (undefined: an older store, every way Bastah has on); the moment lists the ones customers can use */
-function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen?: Payment[] }) {
+/** Every task is done and the store's design is saved, so customers can see it: its address, open it, or copy the link.
+    No share button and no ways to pay (owner, 22 Dec 2026) */
+function LiveMoment({ slug }: { slug: string }) {
   const { lang } = usePrefs();
   const t = liveWords[lang];
-  const pays = orderPays(storePays(usePublicSettings()), chosen) as StorePay[];
-  const sell = useSellReady({ proof: true });
   /* signed in, the store is at its own address; otherwise it opens as customers would see it (as the profile menu does) */
   const [href, setHref] = useState("/store");
   useEffect(() => setHref(onServer() && storeIsLive() ? storeUrl(slug) : "/store"), [slug]);
   /* saved but closed: the setup's end leaves it closed until he opens it on his home page (Diwan's setup_auto_open off),
      so this says it is ready, not open, and takes him there */
-  const [closed, setClosed] = useState(false);
+  const [closed, setClosed] = useState(() => storeIsLive() && loadMaintenance().on);
   useEffect(() => {
     const read = () => setClosed(storeIsLive() && loadMaintenance().on);
     read();
@@ -1793,34 +1788,18 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
       window.removeEventListener(STORE_STATUS_EVENT, read);
     };
   }, []);
-  const url = storeUrl(slug);
-  const ghost = "inline-flex h-11 items-center rounded-xl border border-primary/60 px-5 text-sm font-semibold text-primary transition hover:bg-ink hover:text-onink";
-  /* not ready to sell (safeOrder readyToSell): no "your store is live" yet. (No standing «متجرك غير جاهز للبيع بعد»
-     list here: deleted, owner 16 Dec 2026; nothing delivers by default either: he chooses on Delivery options, owner
-     16 Dec 2026. Opening the store says what is missing.) */
-  if (sell.read && !sell.ok) return null;
+  if (!closed) return <StoreOpenCard slug={slug} href={href} words={t} />;
   return (
-    /* the same light burst and badge as the congratulations pop-up (StoreOpenedPopup.tsx), once each time the page opens */
-    <section className="so-wow relative mt-8 overflow-hidden rounded-3xl border border-primary/40 bg-brand-mist p-6 text-center sm:p-10" aria-labelledby="ob-live-title">
+    /* closed: the badge of the congratulations pop-up (StoreOpenedPopup.tsx). The cut ribbon waits until it is open. */
+    <section className="so-wow relative overflow-hidden rounded-3xl border border-primary/40 bg-brand-mist p-6 text-center sm:p-10" aria-labelledby="ob-live-title">
       <OpenedBadge />
-      <h2 id="ob-live-title" className="so-line relative mt-5 text-2xl font-extrabold">{closed ? t.readyTitle : t.title}</h2>
-      <p className="so-line relative mt-2 text-sm text-muted">{closed ? t.readySub : t.sub}</p>
+      <h2 id="ob-live-title" className="so-line relative mt-5 text-2xl font-extrabold">{t.readyTitle}</h2>
+      <p className="so-line relative mt-2 text-sm text-muted">{t.readySub}</p>
       <p dir="ltr" className="so-line relative mt-1 break-all text-lg font-bold">{storeAddress(slug)}</p>
-      {closed ? (
       <div className="so-line2 relative mt-6 flex flex-wrap items-center justify-center gap-3">
         <a href="/dashboard" className="inline-flex h-11 items-center rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">{t.readyGo}</a>
-        <CopyButton value={url} label={t.copy} copiedLabel={t.copied} frame={ghost} />
+        <CopyButton value={storeUrl(slug)} label={t.copy} copiedLabel={t.copied} frame="inline-flex h-11 items-center rounded-xl border border-primary/60 px-5 text-sm font-semibold text-primary transition hover:bg-ink hover:text-onink" />
       </div>
-      ) : (
-      <div className="so-line2 relative mt-6 flex flex-wrap items-center justify-center gap-3">
-        <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">{t.open}</a>
-        {/* the big copy button (components/CopyButton.tsx), in the same outline as Share beside it */}
-        <CopyButton value={url} label={t.copy} copiedLabel={t.copied} frame={ghost} />
-        <ShareMenu url={url} title={name} lang={lang} fileName={`${slug}-qr`} align="start" className={ghost} />
-        <a href="/dashboard" className="inline-flex h-11 items-center rounded-xl px-5 text-sm font-semibold text-primary transition hover:bg-card">{t.dashboard}</a>
-      </div>
-      )}
-      <OpenedPays lang={lang} pays={pays} title={t.pays} className="mt-7" />
     </section>
   );
 }
@@ -1857,7 +1836,7 @@ export function Onboarding() {
   const stepSave = useSaveState();
   const sendAfter = useRef<number | null>(null);
 
-  usePageTitle(`${brandName(lang)} | ${view === null ? c.title : c.tasks[view].title}`);
+  usePageTitle(`${brandName(lang)} | ${view === null ? (done.every(Boolean) ? c.summary : c.title) : c.tasks[view].title}`);
 
   /* Pick up where he left off: restore saved answers and progress for this session. Read again when the server did not
      keep a save (serverSync.ts: a refused link is taken back, a setup the store can't sell with comes back as the server
@@ -1901,7 +1880,7 @@ export function Onboarding() {
       /* a step of the home page's setup card opens its own task here (/onboarding?task=N, N the task's place in the list;
          the design, the last one, is its own page and never comes here) */
       const asked = first ? Number(new URLSearchParams(window.location.search).get("task") ?? NaN) : NaN;
-      if (Number.isInteger(asked) && asked >= 0 && asked < TOTAL_TASKS - 1 && !(s?.done[2] === true && !s.slug)) setView(asked);
+      if (Number.isInteger(asked) && asked >= 0 && asked < TOTAL_TASKS - 1 && !s?.done.every(Boolean) && !(s?.done[2] === true && !s.slug)) setView(asked);
     };
     read(true);
     setRestored(true);
@@ -2011,6 +1990,12 @@ export function Onboarding() {
   };
 
   const doneCount = shown.filter(Boolean).length;
+  /* Every step done and the store can sell (safeOrder readyToSell): the setup is over, so its heading and steps go and
+     only the store's card stays (owner, 22 Dec 2026). What the steps asked is changed on its own pages from then on (the
+     store designer, Store link, Products, Delivery options, Wallet). Something still missing to sell: the steps stay, as
+     that is where he fixes it. A step still open (its save on its way, or refused) keeps the page until it closes. */
+  const sell = useSellReady({ proof: true });
+  const over = doneCount >= TOTAL_TASKS && !!store.slug && !(sell.read && !sell.ok) && view === null;
 
   /* Wait for the saved setup (his phone, from signup) to load before mounting the steps: they copy "store" into their own state once, on mount. */
   if (!restored) return null;
@@ -2027,13 +2012,15 @@ export function Onboarding() {
       <DashboardBar active="home" subtabs={[c.summary]} activeSub={0} />
 
       <main data-lang-fade className={`mx-auto max-w-[1720px] px-5 py-10 md:px-10 ${TWO_TONE}`}>
+        {over ? (
+          <LiveMoment slug={store.slug} />
+        ) : (
+          <>
         <div className="flex items-end justify-between gap-4">
           <h1 className="text-xl font-extrabold sm:text-2xl">{c.title}</h1>
           <span dir="ltr" className="text-lg font-bold text-muted">{doneCount}/{TOTAL_TASKS}</span>
         </div>
 
-        {/* every task done: the store is live, said once here before the list (the home page says it too) */}
-        {doneCount >= TOTAL_TASKS && store.slug && <LiveMoment slug={store.slug} name={store.name} chosen={store.pays} />}
         <ul className="mt-8 space-y-3">
           {c.tasks.map((task, i) => {
             const isOpen = view === i;
@@ -2083,6 +2070,8 @@ export function Onboarding() {
             );
           })}
         </ul>
+          </>
+        )}
       </main>
     </div>
   );

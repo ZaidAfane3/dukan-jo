@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { SITE_HOST } from "@/components/siteAddress";
 import { shareMeta } from "@/components/shareMeta";
-import { Almarai, Amiri, Aref_Ruqaa, Baloo_Bhaijaan_2, Cairo, Cormorant_Garamond, El_Messiri, IBM_Plex_Sans_Arabic, Lemonada, Noto_Kufi_Arabic, Readex_Pro, Tajawal } from "next/font/google";
+import { Alexandria, Almarai, Amiri, Aref_Ruqaa, Baloo_Bhaijaan_2, Cairo, Cormorant_Garamond, El_Messiri, IBM_Plex_Sans_Arabic, Lemonada, Noto_Kufi_Arabic, Readex_Pro, Tajawal } from "next/font/google";
 import { BuildTimeLogger } from "@/components/BuildTimeLogger";
 import { DemoBoot, DemoRemount } from "@/components/DemoBoot";
 import { FieldCheck } from "@/components/FieldCheck";
@@ -40,6 +40,8 @@ const kufi = Noto_Kufi_Arabic({ subsets: ["arabic", "latin"], weight: ["300", "4
    copies, so the store fonts above keep exactly the weights they had. Loaded only where the landing page uses them. */
 const lpBody = IBM_Plex_Sans_Arabic({ subsets: ["arabic", "latin"], weight: ["400", "600"], variable: "--font-lp-body", preload: false });
 const lpCalli = Amiri({ subsets: ["latin"], weight: ["700"], style: ["italic"], variable: "--font-lp-calli", preload: false });
+/* The words of the setup's "your store is open" card only (components/storeOpenCard.css) */
+const alexandria = Alexandria({ subsets: ["arabic", "latin"], weight: ["400", "700"], variable: "--font-alexandria", preload: false });
 
 /* What every page is first sent with: in Arabic, the language every page is first drawn in, so the tab and the page
    agree while it loads (an English tab over an Arabic page looked broken on slow loads). The pages then show their own
@@ -84,7 +86,7 @@ export default function RootLayout({
         {/* one reload, then Bastah's error page, when the page's own code or styles fail to arrive on a full load */}
         <script dangerouslySetInnerHTML={{ __html: loadFailScript }} />
       </head>
-      <body className={`${sans.variable} ${elegantLatin.variable} ${elegantArabic.variable} ${cairo.variable} ${tajawal.variable} ${plex.variable} ${ruqaa.variable} ${lemonada.variable} ${baloo.variable} ${messiri.variable} ${almarai.variable} ${kufi.variable} ${lpBody.variable} ${lpCalli.variable}`}>
+      <body className={`${sans.variable} ${elegantLatin.variable} ${elegantArabic.variable} ${cairo.variable} ${tajawal.variable} ${plex.variable} ${ruqaa.variable} ${lemonada.variable} ${baloo.variable} ${messiri.variable} ${almarai.variable} ${kufi.variable} ${lpBody.variable} ${lpCalli.variable} ${alexandria.variable}`}>
         <PrefsProvider>
           <BuildTimeLogger />
           <DemoBoot />

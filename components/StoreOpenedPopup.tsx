@@ -8,11 +8,9 @@ import { demoActive, signedInAs, storageEventIs } from "./demoSandbox";
 import { MAINTENANCE_KEY } from "./maintenance";
 import { onServer } from "./merchantApi";
 import { pageIsCalm, popupSlot, popupSlotChanged } from "./MerchantPopup";
-import { PaymentMethodIcon } from "./PaymentMethodIcon";
-import { storePays, usePublicSettings, type StorePay } from "./platformPublic";
 import { usePrefs } from "./Prefs";
 import { storeLiveNow } from "./ReadyToSell";
-import { orderPays, SETUP_STEPS, type Payment } from "./safeOrder";
+import { SETUP_STEPS } from "./safeOrder";
 import { loadSetup } from "./setup";
 import { ShareMenu } from "./ShareMenu";
 import { storeAddress, storeUrl } from "./siteAddress";
@@ -24,30 +22,24 @@ import "./storeOpened.css";
    15 Dec 2026), wherever he opened it from: the home page's «افتح متجرك», the account menu's switch, or «افتح متجرك
    الآن» on his store's own page (/store). The server marks it shown for the store (app/api/shop/opened,
    shops.open_greeted_at), so it never shows twice, on this device or another. It says his store's link with a copy
-   button, «افتح المتجر» and «شارك الرابط», and the ways his customers can pay, each with its mark. Drawn in the
-   dashboard's own pop-up (DashModal.tsx), coming in with a light burst in Bastah's purples (storeOpened.css). */
+   button, «افتح المتجر» and «شارك الرابط» (no ways to pay: owner, 22 Dec 2026). Drawn in the dashboard's own pop-up (DashModal.tsx), coming in with a light burst in Bastah's purples (storeOpened.css). */
 
 const words = {
   en: {
     title: "Congratulations! Your store is open",
     sub: "Customers can visit your store and order now at this link:",
-    pays: "Your customers can pay by",
     open: "Open store",
     share: "Share the link",
     copy: "Copy link",
     close: "Close",
-    /* the CliQ logo says "CliQ" itself: in English the word is left to screen readers (owner rule, PaymentMethodIcon.tsx) */
-    names: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" } as Record<StorePay, string>,
   },
   ar: {
     title: "مبروك! متجرك مفتوح الآن",
     sub: "يستطيع العملاء زيارة متجرك والطلب منه الآن على هذا الرابط:",
-    pays: "يستطيع عملاؤك الدفع عبر",
     open: "افتح المتجر",
     share: "شارك الرابط",
     copy: "نسخ الرابط",
     close: "إغلاق",
-    names: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "البطاقة" } as Record<StorePay, string>,
   },
 };
 
@@ -83,7 +75,7 @@ const markSeenHere = () => {
   }
 };
 
-type Shown = { slug: string; name: string; href: string; chosen?: Payment[] };
+type Shown = { slug: string; name: string; href: string };
 
 /** Watches for the moment his store is open with every setup step done, and then shows the congratulations once (the
     server claims it: only one tab or device gets { greet: true }). Mounted by the dashboard's bar (every dashboard page)
@@ -121,7 +113,7 @@ export function StoreOpenedGreeting() {
       busy = false;
       if (r?.greet || r?.seen) markSeenHere();
       if (r?.greet && live) {
-        setShown({ slug: s.slug, name: s.name, href: storeIsLive() ? storeUrl(s.slug) : "/store", chosen: s.pays });
+        setShown({ slug: s.slug, name: s.name, href: storeIsLive() ? storeUrl(s.slug) : "/store" });
         return;
       }
       if (again) {
@@ -147,7 +139,7 @@ export function StoreOpenedGreeting() {
 }
 
 /** The badge of an open shop with the light burst flying out of it once (storeOpened.css): decoration only. Also on the
-    setup's end (Onboarding.tsx LiveMoment). */
+    setup's end while the store is still closed (Onboarding.tsx LiveMoment). */
 export function OpenedBadge() {
   return (
     <span aria-hidden className="relative mx-auto grid w-fit place-items-center">
@@ -175,29 +167,9 @@ export function OpenedBadge() {
   );
 }
 
-/** The ways his customers can pay, each mark with its name once (CliQ's logo is its name in English) */
-export function OpenedPays({ lang, pays, title, className = "" }: { lang: Lang; pays: StorePay[]; title: string; className?: string }) {
-  if (!pays.length) return null;
-  return (
-    <div className={`so-line2 relative ${className}`}>
-      <p className="text-center text-xs font-semibold text-muted">{title}</p>
-      <ul className="mt-2 flex flex-wrap items-center justify-center gap-2">
-        {pays.map((p) => (
-          <li key={p} className="flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 ring-1 ring-fg/10">
-            <PaymentMethodIcon method={p === "cash" ? "cod" : p} size={20} />
-            <span className={p === "cliq" && lang === "en" ? "sr-only" : "text-sm font-semibold"}>{words[lang].names[p]}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-export function StoreOpenedPopup({ lang, slug, name, href, chosen, onClose }: Shown & { lang: Lang; onClose: () => void }) {
+export function StoreOpenedPopup({ lang, slug, name, href, onClose }: Shown & { lang: Lang; onClose: () => void }) {
   const w = words[lang];
   const url = storeUrl(slug);
-  /* the ways his customers can pay now: the ones he chose that Bastah has on (as his checkout offers them) */
-  const pays = orderPays(storePays(usePublicSettings()), chosen) as StorePay[];
   /* the tab's one pop-up place (MerchantPopup.tsx): Bastah's pop-ups wait until this one is closed */
   useEffect(() => {
     const took = !popupSlot.open;
@@ -234,7 +206,6 @@ export function StoreOpenedPopup({ lang, slug, name, href, chosen, onClose }: Sh
           <CopyButton value={url} size="icon" label={w.copy} />
         </div>
       </div>
-      <OpenedPays lang={lang} pays={pays} title={w.pays} className="mt-4" />
     </DashModal>
   );
 }

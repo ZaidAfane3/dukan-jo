@@ -10,6 +10,7 @@ import { usePrefs } from "./Prefs";
 import { cleanOrder, cleanProduct, discountType, parseList, phoneDigits, productCategories, type Coupon, type Order } from "./records";
 import { emailMatches } from "./safeEmail";
 import { findStoreOrder, loadStoreOrders, readCoupons, readInfoPages, SEARCH_OPEN, useStoreOrders, type SearchPage } from "./searchSources";
+import { loadSetup } from "./setup";
 
 /* The groups, in the order they are shown: products, orders, discounts, his own info pages, the dashboard's pages */
 const GROUPS = [0, 1, 2, 3, 4] as const;
@@ -221,7 +222,10 @@ export function GlobalSearch() {
       out.push({ id: `i${p.id}`, group: 3, label: by(p.title) || c.untitled, sub: p.published ? kind : `${kind} · ${c.draft}`, href: `/pages?open=${p.id}` });
     });
 
+    /* the setup is over once every step is done: nothing to complete there (Onboarding.tsx) */
+    const setupOver = loadSetup()?.done.every(Boolean) === true;
     pages.forEach((p) => {
+      if (setupOver && p.href === "/onboarding") return;
       /* Customize notifications opens in the tour too: it keeps its own copy of the switches (NotificationPrefs.tsx) */
       const label = lang === "ar" ? p.ar : p.en;
       if (norm(p.en).includes(t) || norm(p.ar).includes(t) || norm(p.kw).includes(t)) out.push({ id: p.href, group: 4, label, href: p.href, icon: p.icon });

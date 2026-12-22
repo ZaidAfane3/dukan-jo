@@ -1,6 +1,5 @@
 /* The store just opened (StoreOpenedPopup.tsx): the pop-up scales and fades in, the badge pops with a ring pulsing out
-   once, a light burst of brand pieces (Lavender, Lavender tint, Neutral) flies out of it, and the words and the ways to pay
-   rise in after. With reduced motion all of it simply shows, without the burst. Shown on any dashboard page and on his
+   once, a light burst of brand pieces (Lavender, Lavender tint, Neutral) flies out of it, and the words rise in after. With reduced motion all of it simply shows, without the burst. Shown on any dashboard page and on his
    store's own page (/store), so it does not lean on the home page's dashHome.css. */
 .so-wow { animation: so-in .5s cubic-bezier(.34, 1.56, .64, 1) both; }
 .so-badge { animation: so-pop .6s .12s cubic-bezier(.34, 1.56, .64, 1) both; }
