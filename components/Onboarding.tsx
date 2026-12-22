@@ -1,8 +1,7 @@
 "use client";
 
 import { rowIcons, type TwoToneIcon } from "./setupIcons";
-import { OpenedBadge } from "./StoreOpenedPopup";
-import { StoreOpenCard } from "./StoreOpenCard";
+import { StoreReadyCard } from "./StoreReadyCard";
 import { QTY_DIGITS, StockChoice } from "./StockChoice";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -14,8 +13,7 @@ import { FlagJO } from "./Flag";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { shipCityShown, shipServes, shipWords, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
-import { storeAddress, storeUrl } from "./siteAddress";
-import { CopyButton } from "./CopyButton";
+import { storeUrl } from "./siteAddress";
 import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
 import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
@@ -1750,23 +1748,23 @@ function ShippingStep({ store, onSave }: StepProps) {
 }
 
 /* ====================================================================
-   The end of setup: the store is ready (closed until he opens it), or live
+   The end of setup: the store is ready (closed until he opens it)
    ==================================================================== */
 
 const liveWords = {
   en: {
-    title: "Your store is live", sub: "Customers can visit it now at this address:", open: "Open store", copy: "Copy link", copied: "Copied", dashboard: "Go to dashboard",
+    title: "Your store is ready", sub: "Customers can visit it now at this address:", open: "Open store", copy: "Copy link", copied: "Copied", dashboard: "Go to dashboard",
     /* the setup's end leaves the store closed until he opens it on his home page (owner, 15 Dec 2026) */
-    readyTitle: "Your store is ready", readySub: "It isn't open to customers yet. Open it from your dashboard's home page whenever you're ready. Its address:", readyGo: "Go to dashboard to open it",
+    readySub: "It isn't open to customers yet. Open it from your dashboard's home page whenever you're ready. Its address:", readyGo: "Go to dashboard to open it",
   },
   ar: {
-    title: "متجرك مفتوح الآن", sub: "يستطيع العملاء زيارته الآن على هذا العنوان:", open: "افتح المتجر", copy: "نسخ الرابط", copied: "تم النسخ", dashboard: "اذهب إلى لوحة التحكم",
-    readyTitle: "متجرك جاهز", readySub: "لم يُفتح للعملاء بعد. افتحه من الصفحة الرئيسية في لوحة التحكم متى كنت مستعدًا. عنوانه:", readyGo: "اذهب إلى لوحة التحكم لفتحه",
+    title: "متجرك جاهز", sub: "يستطيع العملاء زيارته الآن على هذا العنوان:", open: "افتح المتجر", copy: "نسخ الرابط", copied: "تم النسخ", dashboard: "اذهب إلى لوحة التحكم",
+    readySub: "لم يُفتح للعملاء بعد. افتحه من الصفحة الرئيسية في لوحة التحكم متى كنت مستعدًا. عنوانه:", readyGo: "اذهب إلى لوحة التحكم لفتحه",
   },
 };
 
-/** Every task is done and the store's design is saved, so customers can see it: its address, open it, or copy the link.
-    No share button and no ways to pay (owner, 22 Dec 2026) */
+/** Every task is done and the store's design is saved. It says «متجرك جاهز», never that it is open: the store stays closed
+    until he opens it (owner, 22 Dec 2026). No share button and no ways to pay (same day). */
 function LiveMoment({ slug }: { slug: string }) {
   const { lang } = usePrefs();
   const t = liveWords[lang];
@@ -1774,7 +1772,7 @@ function LiveMoment({ slug }: { slug: string }) {
   const [href, setHref] = useState("/store");
   useEffect(() => setHref(onServer() && storeIsLive() ? storeUrl(slug) : "/store"), [slug]);
   /* saved but closed: the setup's end leaves it closed until he opens it on his home page (Diwan's setup_auto_open off),
-     so this says it is ready, not open, and takes him there */
+     so this takes him there; once he opened it, it opens the store itself */
   const [closed, setClosed] = useState(() => storeIsLive() && loadMaintenance().on);
   useEffect(() => {
     const read = () => setClosed(storeIsLive() && loadMaintenance().on);
@@ -1788,20 +1786,7 @@ function LiveMoment({ slug }: { slug: string }) {
       window.removeEventListener(STORE_STATUS_EVENT, read);
     };
   }, []);
-  if (!closed) return <StoreOpenCard slug={slug} href={href} words={t} />;
-  return (
-    /* closed: the badge of the congratulations pop-up (StoreOpenedPopup.tsx). The cut ribbon waits until it is open. */
-    <section className="so-wow relative overflow-hidden rounded-3xl border border-primary/40 bg-brand-mist p-6 text-center sm:p-10" aria-labelledby="ob-live-title">
-      <OpenedBadge />
-      <h2 id="ob-live-title" className="so-line relative mt-5 text-2xl font-extrabold">{t.readyTitle}</h2>
-      <p className="so-line relative mt-2 text-sm text-muted">{t.readySub}</p>
-      <p dir="ltr" className="so-line relative mt-1 break-all text-lg font-bold">{storeAddress(slug)}</p>
-      <div className="so-line2 relative mt-6 flex flex-wrap items-center justify-center gap-3">
-        <a href="/dashboard" className="inline-flex h-11 items-center rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">{t.readyGo}</a>
-        <CopyButton value={storeUrl(slug)} label={t.copy} copiedLabel={t.copied} frame="inline-flex h-11 items-center rounded-xl border border-primary/60 px-5 text-sm font-semibold text-primary transition hover:bg-ink hover:text-onink" />
-      </div>
-    </section>
-  );
+  return <StoreReadyCard slug={slug} href={href} closed={closed} words={t} />;
 }
 
 /* ====================================================================

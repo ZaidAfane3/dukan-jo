@@ -990,6 +990,10 @@ export function Designer() {
      unsaved changes, one extra step of this same page is put in the history, and Back takes only that step and asks
      the leave question instead (QA: leaving the designer lost the uploaded logo and other changes without a warning) */
   const leavingPage = useRef(false);
+  const dirtyNow = useRef(dirty);
+  useEffect(() => {
+    dirtyNow.current = dirty;
+  }, [dirty]);
   useEffect(() => {
     if (!dirty) return;
     const here = window.location.href;
@@ -1609,6 +1613,9 @@ export function Designer() {
        with the switch on, saves it open even when this page's copy of the switch was behind and sent it closed
        (app/api/store PUT). A copy behind the other way (on here, off in Diwan) sends none: the server closes it anyway
        and this browser takes the closed value from its answer (serverSync.ts outcome), so the bar says so below. */
+    /* the last setup step: once it is kept, the setup's end («متجرك جاهز», StoreReadyCard.tsx) comes up (owner, 22 Dec 2026) */
+    const setupEnds = firstSave && next.done.every(Boolean);
+    if (setupEnds && leaveTo.current === "/dashboard") leaveTo.current = "/onboarding";
     if (firstSave && !autoOpen) {
       saveMaintenance({ on: true, ready: true, message: { en: "", ar: "" } });
       setClosed("ready");
@@ -1638,12 +1645,20 @@ export function Designer() {
       /* the first save's open or closed store is what the server kept (it may have changed it, see above): the bar and
          the other pages here read it again */
       if (firstSave) window.dispatchEvent(new Event(STORE_STATUS_EVENT));
+      /* after a moment for the button to say "Saved"; not when he is already leaving or has changed something since */
+      if (ok && setupEnds) {
+        setTimeout(() => {
+          if (leavingPage.current || dirtyNow.current) return;
+          leavingPage.current = true;
+          router.push("/onboarding");
+        }, 900);
+      }
       return ok;
     });
     setTimeout(() => setFlash((f) => (f === what ? null : f)), what === "savedExcept" ? 6000 : 3000);
     /* saved, but the store is not open yet (the setup's end leaves it closed until he opens it): said with the save, not
        only in the bar's hover hint, so he doesn't think customers see it now (designer notes: "coming soon" after saving) */
-    if (!templateMode && ((firstSave && !autoOpen) || closed === "ready")) {
+    if (!templateMode && !setupEnds && ((firstSave && !autoOpen) || closed === "ready")) {
       toast({
         key: "designer-not-open",
         title: t.closedHint,

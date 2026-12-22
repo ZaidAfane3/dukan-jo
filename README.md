@@ -70,7 +70,7 @@ PostgreSQL.
 ## Typography
 
 Both English and Arabic use **Readex Pro** (open license, SIL OFL), loaded through `next/font/google`. The setup's
-"your store is open" card alone uses **Alexandria** (also SIL OFL).
+"your store is ready" card alone uses **Alexandria** (also SIL OFL).
 
 ## Getting started
 

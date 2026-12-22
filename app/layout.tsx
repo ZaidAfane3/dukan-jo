@@ -40,7 +40,7 @@ const kufi = Noto_Kufi_Arabic({ subsets: ["arabic", "latin"], weight: ["300", "4
    copies, so the store fonts above keep exactly the weights they had. Loaded only where the landing page uses them. */
 const lpBody = IBM_Plex_Sans_Arabic({ subsets: ["arabic", "latin"], weight: ["400", "600"], variable: "--font-lp-body", preload: false });
 const lpCalli = Amiri({ subsets: ["latin"], weight: ["700"], style: ["italic"], variable: "--font-lp-calli", preload: false });
-/* The words of the setup's "your store is open" card only (components/storeOpenCard.css) */
+/* The words of the setup's "your store is ready" card only (components/storeReadyCard.css) */
 const alexandria = Alexandria({ subsets: ["arabic", "latin"], weight: ["400", "700"], variable: "--font-alexandria", preload: false });
 
 /* What every page is first sent with: in Arabic, the language every page is first drawn in, so the tab and the page

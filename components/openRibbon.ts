@@ -1,4 +1,4 @@
-/* The satin ribbon of the "your store is open" card (components/StoreOpenCard.tsx), drawn on a canvas: pulled tight, cut,
+/* The satin ribbon of the "your store is ready" card (components/StoreReadyCard.tsx), drawn on a canvas: pulled tight, cut,
    then its two halves fold and settle. Owner's art, 22 Dec 2026 (Bastah-store-open-ribbon-prompt.md / -demo.html): the
    drawing is the owner's script with only types added. Its numbers are the shape of the folds and its colours are the
    art's own (a canvas can't read CSS variables): do not tidy, simplify or change any of them. */
@@ -96,11 +96,12 @@ function rcDraw(c: HTMLCanvasElement, ms: number) {
   }
 }
 
-/** Plays the entrance once, the first time the card is on screen, then only redraws when its size changes (so it is
+/** Plays the entrance once, the first time the card is on screen (`onPlay` is told; `still`: already played before, so
+    the finished picture shows at once), then only redraws when its size changes (so it is
     always sharp). With reduced motion the finished picture shows at once. Returns the clean-up. The classes is-waiting
-    and is-playing move the panel in (storeOpenCard.css). */
-export function watchRibbon(card: HTMLElement, canvas: HTMLCanvasElement) {
-  let waiting = !matchMedia("(prefers-reduced-motion: reduce)").matches && "IntersectionObserver" in window;
+    and is-playing move the panel in (storeReadyCard.css). */
+export function watchRibbon(card: HTMLElement, canvas: HTMLCanvasElement, { still, onPlay }: { still: boolean; onPlay: () => void }) {
+  let waiting = !still && !matchMedia("(prefers-reduced-motion: reduce)").matches && "IntersectionObserver" in window;
   let frame = 0;
   let seen: IntersectionObserver | null = null;
 
@@ -134,6 +135,7 @@ export function watchRibbon(card: HTMLElement, canvas: HTMLCanvasElement) {
         if (!waiting || !entries.some((e) => e.isIntersecting)) return;
         seen?.disconnect();
         waiting = false;
+        onPlay();
         play();
       },
       { threshold: 0.35 },

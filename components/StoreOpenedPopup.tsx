@@ -138,9 +138,8 @@ export function StoreOpenedGreeting() {
   return <StoreOpenedPopup lang={lang} {...shown} onClose={() => setShown(null)} />;
 }
 
-/** The badge of an open shop with the light burst flying out of it once (storeOpened.css): decoration only. Also on the
-    setup's end while the store is still closed (Onboarding.tsx LiveMoment). */
-export function OpenedBadge() {
+/** The badge of an open shop with the light burst flying out of it once (storeOpened.css): decoration only. */
+function OpenedBadge() {
   return (
     <span aria-hidden className="relative mx-auto grid w-fit place-items-center">
       {/* the burst around the badge: decoration only */}
