@@ -1,5 +1,6 @@
 "use client";
 
+import { planTicket } from "./plans";
 import Link from "next/link";
 import { FileDrop } from "./FileDrop";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -334,6 +335,17 @@ export function Support() {
       const n = Number(new URLSearchParams(window.location.search).get("ticket"));
       if (Number.isInteger(n) && n > 0) setOpenNo(n);
     } else setTickets(loadTickets());
+    /* "Choose a plan", "Renew" and "Ask to upgrade" (components/plans.ts askPlanHref): a new ticket with its words
+       written, for him to read, change and send himself. The address is cleaned, so a reload doesn't write it again. */
+    const q = new URLSearchParams(window.location.search);
+    const ask = planTicket(q.get("plan"), q.get("about"), lang);
+    if (ask) {
+      setSubject(ask.subject);
+      setMessage(ask.message);
+      setCategory(1); /* Payments */
+      setCreating(true);
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+    }
     setDrafts(loadDrafts());
     setReady(true);
   }, [reload]);

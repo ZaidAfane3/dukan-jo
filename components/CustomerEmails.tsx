@@ -7,6 +7,9 @@ import { DashboardBar } from "./DashboardBar";
 import { DashModal } from "./DashModal";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
 import { TOUR_SIGNUPS_KEY } from "./demoData";
+import { askPlanHref } from "./plans";
+import { usePlan } from "./planClient";
+import { LockIcon, planLockWords } from "./PlanLock";
 import { LengthCounter } from "./LengthCounter";
 import { merchantCall, onServer } from "./merchantApi";
 import {
@@ -81,6 +84,7 @@ const copy = {
     stub: "Email isn't set up on this server, so nothing was sent.",
     cleared: "The waiting list was cleared.",
     fail: {
+      plan: "Back-in-stock emails aren't in your plan. The waiting list stays.",
       "sold-out": "It's still sold out (or hidden). Add stock on Products first.",
       closed: "Your store isn't open (not published or paused), so nothing was sent.",
       none: "Nobody is waiting for this any more.",
@@ -129,6 +133,7 @@ const copy = {
     stub: "البريد غير مُعدّ على هذا الخادم، لذلك لم يُرسل شيء.",
     cleared: "مُسحت قائمة الانتظار.",
     fail: {
+      plan: "رسائل توفّر المنتج ليست ضمن باقتك. قائمة الانتظار تبقى.",
       "sold-out": "ما زالت كميته نافدة (أو هو مخفي). أضف كمية من صفحة المنتجات أولًا.",
       closed: "متجرك غير مفتوح (غير منشور أو متوقف مؤقتًا)، لذلك لم يُرسل شيء.",
       none: "لم يعد أحد بانتظار هذا المنتج.",
@@ -238,6 +243,7 @@ export function CustomerEmails() {
   }, [sendingNow, read]);
 
   /* "Tell them it's back": Bastah emails them; the page reads the numbers again after */
+  const plan = usePlan();
   const notify = async (g: Group) => {
     const k = keyOf(g);
     if (busy) return;
@@ -382,6 +388,12 @@ export function CustomerEmails() {
                           </span>
                         ) : (
                           <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                            {plan && !plan.features.backInStock ? (
+                              <Link href={askPlanHref("backInStock", plan.from.backInStock)} title={planLockWords[lang].title("backInStock", plan.from.backInStock)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-dk-line px-3 text-xs font-semibold">
+                                <LockIcon size={16} />
+                                {planLockWords[lang].chip(plan.from.backInStock)}
+                              </Link>
+                            ) : (
                             <button
                               type="button"
                               disabled={!g.ready || !!busy}
@@ -391,6 +403,7 @@ export function CustomerEmails() {
                             >
                               {busy === k ? c.notifying : c.notify}
                             </button>
+                            )}
                             <button type="button" disabled={!!busy} onClick={() => setAsking(k)} className="h-9 rounded-lg px-3 text-xs font-semibold text-rose-600 transition hover:bg-rose-600/10 disabled:opacity-50">{c.clear}</button>
                           </span>
                         ))}

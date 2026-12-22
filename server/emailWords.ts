@@ -409,6 +409,45 @@ export const shopSuspendedEmail = (lang: EmailLang, p: { reason?: string }): Ema
 };
 
 /** The store is open again */
+/* "3 days" / «3 أيام», for the free start's words */
+const daysText = (lang: EmailLang, n: number) => (lang === "ar" ? (n === 1 ? "يوم واحد" : n === 2 ? "يومان" : n % 100 >= 3 && n % 100 <= 10 ? `${n} أيام` : `${n} يومًا`) : n === 1 ? "1 day" : `${n} days`);
+
+/** The store's last free order came (server/freeStart.ts): `days` to choose a plan */
+export const freeUsedEmail = (lang: EmailLang, p: { orders: number; days: number }): EmailWords => {
+  const button = { label: lang === "ar" ? "اختر باقة" : "Choose a plan", url: link("/support?plan=any&about=start") };
+  return lang === "ar"
+    ? {
+        subject: "استخدمت طلباتك المجانية: اختر باقة لمتجرك",
+        heading: "استخدمت طلباتك المجانية",
+        text: `وصل متجرك إلى ${p.orders} من الطلبات المجانية. المدة لاختيار باقة: ${daysText("ar", p.days)}، ومتجرك يستقبل الطلبات كالمعتاد خلالها.\nإن لم تختر باقة حتى ذلك الحين تتوقف الطلبات الجديدة مؤقتًا. طلباتك ومنتجاتك وتصميمك تبقى لك.`,
+        button,
+      }
+    : {
+        subject: "Your free orders are used: choose a plan for your store",
+        heading: "Your free orders are used",
+        text: `Your store reached its ${p.orders} free orders. You have ${daysText("en", p.days)} to choose a plan, and your store keeps taking orders meanwhile.\nIf you haven't chosen one by then, new orders pause. Your orders, products and design stay yours.`,
+        button,
+      };
+};
+
+/** Those days ended with no plan: new customer orders are paused */
+export const freePausedEmail = (lang: EmailLang): EmailWords => {
+  const button = { label: lang === "ar" ? "اختر باقة" : "Choose a plan", url: link("/support?plan=any&about=start") };
+  return lang === "ar"
+    ? {
+        subject: "الطلبات الجديدة في متجرك متوقفة مؤقتًا",
+        heading: "الطلبات الجديدة متوقفة مؤقتًا",
+        text: "انتهت المدة لاختيار باقة، فتوقفت الطلبات الجديدة مؤقتًا. متجرك ومنتجاتك ما زالت ظاهرة، وطلباتك السابقة تكمل كالمعتاد.\nاختر باقة ليعود متجرك إلى استقبال الطلبات.",
+        button,
+      }
+    : {
+        subject: "New orders in your store are paused",
+        heading: "New orders are paused",
+        text: "Your time to choose a plan has ended, so new orders are paused. Your store and products are still visible, and your earlier orders carry on as usual.\nChoose a plan and your store takes orders again.",
+        button,
+      };
+};
+
 export const shopReactivatedEmail = (lang: EmailLang): EmailWords => {
   const button = { label: lang === "ar" ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") };
   return lang === "ar"

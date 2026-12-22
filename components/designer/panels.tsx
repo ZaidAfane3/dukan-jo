@@ -44,6 +44,8 @@ import { useShownRatings } from "../storefront/ratings";
 import { storePays, usePublicSettings } from "../platformPublic";
 import { designLanguage, headerWithLanguage, STORE_LANGUAGE_WORDS, STORE_LANGUAGES, storeOnlyLang, type StoreLanguage } from "../storeEnglish";
 import { orderPays, savedPays } from "../safeOrder";
+import { usePlan } from "../planClient";
+import { planLockWords } from "../PlanLock";
 import { load as loadInfoPages, type InfoPage } from "../InfoPages";
 import { bannerInk, bannerSurface, cardGround, dimOn, footerColors, footerNameSize, hex, inkOn, legibleOn, mix, readsOn } from "../storefront/footerColors";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "../storefront/lightPage";
@@ -2847,6 +2849,7 @@ function ElementForm({ lang, section, home, focusField, nonce, onBack, onChange,
 function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; update: Update }) {
   const t = dc[lang].pageBg;
   const bg = draft.config.pageBackground;
+  const plan = usePlan();
   const url = useMediaUrl(bg.kind === "none" ? "" : bg.media);
   const [problem, setProblem] = useState("");
   /* a picture that was taken but is very small: a warning, not a refusal */
@@ -2911,6 +2914,11 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
       return setProblem(uploadProblemFor(check.problem, imageRules.background, lang));
     }
     const isVideo = check.kind === "mp4" || check.kind === "webm";
+    /* a video behind the page is in a higher plan (components/plans.ts); the server refuses it too */
+    if (isVideo && plan && !plan.features.backgroundVideo) {
+      setBusy(false);
+      return setProblem(`${planLockWords[lang].title("backgroundVideo", plan.from.backgroundVideo)}.`);
+    }
     setSmall(smallPictureNote(check.w, check.h, imageRules.background, lang));
     setBusy(true);
     /* a still picture is redrawn: right way up, without its hidden data (EXIF, GPS) */

@@ -390,6 +390,9 @@ export type Content = {
       campaignStopped: string;
       /* his store took {max} orders in an hour (server/storeBusy.ts), so new customers are asked to try again shortly */
       storeBusy: string;
+      /* his free orders are used ({days} to choose a plan), and new orders paused after those days (server/freeStart.ts) */
+      freeUsed: string;
+      freePaused: string;
       /* a visitor's message from his store's contact form: {name} who, {contact} his email or phone (with its separator) */
       contactMessage: string;
       /* he turned it off himself in Settings */
@@ -968,6 +971,8 @@ export const content: Record<Lang, Content> = {
         lowStock: "“{name}” is almost out of stock: {left} left",
         outOfStock: "“{name}” has run out. Customers can't order it until you add more.",
         campaignStopped: "Bastah stopped your campaign “{subject}” while it was sending. Customers it hadn't reached yet won't get it. Contact support to know why.",
+        freeUsed: "Your {orders} free orders are used. You have {days} to choose a plan, and your store keeps selling meanwhile.",
+        freePaused: "New orders in your store are paused. Choose a plan and they start again.",
         storeBusy: "Your store reached {max} orders in an hour, so new customers are being asked to try again shortly.",
         contactMessage: "New message from {name}{contact}",
         twoStepOffSelf: "2-step sign-in was turned off on your account in Settings. You can turn it on again there. If this wasn't you, change your password now.",
@@ -1533,6 +1538,8 @@ export const content: Record<Lang, Content> = {
         lowStock: "قاربت كمية «{name}» على النفاد: بقي {left}",
         outOfStock: "نفدت كمية «{name}». لن يستطيع العملاء طلبه حتى تضيف كمية جديدة.",
         campaignStopped: "أوقفت بسطة حملتك «{subject}» أثناء إرسالها. لن تصل إلى العملاء الذين لم تصلهم بعد. تواصل مع الدعم لمعرفة السبب.",
+        freeUsed: "استخدمت طلباتك المجانية ({orders}). المدة لاختيار باقة: {days}، ومتجرك يبيع كالمعتاد خلالها.",
+        freePaused: "الطلبات الجديدة في متجرك متوقفة مؤقتًا. اختر باقة لتعود.",
         storeBusy: "وصل متجرك إلى {max} طلب خلال ساعة، لذلك يُطلب من العملاء الجدد المحاولة مرة أخرى بعد قليل.",
         contactMessage: "رسالة جديدة من {name}{contact}",
         twoStepOffSelf: "أُوقف التحقق بخطوتين في حسابك من الإعدادات. يمكنك تشغيله من جديد من هناك. إذا لم تكن أنت، فغيّر كلمة المرور الآن.",

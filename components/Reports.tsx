@@ -1,7 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { demoActive } from "./demoSandbox";
 import { tourVisitStats } from "./demoData";
+import { askPlanHref, FEATURE_NAMES, type PlanId } from "./plans";
+import { usePlan } from "./planClient";
+import { LockIcon, PlanLock, planLockWords } from "./PlanLock";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState } from "./dash/EmptyState";
 import { GooeyMenu, Select } from "./dash/Select";
@@ -1248,7 +1252,7 @@ const OTHER_KINDS: readonly OtherKind[] = ["month", "quarter", "year"];
    quarter or a year), then the month and year, the quarter and year or the year, from the store's first order's year to
    this one (none in the future), and «عرض». Escape, or a press outside it, closes it and keeps the period as it was. The
    focus goes back to the «فترة أخرى» choice. Every day is a Jordan day. */
-function OtherRange({ lang, now, firstYear, current, onPick, onClose }: { lang: "ar" | "en"; now: number; firstYear: number; current: Period | null; onPick: (p: Period) => void; onClose: (focusBack: boolean) => void }) {
+function OtherRange({ lang, now, firstYear, oldest, current, onPick, onClose }: { lang: "ar" | "en"; now: number; firstYear: number; oldest: { month: string; plan: PlanId | null } | null; current: Period | null; onPick: (p: Period) => void; onClose: (focusBack: boolean) => void }) {
   const w = reportsCopy[lang];
   const box = useRef<HTMLDivElement>(null);
   const today = jordanParts(now);
@@ -1284,6 +1288,9 @@ function OtherRange({ lang, now, firstYear, current, onPick, onClose }: { lang: 
     };
   }, [onClose]);
 
+  const picked: Period = kind === "month" ? { kind, year, month: m } : kind === "quarter" ? { kind, year, quarter: q } : { kind: "year", year };
+  /* before the months his plan's reports go back to (`oldest`, components/plans.ts): the server refuses it, said here */
+  const tooOld = !!oldest && [...monthsOfPeriod(picked, now)].sort()[0] < oldest.month;
   const pick = (p: Period) => {
     onPick(p);
     onClose(true);
@@ -1326,11 +1333,18 @@ function OtherRange({ lang, now, firstYear, current, onPick, onClose }: { lang: 
         <button
           type="button"
           className="rp-btn rp-btn--ink rp-btn--sm"
-          onClick={() => pick(kind === "month" ? { kind, year, month: m } : kind === "quarter" ? { kind, year, quarter: q } : { kind: "year", year })}
+          disabled={tooOld}
+          onClick={() => pick(picked)}
         >
           {w.apply}
         </button>
       </div>
+      {tooOld && oldest && (
+        <p role="status">
+          {planLockWords[lang].title("reportHistory", oldest.plan)}.{" "}
+          <Link href={askPlanHref("reportHistory", oldest.plan)} className="font-semibold text-primary hover:underline">{planLockWords[lang].ask}</Link>
+        </p>
+      )}
       <small>{w.jordanTime}</small>
     </div>
   );
@@ -1406,7 +1420,11 @@ function WaitCard({ title, className, style }: { title: string; className: strin
 function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
   const w = reportsCopy[lang];
   const rtl = lang === "ar";
-  const features = usePublicSettings().reports_features;
+  const settings = usePublicSettings().reports_features;
+  /* Diwan's switches, and his plan's (components/plans.ts): a part his plan doesn't have shows as a calm locked card */
+  const plan = usePlan();
+  const locked = (f: "busiestTimes" | "reportFiles") => !!plan && !plan.features[f];
+  const features = { files: settings.files && !locked("reportFiles"), activity: settings.activity && !locked("busiestTimes") };
   /* 0: this month (the page opens on it), OTHER: the other period picked */
   const [period, setPeriod] = useState(0);
   /* the other period picked (a month, quarter or year), kept while he is on the page (this month isn't saved either) */
@@ -1604,6 +1622,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
                 lang={lang}
                 now={now.getTime()}
                 firstYear={firstYear}
+                oldest={plan?.reportsFrom ? { month: plan.reportsFrom, plan: plan.from.reportHistory } : null}
                 current={other}
                 onPick={(p) => {
                   setOther(p);
@@ -1613,6 +1632,12 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
               />
             )}
           </div>
+          {settings.files && plan && locked("reportFiles") && (
+            <Link href={askPlanHref("reportFiles", plan.from.reportFiles)} className="rp-btn rp-btn--ghost" title={planLockWords[lang].title("reportFiles", plan.from.reportFiles)}>
+              <LockIcon size={18} />
+              {FEATURE_NAMES.reportFiles[lang]} · {planLockWords[lang].chip(plan.from.reportFiles)}
+            </Link>
+          )}
           {features.files && <CreateSplit lang={lang} onCreate={() => setPanel("create")} onManage={() => setPanel("manage")} />}
         </div>
       </div>
@@ -1714,6 +1739,9 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
                 <WaitCard title={w.dailySales} className="rp-s8" style={{ animationDelay: "0.1s" }} />
               )}
               {shown ? <Payments p={shown.figures.pay} lang={lang} /> : <WaitCard title={w.payments} className="rp-s4" style={{ animationDelay: "0.15s" }} />}
+              {settings.activity && plan && locked("busiestTimes") && (
+                <PlanLock lang={lang} feature="busiestTimes" plan={plan.from.busiestTimes} text={lang === "ar" ? "الأيام والساعات التي يزورك ويطلب فيها عملاؤك أكثر." : "The days and hours your customers visit and order the most."} style={{ gridColumn: "1 / -1" }} />
+              )}
               {features.activity && <ReportsActivity data={activity} lang={lang} campaignsHref="/marketing/campaigns" />}
               {shown ? (
                 <BestSellers figures={shown.figures} products={data.products} lang={lang} wide={!features.activity} />

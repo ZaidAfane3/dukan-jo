@@ -27,6 +27,10 @@ export async function register() {
     /* the next-order codes' own emails, within the hour after delivery: a sweep every minute (server/nextCodeEmails.ts) */
     const { kickNextCodeEmails } = await import("./server/nextCodeEmails");
     setTimeout(kickNextCodeEmails, 20_000);
+    /* the free start: a sweep every minute saves when a store's free orders ran out and tells him when orders pause
+       (server/freeStart.ts) */
+    const { kickFreeStarts } = await import("./server/freeStart");
+    setTimeout(kickFreeStarts, 20_000);
     const { prepareShops } = await import("./server/shops");
     /* not awaited: the server takes requests meanwhile */
     void (async () => {

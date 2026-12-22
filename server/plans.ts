@@ -1,5 +1,6 @@
 import { storeToday } from "@/components/records";
-import { allows, freeStart, isPlanId, pictureBytes, planNow, PLAN_FEATURES, PLAN_IDS, planWith, planWithMore, reportsFrom, type PlanFeature, type PlanId, type PlanNumbers, type MerchantPlan, type PlansSetting } from "@/components/plans";
+import { allows, freeStart, isPlanId, merchantPlan, planNow, PLAN_IDS, planWith, reportsFrom, type MerchantPlan, type PlanFeature, type PlanId, type PlanNumbers, type PlansSetting, type StorePlanRow } from "@/components/plans";
+import { noteFreeUsed } from "./freeStart";
 import { db } from "./db";
 import { readSetting, type Reader } from "./settings";
 import { REAL_STORE_ORDER } from "./shops";
@@ -19,18 +20,23 @@ export type StorePlan = {
   overdue: boolean;
   limits: PlanNumbers;
   setting: PlansSetting;
+  /** its row as saved */
+  row: StorePlanRow;
 };
 
 /** A store's plan now */
 export async function planOf(accountId: string, q?: Reader): Promise<StorePlan> {
   const on = q ?? (await db());
   const setting = await readSetting("plans", on);
-  const { rows } = await on.query(`SELECT plan, plan_since::text AS plan_since, plan_paid_until::text AS plan_paid_until FROM shops WHERE account_id = $1`, [accountId]);
+  const { rows } = await on.query(`SELECT plan, plan_since::text AS plan_since, plan_paid_until::text AS plan_paid_until, free_used_at, free_used_of FROM shops WHERE account_id = $1`, [accountId]);
   const r = rows[0] ?? {};
-  const row = { plan: isPlanId(r.plan) ? r.plan : null, since: (r.plan_since as string | null) ?? null, paidUntil: (r.plan_paid_until as string | null) ?? null };
+  const row: StorePlanRow = { plan: isPlanId(r.plan) ? r.plan : null, since: (r.plan_since as string | null) ?? null, paidUntil: (r.plan_paid_until as string | null) ?? null, freeUsedAt: r.free_used_at ? new Date(r.free_used_at).toISOString() : null, freeUsedOf: (r.free_used_of as number | null) ?? null };
   const now = planNow(setting, row, storeToday());
-  return { ...now, given: row.plan !== null, since: row.since, paidUntil: row.paidUntil, limits: setting.plans[now.active], setting };
+  return { ...now, given: row.plan !== null, since: row.since, paidUntil: row.paidUntil, limits: setting.plans[now.active], setting, row };
 }
+
+/** Whether its new customer orders are paused: its free orders and its days to choose a plan are over, and it has none */
+export const ordersPaused = (p: StorePlan): boolean => freeStart(p.setting, p.row, 0, Date.now())?.paused === true;
 
 /** Whether a store's plan has a feature now */
 export const planHas = (p: StorePlan, feature: PlanFeature): boolean => allows(p.setting, p.active, feature);
@@ -117,7 +123,7 @@ export function nextCouponsOff(stored: string | null, sent: string): string | nu
 }
 
 /** A save of the design while the plan has no background video: a video put behind the page now is not kept, and the page
-    keeps the background it had. The video it already had stays. Null: kept as sent. */
+    keeps the background it had. A video it already had stays, and comes back when he had put a plain colour over it. Null: kept as sent. */
 export function backgroundVideoOff(stored: string | null, sent: string): string | null {
   const read = (t: string | null): Item | null => {
     try {
@@ -131,7 +137,7 @@ export function backgroundVideoOff(stored: string | null, sent: string): string 
   const bg = design?.pageBackground;
   if (!design || !isItem(bg) || bg.kind !== "video") return null;
   const before = read(stored)?.pageBackground;
-  if (isItem(before) && before.kind === "video" && before.media === bg.media) return null;
+  if (isItem(before) && before.media === bg.media) return null;
   return JSON.stringify({ ...design, pageBackground: isItem(before) ? before : { ...bg, kind: "none", media: "" } });
 }
 
@@ -163,6 +169,8 @@ export const reportsStart = (p: StorePlan): string | null => reportsFrom(p.limit
 /** What the merchant's pages show of his plan (GET /api/plan) */
 export async function planForMerchant(accountId: string): Promise<MerchantPlan> {
   const pool = await db();
+  /* a store that used its free orders before they were counted gets its days from now, the first time it is seen */
+  await noteFreeUsed(accountId).catch((e) => console.error("[free start]", accountId, e));
   const p = await planOf(accountId);
   const [products, media, emails, orders] = await Promise.all([
     pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]),
@@ -170,30 +178,9 @@ export async function planForMerchant(accountId: string): Promise<MerchantPlan> 
     campaignEmailsUsed(accountId, pool),
     p.given ? 0 : customerOrders(accountId, pool),
   ]);
-  const each = <T>(f: (x: PlanFeature) => T) => Object.fromEntries(PLAN_FEATURES.map((x) => [x, f(x)])) as Record<PlanFeature, T>;
-  return {
-    plan: p.plan,
-    active: p.active,
-    /* the free start, null once he has a plan */
-    free: freeStart(p.setting, p.given, orders),
-    price: p.setting.plans[p.plan].price,
-    /* what the cheapest plan costs, for the free start's words */
-    fromPrice: p.setting.plans.basic.price,
-    since: p.since,
-    paidUntil: p.paidUntil,
-    overdue: p.overdue,
-    limits: p.limits,
-    pictureBytes: pictureBytes(p.setting, p.active),
-    reportsFrom: reportsStart(p),
-    features: each((f) => planHas(p, f)),
-    /* the plan to ask for: the lowest with each feature, and the next with more of each number */
-    from: each((f) => planWith(p.setting, f)),
-    more: {
-      products: planWithMore(p.setting, p.active, "products"),
-      pictureMb: planWithMore(p.setting, p.active, "pictureMb"),
-      campaignEmails: planWithMore(p.setting, p.active, "campaignEmails"),
-      cartReminders: planWithMore(p.setting, p.active, "cartReminders"),
-    },
-    used: { products: productsIn((products.rows[0]?.value as string | undefined) ?? null), pictureBytes: Number(media.rows[0]?.total) || 0, campaignEmails: emails },
-  };
+  return merchantPlan(p.setting, p.row, storeToday(), orders, {
+    products: productsIn((products.rows[0]?.value as string | undefined) ?? null),
+    pictureBytes: Number(media.rows[0]?.total) || 0,
+    campaignEmails: emails,
+  });
 }

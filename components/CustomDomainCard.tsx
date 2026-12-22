@@ -1,5 +1,7 @@
 "use client";
 
+import { usePlan } from "./planClient";
+import { PlanLock } from "./PlanLock";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyButton } from "./CopyButton";
 import { cleanDomain, DEFAULT_DOMAIN_IP, DEFAULT_DOMAIN_TARGET, domainForPeople, isRootDomain, recordName, type DomainInfo, type DomainProblem, type DomainState, type WwwState } from "./customDomain";
@@ -203,6 +205,7 @@ const addrList = (x: unknown, or: string[]): string[] => (Array.isArray(x) && x.
 
 export function CustomDomainCard({ lang }: { lang: Lang }) {
   const c = copy[lang];
+  const plan = usePlan();
   const on = usePublicSettings().custom_domains.on;
   /* where the page is: signed in (calls go to the server), the tour, or a guest/signed-out browser (nothing is sent) */
   const [mode, setMode] = useState<"server" | "tour" | "guest" | null>(null);
@@ -415,6 +418,15 @@ export function CustomDomainCard({ lang }: { lang: Lang }) {
 
       {!loaded ? (
         <Skeleton className="mt-4 h-12 w-full rounded-[14px]" />
+      ) : !info && plan && !plan.features.ownDomain ? (
+        /* not in his plan; a domain already connected stays and works (app/api/shop/domain) */
+        <PlanLock
+          lang={lang}
+          feature="ownDomain"
+          plan={plan.from.ownDomain}
+          text={lang === "ar" ? "اربط نطاقك مثل example.com بمتجرك. رابط متجرك على بسطة يعمل كما هو." : "Connect a domain like example.com to your store. Your store's Bastah link keeps working."}
+          className="mt-4 !bg-dk-soft"
+        />
       ) : !info ? (
         /* ---------- no domain yet: the box to type it ---------- */
         <div className="mt-4">

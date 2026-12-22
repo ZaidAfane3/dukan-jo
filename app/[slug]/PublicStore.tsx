@@ -27,6 +27,7 @@ function OpenStore({ store, view, phone, lang, skeleton = false }: { store: Publ
   /* Bastah's own settings (the delivery line of the perks): the starting values on the server and the browser's first
      drawing, then the newest ones */
   const platform = usePublicSettings();
+  const { lang: pageLang } = usePrefs();
   const config = useMemo(() => visitorDesign(store.design, store.template, store.pages, store.setup.shipping?.mode, platform), [store, platform]);
   /* the store as read last: the page's own copy, or a fresh one asked for after an order (the cart asks, so a product
      that just sold out shows as sold out). Only an open store's answer replaces it: a store that closed meanwhile keeps
@@ -68,6 +69,12 @@ function OpenStore({ store, view, phone, lang, skeleton = false }: { store: Publ
         {/* Like a real website, the store fills the browser; its content keeps a comfortable width in the middle
             (StorefrontTheme STORE_COLUMN) */}
         <div className="min-h-screen bg-white">
+          {/* new orders are paused for now (server/freeStart.ts): one line above every theme; its cart says it too */}
+          {live.ordersPaused && (
+            <p role="status" className="bg-fg px-4 py-2.5 text-center text-sm font-semibold text-white">
+              {(store.onlyLang ?? pageLang) === "ar" ? "الطلبات متوقفة مؤقتًا" : "Orders are paused for now"}
+            </p>
+          )}
           <StorefrontTheme config={config} firstView={view} firstWidth={phone ? 390 : undefined} firstLang={lang} onlyLang={store.onlyLang} skeleton={skeleton} />
         </div>
       </VisitorRefreshContext.Provider>

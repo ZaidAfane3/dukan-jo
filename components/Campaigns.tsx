@@ -21,6 +21,9 @@ import { CAMPAIGN_LIMIT_DEFAULTS } from "./diwan/platformSettings";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
 import { EmptyState } from "./dash/EmptyState";
+import { PLANS_DEFAULT } from "./plans";
+import { usePlan } from "./planClient";
+import { PlanLock } from "./PlanLock";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
 import { cmFunnelPath, sharePct } from "./campaignFunnel";
 import "./campaignsList.css";
@@ -61,9 +64,10 @@ type Full = Row & Omit<CampaignContent, "channel">;
 /* unsubscribed: for good; paused: now, until their pause ends; reasons: how many of those unsubscribed now gave each
    (an Undo takes its reason away). Counts only. */
 type Stats = { total: number; drafts: number; sent: number; lastAt: string | null; unsubscribed: number; paused: number; reasons: Record<UnsubReason, number> };
-/* tracking: Diwan's campaign_tracking; off, the page shows no Opened / Clicked. gapDays: a store sends one campaign in
+/* month: his plan's campaign emails this calendar month and what went of them (server/campaigns.ts); null: none in it.
+   tracking: Diwan's campaign_tracking; off, the page shows no Opened / Clicked. gapDays: a store sends one campaign in
    this many days (Diwan's campaign_limits); nextAt: when the next may go, null: now */
-type Info = { stats: Stats; gapDays: number; nextAt: string | null; emailOn: boolean; mobileOn: boolean; tracking: boolean; slug: string };
+type Info = { stats: Stats; gapDays: number; nextAt: string | null; emailOn: boolean; mobileOn: boolean; tracking: boolean; slug: string; month: { limit: number; used: number } | null };
 
 const arCustomers = (n: number) => (n === 1 ? "عميل واحد" : n === 2 ? "عميلان" : n % 100 >= 3 && n % 100 <= 10 ? `${n} عملاء` : n === 0 ? "0 عملاء" : `${n} عميلًا`);
 const enCustomers = (n: number) => (n === 1 ? "1 customer" : `${n.toLocaleString("en")} customers`);
@@ -192,6 +196,7 @@ const copy = {
       "mobile-soon": "Sending by SMS or WhatsApp is coming soon. Your draft is saved.",
       "not-draft": "This campaign has already started.",
       suspended: "Your store is suspended, so nothing can be sent.",
+      plan: "Campaigns aren't in your plan. Your draft is saved.",
       "too-many-drafts": "You have too many drafts. Delete some first.",
       "slow-down": "Too many tries for now. Wait a little and try again.",
       "other-account": "This page was opened for another account. Reload the page.",
@@ -340,6 +345,7 @@ const copy = {
       "mobile-soon": "الإرسال عبر الرسائل النصية أو واتساب قريبًا. مسودتك محفوظة.",
       "not-draft": "بدأ إرسال هذه الحملة بالفعل.",
       suspended: "متجرك موقوف، فلا يمكن إرسال شيء.",
+      plan: "الحملات ليست ضمن باقتك. مسودتك محفوظة.",
       "too-many-drafts": "لديك مسودات كثيرة. احذف بعضها أولًا.",
       "slow-down": "محاولات كثيرة الآن. انتظر قليلًا وحاول مجددًا.",
       "other-account": "فُتحت هذه الصفحة لحساب آخر. أعد تحميل الصفحة.",
@@ -412,9 +418,17 @@ async function call(path: string, method: "GET" | "POST" | "PUT" | "DELETE", bod
     return null;
   }
 }
+/* a campaign that would go over his plan's emails of the month: refused whole, with the numbers */
+const planLimitText = (lang: Lang, asked: number, left: number, limit: number) =>
+  lang === "ar"
+    ? `ترسل هذه الحملة ${asked.toLocaleString("en")} رسالة، وبقي لك ${left.toLocaleString("en")} من ${limit.toLocaleString("en")} هذا الشهر. قلّل العملاء، أو انتظر الشهر القادم، أو اطلب الترقية. مسودتك محفوظة.`
+    : `This campaign would send ${asked.toLocaleString("en")} emails and you have ${left.toLocaleString("en")} of ${limit.toLocaleString("en")} left this month. Pick fewer customers, wait for next month or ask to upgrade. Your draft is saved.`;
+const monthText = (lang: Lang, m: { limit: number; used: number }) =>
+  lang === "ar" ? `هذا الشهر: أُرسلت ${m.used.toLocaleString("en")} من ${m.limit.toLocaleString("en")} رسالة في باقتك.` : `This month: ${m.used.toLocaleString("en")} of ${m.limit.toLocaleString("en")} emails in your plan sent.`;
 const whyOf = (c: Copy, lang: Lang, r: { status: number; data: Record<string, any> } | null) =>
   !r ? c.why.offline
   : r.data.result === "too-soon" ? c.tooSoon(Number(r.data.gapDays) || 1, dateOf(String(r.data.nextAt), lang))
+  : r.data.result === "plan-limit" ? planLimitText(lang, Number(r.data.asked) || 0, Number(r.data.left) || 0, Number(r.data.limit) || 0)
   : c.why[String(r.data.result)] ?? c.why.error;
 const infoOf = (d: Record<string, any>): Info => ({
   stats: d.stats,
@@ -424,6 +438,7 @@ const infoOf = (d: Record<string, any>): Info => ({
   mobileOn: !!d.mobileOn,
   tracking: d.tracking === true,
   slug: String(d.slug ?? ""),
+  month: d.month && typeof d.month === "object" ? { limit: Number(d.month.limit) || 0, used: Number(d.month.used) || 0 } : null,
 });
 
 /* how many customers an audience reaches now. The server counts at most two at a time for one account and answers 429
@@ -450,7 +465,7 @@ function samples(lang: Lang): { rows: Row[]; info: Info } {
     { ...base, id: "s2", channel: "email", status: "sending", subject: ar ? "وصل العود الجديد" : "New oud arrived", preview: ar ? "اكتشف عودنا الجديد…" : "Discover our new oud…", recipients: 860, sent: 412, opened: 0, clicked: 0, createdAt: at(0.2), updatedAt: at(0.01), startedAt: at(0.02), finishedAt: null },
     { ...base, id: "s3", channel: "email", status: "sent", subject: ar ? "شكراً لعملائنا" : "Thank you customers", preview: ar ? "شكرًا لأنكم معنا…" : "Thank you for being with us…", recipients: 1102, sent: 1102, opened: 485, clicked: 29, createdAt: at(20), updatedAt: at(19), startedAt: at(19), finishedAt: at(18.9) },
   ];
-  return { rows, info: { stats: { total: 3, drafts: 0, sent: 2754, lastAt: at(0.02), unsubscribed: 4, paused: 2, reasons: { "too-many": 2, "not-relevant": 1, "never-signed-up": 0, other: 1 } }, gapDays: CAMPAIGN_LIMIT_DEFAULTS.gapDays, nextAt: at(0.02 - CAMPAIGN_LIMIT_DEFAULTS.gapDays), emailOn: true, mobileOn: false, tracking: true, slug: "your-store" } };
+  return { rows, info: { stats: { total: 3, drafts: 0, sent: 2754, lastAt: at(0.02), unsubscribed: 4, paused: 2, reasons: { "too-many": 2, "not-relevant": 1, "never-signed-up": 0, other: 1 } }, gapDays: CAMPAIGN_LIMIT_DEFAULTS.gapDays, nextAt: at(0.02 - CAMPAIGN_LIMIT_DEFAULTS.gapDays), emailOn: true, mobileOn: false, tracking: true, slug: "your-store", month: { limit: PLANS_DEFAULT.plans.pro.campaignEmails, used: 2754 } } };
 }
 
 /* ---------------- the page ---------------- */
@@ -459,6 +474,7 @@ export function Campaigns() {
   const { lang } = usePrefs();
   const c = copy[lang];
   usePageTitle(`${brandName(lang)} | ${c.title}`);
+  const plan = usePlan();
   /* null until known: false in the tour or signed out (samples, nothing sent) */
   const [live, setLive] = useState<boolean | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
@@ -689,6 +705,10 @@ export function Campaigns() {
         </header>
 
         {live && info && !info.emailOn && <p role="status" className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-800">{c.noSender}</p>}
+        {/* not in his plan: his campaigns and drafts stay below, none can be sent (server/campaigns.ts startCampaign) */}
+        {plan && !plan.features.campaigns && (
+          <PlanLock lang={lang} feature="campaigns" plan={plan.from.campaigns} text={lang === "ar" ? "أرسل رسالة واحدة إلى كل عملائك بعرض أو منتجات جديدة. يمكنك كتابة مسودة الآن." : "Send one email to all your customers, with an offer or new products. You can write a draft now."} />
+        )}
         {openFail && <p role="alert" className="text-sm text-rose-600">{openFail}</p>}
 
         {/* The owner's page of 19 Dec 2026 (components/campaignsList.css): the three totals first, each with a strip of its
@@ -1218,7 +1238,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
           <p className="text-base font-bold">{f.confirmTitle}</p>
           <p className="text-sm leading-relaxed text-muted">{f.confirmBody(step.confirm)}</p>
           <p className="rounded-xl bg-soft px-4 py-3 text-sm font-semibold" dir="auto">{s.subject}</p>
-          <p className="text-xs text-muted">{f.limit(info.gapDays, info.nextAt ? dateOf(info.nextAt, lang) : "")}</p>
+          <p className="text-xs text-muted">{f.limit(info.gapDays, info.nextAt ? dateOf(info.nextAt, lang) : "")}{info.month && ` ${monthText(lang, info.month)}`}</p>
         </div>
       ) : (
         <form noValidate onSubmit={(e) => e.preventDefault()} className="space-y-5">
@@ -1344,7 +1364,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
           </div>
 
           {errors.empty && <p role="alert" className="text-sm text-rose-600">{errors.empty}</p>}
-          {s.channel === "email" && <p className="text-xs text-muted">{f.limit(info.gapDays, info.nextAt ? dateOf(info.nextAt, lang) : "")}</p>}
+          {s.channel === "email" && <p className="text-xs text-muted">{f.limit(info.gapDays, info.nextAt ? dateOf(info.nextAt, lang) : "")}{info.month && ` ${monthText(lang, info.month)}`}</p>}
           {message && (
             <p role={message.tone === "bad" ? "alert" : "status"} className={`rounded-xl px-4 py-3 text-sm ${message.tone === "bad" ? "bg-rose-500/10 text-rose-700" : "bg-success-tint text-success"}`}>
               {message.text}

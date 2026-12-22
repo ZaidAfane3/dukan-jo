@@ -21,6 +21,7 @@ import { useStoreOrders } from "./useStoreOrders";
 import { cutNote } from "./orderCut";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { ThemeAccessNotice } from "./ThemeAccessNotice";
+import { PlanNotice } from "./PlanCard";
 import { useStoreVisits } from "./storeVisits";
 import { useCartSums } from "./storeCartsSummary";
 import { dropUndos, offerUndo } from "./undo";
@@ -530,6 +531,8 @@ export function Dashboard() {
         <AnnouncementBanner />
         {/* a paid theme in use that was never bought: the store goes back to the free theme, and this says so once */}
         <ThemeAccessNotice />
+        {/* his free orders are used, or his plan's paid time has ended: a calm note, nothing locks */}
+        <PlanNotice lang={lang} />
 
         {/* The launch journey bar (the setup card), above the greeting, until every task is done (the tour shows a store
             already running, so it has none): the store's launch as a satin ribbon of its six setup tasks

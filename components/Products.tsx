@@ -5,6 +5,10 @@
    cards: product type, basic information, price, category, description, how it looks in the store, sizes, visibility,
    quantity and alerts, with a floating footer. Its look is components/products.css. */
 
+import Link from "next/link";
+import { usePlan } from "./planClient";
+import { askPlanHref, FEATURE_NAMES } from "./plans";
+import { LockIcon, planLockWords } from "./PlanLock";
 import "./products.css";
 import { FileDrop } from "./FileDrop";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -686,7 +690,25 @@ export function Products() {
     typedCat.current = "";
   };
 
+  /* his plan's number of products (components/plans.ts): at it, a new or restored product has no room. Said on a card over
+     the list, which a press on «+ منتج جديد» shows; the server keeps what goes over it in the bin (app/api/store). */
+  const plan = usePlan();
+  const planNote = useRef<HTMLDivElement>(null);
+  const inStore = items.filter((x) => !x.deletedAt).length;
+  const planFull = !!plan && ready && inStore >= plan.limits.products;
+  const roomFor = (n: number) => {
+    if (!plan || itemsNow.current.filter((x) => !x.deletedAt).length + n <= plan.limits.products) return true;
+    setPlanSaid(true);
+    requestAnimationFrame(() => {
+      planNote.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      planNote.current?.focus({ preventScroll: true });
+    });
+    return false;
+  };
+  const [planSaid, setPlanSaid] = useState(false);
+
   const openNew = () => {
+    if (!roomFor(1)) return;
     setEditing("new");
     vatTouched.current = false;
     setVatGone(null);
@@ -1098,6 +1120,7 @@ export function Products() {
   const restore = (ids: number[]) => {
     const list = itemsNow.current;
     const hit = ids.filter((id) => list.some((x) => x.id === id && x.deletedAt));
+    if (!roomFor(hit.length)) return;
     if (hit.length) change(list.map((x) => (hit.includes(x.id) ? { ...x, deletedAt: undefined } : x)), (l) => productsCopy[l].undoRestored(hit.length));
     setPicked((cur) => cur.filter((id) => !ids.includes(id)));
     /* the restored product opens with all its details (the mock-up) */
@@ -1209,12 +1232,34 @@ export function Products() {
             {/* «استيراد من إنستغرام»: his posts as hidden products, in one go (Diwan's switch instagram_import hides it) */}
             {/* his categories list: add, rename, delete (the editor closes first: a product open keeps no old name) */}
             <button type="button" onClick={() => leave(() => { setEditing(null); setCatsOpen(true); })} className="pp-btn pp-btn--ghost">{categoriesButtonWords(lang)}</button>
+            {plan && !plan.features.instagram ? (
+              <Link href={askPlanHref("instagram", plan.from.instagram)} className="pp-btn pp-btn--ghost" title={planLockWords[lang].title("instagram", plan.from.instagram)}>
+                <LockIcon size={18} />
+                {FEATURE_NAMES.instagram[lang]}
+                <span className="text-[11.5px] font-normal text-muted">{planLockWords[lang].chip(plan.from.instagram)}</span>
+              </Link>
+            ) : (
             <InstagramImport lang={lang} onImported={read} onShowHidden={() => { setFilter("hidden"); setPicked([]); setFilterOpen(false); }} onShowImported={() => { setFilter("instagram"); setPicked([]); setFilterOpen(false); }} />
+            )}
             {/* with no product at all, «+ منتج جديد» is in the empty card instead (as Discounts) */}
             {!(noProducts && editing === null) && <button type="button" onClick={() => leave(openNew)} className="pp-btn pp-btn--ink">+ {p.newProduct}</button>}
           </div>
         </div>
 
+        {plan && (planFull || planSaid) && (
+          <div ref={planNote} tabIndex={-1} role="status" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[18px] border border-dk-line bg-card p-4 outline-none">
+            <LockIcon size={26} />
+            <p className="min-w-0 flex-1 basis-[220px] text-[13px] leading-relaxed">
+              <b className="font-semibold tabular-nums">{lang === "ar" ? `${inStore} من ${plan.limits.products} منتج في باقتك.` : `${inStore} of ${plan.limits.products} products in your plan.`}</b>{" "}
+              <span className="text-muted">{lang === "ar" ? "كل ما لديك يبقى ويُباع كالمعتاد. لإضافة المزيد، احذف منتجًا لا تحتاجه أو اطلب الترقية." : "Everything you have stays and keeps selling. To add more, delete one you don't need or ask to upgrade."}</span>
+            </p>
+            {plan.more.products && (
+              <Link href={askPlanHref("products", plan.more.products)} className="pp-btn pp-btn--ink">
+                {planLockWords[lang].ask}
+              </Link>
+            )}
+          </div>
+        )}
         {/* the list at the start (on the right in Arabic), the editor beside it; under 1100 px one of them, with a way back */}
         {noProducts && editing === null ? (
           <EmptyState icon={<Ico {...IC.box} size={48} />} title={p.empty} hint={p.emptyHint} action={{ label: <>+ {p.newProduct}</>, onClick: () => leave(openNew) }} />
