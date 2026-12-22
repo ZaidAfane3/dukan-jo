@@ -53,20 +53,16 @@
 .lp .pr-card li { display: flex; align-items: center; gap: 11px; color: var(--ink-2); font-size: 16px; line-height: 1.5; }
 .lp .pr-card li svg { flex: none; width: 20px; height: 20px; color: var(--brand-deep); }
 
-/* the promise at the bottom of the sky: "0%" as two balloons (zcStart in pricing.tsx plays the arrival once) */
-.lp .zc { container: zc / inline-size; margin-top: clamp(20px, 2.6vw, 36px); padding: 24px 20px 72px; text-align: center; color: #1F0433; }
-.lp .zc-title { margin: 0; }
-.lp .zc-number { position: relative; display: block; width: min(560px, 82%); margin: 0 auto; aspect-ratio: 1156 / 697; }
+/* the promise right under the plans, seen with the prices: "0%" as two small balloons (zcStart in pricing.tsx plays the arrival once) */
+.lp .zc { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 26px; color: rgb(var(--dark)); }
+.lp .zc p { margin: 0; }
+.lp .zc-number { position: relative; display: block; flex: none; width: 104px; aspect-ratio: 1156 / 697; }
 .lp .zc-balloon { position: absolute; display: block; will-change: transform; }
 .lp .zc-zero { left: 0; top: 0; width: 42.47%; }
 .lp .zc-percent { left: 46.8%; top: 3.3%; width: 53.2%; }
-.lp .zc-balloon img { display: block; width: 100%; height: auto; filter: drop-shadow(0 18px 16px rgba(74, 42, 110, 0.3)); }
-.lp .zc-text { display: block; margin-top: 26px; font-size: 46px; line-height: 1.45; font-weight: 700; font-family: var(--display); text-wrap: balance; }
-.lp .zc-sub { margin: 4px 0 0; font-size: 24px; line-height: 1.7; color: #4A2A6E; text-wrap: balance; }
-@container zc (max-width: 720px) {
-  .lp .zc-text { margin-top: 20px; font-size: clamp(25px, 7.4cqw, 40px); }
-  .lp .zc-sub { font-size: 18px; }
-}
+.lp .zc-balloon img { display: block; width: 100%; height: auto; filter: drop-shadow(0 5px 5px rgba(74, 42, 110, 0.28)); }
+.lp .zc-text { display: block; font: 700 clamp(18px, 1.6vw, 22px)/1.5 var(--display); }
+.lp .zc-sub { display: block; color: var(--ink-2); font-size: 15px; line-height: 1.6; }
 
 /* floating: two different rhythms, so the 0 and the % never move together */
 .lp .zc-zero { animation: zc-float-a 7s ease-in-out infinite alternate; }

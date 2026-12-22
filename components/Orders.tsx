@@ -30,8 +30,9 @@ import { SpeedBadge } from "./ShipSpeed";
 import { EmptyState } from "./dash/EmptyState";
 import { OrderInvoice } from "./InvoiceSheet";
 import { merchantMoney } from "./moneyText";
+import { useOrderFilter } from "./OrderFilter";
 import { archivedAtOnce, inArchive, type ArchiveSetting } from "./orderArchive";
-import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayMark, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
+import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayMark, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
 import "./orders.css";
 import { demoActive, storageEventIs, useDemo } from "./demoSandbox";
 import { dropTourMove, noteTourMove } from "./tourMoves";
@@ -64,9 +65,6 @@ const undoWords: Record<Lang, { added: (n: number) => string; deleted: (n: numbe
 type Row = StoreOrderRow;
 const contactBtn =
   "inline-flex items-center rounded-lg border border-fg/20 px-3 py-1 text-xs font-semibold text-fg transition hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
-/* the filter pop-up's choices (the mock-up's «تصفية»): within a group any choice matches, across groups all must */
-type OrderFilter = { city: Set<string>; prod: Set<string>; pay: Set<string>; pcs: Set<string> };
-const noFilter = (): OrderFilter => ({ city: new Set(), prod: new Set(), pay: new Set(), pcs: new Set() });
 
 /* The server's rows added to those already loaded: a row loaded again replaces its older copy, and none is dropped here
    (the newest page moves on as new orders come in, and the older pages loaded stay). The board's check takes out the
@@ -217,11 +215,6 @@ export function Orders() {
   /* selection mode: «تحديد», or Ctrl/⌘+click on an order; the orders picked (their keyOf) */
   const [selMode, setSelMode] = useState(false);
   const [sel, setSel] = useState<Set<string>>(() => new Set());
-  /* the filter pop-up and its choices */
-  const [of, setOf] = useState<OrderFilter>(noFilter);
-  const [ofAt, setOfAt] = useState<{ x: number; y: number; h: number } | null>(null);
-  const ofBtn = useRef<HTMLButtonElement>(null);
-  const ofPop = useRef<HTMLDivElement>(null);
   /* the confirm box every move asks first */
   const [ask, setAsk] = useState<ConfirmAsk | null>(null);
   /* the card being dragged, and the column (or "arch": the archive box) it is over */
@@ -948,57 +941,12 @@ export function Orders() {
 
   /* ---------------- the board (the owner's mock-up of 13 Dec 2026, V.orders) ---------------- */
 
-  /* the filter pop-up's choices, worked out from the orders on the board */
-  const ofN = of.city.size + of.prod.size + of.pay.size + of.pcs.size;
-  const pcsKey = (x: Row) => (piecesOf(x) >= 3 ? "3" : String(piecesOf(x)));
-  const ofMatch = (x: Row) =>
-    (!of.city.size || of.city.has(placeOf(x, lang))) &&
-    (!of.pay.size || (!!x.pay && of.pay.has(x.pay))) &&
-    (!of.pcs.size || of.pcs.has(pcsKey(x))) &&
-    (!of.prod.size || (x.items ?? []).some((it) => of.prod.has(it.name)));
   const live = all.filter((x) => onBoard(x) && (BOARD_STAGES as readonly StatusKey[]).includes(x.status));
+  /* «تصفية» (OrderFilter.tsx, shared with the archive), its choices worked out from the orders on the board */
+  const filterBox = useOrderFilter(lang, live);
+  const { n: ofN, match: ofMatch } = filterBox;
   const byNew = (a: Row, z: Row) => z.created - a.created;
   const columns = BOARD_STAGES.map((k) => ({ k, list: live.filter((x) => x.status === k && ofMatch(x)).sort(byNew) }));
-  const ofCities = [...new Set(live.map((x) => placeOf(x, lang)).filter(Boolean))].sort((a, z) => a.localeCompare(z, lang));
-  const ofProducts = [...new Set(live.flatMap((x) => (x.items ?? []).map((it) => it.name)))].sort((a, z) => a.localeCompare(z, lang));
-  const toggleOf = (g: keyof OrderFilter, v: string) =>
-    setOf((f) => {
-      const next = new Set(f[g]);
-      if (next.has(v)) next.delete(v);
-      else next.add(v);
-      return { ...f, [g]: next };
-    });
-  /* the pop-up sits under its button, inside the window; Esc or a click outside closes it */
-  const placeOf_ = () => {
-    const r = ofBtn.current?.getBoundingClientRect();
-    if (!r) return null;
-    const w = Math.min(380, window.innerWidth - 16);
-    const rtl = document.documentElement.dir === "rtl";
-    const x = Math.max(8, Math.min(rtl ? r.left : r.right - w, window.innerWidth - w - 8));
-    return { x, y: r.bottom + 8, h: window.innerHeight - r.bottom - 20 };
-  };
-  useEffect(() => {
-    if (!ofAt) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!ofPop.current?.contains(t) && !ofBtn.current?.contains(t)) setOfAt(null);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOfAt(null);
-      ofBtn.current?.focus();
-    };
-    const onResize = () => setOfAt(placeOf_());
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    window.addEventListener("resize", onResize);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [ofAt]);
-
   /* the table: every order on the board, one status, or the archived ones. Cancelled and refunded orders are in the
      archive (components/orderArchive.ts), so their chips show them from there (that status's own archive pages), with
      any he put back on the board. With Diwan's archive off there is no archive: they are board orders like the others,
@@ -1323,18 +1271,7 @@ export function Orders() {
           </div>
           {!noOrders && (
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              ref={ofBtn}
-              type="button"
-              className={`ob-btn ob-btn--ghost${ofN ? " ob-btn--onf" : ""}`}
-              aria-haspopup="dialog"
-              aria-expanded={!!ofAt}
-              onClick={() => setOfAt((x) => (x ? null : placeOf_()))}
-            >
-              <TwoTone {...IC.filter} size={18} />
-              <span>{b.filter}</span>
-              {ofN > 0 && <span className="ob-count">{ofN}</span>}
-            </button>
+            {filterBox.button}
             <button type="button" className={`ob-btn ob-btn--ghost${selMode ? " ob-btn--on" : ""}`} aria-pressed={selMode} onClick={() => (selMode ? endSelection() : setSelMode(true))}>
               {selMode ? b.doneSelecting : b.select}
             </button>
@@ -1563,36 +1500,7 @@ export function Orders() {
         )}
       </div>
 
-      {/* the filter pop-up */}
-      {ofAt && (
-        <div ref={ofPop} className="ob ob-filter" role="dialog" aria-label={b.filterTitle} style={{ left: ofAt.x, top: ofAt.y, maxHeight: ofAt.h }}>
-          <div className="hd">
-            <b>{b.filterTitle}</b>
-            {ofN > 0 && <button type="button" className="clear" onClick={() => setOf(noFilter())}>{b.clearAll}</button>}
-          </div>
-          {([
-            ["city", b.city, ofCities.map((c) => [c, c])],
-            ["prod", b.product, ofProducts.map((p) => [p, p])],
-            ["pay", b.payment, (["cliq", "cash", "card"] as const).map((k) => [k, o.payNames[k]])],
-            ["pcs", b.pieces, b.pieceChoices.map((l, i) => [String(i + 1), l])],
-          ] as [keyof OrderFilter, string, string[][]][]).map(([g, h, list]) => (
-            <section key={g}>
-              <h4>{h}</h4>
-              <div className="chips">
-                {list.map(([v, l]) => (
-                  <button key={v} type="button" className="chip" aria-pressed={of[g].has(v)} onClick={() => toggleOf(g, v)}>
-                    {g === "pay" ? <PayMark pay={v as "cliq" | "cash" | "card"} lang={lang} /> : <span dir="auto">{l}</span>}
-                  </button>
-                ))}
-              </div>
-            </section>
-          ))}
-          <div className="ft">
-            <span>{ofN ? b.showing.replace("{x}", String(live.filter(ofMatch).length)).replace("{y}", String(live.length)) : b.allShown}</span>
-            <button type="button" className="ob-btn ob-btn--ink ob-btn--sm" onClick={() => setOfAt(null)}>{b.done}</button>
-          </div>
-        </div>
-      )}
+      {filterBox.pop}
 
       {current && (
         <OrderPanel

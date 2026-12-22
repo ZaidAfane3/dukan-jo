@@ -2,7 +2,7 @@
 
 /* «الأرشيف»: the delivered orders the merchant is done with (/orders/archive). The owner's mock-up of 13 Dec 2026
    (redesign/work-in-progress-dashboard-diwan.html V.archive): the time delivered orders leave the board by themselves
-   (his own, or Diwan's default until he chooses), a search, the archived orders as cards, each opening its panel or going
+   (his own, or Diwan's default until he chooses), a search and «تصفية» (OrderFilter.tsx), the archived orders as cards, each opening its panel or going
    back to the board. Archiving only hides an order from the board: it stays a delivered order for the home page and
    Reports, and nothing here is deleted (components/orderArchive.ts, server/storeOrders.ts). Diwan can
    switch the archive off (platform setting order_archive): then the page says so and the server refuses every change. */
@@ -14,6 +14,7 @@ import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { usePageTitle } from "./pageTitle";
 import { boardCopy, ordersCopy, piecesText } from "./ordersContent";
+import { useOrderFilter } from "./OrderFilter";
 import { ARCHIVE_HOURS, inArchive, type ArchiveSetting } from "./orderArchive";
 import { cleanOrder, orderMatches, parseList, type Order } from "./records";
 import { serverMode } from "./notifications";
@@ -65,19 +66,20 @@ export function OrdersArchive() {
   const load = async (before: string | null = null) => {
     if (!serverMode()) {
       setState("ready");
-      return;
+      return true;
     }
     const r = await fetch(`/api/orders?view=archive${before ? `&before=${encodeURIComponent(before)}` : ""}`, { credentials: "same-origin", cache: "no-store" }).catch(() => null);
     const j = r?.ok ? ((await r.json().catch(() => null)) as { orders?: unknown; next?: unknown; archive?: Setting } | null) : null;
     if (!j) {
       if (!before) setState((s) => (s === "ready" ? s : "failed"));
-      return;
+      return false;
     }
     const got = serverRows(j.orders);
     setRows((list) => (before ? [...list, ...got.filter((x) => !list.some((y) => y.serverId === x.serverId))] : got));
     setNext(typeof j.next === "string" ? j.next : null);
     if (j.archive && typeof j.archive.on === "boolean") setServer(j.archive);
     setState("ready");
+    return true;
   };
   useEffect(() => {
     setLocal(readLocal());
@@ -109,7 +111,18 @@ export function OrdersArchive() {
   const archivedLocal = useMemo(() => local.filter((x) => inArchive(x, setting)), [local, setting]);
   const all: Row[] = useMemo(() => [...archivedLocal, ...rows].sort((a, z) => z.created - a.created), [archivedLocal, rows]);
   const text = q.trim();
-  const list = text ? [...archivedLocal.filter((x) => orderMatches(x, text)), ...(found ?? rows.filter((x) => orderMatches(x, text)))].sort((a, z) => z.created - a.created) : all;
+  const searched = text ? [...archivedLocal.filter((x) => orderMatches(x, text)), ...(found ?? rows.filter((x) => orderMatches(x, text)))].sort((a, z) => z.created - a.created) : all;
+  /* «تصفية» counts every archived order: while it is open or on, the pages not loaded yet are brought one after another
+     (a page that did not come stops it, with a way to try again) */
+  const [restFailed, setRestFailed] = useState(false);
+  const filterBox = useOrderFilter(lang, all, { archive: true, note: next && !restFailed ? o.loadingMore : undefined });
+  const filtering = filterBox.open || filterBox.n > 0;
+  useEffect(() => {
+    if (!filtering || !next || more || restFailed) return;
+    setMore(true);
+    void load(next).then((ok) => setRestFailed(!ok)).finally(() => setMore(false));
+  }, [filtering, next, more, restFailed]);
+  const list = searched.filter(filterBox.match);
   const current = [...all, ...(found ?? [])].find((x) => keyOf(x) === selected) ?? null;
 
   const when = (h: number) => (lang === "en" ? b.archiveWhen(h).replace(/^After/, "after") : b.archiveWhen(h));
@@ -212,7 +225,12 @@ export function OrdersArchive() {
             <div className="ob-archgrid">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[112px] w-full !rounded-[14px]" />)}</div>
           ) : (
             <>
-              {all.length > 0 && <input className="ob-field ob-archq" type="search" placeholder={b.archiveSearch} aria-label={b.archiveSearch} value={q} onChange={(e) => setQ(e.target.value)} />}
+              {all.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <input className="ob-field ob-archq min-w-0 flex-1" type="search" placeholder={b.archiveSearch} aria-label={b.archiveSearch} value={q} onChange={(e) => setQ(e.target.value)} />
+                  {filterBox.button}
+                </div>
+              )}
               {list.length ? (
                 <div className="ob-archgrid">
                   {list.map((x) => (
@@ -262,7 +280,13 @@ export function OrdersArchive() {
                   hint={setting.hours > 0 ? b.archiveEmptyWait(b.archiveWhen(setting.hours).replace(/^بعد |^After /, "")) : b.archiveEmptyManual}
                 />
               )}
-              {next && !text && (
+              {next && filtering && restFailed && (
+                <p role="alert" className="mt-4 text-center text-sm text-rose-600">
+                  {o.loadFailed}{" "}
+                  <button type="button" onClick={() => setRestFailed(false)} className="font-semibold underline">{o.retry}</button>
+                </p>
+              )}
+              {next && !text && !(filtering && restFailed) && (
                 <div className="mt-4 text-center">
                   <button type="button" className="ob-btn ob-btn--ghost ob-btn--sm" disabled={more} onClick={() => { setMore(true); void load(next).finally(() => setMore(false)); }}>
                     {more ? o.loadingMore : o.loadMore}
@@ -274,6 +298,7 @@ export function OrdersArchive() {
         </div>
       </main>
 
+      {filterBox.pop}
       {current && (
         <OrderPanel
           row={current}

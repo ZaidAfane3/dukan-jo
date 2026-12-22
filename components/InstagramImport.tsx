@@ -774,10 +774,8 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
             <p id="ig-how-t">{t.howTitle}</p>
             {/* the owner's recorded how-to in this language, step by step with pause, play, previous and next */}
             <InstagramHowTo lang={lang} big={howBig} setBig={setHowBig} />
-            {/* Bastah's support, with its logo */}
+            {/* Bastah's support, in words only (owner, 22 Dec 2026) */}
             <a href="/support" className="ig-how-help mx-auto mt-3 flex w-fit items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-primary underline-offset-4 hover:underline">
-              {/* eslint-disable-next-line @next/next/no-img-element -- Bastah's own mark */}
-              <img src="/brand/bastah-b.svg" alt="" width={20} height={20} className="h-5 w-auto" />
               {t.howContact}
             </a>
             <button type="button" onClick={() => setHowShown(false)} aria-label={t.close} title={t.close} className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full border border-control bg-card text-fg transition hover:bg-page">

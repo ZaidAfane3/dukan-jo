@@ -52,7 +52,8 @@ function zcStart(root: HTMLElement): () => void {
   };
 }
 
-/** "0%" as two balloons floating in the page's sky, the promise under them (always read 0 then %, never mirrored) */
+/** "0%" as two small balloons with the promise beside them, right under the plans so it is seen with the prices
+    (owner, 22 Dec 2026) (always read 0 then %, never mirrored) */
 function ZeroBalloons() {
   const lang = useSiteLang();
   const w = PRICING_WORDS;
@@ -60,14 +61,14 @@ function ZeroBalloons() {
   useEffect(() => (root.current ? zcStart(root.current) : undefined), []);
   return (
     <div className="zc" ref={root}>
-      <h2 className="zc-title">
-        <span className="zc-number" role="img" aria-label="0%">
-          <span className="zc-balloon zc-zero"><img src="/landing/pricing/balloon-zero.webp" width={476} height={675} alt="" /></span>
-          <span className="zc-balloon zc-percent"><img src="/landing/pricing/balloon-percent.webp" width={596} height={639} alt="" /></span>
-        </span>
-        <span className="zc-text">{w.zero.title[lang]}</span>
-      </h2>
-      <p className="zc-sub">{w.zero.text[lang]}</p>
+      <span className="zc-number" role="img" aria-label="0%">
+        <span className="zc-balloon zc-zero"><img src="/landing/pricing/balloon-zero.webp" width={476} height={675} alt="" /></span>
+        <span className="zc-balloon zc-percent"><img src="/landing/pricing/balloon-percent.webp" width={596} height={639} alt="" /></span>
+      </span>
+      <p>
+        <b className="zc-text">{w.zero.title[lang]}</b>
+        <span className="zc-sub">{w.zero.text[lang]}</span>
+      </p>
     </div>
   );
 }
