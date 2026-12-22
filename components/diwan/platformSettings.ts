@@ -357,8 +357,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   dukkan_ship: {
     price: 3,
     cities: [
-      { en: "Irbid", ar: "إربد" },
       { en: "Amman", ar: "عمّان" },
+      { en: "Irbid", ar: "إربد" },
       { en: "Salt", ar: "السلط" },
     ],
     policy: { en: "Billed per order. No monthly fee and no contract.", ar: "تُحتسب لكل طلب. بلا اشتراك شهري ولا عقود." },

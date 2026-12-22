@@ -32,6 +32,7 @@ import { SpeedBadge } from "./ShipSpeed";
 import { EmptyState } from "./dash/EmptyState";
 import { OrderInvoice } from "./InvoiceSheet";
 import { merchantMoney } from "./moneyText";
+import { ArchiveTime } from "./ArchiveTime";
 import { useOrderFilter } from "./OrderFilter";
 import { archivedAtOnce, inArchive, type ArchiveSetting } from "./orderArchive";
 import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayMark, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
@@ -248,6 +249,8 @@ export function Orders() {
   const serverReady = serverState !== "loading";
   /* "Try again" after the first list did not come: set by the effect that loads the store orders */
   const retryServer = useRef<() => void>(() => {});
+  /* the same without the loading screen: the board follows a new archive time */
+  const refreshServer = useRef<() => void>(() => {});
   /* the "Load more" request on its way (one at a time, aborted when the page closes or the list starts again) */
   const moreReq = useRef<AbortController | null>(null);
   /* a page at a time: how many store orders there are, where the next older page starts (null: none), and the
@@ -493,6 +496,7 @@ export function Orders() {
       setServerState("loading");
       void load(true);
     };
+    refreshServer.current = () => void load(true);
     void load();
     const inView = () => document.visibilityState === "visible" && void load();
     const timer = setInterval(inView, 60_000);
@@ -502,6 +506,7 @@ export function Orders() {
       live?.abort();
       live = null;
       retryServer.current = () => {};
+      refreshServer.current = () => {};
       clearInterval(timer);
       document.removeEventListener("visibilitychange", inView);
     };
@@ -1385,6 +1390,7 @@ export function Orders() {
             {/* the archive box under the board: drop a delivered order on it, or click it to open the Archive page.
                 Gone while Diwan has the archive switched off (platform setting order_archive). */}
             {setting.on && (
+              <div className="ob-archrow">
               <button
                 key={`arch-${shake?.at === "arch" ? shake.n : 0}-${gulp}`}
                 type="button"
@@ -1413,6 +1419,16 @@ export function Orders() {
                   {b.archiveOpen} <span aria-hidden>{lang === "ar" ? "←" : "→"}</span>
                 </span>
               </button>
+              <ArchiveTime
+                lang={lang}
+                setting={setting}
+                toast={toast}
+                onSaved={(s) => {
+                  setArchive(s);
+                  refreshServer.current();
+                }}
+              />
+              </div>
             )}
             {moreLine}
           </div>

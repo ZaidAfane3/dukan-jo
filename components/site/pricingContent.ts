@@ -19,6 +19,7 @@ export const PRICING_WORDS = {
   start: bi("Start free. Your first 5 orders are free.", "ابدأ مجانًا، وأول 5 طلبات مجانية."),
   currency: bi("JOD", "د.أ"),
   per: bi("per month", "شهريًا"),
+  free: bi("First 5 orders free", "أول 5 طلبات مجانًا"),
   popular: bi("Most popular", "الأكثر اختيارًا"),
   zero: { title: bi("No commission on your sales", "بدون عمولة على مبيعاتك"), text: bi("Everything you sell is yours, whatever your plan.", "كل ما تبيعه لك، مهما كانت باقتك.") },
 };
@@ -31,7 +32,7 @@ export const PLANS: Plan[] = [
     id: "basic",
     name: bi("Basic", "الأساسية"),
     price: 9.99,
-    blurb: bi("For a new store that wants to start selling online.", "لمتجر جديد يريد أن يبدأ البيع عبر الإنترنت."),
+    blurb: bi("Try 5 orders for free, then subscribe.", "جرّب 5 طلبات مجانًا، ثم اشترك."),
     go: bi("Start free", "ابدأ مجانًا"),
     listTitle: bi("Basic includes:", "تشمل الأساسية:"),
     points: [

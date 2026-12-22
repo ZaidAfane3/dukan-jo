@@ -111,6 +111,10 @@
 .pp-mini.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
 .pp-mini.bad:hover { background: var(--bad-tint); }
 .pp-mini svg { width: 16px; height: 16px; }
+/* «تحديد» at the end of the filter row */
+.pp-selbtn { margin-inline-start: auto; min-height: 36px; padding-inline: 14px; }
+.pp-selbtn[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--white); }
+.pp-selbtn:disabled { opacity: .45; cursor: default; }
 .pp-rows { list-style: none; margin: 0; padding: 6px; overflow: auto; flex: 1; min-height: 120px; border-radius: 0 0 var(--r) var(--r); }
 .pp-r { display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 14px; cursor: pointer; position: relative; transition: background 0.25s var(--ease); }
 .pp-r:hover { background: var(--soft); }

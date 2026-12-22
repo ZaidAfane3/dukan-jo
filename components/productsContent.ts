@@ -51,6 +51,8 @@ type Copy = {
   pickOne: string;
   sort: string;
   sorts: string[];
+  /* the button that shows the checkboxes */
+  select: string;
   selectAll: string;
   refresh: string;
   deleteSelected: string;
@@ -236,6 +238,7 @@ export const productsCopy: Record<Lang, Copy> = {
     pickOne: "Select a product to edit it, or add a new one",
     sort: "Sort",
     sorts: ["Newest first", "Name", "Price: low to high", "Price: high to low"],
+    select: "Select",
     selectAll: "Select all",
     refresh: "Refresh",
     deleteSelected: "Delete selected",
@@ -401,6 +404,7 @@ export const productsCopy: Record<Lang, Copy> = {
     pickOne: "اختر منتجًا لتعديله، أو أضف منتجًا جديدًا",
     sort: "ترتيب",
     sorts: ["الأحدث أولًا", "الاسم", "السعر: من الأقل", "السعر: من الأعلى"],
+    select: "تحديد",
     selectAll: "تحديد الكل",
     refresh: "تحديث",
     deleteSelected: "حذف المحدد",

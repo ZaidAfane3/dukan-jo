@@ -23,6 +23,10 @@ const words = {
     until: "Paid until",
     noDate: "No date set yet",
     late: "Your plan's paid time has ended. Your store keeps working; renew when you can.",
+    ending: (stops: string | null) => `Renew it so your store keeps taking orders.${stops ? ` If it isn't renewed, new orders pause on ${stops}.` : ""}`,
+    lateStops: (stops: string) => `Your store still takes orders, but new ones pause on ${stops} if it isn't renewed.`,
+    paused: "Your customers still see your store, but they can't place new orders. Renew your plan and orders start again. Your orders, products, design and reports stay open to you.",
+    endingTitle: (left: number) => (left === 0 ? "Your plan ends today" : left === 1 ? "Your plan ends tomorrow" : `Your plan ends in ${left} days`),
     lateBasic: "Your plan's paid time has ended, so the Basic plan's limits count until you renew. Nothing you made is deleted, and your customers can keep ordering.",
     free: "Free start",
     freeUsed: (n: number, of: number) => `${n} of ${of} free orders used`,
@@ -51,6 +55,10 @@ const words = {
     until: "مدفوعة حتى",
     noDate: "لم يُحدد تاريخ بعد",
     late: "انتهت المدة المدفوعة من باقتك. متجرك يعمل كما هو؛ جدّدها حين تستطيع.",
+    ending: (stops: string | null) => `جدّدها ليبقى متجرك يستقبل الطلبات.${stops ? ` إن لم تُجدَّد، تتوقف الطلبات الجديدة مؤقتًا يوم ${stops}.` : ""}`,
+    lateStops: (stops: string) => `ما زال متجرك يستقبل الطلبات، لكن الجديدة تتوقف مؤقتًا يوم ${stops} إن لم تُجدَّد.`,
+    paused: "ما زال عملاؤك يرون متجرك، لكن لا يمكنهم إرسال طلبات جديدة. جدّد باقتك لتعود الطلبات. تبقى طلباتك ومنتجاتك وتصميمك وتقاريرك مفتوحة لك.",
+    endingTitle: (left: number) => (left === 0 ? "تنتهي باقتك اليوم" : left === 1 ? "تنتهي باقتك غدًا" : left === 2 ? "تنتهي باقتك بعد يومين" : left % 100 >= 3 && left % 100 <= 10 ? `تنتهي باقتك بعد ${left} أيام` : `تنتهي باقتك بعد ${left} يومًا`),
     lateBasic: "انتهت المدة المدفوعة من باقتك، فتسري حدود الباقة الأساسية حتى تجدّدها. لا يُحذف شيء مما أنشأته، ويستطيع عملاؤك الطلب كالمعتاد.",
     free: "البداية المجانية",
     freeUsed: (n: number, of: number) => `استخدمت ${n} من ${of} ${of === 1 ? "طلب مجاني" : of === 2 ? "طلبين مجانيين" : of % 100 >= 3 && of % 100 <= 10 ? "طلبات مجانية" : of % 100 > 10 ? "طلبًا مجانيًا" : "طلب مجاني"}`,
@@ -81,6 +89,16 @@ const freeText = (w: (typeof words)["en"], free: NonNullable<MerchantPlan["free"
     : free.done && free.endsAt
       ? w.freeDone(price(from), new Intl.DateTimeFormat(dateLocale(lang), { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "Asia/Amman" }).format(new Date(free.endsAt)))
       : w.freeLine(price(from));
+
+/* his plan ends soon, or ended: a title and what happens next */
+function renewText(w: (typeof words)["en"], p: MerchantPlan, lang: Lang): { title: string; text: string } | null {
+  const r = p.renewal;
+  if (!r) return null;
+  const stops = r.stopsOn && new Intl.DateTimeFormat(dateLocale(lang), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${r.stopsOn}T00:00:00Z`));
+  if (r.state === "paused") return { title: w.pausedTitle, text: w.paused };
+  if (r.state === "ending") return { title: w.endingTitle(r.left), text: w.ending(stops) };
+  return { title: w.lateTitle, text: stops ? w.lateStops(stops) : p.active !== p.plan ? w.lateBasic : w.late };
+}
 
 const num = (n: number) => n.toLocaleString("en-US");
 /** A size in MB, or GB from a thousand up (1 MB is a million bytes, as components/mediaRules.ts counts) */
@@ -119,7 +137,7 @@ const PLAN_ICON = (
 /* what his one button asks for: a first plan, renewing, or the next plan up */
 function mainAsk(p: MerchantPlan, w: (typeof words)["en"]): { label: string; href: string } | null {
   if (p.free) return { label: w.choose, href: askPlanHref("start", null) };
-  if (p.overdue) return { label: w.renew, href: askPlanHref("renew", p.plan) };
+  if (p.renewal) return { label: w.renew, href: askPlanHref("renew", p.plan) };
   const more = p.more.products ?? p.more.pictureMb ?? p.more.campaignEmails;
   const about: PlanAsk = p.more.products ? "products" : p.more.pictureMb ? "pictures" : "campaignEmails";
   return more ? { label: w.upgrade, href: askPlanHref(about, more) } : null;
@@ -135,6 +153,7 @@ export function PlanCard({ lang, className }: { lang: Lang; className: string })
   if (!shown) return null;
   const date = (d: string) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
   const ask = p ? mainAsk(p, w) : null;
+  const renew = p ? renewText(w, p, lang) : null;
   const noteOf = (used: number, limit: number) => (used > limit ? w.over : used === limit ? w.full : undefined);
   return (
     <section id="plan" aria-labelledby="plan-title" className={`${className} scroll-mt-24`}>
@@ -180,7 +199,12 @@ export function PlanCard({ lang, className }: { lang: Lang; className: string })
               <p className="text-[13px] leading-relaxed text-muted">{freeText(w, p.free, p.fromPrice, lang)}</p>
             )
           ) : (
-            p.overdue && <p role="status" className="rounded-[14px] bg-dk-warn-tint px-3.5 py-3 text-[13px] leading-relaxed text-fg">{p.active !== p.plan ? w.lateBasic : w.late}</p>
+            renew && (
+              <p role="status" className="rounded-[14px] bg-dk-warn-tint px-3.5 py-3 text-[13px] leading-relaxed text-fg">
+                <b className="block">{renew.title}</b>
+                {renew.text}
+              </p>
+            )
           )}
           <div className="grid gap-4">
             <Usage label={w.products} used={p.used.products} limit={p.limits.products} text={w.of(num(p.used.products), num(p.limits.products))} note={noteOf(p.used.products, p.limits.products)} />
@@ -210,12 +234,13 @@ export function PlanCard({ lang, className }: { lang: Lang; className: string })
 }
 
 /** The home page's line about his plan: how many free orders he used; then, calmly, how long he has to choose a plan, that
-    new orders are paused, or that his plan's paid time has ended (which stops nothing). It stays until a plan is recorded. */
+    new orders are paused, or that his plan ends soon or has ended. It stays until a plan or a payment is recorded. */
 export function PlanNotice({ lang }: { lang: Lang }) {
   const w = words[lang];
   const p = usePlan();
-  if (!p || (!p.free && !p.overdue)) return null;
+  if (!p || (!p.free && !p.renewal)) return null;
   const free = p.free;
+  const renew = renewText(w, p, lang);
   if (free && !free.done)
     return (
       <Link href="/settings#plan" className="inline-flex items-center gap-2 rounded-full border border-dk-line bg-card px-3.5 py-2 text-[12.5px] font-semibold tabular-nums hover:border-fg/30">
@@ -228,8 +253,8 @@ export function PlanNotice({ lang }: { lang: Lang }) {
       <div className="flex min-w-0 flex-1 basis-[260px] items-start gap-3.5">
         <span className="mt-0.5">{PLAN_ICON}</span>
         <div className="min-w-0">
-          <h2 id="plan-notice" className="text-base font-bold">{free ? (free.paused ? w.pausedTitle : w.freeTitle) : w.lateTitle}</h2>
-          <p className="mt-1 text-[13px] leading-relaxed text-muted">{free ? freeText(w, free, p.fromPrice, lang) : p.active !== p.plan ? w.lateBasic : w.late}</p>
+          <h2 id="plan-notice" className="text-base font-bold">{free ? (free.paused ? w.pausedTitle : w.freeTitle) : renew?.title}</h2>
+          <p className="mt-1 text-[13px] leading-relaxed text-muted">{free ? freeText(w, free, p.fromPrice, lang) : renew?.text}</p>
         </div>
       </div>
       <Link href={askPlanHref(free ? "start" : "renew", free ? null : p.plan)} className={dkBtn("ink")}>

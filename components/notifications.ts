@@ -1,4 +1,4 @@
-import { content, type Lang } from "./content";
+import { content, dateLocale, type Lang } from "./content";
 import { demoActive, signedInAs } from "./demoSandbox";
 import { bounceIfSuspended } from "./suspended";
 import { merchantMoney } from "./moneyText";
@@ -16,7 +16,7 @@ export type LocalKind = "taskDone" | "couponCreated" | "reminderSent" | "remindA
 /* supportViewed is no longer sent ("Log in as merchant" was removed on 2026-11-16); kept so older messages still read */
 export type ServerKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
-  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "contactMessage" | "freeUsed" | "freePaused" | "returnRequested";
+  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "contactMessage" | "freeUsed" | "freePaused" | "planEnding" | "planLate" | "planPaused" | "returnRequested";
 export type NotificationKind = LocalKind | ServerKind;
 
 /** Which filter tab a notification belongs to (matches the tab order in content.ts). */
@@ -47,6 +47,9 @@ export const NOTIFICATION_TAB: Record<NotificationKind, 1 | 2 | 3 | 4 | 5> = {
   freeUsed: 1, /* his last free order came: he has some days to choose a plan */
   returnRequested: 2, /* a customer asked to return products of an order (Orders) */
   freePaused: 1, /* those days ended with no plan: new orders are paused */
+  planEnding: 1, /* his plan ends soon, its paid time ended, or new orders paused for it */
+  planLate: 1,
+  planPaused: 1,
   storeBusy: 1, /* his store took as many orders as it can in an hour: new customers are asked to try again */
   supportViewed: 1,
   announcement: 1,
@@ -78,7 +81,7 @@ function localList(): AppNotification[] {
 
 /* ---------------- from the server ---------------- */
 
-const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "twoStepOn", "lowStock", "outOfStock", "campaignStopped", "storeBusy", "freeUsed", "freePaused", "contactMessage", "returnRequested"]);
+const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "twoStepOn", "lowStock", "outOfStock", "campaignStopped", "storeBusy", "freeUsed", "freePaused", "planEnding", "planLate", "planPaused", "contactMessage", "returnRequested"]);
 let serverList: AppNotification[] = [];
 /* the server's list has been answered at least once since the page loaded (an empty answer counts) */
 let serverAnswered = false;
@@ -255,7 +258,7 @@ export function notificationLink(item: AppNotification): string | null {
   /* his store was turning customers away for an hour's worth of orders: Orders, where they all are */
   if (item.kind === "storeBusy") return "/orders";
   if (item.kind === "returnRequested") return "/orders/returns";
-  if (item.kind === "freeUsed" || item.kind === "freePaused") return "/settings#plan";
+  if (["freeUsed", "freePaused", "planEnding", "planLate", "planPaused"].includes(item.kind)) return "/settings#plan";
   /* "Support ticket #1008 was created": Support, with that ticket open when it was sent to Bastah */
   if (item.kind === "ticketCreated") {
     const n = /^#(\d+)$/.exec(item.params.id ?? "")?.[1];
@@ -340,6 +343,15 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return fill(w.returnRequested);
     case "freePaused":
       return w.freePaused;
+    case "planEnding":
+    case "planLate": {
+      const day = (d: unknown) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
+      const stops = p.stops ? w.planStops.replace("{date}", day(p.stops)) : "";
+      const days = Number(p.days) || 0;
+      return (item.kind === "planLate" ? w.planLate : days === 0 ? w.planEndsToday : w.planEnding).replace("{date}", day(p.until)) + stops;
+    }
+    case "planPaused":
+      return w.planPaused;
     case "storeBusy":
       /* the limit as a number with its thousands comma ("1,000"); 1,000 in a notice that somehow has none */
       return fill(w.storeBusy, { max: (Number(p.max) || 1000).toLocaleString("en-US") });

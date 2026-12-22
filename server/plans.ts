@@ -1,5 +1,5 @@
 import { storeToday } from "@/components/records";
-import { allows, freeStart, isPlanId, merchantPlan, planNow, PLAN_IDS, planWith, reportsFrom, type MerchantPlan, type PlanFeature, type PlanId, type PlanNumbers, type PlansSetting, type StorePlanRow } from "@/components/plans";
+import { allows, freeStart, isPlanId, merchantPlan, planNow, PLAN_IDS, planWith, renewalOf, reportsFrom, type MerchantPlan, type PlanFeature, type PlanId, type PlanNumbers, type PlansSetting, type StorePlanRow } from "@/components/plans";
 import { noteFreeUsed } from "./freeStart";
 import { db } from "./db";
 import { readSetting, type Reader } from "./settings";
@@ -35,8 +35,10 @@ export async function planOf(accountId: string, q?: Reader): Promise<StorePlan> 
   return { ...now, given: row.plan !== null, since: row.since, paidUntil: row.paidUntil, limits: setting.plans[now.active], setting, row };
 }
 
-/** Whether its new customer orders are paused: its free orders and its days to choose a plan are over, and it has none */
-export const ordersPaused = (p: StorePlan): boolean => freeStart(p.setting, p.row, 0, Date.now())?.paused === true;
+/** Whether its new customer orders are paused: its free orders and its days to choose a plan are over and it has none, or
+    its plan's paid time and the days after it are over (the same rule in SQL: server/planRenewals.ts ordersPausedSql) */
+export const ordersPaused = (p: StorePlan): boolean =>
+  freeStart(p.setting, p.row, 0, Date.now())?.paused === true || renewalOf(p.setting, p.row, storeToday())?.state === "paused";
 
 /** Whether a store's plan has a feature now */
 export const planHas = (p: StorePlan, feature: PlanFeature): boolean => allows(p.setting, p.active, feature);

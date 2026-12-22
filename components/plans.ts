@@ -46,9 +46,14 @@ export type PlansSetting = {
   freeOrders: number;
   /** the days it then has to choose one, before new customer orders pause */
   chooseDays: number;
-  /** when "paid until" has passed: "notice" locks nothing (he sees a notice, Diwan lists the store); "basic" gives him
-      Basic's features and limits until a payment is recorded */
-  overdue: "notice" | "basic";
+  /** when "paid until" has passed: "pause" keeps the store selling for `graceDays` more days, then pauses new customer
+      orders until a payment is recorded (owner, 22 Dec 2026); "notice" locks nothing (he sees a notice, Diwan lists the
+      store); "basic" gives him Basic's features and limits */
+  overdue: "pause" | "notice" | "basic";
+  /** from how many days before the last paid day he is told every day to renew */
+  warnDays: number;
+  /** how many days the store keeps selling after it (with "pause") */
+  graceDays: number;
 };
 
 export const PLANS_DEFAULT: PlansSetting = {
@@ -72,13 +77,18 @@ export const PLANS_DEFAULT: PlansSetting = {
   },
   freeOrders: 5,
   chooseDays: 3,
-  overdue: "notice",
+  overdue: "pause",
+  warnDays: 3,
+  graceDays: 7,
 };
 
 /** The most free orders Diwan can set (at least 1) */
 export const FREE_ORDERS_MAX = 1_000;
 /** The most days to choose a plan Diwan can set (at least 1) */
 export const CHOOSE_DAYS_MAX = 365;
+/** The most warning days and days after the end Diwan can set */
+export const WARN_DAYS_MAX = 30;
+export const GRACE_DAYS_MAX = 90;
 
 /** The most Diwan can set for each number */
 export const PLAN_NUMBER_MAX: PlanNumbers = { price: 1_000, products: 20_000, pictureMb: 20_000, campaignEmails: 1_000_000, cartReminders: 3, reportMonths: 120 };
@@ -154,6 +164,39 @@ export function planNow(s: PlansSetting, row: StorePlanRow, today: string): { pl
   return { plan, active: overdue && s.overdue === "basic" ? "basic" : plan, overdue };
 }
 
+const dayAt = (d: string) => Date.parse(`${d}T00:00:00Z`);
+const daysBetween = (from: string, to: string) => Math.round((dayAt(to) - dayAt(from)) / 86_400_000);
+const addDays = (d: string, n: number) => new Date(dayAt(d) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** Where a store stands near and past the last paid day of its plan */
+export type Renewal = {
+  /** "ending": its last paid day is near, or today; "late": it passed and the store still sells; "paused": new customer
+      orders are paused until a payment is recorded */
+  state: "ending" | "late" | "paused";
+  /** whole days until the last paid day (0: today is the last one; below 0: days since) */
+  left: number;
+  /** the first day new orders are paused ("2027-01-19"); null: Diwan pauses nothing */
+  stopsOn: string | null;
+};
+
+/** Null while there is nothing to say: no plan, no paid-until date, or more than `warnDays` days left */
+export function renewalOf(s: PlansSetting, row: StorePlanRow, today: string): Renewal | null {
+  if (row.plan === null || row.paidUntil === null) return null;
+  const left = daysBetween(today, row.paidUntil);
+  if (left > s.warnDays) return null;
+  const stopsOn = s.overdue === "pause" ? addDays(row.paidUntil, s.graceDays + 1) : null;
+  return { state: left >= 0 ? "ending" : stopsOn !== null && today >= stopsOn ? "paused" : "late", left, stopsOn };
+}
+
+/** What he is told today, as a key that changes when there is something new to say, or null on a quiet day: every day
+    before the end; the first day after it and every one of the last `warnDays` before orders pause; the pause */
+export function renewalStep(s: PlansSetting, r: Renewal): string | null {
+  if (r.state !== "late") return r.state === "ending" ? `ending ${r.left}` : "paused";
+  if (r.stopsOn === null) return "late";
+  const toStop = s.graceDays + 1 + r.left;
+  return r.left === -1 || toStop <= s.warnDays ? `late ${toStop}` : null;
+}
+
 /** The free start of a store nobody gave a plan */
 export type FreeStart = {
   /** how many of its free orders it used (never more than there are) */
@@ -178,11 +221,12 @@ export function freeStart(s: PlansSetting, row: StorePlanRow, orders: number, no
   return { used: done ? s.freeOrders : orders, total: s.freeOrders, done, endsAt: ends === null ? null : new Date(ends).toISOString(), paused: ends !== null && now >= ends };
 }
 
-/** Where a store stands, for Diwan's lists: its plan, or on the free start: free orders left, its days to choose a plan
-    running, or its orders paused */
-export const PLAN_STATES = ["free", "choosing", "paused", ...PLAN_IDS, "overdue"] as const;
+/** Where a store stands, for Diwan's lists: its plan (ending soon, or past its paid day), or on the free start: free orders
+    left, or its days to choose a plan running; "paused": its new orders are paused, after either */
+export const PLAN_STATES = ["free", "choosing", "paused", ...PLAN_IDS, "ending", "overdue"] as const;
 export type PlanState = (typeof PLAN_STATES)[number];
-export const planStateOf = (plan: PlanId | null, free: FreeStart | null): Exclude<PlanState, "overdue"> => plan ?? (free?.paused ? "paused" : free?.done ? "choosing" : "free");
+export const planStateOf = (plan: PlanId | null, free: FreeStart | null, renewal: Renewal | null): Exclude<PlanState, "overdue" | "ending"> =>
+  free?.paused || renewal?.state === "paused" ? "paused" : (plan ?? (free?.done ? "choosing" : "free"));
 
 /** `months` more on a "paid until" date: from that date, or from `today` when there is none or it has passed. The day of
     the month stays, or becomes the month's last day (31 January + 1 = 28 February). */
@@ -209,7 +253,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 /** Diwan's plans, checked: every number whole and within PLAN_NUMBER_MAX (a price has up to 3 decimals), at least one
     product, and no plan with less than the one below it. null when it can't be used; never rounded. */
 export function cleanPlans(v: unknown): PlansSetting | null {
-  if (!isObj(v) || !isObj(v.plans) || !isPlanId(v.fallback) || (v.overdue !== "notice" && v.overdue !== "basic")) return null;
+  if (!isObj(v) || !isObj(v.plans) || !isPlanId(v.fallback) || (v.overdue !== "pause" && v.overdue !== "notice" && v.overdue !== "basic")) return null;
   const plans = {} as Record<PlanId, PlanNumbers>;
   for (const id of PLAN_IDS) {
     const p = v.plans[id];
@@ -233,6 +277,10 @@ export function cleanPlans(v: unknown): PlansSetting | null {
   if (typeof free !== "number" || !Number.isInteger(free) || free < 1 || free > FREE_ORDERS_MAX) return null;
   const days = v.chooseDays;
   if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > CHOOSE_DAYS_MAX) return null;
+  /* saved before these two existed: the defaults */
+  const { warnDays = PLANS_DEFAULT.warnDays, graceDays = PLANS_DEFAULT.graceDays } = v;
+  if (typeof warnDays !== "number" || !Number.isInteger(warnDays) || warnDays < 1 || warnDays > WARN_DAYS_MAX) return null;
+  if (typeof graceDays !== "number" || !Number.isInteger(graceDays) || graceDays < 0 || graceDays > GRACE_DAYS_MAX) return null;
   if (!isObj(v.features)) return null;
   const features = {} as Record<FixedFeature, PlanId>;
   for (const f of FIXED_FEATURES) {
@@ -240,7 +288,7 @@ export function cleanPlans(v: unknown): PlansSetting | null {
     if (!isPlanId(from)) return null;
     features[f] = from;
   }
-  return { plans, features, fallback: v.fallback, freeOrders: free, chooseDays: days, overdue: v.overdue };
+  return { plans, features, fallback: v.fallback, freeOrders: free, chooseDays: days, overdue: v.overdue, warnDays, graceDays };
 }
 
 /** What the merchant's pages (GET /api/plan) and Diwan's page of a store show of its plan (server/plans.ts planForMerchant) */
@@ -255,6 +303,8 @@ export type MerchantPlan = {
   since: string | null;
   paidUntil: string | null;
   overdue: boolean;
+  /** his plan ends soon, or ended (renewalOf) */
+  renewal: Renewal | null;
   limits: PlanNumbers;
   pictureBytes: number;
   /** the first month his reports go back to ("2026-10"), null: all */
@@ -279,6 +329,7 @@ export function merchantPlan(s: PlansSetting, row: StorePlanRow, today: string, 
     since: row.since,
     paidUntil: row.paidUntil,
     overdue,
+    renewal: renewalOf(s, row, today),
     limits: s.plans[active],
     pictureBytes: pictureBytes(s, active),
     reportsFrom: reportsFrom(s.plans[active].reportMonths, today),

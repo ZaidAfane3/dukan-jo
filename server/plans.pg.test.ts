@@ -181,7 +181,7 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     expect((await order(s.slug)).status).toBe(409);
   });
 
-  it("an unpaid card order doesn't count, a cancelled cash one does; a plan past its date never pauses", async () => {
+  it("an unpaid card order doesn't count, a cancelled cash one does; a plan just past its date still sells", async () => {
     const s = await store();
     for (let i = 0; i < 5; i++) await order(s.slug);
     await pool.query(`UPDATE shops SET free_used_at = NULL, free_used_of = NULL WHERE account_id = $1`, [s.id]);
@@ -191,7 +191,7 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     await pool.query(`UPDATE store_orders SET payment_method = 'cash', status = 'cancelled' WHERE account_id = $1`, [s.id]);
     expect(await noteFreeUsed(s.id)).toHaveLength(1);
     await daysAgo(s.id, 30);
-    await pool.query(`UPDATE shops SET plan = 'basic', plan_paid_until = '2026-01-01' WHERE account_id = $1`, [s.id]);
+    await pool.query(`UPDATE shops SET plan = 'basic', plan_paid_until = (now() AT TIME ZONE 'Asia/Amman')::date - 3 WHERE account_id = $1`, [s.id]);
     expect((await order(s.slug)).status).toBe(200);
   });
 
@@ -437,7 +437,7 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     ids.overdue = (await store("growth")).id;
     await pool.query(`UPDATE shops SET free_used_at = now(), free_used_of = 5 WHERE account_id = $1`, [ids.choosing]);
     await pool.query(`UPDATE shops SET free_used_at = now() - interval '3 days', free_used_of = 5 WHERE account_id = $1`, [ids.paused]);
-    await pool.query(`UPDATE shops SET plan_paid_until = '2026-01-01' WHERE account_id = $1`, [ids.overdue]);
+    await pool.query(`UPDATE shops SET plan_paid_until = (now() AT TIME ZONE 'Asia/Amman')::date - 3 WHERE account_id = $1`, [ids.overdue]);
     const inState = async (state: string) => {
       const out: string[] = [];
       for (let page = 1, pages = 1; page <= pages; page++) {

@@ -76,7 +76,11 @@ PostgreSQL.
   (`server/plans.ts`): products, picture space, campaign emails per Jordan month, automatic cart reminders, own domain,
   Instagram import, back-in-stock emails, the next-order code, the background video, how far back reports go, costs and
   profit, busiest times and report files. A lower plan never hides or deletes what the merchant made and never stops
-  his customers ordering; it only stops him adding more. A paid-until date that passed locks nothing (a Diwan choice).
+  his customers ordering; it only stops him adding more.
+  **Renewing** (`server/planRenewals.ts`, until there is a payment gateway): from 3 days before the paid-until date the
+  merchant is told every day (bell and email, from 9 in the morning) to renew; after it the store keeps selling for 7
+  days, then new customer orders pause until staff record a payment. The days, and whether anything pauses, are Diwan
+  settings; a plan with no paid-until date never ends.
   **The free start** (`server/freeStart.ts`): a store with no plan has Basic's features and its first 5 customer orders free, then 3 days to
   choose a plan while it keeps selling, then its new customer orders pause (the store stays visible and says only
   "Orders are paused for now") until staff give it a plan. Both numbers are Diwan settings. Orders the merchant adds

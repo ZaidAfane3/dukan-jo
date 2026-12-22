@@ -11,6 +11,7 @@ import { SETUP_STEPS } from "@/components/safeOrder";
 import { ownValue } from "@/components/ownValue";
 import { freeStart, isPlanId, PLANS_DEFAULT, type FreeStart, type PlanId, type PlansSetting } from "@/components/plans";
 import { freePausedSql, freeUsedSql } from "./freeStart";
+import { ordersPausedSql, planEndingSql } from "./planRenewals";
 
 /* The shops table: one row per merchant account, worked out on the server from what the merchant's pages sync to
    store_data. Diwan reads only this row (names, counts and totals), never the products, orders or customers
@@ -412,12 +413,13 @@ export function shopListSql(p: URLSearchParams, plans: PlansSetting = PLANS_DEFA
   const ship = p.get("ship");
   if (ship === "yes") where.push(SHIP_SQL("s"));
   else if (ship === "no") where.push(`NOT ${SHIP_SQL("s")}`);
-  /* where it stands with its plan (components/plans.ts PLAN_STATES): on one of the three, past its last paid day, or with
-     none: free orders left, its days to choose a plan running, or its new orders paused */
+  /* where it stands with its plan (components/plans.ts PLAN_STATES): on one of the three, near or past its last paid day,
+     or with none: free orders left, or its days to choose a plan running; or with its new orders paused */
   const plan = p.get("plan");
   if (plan === "free") where.push(`s.plan IS NULL AND NOT COALESCE(${freeUsedSql(plans, "s")}, false)`);
   else if (plan === "choosing") where.push(`${freeUsedSql(plans, "s")} AND NOT ${freePausedSql(plans, "s")}`);
-  else if (plan === "paused") where.push(freePausedSql(plans, "s"));
+  else if (plan === "paused") where.push(ordersPausedSql(plans, "s"));
+  else if (plan === "ending") where.push(planEndingSql(plans, "s"));
   else if (plan === "overdue") where.push(`s.plan IS NOT NULL AND s.plan_paid_until < (now() AT TIME ZONE 'Asia/Amman')::date`);
   else if (isPlanId(plan)) where.push(`s.plan = ${add(plan)}`);
   const sql = `FROM shops s JOIN accounts a ON a.id = s.account_id LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`;

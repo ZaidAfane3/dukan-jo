@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allows, askPlanHref, cleanPlans, extendPaidUntil, FIXED_FEATURES, freeStart, limitOf, merchantPlan, planNow, planStateOf, planTicket, planWith, planWithMore, PLAN_IDS, PLANS_DEFAULT, reportsFrom, type PlansSetting, type StorePlanRow } from "./plans";
+import { allows, askPlanHref, cleanPlans, extendPaidUntil, FIXED_FEATURES, freeStart, limitOf, merchantPlan, planNow, planStateOf, planTicket, planWith, planWithMore, PLAN_IDS, PLANS_DEFAULT, renewalOf, renewalStep, reportsFrom, type PlansSetting, type StorePlanRow } from "./plans";
 
 /* The plans' own rules (components/plans.ts), as the owner approved them on 22 Dec 2026 */
 
@@ -48,6 +48,8 @@ describe("what Diwan saves", () => {
       { ...PLANS_DEFAULT, chooseDays: 0 },
       { ...PLANS_DEFAULT, chooseDays: 366 },
       { ...PLANS_DEFAULT, fallback: "gold" },
+      { ...PLANS_DEFAULT, warnDays: 0 },
+      { ...PLANS_DEFAULT, graceDays: 91 },
       { ...PLANS_DEFAULT, features: { ...PLANS_DEFAULT.features, instagram: "gold" } },
       { ...PLANS_DEFAULT, features: undefined },
       { ...PLANS_DEFAULT, plans: { ...PLANS_DEFAULT.plans, basic: { ...PLANS_DEFAULT.plans.basic, products: 5000 } } },
@@ -63,7 +65,7 @@ describe("a store's plan now", () => {
     expect(planNow({ ...PLANS_DEFAULT, fallback: "pro" }, row(), "2026-12-22").active).toBe("pro");
     expect(planNow(PLANS_DEFAULT, row({ plan: "growth" }), "2026-12-22").active).toBe("growth");
   });
-  it("past its paid date nothing is locked, unless Diwan chose Basic; the last paid day still counts", () => {
+  it("past its paid date the plan stays his, unless Diwan chose Basic; the last paid day still counts", () => {
     const r = row({ plan: "pro", paidUntil: "2026-12-21" });
     expect(planNow(PLANS_DEFAULT, r, "2026-12-21").overdue).toBe(false);
     expect(planNow(PLANS_DEFAULT, r, "2026-12-22")).toEqual({ plan: "pro", active: "pro", overdue: true });
@@ -105,11 +107,13 @@ describe("the free start", () => {
     expect(freeStart(PLANS_DEFAULT, { ...used, plan: "basic", paidUntil: "2026-01-01" }, 9, T0 + 90 * DAY)).toBe(null);
   });
   it("Diwan's states", () => {
-    const at = (r: StorePlanRow, n: number, now: number) => planStateOf(r.plan, freeStart(PLANS_DEFAULT, r, n, now));
+    const at = (r: StorePlanRow, n: number, now: number) => planStateOf(r.plan, freeStart(PLANS_DEFAULT, r, n, now), renewalOf(PLANS_DEFAULT, r, new Date(now).toISOString().slice(0, 10)));
     expect(at(row(), 1, T0)).toBe("free");
     expect(at(used, 5, T0)).toBe("choosing");
     expect(at(used, 5, T0 + 3 * DAY)).toBe("paused");
     expect(at({ ...used, plan: "growth" }, 5, T0 + 3 * DAY)).toBe("growth");
+    expect(at(row({ plan: "pro", paidUntil: "2026-12-21" }), 5, T0)).toBe("pro");
+    expect(at(row({ plan: "pro", paidUntil: "2026-12-10" }), 5, T0)).toBe("paused");
   });
 });
 
@@ -127,5 +131,56 @@ describe("what the pages get", () => {
     }
     expect(planTicket("gold", "instagram", "en")).toBe(null);
     expect(planTicket("pro", "<b>", "en")).toBe(null);
+  });
+});
+
+describe("renewal", () => {
+  const until = "2027-01-10";
+  const day = (n: number) => new Date(Date.parse(`${until}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+  const paid = row({ plan: "growth", paidUntil: until });
+  const on = (s: PlansSetting, n: number) => {
+    const r = renewalOf(s, paid, day(n));
+    return r && [r.state, r.left, renewalStep(s, r)];
+  };
+
+  it("settings saved before the two numbers existed still load, with the defaults; wrong numbers are refused", () => {
+    const { warnDays, graceDays, ...old } = PLANS_DEFAULT;
+    expect([warnDays, graceDays]).toEqual([3, 7]);
+    expect(cleanPlans({ ...old, overdue: "notice" })).toEqual({ ...PLANS_DEFAULT, overdue: "notice" });
+    expect(cleanPlans({ ...PLANS_DEFAULT, graceDays: 0 })?.graceDays).toBe(0);
+    for (const bad of [{ warnDays: 0 }, { warnDays: 31 }, { warnDays: 1.5 }, { warnDays: "3" }, { graceDays: -1 }, { graceDays: 91 }, { graceDays: NaN }, { overdue: "stop" }])
+      expect(cleanPlans({ ...PLANS_DEFAULT, ...bad })).toBe(null);
+  });
+  it("day by day: 3 days of warnings, 7 more days of selling, then paused", () => {
+    expect(on(PLANS_DEFAULT, -4)).toBe(null);
+    expect([-3, -2, -1, 0].map((n) => on(PLANS_DEFAULT, n))).toEqual([3, 2, 1, 0].map((left) => ["ending", left, `ending ${left}`]));
+    expect([1, 2, 3, 4, 5, 6, 7].map((n) => on(PLANS_DEFAULT, n))).toEqual([
+      ["late", -1, "late 7"],
+      ["late", -2, null],
+      ["late", -3, null],
+      ["late", -4, null],
+      ["late", -5, "late 3"],
+      ["late", -6, "late 2"],
+      ["late", -7, "late 1"],
+    ]);
+    expect(renewalOf(PLANS_DEFAULT, paid, day(7))?.stopsOn).toBe(day(8));
+    for (const n of [8, 9, 400]) expect(on(PLANS_DEFAULT, n)).toEqual(["paused", -n, "paused"]);
+  });
+  it("no days after the end: paused the next day", () => {
+    const s = { ...PLANS_DEFAULT, graceDays: 0 };
+    expect(on(s, 0)).toEqual(["ending", 0, "ending 0"]);
+    expect(on(s, 1)).toEqual(["paused", -1, "paused"]);
+  });
+  it("\"notice\" and \"basic\" never pause, and say one thing after the end", () => {
+    for (const overdue of ["notice", "basic"] as const) {
+      const s = { ...PLANS_DEFAULT, overdue };
+      expect(on(s, -1)).toEqual(["ending", 1, "ending 1"]);
+      for (const n of [1, 8, 400]) expect(on(s, n)).toEqual(["late", -n, "late"]);
+      expect(renewalOf(s, paid, day(1))?.stopsOn).toBe(null);
+    }
+  });
+  it("no plan or no paid date: nothing", () => {
+    expect(renewalOf(PLANS_DEFAULT, row({ plan: "pro" }), "2030-01-01")).toBe(null);
+    expect(renewalOf(PLANS_DEFAULT, row({ paidUntil: "2020-01-01" }), "2030-01-01")).toBe(null);
   });
 });

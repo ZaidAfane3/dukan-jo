@@ -1,6 +1,7 @@
 import type { PlansSetting } from "@/components/plans";
 import { db } from "./db";
 import { emailNotice } from "./notify";
+import { sweepRenewals } from "./planRenewals";
 import { readSetting, type Reader } from "./settings";
 import { REAL_STORE_ORDER } from "./shops";
 
@@ -19,7 +20,7 @@ import { REAL_STORE_ORDER } from "./shops";
    himself are never counted and never stopped. A store that already had them all before this existed gets its days from
    the first time it is seen here (an order, his dashboard, or the sweep), so no store stops at once.
 
-   A paid plan whose date has passed is not this: nothing pauses (components/plans.ts `overdue`). */
+   A paid plan near and past its last paid day: server/planRenewals.ts, swept by the same loop. */
 
 /** A store told that its free orders are used: what its email needs, once the change is committed */
 export type FreeNotice = { accountId: string; noticeId: string; params: Record<string, number> };
@@ -101,6 +102,7 @@ async function runSweep(): Promise<void> {
   loop.running = true;
   try {
     await sweepFreeStarts();
+    await sweepRenewals();
   } catch (e) {
     console.error("[free start] sweep stopped, trying again in a minute:", (e as Error)?.message ?? e);
   } finally {

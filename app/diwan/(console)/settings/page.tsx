@@ -531,7 +531,7 @@ const PLAN_ROWS: { k: PlanNumber; en: string; ar: string }[] = [
   { k: "cartReminders", en: "Reminders for each cart, 0 to 3", ar: "التذكيرات لكل سلة، من 0 إلى 3" },
   { k: "reportMonths", en: "Months of reports (0: all)", ar: "أشهر التقارير (0: كلها)" },
 ];
-type PlansTyped = { plans: Record<PlanId, Record<PlanNumber, string>>; features: Record<FixedFeature, PlanId>; freeOrders: string; chooseDays: string; fallback: PlanId; overdue: PlansSetting["overdue"] };
+type PlansTyped = { plans: Record<PlanId, Record<PlanNumber, string>>; features: Record<FixedFeature, PlanId>; freeOrders: string; chooseDays: string; fallback: PlanId; overdue: PlansSetting["overdue"]; warnDays: string; graceDays: string };
 const typedPlans = (v: PlansSetting): PlansTyped => ({
   plans: Object.fromEntries(PLAN_IDS.map((p) => [p, Object.fromEntries(PLAN_ROWS.map((r) => [r.k, String(v.plans[p][r.k])]))])) as PlansTyped["plans"],
   features: v.features,
@@ -539,6 +539,8 @@ const typedPlans = (v: PlansSetting): PlansTyped => ({
   chooseDays: String(v.chooseDays),
   fallback: v.fallback,
   overdue: v.overdue,
+  warnDays: String(v.warnDays),
+  graceDays: String(v.graceDays),
 });
 /* an empty box is not a 0 */
 const numberIn = (s: string) => (/^\d+(\.\d+)?$/.test(s.trim()) ? Number(s.trim()) : NaN);
@@ -560,6 +562,8 @@ function PlansCard({ e }: { e: Entry<"plans"> }) {
     chooseDays: numberIn(v.chooseDays),
     fallback: v.fallback,
     overdue: v.overdue,
+    warnDays: numberIn(v.warnDays),
+    graceDays: numberIn(v.graceDays),
   };
   const bad = cleanPlans(next) === null;
   const name = (p: PlanId) => t(PLAN_NAMES[p].en, PLAN_NAMES[p].ar);
@@ -646,11 +650,22 @@ function PlansCard({ e }: { e: Entry<"plans"> }) {
             value={v.overdue}
             onChange={(x) => setV((o) => ({ ...o, overdue: x as PlansSetting["overdue"] }))}
             options={[
+              { value: "pause", label: t("Pause new orders after some days", "إيقاف الطلبات الجديدة بعد أيام") },
               { value: "notice", label: t("Lock nothing, only a notice", "لا يُقفل شيء، تنبيه فقط") },
               { value: "basic", label: t("Basic's limits until he pays", "حدود الأساسية حتى يدفع") },
             ]}
           />
         </label>
+        <label className="block">
+          <span className="mb-1 block text-xs font-semibold text-muted">{t("Days of daily reminders before the plan ends", "أيام التذكير اليومي قبل انتهاء الباقة")}</span>
+          <input dir="ltr" type="text" inputMode="numeric" maxLength={2} className={`${field} w-full`} value={v.warnDays} onChange={(x) => setV((o) => ({ ...o, warnDays: latin(x.target.value) }))} />
+        </label>
+        {v.overdue === "pause" && (
+        <label className="block">
+          <span className="mb-1 block text-xs font-semibold text-muted">{t("Days the store keeps selling after it ends", "أيام يبيع فيها المتجر بعد انتهائها")}</span>
+          <input dir="ltr" type="text" inputMode="numeric" maxLength={2} className={`${field} w-full`} value={v.graceDays} onChange={(x) => setV((o) => ({ ...o, graceDays: latin(x.target.value) }))} />
+        </label>
+        )}
       </div>
       {bad && (
         <p className="text-xs text-red-600">

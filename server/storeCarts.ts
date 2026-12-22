@@ -20,7 +20,7 @@ import { catalogOf, findShop, isOpen } from "./storeOrders";
 import { langIn, storeLangOf } from "./storeEnglish";
 import type { StoreLanguage } from "@/components/storeEnglish";
 import { ordersPaused, planHas, planOf, planRefusal, planRemindersSql } from "./plans";
-import { freePausedSql } from "./freeStart";
+import { ordersPausedSql } from "./planRenewals";
 
 /* Carts customers leave on a store (table store_carts, server/schema.ts), for Marketing > Abandoned carts.
 
@@ -802,7 +802,7 @@ export async function sweepCartReminders(): Promise<number> {
                   row_number() OVER (PARTITION BY c.account_id ORDER BY c.updated_at, c.id) AS nth
              FROM store_carts c JOIN store_cart_auto a ON a.account_id = c.account_id JOIN shops s ON s.account_id = c.account_id
             WHERE a.enabled AND a.on_since IS NOT NULL AND c.updated_at >= a.on_since
-              AND s.status <> 'suspended' AND s.published AND NOT s.paused AND NOT ${freePausedSql(plans, "s")}
+              AND s.status <> 'suspended' AND s.published AND NOT s.paused AND NOT ${ordersPausedSql(plans, "s")}
               AND c.recovered_at IS NULL AND c.email IS NOT NULL AND jsonb_array_length(c.items) > 0
               AND c.updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES}) AND c.reminders < LEAST($1, ${planRemindersSql(plans, "s")})
               AND (c.promised IS NULL OR c.reminders < c.promised)

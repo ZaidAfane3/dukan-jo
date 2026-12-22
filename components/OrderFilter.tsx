@@ -5,6 +5,7 @@
    archive (`archive`) also filters by how the order ended and by when it was placed. */
 
 import { useEffect, useRef, useState } from "react";
+import { ammanFirst } from "./safeOrder";
 import { boardCopy, ordersCopy, type StatusKey } from "./ordersContent";
 import { IC, PayMark, TwoTone, piecesOf, placeOf, type Row } from "./OrderBoard";
 
@@ -97,7 +98,7 @@ export function useOrderFilter(lang: "en" | "ar", rows: Row[], { archive = false
               ["time", b.filterTime, DAYS.map((d) => [String(d), b.filterDays[d]])],
             ]
           : []),
-        ["city", b.city, names(rows.map((x) => placeOf(x, lang)))],
+        ["city", b.city, ammanFirst(names(rows.filter((x) => x.fulfil !== "pickup").map((x) => placeOf(x, lang))), ([c]) => c)],
         ["prod", b.product, names(rows.flatMap((x) => (x.items ?? []).map((it) => it.name)))],
         ["pay", b.payment, (["cliq", "cash", "card"] as const).map((k) => [k, o.payNames[k]])],
         ["pcs", b.pieces, b.pieceChoices.map((l, i) => [String(i + 1), l])],

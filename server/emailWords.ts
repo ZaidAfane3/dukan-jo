@@ -2,6 +2,8 @@ import { SITE_HOST } from "@/components/siteAddress";
 import { moneyText, roundFils } from "@/components/moneyText";
 import { colourName, KNOWN_CITIES } from "@/components/safeOrder";
 import { lineName } from "@/components/productWords";
+import { dateLocale } from "@/components/content";
+import { isPlanId, planPhrase } from "@/components/plans";
 import { PRODUCT_MAX } from "@/components/records";
 import { storeHome } from "@/components/campaignRules";
 import type { CartAuto } from "@/components/cartReminderRules";
@@ -448,6 +450,71 @@ export const freePausedEmail = (lang: EmailLang): EmailWords => {
         subject: "New orders in your store are paused",
         heading: "New orders are paused",
         text: "Your time to choose a plan has ended, so new orders are paused. Your store and products are still visible, and your earlier orders carry on as usual.\nChoose a plan and your store takes orders again.",
+        button,
+      };
+};
+
+/* "18 January" / «18 يناير», for a plan's days (dates "2027-01-18") */
+const planDay = (lang: EmailLang, d: string) => {
+  const at = new Date(`${d}T00:00:00Z`);
+  return Number.isNaN(at.getTime()) ? d : new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", timeZone: "UTC" }).format(at);
+};
+const planNamed = (lang: EmailLang, plan: string) => (isPlanId(plan) ? planPhrase(plan, lang) : lang === "ar" ? "باقتك" : "your plan");
+const renewButton = (lang: EmailLang, plan: string) => ({ label: lang === "ar" ? "جدّد باقتك" : "Renew your plan", url: link(`/support?plan=${isPlanId(plan) ? plan : "any"}&about=renew`) });
+
+/** His plan's last paid day is near, or today (server/planRenewals.ts) */
+export const planEndingEmail = (lang: EmailLang, p: { plan: string; days: number; until: string; stops: string | null }): EmailWords => {
+  const button = renewButton(lang, p.plan);
+  if (lang === "ar") {
+    const when = p.days === 0 ? "اليوم" : p.days === 1 ? "غدًا" : `بعد ${p.days === 2 ? "يومين" : daysText("ar", p.days)}`;
+    return {
+      subject: `تنتهي باقتك ${when}: جدّدها`,
+      heading: `تنتهي باقتك ${when}`,
+      text: `آخر يوم مدفوع من ${planNamed("ar", p.plan)} هو ${planDay("ar", p.until)}. جدّدها ليبقى متجرك يستقبل الطلبات.${p.stops ? `\nإن لم تُجدَّد، تتوقف الطلبات الجديدة مؤقتًا يوم ${planDay("ar", p.stops)}.` : ""}`,
+      button,
+    };
+  }
+  const when = p.days === 0 ? "today" : p.days === 1 ? "tomorrow" : `in ${daysText("en", p.days)}`;
+  return {
+    subject: `Your plan ends ${when}: renew it`,
+    heading: `Your plan ends ${when}`,
+    text: `The last paid day of ${planNamed("en", p.plan)} is ${planDay("en", p.until)}. Renew it so your store keeps taking orders.${p.stops ? `\nIf it isn't renewed, new orders pause on ${planDay("en", p.stops)}.` : ""}`,
+    button,
+  };
+};
+
+/** That day passed, and the store still sells */
+export const planLateEmail = (lang: EmailLang, p: { plan: string; until: string; stops: string | null }): EmailWords => {
+  const button = renewButton(lang, p.plan);
+  return lang === "ar"
+    ? {
+        subject: p.stops ? `انتهت باقتك: جدّدها قبل ${planDay("ar", p.stops)}` : "انتهت باقتك: جدّدها",
+        heading: "انتهت المدة المدفوعة من باقتك",
+        text: `كان آخر يوم مدفوع من ${planNamed("ar", p.plan)} هو ${planDay("ar", p.until)}. متجرك ما زال يستقبل الطلبات.${p.stops ? `\nإن لم تُجدَّد، تتوقف الطلبات الجديدة مؤقتًا يوم ${planDay("ar", p.stops)}. طلباتك ومنتجاتك وتصميمك تبقى لك.` : ""}`,
+        button,
+      }
+    : {
+        subject: p.stops ? `Your plan ended: renew it before ${planDay("en", p.stops)}` : "Your plan ended: renew it",
+        heading: "Your plan's paid time has ended",
+        text: `The last paid day of ${planNamed("en", p.plan)} was ${planDay("en", p.until)}. Your store still takes orders.${p.stops ? `\nIf it isn't renewed, new orders pause on ${planDay("en", p.stops)}. Your orders, products and design stay yours.` : ""}`,
+        button,
+      };
+};
+
+/** The days after it are over: new customer orders are paused */
+export const planPausedEmail = (lang: EmailLang, p: { plan: string }): EmailWords => {
+  const button = renewButton(lang, p.plan);
+  return lang === "ar"
+    ? {
+        subject: "الطلبات الجديدة في متجرك متوقفة مؤقتًا",
+        heading: "الطلبات الجديدة متوقفة مؤقتًا",
+        text: "لم تُجدَّد باقتك، فتوقفت الطلبات الجديدة مؤقتًا. متجرك ومنتجاتك ما زالت ظاهرة، وطلباتك السابقة تكمل كالمعتاد.\nجدّد باقتك ليعود متجرك إلى استقبال الطلبات.",
+        button,
+      }
+    : {
+        subject: "New orders in your store are paused",
+        heading: "New orders are paused",
+        text: "Your plan wasn't renewed, so new orders are paused. Your store and products are still visible, and your earlier orders carry on as usual.\nRenew your plan and your store takes orders again.",
         button,
       };
 };

@@ -15,6 +15,8 @@ const ACCOUNT = "990021";
 const answer = async (sql: string): Promise<Rows> => {
   const s = sql.replace(/\s+/g, " ");
   if (/FROM platform_settings/.test(s) && /store_english/.test(s)) return { rows: [{ value: { on: true } }] };
+  /* its plan has campaigns (a store with no plan has Basic's features: none) */
+  if (s.includes("SELECT plan, plan_since")) return { rows: [{ plan: "pro" }] };
   if (/FROM shops WHERE lower\(slug\)/.test(s)) return { rows: [{ account_id: ACCOUNT, slug: "held-shop", status: "active", paused: false, published: true }] };
   if (/FROM shops s LEFT JOIN store_data/.test(s)) return { rows: [{ slug: "held-shop", name: "Held shop", status: "active", setup: null }] };
   if (/FROM store_data WHERE account_id = \$1 AND key IN \('seen-storefront'/.test(s)) return { rows: [{ key: "seen-storefront", value: JSON.stringify({ language: "en" }) }] };
