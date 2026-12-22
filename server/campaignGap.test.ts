@@ -27,6 +27,8 @@ const query = async (sql: string, values: unknown[] = []) => {
   if (sql.includes("FROM store_campaigns WHERE id = $1 AND account_id = $2 FOR UPDATE")) {
     return { rows: [{ id: "50", channel: "email", status: "draft", subject: "Hello", heading: "", body: "News", button_label: "", button_url: "", audience: {}, recipients: 0, sent: 0, failed: 0, skipped: 0, created_at: new Date(), updated_at: new Date() }] };
   }
+  /* its plan has campaigns (a store with no plan has Basic's features: none) */
+  if (sql.includes("SELECT plan, plan_since")) return { rows: [{ plan: "pro" }] };
   if (sql.includes("FROM shops s LEFT JOIN store_data")) return { rows: [{ slug: "shop", name: "Shop", status: "live", setup: null }] };
   if (sql.includes("AS next_at")) return { rows: [{ next_at: lastAt === null ? null : new Date(lastAt + Number(values[1]) * DAY) }] };
   if (sql.includes("INSERT INTO store_campaign_recipients")) {

@@ -4,7 +4,7 @@ import { PRIVATE_PARAMS, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmailSoon } from "./email";
 import {
-  contactMessageEmail, documentStatusEmail, freePausedEmail, freeUsedEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
+  contactMessageEmail, documentStatusEmail, freePausedEmail, freeUsedEmail, planEndingEmail, planLateEmail, planPausedEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
   ticketRepliedEmail, twoStepOffEmail, twoStepOnEmail, wordsIn,
 } from "./emailWords";
 import { stockAlertEmail, type ReceiptOrder } from "./emailWords";
@@ -51,13 +51,19 @@ import type { StockAlert } from "./stockAlerts";
      freeUsed        { orders, days }           his last free order came: he has `days` days to choose a plan
                                                 (server/freeStart.ts); emailed too
      freePaused      {}                         those days ended with no plan: new customer orders are paused; emailed too
+     planEnding      { plan, days, until, stops }  his plan's last paid day (until) is `days` days away; stops: the first
+                                                day new orders pause, left out when Diwan pauses nothing. Every day
+                                                from Diwan's warning days on (server/planRenewals.ts); emailed too
+     planLate        { plan, days, until, stops }  that day passed and the store still sells; emailed too
+     planPaused      { plan, days, until, stops }  the days after it are over: new orders are paused; emailed too
    The old planChanged kind is no longer sent, and "Log in as merchant" was removed
    on 2026-11-16, so neither is the old supportViewed kind (the bell still words both for older messages). Announcements are not sent with
    this: they are rows in announcements, shown to whoever they are for. */
 export type NotifyKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
   | "paymentReceived" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn"
-  | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "contactMessage" | "freeUsed" | "freePaused";
+  | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "contactMessage" | "freeUsed" | "freePaused"
+  | "planEnding" | "planLate" | "planPaused";
 
 /* the free-text details (a ticket's subject, a staff note, a suspension reason) are stored encrypted; numbers, kinds
    and statuses stay plain so the bell can find a ticket's notices. db() opens them again on the way out. */
@@ -93,6 +99,8 @@ const EMAILED = new Set<NotifyKind>([
   "contactMessage",
   /* his free orders are used, and his new orders paused: he must know even if he doesn't open Bastah */
   "freeUsed", "freePaused",
+  /* his plan is ending, its paid time ended, or his new orders paused for it */
+  "planEnding", "planLate", "planPaused",
 ]);
 
 type Params = Record<string, string | number>;
@@ -116,6 +124,12 @@ function wordsFor(kind: NotifyKind, p: Params, noticeId?: string | number): Word
       return (l) => freeUsedEmail(l, { orders: Number(p.orders) || 0, days: Number(p.days) || 0 });
     case "freePaused":
       return (l) => freePausedEmail(l);
+    case "planEnding":
+      return (l) => planEndingEmail(l, { plan: String(p.plan), days: Number(p.days) || 0, until: String(p.until ?? ""), stops: p.stops ? String(p.stops) : null });
+    case "planLate":
+      return (l) => planLateEmail(l, { plan: String(p.plan), until: String(p.until ?? ""), stops: p.stops ? String(p.stops) : null });
+    case "planPaused":
+      return (l) => planPausedEmail(l, { plan: String(p.plan) });
     case "shipFailed":
       return (l) => shipFailedEmail(l, { number: p.number, note: String(p.note ?? "") });
     case "twoStepOff":

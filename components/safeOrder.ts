@@ -32,8 +32,15 @@ export const ORDER_LIMITS = {
 
 /** The cities orders are delivered to today. Anything else sent as a city for a new order is refused. */
 export const CITIES = {
-  ar: ["إربد", "عمّان", "السلط"],
-  en: ["Irbid", "Amman", "Salt"],
+  ar: ["عمّان", "إربد", "السلط"],
+  en: ["Amman", "Irbid", "Salt"],
+};
+
+/** A list of cities with Amman first, always (owner, 22 Dec 2026), and the rest in their own order. `name`: a city's
+    name, in either language. */
+export const ammanFirst = <T,>(list: readonly T[], name: (x: T) => string): T[] => {
+  const amman = (x: T) => name(x) === KNOWN_CITIES.en[0] || name(x) === KNOWN_CITIES.ar[0];
+  return [...list.filter(amman), ...list.filter((x) => !amman(x))];
 };
 
 /** Every city an order may have been saved with (orders placed when more cities were offered keep theirs) */

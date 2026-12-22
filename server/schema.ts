@@ -142,6 +142,8 @@ export const DIWAN_SCHEMA = `
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan TEXT CHECK (plan IN ('basic', 'growth', 'pro'));
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan_since DATE;
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan_paid_until DATE;
+  /* the last thing the merchant was told of his plan ending, with the date it was about (server/planRenewals.ts) */
+  ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan_told TEXT;
   /* the free start of a store with no plan (server/freeStart.ts): free_used_at: when its last free order came, saved once,
      and free_used_of: how many free orders there were then (Diwan's number may change); free_paused_told: the merchant was
      told his new orders paused. */

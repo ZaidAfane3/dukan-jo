@@ -1,8 +1,7 @@
 "use client";
 
 /* «الأرشيف»: the delivered orders the merchant is done with (/orders/archive). The owner's mock-up of 13 Dec 2026
-   (redesign/work-in-progress-dashboard-diwan.html V.archive): the time delivered orders leave the board by themselves
-   (his own, or Diwan's default until he chooses), a search and «تصفية» (OrderFilter.tsx), the archived orders as cards, each opening its panel or going
+   (redesign/work-in-progress-dashboard-diwan.html V.archive): a search and «تصفية» (OrderFilter.tsx), the archived orders as cards, each opening its panel or going
    back to the board. Archiving only hides an order from the board: it stays a delivered order for the home page and
    Reports, and nothing here is deleted (components/orderArchive.ts, server/storeOrders.ts). Diwan can
    switch the archive off (platform setting order_archive): then the page says so and the server refuses every change. */
@@ -17,7 +16,7 @@ import { usePrefs } from "./Prefs";
 import { usePageTitle } from "./pageTitle";
 import { boardCopy, ordersCopy, piecesText } from "./ordersContent";
 import { useOrderFilter } from "./OrderFilter";
-import { ARCHIVE_HOURS, inArchive, type ArchiveSetting } from "./orderArchive";
+import { inArchive, type ArchiveSetting } from "./orderArchive";
 import { cleanOrder, orderMatches, parseList, type Order } from "./records";
 import { serverMode } from "./notifications";
 import { serverRows } from "./useStoreOrders";
@@ -62,7 +61,6 @@ export function OrdersArchive() {
   const [selected, setSelected] = useState<string | null>(null);
   const [ask, setAsk] = useState<ConfirmAsk | null>(null);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [toasts, toast] = useToasts();
 
   const load = async (before: string | null = null) => {
@@ -133,21 +131,6 @@ export function OrdersArchive() {
   }
   const months = [...byMonth];
   const current = [...all, ...(found ?? [])].find((x) => keyOf(x) === selected) ?? null;
-
-  const when = (h: number) => (lang === "en" ? b.archiveWhen(h).replace(/^After/, "after") : b.archiveWhen(h));
-  /* «حُفظ الاختيار»: the time he chose is kept on the server (PUT /api/orders/archive); the list follows it */
-  const choose = async (hours: number) => {
-    if (saving) return;
-    if (!serverMode()) return setServer({ ...setting, hours });
-    setSaving(true);
-    const r = await fetch("/api/orders/archive", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hours }) }).catch(() => null);
-    const j = r?.ok ? ((await r.json().catch(() => null)) as Setting | null) : null;
-    setSaving(false);
-    if (!j || typeof j.on !== "boolean") return toast(o.statusFailed, "", true);
-    setServer(j);
-    toast(b.archiveSaved, hours > 0 ? b.savedRule(when(hours)) : b.archiveSavedOff);
-    void load();
-  };
 
   /* «إعادة إلى اللوحة»: back on the board in its own status (Delivered, or the orders list under Cancelled or
      Refunded); nothing else in the order changes, and the customer is told nothing. His archive time counts again from
@@ -308,22 +291,7 @@ export function OrdersArchive() {
             </>
           )}
 
-          {/* when delivered orders leave the board, after the orders themselves (owner, 22 Dec 2026: at the bottom) */}
-          {!setting.on ? (
-            <p className="ob-archset text-sm">{b.archiveOff}</p>
-          ) : (
-            <label className="ob-archset">
-              <TwoTone {...IC.archive} size={30} className="flex-none" />
-              <span>
-                <b>{b.archiveSetTitle}</b>
-                <small>{b.archiveSetText}</small>
-              </span>
-              {/* PARITY: use <Gooey> (the shared gooey dropdown) */}
-              <select className="ob-field" value={setting.hours} disabled={saving} onChange={(e) => void choose(Number(e.target.value))}>
-                {ARCHIVE_HOURS.map((h) => <option key={h} value={h}>{b.archiveWhen(h)}</option>)}
-              </select>
-            </label>
-          )}
+          {!setting.on && <p className="ob-archset mt-8 text-sm">{b.archiveOff}</p>}
         </div>
       </main>
 

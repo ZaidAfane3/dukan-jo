@@ -1,4 +1,5 @@
-import { PLAN_STATES, planStateOf, type PlanId, type PlansSetting, type PlanState } from "@/components/plans";
+import { PLAN_STATES, planStateOf, renewalOf, type PlanId, type PlansSetting, type PlanState } from "@/components/plans";
+import { storeToday } from "@/components/records";
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
 import { readSetting } from "@/server/settings";
@@ -11,7 +12,7 @@ const PAGE = 50;
 
 /* newest first, but the stores that wait for something by how long they have: the days that end first, the longest paused
    or past their paid day first */
-const ORDER: Partial<Record<PlanState, string>> = { choosing: "s.free_used_at", paused: "s.free_used_at", overdue: "s.plan_paid_until" };
+const ORDER: Partial<Record<PlanState, string>> = { choosing: "s.free_used_at", paused: "s.free_used_at", ending: "s.plan_paid_until", overdue: "s.plan_paid_until" };
 
 /* Diwan's Plans page: the stores by where they stand with their plan (components/plans.ts PLAN_STATES), with their free
    orders used, their days left and their paid-until date. Changing one is on the store's own page
@@ -35,11 +36,13 @@ export const GET = staffRoute("billing", async (req) => {
     pool.query(`SELECT count(*)::int AS n ${sql}`, params),
   ]);
   const now = Date.now();
+  const today = storeToday();
   return answer({
     result: "ok",
     rows: rows.rows.map((r) => {
       const free = freeStartOf(r, plans, now);
-      return { id: r.id, name: r.name, owner: r.owner, plan: r.plan as PlanId | null, state: planStateOf(r.plan, free), free, paidUntil: r.plan_paid_until, overdue: r.overdue };
+      const renewal = renewalOf(plans, { plan: r.plan, since: null, paidUntil: r.plan_paid_until }, today);
+      return { id: r.id, name: r.name, owner: r.owner, plan: r.plan as PlanId | null, state: planStateOf(r.plan, free, renewal), free, renewal, paidUntil: r.plan_paid_until, overdue: r.overdue };
     }),
     total: count.rows[0].n,
     page,

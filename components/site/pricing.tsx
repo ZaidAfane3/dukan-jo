@@ -102,9 +102,20 @@ export function PricingSky() {
               <div className="pr-top">
                 <h2 id={`plan-${p.id}`}>{p.name[lang]}</h2>
                 {p.main && <span className="pr-tag">{w.popular[lang]}</span>}
+                {p.id === "basic" && (
+                  <span className="pr-free">{w.free[lang]}</span>
+                )}
               </div>
               <p className="pr-price">
-                <b>{p.price}</b>
+                {p.id === "basic" ? (
+                  /* a line drawn over the price beside "your first 5 orders are free": the price is what comes after them */
+                  <b className="pr-struck">
+                    {p.price}
+                    <svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path pathLength={1} d="M2 14C28 7 62 6 98 5" /></svg>
+                  </b>
+                ) : (
+                  <b>{p.price}</b>
+                )}
                 <span>
                   {w.currency[lang]} {w.per[lang]}
                 </span>

@@ -393,6 +393,13 @@ export type Content = {
       /* his free orders are used ({days} to choose a plan), and new orders paused after those days (server/freeStart.ts) */
       freeUsed: string;
       freePaused: string;
+      /* his plan ends soon or today, ended ({date}: its last paid day), and the day new orders pause, added after either
+         (server/planRenewals.ts); then that they are paused */
+      planEnding: string;
+      planEndsToday: string;
+      planLate: string;
+      planStops: string;
+      planPaused: string;
       /* a visitor's message from his store's contact form: {name} who, {contact} his email or phone (with its separator) */
       contactMessage: string;
       /* he turned it off himself in Settings */
@@ -973,6 +980,11 @@ export const content: Record<Lang, Content> = {
         campaignStopped: "Bastah stopped your campaign “{subject}” while it was sending. Customers it hadn't reached yet won't get it. Contact support to know why.",
         freeUsed: "Your {orders} free orders are used. You have {days} to choose a plan, and your store keeps selling meanwhile.",
         freePaused: "New orders in your store are paused. Choose a plan and they start again.",
+        planEnding: "Your plan ends on {date}. Renew it so your store keeps taking orders.",
+        planEndsToday: "Your plan ends today. Renew it so your store keeps taking orders.",
+        planLate: "Your plan's paid time ended on {date}. Renew it.",
+        planStops: " New orders pause on {date} if it isn't renewed.",
+        planPaused: "New orders in your store are paused because your plan wasn't renewed. Renew it and they start again.",
         storeBusy: "Your store reached {max} orders in an hour, so new customers are being asked to try again shortly.",
         contactMessage: "New message from {name}{contact}",
         twoStepOffSelf: "2-step sign-in was turned off on your account in Settings. You can turn it on again there. If this wasn't you, change your password now.",
@@ -1540,6 +1552,11 @@ export const content: Record<Lang, Content> = {
         campaignStopped: "أوقفت بسطة حملتك «{subject}» أثناء إرسالها. لن تصل إلى العملاء الذين لم تصلهم بعد. تواصل مع الدعم لمعرفة السبب.",
         freeUsed: "استخدمت طلباتك المجانية ({orders}). المدة لاختيار باقة: {days}، ومتجرك يبيع كالمعتاد خلالها.",
         freePaused: "الطلبات الجديدة في متجرك متوقفة مؤقتًا. اختر باقة لتعود.",
+        planEnding: "تنتهي باقتك يوم {date}. جدّدها ليبقى متجرك يستقبل الطلبات.",
+        planEndsToday: "تنتهي باقتك اليوم. جدّدها ليبقى متجرك يستقبل الطلبات.",
+        planLate: "انتهت المدة المدفوعة من باقتك يوم {date}. جدّدها.",
+        planStops: " إن لم تُجدَّد، تتوقف الطلبات الجديدة يوم {date}.",
+        planPaused: "الطلبات الجديدة في متجرك متوقفة مؤقتًا لأن باقتك لم تُجدَّد. جدّدها لتعود.",
         storeBusy: "وصل متجرك إلى {max} طلب خلال ساعة، لذلك يُطلب من العملاء الجدد المحاولة مرة أخرى بعد قليل.",
         contactMessage: "رسالة جديدة من {name}{contact}",
         twoStepOffSelf: "أُوقف التحقق بخطوتين في حسابك من الإعدادات. يمكنك تشغيله من جديد من هناك. إذا لم تكن أنت، فغيّر كلمة المرور الآن.",

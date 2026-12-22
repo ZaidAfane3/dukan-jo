@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import { arCount } from "./undo";
 import { cleanSetting, PUBLIC_KEYS, SETTING_DEFAULTS, shipCityOf, THEME_PAYS, type Bi, type PayMethod, type PublicSettings, type ThemePay } from "./diwan/platformSettings";
 import { moneyText } from "./moneyText";
+import { ammanFirst } from "./safeOrder";
 
 export { THEME_PAYS, type ThemePay };
 
@@ -158,7 +159,10 @@ export function shipWords(s: Pick<PublicSettings, "dukkan_ship">, lang: "en" | "
 }
 
 /** Bastah Ship's pickup cities in both languages, for turning a saved city into the page's language */
-export const shipCityLists = (s: Pick<PublicSettings, "dukkan_ship">) => ({ en: s.dukkan_ship.cities.map((c) => c.en), ar: s.dukkan_ship.cities.map((c) => c.ar) });
+export const shipCityLists = (s: Pick<PublicSettings, "dukkan_ship">) => {
+  const cities = ammanFirst(s.dukkan_ship.cities, (c) => c.en);
+  return { en: cities.map((c) => c.en), ar: cities.map((c) => c.ar) };
+};
 
 /** Whether Bastah Ship still picks up from a saved city (in either language, or a name Diwan renamed since:
     platformSettings shipCityOf); "" is no city, not a removed one */

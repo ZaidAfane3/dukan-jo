@@ -809,7 +809,8 @@ function PlanInfo({ p }: { p: MerchantPlan }) {
             v={
               <span className="inline-flex flex-wrap items-center gap-1.5">
                 {p.paidUntil ? f.date(p.paidUntil) : t("Not set", "غير محدد")}
-                {p.overdue && <Badge tone="red">{t("Overdue", "متأخرة")}</Badge>}
+                {p.renewal?.state === "ending" && <Badge tone="amber">{t("Ending soon", "تنتهي قريبًا")}</Badge>}
+                {p.overdue && <Badge tone="red">{p.renewal?.state === "paused" ? t("Orders paused", "الطلبات متوقفة") : t("Overdue", "متأخرة")}</Badge>}
               </span>
             }
           />

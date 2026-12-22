@@ -8,7 +8,7 @@ import { isJordanMobile, savedMobile, typedAnyPhone } from "./phone";
 import { cleanLine, cleanLines, isPickupAddress, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { PaymentMark } from "./PaymentMethodIcon";
-import { inLang, KNOWN_CITIES, ownCities, PAYMENTS, freeKeys, OWN_SPEED_LIMITS, sameDayPast, savedCities, savedFreeOwn, savedOwnSpeeds, shipSpeeds, speedKey, type OwnSpeed, type Payment } from "./safeOrder";
+import { ammanFirst, inLang, KNOWN_CITIES, ownCities, PAYMENTS, freeKeys, OWN_SPEED_LIMITS, sameDayPast, savedCities, savedFreeOwn, savedOwnSpeeds, shipSpeeds, speedKey, type OwnSpeed, type Payment } from "./safeOrder";
 import { LEVEL_NAMES, SHIP_LEVELS, type Bi, type DeliveryRules, type PublicSettings } from "./diwan/platformSettings";
 import { ClockMark, CountUp, hourWords, SpeedChoice } from "./ShipSpeed";
 import { usePrefs } from "./Prefs";
@@ -614,7 +614,7 @@ export function SpeedList({ lang, platform }: { lang: Lang; platform: Pick<Publi
           const lv = k === "standard" ? null : ship.levels[k];
           if (lv && !lv.on) return null;
           const time = (lv ? lv.time : ship.levels.standard.time)[lang];
-          const cityNames = (!lv || lv.cities === null ? ship.cities : ship.cities.filter((c) => lv.cities!.includes(c.en))).map((c) => c[lang]);
+          const cityNames = ammanFirst(!lv || lv.cities === null ? ship.cities : ship.cities.filter((c) => lv.cities!.includes(c.en)), (c) => c.en).map((c) => c[lang]);
           return (
             <li key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3.5 rounded-[18px] border border-fg/15 px-4 py-3.5">
               <span className="grid min-w-0 gap-1.5">
@@ -651,7 +651,7 @@ export function CheckoutPreview({ lang, platform }: { lang: Lang; platform: Pick
     <aside aria-live="polite" className={`${card} self-start p-5`}>
       <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-fg/10 px-3 py-1 text-xs font-bold"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-brand" />{t.co}</p>
       <div role="group" aria-label={t.coCity} className="mb-3 flex flex-wrap gap-1.5">
-        {ship.cities.map((c) => (
+        {ammanFirst(ship.cities, (c) => c.en).map((c) => (
           <button key={c.en} type="button" aria-pressed={city === c.en} onClick={() => setCity(c.en)} className={`h-[30px] rounded-full border px-3 text-xs font-semibold transition-colors duration-300 ${city === c.en ? "border-dk-ink bg-dk-ink text-white" : "border-fg/10 text-muted hover:bg-soft"}`}>
             {c[lang]}
           </button>
