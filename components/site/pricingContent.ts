@@ -15,10 +15,11 @@ export const PRICING_META = {
 
 export const PRICING_WORDS = {
   title: [bi("Choose the plan", "اختر الباقة"), bi("that fits your store.", "التي تناسب متجرك.")],
-  lead: bi("A fixed monthly subscription, and no commission on your sales.", "اشتراك شهري ثابت، وبدون عمولة على مبيعاتك."),
+  lead: bi("One fixed monthly price, with no surprises.", "اشتراك شهري ثابت، بدون مفاجآت."),
   currency: bi("JOD", "د.أ"),
   per: bi("per month", "شهريًا"),
   popular: bi("Most popular", "الأكثر اختيارًا"),
+  zero: { title: bi("No commission on your sales", "بدون عمولة على مبيعاتك"), text: bi("Everything you sell is yours, whatever your plan.", "كل ما تبيعه لك، مهما كانت باقتك.") },
 };
 
 export type PlanIcon = "store" | "box" | "cash" | "truck" | "chart" | "tag" | "cart" | "mail" | "globe" | "courier" | "palette" | "headset" | "setup" | "users" | "file";

@@ -40,7 +40,6 @@ export function PricingSky() {
         <i className="pr-cloud pr-cloud--a" />
         <i className="pr-cloud pr-cloud--b" />
         <i className="pr-cloud pr-cloud--c" />
-        <i className="pr-cloud pr-cloud--d" />
       </div>
       <div className="wrap pr-in">
         <div className="pr-head">
@@ -80,6 +79,16 @@ export function PricingSky() {
               </ul>
             </article>
           ))}
+        </div>
+        <div className="pr-zero">
+          <i className="pr-zero__cloud" aria-hidden="true" />
+          <div className="pr-zero__in">
+            <b dir="ltr">0%</b>
+            <p>
+              <strong>{w.zero.title[lang]}</strong>
+              {w.zero.text[lang]}
+            </p>
+          </div>
         </div>
       </div>
     </section>
