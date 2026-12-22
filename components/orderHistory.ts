@@ -11,15 +11,15 @@
    Plain functions with no React, no browser and no database: the server and the tests share them. */
 
 import { jordanDayKey } from "./jordanTime";
-import type { OrderFacts, OrderStep, RefundFact, StateMove } from "./orderFacts";
+import type { OrderFacts, OrderStep, PartLine, RefundFact, StateMove } from "./orderFacts";
 export type { StateMove };
 import { saleState, type CountedOrder } from "./storeNumbers";
 
 /** One change of an order (order_status_history): its status, or a store order's payment_status ('test' / 'unpaid' /
     'paid'); `from` null: the order was made. `at`: the server's time (ms). In the order they happened. */
 export type HistoryRow = { field: "status" | "payment"; from: string | null; to: string; at: number };
-/** One refund row (order_refunds) */
-export type RefundRow = { amount: number; at: number; undoneAt: number | null };
+/** One refund row (order_refunds). `lines`: the products that came back (a return request); none: the whole order */
+export type RefundRow = { amount: number; at: number; undoneAt: number | null; lines?: PartLine[] | null };
 
 type Now = Pick<CountedOrder, "status" | "channel" | "pay" | "payment">;
 
@@ -116,8 +116,12 @@ export function factsOf(o: Now & { created?: number }, rows: readonly HistoryRow
   if (now === "sale" && paidAt !== undefined) out.paidAt = paidAt;
   if (o.status === "cancelled" && cancelledAt !== undefined) out.cancelledAt = cancelledAt;
   if (o.status === "refunded" && refundedAt !== undefined) out.refundedAt = refundedAt;
-  if (refunds.length) {
-    out.refunds = refunds.map((f): RefundFact => {
+  /* the returns: each on its own day (a refund of the whole order is dated by the order's own move) */
+  const parts = refunds.flatMap((f) => (f.lines?.length && f.undoneAt === null ? [{ at: f.at, amount: f.amount, lines: f.lines }] : []));
+  if (parts.length) out.parts = parts.sort((a, b) => a.at - b.at);
+  const wholes = refunds.filter((f) => !f.lines);
+  if (wholes.length) {
+    out.refunds = wholes.map((f): RefundFact => {
       /* the move to refunded it came with: the same transaction (the same time), else the last one before it */
       const move = [...toRefunded].reverse().find((m) => m.at <= f.at + 1000);
       return { amount: f.amount, at: f.at, undoneAt: f.undoneAt, sold: !!move?.sold };

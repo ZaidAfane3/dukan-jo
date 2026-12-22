@@ -18,6 +18,8 @@ export const PATCH = merchantRoute(async (req, me, ctx) => {
   const r = await setStoreOrderStatus(me.id, String(ctx.params.id ?? ""), body.status, body.from);
   if (r.result === "invalid") return answer({ result: "invalid" }, 400);
   if (r.result === "changed") return answer({ result: "changed" }, 409);
+  /* its products came back through return requests: it stays refunded, or the open return is finished first */
+  if (r.result === "returned" || r.result === "return-open") return answer({ result: r.result }, 409);
   if (r.result === "no-stock") return answer({ result: "no-stock", short: r.short }, 409);
   if (r.result !== "ok") return answer({ result: "none" }, 404);
   return answer({ result: "ok", moved: r.moved, ...(r.notBack.length ? { notBack: r.notBack } : {}) });

@@ -145,12 +145,20 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
         ),
       )
     : new Map<string, string>();
+  /* what was given back of each through its returns (server/returns.ts) */
+  const parts = shown.length
+    ? new Map(
+        (await c.query(`SELECT store_order_id, sum(amount) AS n FROM order_refunds WHERE account_id = $1 AND source = 'store' AND lines IS NOT NULL AND undone_at IS NULL AND store_order_id = ANY($2::bigint[]) GROUP BY 1`, [accountId, shown.map((o) => o.id)])).rows.map(
+          (r) => [String(r.store_order_id), Number(r.n)] as const,
+        ),
+      )
+    : new Map<string, number>();
   const rows: WalletRow[] = shown.map((o) => ({
     n: o.number,
     customer: names.get(o.id) ?? "",
     pay: o.pay,
     amount: o.total,
-    ...(o.status === "refunded" ? { back: true as const } : {}),
+    ...(o.status === "refunded" ? { back: true as const } : parts.get(o.id) ? { part: parts.get(o.id) } : {}),
     at: o.placed,
   }));
 

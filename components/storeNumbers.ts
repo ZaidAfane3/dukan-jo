@@ -13,7 +13,7 @@ import type { Order, Product } from "./records";
 import type { StatusKey } from "./ordersContent";
 import { roundFils } from "./moneyText";
 import { dayNumberOfKey, dayNumberStart, jordanDayNumber, jordanDayStart, jordanDays, jordanParts } from "./jordanTime";
-import { deliveryWaived, isHandOrder, lineCostAtSale, lineDiscount, lineVatBp, refundsOf, saleDate, saleMovesOf, sentDate, stepsOf } from "./orderFacts";
+import { deliveryWaived, isHandOrder, lineCostAtSale, lineDiscount, lineVatBp, partsOf, refundsOf, saleDate, saleMovesOf, sentDate, stepsOf } from "./orderFacts";
 
 
 /* A cancelled or refunded order was not bought: it is not a sale, a customer's purchase or a unit sold */
@@ -400,10 +400,11 @@ export function lineShares(o: Pick<Order, "total" | "items" | "delivery" | "disc
     half a fils away from 0, so no rounding happens on the way. `base`: the shares at that rate (tax included). The
     delivery fee has no sales tax (owner, 19 Dec 2026; the accountant may change this later, here and only here). The
     one function the reports, the files and the A4 invoice read. */
-export function orderVatByRate(o: Pick<Order, "total" | "items" | "delivery" | "discount" | "coupon">): { bp: number; base: number; vat: number }[] | null {
+export function orderVatByRate(o: Pick<Order, "total" | "items" | "delivery" | "discount" | "coupon">, given?: readonly number[]): { bp: number; base: number; vat: number }[] | null {
   /* no line kept a rate: no tax to split for */
   if (!(o.items ?? []).some((line) => lineVatBp(line) !== null)) return null;
-  const shares = lineShares(o);
+  /* `given`: the lines' net sales as they are after a return (backEntries), else as sold */
+  const shares = given ?? lineShares(o);
   if (!shares) return null;
   const byRate = new Map<number, number>();
   (o.items ?? []).forEach((line, i) => {
@@ -464,9 +465,75 @@ export function freeDeliveryEntries(o: Order): { at: number; fils: number; exact
   return out;
 }
 
+/** What came back of an order after it was sold, each on its own day, in whole fils (refundsIn, sectionNumbers.ts
+    profitIn): `k` 1 taken off, -1 put back (an undone refund); `count` how many refunds it is (0 or 1); `total` what was
+    given back to the customer, `net` its part of the net sales, `cogs` the cost of the goods back in the stock (lines whose cost
+    is known), `vat` the sales tax inside it.
+    - A return (orderFacts.ts partsOf: some of its products came back and their money was given back) takes off only
+      those products: their net sales given back, the tax inside them, and the cost of the pieces that went back to the
+      stock (a piece he did not put back stays a cost).
+    - A move of the whole order out of a sale (a refund, a cancel, a move back) takes off what is left of it after its
+      returns, never the same piece twice; back into a sale puts the same back. An order whose every piece came back
+      through returns has nothing left: its own move to refunded takes off nothing more, so what he kept (the delivery
+      fee) stays as it was.
+    The tax is worked out on what is left after each return, so the parts always add up to the whole order's, exactly. */
+export type BackEntry = { at: number; k: 1 | -1; count: number; total: number; net: number; cogs: number; vat: number };
+export function backEntries(o: Order): BackEntry[] {
+  const es = saleEntries(o);
+  const moves = es.slice(1);
+  const parts = partsOf(o);
+  if (!moves.length && !parts.length) return [];
+  const split = orderSplit(o);
+  const shares = parts.length ? lineShares(o) : null;
+  if (!es.length || !shares) {
+    if (!moves.length) return [];
+    const cogs = orderCogs(o).fils;
+    const vat = orderVat(o) ?? 0;
+    return moves.map((m) => ({ at: m.at, k: m.d === -1 ? 1 : -1, count: 1, total: split.total, net: split.net, cogs, vat }));
+  }
+  const lines = o.items ?? [];
+  const left = lines.map((l) => l.qty);
+  const net = [...shares];
+  const taxOf = () => (orderVatByRate(o, net) ?? []).reduce((n, x) => n + x.vat, 0);
+  let total = split.total;
+  let vat = taxOf();
+  let sold = true;
+  const out: BackEntry[] = [];
+  /* oldest first; a return before the order's own move of the same moment (the last return makes it refunded) */
+  const all = [...parts.map((p) => ({ at: Math.max(p.at, es[0].at), p, m: null })), ...moves.map((m) => ({ at: m.at, p: null, m }))].sort((a, b) => a.at - b.at || (a.p ? 0 : 1) - (b.p ? 0 : 1));
+  for (const { at, p, m } of all) {
+    if (p) {
+      let cogs = 0;
+      let taken = 0;
+      for (const x of p.lines) {
+        const line = lines[x.i];
+        if (!line) continue;
+        const q = Math.min(x.q, left[x.i]);
+        const n = Math.min(x.n, net[x.i]);
+        left[x.i] -= q;
+        net[x.i] -= n;
+        taken += n;
+        cogs += toFils(lineCostAtSale(line) ?? 0) * Math.min(x.b, q);
+      }
+      const amount = Math.min(toFils(p.amount), total);
+      total -= amount;
+      const after = taxOf();
+      if (sold) out.push({ at, k: 1, count: 1, total: amount, net: taken, cogs, vat: vat - after });
+      vat = after;
+    } else if (m) {
+      sold = m.d === 1;
+      if (!left.some((q) => q > 0)) continue;
+      const cogs = lines.reduce((n, l, i) => n + toFils(lineCostAtSale(l) ?? 0) * left[i], 0);
+      out.push({ at, k: m.d === -1 ? 1 : -1, count: 1, total, net: net.reduce((a, b) => a + b, 0), cogs, vat });
+    }
+  }
+  return out;
+}
+
 /** The refunds of a period, in whole fils (owner, 19 Dec 2026): a sale stays a sale on the day it became one, and each
     later move out of it (a refund, or a cancel or move back after it was sold) is its own entry on its own day, taken
-    off; a move back into a sale (an undone refund) is put back on its day (saleEntries). `count` is the moves out less
+    off; a move back into a sale (an undone refund) is put back on its day (saleEntries). A return of some of an order's
+    products takes off only those (backEntries). `count` is the moves out less
     the moves back in; `net` their net sales (what «صافي المبيعات بعد المرتجعات» takes off net sales); `amount` and
     `byPay` what customers were charged on them (delivery included), by the way they paid. Any period is the sum of its
     days, and a closed one never changes. `cogs`: the cost of goods (kept at sale, the lines whose cost is known) of the
@@ -479,21 +546,16 @@ export function refundsIn(orders: CountedOrder[], span: Span): { count: number; 
   let vat = 0;
   const byPay = { cash: 0, cliq: 0, card: 0, none: 0 };
   for (const o of orders) {
-    const moves = saleEntries(o).slice(1);
-    if (!moves.length) continue;
-    let split: OrderSplit | null = null;
-    for (const m of moves) {
+    for (const m of backEntries(o)) {
       if (m.at < span.from || m.at >= span.to) continue;
-      split ??= orderSplit(o);
       /* out of a sale: taken off (+1 refund); back into one: put back */
-      const k = -m.d;
-      count += k;
-      amount += k * split.total;
-      net += k * split.net;
+      count += m.k * m.count;
+      amount += m.k * m.total;
+      net += m.k * m.net;
       /* the goods coming back, and the sales tax given back with the money (an undone refund: put back) */
-      cogs += k * orderCogs(o).fils;
-      vat += k * (orderVat(o) ?? 0);
-      byPay[o.pay ?? "none"] += k * split.total;
+      cogs += m.k * m.cogs;
+      vat += m.k * m.vat;
+      byPay[o.pay ?? "none"] += m.k * m.total;
     }
   }
   return { count, amount: fromFils(amount), net: fromFils(net), cogs: fromFils(cogs), vat: fromFils(vat), byPay: { cash: fromFils(byPay.cash), cliq: fromFils(byPay.cliq), card: fromFils(byPay.card), none: fromFils(byPay.none) } };

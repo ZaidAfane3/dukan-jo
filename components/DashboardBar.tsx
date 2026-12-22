@@ -186,7 +186,7 @@ export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolea
    bag, a cross for something refused, a wallet for money, a cart, a reply bubble, a truck, a tick, a coupon; Bastah's
    news has the megaphone */
 const KIND_ICON: Record<AppNotification["kind"], DkIconName> = {
-  orderPlaced: "order", orderCreated: "order", lowStock: "products", outOfStock: "products", storeBusy: "alert", freeUsed: "alert", freePaused: "alert", contactMessage: "reply",
+  orderPlaced: "order", orderCreated: "order", lowStock: "products", outOfStock: "products", storeBusy: "alert", freeUsed: "alert", freePaused: "alert", returnRequested: "back", contactMessage: "reply",
   documentStatus: "alert", shopSuspended: "alert", payOff: "alert", campaignStopped: "alert", twoStepOff: "alert", twoStepOn: "alert",
   paymentReceived: "pay",
   reminderSent: "cart", remindAllSent: "cart",

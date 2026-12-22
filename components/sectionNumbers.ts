@@ -10,7 +10,7 @@
 
 import { jordanDayNumber, jordanDays } from "./jordanTime";
 import { FREE_DELIVERY_OFFER, type Order, type Product } from "./records";
-import { customerTotals, freeDeliveryEntries, fromFils, isTestOrder, orderAt, orderCogs, orderSplit, orderVat, refundsIn, saleEntries, salesDay, salesFigures, soldIn, toFils, type CountedOrder, type SalesFigures, type Span } from "./storeNumbers";
+import { backEntries, customerTotals, freeDeliveryEntries, fromFils, isTestOrder, orderAt, orderCogs, orderSplit, orderVat, refundsIn, saleEntries, salesDay, salesFigures, soldIn, toFils, type CountedOrder, type SalesFigures, type Span } from "./storeNumbers";
 
 const inSpan = (o: Pick<CountedOrder, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
 const inDays = (t: number, s: Span) => t > 0 && t >= s.from && t < s.to;
@@ -205,7 +205,8 @@ export function sectionNumbers(orders: CountedOrder[], products: Product[], span
     with all its later entries. The entries:
     - its sale (storeNumbers.ts saleEntries): + its net sales − its cost of goods − the sales tax inside it, on the day it
       became a sale; each later move out of a sale (a refund, a cancel or a move back) the same taken off on its day (the
-      goods come back, the tax is given back), and a move back into a sale put back on its day;
+      goods come back, the tax is given back), and a move back into a sale put back on its day; a return of some of its
+      products takes off only those (storeNumbers.ts backEntries);
     - its free delivery (storeNumbers.ts freeDeliveryEntries): − on the sale day, given back on the day a sale that never
       went out was cancelled.
     Delivery fees customers paid pass through: never a cost, never income. */
@@ -216,7 +217,9 @@ export function profitEntries(o: CountedOrder): { at: number; fils: number }[] |
   if (!c.complete) return null;
   const margin = s.net - c.fils - (orderVat(o) ?? 0);
   const out: { at: number; fils: number }[] = [];
-  for (const e of saleEntries(o)) out.push({ at: e.at, fils: e.d * margin });
+  const first = saleEntries(o)[0];
+  if (first) out.push({ at: first.at, fils: margin });
+  for (const e of backEntries(o)) out.push({ at: e.at, fils: -e.k * (e.net - e.cogs - e.vat) });
   for (const e of freeDeliveryEntries(o)) out.push({ at: e.at, fils: -e.fils });
   return out;
 }
@@ -261,28 +264,33 @@ export function profitIn(
     const s = orderSplit(o);
     const c = s.totalOnly ? null : orderCogs(o);
     const known = c !== null && c.complete;
-    const sales = saleEntries(o);
+    const first = saleEntries(o)[0];
+    const back = backEntries(o);
     if (!known) {
       /* left out of the profit whole: its net sales after refunds in the period, said apart */
-      for (let i = 0; i < sales.length; i++) {
-        const e = sales[i];
-        if (!inDays(e.at, span)) continue;
-        unknown += e.d * s.net;
-        if (i === 0) unknownSold += s.net;
+      if (first && inDays(first.at, span)) {
+        unknown += s.net;
+        unknownSold += s.net;
       }
+      for (const e of back) if (inDays(e.at, span)) unknown -= e.k * e.net;
       continue;
     }
     if (soldIn(o, span)) costed += 1;
     const tax = orderVat(o) ?? 0;
     let any = false;
-    for (const e of sales) {
+    if (first && inDays(first.at, span)) {
+      any = true;
+      profit += s.net - c.fils - tax;
+      costs += c.fils + tax;
+      cogs += c.fils;
+    }
+    for (const e of back) {
       if (!inDays(e.at, span)) continue;
       any = true;
-      profit += e.d * (s.net - c.fils - tax);
-      costs += e.d * (c.fils + tax);
-      cogs += e.d * c.fils;
-      if (e.d < 0) cogsBack += c.fils;
-      else if (e !== sales[0]) cogsBack -= c.fils;
+      profit -= e.k * (e.net - e.cogs - e.vat);
+      costs -= e.k * (e.cogs + e.vat);
+      cogs -= e.k * e.cogs;
+      cogsBack += e.k * e.cogs;
     }
     for (const e of freeDeliveryEntries(o)) {
       if (!inDays(e.at, span)) continue;

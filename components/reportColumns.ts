@@ -20,7 +20,7 @@
 
 import { dateLocale } from "./content";
 import { merchantMoney, roundFils } from "./moneyText";
-import { cancelDate, deliveryWaived, lineCostAtSale, paidDate, refundDate, STEP1_DATA, stepsOf } from "./orderFacts";
+import { cancelDate, deliveryWaived, lineCostAtSale, paidDate, partsOf, refundDate, STEP1_DATA, stepsOf } from "./orderFacts";
 import { ordersCopy } from "./ordersContent";
 import type { Product } from "./records";
 import { profitIn, promotionName, promotionNames, summaryFigures, wayOf } from "./sectionNumbers";
@@ -111,6 +111,7 @@ export function rowOrders(x: Pick<Ctx, "orders" | "period">): ReportOrder[][] {
     };
     add(o.created);
     for (const e of saleEntries(o)) add(e.at);
+    for (const p of partsOf(o)) add(p.at);
     for (const i of at) out[i].push(o);
   }
   return out;

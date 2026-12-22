@@ -1725,9 +1725,9 @@ export const DIWAN_SCHEMA = `
   /* a page of store orders reads only its own orders' rows (server/reportData.ts orderFactsFor) */
   CREATE INDEX IF NOT EXISTS order_status_history_store ON order_status_history (store_order_id) WHERE store_order_id IS NOT NULL;
 
-  /* Refunds: one row per refund, with its amount, so a part refund can be added later (lines: which lines and how many,
-     NULL for a whole order). Today a refund is the whole order: written when an order becomes refunded, with its whole
-     total. undone_at: the order left refunded again (his undo, or he changed its status back): the refund did not stand;
+  /* Refunds: one row per refund, with its amount. lines NULL: the whole order (what was left of it), written when an
+     order becomes refunded. lines [{ i, q, b, n }]: some of its products came back through a return request (order_returns):
+     the line's place, how many, how many went back to the stock, and what of its net sales was given back (whole fils). undone_at: the order left refunded again (his undo, or he changed its status back): the refund did not stand;
      a report counts a row only while it is not undone (or was undone after the period it reports). reason: why (sealed,
      server/crypto.ts, when the pages come to ask for it; NULL today). */
   CREATE TABLE IF NOT EXISTS order_refunds (
@@ -1746,6 +1746,68 @@ export const DIWAN_SCHEMA = `
   CREATE INDEX IF NOT EXISTS order_refunds_account ON order_refunds (account_id, refunded_at);
   CREATE INDEX IF NOT EXISTS order_refunds_order ON order_refunds (account_id, order_no) WHERE undone_at IS NULL;
   CREATE INDEX IF NOT EXISTS order_refunds_store ON order_refunds (store_order_id) WHERE store_order_id IS NOT NULL;
+
+  /* Return requests («طلبات الإرجاع», server/returns.ts; the rules: components/returnRules.ts). One row per request.
+     source / store_order_id / order_no: the order, as in order_refunds. opened_by: the customer, or the merchant from the
+     order's panel. status: requested -> accepted (or refused) -> received (the products came back) -> refunded (he gave the
+     money back); closed: the order was cancelled, refunded or moved back meanwhile. lines: [{ i, q, stock? }] (the line's
+     place in the order, how many, and once received whether they went back to the stock). note, refuse_reason: sealed.
+     amount, pay: what he gave back and how. full_return: with it every piece of the order came back. One open request per
+     order (order_returns_open), so a double press or two tabs never make two. */
+  CREATE TABLE IF NOT EXISTS order_returns (
+    id             BIGSERIAL PRIMARY KEY,
+    account_id     BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    order_no       INTEGER NOT NULL,
+    store_order_id BIGINT REFERENCES store_orders (id) ON DELETE CASCADE,
+    source         TEXT NOT NULL CHECK (source IN ('store', 'hand')),
+    opened_by      TEXT NOT NULL CHECK (opened_by IN ('customer', 'merchant')),
+    status         TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'accepted', 'refused', 'received', 'refunded', 'closed')),
+    lines          JSONB NOT NULL,
+    reason         TEXT NOT NULL,
+    note           TEXT,
+    refuse_reason  TEXT,
+    amount         NUMERIC(12, 3) CHECK (amount >= 0),
+    pay            TEXT CHECK (pay IN ('cash', 'cliq')),
+    full_return    BOOLEAN NOT NULL DEFAULT false,
+    refund_id      BIGINT REFERENCES order_refunds (id) ON DELETE SET NULL,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    answered_at    TIMESTAMPTZ,
+    received_at    TIMESTAMPTZ,
+    refunded_at    TIMESTAMPTZ,
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS order_returns_account ON order_returns (account_id, id DESC);
+  CREATE UNIQUE INDEX IF NOT EXISTS order_returns_open ON order_returns (account_id, source, order_no) WHERE status IN ('requested', 'accepted', 'received');
+  /* A request's photos (at most RETURN_PHOTOS): checked like a product photo, their hidden data taken out, and sealed:
+     only the store's merchant is ever served them (app/api/returns/photos/[id]). */
+  CREATE TABLE IF NOT EXISTS order_return_photos (
+    id         TEXT PRIMARY KEY,
+    return_id  BIGINT NOT NULL REFERENCES order_returns (id) ON DELETE CASCADE,
+    mime       TEXT NOT NULL,
+    data       BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS order_return_photos_return ON order_return_photos (return_id);
+  /* The private links that open one order's return page: the one in its "delivered" email, and the short one given after
+     the emailed code. Only the token's SHA-256 is kept. */
+  CREATE TABLE IF NOT EXISTS order_return_links (
+    token_hash     TEXT PRIMARY KEY,
+    account_id     BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    store_order_id BIGINT NOT NULL REFERENCES store_orders (id) ON DELETE CASCADE,
+    expires_at     TIMESTAMPTZ NOT NULL,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS order_return_links_order ON order_return_links (store_order_id);
+  /* The merchant's own choices (no row: Diwan's defaults, platform_settings 'order_returns'): whether customers may ask,
+     the days after delivery, the products that can't be returned (their ids), and digital products and services. */
+  CREATE TABLE IF NOT EXISTS store_returns (
+    account_id BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+    enabled    BOOLEAN NOT NULL,
+    days       INTEGER NOT NULL CHECK (days BETWEEN 1 AND 60),
+    except_ids BIGINT[] NOT NULL DEFAULT '{}',
+    digital    BOOLEAN NOT NULL DEFAULT false,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
 
   /* Every change of a counted stock: a product, its size ('' none: the size's name as saved) and its colour ('' none: the
      colour's id), by how many (change: the new count less the old, unlimited counted as 0) and the count after it

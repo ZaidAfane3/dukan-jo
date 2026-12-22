@@ -1,0 +1,370 @@
+/* Return requests on a real Postgres: who may ask, and that the money and the stock move once. It writes rows, so it runs
+   only with LOCAL_PG=1 and a DATABASE_URL given in the environment (never read from .env.local) of a database on this
+   computer whose name ends in _test, made for it:
+     LOCAL_PG=1 DATABASE_URL=postgres://.../bastah_returns_test npx vitest run server/returns.pg.test.ts */
+import { NextRequest, NextResponse } from "next/server";
+import sharp from "sharp";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { refundsIn, type CountedOrder } from "@/components/storeNumbers";
+import { RETURNS_DEFAULT, type ReturnsSetting } from "@/components/returnRules";
+
+type Mail = { to: string; subject: string; text?: string; code?: string; foot?: { link?: { url: string } } };
+const mails = vi.hoisted(() => [] as unknown[]) as Mail[];
+vi.mock("./email", async (real) => ({
+  ...(await real<typeof import("./email")>()),
+  emailOn: () => true,
+  sendEmail: async (e: Mail) => void mails.push(e),
+  sendEmailSoon: (e: Mail) => void mails.push(e),
+  sendEmailBatch: async () => 200,
+}));
+
+/* the code check reads the visitor from the request's own headers (next/headers): the last request made here */
+const now = vi.hoisted(() => ({ ip: "" }));
+vi.mock("next/headers", async (real) => ({ ...(await real<object>()), headers: async () => new Headers({ "x-forwarded-for": now.ip }) }));
+
+const url = process.env.DATABASE_URL ?? "";
+const ok = (() => {
+  try {
+    const u = new URL(url);
+    return process.env.LOCAL_PG === "1" && ["127.0.0.1", "localhost"].includes(u.hostname) && u.pathname.endsWith("_test");
+  } catch {
+    return false;
+  }
+})();
+const HOST = "localhost:3999";
+
+describe.skipIf(!ok)("returns on a local Postgres", () => {
+  let pool: import("pg").Pool;
+  let n = Date.now() % 1_000_000_000;
+  let ipN = 0;
+  const setReturns = async (s: Partial<ReturnsSetting> = {}) =>
+    void (await pool.query(`INSERT INTO platform_settings (key, value) VALUES ('order_returns', $1) ON CONFLICT (key) DO UPDATE SET value = $1`, [JSON.stringify({ ...RETURNS_DEFAULT, ...s })]));
+  const req = (path: string, method = "GET", body?: unknown, cookie = "", ip = "") => {
+    now.ip = ip || `10.2.${Math.floor(++ipN / 250)}.${ipN % 250}`;
+    return new NextRequest(`http://${HOST}${path}`, {
+      method,
+      headers: { host: HOST, origin: `http://${HOST}`, cookie, "content-type": "application/json", "x-forwarded-for": now.ip },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  };
+  const cookieOf = (res: NextResponse) => res.cookies.getAll().map((c) => `${c.name}=${c.value}`).join("; ");
+
+  type Shop = { id: string; slug: string; cookie: string };
+  async function store(): Promise<Shop> {
+    const k = ++n;
+    const { rows } = await pool.query(`INSERT INTO accounts (name, email, phone, password_hash) VALUES ('T', $1, $2, 'none') RETURNING id`, [`r${k}@example.test`, `+9627${k}`]);
+    const id = String(rows[0].id);
+    const slug = `ret-${k}`;
+    await pool.query(
+      `INSERT INTO shops (account_id, name, slug, setup_done, published, plan) VALUES ($1, $2, $2, 9, true, 'pro') ON CONFLICT (account_id) DO UPDATE SET name = $2, slug = $2, published = true, plan = 'pro'`,
+      [id, slug],
+    );
+    const setup = { name: slug, slug, pickup: true, pickupAddress: { city: "Amman", address: "Street 1" }, pays: { cash: true } };
+    const products = [
+      { id: 1, name: "Oud", price: 10, quantity: 20, kind: "standard", cost: 4 },
+      { id: 2, name: "Musk", price: 5, quantity: 20, kind: "standard", cost: 2 },
+      { id: 3, name: "Guide", price: 3, unlimited: true, quantity: 0, kind: "digital" },
+    ];
+    for (const [key, value] of [["seen-setup", setup], ["seen-products", products], ["seen-storefront", {}]] as const) await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, $2, $3)`, [id, key, JSON.stringify(value)]);
+    const res = NextResponse.json({});
+    await (await import("./auth")).startSession(res, req("/"), id);
+    return { id, slug, cookie: cookieOf(res) };
+  }
+  let who = 0;
+  type Placed = { id: string; number: number; phone: string; email: string };
+  async function order(s: Shop, lines: { id: number; qty: number }[] = [{ id: 1, qty: 3 }, { id: 2, qty: 1 }], delivered = true): Promise<Placed> {
+    const { placeStoreOrder, setStoreOrderStatus } = await import("./storeOrders");
+    const phone = `079${1_000_000 + ((n + ++who * 7919) % 8_999_999)}`;
+    const email = `c${++n}@example.test`;
+    const r = await placeStoreOrder(s.slug, { lines, customer: { name: "Sara Test", phone, email, fulfil: "pickup", pay: "cash" }, lang: "en" });
+    expect(r.status).toBe(200);
+    const { rows } = await pool.query(`SELECT id, number FROM store_orders WHERE account_id = $1 ORDER BY id DESC LIMIT 1`, [s.id]);
+    const o = { id: String(rows[0].id), number: Number(rows[0].number), phone, email };
+    if (delivered) for (const st of ["processing", "delivered"]) expect(await setStoreOrderStatus(s.id, o.id, st)).toMatchObject({ result: "ok" });
+    return o;
+  }
+  const stock = async (s: Shop) => (JSON.parse((await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [s.id])).rows[0].value) as { quantity: number }[]).slice(0, 2).map((p) => p.quantity);
+  const refunds = async (s: Shop) => (await pool.query(`SELECT amount, lines, undone_at FROM order_refunds WHERE account_id = $1 ORDER BY id`, [s.id])).rows.map((r) => ({ amount: Number(r.amount), part: !!r.lines, undone: !!r.undone_at }));
+  const statusOf = async (o: Placed) => (await pool.query(`SELECT status FROM store_orders WHERE id = $1`, [o.id])).rows[0].status;
+  const pub = async (what: "" | "code" | "verify" | "open", slug: string, body: unknown, o: { cookie?: string; ip?: string } = {}) => {
+    const m = what === "code" ? await import("@/app/api/public/store/[slug]/return/code/route") : what === "verify" ? await import("@/app/api/public/store/[slug]/return/verify/route") : what === "open" ? await import("@/app/api/public/store/[slug]/return/open/route") : await import("@/app/api/public/store/[slug]/return/route");
+    const res = await m.POST(req(`/api/public/store/${slug}/return/${what}`, "POST", body, o.cookie, o.ip), { params: Promise.resolve({ slug }) });
+    return { status: res.status, body: await res.json() };
+  };
+  const step = async (s: Shop, id: string, body: unknown) => {
+    const { POST } = await import("@/app/api/returns/[id]/route");
+    const res = await POST(req(`/api/returns/${id}`, "POST", body, s.cookie), { params: Promise.resolve({ id }) });
+    return { status: res.status, body: await res.json() };
+  };
+  const list = async (s: Shop) => {
+    const { GET } = await import("@/app/api/returns/route");
+    return (await GET(req("/api/returns", "GET", undefined, s.cookie))).json();
+  };
+  const ask = async (s: Shop, o: Placed, lines: { i: number; q: number }[], by: "customer" | "merchant" = "customer") => (await import("./returns")).askReturn({ accountId: s.id, source: "store", number: o.number }, { lines, reason: "damaged" }, by);
+  /* the whole way of a request, to the money given back */
+  const through = async (s: Shop, o: Placed, lines: { i: number; q: number }[], put = lines.map(() => true), amount?: number) => {
+    const a = await ask(s, o, lines);
+    if (a.result !== "ok") throw new Error(a.result);
+    expect((await step(s, a.id, { step: "accept" })).status).toBe(200);
+    expect((await step(s, a.id, { step: "receive", stock: put })).status).toBe(200);
+    const offer = (await list(s)).list[0].offer as number;
+    const r = await step(s, a.id, { step: "refund", amount: amount ?? offer, pay: "cash" });
+    expect(r.status).toBe(200);
+    return { id: a.id, offer, ...r.body };
+  };
+  const shopperCookie = async (phone: string) => {
+    const m = await import("./shoppers");
+    const { savedMobile } = await import("@/components/phone");
+    const p = savedMobile(phone);
+    await m.shopperByPhone(p);
+    const { rows } = await pool.query(`INSERT INTO shopper_accounts (phone, phone_hash) VALUES ($1, $2) ON CONFLICT (phone_hash) DO UPDATE SET phone = EXCLUDED.phone RETURNING id`, [p, m.shopperKey(p)]);
+    const res = NextResponse.json({});
+    await m.startShopperSession(res, req("/"), String(rows[0].id));
+    return cookieOf(res);
+  };
+  const waitMail = async (to: string, has: (m: Mail) => boolean) => {
+    for (let k = 0; k < 60; k++) {
+      const m = mails.find((x) => x.to === to && has(x));
+      if (m) return m;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return null;
+  };
+
+  beforeAll(async () => {
+    pool = await (await import("./db")).db();
+  }, 60_000);
+  beforeEach(() => setReturns());
+  afterAll(() => setReturns());
+
+  /* ---------- who may ask ---------- */
+
+  it("a signed-in shopper opens his own order only, at its own store only", async () => {
+    const [s, other] = [await store(), await store()];
+    const [mine, theirs] = [await order(s), await order(s)];
+    const cookie = await shopperCookie(mine.phone);
+    expect(await pub("open", s.slug, { number: mine.number }, { cookie })).toMatchObject({ status: 200, body: { order: { number: mine.number, state: "ok" } } });
+    for (const [slug, number, c] of [[s.slug, theirs.number, cookie], [other.slug, mine.number, cookie], [s.slug, mine.number, ""], [s.slug, 99_999, cookie]] as const) expect(await pub("open", slug, { number }, { cookie: c })).toEqual({ status: 404, body: { result: "none" } });
+    expect((await pub("", s.slug, { number: theirs.number, lines: [{ i: 0, q: 1 }], reason: "damaged" }, { cookie })).status).toBe(404);
+  });
+
+  it("the delivered email carries a private link that opens that order only; a wrong or ended one opens nothing", async () => {
+    const [s, other] = [await store(), await store()];
+    const o = await order(s);
+    const m = await waitMail(o.email, (x) => !!x.foot?.link);
+    const token = m?.foot?.link?.url.split("#r=")[1] ?? "";
+    expect(token).toHaveLength(43);
+    expect((await pool.query(`SELECT 1 FROM order_return_links WHERE token_hash = $1`, [token])).rows).toHaveLength(0);
+    expect(await pub("open", s.slug, { token })).toMatchObject({ status: 200, body: { order: { number: o.number } } });
+    expect((await pub("open", other.slug, { token })).status).toBe(404);
+    expect((await pub("open", s.slug, { token: `${token.slice(0, 42)}${token[42] === "A" ? "B" : "A"}` })).status).toBe(404);
+    await pool.query(`UPDATE order_return_links SET expires_at = now() - interval '1 second' WHERE store_order_id = $1`, [o.id]);
+    expect((await pub("open", s.slug, { token })).status).toBe(404);
+    expect((await pub("", s.slug, { token, lines: [{ i: 0, q: 1 }], reason: "damaged" })).status).toBe(404);
+  });
+
+  it("the code goes to the saved email only, and the answer never says whether the order exists", async () => {
+    const s = await store();
+    const o = await order(s);
+    const ip = "10.9.0.1";
+    const real = await pub("code", s.slug, { number: o.number, lang: "en", email: "stranger@example.test" }, { ip });
+    const none = await pub("code", s.slug, { number: 77_777, lang: "en" }, { ip });
+    expect(real).toEqual(none);
+    const m = await waitMail(o.email, (x) => !!x.code);
+    expect(m?.code).toMatch(/^\d{6}$/);
+    expect(mails.some((x) => x.to === "stranger@example.test")).toBe(false);
+    const wrong = m?.code === "000000" ? "000001" : "000000";
+    expect(await pub("verify", s.slug, { number: o.number, code: wrong }, { ip })).toEqual({ status: 401, body: { result: "wrong" } });
+    expect(await pub("verify", s.slug, { number: 77_777, code: wrong }, { ip })).toEqual({ status: 401, body: { result: "wrong" } });
+    const good = await pub("verify", s.slug, { number: o.number, code: m?.code }, { ip });
+    expect(good).toMatchObject({ status: 200, body: { result: "ok", order: { number: o.number } } });
+    expect((await pub("open", s.slug, { token: good.body.token })).status).toBe(200);
+  });
+
+  it("codes: the tries run out, and a stranger's wrong tries never lock the customer out", async () => {
+    const s = await store();
+    const o = await order(s);
+    await pub("code", s.slug, { number: o.number, lang: "en" }, { ip: "10.9.1.1" });
+    const code = (await waitMail(o.email, (x) => !!x.code))?.code as string;
+    const bad = code === "111111" ? "111112" : "111111";
+    const seen = new Set<number>();
+    for (let k = 0; k < 9; k++) seen.add((await pub("verify", s.slug, { number: o.number, code: bad }, { ip: "10.9.1.2" })).status);
+    expect(Array.from(seen).sort()).toEqual([401, 429]);
+    expect((await pub("verify", s.slug, { number: o.number, code }, { ip: "10.9.1.2" })).status).toBe(429);
+    expect((await pub("verify", s.slug, { number: o.number, code }, { ip: "10.9.1.1" })).status).toBe(200);
+  });
+
+  it("at most 12 codes a day for one order, whoever asks", async () => {
+    const s = await store();
+    const o = await order(s);
+    for (let k = 0; k < 15; k++) expect((await pub("code", s.slug, { number: o.number, lang: "en" }, { ip: `10.8.0.${k + 1}` })).body.result).toBe("sent");
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(mails.filter((x) => x.to === o.email && x.code).length).toBe(12);
+  });
+
+  it("two stores never see or change each other's requests, photos included", async () => {
+    const [s, other] = [await store(), await store()];
+    const o = await order(s);
+    const cookie = await shopperCookie(o.phone);
+    const png = await sharp({ create: { width: 40, height: 40, channels: 3, background: "#ae72ff" } }).png().toBuffer();
+    const r = await pub("", s.slug, { number: o.number, lines: [{ i: 0, q: 1 }], reason: "wrong", note: "Not mine", photos: [`data:image/png;base64,${png.toString("base64")}`] }, { cookie });
+    expect(r).toMatchObject({ status: 200, body: { order: { state: "open" } } });
+    const mine = (await list(s)).list[0];
+    expect(mine).toMatchObject({ number: o.number, note: "Not mine", reason: "wrong", status: "requested", offer: 10 });
+    expect(mine.photos).toHaveLength(1);
+    expect((await list(other)).list).toEqual([]);
+    expect((await step(other, mine.id, { step: "accept" })).status).toBe(404);
+    const photo = await import("@/app/api/returns/photos/[id]/route");
+    const get = async (x: Shop) => (await photo.GET(req("/api/returns/photos/x", "GET", undefined, x.cookie), { params: Promise.resolve({ id: mine.photos[0] }) })).status;
+    expect([await get(s), await get(other)]).toEqual([200, 404]);
+    const raw = (await pool.query(`SELECT data FROM order_return_photos WHERE id = $1`, [mine.photos[0]])).rows[0].data as Buffer;
+    expect(raw.includes(Buffer.from("PNG"))).toBe(false);
+    expect((await pool.query(`SELECT kind FROM notifications WHERE account_id = $1 AND kind = 'returnRequested'`, [s.id])).rows).toHaveLength(1);
+    expect((await pub("", s.slug, { number: o.number, lines: [{ i: 0, q: 1 }], reason: "wrong", photos: ["data:image/png;base64,AAAA"] }, { cookie })).status).toBe(400);
+  });
+
+  /* ---------- the store's rules ---------- */
+
+  it("only a delivered order, within the days, with what can be returned; the merchant himself may after them", async () => {
+    const s = await store();
+    const waiting = await order(s, [{ id: 1, qty: 1 }], false);
+    expect(await ask(s, waiting, [{ i: 0, q: 1 }])).toEqual({ result: "not-delivered" });
+    const o = await order(s, [{ id: 1, qty: 2 }, { id: 3, qty: 1 }]);
+    expect(await ask(s, o, [{ i: 1, q: 1 }])).toEqual({ result: "not-returnable" });
+    expect(await ask(s, o, [{ i: 0, q: 3 }])).toEqual({ result: "not-returnable" });
+    const { saveStoreReturns } = await import("./returns");
+    expect(await saveStoreReturns(s.id, { ask: true, days: 3, except: [1], digital: true })).toBe("ok");
+    expect(await ask(s, o, [{ i: 0, q: 1 }])).toEqual({ result: "not-returnable" });
+    expect((await ask(s, o, [{ i: 1, q: 1 }])).result).toBe("ok");
+    await saveStoreReturns(s.id, { ask: true, days: 3, except: [], digital: false });
+    const late = await order(s);
+    await pool.query(`UPDATE store_orders SET delivered_at = now() - interval '5 days', first_delivered_at = now() - interval '5 days' WHERE id = $1`, [late.id]);
+    expect(await ask(s, late, [{ i: 0, q: 1 }])).toEqual({ result: "late" });
+    expect((await ask(s, late, [{ i: 0, q: 1 }], "merchant")).result).toBe("ok");
+    await saveStoreReturns(s.id, { ask: false, days: 3, except: [], digital: false });
+    expect(await ask(s, await order(s), [{ i: 0, q: 1 }])).toEqual({ result: "off" });
+  });
+
+  it("Diwan's switch off refuses every request and step", async () => {
+    const s = await store();
+    const o = await order(s);
+    const a = await ask(s, o, [{ i: 0, q: 1 }]);
+    await setReturns({ on: false });
+    expect(await ask(s, await order(s), [{ i: 0, q: 1 }])).toEqual({ result: "off" });
+    expect(await ask(s, await order(s), [{ i: 0, q: 1 }], "merchant")).toEqual({ result: "off" });
+    if (a.result === "ok") expect((await step(s, a.id, { step: "accept" })).status).toBe(403);
+    expect(await list(s)).toMatchObject({ settings: { on: false }, list: [] });
+  });
+
+  /* ---------- the money and the stock ---------- */
+
+  it("two presses at once: one request, one answer, the stock and the money once", async () => {
+    const s = await store();
+    const o = await order(s);
+    expect(await stock(s)).toEqual([17, 19]);
+    const asked = await Promise.all([ask(s, o, [{ i: 0, q: 2 }]), ask(s, o, [{ i: 0, q: 2 }])]);
+    expect(asked.map((x) => x.result).sort()).toEqual(["ok", "open"]);
+    const id = (asked.find((x) => x.result === "ok") as { id: string }).id;
+    const twice = async (body: unknown) => (await Promise.all([step(s, id, body), step(s, id, body)])).map((x) => x.status).sort();
+    expect(await twice({ step: "accept" })).toEqual([200, 409]);
+    expect(await twice({ step: "receive", stock: [true] })).toEqual([200, 409]);
+    expect(await stock(s)).toEqual([19, 19]);
+    expect((await step(s, id, { step: "refund", amount: 36, pay: "cash" })).body.result).toBe("amount");
+    expect(await twice({ step: "refund", amount: 20, pay: "cliq" })).toEqual([200, 409]);
+    expect(await refunds(s)).toEqual([{ amount: 20, part: true, undone: false }]);
+    expect(await statusOf(o)).toBe("delivered");
+    expect(await stock(s)).toEqual([19, 19]);
+    expect(await waitMail(o.email, (x) => x.subject.includes("أُعيد"))).toBeTruthy();
+  });
+
+  it("a part, then the order refunded by its status: only the rest goes back, and undoing it takes only the rest", async () => {
+    const s = await store();
+    const o = await order(s);
+    await through(s, o, [{ i: 0, q: 2 }]);
+    const { setStoreOrderStatus } = await import("./storeOrders");
+    expect((await setStoreOrderStatus(s.id, o.id, "refunded")).result).toBe("ok");
+    expect(await stock(s)).toEqual([20, 20]);
+    expect(await refunds(s)).toEqual([{ amount: 20, part: true, undone: false }, { amount: 15, part: false, undone: false }]);
+    expect((await setStoreOrderStatus(s.id, o.id, "delivered")).result).toBe("ok");
+    expect(await stock(s)).toEqual([19, 19]);
+    expect(await refunds(s)).toEqual([{ amount: 20, part: true, undone: false }, { amount: 15, part: false, undone: true }]);
+  });
+
+  it("a part then the rest through returns: the order becomes refunded once, and stays so", async () => {
+    const s = await store();
+    const o = await order(s);
+    await through(s, o, [{ i: 0, q: 2 }]);
+    const last = await through(s, o, [{ i: 0, q: 1 }, { i: 1, q: 1 }]);
+    expect(last).toMatchObject({ offer: 15, full: true });
+    expect(await statusOf(o)).toBe("refunded");
+    expect(await stock(s)).toEqual([20, 20]);
+    expect((await refunds(s)).map((r) => r.amount)).toEqual([20, 15]);
+    const { setStoreOrderStatus } = await import("./storeOrders");
+    expect((await setStoreOrderStatus(s.id, o.id, "delivered")).result).toBe("returned");
+    expect(await stock(s)).toEqual([20, 20]);
+    expect(await ask(s, o, [{ i: 0, q: 1 }], "merchant")).toEqual({ result: "not-delivered" });
+  });
+
+  it("pieces he doesn't put back never enter the stock, not by a later refund either", async () => {
+    const s = await store();
+    const o = await order(s);
+    await through(s, o, [{ i: 0, q: 2 }, { i: 1, q: 1 }], [false, true]);
+    expect(await stock(s)).toEqual([17, 20]);
+    const { setStoreOrderStatus } = await import("./storeOrders");
+    await setStoreOrderStatus(s.id, o.id, "cancelled");
+    expect(await stock(s)).toEqual([18, 20]);
+  });
+
+  it("while products are back and the money isn't, the order's status waits; before that a cancel closes the request", async () => {
+    const s = await store();
+    const { setStoreOrderStatus } = await import("./storeOrders");
+    const o = await order(s);
+    const a = (await ask(s, o, [{ i: 0, q: 1 }], "merchant")) as { id: string };
+    await step(s, a.id, { step: "receive", stock: [true] });
+    expect((await setStoreOrderStatus(s.id, o.id, "refunded")).result).toBe("return-open");
+    const o2 = await order(s);
+    const b = (await ask(s, o2, [{ i: 0, q: 1 }])) as { id: string };
+    const before = await stock(s);
+    expect((await setStoreOrderStatus(s.id, o2.id, "refunded")).result).toBe("ok");
+    expect((await list(s)).list.find((x: { id: string }) => x.id === b.id).status).toBe("closed");
+    expect((await step(s, b.id, { step: "accept" })).status).toBe(409);
+    expect(await stock(s)).toEqual([before[0] + 3, before[1] + 1]);
+  });
+
+  it("refused with a reason, he may ask again, five times at most", async () => {
+    const s = await store();
+    const o = await order(s);
+    for (let k = 0; k < 5; k++) {
+      const a = (await ask(s, o, [{ i: 0, q: 1 }])) as { id: string };
+      expect((await step(s, a.id, { step: "refuse", reason: "" })).status).toBe(400);
+      expect((await step(s, a.id, { step: "refuse", reason: "Used" })).status).toBe(200);
+    }
+    expect(await ask(s, o, [{ i: 0, q: 1 }])).toEqual({ result: "many" });
+    expect(await stock(s)).toEqual([17, 19]);
+    expect(await refunds(s)).toEqual([]);
+  });
+
+  it("the reports take off only what came back, on its day; a month closed before keeps its numbers", async () => {
+    const s = await store();
+    const o = await order(s);
+    /* sold and delivered last month, which then closed */
+    const last = new Date(Date.now() - 32 * 86_400_000);
+    await pool.query(`UPDATE accounts SET created_at = $2 WHERE id = $1`, [s.id, last]);
+    await pool.query(`UPDATE store_orders SET created_at = $2, delivered_at = $2, first_delivered_at = $2 WHERE id = $1`, [o.id, last]);
+    await pool.query(`UPDATE order_status_history SET changed_at = $2 WHERE store_order_id = $1`, [o.id, last]);
+    const { closedMonths, storeInputs } = await import("./closedMonths");
+    const { storeToday } = await import("@/components/records");
+    const month = storeToday(last).slice(0, 7) as never;
+    const before = JSON.stringify((await closedMonths(s.id, [month])).get(month));
+    expect(before?.length ?? 0).toBeGreaterThan(100);
+    const start = Date.now();
+    const a = (await ask(s, o, [{ i: 0, q: 2 }], "merchant")) as { id: string };
+    await step(s, a.id, { step: "receive", stock: [true] });
+    expect((await step(s, a.id, { step: "refund", amount: 18, pay: "cash" })).status).toBe(200);
+    expect(JSON.stringify((await closedMonths(s.id, [month])).get(month))).toBe(before);
+    const { orders } = await storeInputs(s.id, pool as never);
+    const list = orders as unknown as CountedOrder[];
+    expect(refundsIn(list, { from: 0, to: start - 1000 })).toMatchObject({ count: 0, amount: 0 });
+    expect(refundsIn(list, { from: start - 1000, to: Date.now() + 1000 })).toMatchObject({ count: 1, amount: 18, net: 18, cogs: 8 });
+  });
+});

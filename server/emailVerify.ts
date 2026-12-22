@@ -74,7 +74,9 @@ export const SEND_PER_IP = { max: 20, minutes: 60 };
 export const SHOPPER_SHARED_TRIES = 10;
 /** A shopper's code: every try on it, its asker's included */
 export const SHOPPER_CODE_MAX = SHOPPER_SHARED_TRIES + CODE_TRIES;
-const isShopperRef = (ref: string) => ref.startsWith("sh:");
+/* "rt:<order id>": the code that opens an order's return page (server/returns.ts), held back the same way: anyone can type
+   an order's number, so a stranger's wrong codes must never keep its customer out */
+const isShopperRef = (ref: string) => ref.startsWith("sh:") || ref.startsWith("rt:");
 
 /* "change-old": with 2-step sign-in on, a new email is first approved from the current one (app/api/account/email).
    "staff-login" / "staff-change": Diwan staff's sign-in code and a new email in Diwan (server/staffSignin.ts); their
@@ -82,7 +84,7 @@ const isShopperRef = (ref: string) => ref.startsWith("sh:");
 /* "close": asking Bastah to close the account (app/api/account/close), so a session someone else got hold of can't. */
 export type MerchantCodePurpose = "signup" | "login" | "change" | "twostep" | "change-old" | "close";
 /* "shopper-login": a shopper signing in to his account on the stores (server/shoppers.ts), always by phone, with its own words */
-export type CodePurpose = MerchantCodePurpose | "staff-login" | "staff-change" | "staff-change-old" | "shopper-login";
+export type CodePurpose = MerchantCodePurpose | "staff-login" | "staff-change" | "staff-change-old" | "shopper-login" | "order-return";
 /** The approvals from the current email (merchants' and staff's): each code row names the new address it approves */
 const isApproval = (purpose: string) => purpose === "change-old" || purpose === "staff-change-old";
 /** An email's own words, for codes whose words aren't in codeWords (parts: both languages, server/emailWords.ts bothLangs) */

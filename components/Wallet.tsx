@@ -826,6 +826,7 @@ function Payments({ w, d, lang, tab, setTab }: { w: W; d: WalletData; lang: Lang
                     <td className="end">
                       <span className={r.back ? "back" : undefined}>{cell(r.amount)}</span>
                       {r.back && <div className="small">{t("مسترجع", "Refunded")}</div>}
+                      {!!r.part && <div className="small">{t("أُعيد منها", "Given back")} {cell(r.part)}</div>}
                     </td>
                   </tr>
               ))
