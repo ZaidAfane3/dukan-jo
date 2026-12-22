@@ -5,6 +5,7 @@ import { dateLocale } from "../content";
 import { DatePicker } from "../dash/DatePicker";
 import { jordanMobile, phoneError, typedPhone } from "../phone";
 import { payNote, storePayKey, usePublicSettings } from "../platformPublic";
+import { PaymentMethodIcon } from "../PaymentMethodIcon";
 import { colourName, inLang, KNOWN_CITIES } from "../safeOrder";
 import { currency, moneyIn } from "./parts";
 import { RATING_TEXT_MAX } from "./ratingRules";
@@ -841,6 +842,16 @@ function StatusTag({ status, awaiting, lang }: { status: Order["status"]; awaiti
   );
 }
 
+/** A way to pay with its mark (PaymentMethodIcon.tsx): CliQ is its logo alone, cash and card keep their name beside it */
+function PayName({ pay, name }: { pay: Order["pay"]; name: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 align-middle">
+      <PaymentMethodIcon method={pay} size={20} />
+      <span className={pay === "cliq" ? "sr-only" : undefined}>{name}</span>
+    </span>
+  );
+}
+
 /* how to pay an order waiting for his payment: Diwan's note for that way to pay, else the line every store's checkout
    shows (components/storefront/Cart.tsx) */
 function HowToPay({ pay, lang }: { pay: Order["pay"]; lang: Lang }) {
@@ -849,7 +860,7 @@ function HowToPay({ pay, lang }: { pay: Order["pay"]; lang: Lang }) {
   const note = payNote(platform, storePayKey(pay), lang) || (pay === "card" ? w.cardHow : w.cliqHow);
   return (
     <div className="mx-5 mb-4 flex items-start gap-3 px-4 py-3 text-sm" style={{ background: TINT, borderRadius: "var(--sf-ri)" }}>
-      <span className="shrink-0 font-bold">{w.howToPay}: {w.payNames[pay]}</span>
+      <span className="shrink-0 font-bold">{w.howToPay}: <PayName pay={pay} name={w.payNames[pay]} /></span>
       <span dir="auto" className="opacity-80">{note}</span>
     </div>
   );
@@ -903,7 +914,7 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <span>
           <span className="opacity-70">{w.payWith}: </span>
-          <b>{w.payNames[o.pay]}</b>
+          <b><PayName pay={o.pay} name={w.payNames[o.pay]} /></b>
           {o.paid ? <span className="ms-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">{w.paid}</span> : null}
         </span>
         <span className="opacity-80">{o.fulfil === "pickup" ? w.pickup : o.city ? w.deliverTo.replace("{city}", inLang(o.city, KNOWN_CITIES, lang)) : w.deliverHome}</span>

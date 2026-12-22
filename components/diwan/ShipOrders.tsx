@@ -8,6 +8,7 @@ import { ShipOrderCardsSkeleton } from "./skeletons";
 import { LEVEL_NAMES, SHIP_LEVELS, type ShipLevel } from "./platformSettings";
 import { SpeedBadge } from "../ShipSpeed";
 import { usePrefs } from "../Prefs";
+import { MethodBadge } from "./shopBits";
 
 /* Bastah Ship's orders: every customer order of a store that delivers with Bastah Ship, for Bastah's staff to pick up
    at the store and deliver. Staff mark each one delivered or not delivered (with the reason). Marking it delivered
@@ -298,7 +299,6 @@ function Details({ o }: { o: ShipOrder }) {
   const f = useFmt();
   const box = "rounded-xl bg-soft/60 p-4 ring-1 ring-fg/[0.06]";
   const head = "mb-1 text-sm font-bold";
-  const pay = o.pay === "cash" ? t("Cash on delivery", "الدفع عند الاستلام") : o.pay === "cliq" ? t("CliQ", "كليك") : t("Card", "بطاقة");
   return (
     <div className="grid gap-4 text-sm lg:grid-cols-2">
       <section className={box}>
@@ -347,7 +347,7 @@ function Details({ o }: { o: ShipOrder }) {
         <dl className="mt-2 border-t border-fg/10 pt-2">
           <Row label={t("Delivery fee", "رسوم التوصيل")}><span className="tabular-nums">{f.jod(o.delivery)}</span></Row>
           <Row label={t("Total", "المجموع")}><span className="font-bold tabular-nums">{f.jod(o.total)}</span></Row>
-          <Row label={t("Payment", "الدفع")}>{pay}</Row>
+          <Row label={t("Payment", "الدفع")}><MethodBadge method={o.pay} /></Row>
         </dl>
         {o.pay === "cash" && (
           <p className="mt-2 rounded-lg bg-amber-500/10 px-3 py-2 font-semibold text-amber-800 ring-1 ring-amber-500/25">

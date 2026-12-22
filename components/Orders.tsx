@@ -13,7 +13,7 @@ import { cleanLine } from "./safe";
 import { maskEmail } from "./safeEmail";
 import { CONFIRMED_STATUSES, colourName, holdsStockAfter, lineColour, ownCities, stockNotBack, stockTaken, takeStock } from "./safeOrder";
 import { nextOrderNumber } from "./orderNumbers";
-import { publicSettings, refreshPublicSettings, shipCityLists, usePublicSettings, useSettingsHeard } from "./platformPublic";
+import { publicSettings, refreshPublicSettings, usePublicSettings, useSettingsHeard } from "./platformPublic";
 import { loadSetup } from "./setup";
 import { RequiredMark } from "./Required";
 import { DELETE_REASON, afterDeleteCheck, cleanDeleteReason, deleteReasonOk, everSale, handFactsNow, logDeletion, unlogDeletion } from "./orderDeletions";
@@ -31,7 +31,7 @@ import { EmptyState } from "./dash/EmptyState";
 import { OrderInvoice } from "./InvoiceSheet";
 import { merchantMoney } from "./moneyText";
 import { archivedAtOnce, inArchive, type ArchiveSetting } from "./orderArchive";
-import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
+import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, PayMark, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
 import "./orders.css";
 import { demoActive, storageEventIs, useDemo } from "./demoSandbox";
 import { dropTourMove, noteTourMove } from "./tourMoves";
@@ -1233,7 +1233,7 @@ export function Orders() {
   const whenWords = (h: number) => (lang === "en" ? b.archiveWhen(h).replace(/^After/, "after") : b.archiveWhen(h));
   const rule = !setting.on ? "" : setting.hours > 0 ? b.ruleAuto(whenWords(setting.hours)) : b.ruleManual;
 
-  /* the manual order panel's lists, read when it opens: his products, each way's cities and fees */
+  /* the manual order panel's lists, read when it opens: his products, his own delivery's cities and fee */
   const manual = useMemo(() => {
     if (!creating) return null;
     const ship = loadSetup()?.shipping;
@@ -1254,9 +1254,8 @@ export function Orders() {
       tax: tax.tax,
       taxWaiting: tax.unheard,
       taxNumber: taxNumberAtSale(invoice),
-      cities: { dukkan: shipCityLists(platform), own: ownCities(ship?.cities) },
-      fees: { dukkan: platform.dukkan_ship.price, own: typeof ship?.fee === "number" ? ship.fee : null },
-      way: ship?.mode === "own" ? ("own" as const) : ("dukkan" as const),
+      cities: ownCities(ship?.cities),
+      fee: typeof ship?.fee === "number" ? ship.fee : null,
     };
   }, [creating, platform, settingsHeard]);
   /* the panel opens before Bastah's settings came (or the last ask failed): ask again now, so its lines can keep a rate */
@@ -1582,7 +1581,7 @@ export function Orders() {
               <div className="chips">
                 {list.map(([v, l]) => (
                   <button key={v} type="button" className="chip" aria-pressed={of[g].has(v)} onClick={() => toggleOf(g, v)}>
-                    <span dir="auto">{l}</span>
+                    {g === "pay" ? <PayMark pay={v as "cliq" | "cash" | "card"} lang={lang} /> : <span dir="auto">{l}</span>}
                   </button>
                 ))}
               </div>
@@ -1677,7 +1676,7 @@ export function Orders() {
         </div>
       )}
 
-      {creating && manual && <ManualOrderPanel lang={lang} products={manual.products} tax={manual.tax} taxWaiting={manual.taxWaiting} taxNumber={manual.taxNumber} cities={manual.cities} fees={manual.fees} way={manual.way} onClose={() => setCreating(false)} onCreate={createManual} />}
+      {creating && manual && <ManualOrderPanel lang={lang} products={manual.products} tax={manual.tax} taxWaiting={manual.taxWaiting} taxNumber={manual.taxNumber} cities={manual.cities} fee={manual.fee} way="own" onClose={() => setCreating(false)} onCreate={createManual} />}
 
       <Toasts list={toasts} />
     </div>

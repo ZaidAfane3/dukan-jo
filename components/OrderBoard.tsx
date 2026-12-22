@@ -130,19 +130,30 @@ export const xIcon = (
 );
 
 /** The payment's logo on a card or a table row (CliQ / cash / card), named for screen readers */
-export function PayLogo({ pay, lang }: { pay?: Order["pay"]; lang: Lang }) {
+export function PayLogo({ pay, lang, bare = false }: { pay?: Order["pay"] | "apple"; lang: Lang; bare?: boolean }) {
   if (!pay) return null;
-  const name = ordersCopy[lang].payNames[pay];
+  const name = pay === "apple" ? "Apple Pay" : ordersCopy[lang].payNames[pay];
   return (
-    <span className="ob-pay" role="img" aria-label={name} title={name}>
+    <span className={bare ? "ob-pay is-bare" : "ob-pay"} role="img" aria-label={name} title={name}>
       {pay === "cash" ? (
         /* a banknote: the Wallet's cash on delivery mark */
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M22 17L22 7C22 5.8954 21.1046 5 20 5L4 5C2.8954 5 2 5.8954 2 7L2 17C2 18.1046 2.8954 19 4 19L20 19C21.1046 19 22 18.1046 22 17ZM14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12ZM17 9L18 9M7 15L6 15" />
         </svg>
       ) : (
-        <img src={pay === "cliq" ? "/logos/cliq-tight.png" : "/logos/visa.png"} alt="" />
+        <img src={pay === "cliq" ? "/logos/cliq-tight.png" : pay === "apple" ? "/logos/applepay.png" : "/logos/visa.png"} alt="" />
       )}
+    </span>
+  );
+}
+
+/** A way to pay as he picks or reads it: always its logo (owner, 22 Dec 2026), with no box around it. Cash has no logo of
+    its own, so its banknote keeps the words beside it. */
+export function PayMark({ pay, lang, cashWords }: { pay: NonNullable<Order["pay"]> | "apple"; lang: Lang; cashWords?: string }) {
+  return (
+    <span className="ob-paymark">
+      <PayLogo pay={pay} lang={lang} bare />
+      {pay === "cash" && <span aria-hidden>{cashWords ?? ordersCopy[lang].payNames.cash}</span>}
     </span>
   );
 }
@@ -490,7 +501,7 @@ export function OrderPanel({
               {row.pay && (
                 <div className="ob-row">
                   <span>{b.payment}</span>
-                  <b>{pickup && row.pay === "cash" ? o.cashPickup : o.payNames[row.pay]}</b>
+                  <b><PayMark pay={row.pay} lang={lang} cashWords={pickup ? o.cashPickup : undefined} /></b>
                 </div>
               )}
               {payState && (
@@ -568,7 +579,8 @@ export function OrderPanel({
 
 /* ---------------- the manual order (wip/manual-order.js) ---------------- */
 
-type Way = "dukkan" | "own" | "pickup";
+/* no Bastah Ship here: he sends an order he adds by hand himself, so Bastah never ships it (owner, 22 Dec 2026) */
+type Way = "own" | "pickup";
 export type ManualOrder = Pick<Order, "customer" | "phone" | "total" | "items" | "fulfil" | "city" | "address" | "delivery" | "pay" | "note" | "shipBy" | "taxNumber">;
 
 /* The manual order's delivery fee and total, to the fils (money has 3 decimals): the fee it starts from written to the
@@ -580,8 +592,8 @@ export const manualTotal = (lines: readonly { price: number; qty: number }[], fe
   fromFils(lines.reduce((n, x) => n + toFils(x.price) * x.qty, 0) + toFils(fee));
 
 /** «طلب يدوي»: an order that came by phone or a message. The customer (name, mobile), the products from his own list
-    (sold-out ones can't be picked; the quantity stops at the stock), the delivery (Bastah Ship / his own courier /
-    pickup, with the city, the fee and the address), the way to pay (CliQ or cash on delivery; Apple Pay and card are
+    (sold-out ones can't be picked; the quantity stops at the stock), the delivery (his own / pickup,
+    with the city, the fee and the address), the way to pay (CliQ or cash on delivery; Apple Pay and card are
     «قريبًا!»), a note, and the totals as he types. */
 export function ManualOrderPanel({
   lang,
@@ -589,8 +601,8 @@ export function ManualOrderPanel({
   tax,
   taxWaiting = false,
   taxNumber = "",
-  cities,
-  fees,
+  cities: ownList,
+  fee: startFee,
   way: startWay,
   onClose,
   onCreate,
@@ -604,10 +616,10 @@ export function ManualOrderPanel({
   taxWaiting?: boolean;
   /* the store's tax number now ("" not registered: reportFacts.ts taxNumberAtSale), kept with the order (R33) */
   taxNumber?: string;
-  /* the cities each way delivers to (his checkout's own lists) */
-  cities: Record<"dukkan" | "own", { en: readonly string[]; ar: readonly string[] }>;
-  /* each way's fee to start from (Bastah Ship's price from Diwan, his courier's fee when he set one) */
-  fees: Record<"dukkan" | "own", number | null>;
+  /* the cities his own delivery goes to (his checkout's own list; none set: every city) */
+  cities: { en: readonly string[]; ar: readonly string[] };
+  /* the delivery fee to start from: his courier's, when he set one */
+  fee: number | null;
   way: Way;
   onClose: () => void;
   onCreate: (o: ManualOrder) => void;
@@ -625,10 +637,9 @@ export function ManualOrderPanel({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [way, setWay] = useState<Way>(startWay);
-  const listFor = (w: Way) => (w === "pickup" ? cities.dukkan : cities[w].en.length ? cities[w] : KNOWN_CITIES);
-  const [city, setCity] = useState(() => listFor(startWay)[lang][0] ?? "");
-  const feeFor = (w: Way) => (w === "pickup" ? "" : manualFeeText(fees[w]));
-  const [fee, setFee] = useState(() => feeFor(startWay));
+  const cities = ownList.en.length ? ownList : KNOWN_CITIES;
+  const [city, setCity] = useState(() => cities[lang][0] ?? "");
+  const [fee, setFee] = useState(() => manualFeeText(startFee));
   const [address, setAddress] = useState("");
   const [pay, setPay] = useState<"cliq" | "cash">("cliq");
   const [note, setNote] = useState("");
@@ -641,7 +652,7 @@ export function ManualOrderPanel({
   const subtotal = manualTotal(priced.map((x) => ({ price: x.price, qty: x.l.qty })), 0);
   const feeNow = way === "pickup" ? 0 : roundFils(Number(latin(fee).trim()) || 0);
   const total = manualTotal(priced.map((x) => ({ price: x.price, qty: x.l.qty })), feeNow);
-  const cityList = listFor(way)[lang];
+  const cityList = cities[lang];
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -668,7 +679,7 @@ export function ManualOrderPanel({
       items,
       fulfil,
       shipBy: way,
-      ...(fulfil === "delivery" && isCity(city, listFor(way)) ? { city } : {}),
+      ...(fulfil === "delivery" && isCity(city, cities) ? { city } : {}),
       ...(fulfil === "delivery" ? { address: address.trim(), delivery: feeNow } : { delivery: 0 }),
       pay,
       ...(note.trim() ? { note: note.trim() } : {}),
@@ -678,7 +689,7 @@ export function ManualOrderPanel({
   };
   const inv = (k: keyof typeof err) => (err[k] ? { "aria-invalid": true as const, "aria-describedby": `mo-${k}-e` } : {});
   const errLine = (k: keyof typeof err) => err[k] && <small className="ob-mo-err" id={`mo-${k}-e`}>{err[k]}</small>;
-  const WAYS: [Way, string][] = [["dukkan", b.ways.dukkan], ["own", b.ways.own], ["pickup", b.ways.pickup]];
+  const WAYS: [Way, string][] = [["own", b.ways.own], ["pickup", b.ways.pickup]];
 
   return (
     <Drawer label={b.manual} onClose={onClose}>
@@ -783,11 +794,6 @@ export function ManualOrderPanel({
                 aria-checked={way === k}
                 onClick={() => {
                   setWay(k);
-                  if (k !== "pickup") {
-                    setFee(feeFor(k));
-                    const list = listFor(k)[lang];
-                    if (!list.includes(city)) setCity(list[0] ?? "");
-                  }
                   setErr((x) => ({ ...x, fee: undefined, address: undefined }));
                 }}
               >
@@ -823,12 +829,12 @@ export function ManualOrderPanel({
           <h3 id="mo-g3">{b.payment}</h3>
           <div className="ob-mo-chips" role="radiogroup" aria-labelledby="mo-g3">
             {(["cliq", "cash"] as const).map((k) => (
-              <button key={k} type="button" role="radio" aria-checked={pay === k} onClick={() => setPay(k)}>{o.payNames[k]}</button>
+              <button key={k} type="button" role="radio" aria-checked={pay === k} onClick={() => setPay(k)}><PayMark pay={k} lang={lang} /></button>
             ))}
             {/* Apple Pay and cards are not open yet (as on the Wallet's ways to pay) */}
-            {["Apple Pay", o.payNames.card].map((l) => (
-              <button key={l} type="button" role="radio" aria-checked={false} disabled aria-disabled>
-                {l} <small>{b.soon}</small>
+            {(["apple", "card"] as const).map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={false} disabled aria-disabled>
+                <PayMark pay={k} lang={lang} /> <small>{b.soon}</small>
               </button>
             ))}
           </div>
