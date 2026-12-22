@@ -58,7 +58,6 @@ export type SiteTheme = { name: Bi; href: string; src: Bi; width: number; height
 /** One question of the FAQ section (/#faq) and its answer. `pending`: a part of the answer still to be confirmed,
     marked on the page and left out of the search engines' copy (components/jsonLd.tsx) */
 export type SiteQuestion = { q: Bi; a: Bi; pending?: Bi };
-export type PaymentLogo = { name: Bi; src: string; width: number; height: number };
 
 export type SiteContent = {
   nav: {
@@ -90,13 +89,7 @@ export type SiteContent = {
     cta2: SiteLink;
     /** the line under the buttons: a registered company */
     note: Bi;
-    address: string;
-    dashboardAlt: Bi;
-    phoneAlt: Bi;
-    paid: { title: Bi; sub: Bi };
-    ship: { title: Bi; sub: Bi };
   };
-  payments: { title: Bi; label: Bi; logos: PaymentLogo[]; cod: Bi };
   features: { eyebrow: Bi; title: Headline; sub: Bi; items: SiteFeature[] };
   experience: {
     buy: SiteRow & { phoneAlt: Bi };
@@ -189,27 +182,12 @@ export const SITE_DEFAULTS: SiteContent = {
     eyebrow: bi("Built for merchants in Jordan", "مُصمّم للتجّار في الأردن"),
     title: head(bi("Commerce, made", "التِّجارة، بشكلٍ"), bi("simple", "بسيطٍ"), bi("and smart.", "وذكيٍّ.")),
     sub: bi(
-      "Build your store in minutes and connect payments, shipping, inventory and marketing in one place. Your success shouldn't need complexity.",
-      "أنشئ متجرك الإلكتروني في دقائق، واربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد. نجاحك لا يحتاج إلى تعقيد.",
+      "Name your store, then scroll and watch it come together: products, payments and orders from all over Jordan.",
+      "سمِّ متجرك، ثم مرّر للأسفل وشاهده يكتمل أمامك: منتجات ومدفوعات وطلبات من كل الأردن.",
     ),
     cta1: CREATE,
     cta2: DEMO,
     note: bi(`Registered Jordanian company · Registration ${REGISTRATION_NUMBER}`, `شركة أردنية مسجّلة · السجل التجاري ${REGISTRATION_NUMBER}`),
-    address: "bastah.co/dashboard",
-    dashboardAlt: bi("Bastah dashboard: sales, visits and orders summary", "لوحة تحكم بسطة: ملخص المبيعات والزيارات والطلبات"),
-    phoneAlt: bi("A demo fashion store on Bastah, on a phone", "متجر أزياء تجريبي على بسطة كما يظهر على الجوال"),
-    paid: { title: bi("Paid with CliQ", "تم الدفع عبر كليك"), sub: bi("Order #1025 · 23 JOD", "طلب #1025 · 23 د.أ") },
-    ship: { title: bi("Bastah Ship", "شحن بسطة"), sub: bi("Or your own courier", "أو شركة التوصيل الخاصة بك") },
-  },
-  payments: {
-    title: bi("Payment methods", "طرق الدفع"),
-    label: bi("Familiar payment methods your customers already trust", "طرق دفع مألوفة يثق بها عملاؤك"),
-    logos: [
-      { name: bi("Visa", "Visa"), src: "/landing/logos/visa-t.png", width: 92, height: 30 },
-      { name: bi("Apple Pay", "Apple Pay"), src: "/landing/logos/applepay-t.png", width: 73, height: 30 },
-      { name: bi("CliQ", "كليك"), src: "/landing/logos/cliq-t.png", width: 67, height: 30 },
-    ],
-    cod: bi("Cash on delivery", "الدفع عند الاستلام"),
   },
   features: {
     eyebrow: bi("One platform", "منصة واحدة"),

@@ -1,85 +1,59 @@
 "use client";
 
-import { useId } from "react";
-import { Arrow, useAppLink, useMagnetic } from "./Nav";
+import { useId, type FormEvent } from "react";
+import { Arrow } from "./Nav";
 import { linkAttrs } from "./siteContent";
-import { Headline, Shot } from "./Sections";
+import { Headline } from "./Sections";
 import { useSite } from "./useSiteContent";
+import { ACCOUNT_LIMITS } from "./safeAccount";
+import { STORY } from "./story/storyContent";
+import { useStory } from "./story/useStory";
 
-/* The top of the landing page: the headline with its calligraphic word, the two buttons and the registered-company line,
-   and beside them the dashboard in a browser window with a store on a phone in front and two small cards (a CliQ payment,
-   Bastah Ship). Its words come one after another and the pictures rise in after them (home.css .is-home heroIn). */
+/* The top of the landing page, and the first step of its story (components/story/Story.tsx, which draws the store beside
+   it): the headline with its calligraphic word, the store's name to type, and the registered-company line. The name shows
+   on the store as it is typed, and goes with him down the page and into his account. Its words come one after another
+   (home.css .is-home heroIn). */
 export function Hero() {
-  const { s } = useSite();
+  const { s, lang } = useSite();
+  const { draft, change } = useStory();
   const h = s.hero;
-  const appLink = useAppLink();
-  const magnet = useMagnetic<HTMLAnchorElement>();
+  const t = STORY.hero;
+  const id = useId();
+  /* on to the next step, with the name as it is (he can come back to it) */
+  const go = (e: FormEvent) => {
+    e.preventDefault();
+    (document.activeElement as HTMLElement | null)?.blur();
+    document.getElementById("story-kind")?.scrollIntoView();
+  };
   return (
-    <section className="hero">
-      <div className="wrap">
-        <div className="hero__copy">
-          <span className="eyebrow">{h.eyebrow}</span>
-          <h1 className="display" style={{ marginTop: 22 }}>
-            <Headline h={h.title} />
-          </h1>
-          <p className="lead">{h.sub}</p>
-          <div className="actions">
-            {h.cta1.href && (
-              <a ref={magnet} className="btn btn--fill btn--lg" {...linkAttrs(appLink(h.cta1.href))}>
-                {h.cta1.label}
-                <Arrow />
-              </a>
-            )}
-            {h.cta2.href && (
-              <a className="btn btn--ghost btn--lg" {...linkAttrs(h.cta2.href)}>
-                {h.cta2.label}
-              </a>
-            )}
-          </div>
-          <div>
-            <span className="hero__note rgp-line">
-              <RegistrationPin />
-              {h.note}
-            </span>
-          </div>
+    <div className="hero__copy">
+      <span className="eyebrow">{h.eyebrow}</span>
+      <h1 className="display" style={{ marginTop: 22 }}>
+        <Headline h={h.title} />
+      </h1>
+      <p className="lead">{h.sub}</p>
+      <form className="st-start" onSubmit={go}>
+        <label htmlFor={id}>{t.label[lang]}</label>
+        <div>
+          <input id={id} value={draft.name} onChange={(e) => change({ name: e.target.value })} placeholder={t.ph[lang]} maxLength={ACCOUNT_LIMITS.storeName} autoComplete="off" enterKeyHint="go" />
+          <button type="submit" className="btn btn--fill">
+            {t.go[lang]}
+            <Arrow />
+          </button>
         </div>
-        <div className="stage">
-          <div className="browser">
-            <div className="browser__bar" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-              <span className="browser__url">{h.address}</span>
-            </div>
-            <Shot name="dash-dashboard" widths={[480, 800, 1200, 1600, 2000]} fallback={1200} sizes="(max-width: 1100px) 100vw, 1080px" alt={h.dashboardAlt} width={2880} height={1800} eager />
-          </div>
-          <div className="phone">
-            <Shot name="store-mada-m" widths={[300, 500, 700]} fallback={700} sizes="260px" alt={h.phoneAlt} width={1170} height={2532} eager />
-          </div>
-          {/* the two cards carry the real marks: CliQ's logo for the CliQ payment, Bastah's B for Bastah Ship (owner, 18 Dec 2026) */}
-          <div className="chip chip--a">
-            <span className="chip__ic chip__ic--logo">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logos/cliq-tight.png" alt="CliQ" width={515} height={229} />
-            </span>
-            <span>
-              {h.paid.title}
-              <small>{h.paid.sub}</small>
-            </span>
-          </div>
-          <div className="chip chip--b">
-            <span className="chip__ic chip__ic--logo">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/bastah-b.svg" alt="" width={104} height={104} />
-            </span>
-            <span>
-              {h.ship.title}
-              <small>{h.ship.sub}</small>
-            </span>
-          </div>
-        </div>
+      </form>
+      {h.cta2.href && (
+        <a className="textlink" {...linkAttrs(h.cta2.href)}>
+          {h.cta2.label}
+        </a>
+      )}
+      <div>
+        <span className="hero__note rgp-line">
+          <RegistrationPin />
+          {h.note}
+        </span>
       </div>
-    </section>
+    </div>
   );
 }
 

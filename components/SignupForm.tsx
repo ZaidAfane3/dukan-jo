@@ -26,6 +26,9 @@ import { usePageTitle } from "./pageTitle";
 import { LegalText } from "./LegalText";
 import { SignupPanel } from "./signup/SignupPanel";
 import { LEGAL_WORDS } from "./legalContent";
+import { carryDraft } from "./story/carryDraft";
+import { StoryWaiting } from "./story/StoryWaiting";
+import { forgetStory } from "./story/useStory";
 
 type Tab = "create" | "login";
 
@@ -244,7 +247,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
         setCodeStep(null);
         setBusy(false);
         /* what was typed is gone with the old page: the account just made, as the server has it, is what setup keeps */
-        if (r === "ok") enter("create", madeProfile() ?? { name: "", email, phone: "" });
+        if (r === "ok") void enter("create", madeProfile() ?? { name: "", email, phone: "" });
       });
       return () => {
         off = true;
@@ -340,12 +343,12 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
       }
       goTo = afterSignIn();
     }
-    if (valid) enter(tab, { name, email, phone }, goTo);
+    if (valid) await enter(tab, { name, email, phone }, goTo);
   };
 
   /* Signed up or in (or into the platform tour): what this tab keeps of the account, then on to setup, the dashboard or
      the tour. `p`: the account's name, email and mobile as kept (the form's, or the server's after a refresh). */
-  function enter(kind: Tab, p: { name: string; email: string; phone: string }, goTo = "/onboarding") {
+  async function enter(kind: Tab, p: { name: string; email: string; phone: string }, goTo = "/onboarding") {
     /* Kept only for this browser session, so setup can offer it as the support number. */
     try {
       if (kind === "create") {
@@ -374,6 +377,12 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
             pays: prev ? prev.pays : [],
           });
         }
+        /* the store he put together on the landing page before he had an account (components/story) goes into this one. The
+           button stays busy meanwhile, so the setup opens with everything in it */
+        setBusy(true);
+        await carryDraft();
+        forgetStory();
+        setBusy(false);
       }
       else sessionStorage.removeItem("seen-account-phone");
     } catch {
@@ -560,6 +569,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
               into the address */}
           <form method="post" action="#" onSubmit={onSubmit} className="mt-8 space-y-5" noValidate>
             <RequiredNote text={requiredNote[lang]} show={hasErrors(errors)} />
+            {tab === "create" && <StoryWaiting lang={lang} />}
             {notice && tab === "login" && (
               <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-primary">
                 {notice(lang)}

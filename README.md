@@ -11,6 +11,12 @@ PostgreSQL.
 
 - **Website:** the landing page, solutions, industries, FAQ, about, contact, privacy and terms, in Arabic (right to left,
   the default) and English (`/en/...`).
+  The landing page is a story the visitor fills in (`components/story/`): he names his store, says what he sells, and gives
+  it a link, products, a colour and ways to pay, then sees it live, its orders landing on the Orders page, and orders from
+  across Jordan. It is kept in his browser (`bastah-story`, 14 days) and put into his new store when he signs up
+  (`carryDraft.ts`): setup, products, and what he sells as his categories. The dashboard pages in it are real screenshots
+  (`public/landing/shots/story-*`) with his rows drawn over them: when the Products or Orders page changes its look, take
+  them again and measure them again (`dashShots.ts`).
 - **Sign-up and setup:** account (email or phone, optional 2-step code), store setup and onboarding.
 - **Merchant dashboard:** orders (board, archive, invoices), products, wallet (commission and the «اعترض» objection),
   marketing (abandoned carts, discounts, campaigns, repurchase reminders, customer notifications), info pages, reports
@@ -116,7 +122,7 @@ Put them in `.env.local` for local work. The main ones:
 ```
 app/          Next.js App Router: website pages, dashboard, /design, /diwan, public stores ([slug]) and the API (app/api)
 components/   UI and shared logic: storefront/ (the store and its design JSON), designer/ (the store designer),
-              dash/ (dashboard parts), diwan/ (Diwan parts), site/ (website pages), the tour sandbox, the theme store
+              dash/ (dashboard parts), diwan/ (Diwan parts), site/ (website pages), story/ (the landing page), the tour sandbox, the theme store
 server/       Server-side code: database schema, accounts and sessions, orders, media, emails, Diwan
 public/       Pictures, logos, theme pictures and the demo store's pictures
 scripts/      One-off tools run by hand: picture sizes, email pictures, email previews

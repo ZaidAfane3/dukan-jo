@@ -8,9 +8,11 @@ import { useHomeLink, useSite } from "./useSiteContent";
 import type { IndustrySlug } from "./site/sitePages";
 import { BuyingPhone, OrderTracking, ReceiptPrinter } from "./LiveCards";
 import { DashMenuPicture } from "./DashMenuPicture";
+import { STORY } from "./story/storyContent";
+import { useStory } from "./story/useStory";
 import "./glassCertificate.css";
 
-/* The landing page's sections under the hero, in order (components/HomePage.tsx): the payment methods strip, the
+/* The landing page's sections under the story (components/story), in order (components/HomePage.tsx): the
    features grid, the buying / delivery / dashboard rows, the themes, the industries, the registration, the questions,
    the last banner and the footer. Words from components/siteContent.ts, styles from components/home.css. */
 
@@ -103,31 +105,6 @@ const tick = (
     <path d={CHECK} />
   </Icon>
 );
-
-/* ---------- the payment methods strip ---------- */
-
-/** The ways to pay a store offers, under the hero: Visa, Apple Pay, CliQ and cash on delivery */
-export function Payments() {
-  const { s } = useSite();
-  const p = s.payments;
-  return (
-    <section aria-label={p.title}>
-      <div className="wrap strip" data-rv="">
-        <p className="strip__label">{p.label}</p>
-        {p.logos.map((l, i) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img key={i} src={l.src} alt={l.name} width={l.width} height={l.height} loading="lazy" />
-        ))}
-        <span className="cod">
-          <Icon>
-            <path d="M22 17L22 7C22 5.8954 21.1046 5 20 5L4 5C2.8954 5 2 5.8954 2 7L2 17C2 18.1046 2.8954 19 4 19L20 19C21.1046 19 22 18.1046 22 17ZM14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12ZM17 9L18 9M7 15L6 15" />
-          </Icon>
-          {p.cod}
-        </span>
-      </div>
-    </section>
-  );
-}
 
 /* ---------- the features grid ---------- */
 
@@ -669,8 +646,11 @@ export function Faq({ items, title, id = "faq", all = true }: { items?: { q: str
 /* ---------- the last banner ---------- */
 
 export function FinalCta() {
-  const { s } = useSite();
+  const { s, lang } = useSite();
   const c = s.finalCta;
+  /* the store he named at the top of the page (components/story) */
+  const { draft } = useStory();
+  const name = draft.name.trim();
   const appLink = useAppLink();
   const magnet = useMagnetic<HTMLAnchorElement>();
   return (
@@ -678,9 +658,9 @@ export function FinalCta() {
       <div className="wrap">
         <div className="cta on-dark" data-rv="">
           <h2 className="h2">
-            <Headline h={c.title} />
+            {name ? STORY.ask.title[lang].replace("{name}", name) : <Headline h={c.title} />}
           </h2>
-          <p className="lead">{c.body}</p>
+          <p className="lead">{name ? STORY.ask.body[lang] : c.body}</p>
           <div className="actions">
             {c.cta1.href && (
               <a ref={magnet} className="btn btn--fill btn--lg" {...linkAttrs(appLink(c.cta1.href))}>

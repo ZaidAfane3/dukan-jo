@@ -49,6 +49,8 @@ import { KIND_ICONS } from "./kindIcons";
 import { SizesEditor, sortSizes } from "./SizesEditor";
 import { PRODUCT_KINDS, kindHasSizes, kindShips, sizeName, sizeTwice, type ProductKind, type SizeStock } from "./safeOrder";
 import { RudeNote } from "./RudeNote";
+import { lostLink } from "./story/carryDraft";
+import { SWATCHES } from "./storeSwatches";
 import { usePageTitle } from "./pageTitle";
 import { merchantMoney } from "./moneyText";
 import { storageEventIs } from "./demoSandbox";
@@ -59,11 +61,6 @@ import { storageEventIs } from "./demoSandbox";
 
 const TOTAL_TASKS = 6;
 const MAX_DESCRIPTION = 200;
-/* Merchant colour choices, owner 16 Dec 2026: a fresh set with none of the old Dukkan orange, espresso browns or
-   mint/teal. Bastah's Lavender first, then Dark, Cobalt, Raspberry, Sunflower, Emerald, Sky and Forest. Each one reads
-   with white or Dark words (onColor in components/storefront/parts.tsx): the dark ones carry white (4.5:1 or more), the
-   light ones Dark. A store colour is saved as a hex code, so these stay hex. */
-const SWATCHES = ["#ae72ff", "#1f0433", "#2f54c8", "#b0265e", "#f5c842", "#9eec98"];
 
 type LogoFile = { url: string; name: string; size: string };
 
@@ -858,11 +855,14 @@ function LinkStep({ store, onSave }: StepProps) {
   const { lang } = usePrefs();
   const c = content[lang].onboarding;
   const saving = useContext(StepSave);
-  const [slug, setSlug] = useState(store.slug);
+  /* the link he chose on the landing page before he had an account (components/story/carryDraft.ts), if another store took it
+     since: shown here with the reason, so it is not lost without a word */
+  const [lost] = useState(() => (store.slug ? "" : lostLink()));
+  const [slug, setSlug] = useState(store.slug || lost);
   const [touched, setTouched] = useState(false);
   const [tried, setTried] = useState(false);
   /* the link Bastah said belongs to another store (asked on Save, like the Store link page) */
-  const [taken, setTaken] = useState("");
+  const [taken, setTaken] = useState(lost);
   /* the link Bastah said can't be newly chosen (a reserved name): shown with the reserved-name message below */
   const [reserved, setReserved] = useState("");
   /* that link was another store's until recently, kept for it 2 days (server/slugHolds.ts): said so */

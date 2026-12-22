@@ -75,11 +75,60 @@ function SiteBar() {
 /* the soft Lavender glow the real tops have behind their words (home.css .hero:before, .phero:before) */
 const GLOW = <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[520px] bg-[radial-gradient(600px_380px_at_50%_0%,rgb(var(--lavender)/.10),transparent_70%)]" />;
 
-/** Mirrors the top of the landing page (components/Hero.tsx): the header, the small label, the title on two lines, the
+/** Mirrors the top of the landing page (components/story/Story.tsx): the header, then beside each other (one above the other
+    under 901 px) the words of components/Hero.tsx with the store's name to type, and the store under its awning. */
+function HomeSkeleton() {
+  return (
+    <div role="status" aria-label="Loading" className="relative min-h-screen overflow-hidden bg-card">
+      {GLOW}
+      <SiteBar />
+      <div className="relative mx-auto grid max-w-[1240px] px-[18px] min-[521px]:px-6 min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1.04fr)] min-[901px]:gap-x-[clamp(32px,5vw,84px)]">
+        <div className="flex flex-col justify-center pb-7 pt-9 min-[901px]:min-h-[calc(100svh-73px)] min-[901px]:pb-12 min-[901px]:pt-8">
+          <Bone className="h-[30px] w-[193px] !rounded-full ltr:w-[251px]" />
+          <div className="mt-[22px] flex flex-col text-[clamp(40px,4.9vw,72px)]">
+            <div className="flex h-[1.48em] items-center ltr:h-[1.12em]">
+              <Bar className="h-[0.78em] w-[6.6em] max-w-full" />
+            </div>
+            <div className="flex h-[1.48em] items-center ltr:h-[1.12em]">
+              <Bar className="h-[0.78em] w-[4.4em] max-w-full ltr:w-[7em]" />
+            </div>
+          </div>
+          <div className="mt-5 flex max-w-[34em] flex-col gap-3 text-[clamp(18px,1.6vw,21px)]">
+            <Bar className="h-[0.75em] w-full" />
+            <Bar className="h-[0.75em] w-2/3" />
+          </div>
+          <Bar className="mt-8 h-3.5 w-[120px]" />
+          <Bone className="mt-3 h-[116px] w-full max-w-[520px] !rounded-[26px] min-[521px]:h-[60px] min-[521px]:!rounded-full" />
+          <Bar className="mt-7 h-3.5 w-[100px]" />
+          <div className="mt-6 flex items-center gap-[18px]">
+            <Bone className="h-[43px] w-[60px] !rounded-md" />
+            <Bar className="h-3 w-[200px]" />
+          </div>
+        </div>
+        <div className="grid place-items-center">
+          <div className="w-[min(82vw,39svh)] min-[901px]:w-[min(560px,42vw,calc((100svh-150px)*.98))]">
+            <Bone className="h-[clamp(36px,5vw,62px)] w-full !rounded-b-[20px]" />
+            <div className="flex aspect-[1.2] flex-col gap-[4%] rounded-b-[18px] border border-silver bg-card p-[4%]">
+              <Bone className="mx-auto h-[6%] w-1/3 !rounded-full" />
+              <Bone className="h-[34%] w-full" />
+              <div className="grid flex-1 grid-cols-3 gap-[3%]">
+                {[0, 1, 2].map((i) => (
+                  <Bone key={i} className="h-full w-full" />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Mirrors the top of /your-store: the header, the small label, the title on two lines, the
     short text (two lines in Arabic, three in English), the two text links, the registered-company line, and the dashboard
     screenshot in its browser frame (the Arabic dashboard in both languages, its menu on the right) with the phone at the
-    start side. Also the loading screen of /your-store, whose top is the same. */
-export function PageSkeleton() {
+    start side. */
+function PageSkeleton() {
   return (
     <div role="status" aria-label="Loading" className="relative min-h-screen overflow-hidden bg-card">
       {GLOW}
@@ -181,7 +230,8 @@ const SitePageScreen = lazy(() => import("./site/SiteSkeleton").then((m) => ({ d
 export function RouteSkeleton() {
   const path = (usePathname() ?? "/").replace(/(.)\/+$/, "$1");
   const page = sitePageOf(path);
-  if (page === "/" || path === "/your-store") return <PageSkeleton />;
+  if (page === "/") return <HomeSkeleton />;
+  if (path === "/your-store") return <PageSkeleton />;
   const legal = path === "/privacy" || path === "/terms" ? path : null;
   if (page || legal) {
     return (
@@ -234,7 +284,7 @@ export function SkeletonOverlay() {
         visible ? "opacity-100" : "pointer-events-none opacity-0"
       }`}
     >
-      <PageSkeleton />
+      <HomeSkeleton />
     </div>
   );
 }
