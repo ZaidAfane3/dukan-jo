@@ -9,7 +9,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { brandName } from "./content";
+import { brandName, dateLocale } from "./content";
+import { JORDAN_TZ } from "./jordanTime";
+import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { usePageTitle } from "./pageTitle";
@@ -22,7 +24,7 @@ import { serverRows } from "./useStoreOrders";
 import { usePublicSettings } from "./platformPublic";
 import { OrderInvoice } from "./InvoiceSheet";
 import { Skeleton } from "./Skeleton";
-import { ConfirmMove, IC, Money, OrderPanel, Toasts, TwoTone, keyOf, piecesOf, placeOf, useToasts, type ConfirmAsk, type Row } from "./OrderBoard";
+import { ConfirmMove, IC, Money, OrderPanel, StagePill, Toasts, TwoTone, keyOf, piecesOf, placeOf, useToasts, type ConfirmAsk, type Row } from "./OrderBoard";
 import "./orders.css";
 import { EmptyState } from "./dash/EmptyState";
 import { storageEventIs } from "./demoSandbox";
@@ -123,6 +125,13 @@ export function OrdersArchive() {
     void load(next).then((ok) => setRestFailed(!ok)).finally(() => setMore(false));
   }, [filtering, next, more, restFailed]);
   const list = searched.filter(filterBox.match);
+  const monthOf = new Intl.DateTimeFormat(dateLocale(lang), { month: "long", year: "numeric", timeZone: JORDAN_TZ });
+  const byMonth = new Map<string, Row[]>();
+  for (const x of list) {
+    const m = monthOf.format(x.created);
+    byMonth.set(m, [...(byMonth.get(m) ?? []), x]);
+  }
+  const months = [...byMonth];
   const current = [...all, ...(found ?? [])].find((x) => keyOf(x) === selected) ?? null;
 
   const when = (h: number) => (lang === "en" ? b.archiveWhen(h).replace(/^After/, "after") : b.archiveWhen(h));
@@ -190,7 +199,11 @@ export function OrdersArchive() {
         </span>
         <div className="ob-head ob-reveal">
           <div>
-            <h1>{b.archiveTitle}</h1>
+            <h1 className="flex items-center gap-3">
+              {/* the folder opens once as the page does */}
+              <TwoTone {...IC.archive} size={38} className="ob-archopen" />
+              {b.archiveTitle}
+            </h1>
             <p>{b.archiveSub}</p>
           </div>
           <Link href="/orders" className="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold transition hover:opacity-70">
@@ -199,21 +212,6 @@ export function OrdersArchive() {
         </div>
 
         <div className="ob-reveal">
-          {!setting.on ? (
-            <p className="ob-archset text-sm">{b.archiveOff}</p>
-          ) : (
-            <label className="ob-archset">
-              <span>
-                <b>{b.archiveSetTitle}</b>
-                <small>{b.archiveSetText}</small>
-              </span>
-              {/* PARITY: use <Gooey> (the shared gooey dropdown) */}
-              <select className="ob-field" value={setting.hours} disabled={saving} onChange={(e) => void choose(Number(e.target.value))}>
-                {ARCHIVE_HOURS.map((h) => <option key={h} value={h}>{b.archiveWhen(h)}</option>)}
-              </select>
-            </label>
-          )}
-
           {state === "failed" && (
             <p role="alert" className="mb-3 text-sm text-rose-600">
               {o.loadFailed}{" "}
@@ -222,7 +220,7 @@ export function OrdersArchive() {
           )}
 
           {state === "loading" ? (
-            <div className="ob-archgrid">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[112px] w-full !rounded-[14px]" />)}</div>
+            <div className="ob-archgrid">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[150px] w-full !rounded-[14px]" />)}</div>
           ) : (
             <>
               {all.length > 0 && (
@@ -232,8 +230,12 @@ export function OrdersArchive() {
                 </div>
               )}
               {list.length ? (
+                /* by the month they were placed in, newest first */
+                months.map(([month, inMonth]) => (
+                <section key={month} aria-label={month}>
+                <h2 className="ob-archmonth"><span>{month}</span></h2>
                 <div className="ob-archgrid">
-                  {list.map((x) => (
+                  {inMonth.map((x) => (
                     <div
                       key={keyOf(x)}
                       role="button"
@@ -248,11 +250,19 @@ export function OrdersArchive() {
                     >
                       <div className="row1">
                         <span><bdi dir="ltr">#{x.id}</bdi></span>
-                        {/* a cancelled or refunded order (archived at once) says its status, not when it was delivered */}
-                        <span>{x.status === "delivered" ? b.deliveredAgo(days(x)) : o.statuses[x.status]}</span>
+                        <StagePill status={x.status} label={o.statuses[x.status]} />
                       </div>
-                      <b dir="auto" className="nm">{x.customer}</b>
-                      <div className="mb-2 text-xs text-[var(--o-muted)]">{[placeOf(x, lang), piecesText(piecesOf(x), lang)].filter(Boolean).join(" · ")}</div>
+                      <div className="who">
+                        <div className="min-w-0 flex-1">
+                          <b dir="auto" className="nm">{x.customer}</b>
+                          <small>{[placeOf(x, lang), piecesText(piecesOf(x), lang)].filter(Boolean).join(" · ")}</small>
+                          {x.status === "delivered" && <small>{b.deliveredAgo(days(x))}</small>}
+                        </div>
+                        {/* what was in it: up to three pictures, fanned out a little when the card is pointed at */}
+                        <span className="pics" aria-hidden>
+                          {(x.items ?? []).slice(0, 3).map((it, k) => <ProductPhoto key={k} src={it.image} hue={noPhotoHue(it.id)} className="h-12 w-12 rounded-[12px]" />)}
+                        </span>
+                      </div>
                       <div className="row2">
                         {setting.on && (
                           <button
@@ -271,6 +281,8 @@ export function OrdersArchive() {
                     </div>
                   ))}
                 </div>
+                </section>
+                ))
               ) : all.length ? (
                 <EmptyState compact live icon={<TwoTone {...IC.archive} size={32} />} hint={b.noResults} className="mt-3" />
               ) : (
@@ -294,6 +306,23 @@ export function OrdersArchive() {
                 </div>
               )}
             </>
+          )}
+
+          {/* when delivered orders leave the board, after the orders themselves (owner, 22 Dec 2026: at the bottom) */}
+          {!setting.on ? (
+            <p className="ob-archset text-sm">{b.archiveOff}</p>
+          ) : (
+            <label className="ob-archset">
+              <TwoTone {...IC.archive} size={30} className="flex-none" />
+              <span>
+                <b>{b.archiveSetTitle}</b>
+                <small>{b.archiveSetText}</small>
+              </span>
+              {/* PARITY: use <Gooey> (the shared gooey dropdown) */}
+              <select className="ob-field" value={setting.hours} disabled={saving} onChange={(e) => void choose(Number(e.target.value))}>
+                {ARCHIVE_HOURS.map((h) => <option key={h} value={h}>{b.archiveWhen(h)}</option>)}
+              </select>
+            </label>
           )}
         </div>
       </main>

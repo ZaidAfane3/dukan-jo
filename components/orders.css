@@ -211,7 +211,7 @@ html[dir="ltr"] .ob-dlg .ft .ar svg { transform: scaleX(-1); }
 .ob-arch-pill { background: rgb(var(--silver)); color: rgb(var(--royal)); }
 
 /* ---------- the Archive page ---------- */
-.ob-archset { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 14px; background: var(--o-white); border: 1px solid var(--o-line); margin-bottom: 14px; }
+.ob-archset { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 14px; background: var(--o-white); border: 1px solid var(--o-line); margin-top: 32px; }
 .ob-archset > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .ob-archset b { font-weight: 700; font-size: 13.5px; }
 .ob-archset small { font-size: 12px; color: var(--o-muted); line-height: 1.55; }
@@ -222,7 +222,24 @@ html[dir="ltr"] .ob-dlg .ft .ar svg { transform: scaleX(-1); }
 .ob-archq { max-width: 420px; }
 .ob-archgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 14px; }
 .ob-archgrid .ob-card { margin: 0; cursor: pointer; animation: none; padding: 12px; }
-.ob-archgrid .ob-card b.nm { display: block; margin: 4px 0 6px; font-weight: 600; }
+.ob-archgrid .ob-card { padding: 14px; border-radius: 18px; }
+.ob-archgrid .ob-card .who { display: flex; align-items: center; gap: 10px; min-height: 64px; margin: 10px 0 12px; }
+.ob-archgrid .ob-card b.nm { display: block; font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 0.15em; }
+.ob-archgrid .ob-card small { display: block; font-size: 12px; line-height: 1.6; color: var(--o-muted); }
+.ob-archgrid .ob-card .row2 { padding-top: 12px; border-top: 1px dashed rgb(var(--divider)); }
+/* the products' pictures, one over the other, fanning out when the card is pointed at */
+.ob-archgrid .pics { display: flex; flex: none; padding-inline-end: 2px; }
+.ob-archgrid .pics > * { box-shadow: 0 0 0 2px var(--o-white), 0 4px 10px -4px rgb(var(--dark) / 0.3); transition: transform 0.35s var(--o-spring); }
+.ob-archgrid .pics > * + * { margin-inline-start: -30px; }
+.ob-archgrid .pics > :nth-child(2) { transform: rotate(5deg); }
+.ob-archgrid .pics > :nth-child(3) { transform: rotate(-5deg); }
+.ob-archgrid .ob-card:is(:hover, :focus-visible) .pics > :first-child:not(:only-child) { transform: translateY(-2px) rotate(-6deg); }
+.ob-archgrid .ob-card:is(:hover, :focus-visible) .pics > :nth-child(2) { transform: translateY(-2px) rotate(9deg); }
+/* the month the orders under it were placed in */
+.ob-archmonth { display: flex; align-items: center; gap: 12px; margin: 26px 0 0; font-weight: 700; font-size: 14px; color: var(--o-brand-ink); }
+.ob-archmonth span { padding: 5px 13px; border-radius: 999px; background: var(--o-brand-tint); }
+.ob-archmonth::after { content: ""; flex: 1; height: 1px; background: var(--o-line); }
+.ob-archopen { flex: none; animation: obArchOpen 1s ease-in-out 0.25s 1 both; }
 .ob-archgrid .row2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .ob-back { font-weight: 600; font-size: 12px; color: var(--o-brand-ink); padding: 5px 10px; border-radius: 999px; border: 1px solid rgb(var(--lavender-tint)); background: var(--o-brand-tint); transition: background 0.2s; }
 .ob-back:hover { background: rgb(var(--lavender-tint)); }
@@ -264,7 +281,7 @@ button.ob-mo-x:hover { background: var(--o-line); color: var(--o-ink); }
 .ob-btn--onf { border-color: var(--o-ink); }
 .ob-table td.ck, .ob-table th.ck { text-align: center; }
 .ob-tip > span { display: block; }
-@media (prefers-reduced-motion: reduce) { .ob-toast { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ob-toast, .ob-archopen { animation: none !important; } .ob-archgrid .pics > * { transition: none; } }
 
 @keyframes obRise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes obPop { from { opacity: 0; transform: translateY(16px) scale(0.96); } }
