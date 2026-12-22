@@ -4,7 +4,7 @@ import { useEffect, useId, useRef } from "react";
 import "./paymentsReceipt.css";
 
 /* The Payments page's «مدفوعات بسطة» card picture (owner's spec and demo, 16 Dec 2026): a receipt printing out of a
-   slot, with the four ways' lines, the week's total under a dashed rule and «بانتظار التأكيد» stamped on the cash line.
+   slot, with the four ways' lines, and the week's total under a dashed rule (the cash line's stamp removed by the owner, 22 Dec 2026).
    The art and its CSS are the owner's final art, copied exactly (./paymentsReceipt.css); the hex colours are a fixed
    drawing, kept on purpose. One change, asked by the owner (16 Dec 2026, "use our logos"): the drawings carry the real
    marks the app uses elsewhere (public/landing/logos, as on the sign-up panel's payments slide, SignupPanel.tsx Pay)
@@ -55,14 +55,13 @@ const ICON: Record<Kind, React.ReactNode> = {
 
 type Props = {
   dir: "rtl" | "ltr";
-  /* the four lines, from ./paymentsContent.ts: the way's name and its amount as written; `pending` gets the stamp */
-  rows: { kind: Kind; name: string; amount: string; pending?: boolean }[];
-  stamp: string;
+  /* the four lines, from ./paymentsContent.ts: the way's name and its amount as written */
+  rows: { kind: Kind; name: string; amount: string }[];
   totalLabel: string;
   total: string;
 };
 
-export function PaymentsReceipt({ dir, rows, stamp, totalLabel, total }: Props) {
+export function PaymentsReceipt({ dir, rows, totalLabel, total }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   /* one clip per picture (the spec: unique if the card is ever shown twice on a page) */
   const clip = `rc-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -128,12 +127,11 @@ export function PaymentsReceipt({ dir, rows, stamp, totalLabel, total }: Props) 
         <div className="rc-body" dir={dir}>
           <ul className="rc-rows">
             {rows.map((r) => (
-              <li key={r.kind} className={`rc-row${r.pending ? " rc-row-pending" : ""}`}>
+              <li key={r.kind} className="rc-row">
                 <svg className="rc-ico" viewBox="-28 -25 56 50" aria-hidden="true" focusable="false">{ICON[r.kind]}</svg>
                 <span className="rc-name">{r.name}</span>
                 <span className="rc-dots"></span>
                 <span className="rc-amt">{r.amount}</span>
-                {r.pending && <span className="rc-stamp">{stamp}</span>}
               </li>
             ))}
           </ul>

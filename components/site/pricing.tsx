@@ -1,33 +1,15 @@
 "use client";
 
-import { Icon, useAppLink } from "@/components/Nav";
+import { useAppLink } from "@/components/Nav";
 import { linkAttrs } from "@/components/siteContent";
 import { useSiteLang } from "@/components/useSiteContent";
 import { PageCta, PageFaq } from "./parts";
-import { PLANS, PRICING_FAQ, PRICING_META, PRICING_WORDS, type PlanIcon } from "./pricingContent";
+import { PLANS, PRICING_FAQ, PRICING_WORDS } from "./pricingContent";
 import "./pricing.css";
 
-/* The pricing page (/pricing): glass cards over a lavender sky, the middle plan raised (owner, 22 Dec 2026, after the look of
-   Pinstack's "cloud glass pricing"; the drawing, clouds and code are our own). The clouds glide in once.
+/* The pricing page (/pricing): one glass panel over a lavender sky, a column for each plan, the middle one lit (owner,
+   22 Dec 2026: keep the clouds, modern and minimal; the drawing, clouds and code are our own). The clouds glide in once.
    Words and prices: pricingContent.ts (samples until the owner decides them). Styles: pricing.css. */
-
-const icons: Record<PlanIcon, React.ReactNode> = {
-  store: <path d="M4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9M3 9l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM10 20v-5h4v5" />,
-  box: <path d="M12 3 4 7v10l8 4 8-4V7l-8-4ZM4 7l8 4 8-4M12 11v10" />,
-  cash: <path d="M3 6h18v12H3V6ZM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM6 9v.01M18 15v.01" />,
-  truck: <path d="M2 6h12v11H2V6ZM14 10h4l4 4v3h-8v-7ZM6.500 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17.500 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" />,
-  chart: <path d="M4 4v16h16M8 16v-4M12 16V8M16 16v-6" />,
-  tag: <path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9ZM7.500 7.500v.01" />,
-  cart: <path d="M2 3h3l2.500 12h11L21 7H6M9 20v.01M17 20v.01" />,
-  mail: <path d="M3 5h18v14H3V5ZM3 7l9 6 9-6" />,
-  globe: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3c3 3 3 15 0 18-3-3-3-15 0-18Z" />,
-  courier: <path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11ZM12 12.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z" />,
-  palette: <path d="M4 20l4-1L19 8l-3-3L5 16l-1 4ZM14 7l3 3" />,
-  headset: <path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v5H5a1 1 0 0 1-1-1v-4ZM20 14h-3v5h2a1 1 0 0 0 1-1v-4ZM18 19c0 1.500-2 2-5 2" />,
-  setup: <path d="m5 13 4 4L19 7" />,
-  users: <path d="M4 8h13l-3-3M20 16H7l3 3" />,
-  file: <path d="M6 3h8l5 5v13H6V3ZM14 3v5h5M9 13h6M9 17h6" />,
-};
 
 /** The sky, the title and the plans: also the page's loading screen (SiteSkeleton.tsx) */
 export function PricingSky() {
@@ -43,7 +25,6 @@ export function PricingSky() {
       </div>
       <div className="wrap pr-in">
         <div className="pr-head">
-          <span className="pr-pill">{PRICING_META.title[lang]}</span>
           <h1>
             {w.title.map((t, i) => (
               <span key={i}>{t[lang]} </span>
@@ -71,9 +52,11 @@ export function PricingSky() {
               <h3>{p.listTitle[lang]}</h3>
               <ul>
                 {p.points.map((x) => (
-                  <li key={x.icon}>
-                    <Icon>{icons[x.icon]}</Icon>
-                    {x.text[lang]}
+                  <li key={x.en}>
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="m3.5 8.500 3 3 6-7" />
+                    </svg>
+                    {x[lang]}
                   </li>
                 ))}
               </ul>

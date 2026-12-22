@@ -65,7 +65,6 @@ export const PAYMENTS = {
     sub: bi("Total this week", "المجموع هذا الأسبوع"),
     currency: bi("JOD", "د.أ"),
     names: { visa: bi("Visa", "فيزا"), ap: bi("Apple Pay", "ابل باي"), cliq: bi("CliQ", "كليك"), cod: bi("Cash on delivery", "الدفع عند الاستلام") },
-    toConfirm: bi("To confirm", "بانتظار التأكيد"),
     rows: [
       { kind: "visa" as const, amount: 37 },
       { kind: "ap" as const, amount: 24.5 },

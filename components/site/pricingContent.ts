@@ -22,8 +22,7 @@ export const PRICING_WORDS = {
   zero: { title: bi("No commission on your sales", "بدون عمولة على مبيعاتك"), text: bi("Everything you sell is yours, whatever your plan.", "كل ما تبيعه لك، مهما كانت باقتك.") },
 };
 
-export type PlanIcon = "store" | "box" | "cash" | "truck" | "chart" | "tag" | "cart" | "mail" | "globe" | "courier" | "palette" | "headset" | "setup" | "users" | "file";
-export type Plan = { id: string; name: Bi; price: number; blurb: Bi; go: Bi; listTitle: Bi; points: { icon: PlanIcon; text: Bi }[]; main?: boolean };
+export type Plan = { id: string; name: Bi; price: number; blurb: Bi; go: Bi; listTitle: Bi; points: Bi[]; main?: boolean };
 
 export const PLANS: Plan[] = [
   {
@@ -34,11 +33,11 @@ export const PLANS: Plan[] = [
     go: bi("Get started", "ابدأ الآن"),
     listTitle: bi("Basic includes:", "تشمل الأساسية:"),
     points: [
-      { icon: "store", text: bi("Your store with its own link", "متجرك برابط خاص به") },
-      { icon: "box", text: bi("Products, stock and orders", "المنتجات والمخزون والطلبات") },
-      { icon: "cash", text: bi("CliQ and cash on delivery", "كليك والدفع عند الاستلام") },
-      { icon: "truck", text: bi("Delivery with Bastah Ship", "التوصيل مع شحن بسطة") },
-      { icon: "chart", text: bi("Sales reports", "تقارير المبيعات") },
+      bi("Your store with its own link", "متجرك برابط خاص به"),
+      bi("Products, stock and orders", "المنتجات والمخزون والطلبات"),
+      bi("CliQ and cash on delivery", "كليك والدفع عند الاستلام"),
+      bi("Delivery with Bastah Ship", "التوصيل مع شحن بسطة"),
+      bi("Sales reports", "تقارير المبيعات"),
     ],
   },
   {
@@ -50,11 +49,11 @@ export const PLANS: Plan[] = [
     go: bi("Choose Growth", "اختر النمو"),
     listTitle: bi("Everything in Basic, plus:", "كل ما في الأساسية، بالإضافة إلى:"),
     points: [
-      { icon: "tag", text: bi("Coupons and free delivery offers", "كوبونات وعروض توصيل مجاني") },
-      { icon: "cart", text: bi("Abandoned cart reminders", "تذكير السلات المتروكة") },
-      { icon: "mail", text: bi("Email campaigns", "حملات البريد الإلكتروني") },
-      { icon: "globe", text: bi("Your store in Arabic and English", "متجرك بالعربية والإنجليزية") },
-      { icon: "courier", text: bi("Your own courier", "شركة التوصيل الخاصة بك") },
+      bi("Coupons and free delivery offers", "كوبونات وعروض توصيل مجاني"),
+      bi("Abandoned cart reminders", "تذكير السلات المتروكة"),
+      bi("Email campaigns", "حملات البريد الإلكتروني"),
+      bi("Your store in Arabic and English", "متجرك بالعربية والإنجليزية"),
+      bi("Your own courier", "شركة التوصيل الخاصة بك"),
     ],
   },
   {
@@ -65,11 +64,11 @@ export const PLANS: Plan[] = [
     go: bi("Choose Pro", "اختر الاحترافية"),
     listTitle: bi("Everything in Growth, plus:", "كل ما في النمو، بالإضافة إلى:"),
     points: [
-      { icon: "headset", text: bi("Priority support", "أولوية في الدعم") },
-      { icon: "setup", text: bi("We set up your store with you", "نجهّز متجرك معك") },
-      { icon: "palette", text: bi("Help with your store design", "مساعدة في تصميم متجرك") },
-      { icon: "users", text: bi("Help moving your products", "مساعدة في نقل منتجاتك") },
-      { icon: "file", text: bi("A monthly review of your sales", "مراجعة شهرية لمبيعاتك") },
+      bi("Priority support", "أولوية في الدعم"),
+      bi("We set up your store with you", "نجهّز متجرك معك"),
+      bi("Help with your store design", "مساعدة في تصميم متجرك"),
+      bi("Help moving your products", "مساعدة في نقل منتجاتك"),
+      bi("A monthly review of your sales", "مراجعة شهرية لمبيعاتك"),
     ],
   },
 ];
