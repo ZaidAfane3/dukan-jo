@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "./content";
+import { OrderPath } from "./OrderPath";
 import { BOARD_STAGES, STATUS_PILL, agoText, boardCopy, invoiceWords, ordersCopy, piecesText, type StatusKey } from "./ordersContent";
 import { jordanMobile, jordanNumber } from "./phone";
 import { latin } from "./digits";
@@ -380,6 +381,8 @@ export function OrderPanel({
   const feeOpen = row.delivery === 0 && row.feeOpen === true;
   const feeText = pickup ? b.noCharge : fee === undefined ? null : fee > 0 ? <Money n={fee} lang={lang} /> : feeOpen ? b.feeByStore : <span className="ob-free">{b.free}</span>;
   const place = [row.city && inLang(row.city, KNOWN_CITIES, lang), row.address].filter(Boolean).join(lang === "ar" ? "، " : ", ");
+  const methodText = way && <>{b.ways[way]}{way === "own" && row.speedName && <> · <bdi>{row.speedName[lang]}</bdi></>}</>;
+  const path = !pickup && at >= 0;
   const shown = row.phone ? phoneShown(row.phone) : "";
   /* paid or not: a store order's payLine (cash still to collect says «غير مدفوع بعد», its way to pay is the line above);
      an order from his own preview is a test */
@@ -497,9 +500,13 @@ export function OrderPanel({
           )}
         </div>
 
-        {/* «التوصيل»: how it reaches the customer and where (its fee is in the summary above). The mock-up's
+        {/* delivered to the customer and on one of the five stages: the journey, then the delivery (OrderPath.tsx) */}
+        {path && <OrderPath key={row.id} lang={lang} at={at} created={row.created} method={way && methodText} address={place} />}
+
+        {/* the others (pickup, cancelled, refunded): the delivery here and the plain list of stages at the end.
+            «التوصيل»: how it reaches the customer and where (its fee is in the summary above). The mock-up's
             «المدة المتوقعة» and «رقم الشحنة» are left out: orders keep neither. */}
-        {(way || place) && (
+        {!path && (way || place) && (
           <>
             <h3 className="ob-h3">{b.delivery}</h3>
             <div className="ob-soft ob-box">
@@ -507,7 +514,7 @@ export function OrderPanel({
                 <div className="ob-row">
                   <span>{b.method}</span>
                   {/* with his own courier's option, its name too («مندوبك · سريع») */}
-                  <b>{b.ways[way]}{way === "own" && row.speedName && <> · <bdi>{row.speedName[lang]}</bdi></>}</b>
+                  <b>{methodText}</b>
                 </div>
               )}
               {pickup ? (
@@ -530,18 +537,22 @@ export function OrderPanel({
         {extras}
 
         {/* «مسار الطلب»: the five stages, ticked up to where the order is */}
-        <h3 className="ob-h3" style={{ marginBottom: 12 }}>{b.journey}</h3>
-        <ul className="ob-timeline">
-          {BOARD_STAGES.map((s, i) => (
-            <li key={s} className={at >= 0 && i <= at ? "done" : ""}>
-              <span className="dot" aria-hidden>{at >= 0 && i <= at ? "✓" : ""}</span>
-              <div>
-                <b className="text-[13px] font-semibold">{o.statuses[s]}</b>
-                <div className="text-xs text-[var(--o-muted)]">{at >= 0 && i <= at ? (i === at ? agoText(row.created, lang) : b.stepDone) : "—"}</div>
-              </div>
-            </li>
-          ))}
-        </ul>
+        {!path && (
+          <>
+            <h3 className="ob-h3" style={{ marginBottom: 12 }}>{b.journey}</h3>
+            <ul className="ob-timeline">
+              {BOARD_STAGES.map((s, i) => (
+                <li key={s} className={at >= 0 && i <= at ? "done" : ""}>
+                  <span className="dot" aria-hidden>{at >= 0 && i <= at ? "✓" : ""}</span>
+                  <div>
+                    <b className="text-[13px] font-semibold">{o.statuses[s]}</b>
+                    <div className="text-xs text-[var(--o-muted)]">{at >= 0 && i <= at ? (i === at ? agoText(row.created, lang) : b.stepDone) : "—"}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
       {(invoice || (onMove && next)) && (
         <footer>
