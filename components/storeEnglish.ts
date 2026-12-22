@@ -82,6 +82,9 @@ export function formLangs(l: StoreLanguage, dashboard: "ar" | "en"): ("ar" | "en
   return l === "both" ? (dashboard === "ar" ? ["ar", "en"] : ["en", "ar"]) : [l];
 }
 
+/** The language a text is written in: Arabic when it holds Arabic letters, else English */
+export const textLang = (s: string): "ar" | "en" => (/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(s) ? "ar" : "en");
+
 /** A design's header with its language set: storeLanguage, and the language button on only for both */
 export function headerWithLanguage<H extends object>(header: H, l: StoreLanguage): H & { storeLanguage: StoreLanguage; showLanguage: boolean } {
   return { ...header, storeLanguage: l, showLanguage: l === "both" };

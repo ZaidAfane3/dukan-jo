@@ -42,6 +42,7 @@ import { inView, NEEDS_WORDS, NeedsTexts, useTextLang } from "./translations";
 import { coverFirstAnywhere, emptyForCustomers, partUnseen, perkHiddenBy, sellsOf, shopAt, showOnWords, type PartData, type Sells } from "../storefront/sections";
 import { useShownRatings } from "../storefront/ratings";
 import { storePays, usePublicSettings } from "../platformPublic";
+import { MissingNote, missingCopy } from "../MissingWords";
 import { designLanguage, headerWithLanguage, STORE_LANGUAGE_WORDS, STORE_LANGUAGES, storeOnlyLang, type StoreLanguage } from "../storeEnglish";
 import { orderPays, savedPays } from "../safeOrder";
 import { load as loadInfoPages, type InfoPage } from "../InfoPages";
@@ -4689,6 +4690,10 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
   /* the description of the language the designer is in (a store in the other language only: its own, as the panels get its
      two descriptions swapped, translations.ts arabicView) */
   const descNow = (lang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? "";
+  /* a store in both languages with its description in one of them only: the one it is missing in */
+  const englishOn = usePublicSettings().store_english.on;
+  const hasDesc = { en: !!draft.identity.descriptionEn?.trim(), ar: !!draft.identity.description?.trim() };
+  const descMissing: Lang | null = storeOnlyLang(cfg, englishOn) === null && hasDesc.en !== hasDesc.ar ? (hasDesc.en ? "ar" : "en") : null;
   /* where the name sits: the header (the page's background), or in the pill style a pill of the text color; and the footer */
   const textNow = useContext(TextColorNow);
   const storeColor = useContext(StoreColorNow);
@@ -4772,6 +4777,7 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
       <Part lang={lang} label={t.identity.description} preview={descNow} spot="footer:about">
         <textarea value={descNow} onChange={(e) => setStore(lang === "en" ? { descriptionEn: e.target.value } : { description: e.target.value })} placeholder={t.identity.descriptionPh} rows={4} maxLength={200} className={`${input} resize-none py-3`} />
         <CharCount value={descNow} max={200} />
+        {descMissing && <MissingNote className="mt-2">{missingCopy[lang].description(descMissing)}{descMissing !== lang && ` ${t.identity.descriptionOther}`}</MissingNote>}
         <RudeNote lang={lang} text={descNow} />
       </Part>
       <Part lang={lang} label={t.identity.favicon} hint={t.identity.faviconHint}>

@@ -63,10 +63,12 @@ export type PublicStore =
 
 /** The parts of a saved product a visitor's storefront reads (useStoreData.ts toStoreProduct). Anything else saved with
     a product (its cost, notes for himself, dates, the bin) never leaves the server. `kind` and `shipping` tell the cart
-    whether it is delivered to an address (safeOrder productShips). */
+    whether it is delivered to an address (safeOrder productShips). The last four, its words in the other language, are sent
+    only by a store in both (components/productWords.ts). */
 export const PUBLIC_PRODUCT_FIELDS = [
   "id", "name", "category", "categories", "price", "sale", "featured", "quantity", "unlimited", "kind", "shipping", "sizes", "sizeChart",
   "colours", "colourPics", "images", "notes", "badge", "description", "brand", "focus",
+  "nameAr", "nameEn", "descriptionAr", "descriptionEn",
 ] as const;
 
 /** «الأكثر مبيعًا» / "Best selling" (decision #24): each product's place in the store's online sales, 1 for the one sold the

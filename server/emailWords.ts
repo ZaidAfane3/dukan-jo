@@ -1,6 +1,7 @@
 import { SITE_HOST } from "@/components/siteAddress";
 import { moneyText, roundFils } from "@/components/moneyText";
 import { colourName, KNOWN_CITIES } from "@/components/safeOrder";
+import { lineName } from "@/components/productWords";
 import { PRODUCT_MAX } from "@/components/records";
 import { storeHome } from "@/components/campaignRules";
 import type { CartAuto } from "@/components/cartReminderRules";
@@ -1038,11 +1039,11 @@ export function reminderEmail(lang: "ar" | "en", o: { store: string; slug: strin
   const words = cartReminderEmail(lang, {
     store: o.store,
     count: o.items.reduce((n, it) => n + (Number(it.qty) || 0), 0),
-    products: o.items.map((it) => String(it.name ?? "")).filter(Boolean),
+    products: o.items.map((it) => lineName(it, lang)).filter(Boolean),
     url: o.url,
     items: o.auto.items
       ? o.items.map((it) => ({
-          name: String(it.name ?? ""),
+          name: lineName(it, lang),
           qty: Number(it.qty) || 0,
           price: Number(it.price) || 0,
           ...(typeof it.size === "string" && it.size ? { size: it.size } : {}),

@@ -1,5 +1,6 @@
 import { cleanLine, cleanLines } from "./safe";
 import { SITE_HOST } from "./siteAddress";
+import { textLang } from "./storeEnglish";
 
 /* The rules of a marketing campaign (Marketing > Campaigns), shared by the page (components/Campaigns.tsx) and the server
    (server/campaigns.ts), so what the form accepts is exactly what the server keeps.
@@ -113,7 +114,7 @@ export function campaignProblems(c: CampaignContent, slug: string, sending: bool
 /** The language a campaign is written in: Arabic when its words hold Arabic letters, else English. The email reads in
     that direction. */
 export const campaignLang = (c: Pick<CampaignContent, "subject" | "heading" | "body">): "ar" | "en" =>
-  /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/.test(`${c.subject} ${c.heading} ${c.body}`) ? "ar" : "en";
+  textLang(`${c.subject} ${c.heading} ${c.body}`);
 
 /* ---------------- the unsubscribe page ----------------
    The page a campaign email's "Unsubscribe" opens (components/Unsubscribe.tsx): one click (owner, 19 Dec 2026), the

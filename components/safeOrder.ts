@@ -7,6 +7,7 @@
 
 import { isJordanMobile, jordanMobile } from "./phone";
 import { cleanLine, cleanMoney, cleanParagraph, cleanText, visibleLength } from "./safe";
+import { lineNames, type LineNames } from "./productWords";
 import { roundFils } from "./moneyText";
 import { FAST_LEVELS, LEVEL_NAMES, type Bi, type DeliveryRules, type BastahShip, type ShipLevel } from "./diwan/platformSettings";
 
@@ -558,7 +559,7 @@ export function salePrice(price: number | null, sale: unknown): number | null {
   return price !== null && s !== null && s < price ? s : null;
 }
 
-export type Sellable = { id: number; name: string; price: number | null; sale: number | null; quantity: number; /* clothing and shoes: each size and its stock */ sizes?: SizeStock[]; /* its colours and their stock (productColours): one must be chosen */ colours?: ColourStock[] };
+export type Sellable = LineNames & { id: number; name: string; price: number | null; sale: number | null; quantity: number; /* clothing and shoes: each size and its stock */ sizes?: SizeStock[]; /* its colours and their stock (productColours): one must be chosen */ colours?: ColourStock[] };
 
 /** What one piece costs: the sale price when there is a valid one, otherwise the price. null: it cannot be sold. */
 export function unitPrice(p: { price: unknown; sale?: unknown }): number | null {
@@ -580,7 +581,8 @@ export function cartQty(n: unknown, available: unknown): number {
   return Math.max(0, Math.min(v, lineMost(available)));
 }
 
-export type PricedLine = { id: number; name: string; qty: number; price: number; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (a product in colours) */ colour?: LineColour };
+/* (LineNames: the name in the store's other language, when the product has one: components/productWords.ts) */
+export type PricedLine = LineNames & { id: number; name: string; qty: number; price: number; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (a product in colours) */ colour?: LineColour };
 
 /** The cart rebuilt from the catalog: unknown, unsellable and sold out products are left out, quantities are cut to
     the stock, and every price is the catalog's. `changed` tells that what the visitor asked for could not all be kept,
@@ -623,7 +625,7 @@ export function priceCart(lines: { id: unknown; qty: unknown; size?: unknown; co
       continue;
     }
     if (qty !== q) changed = true;
-    items.push({ id, name: cleanText(p.name, 120), qty, price, ...(sized ? { size } : {}), ...(c ? { colour: { id: c.id, ar: c.ar, en: c.en, hex: c.hex } } : {}) });
+    items.push({ id, name: cleanText(p.name, 120), ...lineNames(p), qty, price, ...(sized ? { size } : {}), ...(c ? { colour: { id: c.id, ar: c.ar, en: c.en, hex: c.hex } } : {}) });
   }
   return { items, subtotal: toFils(items.reduce((s, it) => s + it.qty * it.price, 0)), changed };
 }

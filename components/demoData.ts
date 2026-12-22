@@ -101,6 +101,9 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
   const p = (id: number, name: [string, string], category: [string, string], brand: [string, string], price: number, cost: number, quantity: number, extra: Extra) => ({
     id,
     name: L(...name),
+    /* the sample store is in both languages: the other one's name and description too (components/productWords.ts) */
+    ...(ar ? { nameEn: name[0] } : { nameAr: name[1] }),
+    ...(extra.description ? (ar ? { descriptionEn: extra.description[0] } : { descriptionAr: extra.description[1] }) : {}),
     price,
     sale: extra.sale ?? null,
     cost,

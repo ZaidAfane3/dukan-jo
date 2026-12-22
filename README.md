@@ -151,7 +151,11 @@ edits). Using one replaces a store's own design and does not change the template
 in the designer's Store identity (kept in the design as `header.storeLanguage`, `components/storeEnglish.ts`; a new store
 is in Arabic). A store in one language shows only that language to every visitor, with no language button, and its
 checkout, order page and emails follow it; the merchant's forms ask the store's texts in that language only. Diwan's
-`store_english` platform setting turns the choice on; with it off every store is in both languages.
+`store_english` platform setting turns the choice on; with it off every store is in both languages. In a store in both,
+a product can also have its name and description in the other language (`components/productWords.ts`): customers reading
+that language see them in the store, the cart, their orders and their emails, and the main words where they are missing.
+The merchant's own pages (orders, invoices, reports) keep the main name. Products, info pages and the store's description
+say when a language is missing.
 
 **The tour (`/demo`)** uses a made-up perfume store, kept in the tab only (`components/demoSandbox.ts`, data in
 `components/demoData.ts`). The store designer opens in it but is view-only. Every dashboard feature shows sample data

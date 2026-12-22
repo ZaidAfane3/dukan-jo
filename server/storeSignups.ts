@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { storeHome } from "@/components/campaignRules";
-import { PRODUCT_MAX } from "@/components/records";
+import { lineName } from "@/components/productWords";
+import { cleanProductWords, PRODUCT_MAX } from "@/components/records";
 import { cleanLine } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { cleanVariant, colourIdOf, colourName, isUnlimited, productColours, productId, productSizes, sellableStock, sizeName, sizeOf, variantKey, variantOf, visitorEmail } from "@/components/safeOrder";
@@ -11,6 +12,7 @@ import { blind, emailKey, plainText, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmailBatch, type Email } from "./email";
 import { backInStockEmail, type EmailLang } from "./emailWords";
+import { storeLangOf } from "./storeEnglish";
 import { findShop, isOpen } from "./storeOrders";
 
 /* The emails visitors leave on a store (table store_signups, server/schema.ts), kept for the store's merchant only:
@@ -345,7 +347,7 @@ type Claimed = { id: string; email: string; lang: EmailLang };
 type ShopRow = { slug: string; name: string; status: string; paused: boolean; published: boolean; setup: string | null };
 
 /* the merchant's store (open or not) and his saved product, or why "Tell them it's back" can't go now */
-async function sellable(accountId: string, product: number, size: string): Promise<{ s: ShopRow; p: Record<string, unknown> } | "none" | "closed" | "sold-out"> {
+async function sellable(accountId: string, product: number, size: string): Promise<{ s: ShopRow; p: Record<string, unknown>; /* the store is in both languages */ both: boolean } | "none" | "closed" | "sold-out"> {
   const shop = await (await db()).query(
     `SELECT s.slug, s.name, s.status, s.paused, s.published, d.value AS setup FROM shops s
        LEFT JOIN store_data d ON d.account_id = s.account_id AND d.key = 'seen-setup' WHERE s.account_id = $1`,
@@ -358,21 +360,22 @@ async function sellable(accountId: string, product: number, size: string): Promi
   const p = (await savedProducts(accountId)).find((x) => !x.deletedAt && productId(x.id) === product);
   if (!p) return "none";
   if (!readyNow(p, size)) return "sold-out";
-  return { s, p };
+  return { s, p, both: (await storeLangOf(await db(), accountId)) === "both" };
 }
 
 /* the emails of one batch, always in the same order and the same words, so the batch sent again under its key (the
    sweep) is the very same request */
-function emailsOf(s: ShopRow, p: Record<string, unknown>, product: number, size: string, rows: Claimed[]): Email[] {
+function emailsOf(s: ShopRow, p: Record<string, unknown>, product: number, size: string, rows: Claimed[], both: boolean): Email[] {
   const store = cleanSetup(parseJson(s.setup))?.name || s.name || s.slug;
-  const name = cleanLine(p.name, PRODUCT_MAX.name);
+  /* its name in each customer's language (a store in one language: its main name) */
+  const words = { name: cleanLine(p.name, PRODUCT_MAX.name), ...(both ? cleanProductWords(p) : {}) };
   const url = `https://${SITE_HOST}/${s.slug}?p=${product}`;
   return [...rows]
     .sort((a, b) => Number(a.id) - Number(b.id))
     .map((x) => {
       /* the size and, for a colour, its name in the customer's language */
       const c = colourOfKey(p, size);
-      const w = backInStockEmail(x.lang, { store, product: name, size: variantOf(p, size).size, colour: c ? colourName(c, x.lang === "en" ? "en" : "ar") : "", url });
+      const w = backInStockEmail(x.lang, { store, product: lineName(words, x.lang === "en" ? "en" : "ar"), size: variantOf(p, size).size, colour: c ? colourName(c, x.lang === "en" ? "en" : "ar") : "", url });
       return { to: x.email, lang: x.lang, subject: w.subject, heading: w.heading, text: w.text, button: w.button, sender: store, contact: storeHome(s.slug), foot: { lang: x.lang, text: w.foot } };
     });
 }
@@ -501,7 +504,7 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
   /* from here on the rows are in the batch: whatever happens (a throw, a restart), the sweep settles them */
   let kept = true;
   try {
-    const emails = emailsOf(ok.s, ok.p, g.id, g.size, go);
+    const emails = emailsOf(ok.s, ok.p, g.id, g.size, go, ok.both);
     let status = await sendEmailBatch(emails, key);
     let maybe = unclear(status);
     /* no answer, or Resend's own trouble: once more under the same key (never sent twice) */
@@ -594,7 +597,7 @@ export async function sweepBackInStock(): Promise<boolean> {
       continue;
     }
     const rows: Claimed[] = mine.rows.map((r) => ({ id: String(r.id), email: visitorEmail(r.email) ?? "", lang: r.lang === "en" ? "en" : "ar" }));
-    const emails = emailsOf(ok.s, ok.p, Number(b.product_id), String(b.size ?? ""), rows);
+    const emails = emailsOf(ok.s, ok.p, Number(b.product_id), String(b.size ?? ""), rows, ok.both);
     let status = await sendEmailBatch(emails, key);
     if (unclear(status)) status = await sendEmailBatch(emails, key);
     const v = verdictOf(status, true);

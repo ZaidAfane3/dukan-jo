@@ -191,7 +191,7 @@ async function sendCodeEmail(pool: Q, c: { accountId: string; code: string; orde
 
   const shop = await shopOf(pool as Pool, c.accountId);
   if (!shop || shop.status === "suspended") return (await rest(), "skip");
-  const o = await orderForEmail(pool, c.accountId, { id: c.orderId }, shop.store);
+  const o = await orderForEmail(pool, c.accountId, { id: c.orderId }, shop.store, "customer");
   if (!o) return (await rest(), "skip");
   /* no address: it can never go */
   if (!o.email) return (await done(), "skip");

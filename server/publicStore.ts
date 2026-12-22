@@ -1,5 +1,5 @@
 import { PUBLIC_PRODUCT_FIELDS, salesRanks, type PublicSetup, type PublicStore } from "@/components/publicStore";
-import { cleanColours, cleanCoupon, parseList, PRODUCT_MAX } from "@/components/records";
+import { cleanColours, cleanCoupon, cleanProductWords, parseList, PRODUCT_MAX } from "@/components/records";
 import { freeDeliveryShown, legacyFreeDelivery } from "@/components/discounts";
 import { readSettings } from "./settings";
 import { publicDiscounts } from "./storeOrders";
@@ -14,6 +14,7 @@ import { keepLegalPages } from "./legalPages";
 import { pagesForShow } from "@/components/diwan/platformSettings";
 import { themeInUse, themeOwner } from "./themeOwnership";
 import { storeOnlyLang } from "@/components/storeEnglish";
+import { mainWordsOnly } from "@/components/productWords";
 import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
 import { shownRatings } from "./storeRatings";
 import { cleanCategoryList, publicCategoryList } from "@/components/storefront/categories";
@@ -55,10 +56,13 @@ const strings = (v: unknown, max: number) => (Array.isArray(v) ? v.filter((x): x
 const TEXT_MAX: Partial<Record<string, number>> = { name: PRODUCT_MAX.name, brand: PRODUCT_MAX.brand, notes: PRODUCT_MAX.notes, badge: PRODUCT_MAX.badge, category: PRODUCT_MAX.category };
 function publicProduct(p: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  const words = cleanProductWords(p);
   for (const k of PUBLIC_PRODUCT_FIELDS) {
     const v = p[k];
     if (v === undefined || v === null) continue;
-    if (k === "categories") out[k] = strings(v, 20)?.map((c) => cleanLine(c, PRODUCT_MAX.category)).filter(Boolean);
+    if (k === "nameAr" || k === "nameEn" || k === "descriptionAr" || k === "descriptionEn") {
+      if (words[k]) out[k] = words[k];
+    } else if (k === "categories") out[k] = strings(v, 20)?.map((c) => cleanLine(c, PRODUCT_MAX.category)).filter(Boolean);
     else if (k === "images") out[k] = strings(v, 8)?.map(safeStoredImage).filter(Boolean);
     else if (k === "sizeChart") {
       const chart = safeStoredImage(v);
@@ -261,6 +265,10 @@ export async function shapePublicStore(
     template = t ? sanitizeDesign(t) : null;
   }
 
+  /* the store's one language while Diwan has the switch on (its «لغة المتجر» / "Store language", Arabic for a design from
+     before it with English off or no design of his own: components/storeEnglish.ts); none for a store in both */
+  const onlyLang = storeOnlyLang(design, (await setting(["store_english"] as const)).store_english.on);
+
   const rawProducts = parse(data.get("seen-products"));
   /* Diwan's product colours off: the store shows no colours (and the server sells as if there were none) */
   const coloursOn = (await setting(["product_colours"] as const)).product_colours.on;
@@ -269,7 +277,9 @@ export async function shapePublicStore(
      never how many sold (components/publicStore.ts salesRanks); the sales are read from the products, no order is read */
   const ranks = (await setting(["best_selling"] as const)).best_selling.on ? salesRanks(shown) : null;
   const products = shown.map((p) => {
-    const out = publicProduct(coloursOn ? p : { ...p, colours: undefined, colourPics: undefined });
+    /* a store in one language sends its products' main words only */
+    const said = onlyLang ? mainWordsOnly(p) : p;
+    const out = publicProduct(coloursOn ? said : { ...said, colours: undefined, colourPics: undefined });
     const rank = ranks?.get(p.id as number);
     return rank ? { ...out, rank } : out;
   });
@@ -281,15 +291,11 @@ export async function shapePublicStore(
 
   /* the discounts (the Discounts page), with the old free delivery offer read as one of them (components/discounts.ts):
      the automatic ones the cart applies by itself, and the "free delivery above N" line the store's bar shows */
-  const { discount_features, store_english } = await setting(["discount_features", "store_english"] as const);
+  const { discount_features } = await setting(["discount_features"] as const);
   const legacyFd = legacyFreeDelivery(parse(data.get("seen-freedelivery")));
   const all = [...parseList(data.get("seen-coupons") ?? null, cleanCoupon), ...(legacyFd ? [legacyFd] : [])];
   const freeDelivery = freeDeliveryShown(all, discount_features);
   const discounts = publicDiscounts(all, discount_features);
-
-  /* the store's one language while Diwan has the switch on (its «لغة المتجر» / "Store language", Arabic for a design from
-     before it with English off or no design of his own: components/storeEnglish.ts); none for a store in both */
-  const onlyLang = storeOnlyLang(design, store_english.on);
 
   /* Diwan's mega menu switch off: header dropdowns and links to categories are sent as plain links (categoryLinks.ts) */
   if (!(await setting(["mega_menu"] as const)).mega_menu.on) {

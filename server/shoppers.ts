@@ -3,6 +3,7 @@ import type { NextRequest, NextResponse } from "next/server";
 import type { Pool, PoolClient } from "pg";
 import { jordanMobile, savedMobile } from "@/components/phone";
 import { cleanLine, cleanLines, safeStoredImage } from "@/components/safe";
+import { lineNames } from "@/components/productWords";
 import { storeToday } from "@/components/records";
 import { RATING_TEXT_MAX } from "@/components/storefront/ratingRules";
 import { cleanSetup } from "@/components/safeAccount";
@@ -418,7 +419,8 @@ export async function deleteShopper(me: { id: string; hash: string }): Promise<v
 
 /* ---------------- his orders ---------------- */
 
-export type ShopperOrderLine = { name: string; qty: number; price: number; size?: string; colour?: { ar: string; en: string }; image?: string };
+/* nameAr / nameEn: its name in the store's other language, as it was when he bought it (components/productWords.ts) */
+export type ShopperOrderLine = { name: string; nameAr?: string; nameEn?: string; qty: number; price: number; size?: string; colour?: { ar: string; en: string }; image?: string };
 export type ShopperOrder = {
   /** the store's link name and the order's number together: the order's key on the page */
   key: string;
@@ -460,6 +462,7 @@ function lineOf(x: unknown): ShopperOrderLine[] {
   return [
     {
       name,
+      ...lineNames({ nameAr: cleanLine(l.nameAr, 120), nameEn: cleanLine(l.nameEn, 120) }),
       qty: Math.max(0, Math.floor(num(l.qty))),
       price: num(l.price),
       ...(typeof l.size === "string" && l.size ? { size: cleanLine(l.size, 40) } : {}),

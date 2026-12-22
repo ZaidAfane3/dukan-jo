@@ -1,0 +1,54 @@
+/* What a store in both languages is missing in one of them, said the same way everywhere (the Pages list and editor, the
+   products list and form, the store's description): a small chip beside the row, and a short notice in the form. It only
+   informs: nothing is ever stopped from saving. */
+
+import type { WordField } from "./productWords";
+import type { Lang } from "./content";
+
+/** The «ينقصها الإنجليزية» / "English missing" chip */
+export function MissingChip({ children, small = false }: { children: React.ReactNode; small?: boolean }) {
+  return <span className={`inline-flex whitespace-nowrap rounded-lg bg-dk-warn-tint font-semibold leading-5 text-dk-warn ${small ? "flex-none px-2 text-xs" : "px-2.5 py-0.5 text-[13px]"}`}>{children}</span>;
+}
+
+/** The notice: what visitors in that language see */
+export function MissingNote({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return (
+    <p role="note" className={`flex items-start gap-2.5 rounded-xl bg-dk-warn-tint px-4 py-3 text-[13px] leading-relaxed text-fg ${className}`}>
+      <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="mt-0.5 shrink-0 text-dk-warn"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16v.01" /></svg>
+      <span className="min-w-0">{children}</span>
+    </p>
+  );
+}
+
+/** The words about a product (components/productWords.ts) and about the store's description, in the dashboard's language.
+    `l`: the language that is missing. */
+export const missingCopy = {
+  en: {
+    chip: { en: "English missing", ar: "Arabic missing" } as Record<Lang, string>,
+    boxes: {
+      name: { en: "Name in English", ar: "Name in Arabic" },
+      description: { en: "Description in English", ar: "Description in Arabic" },
+    } as Record<WordField, Record<Lang, string>>,
+    optional: "(optional)",
+    product: (l: Lang, fields: WordField[]): string => {
+      const what = fields.length > 1 ? "name and description" : fields[0];
+      const [here, main] = l === "en" ? ["English", "Arabic"] : ["Arabic", "English"];
+      return `Visitors who read your store in ${here} see this product's ${what} in ${main}.`;
+    },
+    description: (l: Lang): string => `Visitors who read your store in ${l === "en" ? "English" : "Arabic"} see no description.`,
+  },
+  ar: {
+    chip: { en: "ينقصه الإنجليزية", ar: "ينقصه العربية" } as Record<Lang, string>,
+    boxes: {
+      name: { en: "الاسم بالإنجليزية", ar: "الاسم بالعربية" },
+      description: { en: "الوصف بالإنجليزية", ar: "الوصف بالعربية" },
+    } as Record<WordField, Record<Lang, string>>,
+    optional: "(اختياري)",
+    product: (l: Lang, fields: WordField[]): string => {
+      const what = fields.length > 1 ? "اسم المنتج ووصفه" : fields[0] === "name" ? "اسم المنتج" : "وصف المنتج";
+      const [here, main] = l === "en" ? ["بالإنجليزية", "بالعربية"] : ["بالعربية", "بالإنجليزية"];
+      return `زوار متجرك ${here} يرون ${what} ${main}.`;
+    },
+    description: (l: Lang): string => `زوار متجرك ${l === "en" ? "بالإنجليزية" : "بالعربية"} لا يرون أي وصف.`,
+  },
+};

@@ -9,6 +9,7 @@ import { PublicStore } from "./PublicStore";
 import { StoreBootScript } from "./StoreBootScript";
 import { categoryJsonLd, JsonLd, productJsonLd } from "@/components/jsonLd";
 import { productCategories } from "@/components/records";
+import { productInLang } from "@/components/productWords";
 import { productId } from "@/components/safeOrder";
 import { cleanCategoryList, matchCategory, storeCategories, withCategoryNames, withOtherCategory } from "@/components/storefront/categories";
 import { LANG_COOKIE } from "@/server/lang";
@@ -146,7 +147,9 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const lost = !!firstView(store, await props.searchParams, lang).lost;
   /* a shared link shows the store's own card, or its product's (app/[slug]/og.png): the product's name as the title */
   const pid = canonical.match(/\?p=([^&]+)/)?.[1];
-  const product = pid ? store.products.find((x) => encodeURIComponent(String(x.id)) === pid) : undefined;
+  const saved = pid ? store.products.find((x) => encodeURIComponent(String(x.id)) === pid) : undefined;
+  /* in the visitor's language, as the page shows it (components/productWords.ts) */
+  const product = saved && productInLang(saved, lang);
   /* a category's address: its name in the title, the description and the shared card's title */
   const cat = canonical.includes("?category=") ? storeCategory(store.products, (await props.searchParams).category, lang, store.categories) : null;
   const storeName = store.setup.name || "Bastah";
@@ -154,7 +157,7 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const storeDesc = (lang === "en" ? store.setup.descriptionEn : store.setup.description) ?? "";
   const title = product && typeof product.name === "string" && product.name ? `${product.name} | ${storeName}` : cat ? `${cat} | ${storeName}` : storeName;
   const description = (product && typeof product.description === "string" && product.description ? product.description : cat ? [cat, storeDesc].filter(Boolean).join(" · ") : storeDesc).slice(0, 160);
-  const image = { url: `/${encodeURIComponent(store.setup.slug)}/og.png${pid ? `?p=${pid}` : ""}`, width: 1200, height: 630, alt: title };
+  const image = { url: `/${encodeURIComponent(store.setup.slug)}/og.png${pid ? `?p=${pid}${product && product.name !== saved?.name ? `&lang=${lang}` : ""}` : ""}`, width: 1200, height: 630, alt: title };
   /* the merchant's own tab icon (Store identity in the designer), from his saved design (else the starter he began
      from): when he has one it is the only one the page names, so no browser shows Bastah's instead */
   const tabIcon = (v: unknown) => (v && typeof v === "object" ? (v as { identity?: { favicon?: unknown } }).identity?.favicon : undefined);
@@ -197,7 +200,7 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
    description on its own page. Left out of every other product, so the page's first part stays small. */
 function withoutLongWords(store: Extract<Store, { status: "open" }>, q: Record<string, string | string[] | undefined>): Store {
   const open = typeof q.p === "string" ? q.p : "";
-  return { ...store, products: store.products.map((p) => (String(p.id) === open || !("description" in p) ? p : { ...p, description: undefined })) };
+  return { ...store, products: store.products.map((p) => (String(p.id) === open || !("description" in p) ? p : { ...p, description: undefined, descriptionAr: undefined, descriptionEn: undefined })) };
 }
 
 /** The store as visitors see it, once publicStore has answered. `early`: its loading screen was sent already, with the
@@ -217,7 +220,7 @@ async function StoreBody({ slug, searchParams, early = false }: { slug: string; 
   const lang = store.status === "open" ? (store.onlyLang ?? (await visitorLang(q))) : "ar";
   const view = store.status === "open" ? firstView(store, q, lang) : undefined;
   const product = store.status === "open" && view?.product != null ? store.products.find((x) => Number(x.id) === view.product) : undefined;
-  const ld = store.status !== "open" ? null : product ? productJsonLd({ slug: store.setup.slug, name: store.setup.name }, product) : view?.cat ? categoryJsonLd({ slug: store.setup.slug, name: store.setup.name }, view.cat) : null;
+  const ld = store.status !== "open" ? null : product ? productJsonLd({ slug: store.setup.slug, name: store.setup.name }, productInLang(product, lang)) : view?.cat ? categoryJsonLd({ slug: store.setup.slug, name: store.setup.name }, view.cat) : null;
   /* the store is drawn on the server with its products (PublicStore), on the product, page or category of the address,
      in the visitor's language */
   return (

@@ -23,6 +23,7 @@ import { storeUrl } from "./siteAddress";
 import { keptOldAddresses, keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
 import { PillGroup } from "./dash/PillGroup";
 import { loadConfig, loadDesignDraft, storeIsLive } from "./storefront/storage";
+import { MissingChip } from "./MissingWords";
 import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
 import { pageMissingIn, shownLangs } from "./storefront/pageLanguage";
 import { designLinksTo } from "./storefront/categoryLinks";
@@ -591,10 +592,6 @@ export function missingIn(p: Pick<InfoPage, "title" | "content" | "rich" | "auto
   if (autoOn && p.auto === true) return false;
   const text = (x: Lang) => !!p.content?.[x]?.trim() || !richEmpty(p.rich?.[x]);
   return !p.title?.[l]?.trim() || (text(l === "ar" ? "en" : "ar") && !text(l));
-}
-/* the «ينقصها الإنجليزية» / "English missing" chip beside a page's badge */
-function MissingChip({ children }: { children: React.ReactNode }) {
-  return <span className="inline-flex whitespace-nowrap rounded-lg bg-dk-warn-tint px-2.5 py-0.5 text-[13px] font-semibold leading-5 text-dk-warn">{children}</span>;
 }
 
 /* a section that fades up when it scrolls into view (the mock-up's «reveal») */

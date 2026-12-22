@@ -49,7 +49,8 @@ const words = {
     what: "What's in it",
     items: "The cart's products, with their pictures and prices",
     message: "A short message from you",
-    messageHint: "Plain text, on top of the email. Each customer gets the one in the language he shopped in; leave a box empty to send none in that language.",
+    messageHint: "Plain text, on top of the email.",
+    messageHintBoth: "Plain text, on top of the email. Each customer gets the one in the language he shopped in. If you leave one box empty, customers in that language get the message in the other box.",
     messageAr: "In Arabic",
     messageEn: "In English",
     messagePhAr: "مثال: اخترنا لك أجمل ما عندنا، وما زالت سلتك محفوظة.",
@@ -106,7 +107,8 @@ const words = {
     what: "ماذا تتضمن الرسالة",
     items: "منتجات السلة مع صورها وأسعارها",
     message: "رسالة قصيرة منك",
-    messageHint: "نص عادي في أعلى الرسالة. يصل كل عميل النص بلغة تسوّقه؛ اترك المربع فارغًا كي لا تُرسل رسالة بتلك اللغة.",
+    messageHint: "نص عادي في أعلى الرسالة.",
+    messageHintBoth: "نص عادي في أعلى الرسالة. يصل كل عميل النص بلغة تسوّقه. إن تركت أحد المربعين فارغًا، يصل عملاء تلك اللغة النص المكتوب في المربع الآخر.",
     messageAr: "بالعربية",
     messageEn: "بالإنجليزية",
     messagePhAr: "مثال: اخترنا لك أجمل ما عندنا، وما زالت سلتك محفوظة.",
@@ -399,7 +401,7 @@ export function CartAutoReminders() {
                     </div>
                     {v.message && (
                       <div className="mt-3 space-y-3">
-                        <p className="text-xs leading-relaxed text-muted">{t.messageHint}</p>
+                        <p className="text-xs leading-relaxed text-muted">{languages === "both" ? t.messageHintBoth : t.messageHint}</p>
                         {(languages === "both" ? (["ar", "en"] as const) : [languages]).map((l) => {
                           const n = cleanCartText(v.text)[l].length;
                           const over = long.includes(l);

@@ -27,10 +27,10 @@ export async function storeLangOf(c: Queryable, accountId: string): Promise<Stor
 }
 
 /** The language a customer's order or basket is kept in (his emails come in it: server/orderNotices.ts,
-    server/storeCarts.ts): the one his page sent, but the store's own for a store in one language (Arabic or English,
-    components/storeEnglish.ts), whatever a page sent. null when the page sent none in a store in both. */
-export async function customerLang(c: Queryable, accountId: string, asked: unknown): Promise<"en" | "ar" | null> {
-  const l = await storeLangOf(c, accountId);
+    server/storeCarts.ts), for a store in these languages (storeLangOf): the one his page sent, but the store's own for a
+    store in one language (Arabic or English, components/storeEnglish.ts), whatever a page sent. null when the page sent
+    none in a store in both. */
+export function langIn(l: StoreLanguage, asked: unknown): "en" | "ar" | null {
   if (l !== "both") return l;
   return asked === "en" || asked === "ar" ? asked : null;
 }

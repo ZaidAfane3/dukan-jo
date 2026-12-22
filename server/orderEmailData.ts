@@ -1,4 +1,5 @@
 import { lineColour, type LineColour } from "@/components/safeOrder";
+import { lineName } from "@/components/productWords";
 import type { ReceiptOrder } from "./emailWords";
 
 /* One store order as its emails show it (server/emailWords.ts orderReceipt): the order's own saved lines, amounts, way
@@ -15,12 +16,14 @@ const text = (v: unknown) => (v == null ? "" : String(v));
 
 /* the saved lines as the order keeps them ({ name, qty, price, size?, image? }; image: the product's first picture when
    the order was placed, server/storeOrders.ts catalogOf): anything else in them is left out */
-function linesOf(v: unknown): ReceiptOrder["items"] {
+/* `lang`: the language of the customer the email goes to (each name as it was in it when he bought it:
+   components/productWords.ts); null for the merchant's own email, which says the main names */
+function linesOf(v: unknown, lang: "ar" | "en" | null): ReceiptOrder["items"] {
   const list = Array.isArray(v) ? v : [];
   return list
     .filter((it): it is Record<string, unknown> => !!it && typeof it === "object")
     .map((it) => ({
-      name: text(it.name),
+      name: lang ? lineName(it, lang) : text(it.name),
       qty: Number(it.qty) || 0,
       price: Number(it.price) || 0,
       ...(typeof it.size === "string" && it.size.trim() ? { size: it.size } : {}),
@@ -31,8 +34,8 @@ function linesOf(v: unknown): ReceiptOrder["items"] {
 }
 
 /** The order `by` (its id, or its number in the store) of `accountId`, ready for an email (`store`: the store's name as
-    its pages show it), or null when there is none */
-export async function orderForEmail(q: Q, accountId: string, by: { id: string } | { number: number }, store: string): Promise<OrderForEmail | null> {
+    its pages show it; `reader`: who the email goes to), or null when there is none */
+export async function orderForEmail(q: Q, accountId: string, by: { id: string } | { number: number }, store: string, reader: "customer" | "merchant" = "merchant"): Promise<OrderForEmail | null> {
   const where = "id" in by ? "id = $1" : "number = $1";
   const { rows } = await q.query(
     `SELECT number, created_at, items, subtotal, discount, delivery_fee, total, coupon, fulfil, ship_by, fee_open, city,
@@ -47,7 +50,7 @@ export async function orderForEmail(q: Q, accountId: string, by: { id: string } 
     store,
     name: text(r.customer_name).trim(),
     at: r.created_at instanceof Date ? r.created_at : text(r.created_at),
-    items: linesOf(r.items),
+    items: linesOf(r.items, reader === "customer" ? (r.lang === "en" ? "en" : "ar") : null),
     subtotal: text(r.subtotal) || "0",
     discount: text(r.discount) || "0",
     delivery: text(r.delivery_fee) || "0",

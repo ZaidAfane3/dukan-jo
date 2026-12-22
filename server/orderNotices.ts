@@ -150,7 +150,7 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
   const pool = await db();
   const shop = await shopOf(pool, accountId);
   if (!shop || shop.status === "suspended") return;
-  const o = await orderForEmail(pool, accountId, { id: orderId }, shop.store);
+  const o = await orderForEmail(pool, accountId, { id: orderId }, shop.store, "customer");
   const to = o?.email ?? "";
   if (!o || !to) return;
   /* nothing goes out for delivery when the customer picks it up, or nothing is delivered */

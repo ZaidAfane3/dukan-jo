@@ -6,6 +6,7 @@ import { DatePicker } from "../dash/DatePicker";
 import { jordanMobile, phoneError, typedPhone } from "../phone";
 import { payNote, storePayKey, usePublicSettings } from "../platformPublic";
 import { PaymentMark } from "../PaymentMethodIcon";
+import { lineName } from "../productWords";
 import { colourName, inLang, KNOWN_CITIES } from "../safeOrder";
 import { currency, moneyIn } from "./parts";
 import { RATING_TEXT_MAX } from "./ratingRules";
@@ -884,7 +885,7 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
               <span aria-hidden className="h-12 w-12 shrink-0" style={{ background: TINT, borderRadius: "var(--sf-ri)" }} />
             )}
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold"><bdi>{it.name}</bdi></span>
+              <span className="block truncate font-semibold"><bdi>{lineName(it, lang)}</bdi></span>
               <span className="block text-xs opacity-65">
                 {w.qty}: {it.qty}
                 {it.size ? ` · ${w.size}: ${it.size}` : ""}

@@ -168,7 +168,7 @@ export function GlobalSearch() {
       .slice(0, 500)
       .map((p) => {
         const cats = productCategories(p).join(", ");
-        return { id: String(p.id), name: String(p.name ?? ""), cats, hay: norm(`${p.name ?? ""}\n${cats}\n${p.brand ?? ""}`) };
+        return { id: String(p.id), name: String(p.name ?? ""), cats, hay: norm(`${p.name ?? ""}\n${p.nameAr ?? ""}\n${p.nameEn ?? ""}\n${cats}\n${p.brand ?? ""}`) };
       });
     const coupons = data.coupons.map((x) => ({ x, hay: norm(`${x.code}\n${x.name}`) }));
     const infoPages = data.infoPages.map((p) => ({ p, title: norm(`${p.title.en}\n${p.title.ar}`), body: norm(`${p.content.en}\n${p.content.ar}`) }));

@@ -8,6 +8,7 @@ import { payNote, refreshPublicSettings, shipCityLists, storePayKey, storePays, 
 import { LEVEL_NAMES, SHIP_LEVELS, type LegalPage, type ShipLevel } from "../diwan/platformSettings";
 import { CountUp, hourWords, SpeedArt, SpeedChoice } from "../ShipSpeed";
 import { jordanMobile } from "../phone";
+import { lineName } from "../productWords";
 import { checkCheckout, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, priceCart, productColours, productSizes, sellableStock, colourName, toFils, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
 import { cleanCoupon, COUPON_CODE, discountType, type Coupon, type CouponRefusal } from "../records";
 import { appliedLabel, countDiscountUses, LEGACY_FD_ID, priceDiscounts, runningNextCoupon, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
@@ -412,7 +413,7 @@ function currentCatalog(products: StoreProduct[]): Sellable[] {
   const saved = new Map(readList("seen-products").filter((p) => !p.deletedAt && !p.hidden).map((p) => [Number(p.id), p]));
   return products.map((p) => {
     const s = saved.get(p.id);
-    return s ? { ...p, price: typeof s.price === "number" ? s.price : null, sale: typeof s.sale === "number" ? s.sale : null, quantity: sellableStock(s), sizes: productSizes(s), ...(p.colours ? { colours: productColours(s) } : {}) } : p;
+    return s ? { ...p, name: p.mainName ?? p.name, price: typeof s.price === "number" ? s.price : null, sale: typeof s.sale === "number" ? s.sale : null, quantity: sellableStock(s), sizes: productSizes(s), ...(p.colours ? { colours: productColours(s) } : {}) } : p.mainName ? { ...p, name: p.mainName } : p;
   });
 }
 
@@ -2001,7 +2002,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             {placedNow.items.map((it) => (
               <li key={lineId(it)} className="flex justify-between gap-3">
                 <span className="min-w-0">
-                  <bdi>{it.name}</bdi>
+                  <bdi>{lineName(it, lang)}</bdi>
                   {it.colour && (
                     <span className="opacity-70"> – <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full align-middle ring-1 ring-inset ring-black/20" style={{ background: it.colour.hex }} /> <bdi>{colourName(it.colour, lang)}</bdi></span>
                   )}
