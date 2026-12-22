@@ -26,7 +26,7 @@ import { FocusPicker } from "./FocusPicker";
 import { cutKeptAs, ImageCropper } from "./ImageCropper";
 import { keepPicture, uploadImage } from "./media";
 import { onServer } from "./merchantApi";
-import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanInvoice, cleanProduct, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type ProductColour, type SendBy } from "./records";
+import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanInvoice, cleanProduct, cleanProductWords, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type ProductColour, type SendBy } from "./records";
 import { cleanLine, cleanLines, imageRules, mostBytes } from "./safe";
 import { RudeNote } from "./RudeNote";
 import { StockChoice } from "./StockChoice";
@@ -50,6 +50,8 @@ import { publicSettings, usePublicSettings, useSettingsHeard } from "./platformP
 import { InstagramImport } from "./InstagramImport";
 import { amountText, CategoryPicker, IC, Ico, Lbl, useCategoryItems, XIcon } from "./productFields";
 import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
+import { MissingChip, MissingNote, missingCopy } from "./MissingWords";
+import { missingWords, otherLang, wordKey, type WordField } from "./productWords";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { applyCategoryChanges, categoriesAsk, categoriesButtonWords, discountsLosing, listsLosing, ProductCategories, productsWithCategories } from "./ProductCategories";
 import { EmptyState } from "./dash/EmptyState";
@@ -66,6 +68,11 @@ type Draft = {
   colourPics: boolean;
   colours: ColourDraft[];
   name: string;
+  /* its name and description in the store's other language, kept under the language they are in (productWords.ts) */
+  nameAr: string;
+  nameEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
   price: string;
   sale: string;
   cost: string;
@@ -106,6 +113,10 @@ const blank: Draft = {
   colourPics: false,
   colours: [],
   name: "",
+  nameAr: "",
+  nameEn: "",
+  descriptionAr: "",
+  descriptionEn: "",
   price: "",
   sale: "",
   cost: "",
@@ -418,6 +429,13 @@ export function Products() {
   const englishFeature = usePublicSettings().store_english.on;
   /* the languages his store is in (storeEnglish.ts): the categories window and the colours ask names in those only */
   const catsLangs = useStoreLanguage();
+  /* a store in both languages: each product can have its name and description in the other one, and says when it has not */
+  const bothLangs = catsLangs === "both";
+  const mw = missingCopy[lang];
+  const otherOf = (f: WordField) => otherLang(draft, f, lang);
+  const missingNow = bothLangs
+    ? (["en", "ar"] as Lang[]).map((l) => ({ lang: l, fields: missingWords(draft).filter((m) => m.lang === l).map((m) => m.field) })).filter((m) => m.fields.length)
+    : [];
   /* his list, so a product's categories are named in the page's language (read again whenever it changes, here or in
      another tab) */
   const catNames = useCategoryItems();
@@ -601,7 +619,7 @@ export function Products() {
 
   /* Each product's words folded once (the store's own search folding: hamza forms, ة/ه, ى/ي, tashkeel and tatweel never
      stop a match): its name, categories, brand, and its colours and sizes in both languages */
-  const folded = useMemo(() => new Map(items.map((x) => [x.id, foldText([x.name, ...x.categories, x.brand, x.sku ?? "", ...Object.values(x.skus ?? {}), ...(x.colours ?? []).flatMap((c) => [c.ar, c.en]), ...(x.sizes ?? []).map((z) => z.name)].filter(Boolean).join(" "))])), [items]);
+  const folded = useMemo(() => new Map(items.map((x) => [x.id, foldText([x.name, x.nameAr, x.nameEn, ...x.categories, x.brand, x.sku ?? "", ...Object.values(x.skus ?? {}), ...(x.colours ?? []).flatMap((c) => [c.ar, c.en]), ...(x.sizes ?? []).map((z) => z.name)].filter(Boolean).join(" "))])), [items]);
 
   const shown = useMemo(() => {
     /* every word typed must be found, as in the store's search */
@@ -642,6 +660,10 @@ export function Products() {
       colourPics: x.colourPics === true,
       colours: (x.colours ?? []).map((c) => ({ id: c.id, ar: c.ar, en: c.en, hex: c.hex, qty: c.quantity !== undefined ? String(c.quantity) : "", cells: sizesD.map((z) => String(c.sizes?.[z.name] ?? 0)), images: c.images ?? [] })),
       name: x.name,
+      nameAr: x.nameAr ?? "",
+      nameEn: x.nameEn ?? "",
+      descriptionAr: x.descriptionAr ?? "",
+      descriptionEn: x.descriptionEn ?? "",
       price: amountText(x.price),
       sale: amountText(x.sale),
       cost: amountText(x.cost),
@@ -926,6 +948,12 @@ export function Products() {
       sizes: sized ? sizes : [],
       sizeChart: sized ? draft.sizeChart : "",
       name: cleanLine(draft.name, PRODUCT_MAX.name),
+      /* the other language's words; one he emptied is taken off the product */
+      nameAr: undefined,
+      nameEn: undefined,
+      descriptionAr: undefined,
+      descriptionEn: undefined,
+      ...cleanProductWords(draft),
       price,
       sale,
       /* a cost that is not an amount is left out rather than saved wrong */
@@ -1330,6 +1358,7 @@ export function Products() {
                             <span dir="auto">{x.name}</span>
                             {x.featured && !x.deletedAt && <span title={p.featuredTag} className="inline-grid flex-none"><Ico {...IC.star} tint={IC.star.d} /></span>}
                             {x.hidden && <span className="pp-tag">{p.hiddenTag}</span>}
+                            {bothLangs && !x.deletedAt && missingWords(x).length > 0 && <MissingChip small>{mw.chip[missingWords(x)[0].lang]}</MissingChip>}
                             {!!x.deletedAt && <span className="pp-tag bad">{p.deletedTag}</span>}
                           </span>
                           <span className="pp-rmeta">
@@ -1425,6 +1454,15 @@ export function Products() {
                       {errors.name && <p role="alert" className="pp-err">{errors.name}</p>}
                       <RudeNote lang={lang} text={draft.name} />
                     </div>
+                    {/* a store in both languages: its name in the other one (components/productWords.ts) */}
+                    {bothLangs && (
+                      <div className="pp-f">
+                        <Lbl id="p-name-other" opt={mw.optional}>{mw.boxes.name[otherOf("name")]}</Lbl>
+                        <input id="p-name-other" value={draft[wordKey("name", otherOf("name"))]} onChange={(e) => set(wordKey("name", otherOf("name")), e.target.value)} maxLength={PRODUCT_MAX.name} dir={otherOf("name") === "ar" ? "rtl" : "ltr"} lang={otherOf("name")} className="pp-field" />
+                        <RudeNote lang={lang} text={draft[wordKey("name", otherOf("name"))]} />
+                      </div>
+                    )}
+                    {missingNow.length > 0 && <MissingNote>{missingNow.map((m) => mw.product(m.lang, m.fields)).join(" ")}</MissingNote>}
 
                     <div className="pp-f">
                       <Lbl required>{p.images}</Lbl>
@@ -1574,6 +1612,14 @@ export function Products() {
                       <textarea id="p-desc" value={draft.description} onChange={(e) => set("description", e.target.value)} placeholder={p.descriptionPh} rows={4} maxLength={PRODUCT_MAX.description} dir="auto" className="pp-field" />
                       <RudeNote lang={lang} text={draft.description} />
                     </div>
+                    {/* a store in both languages: its description in the other one (components/productWords.ts) */}
+                    {bothLangs && (
+                      <div className="pp-f">
+                        <Lbl id="p-desc-other" opt={mw.optional}>{mw.boxes.description[otherOf("description")]}</Lbl>
+                        <textarea id="p-desc-other" rows={4} value={draft[wordKey("description", otherOf("description"))]} onChange={(e) => set(wordKey("description", otherOf("description")), e.target.value)} maxLength={PRODUCT_MAX.description} dir={otherOf("description") === "ar" ? "rtl" : "ltr"} lang={otherOf("description")} className="pp-field" />
+                        <RudeNote lang={lang} text={draft[wordKey("description", otherOf("description"))]} />
+                      </div>
+                    )}
                     <div className="pp-2">
                       <div className="pp-f">
                         <Lbl id="p-notes">{p.notes}</Lbl>

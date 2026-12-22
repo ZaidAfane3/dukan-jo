@@ -22,6 +22,7 @@ import { loadSetup } from "./setup";
 import { storeUrl } from "./siteAddress";
 import { keptOldAddresses, keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
 import { loadConfig, loadDesignDraft, storeIsLive } from "./storefront/storage";
+import { MissingChip, MissingNote } from "./MissingWords";
 import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
 import { pageMissingIn, shownLangs } from "./storefront/pageLanguage";
 import { designLinksTo } from "./storefront/categoryLinks";
@@ -577,10 +578,6 @@ export function missingIn(p: Pick<InfoPage, "title" | "content" | "rich" | "auto
   if (autoOn && p.auto === true) return false;
   const text = (x: Lang) => !!p.content?.[x]?.trim() || !richEmpty(p.rich?.[x]);
   return !p.title?.[l]?.trim() || (text(l === "ar" ? "en" : "ar") && !text(l));
-}
-/* the «ينقصها الإنجليزية» / "English missing" chip beside a page's badge */
-function MissingChip({ children }: { children: React.ReactNode }) {
-  return <span className="inline-flex whitespace-nowrap rounded-lg bg-dk-warn-tint px-2.5 py-0.5 text-[13px] font-semibold leading-5 text-dk-warn">{children}</span>;
 }
 
 /* a section that fades up when it scrolls into view (the mock-up's «reveal») */
@@ -1491,10 +1488,7 @@ function Editor({
         <div className="flex min-w-0 flex-col gap-3.5">
           {/* a store in both languages: the page (as saved; a new one has none yet) is missing its words in the other one */}
           {both && !lock && (!page || missingIn(page, other, sw.auto)) && (
-            <p role="note" className="flex items-start gap-2.5 rounded-xl bg-dk-warn-tint px-4 py-3 text-[13px] leading-relaxed text-fg">
-              <svg {...s18} className="mt-0.5 shrink-0 text-dk-warn"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16v.01" /></svg>
-              {c.missingHint(other)}
-            </p>
+            <MissingNote>{c.missingHint(other)}</MissingNote>
           )}
           {/* «استخدم السياسة التلقائية»: only on Bastah's three policies, while Diwan has it on */}
           {draft.legal && sw.auto && (
