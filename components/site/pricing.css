@@ -1,17 +1,17 @@
 /* The pricing page (components/site/pricing.tsx): a lavender sky that fades to white at both ends, our own clouds
-   (public/landing/pricing) and one glass panel with the plans. Colours are Bastah's tokens (app/globals.css). */
+   (public/landing/pricing) and one white sheet with the plans side by side. Colours are Bastah's tokens (app/globals.css). */
 .lp .pr-sky {
   position: relative;
   isolation: isolate;
-  overflow: hidden;
-  padding-block: clamp(56px, 7vw, 96px) clamp(48px, 6vw, 88px);
-  background: linear-gradient(180deg, var(--page) 0%, rgb(var(--lavender-wash)) 12%, rgb(var(--lavender-tint)) 34%, color-mix(in srgb, rgb(var(--lavender)) 46%, #fff) 52%, rgb(var(--lavender-tint)) 78%, rgb(var(--lavender-wash)) 92%, var(--page) 100%);
+  overflow: clip; /* not hidden: the plans stick to the window */
+  padding-block: clamp(56px, 7vw, 96px) clamp(40px, 5vw, 72px);
+  background: linear-gradient(180deg, var(--page) 0, rgb(var(--lavender-wash)) 140px, rgb(var(--lavender-tint)) 460px, color-mix(in srgb, rgb(var(--lavender)) 46%, #fff) 900px, color-mix(in srgb, rgb(var(--lavender)) 46%, #fff) calc(100% - 700px), rgb(var(--lavender-tint)) calc(100% - 330px), rgb(var(--lavender-wash)) calc(100% - 110px), var(--page) 100%);
 }
 .lp .pr-clouds { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .lp .pr-cloud { position: absolute; background: center / contain no-repeat; animation: pr-drift 1.8s var(--ease) both; }
-.lp .pr-cloud--a { --from: -90px; left: -40px; top: 24%; width: clamp(340px, 44vw, 720px); aspect-ratio: 1100 / 640; background-image: url("/landing/pricing/cloud-a.webp"); }
-.lp .pr-cloud--b { --from: 90px; right: -90px; top: 7%; width: clamp(240px, 30vw, 480px); aspect-ratio: 900 / 460; background-image: url("/landing/pricing/cloud-b.webp"); }
-.lp .pr-cloud--c { right: -60px; top: 48%; width: clamp(320px, 42vw, 680px); aspect-ratio: 1100 / 640; background-image: url("/landing/pricing/cloud-a.webp"); scale: -1 1; --from: -110px; }
+.lp .pr-cloud--a { --from: -90px; left: -40px; top: 380px; width: clamp(340px, 44vw, 720px); aspect-ratio: 1100 / 640; background-image: url("/landing/pricing/cloud-a.webp"); }
+.lp .pr-cloud--b { --from: 90px; right: -90px; top: 90px; width: clamp(240px, 30vw, 480px); aspect-ratio: 900 / 460; background-image: url("/landing/pricing/cloud-b.webp"); }
+.lp .pr-cloud--c { right: -60px; bottom: 420px; width: clamp(320px, 42vw, 680px); aspect-ratio: 1100 / 640; background-image: url("/landing/pricing/cloud-a.webp"); scale: -1 1; --from: -110px; }
 @keyframes pr-drift { from { opacity: 0; transform: translateX(var(--from)); } }
 
 .lp .pr-head { max-width: 760px; margin-inline: auto; text-align: center; }
@@ -19,43 +19,78 @@
 .lp .pr-head h1 span { display: block; }
 .lp .pr-head p { margin: 14px 0 0; color: var(--ink-2); font-size: clamp(16px, 1.4vw, 19px); }
 
-.lp .pr-plans {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-width: 1060px;
-  margin: clamp(44px, 5vw, 68px) auto 0;
-  padding: 8px;
-  border: 1px solid rgb(255 255 255 / .8);
-  border-radius: 28px;
-  background: rgb(255 255 255 / .5);
-  -webkit-backdrop-filter: blur(20px) saturate(1.2);
-  backdrop-filter: blur(20px) saturate(1.2);
+/* the sheet: a column of names, then the three plans. --lit moves the Dark column, --dir is the reading direction */
+.lp .pr-panel {
+  --names: 31%;
+  --col: 23%;
+  --fold: 32px; /* the short line's height: what the plans lose once they stick */
+  --glide: .42s var(--ease);
+  position: relative;
+  max-width: 1140px;
+  margin: clamp(40px, 4.6vw, 64px) auto 0;
+  padding: 10px;
+  border-radius: 30px;
+  background: var(--card);
   animation: pr-rise .9s var(--ease) .1s both;
 }
 @keyframes pr-rise { from { opacity: 0; transform: translateY(26px); } }
-.lp .pr-card { display: flex; flex-direction: column; padding: 28px 28px 32px; border-radius: 20px; }
-.lp .pr-card--main { background: var(--card); }
-.lp .pr-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; }
-.lp .pr-top h2 { font: 500 17px/1.5 var(--display); }
-.lp .pr-tag { padding: 6px 10px; border-radius: 999px; background: var(--ink); color: var(--page); font: 500 12px/1 var(--display); white-space: nowrap; }
-.lp .pr-price { display: flex; align-items: baseline; gap: 8px; margin: 18px 0 0; color: var(--ink); }
-.lp .pr-price b { font: 500 44px/1.15 var(--display); letter-spacing: -.02em; }
-.lp .pr-price span { white-space: nowrap; color: var(--ink-2); font-size: 15px; }
-.lp .pr-blurb { min-height: 3.2em; margin: 8px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.6; }
-.lp .pr-go { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 20px; border: 1px solid rgba(var(--shade), .22); border-radius: 12px; color: var(--ink); font: 500 15px/1 var(--display); text-decoration: none; transition: background-color .15s ease, border-color .15s ease; }
-.lp .pr-go:hover { border-color: rgba(var(--shade), .4); background: rgb(255 255 255 / .6); }
-.lp .pr-card--main .pr-go { border-color: transparent; background: var(--ink); color: var(--page); }
-.lp .pr-card--main .pr-go:hover { background: rgb(var(--royal)); }
+.lp .pr-mark { position: absolute; top: 0; height: 1px; width: 1px; }
+.lp .pr-table { position: relative; }
+.lp .pr-row { position: relative; display: grid; grid-template-columns: var(--names) repeat(3, var(--col)); }
+.lp .pr-lit { position: absolute; inset-block: 0; inset-inline-start: var(--names); width: var(--col); border-radius: 22px; background: var(--ink); transform: translateX(calc(var(--lit) * var(--dir) * 100%)); transition: transform var(--glide); }
+
+/* the plans on top: they stick under the website's header (72px, home.css .hdr) and fold their short line away */
+.lp .pr-top { position: sticky; top: 72px; z-index: 2; pointer-events: none; }
+.lp .pr-top .pr-row { pointer-events: auto; }
+.lp .pr-top__bg { position: absolute; inset: 0; background: var(--card); transition: bottom var(--glide), box-shadow .3s; }
+.lp .pr-top__bg .pr-lit { border-end-start-radius: 0; border-end-end-radius: 0; }
+.lp .pr-corner { align-self: end; padding: 0 20px 34px; color: var(--ink); font: 500 clamp(19px, 1.9vw, 24px)/1.4 var(--display); transition: transform var(--glide); }
+.lp .pr-plan { padding: 26px 24px 28px; }
+.lp .pr-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.lp .pr-name h2 { color: inherit; font: 500 17px/1.6 var(--display); }
+.lp .pr-tag { padding: 6px 9px; border-radius: 999px; background: var(--brand); color: var(--on-brand); font: 500 12px/1 var(--display); white-space: nowrap; }
+.lp .pr-blurb { height: var(--fold); margin: 0; font-size: 14.5px; line-height: 26px; white-space: nowrap; transition: opacity .2s; }
+.lp .pr-buy { transition: transform var(--glide); }
+.lp .pr-price { display: flex; align-items: baseline; gap: 8px; margin: 0; color: inherit; }
+.lp .pr-price b { font: 500 42px/1.2 var(--display); letter-spacing: -.02em; }
+.lp .pr-price span { white-space: nowrap; font-size: 14.5px; }
+.lp .pr-go { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 14px; border: 1px solid rgba(var(--shade), .22); border-radius: 12px; color: inherit; font: 500 15px/1 var(--display); text-decoration: none; transition: background-color .25s ease, border-color .25s ease, color .25s ease; }
+.lp .pr-go:hover { border-color: rgba(var(--shade), .4); }
 .lp .pr-go:focus-visible { border-radius: 12px; }
-.lp .pr-card h3 { margin-top: 28px; color: var(--ink); font: 500 14px/1.5 var(--display); }
-.lp .pr-card ul { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
-.lp .pr-card li { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-size: 15px; line-height: 1.55; }
-.lp .pr-card li svg { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--brand-deep); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the features */
+.lp .pr-row--group h3 { padding: 40px 20px 12px; color: var(--ink); font: 600 17px/1.5 var(--display); }
+.lp .pr-feature, .lp .pr-cell { display: flex; align-items: center; min-height: 50px; padding-block: 10px; border-top: 1px solid rgba(var(--shade), .07); font-size: 15px; line-height: 1.5; }
+.lp .pr-feature { flex-wrap: wrap; column-gap: 10px; padding-inline: 20px 12px; color: var(--ink-2); }
+.lp .pr-feature small { color: var(--brand-deep); font: 500 13px/1.5 var(--display); }
+.lp .pr-cell { padding-inline: 24px 12px; font-family: var(--display); font-size: 14.5px; }
+.lp .pr-cell svg { flex: none; margin-inline-start: -4px; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.lp .pr-cell .pr-no { opacity: .4; }
+.lp .pr-table > :last-child .pr-row:last-child { padding-bottom: 14px; }
+
+/* words over the Dark column turn light while it glides under them */
+.lp .pr-plan, .lp .pr-cell { color: var(--ink); transition: color .25s ease, border-color .25s ease; }
+@media (min-width: 761px) {
+  .lp :is([data-lit="0"] [data-col="0"], [data-lit="1"] [data-col="1"], [data-lit="2"] [data-col="2"]) {
+    border-top-color: rgb(var(--neutral) / .14);
+    color: var(--on-night);
+    & .pr-go { border-color: transparent; background: var(--brand); color: var(--on-brand); }
+    & .pr-go:hover { background: rgb(var(--lavender-tint)); }
+    & .pr-go:focus-visible { outline-color: var(--on-night-brand); }
+  }
+  .lp .pr-panel[data-stuck] .pr-top__bg { bottom: var(--fold); box-shadow: 0 1px 0 rgba(var(--shade), .1), 0 14px 24px -18px rgba(var(--shade), .3); }
+  /* the rows end at the plans, not behind the website's see-through header */
+  .lp .pr-panel[data-stuck] .pr-top__bg::before { content: ""; position: absolute; inset: -74px 0 auto; height: 74px; background: var(--card); }
+  .lp .pr-panel[data-stuck] :is(.pr-buy, .pr-corner) { transform: translateY(calc(var(--fold) * -1)); }
+  .lp .pr-panel[data-stuck] .pr-blurb { opacity: 0; }
+}
+.lp .pr-head .pr-start { margin-top: 4px; font-size: 15px; }
+.lp .pr-ship { margin: 18px auto 0; color: var(--ink-2); font-size: 15px; text-align: center; }
 
 /* the promise at the bottom of the sky, written on a cloud */
-.lp .pr-zero { position: relative; display: grid; place-items: center; max-width: 760px; min-height: 270px; margin: clamp(36px, 4vw, 56px) auto 0; animation: pr-rise .9s var(--ease) .25s both; }
+.lp .pr-zero { position: relative; display: grid; place-items: center; max-width: 760px; min-height: 230px; margin: 0 auto; animation: pr-rise .9s var(--ease) .25s both; }
 .lp .pr-zero__cloud { position: absolute; z-index: 0; inset: 0 50% auto auto; width: min(100%, 760px); height: 100%; transform: translateX(50%); background: url("/landing/pricing/cloud-b.webp") center / 100% 100% no-repeat; }
-.lp .pr-zero__in { position: relative; display: flex; align-items: center; justify-content: center; gap: 22px; padding-top: 34px; }
+.lp .pr-zero__in { position: relative; display: flex; align-items: center; justify-content: center; gap: 22px; padding-top: 26px; }
 .lp .pr-zero b { color: var(--brand-deep); font: 500 clamp(52px, 6vw, 72px)/1.05 var(--display); letter-spacing: -.03em; }
 .lp .pr-zero p { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.7; }
 .lp .pr-zero strong { display: block; color: var(--ink); font: 600 clamp(18px, 1.9vw, 23px)/1.45 var(--display); }
@@ -63,15 +98,44 @@
 @media (max-width: 560px) {
   .lp .pr-zero__in { flex-direction: column; gap: 2px; text-align: center; }
 }
-@media (max-width: 900px) {
-  .lp .pr-plans { grid-template-columns: minmax(0, 1fr); max-width: 460px; }
-  .lp .pr-blurb { min-height: 0; }
+@media (max-width: 1080px) {
+  .lp .pr-panel { --names: 28%; --col: 24%; --fold: 54px; }
+  .lp .pr-blurb { white-space: normal; line-height: 22px; }
+  .lp .pr-plan { padding-inline: 16px; }
+  .lp .pr-cell { padding-inline: 16px 8px; }
+  .lp .pr-price { flex-direction: column; gap: 0; }
+  .lp .pr-price b { font-size: 34px; }
+}
+/* phones: a switch on top (it sticks), and one plan at a time */
+.lp .pr-switch { display: none; }
+@media (max-width: 760px) {
+  .lp .pr-panel { --names: 61%; --col: 39%; padding: 8px; border-radius: 24px; }
+  .lp .pr-switch { position: sticky; top: 80px; z-index: 3; display: grid; grid-template-columns: repeat(3, 1fr); border-radius: 16px; background: var(--soft); }
+  .lp .pr-switch i { position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(100% / 3); border-radius: 16px; background: var(--ink); transform: translateX(calc(var(--shown) * var(--dir) * 100%)); transition: transform var(--glide); }
+  .lp .pr-switch button { position: relative; min-height: 48px; padding: 0 4px; border: 0; border-radius: 16px; background: none; color: var(--ink); font: 500 15px/1 var(--display); cursor: pointer; transition: color .25s ease; }
+  .lp .pr-switch button[aria-pressed="true"] { color: var(--on-night); }
+  .lp .pr-row { grid-template-columns: var(--names) var(--col); }
+  .lp .pr-top { position: relative; top: auto; }
+  .lp :is(.pr-lit, .pr-corner) { display: none; }
+  .lp :is([data-shown="0"] [data-col]:not([data-col="0"]), [data-shown="1"] [data-col]:not([data-col="1"]), [data-shown="2"] [data-col]:not([data-col="2"])) { display: none; }
+  .lp .pr-plan { grid-column: 1 / -1; padding: 24px 14px 10px; }
+  .lp .pr-blurb { height: auto; }
+  .lp .pr-price { flex-direction: row; gap: 8px; }
+  .lp .pr-price b { font-size: 44px; }
+  .lp .pr-go { border-color: transparent; background: var(--brand); color: var(--on-brand); }
+  .lp .pr-panel[data-stuck] .pr-switch { box-shadow: 0 0 0 8px var(--card), 0 -44px 0 8px var(--card); }
+  .lp .pr-row--group > div { grid-column: 1 / -1; }
+  .lp .pr-row--group > i { display: none; }
+  .lp .pr-row--group h3 { padding: 34px 14px 10px; }
+  .lp .pr-feature { padding-inline: 14px 8px; }
+  .lp .pr-cell { padding-inline: 8px 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lp .pr-cloud, .lp .pr-plans, .lp .pr-zero { animation: none; }
+  .lp :is(.pr-cloud, .pr-panel, .pr-zero) { animation: none; }
+  .lp .pr-panel :is(*, *::before) { transition: none; }
 }
 /* while the page loads: a quiet page, no sky (siteSkeleton.css) */
 [data-site-skeleton] .pr-sky { background: none; }
-[data-site-skeleton] :is(.pr-clouds, .pr-zero__cloud) { display: none; }
-[data-site-skeleton] :is(.pr-tag, .pr-go) { background: var(--sk-fill) !important; box-shadow: none; }
-[data-site-skeleton] :is(.pr-plans, .pr-card, .pr-zero) { animation: none; background: none; border-color: var(--sk-bar); }
+[data-site-skeleton] :is(.pr-clouds, .pr-zero__cloud, .pr-lit, .pr-switch i) { display: none; }
+[data-site-skeleton] :is(.pr-tag, .pr-go) { border-color: transparent !important; background: var(--sk-fill) !important; }
+[data-site-skeleton] :is(.pr-panel, .pr-zero) { animation: none; }
