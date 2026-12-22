@@ -1,7 +1,7 @@
 import { answer } from "@/server/auth";
 import { open } from "@/server/crypto";
 import { db } from "@/server/db";
-import { prepareShops, REAL_STORE_ORDER, STATUS_SQL } from "@/server/shops";
+import { PART_BACK_SQL, prepareShops, REAL_STORE_ORDER, STATUS_SQL } from "@/server/shops";
 import { staffRoute } from "@/server/staff";
 
 export const dynamic = "force-dynamic";
@@ -58,7 +58,7 @@ export const GET = staffRoute("shops.read", async (req) => {
       `WITH b AS (
          SELECT generate_series(date_trunc('${unit}', now() AT TIME ZONE 'Asia/Amman') - ($1::int - 1) * interval '1 ${unit}',
                                 date_trunc('${unit}', now() AT TIME ZONE 'Asia/Amman'), interval '1 ${unit}') AS at)
-       SELECT b.at, COALESCE(sum(o.total), 0)::numeric(14, 3) AS total
+       SELECT b.at, COALESCE(sum(o.total - ${PART_BACK_SQL()}), 0)::numeric(14, 3) AS total
          FROM b LEFT JOIN store_orders o ON date_trunc('${unit}', o.created_at AT TIME ZONE 'Asia/Amman') = b.at AND ${SALE} AND ${REAL_STORE_ORDER()}
         GROUP BY b.at ORDER BY b.at`,
       [steps],
@@ -76,7 +76,7 @@ export const GET = staffRoute("shops.read", async (req) => {
   /* the big number is the sum of the bars: the same calendar days (or months, for All: the last 12) in Jordan's time,
      not a rolling "now minus N days" that would take in part of a day no bar shows */
   const total = await pool.query(
-    `SELECT COALESCE(sum(o.total), 0)::numeric(14, 3) AS total FROM store_orders o
+    `SELECT COALESCE(sum(o.total - ${PART_BACK_SQL()}), 0)::numeric(14, 3) AS total FROM store_orders o
       WHERE ${SALE} AND ${REAL_STORE_ORDER()}
         AND o.created_at AT TIME ZONE 'Asia/Amman' >= date_trunc('${unit}', now() AT TIME ZONE 'Asia/Amman') - ($1::int - 1) * interval '1 ${unit}'`,
     [steps],

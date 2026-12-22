@@ -146,12 +146,13 @@ export function OrderReturns() {
               {c.failed}{" "}
               <button type="button" className="font-semibold underline" onClick={() => { setState("loading"); void load(); }}>{c.retry}</button>
             </p>
-          ) : !settings?.on ? (
+          ) : !settings?.on && !list.length ? (
             <EmptyState icon={<TwoTone {...RET_ICON} size={48} />} title={c.offTitle} hint={c.off} />
           ) : !list.length ? (
-            <EmptyState icon={<TwoTone {...RET_ICON} size={48} />} title={c.emptyTitle} hint={settings.ask ? c.empty : c.emptyOff} />
+            <EmptyState icon={<TwoTone {...RET_ICON} size={48} />} title={c.emptyTitle} hint={settings?.ask ? c.empty : c.emptyOff} />
           ) : (
             <>
+              {!settings?.on && <p className="mb-4 text-sm text-[var(--o-muted)]">{c.offFinish}</p>}
               <div className="flex flex-wrap items-center gap-2.5">
                 <input className="ob-field ob-archq min-w-0 flex-1" type="search" placeholder={c.search} aria-label={c.search} value={q} onChange={(e) => setQ(e.target.value)} />
                 {filter.button}

@@ -262,7 +262,9 @@ export async function sendCodeWhatsApp(req: NextRequest, purpose: "login" | "two
 }
 
 /** Either way, by where the code goes */
-export async function sendCodeTo(req: NextRequest, purpose: CodePurpose, ref: string, dest: CodeDest, lang: CodeLang, approves = "", words?: CodeEmailWords): Promise<SendResult> {
+export async function sendCodeTo(req: NextRequest, purpose: CodePurpose, ref: string, dest: CodeDest, lang: CodeLang, approves = "", words?: CodeEmailWords, note?: { reused?: boolean }): Promise<SendResult> {
+  /* `note.reused` becomes true when nothing was sent because the code sent less than a minute ago is still good (for a
+     caller that counts the emails) */
   /* one at a time for each ref, each address and each connection: many clicks at the same moment (or many sign-ups with
      one address) wait for each other instead of all passing the caps before the first send is counted. Always taken in
      this order (ref, address, connection), so two sends can never each wait for the other. */
@@ -283,7 +285,10 @@ export async function sendCodeTo(req: NextRequest, purpose: CodePurpose, ref: st
             [ref, destKey(dest), RESEND_SECONDS, mine],
           )
         : { rows: [] };
-      if (recent.length) return "sent";
+      if (recent.length) {
+        if (note) note.reused = true;
+        return "sent";
+      }
       return sendNewCode(req, purpose, ref, dest, lang, approves, false, words);
     }
     const { rows } = await pool.query(
@@ -293,7 +298,10 @@ export async function sendCodeTo(req: NextRequest, purpose: CodePurpose, ref: st
     );
     const want = isApproval(purpose) ? emailKey(approves) : "";
     /* an approval is reused only for the same new address */
-    if (rows[0] && approvesOf(String(rows[0].purpose), rows[0].new_email) === want) return "sent";
+    if (rows[0] && approvesOf(String(rows[0].purpose), rows[0].new_email) === want) {
+      if (note) note.reused = true;
+      return "sent";
+    }
     /* an approval asked for another new address: the codes still good for the one before end as soon as the new one is
        written (even if its email can't be sent), so no code approves an address the page no longer shows */
     let endOthers = false;

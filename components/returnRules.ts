@@ -101,10 +101,10 @@ export function returnNets(o: Money, parts: readonly PartBack[], lines: readonly
     let back = 0;
     let given = 0;
     for (const p of parts) for (const x of p.lines) if (x.i === i) [back, given] = [back + x.q, given + x.n];
-    /* splitFils over the pieces: the first ones carry the leftover fils, the same way each time */
-    const each = splitFils(shares[i], [Math.min(back, line.qty), Math.min(q, line.qty - back), Math.max(0, line.qty - back - q)]);
-    const upTo = back > 0 ? each[0] + each[1] : each[1];
-    return Math.max(0, Math.min(shares[i] - given, back > 0 ? upTo - Math.min(given, each[0]) : upTo));
+    /* the line's first n pieces' share, always rounded the same way: each piece's own share is fixed, so a return paid back
+       lower (or not at all) never makes the next one's offer higher */
+    const first = (n: number) => splitFils(shares[i], [Math.min(n, line.qty), Math.max(0, line.qty - n)])[0];
+    return Math.max(0, Math.min(shares[i] - given, first(back + q) - first(back)));
   });
 }
 

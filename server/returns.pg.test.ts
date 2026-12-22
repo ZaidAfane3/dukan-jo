@@ -202,6 +202,29 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect(mails.filter((x) => x.to === o.email && x.code).length).toBe(12);
   });
 
+  it("codes count only when really sent, and one visitor never uses them all up", async () => {
+    const s = await store();
+    const o = await order(s);
+    const sentTo = () => mails.filter((x) => x.to === o.email && x.code).length;
+    /* the same visitor pressing again within the minute: one email, one counted */
+    for (let k = 0; k < 8; k++) expect((await pub("code", s.slug, { number: o.number, lang: "en" }, { ip: "10.7.0.1" })).body).toEqual({ result: "sent", again: 60 });
+    await new Promise((r) => setTimeout(r, 800));
+    expect(sentTo()).toBe(1);
+    for (let k = 0; k < 12; k++) await pub("code", s.slug, { number: o.number, lang: "en" }, { ip: `10.7.1.${k + 1}` });
+    await new Promise((r) => setTimeout(r, 4000));
+    expect(sentTo()).toBe(12);
+    /* four a day for one visitor, however long he waits between them */
+    const { limitReached } = await import("./auth");
+    const o2 = await order(s);
+    for (let k = 0; k < 3; k++) {
+      await pub("code", s.slug, { number: o2.number, lang: "en" }, { ip: "10.7.2.1" });
+      await new Promise((r) => setTimeout(r, 400));
+      await pool.query(`UPDATE email_codes SET created_at = now() - interval '2 minutes' WHERE ref = $1`, [`rt:${o2.id}`]);
+    }
+    expect(limitReached(`return-code-each:${o2.id}|10.7.2.1`, 3, 24 * 60)).toBe(true);
+    expect(limitReached(`return-code-each:${o2.id}|10.7.2.1`, 4, 24 * 60)).toBe(false);
+  }, 20_000);
+
   it("two stores never see or change each other's requests, photos included", async () => {
     const [s, other] = [await store(), await store()];
     const o = await order(s);
@@ -221,6 +244,24 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect(raw.includes(Buffer.from("PNG"))).toBe(false);
     expect((await pool.query(`SELECT kind FROM notifications WHERE account_id = $1 AND kind = 'returnRequested'`, [s.id])).rows).toHaveLength(1);
     expect((await pub("", s.slug, { number: o.number, lines: [{ i: 0, q: 1 }], reason: "wrong", photos: ["data:image/png;base64,AAAA"] }, { cookie })).status).toBe(400);
+  });
+
+  it("a deleted customer account: the order and its return request stay with the store as they were, no longer his account's", async () => {
+    const s = await store();
+    const o = await order(s);
+    const cookie = await shopperCookie(o.phone);
+    const png = await sharp({ create: { width: 20, height: 20, channels: 3, background: "#ae72ff" } }).png().toBuffer();
+    expect((await pub("", s.slug, { number: o.number, lines: [{ i: 0, q: 1 }], reason: "wrong", note: "Keep me", photos: [`data:image/png;base64,${png.toString("base64")}`] }, { cookie })).status).toBe(200);
+    const kept = async () => (await pool.query(`SELECT to_jsonb(o) - 'shopper_hash' AS o, (SELECT jsonb_agg(r) FROM order_returns r WHERE r.store_order_id = o.id) AS r FROM store_orders o WHERE o.id = $1`, [o.id])).rows[0];
+    const before = await kept();
+    const { rows } = await pool.query(`SELECT a.id, o.shopper_hash AS hash FROM store_orders o JOIN shopper_accounts a ON a.phone_hash = o.shopper_hash WHERE o.id = $1`, [o.id]);
+    const { deleteShopper } = await import("./shoppers");
+    await deleteShopper({ id: String(rows[0].id), hash: rows[0].hash });
+    expect(await kept()).toEqual(before);
+    expect((await pool.query(`SELECT shopper_hash FROM store_orders WHERE id = $1`, [o.id])).rows[0].shopper_hash).toBe("");
+    const mine = (await list(s)).list[0];
+    expect(mine).toMatchObject({ number: o.number, note: "Keep me" });
+    expect(mine.photos).toHaveLength(1);
   });
 
   /* ---------- the store's rules ---------- */
@@ -254,6 +295,59 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect(await ask(s, await order(s), [{ i: 0, q: 1 }], "merchant")).toEqual({ result: "off" });
     if (a.result === "ok") expect((await step(s, a.id, { step: "accept" })).status).toBe(403);
     expect(await list(s)).toMatchObject({ settings: { on: false }, list: [] });
+  });
+
+  it("switched off after the products came back: that return can still be finished, nothing else", async () => {
+    const s = await store();
+    const [o, o2] = [await order(s), await order(s)];
+    const a = (await ask(s, o, [{ i: 0, q: 1 }], "merchant")) as { id: string };
+    const b = (await ask(s, o2, [{ i: 0, q: 1 }], "merchant")) as { id: string };
+    await step(s, a.id, { step: "receive", stock: [true] });
+    await setReturns({ on: false });
+    expect((await list(s)).list.map((x: { id: string }) => x.id)).toEqual([a.id]);
+    expect((await step(s, b.id, { step: "receive", stock: [true] })).status).toBe(403);
+    expect((await step(s, a.id, { step: "refund", amount: 10, pay: "cash" })).status).toBe(200);
+  });
+
+  it("Diwan can't undo a delivery while its products are back, and the merchant can always bring it back to delivered", async () => {
+    const s = await store();
+    const o = await order(s);
+    const { rows } = await pool.query(`INSERT INTO staff (email, name, role, password_hash) VALUES ($1, 'T', 'owner', 'none') RETURNING id`, [`s${++n}@example.test`]);
+    const me = { id: String(rows[0].id) } as import("./staff").Staff;
+    await pool.query(`UPDATE store_orders SET ship_by = 'dukkan', ship_state = 'delivered' WHERE id = $1`, [o.id]);
+    const { markShipOrder } = await import("./shipOrders");
+    const mark = (body: Record<string, unknown>) => markShipOrder(req("/", "PATCH"), me, o.id, body);
+    const a = (await ask(s, o, [{ i: 0, q: 1 }], "merchant")) as { id: string };
+    await step(s, a.id, { step: "receive", stock: [true] });
+    expect(await mark({ state: "waiting" })).toBe("return-open");
+    expect(await mark({ state: "failed", note: "Not home" })).toBe("return-open");
+    expect(await statusOf(o)).toBe("delivered");
+    await pool.query(`UPDATE store_orders SET status = 'shipping' WHERE id = $1`, [o.id]);
+    const { setStoreOrderStatus } = await import("./storeOrders");
+    expect((await setStoreOrderStatus(s.id, o.id, "cancelled")).result).toBe("return-open");
+    expect((await setStoreOrderStatus(s.id, o.id, "delivered")).result).toBe("ok");
+    expect((await step(s, a.id, { step: "refund", amount: 10, pay: "cash" })).status).toBe(200);
+    expect(await mark({ state: "waiting" })).toBe("ok");
+  });
+
+  it("the wallet and Diwan's sales show what was really given back", async () => {
+    const s = await store();
+    const [o, o2] = [await order(s), await order(s)];
+    await through(s, o, [{ i: 0, q: 1 }], [true], 7);
+    const { STORE_ORDERS_SQL, syncShop } = await import("./shops");
+    const sales = async () => Number((await pool.query(`SELECT so.sales FROM shops s LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true WHERE s.account_id = $1`, [s.id])).rows[0].sales);
+    expect(await sales()).toBe(63);
+    await through(s, o2, [{ i: 0, q: 3 }, { i: 1, q: 1 }], [true, true], 30);
+    expect(await statusOf(o2)).toBe("refunded");
+    expect(await sales()).toBe(28);
+    const { rows } = await pool.query(`SELECT order_no, lines IS NOT NULL AS part, amount FROM order_refunds WHERE account_id = $1 ORDER BY id`, [s.id]);
+    expect(rows.map((r) => [r.order_no, r.part, Number(r.amount)])).toEqual([[o.number, true, 7], [o2.number, true, 30]]);
+    /* an order he added himself: the shop's row takes off its returns too */
+    const hand = { id: 5001, customer: "H", phone: "0790000000", status: "delivered", channel: 0, pay: "cash", created: Date.now(), total: 20, items: [{ id: 1, name: "Oud", qty: 2, price: 10 }] };
+    await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, 'seen-orders', $2)`, [s.id, JSON.stringify([hand])]);
+    await pool.query(`INSERT INTO order_refunds (account_id, order_no, source, amount, lines, actor) VALUES ($1, 5001, 'hand', 8, '[{"i":0,"q":1,"b":1,"n":8000}]', 'merchant')`, [s.id]);
+    await syncShop(s.id);
+    expect(Number((await pool.query(`SELECT total_sales FROM shops WHERE account_id = $1`, [s.id])).rows[0].total_sales)).toBe(12);
   });
 
   /* ---------- the money and the stock ---------- */

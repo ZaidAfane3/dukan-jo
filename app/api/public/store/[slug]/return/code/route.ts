@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { answer, guarded, readJsonOr, reserveTry, sameOrigin, tooMany, unreadable } from "@/server/auth";
+import { answer, guarded, readJsonOr, reserveTry, sameOrigin, tooMany, unreadable, visitorIp } from "@/server/auth";
 import { shopOf } from "@/server/campaigns";
 import { db } from "@/server/db";
 import { returnCodeEmail } from "@/server/emailWords";
@@ -13,10 +13,12 @@ export const dynamic = "force-dynamic";
    { number, lang }. A code goes to the email SAVED on that order, never to one typed here, and the answer is always the
    same "sent", whether the order exists, has an email, or the code could not go: nothing is learned about any order (the
    email is sent after the answer, so its time says nothing either).
-   Limits: per visitor 10 in 15 minutes; per order 12 codes a day whoever asks; server/emailVerify.ts's own (3 per order
+   Limits: per visitor 10 in 15 minutes; per order 12 codes really sent a day whoever asks, 4 of them for one
+   visitor, so no one stranger uses them all up; server/emailVerify.ts's own (3 per order
    and connection in 15 minutes, one a minute, 20 an hour per connection). */
 
 const A_DAY = 12;
+const A_DAY_EACH = 4;
 
 export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: string }> }) {
   const { slug } = await ctx.params;
@@ -31,12 +33,16 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     if (o?.email)
       void (async () => {
         const s = await storeReturns(o.accountId);
-        const back = s.on && s.ask ? reserveTry(`return-code-order:${o.id}`, A_DAY, 24 * 60) : null;
-        if (!back) return;
+        if (!s.on || !s.ask) return;
+        const mine = reserveTry(`return-code-each:${o.id}|${visitorIp(r)}`, A_DAY_EACH, 24 * 60);
+        const all = mine && reserveTry(`return-code-order:${o.id}`, A_DAY, 24 * 60);
+        const back = () => (all?.(), mine?.());
+        if (!all) return back();
+        const note: { reused?: boolean } = {};
         const shop = await shopOf(await db(), o.accountId);
         const to = o.lang ?? lang;
-        const sent = await sendCodeTo(r, "order-return", returnRef(o.id), { by: "email", to: o.email }, to, "", returnCodeEmail(to, { store: shop?.store ?? "", number: o.number, minutes: CODE_MINUTES }));
-        if (sent !== "sent") back();
+        const sent = await sendCodeTo(r, "order-return", returnRef(o.id), { by: "email", to: o.email }, to, "", returnCodeEmail(to, { store: shop?.store ?? "", number: o.number, minutes: CODE_MINUTES }), note);
+        if (sent !== "sent" || note.reused) back();
       })().catch((e) => console.error("[returns] the code could not be sent:", (e as Error)?.message ?? e));
     return answer({ result: "sent", again: RESEND_SECONDS });
   })(req);

@@ -383,6 +383,7 @@ function useWhy() {
   return (r: { ok: boolean; status: number; data: any }) => {
     if (r.ok) return null;
     const res = r.data?.result;
+    if (res === "return-open") return t("Not saved: the customer returned products of this order and the store hasn't finished the return yet.", "لم يُحفظ: أرجع العميل منتجات من هذا الطلب ولم ينهِ المتجر الإرجاع بعد.");
     if (res === "review") return t("Not saved: the store hasn't reviewed this big order yet.", "لم يُحفظ: لم يراجع المتجر هذا الطلب الكبير بعد.");
     if (res === "cancelled" || r.status === 409) return t("Not saved: the store cancelled or refunded this order.", "لم يُحفظ: ألغى المتجر هذا الطلب أو استرجعه.");
     if (res === "none" || r.status === 404) return t("Not saved: this order is no longer there.", "لم يُحفظ: هذا الطلب لم يعد موجودًا.");

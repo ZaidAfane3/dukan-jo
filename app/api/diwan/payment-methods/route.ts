@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { PAY_METHODS, type PayMethod } from "@/components/diwan/platformSettings";
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
-import { REAL_STORE_ORDER } from "@/server/shops";
+import { PART_BACK_SQL, REAL_STORE_ORDER } from "@/server/shops";
 import { staffRoute } from "@/server/staff";
 import { roundFils } from "@/components/moneyText";
 
@@ -37,7 +37,7 @@ export const GET = staffRoute("settings", async (req: NextRequest) => {
   const orders = await pool.query(
     `SELECT o.payment_method AS method, count(*) FILTER (WHERE ${REAL_STORE_ORDER()})::int AS n,
             count(*) FILTER (WHERE NOT ${REAL_STORE_ORDER()})::int AS test,
-            COALESCE(sum(o.total) FILTER (WHERE ${REAL_STORE_ORDER()}), 0)::float AS total,
+            COALESCE(sum(o.total - ${PART_BACK_SQL()}) FILTER (WHERE ${REAL_STORE_ORDER()}), 0)::float AS total,
             count(DISTINCT o.account_id) FILTER (WHERE ${REAL_STORE_ORDER()})::int AS stores
        FROM store_orders o WHERE o.status NOT IN ('cancelled', 'refunded') AND o.created_at >= to_timestamp($1 / 1000.0) GROUP BY o.payment_method`,
     [since],

@@ -24,6 +24,15 @@ const part = (o: Order, before: PartBack[], at: number, lines: { i: number; q: n
 };
 
 describe("what a return gives back", () => {
+  it("each piece keeps its own price: a return paid back lower never makes the next offer higher", () => {
+    const two = order({ total: 20, delivery: 0, discount: 0, items: [{ id: 1, name: "A", qty: 2, price: 10 }] } as Partial<Order>);
+    for (const paid of [7, 0, 10]) expect(returnAmount(two, [part(two, [], T, [{ i: 0, q: 1 }], paid)], [{ i: 0, q: 1 }])).toBe(10);
+    /* 10 JOD over 3 pieces, one by one: exactly the line */
+    const three = order({ total: 10, delivery: 0, discount: 20, items: [{ id: 1, name: "A", qty: 3, price: 10 }] } as Partial<Order>);
+    const done: PartBack[] = [];
+    for (let k = 0; k < 3; k++) done.push(part(three, done, T, [{ i: 0, q: 1 }]));
+    expect(done.reduce((n, p) => n + Math.round(p.amount * 1000), 0)).toBe(10_000);
+  });
   it("is what the pieces were sold for after discounts, without delivery", () => {
     /* 40 of products less 10: 7.5 a piece */
     expect(returnAmount(order(), [], [{ i: 0, q: 1 }])).toBe(7.5);

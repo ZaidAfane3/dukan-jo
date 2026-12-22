@@ -164,7 +164,7 @@ export const SHIP_NOTE_MAX = 300;
     `note` says why, 1 to 300 letters) or "waiting" (undoes a mark: a delivered order goes back to shipping). An order
     the merchant cancelled or refunded is not marked, nor a big order still waiting for him to review it ("review"). The
     merchant's bell hears of a delivered or failed one. */
-export async function markShipOrder(req: NextRequest, me: Staff, id: string, body: Record<string, unknown>): Promise<"ok" | "none" | "invalid" | "cancelled" | "review"> {
+export async function markShipOrder(req: NextRequest, me: Staff, id: string, body: Record<string, unknown>): Promise<"ok" | "none" | "invalid" | "cancelled" | "review" | "return-open"> {
   if (!/^\d{1,18}$/.test(id)) return "none";
   const state = body.state;
   if (state !== "delivered" && state !== "failed" && state !== "waiting") return "invalid";
@@ -198,6 +198,15 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
     /* the merchant's own status follows: delivered when Bastah delivered it; back to shipping when a delivery Bastah had
        marked is undone or changed to "not delivered" (so a cash order no longer reads as paid either: paidSet) */
     const status = state === "delivered" ? "delivered" : o.ship_state === "delivered" && o.status === "delivered" ? "shipping" : o.status;
+    /* its products came back through a return and the money is not given back yet (server/returns.ts): the delivery can't be
+       undone now, or that return could never be finished */
+    if (o.status === "delivered" && status !== "delivered") {
+      const back = await c.query(`SELECT 1 FROM order_returns WHERE store_order_id = $1 AND status = 'received' LIMIT 1`, [id]);
+      if (back.rows.length) {
+        await c.query("ROLLBACK");
+        return "return-open";
+      }
+    }
     /* a cash order the merchant never confirmed takes its stock once Bastah delivered it (safeOrder holdsStockAfter; a
        mark never gives stock back). A card or CliQ order whose payment he has not marked received yet takes it too: the
        pieces left with the courier (nothing is marked paid: "Payment received" on his Orders page then takes nothing

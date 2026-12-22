@@ -26,6 +26,7 @@ import { emailNotice, notify } from "./notify";
 import { orderForEmail } from "./orderEmailData";
 import { notePartRefund, noteStockMoves } from "./reportData";
 import { readSetting } from "./settings";
+import { syncShop } from "./shops";
 import { changeStatusIn, inTransaction, merchantRow, returnedOf, shopLock, writeKey, type StockLine } from "./storeOrders";
 
 /* Return requests («طلبات الإرجاع»; the rules both sides share: components/returnRules.ts; the tables: server/schema.ts
@@ -430,10 +431,10 @@ function rowOf(r: Record<string, unknown>, o: Found, photos: string[]): Merchant
 export const RETURNS_LISTED = 300;
 
 /** The store's requests, newest first, each with its order's products, customer and photos (Diwan reads them too) */
-export async function returnsOf(accountId: string, limit = RETURNS_LISTED, only?: string): Promise<{ list: MerchantReturn[]; total: number }> {
+export async function returnsOf(accountId: string, limit = RETURNS_LISTED, only?: string, status?: ReturnState): Promise<{ list: MerchantReturn[]; total: number }> {
   const c = (await db()) as unknown as Q;
   const [got, all] = await Promise.all([
-    c.query(`SELECT ${COLS}, ARRAY(SELECT p.id FROM order_return_photos p WHERE p.return_id = r.id ORDER BY p.created_at, p.id) AS photos FROM order_returns r WHERE r.account_id = $1${only ? " AND r.id = $3" : ""} ORDER BY r.id DESC LIMIT $2`, [accountId, limit, ...(only ? [only] : [])]),
+    c.query(`SELECT ${COLS}, ARRAY(SELECT p.id FROM order_return_photos p WHERE p.return_id = r.id ORDER BY p.created_at, p.id) AS photos FROM order_returns r WHERE r.account_id = $1${only ? " AND r.id = $3" : status ? " AND r.status = $3" : ""} ORDER BY r.id DESC LIMIT $2`, [accountId, limit, ...(only ? [only] : status ? [status] : [])]),
     c.query(`SELECT count(*)::int AS n FROM order_returns WHERE account_id = $1`, [accountId]),
   ]);
   const orders = new Map<string, Promise<Found | null>>();
@@ -480,7 +481,8 @@ type Row = { id: string; order_no: number; source: Source; status: ReturnState; 
    starts from (another tab did it, or it closed) */
 async function step(accountId: string, id: string, from: ReturnState[], run: (c: PoolClient, r: Row, o: Found) => Promise<Exclude<StepResult, { result: "ok" }> | { result: "ok"; notBack?: StockLine[]; full?: boolean; moved?: boolean }>): Promise<StepResult> {
   if (!/^\d{1,18}$/.test(id)) return { result: "none" };
-  if (!(await readSetting("order_returns")).on) return { result: "off" };
+  /* switched off: nothing moves, but a return whose products are already back can still be finished (its order waits for it) */
+  if (!from.includes("received") && !(await readSetting("order_returns")).on) return { result: "off" };
   const done = await inTransaction(undefined, async (c) => {
     await shopLock(c, accountId);
     const { rows } = await c.query(`SELECT id, order_no, source, status, lines FROM order_returns WHERE id = $1 AND account_id = $2 FOR UPDATE`, [id, accountId]);
@@ -589,7 +591,11 @@ export async function refundReturn(accountId: string, id: string, body: Record<s
     }
     return { result: "ok", full };
   });
-  if (done.result === "ok") returnMailSoon(accountId, id, "refunded");
+  if (done.result === "ok") {
+    returnMailSoon(accountId, id, "refunded");
+    /* an order he added himself is counted in the shop's row (server/shops.ts): less what he gave back now */
+    if (done.ret.source === "hand") await syncShop(accountId).catch((e) => console.error("[shops] sync", accountId, e));
+  }
   return done;
 }
 
