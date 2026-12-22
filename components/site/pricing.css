@@ -47,7 +47,7 @@
 [lang=en] .lp .pr-free, .lp[lang=en] .pr-free { font: italic 700 22px/1.4 var(--font-lp-calli), Georgia, serif; }
 .lp .pr-struck { position: relative; color: var(--ink-2); }
 .lp .pr-struck svg { position: absolute; inset: 0 -6%; width: 112%; height: 100%; overflow: visible; }
-.lp .pr-struck svg path { fill: none; stroke: rgb(var(--primary)); stroke-width: 4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.lp .pr-struck svg path { fill: none; stroke: rgb(var(--dk-bad)); stroke-width: 4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 @media (prefers-reduced-motion: no-preference) {
   .lp .pr-struck svg { animation: pr-strike .6s .7s cubic-bezier(.6, 0, .2, 1) backwards; }
 }
