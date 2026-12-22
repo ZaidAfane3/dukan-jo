@@ -150,6 +150,12 @@ const copy = {
     policies: "Policies",
     pagesTab: "Pages",
     polH1: ["Policies that ", "build trust"],
+    /* under each policy's name in the list: what to make his own in it (owner, 22 Dec 2026) */
+    polTip: {
+      returns: "Change the return period and conditions to match your store.",
+      terms: "Change the terms to match how you sell and deliver.",
+      privacy: "Change it to match the customer details you collect.",
+    } as Record<LegalPage, string>,
     polLead: "They start empty. Turn on “Use automated policy” inside a policy to have Bastah fill it from its templates, or write it yourself.",
     newPol: "New policy",
     yours: "Your pages",
@@ -264,6 +270,11 @@ const copy = {
     policies: "السياسات",
     pagesTab: "الصفحات",
     polH1: ["سياسات ", "تبني الثقة"],
+    polTip: {
+      returns: "غيّر مدة الإرجاع وشروطه لتناسب متجرك.",
+      terms: "غيّر الشروط لتناسب طريقة بيعك وتوصيلك.",
+      privacy: "غيّرها حسب بيانات العملاء التي تجمعها.",
+    } as Record<LegalPage, string>,
     polLead: "تبدأ فارغة. شغّل «استخدم السياسة التلقائية» داخل السياسة لتملأها بسطة من قوالبها، أو اكتبها بنفسك.",
     newPol: "سياسة جديدة",
     yours: "صفحاتك",
@@ -946,7 +957,10 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
                         {PIC[k]}
                         <span className={`${cells} ${i ? "border-t border-dk-line" : ""}`}>
                           {/* an automated policy is called what Bastah's template calls it now (its saved title can be older) */}
-                          <span className="truncate text-base font-medium leading-6 text-fg">{p && !(sw.auto && p.auto) ? t(p.title) || c.untitled : tpl.title[lang] || tpl.title[other]}</span>
+                          <span className="min-w-0 py-2.5">
+                            <span className="block truncate text-base font-medium leading-6 text-fg">{p && !(sw.auto && p.auto) ? t(p.title) || c.untitled : tpl.title[lang] || tpl.title[other]}</span>
+                            <span className="mt-0.5 block text-[12.5px] leading-5 text-muted">{c.polTip[k]}</span>
+                          </span>
                           <span className="hidden text-[15px] leading-6 text-muted md:block">{p && sw.auto && p.auto ? c.auto : p ? missingChip(p) : ""}</span>
                           <Badge on={!!p && isShown(p)}>{p ? (isShown(p) ? c.visible : c.hidden) : c.empty}</Badge>
                           {CHEVRON}
