@@ -82,7 +82,7 @@ describe.skipIf(!URL_)("closed months on a local Postgres (rolled back)", () => 
       store.orders = own;
 
       const { closedMonths, keepKey, storeInputs } = await import("./closedMonths");
-      const { closeMonth, closedVisits, CLOSED_CARTS_NOTE } = await import("@/components/closedMonths");
+      const { closeMonth, closedVisits, CLOSED_CARTS_NOTE, CLOSED_VERSION } = await import("@/components/closedMonths");
       const now1 = t("2026-12-02");
       const count = async () => (await c.query(`SELECT count(*)::int AS n FROM closed_months WHERE account_id = $1`, [A])).rows[0].n as number;
       /* never closed from data that is not whole: not every order read, or the visits not read. Nothing saved; the
@@ -141,6 +141,20 @@ describe.skipIf(!URL_)("closed months on a local Postgres (rolled back)", () => 
       const jan = await closedMonths(A, ["2026-12"], t("2027-01-01", "09:00"), q);
       expect(jan.has("2026-12")).toBe(true);
       expect(JSON.stringify((await closedMonths(A, ["2026-11"], t("2027-01-01", "09:00"), q)).get("2026-11"))).toBe(JSON.stringify(nov));
+      /* a row kept in a shape no longer read is not closed: worked out again and written over, its marks and closing
+         time as they were */
+      const before = (await c.query(`SELECT closed_at, marks FROM closed_months WHERE account_id = $1 AND month = '2026-10'`, [A])).rows[0];
+      for (const odd of [{ v: 1, month: "2026-10", closedAt: 1, figures: {}, files: { ar: [], en: [] }, aux: {} }, "not a month"]) {
+        await c.query(`UPDATE closed_months SET data = $2 WHERE account_id = $1 AND month = '2026-10'`, [A, JSON.stringify(odd)]);
+        const redone = (await closedMonths(A, ["2026-10", "2026-11"], t("2027-01-02"), q)).get("2026-10");
+        expect(redone?.v).toBe(CLOSED_VERSION);
+        expect(redone?.closedAt).toBe(t("2027-01-02"));
+        const row = (await c.query(`SELECT closed_at, marks, data FROM closed_months WHERE account_id = $1 AND month = '2026-10'`, [A])).rows[0];
+        expect(isSealed(row.data)).toBe(true);
+        expect([row.closed_at, row.marks]).toEqual([before.closed_at, before.marks]);
+        /* and read as saved from then on */
+        expect(JSON.stringify((await closedMonths(A, ["2026-10"], t("2027-01-03"), q)).get("2026-10"))).toBe(JSON.stringify(redone));
+      }
     } finally {
       await c.query("ROLLBACK").catch(() => {});
       await c.end();

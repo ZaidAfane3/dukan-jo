@@ -358,6 +358,30 @@ describe("C8 a store kept only in this browser (not signed in, not the tour)", (
   });
 });
 
+/* ============================== a saved month in another shape ============================== */
+
+describe("a saved month in a shape no longer read counts as not closed, never a crash", () => {
+  const T = t("2026-12-20");
+  const good = () => JSON.parse(JSON.stringify(closeMonth("2026-11", { orders: [], products: TEA(), visits: null, carts: null, cartsNote: CLOSED_CARTS_NOTE, now: T }, { hashKey: (k) => k })));
+
+  it("cleanClosed reads only today's shape", () => {
+    expect(CM.cleanClosed(good())).toEqual(good());
+    const d = good();
+    const files = (ar: unknown[]) => ({ ...d, files: { ...d.files, ar } });
+    for (const odd of [null, "x", {}, { ...d, v: 1 }, { ...d, v: undefined }, { ...d, figures: {} }, { ...d, files: {} }, files(d.files.ar.slice(1)), files([...d.files.ar, d.files.ar[0]]), files([...d.files.ar].reverse()), files([null, ...d.files.ar.slice(1)])]) expect(CM.cleanClosed(odd)).toBeNull();
+  });
+
+  it("the tour works such a month out again and keeps it in today's shape", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T);
+    const o = { id: 1, customer: "K1", phone: "0791111111", total: 30, delivery: 0, items: [{ id: 9, name: "Tea", qty: 1, price: 30, cost: 12 }], created: t("2026-11-05"), status: "delivered", channel: 1, pay: "cash", doneAt: t("2026-11-06") } as unknown as CountedOrder;
+    mem.set("seen-closed-months", JSON.stringify({ "2026-11": { ...good(), v: 1 } }));
+    const src = browserSource({ orders: localRows([o], new Map(), true) as ReportOrder[], products: TEA(), visits: null, now: T, tour: true });
+    expect(F((await periodFigures(monthPeriod("2026-11"), T, src)).figures.sum.figures.net)).toBe(30000);
+    expect(JSON.parse(mem.get("seen-closed-months") ?? "{}")["2026-11"].v).toBe(CM.CLOSED_VERSION);
+  });
+});
+
 /* ============================== the tour's status log (C2 for the tour) ============================== */
 
 describe("the tour's status log: a change made after a month closed in the browser", () => {

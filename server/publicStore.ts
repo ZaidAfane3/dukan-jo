@@ -9,7 +9,6 @@ import { safePicture, sanitizeDesign, sanitizePages } from "@/components/safeDes
 import { defaultConfig, type PageRef, type StorefrontConfig } from "@/components/storefront/config";
 import { stripPaidLooks, withLookOf } from "@/components/themeLooks";
 import { db } from "./db";
-import { cliqOpenFor } from "./wallet";
 import { courierApproved } from "./courierProof";
 import { keepLegalPages } from "./legalPages";
 import { pagesForShow } from "@/components/diwan/platformSettings";
@@ -132,7 +131,6 @@ export async function storeLoadingLook(rows: StoreRows): Promise<PublicStore> {
     /* the same theme check as the real store: a paid theme the store did not buy is never drawn, not even while loading */
     () => themeOwner(pool, rows.shop.account_id),
     undefined,
-    undefined,
     s,
   );
   if (shaped.status === "open" && shaped.pages) shaped.pages = pagesForShow(shaped.pages as Parameters<typeof pagesForShow>[0], s.store_legal_templates, s.info_pages);
@@ -165,7 +163,6 @@ export async function publicStore(slug: string, read?: StoreRows | null): Promis
     () => themeOwner(pool, shop.account_id),
     /* asked only for an open store that delivers with its own courier: approved for that courier (its phone) */
     (phone) => courierApproved(pool, shop.account_id, phone),
-    () => cliqOpenFor(shop.account_id, pool as never),
   );
   /* a policy with «استخدم السياسة التلقائية» on shows Diwan's template as it is now, and with the formatting switched
      off in Diwan every page shows its plain text (platformSettings.ts pagesForShow) */
@@ -189,7 +186,6 @@ export async function shapePublicStore(
   starter: () => Promise<unknown>,
   owner?: () => Promise<(themeId: string) => boolean>,
   courierOk?: (phone: string) => Promise<boolean>,
-  cliqOpen?: () => Promise<boolean>,
   /* Bastah's settings, when they were read already (storeLoadingLook); otherwise read here */
   settings?: ShapeSettings,
 ): Promise<PublicStore> {
@@ -240,11 +236,6 @@ export async function shapePublicStore(
       : null,
     ...(setup?.pays ? { pays: setup.pays } : {}),
   };
-  /* CliQ is offered only once the store holds the Silver Bastah Card, or kept from before the cards
-     (server/wallet.ts): below it his ways to pay are sent without CliQ (none chosen: every way but CliQ), so the
-     checkout offers what the server accepts for his orders */
-  if (cliqOpen && !(await cliqOpen())) publicSetup.pays = (setup?.pays ?? (["cliq", "cash", "card"] as const)).filter((p) => p !== "cliq");
-
   const rawPages = data.has("seen-pages") ? sanitizePages(parse(data.get("seen-pages"))) : undefined;
   const rawDesign = parse(data.get("seen-storefront"));
   let design = isObj(rawDesign) ? sanitizeDesign(rawDesign) : null;

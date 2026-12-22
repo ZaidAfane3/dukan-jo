@@ -236,6 +236,5 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/tickets/events` | GET | merchant, own data | read only | account ceiling | - | - | own |
 | `/api/tickets` | GET, POST | merchant, own data | yes | own + account ceiling | JSON max 11_000_000 B | - | own |
 | `/api/visits` | GET | merchant, own data | read only | account ceiling | - | - | own |
-| `/api/wallet/card` | GET | merchant, own data | read only | - | - | - | own |
 | `/api/wallet` | GET | merchant, own data | read only | - | - | query | own |
 | `/media/[id]` | GET, HEAD | anyone | read only | own | - | query, URL part | own |

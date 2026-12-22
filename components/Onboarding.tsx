@@ -1,6 +1,7 @@
 "use client";
 
 import { rowIcons, type TwoToneIcon } from "./setupIcons";
+import { OpenedBadge, OpenedPays } from "./StoreOpenedPopup";
 import { QTY_DIGITS, StockChoice } from "./StockChoice";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -18,7 +19,6 @@ import { CopyButton } from "./CopyButton";
 import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
 import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
-import { cliqForSell, cliqOffered, gateCliq, useWalletCard } from "./walletCard";
 import { pushNotification } from "./notifications";
 import { SeenShipLogo, SeenShipMark } from "./SeenShip";
 import { loadSetup, PRODUCT_STEP, saveSetup, SETUP_KEY, setupProductNow, syncSetupProduct, type SavedSetup } from "./setup";
@@ -1394,11 +1394,8 @@ function ShippingStep({ store, onSave }: StepProps) {
   const pickup = store.pickup;
   /* the ways to pay he takes: at least one Bastah has on, so customers can place orders (safeOrder orderPays) */
   const [pays, setPays] = useState<Payment[]>(store.pays ?? storePays(platform));
-  /* CliQ counts only once his Bastah Card opens it, as on the server (walletCard.ts): CliQ alone while it is locked is
-     no way to pay */
-  const card = useWalletCard();
   const paysMissing = () => {
-    const bastahOn = gateCliq(storePays(platform), cliqForSell(card));
+    const bastahOn = storePays(platform);
     return bastahOn.length > 0 && orderPays(bastahOn, pays).length === 0;
   };
 
@@ -1789,12 +1786,12 @@ const liveWords = {
     title: "Your store is live", sub: "Customers can visit it now at this address:", open: "Open store", copy: "Copy link", copied: "Copied", dashboard: "Go to dashboard",
     /* the setup's end leaves the store closed until he opens it on his home page (owner, 15 Dec 2026) */
     readyTitle: "Your store is ready", readySub: "It isn't open to customers yet. Open it from your dashboard's home page whenever you're ready. Its address:", readyGo: "Go to dashboard to open it",
-    pays: "Customers can pay by: {list}", payNames: { cash: "Cash on delivery", cliq: "CliQ", card: "Card" } as Record<StorePay, string>,
+    pays: "Your customers can pay by",
   },
   ar: {
     title: "متجرك مفتوح الآن", sub: "يستطيع العملاء زيارته الآن على هذا العنوان:", open: "افتح المتجر", copy: "نسخ الرابط", copied: "تم النسخ", dashboard: "اذهب إلى لوحة التحكم",
     readyTitle: "متجرك جاهز", readySub: "لم يُفتح للعملاء بعد. افتحه من الصفحة الرئيسية في لوحة التحكم متى كنت مستعدًا. عنوانه:", readyGo: "اذهب إلى لوحة التحكم لفتحه",
-    pays: "طرق الدفع المتاحة لعملائك: {list}", payNames: { cash: "الدفع عند الاستلام", cliq: "كليك", card: "البطاقة" } as Record<StorePay, string>,
+    pays: "طرق الدفع المتاحة لعملائك",
   },
 };
 
@@ -1804,9 +1801,7 @@ const liveWords = {
 function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen?: Payment[] }) {
   const { lang } = usePrefs();
   const t = liveWords[lang];
-  /* CliQ only once his Bastah Card opens it (walletCard.ts cliqOffered), as the server gates it */
-  const card = useWalletCard();
-  const pays = orderPays(storePays(usePublicSettings()), chosen).filter((p) => p !== "cliq" || cliqOffered(card));
+  const pays = orderPays(storePays(usePublicSettings()), chosen) as StorePay[];
   const sell = useSellReady({ proof: true });
   /* signed in, the store is at its own address; otherwise it opens as customers would see it (as the profile menu does) */
   const [href, setHref] = useState("/store");
@@ -1833,20 +1828,19 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
      16 Dec 2026. Opening the store says what is missing.) */
   if (sell.read && !sell.ok) return null;
   return (
-    <section className="mt-8 rounded-3xl border border-primary/40 bg-primary/5 p-6 text-center sm:p-8" aria-labelledby="ob-live-title">
-      <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-ink text-onink" aria-hidden>
-        <svg {...icon} className="h-7 w-7" strokeWidth={2.4}><path d="m5 12 5 5 9-10" /></svg>
-      </span>
-      <h2 id="ob-live-title" className="mt-4 text-2xl font-extrabold">{closed ? t.readyTitle : t.title}</h2>
-      <p className="mt-2 text-sm text-muted">{closed ? t.readySub : t.sub}</p>
-      <p dir="ltr" className="mt-1 break-all text-lg font-bold">{storeAddress(slug)}</p>
+    /* the same light burst and badge as the congratulations pop-up (StoreOpenedPopup.tsx), once each time the page opens */
+    <section className="so-wow relative mt-8 overflow-hidden rounded-3xl border border-primary/40 bg-brand-mist p-6 text-center sm:p-10" aria-labelledby="ob-live-title">
+      <OpenedBadge />
+      <h2 id="ob-live-title" className="so-line relative mt-5 text-2xl font-extrabold">{closed ? t.readyTitle : t.title}</h2>
+      <p className="so-line relative mt-2 text-sm text-muted">{closed ? t.readySub : t.sub}</p>
+      <p dir="ltr" className="so-line relative mt-1 break-all text-lg font-bold">{storeAddress(slug)}</p>
       {closed ? (
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+      <div className="so-line2 relative mt-6 flex flex-wrap items-center justify-center gap-3">
         <a href="/dashboard" className="inline-flex h-11 items-center rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">{t.readyGo}</a>
         <CopyButton value={url} label={t.copy} copiedLabel={t.copied} frame={ghost} />
       </div>
       ) : (
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+      <div className="so-line2 relative mt-6 flex flex-wrap items-center justify-center gap-3">
         <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">{t.open}</a>
         {/* the big copy button (components/CopyButton.tsx), in the same outline as Share beside it */}
         <CopyButton value={url} label={t.copy} copiedLabel={t.copied} frame={ghost} />
@@ -1854,7 +1848,7 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
         <a href="/dashboard" className="inline-flex h-11 items-center rounded-xl px-5 text-sm font-semibold text-primary transition hover:bg-card">{t.dashboard}</a>
       </div>
       )}
-      {pays.length > 0 && <p className="mt-6 text-sm text-muted">{t.pays.replace("{list}", pays.map((p) => t.payNames[p]).join(lang === "ar" ? "، " : ", "))}</p>}
+      <OpenedPays lang={lang} pays={pays} title={t.pays} className="mt-7" />
     </section>
   );
 }

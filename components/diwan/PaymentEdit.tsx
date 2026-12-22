@@ -16,9 +16,7 @@ import { useSaveState } from "../StatefulButton";
 
 type Values = { amount: string; method: string; paidOn: string; reference: string; note: string };
 type Payment = Values & { id: string; version: number };
-/* purpose: only on lines from when Bastah took a commission (until 22 Dec 2026): "commission" when the payment was for it */
-type Logged = Values & { purpose: string };
-type Step = { at: string; by: string | null; kind: "recorded" | "edited"; reason: string; before: Partial<Logged> | null; after: Partial<Logged> | null };
+type Step = { at: string; by: string | null; kind: "recorded" | "edited"; reason: string; before: Partial<Values> | null; after: Partial<Values> | null };
 
 /** "12.500" -> "12.5": an amount as it is typed */
 const typedAmount = (a: string) => String(Number(a));
@@ -95,13 +93,10 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
   const V = (k: keyof Values) => (x: string) => setV((o) => ({ ...o, [k]: x }));
   const label = "mb-1 block text-sm font-medium";
   /* one value of a step, in words */
-  const word = (k: keyof Logged, x: string | undefined) =>
-    k === "purpose"
-      ? x === "commission" ? t("Bastah's commission", "عمولة بسطة") : t("not the commission", "ليست للعمولة")
-      : x == null || x === "" ? t("none", "لا شيء") : k === "amount" ? f.jod(x) : k === "method" ? methodText(t, x) : k === "paidOn" ? f.date(x) : x;
-  const names: Record<keyof Logged, string> = {
+  const word = (k: keyof Values, x: string | undefined) =>
+    x == null || x === "" ? t("none", "لا شيء") : k === "amount" ? f.jod(x) : k === "method" ? methodText(t, x) : k === "paidOn" ? f.date(x) : x;
+  const names: Record<keyof Values, string> = {
     amount: t("amount", "المبلغ"), method: t("method", "الطريقة"), paidOn: t("paid on", "تاريخ الدفع"), reference: t("reference", "المرجع"), note: t("note", "الملاحظة"),
-    purpose: t("what it pays", "ما تدفعه"),
   };
 
   return (
@@ -170,7 +165,6 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
                         {t("Recorded", "سُجّلت")}
                         {h.after?.amount ? ` ${f.jod(h.after.amount)}` : ""}
                         {h.after?.method ? `${t(", ", "، ")}${methodText(t, h.after.method)}` : ""}
-                        {h.after?.purpose === "commission" ? `${t(", ", "، ")}${t("for Bastah's commission", "لعمولة بسطة")}` : ""}
                       </p>
                     ) : (
                       <>
@@ -179,7 +173,7 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
                           {h.reason && <span className="text-muted"> — <bdi>{h.reason}</bdi></span>}
                         </p>
                         <ul className="mt-1 text-xs">
-                          {(Object.keys(names) as (keyof Logged)[])
+                          {(Object.keys(names) as (keyof Values)[])
                             .filter((k) => (h.before?.[k] ?? "") !== (h.after?.[k] ?? ""))
                             .map((k) => (
                               <li key={k}>

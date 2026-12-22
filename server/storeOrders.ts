@@ -25,7 +25,6 @@ import { findNextCode, giveNextCode, nextCodeComes, nextCodeFor, nextCodesFollow
 import { noteShopperOrder, shopperReady } from "./shoppers";
 import { readSetting, readSettings } from "./settings";
 import { customerLang } from "./storeEnglish";
-import { cardOf, cliqOpenFor, gatePays, keepCliqIfOnlyWay } from "./wallet";
 import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts";
 import { ARCHIVE_HOURS, ARCHIVED_AT_ONCE, archivable, type ArchiveSetting } from "@/components/orderArchive";
 import { INVOICE_KEY } from "@/components/ordersContent";
@@ -134,26 +133,12 @@ export function storePaysFrom(methods: Record<string, { on: boolean }>): Payment
   return (["cliq", "cash", "card"] as const).filter((p) => methods[p === "cash" ? "cod" : p]?.on);
 }
 
-/** After a delivered order of the store stopped being delivered (his status change, or Bastah Ship's mark undone:
-    server/shipOrders.ts): its card may have fallen below Silver, and CliQ closes then unless it is its only way to pay
-    (server/wallet.ts keepCliqIfOnlyWay). `wasOpen`: whether CliQ was open to the store before the change
-    (cliqOpenFor, read in the same transaction before the UPDATE): a store that never had CliQ open keeps nothing.
-    Inside the change's transaction, after it. */
-export async function keepCliqAfterUndelivered(c: PoolClient, accountId: string | number, wasOpen: boolean): Promise<void> {
-  if (!wasOpen) return;
-  /* through the caller's connection (r3 PR #47: a read through the pool while it holds one, server/settings.ts Reader) */
-  const { payment_methods } = await readSettings(["payment_methods"] as const, c);
-  await keepCliqIfOnlyWay(c, accountId, storePaysFrom(payment_methods as unknown as Record<string, { on: boolean }>));
-}
-
 /** What Diwan has on now that decides whether a store can sell (safeOrder readyToSell): the ways to pay and the cities
     Bastah Ship serves. Read by the store save (app/api/store PUT, "not-ready") and Diwan's store page. */
-export async function sellPlatform(accountId?: string | number): Promise<{ pays: Payment[]; shipCities: { en: string[]; ar: string[] } }> {
+export async function sellPlatform(): Promise<{ pays: Payment[]; shipCities: { en: string[]; ar: string[] } }> {
   const s = await readSettings(["payment_methods", "dukkan_ship"] as const);
-  /* for one store: CliQ only once it is open to it (server/wallet.ts), as its checkout offers */
-  const open = accountId === undefined ? true : await cliqOpenFor(accountId);
   return {
-    pays: gatePays(storePaysFrom(s.payment_methods as unknown as Record<string, { on: boolean }>), open),
+    pays: storePaysFrom(s.payment_methods as unknown as Record<string, { on: boolean }>),
     shipCities: { en: s.dukkan_ship.cities.map((x) => x.en), ar: s.dukkan_ship.cities.map((x) => x.ar) },
   };
 }
@@ -387,9 +372,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const ownBlocked = checkoutShipMode(setup) === "own" && !(await courierApproved(c, id, setup?.shipping?.phone));
     const offer = ownBlocked ? null : storeDelivery(checkoutShipMode(setup), { price: ship.price, cities: { en: ship.cities.map((x) => x.en), ar: ship.cities.map((x) => x.ar) } }, setup?.shipping ?? {});
     const pickup = setup?.pickup === true;
-    /* CliQ only once the store holds the Silver Bastah Card, or kept for it (cliq_kept, server/wallet.ts): the
-       same rule as its public page, so a customer can't pay by CliQ by sending it from an old page or by hand */
-    const pays = gatePays(orderPays(storePaysFrom(settings.payment_methods as unknown as Record<string, { on: boolean }>), setup?.pays), (await cardOf(id, c)).cliqOpen);
+    const pays = orderPays(storePaysFrom(settings.payment_methods as unknown as Record<string, { on: boolean }>), setup?.pays);
     /* the store's choices as they are now, sent with a refusal: he may have changed his cities, delivery, pickup or ways
        to pay while the customer had the page open, so the cart offers these instead and the next try can go through
        (cities null: no home delivery) */
@@ -1103,9 +1086,6 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
     /* the next-order code it used goes with it too (server/nextOrderCodes.ts): given back or spent again (the code it came
        with works only while it is delivered, read from the order itself) */
     if (holdsStock(o.status) !== holdsStock(status)) await nextCodesFollowOrder(c, accountId, Number(o.number), o.coupon, holdsStock(status));
-    /* a delivered order moving away: whether CliQ was open to the store before (keepCliqAfterUndelivered below) */
-    const undelivered = o.status === "delivered" && status !== "delivered";
-    const cliqWasOpen = undelivered && (await cliqOpenFor(accountId, c));
     /* moved on from waiting for him (a big order) or brought back from cancelled or refunded: it is Bastah Ship's to
        deliver from now (Diwan's red number, server/badges.ts). In SET, status is still the one it had. */
     const up = await c.query(
@@ -1118,9 +1098,6 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
     const ref = { accountId, orderNo: Number(o.number), storeOrderId: serverId, actor: "merchant" as const };
     await noteStatusMove(c, { ...ref, from: o.status, to: status, total: Number(o.total) });
     await noteOrderChange(c, { ...ref, field: "payment", from: o.payment_status, to: String(up.rows[0]?.payment_status ?? o.payment_status) });
-    /* a delivered order moved back (refunded, cancelled, not delivered after all) may take his card below Silver: CliQ
-       closes then, unless it was open and is his only way to pay (server/wallet.ts keepCliqIfOnlyWay) */
-    if (undelivered) await keepCliqAfterUndelivered(c, accountId, cliqWasOpen);
     /* delivered: the customer's code for his next order is made now, once (server/nextOrderCodes.ts); it works at once,
        and its own email goes within the hour (server/nextCodeEmails.ts) */
     if (status === "delivered") await giveNextCode(c, accountId, serverId);

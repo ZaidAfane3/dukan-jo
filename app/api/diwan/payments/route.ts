@@ -53,15 +53,14 @@ async function payments(req: NextRequest, staff: Staff, exporting: boolean) {
                    no === null ? "" : ` OR s.store_number = ${add(no)}`
                  })`);
   }
-  /* both kinds as one set of rows with the same columns; a purchase has no reference, note, staff member or purpose (a
-     marked payment's purpose is "commission" when it paid the commission Bastah took until 22 Dec 2026) */
+  /* both kinds as one set of rows with the same columns; a purchase has no reference, note or staff member */
   const joins = `FROM (
         SELECT 'payment' AS kind, pay.id, pay.account_id, pay.amount, pay.method, pay.reference, pay.paid_on, pay.note,
-               st.name AS marked_by, pay.created_at, NULL::text AS theme_id, NULL::jsonb AS theme_name, pay.purpose
+               st.name AS marked_by, pay.created_at, NULL::text AS theme_id, NULL::jsonb AS theme_name
           FROM payments pay LEFT JOIN staff st ON st.id = pay.marked_by
         UNION ALL
         SELECT 'theme', tp.id, tp.account_id, tp.price, tp.method, '', (tp.paid_at AT TIME ZONE 'Asia/Amman')::date, '',
-               NULL, tp.paid_at, tp.theme_id, ct.name, NULL
+               NULL, tp.paid_at, tp.theme_id, ct.name
           FROM theme_purchases tp LEFT JOIN catalog_themes ct ON ct.id = tp.theme_id
          WHERE tp.price > 0
       ) x JOIN accounts a ON a.id = x.account_id LEFT JOIN shops s ON s.account_id = x.account_id`;
@@ -86,7 +85,7 @@ async function payments(req: NextRequest, staff: Staff, exporting: boolean) {
   const [rows, sum, byMethod, byKind, shopRow] = await Promise.all([
     pool.query(
       `SELECT x.kind, x.id, x.account_id AS shop_id, s.name AS shop, s.store_number, a.name AS owner, ${exporting ? "a.email, " : ""}x.amount, x.method, x.reference,
-              x.paid_on::text AS paid_on, x.note, x.marked_by, x.theme_id, x.theme_name, x.purpose, x.created_at
+              x.paid_on::text AS paid_on, x.note, x.marked_by, x.theme_id, x.theme_name, x.created_at
          ${fromSql} ORDER BY x.paid_on DESC, x.created_at DESC, x.kind, x.id DESC
          LIMIT ${exporting ? 20_000 : PAGE} OFFSET ${exporting ? 0 : (page - 1) * PAGE}`,
       params,

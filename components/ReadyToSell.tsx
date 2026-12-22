@@ -13,7 +13,6 @@ import { useProofs } from "./proofStatus";
 import { cleanWhy, proofSent, sellWhy, type DeliveryWhy, type SellWhy } from "./sellWhy";
 import { storeIsLive } from "./storefront/storage";
 import { onServer } from "./merchantApi";
-import { cliqForSell, gateCliq, useWalletCard } from "./walletCard";
 
 /* Whether the store can sell, as every merchant page asks it: the shared rule (safeOrder readyToSell) on his saved
    setup and what Diwan has on now. The server runs the same rule before a save opens the store (app/api/store PUT
@@ -142,13 +141,11 @@ export function notSavedText(lang: Lang, missing: unknown, rawWhy: unknown): str
   return (why.live ? w.notSavedLive : w.notSaved).replace("{list}", parts.join(w.sep));
 }
 
-/** The rule's inputs from Diwan's settings as the pages have them. `cliqOpen`: whether his Bastah Card opens CliQ
-    (walletCard.ts cliqForSell): false leaves CliQ out of the ways to pay, as the server does (server/storeOrders.ts
-    sellPlatform, wallet.ts gatePays), so a store whose only way is a CliQ still locked is "pay" missing here too */
-export const sellPlatformOf = (s: PublicSettingsLike, cliqOpen?: boolean) => ({ pays: gateCliq(storePays(s), cliqOpen), shipCities: shipCityLists(s) });
+/** The rule's inputs from Diwan's settings as the pages have them */
+export const sellPlatformOf = (s: PublicSettingsLike) => ({ pays: storePays(s), shipCities: shipCityLists(s) });
 
 /** readyToSell for a setup (the saved one when left out) with Diwan's settings as this page has them */
-export const sellCheck = (s: PublicSettingsLike, setup: SavedSetup | null = loadSetup(), cliqOpen?: boolean) => readyToSell(setup, sellPlatformOf(s, cliqOpen));
+export const sellCheck = (s: PublicSettingsLike, setup: SavedSetup | null = loadSetup()) => readyToSell(setup, sellPlatformOf(s));
 
 /** Whether customers can see the store now: its design was saved once and it is not under maintenance */
 export const storeLiveNow = () => storeIsLive() && !loadMaintenance().on;
@@ -193,12 +190,11 @@ export function useSellReady({ designSaving = false, proof = false }: { designSa
   const courierProof = proof && proofs.read ? proofSent(proofs.docs, asked?.shipping?.mode === "own" ? asked.shipping.phone : null) : undefined;
   /* CliQ counts only once his Bastah Card opens it, as on the server; the answer is waited for (`read`), so a store
      whose only way to pay is CliQ is not shown ready (or not ready) before the card is known */
-  const card = useWalletCard();
-  const sellPlatform = { ...sellPlatformOf(platform, cliqForSell(card)), ...(courierApproved === undefined ? {} : { courierApproved }), ...(courierProof === undefined ? {} : { courierProof }) };
+  const sellPlatform = { ...sellPlatformOf(platform), ...(courierApproved === undefined ? {} : { courierApproved }), ...(courierProof === undefined ? {} : { courierProof }) };
   const r = readyToSell(asked ?? null, sellPlatform);
   /* exactly what is missing (which steps, why delivery), for SellNeeds and the profile menu's switch */
   const why = sellWhy(asked ?? null, sellPlatform, r.missing, proofs.docs);
-  return { ...r, why, read: setup !== undefined && card.read, checked };
+  return { ...r, why, read: setup !== undefined, checked };
 }
 
 /** What a live store is missing: "setup" left out (only going live needs it). A way for customers to get their orders

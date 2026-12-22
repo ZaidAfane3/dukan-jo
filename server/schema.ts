@@ -468,14 +468,6 @@ export const DIWAN_SCHEMA = `
      has no free trial) and 'site_content' (the landing page's words, once saved from Diwan > Website; the website's copy
      lives in code, components/siteContent.ts). */
   DELETE FROM platform_settings WHERE key IN ('trial_days', 'site_content');
-  /* The Bastah Card thresholds, once saved with the commission ('commission'), have their own setting since 22 Dec 2026:
-     the ones staff saved are copied once, with who saved them. Never over a 'bastah_card' already there, so it is safe
-     to run again; the old row stays, unread. */
-  INSERT INTO platform_settings (key, value, updated_by, updated_at)
-    SELECT 'bastah_card', jsonb_build_object('silver', value->'silver', 'gold', value->'gold', 'black', value->'black'), updated_by, updated_at
-      FROM platform_settings
-     WHERE key = 'commission' AND value->'silver' IS NOT NULL AND value->'gold' IS NOT NULL AND value->'black' IS NOT NULL
-    ON CONFLICT (key) DO NOTHING;
 
   /* ---------- theme and app marketplace ---------- */
   CREATE TABLE IF NOT EXISTS developers (
@@ -1038,12 +1030,10 @@ export const DIWAN_SCHEMA = `
     old_method    TEXT NOT NULL,
     old_reference TEXT NOT NULL DEFAULT '',
     old_paid_on   DATE NOT NULL,
-    old_purpose   TEXT,
     new_amount    NUMERIC(10, 3) NOT NULL,
     new_method    TEXT NOT NULL,
     new_reference TEXT NOT NULL DEFAULT '',
-    new_paid_on   DATE NOT NULL,
-    new_purpose   TEXT
+    new_paid_on   DATE NOT NULL
   );
   CREATE INDEX IF NOT EXISTS payment_edits_account ON payment_edits (account_id, at);
   CREATE INDEX IF NOT EXISTS payment_edits_payment ON payment_edits (payment_id);
@@ -1376,134 +1366,20 @@ export const DIWAN_SCHEMA = `
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
 
-  /* ---------- the Bastah Card and the Wallet (components/bastahCard.ts, server/wallet.ts), and the old commission ----------
-     Bastah takes no commission since 22 Dec 2026 (owner). What was kept for it stays, no longer read or written, so no
-     data is lost: store_orders.commission_bp / commission_hours / commission_grace_days, shop_commission,
-     commission_notices, commission_objections, commission_objection_orders, payments.notice_id, and payments.purpose
-     (only shown on old payments). The notes on them below say what they were for.
-     Added 2026-12-12 (objections 2026-12-13). Only new tables and columns: no existing row is changed, but for
-     first_delivered_at below, given its order's own delivered_at. */
+  /* ---------- when an order was delivered (the Bastah Card and the Wallet: components/bastahCard.ts, server/wallet.ts) ----------
+     Added 2026-12-12. Only new columns: no existing row is changed, but for first_delivered_at below, given its order's
+     own delivered_at. */
   /* delivered_at: when the order was last marked delivered (server/storeOrders.ts setStoreOrderStatus, Bastah Ship's mark
      in server/shipOrders.ts); NULL while it is not delivered. Orders delivered before this column have none: the
-     Wallet reads their delivery time from ship_at or updated_at instead (which
-     reads first_delivered_at below first).
-     commission_bp / commission_hours: the commission rate (hundredths of a percent) and the hours to pay as they were for
-     the store when the order was placed (the terms: "at the rate shown in your dashboard when the order is placed"), so a
-     later change applies to new orders only. NULL on orders placed before: they take the store's values as they are now, and
-     were given those values before Diwan changed them, so they never changed either. */
+     Wallet reads their delivery time from ship_at or updated_at instead (first_delivered_at below is read first). */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
   /* first_delivered_at (added 2026-12-15): the first time the order became delivered, never changed after (the same
      deliveredSet keeps it). Orders delivered before it take their delivered_at, once
      (only rows that have one and none yet: safe to run again). */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS first_delivered_at TIMESTAMPTZ;
   UPDATE store_orders SET first_delivered_at = delivered_at WHERE first_delivered_at IS NULL AND delivered_at IS NOT NULL;
-  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_bp INTEGER;
-  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_hours INTEGER;
   /* a store's delivered orders, counted for its card */
   CREATE INDEX IF NOT EXISTS store_orders_delivered ON store_orders (account_id) WHERE status = 'delivered';
-
-  /* One store's own commission values, set on its Diwan page; a NULL column takes Diwan's default (platform_settings
-     'commission'). No row: every value is the default. level_silver / level_gold / level_black are no longer read or
-     written: the card thresholds are the same for every store (owner, 14 Dec 2026). The columns and any values saved
-     before stay, unused. */
-  CREATE TABLE IF NOT EXISTS shop_commission (
-    account_id   BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
-    rate_bp      INTEGER CHECK (rate_bp BETWEEN 0 AND 5000),
-    pay_hours    INTEGER CHECK (pay_hours BETWEEN 1 AND 720),
-    grace_days   INTEGER CHECK (grace_days BETWEEN 0 AND 90),
-    level_silver INTEGER CHECK (level_silver BETWEEN 1 AND 100000),
-    level_gold   INTEGER CHECK (level_gold BETWEEN 1 AND 100000),
-    level_black  INTEGER CHECK (level_black BETWEEN 1 AND 100000),
-    updated_by   BIGINT REFERENCES staff (id),
-    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
-  );
-
-  /* A merchant's "I've paid" for the commission, from his Wallet: the proof of the transfer (an image or a PDF, kept like
-     a document's file: sealed bytes, server/documents.ts checkUpload) and his optional note (sealed), with the amount he
-     owed when he sent it. Diwan confirms it (a payment is marked received, linked both ways: payment_id here,
-     payments.notice_id there) or rejects it with a reason the merchant reads (sealed). One waiting notice per store. */
-  CREATE TABLE IF NOT EXISTS commission_notices (
-    id          BIGSERIAL PRIMARY KEY,
-    public_id   TEXT NOT NULL DEFAULT replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
-    account_id  BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
-    amount      NUMERIC(12, 3) NOT NULL CHECK (amount >= 0),
-    note        TEXT NOT NULL DEFAULT '',
-    file_name   TEXT NOT NULL,
-    data        BYTEA,
-    mime        TEXT NOT NULL,
-    bytes       INTEGER NOT NULL,
-    status      TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'confirmed', 'rejected')),
-    reason      TEXT,
-    payment_id  BIGINT REFERENCES payments (id) ON DELETE SET NULL,
-    reviewed_by BIGINT REFERENCES staff (id),
-    reviewed_at TIMESTAMPTZ,
-    request_key TEXT,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-  );
-  CREATE UNIQUE INDEX IF NOT EXISTS commission_notices_public ON commission_notices (public_id);
-  CREATE UNIQUE INDEX IF NOT EXISTS commission_notices_waiting ON commission_notices (account_id) WHERE status = 'waiting';
-  CREATE UNIQUE INDEX IF NOT EXISTS commission_notices_request ON commission_notices (account_id, request_key) WHERE request_key IS NOT NULL;
-  CREATE INDEX IF NOT EXISTS commission_notices_account ON commission_notices (account_id, created_at DESC);
-  CREATE INDEX IF NOT EXISTS commission_notices_queue ON commission_notices (created_at) WHERE status = 'waiting';
-  /* what a payment Diwan marked received was for: 'commission' counts toward the commission a store owes (the Wallet's
-     amount due is all the commission owed minus these). NULL: a payment for anything else, as every payment marked
-     before this column. notice_id: the merchant's notice it confirmed, if any. */
-  ALTER TABLE payments ADD COLUMN IF NOT EXISTS purpose TEXT;
-  ALTER TABLE payments ADD COLUMN IF NOT EXISTS notice_id BIGINT REFERENCES commission_notices (id) ON DELETE SET NULL;
-  DO $$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'payments_purpose_check') THEN
-      ALTER TABLE payments ADD CONSTRAINT payments_purpose_check CHECK (purpose IS NULL OR purpose IN ('commission'));
-    END IF;
-  END $$;
-  CREATE INDEX IF NOT EXISTS payments_commission ON payments (account_id, paid_on) WHERE purpose = 'commission';
-
-  /* A merchant's objection to the commission («اعترض على العمولة», his Wallet; added 2026-12-13): the delivered orders he
-     disputes (commission_objection_orders), his optional note (sealed) and proof (sealed bytes, server/documents.ts
-     checkUpload), and Bastah's answer. Its id is the case number he sees ("#12"). One open objection per store. While it
-     is open, the disputed orders' commission is set aside (not due, never late); once answered, each order's decision
-     changed what was counted for it, never the order itself. result: accepted (no
-     order kept), partly, or rejected (every order kept). answer: the staff member's note to the merchant (sealed). */
-  CREATE TABLE IF NOT EXISTS commission_objections (
-    id          BIGSERIAL PRIMARY KEY,
-    public_id   TEXT NOT NULL DEFAULT replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
-    account_id  BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
-    amount      NUMERIC(12, 3) NOT NULL CHECK (amount >= 0),
-    note        TEXT NOT NULL DEFAULT '',
-    file_name   TEXT,
-    data        BYTEA,
-    mime        TEXT,
-    bytes       INTEGER,
-    status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'answered')),
-    result      TEXT CHECK (result IS NULL OR result IN ('accepted', 'partly', 'rejected')),
-    answer      TEXT,
-    reviewed_by BIGINT REFERENCES staff (id),
-    reviewed_at TIMESTAMPTZ,
-    request_key TEXT,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-  );
-  CREATE UNIQUE INDEX IF NOT EXISTS commission_objections_public ON commission_objections (public_id);
-  CREATE UNIQUE INDEX IF NOT EXISTS commission_objections_open ON commission_objections (account_id) WHERE status = 'open';
-  CREATE UNIQUE INDEX IF NOT EXISTS commission_objections_request ON commission_objections (account_id, request_key) WHERE request_key IS NOT NULL;
-  CREATE INDEX IF NOT EXISTS commission_objections_account ON commission_objections (account_id, created_at DESC);
-  CREATE INDEX IF NOT EXISTS commission_objections_queue ON commission_objections (created_at) WHERE status = 'open';
-  /* One disputed order of an objection: Bastah's count when it was raised (fee, and how much of it the confirmed payments
-     already covered: kept aside for it while the objection is open, so a later payment pays the undisputed orders
-     first), what the merchant says (reason, and his amount for 'wrong_amount') and the staff decision (waive: no
-     commission; correct: the corrected amount instead; keep: as it was, its time to pay running again from where it stopped).
-     An order is objected to once: the unique index (a staff "reopen" would have to lift it). */
-  CREATE TABLE IF NOT EXISTS commission_objection_orders (
-    objection_id BIGINT NOT NULL REFERENCES commission_objections (id) ON DELETE CASCADE,
-    order_id     BIGINT NOT NULL REFERENCES store_orders (id) ON DELETE CASCADE,
-    number       INTEGER NOT NULL,
-    fee          NUMERIC(12, 3) NOT NULL CHECK (fee >= 0),
-    covered      NUMERIC(12, 3) NOT NULL DEFAULT 0 CHECK (covered >= 0),
-    reason       TEXT NOT NULL CHECK (reason IN ('cancelled', 'returned', 'not_delivered', 'wrong_amount', 'other')),
-    claimed      NUMERIC(12, 3) CHECK (claimed IS NULL OR claimed >= 0),
-    decision     TEXT CHECK (decision IS NULL OR decision IN ('waive', 'correct', 'keep')),
-    corrected    NUMERIC(12, 3) CHECK (corrected IS NULL OR corrected >= 0),
-    PRIMARY KEY (objection_id, order_id)
-  );
-  CREATE UNIQUE INDEX IF NOT EXISTS commission_objection_orders_once ON commission_objection_orders (order_id);
 
   /* ---------- Bastah Ship's delivery speeds (docs/ship-options-spec.md) ----------
      Added 2026-12-13. ship_level: the speed a Bastah Ship order is delivered at, kept as it was placed
@@ -1519,25 +1395,6 @@ export const DIWAN_SCHEMA = `
      was when placed: { id, name: { en, ar }, time: { en, ar } }, the merchant's own words (made safe). NULL: standard,
      or not his own courier. A new column only: no existing row is changed. */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS ship_speed JSONB;
-
-  /* CliQ opens with the Silver card. A store that already had CliQ on when the cards came keeps it whatever its card
-     (owner, 12 Dec 2026: grandfathered): those stores are written here once, the first time this runs (start_seeds
-     'cliq-kept'), and never again. "Had CliQ on": it chose CliQ among its ways to pay (shops.store_pays), or it is
-     published and never chose (store_pays NULL: every way Bastah has on, CliQ among them). Later rows: a published store
-     whose card fell below Silver while CliQ was its only way to pay (server/wallet.ts keepCliqIfOnlyWay). */
-  CREATE TABLE IF NOT EXISTS cliq_kept (
-    account_id BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
-    at         TIMESTAMPTZ NOT NULL DEFAULT now()
-  );
-  DO $$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM start_seeds WHERE key = 'cliq-kept') THEN
-      INSERT INTO cliq_kept (account_id)
-        SELECT account_id FROM shops
-         WHERE 'cliq' = ANY(string_to_array(COALESCE(store_pays, ''), ',')) OR (store_pays IS NULL AND published)
-      ON CONFLICT DO NOTHING;
-      INSERT INTO start_seeds (key) VALUES ('cliq-kept');
-    END IF;
-  END $$;
 
   /* ---------- the emails a store's customer gets after each step of his order (server/orderNotices.ts) ----------
      Added 2026-12-13. Only new tables and columns: no existing row is changed. */
@@ -1818,15 +1675,10 @@ export const DIWAN_SCHEMA = `
      in; whatever reads these copes with NULL / no rows). Written by server/reportData.ts; the rules in
      components/reportFacts.ts. No customer's name, mobile, email or address is in any of them.
 
-     commission_grace_days: the grace days after an order's commission is late, as they were for the store when the order
-     was placed (like commission_hours above), so a later change in Diwan never changes an older order's grace (owner,
-     19 Dec 2026: "if we change the commission today, last week's commission and data must never change"). NULL on orders
-     placed before. No longer written (22 Dec 2026).
      delivery_waived: the delivery fee the order would have paid when a free delivery discount (a coupon, an automatic
      one or the "free delivery over X" offer) made it free: what the merchant pays the courier for it. NULL: no fee was
      waived. Who delivers it is ship_by, kept with the order when it was placed: 'dukkan' (Bastah Ship's price from
      Diwan: exact) or 'own' (his own courier's fee as he set it: his estimate). */
-  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_grace_days INTEGER;
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivery_waived NUMERIC(12, 3);
   /* tax_number: the store's sales tax number as it was when the order was placed (R33, components/reportFacts.ts
      taxNumberAtSale), '' when the store was not registered for sales tax then; its invoice prints this one, never a number
@@ -1907,7 +1759,7 @@ export const DIWAN_SCHEMA = `
 
   /* Closed months (owner, 20 Dec 2026): a store's month that has ended (Jordan time), worked out ONCE and kept as it was
      when it closed, never worked out again (server/closedMonths.ts, components/closedMonths.ts closeMonth): its Reports
-     figures, its Bastah commission statement and every report file with every column. month: 'YYYY-MM'; closed_at: when
+     figures and every report file with every column. month: 'YYYY-MM'; closed_at: when
      it was worked out (the first request that needed it after it ended: there is no timer); data: the saved JSON, sealed
      (server/crypto.ts: it holds customers' names), so TEXT, not JSONB. One row per store and month: two requests closing
      the same month at once save it once (INSERT … ON CONFLICT DO NOTHING). */
@@ -1919,8 +1771,7 @@ export const DIWAN_SCHEMA = `
     UNIQUE (account_id, month)
   );
   /* marks: what the closing saw (components/closedMonths.ts MonthMarks, JSON: the highest ids of the store's status
-     changes, refunds, payments, payment corrections and objections, and the refunds undone and objections answered in
-     the month): a change it did not see counts in a later month (markedAt), never in none and never in two. Only ids,
+     changes and refunds, and the refunds undone in the month): a change it did not see counts in a later month (markedAt), never in none and never in two. Only ids,
      nothing private, so not sealed. A new column only: no row is changed. */
   ALTER TABLE closed_months ADD COLUMN IF NOT EXISTS marks TEXT;
 

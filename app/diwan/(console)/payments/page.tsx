@@ -34,8 +34,6 @@ type Pay = {
   theme_id: string | null;
   /* the theme store's name for it (catalog_themes); empty for a code theme whose name Diwan never changed */
   theme_name: Bi | null;
-  /* "commission" on a payment marked while Bastah took a commission (until 22 Dec 2026), else empty */
-  purpose: string | null;
 };
 /* a card with a little less room inside (a second padding class would lose to the card's own p-5) */
 const tile = card.replace("p-5", "p-4");
@@ -104,9 +102,7 @@ export default function PaymentsPage() {
   const whatFor = (r: Pay) =>
     r.kind === "theme"
       ? t(`Theme: ${themeLabel(t, r)}`, `ثيم: ${themeLabel(t, r)}`)
-      : r.purpose === "commission"
-        ? t("Payment: Bastah's commission", "دفعة: عمولة بسطة")
-        : t("Payment", "دفعة");
+      : t("Payment", "دفعة");
   /* a theme bought while its checkout takes no money: its listed price, and that nothing was charged */
   const notCharged = (r: Pay) => r.kind === "theme" && !THEME_CHECKOUT_CHARGES;
 

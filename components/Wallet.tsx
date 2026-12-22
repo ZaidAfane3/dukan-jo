@@ -9,7 +9,6 @@ import { merchantCall, onServer } from "./merchantApi";
 import { loadSetup, saveSetup, type SavedSetup } from "./setup";
 import { PAYMENTS } from "./safeOrder";
 import { storePays, usePublicSettings } from "./platformPublic";
-import { cardFromWallet } from "./walletCard";
 import { sendNow } from "./serverSync";
 import { cleanOrder, parseList, storeToday } from "./records";
 import { demoActive } from "./demoSandbox";
@@ -19,14 +18,15 @@ import { collectInPeriod, fromFils, orderAt, toFils, type CountedOrder } from ".
 import { BastahLogo } from "./BastahLogo";
 import { BASTAH_B } from "./bastahLogoArt";
 import { DateRangePicker } from "./dash/DatePicker";
-import { CLIQ_LEVEL, levelOf, deliveredText, ordersText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./bastahCard";
-import { growIn, Icon, IC, Line, money, reduced, shrinkOut, TICK, wait, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
+import { levelOf, deliveredText, ordersText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./bastahCard";
+import { growIn, Icon, IC, Line, money, reduced, shrinkOut, TICK, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
 import "./wallet.css";
+import { DkIcon } from "./dash/Icon";
 import { EmptyState } from "./dash/EmptyState";
 
 /* The merchant's Wallet («المحفظة»): his store's money, as the owner approved it on 12 Dec 2026 (the mock-up
    redesign/wip/payments.js, its words word for word). Customers pay him directly; Bastah never holds their money. His
-   Bastah Card rises with his delivered orders (the Silver card opens CliQ for his customers). Every number comes from
+   Bastah Card rises with his delivered orders. Every number comes from
    the server (GET /api/wallet, server/wallet.ts); in the tour, or for a guest, the page shows his store with nothing in
    it.
 
@@ -213,14 +213,17 @@ function BastahCard({ level, w, store, mini = false, onOpen, expanded }: { level
 
 /* ---------- the page ---------- */
 
+/** The ways to pay a guest or the tour has on, from the setup kept in this browser: the open ones until he chooses */
+const localPays = (): WalletPay[] => (loadSetup()?.pays ?? (["cliq", "cash"] as const)).filter((p) => p === "cash" || p === "cliq");
+
 /** What the page shows with no server to ask (the tour, a guest): the store, and nothing in it yet */
 function emptyWallet(from: string, to: string, today: string): WalletData {
   return {
     store: { name: loadSetup()?.name ?? "", number: "" },
     settings: SETTING_DEFAULTS.bastah_card,
-    level: { delivered: 0, index: 0, cliqOpen: false, kept: false },
+    level: { delivered: 0, index: 0 },
     period: { from, to, today, sales: 0, byPay: { cash: 0, cliq: 0, card: 0 }, cashToCollect: 0 },
-    pays: ["cash"],
+    pays: localPays(),
     rows: [],
     rowsCut: 0,
     now: Date.now(),
@@ -259,13 +262,10 @@ export function tourWallet(from: string, to: string, today: string): WalletData 
     /* the tour's orders keep no history: as they are now, before the period's end (orderAt) */
     if (pay === "cash" && collectInPeriod(inPeriod(o.created), sold, orderAt({ ...o, channel: 1 } as unknown as CountedOrder, end))) f.collect += toFils(o.total);
   }
-  const cliqOpen = index >= CLIQ_LEVEL;
-  const chosen = loadSetup()?.pays ?? ["cash"];
   return {
     ...w,
-    level: { delivered, index, cliqOpen, kept: false },
+    level: { delivered, index },
     period: { ...w.period, sales: fromFils(f.sales), cashToCollect: fromFils(f.collect), byPay: { cash: fromFils(f.cash), cliq: fromFils(f.cliq), card: fromFils(f.card) } },
-    pays: chosen.filter((p): p is "cash" | "cliq" => p === "cash" || (p === "cliq" && cliqOpen)),
     rows,
     now,
   };
@@ -312,8 +312,6 @@ export function Wallet() {
       setShown(q);
       const wd = r.data.wallet as WalletData;
       setData(wd);
-      /* the other pages' card (CliQ open or not) follows this fresh answer, so reaching Silver opens CliQ everywhere */
-      cardFromWallet(!!wd.level.cliqOpen, thresholdsOf(wd.settings)[CLIQ_LEVEL] - wd.level.delivered);
     } else setFailed(true);
   }, [per, range]);
   useEffect(() => {
@@ -369,21 +367,6 @@ export function Wallet() {
 
   const open = (btn: HTMLElement | null) => setModal({ btn });
 
-  /* the level-up replay on the page (a preview: nothing is saved): the hero card shows Silver, the page scrolls to the
-     ways to pay and CliQ's tile opens and switches on, then all of it goes back as it is after a few seconds */
-  const [fresh, setFresh] = useState<Fresh>("idle");
-  const replayed = useCallback(async () => {
-    const m = document.querySelector(".wl-methods");
-    const still = reduced();
-    m?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
-    if (!still) await wait(750);
-    setFresh("opening");
-    await wait(still ? 0 : 600);
-    setFresh("done");
-    await wait(4000);
-    setFresh("idle");
-  }, []);
-
   /* a short toast (a way to pay switched on or off, or refused) */
   const [toast, setToast] = useState<WalletToastMsg | null>(null);
   const toastTimer = useRef(0);
@@ -395,8 +378,8 @@ export function Wallet() {
 
   /* a way to pay switched on or off right here, as on Delivery options (Ways to pay): saved in his setup (`pays`) and sent
      to the server, which holds a live store to keep one way to pay (app/api/store PUT "not-ready"). The last one on
-     can't be switched off (the mock-up's words). Card and Apple Pay are coming soon and CliQ opens with the Silver card,
-     so only the open ones have a switch. */
+     can't be switched off (the mock-up's words). Card and Apple Pay are coming soon,
+     so only cash and CliQ have a switch. */
   const platform = usePublicSettings();
   const flipping = useRef(false);
   const flip = async (k: "cash" | "cliq") => {
@@ -479,10 +462,10 @@ export function Wallet() {
             <section className="wl-panel wl-hero">
               <div className="wl-hero-top">
                 <div className="wl-own">
-                  <BastahCard level={fresh === "idle" ? level : Math.max(level, CLIQ_LEVEL)} w={w} store={d.store} expanded={!!modal} onOpen={open} />
+                  <BastahCard level={level} w={w} store={d.store} expanded={!!modal} onOpen={open} />
                   <p className="wl-own-cap">
-                    <b>{w.level(fresh === "idle" ? level : Math.max(level, CLIQ_LEVEL)).Card}</b>
-                    <span> · {deliveredText(fresh === "idle" ? delivered : Math.max(delivered, steps[CLIQ_LEVEL]), lang)}</span>
+                    <b>{w.level(level).Card}</b>
+                    <span> · {deliveredText(delivered, lang)}</span>
                   </p>
                 </div>
                 <div className="wl-sum">
@@ -507,7 +490,7 @@ export function Wallet() {
               </div>
             </section>
 
-            <Methods w={w} d={d} lang={lang} flip={flip} fresh={fresh} />
+            <Methods w={w} d={d} flip={flip} />
 
             <Payments w={w} d={d} lang={lang} tab={tab} setTab={setTab} />
           </>
@@ -521,7 +504,6 @@ export function Wallet() {
           d={d}
           lang={lang}
           close={() => setModal(null)}
-          replayed={replayed}
         />
       )}
       {/* PARITY: use Toast */}
@@ -659,6 +641,9 @@ function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
     <div className="wl-figs">
       <div className="wl-fig big">
         <p className="wl-fl">
+          <span className="wl-fic">
+            <DkIcon name="trend" size={24} />
+          </span>
           <span>{`${t("مبيعاتك ", "Your sales ")}${when}`}</span>
         </p>
         <Amount w={w} v={d.period.sales} lang={lang} />
@@ -687,23 +672,10 @@ const CashIcon = () => (
 function Logo({ k, small = false }: { k: MethodKey; small?: boolean }) {
   return <span className={`wl-logo${small ? " sm" : ""}${k === "cash" ? " cash" : ""}`} aria-hidden>{k === "cash" ? <CashIcon /> : <img src={LOGOS[k]} alt="" />}</span>;
 }
-function Methods({ w, d, lang, flip, fresh }: { w: W; d: WalletData; lang: Lang; flip: (k: "cash" | "cliq") => void; fresh: Fresh }) {
+function Methods({ w, d, flip }: { w: W; d: WalletData; flip: (k: "cash" | "cliq") => void }) {
   const platform = usePublicSettings();
   const t = w.t;
   const total = d.period.byPay.cash + d.period.byPay.cliq + d.period.byPay.card;
-  const need = d.settings.silver;
-  const have = Math.min(need, d.level.delivered);
-  const left = Math.max(0, need - have);
-  const r = left % 100;
-  const veilText =
-    lang === "ar" ? (
-      left === 1 ? "باقٍ طلب واحد لفتحه" : left === 2 ? "باقٍ طلبان لفتحه" : <>باقٍ <b>{left}</b> {r >= 3 && r <= 10 ? "طلبات" : "طلبًا"} لفتحه</>
-    ) : left === 1 ? (
-      <><b>1</b> more order to open it</>
-    ) : (
-      <><b>{left}</b> more orders to open it</>
-    );
-  const veilPlain = lang === "ar" ? (left === 1 ? "باقٍ طلب واحد لفتحه" : left === 2 ? "باقٍ طلبان لفتحه" : `باقٍ ${left} ${r >= 3 && r <= 10 ? "طلبات" : "طلبًا"} لفتحه`) : `${left} more ${left === 1 ? "order" : "orders"} to open it`;
   return (
     <section className="wl-panel wl-sec" aria-labelledby="wl-methods">
       <div className="wl-sec-head">
@@ -728,30 +700,9 @@ function Methods({ w, d, lang, flip, fresh }: { w: W; d: WalletData; lang: Lang;
                 <p>{m.how}</p>
               </div>
             );
-          /* CliQ before the Silver card: a pale veil with its logo and the orders still to go; the tile keeps its size */
-          /* the level-up replay («شاهد الترقية»): a preview of CliQ opening (its veil fades, its switch turns on, a Lavender
-             ring), never a real change; the tile is locked again afterwards */
-          if (k === "cliq" && !d.level.cliqOpen && fresh !== "done")
-            return (
-              <div key={k} data-mk="cliq" className={`wl-m off locked${fresh === "opening" ? " opening" : ""}`} aria-disabled="true">
-                <span className="wl-veil" role="img" aria-label={`${m.name}: ${veilPlain}`}>
-                  <img className="wl-vlogo" src={LOGOS.cliq} alt="" />
-                  <span className="wl-vtx">{veilText}</span>
-                  <span className="wl-vbar">
-                    <i style={{ width: `${Math.round((have / need) * 100)}%` }} />
-                  </span>
-                </span>
-                <div className="wl-mt">
-                  <Logo k={k} />
-                  <span className="wl-sw" aria-hidden />
-                </div>
-                <b>{m.name}</b>
-                <p>{m.how}</p>
-              </div>
-            );
           /* a way Bastah has off for every store (Diwan): no switch, as on the Delivery page's ways to pay; turning it on
              here would say "on" while checkout never offers it */
-          if (!(k === "cliq" && !d.level.cliqOpen) && !storePays(platform).includes(k))
+          if (!storePays(platform).includes(k))
             return (
               <div key={k} data-mk={k} className="wl-m off soon" aria-disabled="true">
                 <span className="wl-soon">{t("قريبًا!", "Coming soon!")}</span>
@@ -763,22 +714,21 @@ function Methods({ w, d, lang, flip, fresh }: { w: W; d: WalletData; lang: Lang;
                 <p>{m.how}</p>
               </div>
             );
-          const preview = k === "cliq" && !d.level.cliqOpen;
-          const on = preview || d.pays.includes(k);
+          const on = d.pays.includes(k);
           const amount = d.period.byPay[k];
           const share = total ? Math.round((amount / total) * 100) : 0;
           return (
-            <div key={k} data-mk={k} className={`wl-m${on ? "" : " off"}${preview ? " fresh" : ""}`}>
+            <div key={k} data-mk={k} className={`wl-m${on ? "" : " off"}`}>
               <div className="wl-mt">
                 <Logo k={k} />
-                {/* flips right here (Space and Enter too: it is a button); the replay's preview switch does nothing */}
+                {/* flips right here (Space and Enter too: it is a button) */}
                 <button
                   type="button"
                   role="switch"
                   aria-checked={on}
                   aria-label={m.name}
                   className={`wl-sw${on ? " on" : ""}`}
-                  disabled={preview || !onServer()}
+                  disabled={!onServer()}
                   onClick={() => flip(k)}
                 />
               </div>
@@ -825,8 +775,8 @@ function ago(ms: number, now: number, lang: Lang) {
 }
 function Payments({ w, d, lang, tab, setTab }: { w: W; d: WalletData; lang: Lang; tab: Tab; setTab: (t: Tab) => void }) {
   const t = w.t;
-  /* the tabs: everything, and each way to pay his card has opened (CliQ once it is open) */
-  const tabs: [Tab, string][] = [["all", t("الكل", "All")], ["cash", w.method("cash").name], ...(d.level.cliqOpen ? ([["cliq", w.method("cliq").name]] as [Tab, string][]) : [])];
+  /* the tabs: everything, and each way to pay */
+  const tabs: [Tab, string][] = [["all", t("الكل", "All")], ["cash", w.method("cash").name], ["cliq", w.method("cliq").name]];
   const rows = d.rows.filter((r) => tab === "all" || r.pay === tab);
   const cell = (v: number) => (
     <span className="wl-num">
@@ -906,7 +856,7 @@ function Payments({ w, d, lang, tab, setTab }: { w: W; d: WalletData; lang: Lang
 }
 
 /* ---------- the card pop-up ---------- */
-function ModalHost({ modal, w, d, lang, close, replayed }: { modal: NonNullable<Modal>; w: W; d: WalletData; lang: Lang; close: () => void; replayed: () => void }) {
+function ModalHost({ modal, w, d, lang, close }: { modal: NonNullable<Modal>; w: W; d: WalletData; lang: Lang; close: () => void }) {
   const bd = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
@@ -957,13 +907,6 @@ function ModalHost({ modal, w, d, lang, close, replayed }: { modal: NonNullable<
           w={w}
           d={d}
           lang={lang}
-          onReplayed={() =>
-            void shut(() => {
-              close();
-              modal.btn?.focus({ preventScroll: true });
-              replayed();
-            })
-          }
         />
       </div>
     </div>
@@ -972,88 +915,21 @@ function ModalHost({ modal, w, d, lang, close, replayed }: { modal: NonNullable<
 
 const RING_R = 58;
 const RING_C = 2 * Math.PI * RING_R;
-/* the level-up replay's stages on the page, after the card pop-up closed: CliQ's veil fading ("opening"), then its tile
-   open and switched on with a short Lavender ring ("done"); "idle" when no replay is running */
-type Fresh = "idle" | "opening" | "done";
-
-function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang; onReplayed: () => void }) {
+function CardModal({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
   const t = w.t;
   const steps = thresholdsOf(d.settings);
-  /* «شاهد الترقية» replays reaching the Silver card (a preview, never a real change): what the pop-up draws meanwhile */
-  const [show, setShow] = useState<{ lv: 0 | 1 | 2 | 3; n: number } | null>(null);
-  /* the card it fades out from (drawn over the new one), the ring jumping without its sweep, the message, a replay running */
-  const [fadeFrom, setFadeFrom] = useState<0 | 1 | 2 | 3 | null>(null);
-  const [jump, setJump] = useState(false);
-  const [msg, setMsg] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const alive = useRef(true);
-  /* set again on every mount: React's development mode mounts twice, and the first cleanup must not leave it false */
-  useEffect(() => {
-    alive.current = true;
-    return () => void (alive.current = false);
-  }, []);
-  const lv = show?.lv ?? d.level.index;
-  const n = show?.n ?? d.level.delivered;
+  const lv = d.level.index;
+  const n = d.level.delivered;
   const nx = lv < 3 ? lv + 1 : null;
   const pct = nx !== null ? Math.min(100, (n / steps[nx]) * 100) : 100;
-  /* the ring is drawn filled when the pop-up opens, as in the mock-up; it sweeps only in the replay */
   const left =
     nx === null ? t("وصلت إلى أعلى بطاقة", "You're on the highest card") : n >= steps[nx] ? `${t("وصلت إلى ", "You reached ")}${w.level(nx).card}` : `${ordersText(steps[nx] - n, lang)}${t(" حتى ", " to ")}${w.level(nx).card}`;
 
-  /* from the Purple card one delivered order before Silver; the ring fills; Purple fades into Silver; «فُتح كليك تلقائيًا»;
-     then the pop-up closes and the page shows CliQ opening (Wallet: `fresh`). Reduced motion: straight to Silver. */
-  const replay = async () => {
-    if (busy) return;
-    setBusy(true);
-    setMsg(false);
-    const silver = steps[CLIQ_LEVEL];
-    const step = async (ms: number) => {
-      await wait(ms);
-      if (!alive.current) throw new Error("closed");
-    };
-    try {
-      if (reduced()) {
-        setJump(true);
-        setShow({ lv: CLIQ_LEVEL, n: silver });
-        setMsg(true);
-        await step(1400);
-      } else {
-        setJump(true);
-        setShow({ lv: 0, n: silver - 1 });
-        await step(60);
-        setJump(false);
-        await step(640);
-        setShow({ lv: 0, n: silver });
-        await step(1200);
-        /* the old card fades out over the new one; the ring starts again from nothing for the next card */
-        setFadeFrom(0);
-        setJump(true);
-        setShow({ lv: CLIQ_LEVEL, n: 0 });
-        await step(60);
-        setJump(false);
-        setShow({ lv: CLIQ_LEVEL, n: silver });
-        await step(900);
-        setFadeFrom(null);
-        setMsg(true);
-        await step(1500);
-      }
-      onReplayed();
-    } catch {
-      /* the pop-up was closed meanwhile */
-    }
-  };
   return (
     <>
       <div className="wl-lvtop">
         <div className="wl-stage">
-          <div className="wl-fadew">
-            <BastahCard level={lv} w={w} store={d.store} />
-            {fadeFrom !== null && (
-              <div className="wl-fadeold" aria-hidden>
-                <BastahCard level={fadeFrom} w={w} store={d.store} />
-              </div>
-            )}
-          </div>
+          <BastahCard level={lv} w={w} store={d.store} />
         </div>
         <div className="wl-gauge">
           <div className="wl-ring" role="progressbar" aria-label={t("التقدّم إلى البطاقة التالية", "Progress to the next card")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
@@ -1067,7 +943,7 @@ function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang
                 fill="none"
                 strokeWidth="10"
                 strokeLinecap="round"
-                style={{ stroke: "rgb(var(--brand))", strokeDasharray: `${((RING_C * pct) / 100).toFixed(1)} ${RING_C.toFixed(1)}`, ...(jump ? { transition: "none" } : {}) }}
+                style={{ stroke: "rgb(var(--brand))", strokeDasharray: `${((RING_C * pct) / 100).toFixed(1)} ${RING_C.toFixed(1)}` }}
               />
             </svg>
             <span className="wl-ringn">
@@ -1082,15 +958,6 @@ function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang
               <>
                 <Icon k="check" size={20} />
                 <span>{t("وصلت إلى أعلى بطاقة في بسطة.", "You've reached Bastah's top card.")}</span>
-              </>
-            ) : nx === CLIQ_LEVEL ? (
-              <>
-                <Logo k="cliq" small />
-                <span>
-                  {t("البطاقة الفضية تفتح ", "The Silver card turns on ")}
-                  <b>{w.method("cliq").name}</b>
-                  {t(" لعملائك تلقائيًا.", " for your customers by itself.")}
-                </span>
               </>
             ) : (
               <span>
@@ -1115,7 +982,7 @@ function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang
                 {st === "cur" && <span className="wl-you">{t("بطاقتك", "Your card")}</span>}
               </b>
               <small>{k ? ordersText(steps[k], lang) : t("البداية", "The start")}</small>
-              <small className="m">{k === CLIQ_LEVEL ? `${t("تفتح ", "Opens ")}${w.method("cliq").name}` : k === 0 ? `${t("تفتح ", "Opens ")}${w.method("cash").name}` : t("مزايا قريبًا", "Perks coming soon")}</small>
+              <small className="m">{k === 0 ? `${t("تفتح ", "Opens ")}${w.method("cash").name}${t(" و", " and ")}${w.method("cliq").name}` : t("مزايا قريبًا", "Perks coming soon")}</small>
               <span className="sr-only">{st === "done" || st === "cur" ? t("وصلت إليها", "Reached") : st === "nx" ? t("التالية", "Next") : t("مقفلة", "Locked")}</span>
             </li>
           );
@@ -1124,30 +991,10 @@ function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang
       <div className="wl-mfoot">
         <p>
           {t(
-            "تعلو بطاقتك كلما سلّمت طلبات أكثر: البطاقة الفضية تفتح كليك لعملائك بنفسها، والبطاقات الأعلى تحمل مزايا قريبًا.",
-            "Your card rises as you deliver more orders: the Silver card turns on CliQ for your customers by itself, and the higher cards bring perks soon.",
+            "تعلو بطاقتك كلما سلّمت طلبات أكثر، والبطاقات الأعلى تحمل مزايا قريبًا.",
+            "Your card rises as you deliver more orders, and the higher cards bring perks soon.",
           )}
         </p>
-        {/* «شاهد الترقية»: only while CliQ is still closed for him, since what it shows is CliQ opening with Silver */}
-        {!d.level.cliqOpen && (
-          <div className="wl-lvact">
-            <p className={`wl-lvmsg${msg ? " on" : ""}`} role="status" aria-live="polite">
-              {msg && (
-                <>
-                  <Icon k="check" size={20} />
-                  <span>{t("فُتح كليك تلقائيًا — صار عملاؤك يدفعون بكليك", "CliQ is now on — your customers can pay with CliQ")}</span>
-                </>
-              )}
-            </p>
-            <button type="button" className="wl-lvbtn" disabled={busy} onClick={() => void replay()}>
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" />
-                <path d="M3 3v5h5" />
-              </svg>
-              {t("شاهد الترقية", "Watch the level-up")}
-            </button>
-          </div>
-        )}
       </div>
     </>
   );

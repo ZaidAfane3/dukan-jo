@@ -38,8 +38,6 @@ describe("Quick look: the columns a new report starts with", () => {
     /* the starting set before 20 Dec (more columns): as saved */
     const before = ["day", "sold", "gross", "discounts", "net", "delivery", "charged"];
     expect(inTypeOrder(0, pickedColumns(0, before))).toEqual(before);
-    /* a column no longer offered (Bastah's commission, dropped 22 Dec 2026) is left out of an old report */
-    expect(inTypeOrder(0, pickedColumns(0, [...before, "commission", "commissionAnswers"]))).toEqual(before);
     /* saved in another order, with an unknown id, or without the day: cleaned, the day back first */
     expect(inTypeOrder(0, pickedColumns(0, ["vat", "gone", "net"]))).toEqual(["day", "net", "vat"]);
   });
@@ -70,12 +68,6 @@ describe("the sections", () => {
     expect([groupOf(7, "placedAt"), groupOf(7, "deliveredAt"), groupOf(7, "cancelledAt"), groupOf(7, "refundedAt"), groupOf(7, "paidAt")]).toEqual(["orders", "orders", "orders", "orders", "pay"]);
     expect([groupOf(2, "first"), groupOf(2, "last")]).toEqual(["orders", "orders"]);
     expect([groupOf(4, "left"), groupOf(4, "lastReminder"), groupOf(4, "orderAt")]).toEqual(["details", "orders", "orders"]);
-  });
-
-  it("nothing of Bastah's commission is offered, in any type (owner, 22 Dec 2026: a subscription, no commission)", () => {
-    expect(GROUP_ORDER as readonly string[]).not.toContain("fee");
-    expect(GROUP_ORDER as readonly string[]).not.toContain("objection");
-    for (const s of TYPE_ORDER) for (const c of columnsOf(s)) expect(`${c.id} ${c.en} ${c.ar}`).not.toMatch(/commission|objection|عمول|اعتراض/i);
   });
 
   it("a day file's Day is always in the file, first, and can't be switched off", () => {

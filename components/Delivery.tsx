@@ -24,7 +24,6 @@ import { usePageTitle } from "./pageTitle";
 import { demoActive } from "./demoSandbox";
 import { TOUR_COURIER_KEY, type TourCourier } from "./demoData";
 import { sellCheck, sellWords, storeLiveNow } from "./ReadyToSell";
-import { cliqOffered, useWalletCard } from "./walletCard";
 import { sendNow } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { moneyText } from "./moneyText";
@@ -530,7 +529,6 @@ export const payWords = {
     names: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" } as Record<Payment, string>,
     /* a way to pay Bastah has off for now: «قريبًا» (owner, 18 Dec 2026) */
     unavailable: "Coming soon",
-    cliqLocked: "Opens with the Silver card",
     none: "Customers can't place orders until you turn on at least one way to pay.",
     save: "Save",
     saved: "Saved",
@@ -542,8 +540,6 @@ export const payWords = {
     /* the name once, in the page's language, beside its mark (owner, 15 Dec: never «كليك CliQ» next to the CliQ logo) */
     names: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" } as Record<Payment, string>,
     unavailable: "قريبًا",
-    /* CliQ before the Silver Bastah Card (components/Wallet.tsx) */
-    cliqLocked: "تُفتح مع البطاقة الفضية",
     none: "لا يستطيع العملاء إتمام الطلب حتى تفعّل طريقة دفع واحدة على الأقل.",
     save: "حفظ",
     saved: "تم الحفظ",
@@ -556,15 +552,7 @@ export const payWords = {
     same switches. `id` goes on the first switch, where a mistake brings the cursor. */
 export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; id: string; value: Payment[]; onChange: (v: Payment[]) => void; error?: string }) {
   const t = payWords[lang];
-  /* CliQ opens with the Silver Bastah Card (or stays on for a store that had it before the cards): until then it is
-     greyed here, as the checkout and the server refuse it (server/wallet.ts). It can be turned on only once the
-     card says it is open (walletCard.ts cliqOffered): not while the card is on its way, nor when it could not be read */
-  const card = useWalletCard();
-  const bastahOn = storePays(usePublicSettings());
-  const on = bastahOn.filter((p) => p !== "cliq" || cliqOffered(card));
-  const lockedCliq = card.open === false;
-  /* CliQ greyed only until the card's answer is here: no "not available on Bastah" under it, Bastah has it on */
-  const waitingCliq = !lockedCliq && bastahOn.includes("cliq");
+  const on = storePays(usePublicSettings());
   return (
     <fieldset aria-describedby={`${id}-note`}>
       <legend className="mb-1 text-sm font-semibold">{t.title}<RequiredMark /></legend>
@@ -580,20 +568,10 @@ export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; i
                 <span className="min-w-0">
                   {/* the CliQ logo already says "CliQ": in English the word is left to screen readers, not written twice */}
                   <span className={p === "cliq" && lang === "en" ? "sr-only" : "block text-sm font-semibold"}>{t.names[p]}</span>
-                  {!avail && !(p === "cliq" && waitingCliq) && (
-                    <span className="mt-0.5 block text-xs text-muted">
-                      {p === "cliq" && lockedCliq ? (
-                        <a href="/wallet" className="underline underline-offset-2 hover:text-fg">
-                          {t.cliqLocked}
-                        </a>
-                      ) : (
-                        t.unavailable
-                      )}
-                    </span>
-                  )}
+                  {!avail && <span className="mt-0.5 block text-xs text-muted">{t.unavailable}</span>}
                 </span>
               </span>
-              <input id={i === 0 ? id : undefined} type="checkbox" role="switch" checked={checked} disabled={!avail} onChange={(e) => onChange(PAYMENTS.filter((x) => (x === p ? e.target.checked : value.includes(x)) && !(x === "cliq" && lockedCliq)))} className="peer sr-only" />
+              <input id={i === 0 ? id : undefined} type="checkbox" role="switch" checked={checked} disabled={!avail} onChange={(e) => onChange(PAYMENTS.filter((x) => x === p ? e.target.checked : value.includes(x)))} className="peer sr-only" />
               <span aria-hidden dir="ltr" className="relative h-6 w-11 shrink-0 rounded-full bg-fg/20 transition-colors peer-checked:bg-ink peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 peer-checked:[&>span]:left-[22px]">
                 <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all" />
               </span>

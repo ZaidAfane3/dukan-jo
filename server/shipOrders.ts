@@ -8,8 +8,7 @@ import { invoiceEmailSoon } from "./invoiceEmails";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { audit, type Staff } from "./staff";
 import { holdsStockAfter, lineColour, type LineColour } from "@/components/safeOrder";
-import { cliqOpenFor } from "./wallet";
-import { archiveSet, deliveredSet, holdsStockNow, keepCliqAfterUndelivered, levelOf, moveOrderStock, paidSet, shopLock, type ShipState } from "./storeOrders";
+import { archiveSet, deliveredSet, holdsStockNow, levelOf, moveOrderStock, paidSet, shopLock, type ShipState } from "./storeOrders";
 import { noteOrderChange, noteStatusMove } from "./reportData";
 import { SHIP_LEVELS, type ShipLevel } from "@/components/diwan/platformSettings";
 import type { StockAlert } from "./stockAlerts";
@@ -215,9 +214,6 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
         alerts = m.alerts;
       }
     }
-    /* an undone delivery: whether CliQ was open to the store before it (keepCliqAfterUndelivered below) */
-    const undelivered = o.status === "delivered" && status !== "delivered";
-    const cliqWasOpen = undelivered && (await cliqOpenFor(o.account_id, c));
     const up = await c.query(
       `UPDATE store_orders SET ship_state = $2, ship_note = $3, ship_at = $4, ship_staff = $5, status = $6, ${paidSet("$6")}, ${deliveredSet("$6")}, ${archiveSet("$6")}, stock_taken = $7${items !== null ? ", items = $8" : ""}, updated_at = now() WHERE id = $1 RETURNING payment_status`,
       [id, state, state === "failed" ? seal(note) : null, state === "waiting" ? null : new Date(), state === "waiting" ? null : me.id, status, holds, ...(items !== null ? [items] : [])],
@@ -226,8 +222,6 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
     const ref = { accountId: o.account_id, orderNo: Number(o.number), storeOrderId: id, actor: "courier" as const };
     await noteStatusMove(c, { ...ref, from: o.status, to: status, total: Number(o.total) });
     await noteOrderChange(c, { ...ref, field: "payment", from: o.payment_status, to: String(up.rows[0]?.payment_status ?? o.payment_status) });
-    /* an undone delivery may take the store below Silver: CliQ stays when it was open and is its only way to pay */
-    if (undelivered) await keepCliqAfterUndelivered(c, o.account_id, cliqWasOpen);
     /* delivered: the customer's code for his next order is made now, once (server/nextOrderCodes.ts); it works at once,
        and its own email goes within the hour (server/nextCodeEmails.ts) */
     if (status === "delivered") await giveNextCode(c, String(o.account_id), id);

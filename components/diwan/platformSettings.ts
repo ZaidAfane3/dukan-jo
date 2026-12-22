@@ -86,7 +86,7 @@ export type StoreLegalTemplates = Record<LegalPage, LegalTemplate>;
 export type SupportContact = { phone: string; whatsapp: string; email: string };
 
 /* The Bastah Card (components/bastahCard.ts, server/wallet.ts): the delivered orders each card needs, the same for every
-   store (owner, 14 Dec 2026); the Purple card is the start (0), and Silver opens CliQ for the store's customers. */
+   store (owner, 14 Dec 2026); the Purple card is the start (0). The cards' perks come soon. */
 export type CardSettings = { silver: number; gold: number; black: number };
 /* The merchant home page's extras (components/Dashboard.tsx): goalColor = no longer used (the goal bar's colour option
    was removed, owner 16 Dec 2026; kept in the type so saved values still read);
@@ -300,8 +300,7 @@ export type SettingKey = keyof PlatformSettings;
    may connect a domain he already owns since 16 Dec 2026: custom_domains, a switch only; buying one comes later). The same goes for "trial_days": Bastah has no plans and no free trial.
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
-   (components/platformDefaults.ts). Removed on 2026-12-22, with the commission: "commission" (its card thresholds are now
-   "bastah_card", copied once by server/schema.ts), "commission_payee" and "commission_objection". A row still saved under any of these keys is never read, sent or shown. */
+   (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
 export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "bastah_card", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "coupon_guesses", "campaign_limits", "sales_tax"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
@@ -371,7 +370,7 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   /* the email the website gave before; no phone or WhatsApp until staff write a real one (the old +962 6 000 0000 was a placeholder) */
   support_contact: { phone: "", whatsapp: "", email: "hello@bastah.co" },
   support_reply_hours: 2,
-  /* Silver at 5 delivered orders (it opens CliQ; owner 16 Dec 2026, was 20), Gold at 75, the top card at 100 */
+  /* Silver at 5 delivered orders (owner, 16 Dec 2026), Gold at 75, the top card at 100 */
   bastah_card: { silver: 5, gold: 75, black: 100 },
   /* SAMPLE default: the editor as the mock-up has it, every part on; staff can switch each off */
   info_pages: { rich: true, auto: true, ownPolicies: true },

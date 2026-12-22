@@ -301,15 +301,9 @@ describe("the column choice is kept with the report", () => {
     expect(a.columns).toEqual(["day"]);
     expect(pickedColumns(b.section, b.columns)).toEqual(defaultColumns(7));
   });
-  it("type 7 is kept; the commission statement (type 8, dropped 22 Dec 2026) and any type past it are not", () => {
-    localStorage.setItem(REPORTS_KEY, JSON.stringify([{ id: 6, name: "Lines", section: 7, range: 2, format: 0 }, { id: 7, name: "Statement", section: 8, range: 0, format: 0, columns: ["number", "commission"] }, { id: 8, name: "Bad", section: 9, range: 0, format: 0 }]));
+  it("type 7 (the last) is kept; a type past it is not", () => {
+    localStorage.setItem(REPORTS_KEY, JSON.stringify([{ id: 6, name: "Lines", section: 7, range: 2, format: 0 }, { id: 7, name: "Bad", section: 8, range: 0, format: 0, columns: ["number"] }]));
     expect(readReports().map((r) => r.id)).toEqual([6]);
-  });
-  it("a report saved with commission columns opens with its other columns; with only those, with its type's own", () => {
-    localStorage.setItem(REPORTS_KEY, JSON.stringify([{ id: 1, name: "Sales", section: 0, range: 2, format: 0, columns: ["day", "net", "commission", "commissionAnswers"] }, { id: 2, name: "Lines", section: 7, range: 2, format: 0, columns: ["rate", "commission"] }]));
-    const [a, b] = readReports();
-    expect(pickedColumns(a.section, a.columns)).toEqual(["day", "net"]);
-    expect(pickedColumns(b.section, b.columns)).toEqual(defaultColumns(7));
   });
 });
 

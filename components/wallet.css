@@ -137,19 +137,14 @@ html[lang="en"] .wl-title em { font-family: var(--font-lp-calli), Georgia, serif
 .wl-sec-head p { margin: 4px 0 0; font-size: 12.5px; color: var(--w-muted); line-height: 1.6; }
 .wl-methods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .wl-m { position: relative; overflow: hidden; border: 1px solid var(--w-line); border-radius: 18px; background: var(--w-white); padding: 22px 22px 20px; display: flex; flex-direction: column; gap: 6px; transition: box-shadow 0.35s var(--w-ease); }
-.wl-m:not(.locked):not(.soon):hover { box-shadow: 0 10px 30px -12px rgb(var(--dark) / 0.18); }
+.wl-m:not(.soon):hover { box-shadow: 0 10px 30px -12px rgb(var(--dark) / 0.18); }
 .wl-m .wl-logo, .wl-m > b, .wl-m > p, .wl-m .wl-foot { transition: opacity 0.6s var(--w-ease), filter 0.6s var(--w-ease); }
-/* the level-up replay: CliQ's tile opens, its switch turns on and a short Lavender ring goes round it */
-.wl-m.fresh { animation: wlFresh 1.6s var(--w-ease) both; }
-@keyframes wlFresh { 0% { box-shadow: 0 0 0 0 rgb(var(--lavender) / 0); } 25% { box-shadow: 0 0 0 4px rgb(var(--lavender) / 0.55); } 100% { box-shadow: 0 0 0 0 rgb(var(--lavender) / 0); } }
-.wl-veil { transition: opacity 0.6s var(--w-ease); animation: wlObFade 0.6s var(--w-ease); }
-.wl-m.opening .wl-veil { opacity: 0; }
 .wl-mt { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .wl-m > b { font-size: 14.5px; line-height: 1.35; font-weight: 600; }
 .wl-m > p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--w-muted); }
 .wl-m.off .wl-logo, .wl-m.off > b, .wl-m.off > p, .wl-m.off .wl-foot { opacity: 0.45; }
 .wl-m.off .wl-logo { filter: grayscale(1); }
-.wl-m.locked, .wl-m.soon { cursor: not-allowed; user-select: none; }
+.wl-m.soon { cursor: not-allowed; user-select: none; }
 .wl-foot { margin-top: auto; padding-top: 14px; display: grid; gap: 8px; }
 .wl-mv { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 600; }
 .wl-mv span[dir] { font-size: 12px; color: var(--w-muted); }
@@ -162,12 +157,6 @@ button.wl-sw { cursor: pointer; }
 .wl-sw.on::after { transform: translateX(16px); }
 [dir="rtl"] .wl-sw.on::after { transform: translateX(-16px); }
 .wl-sw:focus-visible { outline: 2px solid var(--w-brand-ink); outline-offset: 2px; }
-.wl-veil { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 8px; background: color-mix(in srgb, rgb(var(--neutral)) 93%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); text-align: center; pointer-events: none; }
-.wl-vlogo { height: 30px; width: auto; margin-bottom: 2px; }
-.wl-vtx { font-size: 13px; line-height: 1.35; font-weight: 600; color: var(--w-ink); }
-.wl-vtx b { font-size: 15px; color: var(--w-brand-ink); }
-.wl-vbar { width: 120px; height: 4px; border-radius: 4px; background: color-mix(in srgb, rgb(var(--brand)) 16%, transparent); overflow: hidden; }
-.wl-vbar i { display: block; height: 100%; border-radius: 4px; background: var(--w-brand); }
 .wl-soon { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; font-size: 18px; line-height: 1; font-weight: 700; color: var(--w-ink); background: color-mix(in srgb, rgb(var(--card)) 55%, transparent); backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px); text-shadow: 0 1px 0 rgb(var(--card)); }
 .wl-logo { display: inline-grid; place-items: center; width: 58px; height: 34px; border-radius: 10px; background: rgb(var(--neutral)); border: 1px solid var(--w-line); padding: 5px 8px; flex: none; }
 .wl-logo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
@@ -237,19 +226,6 @@ button.wl-sw { cursor: pointer; }
 .wl-you { font-size: 11px; line-height: 1; font-weight: 600; padding: 4px 8px; border-radius: 999px; background: rgb(var(--brand) / 0.14); color: var(--w-brand-ink); }
 .wl-mfoot { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--w-line); }
 .wl-mfoot > p { margin: 0; font-size: 12.5px; color: var(--w-muted); max-width: 46ch; line-height: 1.6; }
-/* «شاهد الترقية» and the line it shows when CliQ opens */
-.wl-lvact { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
-.wl-lvmsg { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.5; font-weight: 600; opacity: 0; transform: translateY(6px); transition: opacity 0.7s var(--w-ease), transform 0.7s var(--w-ease); }
-.wl-lvmsg.on { opacity: 1; transform: none; }
-.wl-lvbtn { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--w-paybtn); color: var(--w-page); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color 0.2s; }
-.wl-lvbtn:hover:not(:disabled) { background: var(--w-paybtn-hover); }
-.wl-lvbtn:disabled { opacity: 0.55; cursor: default; }
-.wl-lvbtn:focus-visible { outline: 2px solid var(--w-brand-ink); outline-offset: 2px; }
-/* the replay's card: the old one fades out over the new one (a calm cross-fade) */
-.wl-fadew { position: relative; }
-.wl-fadeold { position: absolute; inset: 0; z-index: 2; pointer-events: none; animation: wlFadeOut 0.9s ease-in-out forwards; }
-@keyframes wlFadeOut { from { opacity: 1; } to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .wl-lvmsg { transition: none; transform: none; } .wl-fadeold { animation: none; opacity: 0; } .wl-m.fresh { animation: none; } }
 
 @media (max-width: 900px) {
   .wl-lvtop { grid-template-columns: 1fr; justify-items: center; }

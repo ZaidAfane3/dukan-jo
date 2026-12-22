@@ -141,7 +141,7 @@ export async function writerOpenSince(c: Q, cut: number): Promise<boolean> {
 
 /** The closed months asked for (those that have ended and settled), closing every one not closed yet (and every ended
     month before it back to the store's first): the saved rows, read
-    back. A month before the store was made has nothing in it (closeBefore: "before your store opened", visits 0), never
+    back. A row kept in a shape no longer read (cleanClosed) is worked out again and written over. A month before the store was made has nothing in it (closeBefore: "before your store opened", visits 0), never
     kept. A month not closable yet is not in the answer (worked out live, from its own input). */
 export async function closedMonths(accountId: string, asked: readonly MonthKey[], now = Date.now(), q?: Q): Promise<Map<MonthKey, ClosedMonthData>> {
   const c = q ?? ((await db()) as unknown as Q);
@@ -158,8 +158,10 @@ export async function closedMonths(accountId: string, asked: readonly MonthKey[]
   const present = new Set(
     ((await c.query(`SELECT month FROM closed_months WHERE account_id = $1 AND month = ANY($2::text[])`, [accountId, chain])).rows as { month: string }[]).map((r) => r.month),
   );
-  const missing = chain.filter((m) => !present.has(m));
   const saved = await savedMonths(accountId, ended.filter((m) => present.has(m)), c);
+  /* saved, but in a shape no longer read */
+  const stale = new Set(ended.filter((m) => present.has(m) && !saved.has(m)));
+  const missing = chain.filter((m) => !present.has(m) || stale.has(m));
   if (missing.length) {
     /* every month's input read in ONE snapshot, with the marks of what it saw; nothing is saved from data that is not
        whole (not every order read, or its visits not read): those months are served live (with the note) and closed on
@@ -189,6 +191,17 @@ export async function closedMonths(accountId: string, asked: readonly MonthKey[]
       for (const r of read) {
         const m = r.month;
         const data = closeMonth(m, r.input, { hashKey: keepKey });
+        if (stale.has(m)) {
+          /* written over unless another request just did. Its closing time and marks stay: the months closed after it
+             counted what it had not seen, so each change is still counted once */
+          let kept = (await savedMonths(accountId, [m], c)).get(m);
+          if (!kept) {
+            await c.query(`UPDATE closed_months SET data = $3, marks = COALESCE(marks, $4) WHERE account_id = $1 AND month = $2`, [accountId, m, seal(JSON.stringify(data)), JSON.stringify(r.marks)]);
+            kept = (await savedMonths(accountId, [m], c)).get(m);
+          }
+          saved.set(m, kept ?? data);
+          continue;
+        }
         /* saved once: a request closing it at the same moment keeps the one saved first */
         const ins = await c.query(
           `INSERT INTO closed_months (account_id, month, closed_at, data, marks) VALUES ($1, $2, to_timestamp($3 / 1000.0), $4, $5) ON CONFLICT (account_id, month) DO NOTHING RETURNING month`,

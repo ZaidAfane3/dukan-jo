@@ -68,7 +68,7 @@ export default function SettingsPage() {
               <CampaignOpens e={d.settings.merchant_campaign_opens} />
               <HeardAboutCard e={d.settings.heard_about} />
             </div>
-            {/* the delivered orders each Bastah Card needs (Silver opens CliQ), the same for every store */}
+            {/* the delivered orders each Bastah Card needs, the same for every store */}
             <BastahCards e={d.settings.bastah_card} />
             {/* what the merchant's home page offers on top of its figures: his own goal colour, the change badges */}
             <HomeOptions e={d.settings.home_options} />
@@ -116,25 +116,12 @@ function useSaver<K extends SettingKey>(key: K, e: Entry<K>) {
     setState("busy");
     button.start();
     const r = await send("/api/diwan/settings", "PUT", { key, value: v, ...(confirm ? { confirm: true } : {}) });
-    /* asked about first, with how many stores: the ways to pay (a change leaving published stores with no way to pay) and
-       the card thresholds (a higher Silver that stores taking only CliQ keep CliQ under: why "cliq") */
+    /* asked about first, with how many stores: the ways to pay (a change leaving published stores with no way to pay) */
     if (r.status === 409 && r.data?.result === "confirm" && typeof r.data.stores === "number") {
       setState("idle");
       button.reset();
       const n = r.data.stores as number;
-      /* the card thresholds: a higher Silver would take CliQ from stores whose only way to pay it is; they keep it */
-      const yes = r.data.why === "cliq" ? await askConfirm({
-        title: t("Stores that take only CliQ will keep it", "متاجر لا تقبل إلا كليك ستحتفظ به"),
-        body: t(
-          `${n === 1 ? "1 published store" : `${n} published stores`} would drop below the Silver card, and CliQ is the only way their customers can pay. So their customers can still order, they keep CliQ for good, whatever their card.`,
-          n === 1
-            ? "متجر منشور واحد سينزل عن البطاقة الفضية، وكليك هو طريقة الدفع الوحيدة لعملائه. حتى يبقى عملاؤه قادرين على الطلب، سيحتفظ بكليك دائمًا مهما كانت بطاقته."
-            : n === 2
-              ? "متجران منشوران سينزلان عن البطاقة الفضية، وكليك هو طريقة الدفع الوحيدة لعملائهما. حتى يبقى عملاؤهما قادرين على الطلب، سيحتفظان بكليك دائمًا مهما كانت بطاقتهما."
-              : `${n} متاجر منشورة ستنزل عن البطاقة الفضية، وكليك هو طريقة الدفع الوحيدة لعملائها. حتى يبقى عملاؤها قادرين على الطلب، ستحتفظ بكليك دائمًا مهما كانت بطاقتها.`,
-        ),
-        confirm: t("Save", "احفظ"),
-      }) : await askConfirm({
+      const yes = await askConfirm({
         title: t("Leave stores with no way to pay?", "ترك متاجر بلا طريقة دفع؟"),
         body: t(
           `${n === 1 ? "1 published store" : `${n} published stores`} would have no way to pay left, so customers couldn't complete an order there. Their merchants will be told in their notifications.`,
@@ -1772,7 +1759,7 @@ function TemplateCard({ info, onChange }: { info: Data["template"]; onChange: ()
 
 /* ---------------- the Bastah Cards ---------------- */
 
-/* The delivered orders each Bastah Card needs (Silver opens CliQ for a store's customers), the same for every store
+/* The delivered orders each Bastah Card needs, the same for every store
    (owner, 14 Dec 2026) */
 function BastahCards({ e }: { e: Entry<"bastah_card"> }) {
   const t = useT();
@@ -1815,14 +1802,14 @@ function BastahCards({ e }: { e: Entry<"bastah_card"> }) {
       onSave={() => void s.save(levelsOk ? { silver, gold, black } : { silver: NaN, gold: NaN, black: NaN })}
     >
       <div className="flex flex-wrap gap-4">
-        {box("silver", t("Silver card at (opens CliQ)", "البطاقة الفضية عند (تفتح كليك)"), silver === null || !levelsOk, t("Silver below Gold below Royal.", "الفضية قبل الذهبية قبل الملكية."))}
+        {box("silver", t("Silver card at", "البطاقة الفضية عند"), silver === null || !levelsOk, t("Silver below Gold below Royal.", "الفضية قبل الذهبية قبل الملكية."))}
         {box("gold", t("Gold card at", "البطاقة الذهبية عند"), gold === null, t("A whole number of orders.", "عدد طلبات صحيح."))}
         {box("black", t("Royal card at", "البطاقة الملكية عند"), black === null, t("A whole number of orders.", "عدد طلبات صحيح."))}
       </div>
       <p className="text-xs text-muted">
         {t(
-          "The Purple card is the start (cash on delivery). Stores that had CliQ on before the cards keep it.",
-          "البطاقة البنفسجية هي البداية (الدفع عند الاستلام). المتاجر التي كان كليك مفعّلًا لديها قبل البطاقات تحتفظ به.",
+          "The Purple card is the start. Perks soon.",
+          "البطاقة البنفسجية هي البداية. مزايا قريبًا.",
         )}
       </p>
     </Section>

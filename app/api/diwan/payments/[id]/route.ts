@@ -16,19 +16,20 @@ export const dynamic = "force-dynamic";
      version the form showed (two staff correcting it at once: the second is told it changed meanwhile, "changed" with
      the payment as it is now, and saves nothing). Needs the staff member's own password with it (server/staffConfirm.ts
      passwordAgain) and a reason (5 characters or more). The values before are kept in the activity-log line
-     ("shop.payment_edit"), written in the same step as the change, and in payment_edits. The store's totals now are counted from the payments themselves, so they follow at once. The merchant is not told (a correction of Bastah's own record).
-     What a payment was for (purpose: "commission", on payments from when Bastah took one) is never changed here.
+     ("shop.payment_edit"), written in the same step as the change, and in payment_edits. The
+     store's totals are counted from the payments themselves, so they follow at once. The merchant is not told (a
+     correction of Bastah's own record).
    Answers: "ok" { payment }, "invalid", "reason-needed", "same" (nothing changed), "changed" (409), "not-found",
    "password" (403), "slow-down" (429). */
 
 const METHODS = ["bank", "cliq", "cash", "card"];
 const idOf = (v: string | undefined) => (/^\d{1,18}$/.test(v ?? "") ? v! : null);
 
-type Row = { id: string; account_id: string; amount: string; method: string; reference: string; paid_on: string; note: string; purpose: string | null; version: number };
-const COLUMNS = `id, account_id, amount::text AS amount, method, reference, paid_on::text AS paid_on, note, purpose, version`;
+type Row = { id: string; account_id: string; amount: string; method: string; reference: string; paid_on: string; note: string; version: number };
+const COLUMNS = `id, account_id, amount::text AS amount, method, reference, paid_on::text AS paid_on, note, version`;
 const SELECT = `SELECT ${COLUMNS} FROM payments WHERE id = $1`;
 /* what is shown and kept of a payment (its amount always with 3 decimals, as the database gives it back) */
-const shown = (r: Row) => ({ id: String(r.id), amount: Number(r.amount).toFixed(3), method: r.method, reference: r.reference ?? "", paidOn: r.paid_on, note: r.note ?? "", purpose: r.purpose ?? "", version: r.version });
+const shown = (r: Row) => ({ id: String(r.id), amount: Number(r.amount).toFixed(3), method: r.method, reference: r.reference ?? "", paidOn: r.paid_on, note: r.note ?? "", version: r.version });
 
 export const GET = staffRoute("billing", async (_req, _staff, ctx) => {
   const id = idOf(ctx.params.id);
@@ -51,7 +52,7 @@ export const GET = staffRoute("billing", async (_req, _staff, ctx) => {
       kind: l.action === "shop.payment" ? "recorded" : "edited",
       reason: l.action === "shop.payment_edit" ? (l.reason ?? "") : "",
       before: l.action === "shop.payment_edit" ? l.meta?.before ?? null : null,
-      after: l.action === "shop.payment_edit" ? l.meta?.after ?? null : { amount: l.meta?.amount ?? null, method: l.meta?.method ?? null, purpose: l.meta?.purpose ?? "" },
+      after: l.action === "shop.payment_edit" ? l.meta?.after ?? null : { amount: l.meta?.amount ?? null, method: l.meta?.method ?? null },
     }));
   return answer({ result: "ok", payment: shown(p), history });
 });
@@ -90,7 +91,7 @@ export const PATCH = staffRoute("billing", async (req: NextRequest, staff, ctx) 
       await c.query("ROLLBACK");
       return answer({ result: "changed", payment: before }, 409);
     }
-    const after = { amount: Number(amount).toFixed(3), method, reference, paidOn, note, purpose: before.purpose };
+    const after = { amount: Number(amount).toFixed(3), method, reference, paidOn, note };
     const same = (Object.keys(after) as (keyof typeof after)[]).every((k) => after[k] === before[k]);
     if (same) {
       await c.query("ROLLBACK");
@@ -103,9 +104,9 @@ export const PATCH = staffRoute("billing", async (req: NextRequest, staff, ctx) 
     );
     /* the values before and after, one row for each correction. now() is the transaction's time, the same as edited_at. */
     await c.query(
-      `INSERT INTO payment_edits (payment_id, account_id, at, staff_id, old_amount, old_method, old_reference, old_paid_on, old_purpose, new_amount, new_method, new_reference, new_paid_on, new_purpose)
-       VALUES ($1, $2, now(), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-      [id, was.account_id, staff.id, was.amount, was.method, plainText(was.reference ?? ""), was.paid_on, was.purpose, amount, method, plainText(reference), paidOn, was.purpose],
+      `INSERT INTO payment_edits (payment_id, account_id, at, staff_id, old_amount, old_method, old_reference, old_paid_on, new_amount, new_method, new_reference, new_paid_on)
+       VALUES ($1, $2, now(), $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [id, was.account_id, staff.id, was.amount, was.method, plainText(was.reference ?? ""), was.paid_on, amount, method, plainText(reference), paidOn],
     );
     const { version: _v, id: _id, ...old } = before;
     /* the payment is named by its number (kept as a number, so it stays readable for its history); the old and new values

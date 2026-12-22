@@ -18,7 +18,6 @@ import { ShareMenu } from "./ShareMenu";
 import { storeAddress, storeUrl } from "./siteAddress";
 import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { storeIsLive } from "./storefront/storage";
-import { cliqOffered, useWalletCard } from "./walletCard";
 import "./storeOpened.css";
 
 /* The congratulations his store gets once, the first time it is open to customers after every setup step is done (owner,
@@ -147,13 +146,58 @@ export function StoreOpenedGreeting() {
   return <StoreOpenedPopup lang={lang} {...shown} onClose={() => setShown(null)} />;
 }
 
+/** The badge of an open shop with the light burst flying out of it once (storeOpened.css): decoration only. Also on the
+    setup's end (Onboarding.tsx LiveMoment). */
+export function OpenedBadge() {
+  return (
+    <span aria-hidden className="relative mx-auto grid w-fit place-items-center">
+      {/* the burst around the badge: decoration only */}
+      <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2">
+        {PIECES.map((p, i) => (
+          <i
+            key={i}
+            className={`so-bit ${p.round ? "rounded-full" : "rounded-[2px]"}`}
+            style={{ "--x": `${p.x}px`, "--y": `${p.y}px`, "--r": `${p.r}deg`, "--d": `${0.18 + p.delay}s`, background: p.color } as React.CSSProperties}
+          />
+        ))}
+      </span>
+      {/* the open shop, two-tone (--icon-line line, --icon-tint shape) on a white badge, with a ring that pulses out once */}
+      <span aria-hidden className="so-badge relative grid h-[72px] w-[72px] place-items-center rounded-full bg-white text-[color:var(--icon-line)] shadow-[0_8px_24px_-10px_rgb(var(--brand)/.55)] ring-1 ring-primary/25">
+        <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path fill="var(--icon-tint)" stroke="none" d="M4.5 10.5h15V20h-15Z" />
+          <path d="M3 9l1.5-5h15L21 9" />
+          <path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0V9Z" />
+          <path d="M4.5 13v7h15v-7" />
+          <path d="m9.5 16 1.8 1.8 3.4-3.6" />
+        </svg>
+      </span>
+    </span>
+  );
+}
+
+/** The ways his customers can pay, each mark with its name once (CliQ's logo is its name in English) */
+export function OpenedPays({ lang, pays, title, className = "" }: { lang: Lang; pays: StorePay[]; title: string; className?: string }) {
+  if (!pays.length) return null;
+  return (
+    <div className={`so-line2 relative ${className}`}>
+      <p className="text-center text-xs font-semibold text-muted">{title}</p>
+      <ul className="mt-2 flex flex-wrap items-center justify-center gap-2">
+        {pays.map((p) => (
+          <li key={p} className="flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 ring-1 ring-fg/10">
+            <PaymentMethodIcon method={p === "cash" ? "cod" : p} size={20} />
+            <span className={p === "cliq" && lang === "en" ? "sr-only" : "text-sm font-semibold"}>{words[lang].names[p]}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function StoreOpenedPopup({ lang, slug, name, href, chosen, onClose }: Shown & { lang: Lang; onClose: () => void }) {
   const w = words[lang];
   const url = storeUrl(slug);
-  /* the ways his customers can pay now: the ones he chose that Bastah has on (as his checkout offers them), CliQ only once
-     his Bastah Card opens it (walletCard.ts cliqOffered), as the server gates it */
-  const card = useWalletCard();
-  const pays = orderPays(storePays(usePublicSettings()), chosen).filter((p) => p !== "cliq" || cliqOffered(card)) as StorePay[];
+  /* the ways his customers can pay now: the ones he chose that Bastah has on (as his checkout offers them) */
+  const pays = orderPays(storePays(usePublicSettings()), chosen) as StorePay[];
   /* the tab's one pop-up place (MerchantPopup.tsx): Bastah's pop-ups wait until this one is closed */
   useEffect(() => {
     const took = !popupSlot.open;
@@ -182,26 +226,7 @@ export function StoreOpenedPopup({ lang, slug, name, href, chosen, onClose }: Sh
       }
     >
       <div className="relative grid place-items-center overflow-hidden rounded-2xl bg-brand-mist px-4 pb-6 pt-8 text-center">
-        {/* the burst around the badge: decoration only */}
-        <span aria-hidden className="pointer-events-none absolute left-1/2 top-[68px]">
-          {PIECES.map((p, i) => (
-            <i
-              key={i}
-              className={`so-bit ${p.round ? "rounded-full" : "rounded-[2px]"}`}
-              style={{ "--x": `${p.x}px`, "--y": `${p.y}px`, "--r": `${p.r}deg`, "--d": `${0.18 + p.delay}s`, background: p.color } as React.CSSProperties}
-            />
-          ))}
-        </span>
-        {/* the open shop, two-tone (--icon-line line, --icon-tint shape) on a white badge, with a ring that pulses out once */}
-        <span aria-hidden className="so-badge relative grid h-[72px] w-[72px] place-items-center rounded-full bg-white text-[color:var(--icon-line)] shadow-[0_8px_24px_-10px_rgb(var(--brand)/.55)] ring-1 ring-primary/25">
-          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <path fill="var(--icon-tint)" stroke="none" d="M4.5 10.5h15V20h-15Z" />
-            <path d="M3 9l1.5-5h15L21 9" />
-            <path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0V9Z" />
-            <path d="M4.5 13v7h15v-7" />
-            <path d="m9.5 16 1.8 1.8 3.4-3.6" />
-          </svg>
-        </span>
+        <OpenedBadge />
         <p className="so-line relative mt-5 text-sm text-muted">{w.sub}</p>
         <div className="so-line relative mt-2 flex max-w-full items-center gap-1.5 rounded-xl bg-white py-1.5 pe-1.5 ps-4 ring-1 ring-fg/10">
           <span dir="ltr" className="min-w-0 break-all text-start text-[15px] font-bold">{storeAddress(slug)}</span>
@@ -209,20 +234,7 @@ export function StoreOpenedPopup({ lang, slug, name, href, chosen, onClose }: Sh
           <CopyButton value={url} size="icon" label={w.copy} />
         </div>
       </div>
-      {/* the ways his customers can pay: each mark with its name once (CliQ's logo is its name in English) */}
-      {pays.length > 0 && (
-        <div className="so-line2 mt-4">
-          <p className="text-center text-xs font-semibold text-muted">{w.pays}</p>
-          <ul className="mt-2 flex flex-wrap items-center justify-center gap-2">
-            {pays.map((p) => (
-              <li key={p} className="flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 ring-1 ring-fg/10">
-                <PaymentMethodIcon method={p === "cash" ? "cod" : p} size={20} />
-                <span className={p === "cliq" && lang === "en" ? "sr-only" : "text-sm font-semibold"}>{w.names[p]}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <OpenedPays lang={lang} pays={pays} title={w.pays} className="mt-4" />
     </DashModal>
   );
 }

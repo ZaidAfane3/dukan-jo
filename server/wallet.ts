@@ -1,5 +1,5 @@
 import type { QueryResultRow } from "pg";
-import { CLIQ_LEVEL, levelOf, type WalletData, type WalletPay, type WalletRow } from "@/components/bastahCard";
+import { levelOf, type WalletData, type WalletPay, type WalletRow } from "@/components/bastahCard";
 import { SETTING_DEFAULTS, type CardSettings } from "@/components/diwan/platformSettings";
 import { storeToday } from "@/components/records";
 import { cleanSetup } from "@/components/safeAccount";
@@ -41,68 +41,18 @@ export async function deliveredCount(accountId: string | number, q?: Q): Promise
   return Number(rows[0]?.n ?? 0);
 }
 
-/** A store's card and whether CliQ is open to its customers: from the Silver card, or kept (cliq_kept): because the store
-    had CliQ on before the cards came (written once by server/schema.ts), or because its card fell below Silver while
-    CliQ was open and its only way to pay (keepCliqIfOnlyWay below) */
+/** A store's card: its delivered orders and the card they reach */
 export async function cardOf(accountId: string | number, q?: Q, settings?: CardSettings) {
   const c = await pool(q);
-  const [s, delivered, kept] = await Promise.all([
-    settings ? Promise.resolve(settings) : cardSettings(c),
-    deliveredCount(accountId, c),
-    c.query(`SELECT 1 FROM cliq_kept WHERE account_id = $1`, [accountId]).then((r) => r.rows.length > 0),
-  ]);
-  const index = levelOf(delivered, s);
-  return { delivered, index, kept, cliqOpen: index >= CLIQ_LEVEL || kept };
+  const [s, delivered] = await Promise.all([settings ? Promise.resolve(settings) : cardSettings(c), deliveredCount(accountId, c)]);
+  return { delivered, index: levelOf(delivered, s) };
 }
 
-/** Whether a store's customers may pay by CliQ now (the checkout, the store's public page, the store save) */
-export async function cliqOpenFor(accountId: string | number, q?: Q): Promise<boolean> {
-  return (await cardOf(accountId, q)).cliqOpen;
-}
-
-/** The ways to pay with CliQ taken out when the store has not opened it yet */
-export const gatePays = <P extends string>(pays: readonly P[], cliqOpen: boolean): P[] => (cliqOpen ? [...pays] : pays.filter((p) => p !== "cliq"));
-
-/** Whether a store whose customers can pay `pays` now (what Bastah has on and it chose: safeOrder orderPays) has CliQ
-    as its only way to pay: closing CliQ would leave its checkout refusing every order */
-export const onlyCliq = (pays: readonly string[]): boolean => pays.includes("cliq") && pays.every((p) => p === "cliq");
-
-/** Every published store with what decides its CliQ and its ways to pay: its chosen ways (shops.store_pays; undefined:
-    never chose, every way Bastah has on), its delivered orders (its card's count) and whether CliQ is kept for it.
-    Read by Diwan's settings save (the ways to pay and the card thresholds). */
-export async function publishedPayState(q?: Q): Promise<{ id: string; chosen: Payment[] | undefined; delivered: number; kept: boolean }[]> {
-  const { rows } = await (await pool(q)).query(
-    `SELECT s.account_id, s.store_pays,
-            EXISTS (SELECT 1 FROM cliq_kept k WHERE k.account_id = s.account_id) AS kept,
-            (SELECT count(*)::int FROM store_orders o WHERE o.account_id = s.account_id AND o.status = 'delivered' AND ${COUNTED}) AS delivered
-       FROM shops s WHERE s.published`,
-  );
-  return rows.map((r) => ({
-    id: String(r.account_id),
-    chosen: r.store_pays == null ? undefined : savedPays(String(r.store_pays).split(",")),
-    delivered: Number(r.delivered ?? 0),
-    kept: !!r.kept,
-  }));
-}
-
-/** Keeps CliQ open for stores (cliq_kept) */
-export async function keepCliq(c: Q, accountIds: readonly (string | number)[]): Promise<void> {
-  if (!accountIds.length) return;
-  await c.query(`INSERT INTO cliq_kept (account_id) SELECT unnest($1::bigint[]) ON CONFLICT DO NOTHING`, [accountIds.map(String)]);
-}
-
-/** CliQ closes for a store when its card falls below Silver (a delivered order refunded or moved back). A published store
-    whose only way to pay is CliQ keeps it then (cliq_kept), so its customers can still order (owner, 15 Dec 2026: the
-    safest for them). Only for a store CliQ was open to before the change: the caller checks that first (storeOrders
-    keepCliqAfterUndelivered), so a store that never reached Silver can't open CliQ for good by moving an order back.
-    `bastahOn`: the ways to pay Bastah has on now (storeOrders storePaysFrom). Run after the change, inside its
-    transaction. */
-export async function keepCliqIfOnlyWay(c: Q, accountId: string | number, bastahOn: readonly Payment[]): Promise<void> {
-  if ((await cardOf(accountId, c)).cliqOpen) return;
-  const { rows } = await c.query(`SELECT store_pays FROM shops WHERE account_id = $1 AND published`, [accountId]);
-  if (!rows.length) return;
-  const chosen = rows[0].store_pays == null ? undefined : savedPays(String(rows[0].store_pays).split(","));
-  if (onlyCliq(orderPays(bastahOn, chosen))) await keepCliq(c, [accountId]);
+/** Every published store with its chosen ways to pay (shops.store_pays; undefined: never chose, every way Bastah has on).
+    Read by Diwan's settings save before a way to pay is switched off for every store. */
+export async function publishedPayState(q?: Q): Promise<{ id: string; chosen: Payment[] | undefined }[]> {
+  const { rows } = await (await pool(q)).query(`SELECT s.account_id, s.store_pays FROM shops s WHERE s.published`);
+  return rows.map((r) => ({ id: String(r.account_id), chosen: r.store_pays == null ? undefined : savedPays(String(r.store_pays).split(",")) }));
 }
 
 /** A store order with its status history (order_status_history; empty: older than the history, read as it is now).
@@ -204,10 +154,10 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
     at: o.placed,
   }));
 
-  /* his ways to pay now: what Bastah has on and he chose, CliQ only once it is open to him */
+  /* his ways to pay now: what Bastah has on and he chose */
   const setup = cleanSetup(parseJson(setupRow.rows[0]?.value));
   const bastahOn = (["cliq", "cash", "card"] as const).filter((p) => (payment_methods as unknown as Record<string, { on: boolean }>)[p === "cash" ? "cod" : p]?.on);
-  const pays = gatePays(orderPays(bastahOn as Payment[], setup?.pays), card.cliqOpen) as WalletPay[];
+  const pays = orderPays(bastahOn as Payment[], setup?.pays) as WalletPay[];
 
   /* his store number (server/storeNumber.ts), on his Bastah Card; never his account id. A shop row without one yet (made
      a moment ago) gets it now. */
@@ -215,7 +165,7 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
   return {
     store: { name: String(shop.rows[0]?.name ?? ""), number: storeNumberText(storeNumber) },
     settings: { silver: s.silver, gold: s.gold, black: s.black },
-    level: { delivered: card.delivered, index: card.index, cliqOpen: card.cliqOpen, kept: card.kept },
+    level: card,
     period: { from, to, today: storeToday(), sales, byPay, cashToCollect },
     pays,
     rows,

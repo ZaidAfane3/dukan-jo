@@ -108,7 +108,7 @@ export function markedAt(book: MarkBook | null | undefined, kind: MarkKind, id: 
   return t;
 }
 
-/** Marks as kept (closed_months.marks) when they look right: the ones read here (a month closed earlier may hold more) */
+/** Marks as kept (closed_months.marks) when they look right */
 export function cleanMarks(v: unknown): MonthMarks | null {
   if (!v || typeof v !== "object") return null;
   const m = v as Record<string, unknown>;
@@ -739,9 +739,13 @@ export function periodsEndingIn(month: MonthKey): { quarter: Period | null; year
 
 /* ============================== closing a month ============================== */
 
+/** The shape a closed month is kept in. Raise it whenever what is kept changes: a month kept in another shape is not read
+    (cleanClosed), so it counts as not closed and is worked out again */
+export const CLOSED_VERSION = 2;
+
 /** What a closed month keeps (closed_months.data), as it was when it closed */
 export type ClosedMonthData = {
-  v: 1;
+  v: typeof CLOSED_VERSION;
   month: MonthKey;
   /** the moment it closed (ms) */
   closedAt: number;
@@ -803,7 +807,7 @@ export function closeMonth(month: MonthKey, m: MonthInput, opts: { hashKey: (k: 
   if (ending.quarter) ends.quarter = periodEnd(ending.quarter, m, opts.hashKey);
   if (ending.year) ends.year = periodEnd(ending.year, m, opts.hashKey);
   return {
-    v: 1,
+    v: CLOSED_VERSION,
     month,
     closedAt: m.now,
     figures: pageFigures(m.orders, m.products, span, m.visits?.history ?? null, opts.hashKey),
@@ -835,66 +839,15 @@ export const monthNow = (now: number): { year: number; month: number } => {
   return { year: p.y, month: p.m };
 };
 
-/* a column's place in a saved file */
-const placeOf = (f: FrozenFile, id: string) => f.ids.indexOf(id);
-
-/* A saved file with only the columns its type still has, so it adds up with files made now (mergeFileParts reads every
-   part by the same columns) */
-function keptColumns(f: FrozenFile): FrozenFile {
-  const known = new Set(FILES[f.section].columns.map((c) => c.id));
-  const at = f.ids.map((id, i) => (known.has(id) ? i : -1)).filter((i) => i >= 0);
-  const only = <T,>(row: readonly T[]) => at.map((i) => row[i]);
-  return { section: f.section, lang: f.lang, ids: only(f.ids), head: only(f.head), note: f.note, cells: f.cells.map(only), total: f.total && only(f.total), top: f.top };
-}
-
-/* The total costs and profit (whole fils) of one row of a Sales file saved while Bastah's commission was still a cost,
-   without it: costs = cost of goods + sales tax due + free delivery, profit = net sales after refunds − sales with
-   unknown cost − costs (sectionNumbers.ts profitIn). The row keeps the tax and the free delivery of every order, the
-   costs only those of the orders with every cost known, so null (not known) when the row has a tax or a free delivery
-   and also an order with an unknown cost. */
-function withoutCommission(f: FrozenFile, row: readonly Raw[]): { costs: number; profit: number } | null {
-  const n = (id: string) => {
-    const v = row[placeOf(f, id)];
-    return typeof v === "number" ? toFils(v) : 0;
-  };
-  const extra = n("vatDue") + n("freeDelivery");
-  const unknown = ["unknownCost", "cogsUnknown", "handTotalOnly"].some((id) => n(id) !== 0);
-  if (unknown && ["vatDue", "vat", "vatRefunds", "freeDelivery"].some((id) => n(id) !== 0)) return null;
-  const costs = n("cogs") + extra;
-  return { costs, profit: n("afterRefunds") - n("unknownCost") - costs };
-}
-
-/* A month saved while Bastah still took a commission, as one closed now: its commission figures, columns and statement
-   left out, and its costs and profit without the commission, each day's worked out again from the day's own saved
-   figures (withoutCommission). When a day's cannot be known exactly, the month keeps the costs and profit it closed
-   with. */
-function dropCommission(d: ClosedMonthData): ClosedMonthData {
-  const { commission, wallet: _wallet, ...sum } = d.figures.sum as PageFigures["sum"] & { commission?: unknown; wallet?: unknown };
-  if (commission === undefined) return d;
-  const sales = d.files.ar[0];
-  const days = sales.cells.map((row) => withoutCommission(sales, row));
-  const known = days.every((x) => x !== null) ? (days as { costs: number; profit: number }[]) : null;
-  const whole = known && { costs: fromFils(addN(known.map((x) => x.costs))), profit: fromFils(addN(known.map((x) => x.profit))) };
-  const put = (f: FrozenFile, row: readonly Raw[], v: { costs: number; profit: number }): Raw[] => row.map((c, i) => (i === placeOf(f, "costs") ? v.costs : i === placeOf(f, "profit") ? v.profit : c));
-  const file = (f: FrozenFile): FrozenFile =>
-    keptColumns(
-      f.section === 0 && known && whole
-        ? { ...f, cells: f.cells.map((row, i) => put(f, row, { costs: fromFils(known[i].costs), profit: fromFils(known[i].profit) })), total: f.total && put(f, f.total, whole) }
-        : f,
-    );
-  const files = (list: readonly FrozenFile[]) => list.slice(0, SECTIONS).map(file);
-  const { statement: _statement, ...rest } = d as ClosedMonthData & { statement?: unknown };
-  return { ...rest, figures: { ...d.figures, sum: { ...sum, ...(whole ?? {}) } }, files: { ar: files(d.files.ar), en: files(d.files.en) } };
-}
-
-/** A closed month's data as it may have been kept (the server's answer, the tour's copy) when it looks right, without
-    the commission an older one was saved with (dropCommission) */
+/** A closed month's data as it was kept (the server's row, the tour's copy) when it is in the shape kept today; anything
+    else is null: the month counts as not closed */
 export function cleanClosed(v: unknown): ClosedMonthData | null {
   if (!v || typeof v !== "object") return null;
   const d = v as Partial<ClosedMonthData>;
-  if (d.v !== 1 || typeof d.month !== "string" || !MONTH_RE.test(d.month) || typeof d.closedAt !== "number") return null;
-  if (!d.figures || !d.files || !Array.isArray(d.files.ar) || !Array.isArray(d.files.en) || !d.aux) return null;
-  return dropCommission(d as ClosedMonthData);
+  if (d.v !== CLOSED_VERSION || typeof d.month !== "string" || !MONTH_RE.test(d.month) || typeof d.closedAt !== "number") return null;
+  const whole = (list: unknown) => Array.isArray(list) && list.length === SECTIONS && list.every((x, i) => cleanFrozen(x)?.section === i);
+  if (!d.figures?.sum || !d.files || !whole(d.files.ar) || !whole(d.files.en) || !d.aux) return null;
+  return d as ClosedMonthData;
 }
 
 /* ============================== a period: its closed months and the open one ============================== */

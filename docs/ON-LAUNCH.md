@@ -240,8 +240,8 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
 
 ## Subscription instead of a commission (owner, 22 Dec 2026)
 - [ ] **Bastah takes no commission; merchants pay a fixed subscription.** The commission, its statement, its payments and
-      the «اعترض» objection were removed. The old code is kept in the branch `archive-commission-2026-12-22`; its database
-      tables and columns are still there, unused. Still to decide and build: the price, how merchants pay it, any free
+      the «اعترض» objection were removed. The old code is kept in the branch `archive-commission-2026-12-22`. A new database
+      has none of its tables; one made before 22 Dec 2026 still holds them, unused, until it is reset. Still to decide and build: the price, how merchants pay it, any free
       time, and what happens when it isn't paid. Nothing charges merchants until then.
 - [ ] **The terms say nothing about what Bastah charges.** The commission sections were taken out; the subscription needs
       its own section (price, renewal, non-payment, cancelling, refunds), checked by a lawyer.

@@ -107,13 +107,13 @@ describe.skipIf(!URL_)("closed months' watermarks on a local Postgres (rolled ba
       expect(m.u).not.toContain(r3);
 
       /* the book: months saved with marks, oldest first; a month saved without marks (or with marks that are not right)
-         moves nothing; one saved with the marks of the commission months had too (p, e, o, a) reads as the others; another store's months are not A's */
+         moves nothing; another store's months are not A's */
       const Q = `INSERT INTO closed_months (account_id, month, closed_at, data, marks) VALUES ($1, $2, $3, 'x', $4)`;
       await c.query(Q, [A, "2026-11", ts("2026-12-01", "00:30:00"), JSON.stringify(m)]);
       await c.query(Q, [A, "2026-09", ts("2026-10-01", "00:30:00"), null]);
       await c.query(Q, [A, "2026-08", ts("2026-09-01", "00:30:00"), "not json"]);
       await c.query(Q, [A, "2026-07", ts("2026-08-01", "00:30:00"), JSON.stringify({ h: 1 })]);
-      await c.query(Q, [A, "2026-10", ts("2026-11-01", "00:31:00"), JSON.stringify({ ...oct, p: 4, e: 2, o: 1, a: [1] })]);
+      await c.query(Q, [A, "2026-10", ts("2026-11-01", "00:31:00"), JSON.stringify(oct)]);
       await c.query(Q, [B, "2026-11", ts("2026-12-01", "00:30:00"), JSON.stringify(m)]);
       const book = await markBook(A, c);
       expect(book).toEqual([

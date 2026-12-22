@@ -88,8 +88,7 @@ type Shop = {
 };
 /* a part of the store's history: its newest rows and how many there are; null when this role can't see that part */
 type Part<R> = { rows: R[]; count: number } | null;
-/* purpose: "commission" on a payment marked while Bastah took a commission (until 22 Dec 2026), else empty */
-type PayRow = { id: string; amount: string; method: string; reference: string; paid_on: string; note: string; purpose: string | null; marked_by: string | null };
+type PayRow = { id: string; amount: string; method: string; reference: string; paid_on: string; note: string; marked_by: string | null };
 type ThemeRow = { id: string; theme_id: string; theme_name: Bi | null; price: string; method: string | null; paid_at: string };
 type TicketRow = { number: number; subject: string; kind: TKind; status: TStatus; priority: TPriority; created_at: string; updated_at: string };
 type DocRow = {
@@ -458,7 +457,6 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                       <>
                         {[
                           f.date(r.paid_on),
-                          r.purpose === "commission" ? t("Bastah's commission", "عمولة بسطة") : "",
                           r.marked_by ? t(`marked by ${r.marked_by}`, `سجّلها ${r.marked_by}`) : "",
                         ]
                           .filter(Boolean)

@@ -5,12 +5,10 @@ import type { CardSettings } from "./diwan/platformSettings";
 
    Customers pay the merchant directly (cash on delivery, CliQ to his own account); Bastah never holds their money.
 
-   The Bastah Card: a store's card rises with its delivered orders. Purple from the start (cash on delivery), Silver at
-   `silver` (it opens CliQ for the store's customers), Gold at `gold` and Black at `black` (perks coming soon). Card
-   (Visa/Mastercard) and Apple Pay are "coming soon" and are not tied to the cards. */
+   The Bastah Card: a store's card rises with its delivered orders: Purple from the start, Silver at `silver`, Gold at
+   `gold` and Black (Royal) at `black`, whose perks are coming soon. Cash on delivery and CliQ are open to every store
+   from its first day (owner, 22 Dec 2026). Card (Visa/Mastercard) and Apple Pay are "coming soon". */
 
-/** The card that opens CliQ (Silver) */
-export const CLIQ_LEVEL = 1;
 
 /** The delivered orders each card needs, Purple first (0) */
 export const thresholdsOf = (s: CardSettings): [number, number, number, number] => [0, s.silver, s.gold, s.black];
@@ -42,13 +40,12 @@ export type WalletData = {
      id; "" when there is none, the tour): the digits on the card */
   store: { name: string; number: string };
   settings: CardSettings;
-  /* the card: delivered orders (all time), the card held, whether CliQ is open to its customers and whether that is
-     because the store had CliQ on before the cards (kept on) */
-  level: { delivered: number; index: 0 | 1 | 2 | 3; cliqOpen: boolean; kept: boolean };
+  /* the card: delivered orders (all time) and the card held */
+  level: { delivered: number; index: 0 | 1 | 2 | 3 };
   /* the period asked for (Jordan days, inclusive) and its money: what customers paid (by way to pay too), and cash
      orders not delivered yet */
   period: { from: string; to: string; today: string; sales: number; byPay: Record<WalletPay, number>; cashToCollect: number };
-  /* the ways to pay the store has on now (his choice of what Bastah has on, CliQ only once it is open) */
+  /* the ways to pay the store has on now (his choice of what Bastah has on) */
   pays: WalletPay[];
   /* the table's orders: the period's newest; rowsCut: how many of its older ones were left out (the table says so) */
   rows: WalletRow[];
