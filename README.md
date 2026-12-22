@@ -63,7 +63,21 @@ PostgreSQL.
   (`server/customerMail.ts`), sent under the store's name with no Reply-To, so neither side sees the other's address.
 - **Store designer** (`/design`) and the **theme store** (`/themes`, `/themes/mine`).
 - **Public stores** at `/<store-address>`, with cart, checkout, order lookup and reviews.
-- **Diwan** (`/diwan`), the staff console: stores, payments, tickets, complaints, announcements, campaigns to merchants,
+- **Plans:** Basic, Growth and Pro (`components/plans.ts`: prices, limits and the first plan with each feature, the
+  defaults of Diwan's `plans` setting). A store's plan and paid-until date are on its `shops` row and changed only from
+  Diwan; nothing is charged online. The server checks the plan where something is added, sent or read
+  (`server/plans.ts`): products, picture space, campaign emails per Jordan month, automatic cart reminders, own domain,
+  Instagram import, back-in-stock emails, the next-order code, the background video, how far back reports go, costs and
+  profit, busiest times and report files. A lower plan never hides or deletes what the merchant made and never stops
+  his customers ordering; it only stops him adding more. A paid-until date that passed locks nothing (a Diwan choice).
+  **The free start** (`server/freeStart.ts`): a store with no plan has its first 5 customer orders free, then 3 days to
+  choose a plan while it keeps selling, then its new customer orders pause (the store stays visible and says only
+  "Orders are paused for now") until staff give it a plan. Both numbers are Diwan settings. Orders the merchant adds
+  himself are not counted and not stopped. The merchant sees his plan, what he used and a ready ticket to ask for an
+  upgrade in Settings > Your plan (`components/PlanCard.tsx`); a feature outside his plan shows a locked card
+  (`components/PlanLock.tsx`).
+- **Diwan** (`/diwan`), the staff console: stores, plans (`/diwan/plans`: the stores by free start, days to choose,
+  paused orders, each plan and past the paid date), payments, tickets, complaints, announcements, campaigns to merchants,
   pop-ups, pages, themes, Bastah Ship, staff and platform settings. It has its own logo, tab icon and tab titles («… · ديوان» / "… · Diwan").
 - **Platform tour** (`/demo`): a made-up perfume store to try the dashboard with fake data.
 
@@ -89,7 +103,7 @@ Then open http://localhost:3000.
 | `npm run build` | Create a production build (includes the type check) |
 | `npm start` | Serve the production build |
 | `npm run typecheck` | TypeScript check only |
-| `npm test` | Run the tests (Vitest) |
+| `npm test` | Run the tests (Vitest). `server/plans.pg.test.ts` needs `LOCAL_PG=1` and a `DATABASE_URL` in the environment of a local database whose name ends in `_test`; it is skipped otherwise |
 | `npm run lint` | ESLint |
 | `npm run knip` | Find unused files and code |
 

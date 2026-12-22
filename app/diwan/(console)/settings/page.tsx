@@ -80,7 +80,7 @@ export default function SettingsPage() {
             <CampaignTracking e={d.settings.campaign_tracking} />
             {/* how many campaigns a store can start in a day, and the days between two to the same customer */}
             {/* the three plans: their prices and limits, the free start and what happens after "paid until" */}
-            <div id="plans" className="scroll-mt-24 xl:col-span-2">
+            <div id="plans" className="min-w-0 scroll-mt-24 xl:col-span-2">
               <PlansCard e={d.settings.plans} />
             </div>
             <CampaignLimitsCard e={d.settings.campaign_limits} />
@@ -545,6 +545,10 @@ const numberIn = (s: string) => (/^\d+(\.\d+)?$/.test(s.trim()) ? Number(s.trim(
 function PlansCard({ e }: { e: Entry<"plans"> }) {
   const t = useT();
   const s = useSaver("plans", e);
+  /* the Plans page's link (#plans): the card is drawn after the settings load, too late for the browser's own jump */
+  useEffect(() => {
+    if (window.location.hash === "#plans") document.getElementById("plans")?.scrollIntoView();
+  }, []);
   /* the boxes keep what is typed; the saved value changes only on Save */
   const [v, setV] = useState(() => typedPlans(e.value));
   useEffect(() => setV(typedPlans(s.value)), [s.value]);

@@ -190,7 +190,11 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 </div>
                 <StoreNo n={sh.store_number} className="block text-[12px] text-dk-muted" />
               </div>
-              <StatusBadge status={sh.status} />
+              <span className="flex flex-wrap items-center gap-1.5">
+                {/* its free start ended with no plan: the store is open, but takes no new orders */}
+                {d.plan?.free?.paused && <Badge tone="red">{t("Orders paused", "الطلبات متوقفة")}</Badge>}
+                <StatusBadge status={sh.status} />
+              </span>
             </header>
 
             {/* three soft tiles (html:1422): orders (through the store page, the figure Bastah counts itself), products and

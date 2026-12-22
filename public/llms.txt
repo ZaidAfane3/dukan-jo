@@ -19,6 +19,7 @@
 - Customer accounts: one account across every Bastah store, made automatically by a customer's first order with his mobile number. He signs in with his mobile and a 6-digit code to see his orders in every Bastah store, the ones awaiting payment, his details, and whether stores may send him promotional messages.
 - Payment methods the merchant chooses, such as cash on delivery and CliQ.
 - Delivery: Bastah Ship (Bastah's own delivery), the merchant's own courier (turned on after Bastah approves a proof of the arrangement), or pickup.
+- Plans: start free, and the first 5 orders are free. Then a monthly plan: Basic 9.99, Growth 19.99 or Pro 39.99 JOD, with no commission on sales.
 - Marketing: discount coupons, free delivery offers, automatic abandoned-cart reminders by email (the merchant picks when they go and what they include).
 - Reports on sales, products and customers.
 - Arabic and English: the dashboard in both languages; the store in Arabic with an optional language button for English.
@@ -39,6 +40,7 @@
 - حسابات العملاء: حساب واحد عبر كل متاجر بسطة، يُنشأ تلقائيًا مع أول طلب للعميل برقم جواله. يدخل برقم جواله ورمز من 6 أرقام ليرى طلباته في كل متاجر بسطة، والطلبات بانتظار الدفع، وبياناته، وهل تُرسل له المتاجر رسائل ترويجية.
 - طرق دفع يختارها التاجر، مثل الدفع عند الاستلام وكليك.
 - التوصيل: شحن بسطة (توصيل بسطة الخاص)، أو شركة توصيل التاجر (تُفعَّل بعد موافقة بسطة على إثبات الاتفاق)، أو الاستلام من المتجر.
+- الباقات: ابدأ مجانًا، وأول 5 طلبات مجانية. بعدها باقة شهرية: الأساسية 9.99 أو النمو 19.99 أو الاحترافية 39.99 د.أ، دون عمولة على المبيعات.
 - التسويق: كوبونات خصم، وعروض توصيل مجاني، وتذكيرات تلقائية بالبريد للسلات المتروكة (يختار التاجر موعدها ومحتواها).
 - تقارير عن المبيعات والمنتجات والعملاء.
 - العربية والإنجليزية: لوحة التحكم باللغتين، والمتجر بالعربية مع زر لغة اختياري للإنجليزية.

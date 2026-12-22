@@ -49,8 +49,8 @@ type Row = {
 };
 type List = { rows: Row[]; total: number; page: number; pages: number; canExport: boolean };
 
-const FILTERS = ["status", "setup", "published", "ship", "plan", "sort"] as const;
-type Filters = Record<(typeof FILTERS)[number], string>;
+type FilterKey = "status" | "setup" | "published" | "ship" | "plan" | "sort";
+type Filters = Record<FilterKey, string>;
 /* the search, filters and sort, kept in the address so Back from a store brings the list back as it was */
 const LIST = {
   q: typedText(100),

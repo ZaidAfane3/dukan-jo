@@ -85,7 +85,8 @@ const freeText = (w: (typeof words)["en"], free: NonNullable<MerchantPlan["free"
 const num = (n: number) => n.toLocaleString("en-US");
 /** A size in MB, or GB from a thousand up (1 MB is a million bytes, as components/mediaRules.ts counts) */
 export const roomText = (bytes: number): string =>
-  bytes >= 1_000_000_000 ? `${num(Math.round(bytes / 100_000_000) / 10)} GB` : `${num(bytes > 0 && bytes < 1_000_000 ? 1 : Math.round(bytes / 1_000_000))} MB`;
+  /* kept left to right inside an Arabic line, so "3 GB" never reads "GB 3" */
+  `\u2066${bytes >= 1_000_000_000 ? `${num(Math.round(bytes / 100_000_000) / 10)} GB` : `${num(bytes > 0 && bytes < 1_000_000 ? 1 : Math.round(bytes / 1_000_000))} MB`}\u2069`;
 /* a price as it is written: 9.99, 20 */
 const price = (n: number) => String(n);
 
