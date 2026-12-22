@@ -1229,12 +1229,17 @@ export function Products() {
               </label>
               <div className="pp-row2">
                 {/* the filters in one list that opens under the button, each with its count */}
-                <div ref={filterBox} className={`pp-fw ${filterOpen ? "open" : ""}`}>
-                  <button type="button" className="pp-fbtn" aria-haspopup="listbox" aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
+                <div ref={filterBox} className={`pp-fw ${filterOpen ? "open" : ""} ${filter === FILTER_KEYS[0] ? "is-all" : ""}`}>
+                  <button type="button" className="pp-fbtn" aria-haspopup="listbox" aria-label={p.filters[filter]} title={p.filters[filter]} aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
                     <Ico {...IC.funnel} />
-                    <span className="pp-fl">{p.filters[filter]}</span>
-                    <span className="pp-fc">{counts[filter]}</span>
-                    <Chev />
+                    {/* the filter mark alone (owner, 22 Dec 2026); a filter that is on says its name, so he knows the list is cut */}
+                    {filter !== FILTER_KEYS[0] && (
+                      <>
+                        <span className="pp-fl">{p.filters[filter]}</span>
+                        <span className="pp-fc">{counts[filter]}</span>
+                        <Chev />
+                      </>
+                    )}
                   </button>
                   <div className="pp-fpop" role="listbox" aria-label={p.filters[filter]}>
                     {FILTER_KEYS.map((k) => (

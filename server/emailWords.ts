@@ -4,7 +4,7 @@ import { colourName, KNOWN_CITIES } from "@/components/safeOrder";
 import { PRODUCT_MAX } from "@/components/records";
 import { storeHome } from "@/components/campaignRules";
 import type { CartAuto } from "@/components/cartReminderRules";
-import type { Email, EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./emailLayout";
+import type { Email, EmailCart, EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./emailLayout";
 
 /* Every email Bastah sends, in one place so the words can be read and changed together. Each function gives one
    email's { subject, heading, text, details?, button? } in one language. `text` is a paragraph per line. `details` are
@@ -24,7 +24,7 @@ import type { Email, EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "
    - cartReminderEmail     server/storeCarts.ts, to a store's customer: the cart he left, sent by the store's automatic reminders
    - backInStockEmail      server/storeSignups.ts, to a store's customer: the product he asked about is back, when the merchant says so
    - campaignFoot          server/campaigns.ts, the line under a store's campaign email (the rest is the merchant's words)
-   - dukkanCampaignFoot    server/merchantCampaigns.ts, the line under Bastah's own campaign to merchants
+   - bastahCampaignFoot    server/merchantCampaigns.ts, the line under Bastah's own campaign to merchants
    - orderNoticeFrame      server/orderNotices.ts, the parts of a store's order-step email the merchant doesn't write
    - invoiceEmail          server/invoiceEmails.ts, a store's invoice to its customer (a button to the invoice's page)
    - customerMailFrame     server/customerMail.ts, the parts around a merchant's own message to one customer («راسل العميل»
@@ -47,6 +47,8 @@ export type EmailWords = {
   details?: EmailDetail[];
   /* an order written out like a receipt (orderReceipt) */
   receipt?: EmailReceipt;
+  /* a cart reminder's sentences one by one, for its own look (cartReminderEmail) */
+  cart?: EmailCart;
   button?: Button;
   parts?: { lang: EmailLang; heading: string; text: string; details?: EmailDetail[]; button?: Button }[];
 };
@@ -682,11 +684,12 @@ const arPieces = (n: number) => {
 
 /** A store's automatic reminder of the cart its customer left (server/storeCarts.ts, sent by the reminders sweep; the
     merchant's preview on Marketing > Automatic reminders is drawn from this same function), in the language he shopped
-    in. What is in it is the merchant's choice (components/cartReminderRules.ts):
+    in. `cart` gives its sentences one by one: the email has its own look (server/emailLayout.ts cartHtmlOf); `text`,
+    `details` and `receipt` hold the same words for the plain-text copy. What is in it is the merchant's choice (components/cartReminderRules.ts):
     - `message`: his own short words, on top (plain text, a paragraph per line; none when he wrote none in this language);
-    - `items`: the cart's products with their pictures, quantities and prices and the cart's total, as a receipt
-      (left out: the first few products are named in the text instead);
-    - `code`: one of his discount codes, in the small box under the text;
+    - `items`: the cart's products with their pictures, quantities and prices and the cart's total (left out: the first
+      few products are named in the text instead);
+    - `code`: one of his discount codes, in the green panel over the button;
     and always the «أكمل طلبك» button back to the cart (`url` fills the basket again). `max`: the most reminders this cart
     can get from the store, said in the line under the email. The store's and the products' names are the merchant's
     words, each kept apart on one line (line). */
@@ -703,7 +706,7 @@ export function cartReminderEmail(
     code?: string;
     max: number;
   },
-): EmailWords & { foot: string } {
+): EmailWords & { cart: EmailCart; foot: string } {
   const ar = lang === "ar";
   const store = line(p.store, 80);
   const shown = p.products.slice(0, 3).map((x) => line(x, 60)).filter(Boolean);
@@ -729,6 +732,13 @@ export function cartReminderEmail(
         return { store: line(p.store, 60), title: ar ? "سلتك" : "Your cart", facts: [], items, ...(moreRow ? { more: moreRow } : {}), sums: [], total: { label: ar ? "المجموع" : "Total", value: jod(total, lang) } };
       })()
     : undefined;
+  /* the email's sentences, each on its own and all together as its text */
+  const written = (cart: EmailCart) => ({
+    text: [...cart.message, cart.waiting, ...(cart.code ? [cart.code.text] : []), cart.note].join("\n"),
+    ...(receipt ? { receipt } : {}),
+    ...(cart.code ? { details: [{ label: cart.code.label, value: cart.code.value }] } : {}),
+    cart,
+  });
   /* at most `max` emails about this cart: "رسالة واحدة", "رسالتين", "3 رسائل" */
   const max = Math.max(1, Math.floor(p.max) || 1);
   if (ar) {
@@ -737,14 +747,12 @@ export function cartReminderEmail(
     return {
       subject: `سلتك في ${store} بانتظارك`,
       heading: "سلتك بانتظارك",
-      text: [
-        ...message,
-        receipt ? `ما زالت منتجاتك في سلتك في ${arStore(store)} بانتظارك.` : `ما زال في سلتك في ${arStore(store)} ${arPieces(p.count)}${names}.`,
-        ...(code ? [`استخدم كود الخصم ${code} عند إكمال طلبك.`] : []),
-        "اضغط الزر لتعود إلى سلتك وتكمل طلبك. قد تتغير الأسعار أو الكميات المتوفرة قبل أن تطلب.",
-      ].join("\n"),
-      ...(receipt ? { receipt } : {}),
-      ...(code ? { details: [{ label: "كود الخصم", value: code }] } : {}),
+      ...written({
+        message,
+        waiting: receipt ? `ما زالت منتجاتك في سلتك في ${arStore(store)} بانتظارك.` : `ما زال في سلتك في ${arStore(store)} ${arPieces(p.count)}${names}.`,
+        ...(code ? { code: { label: "كود الخصم", text: `استخدم كود الخصم ${code} عند إكمال طلبك.`, value: code } } : {}),
+        note: "اضغط الزر لتعود إلى سلتك وتكمل طلبك. قد تتغير الأسعار أو الكميات المتوفرة قبل أن تطلب.",
+      }),
       button,
       foot: `وصلتك هذه الرسالة لأنك كتبت بريدك الإلكتروني عند الطلب في هذا المتجر ولم تكمله. لن تصلك أكثر من ${most} عن هذه السلة، وتتوقف إذا أكملت طلبك أو أفرغت سلتك. أُرسلت عبر بسطة، ولا يُستقبل الرد عليها.`,
     };
@@ -753,14 +761,12 @@ export function cartReminderEmail(
   return {
     subject: `Your cart at ${store} is waiting`,
     heading: "Your cart is waiting",
-    text: [
-      ...message,
-      receipt ? `Your products are still waiting in your cart at ${store}.` : `You still have ${p.count === 1 ? "1 item" : `${p.count} items`} in your cart at ${store}${names}.`,
-      ...(code ? [`Use the discount code ${code} when you finish your order.`] : []),
-      "Press the button to go back to your cart and finish your order. Prices and stock may change before you order.",
-    ].join("\n"),
-    ...(receipt ? { receipt } : {}),
-    ...(code ? { details: [{ label: "Discount code", value: code }] } : {}),
+    ...written({
+      message,
+      waiting: receipt ? `Your products are still waiting in your cart at ${store}.` : `You still have ${p.count === 1 ? "1 item" : `${p.count} items`} in your cart at ${store}${names}.`,
+      ...(code ? { code: { label: "Discount code", text: `Use the discount code ${code} when you finish your order.`, value: code } } : {}),
+      note: "Press the button to go back to your cart and finish your order. Prices and stock may change before you order.",
+    }),
     button,
     foot: `You got this email because you typed it at checkout on this store and didn't finish your order. You'll get at most ${max === 1 ? "1 email" : `${max} emails`} about this cart, and they stop once you order or empty your cart. Sent through Bastah; replies aren't read.`,
   };
@@ -1057,6 +1063,7 @@ export function reminderEmail(lang: "ar" | "en", o: { store: string; slug: strin
     text: words.text,
     ...(words.receipt ? { receipt: words.receipt } : {}),
     ...(words.details ? { details: words.details } : {}),
+    cart: words.cart,
     button: words.button,
     sender: o.store,
     contact: storeHome(o.slug),

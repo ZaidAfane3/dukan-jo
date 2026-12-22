@@ -215,13 +215,13 @@ export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, ke
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
+          {/* the filter mark alone, without its word (owner, 22 Dec 2026); how many are on beside it */}
           {tools && compact && (
-            <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`${pill} ${n > 0 ? onPill : offPill}`}>
+            <button type="button" aria-label={t.filter} title={t.filter} aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`${pill} ${n > 0 ? onPill : offPill}`}>
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
                 <path d="M4 6h16M7 12h10M10 18h4" />
               </svg>
-              {t.filter}
-              {n > 0 && <span className="tabular-nums">({n})</span>}
+              {n > 0 && <span className="tabular-nums">{n}</span>}
             </button>
           )}
           {set.sort && items.length > 1 && (

@@ -27,8 +27,8 @@ export function PhoneView({ lang, version, sample, onComputer }: { lang: Lang; v
   }, [version, sample, lang]);
 
   return (
-    <div className="relative min-h-0 min-w-0 flex-1 bg-soft">
-      <div className="flex h-full flex-col items-center overflow-auto p-5 pb-20 [background-image:radial-gradient(rgb(var(--fg)/0.14)_1px,transparent_1px)] [background-size:16px_16px]">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-soft">
+      <div className="flex min-h-0 flex-1 flex-col items-center overflow-auto p-5 [background-image:radial-gradient(rgb(var(--fg)/0.14)_1px,transparent_1px)] [background-size:16px_16px]">
         <p className="mb-3 max-w-md text-center text-xs leading-relaxed text-muted">{t.phoneNote}</p>
         {/* a phone's outline around the store, as tall as the room allows (a phone's height at most) */}
         <div className="flex min-h-[480px] flex-1 rounded-[2.75rem] bg-fg p-3 shadow-2xl ring-1 ring-black/10" style={{ maxHeight: PHONE_H + 24 }}>
@@ -41,7 +41,7 @@ export function PhoneView({ lang, version, sample, onComputer }: { lang: Lang; v
           />
         </div>
       </div>
-      <div className="absolute bottom-4 start-4 z-20 flex items-center gap-1 rounded-xl bg-card p-1 shadow-lg ring-1 ring-fg/10">
+      <div className="flex shrink-0 items-center gap-1 border-t border-fg/10 bg-card px-2 py-0.5 lg:hidden">
         <DeviceSwitch lang={lang} phone set={(on) => !on && onComputer()} />
       </div>
     </div>

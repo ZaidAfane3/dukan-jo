@@ -10,7 +10,7 @@ import { demoActive, setOwnCopy, storageEventIs } from "../demoSandbox";
 import { adoptTheme, baseTheme, defaultTheme, findTheme, themeAddress, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
 import { keptPageChanges, load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, saveSavedPages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
-import { LangSwitch, usePrefs } from "../Prefs";
+import { usePrefs } from "../Prefs";
 import { arabicUpdate, arabicView, markNeeds, NeedsTexts, needsTexts, oneSided, startingWords, TextLang, textsNow, TRANSLATE_WORDS } from "./translations";
 import { headerWithLanguage, storeOnlyLang } from "../storeEnglish";
 import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
@@ -22,7 +22,7 @@ import { PhoneView } from "./PhoneView";
 import { keepLanguageOnly } from "../storefront/storeLanguageNow";
 import { clearTemplate, dropServerTemplate, loadConfig, loadTemplate, refreshTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady, pendingDraftLanguage } from "../storefront/storage";
 import { defaultConfig, dropPageLinks, headingFamily, type BlockPage, type PicEdit, type SectionMove } from "../storefront/config";
-import { Canvas } from "./Canvas";
+import { Canvas, DeviceSwitch } from "./Canvas";
 import { HEX, input } from "./controls";
 import { dc } from "./copy";
 import { DraftLeaveDialog } from "./DraftLeaveDialog";
@@ -95,7 +95,7 @@ const railIcons = {
   options: <svg {...ico}><path d="M12 3a9 9 0 1 0 0 18c1.100 0 1.500-.8 1.200-1.600-.4-1 .2-2 1.300-2H17a4 4 0 0 0 4-4c0-5-4-10.400-9-10.400Z" /><circle cx="7.500" cy="11" r="1" /><circle cx="10.500" cy="7" r="1" /><circle cx="15.500" cy="7.500" r="1" /></svg>,
   more: <svg {...ico}><circle cx="5" cy="12" r="1.200" /><circle cx="12" cy="12" r="1.200" /><circle cx="19" cy="12" r="1.200" /></svg>,
   eye: <svg {...ico}><path d="M2 12s3.500-6 10-6 10 6 10 6-3.500 6-10 6S2 12 2 12Z" /><circle cx="12" cy="12" r="2.500" /></svg>,
-  exit: <svg {...ico}><path d="M12 3v8M6.300 6.800a8 8 0 1 0 11.400 0" /></svg>,
+  back: <svg {...ico}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>,
   chevron: <svg {...ico} className="h-4 w-4"><path d="m6 9 6 6 6-6" /></svg>,
   undo: <svg {...ico} className="h-4 w-4"><path d="M9 14 4 9l5-5M4 9h10.500a5.500 5.500 0 0 1 0 11H11" /></svg>,
   redo: <svg {...ico} className="h-4 w-4"><path d="m15 14 5-5-5-5M20 9H9.500a5.500 5.500 0 0 0 0 11H13" /></svg>,
@@ -106,6 +106,8 @@ const railIcons = {
   reset: <svg {...ico} className="h-4 w-4"><path d="M4 12a8 8 0 1 0 2.300-5.700M4 4v4.500h4.500" /></svg>,
   /* keep this design as a theme */
   bookmark: <svg {...ico} className="h-4 w-4"><path d="M7 4h10v16l-5-3.500L7 20V4Z" /></svg>,
+  /* the theme store: a shop front */
+  store: <svg {...ico} className="h-4 w-4"><path d="M3 9l1.5-5h15L21 9M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0V9ZM5 13.500V20h14v-6.500" /></svg>,
   /* opens in a new tab */
   external: <svg {...ico} className="h-4 w-4"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>,
 };
@@ -1762,12 +1764,9 @@ export function Designer() {
       {/* Top bar */}
       {/* On a phone the bar takes two rows: the buttons above, the theme's name, its badge and the page being edited below */}
       <div ref={bar} className="relative z-40 flex shrink-0 flex-wrap items-center gap-1 border-b border-fg/10 bg-card px-2 py-1.5 sm:gap-2 sm:px-4 lg:h-12 lg:flex-nowrap lg:gap-3 lg:py-0">
-        {/* the way to other themes: the theme store (it asks first when there are changes not saved). Dark with a Lavender icon, so
-            the one Lavender button of the bar stays Save (it was a gold gradient) */}
-        <button type="button" onClick={() => tryExit("/themes")} title={t.themeStore} aria-label={t.themeStore} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-btn-ink px-2 py-2 text-sm font-bold text-white shadow-sm transition hover:-translate-y-px hover:bg-btn-ink-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:px-3">
-          <svg viewBox="0 0 24 24" className="h-4 w-4 text-lavender" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 9l1.5-5h15L21 9" /><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0V9Z" /><path d="M5 13.5V20h14v-6.5" /></svg>
-          {/* one row from 1024px: the bar's longer words make room for the theme's and the page's names until 1280px */}
-          <span className="hidden md:inline lg:hidden xl:inline">{t.themeStore}</span>
+        {/* the way out comes first, as an arrow back (it asks first when there are changes not saved) */}
+        <button ref={exitBtn} type="button" onClick={() => tryExit()} aria-label={t.exit} title={t.exit} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-fg/10 hover:text-fg">
+          <span className="rtl:-scale-x-100">{railIcons.back}</span>
         </button>
         <div className="order-last mt-1.5 flex w-full min-w-0 items-center gap-2 border-t border-fg/10 pt-1.5 lg:contents">
         <span className="min-w-0 max-w-[12rem] truncate text-sm font-extrabold">{activeTheme || t.themeName}</span>
@@ -1858,6 +1857,8 @@ export function Designer() {
           )}
           {makingPage && <NewPageDialog lang={lang} textLang={textLang} onClose={() => setMakingPage(false)} onCreated={(id) => { setMakingPage(false); setPagesVersion((v) => v + 1); setOpenedPage(id); setSysView(null); setPanelOpen(true); }} />}
         </div>
+        {/* the page, then what it is seen on (it floated over the store). Below 1024px it is in the strip under the preview */}
+        <div className="hidden shrink-0 rounded-xl border border-fg/15 p-0.5 lg:block"><DeviceSwitch lang={lang} phone={phoneView} set={setPhoneView} /></div>
         </div>
 
         <div className="flex-1" />
@@ -2022,38 +2023,32 @@ export function Designer() {
             <span className="rtl:-scale-x-100">{railIcons.redo}</span>
           </button>
         </div>
-        {/* the store can't open yet: why Save only keeps a draft, said right by the button */}
-        {notReadyToOpen && (
-          <span id="dz-draft-line" className="min-w-0 max-w-[10rem] shrink text-[11px] font-medium leading-tight text-muted sm:max-w-[15rem]">
-            {t.draftLine}
-          </span>
-        )}
-        {/* it keeps its colour while the save goes (not faded as "nothing to save"); "Try again" can be pressed again */}
-        <StatefulButton
-          type="button"
-          onClick={() => save()}
-          state={saving.state}
-          successText={t.saving}
-          disabled={!canSave && saving.state !== "error" && saving.state !== "offline"}
-          aria-describedby={notReadyToOpen ? "dz-draft-line" : undefined}
-          className={`h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition disabled:cursor-not-allowed sm:px-5 ${justSaved ? "bg-success-fill text-fg" : saving.state === "idle" ? "bg-ink text-onink hover:bg-deep disabled:opacity-40" : "bg-ink text-onink"}`}
-        >
-          {/* the only save button, so even on a phone it says what it does (a short word). It always says Save: until the
-              store can open it keeps a draft (the line beside it says why), and "Save as draft" is offered only when he
-              leaves with changes not saved (owner, 18 Dec 2026) */}
-          <span className="inline-flex items-center justify-center gap-1.5">
-            {railIcons.save}
-            <span className="sm:hidden">{t.saveShort}</span>
-            <span className="hidden sm:inline">{t.save}</span>
-          </span>
-        </StatefulButton>
+        <a
+          href="/preview"
+          target="_blank"
+          rel="noreferrer"
+          /* opened by this page, so the preview can read the design as it is here now (unsaved changes too); a blocked
+             window, or a middle click, opens the saved store as before */
+          onClick={(e) => {
+            if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+            if (window.open(`/preview?${DESIGN_NOW_PARAM}=1`, "_blank")) e.preventDefault();
+          }}
+           title={t.previewBtn} aria-label={t.previewBtn} className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-semibold transition hover:bg-fg/10 xl:px-3">
+          {railIcons.external}
+          <span className="hidden xl:inline">{t.previewBtn}</span>
+        </a>
 
         <div className="relative">
-          <button type="button" onClick={() => { setMoreMenu((o) => !o); setPagesMenu(false); setThemeName(null); }} aria-label={t.more} aria-expanded={moreMenu} className="grid h-9 w-9 place-items-center rounded-lg border border-fg/15 transition hover:bg-soft">
+          <button type="button" onClick={() => { setMoreMenu((o) => !o); setPagesMenu(false); setThemeName(null); }} aria-label={t.more} aria-expanded={moreMenu} className="grid h-9 w-9 place-items-center rounded-lg transition hover:bg-fg/10">
             {railIcons.more}
           </button>
           {moreMenu && (
             <div className="absolute end-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl bg-card p-1.5 shadow-2xl ring-1 ring-fg/10">
+              {/* the way to other themes: the theme store (it asks first when there are changes not saved) */}
+              <button type="button" onClick={() => { setMoreMenu(false); tryExit("/themes"); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft">
+                {railIcons.store}
+                {t.themeStore}
+              </button>
               {sampleChoice && (
                 <button type="button" role="switch" aria-checked={sampleChoice.on} onClick={() => sampleChoice.set(!sampleChoice.on)} className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft">
                   <span className="min-w-0 flex-1">
@@ -2063,7 +2058,7 @@ export function Designer() {
                   <span aria-hidden className={`mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${sampleChoice.on ? "justify-end bg-ink" : "justify-start bg-fg/20"}`}><span className="h-4 w-4 rounded-full bg-white shadow" /></span>
                 </button>
               )}
-              <button type="button" onClick={() => { setMoreMenu(false); setLang(lang === "ar" ? "en" : "ar"); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft sm:hidden">
+              <button type="button" onClick={() => { setMoreMenu(false); setLang(lang === "ar" ? "en" : "ar"); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft">
                 <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18" /></svg>
                 {TRANSLATE_WORDS[lang].menu}
               </button>
@@ -2147,30 +2142,31 @@ export function Designer() {
           )}
         </div>
 
-        {/* The designer's language, the same as the dashboard's: the texts of the store are edited in the language it is in.
-            Changing it keeps the changes not saved yet. (On a phone it is in the "more" menu.) */}
-        <span className="hidden shrink-0 sm:block"><LangSwitch /></span>
-
-        <a
-          href="/preview"
-          target="_blank"
-          rel="noreferrer"
-          /* opened by this page, so the preview can read the design as it is here now (unsaved changes too); a blocked
-             window, or a middle click, opens the saved store as before */
-          onClick={(e) => {
-            if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-            if (window.open(`/preview?${DESIGN_NOW_PARAM}=1`, "_blank")) e.preventDefault();
-          }}
-          aria-label={t.previewBtn} className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-fg/15 px-2.5 text-sm font-semibold transition hover:bg-soft sm:px-3">
-          {railIcons.eye}
-          <span className="hidden sm:inline lg:hidden xl:inline">{t.previewBtn}</span>
-        </a>
-
-        {/* calm like the buttons beside it (red only under the pointer), with its name where the bar has room */}
-        <button ref={exitBtn} type="button" onClick={() => tryExit()} aria-label={t.exit} title={t.exit} className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold text-muted transition hover:bg-rose-500/10 hover:text-rose-600 xl:border xl:border-fg/15 xl:px-3">
-          {railIcons.exit}
-          <span className="hidden xl:inline">{t.exitShort}</span>
-        </button>
+        {/* the store can't open yet: why Save only keeps a draft, said right by the button */}
+        {notReadyToOpen && (
+          <span id="dz-draft-line" className="min-w-0 max-w-[10rem] shrink text-[11px] font-medium leading-tight text-muted sm:max-w-[15rem]">
+            {t.draftLine}
+          </span>
+        )}
+        {/* it keeps its colour while the save goes (not faded as "nothing to save"); "Try again" can be pressed again */}
+        <StatefulButton
+          type="button"
+          onClick={() => save()}
+          state={saving.state}
+          successText={t.saving}
+          disabled={!canSave && saving.state !== "error" && saving.state !== "offline"}
+          aria-describedby={notReadyToOpen ? "dz-draft-line" : undefined}
+          className={`h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition disabled:cursor-not-allowed sm:px-5 ${justSaved ? "bg-success-fill text-fg" : saving.state === "idle" ? "bg-ink text-onink hover:bg-deep disabled:opacity-40" : "bg-ink text-onink"}`}
+        >
+          {/* the only save button, so even on a phone it says what it does (a short word). It always says Save: until the
+              store can open it keeps a draft (the line beside it says why), and "Save as draft" is offered only when he
+              leaves with changes not saved (owner, 18 Dec 2026) */}
+          <span className="inline-flex items-center justify-center gap-1.5">
+            {railIcons.save}
+            <span className="sm:hidden">{t.saveShort}</span>
+            <span className="hidden sm:inline">{t.save}</span>
+          </span>
+        </StatefulButton>
       </div>
 
       {/* the first save opens the store: until it can sell, the save waits and this says what is missing */}

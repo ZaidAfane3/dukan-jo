@@ -6,6 +6,7 @@
      plain-text copy;
    - emails/<name>.<lang>.html: each email on its own, to open in a browser;
    - bastah-email-*.png: the logo, the card's corner pieces and the receipt's paper, edges and watermark,
+     cart-email-basket.jpg: the cart reminder's picture,
      diwan-lockup-800.png: Diwan's logo on the emails to Diwan's team, and sample-*.jpg: the sample products' pictures, so the preview shows them without the live site (a real email loads
      them from Bastah's own address, server/emailLayout.ts EMAIL_BRAND_URL).
 
@@ -127,7 +128,7 @@ const EMAILS = [
     "Bastah's campaign to merchants",
     "Bastah's team sends a campaign from Diwan (the words below are only an example of theirs).",
     (l) => {
-      const foot = W.dukkanCampaignFoot(l);
+      const foot = W.bastahCampaignFoot(l);
       return {
         lang: l,
         subject: tr("استعد لموسم الأعياد", "Get ready for the holiday season")(l),
@@ -166,8 +167,8 @@ const EMAILS = [
     "The store's automatic reminder of the cart a customer left (at most 3 per cart), with the cart's products.",
     (l) => {
       const items = sampleOrder(l).items.slice(0, 2);
-      const w = W.cartReminderEmail(l, { store: S.store[l], count: 3, products: S.products[l].slice(0, 2), url: site(`/${S.slug}?cart=sample`), items, max: 3 });
-      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, receipt: w.receipt, details: w.details, button: w.button, sender: S.store[l], contact: site(`/${S.slug}`), foot: { lang: l, text: w.foot } };
+      const w = W.cartReminderEmail(l, { store: S.store[l], count: 3, products: S.products[l].slice(0, 2), url: site(`/${S.slug}?cart=sample`), items, code: "WINTER5", max: 3 });
+      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, receipt: w.receipt, details: w.details, cart: w.cart, button: w.button, sender: S.store[l], contact: site(`/${S.slug}`), foot: { lang: l, text: w.foot } };
     },
   ],
   /* server/storeSignups.ts emailsOf */
@@ -221,7 +222,7 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const slugOf = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 fs.mkdirSync(path.join(OUT, "emails"), { recursive: true });
-for (const f of fs.readdirSync(path.join(ROOT, "public/brand")).filter((f) => f.startsWith("bastah-email-") && f.endsWith(".png")))
+for (const f of fs.readdirSync(path.join(ROOT, "public/brand")).filter((f) => (f.startsWith("bastah-email-") && f.endsWith(".png")) || f === "cart-email-basket.jpg"))
   fs.copyFileSync(path.join(ROOT, "public/brand", f), path.join(OUT, f));
 /* Diwan's logo, on the emails to Diwan's team (server/emailLayout.ts EMAIL_DIWAN_LOGO_URL) */
 fs.copyFileSync(path.join(ROOT, "public/diwan/png/diwan-lockup-800.png"), path.join(OUT, "diwan-lockup-800.png"));

@@ -62,7 +62,7 @@
 /* ---------- the two columns: the list at the start (right in Arabic), the editor beside it ---------- */
 .pp-grid { display: grid; grid-template-columns: minmax(0, 370px) minmax(0, 1fr); gap: 20px; align-items: start; }
 .pp-list { padding: 0; position: sticky; z-index: 2; top: 6rem; max-height: calc(100vh - var(--pp-top, 6rem) - 1.5rem); display: flex; flex-direction: column; animation: pprise 0.5s var(--ease) both; }
-.pp-lh { padding: 14px 14px 12px; display: grid; gap: 10px; border-bottom: 1px solid var(--line); }
+.pp-lh { padding: 14px 14px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; border-bottom: 1px solid var(--line); }
 .pp-search { position: relative; display: block; }
 .pp-search svg { position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .pp-field { width: 100%; border: 1px solid rgb(var(--control)); border-radius: 12px; padding: 10px 12px; background: var(--white); color: var(--ink); font-size: 14px; outline: none; transition: border-color 0.25s, box-shadow 0.25s; }
@@ -77,6 +77,8 @@
 .pp-row2 { display: flex; gap: 8px; align-items: center; }
 .pp-fw { position: relative; flex: 1; min-width: 0; }
 .pp-fbtn { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px solid var(--line); background: var(--white); border-radius: 999px; padding: 8px 12px; font: 600 12.5px/1.2 var(--display); color: var(--ink); transition: border-color 0.25s var(--ease); }
+.pp-fw.is-all { flex: none; }
+.pp-fw.is-all .pp-fbtn { width: 38px; height: 38px; padding: 0; justify-content: center; }
 .pp-fbtn:hover { border-color: var(--ink-2); }
 .pp-fbtn .pp-fl { flex: 1; min-width: 0; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-block: 0.2em; margin-block: -0.2em; }
 .pp-fbtn > svg:last-child { transition: transform 0.3s var(--ease); }

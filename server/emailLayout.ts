@@ -28,6 +28,8 @@ import { SITE_HOST } from "@/components/siteAddress";
    - at the very bottom, centred: a small B mark and «مدعوم من بسطة» / "Powered by Bastah" in muted text, linking to Bastah's
      website (owner, 15 Dec 2026). On every email, a store's own emails to its customers too.
 
+   The one exception is a store's cart reminder (`cart`; owner's spec, 22 Dec 2026), which has its own look: cartHtmlOf.
+
    Mail apps are old-fashioned: the layout is tables with every style inline, 600px wide at most, and it shrinks on a
    phone. Arabic reads right to left (dir="rtl"), English left to right. Gmail and Outlook don't show SVG, so the logo
    and the corner pieces are small PNGs at an absolute address on Bastah's own site (SITE_HOST, the same setting every
@@ -62,6 +64,12 @@ export type EmailReceipt = {
   stamp?: { label: string; value: string };
 };
 
+/** A cart reminder's sentences, each kept apart so the email can put it next to what it talks about (cartHtmlOf):
+    `message` the merchant's own words, a paragraph each (none when he wrote none); `waiting` "your products are still
+    waiting"; `code` his discount code, its name and the sentence about it; `note` the small line under the button.
+    The same sentences are in the email's `text`, which the plain-text copy uses. */
+export type EmailCart = { message: string[]; waiting: string; code?: { label: string; text: string; value: string }; note: string };
+
 export type Email = {
   to: string | string[];
   subject: string;
@@ -76,6 +84,8 @@ export type Email = {
   details?: EmailDetail[];
   /* an order written out in full (its number and date, each product, the totals and the payment), under the text */
   receipt?: EmailReceipt;
+  /* a store's cart reminder: drawn with its own look (cartHtmlOf), its products and total read from `receipt` */
+  cart?: EmailCart;
   /* one button, to where the email asks the reader to go (an https address on Bastah's site) */
   button?: Button;
   /* a two-language email (emailWords.ts bothLangs): each language in its own block with its own reading direction,
@@ -130,6 +140,10 @@ export const EMAIL_BRAND_URL = `https://${SITE_HOST}/brand/`;
 export const EMAIL_LOGO_URL = `${EMAIL_BRAND_URL}bastah-email-logo.png`;
 /** Bastah's B alone in Purple (scripts/email-logo.mjs), a 42×42 PNG drawn at 14×14 beside "Powered by Bastah" (too small for the name) */
 export const EMAIL_MARK_URL = `${EMAIL_BRAND_URL}bastah-email-b.png`;
+/** The cart reminder's picture on top (the owner's file), a 1200×600 JPG drawn up to 600 wide */
+export const EMAIL_CART_BASKET_URL = `${EMAIL_BRAND_URL}cart-email-basket.jpg`;
+/** Bastah's B alone in Lavender (scripts/email-logo.mjs), a 60×60 PNG drawn at 30×30 under the cart reminder's card */
+export const EMAIL_CART_MARK_URL = `${EMAIL_BRAND_URL}bastah-email-b-lavender.png`;
 /** Where Diwan's pictures live (public/diwan/png, the owner's files as they came). The preview swaps this too. */
 export const EMAIL_DIWAN_URL = `https://${SITE_HOST}/diwan/png/`;
 /** Diwan's logo for the emails Diwan sends its team (help "staff": sign-in codes, email changes, staff changes): the
@@ -408,8 +422,200 @@ function helpBlock(lang: EmailLang, e: Pick<Email, "help" | "contact" | "sender"
   return `<p dir="${dirOf(lang)}" lang="${lang}" style="margin:0 0 10px;font-family:${DISPLAY};font-size:14px;line-height:1.7;color:${INK};text-align:${startOf(lang)}"><b style="font-weight:700">${escapeHtml(h.title)}</b><br><span style="font-family:${FONT};color:${MUTED}">${escapeHtml(h.text)}</span>${link}</p>${report}`;
 }
 
-/** The email's HTML (see the top of this file). A two-language email shows each language in its own block. */
+/* The cart reminder («سلتك بانتظارك»; the owner's spec and preview, 22 Dec 2026). Its own page, none of the frame above:
+   the store's name; a white card with the basket picture, the heading, the merchant's words and "still waiting", the
+   products straight in the card, the total, a pale green panel with the discount code, a full-width Dark button with its
+   small note, and the help lines; then Bastah's B and the line that says why it came. Tables and inline styles on
+   purpose, as every email here. Colours are written twice (bgcolor and background-color) because Outlook reads the first
+   one, and the parts between [if mso] are only for Outlook on Windows. */
+const CART_PAGE = "#ECE8F0"; // the page around the card, a shade deeper than Neutral
+const CART_SKY = "#E3D3F8"; // the basket picture's own background, seen while it loads or when pictures are blocked
+const CART_LINE = "#E8E4EB"; // the thin lines inside the card
+const CART_GREEN = "#E6F9E4"; // the discount panel
+const CART_GREEN_INK = "#4A5F4B"; // its small label
+const CART_GREEN_EDGE = "#5CBF55"; // the dashes around the code
+const CART_FONT = "'Readex Pro', 'Segoe UI', Tahoma, Arial, sans-serif";
+const CART_THUMB = 76;
+
+/* a product's picture; without one, today's stand-in: a pale tile with the name's first letter */
+function cartThumb(it: ReceiptItem): string {
+  const url = it.image ? safeUrl(it.image) : null;
+  if (url)
+    return `<img src="${escapeHtml(url)}" width="${CART_THUMB}" height="${CART_THUMB}" alt="" style="display: block; width: ${CART_THUMB}px; height: ${CART_THUMB}px; border: 0; border-radius: 16px; object-fit: cover;">`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="${CART_THUMB}" height="${CART_THUMB}" align="center" valign="middle" bgcolor="${PALE_SOFT}" style="width: ${CART_THUMB}px; height: ${CART_THUMB}px; border-radius: 16px; background-color: ${PALE_SOFT}; font-size: 28px; line-height: 38px; font-weight: 700; color: ${PURPLE};">${escapeHtml(it.initial)}</td></tr></table>`;
+}
+
+function cartHtmlOf(e: Omit<Email, "to">, cart: EmailCart): string {
+  const { lang, receipt } = e;
+  const dir = dirOf(lang);
+  const start = startOf(lang);
+  const end = endOf(lang);
+  /* padding in reading order (top, end, bottom, start), as CSS's top, right, bottom, left for this language */
+  const pad = (top: number, endSide: number, bottom: number, startSide: number) =>
+    `padding: ${top}px ${lang === "ar" ? startSide : endSide}px ${bottom}px ${lang === "ar" ? endSide : startSide}px;`;
+  const full = `role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"`;
+  /* one row of the card */
+  const row = (style: string, inner: string, attrs = "") => `<tr>\n<td class="px"${attrs} style="${style}">${inner}</td>\n</tr>`;
+  const p = (style: string, inner: string) => `<p style="margin: 0; ${style}">${inner}</p>`;
+
+  /* the heading and the sentences under it: the first one sits 8px below the heading */
+  const said = [
+    ...cart.message.map((x) => ({ style: `font-size: 18px; line-height: 30px; color: ${INK};`, text: x })),
+    { style: `font-size: 16px; line-height: 28px; color: ${MUTED};`, text: cart.waiting },
+  ]
+    .map((x, n) => `<p style="margin: ${n ? "0" : "8px 0 0"}; ${x.style}">${escapeHtml(x.text)}</p>`)
+    .join("\n");
+  const top = row(
+    "padding: 32px 40px 14px; word-break: break-word;",
+    `\n<h1 class="title" style="margin: 0; font-size: 38px; line-height: 54px; font-weight: 700; color: ${INK};">${escapeHtml(e.heading ?? "")}</h1>\n${said}\n`,
+    ` align="center"`,
+  );
+
+  /* a row per product, a thin line above each but the first; those past the most an email names share one line */
+  const price = `white-space: nowrap; font-size: 19px; line-height: 28px; font-weight: 700; color: ${INK};`;
+  const items = (receipt?.items ?? []).map((it, n) => {
+    const line = n ? ` border-top: 1px solid ${CART_LINE};` : "";
+    return row(
+      "padding: 0 40px;",
+      `<table ${full} dir="${dir}"><tr>
+<td width="${CART_THUMB}" valign="middle" style="width: ${CART_THUMB}px; padding: 18px 0;${line}">${cartThumb(it)}</td>
+<td valign="middle" align="${start}" style="${pad(18, 12, 18, 18)} word-break: break-word;${line}">${p(`font-size: 18px; line-height: 28px; font-weight: 600; color: ${INK};`, escapeHtml(it.name))}
+${p(`font-size: 15px; line-height: 24px; color: ${MUTED};`, `${it.note ? `${escapeHtml(it.note)}&nbsp;&nbsp;` : ""}<span dir="ltr" style="font-weight: 600; color: ${INK};">×${it.qty}</span>`)}</td>
+<td valign="middle" align="${end}" style="padding: 18px 0; ${price}${line}">${escapeHtml(it.price ?? "")}</td>
+</tr></table>`,
+    );
+  });
+  const more = receipt?.more
+    ? row(
+        "padding: 0 40px;",
+        `<table ${full} dir="${dir}"><tr>
+<td valign="middle" align="${start}" style="padding: 18px 0; border-top: 1px solid ${CART_LINE}; font-size: 15px; line-height: 24px; color: ${MUTED};">${escapeHtml(receipt.more.label)}</td>
+<td valign="middle" align="${end}" style="padding: 18px 0; ${price} border-top: 1px solid ${CART_LINE};">${escapeHtml(receipt.more.value)}</td>
+</tr></table>`,
+      )
+    : "";
+  const total = receipt
+    ? row(
+        "padding: 0 40px;",
+        `<table ${full} dir="${dir}"><tr>
+<td align="${start}" style="padding: 18px 0 0; border-top: 2px solid ${INK}; font-size: 20px; line-height: 38px; font-weight: 600; color: ${INK};">${escapeHtml(receipt.total.label)}</td>
+<td align="${end}" style="padding: 18px 0 0; border-top: 2px solid ${INK}; font-size: 28px; line-height: 38px; font-weight: 700; white-space: nowrap; color: ${INK};">${escapeHtml(receipt.total.value)}</td>
+</tr></table>`,
+      )
+    : "";
+
+  /* no code: no panel, and the button moves up by itself */
+  const code = cart.code
+    ? row(
+        "padding: 24px 40px 0;",
+        `<table ${full} dir="${dir}" bgcolor="${CART_GREEN}" style="background-color: ${CART_GREEN}; border-radius: 18px;"><tr>
+<td class="stack" valign="middle" align="${start}" style="padding: 18px 22px; word-break: break-word;">${p(`font-size: 15px; line-height: 24px; color: ${CART_GREEN_INK};`, escapeHtml(cart.code.label))}
+${p(`font-size: 16px; line-height: 26px; font-weight: 500; color: ${INK};`, escapeHtml(cart.code.text))}</td>
+<td class="stack stack-code" valign="middle" align="${end}" style="${pad(18, 22, 18, 0)}"><table role="presentation" cellpadding="0" cellspacing="0" border="0" class="code"><tr>
+<td class="code-in" dir="ltr" align="center" bgcolor="${CARD}" style="padding: 12px 18px; border: 2px dashed ${CART_GREEN_EDGE}; border-radius: 12px; background-color: ${CARD}; font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: 0.5px; white-space: nowrap; color: ${INK};">${escapeHtml(cart.code.value)}</td>
+</tr></table></td>
+</tr></table>`,
+      )
+    : "";
+
+  const url = e.button ? safeUrl(e.button.url) : null;
+  const button = e.button && url
+    ? row(
+        "padding: 20px 40px 0;",
+        `<table ${full}><tr>
+<td align="center" bgcolor="${INK}" style="background-color: ${INK}; border-radius: 16px;"><a href="${escapeHtml(url)}" target="_blank" style="display: block; padding: 16px 20px; font-size: 19px; line-height: 28px; font-weight: 600; color: #FFFFFF; text-decoration: none; border-radius: 16px;">${escapeHtml(e.button.label)}</a></td>
+</tr></table>`,
+      )
+    : "";
+  const note = row(`padding: 14px 40px 28px; font-size: 14px; line-height: 24px; text-wrap: balance; color: ${MUTED};`, escapeHtml(cart.note), ` align="center"`);
+
+  const h = helpOf(lang, e);
+  const link = (b: Button, style: string) => `<a href="${escapeHtml(b.url)}" target="_blank" style="${style} text-decoration: underline;">${escapeHtml(b.label)}</a>`;
+  const help = row(
+    `padding: 26px 40px 30px; border-top: 1px solid ${CART_LINE}; word-break: break-word;`,
+    `${p(`font-size: 17px; line-height: 28px; font-weight: 600; color: ${INK};`, escapeHtml(h.title))}
+${p(`font-size: 16px; line-height: 28px; color: ${MUTED};`, `${escapeHtml(h.text)}${h.link ? ` ${link(h.link, `font-weight: 600; color: ${PURPLE};`)}` : ""}`)}${
+      h.report ? `\n<p style="margin: 6px 0 0; font-size: 14px; line-height: 26px; color: ${MUTED};">${escapeHtml(h.report.text)} ${link(h.report.link, `font-weight: 500; color: ${MUTED};`)}</p>` : ""
+    }`,
+    ` align="center"`,
+  );
+
+  /* under the B: why it came and when it stops, with the link that stops it when the sender gives one */
+  const stop = e.foot?.link ? safeUrl(e.foot.link.url) : null;
+  const foot = e.foot
+    ? `<tr><td align="center" dir="${dirOf(e.foot.lang)}" style="padding: 0 20px 26px; font-size: 12px; line-height: 20px; color: ${MUTED};">${escapeHtml(e.foot.text)}${
+        e.foot.link && stop ? `<br><a href="${escapeHtml(stop)}" target="_blank" style="color: ${MUTED}; text-decoration: underline;">${escapeHtml(e.foot.link.label)}</a>` : ""
+      }</td></tr>`
+    : "";
+  /* the line mail apps show next to the subject in the inbox: the text's first paragraph, as on every email */
+  const preview = e.text.split("\n").find((l) => l.trim()) ?? "";
+  const pixelUrl = e.pixel ? safeUrl(e.pixel) : null;
+  const pixel = pixelUrl ? `<img src="${escapeHtml(pixelUrl)}" width="1" height="1" alt="" style="display: block; width: 1px; height: 1px; border: 0;">` : "";
+
+  return `<!DOCTYPE html>
+<html lang="${lang}" dir="${dir}" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light only">
+<title>${escapeHtml(e.heading ?? e.subject)}</title>
+<!--[if !mso]><!-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap">
+<!--<![endif]-->
+<!--[if mso]>
+<style>body, table, td, p, a, h1 { font-family: Tahoma, Arial, sans-serif !important; }</style>
+<![endif]-->
+<style>
+:root { color-scheme: light only; }
+body { margin: 0; padding: 0; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+table { border-collapse: separate; mso-table-lspace: 0; mso-table-rspace: 0; }
+@media only screen and (max-width: 520px) {
+  .outer { padding: 0 10px !important; }
+  .px { padding-left: 20px !important; padding-right: 20px !important; }
+  .title { font-size: 30px !important; line-height: 44px !important; }
+  .stack { display: block !important; width: auto !important; }
+  .stack-code { padding: 0 22px 20px !important; }
+  .code { width: 100% !important; }
+  .code-in { white-space: normal !important; word-break: break-all !important; }
+}
+</style>
+</head>
+<body bgcolor="${CART_PAGE}" style="margin: 0; padding: 0; background-color: ${CART_PAGE}; font-family: ${CART_FONT};">
+<div style="display: none; max-height: 0; max-width: 0; overflow: hidden; opacity: 0; mso-hide: all;">${escapeHtml(preview)}</div>
+<table ${full} bgcolor="${CART_PAGE}" style="background-color: ${CART_PAGE}; font-family: ${CART_FONT};">
+<tr>
+<td class="outer" align="center" style="padding: 0 20px;">
+<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table ${full} dir="${dir}" style="max-width: 600px;">
+<tr><td align="center" style="padding: 18px 0 16px; font-size: 20px; line-height: 30px; font-weight: 700; word-break: break-word; color: ${INK};">${escapeHtml(e.sender ?? "")}</td></tr>
+</table>
+<table ${full} dir="${dir}" bgcolor="${CARD}" style="max-width: 600px; background-color: ${CARD}; border-radius: 26px; overflow: hidden;">
+<tbody>
+<tr>
+<td bgcolor="${CART_SKY}" style="background-color: ${CART_SKY}; border-radius: 26px 26px 0 0; font-size: 0; line-height: 0;"><img src="${escapeHtml(EMAIL_CART_BASKET_URL)}" width="600" alt="" style="display: block; width: 100%; max-width: 600px; height: auto; border: 0; border-radius: 26px 26px 0 0;"></td>
+</tr>
+${[top, ...items, more, total, code, button, note, help].filter(Boolean).join("\n")}
+</tbody>
+</table>
+<table ${full} style="max-width: 600px;">
+<tr><td align="center" style="padding: 20px 0 26px;"><a href="${escapeHtml(poweredUrl([lang]))}" target="_blank" style="color: ${MUTED}; text-decoration: none;"><img src="${escapeHtml(EMAIL_CART_MARK_URL)}" width="30" height="30" alt="${escapeHtml(NAME[lang])}" style="display: block; border: 0;"></a></td></tr>
+${foot}
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td>
+</tr>
+</table>${pixel}
+</body>
+</html>`;
+}
+
+/** The email's HTML (see the top of this file). A two-language email shows each language in its own block; a store's cart
+    reminder has its own look (cartHtmlOf). */
 export function htmlOf(e: Omit<Email, "to">): string {
+  if (e.cart) return cartHtmlOf(e, e.cart);
   const parts = e.parts?.length ? e.parts : null;
   const langs: EmailLang[] = parts ? parts.map((x) => x.lang) : [e.lang];
   const first = langs[0];
