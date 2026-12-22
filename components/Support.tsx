@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { FileDrop } from "./FileDrop";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { brandName, content, dateLocale, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
@@ -258,7 +259,6 @@ export function Support() {
     setFlash(key);
     window.setTimeout(() => setFlash((f) => (f === key ? null : f)), FLASH_MS);
   };
-  const fileRef = useRef<HTMLInputElement>(null);
   const subjectRef = useRef<HTMLInputElement>(null);
   /* a new ticket held before it is sent (heldSend.tsx: leaving the page sends it at once, closing the tab asks first),
      and the send as the newest render made it */
@@ -362,9 +362,7 @@ export function Support() {
      behind it close the question first, then the form (asking first when something is written: closeDrawer, below) */
 
   /* Each picture is checked and shrunk (components/designer/image.ts) before it is kept; never more than 5 */
-  const addPictures = async (files: FileList | null) => {
-    if (!files) return;
-    const list = Array.from(files);
+  const addPictures = async (list: File[]) => {
     const take = list.slice(0, Math.max(0, TICKET_PICTURES - pictures.length - reading));
     setPictureNote(list.length > take.length ? s.picturesFull : "");
     if (!take.length) return;
@@ -910,8 +908,12 @@ export function Support() {
               <span dir="ltr" className="ms-auto text-xs font-normal tabular-nums text-dk-muted">{pictures.length}/{TICKET_PICTURES}</span>
             </p>
             <p className="mb-2.5 text-xs leading-normal text-dk-muted">{s.picturesHint}</p>
-            {/* the pictures and the dashed «أضف صورة» tile (mock-up .mp-pics) */}
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(78px,1fr))] gap-2">
+            {/* the upload box, then the pictures added */}
+            {pictures.length + reading < TICKET_PICTURES && (
+              <FileDrop lang={lang} multiple accept={server ? "image/png,image/jpeg,image/webp" : "image/png,image/jpeg,image/webp,image/gif"} compact={pictures.length > 0} busy={reading > 0} label={s.addPicture} onFiles={(files) => void addPictures(files)} />
+            )}
+            {pictures.length > 0 && (
+            <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(78px,1fr))] gap-2">
               {pictures.map((p, i) => (
                 <span key={i} className="relative aspect-square overflow-hidden rounded-xl shadow-[0_0_0_1px_rgb(var(--dk-line))]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -921,14 +923,8 @@ export function Support() {
                   </button>
                 </span>
               ))}
-              {pictures.length + reading < TICKET_PICTURES && (
-                <button type="button" onClick={() => fileRef.current?.click()} className="grid aspect-square content-center place-items-center gap-1 rounded-xl border-[1.5px] border-dashed border-[rgb(var(--dk-ink)/0.22)] p-1 text-center font-display text-[11px] font-semibold text-dk-muted transition hover:border-[rgb(var(--brand))] hover:bg-dk-tint hover:text-[rgb(var(--brand-deep))]">
-                  <DkIcon name="image" size={22} />
-                  {s.addPicture}
-                </button>
-              )}
             </div>
-            <input ref={fileRef} type="file" accept={server ? "image/png,image/jpeg,image/webp" : "image/png,image/jpeg,image/webp,image/gif"} multiple hidden onChange={(e) => { void addPictures(e.target.files); e.target.value = ""; }} />
+            )}
             {pictureNote && <p className="mt-1.5 text-xs text-dk-warn">{pictureNote}</p>}
           </div>
           {formError && <p role="alert" className="rounded-xl bg-dk-bad-tint px-3 py-2 text-sm text-dk-bad">{formError}</p>}

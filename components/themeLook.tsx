@@ -7,7 +7,7 @@ import { TwoTone, type KLName } from "./themeIcons";
 
 /* PARITY: use the shared dark button (build-shared-2026-12-13): the dark pill. Until it lands the main button keeps the
    dashboard's `ink` colour (Lavender), in the mock-up's pill shape. */
-const btn = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition duration-200 hover:-translate-y-px active:scale-[.97] disabled:pointer-events-none disabled:opacity-60";
+const btn = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition duration-200 hover:-translate-y-px dk-press disabled:pointer-events-none disabled:opacity-60";
 export const btnInk = `${btn} bg-ink text-onink hover:bg-deep`;
 export const btnGhost = `${btn} border border-dk-line bg-card text-fg hover:bg-soft`;
 export const btnBad = `${btn} bg-[#c0362c] text-white hover:brightness-110`;
@@ -25,7 +25,7 @@ export const pillFeatured = `${pill} bg-brand text-onink`;
 /* The theme store's card buttons (owner, 18 Dec 2026: "more creative"): taller pills with an icon, and a soft light that
    sweeps across once each time the mouse comes onto them (never on a loop, and not at all with reduced motion). The
    button is the group `buy`: its icon and the sweep react to it. */
-const cardBtn = "group/buy relative isolate inline-flex items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full font-bold transition duration-300 hover:-translate-y-px active:scale-[.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0";
+const cardBtn = "group/buy relative isolate inline-flex items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full font-bold transition duration-300 hover:-translate-y-px dk-press focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0";
 /* Buy: the Lavender fill (Dark words), lit from above, with a Lavender glow under it on hover */
 export const buyBtn = `${cardBtn} bg-ink text-onink shadow-[inset_0_1px_0_rgb(255_255_255/.35),0_6px_16px_-8px_rgb(var(--lavender)/.9)] hover:bg-deep hover:shadow-[inset_0_1px_0_rgb(255_255_255/.35),0_12px_24px_-10px_rgb(var(--lavender))]`;
 /* Owned (or free): the pale Lavender wash with Purple words, so it never reads as another Buy */

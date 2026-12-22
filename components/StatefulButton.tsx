@@ -22,9 +22,8 @@ import { usePrefs } from "./Prefs";
 /* "offline": not kept because the save never reached the server (no connection), not because the server said no */
 export type SaveState = "idle" | "loading" | "success" | "error" | "offline";
 
-/* beui's motion tokens (lib/ease.ts): the press, the swap of the label and icons, and the quick exit */
+/* beui's motion tokens (lib/ease.ts): the swap of the label and icons, and the quick exit */
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
-const SPRING_PRESS = { type: "spring", stiffness: 500, damping: 30, mass: 0.6 } as const;
 const SPRING_SWAP = { type: "spring", stiffness: 460, damping: 30, mass: 0.55 } as const;
 const STAGGER = 0.025;
 const BLUR = "blur(6px)";
@@ -228,24 +227,22 @@ export type StatefulButtonProps = Omit<HTMLMotionProps<"button">, "children"> & 
   offlineText?: ReactNode;
   /** An icon after the words, only while idle */
   icon?: ReactNode;
-  /** How far it shrinks while pressed. Default 0.97: enough to feel, not a squash. */
-  pressScale?: number;
 };
 
 /** A save button that shows the save happening. Give it the page's own button classes in `className`. */
-export function StatefulButton({ state = "idle", children, loadingText, successText, errorText, offlineText, icon, pressScale = 0.97, disabled, ...rest }: StatefulButtonProps) {
+export function StatefulButton({ state = "idle", children, loadingText, successText, errorText, offlineText, icon, disabled, ...rest }: StatefulButtonProps) {
   const { lang } = usePrefs();
-  const calm = useReducedMotion();
   const w = words[lang];
   const busy = state === "loading";
   const shown = state === "loading" ? (loadingText ?? w.loading) : state === "success" ? (successText ?? w.success) : state === "error" ? (errorText ?? w.error) : state === "offline" ? (offlineText ?? w.offline) : children;
   const key = typeof shown === "string" ? `${state}-${shown}` : state;
 
   return (
+    /* its press is every button's (components/PressFeel.tsx) */
     /* only the colour changes on hover (the page's classes): a hover scale would blur the words */
     /* data-save-state: a failed save ("Try again", "Check connection") turns the button red, whatever its colour was
        (owner, 14 Dec 2026: red, not black; app/globals.css [data-save-state]) */
-    <motion.button whileTap={calm || busy ? undefined : { scale: pressScale }} transition={SPRING_PRESS} disabled={disabled || busy} aria-busy={busy} data-save-state={state} {...rest}>
+    <motion.button disabled={disabled || busy} aria-busy={busy} data-save-state={state} {...rest}>
       <span aria-live="polite" className="relative inline-flex items-center justify-center overflow-hidden align-middle">
         <AnimatePresence initial={false}>
           {state === "loading" && (

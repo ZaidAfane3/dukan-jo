@@ -44,8 +44,8 @@ html[lang="ar"] .ob-accent { font-style: normal; font-size: 1.12em; }
 .ob-help:hover .ob-tip, .ob-help:focus-within .ob-tip { opacity: 1; transform: none; }
 
 /* ---------- buttons (PARITY: use the dark <Button> from the shared branch) ---------- */
-.ob-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13px; white-space: nowrap; transition: transform 0.2s var(--o-ease), background 0.25s, color 0.25s, box-shadow 0.25s, border-color 0.25s; }
-.ob-btn:active { transform: scale(0.97); }
+.ob-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13px; white-space: nowrap; transition: transform 0.2s var(--o-ease), scale 0.16s var(--o-ease), filter 0.12s, background 0.25s, color 0.25s, box-shadow 0.25s, border-color 0.25s; }
+.ob-btn:active { transform: none; }
 .ob-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .ob-btn--ink { background: rgb(var(--dk-btn-ink)); color: #fff; }
 .ob-btn--ink:hover:not(:disabled) { background: rgb(var(--dk-btn-ink-hover)); }

@@ -18,7 +18,7 @@ import {
 } from "@/components/popupTemplateRules";
 import { PopupTemplate, popupPicture } from "@/components/popupTemplates";
 import { checkImage, uploadProblemFor } from "@/components/safe";
-import { DitherPicture } from "@/components/DitherUpload";
+import { PictureDrop } from "@/components/FileDrop";
 import type { ListingRow } from "@/components/themeListing";
 import { useCatalog } from "@/components/catalog";
 
@@ -397,7 +397,7 @@ function SlotField({ def, value, onChange, onLang }: { def: SlotDef; value: Slot
     );
   }
   /* a picture: a file (sent as picture data) or an address */
-  /* reads the chosen file while the dither scan shows it arriving; what it gives back puts it in the popup */
+  /* reads the chosen file; what it gives back puts it in the popup */
   const pick = async (file: File) => {
     setPicErr("");
     const rule = { kinds: ["png", "jpeg", "webp"] as ("png" | "jpeg" | "webp")[], max: POPUP_IMAGE_MAX };
@@ -420,14 +420,13 @@ function SlotField({ def, value, onChange, onLang }: { def: SlotDef; value: Slot
        WhatsApp) would otherwise say image/jpeg, and the server, which reads the bytes, refuses a type that does not match */
     return () => onChange(data.replace(/^data:[^;,]*;/, `data:image/${c.kind};`));
   };
-  /* only a picture from this computer or from Bastah itself can be drawn in the zone (another site's can't be read) */
+  /* only a picture from this computer or from Bastah itself can be shown (another site's can't be read) */
   const drawn = one.startsWith("data:image/") || /^\/(media\/[A-Za-z0-9_-]+|[^/].*\.(png|jpe?g|webp))$/i.test(one) ? one : "";
   return (
     <div>
       <span className={label}>{t(def.label.en, def.label.ar)}{star || t(" (optional)", " (اختيارية)")}</span>
-      <DitherPicture
+      <PictureDrop
         lang={t("en", "ar") as "en" | "ar"}
-        bare
         compact
         accept="image/png,image/jpeg,image/webp"
         value={drawn}

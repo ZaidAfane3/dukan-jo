@@ -32,7 +32,7 @@ import { ACCOUNT_LIMITS, reservedSlugError } from "./safeAccount";
 import { pickPicture, toSavedLogo } from "./designer/image";
 import { ImageCropper } from "./ImageCropper";
 import { keepPicture } from "./media";
-import { DitherPicture, DitherScan } from "./DitherUpload";
+import { FileDrop, PictureDrop } from "./FileDrop";
 import { merchantCall, onServer } from "./merchantApi";
 import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs, type ProofFile } from "./partnerProofs";
 import { loadConfig, saveConfig, storeIsLive } from "./storefront/storage";
@@ -365,7 +365,6 @@ function IdentityStep({ store, onSave }: StepProps) {
   const [color, setColor] = useState(store.color);
   const [hex, setHex] = useState(store.color.toUpperCase());
   const [nameError, setNameError] = useState("");
-  const fileInput = useRef<HTMLInputElement>(null);
   const created = useRef<string[]>([]);
   const savedUrl = useRef<string | null>(store.logo?.url ?? null);
   /* the logo as it is now, for the Undo after "Remove" (it is put back only while no other logo was picked) */
@@ -424,17 +423,12 @@ function IdentityStep({ store, onSave }: StepProps) {
 
   const hexInvalid = hex.trim() !== "" && !normalizeHex(hex);
 
-  /* reads the chosen logo; what it gives back opens the cropper once the dither scan has shown it arriving */
+  /* reads the chosen logo; what it gives back opens the cropper */
   const takeLogo = async (file: File) => {
     const picked = await pickPicture(file, imageRules.logo, 1024, "image/png");
     setLogoProblem("problem" in picked ? picked.problem : null);
     if (!("url" in picked)) return;
     return () => setLogoPending({ url: picked.url, name: cleanFileName(file.name) });
-  };
-  const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (file) void takeLogo(file).then((open) => open?.());
   };
 
   const ink = textOn(color);
@@ -505,12 +499,10 @@ function IdentityStep({ store, onSave }: StepProps) {
 
         <div>
           <Label title={c.logoLabel} hint={c.logoHint} optional={c.optional} />
-          {/* only what the logo box takes (imageRules.logo), so the picker does not offer a HEIC or a GIF it refuses */}
-          <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={onFile} className="hidden" />
           {logoPending ? (
-            <ImageCropper lang={lang} scan src={logoPending.url} out={256} onLive={setLogoLive} onCancel={() => { setLogoPending(null); setLogoLive(null); }} onDone={(url) => { setLogo({ url, name: logoPending.name, size: formatSize(Math.round((url.length * 3) / 4)) }); setLogoPending(null); setLogoLive(null); }} />
+            <ImageCropper lang={lang} src={logoPending.url} out={256} onLive={setLogoLive} onCancel={() => { setLogoPending(null); setLogoLive(null); }} onDone={(url) => { setLogo({ url, name: logoPending.name, size: formatSize(Math.round((url.length * 3) / 4)) }); setLogoPending(null); setLogoLive(null); }} />
           ) : (
-            <DitherPicture lang={lang} bare scanHere={false} fit="contain" zoneClassName="h-32" accept="image/png,image/jpeg,image/webp,image/svg+xml" value={logo?.url} name={logo?.name} label={c.logoUpload} onFile={takeLogo} onRemove={removeLogo} />
+            <PictureDrop lang={lang} fit="contain" accept="image/png,image/jpeg,image/webp,image/svg+xml" value={logo?.url} name={logo?.name} label={c.logoUpload} onFile={takeLogo} onRemove={removeLogo} />
           )}
           {/* the real reason, with the logo box's own kinds and limits */}
           {logoProblem && <p role="alert" className="mt-2 text-xs text-rose-600">{uploadProblemFor(logoProblem, imageRules.logo, lang)}</p>}
@@ -625,8 +617,6 @@ function IdentityStep({ store, onSave }: StepProps) {
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     {logoLive || logo ? <img src={logoLive ?? logo!.url} alt="" className="h-full w-full object-cover" /> : <span className="text-3xl text-black/55">◎</span>}
-                    {/* a logo just chosen arrives here too, as the same dither scan the cropper plays */}
-                    {logoPending && <DitherScan key={logoPending.url} src={logoPending.url} />}
                   </span>
                   <span className="min-w-0 truncate text-xl font-bold" style={{ transform: "translateZ(30px)" }}>{name || c.defaultName}</span>
                 </div>
@@ -1027,7 +1017,6 @@ function ProductStep({ store, onSave }: StepProps) {
   const [quantity, setQuantity] = useState(saved?.quantity !== undefined ? String(saved.quantity) : "");
   const [device, setDevice] = useState<"mobile" | "desktop">("desktop");
   const [errors, setErrors] = useState<{ name?: string; price?: string; quantity?: string; sizes?: string }>({});
-  const fileInput = useRef<HTMLInputElement>(null);
   const created = useRef<string[]>([]);
   const savedUrl = useRef<string | null>(saved?.image ?? null);
   /* the picture as it is now, for the Undo after "Remove image" (it is put back only while no other one was picked) */
@@ -1080,12 +1069,7 @@ function ProductStep({ store, onSave }: StepProps) {
     if (errors.sizes || errors.quantity) setErrors((x) => ({ ...x, sizes: undefined, quantity: undefined }));
   };
 
-  const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (file) void takePhoto(file).then((open) => open?.());
-  };
-  /* reads the chosen photo; what it gives back opens the cropper once the dither scan has shown it arriving */
+  /* reads the chosen photo; what it gives back opens the cropper */
   const takePhoto = async (file: File) => {
     /* the same limit as the product editor (one rule, components/safe.ts) */
     if (file.size > mostBytes(imageRules.productPhoto)) {
@@ -1177,15 +1161,11 @@ function ProductStep({ store, onSave }: StepProps) {
       <div className="grid gap-8 rounded-2xl border border-fg/10 p-4 sm:p-5 lg:grid-cols-[1fr_1.1fr]">
         <div className="space-y-6 lg:order-2">
           <div>
-            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onFile} className="hidden" />
             {imagePending ? (
-              <ImageCropper lang={lang} scan src={imagePending} shapes={["square", "tall", "wide"]} out={1200} type="image/jpeg" onLive={setImageLive} onCancel={() => { setImagePending(""); setImageLive(null); }} onDone={(url) => { setImage(url); setImagePending(""); setImageLive(null); void keepPicture(url, "product").then((kept) => kept !== url && setImage((cur) => (cur === url ? kept : cur))); }} />
+              <ImageCropper lang={lang} src={imagePending} shapes={["square", "tall", "wide"]} out={1200} type="image/jpeg" onLive={setImageLive} onCancel={() => { setImagePending(""); setImageLive(null); }} onDone={(url) => { setImage(url); setImagePending(""); setImageLive(null); void keepPicture(url, "product").then((kept) => kept !== url && setImage((cur) => (cur === url ? kept : cur))); }} />
             ) : (
-              <DitherPicture
+              <PictureDrop
                 lang={lang}
-                bare
-                scanHere={false}
-                zoneClassName="h-44"
                 accept="image/png,image/jpeg,image/webp,image/gif"
                 value={image ?? undefined}
                 label={<>{p.imageAdd}<span className="ms-1 text-rose-600" aria-hidden>*</span></>}
@@ -1416,7 +1396,6 @@ function ShippingStep({ store, onSave }: StepProps) {
   /* the proofs go to Bastah's server as soon as they are picked (components/partnerProofs.tsx) */
   const { proofs, error, busy, ready: proofsReady, sends: proofsSent, add: addProofs, remove: removeProof, keep: keepProofs } = usePartnerProofs(own?.proofs ?? [], s, lang);
   const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; pays?: string; proof?: string }>({});
-  const fileInput = useRef<HTMLInputElement>(null);
   /* the proof he was asked for arrived (its upload finished): the red line under the field goes */
   useEffect(() => {
     if (!busy && hasUsableProof(proofs, phone)) setErrors((x) => (x.proof ? { ...x, proof: undefined } : x));
@@ -1424,12 +1403,6 @@ function ShippingStep({ store, onSave }: StepProps) {
 
   /* Images and PDFs only, up to 5 files of 5 MB in play (rejected ones don't count), checked from their bytes. Each one is sent with the partner as typed
      now; saving the step tells the server the final name (syncProofPartner). */
-  const onFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const picked = Array.from(e.target.files ?? []);
-    e.target.value = "";
-    void addProofs(picked, { name: cleanLine(name, ACCOUNT_LIMITS.shipName), kind, phone });
-  };
-
   const paysBox = <PaysPicker lang={lang} id="ob-ship-pays" value={pays} onChange={(v) => { setPays(v); setErrors((x) => ({ ...x, pays: undefined })); }} error={errors.pays} />;
 
   /* ---------- Step 1: choose how orders are delivered ---------- */
@@ -1709,20 +1682,20 @@ function ShippingStep({ store, onSave }: StepProps) {
           {proofsSent && proofsReady && !proofs.some((f) => approvedForPhone(f, phone)) && (
             <p role="status" className="mb-3 rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{s.deliveryWaits}</p>
           )}
-          <input ref={fileInput} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf" onChange={onFiles} className="hidden" />
-          <button
-            id="ob-ship-proof"
-            type="button"
-            aria-invalid={!!errors.proof}
-            aria-describedby={errors.proof ? "ob-ship-proof-err" : undefined}
-            onClick={() => fileInput.current?.click()}
-            disabled={busy || !proofsReady || proofsInPlay(proofs) >= MAX_PROOFS}
-            className={`grid h-24 w-full place-items-center rounded-2xl border-2 border-dashed text-sm font-semibold text-primary transition hover:border-primary hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50 ${errors.proof ? "border-rose-500" : "border-primary/40"}`}
-          >
-            <span>
-              {busy ? s.proofSending : s.proofAdd} <span dir="ltr" className="text-muted">({proofsInPlay(proofs)}/{MAX_PROOFS})</span>
-            </span>
-          </button>
+          <FileDrop
+            lang={lang}
+            multiple
+            accept="image/png,image/jpeg,image/webp,application/pdf"
+            buttonId="ob-ship-proof"
+            invalid={!!errors.proof}
+            describedBy={errors.proof ? "ob-ship-proof-err" : undefined}
+            compact={proofs.length > 0}
+            busy={busy}
+            disabled={!proofsReady || proofsInPlay(proofs) >= MAX_PROOFS}
+            label={s.proofAdd}
+            note={<span dir="ltr">{proofsInPlay(proofs)}/{MAX_PROOFS}</span>}
+            onFiles={(picked) => void addProofs(picked, { name: cleanLine(name, ACCOUNT_LIMITS.shipName), kind, phone })}
+          />
           {errors.proof && <FieldError id="ob-ship-proof-err">{errors.proof}</FieldError>}
           <p className="mt-2 text-xs text-muted">{s.proofLimit}</p>
           {error && <p role="alert" className="mt-1 text-xs text-rose-600">{error}</p>}

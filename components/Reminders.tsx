@@ -463,7 +463,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
                         ) : (
                           <div className="flex items-center gap-1.5">
                             {/* a round orange-outlined pause/turn-on button with its glyph, and a round trash button */}
-                            <button type="button" onClick={() => toggle(r)} className="inline-flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/55 px-3 text-[12.5px] font-semibold text-primary transition duration-200 hover:bg-ink hover:text-onink active:scale-[.96]">
+                            <button type="button" onClick={() => toggle(r)} className="inline-flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/55 px-3 text-[12.5px] font-semibold text-primary transition duration-200 hover:bg-ink hover:text-onink dk-press">
                               <Glyph d={r.active ? GLYPH.pause : GLYPH.play} size={14} width={2} />
                               {r.active ? c.pause : c.resume}
                             </button>

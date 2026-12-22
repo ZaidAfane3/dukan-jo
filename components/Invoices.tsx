@@ -6,7 +6,7 @@ import { DashboardBar } from "./DashboardBar";
 import { INVOICE_SEND_AT, defaultInvoice, invoiceCopy, invoiceWords, ordersCopy, type InvoiceSettings, type Pos, type StatusKey } from "./ordersContent";
 import { usePrefs } from "./Prefs";
 import { pickPicture } from "./designer/image";
-import { DitherPicture } from "./DitherUpload";
+import { PictureDrop } from "./FileDrop";
 import { imageRules, uploadProblemFor, type UploadProblem } from "./safe";
 import { cleanInvoice, taxNumber } from "./records";
 import { loadSetup } from "./setup";
@@ -156,7 +156,7 @@ function ImageBox({ title, choose, on, onToggle, url, onPick, onBusy, opacity, o
       </div>
       {on && (
         <div className="grid animate-[fadeIn_.25s_ease_both] gap-3">
-          <DitherPicture lang={lang} bare fit="contain" zoneClassName="h-[104px]" accept="image/png,image/jpeg" value={url} name={choose} label={c.drop} hint={c.dropHint} onFile={take} onBusy={onBusy} onRemove={() => onPick("")} />
+          <PictureDrop lang={lang} fit="contain" accept="image/png,image/jpeg" value={url} name={choose} label={c.drop} hint={c.dropHint} onFile={take} onBusy={onBusy} onRemove={() => onPick("")} />
           {problem && <p role="alert" className="text-[12px] text-rose-600">{problem === "type" || problem === "broken" ? c.badImage : uploadProblemFor(problem, imageRules.invoice, lang)}</p>}
           <Slider id={id} text={c.opacity} value={opacity} onChange={onOpacity} onWhite />
           {children}

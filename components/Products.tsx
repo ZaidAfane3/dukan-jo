@@ -6,6 +6,7 @@
    quantity and alerts, with a floating footer. Its look is components/products.css. */
 
 import "./products.css";
+import { FileDrop } from "./FileDrop";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SEARCH_OPEN } from "./searchSources";
 import { brandName } from "./content";
@@ -473,7 +474,6 @@ export function Products() {
   /* the photo as it is being cropped, shown in its place right away (back to the old one on Cancel) */
   const [photoLive, setPhotoLive] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ x: number; y: number; zoom?: number }>({ x: 50, y: 50 });
-  const fileInput = useRef<HTMLInputElement>(null);
   /* the product as it was when the editor opened (null for a new one): its stock then, so a save keeps what sold since */
   const opened = useRef<Product | null>(null);
   /* The editor as it was when opened or last saved, to know if there are unsaved changes */
@@ -766,11 +766,11 @@ export function Products() {
     const read = await readPhoto(f, 900);
     return read && keptInBrowser(read, { max: 900 });
   };
-  const addPhotos = async (files: FileList | null) => {
-    if (!files || !files.length) return;
+  const addPhotos = async (files: File[]) => {
+    if (!files.length) return;
     /* only as many as still fit (counting the ones on their way) are sent: picking 40 sends what fits, not 40 */
     const room = Math.max(0, MAX_PHOTOS - photos.length - pending.length);
-    const fits = Array.from(files).slice(0, room);
+    const fits = files.slice(0, room);
     const taken = fits.filter((f) => f.size <= mostBytes(imageRules.productPhoto));
     const round = photoRound.current;
     /* each one shows at once, blurred under the moving scan line, until it arrives */
@@ -1383,6 +1383,12 @@ export function Products() {
                     <div className="pp-f">
                       <Lbl required>{p.images}</Lbl>
                       <p className="pp-hint">{p.imagesHint}</p>
+                      {photos.length + uploading < MAX_PHOTOS && (
+                        <div className="mt-2.5">
+                          <FileDrop lang={lang} multiple accept="image/png,image/jpeg,image/webp" buttonId="p-images" invalid={!!errors.images} compact={photos.length + pending.length > 0} label={p.addImage} onFiles={(files) => void addPhotos(files)} />
+                        </div>
+                      )}
+                      {photos.length + pending.length > 0 && (
                       <div role="group" aria-label={p.images} className="pp-imgs">
                         {photos.map((u, i) => (
                           <div key={u} className={`pp-img ${demoActive() ? "" : "crop"}`}>
@@ -1402,14 +1408,8 @@ export function Products() {
                             <span className="pp-scan" aria-hidden />
                           </div>
                         ))}
-                        {photos.length + uploading < MAX_PHOTOS && (
-                          <button id="p-images" type="button" onClick={() => fileInput.current?.click()} aria-invalid={!!errors.images} className={`pp-img pp-add ${errors.images ? "bad" : ""}`}>
-                            <Ico {...IC.up} />
-                            <span>{p.addImage}</span>
-                          </button>
-                        )}
                       </div>
-                      <input ref={fileInput} type="file" multiple accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { void addPhotos(e.target.files); e.target.value = ""; }} />
+                      )}
                       {photoBad && <p role="alert" className="pp-err">{photoBad === "max" ? p.imagesMax : p.imagesBad}</p>}
                       {errors.images && <p role="alert" className="pp-err">{errors.images}</p>}
                     </div>

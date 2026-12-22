@@ -1,9 +1,9 @@
 "use client";
 
 /* The dashboard's one-of-many groups (owner, 10 Dec 2026: "apply this for any pills we have"): tabs, segmented switches
-   and filter chips share one pill that glides from the old option to the new one, options shrink to .96 while pressed,
-   and labels brighten on hover. Rebuilt in React from the redesign mock-up (redesign/wip/pill-nav.js), with the
-   original's springs: springMorph {220, 32, 1} moves the pill, whileTap .96 uses framer-motion's own spring.
+   and filter chips share one pill that glides from the old option to the new one, options press like every button
+   (components/PressFeel.tsx), and labels brighten on hover. Rebuilt in React from the redesign mock-up (redesign/wip/pill-nav.js), with the
+   original's springs: springMorph {220, 32, 1} moves the pill.
 
    Based on easyui Pill Navigation (https://easyui.site/components/pill-navigation, src/components/ui/PillNavigation.tsx
    + src/lib/motion-tokens.ts) — MIT License, Copyright (c) 2026 Suraj Maurya. Full text:
@@ -109,7 +109,6 @@ export function PillGroup({
             aria-checked={itemRole === "radio" ? on : undefined}
             tabIndex={i === tabStop ? 0 : -1}
             disabled={o.disabled}
-            whileTap={reduce || o.disabled ? undefined : { scale: 0.96 }}
             onClick={() => !on && onChange(o.value)}
             className={`dk-pill-it${on ? " is-on" : ""}`}
           >

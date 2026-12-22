@@ -9,7 +9,7 @@ import { latin } from "./digits";
 import { keptInBrowser, readPhoto } from "./designer/image";
 import { imageRules, mostBytes } from "./safe";
 import { keepPicture } from "./media";
-import { DitherPicture } from "./DitherUpload";
+import { PictureDrop } from "./FileDrop";
 import { kindWords, productsCopy, sizePresets } from "./productsContent";
 import { SIZE_MAX, sizeTwice, type ProductKind } from "./safeOrder";
 
@@ -23,7 +23,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
   const w = kindWords[lang];
   /* the size chart: a picture he uploads (a file that is not a picture says so) */
   const [chartBad, setChartBad] = useState(false);
-  /* Reads and keeps the chosen chart while the dither scan shows it arriving; what it gives back puts it on the product.
+  /* Reads and keeps the chosen chart; what it gives back puts it on the product.
      The form hears it is busy (onBusy) from the pick until the chart is in place, so Save waits for it. */
   const pickChart = async (f: File) => {
     setChartBad(false);
@@ -139,10 +139,10 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
           <p className="mt-1 text-[12.5px] leading-relaxed text-dk-muted">{w.chartHint}</p>
           {chartBad && <p role="alert" className="mt-1.5 text-[12.5px] text-[#c0362c]">{w.chartBad}</p>}
         </div>
-        {/* OWNER DECIDES (gap 11): the mock-up has a plain "Upload the chart picture" button; single pictures use DitherUpload */}
+        {/* OWNER DECIDES (gap 11): the mock-up has a plain "Upload the chart picture" button; single pictures use FileDrop */}
         {/* a set width: the picker fills its box, so a box sized by its content would be 0 wide and nothing could be pressed */}
         <div className="w-full sm:w-56">
-          <DitherPicture lang={lang} bare compact fit="contain" accept="image/png,image/jpeg,image/webp" value={chart} name={w.chart} label={w.chartUpload} onFile={pickChart} onRemove={() => onChart("")} onBusy={onBusy} />
+          <PictureDrop lang={lang} compact fit="contain" accept="image/png,image/jpeg,image/webp" value={chart} name={w.chart} label={w.chartUpload} onFile={pickChart} onRemove={() => onChart("")} onBusy={onBusy} />
         </div>
       </div>
       )}

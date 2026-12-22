@@ -23,6 +23,7 @@ import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { demoActive } from "./demoSandbox";
 import { TOUR_COURIER_KEY, type TourCourier } from "./demoData";
+import { FileDrop } from "./FileDrop";
 import { sellCheck, sellWords, storeLiveNow } from "./ReadyToSell";
 import { sendNow } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
@@ -146,7 +147,6 @@ export function Delivery() {
   /* the save was stopped: it would leave his live store without a way for customers to get their orders */
   const [liveBlock, setLiveBlock] = useState(false);
   const proof = usePartnerProofs([], s, lang);
-  const fileInput = useRef<HTMLInputElement>(null);
   /* the proof he was asked for arrived (its upload finished): the red line under the field goes */
   useEffect(() => {
     if (!proof.busy && hasUsableProof(proof.proofs, phone)) setErrors((x) => (x.proof ? { ...x, proof: undefined } : x));
@@ -462,23 +462,20 @@ export function Delivery() {
                 {/* what counts as proof, by example: the papers Bastah's team approve (owner decision 2026-12-04) */}
                 <p className="mb-1 text-xs text-muted">{s.proofExample}</p>
                 <p className="mb-3 text-xs text-muted">{w.newPartner}</p>
-                <input
-                  ref={fileInput}
-                  type="file"
+                <FileDrop
+                  lang={lang}
                   multiple
                   accept="image/png,image/jpeg,image/webp,application/pdf"
-                  onChange={(e) => {
-                    const picked = Array.from(e.target.files ?? []);
-                    e.target.value = "";
-                    void proof.add(picked, { name: cleanLine(name, ACCOUNT_LIMITS.shipName), kind, phone });
-                  }}
-                  className="hidden"
+                  buttonId="d-proof"
+                  invalid={!!errors.proof}
+                  describedBy={errors.proof ? "d-proof-err" : undefined}
+                  compact={proof.proofs.length > 0}
+                  busy={proof.busy}
+                  disabled={!proof.ready || proofsInPlay(proof.proofs) >= MAX_PROOFS}
+                  label={s.proofAdd}
+                  note={<span dir="ltr">{proofsInPlay(proof.proofs)}/{MAX_PROOFS}</span>}
+                  onFiles={(picked) => void proof.add(picked, { name: cleanLine(name, ACCOUNT_LIMITS.shipName), kind, phone })}
                 />
-                <button id="d-proof" type="button" aria-invalid={!!errors.proof} aria-describedby={errors.proof ? "d-proof-err" : undefined} onClick={() => fileInput.current?.click()} disabled={proof.busy || !proof.ready || proofsInPlay(proof.proofs) >= MAX_PROOFS} className={`grid h-16 w-full place-items-center rounded-2xl border-2 border-dashed text-sm font-semibold text-primary transition hover:border-primary hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50 ${errors.proof ? "border-rose-500" : "border-primary/40"}`}>
-                  <span>
-                    {proof.busy ? s.proofSending : s.proofAdd} <span dir="ltr" className="text-muted">({proofsInPlay(proof.proofs)}/{MAX_PROOFS})</span>
-                  </span>
-                </button>
                 {errors.proof && <p id="d-proof-err" className="mt-1.5 text-xs text-rose-600">{errors.proof}</p>}
                 <p className="mt-2 text-xs text-muted">{s.proofLimit}</p>
                 {proof.error && <p role="alert" className="mt-1 text-xs text-rose-600">{proof.error}</p>}

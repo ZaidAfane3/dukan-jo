@@ -696,7 +696,7 @@ export function Campaigns() {
             type="button"
             onClick={() => setForm({ draft: null })}
             disabled={!info}
-            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-btn-ink px-4 py-[9px] text-[13px] font-semibold text-white transition duration-200 ease-[cubic-bezier(.22,1,.36,1)] enabled:hover:-translate-y-px enabled:hover:bg-btn-ink-hover enabled:active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-50 max-sm:w-full max-sm:justify-center"
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-btn-ink px-4 py-[9px] text-[13px] font-semibold text-white transition duration-200 ease-[cubic-bezier(.22,1,.36,1)] enabled:hover:-translate-y-px enabled:hover:bg-btn-ink-hover dk-press disabled:cursor-not-allowed disabled:opacity-50 max-sm:w-full max-sm:justify-center"
           >
             + {c.create}
           </button>

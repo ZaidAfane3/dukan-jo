@@ -8,6 +8,7 @@ import { FieldCheck } from "@/components/FieldCheck";
 import { legacyStorageScript } from "@/components/legacyNames";
 import { loadFailScript } from "@/components/loadFailScript";
 import { PrefsProvider } from "@/components/Prefs";
+import { PressFeel } from "@/components/PressFeel";
 import { SkeletonOverlay } from "@/components/Skeleton";
 import "./globals.css";
 
@@ -89,6 +90,7 @@ export default function RootLayout({
           <DemoBoot />
           <SkeletonOverlay />
           <FieldCheck />
+          <PressFeel />
           <DemoRemount>{children}</DemoRemount>
         </PrefsProvider>
         <noscript>

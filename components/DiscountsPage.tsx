@@ -68,7 +68,7 @@ const tone = {
 /* a white field on a soft panel, as the mock-up's .field */
 const field = `w-full rounded-xl border border-control bg-white px-3 py-2.5 text-sm outline-none transition focus:border-primary focus:shadow-[0_0_0_3px_rgb(var(--primary)/.2)] aria-[invalid=true]:border-[#c0362c]`;
 /* the mock-up's pill buttons: black (ink), outlined (ghost), pale red (bad) */
-const btn = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-[9px] text-[13px] font-semibold transition duration-200 active:scale-[.97]";
+const btn = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-[9px] text-[13px] font-semibold transition duration-200 dk-press";
 const btnInk = `${btn} bg-btn-ink text-white hover:bg-btn-ink-hover`;
 const btnGhost = `${btn} border ${tone.line} bg-white text-dk-ink hover:bg-dk-soft`;
 const btnBad = `${btn} bg-[#fbe6e4] text-[#c0362c] hover:bg-[#f7d3cf]`;
