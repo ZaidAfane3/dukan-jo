@@ -250,6 +250,13 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
       its own section (price, renewal, non-payment, cancelling, refunds), checked by a lawyer.
 - [ ] **Sales tax on the subscription and a Bastah tax invoice for each payment:** decide with the accountant.
 
+## Return requests (owner, 22 Dec 2026)
+- [ ] **Check the starting values** in Diwan > Settings > «طلبات الإرجاع»: customers can ask from every store, for 7 days
+      after delivery, until a merchant chooses his own (platform setting `order_returns`).
+- [ ] **Customers' emails must really go out:** a customer without an account opens his return from the link in the
+      "delivered" email or with a code sent to his order's email.
+- [ ] **Later:** exchanges, collecting the product with Bastah Ship, and codes by SMS for orders without an email.
+
 ## Stores' sales tax rates (owner, 19 Dec 2026)
 - [ ] **Confirm the stores' sales tax (VAT) rates with the accountant.** Diwan > Settings > «نسب ضريبة المبيعات» holds the
       rates a store registered for sales tax picks for its products and the standard one (sample: 16% standard, with

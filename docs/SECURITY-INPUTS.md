@@ -189,6 +189,10 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/orders/[id]` | PATCH | merchant, own data | yes | account ceiling | JSON max 1_000 B | URL part | own |
 | `/api/orders/archive` | GET, POST, PUT | merchant, own data | yes | account ceiling | JSON max 20_000 / 1_000 B | - | own |
 | `/api/orders` | GET | merchant, own data | read only | account ceiling | - | query | own |
+| `/api/returns` | GET, PUT, POST | merchant, own data | yes | account ceiling | JSON max 60_000 / 40_000 B | - | own |
+| `/api/returns/order` | GET | merchant, own data | read only | account ceiling | - | query | own |
+| `/api/returns/[id]` | POST | merchant, own data | yes | account ceiling | JSON max 20_000 B | URL part | own |
+| `/api/returns/photos/[id]` | GET | merchant, own data | read only | account ceiling | - | URL part | own |
 | `/api/platform/settings` | GET | anyone | read only | - | - | - | own |
 | `/api/platform/template` | GET | anyone | read only | - | - | - | own |
 | `/api/popups/[id]` | POST | merchant, own data | yes | account ceiling | JSON max 200 B | URL part | own |
@@ -205,6 +209,10 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/public/store/[slug]/coupon` | POST | anyone | yes | own | JSON max 500 B | URL part | zod + own |
 | `/api/public/store/[slug]/newsletter` | POST | anyone | yes | own | JSON max 600 B | URL part | zod + own |
 | `/api/public/store/[slug]/orders` | POST | anyone | yes | own | JSON max 16_000 B | URL part | zod + own |
+| `/api/public/store/[slug]/return/code` | POST | anyone | yes | own | JSON max 1_000 B | URL part | zod + own |
+| `/api/public/store/[slug]/return/verify` | POST | anyone, with the emailed code | yes | own | JSON max 1_000 B | URL part | zod + own |
+| `/api/public/store/[slug]/return/open` | POST | the order's link or its signed-in customer | read only | own | JSON max 1_000 B | URL part | zod + own |
+| `/api/public/store/[slug]/return` | POST | the order's link or its signed-in customer | yes | own | JSON max about 10 MB (3 photos) | URL part | zod + own |
 | `/api/public/store/[slug]` | GET | anyone | read only | own | - | URL part | own |
 | `/api/public/store/[slug]/visit` | POST | anyone | yes | own | JSON max 400 B | URL part, cookie | own |
 | `/api/public/unsubscribe` | GET, POST | anyone | page JSON: yes; one-click form: no (RFC 8058, from mail services; the signed `?t=` is the proof) | own (page 30 / 10 min per visitor; one-click 600 / 10 min per visitor and 10 / 10 min per link) | JSON max 1_000 B; form max 2_000 B (`server/oneClick.ts`) | query | own |

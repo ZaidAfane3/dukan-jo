@@ -24,6 +24,8 @@ import { findTheme } from "@/components/themes";
 import { latin } from "@/components/digits";
 import { extendPaidUntil, isPlanId, PLAN_IDS, PLAN_NAMES, type MerchantPlan, type PlanId } from "@/components/plans";
 import { dateLocale } from "@/components/content";
+import { RETURN_STATE_WORDS } from "@/components/returnsContent";
+import type { ReturnState } from "@/components/returnRules";
 
 type Shop = {
   id: string;
@@ -102,6 +104,7 @@ type DocRow = {
   removed_at: string | null;
 };
 type ReportRow = { id: string; reason: ReportReason; status: "new" | "checking" | "closed"; reporter_kind: "customer" | "staff"; created_at: string };
+type ReturnRow = { id: string; order_no: number; status: ReturnState; created_at: string };
 type DeletionRow = { order_no: string; reason: string; deleted_by: string; deleted_at: string };
 /* the theme the store uses now (app/api/diwan/shops/[id]/route.ts ThemeInUse): when it was chosen is not saved, so not shown */
 type ThemeInUse = { id: string; name: Bi | null; kind: "free" | "listed" | "code" | "removed"; how: "free" | "bought" | "not_bought"; shownFree?: boolean };
@@ -118,6 +121,7 @@ type Detail = {
   documents: Part<DocRow>;
   reports: Part<ReportRow>;
   deletions: Part<DeletionRow>;
+  returns: Part<ReturnRow>;
   activity: Part<ActivityRow>;
   merchantLog: Part<MerchantLine>;
   can: { status: boolean; billing: boolean; themes?: boolean };
@@ -615,6 +619,16 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                   {d.deletions.rows.map((r, i) => (
                     <Item key={`${r.order_no}-${i}`} lead={<b dir="ltr">#{r.order_no}</b>} sub={[f.dateTime(r.deleted_at), r.deleted_by].filter(Boolean).join(" · ")}>
                       <span dir="auto" className="max-w-[12rem] truncate text-xs text-muted ltr:text-left rtl:text-right">{r.reason}</span>
+                    </Item>
+                  ))}
+                </Part>
+              )}
+              {/* its customers' return requests: how many and where each stands, never who asked or for what */}
+              {d.returns && (
+                <Part title={t("Return requests", "طلبات الإرجاع")} count={d.returns.count} empty={t("No return requests yet.", "لا توجد طلبات إرجاع بعد.")}>
+                  {d.returns.rows.map((r) => (
+                    <Item key={r.id} lead={<b dir="ltr">#{r.order_no}</b>} sub={f.dateTime(r.created_at)}>
+                      <span className="text-xs font-semibold text-muted">{RETURN_STATE_WORDS[r.status][lang]}</span>
                     </Item>
                   ))}
                 </Part>
