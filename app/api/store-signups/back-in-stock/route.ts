@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
      POST    "Tell them it's back": Bastah emails those waiting (up to 100 a press) that it can be bought again.
              200 { result: "ok", sent, left, stub? }, 202 { result: "sending", left } (the email service gave no clear
              answer, or nobody waits but some are in such a batch: finished by the sweep in a few minutes), 400 "invalid",
-             404 "none" (gone, or nobody waiting),
+             403 "plan" (his plan has no back-in-stock emails), 404 "none" (gone, or nobody waiting),
              409 "closed" / "sold-out", 429 "slow-down", 503 "no-sender" / "failed".
      DELETE  clears those still waiting (nobody is emailed): 200 { result: "ok", cleared }, 400 "invalid". */
 

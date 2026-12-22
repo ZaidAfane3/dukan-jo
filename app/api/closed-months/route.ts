@@ -6,8 +6,9 @@ import { stockAt } from "@/server/reportData";
 import { visitStats } from "@/server/storeVisits";
 import { listStoreCarts } from "@/server/storeCarts";
 import { db } from "@/server/db";
+import { planHas, planOf, planRefusal, reportsStart } from "@/server/plans";
 import type { Q } from "@/server/wallet";
-import { addMonths, CLOSED_CARTS_NOTE, monthOf, monthsOfPeriod, monthSpan, periodFigures, periodFile, wholeMonths, type ClosedMonthData, type MonthInput, type MonthKey, type MonthSource } from "@/components/closedMonths";
+import { addMonths, CLOSED_CARTS_NOTE, monthOf, monthsOfPeriod, monthSpan, periodFigures, periodFile, wholeMonths, type ClosedMonthData, type MonthInput, type MonthKey, type MonthSource, type PageFigures } from "@/components/closedMonths";
 import type { VisitStats } from "@/components/visitStats";
 import { cleanPeriod } from "@/components/storeNumbers";
 import { REPORT_TYPES, type ReportCart } from "@/components/reportColumns";
@@ -24,7 +25,7 @@ export const dynamic = "force-dynamic";
    `period`: {"kind":"month","year":2026,"month":11}, {"kind":"quarter",…,"quarter":4} or {"kind":"year",…};
    `months`: each month and when it closed (null: not closed: the open month, or one whose data could not be read
    whole or that has not settled yet, served live from its own input; `before`: before the store was made). A period
-   that has not begun answers 400. `cutBefore`: not every store order could be read (components/orderCut.ts cutNote). Only the
+   that has not begun answers 400; 403 "plan": older than his plan's reports go, or a file on a plan without them. `cutBefore`: not every store order could be read (components/orderCut.ts cutNote). Only the
    signed-in account's own store. */
 export const GET = merchantRoute(async (req, me) => {
   const sp = req.nextUrl.searchParams;
@@ -39,6 +40,10 @@ export const GET = merchantRoute(async (req, me) => {
   /* a month, quarter or year that has begun (a future one has no month to show) */
   if (!period || !wholeMonths(period) || !monthsOfPeriod(period, now).length) return answer({ result: "invalid" }, 400);
   const id = String(me.id);
+  /* his plan (server/plans.ts): how far back his reports go, whether they show the profit, and the files */
+  const plan = await planOf(id);
+  const oldest = reportsStart(plan);
+  if (oldest && [...monthsOfPeriod(period, now)].sort()[0] < oldest) return answer(planRefusal(plan, "reportHistory"), 403);
   const c = (await db()) as unknown as Q;
   const cur = monthOf(now);
   /* the closed months read for this request (each read once; a month not closable yet is never in it) */
@@ -74,8 +79,12 @@ export const GET = merchantRoute(async (req, me) => {
     },
   };
   const part = sp.get("part");
-  if (part === "figures") return answer({ result: "ok", ...(await periodFigures(period, now, src)) });
+  if (part === "figures") {
+    const got = await periodFigures(period, now, src);
+    return answer({ result: "ok", ...(planHas(plan, "reportProfit") ? got : { ...got, figures: withoutProfit(got.figures), prev: withoutProfit(got.prev) }) });
+  }
   if (part === "file") {
+    if (!planHas(plan, "reportFiles")) return answer(planRefusal(plan, "reportFiles"), 403);
     const section = Number(sp.get("section"));
     const lang = sp.get("lang") === "en" ? "en" : "ar";
     if (!Number.isInteger(section) || section < 0 || section >= REPORT_TYPES) return answer({ result: "invalid" }, 400);
@@ -83,6 +92,9 @@ export const GET = merchantRoute(async (req, me) => {
   }
   return answer({ result: "invalid" }, 400);
 });
+
+/* the figures of a plan without the profit: its costs and profit are 0 (the page shows them locked, never these) */
+const withoutProfit = (f: PageFigures): PageFigures => ({ ...f, sum: { ...f.sum, cogs: 0, costs: 0, profit: 0, unknownCost: 0, costsEstimated: false, costedEntries: 0 } });
 
 /* this month's abandoned carts (the server keeps this month's: server/storeCarts.ts range 2), as the files read them:
    never a contact or city */

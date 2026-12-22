@@ -7,6 +7,7 @@ import { ACCOUNT_LIMITS, TICKET_MIN } from "@/components/safeAccount";
 import { onceByKey } from "@/server/onceKey";
 import { logMerchant } from "@/server/merchantLog";
 import { ticketChanged } from "@/server/ticketEvents";
+import { planHas, planOf } from "@/server/plans";
 
 export const dynamic = "force-dynamic";
 
@@ -70,9 +71,13 @@ export const POST = merchantRoute(async (req, me) => {
       /* the account's room for ticket pictures (server/tickets.ts pictureRoom) */
       const room = await pictureRoom(c, me.id, pictures);
       if (room !== "ok") return room;
+      /* a store given a plan with priority support (Pro): marked High and first in Diwan's list (server/tickets.ts
+         SORTS). A store on the free start isn't, though it has Pro's features, or every new store would be */
+      const plan = await planOf(me.id, c);
+      const first = plan.given && planHas(plan, "priority");
       const { rows } = await c.query(
-        `INSERT INTO tickets (account_id, kind, category, subject, where_text) VALUES ($1, $2, $3, $4, $5) RETURNING id, number`,
-        [me.id, kind, category, seal(subject), seal(where)],
+        `INSERT INTO tickets (account_id, kind, category, subject, where_text, priority, plan_priority) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, number`,
+        [me.id, kind, category, seal(subject), seal(where), first ? "high" : "normal", first],
       );
       await addMessage(c, String(rows[0].id), { author: "merchant", body: message, pictures });
       return Number(rows[0].number);

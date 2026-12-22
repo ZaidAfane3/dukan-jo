@@ -122,7 +122,7 @@ export const DIWAN_SCHEMA = `
 
   /* ---------- tables gone on 2026-11-23 ----------
      Unused since 2026-11-16 and kept until now only for their old rows (a copy is taken before this goes live):
-     plans and subscriptions (Bastah has no plans and no free trial), with payments.subscription_id, their link that
+     plans and subscriptions (the plans of today are three columns of shops, below: never these names again), with payments.subscription_id, their link that
      stayed empty; impersonations ("Log in as merchant" was removed); domains (Bastah no longer sells domains; a store's
      own domain came back on 2026-12-16 in its own table, store_domains, below, so this old one is never reused); feature_flags (the flags were removed); email_verifications (email codes live in
      email_codes since 2026-11-21). Their indexes go with them. The column goes before subscriptions, which it points
@@ -134,6 +134,15 @@ export const DIWAN_SCHEMA = `
   DROP TABLE IF EXISTS domains;
   DROP TABLE IF EXISTS feature_flags;
   DROP TABLE IF EXISTS email_verifications;
+
+  /* ---------- the store's plan (owner, 22 Dec 2026; components/plans.ts, server/plans.ts) ----------
+     plan: basic, growth or pro, or NULL while nobody gave it one (then Diwan's fallback plan counts). plan_since: the
+     Jordan day it has been on it. plan_paid_until: the last day paid for, NULL when none was set. Changed only from
+     Diwan (app/api/diwan/shops/[id]/plan, or a recorded payment). Only new columns. */
+  ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan TEXT CHECK (plan IN ('basic', 'growth', 'pro'));
+  ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan_since DATE;
+  ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan_paid_until DATE;
+  CREATE INDEX IF NOT EXISTS shops_plan_paid_until ON shops (plan_paid_until) WHERE plan_paid_until IS NOT NULL;
 
   /* ---------- tickets, bug reports and ideas ---------- */
   CREATE SEQUENCE IF NOT EXISTS ticket_number START 1001;
@@ -151,6 +160,9 @@ export const DIWAN_SCHEMA = `
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
   );
+  /* plan_priority: sent by a store whose plan has priority support (components/plans.ts "priority"): first in Diwan's list
+     while it is open and still marked high or urgent (server/tickets.ts) */
+  ALTER TABLE tickets ADD COLUMN IF NOT EXISTS plan_priority BOOLEAN NOT NULL DEFAULT false;
   CREATE INDEX IF NOT EXISTS tickets_account ON tickets (account_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS tickets_status ON tickets (status, updated_at DESC);
   /* internal: a staff note the merchant never sees */

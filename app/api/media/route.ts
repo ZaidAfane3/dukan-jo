@@ -12,8 +12,8 @@ export const dynamic = "force-dynamic";
 
    Refused like saving the store (app/api/store): 401 signed out, 403 "forbidden" (not from Bastah's own pages),
    423 "suspended", 409 "other-account" (the page names another account than the session's, server/auth.ts
-   otherAccount). Also 400 "invalid" (not a picture or video this kind takes, read from its bytes), 413 "too-big" (over the file's limit), 409 "full" (the
-   store's space for files, or what it may send in a day, is used up), 503 "space" (Bastah as a whole has no room left
+   otherAccount). Also 400 "invalid" (not a picture or video this kind takes, read from its bytes), 413 "too-big" (over the file's limit), 403 "plan" (a video, and the
+   store's plan has no background video), 409 "full" (the store's plan's space for files, or what it may send in a day, is used up), 503 "space" (Bastah as a whole has no room left
    for now, server/media.ts storageFull: the page tries again later) and 429 "slow-down". */
 
 /** Reads the body, stopping as soon as it is longer than max (a missing or false Content-Length can't get past it) */
@@ -57,6 +57,6 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!data) return answer({ result: "too-big" }, 413);
   if (!data.length) return answer({ result: "invalid" }, 400);
   const r = await putMedia(await db(), a.id, kind, data);
-  if (!r.ok) return answer({ result: r.problem }, r.problem === "too-big" ? 413 : r.problem === "full" ? 409 : r.problem === "space" ? 503 : 400);
+  if (!r.ok) return answer({ result: r.problem }, r.problem === "plan" ? 403 : r.problem === "too-big" ? 413 : r.problem === "full" ? 409 : r.problem === "space" ? 503 : 400);
   return answer({ result: "ok", id: r.id, url: r.url, bytes: r.bytes });
 });

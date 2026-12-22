@@ -205,8 +205,10 @@ export const likeOf = (s: string) => `%${s.replace(/[\u0000-\u001f\u007f]/g, "")
 /* ---------------- Diwan's lists ---------------- */
 
 export const PAGE_SIZE = 25;
+/* a Pro store's open ticket comes first (app/api/tickets sets plan_priority), until staff lower its priority or close it */
+const PLAN_FIRST = `(t.plan_priority AND t.priority IN ('high', 'urgent') AND t.status NOT IN ('resolved', 'closed')) DESC`;
 const SORTS: Record<string, string> = {
-  updated: "t.updated_at DESC",
+  updated: `${PLAN_FIRST}, t.updated_at DESC`,
   created: "t.created_at DESC",
   priority: "CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, t.updated_at DESC",
 };

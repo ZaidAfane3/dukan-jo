@@ -8,6 +8,7 @@ import { approvedFor, courierApprovals, handOverProofs, ownCourierPhone, pinLega
 import { proofSent, sellWhy, type SellWhy } from "@/components/sellWhy";
 import { db } from "@/server/db";
 import { readSetting } from "@/server/settings";
+import { backgroundVideoOff, nextCouponsOff, planHas, planOf, productsWithin } from "@/server/plans";
 import { keepMediaInUse, movePicturesOut, sweepSoon } from "@/server/media";
 import { SHOP_KEYS, slugTaken, syncShop, touchShop } from "@/server/shops";
 import { bigStockUnlimited, mergeOnlineSales, ONLINE_KEYS, onlineRev, renumberHandOrders, sellPlatform, shopLock, sizesNamedTwice, type OnlineKey } from "@/server/storeOrders";
@@ -160,6 +161,12 @@ export const PUT = guarded(async (req: NextRequest) => {
   }
 });
 
+/* one of the account's keys as the server has it now, through the save's own connection */
+async function storedValue(client: { query: (sql: string, params: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> }, accountId: string, key: string): Promise<string | null> {
+  const { rows } = await client.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = $2`, [accountId, key]);
+  return (rows[0]?.value as string | undefined) ?? null;
+}
+
 /* one account's saves running at the same time, at most (PUT) */
 const SAVES_AT_ONCE = 2;
 
@@ -173,9 +180,10 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   if (set.length + remove.length > 500) return answer({ result: "invalid" }, 400);
   for (const [k, v] of set) if (!okKey(k) || typeof v !== "string") return answer({ result: "invalid" }, 400);
   for (const k of remove) if (typeof k !== "string" || !okKey(k)) return answer({ result: "invalid" }, 400);
-  /* the reports he made to download again (components/Reports.tsx) are kept only while Diwan has report files on */
+  /* the reports he made to download again (components/Reports.tsx) are kept only while Diwan has report files on and his
+     plan has them */
   const reportsAt = set.findIndex(([k]) => k === "seen-reports");
-  if (reportsAt >= 0 && !(await readSetting("reports_features")).files) set.splice(reportsAt, 1);
+  if (reportsAt >= 0 && (!(await readSetting("reports_features")).files || !planHas(await planOf(a.id), "reportFiles"))) set.splice(reportsAt, 1);
   /* the version each list's copy came from ("" when the browser had none on the server): a list changed since is not
      saved, and the answer gives it as it is now ("stale"), for the browser to merge with its own and send again. The
      setup, pause and themes (VERSION_KEYS) name one only when the browser sends a change it kept waiting from before
@@ -322,6 +330,9 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   if (tooLong) return answer({ result: "too-big", key: tooLong[0] }, 413);
 
   const stale: Record<string, { value: string | null; v: string }> = {};
+  /* what his plan did not let in (server/plans.ts), said by the page (SaveNotice.tsx): how many products went to the bin,
+     a next-order coupon kept off, a background video not kept. The rest of the save is kept. */
+  const planHeld: { products?: number; limit?: number; nextOrder?: true; backgroundVideo?: true } = {};
   /* his delivery choice saved with his own courier, or held back only because it can't sell yet (a live store without
      pickup whose new courier has no approved proof): the courier proofs still waiting for a check that were for the
      courier saved until now, or for none, are for that courier now (server/courierProof.ts handOverProofs). Run once
@@ -495,7 +506,21 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
         rewritten["seen-pages"] = kept;
       }
     }
+    /* a background video his plan doesn't have (server/plans.ts), against the design as stored now */
+    if (designSave && set.includes(designSave) && (designSave[1] as string).includes('"video"')) {
+      if (!planHas(await planOf(a.id, client), "backgroundVideo")) {
+        const kept = backgroundVideoOff(await storedValue(client, a.id, "seen-storefront"), designSave[1] as string);
+        if (kept !== null) {
+          designSave[1] = kept;
+          rewritten["seen-storefront"] = kept;
+          planHeld.backgroundVideo = true;
+        }
+      }
+    }
     if (online.length) {
+      /* his plan now, through this save's connection, under the store's lock: two saves at the limit go one after the
+         other, and the second counts what the first kept */
+      const plan = await planOf(a.id, client);
       for (const entry of online) {
         if (Object.hasOwn(stale, entry[0])) continue;
         /* a product with two sizes of the same name ("M" and "m") is not kept: one of them would lose its stock. The page
@@ -506,6 +531,20 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
         }
         /* the product Alerts switched off in Diwan: each product keeps the alert values the server has */
         const sent = entry[1];
+        if (entry[0] === "seen-products") {
+          const held = productsWithin(await storedValue(client, a.id, "seen-products"), entry[1] as string, plan.limits.products);
+          if (held) {
+            entry[1] = held.value;
+            planHeld.products = held.held;
+            planHeld.limit = plan.limits.products;
+          }
+        } else if (entry[0] === "seen-coupons" && !planHas(plan, "nextOrder")) {
+          const off = nextCouponsOff(await storedValue(client, a.id, "seen-coupons"), entry[1] as string);
+          if (off !== null) {
+            entry[1] = off;
+            planHeld.nextOrder = true;
+          }
+        }
         if (entry[0] === "seen-products") entry[1] = await keepAlertsWhenOff(client, a.id, entry[1] as string);
         /* product colours cleaned and the totals made from them; Diwan's switch off: the colours the server has stay */
         if (entry[0] === "seen-products") entry[1] = await keepProductColours(client, a.id, entry[1] as string);
@@ -637,5 +676,6 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
     ...(Object.keys(versions).length ? { versions } : {}),
     ...(Object.keys(stale).length ? { stale } : {}),
     ...(Object.keys(refused).length ? { refused } : {}),
+    ...(Object.keys(planHeld).length ? { planHeld } : {}),
   });
 }

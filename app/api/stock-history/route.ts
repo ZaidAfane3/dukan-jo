@@ -2,6 +2,8 @@ import { answer } from "@/server/auth";
 import { db } from "@/server/db";
 import { stockAt } from "@/server/reportData";
 import { merchantRoute } from "@/server/tickets";
+import { planHas, planOf, planRefusal, reportsStart } from "@/server/plans";
+import { monthSpan, type MonthKey } from "@/components/closedMonths";
 
 export const dynamic = "force-dynamic";
 
@@ -12,5 +14,10 @@ export const dynamic = "force-dynamic";
 export const GET = merchantRoute(async (req, me) => {
   const at = Number(req.nextUrl.searchParams.get("at"));
   if (!Number.isSafeInteger(at) || at <= 0) return answer({ result: "invalid" }, 400);
+  /* only a report file asks for it, so it goes with them (server/plans.ts), as far back as his plan's reports */
+  const plan = await planOf(me.id);
+  if (!planHas(plan, "reportFiles")) return answer(planRefusal(plan, "reportFiles"), 403);
+  const from = reportsStart(plan);
+  if (from && at < monthSpan(from as MonthKey).from) return answer(planRefusal(plan, "reportHistory"), 403);
   return answer({ result: "ok", stock: await stockAt(await db(), me.id, Math.min(at, Date.now())) });
 });

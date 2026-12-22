@@ -9,6 +9,7 @@ import { seal } from "./crypto";
 import { keepMediaInUse, putMedia, type MediaProblem } from "./media";
 import { syncShop } from "./shops";
 import { shopLock } from "./storeOrders";
+import { planOf, productsIn } from "./plans";
 
 /* «استيراد من إنستغرام» / "Import from Instagram" (owner, 15 Dec 2026). A merchant connects his Instagram
    business or creator account with Meta's sign-in (app/api/instagram/connect and /callback, server/instagramLogin.ts),
@@ -422,7 +423,7 @@ async function eachLimited<T>(items: T[], n: number, fn: (x: T) => Promise<void>
 /** Why one post was not imported: none of its pictures could be fetched or kept ("pictures"), the store's room for
     files is used up ("full"), the post is not there (deleted, or not his: "gone"), or his products are too big to add
     more to ("too-big") */
-export type ImportFail = "pictures" | "full" | "gone" | "too-big";
+export type ImportFail = "pictures" | "full" | "gone" | "too-big" | "plan";
 export type ImportResult = { added: string[]; skipped: string[]; failed: { id: string; why: ImportFail }[] };
 
 /* the most his saved products may take (app/api/store MAX_VALUE), and all his saved data (MAX_TOTAL) */
@@ -487,7 +488,7 @@ export async function importPosts(
     await c.query(`SELECT pg_advisory_xact_lock(71004, ($1::bigint % 2147483647)::int)`, [accountId]);
     /* another tab importing the same posts went first: those are skipped now */
     const already = await importedOf(c, accountId, ready.map((r) => r.post.id));
-    const fresh = ready.filter((r) => {
+    let fresh = ready.filter((r) => {
       if (!already.has(r.post.id)) return true;
       result.skipped.push(r.post.id);
       return false;
@@ -502,6 +503,15 @@ export async function importPosts(
         if (Array.isArray(parsed)) list = parsed;
       } catch {
         /* not a list: the pages read it as none, and so does this */
+      }
+      /* his plan's number of products (server/plans.ts), counted under the store's lock: the first posts that fit are
+         added, the rest fail as "plan" */
+      const room = Math.max(0, (await planOf(accountId, c)).limits.products - productsIn(JSON.stringify(list)));
+      for (const r of fresh.slice(room)) result.failed.push({ id: r.post.id, why: "plan" });
+      fresh = fresh.slice(0, room);
+      if (!fresh.length) {
+        await c.query("ROLLBACK");
+        return result;
       }
       /* a product's id is never given twice (components/productIds.ts): above every product, every id an order names
          and the highest id given before */

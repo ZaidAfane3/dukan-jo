@@ -32,6 +32,7 @@ import { lineFacts, stockMoves, taxNumberAtSale, waivedFee, type LineFacts } fro
 import { noteOrderChange, noteStatusMove, noteStockMoves, orderFactsFor, stockReasonFor, storeTax } from "./reportData";
 import type { MarkBook } from "@/components/closedMonths";
 import type { OrderFacts } from "@/components/orderFacts";
+import { planHas, planOf } from "./plans";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
    store_orders so they reach the merchant (GET /api/orders) wherever he signs in.
@@ -517,7 +518,9 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const shipBy = !ships ? "none" : v.fulfil === "pickup" ? "pickup" : checkoutShipMode(setup) === "own" ? "own" : checkoutShipMode(setup) === "seen" ? "dukkan" : "none";
     const ownOption = shipBy === "own" && speed?.key && speed.name ? { id: speed.key, name: speed.name, time: speed.time } : null;
     /* the next-order coupon running as it is placed (owner, 17 Dec 2026: the code itself is made and sent on delivery) */
-    const nextFrom = runningNextCoupon(discountList, features);
+    /* only while his plan has next-order codes (server/plans.ts); a code already promised or given keeps working */
+    const running = runningNextCoupon(discountList, features);
+    const nextFrom = running && planHas(await planOf(id, c), "nextOrder") ? running : null;
     const inserted = await c.query(
       `INSERT INTO store_orders (account_id, number, items, subtotal, discount, delivery_fee, total, coupon, fulfil,
                                  customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key, ship_by, status, stock_taken, fee_open,
