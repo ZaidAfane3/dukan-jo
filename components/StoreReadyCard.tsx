@@ -44,7 +44,7 @@ export function StoreReadyCard({ slug, href, closed, words: t }: {
   const card = useRef<HTMLElement>(null);
   const ribbon = useRef<HTMLCanvasElement>(null);
   const { state, copy } = useCopyFeedback();
-  useBeforePaint(() => (card.current && ribbon.current ? watchRibbon(card.current, ribbon.current, { still: played(), onPlay: markPlayed }) : undefined), []);
+  useBeforePaint(() => (card.current && ribbon.current ? watchRibbon(card.current, ribbon.current, { still: played(), onPlayed: markPlayed }) : undefined), []);
   const url = storeUrl(slug);
   return (
     <section ref={card} className="rb" aria-labelledby="ob-live-title">

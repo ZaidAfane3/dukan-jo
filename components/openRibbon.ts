@@ -98,11 +98,12 @@ function rbDraw(c: HTMLCanvasElement, ms: number) {
   }
 }
 
-/** Plays the entrance once, the first time the card is on screen (`onPlay` is told; `still`: already played before, so
+/** Plays the entrance once, the first time the card is on screen (`onPlayed` is told once it has
+    played to its end, so leaving half-way does not count; `still`: already played before, so
     the finished picture shows at once), then only redraws when its size changes (so it is
     always sharp). With reduced motion the finished picture shows at once. Returns the clean-up. The classes is-waiting
     and is-playing bring the words in (storeReadyCard.css). */
-export function watchRibbon(card: HTMLElement, canvas: HTMLCanvasElement, { still, onPlay }: { still: boolean; onPlay: () => void }) {
+export function watchRibbon(card: HTMLElement, canvas: HTMLCanvasElement, { still, onPlayed }: { still: boolean; onPlayed: () => void }) {
   let waiting = !still && !matchMedia("(prefers-reduced-motion: reduce)").matches && "IntersectionObserver" in window;
   let frame = 0;
   let seen: IntersectionObserver | null = null;
@@ -118,6 +119,7 @@ export function watchRibbon(card: HTMLElement, canvas: HTMLCanvasElement, { stil
         card.classList.remove("is-playing");
         frame = 0;
         rbDraw(canvas, Infinity);
+        onPlayed();
         return;
       }
       rbDraw(canvas, ms);
@@ -137,7 +139,6 @@ export function watchRibbon(card: HTMLElement, canvas: HTMLCanvasElement, { stil
         if (!waiting || !entries.some((e) => e.isIntersecting)) return;
         seen?.disconnect();
         waiting = false;
-        onPlay();
         play();
       },
       { threshold: 0.35 },
