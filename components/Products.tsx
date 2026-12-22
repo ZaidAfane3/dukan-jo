@@ -419,6 +419,8 @@ export function Products() {
   const folds = useFolds();
   const [errors, setErrors] = useState<{ name?: string; price?: string; sale?: string; images?: string; quantity?: string; sizes?: string; colours?: string }>({});
   const [picked, setPicked] = useState<number[]>([]);
+  /* «تحديد»: the checkboxes and what can be done with the picked ones show only while it is on (owner, 23 Dec 2026) */
+  const [selecting, setSelecting] = useState(false);
   /* the product just saved: its row flashes and comes into view */
   const [flash, setFlash] = useState<number | null>(null);
   /* the round Refresh turning once */
@@ -1187,6 +1189,8 @@ export function Products() {
   };
 
   const allPicked = shown.length > 0 && shown.every((x) => picked.includes(x.id));
+  /* while selecting, a press anywhere on a row picks it; otherwise it opens the product */
+  const rowPress = (x: Product) => (selecting ? togglePick(x.id) : openRow(x));
   const togglePick = (id: number) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   const anyProducts = items.some((x) => !x.deletedAt);
   /* no product at all, not even a deleted one: the app's one empty state, and no search, filter, sort or «تحديد الكل»
@@ -1335,20 +1339,23 @@ export function Products() {
                 <select value={sort} onChange={(e) => setSort(Number(e.target.value))} aria-label={p.sort} className="pp-sort">
                   {p.sorts.map((s, i) => <option key={s} value={i}>{s}</option>)}
                 </select>
+                <button type="button" onClick={refresh} title={p.refresh} aria-label={p.refresh} className={`pp-ib ${spin ? "spin" : ""}`}>
+                    <RefreshIcon />
+                </button>
+                <button type="button" aria-pressed={selecting} disabled={!selecting && !shown.length} onClick={() => { setSelecting((v) => !v); setPicked([]); }} className="pp-mini pp-selbtn">
+                  {selecting ? p.cancel : p.select}
+                </button>
               </div>
             </div>
             )}
 
-            {!noProducts && (
+            {!noProducts && selecting && (
             <div className="pp-tool">
               {/* PARITY: use GlassCheck */}
               <label className="pp-all">
                 <input type="checkbox" className="pp-ck" checked={allPicked} disabled={!shown.length} onChange={() => setPicked(allPicked ? [] : shown.map((x) => x.id))} />
                 {p.selectAll}
               </label>
-              <button type="button" onClick={refresh} title={p.refresh} aria-label={p.refresh} className={`pp-ib ${spin ? "spin" : ""}`}>
-                <RefreshIcon />
-              </button>
               <span className="pp-sp" />
               {picked.length > 0 &&
                 (filter === "deleted" ? (
@@ -1397,10 +1404,10 @@ export function Products() {
                   </li>
                 ) : (
                   shown.map((x) => (
-                    <li key={x.id} data-row={x.id} className={`pp-r ${editing === x.id ? "on" : ""} ${flash === x.id ? "flash" : ""} ${x.deletedAt ? "del" : ""}`} onClick={() => openRow(x)}>
+                    <li key={x.id} data-row={x.id} className={`pp-r ${editing === x.id ? "on" : ""} ${flash === x.id ? "flash" : ""} ${x.deletedAt ? "del" : ""}`} onClick={() => rowPress(x)}>
                       {/* PARITY: use GlassCheck */}
-                      <input type="checkbox" className="pp-ck" checked={picked.includes(x.id)} onClick={(e) => e.stopPropagation()} onChange={() => togglePick(x.id)} aria-label={x.name} />
-                      <button type="button" className="pp-ropen" onClick={(e) => { e.stopPropagation(); openRow(x); }}>
+                      {selecting && <input type="checkbox" className="pp-ck" checked={picked.includes(x.id)} onClick={(e) => e.stopPropagation()} onChange={() => togglePick(x.id)} aria-label={x.name} />}
+                      <button type="button" className="pp-ropen" onClick={(e) => { e.stopPropagation(); rowPress(x); }}>
                         {/* the store's own placeholder when there is no photo, so the product looks the same here as in the store */}
                         <ProductPhoto src={x.images?.[0]} hue={noPhotoHue(x.id)} className="pp-th" imgStyle={x.focus ? { objectPosition: `${x.focus.x}% ${x.focus.y}%` } : undefined} />
                         <span className="pp-rm">
