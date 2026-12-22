@@ -20,6 +20,10 @@
    The shared widgets (the page heading, the gliding pill, the gooey menus, the date picker, the Liquid Glass tick box
    and switch, the toasts) are being built on build-shared-2026-12-13: their places are marked "PARITY: use <Name>". */
 
+import Link from "next/link";
+import { usePlan } from "./planClient";
+import { askPlanHref, type PlanId } from "./plans";
+import { LockIcon, planLockWords } from "./PlanLock";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { SEARCH_OPEN } from "./searchSources";
 import { brandName, dateLocale, type Lang } from "./content";
@@ -427,6 +431,7 @@ export function Discounts() {
   listNow.current = list;
 
   usePageTitle(`${brandName(lang)} | ${w.eyebrow}`);
+  const plan = usePlan();
 
   const read = () => {
     setList(loadList());
@@ -551,6 +556,8 @@ export function Discounts() {
           w={w}
           types={types}
           next={features.order !== false}
+          /* the next-order code in a higher plan: the row says so and asks for it (the server saves it off: app/api/store) */
+          nextPlan={plan && !plan.features.nextOrder ? { plan: plan.from.nextOrder } : null}
           onPick={(t, next) => {
             setPicking(false);
             open(blank(t, next));
@@ -732,7 +739,7 @@ const CloseX = ({ label, onClick }: { label: string; onClick: () => void }) => (
 );
 
 /* «اختر نوع الخصم»: each kind Bastah has on, with its icon, title, line and an arrow */
-function TypePicker({ w, types, next, onPick, onClose }: { w: DiscountWords; types: DiscountType[]; next: boolean; onPick: (t: DiscountType, next?: boolean) => void; onClose: () => void }) {
+function TypePicker({ w, types, next, nextPlan, onPick, onClose }: { w: DiscountWords; types: DiscountType[]; next: boolean; nextPlan: { plan: PlanId | null } | null; onPick: (t: DiscountType, next?: boolean) => void; onClose: () => void }) {
   const { lang } = usePrefs();
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => first.current?.focus(), []);
@@ -756,7 +763,17 @@ function TypePicker({ w, types, next, onPick, onClose }: { w: DiscountWords; typ
       </header>
       {types.map((k, i) => row(k, k, w.types[k].t, w.types[k].d, () => onPick(k), i))}
       {/* next-order coupons: not in the mock-up, kept and built (owner, decision #37) */}
-      {next && row("next", "order", w.nextType.t, w.nextType.d, () => onPick("order", true), types.length)}
+      {next && nextPlan && (
+        <Link href={askPlanHref("nextOrder", nextPlan.plan)} className={`flex w-full items-center gap-3.5 border-t ${tone.line} px-[22px] py-4 text-start transition-colors duration-200 hover:bg-dk-soft`}>
+          <LockIcon size={22} />
+          <span className="flex-1">
+            <b className="block text-[14.5px] font-semibold">{w.nextType.t}</b>
+            <small className={`mt-0.5 block text-[12.5px] ${tone.muted}`}>{planLockWords[lang].chip(nextPlan.plan)}</small>
+          </span>
+          <span className="text-[12.5px] font-semibold text-primary">{planLockWords[lang].ask}</span>
+        </Link>
+      )}
+      {next && !nextPlan && row("next", "order", w.nextType.t, w.nextType.d, () => onPick("order", true), types.length)}
       <footer className={`flex justify-end border-t ${tone.line} px-[22px] pb-1.5 pt-3`}>
         <button type="button" onClick={onClose} className={btnGhost}>{w.cancel}</button>
       </footer>

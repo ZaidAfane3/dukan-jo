@@ -10,6 +10,8 @@ import { usePageTitle } from "./pageTitle";
 import { SITE_HOST } from "./siteAddress";
 import { storeToday } from "./records";
 import { usePrefs } from "./Prefs";
+import { usePlan } from "./planClient";
+import { PlanLock } from "./PlanLock";
 import { accountHeader } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { CART_REMINDER_DEFAULTS } from "./diwan/platformSettings";
@@ -214,6 +216,9 @@ export function CartAutoReminders() {
   /* the languages his store is in (server/storeEnglish.ts): the message is asked in those only */
   const [languages, setLanguages] = useState<StoreLanguage>("both");
   const [problem, setProblem] = useState("");
+  /* his plan has no automatic reminders (the server says) */
+  const [locked, setLocked] = useState(false);
+  const plan = usePlan();
   const saving = useSaveState();
 
   const read = useCallback(async () => {
@@ -226,6 +231,7 @@ export function CartAutoReminders() {
       setV(s);
       setSaved(s);
       setLimits(l);
+      setLocked(r.data.locked === true);
       setCoupons(Array.isArray(r.data.coupons) ? (r.data.coupons as Coupon[]) : []);
       setLanguages(r.data.languages === "ar" || r.data.languages === "en" ? r.data.languages : "both");
       setReady(true);
@@ -290,6 +296,7 @@ export function CartAutoReminders() {
     saving.finish(false);
     if (r?.status === 400) return setProblem(t.problems[String(r.data.problem)] ?? t.saveFail);
     if (r?.status === 423) return setProblem(t.suspended);
+    if (r?.status === 403 && r.data.result === "plan") return setLocked(true);
     setProblem(t.saveFail);
   };
 
@@ -314,6 +321,16 @@ export function CartAutoReminders() {
           <p className="mt-1.5 max-w-[620px] text-muted">{t.sub}</p>
         </div>
 
+        {/* not in his plan: his settings stay as saved, none goes out, and he can still turn it off (server/storeCarts.ts) */}
+        {locked && (
+          <PlanLock
+            lang={lang}
+            feature="cartReminders"
+            plan={plan?.from.cartReminders ?? null}
+            text={lang === "ar" ? "لا يُرسل أي تذكير الآن. ما اخترته هنا محفوظ ويعود كما هو مع الترقية." : "No reminder goes out for now. What you chose here is kept and comes back as it is when you upgrade."}
+            className="mb-5"
+          />
+        )}
         {failed ? (
           <div className={`${box} text-center`}>
             <p className="text-sm text-muted">{t.loadFail}</p>
@@ -348,7 +365,7 @@ export function CartAutoReminders() {
                     <h2 className="text-base font-bold">{t.turnOn}</h2>
                     <p className="mt-1 text-[13px] leading-relaxed text-muted">{v.on ? t.onHint : t.offHint}</p>
                   </div>
-                  <Switch on={v.on} onChange={() => set({ on: !v.on })} label={t.turnOn} />
+                  <Switch on={v.on} onChange={() => set({ on: !v.on })} label={t.turnOn} disabled={locked && !v.on} />
                 </div>
                 <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted">
                   <span className="mt-px"><Icon2 i={INFO} size={16} /></span>

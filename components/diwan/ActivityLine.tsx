@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { isPlanId, PLAN_NAMES } from "../plans";
 import { REASON_WORDS, type ReportReason } from "../storeReports";
 import { actionWords, documentKindWords, documentNumber, settingWords } from "./activityWords";
 import { can, roleName } from "./perms";
@@ -92,6 +93,9 @@ const FIELD: Record<string, [string, string]> = {
   method: ["method", "الطريقة"],
   paidOn: ["paid on", "تاريخ الدفع"],
   reference: ["reference", "المرجع"],
+  /* a store's plan (shop.plan) */
+  plan: ["plan", "الباقة"],
+  paidUntil: ["paid until", "مدفوعة حتى"],
   /* a Bastah Ship mark (ship.order.mark) */
   shipState: ["delivery", "التوصيل"],
 };
@@ -141,6 +145,7 @@ function valueWords(t: T, action: string, field: string, v: string | null): stri
     const x = !Number.isFinite(n) ? String(v) : Math.round(n * 1000) % 1000 === 0 ? String(Math.round(n)) : n.toFixed(3).replace(/0$/, "");
     return t(`${x} JOD`, `${x} د.أ`);
   }
+  if (field === "plan" && isPlanId(v)) return t(PLAN_NAMES[v].en, PLAN_NAMES[v].ar);
   if (field === "status") {
     if (v === "new") return t("New", "جديد");
     if (v === "closed") return t("Closed", "مغلق");

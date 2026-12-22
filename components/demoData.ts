@@ -4,6 +4,7 @@ import { headerWithLanguage } from "./storeEnglish";
 import { demoConfig, perfumeStore } from "./storefront/demoStores";
 import type { VisitSource, VisitStats } from "./visitStats";
 import { FREE_DELIVERY_OFFER } from "./records";
+import { merchantPlan, PLANS_DEFAULT, type MerchantPlan } from "./plans";
 
 /* Everything the platform tour shows: a made-up perfume store with made-up products, orders,
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
@@ -523,6 +524,20 @@ export function readTourCarts(): TourCart[] {
   } catch {
     return [];
   }
+}
+
+/** The tour store's plan: Pro, so no screen of the tour is locked, paid for another 20 days, with what the store used of
+    its limits (its own products; pictures and campaign emails made up). Nothing here is saved. */
+export function tourPlan(nowMs = Date.now()): MerchantPlan {
+  const day = (add: number) => new Date(nowMs + 3 * HOUR + add * DAY).toISOString().slice(0, 10);
+  let products = 0;
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem("seen-products") ?? "[]");
+    if (Array.isArray(v)) products = v.filter((p) => p && typeof p === "object" && (p as { deletedAt?: unknown }).deletedAt == null).length;
+  } catch {
+    /* none to count */
+  }
+  return merchantPlan(PLANS_DEFAULT, { plan: "pro", since: day(-70), paidUntil: day(20) }, day(0), 0, { products, pictureBytes: 212_000_000, campaignEmails: 2_754 });
 }
 
 /** The sums of the tour's carts for a period (0: the last 7 days, 1: the last 30 days, 2: this month), as the server

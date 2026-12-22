@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { brandName, content } from "./content";
 import { inLang } from "./safeOrder";
 import { DashboardBar } from "./DashboardBar";
+import { PlanCard } from "./PlanCard";
 import { FlagJO } from "./Flag";
 import { usePrefs } from "./Prefs";
 import { shipWords, usePublicSettings } from "./platformPublic";
@@ -602,6 +603,9 @@ export function Settings() {
       {/* one column of cards, as wide as From Bastah's (FromBastah.tsx), so the fields keep a comfortable length */}
       <main data-lang-fade className="mx-auto max-w-[860px] px-5 py-8 md:px-10">
         <SettingsTop page="account" />
+
+        {/* his plan, what is paid and what he used of it (owner, 22 Dec 2026) */}
+        <PlanCard lang={lang} className={`${card} mb-[18px]`} />
 
         {/* a form, so Enter in any field saves (mock-up themes-account.js:724-727) */}
         <form

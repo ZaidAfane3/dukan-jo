@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlan } from "./planClient";
 import "./carts.css";
 import "./cartsFrames.css";
 import "./cartsList.css";
@@ -114,6 +115,8 @@ const words = {
     autoOff: "Automatic reminders are off",
     /* on, but held back as the server's sweep holds them: the store is closed (paused, not opened yet, suspended), or it
        sent its most reminders for these 24 hours */
+    autoPlan: "Automatic reminders are paused: they aren't in your plan",
+    autoOrders: "Automatic reminders wait: new orders in your store are paused",
     autoClosed: "Automatic reminders wait: your store is closed",
     autoFull: "Your store sent its most reminders for today: the rest go later",
     auto: "Automatic reminders",
@@ -178,6 +181,8 @@ const words = {
     allDone: "كل السلات وصلها تذكير",
     autoOn: "التذكيرات التلقائية تعمل",
     autoOff: "التذكيرات التلقائية متوقفة",
+    autoPlan: "التذكيرات التلقائية متوقفة: ليست ضمن باقتك",
+    autoOrders: "التذكيرات التلقائية تنتظر: الطلبات الجديدة في متجرك متوقفة مؤقتًا",
     autoClosed: "التذكيرات التلقائية تنتظر: متجرك مغلق",
     autoFull: "أرسل متجرك أقصى عدد من التذكيرات لليوم: البقية تُرسل لاحقًا",
     auto: "التذكيرات التلقائية",
@@ -622,6 +627,9 @@ export function AbandonedCarts() {
   /* whether the store's automatic reminders are on (its switch and Diwan's), and while on, whether they wait: the store
      is closed, or it sent its most for today */
   const [autoOn, setAutoOn] = useState(false);
+  /* he turned them on, but his plan has none: they are paused, and the page says why */
+  const plan = usePlan();
+  const [autoPlan, setAutoPlan] = useState(false);
   const [autoHeld, setAutoHeld] = useState<"closed" | "full" | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -683,6 +691,7 @@ export function AbandonedCarts() {
       setNext(typeof res.data.next === "string" ? res.data.next : null);
       setStats(statsOf(res.data));
       setAutoOn(res.data.auto?.on === true);
+      setAutoPlan(res.data.auto?.plan === true);
       setAutoHeld(res.data.auto?.closed === true ? "closed" : res.data.auto?.full === true ? "full" : null);
       shown(rg);
     } else {
@@ -801,8 +810,8 @@ export function AbandonedCarts() {
      in words, so the real state shows then. A closed store comes first: its reminders wait, whatever else is true */
   const allDone = top.open > 0 && top.notReminded === 0;
   const held = on && !tour ? autoHeld : null;
-  const status = held === "closed" ? t.autoClosed : allDone ? t.allDone : held === "full" ? t.autoFull : on ? t.autoOn : t.autoOff;
-  const statusOn = held !== "closed" && (allDone || on);
+  const status = !tour && autoPlan ? t.autoPlan : held === "closed" ? (plan?.free?.paused ? t.autoOrders : t.autoClosed) : allDone ? t.allDone : held === "full" ? t.autoFull : on ? t.autoOn : t.autoOff;
+  const statusOn = !(autoPlan && !tour) && held !== "closed" && (allDone || on);
 
   return (
     <div className="dash min-h-screen bg-page">

@@ -21,17 +21,16 @@ export const mediaRule = (kind: MediaKind): ImageRule => (kind === "background" 
      are sent (components/media.ts), so a real upload is usually 100 to 400 KB; the limit is only for what can't be shrunk.
    - one video (page background only): 25 MB, what the designer already promises (PICTURE_VIDEO_MAX). Videos are never
      re-encoded in the browser.
-   - one store in all: 500 MB and 5,000 files. That is room for about 1,000 products with several photos each at the sizes
-     the browser sends, while one store can never fill the database by itself. Files no saved page uses any more are
+   - one store in all: its plan's room (components/plans.ts pictureMb: 250 MB, 1 GB or 3 GB; checked in server/media.ts),
+     and 20,000 files, so a Pro store can fill its 3 GB. Files no saved page uses any more are
      cleared now and then, and when a store reaches it (server/media.ts sweepUnusedMedia).
    - one store in a day: 250 MB. A first big import of shrunk photos fits (about 1,000 of them), but a new account can't
-     pour its whole 500 MB in at once, so many fresh accounts can't fill the disk in an hour. Above all of this the
+     pour its whole room in at once, so many fresh accounts can't fill the disk in an hour. Above all of this the
      platform as a whole has a ceiling (server/media.ts storageFull). */
 export const MEDIA_LIMITS = {
   picture: PICTURE_MAX,
   video: PICTURE_VIDEO_MAX,
-  accountBytes: 500_000_000,
-  accountFiles: 5_000,
+  accountFiles: 20_000,
   accountDayBytes: 250_000_000,
 } as const;
 

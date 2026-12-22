@@ -38,7 +38,7 @@ const W: Record<string, [en: string, ar: string]> = {
   "shop.payment": ["Marked a payment as received", "سجّل دفعة"],
   /* testing D-5: a recorded payment corrected (the values before are in the line's details) */
   "shop.payment_edit": ["Corrected a recorded payment", "صحّح دفعة مسجّلة"],
-  /* no longer written (Bastah has no plans or free trial since 2026-11-16); kept so older log lines still read in words */
+  /* its plan or "paid until" changed (app/api/diwan/shops/[id]/plan) */
   "shop.plan": ["Changed a store's plan", "غيّر باقة متجر"],
   "shop.totp.off": ["Turned off a merchant's 2-step sign-in", "أوقف التحقق بخطوتين لتاجر"],
   /* "Show contacts" (security F08): a merchant's email and mobile shown, after the staff member's password */
@@ -113,7 +113,7 @@ const W: Record<string, [en: string, ar: string]> = {
   "flag.add": ["Added a feature flag", "أضاف ميزة"],
   "flag.change": ["Changed a feature flag", "عدّل ميزة"],
   "flag.remove": ["Removed a feature flag", "أزال ميزة"],
-  /* plans are gone (2026-11-16): these are no longer written, kept so older log lines still read in words */
+  /* the old plans table is gone (2026-11-16): these are no longer written, kept so older log lines still read in words */
   "plan.create": ["Created a plan", "أنشأ باقة"],
   "plan.update": ["Changed a plan", "عدّل باقة"],
   "plan.delete": ["Deleted a plan", "حذف باقة"],
@@ -158,6 +158,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   coupon_guesses: ["Wrong discount codes limit", "حد أكواد الخصم الخاطئة"],
   campaign_limits: ["Store campaign limits", "حدود حملات المتاجر"],
   sales_tax: ["Sales tax rates", "نسب ضريبة المبيعات"],
+  plans: ["Plans", "الباقات"],
   instagram_import: ["Import from Instagram", "الاستيراد من إنستغرام"],
   custom_domains: ["Connect your own domain", "ربط نطاق خاص"],
   store_english: ["Store language", "لغة المتجر"],

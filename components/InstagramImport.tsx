@@ -61,7 +61,7 @@ const FLY_MS = 650;
 /* login: "Connect with Instagram" (Meta's sign-in) can be offered: the server has its Meta settings
    (components/instagramConnect.ts) */
 type Status = { on: boolean; maxPosts: number; connected: boolean; username?: string; login?: boolean };
-type Fail = "pictures" | "full" | "gone" | "too-big";
+type Fail = "pictures" | "full" | "gone" | "too-big" | "plan";
 type Summary = { added: number; skipped: number; failed: number; why: Fail[]; stopped: string | null; left: number; landed: string[] };
 
 /* Arabic counts: «منشور واحد», «منشوران», «3 منشورات», «11 منشورًا» */
@@ -133,6 +133,7 @@ const copy = {
       full: "امتلأت مساحة الصور في متجرك.",
       gone: "بعض المنشورات لم تعد موجودة على إنستغرام.",
       "too-big": "قائمة منتجاتك كبيرة جدًا لإضافة المزيد.",
+      plan: "وصلت إلى عدد المنتجات في باقتك.",
     } as Record<Fail, string>,
     /* «تجدها من ضمن المنتجات المخفية», the last words a link to that list (owner, 16 Dec 2026) */
     afterNote: "تجدها من ضمن",
@@ -207,6 +208,7 @@ const copy = {
       full: "Your store's space for pictures is full.",
       gone: "Some posts are no longer on Instagram.",
       "too-big": "Your product list is too big to add more.",
+      plan: "You've reached your plan's number of products.",
     } as Record<Fail, string>,
     afterNote: "You'll find them in",
     seeImported: "See imported products",

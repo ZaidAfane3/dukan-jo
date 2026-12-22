@@ -1,5 +1,6 @@
 import { latin } from "../digits";
 import { cleanEmail, cleanLine, cleanLines, cleanMoney, visibleLength } from "../safe";
+import { cleanPlans, PLANS_DEFAULT, type PlansSetting } from "../plans";
 import { ARCHIVE_DEFAULT, archiveHoursOf, type ArchiveSetting } from "../orderArchive";
 
 /* The platform settings Diwan can change (platform_settings rows), their starting values and the rules each value must pass.
@@ -283,6 +284,9 @@ export type PlatformSettings = {
      online sales counted on each product), never how many sold, and the store reads no orders. Off: no places are sent
      and shoppers are not offered the sort. On by default (the owner chose to have it). */
   best_selling: { on: boolean };
+  /* the plans (owner, 22 Dec 2026; components/plans.ts): each one's price and limits, the plan of a store nobody gave one,
+     and what happens once "paid until" has passed. Not public: a merchant reads his own plan (GET /api/plan). */
+  plans: PlansSetting;
 };
 /** One answer of the "How did you hear about Bastah?" pop-up: its id (a-z, 0-9 and "-", never "other" or "skip") and words */
 export type HeardChoice = { id: string; en: string; ar: string };
@@ -293,11 +297,11 @@ export const okHeardId = (id: unknown): id is string => typeof id === "string" &
 export type SettingKey = keyof PlatformSettings;
 
 /* Bastah once sold domains, with a "domain_prices" setting; it no longer does, so that key is gone from here (a merchant
-   may connect a domain he already owns since 16 Dec 2026: custom_domains, a switch only; buying one comes later). The same goes for "trial_days": Bastah has no plans and no free trial.
+   may connect a domain he already owns since 16 Dec 2026: custom_domains, a switch only; buying one comes later). The same goes for "trial_days": Bastah has no free trial (its plans came back on 22 Dec 2026: "plans").
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "bastah_card", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "coupon_guesses", "campaign_limits", "sales_tax"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "bastah_card", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "coupon_guesses", "campaign_limits", "sales_tax", "plans"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
@@ -397,6 +401,7 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   coupon_guesses: COUPON_GUESS_DEFAULTS,
   /* one campaign a store every 3 days (owner, 22 Dec 2026) */
   campaign_limits: CAMPAIGN_LIMIT_DEFAULTS,
+  plans: PLANS_DEFAULT,
   /* SAMPLE rates (19 Dec 2026): Jordan's 16% general rate as the standard; the owner confirms the list with an accountant */
   sales_tax: SALES_TAX_DEFAULTS,
   /* SAMPLE default: on, as the mock-up shows it (13 Dec 2026) */
@@ -904,6 +909,8 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       const standard = wholeIn(v.standard, 0, 10_000);
       return standard === null || !rates.includes(standard) ? null : { rates, standard };
     }
+    case "plans":
+      return cleanPlans(v);
     case "campaign_limits": {
       /* a whole number of days; left out takes its starting value, wrong is refused, never rounded */
       if (!isObj(v)) return null;

@@ -18,6 +18,7 @@ import { sellPlatform } from "@/server/storeOrders";
 import { cleanSetup } from "@/components/safeAccount";
 import { readyToSell, type SellNeed } from "@/components/safeOrder";
 import { readSetting } from "@/server/settings";
+import { planForMerchant } from "@/server/plans";
 
 export const dynamic = "force-dynamic";
 
@@ -111,7 +112,8 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
               /* its own domain, if it connected one (server/customDomains.ts): the domain and where it stands only */
               sd.domain AS custom_domain, sd.status AS custom_domain_status, sd.problem AS custom_domain_problem,
               CASE WHEN ct.id IS NULL THEN (SELECT l.meta->'name' FROM audit_log l WHERE l.action = 'theme.delete' AND l.target_type = 'theme'
-                                              AND l.target_id = s.theme_id ORDER BY l.at DESC LIMIT 1) END AS theme_deleted_name
+                                              AND l.target_id = s.theme_id ORDER BY l.at DESC LIMIT 1) END AS theme_deleted_name,
+              s.plan, s.plan_since::text AS plan_since, s.plan_paid_until::text AS plan_paid_until
          FROM shops s JOIN accounts a ON a.id = s.account_id
          LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true
          LEFT JOIN catalog_themes ct ON ct.id = s.theme_id
@@ -175,7 +177,17 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
     if (again[0]) Object.assign(sh0, again[0]);
   }
   /* asked together, each on its own (none needs another's answer): */
-  const [activity, visitors30, saved, platform, merchantLog] = await Promise.all([
+  const [planHistory, activity, visitors30, saved, platform, merchantLog] = await Promise.all([
+    /* who gave it which plan, and when (the activity log's own lines), for staff who may open the payments */
+    billing
+      ? part(
+          true,
+          `SELECT l.id, l.at, l.staff_id, st.name AS staff_name, l.action, l.target_type, l.target_id, l.reason, l.meta
+             FROM audit_log l LEFT JOIN staff st ON st.id = l.staff_id
+            WHERE l.target_type = 'shop' AND l.target_id = $1::text AND l.action = 'shop.plan' ORDER BY l.at DESC, l.id DESC`,
+          `SELECT count(*)::int AS n FROM audit_log l WHERE l.target_type = 'shop' AND l.target_id = $1::text AND l.action = 'shop.plan'`,
+        ).then((p) => p && describeActivity(pool, p.rows).then((rows) => ({ rows, count: p.count })))
+      : null,
     /* the activity lines in words (server/activityDetail.ts: only safe facts leave the server) */
     activityRaw && describeActivity(pool, activityRaw.rows).then((rows) => ({ rows, count: activityRaw.count })),
     /* visitors of its store at its link over the last 30 days: a count only (server/storeVisits.ts) */
@@ -218,8 +230,12 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
   /* the words of his answer, from Diwan's list of choices (null: "other", "skip", none, or a choice since removed) */
   const heardChoice = shopRow.heard_about ? (await readSetting("heard_about")).choices.find((c) => c.id === shopRow.heard_about) : undefined;
   const heardLabel = heardChoice ? { en: heardChoice.en, ar: heardChoice.ar } : null;
+  /* its plan as the merchant sees it (server/plans.ts): the one whose limits count, the free start's orders, what he used */
+  const plan = shop[0] ? await planForMerchant(id) : null;
   return answer({
     result: "ok",
+    plan,
+    planHistory,
     shop: shop[0] && { ...shopRow, visitors_30: visitors30, not_ready: notReady, heard_label: heardLabel },
     theme,
     payments: payments && { ...payments, total: payments.total ?? "0" },

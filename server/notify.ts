@@ -4,7 +4,7 @@ import { PRIVATE_PARAMS, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmailSoon } from "./email";
 import {
-  contactMessageEmail, documentStatusEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
+  contactMessageEmail, documentStatusEmail, freePausedEmail, freeUsedEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
   ticketRepliedEmail, twoStepOffEmail, twoStepOnEmail, wordsIn,
 } from "./emailWords";
 import { stockAlertEmail, type ReceiptOrder } from "./emailWords";
@@ -48,13 +48,16 @@ import type { StockAlert } from "./stockAlerts";
                                                 sealed, and the language he wrote in (lang); emailed too, always, with
                                                 no "Reply" to the visitor (it would show his full address): the email's
                                                 button opens the message in the bell, where the merchant replies
-   Bastah has no plans or free trial, so the old planChanged kind is no longer sent, and "Log in as merchant" was removed
+     freeUsed        { orders, days }           his last free order came: he has `days` days to choose a plan
+                                                (server/freeStart.ts); emailed too
+     freePaused      {}                         those days ended with no plan: new customer orders are paused; emailed too
+   The old planChanged kind is no longer sent, and "Log in as merchant" was removed
    on 2026-11-16, so neither is the old supportViewed kind (the bell still words both for older messages). Announcements are not sent with
    this: they are rows in announcements, shown to whoever they are for. */
 export type NotifyKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
   | "paymentReceived" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn"
-  | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "contactMessage";
+  | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "contactMessage" | "freeUsed" | "freePaused";
 
 /* the free-text details (a ticket's subject, a staff note, a suspension reason) are stored encrypted; numbers, kinds
    and statuses stay plain so the bell can find a ticket's notices. db() opens them again on the way out. */
@@ -88,6 +91,8 @@ const EMAILED = new Set<NotifyKind>([
   "orderPlaced", "ticketReplied", "documentStatus", "shopSuspended", "shopReactivated", "shipFailed", "twoStepOff", "twoStepOn",
   /* a visitor's message from his store's contact form: the email tells him, and its button opens it to reply */
   "contactMessage",
+  /* his free orders are used, and his new orders paused: he must know even if he doesn't open Bastah */
+  "freeUsed", "freePaused",
 ]);
 
 type Params = Record<string, string | number>;
@@ -107,6 +112,10 @@ function wordsFor(kind: NotifyKind, p: Params, noticeId?: string | number): Word
       return (l) => shopSuspendedEmail(l, { reason: String(p.reason ?? "") });
     case "shopReactivated":
       return (l) => shopReactivatedEmail(l);
+    case "freeUsed":
+      return (l) => freeUsedEmail(l, { orders: Number(p.orders) || 0, days: Number(p.days) || 0 });
+    case "freePaused":
+      return (l) => freePausedEmail(l);
     case "shipFailed":
       return (l) => shipFailedEmail(l, { number: p.number, note: String(p.note ?? "") });
     case "twoStepOff":

@@ -5,6 +5,9 @@ import { useEffect, useState } from "react";
 import { usePrefs } from "./Prefs";
 import { SIGNED_OUT_ELSEWHERE, SIGNED_OUT_NOTE } from "./accounts";
 import { signedInAs } from "./demoSandbox";
+import { askPlanHref, type PlanAsk } from "./plans";
+import { usePlan } from "./planClient";
+import { planLockWords } from "./PlanLock";
 import { signInAddress } from "./safe";
 import { lastNotReady, SAVE_REFUSED, SAVE_WAITING, THEME_NOT_BOUGHT } from "./serverSync";
 import { notSavedText } from "./ReadyToSell";
@@ -31,6 +34,9 @@ const words = {
     "design-stale": "Your design change was not saved: the store design was changed in another window or device after this page opened. The newest design is shown now, and your change is kept as a draft: open the store designer to see it.",
     "theme-not-bought": "This theme isn't bought yet. Buy it from the Theme store to use it.",
     "not-ready": "Not saved: your store isn't ready to go live yet. Finish what's still missing (the setup steps, a way to pay, or delivery: with your own courier, Bastah approves its proof first, or turn on pickup), then save again.",
+    "plan-products": "You've reached your plan's number of products. What you added is kept in Deleted products: restore it once there is room, or ask to upgrade.",
+    "plan-next": "The next-order code isn't in your plan, so it was saved switched off.",
+    "plan-video": "The background video isn't in your plan, so your store keeps the background it had.",
     waiting: "Your latest changes are not saved yet: no connection. They are kept on this device and will be saved by themselves once you are back online.",
     close: "Close",
   },
@@ -46,12 +52,17 @@ const words = {
     "design-stale": "لم يُحفظ تعديلك على التصميم: تغيّر تصميم المتجر من نافذة أو جهاز آخر بعد فتح هذه الصفحة. يظهر الآن أحدث تصميم، وتعديلك محفوظ كمسودة: افتح تصميم المتجر لتراه.",
     "theme-not-bought": "لم تشترِ هذا الثيم بعد. اشترِه من متجر الثيمات لتستخدمه.",
     "not-ready": "لم يُحفظ: متجرك غير جاهز للنشر بعد. أكمل ما ينقصه (خطوات الإعداد، أو طريقة دفع، أو التوصيل: مع مندوبك الخاص توافق بسطة على إثباته أولًا، أو فعّل الاستلام من المتجر)، ثم احفظ مرة أخرى.",
+    "plan-products": "وصلت إلى عدد المنتجات في باقتك. ما أضفته محفوظ في المنتجات المحذوفة: استعده حين تتوفر مساحة، أو اطلب الترقية.",
+    "plan-next": "كود الطلب القادم ليس ضمن باقتك، فحُفظ متوقفًا.",
+    "plan-video": "فيديو الخلفية ليس ضمن باقتك، فبقيت خلفية متجرك كما كانت.",
     waiting: "لم تُحفظ آخر تعديلاتك بعد: لا يوجد اتصال. هي محفوظة على هذا الجهاز وستُحفظ تلقائيًا عند عودة الاتصال.",
     close: "إغلاق",
   },
 };
 /* the button to the theme store, on the theme he has not bought (ThemeStore.tsx ?theme=) */
 const buyWords = { en: "Buy it", ar: "اشترِه" };
+/* what his plan held back: the button to ask for the upgrade (components/plans.ts askPlanHref) */
+const PLAN_ASK: Partial<Record<string, PlanAsk>> = { "plan-products": "products", "plan-next": "nextOrder", "plan-video": "backgroundVideo" };
 /* the button to sign in, on "You were signed out" when it shows anywhere but the sign-in page */
 const signInWords = { en: "Sign in", ar: "تسجيل الدخول" };
 
@@ -60,6 +71,7 @@ const said = (v: unknown): v is Why => typeof v === "string" && v !== "close" &&
 
 export function SaveNotice() {
   const { lang } = usePrefs();
+  const plan = usePlan();
   const [why, setWhy] = useState<Why | null>(null);
   /* for "theme-not-bought": the theme, so "Buy it" opens the theme store on it */
   const [theme, setTheme] = useState("");
@@ -130,6 +142,8 @@ export function SaveNotice() {
   }, []);
 
   const w = words[lang];
+  const about = why ? PLAN_ASK[why] : undefined;
+  const planFor = about === "products" ? (plan?.more.products ?? null) : about === "nextOrder" || about === "backgroundVideo" ? (plan?.from[about] ?? null) : null;
   const buy = why === "theme-not-bought" ? `/themes${theme ? `?theme=${theme}` : ""}` : null;
   /* off the sign-in page, "You were signed out" carries the way to sign in, back to this page afterwards */
   const signInTo = signedOutNote && !pathname.startsWith("/signup") && typeof window !== "undefined" ? signInAddress(`${window.location.pathname}${window.location.search}`) : null;
@@ -165,6 +179,12 @@ export function SaveNotice() {
                 <>
                   {" "}
                   <a href={buy} onClick={() => setWhy(null)}>{buyWords[lang]}</a>
+                </>
+              )}
+              {about && (
+                <>
+                  {" "}
+                  <a href={askPlanHref(about, planFor)} onClick={() => setWhy(null)}>{planLockWords[lang].ask}</a>
                 </>
               )}
               {signInTo && (

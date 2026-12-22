@@ -22,7 +22,7 @@ import { anyCategoryOf, type CategoryItem } from "./categories";
 import { lineStock } from "./basketKeys";
 import { cartKey, cartLinkOf, useServerCart } from "./visitorCart";
 import { PIC_SIZES } from "../picture";
-import { useVisitorRefresh } from "./visitorStore";
+import { useVisitorRefresh, useVisitorStore } from "./visitorStore";
 import { motion, useReducedMotion } from "framer-motion";
 import { hasPayLogo, PaymentMethodIcon } from "../PaymentMethodIcon";
 import { CopyGlyph, CopyStatus, useCopyFeedback } from "../CopyButton";
@@ -114,6 +114,7 @@ const words = {
     cardNote: "No card details are asked and nothing is charged now. The store will contact you about payment.",
     /* PLACEHOLDER until merchants can add their own CliQ alias: shown when Diwan has no CliQ note */
     cliqDefault: "After you place the order, the store will send you its CliQ alias to pay.",
+    ordersPaused: "Orders are paused for now",
     noPay: "This store can't take orders right now: no way to pay is available. Please try again later.",
     placing: "Placing your order…",
     stillPlacing: "Still sending your order. Keep this page open, it can take a few seconds.",
@@ -288,6 +289,7 @@ const words = {
     payCard: "بطاقة",
     cardNote: "لا تُطلب بيانات البطاقة ولا يُخصم أي مبلغ الآن. سيتواصل معك المتجر بخصوص الدفع.",
     cliqDefault: "بعد تأكيد الطلب سيرسل لك المتجر اسم كليك الخاص به للدفع.",
+    ordersPaused: "الطلبات متوقفة مؤقتًا",
     noPay: "لا يستقبل هذا المتجر طلبات الآن: لا توجد طريقة دفع متاحة. حاول مرة أخرى لاحقًا.",
     placing: "جارٍ إرسال طلبك…",
     stillPlacing: "ما زلنا نرسل طلبك. أبقِ هذه الصفحة مفتوحة، قد يستغرق ذلك بضع ثوانٍ.",
@@ -622,6 +624,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const w = words[lang];
   /* the public store: after an order (or a "changed" answer) the store's products are read again, so what just sold out shows as sold out */
   const refreshStore = useVisitorRefresh();
+  const ordersPaused = useVisitorStore()?.ordersPaused === true;
   /* Each checkout's own view: the step it is on, the lines the server (or the catalog) could not keep as they were at
      its last try (named for him), what changed, what stopped its last press and its thank-you. The basket's and "Buy it
      now"'s are kept apart (`which`), so nothing one does (a switch, an answer that comes back late) touches the other's.
@@ -1338,11 +1341,14 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       if (first) document.getElementById(`co-${first}`)?.focus();
       return;
     }
+    /* paused since the page opened: the store is read again, so its bar and cart say so from now on */
+    if (j.result === "orders-paused") void refreshStore?.();
     /* what really happened, not always "check your connection" */
     setSendErr(
       j.result === "store-busy" ? w.errBusy
       : status === 429 ? w.errSlow
       : j.result === "closed" ? w.errClosed
+      : j.result === "orders-paused" ? w.ordersPaused
       : status === 409 && j.result === "too-big" ? w.errTooBig
       : status === 404 ? w.errGone
       : status === 403 ? w.errForbidden
@@ -1500,10 +1506,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const next = () => (step === "cart" ? setStep("details") : place());
   /* every way to pay is off (Bastah's settings in Diwan, or none he chose), or no delivery set up and no pickup: no
      order can be placed, and the button shows it */
-  const cantOrder = (!pays.length || noDelivery) && lines.length > 0 && step !== "done";
-  const cantOrderText = noDelivery ? w.noDelivery : w.noPay;
-  const blocked = cantOrder && step === "details";
+  /* (or the store's new orders are paused for now: said from the basket on, and the details aren't asked at all) */
+  const cantOrder = (ordersPaused || !pays.length || noDelivery) && lines.length > 0 && step !== "done";
+  const cantOrderText = ordersPaused ? w.ordersPaused : noDelivery ? w.noDelivery : w.noPay;
+  const blocked = cantOrder && (step === "details" || ordersPaused);
   const heading: CSSProperties = { fontFamily: "var(--sf-heading)" };
+  /* in place of the checkout's details while orders are paused: nothing to fill in */
+  const pausedView = <p role="status" className="py-10 text-center text-base font-semibold">{w.ordersPaused}</p>;
 
   /* free delivery is only promised when the order can be delivered and is not picked up */
   /* (not while a speed his free delivery does not cover is chosen) */
@@ -2127,7 +2136,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             lostShown.length ? soldOutView : emptyView
           ) : luxe ? (
             <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-[minmax(0,1fr)_330px] md:gap-10">
-              <div>{step === "details" ? detailsView : cartView}</div>
+              <div>{step === "details" ? (ordersPaused ? pausedView : detailsView) : cartView}</div>
               {/* the summary stays beside the products (under them on a phone) */}
               {(wideCart || step === "details" || !!freeLine || !!couponBox) && (
               <aside className="self-start rounded-[var(--sf-r2,16px)] border border-[color-mix(in_srgb,var(--sf-accent)_28%,transparent)] bg-sf-text/[0.03] p-5 md:sticky md:top-0">
@@ -2151,7 +2160,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
               )}
             </div>
           ) : step === "details" ? (
-            detailsView
+            ordersPaused ? pausedView : detailsView
           ) : (
             cartView
           )}

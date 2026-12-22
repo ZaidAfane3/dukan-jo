@@ -13,7 +13,7 @@ export function cleanWhen(v: unknown): Date | null | undefined {
 }
 
 /** Who it is for, as Diwan's pickers send it: every store, the stores that sign up while it is out ("new stores": made at
-    or after its start), or chosen stores (checked to exist). Null when it is none of these: Bastah has no plans, so
+    or after its start), or chosen stores (checked to exist). Null when it is none of these: there is no audience by plan, so
     "stores on chosen plans" is not an option. Shared by announcements, pop-ups and pages. */
 export async function cleanAudience(v: unknown): Promise<Audience | null> {
   const aud = v && typeof v === "object" ? (v as Record<string, unknown>) : null;

@@ -1,4 +1,5 @@
 import { PUBLIC_PRODUCT_FIELDS, salesRanks, type PublicSetup, type PublicStore } from "@/components/publicStore";
+import { ordersPaused, planOf } from "./plans";
 import { cleanColours, cleanCoupon, cleanProductWords, parseList, PRODUCT_MAX } from "@/components/records";
 import { freeDeliveryShown, legacyFreeDelivery } from "@/components/discounts";
 import { readSettings } from "./settings";
@@ -178,6 +179,8 @@ export async function publicStore(slug: string, read?: StoreRows | null): Promis
   if (shaped.status === "open") {
     const ratings = await shownRatings(shop.account_id).catch((e) => (console.error("[ratings]", shop.account_id, e), []));
     if (ratings.length) shaped.ratings = ratings;
+    /* it takes no new orders for now (server/freeStart.ts): said on the store and in its cart; never why */
+    if (await planOf(shop.account_id).then(ordersPaused).catch((e) => (console.error("[free start]", shop.account_id, e), false))) shaped.ordersPaused = true;
   }
   return shaped;
 }

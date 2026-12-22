@@ -12,6 +12,8 @@
    processing fees (customers pay the merchant directly) and what he pays his own courier for a paid delivery (the fee
    the customer paid passes on to it). Styled by components/reports.css (.rp-sec…). */
 
+import { usePlan } from "./planClient";
+import { PlanLock } from "./PlanLock";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { dateLocale } from "./content";
@@ -209,6 +211,7 @@ export function profitNoteOf(
 export function ReportSections({ lang, tab, figures, prev, products, period, activity, activityOn }: Props) {
   const w = reportsCopy[lang];
   const s = w.sec;
+  const plan = usePlan();
   const cur = w.currency;
   const money = (n: number) => `${merchantMoney(n)} ${cur}`;
   const cats = useCategoryItems(products);
@@ -230,6 +233,8 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
     return s.manual;
   };
 
+  /* the costs and the profit are in a higher plan (components/plans.ts reportProfit): a locked card instead */
+  const noProfit = !!plan && !plan.features.reportProfit;
   if (tab === "summary") {
     /* every entry on its own day (sectionNumbers.ts summaryFigures): net sales after refunds − sales with unknown cost −
        total costs = net profit, always, to the fils */
@@ -272,19 +277,22 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
             <Money value={f.net} currency={cur} />
           </Big>
         </Card>
-        <Card info={s.costs} size={6} side={badge(totalCosts, before.costs, true)}>
+        {noProfit && plan && (
+          <PlanLock lang={lang} feature="reportProfit" plan={plan.from.reportProfit} text={lang === "ar" ? "ما كلّفتك مبيعاتك وما بقي لك منها، بعد تكلفة المنتجات والتوصيل المجاني." : "What your sales cost you and what is left for you, after product costs and free delivery."} style={{ gridColumn: "1 / -1" }} />
+        )}
+        {!noProfit && <Card info={s.costs} size={6} side={badge(totalCosts, before.costs, true)}>
           <Big tone="bad">
             <Money value={totalCosts} currency={cur} />
           </Big>
-        </Card>
-        <Card info={s.profit} size={6} side={badge(netProfit, before.profit)}>
+        </Card>}
+        {!noProfit && <Card info={s.profit} size={6} side={badge(netProfit, before.profit)}>
           <Big tone="good" note={profitNote ? <small className="rp-note">{profitNote}</small> : undefined}>
             <Money value={netProfit} currency={cur} />
           </Big>
-        </Card>
+        </Card>}
         <Card info={s.summary} size={12}>
           <ul className="rp-sum">
-            {rows.map((r) => (
+            {rows.filter((r) => !noProfit || ![s.cogs, s.unknownLine, s.costs, s.profit].some((x) => x === r.info)).map((r) => (
               <li key={r.info.title}>
                 <span className="rp-sum-name">
                   <InfoTip info={r.info} />

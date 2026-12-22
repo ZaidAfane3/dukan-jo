@@ -3,11 +3,13 @@ import type { NextRequest, NextResponse } from "next/server";
 import { answer, currentAccount, otherAccount, sameOrigin, tooMany, tooManyFor, type SessionAccount } from "@/server/auth";
 import { GUEST_COOKIE } from "@/components/guest";
 import { readSetting } from "@/server/settings";
+import { planHas, planOf, planRefusal } from "@/server/plans";
 
 /* What every Instagram import call checks first (app/api/instagram and its parts): signed in, the page's account is the
    session's (server/auth.ts otherAccount: 409 "other-account"), a change only from Bastah's own pages (403
    "forbidden"), not suspended (423), within the merchant routes' ceiling and the call's own limit (429 "slow-down"),
-   and Diwan has the import on (platform setting instagram_import; off: 403 "off"). Gives the account and the setting,
+   and Diwan has the import on (platform setting instagram_import; off: 403 "off") and
+   his plan has it (403 "plan"). Gives the account and the setting,
    or the answer to send. */
 export async function igCall(
   req: NextRequest,
@@ -24,6 +26,11 @@ export async function igCall(
   const set = await readSetting("instagram_import");
   if (!set.on && !offOk) return answer({ result: "off" }, 403);
   if (req.method !== "GET" && a.suspended) return answer({ result: "suspended" }, 423);
+  /* his plan has the import (server/plans.ts); disconnecting Instagram always works */
+  if (!offOk && req.method !== "DELETE") {
+    const plan = await planOf(a.id);
+    if (!planHas(plan, "instagram")) return answer(planRefusal(plan, "instagram"), 403);
+  }
   return { a, set };
 }
 

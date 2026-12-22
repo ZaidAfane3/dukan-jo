@@ -18,6 +18,8 @@ import { resendTurn } from "./resendPace";
 import { readSetting, readSettings, type Reader } from "./settings";
 import type { CampaignLimits } from "@/components/diwan/platformSettings";
 import { promoKey, promoOffAmong, shopperReady } from "./shoppers";
+import { campaignEmailsUsed, planHas, planOf, planRefusal } from "./plans";
+import { planWithMore, type PlanId } from "@/components/plans";
 
 /* Marketing campaigns (Marketing > Campaigns; tables store_campaigns, store_campaign_recipients, store_unsubscribes in
    server/schema.ts; the rules of the texts and the audience in components/campaignRules.ts).
@@ -431,6 +433,8 @@ export async function listCampaigns(accountId: string, before: string | null) {
     /* Diwan's campaign_tracking: off, the page shows no Opened / Clicked */
     tracking: (await readSetting("campaign_tracking")).on,
     slug: shop?.slug ?? "",
+    /* his plan's emails for this Jordan month and what went of them (server/plans.ts); null: his plan has no campaigns */
+    month: await planOf(accountId, pool).then(async (p) => (planHas(p, "campaigns") ? { limit: p.limits.campaignEmails, used: await campaignEmailsUsed(accountId, pool) } : null)),
   };
 }
 
@@ -495,6 +499,11 @@ export type StartResult =
      WhatsApp can't be sent yet */
   | { status: 409; body: { result: "not-draft" | "no-recipients" | "mobile-soon"; status?: CampaignStatus } }
   | { status: 423; body: { result: "suspended" } }
+  /* his plan has no campaigns (`plan`: the lowest that does) */
+  | { status: 403; body: ReturnType<typeof planRefusal> }
+  /* it would send more than his plan's emails left this month: how many the plan has, how many went, are left and this one
+     would send, and the lowest plan with more (null: none) */
+  | { status: 409; body: { result: "plan-limit"; limit: number; used: number; left: number; asked: number; plan: PlanId | null } }
   /* the store's last campaign started less than campaign_limits.gapDays days ago; the next may start at nextAt */
   | { status: 429; body: { result: "too-soon"; gapDays: number; nextAt: string } }
   /* email is not set up on this server (RESEND_API_KEY / EMAIL_FROM) */
@@ -528,6 +537,8 @@ export async function startCampaign(accountId: string, id: string): Promise<Star
     /* the settings through this transaction's own connection, never a second one from the pool while it is held (r3
        PR #47: every start at once each held one and waited for another) */
     const { campaign_limits: limits, campaign_tracking: tracking } = await readSettings(["campaign_limits", "campaign_tracking"], c);
+    const plan = await planOf(accountId, c);
+    if (!planHas(plan, "campaigns")) return await done({ status: 403 as const, body: planRefusal(plan, "campaigns") });
     /* read under the store's lock, so a campaign started a moment ago (committed) counts too */
     const nextAt = iso((await c.query(`SELECT ${NEXT_AT} AS next_at`, [accountId, limits.gapDays])).rows[0]?.next_at);
     if (nextAt && Date.parse(nextAt) > Date.now()) return await done({ status: 429 as const, body: { result: "too-soon" as const, gapDays: limits.gapDays, nextAt } });
@@ -536,6 +547,15 @@ export async function startCampaign(accountId: string, id: string): Promise<Star
     const lang = campaignLang(cur);
     const people = (await peopleOf(c, accountId, cur.channel)).filter((p) => matches(p, cur.audience, now));
     if (!people.length) return await done({ status: 409 as const, body: { result: "no-recipients" as const } });
+    /* his plan's emails for this Jordan month (server/plans.ts), counted under the same lock: a campaign goes whole or not
+       at all, so its customers never get half of it */
+    if (cur.channel === "email") {
+      const limit = plan.limits.campaignEmails;
+      const used = await campaignEmailsUsed(accountId, c);
+      const left = Math.max(0, limit - used);
+      if (people.length > left)
+        return await done({ status: 409 as const, body: { result: "plan-limit" as const, limit, used, left, asked: people.length, plan: planWithMore(plan.setting, plan.active, "campaignEmails") } });
+    }
     /* in parts, so a big list never makes one huge query */
     for (let i = 0; i < people.length; i += 2_000) {
       const part = people.slice(i, i + 2_000);

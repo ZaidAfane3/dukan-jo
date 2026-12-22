@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { Select, statusOptions, storeLink } from "@/components/diwan/shopBits";
 import { Accent, Btn, card, chip, downloadCsv, Empty, field, Loaded, PageHead, send, LoadMore, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { tell } from "@/components/diwan/dialogs";
+import { PLAN_STATES, type FreeStart, type PlanId } from "@/components/plans";
+import { PLAN_STATE_WORDS, PlanCell } from "@/components/diwan/planBits";
 import { StoresTable } from "@/components/diwan/overviewBits";
 import { askOwnPassword, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { ShopsSkeleton } from "@/components/diwan/skeletons";
@@ -38,11 +40,17 @@ type Row = {
   created_at: string;
   theme_id: string | null;
   theme_name: { en?: string; ar?: string } | null;
+  /* its plan (null: none given, the free start), its last paid day and whether that has passed */
+  plan: PlanId | null;
+  plan_paid_until: string | null;
+  overdue: boolean;
+  /* where it is on the free start (components/plans.ts freeStart), null once it has a plan; not in the export's rows */
+  free?: FreeStart | null;
 };
 type List = { rows: Row[]; total: number; page: number; pages: number; canExport: boolean };
 
-const FILTERS = ["status", "setup", "published", "ship", "sort"] as const;
-type Filters = Record<(typeof FILTERS)[number], string>;
+type FilterKey = "status" | "setup" | "published" | "ship" | "plan" | "sort";
+type Filters = Record<FilterKey, string>;
 /* the search, filters and sort, kept in the address so Back from a store brings the list back as it was */
 const LIST = {
   q: typedText(100),
@@ -50,6 +58,7 @@ const LIST = {
   setup: oneOf(["", "done", "partial", "none"]),
   published: oneOf(["", "yes", "no"]),
   ship: oneOf(["", "yes", "no"]),
+  plan: oneOf(["", ...PLAN_STATES]),
   sort: oneOf(["newest", "seen", "name", "products", "orders", "sales"]),
 };
 
@@ -65,7 +74,7 @@ export default function ShopsPage() {
   const typed = list.q;
   const setTyped = (q: string) => setList({ q });
   const [q, setQ] = useState(typed.trim());
-  const filters: Filters = { status: list.status, setup: list.setup, published: list.published, ship: list.ship, sort: list.sort };
+  const filters: Filters = { status: list.status, setup: list.setup, published: list.published, ship: list.ship, plan: list.plan, sort: list.sort };
   const [exporting, setExporting] = useState(false);
 
   /* the search runs a moment after typing stops */
@@ -98,7 +107,7 @@ export default function ShopsPage() {
       return;
     }
     downloadCsv(`bastah-stores-${new Date().toISOString().slice(0, 10)}.csv`, [
-      ["id", "store number", "store", "link", "owner", "email", "phone", "status", "setup", "published", "bastah ship", "products", "store page orders", "store page sales JOD", "orders added by merchant", "sales added by merchant JOD", "last seen", "signed up"],
+      ["id", "store number", "store", "link", "owner", "email", "phone", "status", "plan", "paid until", "setup", "published", "bastah ship", "products", "store page orders", "store page sales JOD", "orders added by merchant", "sales added by merchant JOD", "last seen", "signed up"],
       ...(j.rows as Row[]).map((r) => [
         r.id,
         r.store_number ?? "",
@@ -108,6 +117,8 @@ export default function ShopsPage() {
         r.email,
         r.phone,
         r.status,
+        r.plan ?? "free start",
+        r.plan_paid_until ?? "",
         `${r.setup_done}/6`,
         r.opened ? "yes" : "no",
         r.ship_mode === "seen" ? "yes" : "no",
@@ -163,9 +174,9 @@ export default function ShopsPage() {
 
       <FilterBar
         className="mb-4"
-        count={(["status", "setup", "published", "ship"] as const).filter((k) => filters[k]).length}
+        count={(["status", "setup", "published", "ship", "plan"] as const).filter((k) => filters[k]).length}
         onClear={() => {
-          setList({ status: "", setup: "", published: "", ship: "" });
+          setList({ status: "", setup: "", published: "", ship: "", plan: "" });
         }}
         search={
           <input
@@ -179,7 +190,7 @@ export default function ShopsPage() {
           />
         }
       >
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         <Select label={t("Status", "الحالة")} value={filters.status} onChange={setFilter("status")} options={[{ value: "", label: `${t("Status", "الحالة")}: ${all}` }, ...statusOptions(t)]} />
         <Select
           label={t("Setup", "الإعداد")}
@@ -210,6 +221,15 @@ export default function ShopsPage() {
             { value: "", label: `${t("Bastah Ship", "شحن بسطة")}: ${all}` },
             { value: "yes", label: t("Uses Bastah Ship", "يستخدم شحن بسطة") },
             { value: "no", label: t("Own delivery", "توصيل خاص") },
+          ]}
+        />
+        <Select
+          label={t("Plan", "الباقة")}
+          value={filters.plan}
+          onChange={setFilter("plan")}
+          options={[
+            { value: "", label: `${t("Plan", "الباقة")}: ${all}` },
+            ...PLAN_STATES.map((x) => ({ value: x, label: t(PLAN_STATE_WORDS[x].en, PLAN_STATE_WORDS[x].ar) })),
           ]}
         />
       </div>
@@ -246,8 +266,9 @@ export default function ShopsPage() {
                   rows={d.rows}
                   onOpen={(id) => router.push(`/diwan/shops/${id}`)}
                   more={{
-                    head: [t("Products", "المنتجات"), t("Orders (store page / added)", "الطلبات (صفحة المتجر / مضافة)"), t("Sales (store page / added)", "المبيعات (صفحة المتجر / مضافة)"), t("Dates", "التواريخ")],
+                    head: [t("Plan", "الباقة"), t("Products", "المنتجات"), t("Orders (store page / added)", "الطلبات (صفحة المتجر / مضافة)"), t("Sales (store page / added)", "المبيعات (صفحة المتجر / مضافة)"), t("Dates", "التواريخ")],
                     cells: (r) => [
+                      <PlanCell key="plan" plan={r.plan} free={r.free ?? null} paidUntil={r.plan_paid_until} overdue={r.overdue} />,
                       f.num(r.product_count),
                       /* through the store page, and under it what the merchant added himself */
                       <>

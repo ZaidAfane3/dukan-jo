@@ -6,6 +6,8 @@ import { MEDIA_WIDTHS } from "@/components/picture";
 import { SITE_HOST } from "@/components/siteAddress";
 import { openBytes, seal, sealBytes } from "./crypto";
 import { kindOfMime, stripMetadata, stripPdf, videoLooksReal } from "./mediaBytes";
+import { planHas, planOf } from "./plans";
+import { pictureBytes } from "@/components/plans";
 
 /* The pictures and videos of the merchants' stores: product photos, logos, the designer's pictures and the page
    background. Each file is kept once, under the account that sent it, and served to anyone at /media/<id>
@@ -103,7 +105,7 @@ const MIME = { png: "image/png", jpeg: "image/jpeg", webp: "image/webp", gif: "i
 export const SERVED_MIME: ReadonlySet<string> = new Set(Object.values(MIME));
 
 /** "space": the platform as a whole has no room left (storageFull), whatever this account keeps */
-export type MediaProblem = "invalid" | "too-big" | "full" | "space";
+export type MediaProblem = "invalid" | "too-big" | "full" | "space" | "plan";
 
 /** What a file really is, from its bytes: a picture (or, for the page background, a video) of a kind and size the
     kind accepts, complete, and not a huge picture. Its type comes from those bytes, never from a name or a header. A
@@ -170,7 +172,7 @@ async function inTx<T>(pool: Pool, fn: (c: PoolClient) => Promise<T>): Promise<T
 
 /** Keeps one file for an account. The same bytes sent again by the same account give the file it already has. Refused:
     "invalid" (not a picture or video this kind takes, or a file Diwan took down), "too-big" (over the file's limit),
-    "full" (the account would go over its total, or over what it may send in a day, even after files no page uses any
+    "plan" (a video, and his plan has no background video), "full" (the account would go over its plan's total, or over what it may send in a day, even after files no page uses any
     more were cleared), "space" (the platform has no room left, storageFull).
     The file's hidden data (EXIF with GPS, XMP, comments; a video's place and device) is taken out first
     (server/mediaBytes.ts), whichever way it came: a page redraws most pictures, but a GIF, an animated WebP, a video
@@ -203,6 +205,10 @@ export async function putMedia(pool: Pool, accountId: string, kind: MediaKind, d
         await c.query(`UPDATE media SET unused_since = NULL WHERE id = $1 AND unused_since IS NOT NULL`, [same.rows[0].id]);
         return { ok: true, id: same.rows[0].id, url: mediaUrl(same.rows[0].id), bytes: same.rows[0].bytes, existed: true };
       }
+      /* his plan, through this transaction's own connection: a page background's video only on a plan that has it, and
+         the room his plan gives (server/plans.ts) */
+      const plan = await planOf(accountId, c);
+      if (checked.mime.startsWith("video/") && !planHas(plan, "backgroundVideo")) return { ok: false, problem: "plan" };
       const used = await c.query(
         `SELECT count(*)::int AS n, COALESCE(sum(bytes), 0)::bigint AS total,
                 COALESCE(sum(bytes) FILTER (WHERE created_at > now() - interval '1 day'), 0)::bigint AS day
@@ -210,7 +216,7 @@ export async function putMedia(pool: Pool, accountId: string, kind: MediaKind, d
         [accountId],
       );
       const u = used.rows[0];
-      if (u.n + 1 > MEDIA_LIMITS.accountFiles || Number(u.total) + bytes.length > MEDIA_LIMITS.accountBytes || Number(u.day) + bytes.length > MEDIA_LIMITS.accountDayBytes) {
+      if (u.n + 1 > MEDIA_LIMITS.accountFiles || Number(u.total) + bytes.length > pictureBytes(plan.setting, plan.active) || Number(u.day) + bytes.length > MEDIA_LIMITS.accountDayBytes) {
         return { ok: false, problem: "full" };
       }
       if (await storageFull(c, bytes.length)) return { ok: false, problem: "space" };

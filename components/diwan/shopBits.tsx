@@ -12,7 +12,7 @@ import { THEME_CATALOG } from "./themeCatalog";
 
 /* Small pieces the shop pages share (Overview, Shops, a shop, Payments). */
 
-/* server/shops.ts STATUS_SQL: Bastah has no plans and no free trial, so a store is open, ready (its setup left it
+/* server/shops.ts STATUS_SQL: a store is open, ready (its setup left it
    closed and its merchant has not opened it yet, owner 15 Dec 2026), paused by its merchant, or suspended by Bastah */
 export type ShopStatus = "open" | "ready" | "paused" | "suspended";
 

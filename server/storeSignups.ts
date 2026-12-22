@@ -14,6 +14,7 @@ import { emailOn, sendEmailBatch, type Email } from "./email";
 import { backInStockEmail, type EmailLang } from "./emailWords";
 import { storeLangOf } from "./storeEnglish";
 import { findShop, isOpen } from "./storeOrders";
+import { planHas, planOf, planRefusal } from "./plans";
 
 /* The emails visitors leave on a store (table store_signups, server/schema.ts), kept for the store's merchant only:
    - "newsletter": the store's newsletter block (POST /api/public/store/<link>/newsletter);
@@ -320,6 +321,7 @@ const NOTIFY_SHOP_DAY = 1000;
 const NOTIFY_ADDRESS_DAY = 5;
 
 export type NotifyResult =
+  | { status: 403; body: ReturnType<typeof planRefusal> }
   | { status: 200; body: { result: "ok"; sent: number; left: number; stub?: true } }
   /* the emails may have gone out (the email service gave no clear answer) and are finished by the sweep in a few
      minutes; or nobody waits for a press but some are in such a batch. Never sent again under another key. */
@@ -429,6 +431,9 @@ function verdictOf(status: number, maybe: boolean): "told" | "keep" | "back" {
 export async function notifyBackInStock(accountId: string, body: Record<string, unknown>): Promise<NotifyResult> {
   const g = groupOf(body);
   if (!g) return { status: 400, body: { result: "invalid" } };
+  /* only on a plan that has these emails (server/plans.ts). Shoppers can still ask, and the waiting are kept */
+  const plan = await planOf(accountId);
+  if (!planHas(plan, "backInStock")) return { status: 403, body: planRefusal(plan, "backInStock") };
   if (!emailOn() && !isDev()) return { status: 503, body: { result: "no-sender" } };
   const ok = await sellable(accountId, g.id, g.size);
   if (ok === "none") return { status: 404, body: { result: "none" } };

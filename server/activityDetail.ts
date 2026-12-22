@@ -100,6 +100,8 @@ function detailOf(action: string, meta: Record<string, unknown> | null, staffNam
     }
     case "shop.payment":
       return { amount: str(m.amount) ?? undefined, method: str(m.method) ?? undefined };
+    case "shop.plan":
+      return { changes: ["plan", "paidUntil"].filter((f) => !same(before?.[f], after?.[f])).map((field) => ({ field, from: str(before?.[field]), to: str(after?.[field]) })) };
     case "shop.payment_edit": {
       /* each value that changed, from what to what; the note only named (its words stay on the payment) */
       const changes: Change[] = [];

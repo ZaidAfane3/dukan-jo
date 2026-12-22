@@ -539,7 +539,7 @@ type Stale = { value: string | null; v: string };
 /* a key the server did not keep while it kept the rest: a paid theme put on the store without a purchase
    (app/api/store PUT), with the server's copy of the key to put back */
 type Held = { result?: string; theme?: string; value?: string | null; missing?: unknown; why?: unknown };
-type Reply = { status: number; result: string; rewritten?: Record<string, string>; versions?: Record<string, string>; stale?: Record<string, Stale>; refused?: Record<string, Held>; missing?: unknown; why?: unknown } | null;
+type Reply = { status: number; result: string; planHeld?: { products?: number; limit?: number; nextOrder?: boolean; backgroundVideo?: boolean }; rewritten?: Record<string, string>; versions?: Record<string, string>; stale?: Record<string, Stale>; refused?: Record<string, Held>; missing?: unknown; why?: unknown } | null;
 
 /* ---------------- the lists' versions (listMerge.ts) ----------------
    Per account, for each list of LIST_KEYS: the version of the server's copy this browser's copy goes on from, and the
@@ -997,6 +997,19 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
        back (the store stays on the theme it had), unless the page changed the key again since, and the page says why
        (SaveNotice.tsx, with a way to the theme store) */
     takeBackRefused(r.refused, sent);
+    /* what his plan did not let in (app/api/store planHeld): this browser took the kept copy above; the page shows it and
+       says why (SaveNotice.tsx), and the plan's numbers are read again */
+    const held = r.planHeld;
+    if (held && typeof held === "object") {
+      if (held.products) showAgain("seen-products");
+      if (held.nextOrder) showAgain("seen-coupons");
+      if (held.backgroundVideo) {
+        showAgain(DESIGN_KEY);
+        window.dispatchEvent(new Event(DESIGN_KEY));
+      }
+      refused(held.products ? "plan-products" : held.nextOrder ? "plan-next" : "plan-video");
+      void import("./planClient").then((m) => m.refreshPlan());
+    }
     return "ok";
   }
   /* not kept at all because the store is not ready to sell: the keys come back as the server has them (its answer

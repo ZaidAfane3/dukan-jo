@@ -52,6 +52,8 @@ export type PublicStoreOpen = {
   /* its customers' ratings they allowed on its page, newest first (server/storeRatings.ts; the reviews block shows them).
      Left out: none. */
   ratings?: ShownRating[];
+  /* new orders are paused for now: the store and its products stay visible, and its bar and cart say so. Left out: no. */
+  ordersPaused?: true;
 };
 
 /** What a store's address shows: the store, its "back soon" page, a store that is not open yet, or one Bastah suspended */

@@ -9,6 +9,8 @@ import { holdOldSlug } from "./slugHolds";
 import { giveStoreNumber, readStoreNumber } from "./storeNumber";
 import { SETUP_STEPS } from "@/components/safeOrder";
 import { ownValue } from "@/components/ownValue";
+import { freeStart, isPlanId, PLANS_DEFAULT, type FreeStart, type PlanId, type PlansSetting } from "@/components/plans";
+import { freePausedSql, freeUsedSql } from "./freeStart";
 
 /* The shops table: one row per merchant account, worked out on the server from what the merchant's pages sync to
    store_data. Diwan reads only this row (names, counts and totals), never the products, orders or customers
@@ -276,8 +278,8 @@ export async function slugTaken(slug: string, accountId: string | number | null)
    one), older accounts get their name's fingerprints, and rows counted by an older rule are counted again. They run once
    when the server starts (instrumentation.ts), not inside staff requests: Diwan's pages still call prepareShops, which
    costs nothing once they are done, and runs them (once, shared) only when the start-up run has not finished or failed
-   (the database was not reachable yet). Bastah has no plans and no free trial, so nothing about a subscription is made
-   here. */
+   (the database was not reachable yet). A store starts with no
+   plan (server/freeStart.ts), so nothing about one is made here. */
 /* kept on the process, not this module: the start-up code and the routes are bundled apart, each with its own copy */
 const prep = ((globalThis as { __dukkanShopsPrep?: { done: boolean; running: Promise<void> | null } }).__dukkanShopsPrep ??= { done: false, running: null });
 /** Gets the shops table ready for Diwan (see above) */
@@ -325,7 +327,7 @@ export function touchShop(accountId: string | number): void {
 
 /* ---------------- what Diwan shows ---------------- */
 
-/** A shop's status for Diwan. Bastah has no plans and no free trial, so it says nothing about paying: suspended (by
+/** A shop's status for Diwan. It says nothing about paying (its plan is its own column): suspended (by
     Bastah) wins, then ready (its setup left it closed and he has not opened it yet: opened_at), then paused (the
     merchant closed the store for a while), else open */
 export const STATUS_SQL = `CASE WHEN s.status = 'suspended' THEN 'suspended' WHEN s.paused AND s.published AND s.opened_at IS NULL THEN 'ready' WHEN s.paused THEN 'paused' ELSE 'open' END`;
@@ -371,9 +373,9 @@ const SORTS: Record<string, string> = {
 };
 export const SHOP_STATUSES = ["open", "ready", "paused", "suspended"] as const;
 
-/** The WHERE and ORDER BY of the shop list from the page's search and filters. Only values from fixed lists are put in
+/** The WHERE and ORDER BY of the shop list from the page's search and filters. `plans`: Diwan's plans (the free start's orders and days). Only values from fixed lists are put in
     the SQL; everything typed goes in as a parameter. */
-export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[]; order: string } {
+export function shopListSql(p: URLSearchParams, plans: PlansSetting = PLANS_DEFAULT): { sql: string; params: unknown[]; order: string } {
   const where: string[] = [];
   const params: unknown[] = [];
   const add = (v: unknown) => `$${params.push(v)}`;
@@ -405,6 +407,14 @@ export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[
   const ship = p.get("ship");
   if (ship === "yes") where.push(SHIP_SQL("s"));
   else if (ship === "no") where.push(`NOT ${SHIP_SQL("s")}`);
+  /* where it stands with its plan (components/plans.ts PLAN_STATES): on one of the three, past its last paid day, or with
+     none: free orders left, its days to choose a plan running, or its new orders paused */
+  const plan = p.get("plan");
+  if (plan === "free") where.push(`s.plan IS NULL AND NOT COALESCE(${freeUsedSql(plans, "s")}, false)`);
+  else if (plan === "choosing") where.push(`${freeUsedSql(plans, "s")} AND NOT ${freePausedSql(plans, "s")}`);
+  else if (plan === "paused") where.push(freePausedSql(plans, "s"));
+  else if (plan === "overdue") where.push(`s.plan IS NOT NULL AND s.plan_paid_until < (now() AT TIME ZONE 'Asia/Amman')::date`);
+  else if (isPlanId(plan)) where.push(`s.plan = ${add(plan)}`);
   const sql = `FROM shops s JOIN accounts a ON a.id = s.account_id LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`;
   return { sql, params, order: ownValue(SORTS, p.get("sort")) ?? SORTS.newest };
 }
@@ -415,9 +425,12 @@ export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[
     search still finds an owner by the full email or mobile typed (their fingerprints, shopListSql). */
 export const SHOP_LIST_COLUMNS = `s.account_id AS id, s.name, s.slug, s.store_number, a.name AS owner,
   (${STATUS_SQL}) AS status, s.setup_done, s.published, (s.opened_at IS NOT NULL) AS opened, s.paused, s.ship_mode, s.product_count, ${STORE_PAGE_SQL},
-  s.last_seen_at, s.created_at,
+  s.last_seen_at, s.created_at, s.plan, s.plan_paid_until::text AS plan_paid_until, s.free_used_at, s.free_used_of, COALESCE(s.plan_paid_until < (now() AT TIME ZONE 'Asia/Amman')::date, false) AS overdue,
   /* the theme the store uses, for the list's «الثيم» column (the redesign mock-up, html:1312): its id, and the theme
      store's name when it is a theme made in Diwan (Bastah's built-in ones are named by the page) */
   s.theme_id, (SELECT ct.name FROM catalog_themes ct WHERE ct.id = s.theme_id) AS theme_name`;
+/** Where a listed store is on its free start (components/plans.ts freeStart), or null with a plan */
+export const freeStartOf = (r: { plan: PlanId | null; free_used_at: Date | null; free_used_of: number | null; store_orders: number }, plans: PlansSetting, now: number): FreeStart | null =>
+  freeStart(plans, { plan: r.plan, since: null, paidUntil: null, freeUsedAt: r.free_used_at?.toISOString() ?? null, freeUsedOf: r.free_used_of }, Number(r.store_orders), now);
 /** The same with the owner's email and mobile, for the password-protected CSV export only */
 export const SHOP_EXPORT_COLUMNS = `${SHOP_LIST_COLUMNS}, a.email, a.phone`;

@@ -26,6 +26,9 @@ export const ActivitySkeleton = () => (
 );
 export const CampaignsSkeleton = () => <SkelTable cols={7} />;
 
+/** Plans: the stores by where they stand with their plan */
+export const PlansSkeleton = () => <SkelTable cols={5} />;
+
 /** Stores: "N stores match", then the stores' table in its card (StoresTable: a small heading row, rows of two lines) */
 export const ShopsSkeleton = () => (
   <>

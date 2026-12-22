@@ -21,13 +21,12 @@ const nextConfig = {
      so local development on http is not affected. No Content-Security-Policy yet: it can break pages (owner's decision). */
   /* old addresses of pages that are gone, so an old link, bookmark or notification still lands somewhere: Bastah no longer
      sells or connects domains ("Store domain" became "Store link", and Diwan's domains queue became the stores list, which
-     shows each store's link), and Diwan's "Plans and payments" became "Payments" (no plans or free trial). Not permanent,
-     so the names stay free to use again. */
+     shows each store's link). Not permanent, so the names stay free to use again (/diwan/plans is a page again since
+     22 Dec 2026). */
   async redirects() {
     return [
       { source: "/domain", destination: "/store-link", permanent: false },
       { source: "/diwan/domains", destination: "/diwan/shops", permanent: false },
-      { source: "/diwan/plans", destination: "/diwan/payments", permanent: false },
       /* Coupons and Free delivery became one page, Discounts (13 Dec 2026): their old addresses open it (a coupon the
          dashboard search links to keeps its ?open=, Next passes the query on) */
       { source: "/marketing/coupons", destination: "/marketing/discounts", permanent: false },

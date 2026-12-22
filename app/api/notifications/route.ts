@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
    was read. The page words each one from its kind and params.
    Old "domainStatus" notices (from when Bastah connected merchants' own domains) stay in the table but are left out:
    every store now lives at the site address/<its link>, so they would point to something that no longer exists. Old
-   "planChanged" notices ("Your plan is now ...") are left out the same way: Bastah has no plans or free trial.
+   "planChanged" notices ("Your plan is now ...") are left out the same way: that old kind is no longer sent.
    An announcement is dated from when it reached the store (its start, or when "Start again" sent it out again): never
    before the store existed. */
 

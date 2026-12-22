@@ -1,6 +1,7 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { answer, currentAccount, guarded, otherAccount, readJsonOr, sameOrigin, tooManyFor, unreadable, type SessionAccount } from "@/server/auth";
 import { readSetting } from "@/server/settings";
+import { planHas, planOf, planRefusal } from "@/server/plans";
 import { cleanDomain, recordName } from "@/components/customDomain";
 import { checkDomain, claimDomain, domainAddresses, domainInfo, domainTarget, removeDomain } from "@/server/customDomains";
 
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
    record's Name for it, "shop" for shop.example.com, "" for a root domain, which registrars write "@").
    PUT { domain }: keeps the domain as his (in place of any he had; www.example.com is kept as example.com) and checks it
    at once. Refused: 400 "invalid" with
-   why (components/customDomain.ts DomainProblem), 409 "taken" (another store connected it first).
+   why (components/customDomain.ts DomainProblem), 409 "taken" (another store connected it first), 403 "plan" (his plan has no own domain).
    POST: checks his domain with DNS now ("Check now", and the page's own re-checks). checked: false when DNS could not
    answer in time (the state is as before). 404 "none" when he has no domain.
    DELETE: forgets his domain.
@@ -61,6 +62,10 @@ export const GET = guarded(async (req: NextRequest) => {
 export const PUT = guarded(async (req: NextRequest) => {
   const g = await domainCall(req, { name: "domain-save", max: 20, minutes: 15 });
   if (!("a" in g)) return g;
+  /* connecting one needs a plan that has it (server/plans.ts); a domain already connected keeps working, is still
+     checked and can be removed */
+  const plan = await planOf(g.a.id);
+  if (!planHas(plan, "ownDomain")) return answer(planRefusal(plan, "ownDomain"), 403);
   const read = await readJsonOr(req, 2_000);
   if (!("body" in read)) return unreadable(read.why);
   const clean = cleanDomain(read.body.domain, domainTarget());

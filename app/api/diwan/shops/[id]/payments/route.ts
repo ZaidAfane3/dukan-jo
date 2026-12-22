@@ -1,3 +1,4 @@
+import { extendPaidUntil, isPlanId } from "@/components/plans";
 import { answer } from "@/server/auth";
 import { plainText, seal } from "@/server/crypto";
 import { db } from "@/server/db";
@@ -10,8 +11,10 @@ export const dynamic = "force-dynamic";
 
 const METHODS = ["bank", "cliq", "cash", "card"];
 
-/* Marks a payment as received: { amount (JOD), method, reference?, paidOn: "yyyy-mm-dd", note? }. Bastah has no plans
-   and no free trial, so a payment stands on its own: it extends nothing. The merchant gets a message in their bell.
+/* Marks a payment as received: { amount (JOD), method, reference?, paidOn: "yyyy-mm-dd", note? }. With
+   { months: 1 to 24 } it also moves the store's "paid until" that many months on (components/plans.ts extendPaidUntil),
+   and { plan } gives it that plan (needed for a store with none); without months the payment stands on its own (a paid
+   theme, say). The merchant gets a message in their bell.
    Needs the staff member's own password with it ({ myPassword }, server/staffConfirm.ts passwordAgain). */
 export const POST = staffRoute("billing", async (req, staff, ctx) => {
   const id = await shopId(ctx);
@@ -25,6 +28,10 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
   if (!amount || !(Number(amount) > 0) || !method || !paidOn || paidOn > todayJo) return answer({ result: "invalid" }, 400);
   /* the form's own key: the same press sent twice saves one payment */
   const key = typeof b?.key === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(b.key) ? b.key : null;
+  /* 0: the payment moves nothing */
+  const months = b?.months === undefined || b.months === 0 ? 0 : typeof b.months === "number" && Number.isInteger(b.months) && b.months >= 1 && b.months <= 24 ? b.months : null;
+  const plan = b?.plan === undefined || b.plan === null ? null : isPlanId(b.plan) ? b.plan : undefined;
+  if (months === null || plan === undefined || (plan && !months)) return answer({ result: "invalid" }, 400);
   const reference = textOf(b?.reference, 100);
   const note = textOf(b?.note, 300);
   const refused = await passwordAgain(req, staff, b?.myPassword, "shop.payment");
@@ -53,6 +60,22 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
       );
       const first = was[0] as { same: boolean; reference: string | null } | undefined;
       return first && (!first.same || (first.reference ?? "") !== reference) ? answer({ result: "key-used" }, 409) : answer({ result: "ok" });
+    }
+    if (months) {
+      /* the store's plan and "paid until" moved with the payment, or not at all, with their own line in the log */
+      const { rows: s } = await c.query(`SELECT plan, plan_paid_until::text AS until FROM shops WHERE account_id = $1 FOR UPDATE`, [id]);
+      const before = { plan: (s[0]?.plan as string | null) ?? null, paidUntil: (s[0]?.until as string | null) ?? null };
+      const next = plan ?? before.plan;
+      if (!next) {
+        await c.query("ROLLBACK");
+        return answer({ result: "no-plan" }, 409);
+      }
+      const after = { plan: next, paidUntil: extendPaidUntil(before.paidUntil, months, todayJo) };
+      await c.query(
+        `UPDATE shops SET plan = $2, plan_paid_until = $3::date, plan_since = CASE WHEN plan IS DISTINCT FROM $2 THEN $4::date ELSE plan_since END WHERE account_id = $1`,
+        [id, after.plan, after.paidUntil, todayJo],
+      );
+      await audit(req, staff.id, "shop.plan", { type: "shop", id }, null, { before, after, payment: String(rows[0].id), store: await shopNameOf(id, c) }, c);
     }
     await audit(req, staff.id, "shop.payment", { type: "shop", id }, note || null, { payment: String(rows[0].id), amount, method, store: await shopNameOf(id, c) }, c);
     await notify(id, "paymentReceived", { amount, method }, c);

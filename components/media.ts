@@ -117,6 +117,10 @@ async function send(file: Blob, kind: MediaKind): Promise<Uploaded> {
     lostSession();
     return { problem: "refused" };
   }
+  if (r.status === 403 && reply?.result === "plan") {
+    window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "plan-video" }));
+    return { problem: "refused" };
+  }
   if (r.status === 409) {
     window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "media-full" }));
     return { problem: "full" };

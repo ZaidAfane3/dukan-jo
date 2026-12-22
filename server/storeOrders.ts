@@ -33,6 +33,8 @@ import { lineFacts, stockMoves, taxNumberAtSale, waivedFee, type LineFacts } fro
 import { noteOrderChange, noteStatusMove, noteStockMoves, orderFactsFor, stockReasonFor, storeTax } from "./reportData";
 import type { MarkBook } from "@/components/closedMonths";
 import type { OrderFacts } from "@/components/orderFacts";
+import { ordersPaused, planHas, planOf } from "./plans";
+import { freeUsedNotice, noteFreeUsed, type FreeNotice } from "./freeStart";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
    store_orders so they reach the merchant (GET /api/orders) wherever he signs in.
@@ -250,6 +252,8 @@ export type StoreChoices = { cities: { en: readonly string[]; ar: readonly strin
 export type PlaceResult =
   | { status: 404; body: { result: "none" } }
   | { status: 409; body: { result: "closed" } }
+  /* the store is open, but takes no new orders for now (server/freeStart.ts); the customer is never told why */
+  | { status: 409; body: { result: "orders-paused" } }
   | { status: 400; body: { result: "invalid"; fields: (CheckoutField | "lines" | "speed")[]; choices?: StoreChoices } }
   | { status: 409; body: { result: "no-delivery"; pickup: boolean; choices: StoreChoices } }
   | { status: 409; body: { result: "changed"; items: PricedLine[]; total?: number; terms: Terms } }
@@ -337,7 +341,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
 
   /* the owner's email about the order: sent once the order is committed (on a caller's client, the caller's COMMIT
      comes later, so no email from here) */
-  const after: { notice?: () => void; received?: () => void } = {};
+  const after: { notice?: () => void; received?: () => void; free?: () => void } = {};
   const placed = await inTransaction(client, async (c): Promise<PlaceResult> => {
     const found = await findShop(c, slug);
     if (!found) return { status: 404, body: { result: "none" } };
@@ -353,6 +357,10 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       if (o) return { status: 200, body: { result: "ok", order: o } };
     }
     if (!isOpen(shop)) return { status: 409, body: { result: "closed" } };
+    /* his free orders and his days to choose a plan are over, and he has none: read here, under the lock, so a plan staff
+       just gave him counts at once and two orders at the limit see the same answer */
+    const plan = await planOf(id, c);
+    if (ordersPaused(plan)) return { status: 409, body: { result: "orders-paused" } };
 
     /* the discounts always: automatic ones apply with no code typed */
     /* (the invoice settings: whether the store is registered for sales tax, for its lines' VAT) */
@@ -519,7 +527,9 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const shipBy = !ships ? "none" : v.fulfil === "pickup" ? "pickup" : checkoutShipMode(setup) === "own" ? "own" : checkoutShipMode(setup) === "seen" ? "dukkan" : "none";
     const ownOption = shipBy === "own" && speed?.key && speed.name ? { id: speed.key, name: speed.name, time: speed.time } : null;
     /* the next-order coupon running as it is placed (owner, 17 Dec 2026: the code itself is made and sent on delivery) */
-    const nextFrom = runningNextCoupon(discountList, features);
+    /* only while his plan has next-order codes (server/plans.ts); a code already promised or given keeps working */
+    const running = runningNextCoupon(discountList, features);
+    const nextFrom = running && planHas(plan, "nextOrder") ? running : null;
     const inserted = await c.query(
       `INSERT INTO store_orders (account_id, number, items, subtotal, discount, delivery_fee, total, coupon, fulfil,
                                  customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key, ship_by, status, stock_taken, fee_open,
@@ -589,6 +599,9 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        payment_status 'test' above only means nothing was taken online (NOTIF-007) */
     const how = { pay: v.pay, fulfil: v.fulfil };
     await notify(id, "orderPlaced", { number, total: total.toFixed(3), name: v.customer, ...how }, c);
+    /* the order that used the last of his free ones: its time is saved and he is told, only if the order is kept */
+    const freeUsed = await noteFreeUsed(id, c);
+    if (freeUsed.length) after.free = () => freeUsedNotice(freeUsed);
     after.notice = () => emailNotice(id, "orderPlaced", { number, total: total.toFixed(3), ...how });
     /* and the customer's «وصلنا طلبك» email, when he gave his email (server/orderNotices.ts: Diwan's and the merchant's
        switches for it, once per order) */
@@ -600,6 +613,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
   if (!client && placed.status === 200) {
     after.notice?.();
     after.received?.();
+    after.free?.();
   }
   return placed;
 }
@@ -1125,6 +1139,7 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
 export async function confirmStoreOrderPayment(accountId: string, serverId: string): Promise<StatusResult> {
   if (!/^\d{1,18}$/.test(serverId)) return { result: "none" };
   const alerts: StockAlert[] = [];
+  let freeUsed: FreeNotice[] = [];
   const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
     const cur = await c.query(`SELECT number, status, items, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
@@ -1149,9 +1164,14 @@ export async function confirmStoreOrderPayment(accountId: string, serverId: stri
     /* paid after it was marked delivered: the customer's next-order code is made only now (server/nextOrderCodes.ts
        liveOrderSql), and emailed within the hour like any other (server/nextCodeEmails.ts) */
     await giveNextCode(c, accountId, serverId);
+    /* a card or CliQ order counts from its payment, so it can be the one that used the last free order */
+    freeUsed = await noteFreeUsed(accountId, c);
     return { result: "ok", notBack: [], moved: !held };
   });
-  if (done.result === "ok") emailStockNotices(accountId, alerts);
+  if (done.result === "ok") {
+    emailStockNotices(accountId, alerts);
+    freeUsedNotice(freeUsed);
+  }
   return done;
 }
 
