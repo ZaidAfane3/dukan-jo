@@ -1,7 +1,7 @@
 import { browserOnlyKey } from "@/components/browserKeys";
 import { ORDER_NUMBER_KEY } from "@/components/orderNumbers";
 import { PRODUCT_LAST_ID } from "@/components/productIds";
-import { KIND_KEYS } from "@/components/store/kinds";
+import { KIND_KEYS, SERVER_KEYS } from "@/components/store/kinds";
 import { db } from "@/server/db";
 import { keepMediaInUse, mediaGone, sweepSoon } from "@/server/media";
 import { planOf } from "@/server/plans";
@@ -53,8 +53,8 @@ export async function saveStore(a: { id: string }, body: Record<string, unknown>
   if (sentSet.length + sentRemove.length > 500) return bad;
   for (const [k, v] of sentSet) if (!okKey(k) || typeof v !== "string") return bad;
   for (const k of sentRemove) if (typeof k !== "string" || !okKey(k)) return bad;
-  /* the kinds that go one change at a time have that one way in (server/store/change.ts) */
-  if ([...sentSet.map(([k]) => k), ...(sentRemove as string[])].some((k) => KIND_KEYS.includes(k))) return bad;
+  /* the kinds that go one change at a time have that one way in (server/store/change.ts), and the server gives its own numbers */
+  if ([...sentSet.map(([k]) => k), ...(sentRemove as string[])].some((k) => KIND_KEYS.includes(k) || SERVER_KEYS.includes(k))) return bad;
   const set = sentSet as Entry[];
   const remove = sentRemove as string[];
   await reportFilesRule({ a, set });

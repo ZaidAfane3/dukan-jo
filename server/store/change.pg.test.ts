@@ -56,10 +56,18 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
     });
   const one = (kind: string, was: object, set: object) => ({ op: "set", kind, id: "main", was, set });
   const route = () => import("@/app/api/store/change/[kind]/[id]/route");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type Body = Record<string, any>;
+  /* an answer without what each one has: `raw` gives it whole */
+  const bare = ({ now: _n, versions: _v, same: _s, ...body }: Body) => body as Body;
+  const raw = async (s: Store | null, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const r = body === undefined ? await (await import("@/app/api/store/kinds/route")).GET(req(s, `/api/store/kinds?${path}`, "GET", undefined, headers)) : await (await route()).POST(req(s, `/api/store/change/${path}`, "POST", { do: body }, headers));
+    return { status: r.status, body: (await r.json()) as Body };
+  };
   /* `body` sent as it is to the address of a kind */
   const post = async (s: Store | null, kind: string, body: unknown, headers: Record<string, string> = {}, via = route()) => {
     const r = await (await via).POST(req(s, `/api/store/change/${kind}/main`, "POST", body, headers));
-    return { status: r.status, body: await r.json() };
+    return { status: r.status, body: bare(await r.json()) };
   };
   const change = (s: Store | null, kind: string, was: object, set: object, headers: Record<string, string> = {}) => post(s, kind, { do: [one(kind, was, set)] }, headers);
   const put = async (s: Store, body: object) => {
@@ -67,7 +75,7 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
     const r = await PUT(req(s, "/api/store", "PUT", body));
     return { status: r.status, body: await r.json() };
   };
-  const kinds = async (s: Store, of: string) => (await (await import("@/app/api/store/kinds/route")).GET(req(s, `/api/store/kinds?of=${of}`, "GET"))).json();
+  const kinds = async (s: Store, of: string) => bare((await raw(s, `of=${of}`)).body);
   const kept = async (s: Store, key: string) => (await import("./values")).savedValue(pool, s.id, key);
   const rev = async (s: Store) => (await kinds(s, "goal")).rev as number;
   const diwan = (key: string, value: object) => pool.query(`INSERT INTO platform_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2`, [key, JSON.stringify(value)]);
@@ -143,12 +151,16 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
     expect((await change(s, "goal", { amount: 100 }, { amount: "" })).body.values).toEqual({ goal: { amount: 0 } });
   });
 
-  it("made again later with the key of a lost answer is a new one once ten minutes passed", async () => {
+  it("asked again with its key is answered as the first time for a day, with the number it had then", async () => {
     const s = await store();
     const key = { [REQUEST_KEY]: "change-test-key-7" };
-    await change(s, "goal", { amount: 0 }, { amount: 10 }, key);
+    const first = await raw(s, "goal/main", [one("goal", { amount: 0 }, { amount: 10 })], key);
     await change(s, "goal", { amount: 10 }, { amount: 0 });
-    await pool.query(`UPDATE request_answers SET made_at = made_at - interval '11 minutes'`);
+    await pool.query(`UPDATE request_answers SET made_at = made_at - interval '23 hours'`);
+    /* (the page sees by the number that it is an old answer: components/store/memory.ts) */
+    expect(await raw(s, "goal/main", [one("goal", { amount: 0 }, { amount: 10 })], key)).toEqual(first);
+    expect(first.body.rev).toBe(1);
+    await pool.query(`UPDATE request_answers SET made_at = made_at - interval '2 hours'`);
     expect((await change(s, "goal", { amount: 0 }, { amount: 10 }, key)).body.rev).toBe(3);
     expect(await kept(s, "seen-goal")).toBe("10");
   });

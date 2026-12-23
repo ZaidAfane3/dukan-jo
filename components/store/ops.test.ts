@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { VALUE_MAX } from "../listMerge";
 import type { Reminder } from "../records";
-import { applySet, holdOver, itemDiff, itemOnTop, OPS, opRule, readOp, runOps, tempId, type Op, type OpRule } from "./ops";
+import { applySet, holdOver, itemDiff, itemOnTop, itemsOf, OPS, opRule, readOp, runOps, savedNow, tempId, withItems, type Op, type OpRule } from "./ops";
 import { LISTS, readKind, type Kind, type ListKind, type ListRule, type Lists, type Row } from "./kinds";
 
 const NOW = 1_800_000_000_000;
@@ -247,6 +247,58 @@ describe("a request", () => {
     held.setRows("reminders", []);
     expect(await held.text(REM)).toBe("[]");
     expect(await held.written()).toEqual([{ key: "seen-goal", was: null, text: "3" }, { key: REM, was: null, text: "[]" }]);
+  });
+});
+
+describe("what is said of a request", () => {
+  /* done, and what a page that had the list makes of it */
+  async function said(asked: Record<string, unknown>[], had = list()) {
+    const ops = asked.map(readOp) as Op[];
+    const held = hold();
+    expect(await runOps(held, ops, { now: NOW, facts: {} })).toEqual({});
+    const items = (await itemsOf(held, ops)) as Record<string, { id: string; at: number; value: Note | null }[]>;
+    const after = readKind(L, await held.text(NOTES)) as unknown as Note[];
+    if (items.notes) expect(withItems(L, had as never[], items.notes as never), "a page with the list before it").toEqual(after);
+    return { items: items.notes?.map((x) => [x.id, x.at, x.value?.text ?? null]), touched: held.touched(L).map((x) => [x.id, x.before && (x.before as unknown as Note).text, x.next && (x.next as unknown as Note).text]) };
+  }
+  const D = "ndddddddd";
+
+  it("the items it changed, each at its place", async () => {
+    expect(await said([set(B, { text: B }, { text: "b" })])).toEqual({ items: [[B, 1, "b"]], touched: [[B, B, "b"]] });
+    expect(await said([{ op: "remove", kind: N, id: A }])).toEqual({ items: [[A, -1, null]], touched: [[A, A, null]] });
+    /* one more than it keeps: the oldest goes too */
+    expect(await said([add(D, { text: "d" })])).toEqual({ items: [[D, 0, "d"], [C, -1, null]], touched: [[D, null, "d"], [C, C, null]] });
+    saved[NOTES] = JSON.stringify([rows()[0], { ...rows()[1], removed: NOW - 1 }, rows()[2]]);
+    expect(await said([{ op: "restore", kind: N, id: B }, set(A, { text: A }, { text: "a" })])).toEqual({ items: [[A, 0, "a"], [B, 1, B]], touched: [[A, A, "a"], [B, null, B]] });
+  });
+
+  it("one that was as he wants it already is said too, for a page that did not know", async () => {
+    expect(await said([set(A, { text: "old" }, { text: A })], [{ id: A, text: "old", made: 0 }, ...list().slice(1)])).toEqual({ items: [[A, 0, A]], touched: [] });
+    expect(await said([{ op: "remove", kind: N, id: "nothing" }])).toEqual({ items: [], touched: [] });
+  });
+
+  it("nothing of a list whose order changed: it is to be read again", async () => {
+    (OPS as Record<string, unknown>).notes = { turn: { read: (v) => v as Op, run: async (held, op) => held.setRows(op.kind, [...(await held.rows(op.kind))].reverse()) } satisfies OpRule };
+    expect(await said([{ op: "turn", kind: N, id: "order" }])).toEqual({ items: undefined, touched: [] });
+  });
+
+  it("a text put in place of a list is compared item by item", async () => {
+    const held = hold();
+    held.put(NOTES, JSON.stringify([rows()[0], { ...rows()[1], text: "b" }]));
+    await held.rows(L);
+    expect(held.touched(L).map((x) => x.id)).toEqual([B, C]);
+    expect((await held.was(L)).map((x) => x.id)).toEqual([A, B, C]);
+  });
+
+  it("not done: what is saved, not what the ops before it made of it", async () => {
+    saved["seen-goal"] = "5";
+    const held = hold();
+    held.setValue("goal", { amount: 9 });
+    held.setRows(L, []);
+    const op = { op: "set", kind: "goal", id: "main" } as Op;
+    expect(await savedNow(held, op, "main")).toEqual({ values: { goal: { amount: 5 } } });
+    expect(await savedNow(held, { ...op, kind: N }, B)).toEqual({ items: { notes: [{ id: B, at: 1, value: list()[1] }] } });
+    expect(await savedNow(held, { ...op, kind: N }, "gone")).toEqual({ items: { notes: [{ id: "gone", at: -1, value: null }] } });
   });
 });
 

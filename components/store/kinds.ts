@@ -108,8 +108,9 @@ const LIST_NAMES = Object.keys(LISTS) as ListKind[];
 export const isKind = (k: unknown): k is Kind => typeof k === "string" && (Object.hasOwn(KINDS, k) || Object.hasOwn(LISTS, k));
 export const isList = (k: Kind): k is ListKind => Object.hasOwn(LISTS, k);
 export const keyOf = (k: Kind): string => (isList(k) ? LISTS[k].key : KINDS[k].key);
+export const EVERY_KIND: readonly Kind[] = [...KIND_NAMES, ...LIST_NAMES];
 /** The saved values that only go through here */
-export const KIND_KEYS: readonly string[] = [...KIND_NAMES, ...LIST_NAMES].filter((k) => !SOON.includes(k)).map(keyOf);
+export const KIND_KEYS: readonly string[] = EVERY_KIND.filter((k) => !SOON.includes(k)).map(keyOf);
 
 function parsed(text: string | null): unknown {
   try {
@@ -120,11 +121,9 @@ function parsed(text: string | null): unknown {
   }
 }
 
+const rowsIn = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((x) => !!x && typeof x === "object" && !Array.isArray(x)) : []);
 /** A list's items as saved, the removed ones too */
-export function rowsOf(text: string | null): Row[] {
-  const v = parsed(text);
-  return Array.isArray(v) ? v.filter((x) => !!x && typeof x === "object" && !Array.isArray(x)) : [];
-}
+export const rowsOf = (text: string | null): Row[] => rowsIn(parsed(text));
 export const isRemoved = (row: Row): row is Row & { removed: number } => typeof row.removed === "number";
 /** The item in a row, or null: a removed one, or one that can't be read */
 export const itemOf = <K extends ListKind>(kind: K, row: Row): Lists[K] | null => (isRemoved(row) ? null : (LISTS[kind].clean(row) as Lists[K] | null));
@@ -135,11 +134,13 @@ export function listOf<K extends ListKind>(kind: K, rows: readonly Row[]): Lists
   return rule.tidy ? rule.tidy(list) : list;
 }
 
-/** A kind's value from the text it is saved as (null: nothing saved) */
-export function readKind<K extends Kind>(kind: K, text: string | null): Kinds[K] {
+/** A kind's value, each part of it checked */
+export function checkKind<K extends Kind>(kind: K, v: unknown): Kinds[K] {
   const k: Kind = kind;
-  return (isList(k) ? listOf(k, rowsOf(text)) : KINDS[k].read(parsed(text))) as Kinds[K];
+  return (isList(k) ? listOf(k, rowsIn(v)) : KINDS[k].read(v)) as Kinds[K];
 }
+/** A kind's value from the text it is saved as (null: nothing saved) */
+export const readKind = <K extends Kind>(kind: K, text: string | null): Kinds[K] => checkKind(kind, parsed(text));
 
 /** The id of a kind there is one of in each store */
 export const ONE = "main";

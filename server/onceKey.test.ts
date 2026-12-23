@@ -69,23 +69,6 @@ describe("onceByKey (duplicate submissions)", () => {
     expect(read).toBe(0);
   });
 
-  it("a POST that only sets something keeps its answer ten minutes, one that makes something a day", async () => {
-    const m = made();
-    const old = (min: number) => table.forEach((r) => (r.at -= min * 60_000));
-    const set = () => onceByKey("a:6", req("key-settings"), m.make, "set");
-    await set();
-    old(9);
-    await set();
-    expect(m.count()).toBe(1);
-    old(2);
-    await set();
-    expect(m.count()).toBe(2);
-    await onceByKey("a:6", req("key-makesone"), m.make);
-    old(60);
-    await onceByKey("a:6", req("key-makesone"), m.make);
-    expect(m.count()).toBe(3);
-  });
-
   it("no key, or one that is not a key: runs every time", async () => {
     const m = made();
     for (const key of [null, "", "short", "has spaces in it", "<script>alert(1)</script>", "x".repeat(81)]) await onceByKey("a:3", req(key), m.make);

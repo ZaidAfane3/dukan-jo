@@ -22,8 +22,8 @@ export type Said = { status: number; data: Record<string, any> } | null;
 /** One call: its status and JSON answer, or null when the server could not be reached (or took longer than `wait`: 15 s,
     FILE_TIMEOUT for a file). It names the account the page is signed in as (server/auth.ts otherAccount), so a tab left
     on another account never changes this one's. A change goes through sendChange.ts: once, however often it is pressed.
-    `leaving`, `fresh`: sendChange.ts. `signal`: stops a read the page no longer needs. */
-export async function merchantCall(path: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", body?: unknown, { wait = CALL_TIMEOUT, signal, ...o }: { wait?: number; signal?: AbortSignal; leaving?: boolean; fresh?: boolean } = {}): Promise<Said> {
+    `leaving`, `fresh`, `anew`: sendChange.ts. `signal`: stops a read the page no longer needs. */
+export async function merchantCall(path: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", body?: unknown, { wait = CALL_TIMEOUT, signal, ...o }: { wait?: number; signal?: AbortSignal; leaving?: boolean; fresh?: boolean; anew?: boolean } = {}): Promise<Said> {
   if (method !== "GET") {
     const r = await sendChange(path, method, body, { ...o, wait, who: signedInAs(), headers: accountHeader() });
     return r.status ? { status: r.status, data: r.data ?? {} } : null;

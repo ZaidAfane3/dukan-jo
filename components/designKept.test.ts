@@ -55,7 +55,7 @@ let changed: () => Response;
 const puts: Record<string, string>[] = [];
 vi.stubGlobal("fetch", async (u: string, o?: { method?: string; body?: string }) => {
   if (u.startsWith("/api/media")) return upload();
-  if (u.startsWith("/api/store/kinds")) return new Response(JSON.stringify({ result: "ok", rev: 0, values: { invoice: {} } }));
+  if (u.startsWith("/api/store/kinds")) return new Response(JSON.stringify({ result: "ok", rev: 0, values: { invoice: {} }, versions: { invoice: "" } }));
   if (u.startsWith("/api/store/change/")) return changed();
   if (u.startsWith("/api/store?")) return asked ? new Response(JSON.stringify({ data: live, versions: { [D]: "v1" } })) : new Response("{}", { status: 503 });
   const set = JSON.parse(o?.body ?? "{}").set as Record<string, string>;
@@ -263,12 +263,12 @@ describe("refused for its size", () => {
       expect(last(k)).toBe(mine);
     });
   it("the invoice, which goes as one change: this browser keeps none of it and shows the server's; nothing waits; saved once it fits", async () => {
-    const { change, kindNow, reload } = await import("./store/memory");
-    await reload();
+    const { change, kindNow, ready } = await import("./store/memory");
+    await ready("invoice");
     const was = kindNow("invoice")!;
     const mine = { ...was, thanksText: "Mine" };
     changed = json({ result: "too-big" }, 413);
-    expect(await change("invoice", was, mine)).toEqual({ result: "refused" });
+    expect(await change("invoice", was, mine)).toEqual({ result: "refused", code: "too-big" });
     expect(kindNow("invoice")).toEqual(was);
     expect(Object.keys(local).filter((k) => k.endsWith("seen-invoice"))).toEqual([]);
     /* the form says it (refusedAgain.test.ts), not a note of the saves; a log out has nothing to send */
@@ -276,8 +276,8 @@ describe("refused for its size", () => {
     expect(sync.waitingKeys().size).toBe(0);
     expect(await sync.sendAllWaiting()).toBe(true);
     expect(puts).toEqual([]);
-    changed = json({ result: "ok", rev: 1, values: { invoice: mine } });
-    expect(await change("invoice", was, mine)).toEqual({ result: "ok" });
+    changed = json({ result: "ok", rev: 1, values: { invoice: mine }, versions: { invoice: { from: "", to: "v1" } } });
+    expect(await change("invoice", was, mine)).toEqual({ result: "ok", data: {} });
     expect(kindNow("invoice")).toEqual(mine);
   });
 });

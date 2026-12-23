@@ -2,6 +2,7 @@
 
 import type { Lang } from "../content";
 import type { Outcome } from "./backend";
+import type { Kind } from "./kinds";
 import { reload } from "./memory";
 
 /** Why a change was not kept, under the form or in a toast. His words stay where he typed them. */
@@ -23,13 +24,14 @@ const words = {
   ar: { failed: "تعذّر التحميل. تحقق من الاتصال.", retry: "حاول مرة أخرى" },
 };
 
-/** In the place of a value that could not be read (memory.ts "failed") */
-export function KindFailed({ lang, className = "" }: { lang: Lang; className?: string }) {
+/** In the place of a value that could not be read (memory.ts "failed"). `kinds`: what its button asks for, else all that
+    this page has asked for. */
+export function KindFailed({ lang, kinds, className = "" }: { lang: Lang; kinds?: readonly Kind[]; className?: string }) {
   const w = words[lang];
   return (
     <p role="alert" className={`text-sm text-muted ${className}`}>
       {w.failed}{" "}
-      <button type="button" onClick={() => void reload()} className="font-semibold text-primary hover:underline">{w.retry}</button>
+      <button type="button" onClick={() => void reload(kinds)} className="font-semibold text-primary hover:underline">{w.retry}</button>
     </p>
   );
 }

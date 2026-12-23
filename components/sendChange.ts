@@ -26,6 +26,9 @@ export type SendOptions = {
   leaving?: boolean;
   /** counts by itself however often it is sent (a visit, "seen"): no key */
   fresh?: boolean;
+  /** the same words are a new change all the same: a new key (store/memory.ts: the answer kept under the old one is from
+      before something else changed) */
+  anew?: boolean;
 };
 
 export const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
@@ -68,9 +71,6 @@ function answered(mark: string, path: string) {
   keep(here);
 }
 const placeOf = (path: string, who?: string | null) => `${who ?? ""} ${path.split("?")[0]}`;
-/** The answer of a change of this address was lost, but the page read since that it was done: it is let go as if answered,
-    so the same change made later is a new one */
-export const seenDone = (path: string, who?: string | null) => answered("", placeOf(path, who));
 /** A short mark of a text (two 32-bit sums and its length) */
 function markOf(text: string): string {
   let a = 0x811c9dc5;
@@ -95,17 +95,19 @@ export function sendChange(path: string, method: "POST" | "PUT" | "PATCH" | "DEL
   /* (the server knows a file's bytes again: server/media.ts) */
   if (raw || o.fresh) return request(path, method, sent, o, o.headers);
   /* a password or a code is never part of the mark (it is kept in the browser), and typed wrong, then right, it is the same
-     request (the server takes a repeat only with the same words: onceKey.ts) */
-  const same = JSON.stringify(body ?? null, (k, v) => (/password|code/i.test(k) ? undefined : v));
+     request (the server takes a repeat only with the same words: onceKey.ts). In a change of the store a code is a
+     discount's: no secret, and another code is another change. */
+  const secret = path.startsWith("/api/store/change/") ? /password/i : /password|code/i;
+  const same = JSON.stringify(body ?? null, (k, v) => (secret.test(k) ? undefined : v));
   const place = placeOf(path, o.who);
   const text = `${method} ${path} ${sent ?? ""}`;
   const before = latest.get(place);
-  if (before && before.text === text && Date.now() < before.until) return before.answer;
+  if (!o.anew && before && before.text === text && Date.now() < before.until) return before.answer;
 
   const mark = markOf(`${o.who ?? ""} ${method} ${path} ${same}`);
   const all = unanswered();
   const had = all[mark];
-  const key = had && Date.now() - had.at < KEEP_MS ? had.key : newKey();
+  const key = !o.anew && had && Date.now() - had.at < KEEP_MS ? had.key : newKey();
   /* kept from the start: the page may close before the answer */
   keep({ ...all, [mark]: { key, at: Date.now(), path: place, made: method === "POST" } });
   const mine = { text, until: Infinity, answer: Promise.resolve<Answer>({ ok: false, status: 0, data: null }) };

@@ -71,23 +71,40 @@ describe("sendChange", () => {
     expect(keys()[2]).not.toBe(keys()[0]);
   });
 
-  it("no answer, but the page read that it was done: the same change later is a new one, in this tab and in another", async () => {
-    const { seenDone, sendChange: here } = await import("./sendChange");
+  it("no answer in two tabs of the browser: one request, and answered in one of them the same change later is a new one in both", async () => {
+    const { sendChange: here } = await import("./sendChange");
     await load();
     const there = sendChange;
     answers = ["lost", "lost"];
     await here("/api/x", "POST", { n: 1 }, { who: "a@b.test" });
     await there("/api/x", "POST", { n: 1 }, { who: "a@b.test" });
-    expect(keys()[1]).toBe(keys()[0]);
-    seenDone("/api/x", "c@d.test");
-    expect(kept.get("bastah-sending")).toContain(keys()[0]);
-    seenDone("/api/x", "a@b.test");
+    await here("/api/x", "POST", { n: 1 }, { who: "a@b.test" });
+    expect(new Set(keys()).size).toBe(1);
     expect(kept.get("bastah-sending")).toBe("{}");
     answers = ["lost"];
     await there("/api/x", "POST", { n: 1 }, { who: "a@b.test" });
-    await here("/api/x", "POST", { n: 1 }, { who: "a@b.test" });
-    expect(keys()[2]).not.toBe(keys()[0]);
-    expect(keys()[3]).toBe(keys()[2]);
+    expect(keys()[3]).not.toBe(keys()[0]);
+  });
+
+  it("asked anew: the same words with a new key, also right after an answer, and lost that one is kept", async () => {
+    answers = ["lost"];
+    await sendChange("/api/x", "POST", { n: 1 });
+    await sendChange("/api/x", "POST", { n: 1 });
+    answers = ["lost"];
+    await sendChange("/api/x", "POST", { n: 1 }, { anew: true });
+    await sendChange("/api/x", "POST", { n: 1 });
+    const [a, b, c, d] = keys();
+    expect([b, d]).toEqual([a, c]);
+    expect(c).not.toBe(a);
+  });
+
+  it("a change of the store: another discount code is another change, a password still is not", async () => {
+    const at = "/api/store/change/discounts/1";
+    answers = ["lost", "lost", "lost"];
+    for (const [code, password] of [["A10", "x"], ["B20", "x"], ["B20", "y"]]) await sendChange(at, "POST", { code, password });
+    const [a, b, c] = keys();
+    expect(b).not.toBe(a);
+    expect(c).toBe(b);
   });
 
   it("no room in the browser: the key is still kept by the page", async () => {

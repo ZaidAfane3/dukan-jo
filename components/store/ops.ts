@@ -2,7 +2,7 @@ import { VALUE_MAX } from "../listMerge";
 import type { readyToSell } from "../safeOrder";
 import { applyChange, readChange, type Change } from "./apply";
 import { applySet, groupsDiff, hasExactly, isObject, same, TEMP_ID, tempId, wholeGroups, withSet } from "./item";
-import { isKind, isList, isRemoved, itemOf, keyOf, KINDS, LISTS, readKind, rowsOf, type ItemSet, type Kind, type ListKind, type ListRule, type Lists, type One, type OneKind, type Row } from "./kinds";
+import { isKind, isList, isRemoved, itemOf, keyOf, KINDS, LISTS, listOf, readKind, rowsOf, type ItemSet, type Kind, type Kinds, type ListKind, type ListRule, type Lists, type One, type OneKind, type Row } from "./kinds";
 
 export { applySet, tempId };
 
@@ -165,21 +165,43 @@ function listText(kind: ListKind, rows: readonly Row[], now: number): string {
   return text.length > VALUE_MAX ? JSON.stringify(rows.filter((r) => !isRemoved(r))) : text;
 }
 
-/** `Held` over the saved texts, each read once with `read`. `written`: what is to be written when all is done, with what
-    was saved before; nothing else is ever changed. */
-export function holdOver(read: (key: string) => Promise<string | null>, now: number): Held & { written: () => Promise<{ key: string; was: string | null; text: string }[]> } {
+/** The items a request changed: `at`, the place among those shown (-1: it is not there); a null `value`: gone */
+export type Items = { [K in ListKind]?: { id: string; at: number; value: Lists[K] | null }[] };
+type Touched<K extends ListKind> = { id: string; before: Lists[K] | null; next: Lists[K] | null };
+export type Holding = Held & {
+  /** a kind as it was saved, before any of it */
+  was: <K extends Kind>(kind: K) => Promise<Kinds[K]>;
+  /** the items of a list that are not as they were saved */
+  touched: <K extends ListKind>(kind: K) => Touched<K>[];
+  /** what is to be written when all is done, with what was saved before; nothing else is ever changed */
+  written: () => Promise<{ key: string; was: string | null; text: string }[]>;
+};
+/** `Held` over the saved texts, each read once with `read` */
+export function holdOver(read: (key: string) => Promise<string | null>, now: number): Holding {
   const saved = new Map<string, string | null>();
   const texts = new Map<string, string>();
-  /* read out of their texts: a value, or a list's rows. `waiting`: changed, not made a text again yet. */
+  /* read out of their texts: a value, or a list's rows, as saved and as they are now. `waiting`: changed, not made a text
+     again yet. */
+  const first = new Map<Kind, unknown>();
   const open = new Map<Kind, unknown>();
   const waiting = new Set<Kind>();
   const load = async (key: string) => {
     if (!saved.has(key)) saved.set(key, await read(key));
     return texts.get(key) ?? saved.get(key) ?? null;
   };
-  const opened = async <T>(kind: Kind, from: (text: string | null) => T): Promise<T> => {
-    if (!open.has(kind)) open.set(kind, from(await load(keyOf(kind))));
-    return open.get(kind) as T;
+  const from = (kind: Kind, text: string | null): unknown => (isList(kind) ? rowsOf(text) : readKind(kind, text));
+  const asSaved = async (kind: Kind): Promise<unknown> => {
+    await load(keyOf(kind));
+    if (!first.has(kind)) first.set(kind, from(kind, saved.get(keyOf(kind)) ?? null));
+    return first.get(kind);
+  };
+  const opened = async (kind: Kind): Promise<unknown> => {
+    if (!open.has(kind)) {
+      const was = await asSaved(kind);
+      const text = texts.get(keyOf(kind));
+      open.set(kind, text === undefined ? was : from(kind, text));
+    }
+    return open.get(kind);
   };
   const change = (kind: Kind, v: unknown) => {
     open.set(kind, v);
@@ -190,9 +212,9 @@ export function holdOver(read: (key: string) => Promise<string | null>, now: num
     waiting.clear();
   };
   return {
-    value: (kind) => opened(kind, (text) => readKind(kind, text)),
+    value: (kind) => opened(kind) as Promise<One[typeof kind]>,
     setValue: change,
-    rows: (kind) => opened(kind, rowsOf),
+    rows: (kind) => opened(kind) as Promise<readonly Row[]>,
     setRows: change,
     text: (key) => {
       close();
@@ -202,6 +224,30 @@ export function holdOver(read: (key: string) => Promise<string | null>, now: num
       close();
       texts.set(key, text);
       for (const k of open.keys()) if (keyOf(k) === key) open.delete(k);
+    },
+    async was(kind) {
+      const k: Kind = kind;
+      const v = await asSaved(k);
+      return (isList(k) ? listOf(k, v as Row[]) : v) as Kinds[typeof kind];
+    },
+    touched<K extends ListKind>(kind: K) {
+      const before = (first.get(kind) ?? []) as Row[];
+      const after = (open.get(kind) ?? before) as Row[];
+      const [had, stays] = [new Set(before), new Set(after)];
+      const gone = new Map(before.filter((r) => !stays.has(r)).map((r) => [String(r.id), r]));
+      const out: Touched<K>[] = [];
+      const say = (id: string, a: Row | undefined, b: Row | null) => {
+        const x = { id, before: a ? itemOf(kind, a) : null, next: b && itemOf(kind, b) };
+        if ((x.before || x.next) && !(a && b && same(a, b))) out.push(x);
+      };
+      for (const r of after) {
+        if (had.has(r)) continue;
+        const id = String(r.id);
+        say(id, gone.get(id), r);
+        gone.delete(id);
+      }
+      gone.forEach((r, id) => say(id, r, null));
+      return out;
     },
     async written() {
       close();
@@ -214,6 +260,50 @@ export function holdOver(read: (key: string) => Promise<string | null>, now: num
       return out;
     },
   };
+}
+
+/** A kind as a request leaves it */
+export async function kindIn<K extends Kind>(held: Held, kind: K): Promise<Kinds[K]> {
+  const k: Kind = kind;
+  return (isList(k) ? listOf(k, await held.rows(k)) : await held.value(k)) as Kinds[K];
+}
+
+/** What a done request says of the items of the lists it named. A list is left out when these don't make it from the one
+    before: items it did not touch changed their order. */
+export async function itemsOf(held: Holding, ops: readonly Op[]): Promise<Items> {
+  const out: Record<string, unknown> = {};
+  for (const kind of new Set(ops.map((o) => o.kind))) {
+    if (!isList(kind)) continue;
+    const rows = await held.rows(kind);
+    const list = listOf(kind, rows);
+    const before = (await held.was(kind)).map((x) => String(x.id));
+    const after = list.map((x) => String(x.id));
+    const [had, has] = [new Set(before), new Set(after)];
+    if (before.filter((id) => has.has(id)).join() !== after.filter((id) => had.has(id)).join()) continue;
+    /* one that was as he wants it already is said too: his page may not know */
+    const named = ops.filter((o) => o.kind === kind && rows.some((r) => String(r.id) === o.id)).map((o) => o.id);
+    out[kind] = [...new Set([...held.touched(kind).map((x) => x.id), ...named])].map((id) => {
+      const at = after.indexOf(id);
+      return { id, at, value: list[at] ?? null };
+    });
+  }
+  return out;
+}
+/** The list of a page with these items put in it, taken off or in their new place */
+export function withItems<K extends ListKind>(kind: K, list: Lists[K][], items: NonNullable<Items[K]>): Lists[K][] {
+  const rule: ListRule<Lists[K]> = LISTS[kind];
+  const named = new Set(items.map((x) => x.id));
+  const next = list.filter((x) => !named.has(String(x.id)));
+  for (const x of [...items].sort((a, b) => a.at - b.at)) if (x.value) next.splice(x.at, 0, x.value as Lists[K]);
+  return rule.tidy ? rule.tidy(next) : next;
+}
+
+/** What "changed" says of an op that could not be done: its value, or the item `id` in its list, as saved, whole */
+export async function savedNow(held: Holding, op: Op, id: string): Promise<{ values: Partial<Kinds> } | { items: Items }> {
+  if (!isList(op.kind)) return { values: { [op.kind]: await held.was(op.kind) } };
+  const list = await held.was(op.kind);
+  const at = list.findIndex((x) => String(x.id) === id);
+  return { items: { [op.kind]: [{ id, at, value: list[at] ?? null }] } };
 }
 
 /** What a form of an item sends: the groups he changed since `saw`, or null. `more`: what his Save says beside the fields

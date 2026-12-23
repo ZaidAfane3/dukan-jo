@@ -66,7 +66,7 @@ const words = {
 
 /** The Undo of a pause (`paused` true) or an opening: switches it back, unless it was switched again since, here or on
     another device (false). No connection and a refusal say so themselves (undo.ts). */
-export async function undoStatus(paused: boolean): Promise<boolean | "offline" | "refused"> {
+export async function undoStatus(paused: boolean): Promise<ReturnType<typeof undone>> {
   const now = kindNow("pause");
   if (!now || now.on !== paused) return false;
   return undone(await change("pause", now, { ...now, on: !paused }));
@@ -79,7 +79,7 @@ export async function openStore(): Promise<Outcome> {
   const now = kindNow("pause");
   if (!now) return { result: "offline" };
   const r = await change("pause", now, { ...now, on: false });
-  return r.result === "changed" && kindNow("pause")?.on === false ? { result: "ok" } : r;
+  return r.result === "changed" && kindNow("pause")?.on === false ? { result: "ok", data: {} } : r;
 }
 
 /* what the server said is missing, when this page did not know (changed on another device, or in Diwan) */

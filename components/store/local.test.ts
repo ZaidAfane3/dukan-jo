@@ -15,7 +15,7 @@ vi.mock("react", async (real) => ({
 const fetched: string[] = [];
 const settle = () => new Promise((r) => setTimeout(r, 2));
 let full = false;
-let win: EventTarget & { localStorage: { kept: Map<string, string> }; sessionStorage: { kept: Map<string, string> } };
+let win: EventTarget & { localStorage: { kept: Map<string, string>; setItem: (k: string, v: string) => void }; sessionStorage: { kept: Map<string, string> } };
 
 /** A browser just opened: the site's code read again, its storage empty or as given */
 async function browser(o: { tour?: boolean; kept?: Record<string, string> } = {}) {
@@ -73,12 +73,12 @@ describe("a guest's store", () => {
     const s = await browser({ kept: { "seen-goal": "70" } });
     s.useKind("goal");
     await settle();
-    expect(s.useKind("goal")).toEqual({ state: "ready", value: { amount: 70 }, going: null });
-    expect(await s.change("goal", { amount: 70 }, { amount: 90 })).toEqual({ result: "ok" });
-    expect(await s.change("qr", { logo: false, color: "ink" }, { logo: true, color: "brand" })).toEqual({ result: "ok" });
+    expect(s.useKind("goal")).toMatchObject({ state: "ready", value: { amount: 70 }, going: null });
+    expect(await s.change("goal", { amount: 70 }, { amount: 90 })).toEqual({ result: "ok", data: {} });
+    expect(await s.change("qr", { logo: false, color: "ink" }, { logo: true, color: "brand" })).toEqual({ result: "ok", data: {} });
     const kept = Object.fromEntries(win.localStorage.kept);
     const later = await browser({ kept });
-    await later.reload();
+    await later.ready("goal");
     expect(later.kindNow("goal")).toEqual({ amount: 90 });
     expect(later.kindNow("qr")).toEqual({ logo: true, color: "brand" });
   });
@@ -113,7 +113,41 @@ describe("a guest's store", () => {
     const job = s.change("goal", { amount: 70 }, { amount: 90 });
     expect(s.useKind("goal").going).toEqual({ amount: 90 });
     expect(await job).toEqual({ result: "refused" });
-    expect(s.useKind("goal")).toEqual({ state: "ready", value: { amount: 70 }, going: null });
+    expect(s.useKind("goal")).toMatchObject({ state: "ready", value: { amount: 70 }, going: null });
+  });
+
+  it("its lists too: an item changed, deleted and brought back, with nothing asked of the server", async () => {
+    const row = (id: number) => ({ id, name: `R${id}`, amount: 1, unit: 0 as const, channel: 0 as const, discount: 0, active: true });
+    const s = await browser({ kept: { "seen-reminders": JSON.stringify([row(1), row(2), row(3)]) } });
+    expect(await s.ready("reminders")).toBe(true);
+    const off = { ...row(2), active: false };
+    expect(await s.setItem("reminders", row(2), off)).toEqual({ result: "ok", data: {}, items: { reminders: [{ id: "2", at: 1, value: off }] } });
+    expect((await s.removeItem("reminders", 1)).result).toBe("ok");
+    expect(s.kindNow("reminders")).toEqual([off, row(3)]);
+    expect((await s.restoreItem("reminders", 1)).result).toBe("ok");
+    expect(s.kindNow("reminders")).toEqual([row(1), off, row(3)]);
+    expect(JSON.parse(win.localStorage.kept.get("seen-reminders") ?? "")).toEqual([row(1), off, row(3)]);
+    expect(await s.setItem("reminders", row(2), { ...row(2), active: true, name: "New" })).toMatchObject({ result: "ok" });
+    win.localStorage.kept.set("seen-reminders", JSON.stringify([row(1)]));
+    expect(await s.setItem("reminders", row(3), { ...row(3), name: "New" })).toEqual({ result: "changed", items: { reminders: [{ id: "3", at: -1, value: null }] } });
+    expect(s.kindNow("reminders")).toEqual([row(1)]);
+  });
+
+  it("no room for the second of two kinds: neither is kept", async () => {
+    const s = await browser({ kept: { "seen-goal": "70" } });
+    await s.ready("goal", "qr");
+    let left = 1;
+    const put = win.localStorage.setItem;
+    win.localStorage.setItem = function (k: string, v: string) {
+      if (k === "seen-store-qr" && left-- > 0) throw new Error("full");
+      put.call(this, k, v);
+    };
+    const also = [{ op: "set", kind: "qr" as const, id: "main", was: { logo: false }, set: { logo: true } }];
+    expect(await s.change("goal", { amount: 70 }, { amount: 90 }, { also })).toEqual({ result: "refused" });
+    expect(Object.fromEntries(win.localStorage.kept)).toEqual({ "seen-goal": "70" });
+    expect([s.kindNow("goal"), s.kindNow("qr")]).toEqual([{ amount: 70 }, { logo: false, color: "ink" }]);
+    expect((await s.change("goal", { amount: 70 }, { amount: 90 }, { also })).result).toBe("ok");
+    expect([s.kindNow("goal"), s.kindNow("qr")]).toEqual([{ amount: 90 }, { logo: true, color: "ink" }]);
   });
 
   it("its first design closes it, kept in this browser", async () => {
@@ -122,7 +156,7 @@ describe("a guest's store", () => {
     expect(s.kindNow("pause")).toEqual({ on: true, ready: true });
     await s.reload();
     expect(s.kindNow("pause")).toEqual({ on: true, ready: true });
-    expect(await s.change("pause", { on: true, ready: true }, { on: false, ready: true })).toEqual({ result: "ok" });
+    expect(await s.change("pause", { on: true, ready: true }, { on: false, ready: true })).toEqual({ result: "ok", data: {} });
     expect(s.kindNow("pause")).toEqual({ on: false, ready: false });
   });
 
@@ -141,8 +175,8 @@ describe("the tour", () => {
     s.useKind("goal");
     await settle();
     expect(s.useKind("goal").value).toEqual({ amount: 2500 });
-    expect(await s.change("goal", { amount: 2500 }, { amount: 3000 })).toEqual({ result: "ok" });
-    expect(await s.change("pause", { on: false, ready: false }, { on: true, ready: false })).toEqual({ result: "ok" });
+    expect(await s.change("goal", { amount: 2500 }, { amount: 3000 })).toEqual({ result: "ok", data: {} });
+    expect(await s.change("pause", { on: false, ready: false }, { on: true, ready: false })).toEqual({ result: "ok", data: {} });
     await s.reload();
     expect(s.kindNow("goal")).toEqual({ amount: 3000 });
     expect(Object.fromEntries(win.localStorage.kept)).toEqual({ "bastah-account": "a@x.com", "acct:a@x.com:seen-goal": "11", "seen-goal": "22" });

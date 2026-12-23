@@ -35,11 +35,11 @@ const sent: Record<string, string>[] = [];
 /* the changes that go one at a time (store/memory.ts) */
 const changes: unknown[] = [];
 vi.stubGlobal("fetch", async (url: string, o?: { body?: string }) => {
-  if (url.startsWith("/api/store/kinds")) return new Response(JSON.stringify({ result: "ok", rev: 0, values: { goal: { amount: 0 }, invoice: {} } }), { status: 200 });
+  if (url.startsWith("/api/store/kinds")) return new Response(JSON.stringify({ result: "ok", rev: 0, values: { goal: { amount: 0 }, invoice: {} }, versions: { goal: "", invoice: "" } }), { status: 200 });
   if (url.startsWith("/api/store/change/")) {
     const [c] = (JSON.parse(o?.body ?? "{}") as { do: { kind: string; set: object }[] }).do;
     changes.push(c.set);
-    return new Response(JSON.stringify(status === 200 ? { result: "ok", rev: changes.length, values: { [c.kind]: c.set } } : { result: "too-big" }), { status });
+    return new Response(JSON.stringify(status === 200 ? { result: "ok", rev: changes.length, values: { [c.kind]: c.set }, versions: { [c.kind]: { from: "", to: "v1" } } } : { result: "too-big" }), { status });
   }
   if (url !== "/api/store") return new Response("{}", { status: 200 });
   sent.push((JSON.parse(o?.body ?? "{}") as { set: Record<string, string> }).set);
@@ -109,21 +109,21 @@ describe("the forms that send one change (store/memory.ts)", () => {
     ["goal", { amount: 5 }],
     ["invoice", { thanksText: "Mine" }],
   ] as const)("%s refused: Save again sends it again, and it is saved only once the server kept it", async (kind, typed) => {
-    const { change, kindNow, reload } = await import("./store/memory");
-    await reload();
+    const { change, kindNow, ready } = await import("./store/memory");
+    await ready(kind);
     const was = kindNow(kind)!;
     const mine = { ...was, ...typed };
     changes.length = sent.length = 0;
     for (status of [413, 400]) {
-      expect(await change(kind, was, mine)).toEqual({ result: "refused" });
+      expect(await change(kind, was, mine)).toEqual({ result: "refused", code: "too-big" });
       expect(kindNow(kind)).toEqual(was);
     }
     status = 200;
-    expect(await change(kind, was, mine)).toEqual({ result: "ok" });
+    expect(await change(kind, was, mine)).toEqual({ result: "ok", data: {} });
     expect(kindNow(kind)).toMatchObject(typed);
     expect(changes).toEqual([typed, typed, typed]);
     /* kept now: the same again is no change */
-    expect(await change(kind, kindNow(kind)!, mine)).toEqual({ result: "ok" });
+    expect(await change(kind, kindNow(kind)!, mine)).toEqual({ result: "ok", data: {} });
     expect(changes).toHaveLength(3);
     /* nothing of it went with the account's own saves, nor will */
     expect(await sendNow()).toBe("ok");

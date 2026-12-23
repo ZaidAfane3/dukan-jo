@@ -4,7 +4,12 @@ import { liveMissing, readyToSell } from "@/components/safeOrder";
 import { proofSent, sellWhy, type SellWhy } from "@/components/sellWhy";
 import { approvedFor, courierApprovals, ownCourierPhone, pinLegacyApprovals, pinNextApprovals, proofChecks } from "@/server/courierProof";
 import { readSetting } from "@/server/settings";
-import type { sellPlatform } from "@/server/storeOrders";
+import { KINDS } from "@/components/store/kinds";
+import { same } from "@/components/store/item";
+import type { SellPlatform } from "@/components/store/ops";
+import { pauseShop, syncShopLocked } from "@/server/shops";
+import { sellPlatform } from "@/server/storeOrders";
+import type { KindServer, No, Tx } from "../change";
 import { savedValues } from "../values";
 import { parsed, type Client, type Entry, type Refusal, type Save } from "./context";
 
@@ -27,7 +32,7 @@ const pausedIn = (v: string | null) => {
    It is checked inside the save's transaction, under the account's save lock (below), against the stored values as
    this save leaves them: two devices saving at once (one taking away the last way to pay of a paused store, the other
    reopening it) are checked one after the other, so the second sees what the first kept. */
-export async function liveRule(s: Save, client: Client, platform: Awaited<ReturnType<typeof sellPlatform>>): Promise<Refusal | null> {
+export async function liveRule(s: Save, client: Client, platform: SellPlatform): Promise<Refusal | null> {
   const { a, set, remove, rewritten, refused, stale } = s;
   /* read under the lock and held until the commit: the values every other such save of this account will see */
   const was = await savedValues(client, a.id, LIVE_KEYS, "hold");
@@ -103,12 +108,27 @@ export async function liveRule(s: Save, client: Client, platform: Awaited<Return
   return null;
 }
 
-/** The store opened or closed by himself (server/store/change.ts): the rule above for the pause alone. Why it can't open
-    yet, or null. */
-export async function openRule(client: Client, a: { id: string }, pause: string, platform: Awaited<ReturnType<typeof sellPlatform>>): Promise<{ status: 409; body: Record<string, unknown> } | null> {
-  const entry: Entry = [MAINTENANCE_KEY, pause];
-  const s: Save = { a, set: [entry], remove: [], sent: new Map([[MAINTENANCE_KEY, entry]]), base: {}, unseen: [], rewritten: {}, refused: {}, stale: {}, planHeld: {} };
-  await liveRule(s, client, platform);
+/* The store opened or closed by himself: the rule above for the pause alone. Why it can't open yet, or null. */
+async function openRule(t: Tx): Promise<No | null> {
+  const entry: Entry = [MAINTENANCE_KEY, KINDS.pause.write(await t.held.value("pause"))];
+  const s: Save = { a: t.a, set: [entry], remove: [], sent: new Map([[MAINTENANCE_KEY, entry]]), base: {}, unseen: [], rewritten: {}, refused: {}, stale: {}, planHeld: {} };
+  await liveRule(s, t.client, t.ctx.facts.platform as SellPlatform);
   const no = s.refused[MAINTENANCE_KEY];
   return no?.result === "not-ready" ? { status: 409, body: { result: "not-ready", missing: no.missing, why: no.why } } : null;
 }
+/* His pause on the shop's row, with it. A store with no design yet, or no row: its row is worked out whole. */
+async function onRow(t: Tx) {
+  const said = await pauseShop(t.client, t.a.id, (await t.held.value("pause")).on);
+  t.later(async () => (said ? said() : void (await syncShopLocked(t.a.id, { log: true }))));
+}
+/** The pause (server/store/change.ts SERVER) */
+export const pauseRules: KindServer = {
+  ahead: async () => ({ platform: await sellPlatform() }),
+  async rule(t) {
+    if (!same(await t.held.value("pause"), await t.was("pause"))) return openRule(t);
+    /* as it was already: a row an older save left behind is put right all the same */
+    await onRow(t);
+    return null;
+  },
+  kept: onRow,
+};

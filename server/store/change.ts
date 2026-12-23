@@ -1,51 +1,108 @@
 import type { NextResponse } from "next/server";
-import { applyChange, readChange, type Change } from "@/components/store/apply";
-import { KINDS, readKind, type OneKind as Kind, type One as Kinds } from "@/components/store/kinds";
+import { EVERY_KIND, isList, KINDS, keyOf, SOON, type Kind, type Kinds, type ListKind, type Lists, type One, type OneKind, type Row } from "@/components/store/kinds";
+import { holdOver, itemsOf, kindIn, readOp, runOps, savedNow, type Ctx, type Facts, type Held, type Not, type Op } from "@/components/store/ops";
+import { same } from "@/components/store/item";
+import { MAINTENANCE_KEY } from "@/components/maintenance";
 import { db } from "@/server/db";
 import { keepMediaInUse, mediaGone, sweepSoon } from "@/server/media";
 import type { InTx } from "@/server/onceKey";
-import { pauseShop, syncShopLocked, touchShop } from "@/server/shops";
-import { sellPlatform, shopLock } from "@/server/storeOrders";
-import type { Client } from "./rules/context";
-import { openRule } from "./rules/live";
+import { SHOP_KEYS, syncShopLocked, touchShop } from "@/server/shops";
+import { shopLock } from "@/server/storeOrders";
+import { valueVersion } from "@/server/storeVersion";
+import { MAX_VALUE, tooBig, type Client } from "./rules/context";
+import { pauseRules } from "./rules/live";
 import { invoiceRule, storeQrRule } from "./rules/settings";
 import { MAX_TOTAL } from "./save";
-import { bumpRev, putValue, revNow, savedSize, savedValue, saveLock } from "./values";
+import { bumpRev, putValues, revNow, savedSize, savedValue, saveLock } from "./values";
 
-/* ONE CHANGE OF A STORE (POST /api/store/change/<kind>/<id>, which checks who is asking first). The page says what the
-   merchant saw and what he made of it; it is done here on the store's own copy, in one transaction, with its answer kept
-   under the request's key in that same transaction: sent again, it is answered, never done twice, also when the server
-   stopped in between. */
+/* CHANGES OF A STORE (POST /api/store/change/<kind>/<id>, which checks who is asking first). The page says what the
+   merchant did, as ops (components/store/ops.ts); they are done here on the store's own copy, all or none, in one
+   transaction, with the answer kept under the request's key in that same transaction: sent again, it is answered, never
+   done twice, also when the server stopped in between. */
 
 /** A change not done: nothing of it is kept */
 export type No = { status: 400 | 409 | 413; body: Record<string, unknown> };
-/** What a kind asks before its new value is kept: the value to keep (as it is, or with what the server puts right), or a
-    refusal. Through the change's own connection, under the store's locks. */
-export type Rule<K extends Kind> = (client: Client, a: { id: string }, next: Kinds[K]) => Promise<Kinds[K] | { no: No }>;
-const RULES: { [K in Kind]?: Rule<K> } = { qr: storeQrRule, invoice: invoiceRule };
+/** One request, inside its transaction, under the store's locks */
+export type Tx = {
+  client: Client;
+  a: { id: string; email: string };
+  held: Held;
+  ctx: Ctx;
+  ops: readonly Op[];
+  /** a kind as it was saved before this request */
+  was: <K extends Kind>(kind: K) => Promise<Kinds[K]>;
+  /** the items of a list that are not as they were saved */
+  touched: <K extends ListKind>(kind: K) => { id: string; before: Lists[K] | null; next: Lists[K] | null }[];
+  /** into the answer's `data` */
+  say: (data: Record<string, unknown>) => void;
+  /** once the connection is given back. `always`: also after a refusal */
+  later: (job: () => Promise<void>, always?: true) => void;
+};
+/** What only the server knows of a kind. One function under several kinds is asked once. */
+export type KindServer = {
+  /** Diwan's switches, read before a connection is held */
+  ahead?: () => Promise<Partial<Facts>>;
+  /** before each op of the kind */
+  check?: (t: Tx, op: Op) => Promise<No | null>;
+  /** once, on what all the ops made of it; may put it right through t.held */
+  rule?: (t: Tx) => Promise<No | null>;
+  /** the kind is written, before the commit */
+  kept?: (t: Tx) => Promise<void>;
+};
+/** The shape most rules want, for a value: the one to keep, or a refusal. Asked only when it is not as it was saved. */
+export const oneRule =
+  <K extends OneKind>(kind: K, f: (t: Tx, next: One[K], was: One[K]) => Promise<One[K] | { no: No }>): NonNullable<KindServer["rule"]> =>
+  async (t) => {
+    const [next, was] = [await t.held.value(kind), (await t.was(kind)) as One[K]];
+    if (same(next, was)) return null;
+    const r = await f(t, next, was);
+    if ("no" in r) return r.no;
+    if (r !== next) t.held.setValue(kind, r);
+    return null;
+  };
+/** The same for each item of a list that is new, changed or back */
+export const itemRule =
+  <K extends ListKind>(kind: K, f: (t: Tx, x: { before: Lists[K] | null; next: Lists[K]; others: Lists[K][] }) => Promise<Lists[K] | { no: No }>): NonNullable<KindServer["rule"]> =>
+  async (t) => {
+    for (const { id, before, next } of t.touched(kind)) {
+      if (!next) continue;
+      const others = ((await kindIn(t.held, kind)) as Lists[K][]).filter((x) => String(x.id) !== id);
+      const r = await f(t, { before, next, others });
+      if ("no" in r) return r.no as No;
+      if (!same(r, next)) t.held.setRows(kind, (await t.held.rows(kind)).map((row) => (String(row.id) === id ? (r as Row) : row)));
+    }
+    return null;
+  };
+
+/* A rule file is loaded before this one is ready: it takes only types from here, and is made a rule in this table */
+export const SERVER: { readonly [K in Kind]?: KindServer } = {
+  qr: { rule: oneRule("qr", storeQrRule) },
+  invoice: { rule: oneRule("invoice", invoiceRule) },
+  pause: pauseRules,
+};
+const each = <P extends keyof KindServer>(kinds: readonly Kind[], part: P) => [...new Set(kinds.flatMap((k) => SERVER[k]?.[part] ?? []))] as NonNullable<KindServer[P]>[];
 
 const MOST = 20;
+/* an answer longer than this could not be kept with its change (server/onceKey.ts), and the same request again would do it
+   twice */
+const MOST_SAID = 60_000;
 const invalid: No = { status: 400, body: { result: "invalid" } };
-/* a picture goes to POST /api/media first, and the change carries its address */
-const holdsPicture = (c: Change) => Object.values(c.set).some((v) => typeof v === "string" && v.startsWith("data:"));
+/* a picture goes to POST /api/media first, and the change carries its address. (What he saw, `was`, is not kept.) */
+const holdsPicture = (ops: readonly Op[]) => /\bdata:[\w.+-]+\/[\w.+-]+[;,]/i.test(JSON.stringify(ops.map(({ was: _, ...op }) => op)));
+const version = (text: string | null) => (text === null ? "" : valueVersion(text));
 
-export async function changeStore(a: { id: string }, at: { kind: string; id: string }, body: Record<string, unknown>, kept: InTx): Promise<{ status: number; body: Record<string, unknown> } | { again: NextResponse }> {
-  const asked = Array.isArray(body.do) ? body.do.map(readChange) : [];
-  if (!asked.length || asked.length > MOST || asked.some((c) => !c)) return invalid;
-  const changes = asked as Change[];
-  if (changes[0].kind !== at.kind || changes[0].id !== at.id) return invalid;
-  if (changes.some(holdsPicture)) return { status: 400, body: { result: "picture" } };
-  /* what Bastah has on, read before a connection is held (server/store/save.ts) */
-  const opens = changes.some((c) => c.kind === "pause");
-  const platform = opens ? await sellPlatform() : null;
+export async function changeStore(a: { id: string; email: string }, at: { kind: string; id: string }, body: Record<string, unknown>, kept: InTx): Promise<{ status: number; body: Record<string, unknown> } | { again: NextResponse }> {
+  const asked = Array.isArray(body.do) && body.do.length <= MOST ? body.do.map(readOp) : [];
+  if (!asked.length || asked.some((o) => !o || SOON.includes(o.kind))) return invalid;
+  const ops = asked as Op[];
+  if (ops[0].kind !== at.kind || ops[0].id !== at.id) return invalid;
+  if (holdsPicture(ops)) return { status: 400, body: { result: "picture" } };
+  const named = [...new Set(ops.map((o) => o.kind))];
+  const facts: Facts = Object.assign({}, ...(await Promise.all(each(named, "ahead").map((f) => f()))));
 
-  const values: Partial<Kinds> = {};
-  /* as they are saved, before any change of this request */
-  const before: Partial<Record<Kind, unknown>> = {};
-  const written: [string, string][] = [];
-  let gone: Record<string, string[]> = {};
-  let done: Record<string, unknown> = {};
-  let shopKept: (() => void) | null = null;
+  const jobs: { job: () => Promise<void>; always?: true }[] = [];
+  let written: { key: string; was: string | null; text: string }[] = [];
+  let r: No | { status: 200; body: Record<string, unknown> };
   const client = await (await db()).connect();
   try {
     await client.query("BEGIN");
@@ -56,59 +113,86 @@ export async function changeStore(a: { id: string }, at: { kind: string; id: str
       await client.query("ROLLBACK");
       return { again };
     }
-    const one = async <K extends Kind>(c: Change<K>): Promise<No | null> => {
-      const { key, write } = KINDS[c.kind];
-      const now = readKind(c.kind, await savedValue(client, a.id, key, "hold"));
-      if (!Object.hasOwn(before, c.kind)) before[c.kind] = now;
-      let next = applyChange(now, c);
-      if (next === "changed") return { status: 409, body: { result: "changed", kind: c.kind, rev: await revNow(client, a.id), values: { [c.kind]: before[c.kind] } } };
-      if (next !== now) {
-        const rule = RULES[c.kind] as Rule<K> | undefined;
-        const ruled = rule ? await rule(client, a, next) : next;
-        if ("no" in ruled) return ruled.no;
-        next = ruled;
-        if (c.kind === "pause" && platform) {
-          const no = await openRule(client, a, write(next), platform);
-          if (no) return no;
-        }
-        const text = write(next);
-        const set: [string, string] = [key, text];
-        gone = { ...gone, ...(await mediaGone(client, a.id, [set])) };
-        await putValue(client, a.id, key, text);
-        await keepMediaInUse(client, a.id, [text]);
-        written.push(set);
+    const now = Date.now();
+    const saved = new Map<string, string | null>();
+    const held = holdOver(async (key) => {
+      saved.set(key, await savedValue(client, a.id, key, "hold"));
+      return saved.get(key) ?? null;
+    }, now);
+    const data: Record<string, unknown> = {};
+    const outcomes: Record<string, string> = {};
+    const t: Tx = { client, a, held, ctx: { now, facts }, ops, was: held.was, touched: held.touched, say: (d) => void Object.assign(data, d), later: (job, always) => void jobs.push({ job, always }) };
+
+    const versions = async (kinds: readonly Kind[]) => {
+      const out: Partial<Record<Kind, { from: string; to: string }>> = {};
+      for (const k of kinds) {
+        const w = written.find((x) => x.key === keyOf(k));
+        const to = version(w ? w.text : await held.text(keyOf(k)));
+        out[k] = { from: w ? version(w.was) : to, to };
       }
-      values[c.kind] = next;
-      return null;
+      return out;
     };
-    for (const c of changes) {
-      const no = await one(c);
-      if (no) {
-        await client.query("ROLLBACK");
-        return no;
+    const refused = async (op: Op, { no, id = op.id, more }: Not): Promise<No> => {
+      if (no === "invalid") return invalid;
+      const which = isList(op.kind) ? { id } : {};
+      if (no !== "changed") return { status: 409, body: { result: no, ...which, ...more } };
+      /* what is saved is still what it was before this request */
+      const there = await savedNow(held, op, id);
+      const v = version(saved.get(keyOf(op.kind)) ?? null);
+      return { status: 409, body: { result: "changed", kind: op.kind, ...which, rev: await revNow(client, a.id), versions: { [op.kind]: { from: v, to: v } }, ...there, ...more } };
+    };
+    const inside = async (): Promise<typeof r> => {
+      for (const op of ops) {
+        const no = await SERVER[op.kind]?.check?.(t, op);
+        if (no) return no;
+        const did = await runOps(held, [op], t.ctx);
+        if ("no" in did) return refused(op, did);
+        Object.assign(outcomes, did.outcomes);
+        t.say(did.data ?? {});
       }
-    }
-    if (written.length && (await savedSize(client, a.id)) > MAX_TOTAL) {
-      await client.query("ROLLBACK");
-      return { status: 413, body: { result: "too-big" } };
-    }
-    if (values.pause) shopKept = await pauseShop(client, a.id, values.pause.on);
-    const lost = Object.values(gone).flat();
-    done = { result: "ok", rev: written.length ? await bumpRev(client, a.id) : await revNow(client, a.id), values, ...(lost.length ? { gone: lost } : {}) };
-    await kept.keep(client, 200, done);
-    await client.query("COMMIT");
+      for (const rule of each(named, "rule")) {
+        const no = await rule(t);
+        if (no) return no;
+      }
+      written = await held.written();
+      const long = written.find((w) => w.text.length > MAX_VALUE);
+      if (long) return tooBig(long.key);
+      const set = written.map((w): [string, string] => [w.key, w.text]);
+      const gone = Object.values(await mediaGone(client, a.id, set)).flat();
+      await putValues(client, a.id, set);
+      await keepMediaInUse(client, a.id, set.map(([, text]) => text));
+      if (written.length && (await savedSize(client, a.id)) > MAX_TOTAL) return { status: 413, body: { result: "too-big" } };
+      const changed = EVERY_KIND.filter((k) => written.some((w) => w.key === keyOf(k)));
+      for (const f of each(changed, "kept")) await f(t);
+
+      /* one named and left as it was is said too: his page may not know how it is */
+      const told = [...new Set([...named, ...changed])];
+      const values: Partial<Record<Kind, unknown>> = {};
+      for (const k of told) if (!isList(k) && KINDS[k].fields.length) values[k] = await held.value(k);
+      const items = await itemsOf(held, ops);
+      const some = <T extends object>(name: string, v: T) => (Object.keys(v).length ? { [name]: v } : {});
+      const said = { result: "ok", rev: written.length ? await bumpRev(client, a.id) : await revNow(client, a.id), now, versions: await versions(told), ...some("values", values), ...some("outcomes", outcomes), ...some("data", data), ...(gone.length ? { gone } : {}) };
+      const whole = { ...said, ...some("items", items) };
+      const body = JSON.stringify(whole).length > MOST_SAID ? said : whole;
+      if (JSON.stringify(body).length > MOST_SAID) throw new Error(`the answer of a change is too long to keep: ${named.join()}`);
+      await kept.keep(client, 200, body);
+      return { status: 200, body };
+    };
+    r = await inside();
+    await client.query(r.status === 200 ? "COMMIT" : "ROLLBACK");
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
     throw e;
   } finally {
     client.release();
   }
-  /* a store with no design yet, or no row: its row is worked out whole. Kept already: a problem here only leaves Diwan
-     behind until the next save (no page shows a store with no row). */
-  if (shopKept) shopKept();
-  else if (values.pause) await syncShopLocked(a.id, { log: true }).catch((e) => console.error("[shops] sync", a.id, e));
+  /* kept already: a problem here only leaves Diwan behind until the next save (no page shows a store with no row) */
+  const done = r.status === 200;
+  if (done && written.some((w) => SHOP_KEYS.has(w.key) && w.key !== MAINTENANCE_KEY)) jobs.push({ job: async () => void (await syncShopLocked(a.id, { log: true })) });
+  for (const { job, always } of jobs) if (done || always) await job().catch((e) => console.error("[store] after a change", a.id, e));
+  if (!done) return r;
   touchShop(a.id);
   /* a picture no page uses any more doesn't stay public for long */
   if (written.length) sweepSoon(await db(), a.id);
-  return { status: 200, body: done };
+  return r;
 }

@@ -33,18 +33,23 @@ let theirs = "";
 let sent: Change[] = [];
 let mode: "up" | "down" | "busy" | "refuse" | "stale" | "lost" = "up";
 const reply = (status: number, body: object) => new Response(JSON.stringify(body), { status });
-const now = () => ({ result: "ok", rev: server.rev, values: { pause: { on: server.on, ready: false } } });
+/* `was`: open or closed before a change */
+const now = (was = server.on) => ({ result: "ok", rev: server.rev, versions: { pause: { from: `${was}`, to: `${server.on}` } }, values: { pause: { on: server.on, ready: false } } });
 vi.stubGlobal("fetch", async (url: string, o?: { method?: string; body?: string }) => {
   if (mode === "down") throw new Error("offline");
-  if (url.startsWith("/api/store/kinds?of=")) return reply(200, now());
+  if (url.startsWith("/api/store/kinds?of=")) return reply(200, { ...now(), versions: { pause: `${server.on}` } });
   if (url === "/api/store/change/pause/main" && o?.method === "POST") {
     const [c] = (JSON.parse(o.body ?? "{}") as { do: Change<"pause">[] }).do;
     sent.push(c);
     if (mode === "busy") return reply(503, { result: "busy" });
     if (mode === "refuse") return reply(409, { result: "not-ready", missing: ["pay"] });
+    const was = server.on;
     if (server.on !== c.set.on) server = { on: !!c.set.on, rev: server.rev + 1 };
-    if (mode === "lost") throw new Error("timed out");
-    return reply(200, now());
+    if (mode === "lost") {
+      mode = "up";
+      throw new Error("timed out");
+    }
+    return reply(200, now(was));
   }
   if (!url.startsWith("/api/store?") && url !== "/api/store") throw new Error(`not asked for: ${url}`);
   if (o?.method !== "PUT") return reply(200, { data: { [KEY]: theirs }, versions: { [KEY]: "v9" } });
@@ -59,7 +64,7 @@ vi.stubGlobal("fetch", async (url: string, o?: { method?: string; body?: string 
 const { installAccounts, signInAs } = await import("./demoSandbox");
 const { dropSaves, saveNow, saveNowWhy } = await import("./serverSync");
 const { undoStatus } = await import("./StoreStatus");
-const { change, kindNow, reload } = await import("./store/memory");
+const { change, kindNow, ready, reload } = await import("./store/memory");
 const { offerUndo, runUndo, undoShowing } = await import("./undo");
 installAccounts();
 
@@ -69,7 +74,7 @@ beforeEach(async () => {
   mode = "up";
   server = { on: true, rev: 1 };
   signInAs(`a${++n}@x.com`);
-  await reload();
+  await ready("pause");
   sent = [];
 });
 
@@ -118,11 +123,12 @@ describe("undoing a pause", () => {
     expect(server).toEqual({ on: false, rev: 5 });
     expect(kindNow("pause")?.on).toBe(false);
   });
-  it("kept, but its answer was lost: undone", async () => {
+  it("kept, but its answer was lost: sent once more the same, and undone", async () => {
     mode = "lost";
     expect(await undoStatus(true)).toBe(true);
     expect(kindNow("pause")?.on).toBe(false);
-    expect(sent).toHaveLength(1);
+    expect(sent).toEqual([sent[0], sent[0]]);
+    expect(server.rev).toBe(2);
   });
 });
 
