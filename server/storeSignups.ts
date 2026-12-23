@@ -329,7 +329,7 @@ export type NotifyResult =
   | { status: 200; body: { result: "ok"; sent: number; left: number; stub?: true } }
   /* the emails may have gone out (the email service gave no clear answer) and are finished by the sweep in a few
      minutes; or nobody waits for a press but some are in such a batch. Never sent again under another key. */
-  | { status: 202; body: { result: "sending"; left: number } }
+  | { status: 202; body: { result: "sending"; left: number; sent?: number } }
   | { status: 400; body: { result: "invalid" } }
   /* the product is gone, or nobody is waiting for it (any more) */
   | { status: 404; body: { result: "none" } }
@@ -350,6 +350,11 @@ const STALE_MINUTES = 3;
 /* Resend keeps a key 24 hours: a batch still not settled after this many hours is taken as told (its address wiped),
    never sent under its key again (Resend could have forgotten it and send twice) */
 const KEY_HOURS = 23;
+/* a refused batch is sent one by one, each on its turn of the shared clock: a press does so only this long, and the
+   sweep finishes the rest (under STALE_MINUTES with the two tries before it) */
+const EACH_MS = 8_000;
+/* this many refused one by one and none taken: the fault may be in our own request, so it stops there */
+const REFUSED_MAX = 5;
 
 type Claimed = { id: string; email: string; lang: EmailLang };
 type ShopRow = { slug: string; name: string; status: string; paused: boolean; published: boolean; setup: string | null };
@@ -388,20 +393,77 @@ function emailsOf(s: ShopRow, p: Record<string, unknown>, product: number, size:
     });
 }
 
+/* a batch's key, and its length: one split from it is that key, "-" and its row's id */
+const newKey = () => `back-in-stock:${randomUUID()}`;
+const BASE_KEY = "back-in-stock:".length + 36;
+
+/* the allowances (reserveTry) of each request in a batch, by its row: given back when nothing went out to it. On
+   globalThis, as the sweep's own state: a press takes them and the sweep may settle them. In memory, like the counts. */
+const al = globalThis as typeof globalThis & { bastahStockTries?: Map<string, () => void> };
+const tries = (al.bastahStockTries ??= new Map());
+const settled = (rows: { id: unknown }[], sent: boolean): number => {
+  for (const { id } of rows) {
+    if (!sent) tries.get(String(id))?.();
+    tries.delete(String(id));
+  }
+  return rows.length;
+};
+
+/* What Resend's answers said of the addresses, in memory (a restart only forgets it, and the next press learns it again):
+   - refused: the rows it refused. The next press tries them last, so they never stand in front of the good ones;
+   - proven: the split batches it took an email of, so the request itself is right and a refusal is the address's fault. */
+const an = globalThis as typeof globalThis & { bastahStockAnswers?: { refused: Set<string>; proven: Set<string> } };
+const answers = (an.bastahStockAnswers ??= { refused: new Set(), proven: new Set() });
+const baseOf = (key: string) => key.slice(0, BASE_KEY);
+const prove = (key: string) => {
+  if (answers.proven.size > 1_000) answers.proven.clear();
+  answers.proven.add(baseOf(key));
+};
+
 /* Told: marked and the address wiped in ONE statement, only rows still in this batch (claim_key), so a restart can
-   never leave a row told with its address kept */
-const markTold = (accountId: string, key: string) =>
-  db().then((pool) =>
-    pool.query(
-      `UPDATE store_signups SET notified_at = now(), email = '', claim_key = NULL, claimed_at = NULL, key_at = NULL
-        WHERE account_id = $1 AND kind = 'back_in_stock' AND claim_key = $2 AND notified_at IS NULL`,
-      [accountId, key],
-    ),
+   never leave a row told with its address kept. Gives how many. */
+const markTold = async (accountId: string, key: string) =>
+  settled(
+    (
+      await (await db()).query(
+        `UPDATE store_signups SET notified_at = now(), email = '', claim_key = NULL, claimed_at = NULL, key_at = NULL
+          WHERE account_id = $1 AND kind = 'back_in_stock' AND claim_key = $2 AND notified_at IS NULL RETURNING id`,
+        [accountId, key],
+      )
+    ).rows,
+    true,
   );
-/* nothing of the batch went out (Resend said so clearly): its requests wait again, for another press */
-const giveBack = (accountId: string, key: string) =>
-  db().then((pool) =>
-    pool.query(`UPDATE store_signups SET claim_key = NULL, claimed_at = NULL, key_at = NULL WHERE account_id = $1 AND kind = 'back_in_stock' AND claim_key = $2 AND notified_at IS NULL`, [accountId, key]),
+/* the addresses Resend refused, each under its own key. Closed (the row deleted, so it is not counted as told) only when
+   it took another email of the same split batch; with no such proof they wait again: a mistake in our own request must
+   never erase the people waiting. */
+const settleRefused = async (accountId: string, keys: string[]): Promise<void> => {
+  if (!keys.length) return;
+  const mine = `account_id = $1 AND kind = 'back_in_stock' AND claim_key = ANY($2::text[]) AND notified_at IS NULL RETURNING id`;
+  const bad = answers.proven.has(baseOf(keys[0]));
+  const { rows } = await (await db()).query(bad ? `DELETE FROM store_signups WHERE ${mine}` : `UPDATE store_signups SET claim_key = NULL, claimed_at = NULL, key_at = NULL WHERE ${mine}`, [accountId, keys]);
+  settled(rows, false);
+  if (bad) for (const x of rows) answers.refused.delete(String(x.id));
+};
+/* the order a split batch is tried in: those refused before last, the others from both ends in turn, so a run of bad
+   addresses at either end doesn't stop it before a good one */
+const tryOrder = (rows: Claimed[]): Claimed[] => {
+  const fresh = rows.filter((x) => !answers.refused.has(x.id)).sort((a, b) => Number(a.id) - Number(b.id));
+  const turns = fresh.map((_, i) => (i % 2 ? fresh[fresh.length - 1 - (i >> 1)] : fresh[i >> 1]));
+  return [...turns, ...rows.filter((x) => answers.refused.has(x.id))];
+};
+/* nothing of the batch went out (Resend said so clearly): its requests wait again, for another press. With it, those
+   split from the same batch (sendEach) that were never tried (key_at empty): they would get the same answer now. */
+const giveBack = async (accountId: string, key: string) =>
+  settled(
+    (
+      await (await db()).query(
+        `UPDATE store_signups SET claim_key = NULL, claimed_at = NULL, key_at = NULL
+          WHERE account_id = $1 AND kind = 'back_in_stock' AND notified_at IS NULL
+            AND (claim_key = $2 OR (key_at IS NULL AND left(claim_key, ${BASE_KEY}) = left($2, ${BASE_KEY}))) RETURNING id`,
+        [accountId, key],
+      )
+    ).rows,
+    false,
   );
 
 /* an answer that doesn't say whether the emails went out: none came (a timeout, no connection, or the same key still
@@ -413,16 +475,68 @@ const unclear = (status: number) => status === 0 || status >= 500;
    - "told": Resend took it; or a 409 after a try that may have gone out: the key already carried a request with other
      words (the product renamed meanwhile), which Resend keeps as taken: sending it under another key would send twice;
    - "keep": it may have gone out and can't be settled now: it stays in its batch, sent again under the same key later;
-   - "back": nothing went out: those requests wait again. */
-function verdictOf(status: number, maybe: boolean): "told" | "keep" | "back" {
+   - "refused": Resend refused the request itself (an address it won't take, 400 / 422). That holds after a try that may
+     have gone out too: under the same key it answers a request it took with its first answer, so it never took one;
+   - "back": nothing went out: those requests wait again. Our own key refused (401 / 403) says nothing of the address,
+     nor, as it comes before the batch's key is looked at, of an earlier try. */
+function verdictOf(status: number, maybe: boolean): "told" | "keep" | "refused" | "back" {
   if (status >= 200 && status < 300) return "told";
   if (status === 409) return maybe ? "told" : "keep";
-  if (status === 429 || status === -1 || unclear(status)) return maybe ? "keep" : "back";
-  /* refused (an address Resend won't take, 400 / 422): under the same key Resend answers a request it took with its
-     first answer, so a refusal means it never took one. 401 / 403 come before the key is looked at: after a try that
-     may have gone out they say nothing of it */
-  if (maybe && (status === 401 || status === 403)) return "keep";
-  return "back";
+  if (status === 400 || status === 422) return "refused";
+  return maybe ? "keep" : "back";
+}
+
+/** A refused batch (one address Resend won't take makes it refuse them all): each email on its own, so one bad address
+    never costs the others. Each gets its own key, kept on its row BEFORE anything is sent, with key_at empty until its
+    first try: after a restart the sweep sends each under that same key, and knows which were never tried. The refused
+    stay claimed until the end, which says whether they are closed or wait again (settleRefused). `until`: none is
+    started after it. Gives how many went out, whether some are left for the sweep, and the answer that sent the rest
+    back to waiting (0: none did). */
+async function sendEach(accountId: string, key: string, batch: Claimed[], emailOf: (x: Claimed) => Email, until = Infinity): Promise<{ sent: number; open: boolean; stop: number }> {
+  const pool = await db();
+  const rows = tryOrder(batch);
+  const keys = rows.map((x) => `${key}-${x.id}`);
+  await pool.query(
+    `UPDATE store_signups s SET claim_key = t.k, claimed_at = now(), key_at = NULL FROM unnest($3::bigint[], $4::text[]) AS t (id, k)
+      WHERE s.account_id = $1 AND s.claim_key = $2 AND s.id = t.id AND s.notified_at IS NULL`,
+    [accountId, key, rows.map((x) => x.id), keys],
+  );
+  let sent = 0;
+  const refused: string[] = [];
+  let refusal = 0;
+  const end = async (open: boolean, stop: number) => {
+    await settleRefused(accountId, refused);
+    return { sent, open, stop: stop || (sent ? 0 : refusal) };
+  };
+  for (let i = 0; i < rows.length; i++) {
+    if (Date.now() >= until) return end(true, 0);
+    await resendTurn();
+    /* still its own and never tried (another process may have taken it meanwhile) */
+    const own = await pool.query(
+      `UPDATE store_signups SET claimed_at = now(), key_at = now() WHERE account_id = $1 AND claim_key = $2 AND notified_at IS NULL AND key_at IS NULL`,
+      [accountId, keys[i]],
+    );
+    if (!own.rowCount) continue;
+    const status = await sendEmailBatch([emailOf(rows[i])], keys[i]);
+    const v = verdictOf(status, unclear(status));
+    if (v === "told") {
+      prove(key);
+      sent += await markTold(accountId, keys[i]);
+      continue;
+    }
+    if (v === "refused") {
+      answers.refused.add(rows[i].id);
+      refused.push(keys[i]);
+      refusal = status;
+      if (sent || refused.length < REFUSED_MAX) continue;
+    }
+    console.error("[back in stock] sending one by one, Resend answered", status);
+    /* no clear answer: this one stays under its key, and it and the untried ones are the sweep's */
+    if (v === "keep") return end(true, 0);
+    await giveBack(accountId, keys[i]);
+    return end(false, status);
+  }
+  return end(false, 0);
 }
 
 /** "Tell them it's back": emails those waiting for one product (and size) of the merchant's own store that it can be
@@ -431,6 +545,7 @@ function verdictOf(status: number, maybe: boolean): "told" | "keep" | "back" {
     never sees them. The waiting are claimed first, in one step (two presses at once can't both send to the same
     person), the oldest first, under a new key for Resend kept on their rows (claim_key; notified_at stays empty). Once
     Resend took them, each is marked told and its address wiped in one statement; when nothing went out they wait again.
+    A batch refused for one bad address is sent one by one (sendEach).
     A batch whose outcome was never noted (a restart while sending, no answer) is settled by the sweep
     (sweepBackInStock): sent again under its same key, which Resend answers without sending twice. In development
     without email set up, nothing is sent and nothing is claimed (`stub`). */
@@ -451,11 +566,11 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
   const left = async (q: { query: typeof pool.query } = pool) =>
     Number((await q.query(`SELECT count(*)::int AS n FROM store_signups WHERE account_id = $1 AND kind = 'back_in_stock' AND product_id = $2 AND size = $3 AND notified_at IS NULL AND claim_key IS NULL`, [accountId, g.id, g.size])).rows[0]?.n ?? 0);
 
-  const key = `back-in-stock:${randomUUID()}`;
+  const key = newKey();
   /* the batch: each reader's allowances taken at once, before anything is waited for; the ones over a limit are not
      claimed (they stay waiting); one with no address that can be used is marked told (nothing to send). One transaction,
      so the rows claimed under the key are exactly the emails sent under it. */
-  const backs: (() => void)[] = [];
+  const backs = new Map<string, () => void>();
   const go: Claimed[] = [];
   let over = 0;
   const c = await pool.connect();
@@ -464,8 +579,8 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
     const picked = await c.query(
       `SELECT id, email, lang FROM store_signups
         WHERE account_id = $1 AND kind = 'back_in_stock' AND product_id = $2 AND size = $3 AND notified_at IS NULL AND claim_key IS NULL
-        ORDER BY id LIMIT ${NOTIFY_BATCH} FOR UPDATE SKIP LOCKED`,
-      [accountId, g.id, g.size],
+        ORDER BY id = ANY($4::bigint[]), id LIMIT ${NOTIFY_BATCH} FOR UPDATE SKIP LOCKED`,
+      [accountId, g.id, g.size, [...answers.refused]],
     );
     const unusable: string[] = [];
     for (const r of picked.rows as { id: string; email: string; lang: string }[]) {
@@ -481,7 +596,7 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
         over++;
         continue;
       }
-      backs.push(shopTry, addressTry);
+      backs.set(String(r.id), () => (shopTry(), addressTry()));
       go.push({ id: String(r.id), email, lang: r.lang === "en" ? "en" : "ar" });
     }
     if (!picked.rows.length) {
@@ -497,7 +612,7 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
     if (!emailOn() && go.length) {
       /* development without email: answered as it would be, nothing claimed nor sent */
       await c.query("ROLLBACK");
-      for (const b of backs) b();
+      for (const b of backs.values()) b();
       console.info(`[dev] back in stock: ${go.length} email(s) for product ${g.id} (email is off, nothing was sent)`);
       return { status: 200, body: { result: "ok", sent: 0, left: await left(c), stub: true } };
     }
@@ -507,15 +622,16 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
     await c.query("COMMIT");
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});
-    for (const b of backs) b();
+    for (const b of backs.values()) b();
     throw e;
   } finally {
     c.release();
   }
   if (!go.length) return over ? { status: 429, body: { result: "slow-down" } } : { status: 200, body: { result: "ok", sent: 0, left: await left() } };
 
-  /* from here on the rows are in the batch: whatever happens (a throw, a restart), the sweep settles them */
-  let kept = true;
+  /* from here on the rows are in the batch: whatever happens (a throw, a restart), the sweep settles them, and their
+     allowances with them */
+  for (const [id, b] of backs) tries.set(id, b);
   try {
     const emails = emailsOf(ok.s, ok.p, g.id, g.size, go, ok.both);
     let status = await sendEmailBatch(emails, key);
@@ -528,12 +644,26 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
       await markTold(accountId, key);
       return { status: 200, body: { result: "ok", sent: go.length, left: await left() } };
     }
+    const stopped = (s: number): NotifyResult => (s === 429 ? { status: 429, body: { result: "slow-down" } } : { status: 503, body: { result: s === -1 ? "no-sender" : "failed" } });
+    if (v === "refused") {
+      console.error("[back in stock] a batch was refused:", status);
+      /* alone: nothing says whether it is the address or our request, so it waits (and is tried last) */
+      if (go.length === 1) {
+        answers.refused.add(go[0].id);
+        await giveBack(accountId, key);
+        return stopped(status);
+      }
+      const r = await sendEach(accountId, key, go, (x) => emailsOf(ok.s, ok.p, g.id, g.size, [x], ok.both)[0], Date.now() + EACH_MS);
+      if (r.open) {
+        kickBackInStockLater();
+        return { status: 202, body: { result: "sending", sent: r.sent, left: await left() } };
+      }
+      return r.stop && !r.sent ? stopped(r.stop) : { status: 200, body: { result: "ok", sent: r.sent, left: await left() } };
+    }
     console.error("[back in stock] Resend answered", status, v === "keep" ? "(kept for the sweep)" : "");
     if (v === "back") {
       await giveBack(accountId, key);
-      kept = false;
-      if (status === 429) return { status: 429, body: { result: "slow-down" } };
-      return { status: 503, body: { result: status === -1 ? "no-sender" : "failed" } };
+      return stopped(status);
     }
     /* maybe sent: the sweep sends it again under the same key once it is stale; the merchant is told they are being
        sent (not that it failed: pressing again could not reach them, they are in this batch) */
@@ -542,9 +672,6 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
   } catch (e) {
     kickBackInStockLater();
     throw e;
-  } finally {
-    /* nothing went out: the allowances come back */
-    if (!kept) for (const b of backs) b();
   }
 }
 
@@ -578,31 +705,33 @@ function kickBackInStockLater(ms = (STALE_MINUTES * 60 + 15) * 1000): void {
 }
 
 /** Each stale batch: taken again (so another process doesn't send it at the same time), sent again under its own key
-    with the very same emails (Resend answers one it took without sending twice), then marked told and wiped; given back
-    to waiting when Resend refused it (it never took it) or the product can't be bought any more. Gives whether batches
-    are still left to settle later. */
+    with the very same emails (Resend answers one it took without sending twice), then marked told and wiped; sent one by
+    one when Resend refused it (sendEach; one email alone: settleRefused, at the end), and given back to waiting when nothing went out or
+    the product can't be bought any more. Gives whether batches are still left to settle later. */
 export async function sweepBackInStock(): Promise<boolean> {
   const pool = await db();
   /* past what Resend keeps: whether it went out is not known, and it is never sent again */
   const lost = await pool.query(
     `UPDATE store_signups SET notified_at = now(), email = '', claim_key = NULL, claimed_at = NULL, key_at = NULL
-      WHERE kind = 'back_in_stock' AND claim_key IS NOT NULL AND notified_at IS NULL AND key_at < now() - make_interval(hours => ${KEY_HOURS})`,
+      WHERE kind = 'back_in_stock' AND claim_key IS NOT NULL AND notified_at IS NULL AND key_at < now() - make_interval(hours => ${KEY_HOURS}) RETURNING id`,
   );
+  settled(lost.rows, true);
   if (lost.rowCount) console.error(`[back in stock] ${lost.rowCount} request(s) never settled within ${KEY_HOURS} hours: taken as told`);
   const stale = await pool.query(
-    `SELECT DISTINCT account_id, claim_key, product_id, size FROM store_signups
+    `SELECT DISTINCT account_id, claim_key, product_id, size, key_at IS NULL AS untried FROM store_signups
       WHERE kind = 'back_in_stock' AND claim_key IS NOT NULL AND notified_at IS NULL AND claimed_at < now() - make_interval(mins => ${STALE_MINUTES}) LIMIT 50`,
   );
-  for (const b of stale.rows) {
+  /* the refused of each split batch, settled once the others of it had their answer in this sweep */
+  const held = new Map<string, { accountId: string; keys: string[] }>();
+  for (const b of emailOn() ? stale.rows : []) {
     const accountId = String(b.account_id);
     const key = String(b.claim_key);
     const mine = await pool.query(
-      `UPDATE store_signups SET claimed_at = now() WHERE account_id = $1 AND kind = 'back_in_stock' AND claim_key = $2 AND notified_at IS NULL
+      `UPDATE store_signups SET claimed_at = now(), key_at = COALESCE(key_at, now()) WHERE account_id = $1 AND kind = 'back_in_stock' AND claim_key = $2 AND notified_at IS NULL
           AND claimed_at < now() - make_interval(mins => ${STALE_MINUTES}) RETURNING id, email, lang`,
       [accountId, key],
     );
     if (!mine.rows.length) continue;
-    if (!emailOn()) continue;
     const ok = await sellable(accountId, Number(b.product_id), String(b.size ?? ""));
     if (typeof ok === "string") {
       /* the product can't be bought any more (or the store can't sell): they wait again for the next "Tell them" */
@@ -614,15 +743,30 @@ export async function sweepBackInStock(): Promise<boolean> {
     /* each on its turn of the clock every bulk sender shares (server/resendPace.ts) */
     await resendTurn();
     let status = await sendEmailBatch(emails, key);
+    const maybe = b.untried !== true || unclear(status);
     if (unclear(status)) {
       await resendTurn();
       status = await sendEmailBatch(emails, key);
     }
-    const v = verdictOf(status, true);
-    if (v === "told") await markTold(accountId, key);
-    else if (v === "back") await giveBack(accountId, key);
+    /* one split from a refused batch and never tried before (sendEach): only this try can have gone out */
+    const v = verdictOf(status, maybe);
+    if (v === "told") {
+      /* (a 409 is taken as told, but proves nothing) */
+      if (status < 300) prove(key);
+      await markTold(accountId, key);
+    } else if (v === "refused") {
+      if (rows.length === 1) {
+        answers.refused.add(rows[0].id);
+        const h = held.get(baseOf(key)) ?? { accountId, keys: [] };
+        h.keys.push(key);
+        held.set(baseOf(key), h);
+        /* as in sendEach: too many refused and none taken, the untried ones wait again too */
+        if (h.keys.length >= REFUSED_MAX && !answers.proven.has(baseOf(key))) await giveBack(accountId, key);
+      } else await sendEach(accountId, key, rows, (x) => emailsOf(ok.s, ok.p, Number(b.product_id), String(b.size ?? ""), [x], ok.both)[0]);
+    } else if (v === "back") await giveBack(accountId, key);
     else console.error("[back in stock] a batch sent again got", status, "(kept for later)");
   }
+  for (const h of held.values()) await settleRefused(h.accountId, h.keys);
   const leftOver = await pool.query(`SELECT 1 FROM store_signups WHERE kind = 'back_in_stock' AND claim_key IS NOT NULL AND notified_at IS NULL LIMIT 1`);
   return leftOver.rows.length > 0;
 }

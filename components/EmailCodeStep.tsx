@@ -1,5 +1,6 @@
 "use client";
 
+import { secondsText } from "./arCount";
 import { useEffect, useRef, useState } from "react";
 import type { CodeAnswer } from "./accounts";
 import { usePrefs } from "./Prefs";
@@ -18,14 +19,8 @@ import { CodeInput, codeField, RecoveryInput, recoveryReady } from "./TwoStepSet
    with "Didn't get it on WhatsApp? Email me the code" (`onEmailInstead`): the same code's ref, to the account's own
    email, and the page then names that email. */
 
-/** "1 second", "5 seconds"; in Arabic the counted form the number takes after "بعد" (in): ثانية واحدة, ثانيتين,
-    3 to 10 ثوانٍ, 11 and up ثانية. Also for other countdowns (TwoStepSettings.tsx). */
-export function secondsText(n: number, lang: "ar" | "en"): string {
-  if (lang === "en") return n === 1 ? "1 second" : `${n} seconds`;
-  if (n === 1) return "ثانية واحدة";
-  if (n === 2) return "ثانيتين";
-  return n >= 3 && n <= 10 ? `${n} ثوانٍ` : `${n} ثانية`;
-}
+/* its countdown, also used by the other pages that send a code */
+export { secondsText };
 
 const words = {
   en: {

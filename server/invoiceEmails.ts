@@ -3,6 +3,8 @@ import { storeHome } from "@/components/campaignRules";
 import { dateLocale, type Lang } from "@/components/content";
 import { pagesForShow } from "@/components/diwan/platformSettings";
 import { feeIsOpen } from "@/components/feeOpen";
+import { CASH_WORDS } from "@/components/customerOrderWords";
+import { noticeWay } from "@/components/orderNoticeRules";
 import { BOARD_STAGES, INVOICE_KEY, invoiceWords, type InvoiceSettings } from "@/components/ordersContent";
 import { cleanInvoice, taxNumber } from "@/components/records";
 import { safeStoredImage } from "@/components/safe";
@@ -279,7 +281,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
     if (policy.length > 600) policy = `${policy.slice(0, 597)}…`;
   }
 
-  const pickup = o.fulfil === "pickup" || o.ship_by === "pickup";
+  const pickup = noticeWay({ fulfil: o.fulfil, shipBy: o.ship_by }) === "pickup";
   const items = (Array.isArray(o.items) ? o.items : [])
     .filter((it: unknown): it is Record<string, unknown> => isObj(it))
     .map((it: Record<string, unknown>) => ({
@@ -315,7 +317,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
       /* the city, then only the start of the street (the merchant's own invoice has the whole address) */
       customerAddress: pickup ? w.pickup : [city ? inLang(city, KNOWN_CITIES, L) : "", streetStart(text(o.address))].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
       carrier,
-      method: pay === "cash" || pay === "cliq" || pay === "card" ? w[pay] : undefined,
+      method: pay === "cash" ? CASH_WORDS[o.ship_by === "none" ? "none" : pickup ? "pickup" : "delivery"][L] : pay === "cliq" || pay === "card" ? w[pay] : undefined,
       pay: pay === "cash" || pay === "cliq" || pay === "card" ? pay : undefined,
       items,
       subtotal: Number(o.subtotal) || 0,

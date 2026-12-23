@@ -11,7 +11,7 @@
 
 import { onAccountChange } from "./accountChange";
 import { checkImage, type FileKind, type UploadProblem } from "./safe";
-import { isMovablePicture, MEDIA_SIDE, mediaRule, PICTURE_KEYS, swapInSaved, type MediaKind } from "./mediaRules";
+import { isMovablePicture, MEDIA_SIDE, mediaRule, PICTURE_KEYS, picturesIn, swapInSaved, type MediaKind } from "./mediaRules";
 import { onServer } from "./merchantApi";
 import { accountHeader, lostSession, SAVE_REFUSED } from "./serverSync";
 import { decode } from "./designer/image";
@@ -236,6 +236,8 @@ export async function picturesOutOf(key: string, value: string): Promise<string>
   const kind = PICTURE_KEYS[key];
   if (!kind || !holdsPictures(key, value) || !canSendPictures()) return value;
   let stop = false;
+  /* a background whose file can't be sent, now or later: gone from this browser, or refused by the server */
+  let lost = "";
   const next = await swapInSaved(value, async (text, field) => {
     if (stop) return null;
     let url: string | null = null;
@@ -247,14 +249,43 @@ export async function picturesOutOf(key: string, value: string): Promise<string>
       });
     } else if (field === "media" && OLD_BACKGROUND.test(text)) {
       url = await once(`idb:${text}`, async () => {
-        const { getMedia } = await import("./storefront/mediaStore");
+        const { getMedia, markMedia, mediaHere } = await import("./storefront/mediaStore");
         const blob = await getMedia(text);
-        if (!blob) return null;
+        if (!blob) {
+          /* never held here ("elsewhere"): the device he chose it on still sends it, so its name stays */
+          if ((await mediaHere(text)) === "gone") lost = text;
+          return null;
+        }
+        /* named by saved data again (an Undo): the only copy until the server answers */
+        await markMedia(text, false);
         const r = await uploadImage(blob, "background", { redraw: false });
+        if ("problem" in r && (r.problem === "size" || r.problem === "type" || r.problem === "broken")) lost = text;
+        if ("url" in r || lost === text) await markMedia(text, true);
         return "url" in r ? r.url : null;
       });
     }
     return url;
   });
-  return next ?? value;
+  const out = next ?? value;
+  return lost && key === "seen-storefront" ? withoutBackground(out, lost) : out;
+}
+
+/** Whether all a saved value still holds inside it is a background whose file is on another device: there is nothing
+    this browser could send */
+export async function onlyElsewhere(value: string): Promise<boolean> {
+  if (picturesIn(value).length) return false;
+  const { mediaHere } = await import("./storefront/mediaStore");
+  const ids = Array.from(value.matchAll(/"media":"(bg-[a-z0-9]+)"/gi), (m) => m[1]);
+  const places = await Promise.all(ids.map(mediaHere));
+  return ids.length > 0 && places.every((p) => p === "elsewhere" || p === "unknown");
+}
+
+/* The store's design is never saved naming a background nobody can see: it goes without one, and he is told
+   (SaveNotice.tsx) when it was showing */
+function withoutBackground(value: string, lost: string): string {
+  const d = JSON.parse(value) as { pageBackground?: { kind?: string; media?: string } };
+  const bg = d.pageBackground;
+  if (!bg || bg.media !== lost) return value;
+  if (bg.kind !== "none") window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "background-gone" }));
+  return JSON.stringify({ ...d, pageBackground: { ...bg, kind: "none", media: "", name: "", size: 0, was: undefined } });
 }

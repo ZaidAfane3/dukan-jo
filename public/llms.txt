@@ -1,8 +1,8 @@
 # Bastah (بسطة)
 
-> Bastah is an online store builder for merchants in Jordan. A merchant creates a store in Arabic (with an English version of its texts), adds products, takes orders and arranges delivery, all from one dashboard, without coding.
+> Bastah is an online store builder for merchants in Jordan. A merchant creates a store in Arabic, in English or in both, adds products, takes orders and arranges delivery, all from one dashboard, without coding.
 
-> بسطة منصة لإنشاء المتاجر الإلكترونية للتجّار في الأردن. ينشئ التاجر متجره بالعربية (مع نسخة إنجليزية من نصوصه)، ويضيف منتجاته، ويستقبل الطلبات، وينظّم التوصيل، كل ذلك من لوحة تحكم واحدة ودون برمجة.
+> بسطة منصة لإنشاء المتاجر الإلكترونية للتجّار في الأردن. ينشئ التاجر متجره بالعربية أو بالإنجليزية أو باللغتين، ويضيف منتجاته، ويستقبل الطلبات، وينظّم التوصيل، كل ذلك من لوحة تحكم واحدة ودون برمجة.
 
 ## Who it is for
 
@@ -23,7 +23,7 @@
 - Plans: start free, and the first 5 orders are free. Then a monthly plan: Basic 9.99, Growth 19.99 or Pro 39.99 JOD, with no commission on sales.
 - Marketing: discount coupons, free delivery offers, automatic abandoned-cart reminders by email (the merchant picks when they go and what they include).
 - Reports on sales, products and customers.
-- Arabic and English: the dashboard in both languages; the store in Arabic with an optional language button for English.
+- Arabic and English: the dashboard in both languages; the store in Arabic only, English only, or both with a language button.
 - Support tickets from the dashboard, answered by Bastah's team in Amman.
 
 ## لمن بسطة
@@ -45,7 +45,7 @@
 - الباقات: ابدأ مجانًا، وأول 5 طلبات مجانية. بعدها باقة شهرية: الأساسية 9.99 أو النمو 19.99 أو الاحترافية 39.99 د.أ، دون عمولة على المبيعات.
 - التسويق: كوبونات خصم، وعروض توصيل مجاني، وتذكيرات تلقائية بالبريد للسلات المتروكة (يختار التاجر موعدها ومحتواها).
 - تقارير عن المبيعات والمنتجات والعملاء.
-- العربية والإنجليزية: لوحة التحكم باللغتين، والمتجر بالعربية مع زر لغة اختياري للإنجليزية.
+- العربية والإنجليزية: لوحة التحكم باللغتين، والمتجر بالعربية فقط أو بالإنجليزية فقط أو باللغتين مع زر للغة.
 - تذاكر دعم من لوحة التحكم، يرد عليها فريق بسطة في عمّان.
 
 ## Key links / روابط مهمة

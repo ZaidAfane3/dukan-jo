@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { OrderItem, Product } from "./records";
 import { changeTone } from "./reportBits";
 import { channelOf, sectionNumbers, summaryFigures, wayOf } from "./sectionNumbers";
-import { previousSpan, rangeSpan, type CountedOrder } from "./storeNumbers";
+import { ordersReport, previousSpan, rangeSpan, type CountedOrder } from "./storeNumbers";
 import { jordanDayStart } from "./jordanTime";
 
 /* the facts step 1 keeps (orderFacts.ts), read here from test fields: a line's `cost` at sale and an order's waived fee */
@@ -106,6 +106,10 @@ describe("channelOf / wayOf", () => {
       order({ status: "pending", channel: 1, pay: "cash", fulfil: "delivery" }),
     ];
     const x = sectionNumbers(orders, [], span);
+    /* the Orders report counts them the same way, each once, also one kept as a pickup before (23 Dec 2026) */
+    const all = [...orders, order({ status: "pending", channel: 1, pay: "cash", fulfil: "pickup", shipBy: "none" }), order({ status: "pending", channel: 1, pay: "cash", fulfil: "pickup", shipBy: "pickup" })];
+    expect(ordersReport(all, span)).toMatchObject({ all: 5, pickup: 1, nothing: 3, delivery: 1 });
+    expect(sectionNumbers(all, [], span).ways).toMatchObject({ pickup: 1, nothing: 3, none: 1 });
     /* before: none 3, noCourier 3 */
     expect(x.ways).toMatchObject({ nothing: 2, none: 1 });
     expect(x.noCourier).toBe(1);

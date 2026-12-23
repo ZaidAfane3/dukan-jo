@@ -300,6 +300,14 @@ function sameMaking(a: unknown, b: unknown): boolean {
   return typeof x?.id === "string" && x.id === y?.id && typeof x.code === "string" && x.code === y?.code;
 }
 
+/* One of his orders under two numbers: the server gave the one he just added another number (a store order took its own
+   first: server/storeOrders.ts renumberHandOrders) and its answer was lost, so this side still has the first. Made at the
+   same millisecond, from the same place, for the same customer and total: one order. */
+function sameOrder(a: unknown, b: unknown): boolean {
+  if (!isRecord(a) || !isRecord(b)) return false;
+  return typeof a.created === "number" && a.created > 0 && (["created", "channel", "customer", "phone", "total"] as const).every((k) => a[k] === b[k]);
+}
+
 /* the biggest number id in the lists (worked out once, only when two new items share an id) */
 function topId(lists: Map<string, unknown>[]): number {
   let top = 0;
@@ -372,6 +380,17 @@ export function mergeList(key: string, marks: ListMarks, mineText: string, their
     if (typeof o.id === "string") return { ...o, id: `${o.id}-${Math.random().toString(36).slice(2, 7)}` };
     return null;
   };
+  /* their copy of an order this side just added, kept there under a number this side does not have (sameOrder) */
+  const joined = new Set<string>();
+  const renumbered = (m: unknown): unknown => {
+    if (key !== "seen-orders") return null;
+    for (const [id, t] of theirs) {
+      if (mine.has(id) || joined.has(id) || !sameOrder(m, t)) continue;
+      joined.add(id);
+      return { ...(bothChanged(m, t, bin) as Record<string, unknown>), id: (t as Record<string, unknown>).id };
+    }
+    return null;
+  };
   for (const [id, m] of mine) {
     const b = base[id];
     if (theirs.has(id)) {
@@ -385,18 +404,18 @@ export function mergeList(key: string, marks: ListMarks, mineText: string, their
         if (mh === th || sameMaking(m, t)) out.push(bothChanged(m, t, bin));
         else {
           out.push(t);
-          const again = renamed(m);
+          const again = renumbered(m) ?? renamed(m);
           if (again) out.push(again);
         }
       } else if (mh === b) out.push(t);
       else if (th === b) out.push(m);
       else out.push(changedBoth(id, m, t));
-    } else if (b === undefined) out.push(m);
+    } else if (b === undefined) out.push(renumbered(m) ?? m);
     /* they deleted it: gone, unless this side changed it */
     else if (mark(m) !== b) out.push(bin ? withDeleted(m, now) : m);
   }
   for (const [id, t] of theirs) {
-    if (mine.has(id)) continue;
+    if (mine.has(id) || joined.has(id)) continue;
     const b = base[id];
     if (b === undefined) out.push(t);
     /* this side deleted it: gone, unless they changed it. A store sale changing only its counts (a coupon used on the

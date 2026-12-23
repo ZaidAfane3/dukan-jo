@@ -191,6 +191,17 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     safeSet("seen-lang", l);
     langCookie(l);
     saveLang(l);
+    /* an address that names a language (?lang=) no longer does: a reload would open that one again, not the one he
+       chose (its other parameters and its hash stay) */
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("lang")) {
+        url.searchParams.delete("lang");
+        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      }
+    } catch {
+      /* the address stays as it is */
+    }
 
     const apply = () => {
       document.documentElement.lang = l;

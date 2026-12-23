@@ -441,7 +441,7 @@ export async function leaveUnboughtTheme(lang: Lang): Promise<string | null> {
     const t = findTheme(base);
     const name = t ? t.name[lang] : base;
     /* his design not kept as the draft (storage full): the store stays as it is rather than lose it */
-    if (!saveThemeState({ ...s, custom: [...s.custom, { id: newId(), name: `${name} ${lang === "ar" ? "(نسختي)" : "(my copy)"}`.slice(0, NAME_MAX), at: Date.now(), look: lookOf(loadConfig()), from: base }] })) return null;
+    if (!saveThemeState({ ...s, custom: [...s.custom, { id: newId(), name: `${name} ${lang === "ar" ? "(نسختي)" : "(my copy)"}`.slice(0, NAME_MAX), at: Date.now(), look: lookOf(designNow()), from: base }] })) return null;
   }
   return applyTheme(defaultTheme, lang) ? base : null;
 }
@@ -639,10 +639,13 @@ export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages
     menu said it was live (owner, 16 Dec 2026). */
 export const designGoesToDraft = () => !demoActive() && !storeIsLive();
 /* the design a theme is put on: his draft when the design goes there (it holds what he did in the designer), else the store's */
-const designNow = (): StorefrontConfig => (designGoesToDraft() && loadDesignDraft()) || loadConfig();
+export const designNow = (): StorefrontConfig => (designGoesToDraft() && loadDesignDraft()) || loadConfig();
 /* the pages that design leads to: in his draft, with the pages he made or deleted in the designer and has not saved yet,
    so a link (or footer link) to a new page of his is not taken away; else the saved pages (composeDesign's own) */
 const pagesNow = (): InfoPage[] | undefined => (designGoesToDraft() && loadDesignDraftPages()) || undefined;
+/** A design he saved, or the default one, drawn on his store as it is now (My themes and its previews): over his draft
+    while the store is not live, where his logo and header are */
+export const onHisStore = (look: ThemeLook): StorefrontConfig => composeDesign(designNow(), look);
 const putDesign = (c: StorefrontConfig): boolean => (designGoesToDraft() ? saveDesignDraft(c) : saveConfig(c));
 
 /** Makes the theme the store's design (the designer's draft while the store is not live: designGoesToDraft). A paid theme
@@ -654,13 +657,14 @@ export function applyTheme(t: ThemeInfo, lang: Lang): boolean {
   return saveThemeState({ ...loadThemeState(), active: t.id });
 }
 
-/** Keeps a design as a theme in My themes. `full` means the browser had no room (usually too many pictures). */
-export function saveDesignAsTheme(name: string, cfg: StorefrontConfig = loadConfig()): "ok" | "full" | "limit" {
+/** Keeps a design as a theme in My themes: the one given, or his design now (his draft while the store is not live), never
+    with a look of a paid theme he has not bought. `full` means the browser had no room (usually too many pictures). */
+export function saveDesignAsTheme(name: string, cfg: StorefrontConfig = designNow()): "ok" | "full" | "limit" {
   const s = loadThemeState();
   /* The customized copies of bought themes do not count: only designs he saved himself and copies he made */
   if (s.custom.filter(isOwnMade).length >= MAX_SAVED) return "limit";
   const id = newId();
-  const next: ThemeState = { ...s, custom: [...s.custom, { id, name: name.trim().slice(0, 40) || "My design", at: Date.now(), look: lookOf(cfg) }], active: s.active };
+  const next: ThemeState = { ...s, custom: [...s.custom, { id, name: name.trim().slice(0, 40) || "My design", at: Date.now(), look: lookOf(withoutUnboughtLooks(cfg)) }], active: s.active };
   return saveThemeState(next) ? "ok" : "full";
 }
 
@@ -711,7 +715,7 @@ export function savedThemeInfo(c: CustomTheme): ThemeInfo {
     custom: true,
     from: fromOf(c),
     copyOf: c.copyOf,
-    build: (_lang, _o) => composeDesign(loadConfig(), c.look),
+    build: (_lang, _o) => onHisStore(c.look),
   };
 }
 

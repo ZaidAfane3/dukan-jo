@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { arCount } from "./arCount";
 import { brandName, content, type Lang } from "./content";
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import { DashboardBar } from "./DashboardBar";
@@ -77,8 +78,6 @@ const copy = {
     searchPh: "Search for a reminder",
     cols: ["Reminder name", "Cart left for", "Channel", "Discount", "Actions"],
     units: ["hours", "days"],
-    /* one hour, one day: "1 hour", never "1 hours" */
-    unitsOne: ["hour", "day"],
     channels: ["Email", "SMS"],
     none: "No discount",
     emptyTitle: "No reminders yet",
@@ -121,7 +120,6 @@ const copy = {
     searchPh: "ابحث عن تذكير",
     cols: ["اسم التذكير", "مدة ترك السلة", "قناة الإرسال", "الخصم", "إجراءات"],
     units: ["ساعة", "يوم"],
-    unitsOne: ["ساعة", "يوم"],
     channels: ["البريد الإلكتروني", "رسالة نصية"],
     none: "بدون خصم",
     emptyTitle: "لا توجد تذكيرات بعد",
@@ -183,6 +181,12 @@ function load(key: string): Reminder[] {
     return [];
   }
 }
+
+/* how long a reminder waits: "1 hour", "3 days"; «ساعة واحدة», «يومان», «3 أيام», «30 يومًا» */
+export const waitText = (n: number, unit: number, ar: boolean): string =>
+  ar
+    ? arCount(n, unit === 0 ? { one: "ساعة واحدة", two: "ساعتان", few: "ساعات", many: "ساعة" } : { one: "يوم واحد", two: "يومان", few: "أيام", many: "يومًا" })
+    : `${n} ${unit === 0 ? "hour" : "day"}${n === 1 ? "" : "s"}`;
 
 export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurchase" }) {
   const { lang } = usePrefs();
@@ -434,7 +438,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
                       <td className={td}>
                         <span className={`inline-flex items-center gap-2 whitespace-nowrap ${tone.ink2} ${fade(r.active)}`}>
                           <Icon2 name="clock" />
-                          <span><span dir="ltr">{r.amount}</span> {(r.amount === 1 ? c.unitsOne : c.units)[r.unit]}</span>
+                          <span>{waitText(r.amount, r.unit, lang === "ar")}</span>
                         </span>
                       </td>
                       <td className={td}>

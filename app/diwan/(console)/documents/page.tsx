@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { ContactButton } from "@/components/diwan/Contact";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
-import { Accent, Empty, area, Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone, chip } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, card, field, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
 import { DocumentsSkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
+import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 
 /* Documents: papers shops send for checking (courier proof, commercial registration). Staff approve
    or reject each one with a note; the merchant's bell is told (documentStatus) and the activity log keeps it. Live
@@ -34,7 +35,8 @@ const documentFile = (id: string) => `/api/diwan/documents/${id}/file`;
 /* a file's size in the page's language: "1.2 MB" / "1.2 ميغابايت", "340 KB" / "340 كيلوبايت" (Western digits, as everywhere) */
 const sizeOf = (n: number, ar: boolean) =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} ${ar ? "ميغابايت" : "MB"}` : `${Math.max(1, Math.round(n / 1000))} ${ar ? "كيلوبايت" : "KB"}`;
-type Data = { counts: Partial<Record<Status | "removed", number>>; documents: Row[]; shopName?: string | null };
+/* rows: the documents loaded so far ("Load more" asks for the ones before the last, next) */
+type Data = { counts: Partial<Record<Status | "removed", number>>; rows: Row[]; next: string | null; shopName?: string | null };
 
 const tone: Record<Status, Tone> = { waiting: "amber", approved: "green", rejected: "red" };
 const FILTERS = ["waiting", "approved", "rejected", "removed", "all"] as const;
@@ -46,13 +48,15 @@ export default function DocumentsPage() {
   /* a store page's links open this page on one store (?shop=) and on every status (?status=all), scrolled to one
      document (#doc-<id>) */
   const [list, setList] = useListState(LIST);
+  /* another list, or another row, closes the open one: asked first when its note is not saved */
+  const ask = useAskUnsaved("document");
   const status = list.status as (typeof FILTERS)[number];
   const kind = list.kind;
-  const setStatus = (x: (typeof FILTERS)[number]) => setList({ status: x });
-  const setKind = (k: string) => setList({ kind: k });
+  const setStatus = (x: (typeof FILTERS)[number]) => ask(() => (setList({ status: x }), setGone("")));
+  const setKind = (k: string) => ask(() => setList({ kind: k }));
   const [shopParam, setShop] = useUrlParam("shop");
   const shop = /^\d+$/.test(shopParam) ? shopParam : "";
-  const s = useApi<Data>(`/api/diwan/documents?${new URLSearchParams({ status, ...(kind ? { kind } : {}), ...(shop ? { shop } : {}) })}`);
+  const s = useMore<Data>(`/api/diwan/documents?${new URLSearchParams({ status, ...(kind ? { kind } : {}), ...(shop ? { shop } : {}) })}`, (d) => (d.next ? `before=${d.next}` : null));
   useListScroll(s);
   /* once the list is in, the document the link named comes into view */
   const [jumped, setJumped] = useState(false);
@@ -85,7 +89,7 @@ export default function DocumentsPage() {
         }
       />
 
-      <ShopOnly id={shop} name={s.data?.shopName || (s.data?.documents[0] ? s.data.documents[0].shopName || s.data.documents[0].ownerName : null)} onClear={() => setShop("")} />
+      <ShopOnly id={shop} name={s.data?.shopName || (s.data?.rows[0] ? s.data.rows[0].shopName || s.data.rows[0].ownerName : null)} onClear={() => ask(() => setShop(""))} />
 
       {/* the status chips at the start of the row, the filters at its end (FilterBar); hidden while there is no document at
           all (the counts are every status's, whatever the kind), only the empty state then (owner, 16 Dec 2026) */}
@@ -98,7 +102,7 @@ export default function DocumentsPage() {
           <button
             key={x}
             aria-pressed={status === x}
-            onClick={() => { setStatus(x); setGone(""); }}
+            onClick={() => setStatus(x)}
             className={chip(status === x)}
           >
             {statusName(x)}
@@ -123,7 +127,7 @@ export default function DocumentsPage() {
 
       <Loaded s={s} skeleton={<DocumentsSkeleton />}>
         {(d) =>
-          d.documents.length === 0 ? (
+          d.rows.length === 0 ? (
             <Empty
               title={t("No documents here.", "لا توجد مستندات هنا.")}
               sub={t("Stores send these when they add their own delivery partner.", "ترسلها المتاجر عند إضافة جهة التوصيل الخاصة بها.")}
@@ -131,6 +135,7 @@ export default function DocumentsPage() {
           ) : (
             /* one table, as the mock-up (html:1327): «المتجر / المستند / الحالة / عرض →». A click on a row opens the
                document's details and «قبول / رفض» under it; the link named in the address (#doc-<id>) starts open. */
+            <>
             <div className={`${card} overflow-x-auto p-0`}>
               <table className="w-full min-w-[640px] text-[13px]">
                 <thead>
@@ -141,12 +146,12 @@ export default function DocumentsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-dk-line">
-                  {d.documents.map((row) => (
+                  {d.rows.map((row) => (
                     <DocRow
                       key={row.id}
                       row={row}
                       picked={row.id === picked}
-                      onPick={() => setPicked(picked === row.id ? "" : row.id)}
+                      onPick={() => ask(() => setPicked(picked === row.id ? "" : row.id))}
                       statusName={statusName}
                       kindName={kindName}
                       onDone={() => { setGone(""); s.reload(); }}
@@ -156,6 +161,8 @@ export default function DocumentsPage() {
                 </tbody>
               </table>
             </div>
+            <LoadMore s={s} />
+            </>
           )
         }
       </Loaded>
@@ -223,6 +230,8 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const ask = useAskUnsaved("document");
+  useUnsaved(next && note.trim(), next, busy, "document");
   /* the answer just saved, shown at once until the list comes back with it (the reload can take a moment) */
   const [saved, setSaved] = useState<{ status: Status; note: string } | null>(null);
   useEffect(() => setSaved(null), [row]);
@@ -336,7 +345,7 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
             <Btn type="submit" kind={next === "rejected" ? "danger" : "good"} disabled={busy}>
               {busy ? t("Saving…", "جارٍ الحفظ…") : next === "approved" ? t("Approve", "قبول") : t("Reject", "رفض")}
             </Btn>
-            <Btn type="button" kind="ghost" disabled={busy} onClick={() => setNext(null)}>{t("Cancel", "إلغاء")}</Btn>
+            <Btn type="button" kind="ghost" disabled={busy} onClick={() => ask(() => setNext(null))}>{t("Cancel", "إلغاء")}</Btn>
           </div>
         </form>
       ) : (

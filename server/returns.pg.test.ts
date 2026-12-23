@@ -236,6 +236,30 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect(limitReached(`return-code-each:${o2.id}|10.7.2.1`, 4, 24 * 60)).toBe(false);
   }, 20_000);
 
+  it("a store that stopped taking requests still sends a code for an order that has one, and for no other", async () => {
+    const s = await store();
+    const [open, refused, none] = [await order(s), await order(s), await order(s)];
+    expect((await ask(s, open, [{ i: 0, q: 1 }])).result).toBe("ok");
+    const no = (await ask(s, refused, [{ i: 0, q: 1 }])) as { id: string };
+    expect((await step(s, no.id, { step: "refuse", reason: "It was used" })).status).toBe(200);
+    const { saveStoreReturns } = await import("./returns");
+    await saveStoreReturns(s.id, { ask: false, days: 7, except: [], digital: false });
+    const codeOf = async (o: Placed, ip: string) => {
+      const said = await pub("code", s.slug, { number: o.number, lang: "en" }, { ip });
+      expect(said).toEqual({ status: 200, body: { result: "sent", again: 60 } });
+      await codesDone(o.id);
+      return mails.find((x) => x.to === o.email && x.code)?.code;
+    };
+    const see = async (o: Placed, ip: string) => (await pub("verify", s.slug, { number: o.number, code: await codeOf(o, ip) }, { ip })).body.order;
+    expect(await see(open, "10.6.0.1")).toMatchObject({ state: "open", returns: [{ status: "requested" }] });
+    expect(await see(refused, "10.6.0.2")).toMatchObject({ state: "off", returns: [{ status: "refused", refuse: "It was used" }] });
+    expect(await codeOf(none, "10.6.0.3")).toBeUndefined();
+    /* returns off altogether: none, as before */
+    await setReturns({ on: false });
+    mails.length = 0;
+    expect(await codeOf(open, "10.6.0.4")).toBeUndefined();
+  });
+
   it("two stores never see or change each other's requests, photos included", async () => {
     const [s, other] = [await store(), await store()];
     const o = await order(s);

@@ -54,6 +54,7 @@ const W = {
     other: "رقم طلب آخر",
     noEmail: "طلبت بلا بريد إلكتروني؟ تواصل مع المتجر ليفتح لك الإرجاع.",
     ended: "انتهت مدة هذا الرابط أو أنه غير صحيح. اكتب رقم طلبك ليصلك رمز.",
+    lost: "لم يعد هذا الطلب مفتوحًا هنا. أرسل رمزًا إلى بريده لتكمل، وما اخترته وكتبته ما زال محفوظًا.",
     slow: "محاولات كثيرة. حاول بعد قليل.",
     net: "تعذّر الاتصال. حاول مرة أخرى.",
     retry: "حاول مرة أخرى",
@@ -87,7 +88,7 @@ const W = {
     backMoney: "أُعيد إليك",
     states: {
       off: "لا يستقبل هذا المتجر طلبات إرجاع هنا. تواصل معه مباشرة.",
-      "not-delivered": "يمكنك طلب الإرجاع بعد توصيل الطلب.",
+      "not-delivered": "يمكنك طلب الإرجاع بعد استلام الطلب.",
       refunded: "أُعيد مبلغ هذا الطلب، فلا يوجد ما يُرجع.",
       cancelled: "أُلغي هذا الطلب، فلا يوجد ما يُرجع.",
       late: "انتهت مدة الإرجاع لهذا الطلب ({d} بعد التوصيل).",
@@ -122,6 +123,7 @@ const W = {
     other: "Another order number",
     noEmail: "Ordered without an email? Contact the store and it can open the return for you.",
     ended: "This link has ended or isn't right. Type your order number to get a code.",
+    lost: "This order is no longer open here. Send a code to its email to go on. What you chose and wrote is still kept.",
     slow: "Too many tries. Try again shortly.",
     net: "Couldn't connect. Try again.",
     retry: "Try again",
@@ -155,7 +157,7 @@ const W = {
     backMoney: "Returned to you",
     states: {
       off: "This store doesn't take return requests here. Contact it directly.",
-      "not-delivered": "You can ask for a return once the order is delivered.",
+      "not-delivered": "You can ask for a return once you have received the order.",
       refunded: "This order was refunded, so there is nothing to return.",
       cancelled: "This order was cancelled, so there is nothing to return.",
       late: "The time to return this order has passed ({d} after delivery).",
@@ -179,6 +181,14 @@ const primaryStyle: CSSProperties = { background: "var(--sf-primary)", color: "v
 const linkCls = "font-bold text-[var(--sf-primarytext,var(--sf-primary))] hover:underline disabled:no-underline disabled:opacity-50";
 const STEP_AT: Record<ReturnState, number> = { requested: 0, accepted: 1, received: 2, refunded: 3, refused: 0, closed: 0 };
 
+/** What he picked, wrote and attached for one order of one store: kept while a new code opens that order again */
+export type Draft = { slug: string; number: number; picked: Record<number, number>; reason: ReturnReason | null; note: string; photos: string[] };
+/* his choice with only what can still be returned */
+const stillThere = (picked: Draft["picked"], o: CustomerOrder): Draft["picked"] =>
+  Object.fromEntries(Object.entries(picked).flatMap(([i, q]) => (o.lines[Number(i)]?.ok ? [[i, Math.min(q, o.lines[Number(i)].left)]] : [])));
+/** The kept draft for the order just opened, or null: never another order's, nor another store's */
+export const draftFor = (d: Draft | null, slug: string, o: CustomerOrder): Draft | null => (d && d.slug === slug && d.number === o.number ? { ...d, picked: stillThere(d.picked, o) } : null);
+
 type Reply = { status: number; json: (Record<string, unknown> & { order?: CustomerOrder }) | null };
 async function ask(slug: string, what: string, body: unknown): Promise<Reply> {
   const r = await fetch(`/api/public/store/${encodeURIComponent(slug)}/return${what}`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", accept: "application/json" }, body: JSON.stringify(body) });
@@ -186,7 +196,21 @@ async function ask(slug: string, what: string, body: unknown): Promise<Reply> {
 }
 const digits = (v: string) => v.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "");
 
-type Key = { token: string } | { number: number };
+export type Key = { token: string } | { number: number };
+/** Sends the request. `order`: as it is now (sent, or why it can't be asked any more); `lost`: this page may not open the
+    order any more (its link ended, or he signed out), so a new code has to; `error`: the words to say, the form stays */
+export async function sendReturn(slug: string, who: Key, d: Draft): Promise<{ order: CustomerOrder } | { lost: true } | { error: "net" | "slow" | "full" | "photoBad" | "failed" }> {
+  const lines = Object.entries(d.picked).flatMap(([i, q]) => (q > 0 ? [{ i: Number(i), q }] : []));
+  const r = await ask(slug, "", { ...who, lines, reason: d.reason, note: d.note, ...(d.photos.length ? { photos: d.photos } : {}) });
+  if (r.json?.result === "ok" && r.json.order) return { order: r.json.order };
+  if (r.status === 404) return { lost: true };
+  if (r.status === 409) {
+    /* it can't be asked as this page shows it (sent already, his days ended, the store changed its choices): the order as it is now */
+    const now = await ask(slug, "/open", who);
+    return now.json?.order ? { order: now.json.order } : now.status === 404 ? { lost: true } : { error: now.status === 429 ? "slow" : "net" };
+  }
+  return { error: r.status === 429 ? "slow" : r.json?.result === "full" ? "full" : r.json?.result === "photos" ? "photoBad" : "failed" };
+}
 /* what the address says after its "#" */
 function keyInAddress(): Key | null {
   const h = new URLSearchParams(window.location.hash.slice(1));
@@ -201,7 +225,9 @@ export function ReturnRequest({ slug, lang, prices, compact, policy, onClose }: 
   const [key, setKey] = useState<Key | null>(null);
   const [order, setOrder] = useState<CustomerOrder | null>(null);
   const [state, setState] = useState<"loading" | "find" | "order" | "net" | "slow">("loading");
-  const [ended, setEnded] = useState(false);
+  /* why the order number is asked: its link ended, or access ended while he filled in the form */
+  const [ended, setEnded] = useState<"ended" | "lost" | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [number, setNumber] = useState("");
   const [just, setJust] = useState(false);
 
@@ -212,14 +238,16 @@ export function ReturnRequest({ slug, lang, prices, compact, policy, onClose }: 
     try {
       const r = await ask(slug, "/open", k);
       if (r.json?.order) {
+        const o = r.json.order;
         setKey(k);
-        setOrder(r.json.order);
+        setDraft((d) => draftFor(d, slug, o));
+        setOrder(o);
         return setState("order");
       }
       if (r.status !== 404) return setState(r.status === 429 ? "slow" : "net");
       /* not signed in (or not his): his number is already in the form, and a code opens it */
       if ("number" in k) setNumber(String(k.number));
-      else setEnded(true);
+      setEnded("token" in k ? "ended" : null);
       setState("find");
     } catch {
       setState("net");
@@ -234,6 +262,8 @@ export function ReturnRequest({ slug, lang, prices, compact, policy, onClose }: 
 
   const found = (token: string, o: CustomerOrder) => {
     setKey({ token });
+    setJust(false);
+    setDraft((d) => draftFor(d, slug, o));
     setOrder(o);
     setState("order");
     try {
@@ -266,10 +296,18 @@ export function ReturnRequest({ slug, lang, prices, compact, policy, onClose }: 
         order &&
         key && (
           <OrderView
-            key={order.returns.length} slug={slug} lang={lang} prices={prices} compact={compact} order={order} who={key} policy={policy} just={just}
+            key={order.returns.length} slug={slug} lang={lang} prices={prices} compact={compact} order={order} who={key} policy={policy} just={just} draft={draft}
+            onLost={(d) => {
+              setDraft(d);
+              setNumber(String(d.number));
+              setEnded("lost");
+              setState("find");
+              window.scrollTo({ top: 0, behavior: "auto" });
+            }}
             onOrder={(o) => {
               /* a request of his own waits for the store: sent now, or saved before when its answer got lost on the way */
               setJust(o.returns[0]?.status === "requested");
+              setDraft(null);
               setOrder(o);
               /* still asking: he stays by the button, where the page says what changed */
               if (o.state !== "ok") window.scrollTo({ top: 0, behavior: "auto" });
@@ -283,7 +321,7 @@ export function ReturnRequest({ slug, lang, prices, compact, policy, onClose }: 
 
 /* ---------------- the order number, then the code ---------------- */
 
-function Find({ slug, lang, ended, number, setNumber, onFound }: { slug: string; lang: Lang; ended: boolean; number: string; setNumber: (n: string) => void; onFound: (token: string, o: CustomerOrder) => void }) {
+export function Find({ slug, lang, ended, number, setNumber, onFound }: { slug: string; lang: Lang; ended: "ended" | "lost" | null; number: string; setNumber: (n: string) => void; onFound: (token: string, o: CustomerOrder) => void }) {
   const w = W[lang];
   const [step, setStep] = useState<"number" | "code">("number");
   const [code, setCode] = useState("");
@@ -341,7 +379,7 @@ function Find({ slug, lang, ended, number, setNumber, onFound }: { slug: string;
         if (!busy) (step === "number" ? send : check)();
       }}
     >
-      {ended && step === "number" && <p role="status" className="mb-4 px-4 py-3 text-sm" style={{ background: TINT, ...ri }}>{w.ended}</p>}
+      {ended && step === "number" && <p role="status" className="mb-4 px-4 py-3 text-sm" style={{ background: TINT, ...ri }}>{w[ended]}</p>}
       {step === "number" ? (
         <>
           <p className="mb-5 text-sm leading-relaxed opacity-80">{w.find}</p>
@@ -395,20 +433,23 @@ function Picture({ src, className = "h-16 w-16" }: { src?: string; className?: s
   );
 }
 
-function OrderView({ slug, lang, prices, compact, order, who, policy, just, onOrder }: { slug: string; lang: Lang; prices: Lang; compact: boolean; order: CustomerOrder; who: Key; policy: ReturnPolicy; just: boolean; onOrder: (o: CustomerOrder) => void }) {
+export function OrderView({ slug, lang, prices, compact, order, who, policy, just, draft, onOrder, onLost }: { slug: string; lang: Lang; prices: Lang; compact: boolean; order: CustomerOrder; who: Key; policy: ReturnPolicy; just: boolean; /* what he had in the form before a new code opened this order again */ draft: Draft | null; onOrder: (o: CustomerOrder) => void; onLost: (d: Draft) => void }) {
   const w = W[lang];
   const money = (n: number): ReactNode => <bdi>{moneyIn(n, prices)} {currency(prices)}</bdi>;
   const day = (t: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", timeZone: JORDAN_TZ }).format(t);
-  const [picked, setPicked] = useState<Record<number, number>>({});
-  const [reason, setReason] = useState<ReturnReason | null>(null);
-  const [note, setNote] = useState("");
-  const [photos, setPhotos] = useState<string[]>([]);
+  const [picked, setPicked] = useState<Draft["picked"]>(draft?.picked ?? {});
+  const [reason, setReason] = useState<ReturnReason | null>(draft?.reason ?? null);
+  const [note, setNote] = useState(draft?.note ?? "");
+  const [photos, setPhotos] = useState<string[]>(draft?.photos ?? []);
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const form = useRef<HTMLDivElement>(null);
   const tone = useStoreTone(form, true);
   const chosen = Object.entries(picked).filter(([, q]) => q > 0);
+  /* the form as it is now, for an answer that comes later: what he wrote while it was being sent is kept too */
+  const mine = useRef<Draft | null>(null);
+  useEffect(() => void (mine.current = { slug, number: order.number, picked, reason, note, photos }));
 
   const add = async (files: File[]) => {
     setReading(true);
@@ -426,19 +467,15 @@ function OrderView({ slug, lang, prices, compact, order, who, policy, just, onOr
     setError("");
     setBusy(true);
     try {
-      const r = await ask(slug, "", { ...who, lines: chosen.map(([i, q]) => ({ i: Number(i), q })), reason, note, ...(photos.length ? { photos } : {}) });
-      if (r.json?.result === "ok" && r.json.order) return onOrder(r.json.order);
-      if (r.status === 409) {
-        /* it can't be asked as this page shows it (sent already, his days ended, the store changed its choices): the order as it is now */
-        const now = (await ask(slug, "/open", who)).json?.order;
-        if (!now) return setError(w.net);
-        if (now.state === "ok") {
-          setPicked((p) => Object.fromEntries(Object.entries(p).flatMap(([i, q]) => (now.lines[Number(i)]?.ok ? [[i, Math.min(q, now.lines[Number(i)].left)]] : []))));
-          setError(w.changed);
-        }
-        return onOrder(now);
+      const d: Draft = { slug, number: order.number, picked, reason, note, photos };
+      const r = await sendReturn(slug, who, d);
+      if ("lost" in r) return onLost(mine.current ?? d);
+      if ("error" in r) return setError(w[r.error]);
+      if (r.order.state === "ok") {
+        setPicked((p) => stillThere(p, r.order));
+        setError(w.changed);
       }
-      setError(r.status === 429 ? w.slow : r.json?.result === "full" ? w.full : r.json?.result === "photos" ? w.photoBad : r.status === 404 && "token" in who ? w.ended : w.failed);
+      onOrder(r.order);
     } catch {
       setError(w.net);
     } finally {

@@ -1,11 +1,12 @@
 /* Arabic counted nouns, for the pages and the server (no React, no browser APIs). */
 
 /** Arabic counted noun: 1 «منتج واحد», 2 «منتجان», 3–10 «3 منتجات», 11 and more «11 منتجًا», but 100, 101, 102, 200…
-    «100 منتج» (after a hundred the noun is singular, without the ending ًا) */
-export function arCount(n: number, w: { one: string; two: string; few: string; many: string }): string {
+    «100 منتج» (after a hundred the noun is singular, without the ending ًا). `shown`: the number as the page writes it
+    ("1,250"), when not plain digits */
+export function arCount(n: number, w: { one: string; two: string; few: string; many: string }, shown: string = String(n)): string {
   if (n === 1) return w.one;
   if (n === 2) return w.two;
-  return `${n} ${arFew(n) ? w.few : arManyAt(n, w.many)}`;
+  return `${shown} ${arFew(n) ? w.few : arManyAt(n, w.many)}`;
 }
 
 /** Whether a count takes the plural (3 to 10 of each hundred): its verb is then feminine («نُقلت 3 طلبات», «نُقل 11 طلبًا») */
@@ -17,3 +18,22 @@ export const arManyAt = (n: number, many: string): string => {
   const r = Math.abs(n) % 100;
   return Math.abs(n) >= 100 && r <= 2 ? many.replace(/ًا(?=[^؀-ۿ]|$)/g, "") : many;
 };
+
+/** The noun alone, for a number drawn apart from it (a big figure above it): 0, 1, 2 and a fraction («2.5 طلب») take
+    the singular, the others as in arCount */
+export const arNoun = (n: number, w: { one: string; few: string; many: string }): string =>
+  !Number.isInteger(n) || n <= 2 ? w.one : arFew(n) ? w.few : arManyAt(n, w.many);
+
+/* counts more than one page shows, in both languages */
+const en = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+export const visitsText = (n: number, ar: boolean): string =>
+  ar ? arCount(n, { one: "زيارة واحدة", two: "زيارتان", few: "زيارات", many: "زيارة" }, n.toLocaleString("en-US")) : en(n, "visit", "visits");
+export const viewsText = (n: number, ar: boolean): string =>
+  ar ? arCount(n, { one: "مشاهدة صفحة واحدة", two: "مشاهدتا صفحة", few: "مشاهدات صفحة", many: "مشاهدة صفحة" }, n.toLocaleString("en-US")) : en(n, "page view", "page views");
+export const ordersText = (n: number, ar: boolean): string =>
+  ar ? arCount(n, { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" }) : en(n, "order", "orders");
+
+/** "1 second", "5 seconds"; in Arabic the counted form the number takes after "بعد" (in): ثانية واحدة, ثانيتين,
+    3 to 10 ثوانٍ, 11 and up ثانية. For every "send a new code in" countdown. */
+export const secondsText = (n: number, lang: "ar" | "en"): string =>
+  lang === "ar" ? arCount(n, { one: "ثانية واحدة", two: "ثانيتين", few: "ثوانٍ", many: "ثانية" }) : en(n, "second", "seconds");

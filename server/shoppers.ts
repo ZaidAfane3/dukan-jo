@@ -217,6 +217,14 @@ export async function currentShopper(req: NextRequest): Promise<{ id: string; ha
   return rows[0] ? { id: String(rows[0].id), hash: String(rows[0].phone_hash) } : null;
 }
 
+/** The signed-in account's tag for the page: which account it shows, never its id or mobile (a keyed fingerprint). The
+    page sends it back (`account`) with each change, so a change made on one person's page is never saved to the account
+    signed in since from another tab of the same browser. */
+export const shopperTag = (id: string) => blind(`shopper-tag:${id}`).slice(0, 24);
+/** True when the page's tag is another account's (answer 409 "other-account"). No tag (a page opened before it existed)
+    passes, unless `must`: deleting an account always names it. */
+export const otherShopper = (me: { id: string }, tag: unknown, must = false): boolean => (tag === undefined && !must ? false : tag !== shopperTag(me.id));
+
 export async function endShopperSession(res: NextResponse, req: NextRequest): Promise<void> {
   const token = tokenOf(req);
   if (token) await (await db()).query(`DELETE FROM shopper_sessions WHERE token_hash = $1`, [tokenHash(token)]);
@@ -521,7 +529,7 @@ export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[
       delivery: num(r.delivery_fee),
       total: num(r.total),
       fulfil: r.fulfil === "pickup" ? "pickup" : "delivery",
-      ...(r.fulfil !== "pickup" && r.ship_by === "none" ? { noShip: true as const } : {}),
+      ...(r.ship_by === "none" ? { noShip: true as const } : {}),
       ...(feeIsOpen({ feeOpen: r.fee_open, delivery: r.delivery_fee, ships: r.fulfil !== "pickup" && r.ship_by !== "none" }) ? { feeOpen: true as const } : {}),
       city: cleanLine(r.city ?? "", 60),
       pay,

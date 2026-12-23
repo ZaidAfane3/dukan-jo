@@ -1,21 +1,23 @@
 /* The live Wallet's period figures and its payments table (server/wallet.ts walletOf), over a fake database.
    - R17 (owner, 19 Dec 2026): "Collected on delivery: cash orders not delivered yet" is Reports' "Still to collect" rule
      (storeNumbers stillToCollect): open statuses only; a refunded or cancelled order never.
-   - The table: the period's orders that count, newest first; a cancelled order or a card/CliQ order nobody marked paid
-     never; a refunded one is marked returned. */
+   - The table: the orders sold in the period (on their sale day) and its cash still to collect (marked `due`), newest
+     first, so its rows add up to the two figures; one cancelled before it was sold, or a card/CliQ order nobody marked
+     paid, never; a refunded one is marked returned. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SETTING_DEFAULTS } from "@/components/diwan/platformSettings";
 
 const t = (day: string, hm = "12:00") => new Date(`${day}T${hm}:00+03:00`).getTime();
 const iso = (ms: number) => new Date(ms).toISOString();
 
-type Db = { orders: Record<string, unknown>[]; hist: Record<string, unknown>[] };
+type Db = { orders: Record<string, unknown>[]; hist: Record<string, unknown>[]; refunds?: Record<string, unknown>[] };
 const data: Db = { orders: [], hist: [] };
 const query = async (sql: string) => {
   if (sql.includes("FROM order_status_history")) return { rows: data.hist };
   if (sql.includes("FROM store_orders o") && sql.includes("count(*)")) return { rows: [{ n: 0 }] };
   if (sql.includes("FROM store_orders o")) return { rows: data.orders };
   if (sql.includes("customer_name FROM store_orders")) return { rows: data.orders.map((o) => ({ id: o.id, customer_name: `Customer ${o.id}` })) };
+  if (sql.includes("FROM order_refunds")) return { rows: data.refunds ?? [] };
   if (sql.includes("FROM shops")) return { rows: [{ name: "S", store_number: 1 }] };
   return { rows: [] };
 };
@@ -42,6 +44,7 @@ afterEach(() => {
   vi.useRealTimers();
   data.orders = [];
   data.hist = [];
+  data.refunds = [];
 });
 
 describe("R17: cash still to collect = Reports' rule", () => {
@@ -76,24 +79,62 @@ describe("R17: cash still to collect = Reports' rule", () => {
 });
 
 describe("the payments table", () => {
-  it("the period's orders that count, newest first; a refunded one marked returned", async () => {
+  /* the table's rows beside the figures above it: they add up exactly */
+  const sums = (w: Awaited<ReturnType<typeof walletOf>>) => {
+    const add = (due: boolean) => w.rows.filter((r) => !!r.due === due).reduce((n, r) => n + Math.round(r.amount * 1000), 0) / 1000;
+    expect([add(false), add(true)]).toEqual([w.period.sales, w.period.cashToCollect]);
+  };
+  it("lists what was sold in the period and the cash still to collect, and adds up to the figures", async () => {
     data.orders = [
       row("1", { status: "delivered", payment_status: "paid", created_at: iso(t("2026-12-02")), delivered: iso(t("2026-12-04")) }),
       row("2", { status: "refunded", total: "20.000", created_at: iso(t("2026-12-05")), delivered: iso(t("2026-12-06")) }),
       row("3", { status: "pending", payment_method: "cliq", payment_status: "paid", total: "10.250", created_at: iso(t("2026-12-07")) }),
-      /* never listed: cancelled, a CliQ order nobody marked paid, and one placed in another month */
+      /* placed in November, sold in December */
+      row("6", { status: "delivered", payment_status: "paid", total: "7.125", created_at: iso(t("2026-11-29")), delivered: iso(t("2026-12-01")) }),
+      /* not delivered yet */
+      row("7", { status: "shipping", total: "33.000", created_at: iso(t("2026-12-08")) }),
+      /* sold, then cancelled, and sold, then moved back: still in "Your sales" */
+      row("8", { status: "cancelled", total: "5.000", created_at: iso(t("2026-12-09")), delivered: iso(t("2026-12-10")) }),
+      row("9", { status: "shipping", total: "6.000", created_at: iso(t("2026-12-09")), delivered: iso(t("2026-12-11")) }),
+      /* sold, some of it given back */
+      row("10", { status: "delivered", payment_status: "paid", total: "30.000", created_at: iso(t("2026-12-11")), delivered: iso(t("2026-12-12")) }),
+      /* never listed: cancelled before it was sold, a CliQ order nobody marked paid, and one of another month */
       row("4", { status: "cancelled", created_at: iso(t("2026-12-08")) }),
       row("5", { status: "pending", payment_method: "cliq", payment_status: "test", created_at: iso(t("2026-12-09")) }),
-      row("6", { status: "delivered", payment_status: "paid", created_at: iso(t("2026-11-20")), delivered: iso(t("2026-11-22")) }),
+      row("11", { status: "delivered", payment_status: "paid", created_at: iso(t("2026-11-20")), delivered: iso(t("2026-11-22")) }),
     ];
+    data.hist = [
+      st("2", null, "pending", t("2026-12-05")), st("2", "pending", "delivered", t("2026-12-06")), st("2", "delivered", "refunded", t("2026-12-09")),
+      st("4", null, "pending", t("2026-12-08")), st("4", "pending", "cancelled", t("2026-12-09")),
+      st("8", null, "pending", t("2026-12-09")), st("8", "pending", "delivered", t("2026-12-10")), st("8", "delivered", "cancelled", t("2026-12-11")),
+      st("9", null, "pending", t("2026-12-09")), st("9", "pending", "delivered", t("2026-12-11")), st("9", "delivered", "shipping", t("2026-12-12")),
+    ];
+    data.refunds = [{ store_order_id: "10", n: "12.500" }];
     at(t("2026-12-19"));
     const w = await walletOf("9", "2026-12-01", "2026-12-31");
     expect(w.rows).toEqual([
+      { n: 1010, customer: "Customer 10", pay: "cash", amount: 30, part: 12.5, at: t("2026-12-12") },
+      { n: 1009, customer: "Customer 9", pay: "cash", amount: 6, off: "shipping", at: t("2026-12-11") },
+      { n: 1008, customer: "Customer 8", pay: "cash", amount: 5, off: "cancelled", at: t("2026-12-10") },
+      { n: 1007, customer: "Customer 7", pay: "cash", amount: 33, due: true, at: t("2026-12-08") },
       { n: 1003, customer: "Customer 3", pay: "cliq", amount: 10.25, at: t("2026-12-07") },
-      { n: 1002, customer: "Customer 2", pay: "cash", amount: 20, back: true, at: t("2026-12-05") },
-      { n: 1001, customer: "Customer 1", pay: "cash", amount: 52.5, at: t("2026-12-02") },
+      { n: 1002, customer: "Customer 2", pay: "cash", amount: 20, back: true, at: t("2026-12-06") },
+      { n: 1001, customer: "Customer 1", pay: "cash", amount: 52.5, at: t("2026-12-04") },
+      { n: 1006, customer: "Customer 6", pay: "cash", amount: 7.125, at: t("2026-12-01") },
     ]);
     expect(w.rowsCut).toBe(0);
+    sums(w);
+  });
+  it("an order still out at a month's end is to collect in that month and a sale in the next", async () => {
+    data.orders = [row("1", { status: "refunded", created_at: iso(t("2026-11-28")), delivered: iso(t("2026-12-02")) })];
+    data.hist = [st("1", null, "pending", t("2026-11-28")), st("1", "pending", "delivered", t("2026-12-02")), st("1", "delivered", "refunded", t("2026-12-05"))];
+    at(t("2026-12-19"));
+    const nov = await walletOf("9", "2026-11-01", "2026-11-30");
+    const dec = await walletOf("9", "2026-12-01", "2026-12-31");
+    expect(nov.rows).toEqual([{ n: 1001, customer: "Customer 1", pay: "cash", amount: 52.5, due: true, at: t("2026-11-28") }]);
+    expect(dec.rows).toEqual([{ n: 1001, customer: "Customer 1", pay: "cash", amount: 52.5, back: true, at: t("2026-12-02") }]);
+    sums(nov);
+    sums(dec);
   });
   it("past 300 orders the oldest are left out and counted", async () => {
     data.orders = Array.from({ length: 305 }, (_, i) => row(String(i + 1), { status: "pending", created_at: iso(t("2026-12-02") + i * 60_000) }));

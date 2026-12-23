@@ -89,7 +89,12 @@ describe.skipIf(!ok)("Diwan's pages, pop-ups and a store's page", () => {
     expect((await go(mine)).status).toBe(200);
     expect(await go({ ...words, priority: "7", was })).toMatchObject({ status: 409, body: { result: "changed", row: { priority: 5 } } });
     expect((await go({ status: "live" })).status).toBe(200);
-    expect((await go({ ...words, priority: "7", was: { ...was, priority: 5 } })).status).toBe(200);
+    /* released after its start: it starts now, so a form filled before that is refused (it would bring the old start back) */
+    const old = await go({ ...words, priority: "7", was: { ...was, priority: 5 } });
+    expect(old).toMatchObject({ status: 409, body: { result: "changed", row: { priority: 5, status: "live" } } });
+    const { startsAt } = old.body.row;
+    expect(new Date(startsAt).getTime()).toBeGreaterThan(new Date(words.startsAt).getTime());
+    expect((await go({ ...words, startsAt, priority: "7", was: { ...was, startsAt, priority: 5 } })).status).toBe(200);
     await pool.query(`DELETE FROM popups WHERE id = $1`, [id]);
   });
 

@@ -83,6 +83,7 @@ export const FORMS = {
     previous: z.array(z.string().max(200)).max(50).optional(),
     cart: z.string().max(200).optional(),
     cartLink: z.string().max(200).optional(),
+    quick: z.boolean().optional(),
     lang,
   }),
   /* the return page of an order (app/api/public/store/<link>/return/...) */

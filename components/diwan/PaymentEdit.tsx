@@ -6,6 +6,7 @@ import { Dialog } from "./dialogs";
 import { OwnPasswordField, passwordAgainWords } from "./passwordAgain";
 import { MethodSelect, methodText, todayJo } from "./shopBits";
 import { area, Btn, field, SaveBtn, send, useFmt, useT } from "./ui";
+import { useLeaveGuard } from "../leaveGuard";
 import { useSaveHold } from "../saveHold";
 import { useSaveState } from "../StatefulButton";
 
@@ -21,6 +22,8 @@ type Step = { at: string; by: string | null; kind: "recorded" | "edited"; reason
 
 /** "12.500" -> "12.5": an amount as it is typed */
 const typedAmount = (a: string) => String(Number(a));
+/** A payment's values as the form's boxes show them */
+const typedOf = (x: Payment): Values => ({ amount: typedAmount(x.amount), method: x.method, paidOn: x.paidOn, reference: x.reference, note: x.note });
 
 export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClose: () => void; onSaved: () => void }) {
   const t = useT();
@@ -36,7 +39,7 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
 
   const fill = (x: Payment) => {
     setP(x);
-    setV({ amount: typedAmount(x.amount), method: x.method, paidOn: x.paidOn, reference: x.reference, note: x.note });
+    setV(typedOf(x));
   };
   const load = async () => {
     const r = await fetch(`/api/diwan/payments/${encodeURIComponent(id)}`, { credentials: "same-origin", cache: "no-store" }).catch(() => null);
@@ -55,6 +58,9 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
   const saving = useSaveState();
   /* nothing typed while it saves, or as it closes, is lost: the fields wait */
   const hold = useSaveHold(saving.state === "loading" || saving.state === "success");
+  /* asks before what is typed is lost (never about the password) */
+  const leave = useLeaveGuard(!!p && (!!reason.trim() || JSON.stringify(v) !== JSON.stringify(typedOf(p))), saving.state === "loading" || saving.state === "success");
+  const close = () => leave(onClose);
   const submit = async () => {
     if (saving.state === "success") return;
     setErr("");
@@ -111,11 +117,11 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
       )}
       wide
       busy={busy}
-      onClose={onClose}
+      onClose={close}
       onSubmit={submit}
       footer={
         <>
-          <Btn type="button" kind="ghost" disabled={busy} onClick={onClose}>{t("Cancel", "إلغاء")}</Btn>
+          <Btn type="button" kind="ghost" disabled={busy} onClick={close}>{t("Cancel", "إلغاء")}</Btn>
           <SaveBtn type="submit" state={saving.state} disabled={!p}>{t("Save the correction", "حفظ التصحيح")}</SaveBtn>
         </>
       }

@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { OrderPath } from "./OrderPath";
+import { CASH_WORDS } from "./customerOrderWords";
 import { BOARD_STAGES, STATUS_PILL, agoText, boardCopy, invoiceWords, orderStatusName, ordersCopy, piecesText, type StatusKey } from "./ordersContent";
 import { jordanMobile, jordanNumber, typedPhone } from "./phone";
 import { latin, plainAmount } from "./digits";
@@ -386,13 +387,15 @@ export function OrderPanel({
   const items = row.items ?? [];
   const sub = items.reduce((n, it) => n + it.qty * it.price, 0);
   const pickup = row.fulfil === "pickup";
+  /* only codes or services in it: no delivery to show, charge or follow */
+  const nothing = row.shipBy === "none";
   const way = pickup ? "pickup" : row.shipBy === "dukkan" || row.shipBy === "own" ? row.shipBy : row.ship ? "dukkan" : null;
   const fee = row.delivery;
-  const feeOpen = feeIsOpen({ feeOpen: row.feeOpen, delivery: row.delivery, ships: !pickup });
-  const feeText = pickup ? b.noCharge : fee === undefined ? null : fee > 0 ? <Money n={fee} lang={lang} /> : feeOpen ? b.feeByStore : <span className="ob-free">{b.free}</span>;
+  const feeOpen = feeIsOpen({ feeOpen: row.feeOpen, delivery: row.delivery, ships: !pickup && !nothing });
+  const feeText = pickup || nothing ? b.noCharge : fee === undefined ? null : fee > 0 ? <Money n={fee} lang={lang} /> : feeOpen ? b.feeByStore : <span className="ob-free">{b.free}</span>;
   const place = [row.city && inLang(row.city, KNOWN_CITIES, lang), row.address].filter(Boolean).join(lang === "ar" ? "، " : ", ");
   const methodText = way && <>{b.ways[way]}{way === "own" && row.speedName && <> · <bdi>{row.speedName[lang]}</bdi></>}</>;
-  const path = !pickup && at >= 0;
+  const path = !pickup && !nothing && at >= 0;
   const shown = row.phone ? phoneShown(row.phone) : "";
   /* paid or not: a store order's payLine (cash still to collect says «غير مدفوع بعد», its way to pay is the line above);
      an order from his own preview is a test */
@@ -501,7 +504,7 @@ export function OrderPanel({
               {row.pay && (
                 <div className="ob-row">
                   <span>{b.payment}</span>
-                  <b><PayMark pay={row.pay} lang={lang} cashWords={pickup ? o.cashPickup : undefined} /></b>
+                  <b><PayMark pay={row.pay} lang={lang} cashWords={pickup ? o.cashPickup : nothing ? CASH_WORDS.none[lang] : undefined} /></b>
                 </div>
               )}
               {payState && (

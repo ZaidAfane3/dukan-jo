@@ -851,6 +851,18 @@ export function latestOrders(orders: Order[], n = 3): Order[] {
 
 /* ============================== orders ============================== */
 
+/** How an order reaches the customer: picked up, Bastah Ship, his own courier, nothing to deliver, or no courier chosen
+    yet (the order panel's «الطريقة», OrderBoard.tsx: a store order Bastah Ship has taken carries `ship`). "nothing": a
+    store order with nothing in it to deliver (only codes, services...), which the server keeps as ship_by 'none'
+    (server/storeOrders.ts placeStoreOrder): no courier is ever needed, so it is never "none" (no courier chosen yet) */
+export type Way = "pickup" | "dukkan" | "own" | "nothing" | "none";
+export function wayOf(o: Pick<CountedOrder, "fulfil" | "shipBy"> & { ship?: unknown }): Way {
+  if (o.shipBy === "none") return "nothing";
+  if (o.fulfil === "pickup" || o.shipBy === "pickup") return "pickup";
+  if (o.shipBy === "dukkan" || o.shipBy === "own") return o.shipBy;
+  return o.ship ? "dukkan" : "none";
+}
+
 export type OrdersReport = {
   /** Every order placed in the period, whatever its status, except card or CliQ test orders (counted apart in `test`).
       Every count below leaves them out too. Each order as it stood at the period's end (orderAt). */
@@ -858,8 +870,11 @@ export type OrdersReport = {
   byStatus: Record<StatusKey, number>;
   /** One entry per Jordan day of the period, oldest first: its start, the orders placed on it, and its net sales */
   byDay: { day: number; orders: number; sales: number }[];
+  /** By how it reaches its customer (wayOf), each order in one of the three: `nothing` has nothing to deliver (a month
+      closed before it was counted apart has none) */
   delivery: number;
   pickup: number;
+  nothing: number;
   /** channel 1 is the online store, 0 an order he added by hand */
   online: number;
   manual: number;
@@ -898,13 +913,16 @@ export function ordersReport(orders: CountedOrder[], span: Span, asOf: number = 
     if (i !== undefined) byDay[i].sales += orderSplit(o).net;
   }
   for (const d of byDay) d.sales = fromFils(d.sales);
+  const pickup = list.filter((o) => wayOf(o) === "pickup").length;
+  const nothing = list.filter((o) => wayOf(o) === "nothing").length;
   return {
     all: list.length,
     byStatus,
     byDay,
-    pickup: list.filter((o) => o.fulfil === "pickup").length,
+    pickup,
+    nothing,
     /* an order with no way saved was delivered: pickup is always saved */
-    delivery: list.filter((o) => o.fulfil !== "pickup").length,
+    delivery: list.length - pickup - nothing,
     online: list.filter((o) => o.channel === 1).length,
     manual: list.filter((o) => o.channel !== 1).length,
     cancelRate: ratePercent(byStatus.cancelled, list.length),

@@ -1,12 +1,12 @@
 import type { QueryResultRow } from "pg";
-import { levelOf, type WalletData, type WalletPay, type WalletRow } from "@/components/bastahCard";
+import { levelOf, type WalletData, type WalletPay } from "@/components/bastahCard";
 import { SETTING_DEFAULTS, type CardSettings } from "@/components/diwan/platformSettings";
 import { storeToday } from "@/components/records";
 import { cleanSetup } from "@/components/safeAccount";
 import { orderPays, savedPays, type Payment } from "@/components/safeOrder";
-import { roundFils } from "@/components/moneyText";
 import { factsOf, storePayment, type HistoryRow } from "@/components/orderHistory";
-import { collectInPeriod, orderAt, type CountedOrder } from "@/components/storeNumbers";
+import { orderAt, type CountedOrder } from "@/components/storeNumbers";
+import { walletPeriod, walletRow } from "@/components/walletRows";
 import { dayNumberOfKey, dayNumberStart } from "@/components/jordanTime";
 import { markedAt } from "@/components/closedMonths";
 import { bookOf } from "./closedMarks";
@@ -95,9 +95,6 @@ async function walletOrders(accountId: string, c: Q): Promise<WalletOrder[]> {
   }));
 }
 
-/** The most rows the Wallet's table gets; the table says how many older ones were left out */
-const ROWS_MAX = 300;
-
 /** Everything the merchant's Wallet shows (GET /api/wallet), for the Jordan days from `from` to `to` (inclusive) */
 export async function walletOf(accountId: string, from: string, to: string): Promise<WalletData> {
   const c = await pool();
@@ -117,27 +114,9 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
     return d >= from && d <= to;
   };
 
-  /* what customers paid in the period: each order on the day it first became a sale (walletSaleAt: the day Reports and
-     its files count it on), which it stays even if refunded later (owner, 19 Dec 2026: last week's data never changes) */
-  const byPay: Record<WalletPay, number> = { cash: 0, cliq: 0, card: 0 };
-  let cashToCollect = 0;
-  for (const o of every) {
-    const saleAt = walletSaleAt(o);
-    const sold = saleAt !== null && inPeriod(saleAt);
-    if (sold) byPay[o.pay] = roundFils(byPay[o.pay] + o.total);
-    /* cash orders placed in the period still on their way at its end and not already a sale in it (owner, 19-20 Dec
-       2026, R17/R24: Reports' Payments "Still to collect", the one rule storeNumbers collectInPeriod; a sale moved back
-       is in the period's sales, never counted again here) */
-    if (o.pay === "cash" && collectInPeriod(inPeriod(o.placed), sold, walletOrderAt(o, end))) cashToCollect = roundFils(cashToCollect + o.total);
-  }
-  const sales = roundFils(byPay.cash + byPay.cliq + byPay.card);
-
-  /* the table: the orders placed in the period that count (COUNTED) and were not cancelled, newest first; past ROWS_MAX
-     the oldest are left out and the table says how many (rowsCut) */
-  const listed = every
-    .filter((o) => o.status !== "cancelled" && !(o.pay !== "cash" && o.payment !== "paid") && inPeriod(o.placed))
-    .sort((a, b) => b.placed - a.placed || b.number - a.number);
-  const shown = listed.slice(0, ROWS_MAX);
+  /* the period's money and the orders of the table, the tour's rule too (components/walletRows.ts) */
+  const { picks, rowsCut, ...money } = walletPeriod(every.map((o) => ({ ...o, n: o.number, saleAt: walletSaleAt(o), now: walletOrderNow(o), atEnd: () => walletOrderAt(o, end) })), inPeriod);
+  const shown = picks.map((p) => p.o);
   const names = shown.length
     ? new Map(
         (await c.query(`SELECT id, customer_name FROM store_orders WHERE account_id = $1 AND id = ANY($2::bigint[])`, [accountId, shown.map((o) => o.id)])).rows.map(
@@ -154,14 +133,7 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
         ),
       )
     : new Map<string, number>();
-  const rows: WalletRow[] = shown.map((o) => ({
-    n: o.number,
-    customer: names.get(o.id) ?? "",
-    pay: o.pay,
-    amount: o.total,
-    ...backOf(o.status, o.total, parts.get(o.id)),
-    at: o.placed,
-  }));
+  const rows = picks.map((p) => walletRow(p, names.get(p.o.id) ?? "", parts.get(p.o.id)));
 
   /* his ways to pay now: what Bastah has on and he chose */
   const setup = cleanSetup(parseJson(setupRow.rows[0]?.value));
@@ -175,19 +147,12 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
     store: { name: String(shop.rows[0]?.name ?? ""), number: storeNumberText(storeNumber) },
     settings: { silver: s.silver, gold: s.gold, black: s.black },
     level: card,
-    period: { from, to, today: storeToday(), sales, byPay, cashToCollect },
+    period: { from, to, today: storeToday(), ...money },
     pays,
     rows,
-    rowsCut: listed.length - shown.length,
+    rowsCut,
     now,
   };
-}
-
-/** What the table says was given back of an order: all of it (`back`), or only `part` of it; a refunded one given back less
-    than it cost says both. `given`: its refunds together (none kept: a refund from before they were, the whole order). */
-export function backOf(status: string, total: number, given: number | undefined): Pick<WalletRow, "back" | "part"> {
-  if (status === "refunded") return { back: true, ...(given !== undefined && given < total ? { part: roundFils(given) } : {}) };
-  return given ? { part: roundFils(given) } : {};
 }
 
 /** The day a store order first became a sale, as Reports dates it (components/orderHistory.ts factsOf soldAt, from its
@@ -195,7 +160,7 @@ export function backOf(status: string, total: number, given: number | undefined)
     a card or CliQ order marked paid on the day it was placed; null: never a sale */
 export function walletSaleAt(o: WalletOrder): number | null {
   if (o.history.length) {
-    const now = { status: o.status as CountedOrder["status"], channel: 1 as const, pay: o.pay, payment: storePayment(o.pay, o.status, o.payment), created: o.placed };
+    const now = walletOrderNow(o);
     return factsOf(now, o.history, [], true).soldAt ?? null;
   }
   if (o.status === "refunded" || o.status === "cancelled") return null;
@@ -204,10 +169,13 @@ export function walletSaleAt(o: WalletOrder): number | null {
   return o.pay !== "cash" ? o.placed : null;
 }
 
+/** A store order as the pages' rules read it now (a store order, channel 1) */
+const walletOrderNow = (o: WalletOrder) => ({ status: o.status as CountedOrder["status"], channel: 1 as const, pay: o.pay, payment: storePayment(o.pay, o.status, o.payment), created: o.placed });
+
 /** A store order as it stood just before `t` (storeNumbers orderAt, from its status history), as the pages' rules read
     it (a store order, channel 1) */
 export function walletOrderAt(o: WalletOrder, t: number): CountedOrder {
-  const now = { status: o.status as CountedOrder["status"], channel: 1 as const, pay: o.pay, payment: storePayment(o.pay, o.status, o.payment), created: o.placed };
+  const now = walletOrderNow(o);
   const facts = o.history.length ? factsOf(now, o.history, [], true) : undefined;
   return orderAt({ ...now, ...(facts ? { facts } : {}) } as unknown as CountedOrder, t);
 }

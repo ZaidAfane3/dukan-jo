@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { cache, Suspense } from "react";
 import { cookies, headers } from "next/headers";
 import { publicStore, returnsWhilePaused, storeLoadingLook, storeRows } from "@/server/publicStore";
-import type { PublicStore as Store } from "@/components/publicStore";
+import { storeClock, type PublicStore as Store } from "@/components/publicStore";
 import { MissingPage, MovedPage } from "@/components/StoreNotice";
 import { movedStore } from "@/server/slugHolds";
 import { PublicStore } from "./PublicStore";
 import { StoreBootScript } from "./StoreBootScript";
+import { HEADER_FIT_SCRIPT } from "@/components/storefront/headerFit";
 import { categoryJsonLd, JsonLd, productJsonLd } from "@/components/jsonLd";
 import { productCategories } from "@/components/records";
 import { productInLang } from "@/components/productWords";
@@ -189,6 +190,7 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
   return (
     <>
       {showScript(lang, !!early.onlyLang) && <StoreBootScript code={showScript(lang, !!early.onlyLang)!} />}
+      <StoreBootScript code={HEADER_FIT_SCRIPT} />
       <Suspense fallback={<PublicStore store={withoutLongWords(early, q)} view={firstView(early, q, lang)} phone={await onPhone()} lang={lang} skeleton />}>
         <StoreBody slug={params.slug} searchParams={props.searchParams} early />
       </Suspense>
@@ -230,7 +232,8 @@ async function StoreBody({ slug, searchParams, early = false }: { slug: string; 
     <>
       {ld && <JsonLd data={ld} />}
       {!early && store.status === "open" && showScript(lang, !!store.onlyLang) && <StoreBootScript code={showScript(lang, !!store.onlyLang)!} />}
-      <PublicStore store={store} view={view} phone={store.status === "open" ? await onPhone() : false} lang={lang} returns={returns} />
+      {!early && store.status === "open" && <StoreBootScript code={HEADER_FIT_SCRIPT} />}
+      <PublicStore store={store} view={view} phone={store.status === "open" ? await onPhone() : false} lang={lang} returns={returns} clock={storeClock()} />
     </>
   );
 }

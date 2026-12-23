@@ -84,8 +84,8 @@ export function nextCouponOn(c: Coupon | undefined, f: DiscountFeatures): c is C
 /** The next-order coupon an order placed now will get a code from once it is delivered: the first one running (on,
     inside its dates, not used up), or none. The one rule for the server (server/storeOrders.ts placeStoreOrder), the
     merchant's own preview and the designer's sample thank-you (components/storefront/Cart.tsx). */
-export function runningNextCoupon(list: Coupon[], f: DiscountFeatures): Coupon | null {
-  return list.find((c) => nextCouponOn(c, f) && couponDates(c) === "now" && !(c.limit > 0 && c.used >= c.limit)) ?? null;
+export function runningNextCoupon(list: Coupon[], f: DiscountFeatures, today = storeToday(), now = storeTime()): Coupon | null {
+  return list.find((c) => nextCouponOn(c, f) && couponDates(c, today, now) === "now" && !(c.limit > 0 && c.used >= c.limit)) ?? null;
 }
 
 /** The free delivery offer the old Free delivery page saved ("seen-freedelivery"), as the automatic discount it is now.
@@ -547,6 +547,44 @@ export function freeDeliveryShown(list: Coupon[], f: DiscountFeatures = ALL_FEAT
     .filter((c) => !c.who && !c.oneEach && !c.cities?.length && !c.cap && !c.minQty && c.minOrder > 0)
     .map((c) => c.minOrder);
   return mins.length ? { on: true, min: Math.min(...mins) } : { on: false, min: 25 };
+}
+
+/** How much more in products gets this basket free delivery (0: it has it), or null when no such amount can be promised:
+    another discount that doesn't combine with it takes its place there. The one amount the cart, a code's minimum, the
+    store's bar and the product page say. `min`: the offer's minimum, on what is paid after the discounts; `codeId`: the
+    typed code's own free delivery, else any. The amount is always tried: priceDiscounts gives free delivery to the
+    basket with one more product of that price (in whole piastres, as amounts are shown). */
+export function moreForFree(input: DiscountInput, min: number, codeId?: string): number | null {
+  const plus = (more: number) => {
+    const r = priceDiscounts(more > 0 ? { ...input, lines: [...input.lines, { id: -1, qty: 1, price: more }] } : input);
+    const subtotal = fils(input.lines.reduce((n, l) => n + Math.max(0, l.qty) * l.price, 0) + more);
+    return { free: r.freeDelivery && (!codeId || (r.coupon?.id === codeId && !r.waits)), subtotal, paid: fils(subtotal - r.discount) };
+  };
+  const up = (n: number) => Math.ceil(toFils(n) / 10) / 100;
+  const has = plus(0);
+  if (has.free) return 0;
+  /* the products alone reach it (its free delivery then goes before a discount it doesn't combine with), or what is paid
+     after the discounts does */
+  for (const x of [up(min - has.subtotal), up(min - has.paid)]) if (x > 0 && plus(x).free) return x;
+  /* a percent takes its part of what is added too: a little more each time, then the least that is enough */
+  let low = Math.max(0, up(min - has.paid));
+  let high = 0;
+  for (let i = 0; i < 12 && !high; i++) {
+    const at = plus(low);
+    if (at.paid >= min || at.paid <= 0) return null;
+    const next = up(low + ((min - at.paid) * at.subtotal) / at.paid);
+    if (plus(next).free) high = next;
+    else if (next <= low) return null;
+    else low = next;
+  }
+  if (!high) return null;
+  while (high - low > 0.0101) {
+    const mid = up((low + high) / 2);
+    if (mid >= high) break;
+    if (plus(mid).free) high = mid;
+    else low = mid;
+  }
+  return high;
 }
 
 /** A discount's words for the order: its code, or the name customers saw */

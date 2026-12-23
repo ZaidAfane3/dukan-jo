@@ -14,6 +14,9 @@ export const MOVE_ALL = MOVE_KINDS.map(([, q]) => q).join(",");
 /** A name as saved: "kind:place" or "kind@item:place in the item" */
 export const MOVE_KEY = /^(?:(?:box|card|h|p|img|btn):\d{1,3}|(?:h|p|img|btn)@[kip][\w-]{1,80}:\d{1,3})$/;
 
+/** Whether a name is of words (a title or a line of text), on its own or inside an item */
+export const isWordsKey = (key: string) => /^(h|p)[:@]/.test(key);
+
 /** An item's name (data-item): its own key, or its place in the saved list, counted before any is left out */
 export const itemName = (x: { key?: string } | undefined, i: number) => (x?.key ? `k${x.key}` : `i${i}`);
 /** The names of a list's items, for a list drawn with some left out */

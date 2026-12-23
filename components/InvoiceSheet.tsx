@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import { dateLocale, type Lang } from "./content";
 import { defaultInvoice, INVOICE_KEY, invoiceCopy, invoiceWords, type InvoiceSettings, type Pos } from "./ordersContent";
 import { feeIsOpen, feeOpenWords } from "./feeOpen";
+import { CASH_WORDS } from "./customerOrderWords";
+import { noticeWay } from "./orderNoticeRules";
 import { cleanInvoice, cleanProduct, parseList, type Order } from "./records";
 import { colourName, KNOWN_CITIES, inLang } from "./safeOrder";
 import { initialOf } from "./safe";
@@ -151,7 +153,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
   const w = invoiceWords[L];
   const list = products();
   const setup = loadSetup();
-  const pickup = o.fulfil === "pickup";
+  const pickup = noticeWay(o) === "pickup";
   const items = (o.items ?? []).map((it) => {
     const p = it.id ? list.find((x) => x.id === it.id) : undefined;
     const desc = p?.description ? p.description.split(/\n+/)[0].slice(0, 120) : "";
@@ -173,7 +175,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
     customer: o.customer,
     customerAddress: pickup ? w.pickup : [o.address, o.city ? inLang(o.city, KNOWN_CITIES, L) : ""].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
     carrier,
-    method: o.pay ? w[o.pay] : undefined,
+    method: o.pay === "cash" ? CASH_WORDS[o.shipBy === "none" ? "none" : pickup ? "pickup" : "delivery"][L] : o.pay ? w[o.pay] : undefined,
     pay: o.pay,
     items,
     subtotal,

@@ -16,6 +16,7 @@ import { headerWithLanguage, storeOnlyLang } from "../storeEnglish";
 import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
 import { StorefrontTheme, type DesignView } from "../storefront/StorefrontTheme";
 import { dismissToast, toast, ToastHost } from "../dash/Toast";
+import { holdDesignerFiles } from "../storefront/mediaStore";
 import { DesignerSkeleton } from "../StoreSkeletons";
 import { DESIGN_NOW, DESIGN_NOW_PARAM, STAFF_NOW, type DesignNow } from "../storefront/designNow";
 import { PhoneView } from "./PhoneView";
@@ -413,6 +414,8 @@ export function Designer() {
   /* `hand`: the drag or the cut of a picture it was part of, all of it one step (hand.ts) */
   const hist = useRef<Steps<Draft>>({ past: [], future: [], key: null, tick: false });
   useEffect(() => watchPointer(window), []);
+  /* the background files its Undo steps can bring back stay in this browser while it is open */
+  useEffect(() => holdDesignerFiles(), []);
   /* a cut of a picture he cancelled leaves no step behind */
   useEffect(
     () =>
@@ -1664,6 +1667,8 @@ export function Designer() {
       setUsingTheme(trying.id);
       setTryKept(true);
     }
+    /* one of his own in use keeps what he just saved, as the store's Save does below */
+    if (!trying) keepActiveLook(kept.config);
     setElsewhere(false);
     if (kept !== draft) setDraft(kept);
     setSaved(JSON.stringify(kept));

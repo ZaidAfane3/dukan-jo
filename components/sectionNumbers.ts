@@ -10,7 +10,7 @@
 
 import { jordanDayNumber, jordanDays } from "./jordanTime";
 import { FREE_DELIVERY_OFFER, type Order, type Product } from "./records";
-import { backEntries, customerTotals, freeDeliveryEntries, fromFils, isTestOrder, orderAt, orderCogs, orderSplit, orderVat, productFinder, refundsIn, saleEntries, salesDay, salesFigures, soldIn, toFils, type CountedOrder, type SalesFigures, type Span } from "./storeNumbers";
+import { backEntries, customerTotals, freeDeliveryEntries, fromFils, isTestOrder, orderAt, orderCogs, orderSplit, orderVat, productFinder, refundsIn, saleEntries, salesDay, salesFigures, soldIn, toFils, wayOf, type CountedOrder, type SalesFigures, type Span, type Way } from "./storeNumbers";
 
 const inSpan = (o: Pick<CountedOrder, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
 const inDays = (t: number, s: Span) => t > 0 && t >= s.from && t < s.to;
@@ -48,17 +48,8 @@ const sorted = (map: Map<string, Row>, by: "amount" | "orders" = "amount") =>
     for it ("source:N", ordersContent sources) or with no source saved ("manual") */
 export const channelOf = (o: Pick<CountedOrder, "channel" | "source">) => (o.channel === 1 ? "online" : typeof o.source === "number" ? `source:${o.source}` : "manual");
 
-/** How an order reaches the customer: picked up, Bastah Ship, his own courier, nothing to deliver, or no courier chosen
-    yet (the order panel's «الطريقة», OrderBoard.tsx: a store order Bastah Ship has taken carries `ship`). "nothing": a
-    store order with nothing in it to deliver (only codes, services...), which the server keeps as ship_by 'none'
-    (server/storeOrders.ts placeStoreOrder): no courier is ever needed, so it is never "none" (no courier chosen yet) */
-export type Way = "pickup" | "dukkan" | "own" | "nothing" | "none";
-export function wayOf(o: Pick<CountedOrder, "fulfil" | "shipBy"> & { ship?: unknown }): Way {
-  if (o.shipBy === "none") return "nothing";
-  if (o.fulfil === "pickup" || o.shipBy === "pickup") return "pickup";
-  if (o.shipBy === "dukkan" || o.shipBy === "own") return o.shipBy;
-  return o.ship ? "dukkan" : "none";
-}
+/* (kept in storeNumbers.ts: ordersReport counts by it too) */
+export { wayOf, type Way };
 
 export type SectionNumbers = {
   /** each Jordan day of the period, oldest first: its start, its net sales and sold orders (by salesDay), and the orders

@@ -328,8 +328,8 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
     case "supportViewed":
       return w.supportViewed;
     case "orderPlaced": {
-      /* how it is paid: cash on delivery (or on pickup), or waiting for a card or CliQ payment; nothing in older notices */
-      const how = p.pay === "cash" ? w.orderHow[p.fulfil === "pickup" ? "pickup" : "cash"] : p.pay === "card" || p.pay === "cliq" ? w.orderHow[p.pay] : "";
+      /* how it is paid: cash on delivery (on pickup, or just cash with nothing to deliver), or waiting for a card or CliQ payment; nothing in older notices */
+      const how = p.pay === "cash" ? w.orderHow[p.fulfil === "pickup" || p.fulfil === "none" ? p.fulfil : "cash"] : p.pay === "card" || p.pay === "cliq" ? w.orderHow[p.pay] : "";
       return fill(w.orderPlaced, { total: amount(p.total), how: how ? `${lang === "ar" ? "، " : ", "}${how}` : "" });
     }
     case "shipDelivered":

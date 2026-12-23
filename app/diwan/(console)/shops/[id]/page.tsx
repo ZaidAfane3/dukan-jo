@@ -16,6 +16,7 @@ import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
 import { timeLeftText } from "@/components/diwan/planBits";
 import { ShopSkeleton } from "@/components/diwan/skeletons";
 import { EditPaymentDialog } from "@/components/diwan/PaymentEdit";
+import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { OwnPasswordField, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { REASON_WORDS, type ReportReason } from "@/components/storeReports";
 import type { Bi } from "@/components/storefront/config";
@@ -148,6 +149,9 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
   const { lang } = usePrefs();
   const s = useApi<Detail>(`/api/diwan/shops/${encodeURIComponent(params.id)}`);
   const [panel, setPanel] = useState<Panel>(null);
+  /* another action, or Cancel, asks first when something typed in the open one would go */
+  const askPanel = useAskUnsaved("panel");
+  const openPanel = (p: Panel) => p !== panel && askPanel(() => setPanel(p));
   /* the owner's email and mobile, once asked for with the staff member's password (security F08) */
   const [contact, setContact] = useState<ContactInfo | null>(null);
   /* the payment being corrected (testing D-5) */
@@ -297,18 +301,18 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                   icon="cash"
                   title={t("Mark a payment as received", "تسجيل دفعة مستلمة")}
                   line={t("Record money the store paid Bastah.", "سجّل مبلغًا دفعه المتجر لبسطة.")}
-                  onClick={() => setPanel("paid")}
+                  onClick={() => openPanel("paid")}
                 />
               )}
               {d.can.billing && (
-                <ActionCard icon="plan" title={t("Change the plan", "تغيير الباقة")} line={t("The store's plan and how long it is paid.", "باقة المتجر والمدة المدفوعة.")} onClick={() => setPanel("plan")} />
+                <ActionCard icon="plan" title={t("Change the plan", "تغيير الباقة")} line={t("The store's plan and how long it is paid.", "باقة المتجر والمدة المدفوعة.")} onClick={() => openPanel("plan")} />
               )}
               {d.can.status && sh.totp_on && (
                 <ActionCard
                   icon="key"
                   title={t("Turn off the 2-step code", "إيقاف رمز التحقق")}
                   line={t("Only after checking it is really the owner.", "فقط بعد التأكد أنه المالك فعلًا.")}
-                  onClick={() => setPanel("totp")}
+                  onClick={() => openPanel("totp")}
                 />
               )}
               {d.can.status &&
@@ -317,7 +321,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                     icon="unlock"
                     title={t("Reactivate the store", "إعادة تفعيل المتجر")}
                     line={t("The merchant can sign in and sell again.", "يستطيع التاجر الدخول والبيع من جديد.")}
-                    onClick={() => setPanel("reactivate")}
+                    onClick={() => openPanel("reactivate")}
                   />
                 ) : (
                   <ActionCard
@@ -325,7 +329,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                     danger
                     title={t("Suspend the store", "إيقاف المتجر")}
                     line={t("Signs the merchant out and closes the store.", "يُخرج التاجر ويغلق المتجر.")}
-                    onClick={() => setPanel("suspend")}
+                    onClick={() => openPanel("suspend")}
                   />
                 ))}
             </section>
@@ -336,7 +340,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 key={panel}
                 panel={panel}
                 d={d}
-                close={() => setPanel(null)}
+                close={() => openPanel(null)}
                 done={(shop) => {
                   setPanel(null);
                   if (shop) setChanged({ on: d, shop });
@@ -975,6 +979,10 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
   /* how many months a payment adds to "paid until" (0: none) and the plan it is for ("" while none is picked) */
   const [months, setMonths] = useState("1");
   const [payPlan, setPayPlan] = useState<string>(sh.plan ?? "");
+  /* the plan as this form showed it when it opened, sent as `was`: the page can load again under an open form (a payment
+     corrected), and what is typed here still goes by the older one, so a change made meanwhile is refused, not undone */
+  const [opened] = useState({ plan: sh.plan, paidUntil: sh.plan_paid_until, day: sh.plan_day });
+  const was = { plan: opened.plan, paidUntil: opened.paidUntil };
   /* the plan panel: the plan given ("" none) and its last paid day */
   const [planTo, setPlanTo] = useState<string>(sh.plan ?? "");
   const [until, setUntil] = useState(sh.plan_paid_until ?? "");
@@ -987,6 +995,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
   const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join("");
   const [payKey, setPayKey] = useState(newKey);
   const [error, setError] = useState("");
+  useUnsaved({ reason, note, pay, months, payPlan, planTo, until }, 0, busy, "panel");
 
   const errors: Record<string, string> = {
     "reason-needed": t("Write a reason (at least 5 characters).", "اكتب السبب (5 أحرف على الأقل)."),
@@ -1079,7 +1088,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
     submit = () => go(`${base}/totp`, { reason });
   } else if (panel === "plan") {
     title = t("Change the store's plan", "تغيير باقة المتجر");
-    ok = (planTo || null) !== sh.plan || (until || null) !== sh.plan_paid_until;
+    ok = (planTo || null) !== opened.plan || (until || null) !== opened.paidUntil;
     body = (
       <>
         {!planTo && d.noPlan?.done && (
@@ -1119,10 +1128,10 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
         <input maxLength={300} dir="auto" placeholder={t("Note (optional)", "ملاحظة (اختياري)")} value={note} onChange={(e) => setNote(e.target.value)} className={field} />
       </>
     );
-    submit = () => go(`${base}/plan`, { plan: planTo || null, paidUntil: until || null, note, was: { plan: sh.plan, paidUntil: sh.plan_paid_until } });
+    submit = () => go(`${base}/plan`, { plan: planTo || null, paidUntil: until || null, note, was });
   } else if (panel === "paid") {
     /* "paid until" after this payment: shown, and sent with it (the server saves this date or nothing) */
-    const paidTo = extendPaidUntil(sh.plan_paid_until, Number(months), todayJo(), sh.plan_day);
+    const paidTo = extendPaidUntil(opened.paidUntil, Number(months), todayJo(), opened.day);
     title = t("Mark a payment as received", "تسجيل دفعة مستلمة");
     ok = /^\d{1,7}(\.\d{1,3})?$/.test(pay.amount) && Number(pay.amount) > 0 && !!pay.paidOn && pay.paidOn <= todayJo() && (months === "0" || isPlanId(payPlan));
     const P = (k: keyof typeof pay) => (v: string) => setPay((x) => ({ ...x, [k]: v }));
@@ -1191,7 +1200,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
       </>
     );
     /* with months, it also moves "paid until" on (components/plans.ts extendPaidUntil, worked out again on the server) */
-    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey, months: Number(months), ...(months !== "0" ? { plan: payPlan, was: { plan: sh.plan, paidUntil: sh.plan_paid_until }, until: paidTo } : {}) });
+    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey, months: Number(months), ...(months !== "0" ? { plan: payPlan, was, until: paidTo } : {}) });
   }
 
   return (

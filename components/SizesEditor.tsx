@@ -133,7 +133,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
           <button type="button" onClick={() => { const order = change([...sizes, { name: "", quantity: "" }], [...keys.current, ++lastKey.current]); focusNew.current = { row: order.indexOf(sizes.length), box: 0 }; }} className="text-[12.5px] font-semibold text-primary hover:underline">{w.addSize}</button>
         ) : <span />}
         <span className="text-[12.5px] text-dk-muted">
-          {w.total}: <b dir="ltr" className="font-semibold text-dk-ink">{total}</b> {p.piecesWord}
+          {w.total}: <b className="font-semibold text-dk-ink">{p.pieces(total)}</b>
           {/* in colours: the quantities are typed colour by colour, below */}
           {lockedQty && <span className="block">{lockedNote ?? (lang === "ar" ? "الكميات من «ألوان المنتج» بالأسفل." : "Quantities come from “Product colours” below.")}</span>}
         </span>

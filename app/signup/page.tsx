@@ -4,7 +4,7 @@ import { shareMeta } from "@/components/shareMeta";
 
 export const metadata: Metadata = {
   title: "بسطة | إنشاء حساب",
-  description: "Create your Bastah account and launch your online store in minutes.",
+  description: "أنشئ حسابك في بسطة وأطلق متجرك الإلكتروني في دقائق.",
   /* one address for the page, whichever tab it opens on (?tab=login) */
   alternates: { canonical: "/signup" },
   ...shareMeta({ title: "بسطة | إنشاء حساب", description: "أنشئ حسابك في بسطة وأطلق متجرك الإلكتروني في دقائق.", url: "/signup" }),

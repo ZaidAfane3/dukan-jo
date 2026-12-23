@@ -15,16 +15,18 @@ import { demoActive } from "./demoSandbox";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { arCount } from "./arCount";
 import { dayNumberOfKey, dayNumberStart, jordanDaysAgo, yearEnd } from "./jordanTime";
-import { collectInPeriod, firstSale, fromFils, orderAt, sharesOf, toFils, type CountedOrder } from "./storeNumbers";
+import { firstSale, fromFils, orderAt, sharesOf, toFils } from "./storeNumbers";
+import { walletPeriod, walletRow } from "./walletRows";
 import { partsOf } from "./orderFacts";
 import { piecesLeft } from "./returnRules";
 import { localRows } from "./storeOrderRows";
 import { readTourMoves } from "./tourMoves";
 import { BastahLogo } from "./BastahLogo";
 import { PaymentMark } from "./PaymentMethodIcon";
+import { orderStatusName } from "./ordersContent";
 import { BASTAH_B } from "./bastahLogoArt";
 import { DateRangePicker } from "./dash/DatePicker";
-import { levelOf, deliveredText, ordersText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./bastahCard";
+import { levelOf, deliveredText, ordersText, thresholdsOf, type WalletData, type WalletPay } from "./bastahCard";
 import { growIn, Icon, Line, money, reduced, shrinkOut, TICK, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
 import "./wallet.css";
 import { EmptyState } from "./dash/EmptyState";
@@ -233,9 +235,7 @@ function emptyWallet(from: string, to: string, today: string): WalletData {
 }
 
 /** What the platform tour shows: the made-up store's own store orders (demoData.ts), worked out the way the server works
-    out a real store's (server/wallet.ts): what customers paid on each delivered order; cash orders placed in the period
-    and still on their way at its end, never one already a sale in it, are money to collect (storeNumbers collectInPeriod,
-    Reports' Payments rule). Every sum in whole fils. */
+    out a real store's (one rule: walletRows.ts walletPeriod) */
 export function tourWallet(from: string, to: string, today: string): WalletData {
   const w = emptyWallet(from, to, today);
   /* dated by the changes and returns made in the tour, as its Reports are */
@@ -252,30 +252,18 @@ export function tourWallet(from: string, to: string, today: string): WalletData 
   const end = Math.min(now, dayNumberStart((dayNumberOfKey(to) ?? 0) + 1));
   const delivered = orders.filter((o) => o.status === "delivered").length;
   const index = levelOf(delivered, w.settings);
-  const rows: WalletRow[] = [];
-  const f = { sales: 0, collect: 0, cash: 0, cliq: 0, card: 0 };
-  for (const o of [...orders].sort((a, b) => b.created - a.created)) {
-    const pay = o.pay ?? "cash";
-    const saleAt = firstSale(o);
-    const sold = saleAt !== null && inPeriod(saleAt);
-    if (sold) {
-      f.sales += toFils(o.total);
-      f[pay] += toFils(o.total);
-    }
-    /* what its returns gave back (server/wallet.ts backOf): a refund of the whole order gave back the rest too */
-    const back = o.status === "refunded";
-    const given = partsOf(o).reduce((n, p) => n + toFils(p.amount), 0);
-    const part = given > 0 && given < toFils(o.total) && (!back || !piecesLeft(o.items ?? [], partsOf(o).map((p) => p.lines)).some((n) => n > 0));
-    if (o.status !== "cancelled" && inPeriod(o.created)) rows.push({ n: o.id, customer: o.customer, pay, amount: o.total, ...(back ? { back: true as const } : {}), ...(part ? { part: fromFils(given) } : {}), at: o.created });
-    if (pay === "cash" && collectInPeriod(inPeriod(o.created), sold, orderAt({ ...o, channel: 1 } as unknown as CountedOrder, end))) f.collect += toFils(o.total);
-  }
-  return {
-    ...w,
-    level: { delivered, index },
-    period: { ...w.period, sales: fromFils(f.sales), cashToCollect: fromFils(f.collect), byPay: { cash: fromFils(f.cash), cliq: fromFils(f.cliq), card: fromFils(f.card) } },
-    rows,
-    now,
-  };
+  const { picks, rowsCut, ...sums } = walletPeriod(
+    orders.map((o) => ({ n: o.id, pay: o.pay ?? "cash", total: o.total, placed: o.created, saleAt: firstSale(o), now: o, atEnd: () => orderAt(o, end), order: o })),
+    inPeriod,
+  );
+  const rows = picks.map((p) => {
+    /* what its returns gave back; a refund of the whole order gave back the rest too */
+    const o = p.o.order;
+    const parts = partsOf(o);
+    const rest = o.status === "refunded" && piecesLeft(o.items ?? [], parts.map((x) => x.lines)).some((n) => n > 0);
+    return walletRow(p, o.customer, !parts.length ? undefined : rest ? o.total : fromFils(parts.reduce((n, x) => n + toFils(x.amount), 0)));
+  });
+  return { ...w, level: { delivered, index }, period: { ...w.period, ...sums }, rows, rowsCut, now };
 }
 
 /* the card pop-up, and the button it grows out of (null: closed) */
@@ -438,6 +426,8 @@ export function Wallet() {
               <em>{t("بوضوح", "clearly")}</em>
             </h1>
             <p className="wl-sub">{t("كل ما دفعه عملاؤك، وبأي طريقة دفعوا.", "Everything your customers paid, and how they paid.")}</p>
+            {/* what is counted (server/wallet.ts): the orders of his online store only */}
+            <p className="wl-sub">{t("لطلبات متجرك الإلكتروني فقط. الطلبات التي أضفتها بنفسك تجدها في التقارير.", "For your online store's orders only. Orders you added yourself are in Reports.")}</p>
           </div>
           <div className="wl-hbtns">
             <RingButton
@@ -834,7 +824,9 @@ function Payments({ w, d, lang, tab, setTab }: { w: W; d: WalletData; lang: Lang
                       <PaymentMark method={r.pay} name={w.method(r.pay).name} />
                     </td>
                     <td className="end">
-                      <span className={r.back && r.part === undefined ? "back" : undefined}>{cell(r.amount)}</span>
+                      <span className={(r.back || r.off) && r.part === undefined ? "back" : undefined}>{cell(r.amount)}</span>
+                      {r.due && <div><span className="wl-you">{t("للتحصيل", "To collect")}</span></div>}
+                      {r.off && <div className="small">{orderStatusName({ status: r.off }, lang)}</div>}
                       {r.back && <div className="small">{t("مسترجع", "Refunded")}</div>}
                       {r.part !== undefined && <div className="small">{t("أُعيد منها", "Given back")} {cell(r.part)}</div>}
                     </td>

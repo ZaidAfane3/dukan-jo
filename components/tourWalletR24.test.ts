@@ -40,6 +40,10 @@ it("the tour Wallet's cash to collect = Reports' for each month", () => {
     const pr = paymentsReport(store, span);
     expect(toFils(w.period.cashToCollect), `${from}: cash to collect`).toBe(toFils(pr.cash.toCollect));
     collectSeen += toFils(w.period.cashToCollect);
+    /* its table is those figures' orders: the sold rows and the ones still to collect add up to them */
+    const add = (due: boolean) => w.rows.filter((r) => !!r.due === due).reduce((n, r) => n + toFils(r.amount), 0);
+    expect([add(false), add(true)], `${from}: the table's rows`).toEqual([toFils(w.period.sales), toFils(w.period.cashToCollect)]);
+    expect(toFils(w.period.sales), `${from}: sales`).toBe(toFils(pr.cash.received + pr.cliq.received + pr.card.received));
   }
   /* the tour has open cash orders: some month shows them */
   expect(collectSeen).toBeGreaterThan(0);

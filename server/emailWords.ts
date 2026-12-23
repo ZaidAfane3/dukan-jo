@@ -5,6 +5,7 @@ import { colourName, KNOWN_CITIES } from "@/components/safeOrder";
 import { lineName } from "@/components/productWords";
 import { dateLocale } from "@/components/content";
 import { feeIsOpen, feeOpenWords } from "@/components/feeOpen";
+import { CASH_WORDS } from "@/components/customerOrderWords";
 import { isPlanId, planPhrase } from "@/components/plans";
 import { PRODUCT_MAX } from "@/components/records";
 import { storeHome } from "@/components/campaignRules";
@@ -146,6 +147,7 @@ export const resetCodeEmail = (lang: EmailLang, minutes = 10): EmailWords =>
    when it isn't known. */
 const orderHow = (lang: EmailLang, pay: string | undefined, fulfil: string | undefined) => {
   const ar = lang === "ar";
+  if (pay === "cash" && fulfil === "none") return ar ? "الدفع نقدًا" : "cash";
   if (pay === "cash") return fulfil === "pickup" ? (ar ? "الدفع نقدًا عند الاستلام من المتجر" : "cash on pickup") : ar ? "الدفع عند الاستلام" : "cash on delivery";
   if (pay === "cliq") return ar ? "بانتظار الدفع عبر كليك" : "awaiting payment by CliQ";
   if (pay === "card") return ar ? "بانتظار الدفع بالبطاقة" : "awaiting payment by card";
@@ -274,7 +276,7 @@ export function orderReceipt(lang: EmailLang, o: ReceiptOrder, who: "customer" |
   const ar = lang === "ar";
   const short = who === "short";
   const ships = o.shipBy !== "none";
-  const pickup = o.fulfil === "pickup" || o.shipBy === "pickup";
+  const pickup = ships && (o.fulfil === "pickup" || o.shipBy === "pickup");
   const city = cityIn(o.city, lang);
   const at = new Date(o.at);
   /* the store's name is the receipt's letterhead, so it isn't repeated among the facts */
@@ -335,17 +337,10 @@ export function orderReceipt(lang: EmailLang, o: ReceiptOrder, who: "customer" |
   ];
   /* CliQ and card by their logo (the merchant's says the payment is still awaited), cash in words */
   const logo = o.pay === "cliq" || o.pay === "card" ? PAY_LOGOS[o.pay] : undefined;
-  const how = logo ? (who === "merchant" ? (ar ? "بانتظار الدفع" : "awaiting payment") : "") : cashName(lang, o.pay, pickup);
+  const how = logo ? (who === "merchant" ? (ar ? "بانتظار الدفع" : "awaiting payment") : "") : o.pay === "cash" ? CASH_WORDS[!ships ? "none" : pickup ? "pickup" : "delivery"][lang] : "";
   const stamp = how || logo ? { label: ar ? "طريقة الدفع" : "Payment", value: ar ? how : `${how.slice(0, 1).toUpperCase()}${how.slice(1)}`, ...(logo ? { logo } : {}) } : undefined;
   return { ...head, facts, items, ...(more ? { more } : {}), sums, total, ...(stamp ? { stamp } : {}) };
 }
-
-/* a cash order, as the store's checkout and his invoice name it (components/ordersContent.ts payNames) */
-const cashName = (lang: EmailLang, pay: string, pickup: boolean) => {
-  const ar = lang === "ar";
-  if (pay === "cash") return pickup ? (ar ? "الدفع نقدًا عند الاستلام من المتجر" : "cash on pickup") : ar ? "الدفع عند الاستلام" : "cash on delivery";
-  return "";
-};
 
 /** Bastah support replied to one of the merchant's tickets */
 export const ticketRepliedEmail = (lang: EmailLang, p: { number: number | string; subject?: string }): EmailWords => {

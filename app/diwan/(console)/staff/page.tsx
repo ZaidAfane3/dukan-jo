@@ -8,6 +8,8 @@ import { ChangeEmailDialog } from "@/components/diwan/StaffEmail";
 import { PasswordField, ShowPasswordOnce, usePasswordProblem } from "@/components/diwan/StaffPassword";
 import { passwordWords, STAFF_PASSWORD_MIN } from "@/components/diwan/staffRules";
 import { Accent, Empty, Badge, Btn, SaveBtn, card, cardHov, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
+import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
+import { useLeaveGuard } from "@/components/leaveGuard";
 import { useSaveHold } from "@/components/saveHold";
 import { useSaveState } from "@/components/StatefulButton";
 import { StaffSkeleton } from "@/components/diwan/skeletons";
@@ -32,6 +34,7 @@ export default function StaffPage() {
   const router = useRouter();
   const s = useApi<Data>("/api/diwan/staff");
   const [adding, setAdding] = useState(false);
+  const askMember = useAskUnsaved("member");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   /* the member whose new password is being typed, and a saved password shown once to copy */
@@ -98,7 +101,7 @@ export default function StaffPage() {
             {t(" team", "")}
           </>
         }
-        actions={<Btn onClick={() => setAdding((v) => !v)}>{adding ? t("Close", "إغلاق") : `+ ${t("Add member", "عضو جديد")}`}</Btn>}
+        actions={<Btn onClick={() => askMember(() => setAdding((v) => !v))}>{adding ? t("Close", "إغلاق") : `+ ${t("Add member", "عضو جديد")}`}</Btn>}
       />
       {msg && <p role="status" className={`mb-4 rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-success-tint text-success" : "bg-red-500/15 text-red-700"}`}>{msg.text}</p>}
       {adding && (
@@ -330,6 +333,8 @@ function FixEmailDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: { da
   const saving = useSaveState();
   /* nothing typed while it saves, or as it closes, is lost: the fields wait */
   const hold = useSaveHold(saving.state === "loading" || saving.state === "success");
+  const leave = useLeaveGuard(email !== m.email, saving.state === "loading" || saving.state === "success");
+  const close = () => leave(onClose);
   const submit = async () => {
     if (saving.state === "success") return;
     setErr("");
@@ -353,11 +358,11 @@ function FixEmailDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: { da
       )}
       wide
       busy={busy}
-      onClose={onClose}
+      onClose={close}
       onSubmit={submit}
       footer={
         <>
-          <Btn type="button" kind="ghost" disabled={busy} onClick={onClose}>{t("Cancel", "إلغاء")}</Btn>
+          <Btn type="button" kind="ghost" disabled={busy} onClick={close}>{t("Cancel", "إلغاء")}</Btn>
           <SaveBtn type="submit" state={saving.state}>{t("Save the email", "حفظ البريد")}</SaveBtn>
         </>
       }
@@ -380,6 +385,8 @@ function AddForm({ onDone, why }: { onDone: (text: string, added: Shown) => void
   const [v, setV] = useState({ name: "", email: "", password: "", myPassword: "" });
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
+  /* asks before the name or email typed is lost; the passwords are never compared */
+  useUnsaved({ name: v.name, email: v.email }, 0, busy, "member");
   const [err, setErr] = useState("");
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

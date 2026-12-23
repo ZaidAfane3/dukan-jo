@@ -315,8 +315,9 @@ export type Content = {
     emptyOrders: string;
     /** the tour's sample orders (no store of his own to read): the mock-up's five */
     cartsTitle: string;
-    /** the carts no order has ended yet, which he can still remind (Marketing and Reports count every abandoned cart) */
-    cartsToday: string;
+    /** the carts no order has ended yet, which he can still remind (Marketing and Reports count every abandoned cart),
+        by the number above it */
+    cartsToday: { one: string; few: string; many: string };
     cartsWaiting: string;
     cartsRemind: string;
   };
@@ -374,7 +375,7 @@ export type Content = {
          notices that don't say. Never "test order": a cash order is a real order the Orders page and the sales count
          (NOTIF-007); a card or CliQ one waits for the customer to pay the merchant */
       orderPlaced: string;
-      orderHow: { cash: string; pickup: string; card: string; cliq: string };
+      orderHow: { cash: string; pickup: string; none: string; card: string; cliq: string };
       /* Bastah Ship delivered one of his orders, or could not ({note}: why, with its separator) */
       shipDelivered: string;
       shipFailed: string;
@@ -901,7 +902,7 @@ export const content: Record<Lang, Content> = {
       cols: ["#", "Customer", "Payment", "Status", "Total"],
       emptyOrders: "Data will appear here once it's available.",
       cartsTitle: "Abandoned carts",
-      cartsToday: "carts you can remind today",
+      cartsToday: { one: "cart you can remind today", few: "carts you can remind today", many: "carts you can remind today" },
       cartsWaiting: "Sales waiting in carts",
       cartsRemind: "Send a reminder",
     },
@@ -969,7 +970,7 @@ export const content: Record<Lang, Content> = {
         methods: { bank: "bank transfer", cliq: "CliQ", cash: "cash", card: "card" },
         supportViewed: "Bastah support opened your store to help you",
         orderPlaced: "New order #{number} from {name}: {total} JOD{how}",
-        orderHow: { cash: "cash on delivery", pickup: "cash on pickup", card: "awaiting payment by card", cliq: "awaiting payment by CliQ" },
+        orderHow: { cash: "cash on delivery", pickup: "cash on pickup", none: "cash", card: "awaiting payment by card", cliq: "awaiting payment by CliQ" },
         shipDelivered: "Bastah Ship delivered order #{number}",
         shipFailed: "Bastah Ship couldn't deliver order #{number}{note}",
         shipCityGone: "Bastah Ship no longer picks up from {city}. Choose another pickup city on Delivery options so your orders can be collected.",
@@ -1472,7 +1473,7 @@ export const content: Record<Lang, Content> = {
       cols: ["#", "العميل", "الدفع", "الحالة", "المجموع"],
       emptyOrders: "ستظهر البيانات هنا عند توفّرها.",
       cartsTitle: "السلات المتروكة",
-      cartsToday: "سلة يمكنك تذكير أصحابها اليوم",
+      cartsToday: { one: "سلة يمكنك تذكير أصحابها اليوم", few: "سلات يمكنك تذكير أصحابها اليوم", many: "سلة يمكنك تذكير أصحابها اليوم" },
       cartsWaiting: "مبيعات تنتظر في السلات",
       cartsRemind: "أرسل تذكيراً",
     },
@@ -1540,7 +1541,7 @@ export const content: Record<Lang, Content> = {
         methods: { bank: "تحويل بنكي", cliq: "كليك", cash: "نقدًا", card: "بطاقة" },
         supportViewed: "فتح فريق دعم بسطة متجرك لمساعدتك",
         orderPlaced: "طلب جديد رقم {number} من {name}: {total} د.أ{how}",
-        orderHow: { cash: "الدفع عند الاستلام", pickup: "الدفع نقدًا عند الاستلام من المتجر", card: "بانتظار الدفع بالبطاقة", cliq: "بانتظار الدفع عبر كليك" },
+        orderHow: { cash: "الدفع عند الاستلام", pickup: "الدفع نقدًا عند الاستلام من المتجر", none: "الدفع نقدًا", card: "بانتظار الدفع بالبطاقة", cliq: "بانتظار الدفع عبر كليك" },
         shipDelivered: "سلّم شحن بسطة الطلب رقم {number}",
         shipFailed: "تعذّر على شحن بسطة تسليم الطلب رقم {number}{note}",
         shipCityGone: "لم يعد شحن بسطة يستلم الطلبات من {city}. اختر مدينة استلام أخرى في خيارات التوصيل ليتمكّن من استلام طلباتك.",

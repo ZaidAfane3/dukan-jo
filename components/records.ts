@@ -100,6 +100,13 @@ export function storeTime(now = new Date(), timeZone = "Asia/Amman"): string {
   }
 }
 
+/** The Jordan date and time of a moment as one number (ms, as if it were UTC): two of them are compared to know how far
+    off a phone's Jordan time is, whether its clock or its time zone rules are wrong */
+export function jordanWall(now = Date.now()): number {
+  const at = new Date(now);
+  return Date.parse(`${storeToday(at)}T${storeTime(at)}:00Z`) + (((now % 60_000) + 60_000) % 60_000);
+}
+
 /* ============================== products ============================== */
 
 export type SendBy = "whatsapp" | "email" | "both";
@@ -408,7 +415,8 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     channel: x.channel === 1 ? 1 : 0,
     ...(x.source !== undefined ? { source: count(x.source, 0, 20) } : {}),
     ...(items.length ? { items } : {}),
-    ...(x.fulfil === "pickup" || x.fulfil === "delivery" ? { fulfil: x.fulfil } : {}),
+    /* (an order with nothing to deliver is never a pickup, whatever an older one was kept as) */
+    ...(x.fulfil === "pickup" || x.fulfil === "delivery" ? { fulfil: x.shipBy === "none" ? ("delivery" as const) : x.fulfil } : {}),
     /* a city of the list (in either language), or one staff added to Bastah Ship's cities in Diwan: a short plain name,
        kept only when it needs no cleaning */
     ...(isKnownCity(x.city) || (typeof x.city === "string" && x.city !== "" && cleanLine(x.city, 40) === x.city) ? { city: x.city } : {}),

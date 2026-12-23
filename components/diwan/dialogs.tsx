@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { useLeaveGuard } from "../leaveGuard";
 import { area, Btn, field, useT } from "./ui";
 
 /* Diwan's own dialogs, instead of the browser's confirm / prompt / alert: those look like a warning from the browser,
@@ -239,6 +240,9 @@ function TextDialog({ a }: { a: Extract<Ask, { kind: "text" }> }) {
     finish(a.id);
     a.done(x);
   };
+  /* asks before what is typed is lost (never about a password) */
+  const leave = useLeaveGuard(!o.secret && v !== (o.initial ?? ""));
+  const close = () => leave(() => answer(null));
   const submit = () => {
     if (!o.optional && !v.trim()) {
       setErr(t("Write something first.", "اكتب شيئًا أولًا."));
@@ -261,11 +265,11 @@ function TextDialog({ a }: { a: Extract<Ask, { kind: "text" }> }) {
       body={o.body}
       wide={o.multiline}
       tone={o.danger ? "danger" : "normal"}
-      onClose={() => answer(null)}
+      onClose={close}
       onSubmit={submit}
       footer={
         <>
-          <Btn type="button" kind="ghost" onClick={() => answer(null)}>{o.cancel ?? t("Cancel", "إلغاء")}</Btn>
+          <Btn type="button" kind="ghost" onClick={close}>{o.cancel ?? t("Cancel", "إلغاء")}</Btn>
           <Btn type="submit" kind={o.danger ? "danger" : "primary"}>{o.confirm ?? t("Save", "حفظ")}</Btn>
         </>
       }

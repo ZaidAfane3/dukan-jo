@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { answer, readJson, tooManyFor } from "@/server/auth";
+import { EXPORT_MAX } from "@/components/diwan/exportCut";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
 import { lookupKeys } from "@/server/crypto";
 import { db } from "@/server/db";
@@ -27,7 +28,7 @@ const MONEY = THEME_CHECKOUT_CHARGES ? "true" : "x.kind = 'payment'";
    payment's reference, the theme, or the store number the merchant wrote in his transfer note, server/storeNumber.ts). Gives the total of what matches, and how each method was used (payments, JOD and
    stores) over the same kind, dates and search but every method, so the summary shows the whole picture while the list
    is narrowed. The page's list has no owner's email (security F08: it could be paged through for every merchant's); the
-   same list for a CSV file (up to 20,000 rows, with every owner's email) is the POST below, behind the password. */
+   same list for a CSV file (up to EXPORT_MAX rows, `count` says how many match, with every owner's email) is the POST below, behind the password. */
 async function payments(req: NextRequest, staff: Staff, exporting: boolean) {
   const p = req.nextUrl.searchParams;
   const where: string[] = [];
@@ -86,7 +87,7 @@ async function payments(req: NextRequest, staff: Staff, exporting: boolean) {
       `SELECT x.kind, x.id, x.account_id AS shop_id, s.name AS shop, s.store_number, a.name AS owner, ${exporting ? "a.email, " : ""}x.amount, x.method, x.reference,
               x.paid_on::text AS paid_on, x.note, x.marked_by, x.theme_id, x.theme_name, x.created_at
          ${fromSql} ORDER BY x.paid_on DESC, x.created_at DESC, x.kind, x.id DESC
-         LIMIT ${exporting ? 20_000 : PAGE} OFFSET ${exporting ? 0 : (page - 1) * PAGE}`,
+         LIMIT ${exporting ? EXPORT_MAX : PAGE} OFFSET ${exporting ? 0 : (page - 1) * PAGE}`,
       params,
     ),
     /* n: every row (for the pages); paid and total: only what is money received */

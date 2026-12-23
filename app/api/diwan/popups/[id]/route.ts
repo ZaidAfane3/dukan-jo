@@ -54,8 +54,11 @@ export const PATCH = staffRoute("announce", async (req, me, { params }) => {
     if (!(POPUP_NEXT[cur.status as PopupStatus] ?? []).includes(to)) return answer({ result: "step" }, 409);
     if (to === "live" && cur.ends_at && new Date(cur.ends_at) <= new Date()) return answer({ result: "over" }, 409);
     /* ending says when and by whom (Diwan's "Past" list); showing it again clears that */
+    /* a draft released later than its start starts now: nobody could see it before, so "new stores" are the ones made from
+       its release on (as an announcement's, announcements/[id]/route.ts); a start still to come stays */
     await pool.query(
       `UPDATE popups SET status = $2, updated_by = $3, updated_at = now(),
+              starts_at = CASE WHEN status = 'draft' AND $2 = 'live' THEN GREATEST(starts_at, now()) ELSE starts_at END,
               ended_at = CASE WHEN $2 = 'ended' THEN now() END, ended_by = CASE WHEN $2 = 'ended' THEN $3::bigint END
         WHERE id = $1`,
       [params.id, to, me.id],

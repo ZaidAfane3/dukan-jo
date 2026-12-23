@@ -1,0 +1,42 @@
+/* A header with its links beside the store's name: when the row is too short for them (a tablet, many links), they go on
+   a row of their own under it, as the headers with the name in the middle have them. Whether they fit is measured from
+   what is really in the row (its links, buttons, logo and name), never guessed from the screen's width. */
+
+/** Marks the row (`data-fit`) with `data-under` when its links do not fit; the classes in StorefrontTheme do the rest. It
+    is sent to the browser as text too (HEADER_FIT_SCRIPT), so it uses nothing from outside itself. */
+export function fitHeader(row: HTMLElement) {
+  const nav = Array.from(row.children).find((e) => e.tagName === "NAV") as HTMLElement | undefined;
+  /* the open search is in the links' place: it stays where they were */
+  if (!nav || !row.clientWidth) return;
+  /* always measured from the one row, so the answer never depends on the last one */
+  row.removeAttribute("data-under");
+  const px = (v: string) => parseFloat(v) || 0;
+  /* the width a part needs: a name keeps room for its start (64px) and ends with "…"; a logo that gives way, its height */
+  const needs = (el: HTMLElement): number => {
+    const s = getComputedStyle(el);
+    if (s.position === "absolute" || s.position === "fixed" || s.display === "none") return 0;
+    if (s.textOverflow === "ellipsis") return Math.min(el.scrollWidth, 64);
+    if (s.flexShrink === "100") return el.offsetHeight;
+    const kids = Array.from(el.children).filter((c) => c instanceof HTMLElement) as HTMLElement[];
+    /* (a part's own width is what it needs, unless it is one the row stretches, or it holds the name, which can shrink) */
+    if (el !== nav && el.parentElement !== row && !el.querySelector(".truncate")) return el.offsetWidth;
+    const all = kids.map(needs).filter((w) => w > 0);
+    const pad = px(s.paddingLeft) + px(s.paddingRight) + px(s.borderLeftWidth) + px(s.borderRightWidth);
+    if (s.display.indexOf("flex") < 0 || s.flexDirection.indexOf("column") === 0) return pad + Math.max(0, ...all);
+    return pad + all.reduce((a, b) => a + b, 0) + px(s.columnGap) * Math.max(0, all.length - 1);
+  };
+  const r = getComputedStyle(row);
+  const left = row.clientWidth - px(r.paddingLeft) - px(r.paddingRight) - 2 * px(r.columnGap) - needs(nav);
+  const sides = Array.from(row.children).filter((e) => e !== nav) as HTMLElement[];
+  const named = sides.find((e) => e.querySelector('[data-spot="identity"]'));
+  const name = named ? needs(named) : 0;
+  const buttons = sides.filter((e) => e !== named).reduce((a, e) => a + needs(e), 0);
+  /* the name beside the links has what the buttons leave, and never more than half (the row's columns); in the middle,
+     what the links and the buttons leave */
+  const room = row.getAttribute("data-fit") === "middle" ? left - buttons : left - Math.max(buttons, left / 2);
+  if (room < name) row.setAttribute("data-under", "");
+}
+
+/** The public store's first HTML, before its code runs: the same check as soon as the header arrives, so its links are in
+    their place at the first paint and nothing jumps. The store takes over (and stops this) once it is running. */
+export const HEADER_FIT_SCRIPT = `(function(){try{var fit=${fitHeader.toString()};var go=function(){document.querySelectorAll("[data-fit]").forEach(function(r){fit(r)})};var o=new MutationObserver(go);o.observe(document.documentElement,{childList:true,subtree:true});window.__sfFit=o;if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener("loadingdone",go);window.addEventListener("load",function(){setTimeout(function(){o.disconnect()},10000)})}catch(e){}})()`;

@@ -73,7 +73,8 @@ export const NOTICE_DEFAULTS: Record<NoticeStep, NoticeText> = {
     or with nothing to deliver (server/orderNotices.ts sends the last two no "out for delivery" email) */
 export type NoticeWay = "delivery" | "pickup" | "none";
 export const noticeWay = (o: { fulfil?: string | null; shipBy?: string | null }): NoticeWay =>
-  o.fulfil === "pickup" || o.shipBy === "pickup" ? "pickup" : o.shipBy === "none" ? "none" : "delivery";
+  /* (nothing to deliver first: older orders of only codes or services were kept as a pickup when he had picked it) */
+  o.shipBy === "none" ? "none" : o.fulfil === "pickup" || o.shipBy === "pickup" ? "pickup" : "delivery";
 
 /* the finished order's words when nothing was delivered: picked up, or nothing to deliver */
 const DONE: NoticeText = {

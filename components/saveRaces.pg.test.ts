@@ -1,0 +1,334 @@
+/* The saving engine (serverSync.ts, accounts.ts, demoSandbox.ts) against the real app/api/store route on a real Postgres:
+   a change saved while the store is still arriving, a link or switch that could not be saved over a change still waiting,
+   and a store too big for the browser. It writes rows, so it runs only with LOCAL_PG=1 and a DATABASE_URL given in the
+   environment of a database on this computer whose name ends in _test:
+     LOCAL_PG=1 DATABASE_URL=postgres://.../bastah_saves_test npx vitest run components/saveRaces.pg.test.ts */
+import { NextRequest, NextResponse } from "next/server";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const ok = (() => {
+  try {
+    const u = new URL(process.env.DATABASE_URL ?? "");
+    return process.env.LOCAL_PG === "1" && ["127.0.0.1", "localhost"].includes(u.hostname) && u.pathname.endsWith("_test");
+  } catch {
+    return false;
+  }
+})();
+const HOST = "localhost:3999";
+const local = new Map<string, string>();
+const session = new Map<string, string>();
+/* how many characters this browser keeps */
+let room = Infinity;
+const setupOf = (o: object = {}) => JSON.stringify({ name: "Old", slug: "", pickup: true, pays: ["cash"], done: [true, true, false], ...o });
+const pause = (on: boolean) => JSON.stringify({ on, message: { en: "", ar: "" } });
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () => {
+  type Account = { id: string; email: string; cookie: string };
+  let pool: import("pg").Pool;
+  let route: typeof import("@/app/api/store/route");
+  let me: typeof import("@/app/api/auth/me/route");
+  let auth: typeof import("@/server/auth");
+  let n = Date.now() % 1_000_000_000;
+  let cookie = "";
+  let slow = 0;
+  /* what a PUT meets before the server: a status, no connection, or nothing */
+  let put: null | (() => Response | "down" | "lost" | Promise<null> | null) = null;
+  let win: EventTarget & { location: { reloads: number } };
+  let said: string[] = [];
+  let note = false;
+
+  const req = (path: string, method: string, body?: string, h: Record<string, string> = {}, c = cookie) =>
+    new NextRequest(`http://${HOST}${path}`, { method, headers: { host: HOST, origin: `http://${HOST}`, cookie: c, "content-type": "application/json", "x-forwarded-for": `10.6.0.${++n % 250}`, ...h }, ...(body === undefined ? {} : { body }) });
+
+  async function account(data: Record<string, unknown>): Promise<Account> {
+    const k = ++n;
+    const email = `z${k}@example.test`;
+    const id = String((await pool.query(`INSERT INTO accounts (name, email, phone, password_hash) VALUES ('T', $1, $2, 'none') RETURNING id`, [email, `+9628${k}`])).rows[0].id);
+    for (const [key, v] of Object.entries(data)) await pool.query(`INSERT INTO store_data (account_id, key, value, plain_len) VALUES ($1, $2, $3, 1)`, [id, key, typeof v === "string" ? v : JSON.stringify(v)]);
+    await (await import("@/server/shops")).syncShopLocked(id);
+    const res = NextResponse.json({});
+    await auth.startSession(res, req("/", "POST", "{}"), id);
+    return { id, email, cookie: res.cookies.getAll().map((c) => `${c.name}=${c.value}`).join("; ") };
+  }
+  const server = async (key: string) => ((await (await route.GET(req(`/api/store?keys=${key}`, "GET"))).json()) as { data: Record<string, string> }).data[key] ?? null;
+  const otherDevice = async (set: Record<string, string>) => expect((await route.PUT(req("/api/store", "PUT", JSON.stringify({ set, remove: [] })))).status).toBe(200);
+
+  /* a page load: the browser's storage stays, everything in memory is new */
+  async function open(nav: "navigate" | "reload" = "navigate") {
+    const store = (m: Map<string, string>, full: boolean) =>
+      new (class Storage {
+        get length() {
+          return m.size;
+        }
+        key(i: number) {
+          return [...m.keys()][i] ?? null;
+        }
+        getItem(k: string) {
+          return m.get(k) ?? null;
+        }
+        setItem(k: string, v: string) {
+          let used = k.length + v.length;
+          m.forEach((x, y) => y !== k && (used += x.length + y.length));
+          if (full && used > room) throw new Error("full");
+          m.set(k, String(v));
+        }
+        removeItem(k: string) {
+          m.delete(k);
+        }
+      })();
+    const l = store(local, true);
+    const s = store(session, false);
+    /* one prototype for both, as in a browser: installAccounts changes it */
+    Object.setPrototypeOf(s, Object.getPrototypeOf(l));
+    const both = Object.getPrototypeOf(l) as Record<string, unknown>;
+    const inSession = store(session, false);
+    for (const name of ["getItem", "setItem", "removeItem", "key"]) {
+      const [a, b] = [both[name], (Object.getPrototypeOf(inSession) as Record<string, unknown>)[name]] as ((...x: unknown[]) => unknown)[];
+      both[name] = function (this: unknown, ...x: unknown[]) {
+        return this === s ? b.apply(inSession, x) : a.apply(l, x);
+      };
+    }
+    const w = Object.assign(new EventTarget(), {
+      localStorage: l,
+      sessionStorage: s,
+      location: { pathname: "/settings", search: "", href: `http://${HOST}/settings`, origin: `http://${HOST}`, reloads: 0, reload() { this.reloads++; }, replace() {} },
+    });
+    win = w;
+    class StorageEvent extends Event {
+      key: string | null;
+      storageArea: unknown;
+      constructor(type: string, o?: { key?: string; storageArea?: unknown }) {
+        super(type);
+        this.key = o?.key ?? null;
+        this.storageArea = o?.storageArea ?? null;
+      }
+    }
+    vi.unstubAllGlobals();
+    for (const [k, v] of Object.entries({ Storage: l.constructor, StorageEvent, localStorage: l, sessionStorage: s, window: w, document: Object.assign(new EventTarget(), { visibilityState: "visible", cookie: "" }), navigator: { cookieEnabled: false, onLine: true } })) vi.stubGlobal(k, v);
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: nav }] as unknown as PerformanceEntryList);
+    vi.stubGlobal("fetch", async (url: string, o: { method?: string; body?: string; headers?: Record<string, string> } = {}) => {
+      const isPut = o.method === "PUT";
+      const met = isPut ? await put?.() : null;
+      if (met === "down") throw new Error("offline");
+      if (met instanceof Response) return met;
+      const r = url.startsWith("/api/store") ? await (isPut ? route.PUT : route.GET)(req(url, o.method ?? "GET", o.body, o.headers)) : url.startsWith("/api/auth/me") ? await me.GET(req(url, "GET", undefined, o.headers)) : new Response("{}", { status: 404 });
+      if (met === "lost") throw new Error("lost");
+      if (!isPut && url === "/api/store" && slow) await sleep(slow);
+      return r;
+    });
+    vi.resetModules();
+    const sandbox = await import("@/components/demoSandbox");
+    sandbox.installAccounts();
+    const sync = await import("@/components/serverSync");
+    const accounts = await import("@/components/accounts");
+    said = [];
+    note = false;
+    w.addEventListener(sync.SAVE_REFUSED, (e) => said.push(String((e as CustomEvent).detail)));
+    w.addEventListener(sync.SAVE_WAITING, (e) => (note = (e as CustomEvent).detail === true));
+    return { ...sync, ...accounts, StorageEvent };
+  }
+  async function signedIn(data: Record<string, unknown>) {
+    const a = await account(data);
+    cookie = a.cookie;
+    local.set("bastah-account", a.email);
+    await (await open()).syncOnOpen();
+    const page = await open("reload");
+    await page.syncOnOpen();
+    return { ...page, a, here: (k: string) => local.get(`acct:${a.email}:${k}`) ?? null };
+  }
+  const reloads = () => win.location.reloads;
+
+  beforeAll(async () => {
+    pool = await (await import("@/server/db")).db();
+    [route, me, auth] = [await import("@/app/api/store/route"), await import("@/app/api/auth/me/route"), await import("@/server/auth")];
+  }, 60_000);
+  beforeEach(() => {
+    local.clear();
+    session.clear();
+    room = Infinity;
+    slow = 0;
+    put = null;
+  });
+  afterAll(async () => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    await pool?.end();
+  });
+
+  it("a change saved while the store arrives stays, a key nobody touched takes the server's, and it loads again once", async () => {
+    const p = (id: number, name: string) => ({ id, name, price: 5, quantity: 3, kind: "standard", created: id });
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-freedelivery": '{"on":false}', "seen-goal": '{"v":1}', "seen-maintenance": pause(false), "seen-products": [p(1, "A")], "seen-gone": "1", "seen-tab": "1" });
+    await otherDevice({ "seen-goal": '{"v":2}' });
+    slow = 1_500;
+    const t = await open("reload");
+    const load = t.syncOnOpen();
+    await sleep(200);
+    localStorage.setItem("seen-setup", setupOf({ name: "New" }));
+    localStorage.setItem("seen-products", JSON.stringify([p(1, "A2"), p(2, "B")]));
+    localStorage.removeItem("seen-gone");
+    /* another tab of this browser, whose save is its own */
+    local.set(`acct:${s.a.email}:seen-tab`, "2");
+    expect(await t.sendNow()).toBe("ok");
+    const before = localStorage.getItem("seen-maintenance")!;
+    localStorage.setItem("seen-maintenance", pause(true));
+    expect(await t.saveNowWhy("seen-maintenance", before)).toBe("ok");
+    await load;
+    expect(JSON.parse(s.here("seen-setup")!).name).toBe("New");
+    expect(s.here("seen-maintenance")).toBe(pause(true));
+    expect(JSON.parse(s.here("seen-products")!)).toHaveLength(2);
+    expect(s.here("seen-gone")).toBeNull();
+    expect(s.here("seen-tab")).toBe("2");
+    expect(s.here("seen-goal")).toBe('{"v":2}');
+    expect(reloads()).toBe(1);
+    slow = 0;
+    const next = await open("reload");
+    await next.syncOnOpen();
+    expect(reloads()).toBe(0);
+    /* the products go on from the version their own save gave: nothing comes back "stale" */
+    localStorage.setItem("seen-products", JSON.stringify([p(1, "A3"), p(2, "B")]));
+    localStorage.setItem("seen-setup", JSON.stringify({ ...JSON.parse(localStorage.getItem("seen-setup")!), phone: "0790000000" }));
+    expect(await next.sendNow()).toBe("ok");
+    expect(JSON.parse((await server("seen-setup"))!)).toMatchObject({ name: "New", phone: "0790000000" });
+    expect(JSON.parse((await server("seen-products"))!).map((x: { name: string }) => x.name)).toEqual(["A3", "B"]);
+    expect(said).toEqual([]);
+  }, 30_000);
+
+  it("only products changed meanwhile: taken live, without the older copy", async () => {
+    const s = await signedIn({ "seen-products": [{ id: 1, name: "A", price: 5, quantity: 3, kind: "standard" }] });
+    slow = 1_200;
+    const t = await open("reload");
+    const load = t.syncOnOpen();
+    await sleep(100);
+    localStorage.setItem("seen-products", JSON.stringify([{ id: 1, name: "Z", price: 5, quantity: 3, kind: "standard" }]));
+    expect(await t.sendNow()).toBe("ok");
+    await load;
+    expect(JSON.parse(s.here("seen-products")!)[0].name).toBe("Z");
+    expect(reloads()).toBe(0);
+  }, 30_000);
+
+  for (const how of ["busy", "down"] as const)
+    it(`a link that could not be saved leaves the change waiting under it (${how})`, async () => {
+      const s = await signedIn({ "seen-setup": setupOf() });
+      put = () => (how === "down" ? "down" : new Response("{}", { status: 503 }));
+      localStorage.setItem("seen-setup", setupOf({ name: "New" }));
+      expect(await s.sendNow()).toBe("waiting");
+      for (let i = 0; i < 2; i++) {
+        const before = localStorage.getItem("seen-setup")!;
+        localStorage.setItem("seen-setup", setupOf({ name: "New", slug: `link-${n}` }));
+        expect(await s.saveNowWhy("seen-setup", before)).toBe("offline");
+        expect(s.here("seen-setup")).toBe(setupOf({ name: "New" }));
+        expect([...s.waitingKeys()]).toEqual(["seen-setup"]);
+        expect(local.get(`bastah-outbox:${s.a.email}`)).toContain("seen-setup");
+        expect(note).toBe(true);
+      }
+      /* the tab closes, and the connection is back at the next load */
+      put = null;
+      const t = await open();
+      await t.syncOnOpen();
+      expect(await t.sendAllWaiting()).toBe(true);
+      expect(JSON.parse((await server("seen-setup"))!)).toMatchObject({ name: "New", slug: "" });
+    }, 30_000);
+
+  it("a taken link keeps the change waiting under it", async () => {
+    const slug = `taken-${++n}`;
+    await account({ "seen-setup": setupOf({ slug }) });
+    const s = await signedIn({ "seen-setup": setupOf() });
+    put = () => "down";
+    localStorage.setItem("seen-setup", setupOf({ name: "New" }));
+    await s.sendNow();
+    put = null;
+    const before = localStorage.getItem("seen-setup")!;
+    localStorage.setItem("seen-setup", setupOf({ name: "New", slug }));
+    expect(await s.saveNowWhy("seen-setup", before)).toBe("refused");
+    expect(await s.sendNow({ linkAside: true })).toBe("ok");
+    expect(JSON.parse((await server("seen-setup"))!)).toMatchObject({ name: "New", slug: "" });
+    expect(said).toEqual(["slug-taken"]);
+    expect(note).toBe(false);
+  }, 30_000);
+
+  it("a third change made while the link is on its way is kept, without the link", async () => {
+    const s = await signedIn({ "seen-setup": setupOf() });
+    put = () => "down";
+    localStorage.setItem("seen-setup", setupOf({ name: "New" }));
+    await s.sendNow();
+    put = () => sleep(400).then(() => { throw new Error("offline"); });
+    const before = localStorage.getItem("seen-setup")!;
+    const linked = { name: "New", slug: `link-${n}`, done: [true, true, true] };
+    localStorage.setItem("seen-setup", setupOf(linked));
+    const save = s.saveNowWhy("seen-setup", before);
+    await sleep(100);
+    localStorage.setItem("seen-setup", setupOf({ ...linked, phone: "0791111111" }));
+    expect(await save).toBe("offline");
+    put = null;
+    await s.sendNow();
+    expect(JSON.parse((await server("seen-setup"))!)).toEqual(JSON.parse(setupOf({ name: "New", phone: "0791111111" })));
+  }, 30_000);
+
+  it("the switch with nothing waiting under it is undone, not sent later", async () => {
+    const s = await signedIn({ "seen-maintenance": pause(false) });
+    put = () => "down";
+    localStorage.setItem("seen-maintenance", pause(true));
+    expect(await s.saveNowWhy("seen-maintenance", pause(false))).toBe("offline");
+    expect(s.here("seen-maintenance")).toBe(pause(false));
+    expect(s.waitingKeys().size).toBe(0);
+  }, 30_000);
+
+  it("a list this browser has no room for is said, never saved over, and comes back once it fits", async () => {
+    const orders = Array.from({ length: 300 }, (_, i) => ({ id: 1001 + i, customer: "N".repeat(900), created: i + 1, status: "pending", items: [], total: 1 }));
+    const pages = [{ id: 1, title: "x".repeat(60_000) }];
+    room = 200_000;
+    const s = await signedIn({ "seen-orders": orders, "seen-coupons": [], "seen-freedelivery": '{"on":false}', "seen-big": "b".repeat(60_000), "seen-setup": setupOf() });
+    expect(s.here("seen-orders")).toBeNull();
+    expect(s.here("seen-big")).toHaveLength(60_000);
+    expect(s.noRoomKeys()).toEqual(["seen-orders"]);
+    expect(said).toContain("no-room");
+    /* every load after says it, and none loads again for ever */
+    for (const nav of ["reload", "navigate"] as const) {
+      const t = await open(nav);
+      await t.syncOnOpen();
+      expect(reloads()).toBe(0);
+      expect(said).toEqual(["no-room"]);
+    }
+    const t = await open();
+    await t.syncOnOpen();
+    expect(() => localStorage.setItem("seen-orders", JSON.stringify([{ id: 9001 }]))).toThrow();
+    expect(await t.sendNow()).toBe("refused");
+    localStorage.removeItem("seen-orders");
+    expect(await t.saveNowWhy("seen-orders", "[]")).toBe("refused");
+    expect(JSON.parse((await server("seen-orders"))!)).toHaveLength(300);
+    /* what fits still works */
+    await sleep(1_100);
+    localStorage.setItem("seen-freedelivery", '{"on":true}');
+    expect(await t.sendNow()).toBe("ok");
+    expect(await server("seen-freedelivery")).toBe('{"on":true}');
+    /* a browser with room */
+    room = Infinity;
+    const u = await open("reload");
+    await u.syncOnOpen();
+    expect(reloads()).toBe(1);
+    const v = await open("reload");
+    await v.syncOnOpen();
+    expect(v.noRoomKeys()).toEqual([]);
+    localStorage.setItem("seen-orders", JSON.stringify([{ ...orders[0], status: "delivered" }, ...orders.slice(1)]));
+    expect(await v.sendNow()).toBe("ok");
+    expect(JSON.parse((await server("seen-orders"))!)).toHaveLength(300);
+    /* a new list too big never pushes out one that was here */
+    room = [...local].reduce((t, [k, x]) => t + k.length + x.length, 0) + 5_000;
+    await otherDevice({ "seen-pages": JSON.stringify(pages) });
+    const w = await open("reload");
+    await w.syncOnOpen();
+    expect(s.here("seen-orders")).not.toBeNull();
+    expect(w.noRoomKeys()).toEqual(["seen-pages"]);
+  }, 60_000);
+
+  it("the words for it have no long dashes and name the lists", async () => {
+    const { noRoomParts, words } = await import("@/components/SaveNotice");
+    for (const lang of ["en", "ar"] as const) {
+      const text = `${words[lang]["no-room"]} ${noRoomParts(lang, ["seen-orders", "seen-xyz"])}`;
+      expect(text).not.toMatch(/[\u2013\u2014]/);
+      expect(noRoomParts(lang, ["seen-xyz"])).toBe("");
+    }
+    expect(noRoomParts("en", ["seen-orders"])).toBe("Not shown here: orders you added yourself.");
+  });
+});

@@ -37,7 +37,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
          still good) before the next press counts its own, so quick presses never use them up and bring a long code too */
       void oneAtATime(`return-code:${o.id}`, async () => {
         const s = await storeReturns(o.accountId);
-        if (!s.on || !s.ask) return;
+        if (!s.on) return;
+        /* the store stopped taking requests: only an order that has one already, to follow it */
+        if (!s.ask && !(await (await db()).query(`SELECT 1 FROM order_returns WHERE store_order_id = $1 LIMIT 1`, [o.id])).rows.length) return;
         const mine = reserveTry(`return-code-each:${o.id}|${visitorIp(r)}`, A_DAY_EACH, 24 * 60);
         const all = mine && reserveTry(`return-code-order:${o.id}`, A_DAY, 24 * 60);
         const back = () => (all?.(), mine?.());

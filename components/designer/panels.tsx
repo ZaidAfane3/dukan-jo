@@ -30,7 +30,7 @@ import { PicNoteLine } from "./PicNoteLine";
 import { categoriesOf, countDiscounted, matchCategory, readProducts, useStoreData, type StoreProduct } from "../storefront/useStoreData";
 import { designerCategoryName, isOther, menuCategories, sameCategory, type CategoryItem } from "../storefront/categories";
 import { categoryOfLink, isPhoneLink, partLinkShows, productOfLink } from "../storefront/categoryLinks";
-import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
+import { deleteMedia, getMedia, markMedia, putMedia, setLiveMedia, useMediaMissing, useMediaUrl } from "../storefront/mediaStore";
 import { canSendPictures, uploadImage } from "../media";
 import { PictureDrop } from "../FileDrop";
 import { showSlide } from "../storefront/slideSignal";
@@ -2839,6 +2839,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
   const bg = draft.config.pageBackground;
   const plan = usePlan();
   const url = useMediaUrl(bg.kind === "none" ? "" : bg.media);
+  const missing = useMediaMissing(bg.kind === "none" ? "" : bg.media);
   const [problem, setProblem] = useState("");
   /* a picture that was taken but is very small: a warning, not a refusal */
   const [small, setSmall] = useState("");
@@ -2857,7 +2858,8 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
       .then(async (blob) => ((await putMedia(id, blob)) ? blob.size : 0));
   /* A signed-in store keeps its background on Bastah's server, so its visitors (and other devices) see it: the file kept
      in this browser (while it was cut) is sent, and the design names it by its address from then on. The copy here
-     stays, so Undo can still show it. Signed out or in the tour, it stays in this browser only, as before. If it can't
+     stays, as do the files of the backgrounds before it, so Undo can still show them (mediaStore.ts holdDesignerFiles
+     clears them later). Signed out or in the tour, it stays in this browser only, as before. If it can't
      be sent now, the next save of the design sends it (components/media.ts picturesOutOf). */
   const promote = async (id: string) => {
     if (!canSendPictures()) return;
@@ -2868,13 +2870,14 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
       if (r.problem === "size" || r.problem === "type" || r.problem === "broken") {
         /* the browser took it but Bastah's server did not (a video built in a way the server can't check): it would never
            reach the live store, so it is not kept here either. The designer shows what customers will see, and says why. */
+        void markMedia(id, true);
         const video = /^video\//.test(blob.type) || /\.(mp4|webm)$/i.test(draftNow.current.name);
         setProblem(uploadProblemFor(video && r.problem === "type" ? "broken" : r.problem, imageRules.background, lang));
         update((d) => (d.config.pageBackground.media === id ? { ...d, config: { ...d.config, pageBackground: { ...d.config.pageBackground, kind: "none", media: "", name: "", size: 0, was: undefined } } } : d));
-        void deleteMedia(id);
       }
       return;
     }
+    void markMedia(id, true);
     update((d) => (d.config.pageBackground.media === id ? { ...d, config: { ...d.config, pageBackground: { ...d.config.pageBackground, media: r.url } } } : d));
   };
   useEffect(
@@ -2950,7 +2953,6 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
     setBusy(false);
     if (!ok) return setProblem(t.failed);
     setProblem("");
-    if (bg.media) void deleteMedia(bg.media);
     set({ kind: isVideo ? "video" : "image", media: id, name: cleanFileName(file.name), size: media.size, pos: undefined, was: undefined });
     void promote(id);
   };
@@ -2974,7 +2976,6 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
           clearTimeout(saving.current);
           setPending(null);
           setLiveMedia(id, null);
-          void deleteMedia(id);
           /* the picture was not taken: its warning goes with it */
           setSmall("");
           set({ ...old });
@@ -2984,7 +2985,6 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
           const size = await store(id, url);
           setPending(null);
           setLiveMedia(id, null);
-          if (old.media && old.media !== id) void deleteMedia(old.media);
           if (size) set({ size });
           if (size) void promote(id);
         }}
@@ -2997,7 +2997,6 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
     /* a new file still being read does not bring a background back */
     pickSeq.current++;
     setBusy(false);
-    if (bg.media) void deleteMedia(bg.media);
     setSmall("");
     set({ kind: "none", media: "", name: "", size: 0, was: undefined });
   };
@@ -3057,7 +3056,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
           {url && <PictureMover lang={lang} image={url} video={bg.kind === "video"} value={bg.pos} onChange={(pos) => set({ pos })} fill ratio="16 / 9" radius="10px" />}
         </div>
       )}
-      <PicNoteLine note={problem ? { tone: "error", text: problem } : small ? { tone: "warn", text: small } : null} />
+      <PicNoteLine note={problem ? { tone: "error", text: problem } : missing === "elsewhere" ? { tone: "warn", text: lang === "ar" ? "لم تُرفع هذه الخلفية بعد: ملفها على الجهاز الذي اخترتها منه. افتح لوحة متجرك هناك لتُرفع، أو اختر الملف هنا." : "This background hasn't been uploaded yet: its file is on the device you chose it on. Open your dashboard there to upload it, or choose the file here." } : missing ? { tone: "error", text: lang === "ar" ? "ملف هذه الخلفية لم يعد على هذا الجهاز، فلن يراها أحد. اختر الملف مرة أخرى أو أزل الخلفية." : "This background's file is no longer on this device, so nobody will see it. Choose the file again or remove the background." } : small ? { tone: "warn", text: small } : null} />
       <div className="flex items-start gap-1.5 text-xs text-muted">
         <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
         {/* one short plain line; the sizes and limits behind a small "More" (designer notes: too technical for a merchant) */}

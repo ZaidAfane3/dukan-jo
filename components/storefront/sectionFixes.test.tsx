@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { defaultConfig, newCollection, newContact, newFaq, newRibbon, newSlides, newVideo, type SectionConfig } from "./config";
+import { defaultConfig, newBanner, newCollection, newContact, newFaq, newRibbon, newSlides, newVideo, type SectionConfig } from "./config";
 import { marqueeCopies } from "./Marquee";
 import { onColor } from "./parts";
 import { emptyForCustomers, perkHiddenBy, railPage, renderSection, titleOn, type Ctx, type Sells } from "./sections";
@@ -24,6 +24,23 @@ describe("animated pictures", () => {
     expect(html.match(/"pointer-events-auto /g)).toHaveLength(1);
     expect(html.indexOf('"pointer-events-auto ')).toBeLessThan(html.indexOf("Go 1"));
   });
+  it("on a phone the words stay clear of the arrows, which show only with more than one picture", () => {
+    const phone = { ...ctx(), compact: true } as Ctx;
+    const pic = (n: number) => ({ key: `s${n}`, image: `/${n}.jpg`, title: w(`T${n}`) });
+    expect(draw(of(newSlides("s"), { slides: [pic(1), pic(2)] }), phone)).toContain("px-14 pb-9");
+    expect(draw(of(newSlides("s"), { slides: [pic(1)] }), phone)).toContain("px-5 pb-9");
+  });
+});
+
+it("a banner's text panel is part of the banner's height, so it is never cut; one without a panel keeps its shape", () => {
+  const banner = (panel?: "light") => ({ id: "b", type: "banners", visible: true, settings: { items: [{ ...newBanner(), image: "/1.jpg", title: w("Hi"), panel }] } }) as unknown as SectionConfig;
+  for (const compact of [true, false]) {
+    const c = { ...ctx(), compact } as Ctx;
+    const rich = draw(banner("light"), c);
+    expect(rich).toContain("overflow-clip");
+    expect(rich).not.toMatch(/class="absolute max-w-/);
+    expect(draw(banner(), c)).toContain("overflow-hidden");
+  }
 });
 
 describe("a section title's own look", () => {

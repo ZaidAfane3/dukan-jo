@@ -4,13 +4,12 @@
 
 import { hourWords } from "./jordanTime";
 import type { Period } from "./storeNumbers";
+import { arNoun, ordersText as orders, visitsText as visits } from "./arCount";
 import { arCount } from "./undo";
 
 /* Arabic counted nouns (1 طلب واحد · 2 طلبان · 3–10 طلبات · 11–99 طلبًا · 100 طلب), English one or many */
-const orders = (n: number, ar: boolean) =>
-  ar ? arCount(n, { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" }) : `${n.toLocaleString("en-US")} ${n === 1 ? "order" : "orders"}`;
-const visits = (n: number, ar: boolean) =>
-  ar ? arCount(n, { one: "زيارة واحدة", two: "زيارتان", few: "زيارات", many: "زيارة" }) : `${n.toLocaleString("en-US")} ${n === 1 ? "visit" : "visits"}`;
+/* the noun alone, under a big figure (an average too: «2.5 طلب») */
+const orderUnit = (n: number, ar: boolean) => (ar ? arNoun(n, { one: "طلب", few: "طلبات", many: "طلبًا" }) : n === 1 ? "order" : "orders");
 /* "in the last N months" (the calendar's span), with the Arabic dual and plural */
 const lastMonths = (n: number, ar: boolean) =>
   ar ? (n === 1 ? "خلال آخر شهر" : n === 2 ? "خلال آخر شهرين" : n <= 10 ? `خلال آخر ${n} أشهر` : `خلال آخر ${n} شهرًا`) : `in the last ${n} month${n > 1 ? "s" : ""}`;
@@ -138,9 +137,14 @@ function words(ar: boolean) {
     sameDaysOf: (name: string) => t(`الأيام نفسها من ${name}`, `Same days of ${name}`),
     salesOn: (day: string, amount: string) => `${day} · ${amount}`,
     payments: t("طرق الدفع", "Payment methods"),
+    /* its count is not the Orders card's (storeNumbers.ts paymentsReport beside ordersReport) */
+    paymentsNote: t(
+      "الطلبات التي دُفعت في الفترة، ومعها طلبات وصلت فيها ولم تُدفع بعد. لذلك قد يختلف العدد عن بطاقة «الطلبات» التي تحسب كل طلب وصل في الفترة.",
+      "Orders paid in the period, plus orders placed in it that are still to be paid. So the count can differ from the Orders card, which counts every order placed in the period.",
+    ),
     pays: { cash: t("الدفع عند الاستلام", "Cash on delivery"), cliq: t("كليك", "CliQ"), card: t("بطاقة", "Card"), none: t("غير مسجّلة", "Not recorded") },
     /* under the count in the ring's centre */
-    ordersUnit: t("طلب", "orders"),
+    ordersUnit: (n: number) => orderUnit(n, ar),
     best: t("الأكثر مبيعاً", "Best sellers"),
     noData: t("لا بيانات بعد", "No data yet"),
     loading: t("جارٍ تحميل أرقامك…", "Loading your numbers…"),
@@ -477,8 +481,8 @@ function words(ar: boolean) {
       otherCategory: t("بلا تصنيف", "No category"),
       units: (n: number) => (ar ? arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" }) : `${n.toLocaleString("en-US")} ${n === 1 ? "unit" : "units"}`),
       ordersN: (n: number) => orders(n, ar),
-      /* under a big count: "order" / «طلب» (Arabic keeps «طلب» under any number) */
-      orderUnit: (n: number) => (ar ? "طلب" : n === 1 ? "order" : "orders"),
+      /* under a big count: "1 order", «3 طلبات» */
+      orderUnit: (n: number) => orderUnit(n, ar),
       noData: t("لا بيانات في هذه الفترة", "No data in this period"),
     },
 

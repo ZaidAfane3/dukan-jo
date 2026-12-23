@@ -3,6 +3,7 @@
    visitor's browser shows them (components/storefront/visitorStore.ts) and never reads or writes the visitor's own
    storage for them. Plain types only, so the server and the browser share them. */
 
+import { jordanWall } from "./records";
 import { soldOnline, type OwnSpeed } from "./safeOrder";
 import type { ShownRating } from "./storefront/ratingRules";
 
@@ -59,6 +60,11 @@ export type PublicStoreOpen = {
   /* the days it takes them for: what its pages promise (components/returnsPromise.ts) */
   returnDays?: number;
 };
+
+/** The server's Jordan date and time as it answers, in ms (records.ts jordanWall). Sent beside the store and with a
+    "changed" answer, never inside what a cache may keep, so a phone whose Jordan time is wrong still prices the timed
+    discounts by the server's (components/storefront/storeClock.ts) */
+export const storeClock = (now = Date.now()): number => jordanWall(now);
 
 /** What a store's address shows: the store, its "back soon" page, a store that is not open yet, or one Bastah suspended */
 export type PublicStore =

@@ -306,3 +306,7 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
 - [ ] **Closed months: still open.** The first request after a long time can be
       slow (it closes every month back to the store's first); a quarter's or year's "same days last time" badges come
       from saved whole months, the open month's from live figures.
+
+## Lamma's price on the website's Themes page (23 Dec 2026)
+- [ ] **Say one price for the Lamma theme everywhere.** The website's Themes page says its price is still to be confirmed,
+      while the theme store in the dashboard sells it for 39 JOD.

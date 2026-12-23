@@ -6,8 +6,10 @@ import { askConfirm, Dialog } from "./dialogs";
 import { area, Badge, Btn, card, Empty, field, ListBar, Loaded, LoadMore, refusedWords, send, useFmt, useMore, useT, type Tone } from "./ui";
 import { ShipOrderCardsSkeleton } from "./skeletons";
 import { LEVEL_NAMES, SHIP_LEVELS, type ShipLevel } from "./platformSettings";
+import { arCount } from "../arCount";
 import { SpeedBadge } from "../ShipSpeed";
 import { inLang, KNOWN_CITIES } from "../safeOrder";
+import { useLeaveGuard } from "../leaveGuard";
 import { usePrefs } from "../Prefs";
 import { MethodBadge } from "./shopBits";
 
@@ -261,7 +263,7 @@ function OrderCard({ o, open, onToggle, onChanged, onStale }: { o: ShipOrder; op
             <p className="text-xs text-muted">{o.customer.city ? inLang(o.customer.city, KNOWN_CITIES, t("en", "ar") as "en" | "ar") : "-"}</p>
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-muted">{t(`${f.num(pieces)} ${pieces === 1 ? "piece" : "pieces"}`, `${f.num(pieces)} ${pieces === 1 ? "قطعة" : "قطع"}`)}</p>
+            <p className="text-xs text-muted">{t(`${f.num(pieces)} ${pieces === 1 ? "piece" : "pieces"}`, arCount(pieces, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" }, f.num(pieces)))}</p>
             <p className="font-semibold tabular-nums">{f.jod(o.total)}</p>
             {o.pay === "cash" && (
               <p className="text-xs font-semibold text-amber-800">
@@ -471,6 +473,9 @@ function NotDelivered({ o, onClose, mark }: { o: ShipOrder; onClose: () => void;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const ok = note.trim().length > 0 && note.trim().length <= REASON_MAX;
+  /* asks before the reason typed is lost */
+  const leave = useLeaveGuard(!!note.trim(), busy);
+  const close = () => leave(onClose);
   const submit = async () => {
     if (busy) return;
     if (!ok) return setErr(t("Write the reason first.", "اكتب السبب أولًا."));
@@ -484,12 +489,12 @@ function NotDelivered({ o, onClose, mark }: { o: ShipOrder; onClose: () => void;
     <Dialog
       title={t(`Order #${o.number} not delivered`, `الطلب #${o.number} لم يُسلَّم`)}
       body={t("Why couldn't it be delivered? The reason is kept with the order.", "لماذا لم يُسلَّم؟ يُحفظ السبب مع الطلب.")}
-      onClose={onClose}
+      onClose={close}
       onSubmit={submit}
       busy={busy}
       footer={
         <>
-          <Btn type="button" kind="ghost" onClick={onClose} disabled={busy}>{t("Cancel", "إلغاء")}</Btn>
+          <Btn type="button" kind="ghost" onClick={close} disabled={busy}>{t("Cancel", "إلغاء")}</Btn>
           <Btn type="submit" kind="danger" disabled={busy}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Mark not delivered", "تعليمه بأنه لم يُسلَّم")}</Btn>
         </>
       }

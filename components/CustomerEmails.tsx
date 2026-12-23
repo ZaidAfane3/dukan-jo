@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { arCount } from "./arCount";
 import { brandName, dateLocale, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { DashModal } from "./DashModal";
@@ -129,11 +130,11 @@ const copy = {
     notifying: "جارٍ الإرسال…",
     notifyHint: "يتاح عندما يتوفّر المنتج (أو المقاس) ويكون ظاهرًا في متجرك.",
     sendingNow: "نرسل هذه الإيميلات الآن. قد يستغرق ذلك بضع دقائق.",
-    sendingAll: (n: number) => `${n === 1 ? "إيميل واحد قيد الإرسال" : n === 2 ? "إيميلان قيد الإرسال" : `${n} إيميلات قيد الإرسال`} الآن. قد يستغرق ذلك بضع دقائق، وتتحدّث هذه الصفحة وحدها.`,
+    sendingAll: (n: number) => `${arCount(n, { one: "إيميل واحد", two: "إيميلان", few: "إيميلات", many: "إيميلًا" })} قيد الإرسال الآن. قد يستغرق ذلك بضع دقائق، وتتحدّث هذه الصفحة وحدها.`,
     clear: "مسح القائمة",
     clearAsk: (n: number) => `حذف ${n === 1 ? "هذا الطلب" : n === 2 ? "هذين الطلبين" : `هذه الطلبات (${n})`}؟ لن يُرسل أي إيميل.`,
     keep: "إبقاء",
-    sent: (n: number, left: number) => `أُرسل إلى ${n === 1 ? "عميل واحد" : n === 2 ? "عميلين" : n >= 3 && n <= 10 ? `${n} عملاء` : `${n} عميلًا`}.${left ? ` ما زال ${left} بالانتظار: اضغط مرة أخرى للإرسال إلى التالين.` : ""}`,
+    sent: (n: number, left: number) => `أُرسل إلى ${arCount(n, { one: "عميل واحد", two: "عميلين", few: "عملاء", many: "عميلًا" })}.${left ? ` ما زال ${left} بالانتظار: اضغط مرة أخرى للإرسال إلى التالين.` : ""}`,
     stub: "البريد غير مُعدّ على هذا الخادم، لذلك لم يُرسل شيء.",
     cleared: "مُسحت قائمة الانتظار.",
     fail: {

@@ -433,11 +433,20 @@ async function sweepInTx(c: Query, accountId: string, hours: number): Promise<{ 
   /* the orders customers placed keep the photo each product had then, long after the product changed it */
   const orders = await c.query(`SELECT items::text AS v FROM store_orders WHERE account_id = $1 AND items::text LIKE '%/media/%'`, [accountId]);
   for (const r of orders.rows) mediaIdsIn(String(r.v)).forEach((id) => used.add(id));
+  /* so do the baskets customers left (kept 30 days): their reminder emails and the Abandoned carts page show them. Only
+     the addresses are read, each once: a busy store has thousands of them */
+  const carts = await c.query(
+    `SELECT DISTINCT line->>'image' AS v FROM store_carts, jsonb_array_elements(CASE WHEN jsonb_typeof(items) = 'array' THEN items ELSE '[]' END) AS line
+      WHERE account_id = $1 AND line->>'image' LIKE '%/media/%'`,
+    [accountId],
+  );
+  for (const r of carts.rows) mediaIdsIn(String(r.v)).forEach((id) => used.add(id));
   /* a theme store design copied from this store names its files, saved outside it: whatever the platform's designs and
      settings use stays */
   const platform = await c.query(
     `SELECT design::text AS v FROM catalog_themes WHERE design::text LIKE '%/media/%'
-     UNION ALL SELECT value::text FROM platform_settings WHERE value::text LIKE '%/media/%'`,
+     UNION ALL SELECT value::text FROM platform_settings WHERE value::text LIKE '%/media/%'
+     UNION ALL SELECT image || ' ' || slots::text FROM popups WHERE image LIKE 'http%/media/%' OR slots::text LIKE '%/media/%'`,
   );
   for (const r of platform.rows) mediaIdsIn(String(r.v)).forEach((id) => used.add(id));
   /* and a file just given again for a picture sent once more, whose page is not saved yet */

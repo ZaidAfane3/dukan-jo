@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byItem, carryMoves, followItems, itemName, itemNames, MOVE_KEY, pieceAt, pieceKey } from "./moveKeys";
+import { byItem, carryMoves, followItems, isWordsKey, itemName, itemNames, MOVE_KEY, pieceAt, pieceKey } from "./moveKeys";
 import { sanitizeSection } from "../safeDesign";
 import type { SectionConfig } from "./config";
 
@@ -92,6 +92,10 @@ describe("what is saved", () => {
     const s = sanitizeSection({ id: "t", type: "tiles", settings: { items: [] }, moves: { "p@ka:0": at, "bad@ka:0": at }, pics: { "img@ka:0": pic, "img:1": pic, "h@ka:0": pic } });
     expect(s?.moves).toEqual({ "p@ka:0": at });
     expect(s?.pics).toEqual({ "img@ka:0": pic, "img:1": pic });
+  });
+  it("words are known in an item too (a title alone in its banner moves by its words, not by its whole line)", () => {
+    for (const k of ["h:0", "p:2", "h@i0:0", "p@kab:1"]) expect(isWordsKey(k)).toBe(true);
+    for (const k of ["img:0", "img@i0:0", "btn@pa:0", "box:0", "card:1"]) expect(isWordsKey(k)).toBe(false);
   });
   it("an item is named by its place in the saved list, whichever are drawn", () => {
     const items = [{ image: "" }, { image: "b", key: "z" }, { image: "c" }];

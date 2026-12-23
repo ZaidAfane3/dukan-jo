@@ -1,6 +1,6 @@
 import { timeoutSignal } from "./timeoutSignal";
 import { accountData, demoActive, freezeAccount, replaceAccountData, signedInAs, signInAs, storedValue } from "./demoSandbox";
-import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, leaveWithoutAsking, ONLINE_KEYS, pauseSaves, renameAccount, resendOldPictures, resumeSaves, sendAllWaiting, setOnlineRev, stopSaves, takeLive, waitingKeys, whenSignedOut } from "./serverSync";
+import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, holdStore, leaveWithoutAsking, noteNoRoom, ONLINE_KEYS, pauseSaves, renameAccount, resendOldPictures, resumeSaves, sayNoRoom, sendAllWaiting, setOnlineRev, stopSaves, takeLive, waitingKeys, watchChanges, whenSignedOut } from "./serverSync";
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
 import { loadDrafts } from "./ticketDrafts";
 import { keepUnsavedWork, releaseTab, tabState } from "./oneTab";
@@ -111,15 +111,17 @@ function serverCopyKeeping(server: Record<string, string>, keep: Set<string>): R
 /** The account's store from the server, put into this browser (but for the keys in `keep` and those still waiting to
     go). False when it could not be loaded. */
 async function loadStore(keep: Set<string> = new Set()): Promise<boolean> {
+  const changedSince = watchChanges();
   const r = await call("/api/store", "GET");
+  const newer = changedSince();
   if (r?.status !== 200 || !r.reply.data) return false;
-  const kept = new Set([...Array.from(keep), ...Array.from(waitingKeys())]);
-  replaceAccountData(serverCopyKeeping(r.reply.data, kept));
-  /* the versions of the lists just taken, which their next save names (serverSync.ts, listMerge.ts) */
-  adoptVersions(r.reply.data, r.reply.versions, kept);
+  const kept = new Set([...keep, ...waitingKeys(), ...newer]);
+  /* with the versions of the lists taken, which their next save names (serverSync.ts, listMerge.ts) */
+  const out = holdStore(serverCopyKeeping(r.reply.data, kept), r.reply.data, r.reply.versions, kept);
   /* the products and coupons just taken include the store's orders up to this one (serverSync.ts) */
-  setOnlineRev(r.reply.rev, ONLINE_KEYS.filter((k) => !kept.has(k)));
+  setOnlineRev(r.reply.rev, ONLINE_KEYS.filter((k) => !kept.has(k) && !out.has(k)));
   markSynced();
+  sayNoRoom();
   return true;
 }
 
@@ -654,9 +656,12 @@ export async function syncOnOpen() {
   /* taken before asking: a change that lands while the answers come is not in them (the outbox's keys are in it too,
      which resumeSaves below sends) */
   const keep = waitingKeys();
+  const changedSince = watchChanges();
   /* both asked at once, neither needs the other's answer: the store's is used only once the session is known to be
      this account's (and dropped otherwise) */
   const [me, r] = await Promise.all([call("/api/auth/me", "GET"), done ? Promise.resolve(null) : call("/api/store", "GET")]);
+  /* changed or saved while the answers came: this browser's are newer than the store in them (serverSync.ts) */
+  const newer = changedSince();
   /* the server can't be reached: carry on with this browser's copy */
   if (!me || me.status >= 500 || leaving) return;
   /* Bastah suspended the store while this tab was signed in: the tab is signed out like below, but goes to the page
@@ -699,21 +704,28 @@ export async function syncOnOpen() {
   const pictures = () => void resendOldPictures(accountData());
   /* not asked for the store on this load: its copy may be older than another device's saves since (only keys the
      server still has as this browser does are sent) */
-  if (done) return void resendOldPictures(accountData(), { check: true });
+  if (done) {
+    sayNoRoom();
+    return void resendOldPictures(accountData(), { check: true });
+  }
   if (r?.status === 401) return void checkSession(true);
   if (r?.status !== 200 || !r.reply.data || leaving) return;
   markSynced();
   /* the server's copy, but a change this browser has not had confirmed yet is newer: it stays */
-  const kept = new Set([...Array.from(keep), ...Array.from(waitingKeys())]);
+  const kept = new Set([...keep, ...waitingKeys(), ...newer]);
   const local = accountData();
   const server = serverCopyKeeping(r.reply.data, kept);
   const same = Object.keys(local).length === Object.keys(server).length && Object.entries(server).every(([k, v]) => local[k] === v);
-  /* either way this browser now holds the server's copy of the products and coupons it took, and so the store orders
-     it includes (serverSync.ts) */
-  setOnlineRev(r.reply.rev, ONLINE_KEYS.filter((k) => !kept.has(k)));
-  /* and the versions of the lists it took, which their next save names (serverSync.ts, listMerge.ts) */
-  adoptVersions(r.reply.data, r.reply.versions, kept);
-  if (same) return pictures();
+  /* this browser holds the server's copy of what it took, all of it here: its versions, which the next save of each names
+     (serverSync.ts, listMerge.ts), and for the products and coupons the store orders it includes */
+  const { data, versions, rev } = r.reply;
+  const holdsAll = () => {
+    adoptVersions(data, versions, kept);
+    noteNoRoom(new Set());
+    setOnlineRev(rev, ONLINE_KEYS.filter((k) => !kept.has(k)));
+    pictures();
+  };
+  if (same) return holdsAll();
   /* Only the products, coupons or the product and order numbers differ (as after an Instagram import, made on the
      server: server/instagram.ts): taken while the page stays open, as pullOnlineKeys does. Loading the page again for
      them threw away what the merchant had already done on it meanwhile: a product he pressed opened, and was gone a
@@ -723,8 +735,15 @@ export async function syncOnOpen() {
       .filter((k) => local[k] !== server[k])
       .map((k) => [k, server[k] ?? null]),
   );
-  if (takeLive(changed, local)) return pictures();
-  replaceAccountData(server);
+  if (takeLive(changed, local)) return holdsAll();
+  const out = holdStore(server, data, versions, kept);
+  setOnlineRev(rev, ONLINE_KEYS.filter((k) => !kept.has(k) && !out.has(k)));
+  /* all that differs is what this browser has no room for: loading again would change nothing */
+  const now = accountData();
+  if (Object.keys(now).length === Object.keys(local).length && Object.entries(now).every(([k, v]) => local[k] === v)) {
+    sayNoRoom();
+    return pictures();
+  }
   /* the page loads again with the server's copy: what he did meanwhile and has not saved (the designer opened while this
      was asked: QA "designer jumped back to the default store mid-edit") is kept first, over that copy, as when another
      tab takes over (the designer opens on it again, still unsaved) */

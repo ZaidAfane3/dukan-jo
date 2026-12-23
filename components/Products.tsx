@@ -1440,7 +1440,7 @@ export function Products() {
                           </span>
                           <span className="pp-rmeta">
                             {x.categories.map((n) => shownCategory(n, catNames, lang)).join(lang === "ar" ? "، " : ", ") || p.otherCategory} ·{" "}
-                            {x.unlimited ? p.unlimitedShort : x.quantity <= 0 ? <b className="pp-out">{p.soldOut}</b> : <><span dir="ltr">{x.quantity.toLocaleString("en")}</span> {p.piece}</>}
+                            {x.unlimited ? p.unlimitedShort : x.quantity <= 0 ? <b className="pp-out">{p.soldOut}</b> : <bdi>{p.pcs(x.quantity)}</bdi>}
                           </span>
                           {/* its colours: a small swatch of each (the merchant's own colours), six at most then +N */}
                           {coloursFeature && !!x.colours?.length && (
@@ -1769,7 +1769,7 @@ export function Products() {
                     {sizedNow ? (
                       /* the total of the sizes, and where each size's quantity is set (its name takes him there) */
                       <div className="pp-off">
-                        <b className="block text-[13.5px] font-semibold text-fg">{kw.stockTotal} <span dir="ltr">{sizeTotal}</span> {p.piecesWord}</b>
+                        <b className="block text-[13.5px] font-semibold text-fg">{kw.stockTotal} {p.pieces(sizeTotal)}</b>
                         <span className="mt-0.5 block">
                           {kw.stockBySize.before}
                           <button type="button" onClick={() => { folds.set("sizes", false); setTimeout(() => { document.getElementById("p-sizes-card")?.scrollIntoView({ behavior: "smooth", block: "start" }); document.getElementById("p-sizes")?.focus({ preventScroll: true }); }, 60); }} className="font-semibold text-primary underline underline-offset-2 hover:text-royal">{kw.stockBySize.link}</button>
@@ -1779,13 +1779,13 @@ export function Products() {
                     ) : coloursHeld ? (
                       /* colours paused by Diwan: the stock its colours hold (or no limit), shown and not changed here */
                       <div className="pp-off">
-                        <b className="block text-[13.5px] font-semibold text-fg">{draft.unlimited ? p.unlimitedShort : <>{kw.stockTotal} <span dir="ltr">{colourSumNow}</span> {p.piecesWord}</>}</b>
+                        <b className="block text-[13.5px] font-semibold text-fg">{draft.unlimited ? p.unlimitedShort : <>{kw.stockTotal} {p.pieces(colourSumNow)}</>}</b>
                         <span className="mt-0.5 block">{heldNote}</span>
                       </div>
                     ) : coloursNow && !draft.unlimited ? (
                       /* colours: the total of the colours, set colour by colour, or unlimited stock instead */
                       <div className="pp-off">
-                        <b className="block text-[13.5px] font-semibold text-fg">{kw.stockTotal} <span dir="ltr">{colourSumNow}</span> {p.piecesWord}</b>
+                        <b className="block text-[13.5px] font-semibold text-fg">{kw.stockTotal} {p.pieces(colourSumNow)}</b>
                         <span className="mt-0.5 block">{cw.stockNote}</span>
                         <button type="button" onClick={() => set("unlimited", true)} className="mt-1 font-semibold text-primary underline underline-offset-2 hover:text-royal">{cw.unlimitedOff}</button>
                       </div>

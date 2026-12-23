@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Select, statusOptions, storeLink, todayJo } from "@/components/diwan/shopBits";
 import { Accent, Btn, card, chip, downloadCsv, Empty, field, Loaded, PageHead, send, LoadMore, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { tell } from "@/components/diwan/dialogs";
+import { cutNote } from "@/components/diwan/exportCut";
 import { PLAN_STATES, type FreeStart, type PlanId } from "@/components/plans";
 import { PLAN_STATE_WORDS, PlanCell } from "@/components/diwan/planBits";
 import { StoresTable } from "@/components/diwan/overviewBits";
@@ -131,6 +132,8 @@ export default function ShopsPage() {
         r.created_at,
       ]),
     ]);
+    const cut = cutNote(t, j.rows.length, j.total);
+    if (cut) await tell(cut);
   };
 
   const all = t("All", "الكل");

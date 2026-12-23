@@ -1,10 +1,10 @@
 import { answer, readJson, startRunning, tooManyFor, readJsonOr, unreadable } from "@/server/auth";
-import { seal, sealBytes } from "@/server/crypto";
+import { openBytes, seal, sealBytes } from "@/server/crypto";
 import { db } from "@/server/db";
-import { ACCOUNT_BYTES, ACTIVE, BODY_MAX, checkUpload, documentName, documentsRoute, MERCHANT_KINDS, merchantDocument, partnerKind, partnerName, PER_ACCOUNT, PER_PARTNER, REJECTED_SHOWN, type MerchantKind } from "@/server/documents";
+import { ACCOUNT_BYTES, ACTIVE, BODY_MAX, checkUpload, documentName, documentsRoute, MERCHANT_KINDS, merchantDocument, partnerKind, partnerName, PER_ACCOUNT, PER_PARTNER, REJECTED_SHOWN, type CheckedFile, type MerchantKind } from "@/server/documents";
 import { storageFull } from "@/server/media";
 import { inTransaction } from "@/server/tickets";
-import { HOLD_MINUTES, ownCourierPhone } from "@/server/courierProof";
+import { courierPhoneKey, HOLD_MINUTES, ownCourierPhone } from "@/server/courierProof";
 import { savedMobile } from "@/components/phone";
 
 export const dynamic = "force-dynamic";
@@ -68,13 +68,38 @@ export const POST = documentsRoute(async (req, me) => {
   }
 });
 
+type Tx = Parameters<Parameters<typeof inTransaction>[0]>[0];
+/* how recent a proof must be for a full list to still read the file: it may be that one, sent again */
+const AGAIN_MINUTES = 15;
+
+/** The proof this same file already is, for the same courier: its answer was lost on the way and the page sends it again,
+    or he picked it twice. Told by its bytes, so nothing the page keeps is needed. Waiting (held back or already sent) or
+    approved for this courier: that one. Removed in the last minutes (its file still here): that one, brought back, as
+    sending it again says he wants it. Rejected: never, he may send the same file for another look. */
+async function sameFile(c: Tx, meId: string, kind: MerchantKind, file: CheckedFile, phone: string | null) {
+  const key = courierPhoneKey(phone);
+  const { rows } = await c.query(
+    `SELECT id, status, removed_at, partner_phone, approved_phone, data FROM documents
+      WHERE account_id = $1 AND kind = $2 AND mime = $3 AND bytes = $4 AND status <> 'rejected' AND data IS NOT NULL
+      ORDER BY (removed_at IS NULL) DESC, id DESC LIMIT ${PER_ACCOUNT}`,
+    [meId, kind, file.mime, file.size],
+  );
+  return rows.find((r) => {
+    const its = courierPhoneKey((r.status === "approved" ? r.approved_phone : r.partner_phone) as string | null);
+    if (r.status === "approved" ? !its || its !== key : its && key && its !== key) return false;
+    return !!openBytes(r.data as Buffer)?.equals(file.bytes);
+  });
+}
+
 async function sendFile(body: Record<string, unknown>, meId: string) {
   const me = { id: meId };
   const kind = MERCHANT_KINDS.includes(body.kind as MerchantKind) ? (body.kind as MerchantKind) : null;
   if (!kind) return answer({ result: "invalid" }, 400);
   /* a full list is said before the file is read through (counted again below, under the account's lock) */
   const full = overLimit((await (await db()).query(COUNTS, [me.id, kind])).rows[0], 0);
-  if (full) return answer({ result: full }, 409);
+  /* (unless one just came: this may be that same file again, its answer lost) */
+  if (full && !(await (await db()).query(`SELECT 1 FROM documents WHERE account_id = $1 AND kind = $2 AND created_at > now() - make_interval(mins => $3) LIMIT 1`, [me.id, kind, AGAIN_MINUTES])).rows.length)
+    return answer({ result: full }, 409);
   const file = checkUpload(body.data, body.type);
   if (!file) return answer({ result: "invalid" }, 400);
   const name = documentName(body.name);
@@ -103,6 +128,25 @@ async function sendFile(body: Record<string, unknown>, meId: string) {
       phone = savedMobile(typeof body.partnerPhone === "string" ? body.partnerPhone : "") || saved;
     }
     const n = (await c.query(COUNTS, [me.id, kind])).rows[0];
+    const same = await sameFile(c, me.id, kind, file, phone);
+    if (same) {
+      /* brought back, it takes a place again (its bytes were still counted) */
+      const over = same.removed_at ? overLimit(n, 0) : null;
+      if (over) return over;
+      /* still held back: its Undo time starts again with this upload. The partner follows, as in PUT below. */
+      const { rows } = await c.query(
+        `UPDATE documents SET removed_at = NULL,
+                created_at = CASE WHEN draft THEN now() ELSE created_at END,
+                hold_until = CASE WHEN draft THEN now() + make_interval(mins => $2) ELSE hold_until END,
+                partner = CASE WHEN status = 'waiting' THEN $3 ELSE partner END,
+                partner_kind = CASE WHEN status = 'waiting' THEN $4 ELSE partner_kind END,
+                partner_phone = CASE WHEN status = 'waiting' THEN COALESCE($5, partner_phone) ELSE partner_phone END
+          WHERE id = $1
+          RETURNING public_id, rejection_seen, seq, kind, name, partner, partner_kind, status, note, mime, bytes, data IS NOT NULL AS has_file, created_at, approved_phone, NOT draft AS sent`,
+        [same.id, HOLD_MINUTES, seal(partner), pKind, phone ? seal(phone) : null],
+      );
+      return rows[0] as Record<string, unknown>;
+    }
     const over = overLimit(n, file.size);
     if (over) return over;
     /* the platform's own ceiling, shared by every account's files (server/media.ts storageFull) */
@@ -118,7 +162,8 @@ async function sendFile(body: Record<string, unknown>, meId: string) {
   if (saved === "too-many" || saved === "too-big") return answer({ result: saved }, 409);
   if (saved === "storage-full") return answer({ result: saved }, 503);
   /* the row came back from a transaction client, whose answers are opened like the pool's (server/db.ts) */
-  return answer({ result: "ok", document: merchantDocument(saved) });
+  /* sent: it already went to Bastah before this upload, so the page offers no Undo for it */
+  return answer({ result: "ok", document: merchantDocument(saved), ...(saved.sent ? { sent: true } : {}) });
 }
 
 /** The partner was renamed or changed: { partner, partnerKind }. Only the proofs still waiting for a check follow it; a

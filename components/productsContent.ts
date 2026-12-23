@@ -2,6 +2,8 @@ import type { Lang } from "./content";
 import { arCount, arFew } from "./arCount";
 import type { ProductKind } from "./safeOrder";
 
+const arPieces = (n: number, shown?: string) => arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" }, shown);
+
 export type FilterKey =
   | "all"
   | "unpriced"
@@ -126,9 +128,10 @@ type Copy = {
   stock: string;
   quantity: string;
   quantityHint: string;
-  /* the unit after a count of pieces: in the list and the quantity boxes ("pcs"), and after a total ("pieces") */
+  /* the unit beside a quantity box ("pcs"), and a count of pieces: in the list ("5 pcs"), and a total ("5 pieces") */
   piece: string;
-  piecesWord: string;
+  pcs: (n: number) => string;
+  pieces: (n: number) => string;
   alerts: string;
   /* the section's own switch: this product's notifications on or off */
   alertsSwitch: string;
@@ -306,7 +309,8 @@ export const productsCopy: Record<Lang, Copy> = {
     quantity: "Available quantity",
     quantityHint: "The number of pieces you have in stock. It goes down by itself with every order from your store.",
     piece: "pcs",
-    piecesWord: "pieces",
+    pcs: (n) => (n === 1 ? "1 piece" : `${n.toLocaleString("en")} pcs`),
+    pieces: (n) => (n === 1 ? "1 piece" : `${n} pieces`),
     alerts: "Alerts",
     alertsSwitch: "Notifications for this product",
     alertsSwitchHint: "Turn them off if you don't want notifications about this product.",
@@ -471,7 +475,8 @@ export const productsCopy: Record<Lang, Copy> = {
     quantity: "الكمية المتوفرة",
     quantityHint: "عدد القطع الموجودة لديك في المخزون. تنقص تلقائيًا مع كل طلب من متجرك.",
     piece: "قطعة",
-    piecesWord: "قطعة",
+    pcs: (n) => arPieces(n, n.toLocaleString("en")),
+    pieces: (n) => arPieces(n),
     alerts: "الإشعارات",
     alertsSwitch: "إشعارات هذا المنتج",
     alertsSwitchHint: "أوقفها إن كنت لا تريد إشعارات عن هذا المنتج.",

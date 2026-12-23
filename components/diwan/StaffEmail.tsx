@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { codeDigits } from "@/components/digits";
+import { useLeaveGuard } from "@/components/leaveGuard";
 import { Dialog } from "./dialogs";
 import { OwnPasswordField, passwordAgainWords } from "./passwordAgain";
 import { Btn, field, send, useT } from "./ui";
@@ -98,10 +99,11 @@ export function ChangeEmailDialog({ current, onClose, onDone }: { current: strin
   };
 
   /* closing before the codes are typed gives the change up: the email stays as it is */
-  const close = () => {
+  const leave = useLeaveGuard(!!email.trim(), busy);
+  const close = () => leave(() => {
     if (step !== "email") void send("/api/diwan/account/email", "POST", { cancel: true });
     onClose();
-  };
+  });
 
   return (
     <Dialog

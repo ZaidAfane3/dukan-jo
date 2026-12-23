@@ -2,7 +2,10 @@
 
 import { ShopAndOwner, ShopLink, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { useEffect, useState } from "react";
-import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, send, useCreateOnce, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
+import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { useAskUnsaved } from "@/components/diwan/useUnsaved";
+import { useLeaveCheck, useLeaveGuard } from "@/components/leaveGuard";
 import { useSaveHold } from "@/components/saveHold";
 import { useSaveState } from "@/components/StatefulButton";
 import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
@@ -53,9 +56,11 @@ export default function ComplaintsPage() {
   const [list, setList] = useListState(LIST, undefined, shop ? { status: "all" } : undefined);
   const status = list.status as (typeof FILTERS)[number];
   const { reason, from } = list;
-  const setStatus = (x: (typeof FILTERS)[number]) => setList({ status: x });
-  const setReason = (x: string) => setList({ reason: x });
-  const setFrom = (x: string) => setList({ from: x });
+  /* another list can leave the open report out of it: asked first when its notes are not saved */
+  const ask = useAskUnsaved("report");
+  const setStatus = (x: (typeof FILTERS)[number]) => ask(() => setList({ status: x }));
+  const setReason = (x: string) => ask(() => setList({ reason: x }));
+  const setFrom = (x: string) => ask(() => setList({ from: x }));
   const [adding, setAdding] = useState(false);
   const s = useMore<Data>(`/api/diwan/complaints?${new URLSearchParams({ status, ...(reason ? { reason } : {}), ...(from ? { from } : {}), ...(shop ? { shop } : {}) })}`, (d) => (d.next ? `before=${d.next}` : null));
   useListScroll(s);
@@ -77,7 +82,7 @@ export default function ComplaintsPage() {
         sub={t("What customers reported about stores.", "ما أبلغ عنه العملاء عن المتاجر.")}
         actions={!adding && <Btn onClick={() => setAdding(true)}>{t("Add a report", "إضافة بلاغ")}</Btn>}
       />
-      <ShopOnly id={shop} name={s.data?.rows[0] ? s.data.rows[0].shopName || s.data.rows[0].ownerName : null} onClear={() => setShop("")} />
+      <ShopOnly id={shop} name={s.data?.rows[0] ? s.data.rows[0].shopName || s.data.rows[0].ownerName : null} onClear={() => ask(() => setShop(""))} />
       {adding && <AddReport onDone={(added) => { setAdding(false); if (added) s.reload(); }} />}
 
       {/* the status chips at the start of the row, the filters at its end (FilterBar); hidden while there is no report at
@@ -85,7 +90,7 @@ export default function ComplaintsPage() {
       {!(s.data && Object.values(s.data.counts).every((n) => !n)) && (
       <FilterBar
         count={(reason ? 1 : 0) + (from ? 1 : 0)}
-        onClear={() => setList({ reason: "", from: "" })}
+        onClear={() => ask(() => setList({ reason: "", from: "" }))}
         className="mb-4"
         tabs={FILTERS.map((x) => (
           <button
@@ -137,6 +142,7 @@ export default function ComplaintsPage() {
 function ReportTable({ reports, statusName, onDone }: { reports: Row[]; statusName: (x: Status) => string; onDone: () => void }) {
   const t = useT();
   const [openId, setOpenId] = useState<string | null>(null);
+  const ask = useAskUnsaved("report");
   const th = "px-5 py-3.5 text-start text-[12px] font-medium text-dk-muted";
   return (
     <div className={`${card} overflow-x-auto p-0`}>
@@ -156,7 +162,7 @@ function ReportTable({ reports, statusName, onDone }: { reports: Row[]; statusNa
               row={row}
               statusName={statusName}
               open={openId === row.id}
-              onToggle={() => setOpenId(openId === row.id ? null : row.id)}
+              onToggle={() => ask(() => setOpenId(openId === row.id ? null : row.id))}
               onDone={() => {
                 setOpenId(null);
                 onDone();
@@ -172,51 +178,7 @@ function ReportTable({ reports, statusName, onDone }: { reports: Row[]; statusNa
 function ReportRow({ row, statusName, open, onToggle, onDone }: { row: Row; statusName: (x: Status) => string; open: boolean; onToggle: () => void; onDone: () => void }) {
   const t = useT();
   const f = useFmt();
-  const [status, setStatus] = useState<Status>(row.status);
-  const [notes, setNotes] = useState(row.notes);
-  /* what the form was filled from (sent with a save), and what another staff member saved meanwhile */
-  const [was, setWas] = useState({ status: row.status, notes: row.notes });
-  const [newer, setNewer] = useState<{ status: Status; notes: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const fill = (x: { status: Status; notes: string }) => {
-    setStatus(x.status);
-    setNotes(x.notes);
-    setWas({ status: x.status, notes: x.notes });
-    setNewer(null);
-  };
-  /* the list came again: a form nobody touched (or whose save is in it now) shows the report as it is; one being written stays */
-  useEffect(() => {
-    if ((status === was.status && notes === was.notes) || (status === row.status && notes === row.notes)) fill(row);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [row.status, row.notes]);
-  /* Save shows the save reaching the server (StatefulButton.tsx); the row closes once it says "Saved" */
-  const saving = useSaveState();
-  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
-  const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
-  const changed = status !== was.status || notes !== was.notes;
   const suspended = row.shopStatus === "suspended";
-
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (saving.state === "success") return;
-    setBusy(true);
-    saving.start();
-    setErr("");
-    setNewer(null);
-    const r = await send(`/api/diwan/complaints/${row.id}`, "PATCH", { status, notes, was });
-    setBusy(false);
-    saving.finish(r.ok);
-    if (r.ok) {
-      /* as the server kept it (tidied); words typed since the press stay */
-      const kept = r.data.now as { status: Status; notes: string };
-      setWas(kept);
-      setNotes((cur) => (cur === notes ? kept.notes : cur));
-      saving.afterSaved(onDone);
-    } else if (r.data?.result === "changed") setNewer(r.data.now);
-    else setErr(t("That didn't work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
-  };
-
   const td = "px-5 py-[11px] align-middle";
   return (
     <>
@@ -256,35 +218,90 @@ function ReportRow({ row, statusName, open, onToggle, onDone }: { row: Row; stat
                 </ShopLink>
               </div>
               <p dir="auto" className="whitespace-pre-line break-words rounded-xl border border-dk-line bg-white px-3 py-2 text-start text-sm">{row.body}</p>
-              <form ref={hold} onSubmit={save} className="rounded-xl border border-dk-line bg-white p-3">
-                <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
-                  <div>
-                    <label htmlFor={`rs-${row.id}`} className="mb-1.5 block text-sm font-medium">{t("Status", "الحالة")}</label>
-                    {/* PARITY: use <Gooey> (wip/gooey.js) */}
-                    <select id={`rs-${row.id}`} className={field} value={status} onChange={(e) => setStatus(e.target.value as Status)}>
-                      {(["new", "checking", "closed"] as Status[]).map((x) => (
-                        <option key={x} value={x}>{statusName(x)}</option>
-                      ))}
-                    </select>
-                    {row.handler && <p className="mt-2 text-xs text-muted">{t(`Handled by ${row.handler}`, `يتابعه ${row.handler}`)} · {f.ago(row.updatedAt)}</p>}
-                  </div>
-                  <div>
-                    <label htmlFor={`rn-${row.id}`} className="mb-1.5 block text-sm font-medium">{t("Staff notes (only Bastah sees these)", "ملاحظات الفريق (لا يراها إلا بسطة)")}</label>
-                    <textarea id={`rn-${row.id}`} dir="auto" className={area} rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-                  </div>
-                </div>
-                {err && <p role="alert" className="mt-2 text-sm text-red-600">{err}</p>}
-                {newer && <p className="mt-2"><ChangedMeanwhile onLoad={() => fill(newer)} /></p>}
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <SaveBtn type="submit" state={saving.state} disabled={!changed && saving.state === "idle"}>{t("Save", "حفظ")}</SaveBtn>
-                  <Btn type="button" kind="ghost" onClick={onToggle} disabled={busy}>{t("Close", "إغلاق")}</Btn>
-                </div>
-              </form>
+              <ReportForm row={row} statusName={statusName} onClose={onToggle} onDone={onDone} />
             </div>
           </td>
         </tr>
       )}
     </>
+  );
+}
+
+/* The handling of the open report. Drawn only while its row is open, so what is typed goes when the row closes: that,
+   another row, a tab or leaving the page asks first (place "report"). */
+function ReportForm({ row, statusName, onClose, onDone }: { row: Row; statusName: (x: Status) => string; onClose: () => void; onDone: () => void }) {
+  const t = useT();
+  const f = useFmt();
+  const [status, setStatus] = useState<Status>(row.status);
+  const [notes, setNotes] = useState(row.notes);
+  /* what the form was filled from (sent with a save), and what another staff member saved meanwhile */
+  const [was, setWas] = useState({ status: row.status, notes: row.notes });
+  const [newer, setNewer] = useState<{ status: Status; notes: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const fill = (x: { status: Status; notes: string }) => {
+    setStatus(x.status);
+    setNotes(x.notes);
+    setWas({ status: x.status, notes: x.notes });
+    setNewer(null);
+  };
+  /* the list came again: a form nobody touched (or whose save is in it now) shows the report as it is; one being written stays */
+  useEffect(() => {
+    if ((status === was.status && notes === was.notes) || (status === row.status && notes === row.notes)) fill(row);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [row.status, row.notes]);
+  /* Save shows the save reaching the server (StatefulButton.tsx); the row closes once it says "Saved" */
+  const saving = useSaveState();
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
+  const changed = status !== was.status || notes !== was.notes;
+  useLeaveCheck(() => changed, saving.state === "loading" || saving.state === "success", "report");
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saving.state === "success") return;
+    setBusy(true);
+    saving.start();
+    setErr("");
+    setNewer(null);
+    const r = await send(`/api/diwan/complaints/${row.id}`, "PATCH", { status, notes, was });
+    setBusy(false);
+    saving.finish(r.ok);
+    if (r.ok) {
+      /* as the server kept it (tidied); words typed since the press stay */
+      const kept = r.data.now as { status: Status; notes: string };
+      setWas(kept);
+      setNotes((cur) => (cur === notes ? kept.notes : cur));
+      saving.afterSaved(onDone);
+    } else if (r.data?.result === "changed") setNewer(r.data.now);
+    else setErr(t("That didn't work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
+  };
+
+  return (
+    <form ref={hold} onSubmit={save} className="rounded-xl border border-dk-line bg-white p-3">
+      <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
+        <div>
+          <label htmlFor={`rs-${row.id}`} className="mb-1.5 block text-sm font-medium">{t("Status", "الحالة")}</label>
+          {/* PARITY: use <Gooey> (wip/gooey.js) */}
+          <select id={`rs-${row.id}`} className={field} value={status} onChange={(e) => setStatus(e.target.value as Status)}>
+            {(["new", "checking", "closed"] as Status[]).map((x) => (
+              <option key={x} value={x}>{statusName(x)}</option>
+            ))}
+          </select>
+          {row.handler && <p className="mt-2 text-xs text-muted">{t(`Handled by ${row.handler}`, `يتابعه ${row.handler}`)} · {f.ago(row.updatedAt)}</p>}
+        </div>
+        <div>
+          <label htmlFor={`rn-${row.id}`} className="mb-1.5 block text-sm font-medium">{t("Staff notes (only Bastah sees these)", "ملاحظات الفريق (لا يراها إلا بسطة)")}</label>
+          <textarea id={`rn-${row.id}`} dir="auto" className={area} rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </div>
+      </div>
+      {err && <p role="alert" className="mt-2 text-sm text-red-600">{err}</p>}
+      {newer && <p className="mt-2"><ChangedMeanwhile onLoad={() => fill(newer)} /></p>}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <SaveBtn type="submit" state={saving.state} disabled={!changed && saving.state === "idle"}>{t("Save", "حفظ")}</SaveBtn>
+        <Btn type="button" kind="ghost" onClick={onClose} disabled={busy}>{t("Close", "إغلاق")}</Btn>
+      </div>
+    </form>
   );
 }
 
@@ -297,19 +314,26 @@ function AddReport({ onDone }: { onDone: (added: boolean) => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
+  /* made once: a retry after a lost answer gets the first one's answer (server/onceKey.ts) */
+  const once = useCreateOnce();
+  const leave = useLeaveGuard(!!(shop.trim() || body.trim()) || reason !== "scam", busy);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (body.trim().length < REPORT_LIMITS.min) return setErr(t(`Write at least ${REPORT_LIMITS.min} characters.`, `اكتب ${REPORT_LIMITS.min} أحرف على الأقل.`));
+    if (!once.begin()) return;
     setBusy(true);
     setErr("");
-    const r = await send("/api/diwan/complaints", "POST", { shop: shop.trim(), reason, body });
+    const sent = { shop: shop.trim(), reason, body };
+    const r = await send("/api/diwan/complaints", "POST", { ...sent, requestKey: once.key(sent) });
+    once.end();
     setBusy(false);
     if (r.ok) onDone(true);
     else
       setErr(
         r.data?.result === "no-shop"
           ? t("No store matches. Use the store's number, its owner's email or its store link.", "لا يوجد متجر مطابق. استخدم رقم المتجر أو بريد صاحبه أو رابط المتجر.")
-          : t("Check the fields and try again.", "تحقق من الحقول وحاول مجددًا."),
+          : saveFailWords(t, saveFail(r)),
       );
   };
   const label = "mb-1.5 block text-sm font-medium";
@@ -337,7 +361,7 @@ function AddReport({ onDone }: { onDone: (added: boolean) => void }) {
       {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
       <div className="flex flex-wrap gap-2">
         <Btn type="submit" disabled={busy}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Add report", "إضافة البلاغ")}</Btn>
-        <Btn type="button" kind="ghost" onClick={() => onDone(false)}>{t("Cancel", "إلغاء")}</Btn>
+        <Btn type="button" kind="ghost" disabled={busy} onClick={() => leave(() => onDone(false))}>{t("Cancel", "إلغاء")}</Btn>
       </div>
     </form>
   );

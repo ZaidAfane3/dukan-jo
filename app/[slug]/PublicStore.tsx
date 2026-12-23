@@ -10,6 +10,7 @@ import { safeStoredImage } from "@/components/safe";
 import { visitorDesign } from "@/components/storefront/storage";
 import { PausedReturns } from "@/components/storefront/PausedReturns";
 import { StorefrontTheme, type FirstView } from "@/components/storefront/StorefrontTheme";
+import { clockDiffers, heardClock } from "@/components/storefront/storeClock";
 import { VisitorRefreshContext, VisitorStoreContext } from "@/components/storefront/visitorStore";
 
 /* A merchant's store at its address, for its visitors (app/[slug]/page.tsx). Everything shown comes from what the server
@@ -24,7 +25,7 @@ import { VisitorRefreshContext, VisitorStoreContext } from "@/components/storefr
    `view`: the product, page or category of the address, as the server read it, so a shared ?p= link is drawn on that
    product from the start. `phone`: the server guessed a phone from the browser's name, so the first drawing is the
    phone layout (it follows the real width once the page's code runs). `lang`: the language the server drew it in. */
-function OpenStore({ store, view, phone, lang, skeleton = false }: { store: PublicStoreOpen; view?: FirstView; phone?: boolean; lang?: "en" | "ar"; skeleton?: boolean }) {
+function OpenStore({ store, view, phone, lang, skeleton = false, clock }: { store: PublicStoreOpen; clock?: number; view?: FirstView; phone?: boolean; lang?: "en" | "ar"; skeleton?: boolean }) {
   /* Bastah's own settings (the delivery line of the perks): the starting values on the server and the browser's first
      drawing, then the newest ones */
   const platform = usePublicSettings();
@@ -40,12 +41,18 @@ function OpenStore({ store, view, phone, lang, skeleton = false }: { store: Publ
     try {
       /* (a new address each time, so no cache in between answers with the copy from before the order) */
       const r = await fetch(`/api/public/store/${encodeURIComponent(slug)}?fresh=${Date.now()}`, { cache: "no-store", headers: { accept: "application/json" } });
-      const j = (await r.json().catch(() => null)) as { result?: string; store?: Store } | null;
+      const j = (await r.json().catch(() => null)) as { result?: string; store?: Store; clock?: unknown } | null;
+      heardClock(j?.clock);
       if (j?.result === "ok" && j.store?.status === "open") setLive(j.store);
     } catch {
       /* offline: the page keeps what it has; the server checks the stock at every order anyway */
     }
   }, [slug]);
+  /* the server's Jordan time as it drew the page: when this phone's is another, one of them is wrong (the phone's, or a
+     page brought back from long ago), so a fresh answer is asked for and its time is the one gone by (storeClock.ts) */
+  useEffect(() => {
+    if (!skeleton && clockDiffers(clock)) void refresh();
+  }, [clock, skeleton, refresh]);
 
   /* the store's own tab icon while it is open (only picture data or the site's own file, never another site's) */
   const favicon = config.identity.favicon;
@@ -86,7 +93,7 @@ function OpenStore({ store, view, phone, lang, skeleton = false }: { store: Publ
 /* `skeleton`: the store's loading screen (app/[slug]/page.tsx), drawn from what its rows already show while the server asks
    the rest; the store itself takes its place. `returns`: a paused store asked for its return page, which it still opens
    (server/publicStore.ts returnsWhilePaused) */
-export function PublicStore({ store, view, phone, lang: firstLang, skeleton = false, returns = null }: { store: Store; returns?: PublicStoreOpen | null; view?: FirstView; phone?: boolean; /* the language the server drew the store in */ lang?: "en" | "ar"; skeleton?: boolean }) {
+export function PublicStore({ store, view, phone, lang: firstLang, skeleton = false, returns = null, clock }: { store: Store; /* the server's Jordan time as it drew the page (publicStore.ts storeClock) */ clock?: number; returns?: PublicStoreOpen | null; view?: FirstView; phone?: boolean; /* the language the server drew the store in */ lang?: "en" | "ar"; skeleton?: boolean }) {
   const { lang, setLang } = usePrefs();
   /* a store in one language, Arabic or English (its «لغة المتجر» / "Store language": components/storeEnglish.ts), puts the
      page itself in it too (its language and direction), quietly: the visitor's own choice of language is kept for the
@@ -101,5 +108,5 @@ export function PublicStore({ store, view, phone, lang: firstLang, skeleton = fa
     if (returns) return <PausedReturns store={returns} />;
     return <MaintenancePage lang={lang} name={store.name} message={store.message[lang]} />;
   }
-  return <OpenStore store={store} view={view} phone={phone} lang={firstLang} skeleton={skeleton} />;
+  return <OpenStore store={store} view={view} phone={phone} lang={firstLang} skeleton={skeleton} clock={clock} />;
 }

@@ -15,7 +15,7 @@
    down in this browser, per account (the "outbox"), until the server confirms them, and the next page load of that
    account sends them first (resumeSaves). Leaving the page while a change is still on its way asks first. */
 
-import { accountFrozen, accountValue, replaceAccountValue, restoreAccountValue, signedInAs } from "./demoSandbox";
+import { accountData, accountFrozen, accountValue, replaceAccountData, replaceAccountValue, restoreAccountValue, signedInAs, storageEventKey } from "./demoSandbox";
 import { oldName } from "./legacyNames";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "./orderNumbers";
 import { LIST_KEYS, listMarks, marksOf, mergeList, VERSION_KEYS, withItemsOf, type ListMarks, deletionsUndone } from "./listMerge";
@@ -70,16 +70,18 @@ export const onlineRev = (): number | null => {
 export async function pullOnlineKeys(): Promise<void> {
   if (!signedInAs() || running || paused || !gate()) return;
   const before = Object.fromEntries(ONLINE_KEYS.map((k) => [k, accountValue(k)]));
+  const changedSince = watchChanges();
   try {
     const r = await fetch(`/api/store?keys=${[...ONLINE_KEYS, ORDER_NUMBER_KEY].join(",")}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
     if (r.status === 401 || r.status === 409) return lostSession();
     /* another tab signed this browser out or in as someone else meanwhile: the answer is not this tab's account's */
     if (!r.ok || halted) return;
     const j = (await r.json()) as { data?: Record<string, unknown>; rev?: unknown; versions?: Record<string, unknown> };
+    const mineNewer = changedSince();
     for (const k of ONLINE_KEYS) {
       const v = j.data?.[k];
       const was = before[k];
-      if (typeof v !== "string" || was === null || pending.has(k) || inOutbox(k) || running) continue;
+      if (typeof v !== "string" || was === null || pending.has(k) || inOutbox(k) || running || mineNewer.has(k)) continue;
       if (replaceAccountValue(k, v, was)) {
         setOnlineRev(j.rev, [k]);
         const ver = j.versions?.[k];
@@ -95,6 +97,8 @@ export async function pullOnlineKeys(): Promise<void> {
     if (typeof num === "string" && lastOrderNumber(num) > lastOrderNumber(mine) && !pending.has(ORDER_NUMBER_KEY) && !inOutbox(ORDER_NUMBER_KEY) && !running) restoreAccountValue(ORDER_NUMBER_KEY, num, mine);
   } catch {
     /* offline: the next page load tries again */
+  } finally {
+    changedSince();
   }
 }
 
@@ -113,13 +117,49 @@ const LIVE_KEYS = new Set<string>([...ONLINE_KEYS, "seen-product-last-id", ORDER
 
 /** Takes the server's copy of the keys in `changed` (null: the server has none) into this browser while the page stays
     open, nothing sent back, and the pages showing them read them again: only when each of them is one an open page takes
-    live (LIVE_KEYS). False otherwise: the page has to load again to show the rest (accounts.ts syncOnOpen). A key the
+    live (LIVE_KEYS). False otherwise, or when one did not fit in this browser: the page has to load again to show the
+    rest (accounts.ts syncOnOpen). A key the
     page changed meanwhile (no longer `was`) keeps that change, which goes with its own save, as in pullOnlineKeys. */
 export function takeLive(changed: Record<string, string | null>, was: Record<string, string | null | undefined>): boolean {
   const keys = Object.keys(changed);
   if (!keys.every((k) => LIVE_KEYS.has(k))) return false;
-  for (const k of keys) if (restoreAccountValue(k, changed[k], was[k] ?? null) && ONLINE_KEYS.includes(k)) showAgain(k);
-  return true;
+  let all = true;
+  for (const k of keys) {
+    if (restoreAccountValue(k, changed[k], was[k] ?? null)) {
+      if (ONLINE_KEYS.includes(k)) showAgain(k);
+    } else if (accountValue(k) === (was[k] ?? null)) all = false;
+  }
+  return all;
+}
+
+/* ---------------- changed while the store was being asked for ----------------
+   An answer of the server says how the store was when it was read, and a big one can take many seconds to arrive on a slow
+   line. A change saved meanwhile is not in it, and is not waiting any more either: put over it, the older answer would
+   bring the old value back here, and the next save would send that. So each change, save and confirmation of a key is
+   counted here, and the one who asks for the store leaves those keys as this browser has them. */
+let changes = 0;
+const changedAt = new Map<string, number>();
+const noteChange = (k: string) => void changedAt.set(k, ++changes);
+
+/** Call before asking the server for the store. The function it gives answers the keys that were changed, sent or
+    confirmed since then, or were still on their way (here, or in another tab of this browser), and stops watching. */
+export function watchChanges(): () => Set<string> {
+  const from = changes;
+  const was = accountData();
+  const others = new Set<string>();
+  const hear = (e: Event) => {
+    const k = storageEventKey(e);
+    if (k !== null) others.add(k);
+  };
+  window.addEventListener("storage", hear);
+  return () => {
+    window.removeEventListener("storage", hear);
+    const now = accountData();
+    const out = new Set<string>([...others, ...onTheWay.keys(), ...marks.keys()]);
+    changedAt.forEach((n, k) => n > from && out.add(k));
+    for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) if (was[k] !== now[k]) out.add(k);
+    return out;
+  };
 }
 
 /* key -> new value, or null when it was removed */
@@ -366,12 +406,17 @@ function sendRefusedAgain() {
   }
 }
 
+/* For each key changed here: whether the change before its last one was still unconfirmed then (see saveNowWhy) */
+const waitedBefore = new Map<string, boolean>();
+
 /** A change to the signed-in account's data (the key without its acct: prefix) */
 export function queueSave(key: string, value: string | null) {
+  noteChange(key);
   /* not the account's active tab: nothing of it is sent */
   if (!gate()) return;
   refusedCopies.delete(key);
   writtenAgain.delete(key);
+  waitedBefore.set(key, pending.has(key) || marks.has(key) || onTheWay.has(key) || inOutbox(key));
   pending.set(key, value);
   /* this tab's own change now: saved as before */
   replay.delete(key);
@@ -403,6 +448,8 @@ export function resumeSaves() {
   if (own.length) editOutbox(me, (o) => own.forEach((k) => delete o[k]));
   for (const [k, mark] of Object.entries(kept)) {
     if (browserOnlyKey(k)) continue;
+    /* not here for want of room: never sent as his removal of it */
+    if (missingHere(k)) continue;
     /* this tab already has its own change of it on the way */
     if (pending.has(k) || marks.has(k)) continue;
     pending.set(k, accountValue(k));
@@ -441,7 +488,8 @@ export const pictureSavesHeld = () => holds > 0;
 let saveNowPressed = 0;
 
 /** Fired on window when the server refused a save for good; detail is its answer ("slug-taken", "suspended", "not-ready", "too-big",
-    "invalid", "media-full" when the store's space for pictures is full, or "media-day" when it sent all it may in a day) */
+    "invalid", "media-full" when the store's space for pictures is full, or "media-day" when it sent all it may in a day),
+    or when this browser has no room for a list the server has ("no-room": noRoomKeys) */
 export const SAVE_REFUSED = "bastah-save-refused";
 const refused = (why: string) => window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: why }));
 
@@ -548,6 +596,9 @@ export async function sendNow(o: { linkAside?: boolean } = {}): Promise<"ok" | "
   window.addEventListener(SAVE_REFUSED, hear);
   saveNowPressed++;
   try {
+    /* the form just pressed wrote a list this browser has no room for: not saved */
+    if (Date.now() - noRoomAt < 1_000) no = true;
+    noRoomAt = 0;
     sendRefusedAgain();
     await flushSaves();
     /* (a page that writes its list just after the press) */
@@ -637,6 +688,64 @@ export function adoptVersions(data: Record<string, string>, versions: unknown, k
     else if (!(k in data)) change[k] = { v: "", m: {} };
   });
   writeBases(owner, change);
+}
+
+/* ---------------- a store too big for this browser ----------------
+   A browser keeps a few million characters for a site. A key of the store that does not fit is not here at all, and the
+   pages read it as empty: a list saved from that would go over the whole one on the server. So it is marked in the
+   account's bases with a version no server copy ever has (they live and go with the account's copy), nothing of it is
+   written or sent from here (demoSandbox.ts setItem), and the page says so. Each time the store is taken from the server
+   it is tried again: once it fits, or in a browser with more room, the mark goes. */
+const NO_ROOM = "no-room";
+/* room kept for the marks while the store is written: never sent, gone once they are */
+const ROOM = "";
+
+/** The keys of the account's store this browser had no room for */
+export function noRoomKeys(): string[] {
+  const me = signedInAs();
+  return me ? Object.entries(readBases(me)).filter(([k, b]) => k !== ROOM && b?.v === NO_ROOM).map(([k]) => k) : [];
+}
+/** Whether the server has this key and this browser had no room for it (asked only for a key that is not here) */
+export const noRoomFor = (k: string): boolean => noRoomKeys().includes(k);
+const missingHere = (k: string) => accountValue(k) === null && noRoomFor(k);
+/** Says that part of the store is not in this browser (SaveNotice.tsx), when it is so */
+export const sayNoRoom = () => void (noRoomKeys().length && refused(NO_ROOM));
+/* when a page last wrote such a key: a Save pressed with it says it was not saved (sendNow) */
+let noRoomAt = 0;
+/** A page wrote a key this browser has no room for (demoSandbox.ts, which does not keep it) */
+export function noRoomWrite() {
+  noRoomAt = Date.now();
+  refused(NO_ROOM);
+}
+
+/** Puts the store as the server has it into this browser (`data` with the keys in `keep` as this browser has them), with
+    its versions, and marks what did not fit. Gives the keys that did not. */
+export function holdStore(server: Record<string, string>, data: Record<string, string>, versions: unknown, keep: Set<string>): Set<string> {
+  const owner = signedInAs();
+  if (!owner || accountFrozen()) return new Set();
+  const out = new Set(
+    replaceAccountData(server, () => {
+      writeBases(owner, { [ROOM]: { v: "x".repeat(2_000), m: {} } });
+      adoptVersions(data, versions, keep);
+    }),
+  );
+  noteNoRoom(out);
+  return out;
+}
+
+/** Marks exactly these keys as the ones this browser has no room for */
+export function noteNoRoom(out: Set<string>) {
+  const owner = signedInAs();
+  if (!owner || accountFrozen()) return;
+  const all = readBases(owner);
+  const next = Object.fromEntries(Object.entries(all).filter(([k, b]) => k !== ROOM && b?.v !== NO_ROOM && !out.has(k)));
+  out.forEach((k) => (next[k] = { v: NO_ROOM, m: {} }));
+  if (!out.size && Object.keys(next).length === Object.keys(all).length) return;
+  try {
+    localStorage.setItem(basesKey(owner), JSON.stringify(next));
+  } catch {
+    /* storage blocked (it is smaller than what was there) */
+  }
 }
 
 const staleTries = new Map<string, number>();
@@ -834,7 +943,12 @@ function put(set: Record<string, string>, remove: string[], owner: string | null
   const p = request(set, remove, owner);
   const keys = [...Object.keys(set), ...remove];
   keys.forEach((k) => onTheWay.set(k, p));
-  void p.then(() => keys.forEach((k) => onTheWay.get(k) === p && onTheWay.delete(k)));
+  void p.then(() =>
+    keys.forEach((k) => {
+      noteChange(k);
+      if (onTheWay.get(k) === p) onTheWay.delete(k);
+    }),
+  );
   return p;
 }
 
@@ -1273,10 +1387,14 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
     its key for good, and would otherwise go again on every load). */
 export async function resendOldPictures(data: Record<string, string>, { check = false }: { check?: boolean } = {}) {
   resumeSaves();
-  const { holdsPictures } = await import("./media");
+  const { holdsPictures, onlyElsewhere } = await import("./media");
   const { picturesIn } = await import("./mediaRules");
   const me = signedInAs();
   let keys = Object.keys(data).filter((k) => !pending.has(k) && holdsPictures(k, data[k]) && (picturesIn(data[k]).length > 0 || /"media":"bg-[a-z0-9]+"/i.test(data[k])));
+  /* a background that waits on another device is not sent again from here on every load */
+  const elsewhere = await Promise.all(keys.map((k) => onlyElsewhere(data[k])));
+  keys = keys.filter((_, i) => !elsewhere[i]);
+  if (halted || signedInAs() !== me) return;
   if (keys.length && check) {
     try {
       const r = await fetch(`/api/store?keys=${keys.map(encodeURIComponent).join(",")}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
@@ -1310,7 +1428,7 @@ export async function sendAllWaiting(): Promise<boolean> {
   /* a list the server changed since comes back to be merged and sent again (mergeStale): a few rounds for that */
   for (let round = 0; round < 4; round++) {
     for (const [k, mark] of Object.entries(readOutbox(me))) {
-      if (pending.has(k) || onTheWay.has(k)) continue;
+      if (pending.has(k) || onTheWay.has(k) || missingHere(k)) continue;
       /* not this page's own change: it names the version it was made from, as when resumeSaves takes it */
       if (marks.get(k) !== mark) replay.add(k);
       pending.set(k, accountValue(k));
@@ -1337,6 +1455,7 @@ export function dropSaves(o: { keepOutbox?: boolean } = {}) {
   pending = new Map();
   marks.clear();
   replay.clear();
+  waitedBefore.clear();
   halted = false;
   resumed = null;
   waiting(false);
@@ -1347,7 +1466,9 @@ export function dropSaves(o: { keepOutbox?: boolean } = {}) {
 /** Sends one small key of the signed-in account at once, on its own, and says whether the server kept it (the store's
     pause switch: the merchant must know it took). It goes after any request still carrying that key, and a batch taken
     before it no longer sends it, so an older value can't land after it. When it fails it is not tried again: this
-    browser puts back the server's value (asked once) or else `before`, without sending, and the page shows that. */
+    browser puts back the server's value (asked once) or else `before`, without sending, and the page shows that. Unless
+    `before` holds an earlier change that was still waiting (his setup changed with no connection, then its link): that
+    one is put back and goes on waiting, and only this change is undone. */
 export const saveNow = async (key: string, before: string): Promise<boolean> => saveTook(await saveNowWhy(key, before));
 
 /** How a save on its own ended: "ok" the server has it (or nobody is signed in: only this browser keeps it); "changed" a
@@ -1357,6 +1478,21 @@ export const saveNow = async (key: string, before: string): Promise<boolean> => 
 export type SaveNowAnswer = "ok" | "changed" | "refused" | "offline" | "waiting";
 /** What saveNow answers for each */
 export const saveTook = (a: SaveNowAnswer) => a === "ok" || a === "changed";
+/* `now` with each field the change from `before` to `value` made, and nothing changed since, as it was; null when there is
+   none (or they are not saved objects) */
+function withoutChange(now: string, before: string, value: string): string | null {
+  try {
+    const [n, b, v] = [now, before, value].map((x) => asObject<Record<string, unknown>>(JSON.parse(x)));
+    if (!n || !b || !v) return null;
+    const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+    const back = new Set([...Object.keys(b), ...Object.keys(v)].filter((k) => !same(b[k], v[k]) && same(n[k], v[k])));
+    if (!back.size) return null;
+    back.forEach((k) => (Object.hasOwn(b, k) ? (n[k] = b[k]) : delete n[k]));
+    return JSON.stringify(n);
+  } catch {
+    return null;
+  }
+}
 /** saveNow, with the reason */
 export async function saveNowWhy(key: string, before: string): Promise<SaveNowAnswer> {
   const owner = signedInAs();
@@ -1365,7 +1501,14 @@ export async function saveNowWhy(key: string, before: string): Promise<SaveNowAn
   if (!gate()) return "waiting";
   listen();
   const value = accountValue(key);
+  /* not here for want of room: never sent as a removal */
+  if (value === null && noRoomFor(key)) {
+    refused(NO_ROOM);
+    return "refused";
+  }
   const mark = marks.get(key);
+  /* (nothing written now: what waits is the earlier change itself) */
+  const earlier = waitedBefore.get(key) === true || (value === before && mark !== undefined);
   pending.delete(key);
   const n = ++taken;
   latest.set(key, n);
@@ -1389,6 +1532,26 @@ export async function saveNowWhy(key: string, before: string): Promise<SaveNowAn
   }
   /* the session is gone (or signed out while it went): the change waits in the outbox for this account's next sign-in */
   if (halted || keep.has(key)) return "waiting";
+  /* not kept, with an earlier change under it still waiting: that one waits again, at once (the tab may close now). Not
+     when the store is not ready to sell: this change can't cause that alone, and outcome took the server's copy. */
+  if (o !== "ok" && earlier && r?.result !== "not-ready" && signedInAs() === owner && !pending.has(key) && marks.get(key) === mark) {
+    if (value !== null) replaceAccountValue(key, before, value);
+    queueSave(key, accountValue(key));
+    if (o === "retry") waiting(true);
+    return o === "stop" ? "refused" : "offline";
+  }
+  /* not kept, and he changed the key again since: that newer change goes on waiting, without this one in it (his setup,
+     saved from another page while its new link was on its way) */
+  if (o !== "ok" && value !== null && signedInAs() === owner && (pending.has(key) || marks.get(key) !== mark)) {
+    const now = accountValue(key);
+    const back = now === null ? null : withoutChange(now, before, value);
+    if (now !== null && back !== null && replaceAccountValue(key, back, now)) {
+      queueSave(key, back);
+      showAgain(key);
+      if (key === SETUP) window.dispatchEvent(new Event(SETUP));
+    }
+    return o === "stop" ? "refused" : "offline";
+  }
   /* kept, or not kept and not tried again (it is undone below): no longer waiting */
   settle(owner, key, mark);
   nothingWaits();
@@ -1410,7 +1573,7 @@ export async function saveNowWhy(key: string, before: string): Promise<SaveNowAn
     stay the dashboard tab's to send. True when the server kept it. */
 export async function saveFromPreview(key: string, value: string): Promise<boolean> {
   const owner = signedInAs();
-  if (!owner || halted) return false;
+  if (!owner || halted || missingHere(key)) return false;
   const before = accountValue(key);
   const set = { [key]: value };
   const r = await put(set, [], owner);

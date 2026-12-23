@@ -4,6 +4,7 @@ import { SHIP_LEVELS, type Bi, type ShipLevel } from "@/components/diwan/platfor
 import { checkCoupon, cleanCoupon, cleanInvoice, cleanProductWords, countCouponUse, taxNumber as cleanTaxNumber, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, storeToday, type Coupon, type CouponRefusal } from "@/components/records";
 import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, LEGACY_FD_ID, legacyFreeDelivery, priceDiscounts, runningNextCoupon, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
 import { cleanLine, cutText, safeStoredImage, shownName, SLUG_RULE } from "@/components/safe";
+import { storeClock } from "@/components/publicStore";
 import { latin } from "@/components/digits";
 import { cleanCategoryList } from "@/components/storefront/categories";
 import { cleanSetup } from "@/components/safeAccount";
@@ -251,7 +252,7 @@ export type PlaceResult =
   | { status: 409; body: { result: "orders-paused" } }
   | { status: 400; body: { result: "invalid"; fields: (CheckoutField | "lines" | "speed")[]; choices?: StoreChoices } }
   | { status: 409; body: { result: "no-delivery"; pickup: boolean; choices: StoreChoices } }
-  | { status: 409; body: { result: "changed"; items: PricedLine[]; total?: number; terms: Terms } }
+  | { status: 409; body: { result: "changed"; items: PricedLine[]; total?: number; terms: Terms; clock: number } }
   | { status: 409; body: { result: "coupon"; why: CouponRefusal } }
   /* its products (or its total) come to more than one order can be (safeOrder ORDER_LIMITS.total) */
   | { status: 409; body: { result: "too-big" } }
@@ -268,7 +269,7 @@ async function orderByAttempt(c: PoolClient, account: string, key: string): Prom
   const items = (Array.isArray(o.items) ? o.items : []).map((it: Record<string, unknown>) => ({ id: Number(it.id), name: String(it.name ?? ""), ...lineNames(it), qty: Number(it.qty), price: Number(it.price), ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(lineColour(it.colour) ? { colour: lineColour(it.colour) as LineColour } : {}) }));
   /* its code still comes on delivery: its next-order coupon is still on (server/nextOrderCodes.ts nextCodeComes) */
   const later = await nextCodeComes(c, account, typeof o.next_coupon === "string" ? o.next_coupon : null);
-  return { number: Number(o.number), items, subtotal: Number(o.subtotal), discount: Number(o.discount), delivery: Number(o.delivery_fee), total: Number(o.total), coupon: o.coupon ?? null, ...(appliedOf(o.discounts).length ? { discounts: appliedOf(o.discounts) } : {}), fulfil: o.fulfil === "pickup" ? "pickup" : "delivery", pay: o.payment_method as Payment, feeOpen: o.fee_open === true, ...(o.ship_by === "dukkan" ? { speed: levelOf(o.ship_level) } : {}), ...ownOptionOf(o.ship_speed), ...(later ? { nextLater: true } : {}) };
+  return { number: Number(o.number), items, subtotal: Number(o.subtotal), discount: Number(o.discount), delivery: Number(o.delivery_fee), total: Number(o.total), coupon: o.coupon ?? null, ...(appliedOf(o.discounts).length ? { discounts: appliedOf(o.discounts) } : {}), fulfil: o.fulfil === "pickup" && o.ship_by !== "none" ? "pickup" : "delivery", pay: o.payment_method as Payment, feeOpen: o.fee_open === true, ...(o.ship_by === "dukkan" ? { speed: levelOf(o.ship_level) } : {}), ...ownOptionOf(o.ship_speed), ...(later ? { nextLater: true } : {}) };
 }
 
 /** His own courier's option kept on an order (ship_speed): its id and name, or nothing (standard, or not his courier) */
@@ -427,7 +428,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const terms: Terms = { fee, freeDelivery, discounts: publicDiscounts(discountList, features), ...(fast ? { speed: speedKey(speed) } : {}) };
 
     const priced = priceCart(lines as { id: unknown; qty: unknown; size?: unknown; colour?: unknown }[], catalog);
-    if (priced.changed || priced.items.length === 0) return { status: 409, body: { result: "changed", items: priced.items, terms } };
+    if (priced.changed || priced.items.length === 0) return { status: 409, body: { result: "changed", items: priced.items, terms, clock: storeClock() } };
     /* products worth more than any amount a store keeps (a line may take a product's whole stock): too big to place */
     if (priced.subtotal > ORDER_LIMITS.total) return { status: 409, body: { result: "too-big" } };
 
@@ -487,7 +488,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     if (total > ORDER_LIMITS.total) return { status: 409, body: { result: "too-big" } };
     /* the customer was shown another total (a price or the delivery changed since the page opened): he looks again */
     const expect = typeof body.expect === "number" && Number.isFinite(body.expect) ? body.expect : null;
-    if (expect !== null && Math.abs(expect - total) > 0.0005) return { status: 409, body: { result: "changed", items: priced.items, total, terms } };
+    if (expect !== null && Math.abs(expect - total) > 0.0005) return { status: 409, body: { result: "changed", items: priced.items, total, terms, clock: storeClock() } };
 
     /* the order number goes on from the last number the shop ever gave (components/orderNumbers.ts: never lowered by a
        deletion), the shop's own orders (those he added by hand or from his preview) and its earlier store orders, so the
@@ -519,6 +520,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     /* no fee in the total because his own courier has none set (not free by his offer or a coupon): the store confirms it */
     const feeOpen = ships && fee === null && delivery === 0 && v.fulfil === "delivery" && !freeByCoupon;
     const shipBy = !ships ? "none" : v.fulfil === "pickup" ? "pickup" : checkoutShipMode(setup) === "own" ? "own" : checkoutShipMode(setup) === "seen" ? "dukkan" : "none";
+    /* nothing to deliver is never kept as a pickup, whatever he picked (or the cart kept) before: ship_by 'none' says it */
+    const fulfil = ships ? v.fulfil : "delivery";
     const ownOption = shipBy === "own" && speed?.key && speed.name ? { id: speed.key, name: speed.name, time: speed.time } : null;
     /* the next-order coupon running as it is placed (owner, 17 Dec 2026: the code itself is made and sent on delivery) */
     /* only while his plan has next-order codes (server/plans.ts); a code already promised or given keeps working */
@@ -533,7 +536,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        RETURNING id`,
       [
         /* the lines (product names, sizes) and the coupon code are the shop's own words, kept unsealed: made safe first */
-        id, number, JSON.stringify(plainDeep(items)), priced.subtotal, discount, delivery, total, plainText(couponUsed), v.fulfil,
+        id, number, JSON.stringify(plainDeep(items)), priced.subtotal, discount, delivery, total, plainText(couponUsed), fulfil,
         /* the customer's details are private: sealed, and opened again only for the shop's own owner (GET /api/orders) */
         seal(v.customer), v.phone ? seal(v.phone) : null, v.email ? seal(v.email) : null,
         v.city ? seal(v.city) : null, v.address ? seal(v.address) : null, v.note ? seal(v.note) : null, v.pay, attempt, shipBy, "pending", feeOpen,
@@ -581,17 +584,18 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
 
     /* the carts this customer left on the store are recovered by this order (server/storeCarts.ts): the checkout's own
        (`cart`, its basket's key), any other with his email or mobile, and the one a reminder's link brought back into this
-       basket (`cartLink`), in this same transaction */
-    await cartsRecovered(c, id, { key: body.cart, link: body.cartLink, email: v.email, phone: v.phone, number });
+       basket (`cartLink`), in this same transaction. A "Buy it now" order (`quick`) leaves the basket: it ends only a
+       cart it holds all of */
+    await cartsRecovered(c, id, { key: body.cart, link: body.cartLink, email: v.email, phone: v.phone, number, quick: body.quick, items: priced.items });
 
     /* the order is his account's, across every Bastah store, by his mobile (server/shoppers.ts): the account is made with
        his first order. Under a savepoint: it can never stop the order. */
     await noteShopperOrder(c, inserted.rows[0]?.id, v.phone, v.customer, v.email);
 
     /* the merchant's bell: kept only if the order is. `pay` and `fulfil` let the bell and the email say how it is paid (a
-       cash order is a real order, cash on delivery or on pickup; a card or CliQ one waits for its payment), never "test":
+       cash order is a real order, cash on delivery or on pickup, or just cash with nothing to deliver, "none"; a card or CliQ one waits for its payment), never "test":
        payment_status 'test' above only means nothing was taken online (NOTIF-007) */
-    const how = { pay: v.pay, fulfil: v.fulfil };
+    const how = { pay: v.pay, fulfil: ships ? fulfil : "none" };
     await notify(id, "orderPlaced", { number, total: total.toFixed(3), name: v.customer, ...how }, c);
     /* the order that used the last of his free ones: its time is saved and he is told, only if the order is kept */
     const freeUsed = await noteFreeUsed(id, c);
@@ -602,7 +606,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const orderId = inserted.rows[0]?.id;
     if (v.email && orderId) after.received = () => orderReceivedSoon(id, orderId);
 
-    return { status: 200, body: { result: "ok", order: { number, items: priced.items, subtotal: priced.subtotal, discount, delivery, total, coupon: couponUsed, ...(applied.length ? { discounts: applied } : {}), fulfil: v.fulfil, pay: v.pay, feeOpen, ...(shipBy === "dukkan" && speed ? { speed: speed.level } : {}), ...(ownOption ? { speed: ownOption.id, speedName: ownOption.name } : {}), ...(nextFrom ? { nextLater: true } : {}) } } };
+    return { status: 200, body: { result: "ok", order: { number, items: priced.items, subtotal: priced.subtotal, discount, delivery, total, coupon: couponUsed, ...(applied.length ? { discounts: applied } : {}), fulfil, pay: v.pay, feeOpen, ...(shipBy === "dukkan" && speed ? { speed: speed.level } : {}), ...(ownOption ? { speed: ownOption.id, speedName: ownOption.name } : {}), ...(nextFrom ? { nextLater: true } : {}) } } };
   });
   if (!client && placed.status === 200) {
     after.notice?.();
@@ -740,7 +744,8 @@ export function merchantRow(r: QueryResultRow): MerchantStoreOrder {
     total: Number(r.total),
     status: r.status as StatusKey,
     items: Array.isArray(r.items) ? r.items : [],
-    fulfil: r.fulfil === "pickup" ? "pickup" : "delivery",
+    /* (nothing to deliver: never a pickup, whatever an older order was kept as) */
+    fulfil: r.fulfil === "pickup" && r.ship_by !== "none" ? "pickup" : "delivery",
     ...(r.city ? { city: String(r.city) } : {}),
     ...(r.address ? { address: String(r.address) } : {}),
     ...(r.notes ? { note: String(r.notes) } : {}),

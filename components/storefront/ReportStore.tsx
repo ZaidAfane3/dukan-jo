@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { REASON_WORDS, REPORT_LIMITS, REPORT_REASONS, reportContact, type ReportReason } from "../storeReports";
 import { visibleLength } from "../safe";
+import { useWindowFocus } from "./useWindowFocus";
 
 /* "Report this store": a small link beside "Made with Bastah" in every store's footer (StorefrontTheme.tsx), for
    customers who think a store is a scam or sells fake or banned goods. It opens a short form that goes to Bastah's
@@ -60,12 +61,8 @@ export function ReportStore({ slug, lang }: { slug: string; lang: "en" | "ar" })
   const [error, setError] = useState("");
   const [contactErr, setContactErr] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && state !== "sending" && setOpen(false);
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, state]);
+  const box = useRef<HTMLDivElement>(null);
+  useWindowFocus(open, box, () => { if (state !== "sending") setOpen(false); });
 
   const start = () => {
     setReason("scam");
@@ -114,7 +111,7 @@ export function ReportStore({ slug, lang }: { slug: string; lang: "en" | "ar" })
       </button>
       {open && (
         <div className="fixed inset-0 z-[80] grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && state !== "sending" && setOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-label={w.title} dir={lang === "ar" ? "rtl" : "ltr"} className="my-8 w-full max-w-md rounded-2xl bg-white p-6 text-start text-sm text-neutral-900 shadow-2xl">
+          <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={w.title} dir={lang === "ar" ? "rtl" : "ltr"} className="my-8 outline-none w-full max-w-md rounded-2xl bg-white p-6 text-start text-sm text-neutral-900 shadow-2xl">
             {state === "done" ? (
               <div className="text-center">
                 <p role="status" className="text-base font-bold">{w.thanks}</p>

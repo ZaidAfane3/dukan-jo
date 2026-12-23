@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("./settings", () => ({ readSettings: async () => ({}) }));
 vi.mock("./db", () => ({ db: async () => ({ query: async () => ({ rows: [] }) }) }));
 
-import { backOf, walletSaleAt, type WalletOrder } from "./wallet";
+import { backOf } from "@/components/walletRows";
+import { walletSaleAt, type WalletOrder } from "./wallet";
 import type { HistoryRow } from "@/components/orderHistory";
 
 const t = (day: string, hm = "12:00") => new Date(`${day}T${hm}:00+03:00`).getTime();

@@ -9,6 +9,8 @@ describe("order emails", () => {
     expect(noticeWay({ fulfil: "pickup", shipBy: null })).toBe("pickup");
     expect(noticeWay({ fulfil: "delivery", shipBy: "pickup" })).toBe("pickup");
     expect(noticeWay({ fulfil: "delivery", shipBy: "none" })).toBe("none");
+    /* kept as a pickup before (23 Dec 2026), with nothing to deliver */
+    expect(noticeWay({ fulfil: "pickup", shipBy: "none" })).toBe("none");
     expect(noticeWay({ fulfil: "delivery", shipBy: "seen" })).toBe("delivery");
     expect(noticeWay({})).toBe("delivery");
   });

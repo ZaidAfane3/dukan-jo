@@ -72,11 +72,11 @@ type Stats = { total: number; drafts: number; sent: number; lastAt: string | nul
    this many days (Diwan's campaign_limits); nextAt: when the next may go, null: now */
 type Info = { stats: Stats; gapDays: number; nextAt: string | null; emailOn: boolean; mobileOn: boolean; tracking: boolean; slug: string; month: { limit: number; used: number } | null };
 
-const arCustomers = (n: number) => (n === 1 ? "عميل واحد" : n === 2 ? "عميلان" : n % 100 >= 3 && n % 100 <= 10 ? `${n} عملاء` : n === 0 ? "0 عملاء" : `${n} عميلًا`);
+const arCustomers = (n: number) => (n === 0 ? "0 عملاء" : arCount(n, { one: "عميل واحد", two: "عميلان", few: "عملاء", many: "عميلًا" }));
 const enCustomers = (n: number) => (n === 1 ? "1 customer" : `${n.toLocaleString("en")} customers`);
 /* "every 3 days", and its Arabic twin (1, 2, 3-10, 11+ days) */
 const enDays = (n: number) => (n === 1 ? "day" : `${n} days`);
-const arDays = (n: number) => (n === 1 ? "يوم" : n === 2 ? "يومين" : n % 100 >= 3 && n % 100 <= 10 ? `${n} أيام` : `${n} يومًا`);
+const arDays = (n: number) => arCount(n, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" });
 
 const copy = {
   en: {

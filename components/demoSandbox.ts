@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Lang } from "./content";
 import { demoSeed, DEMO_SEED_VERSION } from "./demoData";
 import { moveStorageKeys } from "./legacyNames";
-import { queueSave, sameWritten, storageFull } from "./serverSync";
+import { noRoomFor, noRoomWrite, queueSave, sameWritten, storageFull } from "./serverSync";
 import { browserOnlyKey } from "./browserKeys";
 import { accountChanged } from "./accountChange";
 
@@ -265,7 +265,14 @@ export function installAccounts() {
   proto.setItem = function (this: Storage, k: string, v: string) {
     const mine = own(this, k);
     if (mine && frozen) return;
-    const same = mine && o.get.call(this, scoped(this, k)) === String(v);
+    const had = mine ? o.get.call(this, scoped(this, k)) : null;
+    /* the server has it but this browser had no room for it: what the page made without it is not his list, and is
+       neither kept nor sent (as when the storage is full, the page's own catch carries on) */
+    if (mine && had === null && noRoomFor(k)) {
+      noRoomWrite();
+      throw new DOMException("no room for this key in this browser", "QuotaExceededError");
+    }
+    const same = mine && had === String(v);
     try {
       o.set.call(this, scoped(this, k), v);
     } catch (e) {
@@ -386,17 +393,33 @@ export function accountValue(key: string): string | null {
   }
 }
 
-/** Puts the account's data from the server into this browser, in place of what was there (nothing is sent back) */
-export function replaceAccountData(data: Record<string, string>) {
-  if (!account || !orig || frozen) return;
+/** Puts the account's data from the server into this browser, in place of what was there (nothing is sent back). Gives the
+    keys this browser had no room for (none of them stays here, not even an older copy). What is here already stays where
+    it is, then the keys that were here go before new ones, and small ones before big ones, so one list too big never
+    pushes out the rest. `first`: called once the old values are gone, before the new ones take their room. */
+export function replaceAccountData(data: Record<string, string>, first?: () => void): string[] {
+  if (!account || !orig || frozen) return [];
   const prefix = `acct:${account}:`;
+  const out: string[] = [];
   try {
     const ls = window.localStorage;
-    Object.keys(accountData()).forEach((k) => orig.remove.call(ls, prefix + k));
-    Object.entries(data).forEach(([k, v]) => orig.set.call(ls, prefix + k, v));
+    const here = accountData();
+    const isHere = (k: string) => Object.hasOwn(here, k);
+    Object.keys(here).forEach((k) => (!Object.hasOwn(data, k) || data[k] !== here[k]) && orig.remove.call(ls, prefix + k));
+    first?.();
+    const left = Object.keys(data).filter((k) => !isHere(k) || data[k] !== here[k]);
+    left.sort((a, b) => Number(isHere(b)) - Number(isHere(a)) || data[a].length - data[b].length);
+    for (const k of left) {
+      try {
+        orig.set.call(ls, prefix + k, data[k]);
+      } catch {
+        out.push(k);
+      }
+    }
   } catch {
-    /* storage full or blocked: the pages read what fitted */
+    /* storage blocked */
   }
+  return out;
 }
 
 /* ---------------- the browser's own storage, as it is ----------------

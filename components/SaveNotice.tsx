@@ -10,7 +10,7 @@ import { askPlanHref, type PlanAsk } from "./plans";
 import { usePlan } from "./planClient";
 import { planLockWords } from "./PlanLock";
 import { signInAddress } from "./safe";
-import { lastNotReady, SAVE_REFUSED, SAVE_WAITING, THEME_NOT_BOUGHT } from "./serverSync";
+import { lastNotReady, noRoomKeys, SAVE_REFUSED, SAVE_WAITING, THEME_NOT_BOUGHT } from "./serverSync";
 import { notSavedText } from "./ReadyToSell";
 import { StackToast, ToastHost } from "./dash/Toast";
 
@@ -26,6 +26,7 @@ export const words = {
   en: {
     "too-big": "Some changes were not saved: your store has run out of space. Remove some products or pictures, then try again.",
     "media-full": "A picture was not saved: your store's space for pictures is full. Remove some pictures, then try again.",
+    "background-gone": "The page background was not saved: its file is no longer on this device or can't be used. Choose it again in the store designer.",
     "media-day": "A picture was not saved: you've uploaded a lot today. Try again tomorrow.",
     invalid: "Some changes could not be saved. Reload the page and try again.",
     "slug-taken": "Your store link was not saved: another store already uses it. Choose another link.",
@@ -35,6 +36,7 @@ export const words = {
     stale: "Couldn't save some changes. Reload to see the latest.",
     "design-stale": "Your design change was not saved: the store design was changed in another window or device after this page opened. The newest design is shown now, and your change is kept as a draft: open the store designer to see it.",
     "theme-not-bought": "This theme isn't bought yet. Buy it from the Theme store to use it.",
+    "no-room": "Your store is bigger than this browser can hold, so part of it is not shown here and can't be changed from here. It is all safe on Bastah. Open your store in another browser, or remove products or pictures you don't need, then reload the page.",
     "not-ready": "Not saved: your store isn't ready to go live yet. Finish what's still missing (the setup steps, a way to pay, or delivery: with your own courier, Bastah approves its proof first, or turn on pickup), then save again.",
     "plan-products": "You've reached your plan's number of products. What you added is kept in Deleted products: restore it once there is room, or ask to upgrade.",
     "plan-next": "The next-order code isn't in your plan, so it was saved switched off.",
@@ -45,6 +47,7 @@ export const words = {
   ar: {
     "too-big": "لم تُحفظ بعض التعديلات: امتلأت مساحة متجرك. احذف بعض المنتجات أو الصور ثم حاول مرة أخرى.",
     "media-full": "لم تُحفظ إحدى الصور: امتلأت مساحة الصور في متجرك. احذف بعض الصور ثم حاول مرة أخرى.",
+    "background-gone": "لم تُحفظ خلفية الصفحة: ملفها لم يعد على هذا الجهاز أو لا يمكن استخدامه. اخترها مرة أخرى في مصمم المتجر.",
     "media-day": "لم تُحفظ إحدى الصور: رفعت الكثير اليوم. حاول مرة أخرى غدًا.",
     invalid: "تعذّر حفظ بعض التعديلات. أعد تحميل الصفحة وحاول مرة أخرى.",
     "slug-taken": "لم يُحفظ رابط متجرك: متجر آخر يستخدمه. اختر رابطًا آخر.",
@@ -54,6 +57,7 @@ export const words = {
     stale: "تعذّر حفظ بعض التعديلات. أعد تحميل الصفحة لترى أحدث نسخة.",
     "design-stale": "لم يُحفظ تعديلك على التصميم: تغيّر تصميم المتجر من نافذة أو جهاز آخر بعد فتح هذه الصفحة. يظهر الآن أحدث تصميم، وتعديلك محفوظ كمسودة: افتح تصميم المتجر لتراه.",
     "theme-not-bought": "لم تشترِ هذا الثيم بعد. اشترِه من متجر الثيمات لتستخدمه.",
+    "no-room": "متجرك أكبر مما يتسع له هذا المتصفح، فلا يظهر جزء منه هنا ولا يمكن تعديله من هنا. بياناتك كلها محفوظة لدى بسطة. افتح متجرك من متصفح آخر، أو احذف ما لا تحتاجه من المنتجات أو الصور، ثم أعد تحميل الصفحة.",
     "not-ready": "لم يُحفظ: متجرك غير جاهز للنشر بعد. أكمل ما ينقصه (خطوات الإعداد، أو طريقة دفع، أو التوصيل: مع مندوبك الخاص توافق بسطة على إثباته أولًا، أو فعّل الاستلام من المتجر)، ثم احفظ مرة أخرى.",
     "plan-products": "وصلت إلى عدد المنتجات في باقتك. ما أضفته محفوظ في المنتجات المحذوفة: استعده حين تتوفر مساحة، أو اطلب الترقية.",
     "plan-next": "كود الطلب القادم ليس ضمن باقتك، فحُفظ متوقفًا.",
@@ -61,6 +65,19 @@ export const words = {
     waiting: "لم تُحفظ آخر تعديلاتك بعد: لا يوجد اتصال. هي محفوظة على هذا الجهاز وستُحفظ تلقائيًا عند عودة الاتصال.",
     close: "إغلاق",
   },
+};
+/* "no-room": the parts of the store this browser has no room for, by name (the rest of its keys are not named) */
+const parts: Record<string, { en: string; ar: string }> = {
+  "seen-products": { en: "products", ar: "المنتجات" },
+  "seen-orders": { en: "orders you added yourself", ar: "الطلبات التي أضفتها بنفسك" },
+  "seen-coupons": { en: "discounts", ar: "الخصومات" },
+  "seen-pages": { en: "info pages", ar: "صفحات المعلومات" },
+  "seen-storefront": { en: "store design", ar: "تصميم المتجر" },
+  "seen-themes": { en: "themes", ar: "الثيمات" },
+};
+export const noRoomParts = (lang: "en" | "ar", keys: readonly string[]): string => {
+  const named = keys.flatMap((k) => (Object.hasOwn(parts, k) ? [parts[k][lang]] : []));
+  return named.length ? `${lang === "ar" ? "غير ظاهر هنا" : "Not shown here"}: ${named.join(lang === "ar" ? "، " : ", ")}.` : "";
 };
 /* the button to the theme store, on the theme he has not bought (ThemeStore.tsx ?theme=) */
 const buyWords = { en: "Buy it", ar: "اشترِه" };
@@ -213,6 +230,7 @@ export function SaveNotice() {
             <>
               {/* not ready to sell: exactly what this store is missing; the general words when the answer names nothing known */}
               {(why === "not-ready" && reason && notSavedText(lang, reason.missing, reason.why)) || w[why]}
+              {why === "no-room" && ` ${noRoomParts(lang, noRoomKeys())}`}
               {buy && (
                 <>
                   {" "}

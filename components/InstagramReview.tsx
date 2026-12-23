@@ -149,7 +149,7 @@ export function ReviewCard({ lang, item, index, state, busy, onOpen, onRemove }:
           <b dir="auto">{cleanLine(item.name, PRODUCT_MAX.name) || p.untitled}</b>
           <span className="ig-rrow">
             <PriceLine lang={lang} price={item.price} sale={item.sale} />
-            <span>{item.unlimited ? p.unlimitedShort : <><span dir="ltr">{Number(item.quantity) || 0}</span> {p.piece}</>}</span>
+            <span>{item.unlimited ? p.unlimitedShort : <bdi>{p.pcs(Number(item.quantity) || 0)}</bdi>}</span>
           </span>
           {money(item.price) === null && doubtfulPrice(item.description) && <span className="ig-unsure">{w.checkPrice}</span>}
           {state === "fail" && <span className="ig-failed">{w.failed}</span>}

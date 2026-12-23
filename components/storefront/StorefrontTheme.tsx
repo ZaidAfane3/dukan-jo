@@ -14,6 +14,8 @@ import { usePublicSettings } from "../platformPublic";
 import { LEGAL_PAGES } from "../diwan/platformSettings";
 import { categoryLink, categoryOfLink, isPhoneLink, partLinkShows, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
+import { fitHeader } from "./headerFit";
+import { useWindowFocus } from "./useWindowFocus";
 import { SEARCH_MAX, searchCopy, searchIndex, searchProducts } from "./search";
 import { useMediaUrl } from "./mediaStore";
 import { StoreToneContext } from "./NoPhoto";
@@ -26,7 +28,7 @@ import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, sto
 import { isOther, menuCategories, nestCategories, sameCategory, type CategoryItem } from "./categories";
 import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
 import { PaymentMark } from "../PaymentMethodIcon";
-import { CartPanel, freeMissText, LineChoice, picturedIn, type FreeMiss, type LostLine, type StorePolicyLink } from "./Cart";
+import { CartPanel, freeAsSaved, freeMissText, LineChoice, picturedIn, type FreeShown, type LostLine, type StorePolicyLink } from "./Cart";
 import { footerColors, footerDim, footerNameSize, hex, legibleOn, readsOn } from "./footerColors";
 import { lightPage } from "./lightPage";
 import { jordanNumber, shownMobile } from "../phone";
@@ -303,13 +305,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   useEffect(() => {
     if (design) setMenu(showMenu && menuButton);
   }, [design, showMenu, menuButton]);
-  /* Escape closes the open sidebar, as it does the cart and the search (not in the designer, which opens it itself) */
-  useEffect(() => {
-    if (!menu || design) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
-    document.addEventListener("keydown", esc);
-    return () => document.removeEventListener("keydown", esc);
-  }, [menu, design]);
+  /* the open sidebar keeps the keyboard, and Escape closes it, as the cart does (not in the designer, which opens it itself) */
+  const menuBox = useRef<HTMLDivElement>(null);
+  useWindowFocus(menu && !design, menuBox, () => setMenu(false));
   const [reduceMotion, setReduceMotion] = useState(false);
   useEffect(() => setReduceMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches), []);
   /* What is in the basket: how many of each product (by product id) */
@@ -464,12 +462,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     }, 4000);
     return () => clearTimeout(t);
   }, [design, interactive, welcomeOn, welcomeKey]);
-  useEffect(() => {
-    if (!welcomeOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setWelcomeOpen(false);
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [welcomeOpen]);
+  const welcomeBox = useRef<HTMLDivElement>(null);
+  const welcomeClose = useRef<HTMLButtonElement>(null);
+  useWindowFocus(welcomeOpen && !design && welcomeOn, welcomeBox, () => setWelcomeOpen(false), { first: welcomeClose });
   const [addedBox, setAddedBox] = useState<{ p: StoreProduct; size?: string; colour?: string; at: number } | null>(null);
   useEffect(() => {
     if (!addedBox) return;
@@ -1158,15 +1153,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const signPage = ownProduct !== null ? null : ownPage;
   const signProduct = ownProduct !== null;
   const signupTo = useMemo(() => (signSlug ? { slug: signSlug, page: signPage, product: signProduct } : undefined), [signSlug, signPage, signProduct]);
-  /* the coupon's discount in the cart (CartPanel onDiscount): the free-delivery bar and the product page count the
-     products after it, as the cart and the server do */
-  const [cartOff, setCartOff] = useState(0);
-  /* and why a delivered order doesn't get free delivery although it reaches the amount (CartPanel onFreeMiss): the bar
-     and the product page then say why, never "free" while delivery is charged */
-  const [freeMiss, setFreeMiss] = useState<FreeMiss>("");
+  /* the free delivery offer as the cart works it out (CartPanel onFree): the bar and the product page say its amount,
+     why the order doesn't get it, or nothing, never "free" while delivery is charged. Until the cart says it: the
+     offer's own amount. */
+  const [cartFree, setCartFree] = useState<FreeShown | null>(null);
+  const free = useMemo(() => cartFree ?? freeAsSaved(fd, toFils(cart.total)), [cartFree, fd, cart.total]);
   const ctx: Ctx = useMemo(
-    () => ({ lang, compact, data: goods, config: look, shop, design, owner, visitor: !!visitor, signupTo, interactive, qty, off: cartOff, freeMiss, setQty: addQty, buyNow: design ? undefined : buyNow, openPage: openPageS, openProduct: openProductS, openCategory: design ? undefined : openCategoryS, hrefs: hrefs ?? undefined, showSection: showSectionS, sells }),
-    [lang, compact, goods, look, shop, design, owner, visitor, signupTo, interactive, qty, cartOff, freeMiss, addQty, buyNow, openPageS, openProductS, openCategoryS, hrefs, showSectionS, sells],
+    () => ({ lang, compact, data: goods, config: look, shop, design, owner, visitor: !!visitor, signupTo, interactive, qty, free, setQty: addQty, buyNow: design ? undefined : buyNow, openPage: openPageS, openProduct: openProductS, openCategory: design ? undefined : openCategoryS, hrefs: hrefs ?? undefined, showSection: showSectionS, sells }),
+    [lang, compact, goods, look, shop, design, owner, visitor, signupTo, interactive, qty, free, addQty, buyNow, openPageS, openProductS, openCategoryS, hrefs, showSectionS, sells],
   );
 
   /* his text and title colors, unless they vanish on his background (the same color, or too close): then automatic ones that read */
@@ -1207,12 +1201,13 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (design) return;
     e.stopPropagation();
     const to = lang === "ar" ? "en" : "ar";
-    setLang(to);
     /* an address that names a language (?lang=, a shared link) names the new one, so the address and the page agree (a
-       reload or a copied link opens what he sees) */
+       reload or a copied link opens what he sees). Asked before setLang, which takes ?lang= away (Prefs.tsx) */
+    const named = new URLSearchParams(window.location.search).has("lang");
+    setLang(to);
     try {
       const u = new URL(window.location.href);
-      if (u.searchParams.has("lang")) {
+      if (named) {
         u.searchParams.set("lang", to);
         window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
       }
@@ -1250,9 +1245,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       </button>
     ) : null;
   /* The shopper's account icon (ShopperAccount.tsx): the public store only, drawn like the header's other buttons; a text
-     header (`word`) writes «حسابي» instead */
+     header (`word`) writes «حسابي» instead. The loading screen keeps its place, so the header does not change as the store arrives */
   const accountButton = (className: string, style?: React.CSSProperties, word = false) =>
-    routed && visitor ? <AccountButton lang={lang} className={className} style={style} word={word} onOpen={openAccount} onSignOut={() => acctNow.current && closeAccount()} /> : design ? <AccountButtonLook lang={lang} className={className} style={style} word={word} /> : null;
+    routed && visitor ? <AccountButton lang={lang} className={className} style={style} word={word} onOpen={openAccount} onSignOut={() => acctNow.current && closeAccount()} /> : design || skeleton ? <AccountButtonLook lang={lang} className={className} style={style} word={word} /> : null;
   const tagline = inLang(config.identity.tagline, lang);
   /* the name shows beside the logo unless he switched it off; with no logo the name always shows */
   const nameShown = config.identity.showName !== false || !config.identity.showLogo;
@@ -1809,6 +1804,27 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const nameMid = "grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)]";
   const nameSide = "grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]";
   const nameSideEnd = "grid-cols-[minmax(max-content,1fr)_auto_minmax(0,1fr)]";
+  /* Links beside the name that do not fit go on a row of their own under it (headerFit.ts marks the row `data-under`):
+     the row's own columns then, and the links' (or the open search's) place and wrapping */
+  const fitRow = "group/fit data-[under]:gap-y-2";
+  const fitSide = `${fitRow} ${nameSide} data-[under]:grid-cols-[minmax(0,1fr)_auto]`;
+  const fitSideEnd = `${fitRow} ${nameSideEnd} data-[under]:grid-cols-[auto_minmax(0,1fr)]`;
+  const underRow = "group-data-[under]/fit:col-span-full group-data-[under]/fit:row-start-2 group-data-[under]/fit:justify-self-center";
+  const underLinks = `${underRow} group-data-[under]/fit:flex-wrap group-data-[under]/fit:justify-center group-data-[under]/fit:gap-y-1`;
+  /* measured before each paint that can change it: the store's width, the words, the buttons; and again once the store's
+     letters arrive (they change the words' width) */
+  const fitKey = JSON.stringify([config.nav, config.identity, h, data.name, tagline, navLinks.map((l) => l.name), lang, compact, width, cart.count]);
+  useLayoutEffect(() => {
+    /* the running store takes over from the first page's script (its loading screen leaves it to the store) */
+    if (!skeleton) (window as { __sfFit?: MutationObserver }).__sfFit?.disconnect();
+    const fit = () => {
+      headNode.current?.querySelectorAll("[data-under]:not([data-fit])").forEach((r) => r.removeAttribute("data-under"));
+      headNode.current?.querySelectorAll<HTMLElement>("[data-fit]").forEach(fitHeader);
+    };
+    fit();
+    document.fonts?.addEventListener?.("loadingdone", fit);
+    return () => document.fonts?.removeEventListener?.("loadingdone", fit);
+  }, [fitKey, skeleton, searchOpen]);
   /* the chosen navigation style decides the header, with or without links in it: adding the first link only adds a link,
      it does not change how the whole header looks */
   const pillHeader = config.nav.style === "pill";
@@ -1839,15 +1855,18 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   });
   const navOn = navHere >= 0 ? navHere : onHome && navPicked !== null ? navPicked : design && navSpotted ? 0 : -1;
   /* The pill header: the name in a dark pill, the links in a white pill (the chosen one colored), and a round basket button */
+  /* on a phone with every button on (menu, language, search, account, basket) the name had no room left: the language
+     button goes into the side menu, and the logo and the buttons are a little smaller */
+  const pillTight = compact && pillHeader && !!h.showMenu && !!h.showLanguage && h.showSearch && h.showCart && !!((routed && visitor) || design || skeleton);
   const pillBrand = (
-    <a href={homeHref} data-spot="identity" onClick={brandClick} className="inline-flex min-w-0 max-w-full items-center gap-2.5 px-5 py-2 text-xl font-extrabold" style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give tile />}
+    <a href={homeHref} data-spot="identity" onClick={brandClick} className={`inline-flex min-w-0 max-w-full items-center font-extrabold ${pillTight ? "gap-2 px-2.5 py-1.5 text-base" : "gap-2.5 px-5 py-2 text-xl"}`} style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={pillTight ? Math.min(logoPx, 32) : logoPx} give tile />}
       {namePlace ?? <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right" style={{ fontSize: nameSizeOwn }} title={data.name}>{data.name}</span>}
     </a>
   );
   /* With the search open, the pill of links turns into the search field in the same place, and the links are hidden until it closes */
   const pillSearch = (
-    <label data-search-zone onClick={(e) => e.stopPropagation()} className={`relative flex h-[46px] w-full min-w-[16rem] ${{ small: "max-w-xs", medium: "max-w-md", large: "max-w-xl" }[config.nav.searchSize ?? "medium"]} items-center gap-2 border-2 border-[var(--sf-text)] bg-white px-4`} style={{ borderRadius: "var(--sf-pill)" }}>
+    <label data-search-zone onClick={(e) => e.stopPropagation()} className={`relative flex h-[46px] w-full min-w-[16rem] ${underRow} ${{ small: "max-w-xs", medium: "max-w-md", large: "max-w-xl" }[config.nav.searchSize ?? "medium"]} items-center gap-2 border-2 border-[var(--sf-text)] bg-white px-4`} style={{ borderRadius: "var(--sf-pill)" }}>
       <span className="shrink-0 text-sf-text/60">{icons.search}</span>
       <input
         {...suggestProps("pill")}
@@ -1868,7 +1887,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     </label>
   );
   const pillNav = (
-    <nav aria-label={c.pages} className="flex items-center gap-1 border-2 border-[var(--sf-text)] bg-white p-1 text-sm font-bold" style={{ ...onWhite, borderRadius: "var(--sf-pill)" }}>
+    <nav aria-label={c.pages} className={`mx-auto flex shrink-0 items-center gap-1 border-2 border-[var(--sf-text)] bg-white p-1 text-sm font-bold ${underLinks}`} style={{ ...onWhite, borderRadius: "var(--sf-pill)" }}>
       {navLinks.map((l, i) => l.menu ? megaFor(l, "whitespace-nowrap px-4 py-1.5 transition duration-200 hover:bg-black/[0.07]", { borderRadius: "var(--sf-pill)", ...(linkColor(l.color, "#ffffff") ? { color: l.color } : {}) }) : (
         <a
           key={i}
@@ -1887,10 +1906,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const pillUnder = pillMiddle === "search" ? (
     <div className="mt-3 flex justify-center">{pillSearch}</div>
   ) : pillMiddle === "links" ? (
-    <div className="mt-3 flex justify-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{pillNav}</div>
+    /* (centred by the links' own margins: a row centred by its box could not be slid back to its first link) */
+    <div className="mt-3 flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{pillNav}</div>
   ) : null;
   /* The other buttons of the header follow their switches in the pill header too: menu, search, account, language */
-  const pillIcon = "relative grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)] bg-white transition hover:-translate-y-0.5";
+  const pillIcon = `relative grid ${pillTight ? "h-10 w-10" : "h-11 w-11"} shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)] bg-white transition hover:-translate-y-0.5`;
   const pillMenu = h.showMenu && (
     <button type="button" onClick={(e) => { e.stopPropagation(); setMenu(true); }} aria-label={c.menu} data-spot="menu" className={pillIcon} style={onWhite}>
       {icons.menu}
@@ -1909,7 +1929,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   );
   const pillExtras = (
     <>
-      {langButton(pillIcon, onWhite)}
+      {!pillTight && langButton(pillIcon, onWhite)}
       {h.showSearch && searchAlways && pillBar}
       {h.showSearch && !searchAlways && (
         <button type="button" data-search-zone onClick={(e) => { e.stopPropagation(); setSearchOpen((v) => !v); }} aria-label={config.texts.search[lang] || c.search} aria-expanded={searchOpen} className={`${pillIcon} ${searchOpen ? "!bg-[var(--sf-text)] !text-[var(--sf-bg)]" : ""}`} style={searchOpen ? undefined : onWhite}>
@@ -1923,7 +1943,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      picked none (it used to be Lamma's mint in every theme; Lamma keeps its mint because its theme sets cartColor itself) */
   const pillCartBg = config.nav.cartColor || "#ae72ff";
   const pillCart = h.showCart && (
-    <button type="button" onClick={openCart} data-open-cart aria-label={`${c.cart}: ${cart.count}`} className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]" style={{ background: pillCartBg, ...surfaceInk(ctx, pillCartBg), ...(config.nav.cartColor ? {} : { color: "#1f0433" }) }}>
+    <button type="button" onClick={openCart} data-open-cart aria-label={`${c.cart}: ${cart.count}`} className={`relative grid ${pillTight ? "h-10 w-10" : "h-11 w-11"} shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]`} style={{ background: pillCartBg, ...surfaceInk(ctx, pillCartBg), ...(config.nav.cartColor ? {} : { color: "#1f0433" }) }}>
       {icons.bag}
       {cart.count > 0 && <span className="absolute -start-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-[var(--sf-text)] px-1 text-[10px] font-extrabold text-[var(--sf-text)]" style={config.theme.saleColor ? { background: "var(--sf-sale)", color: "var(--sf-onsale)" } : { background: "#ff8fb1", ...surfaceInk(ctx, "#ff8fb1") }}>{cart.count}</span>}
     </button>
@@ -2028,7 +2048,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       )}
       {data.isDemo && design && <p className="px-4 py-2 text-center text-xs font-medium" style={{ background: "color-mix(in srgb, var(--sf-primary) 10%, white)" }}>{c.sample}</p>}
 
-      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l, labels) => linkProps(l, ctx, labels)} linkShows={partShows} noReturns={sells.returns === null} returnDays={sells.returnDays} spotted={spotted("announcement")} />
+      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total), priceLang(config.theme.prices, lang), free) : ""} freeAmount={sells.delivers && fd.on && free.from !== null ? freeDeliveryAmount(free.from, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total) <= 0} offerColor={primary} linkFor={(l, labels) => linkProps(l, ctx, labels)} linkShows={partShows} noReturns={sells.returns === null} returnDays={sells.returnDays} spotted={spotted("announcement")} />
 
       {/* see-through over the cover (glassTop above): no bar, no line, white words with a soft shadow (the white buttons and
           the search box keep their own words, with no shadow); it takes no room, so the cover runs up under it */}
@@ -2054,13 +2074,13 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             </div>
           ) : nameEnd ? (
             /* mirrored: buttons | links | name, the menu button at the outer edge */
-            <div className={`grid ${nameSideEnd} items-center gap-6 px-8 py-4`}>
+            <div data-fit="side" suppressHydrationWarning className={`grid ${fitSideEnd} items-center gap-6 px-8 py-4`}>
               <div className="flex flex-row-reverse items-center justify-end gap-2">{pillExtras}{pillCart}</div>
               {pillMiddle === "search" ? pillSearch : pillMiddle === "links" ? pillNav : <span />}
               <div className="flex min-w-0 flex-row-reverse items-center justify-start gap-2">{pillMenu}{pillBrand}</div>
             </div>
           ) : (
-            <div className={`grid ${nameSide} items-center gap-6 px-8 py-4`}>
+            <div data-fit="side" suppressHydrationWarning className={`grid ${fitSide} items-center gap-6 px-8 py-4`}>
               <div className="flex min-w-0 items-center justify-start gap-2">{pillMenu}{pillBrand}</div>
               {pillMiddle === "search" ? pillSearch : pillMiddle === "links" ? pillNav : <span />}
               <div className="flex items-center justify-end gap-2">{pillExtras}{pillCart}</div>
@@ -2068,8 +2088,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           )
         ) : linksHeader ? (
           centered && !compact && config.nav.place === "start" ? (
-            <div className={`grid ${nameMid} items-center gap-6 px-8 py-7`}>
-              <nav aria-label={c.pages} className="flex items-center justify-start gap-7 text-[14px] font-light tracking-[0.04em]">
+            /* (with the links under it, the name keeps the middle and the buttons their side) */
+            <div data-fit="middle" suppressHydrationWarning className={`grid ${fitRow} ${nameMid} items-center gap-6 px-8 py-7 [&>:nth-child(2)]:data-[under]:col-start-2 [&>:nth-child(3)]:data-[under]:col-start-3`}>
+              <nav aria-label={c.pages} className={`flex items-center justify-start gap-7 whitespace-nowrap text-[14px] font-light tracking-[0.04em] [&>*]:shrink-0 ${underLinks}`}>
                 {menuBtn}
                 {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[44px] items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
                   <a key={i} {...navA(l)} className="inline-flex min-h-[44px] items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
@@ -2085,7 +2106,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                 <div className="min-w-0">{brand}</div>
                 <div className="flex items-center justify-end">{plainActions}</div>
               </div>
-              <nav aria-label={c.pages} className="mt-2 flex items-center justify-center gap-9 text-[14px]">
+              <nav aria-label={c.pages} className="mt-2 flex flex-wrap items-center justify-center gap-x-9 gap-y-1 text-[14px]">
                 {navLinks.map((l, i) => l.menu ? megaFor(l, "text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
                   <a key={i} {...navA(l)} className="inline-block text-[var(--sf-text)] transition duration-200 hover:-translate-y-0.5 hover:text-[var(--sf-primarytext,var(--sf-primary))]" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
                 ))}
@@ -2113,10 +2134,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             </div>
           ) : (
             /* name | links | buttons, or mirrored when the name sits at the end (the menu button at the outer edge) */
-            <div className={`grid ${nameEnd ? nameSideEnd : nameSide} items-center gap-6 px-8 py-3`}>
+            <div data-fit="side" suppressHydrationWarning className={`grid ${nameEnd ? fitSideEnd : fitSide} items-center gap-6 px-8 py-3`}>
               {nameEnd && plainActions}
               {!nameEnd && <div className="flex min-w-0 items-center justify-start gap-3">{menuBtn}{brand}</div>}
-              <nav aria-label={c.pages} className="flex items-center gap-9 text-[14px]">
+              <nav aria-label={c.pages} className={`flex items-center gap-9 whitespace-nowrap text-[14px] [&>*]:shrink-0 ${underLinks}`}>
                 {navLinks.map((l, i) => l.menu ? megaFor(l, "text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
                   <a key={i} {...navA(l)} className="inline-block text-[var(--sf-text)] transition duration-200 hover:-translate-y-0.5 hover:text-[var(--sf-primarytext,var(--sf-primary))]" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
                 ))}
@@ -2156,7 +2177,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         {/* with the sidebar button, his links sit in a bar of their own under the header, above the first section
             (like "Men, Women, Kids"); on a phone the bar slides sideways */}
         {config.nav.style === "button" && navLinks.length > 0 && (
-          <nav aria-label={c.pages} className={`flex items-center gap-7 overflow-x-auto whitespace-nowrap border-t text-[14px] font-semibold [scrollbar-width:none] ${compact ? "px-4 py-2" : "px-8 py-2.5"} ${centered && !compact ? "justify-center" : ""}`} style={{ borderTopColor: "color-mix(in srgb, var(--sf-text) 10%, transparent)" }}>
+          <nav aria-label={c.pages} className={`flex items-center gap-7 overflow-x-auto whitespace-nowrap border-t text-[14px] font-semibold [scrollbar-width:none] ${compact ? "px-4 py-2" : "px-8 py-2.5"} ${centered && !compact ? "[&>:first-child]:ms-auto [&>:last-child]:me-auto" : ""}`} style={{ borderTopColor: "color-mix(in srgb, var(--sf-text) 10%, transparent)" }}>
             {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[36px] shrink-0 items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
               <a key={i} {...navA(l)} className="inline-flex min-h-[36px] shrink-0 items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
             ))}
@@ -2181,9 +2202,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         </p>
       )}
       {welcomeOpen && !design && welcomeOn && (
-        <div className="fixed inset-0 z-[75] grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={lang === "ar" ? "نافذة ترحيب" : "Welcome"} onMouseDown={(e) => e.target === e.currentTarget && setWelcomeOpen(false)}>
+        <div ref={welcomeBox} tabIndex={-1} className="fixed inset-0 z-[75] grid place-items-center bg-black/50 p-4 outline-none" role="dialog" aria-modal="true" aria-label={lang === "ar" ? "نافذة ترحيب" : "Welcome"} onMouseDown={(e) => e.target === e.currentTarget && setWelcomeOpen(false)}>
           <div className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[var(--sf-r2)] bg-[var(--sf-bg)] text-[var(--sf-text)] shadow-2xl">
-            <button type="button" autoFocus onClick={() => setWelcomeOpen(false)} aria-label={lang === "ar" ? "إغلاق" : "Close"} className="absolute end-2 top-2 z-10 grid h-10 w-10 place-items-center rounded-full bg-white/90 text-xl text-[#1c1a17] shadow">×</button>
+            <button ref={welcomeClose} type="button" onClick={() => setWelcomeOpen(false)} aria-label={lang === "ar" ? "إغلاق" : "Close"} className="absolute end-2 top-2 z-10 grid h-10 w-10 place-items-center rounded-full bg-white/90 text-xl text-[#1c1a17] shadow">×</button>
             {welcomeSignup(config.sections, ctx)}
           </div>
         </div>
@@ -2207,7 +2228,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           </button>
         </div>
       )}
-      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} catList={data.catList} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(from, ordered) => (from === "quick" ? setQuick((m) => (m ? {} : m)) : setQtyMap((m) => withoutOrdered(m, ordered)))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
+      {!design && interactive && <CartPanel catList={data.catList} onFree={quick ? undefined : setCartFree} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(from, ordered) => (from === "quick" ? setQuick((m) => (m ? {} : m)) : setQtyMap((m) => withoutOrdered(m, ordered)))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": `${headH}px` } as React.CSSProperties) : {}) }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} slug={visitor.setup.slug} policy={returnPolicy} onTab={openAccount} onClose={closeAccount} />
@@ -2310,8 +2331,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
            header stays in view, so its menu button can be pressed anywhere down the page: on the store the sidebar is over
            the screen where he is (fixed, as tall as the screen), not at the top of the page; the designer keeps it in its
            preview. Above the Back to top button (z-40). */
-        <div className={`${design ? "absolute" : "fixed"} inset-0 z-50 flex ${nameEnd ? "justify-end" : ""}`} role="dialog" aria-modal="true" aria-label={c.menu}>
-          <button type="button" aria-label={c.close} onClick={() => setMenu(false)} className="absolute inset-0 bg-black/40" />
+        <div ref={menuBox} tabIndex={-1} className={`${design ? "absolute" : "fixed"} inset-0 z-50 flex outline-none ${nameEnd ? "justify-end" : ""}`} role="dialog" aria-modal="true" aria-label={c.menu}>
+          <button type="button" tabIndex={-1} aria-label={c.close} onClick={() => setMenu(false)} className="absolute inset-0 bg-black/40" />
           <nav className={`relative z-10 flex h-full w-80 max-w-[85%] flex-col gap-6 overflow-y-auto overscroll-contain p-6 shadow-2xl ${config.theme.titleStyle === "pop" ? (nameEnd ? "border-s-2 border-[var(--sf-text)]" : "border-e-2 border-[var(--sf-text)]") : ""}`} style={{ background: "var(--sf-bg)", color: "var(--sf-text)" }}>
             <div className="flex items-center justify-between">
               {config.nav.style === "pill" ? pillBrand : brand}
@@ -2319,6 +2340,13 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                 {icons.close}
               </button>
             </div>
+            {/* the language button, when the phone's pill header has no room for it (pillTight) */}
+            {pillTight && (
+              <button type="button" onClick={(e) => { switchLang(e); if (!design) setMenu(false); }} aria-label={langLabel} lang={lang === "ar" ? "en" : "ar"} className="flex min-h-[44px] w-full shrink-0 items-center gap-2.5 rounded-full border-2 border-[var(--sf-text)] bg-white px-5 text-start text-base font-bold" style={onWhite}>
+                <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" /></svg>
+                {lang === "ar" ? "English" : "العربية"}
+              </button>
+            )}
             {config.drawer.items.filter(drawerShows).map((it) => {
               /* sub: a dropdown of the header, a group that opens in place (MegaMenu.tsx DrawerDropdown) */
               /* page: the store page the row opens (a page shows once in the side menu, see sidePageListed) */
@@ -2399,20 +2427,19 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
 }
 
 /* The free delivery amount with its currency ("25 JOD" / "٢٥ د.أ"), as the bar's offer writes it */
-const freeDeliveryAmount = (fd: FreeDelivery, prices: "en" | "ar") => `${moneyIn(fd.min, prices)} ${currency(prices)}`;
+const freeDeliveryAmount = (from: number, prices: "en" | "ar") => `${moneyIn(from, prices)} ${currency(prices)}`;
 
 /* The "free delivery above ..." offer from the Marketing menu, worded for the customer's basket:
    the offer itself, how much is left to add, or that the order already gets it. */
-function freeDeliveryText(fd: FreeDelivery, lang: "en" | "ar", total: number, prices: "en" | "ar", miss: FreeMiss = ""): string {
+function freeDeliveryText(fd: FreeDelivery, lang: "en" | "ar", total: number, prices: "en" | "ar", { left, from, miss }: FreeShown): string {
   if (!fd.on) return "";
   const ar = lang === "ar";
   const cur = currency(prices);
   const money = (n: number) => moneyIn(n, prices);
-  const left = fd.min - total;
-  if (total <= 0) return ar ? `توصيل مجاني للطلبات فوق ${freeDeliveryAmount(fd, prices)}` : `Free delivery on orders above ${freeDeliveryAmount(fd, prices)}`;
+  if (total <= 0) return from === null ? "" : ar ? `توصيل مجاني للطلبات فوق ${freeDeliveryAmount(from, prices)}` : `Free delivery on orders above ${freeDeliveryAmount(from, prices)}`;
+  /* no amount can be promised: why, when there is a reason to say */
+  if (miss || left === null) return miss ? freeMissText(miss, lang) : "";
   if (left > 0) return ar ? `أضف ${money(left)} ${cur} للحصول على توصيل مجاني` : `Add ${money(left)} ${cur} more for free delivery`;
-  /* the amount is reached, but the cart charges delivery: why (see CartPanel onFreeMiss) */
-  if (miss) return freeMissText(miss, lang);
   return ar ? "طلبك يحصل على توصيل مجاني" : "Your order gets free delivery";
 }
 

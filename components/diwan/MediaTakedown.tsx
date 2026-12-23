@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { OwnPasswordField, passwordAgainWords } from "./passwordAgain";
+import { useUnsaved } from "./useUnsaved";
 import { area, Btn, card, field, send, useFmt, useT } from "./ui";
 
 /* Takes one store file down for good (app/api/diwan/media): a merchant's picture or video at /media/<id> that should not
@@ -20,6 +21,8 @@ export default function MediaTakedown() {
   const [myPassword, setMyPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "error" | "ok"; text: string } | null>(null);
+
+  useUnsaved(reason.trim(), 0, busy, "takedown");
 
   const look = async () => {
     setNote(null);

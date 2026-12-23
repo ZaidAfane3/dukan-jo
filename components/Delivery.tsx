@@ -480,6 +480,7 @@ export function Delivery() {
                   invalid={!!errors.proof}
                   describedBy={errors.proof ? "d-proof-err" : undefined}
                   busy={proof.busy}
+                  busyLabel={s.proofSending}
                   disabled={!proof.ready || proofsInPlay(proof.proofs) >= MAX_PROOFS}
                   label={s.proofAdd}
                   note={proof.ready && <span dir="ltr">{proofsInPlay(proof.proofs)}/{MAX_PROOFS}</span>}

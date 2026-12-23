@@ -48,6 +48,7 @@ import { usePageTitle } from "./pageTitle";
 import { AnimatedNumber, Change, changeOf, changeTone, InfoTip, Money, mulberry32, pctDecimals, pointed, RefreshButton, type HelpInfo } from "./reportBits";
 import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
+import { arNoun, viewsText, visitsText } from "./arCount";
 import { reportsCopy } from "./reportsContent";
 import { PaymentMark, type PaymentMethod } from "./PaymentMethodIcon";
 import { activityData, ReportsActivity, Seg } from "./ReportsActivity";
@@ -377,7 +378,7 @@ const real = {
     byStatus: { title: "Orders by status", desc: "Where the period's orders stood at the end of the period (now, for a period running to today)." },
     bySource: { title: "Orders by source", desc: "Orders placed in your online store, and orders you added yourself." },
     byWay: { title: "Delivery or pickup", desc: "How the period's orders reach your customers." },
-    ways: ["Delivered", "Picked up from the store"],
+    ways: ["Delivered", "Picked up from the store", "Nothing to deliver"],
     byDay: { title: "Orders by day", desc: "How many orders came in each day of the period." },
     customers: { title: "Customers", desc: "Different customers who bought in the period, told apart by phone number or email. An order cancelled before it became a sale, and test orders, aren't counted; an order refunded or cancelled after it was sold stays on its sale day, and its refund shows under Refunds on the refund day." },
     newCustomers: { title: "New customers", desc: "Customers whose first purchase from your store is in this period." },
@@ -424,7 +425,7 @@ const real = {
     byStatus: { title: "الطلبات حسب الحالة", desc: "أين كانت طلبات الفترة في نهاية الفترة (الآن، لفترة تنتهي اليوم)." },
     bySource: { title: "الطلبات حسب المصدر", desc: "طلبات من متجرك الإلكتروني، وطلبات أضفتها بنفسك." },
     byWay: { title: "توصيل أو استلام", desc: "كيف تصل طلبات الفترة إلى عملائك." },
-    ways: ["توصيل", "استلام من المتجر"],
+    ways: ["توصيل", "استلام من المتجر", "لا شيء للتوصيل"],
     byDay: { title: "الطلبات حسب اليوم", desc: "كم طلبًا وصل في كل يوم من أيام الفترة." },
     customers: { title: "العملاء", desc: "العملاء المختلفون الذين اشتروا خلال الفترة، نميّزهم برقم الهاتف أو البريد. لا تُحسب الطلبات التي أُلغيت قبل أن تصير مبيعة ولا الطلبات التجريبية؛ والطلب الذي استرجعته أو ألغيته بعد بيعه يبقى في يوم بيعه، ويظهر استرجاعه في المرتجعات يوم الاسترجاع." },
     newCustomers: { title: "عملاء جدد", desc: "عملاء كان أول شراء لهم من متجرك في هذه الفترة." },
@@ -553,9 +554,9 @@ const seen = {
       "The visitors of the last 7 days, today included. Each day's visitors are added up, so someone who came on two days counts twice.",
       "The visitors of the last 30 days, today included. Each day's visitors are added up, so someone who came on two days counts twice.",
     ],
-    visitors: "visitors",
-    visits: (n: number) => (n === 1 ? "1 visit" : `${n.toLocaleString("en-US")} visits`),
-    views: (n: number) => (n === 1 ? "1 page view" : `${n.toLocaleString("en-US")} page views`),
+    visitors: (n: number) => (n === 1 ? "visitor" : "visitors"),
+    visits: (n: number) => visitsText(n, false),
+    views: (n: number) => viewsText(n, false),
     chart: { title: "Visitors over time", desc: "Different people who opened your store in each hour of the last 24 hours, or each day of the last 30 days." },
     hours: "24 hours",
     days: "30 days",
@@ -582,9 +583,9 @@ const seen = {
       "زوار آخر 7 أيام مع اليوم. تُجمع أعداد زوار كل يوم، فمن جاء في يومين يُحسب مرتين.",
       "زوار آخر 30 يومًا مع اليوم. تُجمع أعداد زوار كل يوم، فمن جاء في يومين يُحسب مرتين.",
     ],
-    visitors: "زائر",
-    visits: (n: number) => (n === 1 ? "زيارة واحدة" : n === 2 ? "زيارتان" : n >= 3 && n <= 10 ? `${n} زيارات` : `${n.toLocaleString("en-US")} زيارة`),
-    views: (n: number) => (n === 1 ? "مشاهدة صفحة واحدة" : `${n.toLocaleString("en-US")} مشاهدة صفحة`),
+    visitors: (n: number) => arNoun(n, { one: "زائر", few: "زوار", many: "زائرًا" }),
+    visits: (n: number) => visitsText(n, true),
+    views: (n: number) => viewsText(n, true),
     chart: { title: "الزوار عبر الوقت", desc: "الأشخاص المختلفون الذين فتحوا متجرك في كل ساعة من آخر 24 ساعة، أو كل يوم من آخر 30 يومًا." },
     hours: "24 ساعة",
     days: "30 يومًا",
@@ -732,7 +733,7 @@ function VisitorsReport({ productNames }: { productNames: Map<number, string> })
             ) : (
               <div className="flex flex-1 flex-col items-center justify-center gap-1 text-center">
                 <p className="dk-kpi dk-kpi-lg text-4xl text-primary"><span dir="ltr"><AnimatedNumber value={t.visitors} /></span></p>
-                <p className="text-xs font-semibold text-muted">{v.visitors}</p>
+                <p className="text-xs font-semibold text-muted">{v.visitors(t.visitors)}</p>
                 <p className="mt-2 text-xs text-muted">{v.visits(t.visits)} · {v.views(t.views)}</p>
               </div>
             )}
@@ -757,7 +758,7 @@ function VisitorsReport({ productNames }: { productNames: Map<number, string> })
         {shown && (
           <div className="mt-4 rounded-xl bg-soft px-4 py-3 text-xs" dir="auto">
             <p className="font-bold">{shown.label}</p>
-            <p className="mt-1 text-muted"><span className="font-semibold text-fg">{shown.visitors.toLocaleString("en-US")}</span> {v.visitors} · {v.views(shown.views)}</p>
+            <p className="mt-1 text-muted"><span className="font-semibold text-fg">{shown.visitors.toLocaleString("en-US")}</span> {v.visitors(shown.visitors)} · {v.views(shown.views)}</p>
           </div>
         )}
         {loading && <Placeholder className="mt-4 h-36 w-full" />}
@@ -770,7 +771,7 @@ function VisitorsReport({ productNames }: { productNames: Map<number, string> })
               onMouseLeave={() => setHover(null)}
               onFocus={() => setHover(i)}
               onBlur={() => setHover(null)}
-              aria-label={`${b.label}: ${b.visitors} ${v.visitors}`}
+              aria-label={`${b.label}: ${b.visitors} ${v.visitors(b.visitors)}`}
               className={`flex-1 rounded-sm transition-all duration-500 ${hover === i ? "bg-deep" : b.visitors ? "bg-brand" : "bg-lavender-tint"}`}
               style={{ height: `${b.visitors ? Math.max((b.visitors / peak) * 100, 8) : 4}%` }}
             />
@@ -903,7 +904,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
         {card("ro-cancel", w.cancel, <Rate value={o.cancelRate} tone="text-rose-500" labels={w.cancelItems} a={o.byStatus.cancelled} b={o.all} />)}
         {card("ro-status", w.byStatus, <Bars rows={STATUS_KEYS.map((k) => ({ label: st[k], value: o.byStatus[k] }))} />)}
         {card("ro-source", w.bySource, <Bars rows={[{ label: ordersCopy[lang].channels[1], value: o.online }, { label: ordersCopy[lang].channels[0], value: o.manual }]} />)}
-        {card("ro-way", w.byWay, <Bars rows={[{ label: w.ways[0], value: o.delivery }, { label: w.ways[1], value: o.pickup }]} />)}
+        {card("ro-way", w.byWay, <Bars rows={[{ label: w.ways[0], value: o.delivery }, { label: w.ways[1], value: o.pickup }, ...(o.nothing ? [{ label: w.ways[2], value: o.nothing }] : [])]} />)}
         {card(
           "ro-day",
           w.byDay,
@@ -1134,14 +1135,17 @@ function Payments({ p, lang }: { p: PageFigures["pay"]; lang: "ar" | "en" }) {
     : "var(--r-soft) 0% 100%";
   return (
     <section className="rp-card rp-s4 rp-reveal" style={{ animationDelay: "0.15s" }}>
-      <h2 style={{ marginBottom: 14 }}>{w.payments}</h2>
+      <h2 style={{ marginBottom: 14 }}>
+        <HelpTip info={{ title: w.payments, desc: w.paymentsNote }} />
+        {w.payments}
+      </h2>
       <div className="rp-pay">
         <div className="rp-ring" style={{ background: `conic-gradient(${ring})` }}>
           <div>
             <div>
               <b>{total.toLocaleString("en-US")}</b>
-              {/* "1 order", not "1 orders" (Arabic keeps «طلب» under any number) */}
-              <small>{lang === "en" && total === 1 ? "order" : w.ordersUnit}</small>
+              {/* the noun its number takes: "1 order", «33 طلبًا» */}
+              <small>{w.ordersUnit(total)}</small>
             </div>
           </div>
         </div>

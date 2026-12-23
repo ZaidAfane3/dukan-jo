@@ -333,6 +333,7 @@ function addOrders(list: readonly OrdersReport[]): OrdersReport {
     byDay: list.flatMap((o) => o.byDay),
     delivery: addN(list.map((o) => o.delivery)),
     pickup: addN(list.map((o) => o.pickup)),
+    nothing: addN(list.map((o) => o.nothing ?? 0)),
     online: addN(list.map((o) => o.online)),
     manual: addN(list.map((o) => o.manual)),
     cancelRate: ratePercent(byStatus.cancelled, all),

@@ -4,6 +4,8 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNo
 import type { Lang } from "../content";
 import type { FreeDelivery } from "../freeDeliveryStore";
 import { feeOpenWords } from "../feeOpen";
+import { CASH_WORDS } from "../customerOrderWords";
+import type { NoticeWay } from "../orderNoticeRules";
 import { pushNotification } from "../notifications";
 import { payNote, refreshPublicSettings, shipCityLists, storePayKey, storePays, usePublicSettings } from "../platformPublic";
 import { LEVEL_NAMES, SHIP_LEVELS, type LegalPage, type ShipLevel } from "../diwan/platformSettings";
@@ -12,7 +14,7 @@ import { jordanMobile } from "../phone";
 import { lineName } from "../productWords";
 import { checkCheckout, isCity, pickedIn, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, priceCart, productColours, productSizes, sellableStock, colourName, toFils, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
 import { cleanCoupon, COUPON_CODE, discountType, type Coupon, type CouponRefusal } from "../records";
-import { appliedLabel, countDiscountUses, LEGACY_FD_ID, priceDiscounts, runningNextCoupon, sentDiscounts, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
+import { appliedLabel, countDiscountUses, LEGACY_FD_ID, moreForFree, priceDiscounts, runningNextCoupon, sentDiscounts, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
 import { loadDiscounts } from "../freeDeliveryStore";
 import { phoneDigits } from "../records";
 import { nextOrderNumber } from "../orderNumbers";
@@ -25,6 +27,7 @@ import { attemptRefused, keepAttempt, keepNow, keptAttempt, orderAnswered, type 
 import { cartKey, cartLinkOf, useServerCart } from "./visitorCart";
 import { PIC_SIZES } from "../picture";
 import { useVisitorRefresh, useVisitorStore } from "./visitorStore";
+import { discountNow, heardClock, rightTime, useStoreClock } from "./storeClock";
 import { motion, useReducedMotion } from "framer-motion";
 import { hasPayLogo, PaymentMethodIcon } from "../PaymentMethodIcon";
 import { CopyGlyph, CopyStatus, useCopyFeedback } from "../CopyButton";
@@ -111,7 +114,6 @@ const words = {
     hintCard: "The store will contact you about payment",
     /* paying by card is not here yet (owner, 15 Dec 2026): shown greyed out after the ways there are, never picked */
     cardSoon: "Card · coming soon",
-    payCash: "Cash on delivery",
     payCard: "Card",
     cardNote: "No card details are asked and nothing is charged now. The store will contact you about payment.",
     /* PLACEHOLDER until merchants can add their own CliQ alias: shown when Diwan has no CliQ note */
@@ -153,6 +155,8 @@ const words = {
     notCopied: "Couldn't copy the order number",
     cashNext: "Pay in cash when your order arrives.",
     cashNextPickup: "Pay in cash when you collect your order from the store.",
+    /* nothing to deliver */
+    cashNextNone: "Pay the store in cash.",
     cardNext: "Nothing was charged to your card. The store will contact you about payment.",
     placedCard: "Nothing was charged to your card.",
     yourOrder: "Your order",
@@ -290,7 +294,6 @@ const words = {
     hintCash: "ادفع نقدًا عند استلام الطلب",
     hintCard: "سيتواصل معك المتجر بخصوص الدفع",
     cardSoon: "بطاقة · قريبًا",
-    payCash: "الدفع عند الاستلام",
     payCard: "بطاقة",
     cardNote: "لا تُطلب بيانات البطاقة ولا يُخصم أي مبلغ الآن. سيتواصل معك المتجر بخصوص الدفع.",
     cliqDefault: "بعد تأكيد الطلب سيرسل لك المتجر اسم كليك الخاص به للدفع.",
@@ -324,6 +327,7 @@ const words = {
     notCopied: "تعذّر نسخ رقم الطلب",
     cashNext: "ادفع نقدًا عند وصول طلبك.",
     cashNextPickup: "ادفع نقدًا عند استلام طلبك من المتجر.",
+    cashNextNone: "ادفع للمتجر نقدًا.",
     cardNext: "لم يُخصم أي مبلغ من بطاقتك. سيتواصل معك المتجر بخصوص الدفع.",
     placedCard: "لم يُخصم أي مبلغ من بطاقتك.",
     yourOrder: "طلبك",
@@ -464,7 +468,7 @@ function previewCustomer(phone: string, email: string): DiscountCustomer {
 }
 
 /* The order saved for the merchant: the same shape as the orders of the dashboard (components/Orders.tsx) */
-function saveOrder(o: { customer: string; phone: string; total: number; items: (PricedLine & { image?: string })[]; fulfil: Fulfil; city: string; address: string; note: string; pay: Pay; coupon?: { code: string; discount: number }; /* the discounts it got (the Discounts page) */ discounts?: AppliedDiscount[]; /* the delivery fee inside the total, for his reports */ delivery: number; /* the store confirms the fee */ feeOpen?: boolean }): number | null {
+function saveOrder(o: { customer: string; phone: string; total: number; items: (PricedLine & { image?: string })[]; fulfil: Fulfil; city: string; address: string; note: string; pay: Pay; coupon?: { code: string; discount: number }; /* the discounts it got (the Discounts page) */ discounts?: AppliedDiscount[]; /* the delivery fee inside the total, for his reports */ delivery: number; /* the store confirms the fee */ feeOpen?: boolean; /* nothing to deliver */ shipBy?: "none" }): number | null {
   try {
     const list = readList("seen-orders");
     /* the next number the store never gave (orderNumbers.ts), so it never meets another order's */
@@ -484,8 +488,14 @@ function saveOrder(o: { customer: string; phone: string; total: number; items: (
 /* An automatic discount taken off at checkout because it isn't for this customer, and why */
 type Gone = { name: string; why: "new" | "back" | "once" };
 
-/** Why a delivered order doesn't get free delivery (CartPanel onFreeMiss) */
+/** Why a delivered order doesn't get free delivery ("" too when there is nothing true to say) */
 export type FreeMiss = "" | "comb" | "speed";
+/** The free delivery offer as the basket stands, for the store's bar and product page (CartPanel onFree): `left` more to
+    add (0: it has it; null: no amount can be promised, `miss` says why), and `from` for an empty basket (components/
+    discounts.ts moreForFree) */
+export type FreeShown = { left: number | null; from: number | null; miss: FreeMiss };
+/** Before the cart said it (and in the designer): the offer's own amount. `spent`: the basket after its discounts */
+export const freeAsSaved = (fd: FreeDelivery, spent: number): FreeShown => ({ left: fd.on ? toFils(Math.max(0, fd.min - spent)) : null, from: fd.on ? fd.min : null, miss: "" });
 /** The store's bar and product page, said instead of "Your order gets free delivery" when the order reaches the amount
     but the cart charges delivery */
 export function freeMissText(miss: Exclude<FreeMiss, "">, lang: Lang): string {
@@ -627,7 +637,7 @@ function PolicyLink({ link, newTab }: { link: StorePolicyLink; newTab: string })
   );
 }
 
-export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, showStep, doneWords, hide = [], checkoutWord = "", buyNowWord = "", orderTo, notice, onNoticeSeen, onDiscount, onFreeMiss, autoDiscounts, quick = false, terms, policies = [], catList }: { /* the store's published policies (returns, terms, privacy) in the visitor's language: links by the order button, the return policy on the thank-you. `href`: its own address (opens in a new tab, the checkout stays); else `onOpen` opens it in the store */ policies?: StorePolicyLink[]; /* his categories list: a discount on categories covers a product by either name of one, as the server reads it */ catList?: CategoryItem[]; /* «أوافق على الشروط» / "I agree to the terms" (designer: cart, cart.terms): a tick box the customer must tick before placing the order, with the store's words ("": the store's own) and a way to open the page it names */ terms?: { text: string; onOpen?: () => void }; open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; /* an order is in: which checkout it came from and the lines it holds, so only those leave the basket */ onCleared: (from: Checkout, ordered: readonly PricedLine[]) => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; /* the designer's page menu: the step of the checkout to show (the thank-you with a sample order) */ showStep?: "cart" | "details" | "done"; /* the merchant's own thank-you title and message ("": the store's own words) */ doneWords?: { title: string; text: string }; /* the parts he switched off in the designer (suggestions, coupon box) */ hide?: CartPart[]; /* his own words for the Checkout button ("": the store's) */ checkoutWord?: string; /* his own words for the «اشترِ الآن» / "Buy it now" button, the title of its checkout too ("": the store's) */ buyNowWord?: string; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void; /* told why a delivered order doesn't get free delivery although it may reach the offer's amount ("comb": a discount it got doesn't combine with free delivery; "speed": the speed he chose isn't covered; "": it gets it, or nothing is delivered), so the store's bar never says "free" while delivery is charged */ onFreeMiss?: (why: FreeMiss) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; shipSpeeds?: string[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[]; /* «اشترِ الآن» / "Buy it now": `lines` are the one product bought now (not the basket), the panel opens on the
+export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, showStep, doneWords, hide = [], checkoutWord = "", buyNowWord = "", orderTo, notice, onNoticeSeen, onFree, autoDiscounts, quick = false, terms, policies = [], catList }: { /* the store's published policies (returns, terms, privacy) in the visitor's language: links by the order button, the return policy on the thank-you. `href`: its own address (opens in a new tab, the checkout stays); else `onOpen` opens it in the store */ policies?: StorePolicyLink[]; /* his categories list: a discount on categories covers a product by either name of one, as the server reads it */ catList?: CategoryItem[]; /* «أوافق على الشروط» / "I agree to the terms" (designer: cart, cart.terms): a tick box the customer must tick before placing the order, with the store's words ("": the store's own) and a way to open the page it names */ terms?: { text: string; onOpen?: () => void }; open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; /* an order is in: which checkout it came from and the lines it holds, so only those leave the basket */ onCleared: (from: Checkout, ordered: readonly PricedLine[]) => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; /* the designer's page menu: the step of the checkout to show (the thank-you with a sample order) */ showStep?: "cart" | "details" | "done"; /* the merchant's own thank-you title and message ("": the store's own words) */ doneWords?: { title: string; text: string }; /* the parts he switched off in the designer (suggestions, coupon box) */ hide?: CartPart[]; /* his own words for the Checkout button ("": the store's) */ checkoutWord?: string; /* his own words for the «اشترِ الآن» / "Buy it now" button, the title of its checkout too ("": the store's) */ buyNowWord?: string; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the free delivery offer as this basket stands (FreeShown), so the store's bar and product page say what the cart does */ onFree?: (v: FreeShown) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; shipSpeeds?: string[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[]; /* «اشترِ الآن» / "Buy it now": `lines` are the one product bought now (not the basket), the panel opens on the
      details, and the basket (kept on the server for reminders too) is left as it is */ quick?: boolean }) {
   const w = words[lang];
   /* the public store: after an order (or a "changed" answer) the store's products are read again, so what just sold out shows as sold out */
@@ -860,6 +870,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const [fulfilRaw, setFulfil] = useState<Fulfil>("delivery");
   /* only a way the store offers: if it stops offering pickup the order is delivered, with no delivery it is picked up */
   const fulfil: Fulfil = fulfils.includes(fulfilRaw) ? fulfilRaw : fulfils[0] ?? "delivery";
+  /* the server's Jordan time, once it answered (storeClock.ts): the one timed discounts and same day are offered by */
+  useStoreClock();
   const bastahDelivers = shipMode === "seen" && canDeliver && ships && fulfil === "delivery";
   /* his own courier takes it: his own delivery options, when he added some and Diwan has them on (safeOrder ownSpeeds) */
   const ownDelivers = shipMode === "own" && !!offer && canDeliver && ships && fulfil === "delivery";
@@ -867,7 +879,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const speeds: SpeedOffer[] =
     (!bastahDelivers && !ownDelivers) || !cityOk ? []
     : speedFix && speedFix.city === form.city ? speedFix.speeds
-    : bastahDelivers ? shipSpeeds(platform.dukkan_ship, form.city, now)
+    : bastahDelivers ? shipSpeeds(platform.dukkan_ship, form.city, rightTime(now))
     : ownSpeeds({ options: ownOptions }, offer?.fee ?? null, platform.dukkan_ship.rules);
   /* the speed he picked while this city has it; otherwise standard (said under the choice: speedGone) */
   const speed = speeds.find((x) => speedKey(x) === speedPicked) ?? speeds[0] ?? null;
@@ -1013,12 +1025,12 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     features: platform.discount_features,
     skip: notFor,
     catList,
+    ...discountNow(),
   });
   /* the discounts taken are worked out again whenever the basket changes (a code may fall under its minimum) */
   const dz = priceDiscounts(discountInput(couponList(), code, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))));
   const cp = code ? (dz.coupon ? { ok: true as const, coupon: dz.coupon } : { ok: false as const, why: dz.refusal ?? "unknown" }) : null;
   const discount = dz.discount;
-  useEffect(() => onDiscount?.(discount), [discount, onDiscount]);
   /* (the free delivery line counts what the products come to after the discounts, as the server does) */
   const afterCoupon = toFils(subtotal - discount);
   const freeNow = dz.freeDelivery;
@@ -1026,9 +1038,14 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      discounts worked out again at that speed's fee */
   const freeFor = (o: SpeedOffer): boolean =>
     o === speed ? freeNow : freeCovers(freeOn, o) && priceDiscounts({ ...discountInput(couponList(), code, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))), delivery: ships && fulfil === "delivery", fee: o.open ? null : o.fee }).freeDelivery;
-  /* the store's bar and product page are told why a delivered order doesn't get free delivery (see onFreeMiss) */
-  const freeMiss: FreeMiss = !ships || fulfil === "pickup" || freeNow ? "" : !covered ? "speed" : "comb";
-  useEffect(() => onFreeMiss?.(freeMiss), [freeMiss, onFreeMiss]);
+  /* how much more gets it free delivery, tried on the same discounts, as a delivered order (moreForFree: null when no
+     amount does, and then none is said, here or on the store's bar and product page, which are told by onFree) */
+  const freeInput = { ...discountInput(couponList(), code, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))), delivery: true };
+  const freeOffer = fd.on && canDeliver && covered;
+  const freeLeft = freeOffer ? moreForFree(freeInput, fd.min) : null;
+  const freeFrom = freeOffer ? moreForFree({ ...freeInput, lines: [], code: undefined }, fd.min) : null;
+  const freeMiss: FreeMiss = !fd.on || !ships || fulfil === "pickup" || freeNow ? "" : !covered ? "speed" : freeLeft === null && discount > 0 ? "comb" : "";
+  useEffect(() => onFree?.({ left: freeLeft, from: freeFrom, miss: freeMiss }), [freeLeft, freeFrom, freeMiss, onFree]);
   /* A code taken that takes nothing off this order (free delivery on a pickup, another city, a speed or fee it doesn't
      cover; a product code a better discount beats): it stays taken (it counts once it fits), the other discounts stay as
      without it, and he is told why, so it never looks applied and then quietly goes at checkout (the server places the
@@ -1137,8 +1154,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   }
   /* the order is in: its thank-you, and the next checkout is a new one */
   /* Only what the order holds leaves the basket, so what he added while it was being sent (or looked for) stays. `done`:
-     the checkout the order came from: a "Buy it now" order never takes anything out of the basket nor ends its cart on
-     the server. `live`: that checkout is still the one it was sent from (a "Buy it now" closed since, or a reloaded
+     the checkout the order came from: a "Buy it now" order never takes anything out of the basket, nor ends its cart on
+     the server unless all of it is in the order. `live`: that checkout is still the one it was sent from (a "Buy it now" closed since, or a reloaded
      page's, is not). `ordered`: the lines as sent, for an older answer that does not list them. */
   function shownPlaced(got: PlacedAnswer, phoneIn: string, emailIn: string, payIn: Pay | null, done: Checkout = which, live = true, ordered: readonly PricedLine[] = []) {
     const mobile = jordanMobile(phoneIn);
@@ -1200,7 +1217,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     setSending(true);
     setSendErr("");
     /* (why "slow": this visitor can't try codes for a while, see couponSlow) */
-    let j: { result?: string; order?: PlacedAnswer; items?: PricedLine[]; why?: CouponRefusal | "slow"; fields?: string[]; terms?: { fee?: unknown; freeDelivery?: { on?: unknown; min?: unknown }; coupon?: unknown; discounts?: unknown; speed?: unknown; notFor?: unknown }; choices?: unknown } = {};
+    let j: { result?: string; order?: PlacedAnswer; items?: PricedLine[]; why?: CouponRefusal | "slow"; fields?: string[]; terms?: { fee?: unknown; freeDelivery?: { on?: unknown; min?: unknown }; coupon?: unknown; discounts?: unknown; speed?: unknown; notFor?: unknown }; clock?: unknown; choices?: unknown } = {};
     let status = 0;
     /* the order itself (what he chose and typed): the same order keeps its key, any change gets a new one */
     const order = {
@@ -1235,8 +1252,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           headers: { "Content-Type": "application/json" },
           /* `cart`: the key of the basket kept on the server (visitorCart.ts), so the order marks it recovered, and
              `cartLink`: the reminder's link it was brought back with, so the cart that link names is recovered too; `lang`:
-             the language he shops in, which his order emails come in (server/orderNotices.ts) */
-          body: JSON.stringify({ ...order, expect: shown, attempt: attempt.key, ...(prev.length ? { previous: prev } : {}), ...(orderTo && !quick ? { cart: cartKey(orderTo), ...(cartLinkOf(orderTo) ? { cartLink: cartLinkOf(orderTo) } : {}) } : {}), lang }),
+             the language he shops in, which his order emails come in (server/orderNotices.ts); `quick`: "Buy it now", so
+             the order leaves the basket's cart open (server/storeCarts.ts cartsRecovered) */
+          body: JSON.stringify({ ...order, expect: shown, attempt: attempt.key, ...(prev.length ? { previous: prev } : {}), ...(orderTo && !quick ? { cart: cartKey(orderTo), ...(cartLinkOf(orderTo) ? { cartLink: cartLinkOf(orderTo) } : {}) } : {}), ...(quick ? { quick: true } : {}), lang }),
           signal: stop.signal,
         });
         const body = (await r.json().catch(() => null)) as typeof j | null;
@@ -1299,8 +1317,12 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       /* (a fee of null: his own courier with no fee set) */
       const tSpeed = typeof t?.speed === "string" && t.speed !== "standard" && (SHIP_LEVELS.includes(t.speed as ShipLevel) || OWN_SPEED_ID.test(t.speed)) ? t.speed : undefined;
       if (t && (typeof t.fee === "number" || t.fee === null) && t.freeDelivery && typeof t.freeDelivery.min === "number") setTermsFix({ fee: t.fee, fd: { on: t.freeDelivery.on === true, min: t.freeDelivery.min }, ...(tSpeed ? { speed: tSpeed } : {}) });
-      /* a speed's price may have changed in Diwan: the page asks for Bastah's settings again */
-      if (bastahDelivers || ownDelivers) void refreshPublicSettings(true);
+      /* the server's Jordan time: timed discounts are priced by it from now on, so a phone with another time is not
+         refused again for the same total */
+      heardClock(j.clock);
+      /* a speed's price or which discounts are allowed may have changed in Diwan: whatever the order, the page asks for
+         Bastah's settings again */
+      void refreshPublicSettings(true);
       const c = t?.coupon && typeof t.coupon === "object" ? cleanCoupon(t.coupon as Record<string, unknown>) : null;
       if (c) setRemoteCoupon(c);
       /* the automatic discounts as they are now, and the ones this customer can't have */
@@ -1517,9 +1539,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     placing.current = true;
     /* a next-order coupon running as it is placed: its thank-you says a code comes on delivery, the same rule as the
        server (components/discounts.ts runningNextCoupon) */
-    const nextLater = runningNextCoupon(storeCoupons(), platform.discount_features) !== null;
+    const nextLater = runningNextCoupon(storeCoupons(), platform.discount_features, discountNow().today, discountNow().now) !== null;
     const id = saveOrder({
       ...checked.value,
+      /* nothing to deliver is never kept as a pickup, as on the server */
+      ...(ships ? {} : { fulfil: "delivery" as const, shipBy: "none" as const }),
       total: sum,
       delivery: toFils(fee),
       /* the store confirms the fee (none set, not free): kept with the order, as on the server */
@@ -1569,7 +1593,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const s = skins[look] ?? skins.drawer;
   const luxe = look === "luxe";
   const count = lines.reduce((n, l) => n + l.qty, 0);
-  const progress = fd.on && fd.min > 0 ? Math.min(100, (afterCoupon / fd.min) * 100) : 100;
+  const progress = freeNow || !freeLeft ? 100 : (afterCoupon / (afterCoupon + freeLeft)) * 100;
   const next = () => (step === "cart" ? setStep("details") : place());
   /* every way to pay is off (Bastah's settings in Diwan, or none he chose), or no delivery set up and no pickup: no
      order can be placed, and the button shows it */
@@ -1583,11 +1607,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
 
   /* free delivery is only promised when the order can be delivered and is not picked up */
   /* (not while a speed his free delivery does not cover is chosen) */
-  const freeLine = fd.on && canDeliver && ships && fulfil === "delivery" && covered && lines.length > 0 && (freeNow || afterCoupon < fd.min) && (
+  const freeLine = fd.on && canDeliver && ships && fulfil === "delivery" && covered && lines.length > 0 && (freeNow || !!freeLeft) && (
     <div className={s.free}>
       <p className="flex items-center gap-2">
         {look !== "editorial" && <span aria-hidden className="shrink-0">{truck}</span>}
-        <span>{freeNow ? w.gotFree : w.leftForFree.replace("{n}", amount(toFils(fd.min - afterCoupon)))}</span>
+        <span>{freeNow ? w.gotFree : w.leftForFree.replace("{n}", amount(freeLeft ?? 0))}</span>
       </p>
       <div className={s.track}>
         <div className={s.fill} style={{ width: `${progress}%` }} />
@@ -1734,7 +1758,10 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     const t = discountType(c);
     if (t === "bxgy") return "";
     const mine = t === "prod" ? lines.filter((l) => (c.applies === "cats" ? anyCategoryOf(l.p.catsSaved ?? categoriesOf(l.p), c.cats, catList) : !!c.picks?.includes(l.p.id))) : lines;
-    const spent = t === "prod" ? toFils(mine.reduce((n, l) => n + l.qty * priceAt(l.p), 0)) : t === "ship" ? afterCoupon : subtotal;
+    /* (free delivery: the amount that gets it with this code, or no amount when none does) */
+    const left = t === "ship" && c.minOrder > 0 ? moreForFree(discountInput(orderTo ? [c, ...autos()] : couponList(), typed, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))), c.minOrder, c.id) : 0;
+    if (left) return w.minAmount.replace("{min}", amount(c.minOrder)).replace("{left}", amount(left));
+    const spent = t === "prod" ? toFils(mine.reduce((n, l) => n + l.qty * priceAt(l.p), 0)) : t === "ship" ? c.minOrder : subtotal;
     const pieces = mine.reduce((n, l) => n + l.qty, 0);
     if (c.minOrder > 0 && spent < c.minOrder) return (t === "prod" ? w.minProducts : w.minAmount).replace("{min}", amount(c.minOrder)).replace("{left}", amount(toFils(c.minOrder - spent)));
     const need = c.minQty ?? 0;
@@ -1846,7 +1873,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* a choice drawn as a card around a real radio (hidden, still reached by Tab and the arrows): the keyboard's focus
      shows as a ring in the store's colour */
   const focusRing = "has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--sf-primary)]";
-  const payName = (k: Pay) => (k === "cliq" ? w.payCliq : k === "cash" ? w.payCash : w.payCard);
+  /* cash is named by how the order reaches him, as on his account and in his emails (components/customerOrderWords.ts) */
+  const wayNow = (o: { ships: boolean; fulfil: Fulfil }): NoticeWay => (o.ships ? o.fulfil : "none");
+  const payName = (k: Pay, way: NoticeWay) => (k === "cliq" ? w.payCliq : k === "cash" ? CASH_WORDS[way][lang] : w.payCard);
   /* what is being bought, a row for each size and colour: "Buy it now" and the luxe look's summary */
   const boughtRows = lines.map(({ p, qty, size, colour }) => (
     <li key={`${p.id}|${size ?? ""}|${colour ?? ""}`} className="flex items-center gap-2.5 text-sm">
@@ -1963,7 +1992,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         </div>
       )}
       {/* same day runs in his city but its last order time has passed: it is back tomorrow */}
-      {bastahDelivers && cityOk && sameDayPast(platform.dukkan_ship, form.city, now) && (
+      {bastahDelivers && cityOk && sameDayPast(platform.dukkan_ship, form.city, rightTime(now)) && (
         <p className="text-xs opacity-70">{w.sameLate.replace("{hour}", hourWords(platform.dukkan_ship.levels.sameDay.cutoff, lang))}</p>
       )}
       {speedGone && <p role="status" className="text-xs font-semibold text-amber-700">{w.speedGone.replace("{name}", seenSpeeds.current[speedPicked] ? speedName(seenSpeeds.current[speedPicked], lang) : "")}</p>}
@@ -1989,7 +2018,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
                 </span>
                 <PaymentMethodIcon method={k === "cash" ? "cod" : k} size={24} className={on ? "" : "opacity-80"} />
                 <span className={`min-w-0 flex-1 text-start ${on ? "" : "opacity-75"}`}>
-                  {hasPayLogo(k) ? <span className="sr-only">{payName(k)}</span> : <span className="block text-sm font-bold leading-snug">{payName(k)}</span>}
+                  {hasPayLogo(k) ? <span className="sr-only">{payName(k, wayNow({ ships, fulfil }))}</span> : <span className="block text-sm font-bold leading-snug">{payName(k, wayNow({ ships, fulfil }))}</span>}
                   <span className={`block text-xs leading-snug opacity-70 ${hasPayLogo(k) ? "" : "mt-0.5"}`}>{k === "cliq" ? w.hintCliq : k === "cash" ? w.hintCash : w.hintCard}</span>
                 </span>
               </label>
@@ -2026,7 +2055,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   );
   /* the way he pays and what happens next with it: CliQ's line from Diwan (or the default), cash when it reaches him
      or when he collects it, a card that nothing was charged */
-  const payNext = (p: Pay, how: Fulfil) => (p === "cash" ? payNote(platform, storePayKey(p), lang) || (how === "pickup" ? w.cashNextPickup : w.cashNext) : p === "card" ? payNote(platform, storePayKey(p), lang) || w.cardNext : cliqOr(p));
+  const payNext = (p: Pay, how: NoticeWay) => (p === "cash" ? payNote(platform, storePayKey(p), lang) || (how === "pickup" ? w.cashNextPickup : how === "none" ? w.cashNextNone : w.cashNext) : p === "card" ? payNote(platform, storePayKey(p), lang) || w.cardNext : cliqOr(p));
   /* The thank-you (owner, 15 Dec 2026: rebuilt in the redesign's language, the public store and the merchant's preview
      alike): a tick that draws itself, the order number as a chip that copies, how the store will reach him, the way he
      pays with its next step, and the order under one summary, with a button back to the store in its own style */
@@ -2060,8 +2089,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             <PaymentMethodIcon method={placedNow.pay === "cash" ? "cod" : placedNow.pay} size={24} className="mt-0.5" />
             <div className="min-w-0">
               {/* the name once (CliQ and card: the logo says it, so only a screen reader hears it) */}
-              {hasPayLogo(placedNow.pay) ? <p className="sr-only">{w.pay}: {payName(placedNow.pay)}</p> : <p className="text-sm font-bold">{payName(placedNow.pay)}</p>}
-              {payNext(placedNow.pay, placedNow.fulfil) && <p dir="auto" className="mt-0.5 text-xs leading-relaxed opacity-75">{payNext(placedNow.pay, placedNow.fulfil)}</p>}
+              {hasPayLogo(placedNow.pay) ? <p className="sr-only">{w.pay}: {payName(placedNow.pay, wayNow(placedNow))}</p> : <p className="text-sm font-bold">{payName(placedNow.pay, wayNow(placedNow))}</p>}
+              {payNext(placedNow.pay, wayNow(placedNow)) && <p dir="auto" className="mt-0.5 text-xs leading-relaxed opacity-75">{payNext(placedNow.pay, wayNow(placedNow))}</p>}
             </div>
           </div>
         )}

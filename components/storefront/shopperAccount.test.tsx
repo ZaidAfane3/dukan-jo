@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { sessionOver } from "../signedOut";
 import { lostGoesHome } from "./partWay";
 import { ratingAfter } from "./ratingRules";
-import { ConfirmRemove, refreshShopper, signOutNow } from "./ShopperAccount";
+import { ConfirmRemove, meAfter, NOBODY, refreshShopper, signOutNow } from "./ShopperAccount";
 
 const answer = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
 /* each address answers in turn (null: no connection) */
@@ -82,5 +82,24 @@ describe("a link to a part of the home page, on page not found", () => {
     expect(lostGoesHome({ ...at, here: true, searching: true })).toBe(true);
     expect(lostGoesHome({ ...at, lost: false })).toBe(false);
     expect(lostGoesHome({ ...at, open: true })).toBe(false);
+  });
+});
+
+describe("another shopper signs in from another tab", () => {
+  const a = { signedIn: true, name: "Aya", account: "tag-a" };
+  const b = { signedIn: true, name: "Badr", account: "tag-b" };
+  it("the pages turn to the one signed in now, and say so; the same one again changes nothing", () => {
+    const one = meAfter(NOBODY, a);
+    expect(one).toMatchObject({ status: "in", account: "tag-a", switched: false, turn: 0 });
+    expect(meAfter(one, { ...a, name: "Aya S" })).toMatchObject({ switched: false, turn: 0 });
+    const two = meAfter(one, b);
+    expect(two).toMatchObject({ name: "Badr", account: "tag-b", switched: true, turn: 1 });
+    expect(meAfter(two, b)).toMatchObject({ switched: true, turn: 1 });
+  });
+  it("after signing out here nothing needs saying, but what was open for the first is still closed", () => {
+    const out = meAfter(meAfter(NOBODY, a), { signedIn: false });
+    expect(out).toMatchObject({ status: "out", name: "", account: "", switched: false, turn: 0 });
+    expect(meAfter(out, a)).toMatchObject({ switched: false, turn: 0 });
+    expect(meAfter(out, b)).toMatchObject({ switched: false, turn: 1 });
   });
 });

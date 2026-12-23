@@ -56,3 +56,23 @@ describe("what goes with it", () => {
     expect(cleanOrder({ ...base, status: "delivered", archived: T })!.archived).toBe(T);
   });
 });
+
+describe("a new order the server gave another number, its answer lost", () => {
+  const added = { ...base, id: 1005, customer: "Huda", total: 20, created: T + 50 };
+  const kept = { ...added, id: 1006 };
+  const both = (mine: object[], theirs: object[], from: object[] = [base]) =>
+    JSON.parse(mergeList("seen-orders", marksOf(JSON.stringify(from))!, JSON.stringify(mine), JSON.stringify(theirs))!);
+  it("is one order, under the server's number", () => expect(both([added, base], [kept, base])).toEqual([kept, base]));
+  it("keeps what was done to it here since", () => expect(both([{ ...added, status: "processing" }, base], [kept, base])).toEqual([{ ...kept, status: "processing" }, base]));
+  it("also when the server's copy was already heard, and when its first number is another order there", () => {
+    expect(both([{ ...added, status: "processing" }, base], [kept, base], [kept, base])).toEqual([{ ...kept, status: "processing" }, base]);
+    const other = { ...base, id: 1005, customer: "Omar", created: T + 7 };
+    expect(both([added], [other, kept])).toEqual([other, kept]);
+  });
+  it("two different orders are never joined, nor one with two of them", () => {
+    for (const x of [{ created: T + 51 }, { channel: 1 }, { customer: "Omar" }, { phone: "0780000000" }, { total: 21 }])
+      expect(both([added], [{ ...kept, ...x }])).toHaveLength(2);
+    expect(both([{ ...added, created: 0 }], [{ ...kept, created: 0 }])).toHaveLength(2);
+    expect(both([added, { ...added, id: 1004 }], [kept]).map((x: { id: number }) => x.id)).toEqual([1006, 1004]);
+  });
+});

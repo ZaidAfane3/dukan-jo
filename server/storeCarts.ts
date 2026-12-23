@@ -36,7 +36,8 @@ import { ordersPausedSql } from "./planRenewals";
      may go to it. It
      still does when he comes back to it later (abandoned_at), so an order then counts as recovered.
    - Placing an order ends it (cartsRecovered, from server/storeOrders.ts in the order's own transaction): the cart of
-     the checkout's key, and any open cart in this store with the same email or mobile, are marked recovered.
+     the checkout's key, and any open cart in this store with the same email or mobile, are marked recovered. A "Buy it
+     now" order leaves the basket as it is, so it ends only the carts whose products are all in it.
    - Emptying the basket (or clearing both email and mobile) deletes the open cart.
    - Carts untouched for CART_KEEP_DAYS are deleted.
 
@@ -123,6 +124,19 @@ function sameLines(stored: unknown, items: { id?: unknown; qty?: unknown; size?:
   const fp = (list: { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[]) =>
     JSON.stringify(list.map((it) => [Number(it.id), Number(it.qty), sizeName(it.size), colourIdOf(it.colour)]).sort());
   return Array.isArray(stored) && stored.length > 0 && fp(stored.filter(isObj)) === fp(items);
+}
+
+/** Whether everything in a kept cart is in an order: each product, size and colour, at least as many */
+export function cartInOrder(stored: unknown, order: { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[]): boolean {
+  if (!Array.isArray(stored) || !stored.length || !stored.every(isObj)) return false;
+  const of = (it: { id?: unknown; size?: unknown; colour?: unknown }) => JSON.stringify([Number(it.id), sizeName(it.size), colourIdOf(it.colour)]);
+  const left = new Map<string, number>();
+  for (const it of order) left.set(of(it), (left.get(of(it)) ?? 0) + Number(it.qty));
+  return stored.every((it) => {
+    const n = (left.get(of(it)) ?? 0) - Number(it.qty);
+    left.set(of(it), n);
+    return n >= 0;
+  });
 }
 
 /** A visitor's basket, from the public store: { key, lines: [{ id, qty, size? }], email?, phone?, name?, lang }. Kept
@@ -341,8 +355,11 @@ export async function cartFromLink(slug: unknown, link: unknown): Promise<{ stat
     device took over from that key (moved_from: it holds this browser's basket). A key with no cart yet gets one
     already ended, so a save of that basket still on its way can't open it again afterwards. `link`: the reminder's link
     this basket was brought back with (visitorCart.ts), if any: the open cart it names ends too once its signature is
-    this store's own (an order on another device, with only a mobile, still ends the cart that was reminded). */
-export async function cartsRecovered(c: { query: PoolClient["query"] }, accountId: string, o: { key: unknown; link?: unknown; email: string; phone: string; number: number }): Promise<void> {
+    this store's own (an order on another device, with only a mobile, still ends the cart that was reminded).
+    `quick`: a "Buy it now" order, which takes nothing out of his basket: an open cart with his email or mobile ends only
+    when all of it is in the order (`items`). The browser says so, and a wrong word only leaves or ends that customer's own
+    cart; a page from before it says nothing, and every such cart ends as for any order. */
+export async function cartsRecovered(c: { query: PoolClient["query"] }, accountId: string, o: { key: unknown; link?: unknown; email: string; phone: string; number: number; quick?: unknown; items?: { id: unknown; qty: unknown; size?: unknown; colour?: unknown }[] }): Promise<void> {
   if (typeof o.key === "string" && KEY.test(o.key)) {
     const kh = keyHash(accountId, o.key);
     await c.query(
@@ -352,12 +369,22 @@ export async function cartsRecovered(c: { query: PoolClient["query"] }, accountI
     );
     await c.query(`UPDATE store_carts SET recovered_at = now(), order_number = $3 WHERE account_id = $1 AND recovered_at IS NULL AND ${MOVED_FROM}`, [accountId, kh, o.number]);
   }
-  if (o.email || o.phone)
-    await c.query(
-      `UPDATE store_carts SET recovered_at = now(), order_number = $4
-        WHERE account_id = $1 AND recovered_at IS NULL AND (email_hash = $2 OR phone_hash = $3)`,
-      [accountId, o.email ? emailHash(accountId, o.email) : null, o.phone ? phoneHash(accountId, o.phone) : null, o.number],
-    );
+  if (o.email || o.phone) {
+    const his = [accountId, o.email ? emailHash(accountId, o.email) : null, o.phone ? phoneHash(accountId, o.phone) : null];
+    if (o.quick === true) {
+      const { rows } = await c.query(
+        `SELECT id, items FROM store_carts WHERE account_id = $1 AND recovered_at IS NULL AND (email_hash = $2 OR phone_hash = $3) ORDER BY id FOR UPDATE`,
+        his,
+      );
+      const bought = rows.filter((r) => cartInOrder(r.items, o.items ?? [])).map((r) => r.id);
+      if (bought.length) await c.query(`UPDATE store_carts SET recovered_at = now(), order_number = $3 WHERE account_id = $1 AND id = ANY($2)`, [accountId, bought, o.number]);
+    } else
+      await c.query(
+        `UPDATE store_carts SET recovered_at = now(), order_number = $4
+          WHERE account_id = $1 AND recovered_at IS NULL AND (email_hash = $2 OR phone_hash = $3)`,
+        [...his, o.number],
+      );
+  }
   const linked = linkedCart(accountId, o.link);
   if (linked) await c.query(`UPDATE store_carts SET recovered_at = now(), order_number = $3 WHERE id = $1 AND account_id = $2 AND recovered_at IS NULL`, [linked, accountId, o.number]);
 }

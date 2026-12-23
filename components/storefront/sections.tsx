@@ -8,7 +8,7 @@ import type { FreeDelivery } from "../freeDeliveryStore";
 import { cloneElement, createContext, Fragment, isValidElement, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Lang } from "../content";
-import { freeMissText, suggestFor, type FreeMiss } from "./Cart";
+import { freeAsSaved, freeMissText, suggestFor, type FreeShown } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
 import { coverUnderHeader, displayFamily, drawnAt, drawnWhere, heroTitleFamily, shopTarget, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
@@ -19,6 +19,7 @@ import { categoryOfLink, productOfLink } from "./categoryLinks";
 import { chosenProducts, type CategoryItem } from "./categories";
 import { videoEmbed, videoOf } from "./video";
 import { sizeOrder } from "../sizeOrder";
+import { useWindowFocus } from "./useWindowFocus";
 import { searchCopy } from "./search";
 import { ShopTools } from "./ShopFilters";
 import { categoryPageOf } from "./filters";
@@ -31,7 +32,7 @@ import { inLang as cityIn, KNOWN_CITIES } from "../safeOrder";
 import { bannerPics, sectionTitleSizeOf, showsRatings } from "./config";
 import { salePercent } from "../storeNumbers";
 import { Marquee } from "./Marquee";
-import { byItem, itemName, itemNames, MOVE_ALL, pieceAt, pieceKey } from "./moveKeys";
+import { byItem, isWordsKey, itemName, itemNames, MOVE_ALL, pieceAt, pieceKey } from "./moveKeys";
 import { cardSizes, gridSizes, pictureProps, PIC_SIZES } from "../picture";
 import { shipCityLists, storePays, type StorePay } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
@@ -59,10 +60,8 @@ export type Ctx = {
   /* The basket: how many of each product, and a way to change it */
   /* the basket: by product id, or "id|size" for a product in sizes, "id~colour" for one in colours (see basketKey) */
   qty: Record<string, number>;
-  /* the coupon's discount in the cart: free delivery counts the products after it */
-  off?: number;
-  /* why the cart charges delivery although the order may reach the free delivery amount (CartPanel onFreeMiss) */
-  freeMiss?: FreeMiss;
+  /* the free delivery offer as the basket stands: how much more gets it, or why it doesn't (CartPanel onFree) */
+  free?: FreeShown;
   /* a product in sizes is added with its size, one in colours with its colour (its id); without it its page opens to choose it */
   setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void;
   /* «اشترِ الآن» / "Buy it now": checks out this product alone (its size, colour and how many), the basket left as it is;
@@ -1158,7 +1157,10 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   /* the size chart, opened over the page */
   const [chartOpen, setChartOpen] = useState(false);
   const chartBtn = useRef<HTMLButtonElement>(null);
-  const closeChart = () => { setChartOpen(false); chartBtn.current?.focus(); };
+  const closeChart = () => setChartOpen(false);
+  const chartBox = useRef<HTMLDivElement>(null);
+  const chartClose = useRef<HTMLButtonElement>(null);
+  useWindowFocus(chartOpen && !!p.sizeChart, chartBox, closeChart, { first: chartClose, still: !!ctx.design });
   const sizeLeft = chosen ? (!sized || size ? lineStock(p, size, chosen.id) : chosen.quantity) : sized && size ? p.sizes?.find((z) => z.name === size)?.quantity ?? 0 : p.quantity;
   const out = chosen || (sized && size) ? sizeLeft <= 0 : p.quantity <= 0;
   const unlimited = !sized && (!!p.unlimited || p.quantity >= UNLIMITED_STOCK);
@@ -1202,18 +1204,19 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const basket = toFils(Object.entries(ctx.qty).reduce((t, [key, n]) => {
     const x = ctx.data.products.find((y) => String(y.id) === basketParts(key).id);
     return t + (x ? n * priceOf(x) : 0);
-  }, 0) - (ctx.off ?? 0));
+  }, 0));
   /* open: a page the promise opens (a returns promise: the store's return policy) */
   const perks: { icon: React.ReactNode; t: React.ReactNode; d?: React.ReactNode; bar?: number; open?: number }[] = [];
   /* free delivery is only promised by a store that delivers to a door, on a product it delivers */
   if (fd?.on && ctx.sells.delivers && !p.noShip) {
-    perks.push(
-      basket >= fd.min
-        ? ctx.freeMiss ? { icon: icons.truck, t: freeMissText(ctx.freeMiss, ctx.lang) } : { icon: icons.truck, t: w.freeHere, bar: 1 }
-        : basket > 0
-          ? { icon: icons.truck, t: <>{w.freeLeft} {amount(fd.min - basket)} {w.freeLeftEnd}</>, d: <>{w.freeFrom} {amount(fd.min)}</>, bar: basket / fd.min }
-          : { icon: icons.truck, t: <>{w.freeFrom} {amount(fd.min)}</> },
-    );
+    /* (no amount that gets it: why, or nothing: components/discounts.ts moreForFree) */
+    const { left, from, miss } = ctx.free ?? freeAsSaved(fd, basket);
+    const offer = from === null ? undefined : <>{w.freeFrom} {amount(from)}</>;
+    if (basket <= 0) {
+      if (offer) perks.push({ icon: icons.truck, t: offer });
+    } else if (miss) perks.push({ icon: icons.truck, t: freeMissText(miss, ctx.lang) });
+    else if (left === 0) perks.push({ icon: icons.truck, t: w.freeHere, bar: 1 });
+    else if (left !== null) perks.push({ icon: icons.truck, t: <>{w.freeLeft} {amount(left)} {w.freeLeftEnd}</>, d: offer, bar: basket / (basket + left) });
   }
   if (pickup && !p.noShip) perks.push({ icon: icons.pin, t: w.pickup, d: w.pickupD });
   const promises = sections?.find((x): x is Extract<SectionConfig, { type: "perks" }> => x.type === "perks" && x.visible)?.settings.items ?? [];
@@ -1382,11 +1385,11 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
      the column of the sizes: that column stays in place while he scrolls (sticky), and what is inside one can't show above
      the store's header. */
   const sizeChart = sized && chartOpen && p.sizeChart && (
-    <div role="dialog" aria-modal="true" aria-label={w.sizeChart} tabIndex={-1} onClick={closeChart} onKeyDown={(e) => e.key === "Escape" && closeChart()} className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-4 outline-none">
+    <div ref={chartBox} role="dialog" aria-modal="true" aria-label={w.sizeChart} tabIndex={-1} onClick={closeChart} className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-4 outline-none">
       <div onClick={(e) => e.stopPropagation()} className="relative max-h-full w-full max-w-3xl overflow-auto rounded-2xl bg-white p-3 shadow-2xl">
         <div className="mb-2 flex items-center justify-between gap-4 px-1">
           <p className="text-sm font-bold text-[#1c1a17]">{w.sizeChart}</p>
-          <button type="button" autoFocus onClick={closeChart} aria-label={c.close} className="grid h-9 w-9 place-items-center rounded-full text-[#1c1a17] transition hover:bg-black/[0.06]">{icons.close}</button>
+          <button ref={chartClose} type="button" onClick={closeChart} aria-label={c.close} className="grid h-9 w-9 place-items-center rounded-full text-[#1c1a17] transition hover:bg-black/[0.06]">{icons.close}</button>
         </div>
         {/* a box of a set shape (the chart fits inside it), so the dialog does not jump when the picture arrives */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -2778,7 +2781,8 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
   const tall = s.height === "tall";
   const primary = ctx.config.theme.primary || ctx.data.color;
   /* where the text panel of a photo banner sits: a corner, or the middle ("center" puts it in the middle, text centered) */
-  const corner = { "top-start": "top-6 start-6", "top-end": "top-6 end-6", "bottom-start": "bottom-6 start-6", "bottom-end": "bottom-6 end-6", center: "inset-x-0 top-1/2 mx-auto w-fit -translate-y-1/2 text-center" };
+  /* (it takes part in the banner's height, so a banner too short for its words grows and the panel is never cut) */
+  const corner = { "top-start": "m-6 self-start justify-self-start", "top-end": "m-6 self-start justify-self-end", "bottom-start": "m-6 self-end justify-self-start", "bottom-end": "m-6 self-end justify-self-end", center: "my-6 place-self-center text-center" };
   return (
     <section className={section(ctx.compact)}>
       <div className="grid gap-5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
@@ -2915,10 +2919,11 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
             const accentHex = hex(b.accent) || hex(ctx.config.theme.accent || primary);
             const btnStyle = b.buttonStyle === "outline" ? (b.accent && !ownC(b.accent) ? { color: "inherit", borderColor: "currentColor" } : { color: accentWords, borderColor: accentWords }) : { background: accent, color: b.accent ? onBtn(b.accent) : accentHex ? onColor(accentHex) : "#ffffff" };
             return (
-              <div key={n} data-item={itemOf(b)} className={shell} style={bg}>
+              /* (overflow-clip, not hidden, where the browser knows it: a box with a set shape grows with what is in it only while it can't scroll) */
+              <div key={n} data-item={itemOf(b)} className={`grid ${shell} supports-[overflow:clip]:overflow-clip ${tall ? (ctx.compact ? "!h-auto min-h-[420px]" : "!h-auto min-h-[600px]") : ""}`} style={bg}>
                 {photo}
                 <div
-                  className={`absolute max-w-[min(80%,24rem)] rounded-[22px] px-8 py-7 backdrop-blur-[8px] ${corner[b.position ?? "top-start"]} ${customPanel ? "" : dark ? "bg-[rgba(18,14,11,.55)]" : "bg-[rgba(255,245,248,.72)]"}`}
+                  className={`max-w-[min(80%,24rem)] rounded-[22px] px-8 py-7 backdrop-blur-[8px] ${corner[b.position ?? "top-start"]} ${customPanel ? "" : dark ? "bg-[rgba(18,14,11,.55)]" : "bg-[rgba(255,245,248,.72)]"}`}
                   style={panelStyle}
                 >
                   {eyebrow && <p className="text-xs tracking-wide" style={{ fontFamily: small, color: ownC(b.eyebrowColor) || (b.accent && !ownC(b.accent) ? "inherit" : accentWords), fontSize: b.textSize ? Math.round(b.textSize * 0.8) : b.textFont && b.textFont !== "default" ? 20 : undefined , ...tx(b.styles?.eyebrow) }}><Say>{eyebrow}</Say></p>}
@@ -3049,7 +3054,7 @@ function Slides({ s, ctx }: { s: Extract<SectionConfig, { type: "slides" }>["set
                 <>
                   {/* a soft dark fade under the words so they read on any picture */}
                   <span aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent" />
-                  <div className={`pointer-events-none absolute inset-x-0 bottom-0 text-white ${ctx.compact ? "px-5 pb-9" : "max-w-xl px-14 pb-12"}`}>
+                  <div className={`pointer-events-none absolute inset-x-0 bottom-0 text-white ${ctx.compact ? /* clear of the arrows */ (list.length > 1 ? "px-14 pb-9" : "px-5 pb-9") : "max-w-xl px-14 pb-12"}`}>
                     {w.title && <h3 className={`font-extrabold leading-tight ${ctx.compact ? "text-xl" : "text-3xl"}`} style={{ fontFamily: "var(--sf-heading)" }}><Say>{w.title}</Say></h3>}
                     {w.text && <p className={`mt-2 leading-relaxed opacity-90 ${ctx.compact ? "text-sm" : "text-base"}`}><Say>{w.text}</Say></p>}
                     {w.button && (
@@ -3792,6 +3797,10 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   const [note, setNote] = useState<"" | "error" | "slow" | "closed" | "already" | "preview">("");
   /* The pop-up after subscribing (when the merchant chose it): in the designer pressing the button shows it, to see and adjust it */
   const [pop, setPop] = useState(false);
+  const popBox = useRef<HTMLDivElement>(null);
+  /* (the button pressed is off while it sends, so it no longer has the keyboard: it goes back to the email box) */
+  const emailBox = useRef<HTMLInputElement>(null);
+  useWindowFocus(pop, popBox, () => setPop(false), { back: emailBox, still: !!ctx.design });
   /* while one of the pop-up's settings is open in the designer, the pop-up shows, so he sees what he changes */
   const spots = useSpots();
   const popEdited = !!ctx.design && s.after === "popup" && spots.some((x) => x.key === `sec:${id}:popup`);
@@ -3903,6 +3912,7 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
             }}
           >
             <input
+              ref={emailBox}
               type="email"
               value={email}
               onChange={(e) => {
@@ -3929,7 +3939,7 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
       </div>
       {(pop || popEdited) && (
         /* A real pop-up on the store; in the designer it sits over the block itself, so it is seen where it is edited */
-        <div className={`${ctx.design ? "absolute" : "fixed"} inset-0 z-50 grid place-items-center bg-black/55 p-4`} role="dialog" aria-modal="true" aria-label={popTitle} onClick={(e) => { e.stopPropagation(); setPop(false); }}>
+        <div ref={popBox} tabIndex={-1} className={`${ctx.design ? "absolute" : "fixed"} inset-0 z-50 grid place-items-center bg-black/55 p-4 outline-none`} role="dialog" aria-modal="true" aria-label={popTitle} onClick={(e) => { e.stopPropagation(); setPop(false); }}>
           <div className="relative w-full max-w-md overflow-hidden text-center" onClick={(e) => e.stopPropagation()} style={{ background: pp?.background || "#ffffff", color: onColor(pp?.background || "#ffffff") === "#ffffff" ? "#ffffff" : "#1c1a17", border: "2px solid var(--sf-text)", borderRadius: "var(--sf-r2)", boxShadow: "6px 6px 0 var(--sf-text)" }}>
             <button type="button" onClick={() => setPop(false)} aria-label={copy[l].close} className="absolute end-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-full bg-white/80 text-[#1c1a17] transition hover:scale-105">
               {icons.close}
@@ -4682,7 +4692,7 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
     const outer = box.getBoundingClientRect();
     /* words: what counts is the words themselves, not the whole width of their line */
     const range = document.createRange();
-    const words = t.matches("h1,h2,h3,h4,p") ? t : /^(h|p):/.test(key) ? t.querySelector<HTMLElement>("h1,h2,h3,h4,p") : null;
+    const words = t.matches("h1,h2,h3,h4,p") ? t : isWordsKey(key) ? t.querySelector<HTMLElement>("h1,h2,h3,h4,p") : null;
     if (words) range.selectNodeContents(words);
     const r = words ? range.getBoundingClientRect() : t.getBoundingClientRect();
     const minDx = outer.left - r.left, maxDx = outer.right - r.right;

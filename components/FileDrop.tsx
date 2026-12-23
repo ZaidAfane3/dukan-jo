@@ -76,6 +76,8 @@ type FileDropProps = {
   disabled?: boolean;
   /** Files are being added: the box says so and takes no more meanwhile */
   busy?: boolean;
+  /** what the button says meanwhile, when "Adding…" is not enough (a file that takes minutes to send) */
+  busyLabel?: string;
   /** The low box: no sheets until a file is dragged over it, for small places and for a list that already has files */
   compact?: boolean;
   /** Something required is missing or wrong: a red edge */
@@ -91,7 +93,7 @@ type FileDropProps = {
   full?: boolean;
 };
 
-export function FileDrop({ lang, accept = "", multiple = false, onFiles, label, hint, note, disabled, busy, compact, invalid, buttonId, describedBy, filled, tiles, full }: FileDropProps) {
+export function FileDrop({ lang, accept = "", multiple = false, onFiles, label, hint, note, disabled, busy, busyLabel, compact, invalid, buttonId, describedBy, filled, tiles, full }: FileDropProps) {
   const w = words[lang];
   const calm = !!useReducedMotion();
   const off = !!disabled || !!busy || !!full;
@@ -150,7 +152,7 @@ export function FileDrop({ lang, accept = "", multiple = false, onFiles, label, 
 
   const carries = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
   const pick = () => input.current?.click();
-  const text = busy ? w.adding : over ? w.dropNow : (label ?? w.drop);
+  const text = busy ? (busyLabel ?? w.adding) : over ? w.dropNow : (label ?? w.drop);
   const slot = {
     initial: calm ? { opacity: 0 } : { height: 0, opacity: 0 },
     animate: { height: "auto", opacity: 1 },
@@ -206,7 +208,7 @@ export function FileDrop({ lang, accept = "", multiple = false, onFiles, label, 
             {!full && (
               <button type="button" id={buttonId} className="fd-more" onClick={pick} disabled={off} aria-busy={busy || undefined} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
-                <span>{busy ? w.adding : over ? w.dropNow : w.more}</span>
+                <span>{busy ? (busyLabel ?? w.adding) : over ? w.dropNow : w.more}</span>
               </button>
             )}
           </div>

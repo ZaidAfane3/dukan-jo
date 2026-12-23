@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useSaveState } from "../StatefulButton";
 import { area, Busy, Empty, LoadMore, SaveBtn, send, useCreateOnce, useFmt, useMore, useT } from "./ui";
 import { NotesSkeleton } from "./skeletons";
+import { useUnsaved } from "./useUnsaved";
 
 /* The team's internal notes about one store (the redesign mock-up's store panel, html:1423 «ملاحظات داخلية»): each a
    yellow sticky note with its writer's name after a dash («— رما»), newest first (50 at a time, then «عرض المزيد» /
@@ -35,6 +36,7 @@ export function ShopNotes({ shopId }: { shopId: string }) {
   const saving = useSaveState();
   /* one note at a time, and each saved once (its key), also after a retry whose first answer was lost */
   const once = useCreateOnce();
+  useUnsaved(text.trim(), 0, saving.state === "loading", "note");
 
   const add = async () => {
     const typed = text;

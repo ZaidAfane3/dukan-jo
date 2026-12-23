@@ -1,4 +1,5 @@
 import type { CardSettings } from "./diwan/platformSettings";
+import type { StatusKey } from "./ordersContent";
 
 /* The Bastah Card and the Wallet's data: what the server (server/wallet.ts), the merchant's Wallet
    (components/Wallet.tsx) and Diwan share. Plain TypeScript, no browser or server APIs.
@@ -32,7 +33,11 @@ export type WalletRow = {
   back?: true;
   /* some of it returned, or a refund lower than the order: what was really given back (JOD) */
   part?: number;
-  /* when it was placed (ms) */
+  /* cash still to collect at the period's end: not in "Your sales" but in "Collected on delivery" */
+  due?: true;
+  /* a sale of the period that is one no more without a refund (cancelled, or moved back): its status now */
+  off?: StatusKey;
+  /* the day it is listed on (ms): the day it was sold, or placed when it is still to collect */
   at: number;
 };
 

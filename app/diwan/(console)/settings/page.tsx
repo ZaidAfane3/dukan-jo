@@ -9,7 +9,7 @@ import { RETURN_DAYS_MAX } from "@/components/returnRules";
 import { latin } from "@/components/digits";
 import { typedCount, typedMoney } from "@/components/records";
 import Link from "next/link";
-import { cleanPlans, FEATURE_NAMES, FIXED_FEATURES, PLAN_IDS, PLAN_NAMES, type FixedFeature, type PlanId, type PlanNumber, type PlansSetting } from "@/components/plans";
+import { cleanPlans, FEATURE_NAMES, FIXED_FEATURES, GRACE_DAYS_MAX, PLAN_IDS, PLAN_NAMES, type FixedFeature, type PlanId, type PlanNumber, type PlansSetting } from "@/components/plans";
 import { askConfirm, Dialog } from "@/components/diwan/dialogs";
 import { MethodBadge, Select } from "@/components/diwan/shopBits";
 import { arCount } from "@/components/arCount";
@@ -638,6 +638,7 @@ const typedPlans = (v: PlansSetting): PlansTyped => ({
 });
 /* an empty box is not a 0 */
 const numberIn = (s: string) => (/^\d+(\.\d+)?$/.test(s.trim()) ? Number(s.trim()) : NaN);
+const graceOk = (s: string) => Number.isInteger(numberIn(s)) && numberIn(s) <= GRACE_DAYS_MAX;
 
 function PlansCard({ e }: { e: Entry<"plans"> }) {
   const t = useT();
@@ -656,7 +657,8 @@ function PlansCard({ e }: { e: Entry<"plans"> }) {
     fallback: v.fallback,
     overdue: v.overdue,
     warnDays: numberIn(v.warnDays),
-    graceDays: numberIn(v.graceDays),
+    /* its box shows only while the store pauses: hidden, a number typed wrong in it never refuses the save */
+    graceDays: v.overdue !== "pause" && !graceOk(v.graceDays) ? s.fill.value.graceDays : numberIn(v.graceDays),
   };
   const bad = cleanPlans(next) === null;
   const name = (p: PlanId) => t(PLAN_NAMES[p].en, PLAN_NAMES[p].ar);

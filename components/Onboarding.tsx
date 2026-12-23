@@ -1299,7 +1299,7 @@ function ProductStep({ store, onSave }: StepProps) {
             {held ? (
               /* a product in colours: the stock its colours hold (or no limit), shown and not changed here */
               <div className="rounded-xl border border-fg/10 bg-soft px-4 py-3 text-sm">
-                <b className="block font-semibold">{unlimited ? productsCopy[lang].unlimitedShort : <>{kw.stockTotal} <span dir="ltr">{quantity || "0"}</span> {productsCopy[lang].piecesWord}</>}</b>
+                <b className="block font-semibold">{unlimited ? productsCopy[lang].unlimitedShort : <>{kw.stockTotal} {productsCopy[lang].pieces(Number(quantity) || 0)}</>}</b>
                 <span className="mt-0.5 block text-muted">{heldNote}{toProducts}.</span>
               </div>
             ) : (
@@ -1723,6 +1723,7 @@ function ShippingStep({ store, onSave }: StepProps) {
             invalid={!!errors.proof}
             describedBy={errors.proof ? "ob-ship-proof-err" : undefined}
             busy={busy}
+            busyLabel={s.proofSending}
             disabled={!proofsReady || proofsInPlay(proofs) >= MAX_PROOFS}
             label={s.proofAdd}
             note={proofsReady && <span dir="ltr">{proofsInPlay(proofs)}/{MAX_PROOFS}</span>}

@@ -5,6 +5,7 @@ import { shaped, typedText, useListScroll, useListState } from "@/components/diw
 import { MethodBadge, MethodSelect, ShopAndOwner, ShopOnly, todayJo, useUrlParam } from "@/components/diwan/shopBits";
 import { Btn, card, DataTable, downloadCsv, field, Loaded, LoadMore, PageHead, send, td, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { tell } from "@/components/diwan/dialogs";
+import { cutNote } from "@/components/diwan/exportCut";
 import { askOwnPassword, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { PaymentsSkeleton } from "@/components/diwan/skeletons";
 import { EditPaymentDialog } from "@/components/diwan/PaymentEdit";
@@ -154,6 +155,8 @@ export default function PaymentsPage() {
         return;
       }
       saveCsv(j.rows as Pay[]);
+      const cut = cutNote(t, j.rows.length, j.count);
+      if (cut) await tell(cut);
     } finally {
       exportBusy.current = false;
       setExporting(false);

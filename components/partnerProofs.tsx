@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { content } from "./content";
-import { merchantCall, onServer } from "./merchantApi";
+import { FILE_TIMEOUT, merchantCall, onServer } from "./merchantApi";
 import { checkImage, cleanFileName, imageRules, uploadProblemText } from "./safe";
 import { arCount, dropUndos, hideUndo, offerUndo, undoShowing } from "./undo";
 import { jordanMobile } from "./phone";
@@ -31,6 +31,9 @@ const undoWords = {
     removed: (name: string) => `أُزيل الإثبات: ${name}`,
   },
 };
+
+/* the same file picked again while the list has it */
+const alreadyHere = { en: "This file is already in your list.", ar: "هذا الملف موجود في قائمتك." };
 
 export type ProofStatus = "waiting" | "approved" | "rejected";
 /* url: a picture to show (the server's file route, or a picture still only in this browser); null for a PDF.
@@ -273,7 +276,7 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
         }
         since ||= Date.now();
         /* the type its bytes are, not the one its name gives (a PNG named .jpg is still a good PNG) */
-        const r = await merchantCall("/api/documents", "POST", { kind: "courier_proof", data, type: PROOF_MIME[check.kind] ?? "", name: file.name, partner: partner.name, partnerKind: partner.kind, partnerPhone: partner.phone ?? "" });
+        const r = await merchantCall("/api/documents", "POST", { kind: "courier_proof", data, type: PROOF_MIME[check.kind] ?? "", name: file.name, partner: partner.name, partnerKind: partner.kind, partnerPhone: partner.phone ?? "" }, undefined, FILE_TIMEOUT);
         if (!r || r.status !== 200 || !r.data.document) {
           message = r ? refusal(r.status, r.data.result, s) : s.proofFailed;
           /* a full list, too many tries or a full Bastah won't change on the next file */
@@ -281,7 +284,13 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
           continue;
         }
         const one = fromServer(r.data.document as ServerDoc);
-        added.push(one);
+        /* the server already had this file and gave it back (an upload whose answer was lost, then sent again) */
+        if (current.current.some((x) => x.id === one.id)) {
+          message = alreadyHere[lang];
+          continue;
+        }
+        /* one that already went to Bastah is listed with no Undo */
+        if (!r.data.sent) added.push(one);
         /* added to the list as it is now, so a file removed meanwhile stays removed */
         current.current = [...current.current, one];
         setProofs((now) => [...now, one]);

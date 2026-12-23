@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { dateLocale } from "../content";
+import { CASH_WORDS, isCustomerStatus, statusWord, type CustomerStatus } from "../customerOrderWords";
 import { DatePicker } from "../dash/DatePicker";
+import { secondsText } from "../arCount";
 import { codeDigits } from "../digits";
 import { feeOpenWords } from "../feeOpen";
 import { jordanText } from "../jordanTime";
@@ -13,10 +15,12 @@ import { payNote, storePayKey, usePublicSettings } from "../platformPublic";
 import { PaymentMark } from "../PaymentMethodIcon";
 import { lineName } from "../productWords";
 import { colourName, inLang, KNOWN_CITIES } from "../safeOrder";
+import type { NoticeWay } from "../orderNoticeRules";
 import { currency, moneyIn } from "./parts";
 import { RATING_TEXT_MAX, ratingAfter, type RatingForm } from "./ratingRules";
 import { ReturnRequest, type ReturnPolicy } from "./ReturnRequest";
 import { useStoreTone } from "./storeTone";
+import { useWindowFocus } from "./useWindowFocus";
 
 /* A shopper's account on Bastah stores (owner, 16 Dec 2026; the server side: server/shoppers.ts, app/api/shopper/*).
    One account across every Bastah store, by his mobile: made by his first order, signed in with his mobile and a 6-digit
@@ -54,7 +58,7 @@ const W = {
     code: "الرمز",
     confirm: "تأكيد",
     checking: "جارٍ التحقق…",
-    resendIn: "أرسل رمزًا جديدًا بعد {s} ثانية",
+    resendIn: "أرسل رمزًا جديدًا بعد {s}",
     resend: "أرسل رمزًا جديدًا",
     changeNumber: "تغيير الرقم",
     wrong: "الرمز غير صحيح أو انتهت صلاحيته. اطلب رمزًا جديدًا إذا لزم.",
@@ -70,6 +74,8 @@ const W = {
     signingOut: "جارٍ تسجيل الخروج…",
     signOutFailed: "تعذّر تسجيل الخروج. تحقق من اتصالك وحاول مرة أخرى.",
     menu: "قائمة الحساب",
+    /* another shopper signed in from another tab of this browser while this page was open */
+    switched: "تغيّر الحساب المسجَّل في هذا المتصفح، وهذه الصفحة تعرض الآن الحساب المسجَّل حاليًا. أي تغيير لم تحفظه من قبل لم يُحفظ.",
     all: "الكل",
     number: "رقم الطلب",
     store: "المتجر",
@@ -83,7 +89,6 @@ const W = {
     loading: "جارٍ التحميل…",
     loadFailed: "تعذّر تحميل طلباتك.",
     retry: "حاول مرة أخرى",
-    statuses: { pending: "بانتظار التأكيد", processing: "قيد التجهيز", shipping: "خرج للتوصيل", delivered: "تم التوصيل", cancelled: "ملغي", refunded: "مسترجع" },
     details: "تفاصيل الطلب",
     items: "المنتجات",
     qty: "الكمية",
@@ -97,7 +102,7 @@ const W = {
     beforeDelivery: feeOpenWords.ar.totalBefore,
     grand: "الإجمالي",
     payWith: "طريقة الدفع",
-    payNames: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" },
+    payNames: { cliq: "كليك", card: "بطاقة" },
     paid: "مدفوع",
     awaiting: "بانتظار الدفع",
     deliverTo: "توصيل إلى {city}",
@@ -144,9 +149,10 @@ const W = {
     rateSent: "شكرًا، وصل تقييمك.",
     rateNoStars: "اختر عدد النجوم أولًا.",
     rateFailed: "تعذّر إرسال التقييم. حاول مرة أخرى.",
-    rateNotNow: "هذا الطلب لم يعد «تم التوصيل»، فلا يظهر تقييمك في صفحة المتجر. يمكنك إخفاؤه أو حذفه في أي وقت.",
-    rateKept: "هذا الطلب لم يعد «تم التوصيل»، فبقيت نجومك وكلماتك كما كانت.",
-    rateClosed: "هذا الطلب لم يعد «تم التوصيل»، فلا يمكن تقييمه الآن.",
+    /* {done}: the finished order's status as this order shows it («تم التوصيل», or «مكتمل» when nobody delivered it) */
+    rateNotNow: "هذا الطلب لم يعد «{done}»، فلا يظهر تقييمك في صفحة المتجر. يمكنك إخفاؤه أو حذفه في أي وقت.",
+    rateKept: "هذا الطلب لم يعد «{done}»، فبقيت نجومك وكلماتك كما كانت.",
+    rateClosed: "هذا الطلب لم يعد «{done}»، فلا يمكن تقييمه الآن.",
     rateDelete: "احذف تقييمي",
     rateDeleteFailed: "تعذّر حذف التقييم. حاول مرة أخرى.",
     /* the code for his next order this delivered order gave him (server/nextOrderCodes.ts) */
@@ -166,7 +172,7 @@ const W = {
     code: "Code",
     confirm: "Confirm",
     checking: "Checking…",
-    resendIn: "Send a new code in {s} seconds",
+    resendIn: "Send a new code in {s}",
     resend: "Send a new code",
     changeNumber: "Change the number",
     wrong: "The code is wrong or has expired. Ask for a new one if needed.",
@@ -182,6 +188,7 @@ const W = {
     signingOut: "Signing out…",
     signOutFailed: "Couldn't sign out. Check your connection and try again.",
     menu: "Account menu",
+    switched: "The account signed in on this browser changed, and this page now shows the account signed in now. Any change you hadn't saved was not kept.",
     all: "All",
     number: "Order no.",
     store: "Store",
@@ -195,7 +202,6 @@ const W = {
     loading: "Loading…",
     loadFailed: "Your orders couldn't be loaded.",
     retry: "Try again",
-    statuses: { pending: "Awaiting confirmation", processing: "Preparing", shipping: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled", refunded: "Refunded" },
     details: "Order details",
     items: "Products",
     qty: "Qty",
@@ -209,7 +215,7 @@ const W = {
     beforeDelivery: feeOpenWords.en.totalBefore,
     grand: "Total",
     payWith: "Payment",
-    payNames: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" },
+    payNames: { cliq: "CliQ", card: "Card" },
     paid: "Paid",
     awaiting: "Awaiting payment",
     deliverTo: "Delivery to {city}",
@@ -256,11 +262,11 @@ const W = {
     rateSent: "Thank you, your rating was sent.",
     rateNoStars: "Choose the number of stars first.",
     rateFailed: "Your rating couldn't be sent. Please try again.",
-    rateNotNow: "This order is no longer marked delivered, so your rating doesn't show on the store's page. You can hide it or delete it at any time.",
+    rateNotNow: "This order is no longer marked {done}, so your rating doesn't show on the store's page. You can hide it or delete it at any time.",
     /* he changed his stars or words while the page still showed the order as delivered: the store kept the old ones */
-    rateKept: "This order is no longer marked delivered, so your stars and words stay as they were.",
+    rateKept: "This order is no longer marked {done}, so your stars and words stay as they were.",
     /* he was rating an order that stopped being delivered before any rating of his was kept: where the form was */
-    rateClosed: "This order is no longer marked delivered, so it can't be rated now.",
+    rateClosed: "This order is no longer marked {done}, so it can't be rated now.",
     rateDelete: "Delete my rating",
     rateDeleteFailed: "Your rating couldn't be deleted. Please try again.",
     nextCode: "A discount code for your next order at this store:",
@@ -270,24 +276,44 @@ const W = {
 
 /* ---------------- who is signed in (one answer for the whole page) ---------------- */
 
-type Me = { status: "unknown" | "out" | "in"; name: string };
-let me: Me = { status: "unknown", name: "" };
-const SERVER_ME: Me = { status: "unknown", name: "" };
+/* `account`: the signed-in account's tag (server/shoppers.ts shopperTag). `switched`: another account took the place of the
+   one this page was showing (signed in from another tab), said once above the account's pages. `turn` goes up whenever the
+   account signed in is not the one before it, so nothing opened for one person stays for the next. */
+export type Me = { status: "unknown" | "out" | "in"; name: string; account: string; switched: boolean; turn: number; last: string };
+export const NOBODY: Me = { status: "unknown", name: "", account: "", switched: false, turn: 0, last: "" };
+/** Who is signed in after the server's answer */
+export function meAfter(was: Me, j: { signedIn?: boolean; name?: unknown; account?: unknown } | null): Me {
+  if (!j?.signedIn) return { ...was, status: "out", name: "", account: "", switched: false };
+  const account = typeof j.account === "string" ? j.account : "";
+  const other = was.last !== "" && was.last !== account;
+  return { status: "in", name: typeof j.name === "string" ? j.name : "", account, switched: was.status === "in" && (other || was.switched), turn: was.turn + (other ? 1 : 0), last: account };
+}
+let me: Me = NOBODY;
+const SERVER_ME: Me = NOBODY;
 const listeners = new Set<() => void>();
 const setMe = (v: Me) => {
   me = v;
   listeners.forEach((f) => f());
 };
+/* he signed out or deleted his account here: an answer asked for before that is an old one */
+let outs = 0;
+const setOut = () => {
+  outs++;
+  setMe(meAfter(me, null));
+};
 let asking: Promise<void> | null = null;
 /** Asks the server again whether this browser is signed in (after signing in or out, or a page that found it signed out) */
 /** `ended`: the server just answered 401 (his session is gone), so a busy answer here still leaves him signed out */
 export function refreshShopper(ended = false): Promise<void> {
+  const at = outs;
   asking ??= fetch("/api/shopper/me", { cache: "no-store", credentials: "same-origin", headers: { accept: "application/json" } })
     /* a busy or failing answer (429, 500) is no answer: the state stays as it was, as when offline */
-    .then((r) => (r.ok ? (r.json() as Promise<{ signedIn?: boolean; name?: unknown }>) : Promise.reject(new Error(String(r.status)))))
-    .then((j) => setMe(j?.signedIn ? { status: "in", name: typeof j.name === "string" ? j.name : "" } : { status: "out", name: "" }))
+    .then((r) => (r.ok ? (r.json() as Promise<{ signedIn?: boolean; name?: unknown; account?: unknown }>) : Promise.reject(new Error(String(r.status)))))
+    .then((j) => {
+      if (at === outs) setMe(meAfter(me, j));
+    })
     .catch(() => {
-      if (ended || me.status === "unknown") setMe({ status: "out", name: "" });
+      if (ended || me.status === "unknown") setMe(meAfter(me, null));
     })
     .finally(() => {
       asking = null;
@@ -301,9 +327,23 @@ export function useShopper(enabled: boolean): Me {
     () => SERVER_ME,
   );
   useEffect(() => {
-    if (enabled && me.status === "unknown") void refreshShopper();
+    if (!enabled) return;
+    if (me.status === "unknown") void refreshShopper();
+    /* back on this tab: another shopper may have signed in from another one meanwhile */
+    const back = () => {
+      if (document.visibilityState === "visible" && me.status === "in") void refreshShopper();
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
   }, [enabled]);
   return v;
+}
+/* What the server just gave is another account's than this page shows: who is signed in is asked again, and the pages then
+   open again for that person. False: it is this page's account. */
+async function notThisAccount(account: unknown): Promise<boolean> {
+  if ((typeof account === "string" ? account : "") === me.account) return false;
+  await refreshShopper();
+  return true;
 }
 
 async function post(url: string, body: unknown): Promise<{ status: number; json: Record<string, unknown> | null }> {
@@ -314,7 +354,7 @@ async function post(url: string, body: unknown): Promise<{ status: number; json:
     An answer lost on the way, or refused: the server is asked whether he is still signed in. */
 export async function signOutNow(): Promise<boolean> {
   const r = await post("/api/shopper/logout", {}).catch(() => null);
-  if (sessionOver(r)) setMe({ status: "out", name: "" });
+  if (sessionOver(r)) setOut();
   else await refreshShopper();
   return me.status === "out";
 }
@@ -517,7 +557,7 @@ type Order = {
   number: number;
   store: { name: string; slug: string };
   created: number;
-  status: keyof (typeof W)["ar"]["statuses"];
+  status: CustomerStatus;
   items: { name: string; qty: number; price: number; size?: string; colour?: { ar: string; en: string }; image?: string }[];
   subtotal: number;
   discount: number;
@@ -540,6 +580,15 @@ type Order = {
 type Rating = NonNullable<Order["rating"]>;
 /* the rating as the server saved it (null: none) and the order's status now, when the answer said it */
 type Rated = (r: Rating | null, status?: Order["status"]) => void;
+
+/* how it reaches him, for its status and payment words (components/customerOrderWords.ts) */
+const wayOf = (o: Order): NoticeWay => (o.noShip ? "none" : o.fulfil);
+const payNameOf = (o: Order, lang: Lang) => (o.pay === "cash" ? CASH_WORDS[wayOf(o)][lang] : W[lang].payNames[o.pay]);
+/* a line about an order no longer finished, with the finished status as this order names it */
+const doneIn = (line: string, o: Order, lang: Lang) => {
+  const done = statusWord("delivered", wayOf(o), lang);
+  return line.replace("{done}", lang === "en" ? done.toLowerCase() : done);
+};
 
 const card = "bg-white ring-1 ring-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.04)]";
 const cardRadius: CSSProperties = { borderRadius: "min(var(--sf-r2), 18px)" };
@@ -565,7 +614,8 @@ export function AccountView({ tab, lang, prices, compact, slug, policy, onTab, o
   if (tab === "returns")
     return (
       <div ref={top} className={`${compact ? "px-4 py-8" : "px-8 py-12"} scroll-mt-[calc(var(--sf-head,0px)+1rem)]`}>
-        <ReturnRequest slug={slug} lang={lang} prices={prices} compact={compact} policy={policy} onClose={onClose} />
+        {/* (an order opened by one account's sign-in never stays for the next) */}
+        <ReturnRequest key={who.turn} slug={slug} lang={lang} prices={prices} compact={compact} policy={policy} onClose={onClose} />
       </div>
     );
   if (who.status === "unknown") return <div ref={top} className={`${compact ? "px-4 py-16" : "px-8 py-24"} text-center text-sm opacity-60`} role="status">{w.loading}</div>;
@@ -584,7 +634,10 @@ export function AccountView({ tab, lang, prices, compact, slug, policy, onTab, o
                   key={m.tab}
                   type="button"
                   aria-current={on ? "page" : undefined}
-                  onClick={() => onTab(m.tab)}
+                  onClick={() => {
+                    if (who.switched) setMe({ ...me, switched: false });
+                    onTab(m.tab);
+                  }}
                   className={compact ? `shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold ring-1 ring-black/10` : `flex w-full items-center gap-3 px-3 py-2.5 text-start text-sm font-medium transition-colors hover:bg-[color-mix(in_srgb,var(--sf-primary)_8%,white)]`}
                   style={{ borderRadius: compact ? "var(--sf-pill)" : "var(--sf-ri)", ...(on ? { background: compact ? "var(--sf-text)" : TINT, color: compact ? "var(--sf-bg)" : undefined, fontWeight: 700 } : { background: compact ? "white" : undefined }) }}
                 >
@@ -606,12 +659,14 @@ export function AccountView({ tab, lang, prices, compact, slug, policy, onTab, o
           </nav>
           <div className="min-w-0">
             <Together lang={lang} />
+            {who.switched && <p role="alert" className="mb-6 px-4 py-3 text-sm font-semibold leading-relaxed ring-1 ring-black/15" style={{ borderRadius: "var(--sf-ri)" }}>{w.switched}</p>}
+            {/* each page is one account's: another one signed in opens it again, so nothing typed or shown for one stays for the other */}
             {shown === "orders" || shown === "pending" ? (
-              <OrdersPage lang={lang} prices={prices} pending={shown === "pending"} compact={compact} />
+              <OrdersPage key={who.account} lang={lang} prices={prices} pending={shown === "pending"} compact={compact} />
             ) : shown === "profile" ? (
-              <ProfilePage lang={lang} />
+              <ProfilePage key={who.account} lang={lang} />
             ) : (
-              <SettingsPage lang={lang} onGone={onClose} />
+              <SettingsPage key={who.account} lang={lang} onGone={onClose} />
             )}
           </div>
         </div>
@@ -759,7 +814,7 @@ function SignIn({ lang, onDone, onClose }: { lang: Lang; onDone: () => void; onC
         {step === "code" ? (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
             <button type="button" disabled={wait > 0 || busy} onClick={() => void send()} className="font-bold text-[var(--sf-primarytext,var(--sf-primary))] hover:underline disabled:font-medium disabled:text-sf-text/50 disabled:no-underline">
-              {wait > 0 ? w.resendIn.replace("{s}", String(wait)) : w.resend}
+              {wait > 0 ? w.resendIn.replace("{s}", secondsText(wait, lang)) : w.resend}
             </button>
             <button type="button" onClick={() => { setStep("phone"); setError(""); }} className="font-semibold opacity-70 hover:underline">{w.changeNumber}</button>
           </div>
@@ -798,8 +853,9 @@ function OrdersPage({ lang, prices, pending, compact }: { lang: Lang; prices: La
     try {
       const r = await fetch("/api/shopper/orders", { cache: "no-store", credentials: "same-origin", headers: { accept: "application/json" } });
       if (r.status === 401) return void refreshShopper(true);
-      const j = (await r.json()) as { result?: string; orders?: Order[] };
+      const j = (await r.json()) as { result?: string; account?: unknown; orders?: Order[] };
       if (j.result !== "ok" || !Array.isArray(j.orders)) throw new Error("bad");
+      if (await notThisAccount(j.account)) throw new Error("other account");
       setOrders(j.orders);
     } catch {
       setFailed(true);
@@ -864,12 +920,12 @@ function OrdersPage({ lang, prices, pending, compact }: { lang: Lang; prices: La
                   >
                     <span dir="ltr" className={`font-extrabold ${compact ? "" : "text-start"}`}>#{o.number}</span>
                     <span className="truncate font-semibold"><bdi>{o.store.name}</bdi></span>
-                    <StatusTag status={o.status} awaiting={o.awaitingPayment && !pending} lang={lang} />
+                    <StatusTag status={o.status} way={wayOf(o)} awaiting={o.awaitingPayment && !pending} lang={lang} />
                     <span className="font-semibold">{money(o.total)}</span>
                     <span className="opacity-75">{dateIn(o.created, lang)}</span>
                     {!compact && <span className={`justify-self-end transition-transform ${isOpen ? "rotate-90" : ""}`}>{I.chevron}</span>}
                   </button>
-                  {pending && <HowToPay pay={o.pay} lang={lang} />}
+                  {pending && <HowToPay o={o} lang={lang} />}
                   {isOpen && <OrderDetails id={`order-${o.key}`} o={o} lang={lang} money={money} onRated={(rating, status) => setOrders((l) => l?.map((x) => (x.key === o.key ? { ...x, rating: rating ?? undefined, ...(status ? { status } : {}) } : x)) ?? l)} />}
                 </li>
               );
@@ -881,13 +937,13 @@ function OrdersPage({ lang, prices, pending, compact }: { lang: Lang; prices: La
   );
 }
 
-function StatusTag({ status, awaiting, lang }: { status: Order["status"]; awaiting: boolean; lang: Lang }) {
+function StatusTag({ status, way, awaiting, lang }: { status: Order["status"]; way: NoticeWay; awaiting: boolean; lang: Lang }) {
   const w = W[lang];
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <span className="inline-flex items-center gap-1.5 opacity-85">
         {I.clock}
-        {w.statuses[status] ?? status}
+        {statusWord(status, way, lang)}
       </span>
       {awaiting && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">{w.awaiting}</span>}
     </span>
@@ -896,13 +952,14 @@ function StatusTag({ status, awaiting, lang }: { status: Order["status"]; awaiti
 
 /* how to pay an order waiting for his payment: Diwan's note for that way to pay, else the line every store's checkout
    shows (components/storefront/Cart.tsx) */
-function HowToPay({ pay, lang }: { pay: Order["pay"]; lang: Lang }) {
+function HowToPay({ o, lang }: { o: Order; lang: Lang }) {
   const w = W[lang];
+  const { pay } = o;
   const platform = usePublicSettings();
   const note = payNote(platform, storePayKey(pay), lang) || (pay === "card" ? w.cardHow : w.cliqHow);
   return (
     <div className="mx-5 mb-4 flex items-start gap-3 px-4 py-3 text-sm" style={{ background: TINT, borderRadius: "var(--sf-ri)" }}>
-      <span className="shrink-0 font-bold">{w.howToPay}: <PaymentMark method={pay} name={w.payNames[pay]} /></span>
+      <span className="shrink-0 font-bold">{w.howToPay}: <PaymentMark method={pay} name={payNameOf(o, lang)} /></span>
       <span dir="auto" className="opacity-80">{note}</span>
     </div>
   );
@@ -958,7 +1015,7 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <span>
           <span className="opacity-70">{w.payWith}: </span>
-          <b><PaymentMark method={o.pay} name={w.payNames[o.pay]} /></b>
+          <b><PaymentMark method={o.pay} name={payNameOf(o, lang)} /></b>
           {o.paid ? <span className="ms-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">{w.paid}</span> : null}
         </span>
         <span className="opacity-80">{o.noShip ? null : o.fulfil === "pickup" ? w.pickup : o.city ? w.deliverTo.replace("{city}", inLang(o.city, KNOWN_CITIES, lang)) : w.deliverHome}</span>
@@ -989,7 +1046,7 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
         rateClosed && (
           <div className="mt-5 border-t border-black/[0.06] pt-4">
             <h3 className="font-bold">{w.rate}</h3>
-            <p role="status" className="mt-0.5 text-xs opacity-65">{w.rateClosed}</p>
+            <p role="status" className="mt-0.5 text-xs opacity-65">{doneIn(w.rateClosed, o, lang)}</p>
           </div>
         )
       )}
@@ -1019,7 +1076,7 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: Rated 
      was saved, or nothing when he never rated it, and the form then closes). Answers whether what he sent is what was
      saved, and whether he changed the form since (`sent`: as it was then). */
   const settle = (json: Record<string, unknown> | null, sent: RatingForm): { kept: boolean; changed: boolean } => {
-    const st = typeof json?.status === "string" && json.status in W.en.statuses ? (json.status as Order["status"]) : undefined;
+    const st = isCustomerStatus(json?.status) ? json.status : undefined;
     const r = json?.rating && typeof json.rating === "object" ? (json.rating as Record<string, unknown>) : null;
     const saved: Rating | null = r && typeof r.stars === "number" && typeof r.text === "string" ? { stars: r.stars, text: r.text, show: r.show === true } : null;
     onRated(saved, st);
@@ -1035,8 +1092,9 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: Rated 
     setState("sending");
     try {
       const sent = now.current;
-      const r = await post("/api/shopper/rating", { key: o.key, stars: sent.stars, text: sent.text.trim(), show: sent.show });
+      const r = await post("/api/shopper/rating", { account: me.account, key: o.key, stars: sent.stars, text: sent.text.trim(), show: sent.show });
       if (r.status === 401) return void refreshShopper(true);
+      if (r.json?.result === "other-account") await refreshShopper();
       const known = r.json?.result === "ok" || r.json?.result === "shown-only" || r.json?.result === "not-delivered";
       if (!known) throw new Error("refused");
       const { kept, changed } = settle(r.json, sent);
@@ -1046,7 +1104,7 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: Rated 
         /* his stars or words were not kept (the order is no longer delivered): said, never "sent". The form now shows
            what was kept, read-only, so a press again only saves whether it shows, never another refusal */
         setState("idle");
-        setProblem(w.rateKept);
+        setProblem(doneIn(w.rateKept, o, lang));
       }
     } catch {
       setState("idle");
@@ -1058,8 +1116,9 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: Rated 
     setState("deleting");
     try {
       const sent = now.current;
-      const r = await post("/api/shopper/rating", { key: o.key, remove: true });
+      const r = await post("/api/shopper/rating", { account: me.account, key: o.key, remove: true });
       if (r.status === 401) return void refreshShopper(true);
+      if (r.json?.result === "other-account") await refreshShopper();
       if (r.status !== 200) throw new Error("refused");
       setState("idle");
       settle(r.json && { ...r.json, rating: null }, sent);
@@ -1076,7 +1135,7 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: Rated 
   return (
     <div className="mt-5 border-t border-black/[0.06] pt-4">
       <h3 className="font-bold">{w.rate}</h3>
-      <p className="mt-0.5 text-xs opacity-65">{notNow ? w.rateNotNow : w.rateHint}</p>
+      <p className="mt-0.5 text-xs opacity-65">{notNow ? doneIn(w.rateNotNow, o, lang) : w.rateHint}</p>
       <div className="mt-3 flex items-center gap-1" role="radiogroup" aria-label={w.rate}>
         {[1, 2, 3, 4, 5].map((n) => (
           <button key={n} type="button" role="radio" aria-checked={stars === n} aria-label={w.rateStars.replace("{n}", String(n))} disabled={notNow} onClick={() => edit(setStars)(n)} className="p-0.5 transition enabled:hover:scale-110">
@@ -1127,16 +1186,20 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: Rated 
 
 type Profile = { name: string; firstName: string; lastName: string; phone: string; email: string; birthday: string; gender: "m" | "f" | ""; promo: boolean };
 
+/* `account`: the tag of the account these details are of, sent back with every change of them */
 function useProfile() {
   const [p, setP] = useState<Profile | null>(null);
+  const [account, setAccount] = useState("");
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     setFailed(false);
     try {
       const r = await fetch("/api/shopper/profile", { cache: "no-store", credentials: "same-origin", headers: { accept: "application/json" } });
       if (r.status === 401) return void refreshShopper(true);
-      const j = (await r.json()) as { result?: string; profile?: Profile };
+      const j = (await r.json()) as { result?: string; account?: unknown; profile?: Profile };
       if (j.result !== "ok" || !j.profile) throw new Error("bad");
+      if (await notThisAccount(j.account)) throw new Error("other account");
+      setAccount(me.account);
       setP(j.profile);
     } catch {
       setFailed(true);
@@ -1145,12 +1208,12 @@ function useProfile() {
   useEffect(() => {
     void load();
   }, [load]);
-  return { p, setP, failed, load };
+  return { p, setP, account, failed, load };
 }
 
 function ProfilePage({ lang }: { lang: Lang }) {
   const w = W[lang];
-  const { p, setP, failed, load } = useProfile();
+  const { p, setP, account, failed, load } = useProfile();
   /* the form as it is now, for a save's answer: what he typed while it was saving stays */
   const pNow = useRef<Profile | null>(null);
   pNow.current = p;
@@ -1175,7 +1238,7 @@ function ProfilePage({ lang }: { lang: Lang }) {
     setState("saving");
     const sent = p;
     try {
-      const r = await post("/api/shopper/profile", { firstName: p.firstName, lastName: p.lastName, email: p.email, birthday: p.birthday, gender: p.gender });
+      const r = await post("/api/shopper/profile", { account, firstName: p.firstName, lastName: p.lastName, email: p.email, birthday: p.birthday, gender: p.gender });
       if (r.json?.result === "ok") {
         /* a change typed while it was saving stays, and the button offers Save again; otherwise the saved values show */
         const changed = JSON.stringify(pNow.current) !== JSON.stringify(sent);
@@ -1187,7 +1250,11 @@ function ProfilePage({ lang }: { lang: Lang }) {
       else if (r.json?.result === "invalid" && Array.isArray(r.json.fields)) {
         setErrors(r.json.fields as string[]);
         setState("idle");
-      } else setState("failed");
+      } else {
+        /* another shopper is signed in now: nothing was saved, and the page opens again as that person's */
+        if (r.json?.result === "other-account") await refreshShopper();
+        setState("failed");
+      }
     } catch {
       setState("failed");
     }
@@ -1281,7 +1348,7 @@ function ProfilePage({ lang }: { lang: Lang }) {
 
 function SettingsPage({ lang, onGone }: { lang: Lang; onGone: () => void }) {
   const w = W[lang];
-  const { p, setP, failed, load } = useProfile();
+  const { p, setP, account, failed, load } = useProfile();
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -1300,11 +1367,12 @@ function SettingsPage({ lang, onGone }: { lang: Lang; onGone: () => void }) {
     setProblem("");
     setP({ ...p, promo: want });
     try {
-      const r = await post("/api/shopper/promo", { on: want });
+      const r = await post("/api/shopper/promo", { account, on: want });
       if (r.json?.result !== "ok") {
         setP({ ...p, promo: !want });
         setProblem(r.status === 401 ? "" : w.errSave);
         if (r.status === 401) void refreshShopper(true);
+        if (r.json?.result === "other-account") await refreshShopper();
       }
     } catch {
       setP({ ...p, promo: !want });
@@ -1317,9 +1385,9 @@ function SettingsPage({ lang, onGone }: { lang: Lang; onGone: () => void }) {
     setRemoving(true);
     setProblem("");
     try {
-      const r = await post("/api/shopper/delete", { confirm: "delete" });
+      const r = await post("/api/shopper/delete", { account, confirm: "delete" });
       if (r.json?.result === "ok") {
-        setMe({ status: "out", name: "" });
+        setOut();
         setAsk(false);
         onGone();
         return;
@@ -1329,6 +1397,11 @@ function SettingsPage({ lang, onGone }: { lang: Lang; onGone: () => void }) {
         setAsk(false);
         void refreshShopper(true);
         return;
+      }
+      if (r.json?.result === "other-account") {
+        /* another shopper is signed in now: nothing was deleted */
+        setAsk(false);
+        await refreshShopper();
       }
       setProblem(w.errSave);
     } catch {
@@ -1382,22 +1455,12 @@ function SettingsPage({ lang, onGone }: { lang: Lang; onGone: () => void }) {
 
 export function ConfirmRemove({ lang, busy, onYes, onNo }: { lang: Lang; busy: boolean; onYes: () => void; onNo: () => void }) {
   const w = W[lang];
+  const box = useRef<HTMLDivElement>(null);
   const no = useRef<HTMLButtonElement>(null);
-  const noNow = useRef(onNo);
   /* while the account is being deleted nothing closes it: Cancel would not stop that, and its answer is seen */
-  noNow.current = busy ? () => {} : onNo;
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    no.current?.focus();
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && noNow.current();
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("keydown", esc);
-      before?.focus?.({ preventScroll: true });
-    };
-  }, []);
+  useWindowFocus(true, box, busy ? () => {} : onNo, { first: no });
   return (
-    <div className="fixed inset-0 z-[80] grid place-items-center p-4" role="alertdialog" aria-modal="true" aria-labelledby="sh-rm-h" aria-describedby="sh-rm-t">
+    <div ref={box} tabIndex={-1} className="fixed inset-0 z-[80] grid place-items-center p-4 outline-none" role="alertdialog" aria-modal="true" aria-labelledby="sh-rm-h" aria-describedby="sh-rm-t">
       <button type="button" aria-label={w.cancel} tabIndex={-1} disabled={busy} onClick={onNo} className="absolute inset-0 bg-black/40" />
       <div className="relative w-full max-w-md bg-white p-6 text-[var(--sf-text)] shadow-2xl" style={cardRadius}>
         <h2 id="sh-rm-h" className="text-lg font-extrabold" style={{ fontFamily: "var(--sf-heading)" }}>{w.removeAsk}</h2>

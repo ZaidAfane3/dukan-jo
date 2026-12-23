@@ -8,7 +8,7 @@ import { defaultConfig, type StorefrontConfig } from "@/components/storefront/co
 import { loadConfig, loadTemplate, refreshTemplate, storeIsLive, TEMPLATE_EVENT } from "@/components/storefront/storage";
 import { defaultStoreName, loadSetup } from "@/components/setup";
 import { useCatalog } from "@/components/catalog";
-import { composeDesign, findTheme, loadThemeState, previewProducts } from "@/components/themes";
+import { designNow, findTheme, loadThemeState, onHisStore, previewProducts } from "@/components/themes";
 import { safeStoredImage } from "@/components/safe";
 import { sampleProducts, type StoreProduct } from "@/components/storefront/useStoreData";
 import { loadMaintenance } from "@/components/maintenance";
@@ -162,7 +162,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
     /* /store?saved=<id>: a design he saved in My themes, on his own store */
     const saved = loadThemeState().custom.find((c) => c.id === q.get("saved"));
     if (saved) {
-      setConfig(composeDesign(loadConfig(), saved.look));
+      setConfig(onHisStore(saved.look));
       setShowcase({});
       setReady(true);
       return;
@@ -185,7 +185,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
       setReady(true);
       return;
     }
-    setConfig(original ? defaultConfig : starter ? loadTemplate() ?? defaultConfig : loadConfig());
+    setConfig(original ? defaultConfig : starter ? loadTemplate() ?? defaultConfig : preview ? designNow() : loadConfig());
     /* /store?demo=1 shows the store with sample products, for screenshots. Nothing is saved. */
     setDemo(original || starter || q.get("demo") === "1");
     /* his own store, not a preview of it: paused, it shows the maintenance page instead. Only once it is live: visitors of

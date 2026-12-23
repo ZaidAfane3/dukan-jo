@@ -24,6 +24,7 @@ import { ThemeAccessNotice } from "./ThemeAccessNotice";
 import { PlanNotice } from "./PlanCard";
 import { useStoreVisits } from "./storeVisits";
 import { useCartSums } from "./storeCartsSummary";
+import { arNoun, ordersText, viewsText, visitsText } from "./arCount";
 import { dropUndos, offerUndo } from "./undo";
 import { storeIsLive } from "./storefront/storage";
 import { PaymentMark } from "./PaymentMethodIcon";
@@ -54,8 +55,7 @@ const head = "mb-3.5 flex items-center justify-between gap-2.5";
 const words = {
   en: {
     notTracked: "Not tracked yet", visitsNote: "{brand} counts the visitors of a store that is signed in and open at its link.", cartsNote: "{brand} keeps the carts customers leave on a store that is signed in and open at its link.",
-    cartsFailed: "Your abandoned carts couldn't be loaded.", open: "Open order {id}", ordersWord: "orders",
-    visitsViews: "{visits} visits · {views} page views",
+    cartsFailed: "Your abandoned carts couldn't be loaded.", open: "Open order {id}",
     noVisitors: "No visitors yet", shareHint: "Share your store's link on WhatsApp or Instagram. Visitors show here within a minute.",
     /* the server leaves out the merchant's own visits (signed in on that browser), Bastah's staff and programs */
     ownVisits: "Your own visits aren't counted",
@@ -70,8 +70,7 @@ const words = {
   },
   ar: {
     notTracked: "لا يُتتبّع بعد", visitsNote: "تحسب {brand} زوار المتجر المسجّل الدخول والمفتوح على رابطه.", cartsNote: "تحفظ {brand} السلات التي يتركها العملاء في المتجر المسجّل الدخول والمفتوح على رابطه.",
-    cartsFailed: "تعذّر تحميل السلات المتروكة.", open: "فتح الطلب {id}", ordersWord: "طلبات",
-    visitsViews: "{visits} زيارة · {views} مشاهدة صفحة",
+    cartsFailed: "تعذّر تحميل السلات المتروكة.", open: "فتح الطلب {id}",
     noVisitors: "لا زوار بعد", shareHint: "شارك رابط متجرك على واتساب أو إنستغرام. يظهر الزوار هنا خلال دقيقة.",
     ownVisits: "زياراتك أنت لا تُحتسب",
     loadFailed: "تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.", visitsFailed: "تعذّر تحميل أرقام الزوار.", retry: "حاول مرة أخرى",
@@ -703,7 +702,7 @@ export function Dashboard() {
                       onMouseEnter={(e) => showTip(i, e.currentTarget)}
                       onFocus={(e) => showTip(i, e.currentTarget)}
                       onBlur={() => setTip(null)}
-                      aria-label={`${tipLabel(i)}: ${fmt(v)} ${cur}, ${orders[i] ?? 0} ${w.ordersWord}`}
+                      aria-label={`${tipLabel(i)}: ${fmt(v)} ${cur}, ${ordersText(orders[i] ?? 0, lang === "ar")}`}
                       className={`${i === current ? "hi" : ""} ${v ? "" : "zero"} ${tip?.i === i ? "on" : ""}`}
                       style={{ height: `${v ? Math.max((v / peak) * 100, 6) : 4}%`, animationDelay: `${i * 0.025}s` }}
                     />
@@ -874,7 +873,7 @@ export function Dashboard() {
                       <>
                         <b className="dk-kpi dk-kpi-lg mt-0.5 block text-[30px] leading-[1.1]"><AnimatedNumber value={count} /></b>
                         <p dir="auto" className="mt-0.5 text-xs text-muted">
-                          {w.visitsViews.replace("{visits}", vv.visits.toLocaleString("en-US")).replace("{views}", vv.views.toLocaleString("en-US"))}
+                          {visitsText(vv.visits, lang === "ar")} · {viewsText(vv.views, lang === "ar")}
                         </p>
                         <div key={`hour-${updated.hour ?? ""}`} className="dh-hour mt-3" role="img" aria-label={h.lastHourTitle}>
                           {steps.map((v, i) => (
@@ -937,7 +936,7 @@ export function Dashboard() {
               ) : (
                 <div className={`transition-opacity duration-300 ${busy.carts ? "opacity-40" : ""}`}>
                   <b className="dk-kpi dk-kpi-lg block text-[34px] leading-tight text-primary"><AnimatedNumber value={carts.sums?.open ?? 0} /></b>
-                  <p className="mb-2.5 mt-0.5 text-muted">{h.cartsToday}</p>
+                  <p className="mb-2.5 mt-0.5 text-muted">{lang === "ar" ? arNoun(carts.sums?.open ?? 0, h.cartsToday) : (carts.sums?.open ?? 0) === 1 ? h.cartsToday.one : h.cartsToday.many}</p>
                   <div className="mb-3.5 flex items-baseline justify-between gap-2 border-t border-fg/10 py-2.5">
                     <span className="text-[13px] text-muted">{h.cartsWaiting}</span>
                     <b dir="ltr" className="tabular-nums">{fmt(carts.sums?.openValue ?? 0)} {cur}</b>

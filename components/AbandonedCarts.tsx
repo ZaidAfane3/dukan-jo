@@ -1,6 +1,7 @@
 "use client";
 
 import "./carts.css";
+import { arCount } from "./arCount";
 import "./cartsFrames.css";
 import "./cartsList.css";
 import Link from "next/link";
@@ -794,9 +795,9 @@ export function AbandonedCarts() {
       return ar ? (n <= 1 ? "قبل ساعة" : n === 2 ? "قبل ساعتين" : `قبل ${n}${formOf(n) === "few" ? " ساعات" : " ساعة"}`) : n <= 1 ? "1 hour ago" : `${n} hours ago`;
     }
     const d = Math.max(1, jordanDaysAgo(now - h * 3_600_000, now));
-    return ar ? (d === 1 ? "أمس" : d === 2 ? "قبل يومين" : `قبل ${d}${formOf(d) === "few" ? " أيام" : " يومًا"}`) : d === 1 ? "Yesterday" : `${d} days ago`;
+    return ar ? (d === 1 ? "أمس" : `قبل ${arCount(d, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" })}`) : d === 1 ? "Yesterday" : `${d} days ago`;
   };
-  const pieces = (n: number) => (ar ? (n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : `${n} ${formOf(n) === "few" ? "منتجات" : "منتجًا"}`) : `${n} ${n === 1 ? "product" : "products"}`);
+  const pieces = (n: number) => (ar ? arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" }) : `${n} ${n === 1 ? "product" : "products"}`);
   /* the «?» lines, with Diwan's numbers */
   /* (Arabic says «100 تذكير», «101 تذكير», not «تذكيرًا», after a whole hundred) */
   const reminders = (n: number) => (ar && n >= 100 && n % 100 <= 2 ? `${n} تذكير` : counted(t.nReminders, n));
