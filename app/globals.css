@@ -6326,3 +6326,9 @@ button[data-save-state="offline"] {
 [data-sf-fx~="lamsa"] [data-sf-cartcrumbs][data-step="cart"] + div:not(:has([data-sf-cartgrid], ul)) h3 + p { display: none; }
 [data-sf-fx~="lamsa"] [data-sf-cartcrumbs][data-step="cart"] + div:not(:has([data-sf-cartgrid], ul)) [data-sf-button] { height: 40px; margin-top: 16px; padding-inline: 24px; border: 1px solid var(--sf-primary); border-radius: 0 !important; background: transparent !important; color: var(--sf-primarytext, var(--sf-primary)) !important; font-size: 14px; font-weight: 700; white-space: nowrap; }
 /* == lamsa: end == */
+/* == sample covers on a phone: the person of the picture stays in view (a merchant's own cover is not touched) == */
+@media (max-width: 767px) {
+  [data-sf-fx~="anaqa"] img[src*="/anaqa/cover-look."] { object-position: 7% 50% !important; }
+  [data-sf-fx~="anaqa"] img[src*="/anaqa/cover-look-en."] { object-position: 93% 50% !important; }
+}
+/* == end of the sample covers == */

@@ -126,7 +126,7 @@ export function anaqaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       title: S ? bi("Dress well, every day of the season", "إطلالة أنيقة في كل يوم من الموسم") : bi("Welcome, take your time", "أهلًا بك، خذ وقتك"),
       subtitle: NONE,
       button: NONE,
-      backgrounds: [{ kind: "image", color: "", image: photo("cover"), pos: { x: 0, y: 0, zoom: 1 } }],
+      backgrounds: [{ kind: "image", color: "", image: photo(S ? (lang === "ar" ? "cover-look" : "cover-look-en") : "cover"), pos: { x: 0, y: 0, zoom: 1 } }],
       autoplay: false,
       seconds: 6,
       showCards: false,
@@ -180,7 +180,7 @@ export function anaqaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
 
   const season = beside(
     "season",
-    "season",
+    S ? "season-look" : "season",
     "end",
     S ? bi("Season sale", "تخفيضات الموسم") : bi("New in the store", "الجديد في المتجر"),
     S ? bi("Coats, jackets and scarves from last season at lower prices, while each size lasts.", "معاطف وجاكيتات وأوشحة من الموسم الماضي بأسعار أقل، حتى نفاد كل مقاس.") : bi("See what we added lately, all in one place.", "شاهد ما أضفناه مؤخرًا، كله في مكان واحد."),
@@ -204,7 +204,7 @@ export function anaqaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   );
   const winter = beside(
     "winter",
-    "hoodies-wide",
+    S ? "hoodies-look" : "hoodies-wide",
     "end",
     S ? bi("The winter collection", "مجموعة الشتاء") : bi("Browse at your own pace", "تصفّح على مهلك"),
     S ? bi("Soft cotton hoodies for cold mornings, in colors that go with denim.", "هوديات قطنية ناعمة للصباحات الباردة، بألوان تناسب الجينز.") : bi("Everything in the store, ready when you are.", "كل ما في المتجر، جاهز متى كنت جاهزًا."),
@@ -239,7 +239,7 @@ export function anaqaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   );
 
   /* one piece on its own (the sample only) */
-  const single = beside("single", "coat-peach-close", "start", bi("Peach satin coat", "معطف ساتان خوخي"), bi("A soft peach satin that catches the light, with six jeweled buttons.", "ساتان خوخي ناعم يلمع مع الضوء، بستة أزرار مرصّعة."), bi("Shop now", "تسوّق الآن"), type(TYPES.women), { center: true, bg: BAND });
+  const single = beside("single", "coat-peach-close", "start", bi("Peach satin coat", "معطف ساتان خوخي"), bi("A soft peach satin that catches the light, with small buttons down the front.", "ساتان خوخي ناعم يلمع مع الضوء، بأزرار صغيرة في الأمام."), bi("Shop now", "تسوّق الآن"), type(TYPES.women), { center: true, bg: BAND });
 
   /* his own reduced products; the store leaves the block out while none is reduced */
   const offers: SectionConfig = { id: "offers", type: "discounts", visible: true, bg: OFFER_BAND, settings: { title: S ? bi("The New Year sale", "تخفيضات العام الجديد") : bi("Reduced prices", "أسعار مخفّضة"), count: 3, columns: 3, phoneColumns: 2, arrange: "rows" } };
@@ -308,26 +308,26 @@ export function anaqaProducts(lang: Lang): StoreProduct[] {
     ...extra,
   });
   return [
-    mk(1, "coat-green", ["coat-green-close"], TYPES.women, 95, { name: bi("Long green coat", "معطف أخضر طويل"), fabric: bi("Silk and wool, fully lined", "حرير وصوف، مبطّن بالكامل"), about: bi("Falls to the ankle and closes with one large button. The sleeve stops above the wrist, so a glove or a bracelet shows.", "يصل إلى الكاحل ويُغلق بزر كبير واحد. ينتهي الكم فوق المعصم ليظهر القفاز أو السوار.") }, letters(3, 5, 4, 2)),
+    mk(1, "coat-green", [], TYPES.women, 95, { name: bi("Long green coat", "معطف أخضر طويل"), fabric: bi("Silk and wool, fully lined", "حرير وصوف، مبطّن بالكامل"), about: bi("Falls below the knee and closes with large buttons. Loose enough for a jumper underneath.", "يصل إلى ما تحت الركبة ويُغلق بأزرار كبيرة. واسع يتسع لكنزة تحته.") }, letters(3, 5, 4, 2)),
     mk(2, "blazer-blue", [], TYPES.men, 59, { name: bi("Blue wool blazer", "بليزر صوف أزرق"), fabric: bi("Wool blend, half lined", "مزيج صوف، نصف مبطّن"), about: bi("A light blazer with two flap pockets. Smart with trousers, easy with jeans.", "بليزر خفيف بجيبين بغطاء. رسمي مع البنطلون ومريح مع الجينز.") }, letters(4, 6, 6, 3)),
-    mk(3, "coat-olive", ["coat-olive-close"], TYPES.women, 79, { name: bi("Olive toggle coat", "معطف زيتي محبوك"), fabric: bi("Textured wool", "صوف محبوك"), about: bi("A knee-length coat with a small round collar and four wooden toggles down the front.", "معطف يصل إلى الركبة بياقة دائرية صغيرة وأربعة أزرار خشبية في الأمام.") }, letters(2, 4, 4, 1)),
-    mk(4, "jacket-grey", [], TYPES.men, 65, { name: bi("Grey wool jacket", "جاكيت صوف رمادي"), fabric: bi("Heavy wool, no lining", "صوف سميك بلا بطانة"), about: bi("Three leather buttons, a shirt cuff and deep patch pockets. Heavy enough to go without a coat.", "ثلاثة أزرار جلدية وكم بأساور وجيوب خارجية عميقة. سميك يغنيك عن المعطف.") }, letters(3, 5, 5, 4)),
-    mk(5, "dress-red", ["dress-red-close"], TYPES.women, 85, { name: bi("Red velvet dress", "فستان مخمل أحمر"), fabric: bi("Cotton velvet, trimmed", "مخمل قطني بحواف مطرّزة"), about: bi("A long dress with a high neck, trimmed cuffs and a belt of its own cloth.", "فستان طويل برقبة عالية وأساور مطرّزة وحزام من القماش نفسه.") }, letters(2, 3, 3, 1)),
-    mk(6, "coat-trench", ["coat-trench-close"], TYPES.women, 89, { name: bi("Belted cream trench", "ترنش كريمي بحزام"), fabric: bi("Woven cotton and silk", "نسيج قطن وحرير"), about: bi("Double-breasted with wide lapels and a belt to tie, not buckle.", "صفّان من الأزرار وياقة عريضة وحزام يُربط بلا إبزيم.") }, letters(1, 3, 2, 2), { sale: 69 }),
-    mk(7, "coat-brown", ["coat-brown-close"], TYPES.women, 82, { name: bi("Brown wool coat", "معطف صوف بني"), fabric: bi("Pure wool, fully lined", "صوف خالص، مبطّن بالكامل"), about: bi("A soft round collar, covered buttons, and pockets set in a curved seam.", "ياقة دائرية ناعمة وأزرار مغلّفة وجيوب ضمن خياطة منحنية.") }, letters(3, 4, 5, 2)),
+    mk(3, "coat-olive", [], TYPES.women, 79, { name: bi("Olive toggle coat", "معطف زيتي محبوك"), fabric: bi("Textured wool", "صوف محبوك"), about: bi("A knee-length coat with a hood and wooden toggles down the front.", "معطف يصل إلى الركبة بقبعة وأزرار خشبية طويلة في الأمام.") }, letters(2, 4, 4, 1)),
+    mk(4, "jacket-grey", [], TYPES.men, 65, { name: bi("Grey wool jacket", "جاكيت صوف رمادي"), fabric: bi("Heavy wool, no lining", "صوف سميك بلا بطانة"), about: bi("Dark round buttons, a shirt collar and deep side pockets. Heavy enough to go without a coat.", "أزرار داكنة وياقة قميص وجيوب جانبية عميقة. سميك يغنيك عن المعطف.") }, letters(3, 5, 5, 4)),
+    mk(5, "dress-red", [], TYPES.women, 85, { name: bi("Red velvet dress", "فستان مخمل أحمر"), fabric: bi("Cotton velvet", "مخمل قطني"), about: bi("A long dress with a high neck, gathered cuffs and a belt of its own cloth.", "فستان طويل برقبة عالية وأساور مزمومة وحزام من القماش نفسه.") }, letters(2, 3, 3, 1)),
+    mk(6, "coat-trench", [], TYPES.women, 89, { name: bi("Belted cream trench", "ترنش كريمي بحزام"), fabric: bi("Woven cotton and silk", "نسيج قطن وحرير"), about: bi("Double-breasted with wide lapels and a belt to tie, not buckle.", "صفّان من الأزرار وياقة عريضة وحزام يُربط بلا إبزيم.") }, letters(1, 3, 2, 2), { sale: 69 }),
+    mk(7, "coat-brown", [], TYPES.women, 82, { name: bi("Brown wool coat", "معطف صوف بني"), fabric: bi("Pure wool, fully lined", "صوف خالص، مبطّن بالكامل"), about: bi("A soft collar, buttons in the same brown and deep pockets.", "ياقة ناعمة وأزرار باللون نفسه وجيوب عميقة.") }, letters(3, 4, 5, 2)),
     mk(8, "overshirt", [], TYPES.men, 49, { name: bi("Khaki cotton overshirt", "قميص قطني كاكي"), fabric: bi("100% cotton twill", "قطن تويل ١٠٠٪"), about: bi("A thick shirt with two chest pockets. Button it up on its own, or leave it open over a T-shirt.", "قميص سميك بجيبين على الصدر. يُلبس مغلقًا وحده أو مفتوحًا فوق تيشيرت.") }, letters(2, 4, 3, 2), { sale: 39 }),
-    mk(9, "coat-peach", ["coat-peach-close"], TYPES.women, 92, { name: bi("Peach satin coat", "معطف ساتان خوخي"), fabric: bi("Heavy satin", "ساتان ثقيل"), about: bi("A soft peach satin with six jeweled buttons, made for weddings and long dinners.", "ساتان خوخي ناعم بستة أزرار مرصّعة، للأعراس والسهرات.") }, letters(1, 2, 2, 1)),
-    mk(10, "coat-lime", ["coat-lime-close"], TYPES.women, 78, { name: bi("Lime wool coat", "معطف صوف ليموني"), fabric: bi("Double-faced wool", "صوف مزدوج الوجه"), about: bi("Two chest pockets, two side pockets and buttons dyed to match.", "جيبان على الصدر وجيبان جانبيان وأزرار باللون نفسه.") }, letters(3, 3, 4, 2)),
+    mk(9, "coat-peach", [], TYPES.women, 92, { name: bi("Peach satin coat", "معطف ساتان خوخي"), fabric: bi("Heavy satin", "ساتان ثقيل"), about: bi("A soft peach satin with a round neck and small buttons, made for weddings and long dinners.", "ساتان خوخي ناعم بياقة دائرية وأزرار صغيرة، للأعراس والسهرات.") }, letters(1, 2, 2, 1)),
+    mk(10, "coat-lime", [], TYPES.women, 78, { name: bi("Lime wool coat", "معطف صوف ليموني"), fabric: bi("Double-faced wool", "صوف مزدوج الوجه"), about: bi("Wide lapels, two patch pockets and buttons dyed to match.", "ياقة عريضة وجيبان خارجيان وأزرار باللون نفسه.") }, letters(3, 3, 4, 2)),
     mk(11, "bag-green", [], TYPES.bags, 45, { name: bi("Green satin handbag", "حقيبة ساتان خضراء"), fabric: bi("Pleated satin, gold frame", "ساتان بثنيات وإطار ذهبي"), about: bi("A soft pleated bag on a gold frame, with a handle in the same cloth. Holds a phone, keys and a small purse.", "حقيبة ناعمة بثنيات على إطار ذهبي، بمقبض من القماش نفسه. تتسع للهاتف والمفاتيح ومحفظة صغيرة.") }, [], { sale: 34, badge: L("Only a few made", "كمية محدودة") }),
     mk(12, "scarf-stripes", [], TYPES.hats, 24, { name: bi("Fringed silk scarf", "وشاح حرير بأهداب"), fabric: bi("Silk, 60 × 180 cm", "حرير، ٦٠ × ١٨٠ سم"), about: bi("A light silk scarf in blush with a coral stripe and a knotted fringe.", "وشاح حريري خفيف بلون وردي هادئ وخط مرجاني وأهداب معقودة.") }, [], { sale: 18 }),
-    mk(13, "scarf-wool", ["scarf-wool-close"], TYPES.hats, 19, { name: bi("Chunky wool scarf", "وشاح صوف سميك"), fabric: bi("Undyed wool", "صوف بلونه الطبيعي"), about: bi("A long scarf in plain wool, thick enough to wrap twice.", "وشاح طويل من الصوف السادة، سميك ويُلف مرتين.") }, []),
+    mk(13, "scarf-wool", [], TYPES.hats, 19, { name: bi("Chunky wool scarf", "وشاح صوف سميك"), fabric: bi("Soft grey wool", "صوف رمادي ناعم"), about: bi("A long scarf in plain wool, thick enough to wrap twice.", "وشاح طويل من الصوف السادة، سميك ويُلف مرتين.") }, []),
     mk(14, "jeans-blue", [], TYPES.men, 29, { name: bi("Light blue jeans", "جينز أزرق فاتح"), fabric: bi("98% cotton denim", "دنيم، قطن ٩٨٪"), about: bi("Mid rise, straight leg and a soft faded wash. Wash inside out.", "خصر متوسط وساق مستقيمة ولون باهت ناعم. يُغسل مقلوبًا.") }, waist(4, 6, 5, 3)),
-    mk(15, "hat-black", [], TYPES.hats, 32, { name: bi("Black bow hat", "قبعة سوداء بشريط"), fabric: bi("Fine straw, grosgrain bow", "قش ناعم وشريط قماشي"), about: bi("A tall crown, a turned-down brim and a wide flat bow. One size, with a soft band inside.", "قبعة عالية بحافة مائلة وشريط عريض مسطّح. مقاس واحد مع حافة داخلية ناعمة.") }, [], { sale: 25, badge: L("Shaped by hand", "مشكّلة يدويًا") }),
-    mk(16, "boots-black", [], TYPES.shoes, 54, { name: bi("Black ankle boots", "بوت أسود قصير"), fabric: bi("Cloth upper, 5 cm heel", "قماش، كعب ٥ سم"), about: bi("A slim ankle boot that closes with one round button. Sits neatly under long dresses and trousers.", "بوت ضيق يصل إلى الكاحل ويُغلق بزر دائري واحد. مناسب تحت الفساتين الطويلة والبناطيل.") }, run(["37", "38", "39", "40"], [2, 4, 4, 2])),
-    mk(17, "bag-gold", [], TYPES.bags, 39, { name: bi("Gold pleated clutch", "كلتش ذهبي بثنيات"), fabric: bi("Pleated satin, metal clasp", "ساتان بثنيات وقفل معدني"), about: bi("A small evening bag with a patterned clasp that shuts with a click.", "حقيبة سهرة صغيرة بقفل مزخرف محكم الإغلاق.") }, [], { sale: 29 }),
-    mk(18, "set-sage", ["set-sage-close"], TYPES.women, 88, { name: bi("Sage dress set", "طقم فستان أخضر"), fabric: bi("Linen and silk", "كتان وحرير"), about: bi("A plain sleeveless dress with its own short jacket. Wear them together or apart.", "فستان سادة بلا أكمام مع جاكيت قصير. البسيهما معًا أو كل قطعة وحدها.") }, letters(2, 4, 3, 2)),
-    mk(19, "set-floral", ["set-floral-close"], TYPES.women, 98, { name: bi("Long floral set", "طقم طويل مزهّر"), fabric: bi("Printed silk", "حرير مطبوع"), about: bi("A long dress and a short jacket in one watercolor print, closed with a single button.", "فستان طويل وجاكيت قصير بنقشة مائية واحدة، يُغلق بزر واحد.") }, letters(1, 3, 3, 1)),
-    mk(20, "set-pink", ["set-pink-close"], TYPES.women, 105, { name: bi("Fuchsia woven set", "طقم فوشيا منسوج"), fabric: bi("Woven wool ribbon", "شرائط صوف منسوجة"), about: bi("A knee-length coat over a matching dress, both made of ribbons woven like a basket.", "معطف يصل إلى الركبة فوق فستان من القماش نفسه، من شرائط منسوجة كالسلة.") }, letters(1, 2, 3, 1)),
+    mk(15, "hat-black", [], TYPES.hats, 32, { name: bi("Black straw hat", "قبعة قش سوداء"), fabric: bi("Fine straw, cloth band", "قش ناعم وشريط قماشي"), about: bi("A tall crown, a turned-down brim and a wide flat band. One size, with a soft band inside.", "قبعة عالية بحافة مائلة وشريط عريض مسطّح. مقاس واحد مع حافة داخلية ناعمة.") }, [], { sale: 25, badge: L("Shaped by hand", "مشكّلة يدويًا") }),
+    mk(16, "boots-black", [], TYPES.shoes, 54, { name: bi("Black ankle boots", "بوت أسود قصير"), fabric: bi("Leather, 5 cm heel", "جلد، كعب ٥ سم"), about: bi("A slim ankle boot that closes with a zip. Sits neatly under long dresses and trousers.", "بوت ضيق يصل إلى الكاحل ويُغلق بسحّاب. مناسب تحت الفساتين الطويلة والبناطيل.") }, run(["37", "38", "39", "40"], [2, 4, 4, 2])),
+    mk(17, "bag-gold", [], TYPES.bags, 39, { name: bi("Gold pleated clutch", "كلتش ذهبي بثنيات"), fabric: bi("Pleated satin, metal clasp", "ساتان بثنيات وقفل معدني"), about: bi("A small evening bag with a metal clasp that shuts with a click.", "حقيبة سهرة صغيرة بقفل معدني محكم الإغلاق.") }, [], { sale: 29 }),
+    mk(18, "set-sage", [], TYPES.women, 88, { name: bi("Sage dress set", "طقم فستان أخضر"), fabric: bi("Linen and silk", "كتان وحرير"), about: bi("A plain sleeveless dress with its own short jacket. Wear them together or apart.", "فستان سادة بلا أكمام مع جاكيت قصير. البسيهما معًا أو كل قطعة وحدها.") }, letters(2, 4, 3, 2)),
+    mk(19, "set-floral", [], TYPES.women, 98, { name: bi("Long floral set", "طقم طويل مزهّر"), fabric: bi("Printed silk", "حرير مطبوع"), about: bi("A long dress and a short jacket in one watercolor print, closed with a single button.", "فستان طويل وجاكيت قصير بنقشة مائية واحدة، يُغلق بزر واحد.") }, letters(1, 3, 3, 1)),
+    mk(20, "set-pink", [], TYPES.women, 105, { name: bi("Fuchsia coat set", "طقم معطف فوشيا"), fabric: bi("Soft wool blend", "مزيج صوف ناعم"), about: bi("A knee-length coat over a dress in the same color. Wear them together or apart.", "معطف يصل إلى الركبة فوق فستان باللون نفسه. البسيهما معًا أو كل قطعة وحدها.") }, letters(1, 2, 3, 1)),
     mk(21, "hoodies", [], TYPES.men, 35, { name: bi("Soft cotton hoodie", "هودي قطني ناعم"), fabric: bi("Brushed cotton", "قطن مبطّن بالوبر"), about: bi("A plain hoodie, soft inside, with a deep hood and no print.", "هودي سادة ناعم من الداخل بقبعة واسعة ومن دون طباعة.") }, letters(4, 6, 6, 4)),
   ];
 }

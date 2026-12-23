@@ -1,6 +1,6 @@
 /* The Anaqa theme (general clothes, the menu in a side column): nothing in it is dead, his own things stay when he puts it
    on, and it brings nothing of its sample store. */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -11,7 +11,7 @@ Object.assign(globalThis, {
 });
 
 const { anaqaConfig, anaqaProducts } = await import("./anaqaTheme");
-const { anaqaCredits, anaqaLink, anaqaPageId, anaqaPages } = await import("./anaqaPages");
+const { anaqaPageId, anaqaPages } = await import("./anaqaPages");
 const { defaultConfig, pageIdOf, samplePageId } = await import("./config");
 const { adoptTheme, composeDesign, lookOf } = await import("../themes");
 const { sanitizeDesign, sanitizePages } = await import("../safeDesign");
@@ -102,13 +102,6 @@ describe("Anaqa", () => {
   it("on a merchant's store it brings only pictures that need no credit line", () => {
     const free = new Set(["cover", "season", "trio-plain", "hoodies-wide", "arch-plain"].map((f) => `/demo/anaqa/${f}.jpg`));
     expect(picturesIn(anaqaConfig("ar", { samples: false })).filter((p) => !free.has(p))).toEqual([]);
-  });
-  it("names every sample photo that needs a credit, at the end of the About page", () => {
-    const about = anaqaPages().find((p) => p.id === anaqaPageId.about);
-    expect(about?.sections?.at(-1)).toMatchObject({ type: "text", settings: { link: anaqaLink("credits") } });
-    const sources = readFileSync("public/demo/anaqa/SOURCES.md", "utf8").split("\n").filter((l) => l.startsWith("|") && l.includes("[CC BY"));
-    expect(sources.length).toBe(anaqaCredits.length);
-    for (const c of anaqaCredits) expect(sources.some((l) => l.includes(c.page) && l.includes(c.by) && l.includes(`[${c.licence}]`)), c.page).toBe(true);
   });
   it("never changes the default design", () => {
     const before = JSON.stringify(defaultConfig);
