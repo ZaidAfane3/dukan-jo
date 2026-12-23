@@ -7,6 +7,7 @@ import { CODE_MINUTES, longReturnRef, oneAtATime, RESEND_SECONDS, sendCodeOrLong
 import { formOk } from "@/server/forms";
 import { LONG_MINUTES } from "@/server/longCodes";
 import { orderAt, returnRef, storeReturns } from "@/server/returns";
+import { mailLangOf } from "@/server/storeEnglish";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
         const back = () => (all?.(), mine?.());
         const note: { reused?: boolean } = {};
         const shop = await shopOf(await db(), o.accountId);
-        const to = o.lang ?? lang;
+        const to = (await mailLangOf(await db(), o.accountId, o.lang ?? lang)) ?? "ar";
         const words = (minutes: number) => returnCodeEmail(to, { store: shop?.store ?? "", number: o.number, minutes });
         const short = async () => (all ? sendCodeTo(r, "order-return", returnRef(o.id), { by: "email", to: o.email }, to, "", words(CODE_MINUTES), note) : ("slow-down" as const));
         const { sent, long } = await sendCodeOrLong(r, "order-return", short, longReturnRef(o.id), o.email, to, words(LONG_MINUTES));

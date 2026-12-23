@@ -44,6 +44,7 @@ vi.stubGlobal("fetch", async (url: string) => {
 const { installAccounts, signInAs } = await import("./demoSandbox");
 const { SAVE_REFUSED, sendNow, VIDEO_HELD } = await import("./serverSync");
 const { joinPlan, PLAN_ASK, words } = await import("./SaveNotice");
+const { dropUndos, offerUndo, undoShowing } = await import("./undo");
 installAccounts();
 signInAs(ME);
 
@@ -95,6 +96,27 @@ describe("what the plan held back is said", () => {
     win.removeEventListener(VIDEO_HELD, on);
     expect(got).toEqual([{ sent: JSON.stringify([{ id: n }]), kept }]);
     expect(localStorage.getItem("seen-storefront")).toBe(kept);
+  });
+  it("the product that went to the bin is not also said saved; another product's undo stays", async () => {
+    const kept = JSON.stringify([{ id: 7, deletedAt: 5 }, { id: 8 }]);
+    const held = { result: "ok", planHeld: { products: 1, limit: 1 }, rewritten: { "seen-products": kept } };
+    const offer = (adds: number[]) => offerUndo({ scope: "products", label: () => "Saved", undo: () => true, adds });
+    const send = (list: unknown[], body: Record<string, unknown>) => {
+      reply = { status: 200, body };
+      localStorage.setItem("seen-products", JSON.stringify(list));
+      return sendNow();
+    };
+    const added = offer([7]);
+    expect(await send([{ id: 7 }, { id: 8 }], held)).toBe("ok");
+    expect(undoShowing(added)).toBe(false);
+    const edited = offer([]);
+    await send([{ id: 7 }, { id: 8, name: "b" }], held);
+    expect(undoShowing(edited)).toBe(true);
+    /* room again: a restored product keeps its undo */
+    const back = offer([7]);
+    await send([{ id: 7 }, { id: 8, name: "c" }], { result: "ok" });
+    expect(undoShowing(back)).toBe(true);
+    dropUndos("products");
   });
   it("a save with nothing held says nothing; a refused one is still refused", async () => {
     expect(await save("seen-products", { result: "ok" })).toBe("ok");

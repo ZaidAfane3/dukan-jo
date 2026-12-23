@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { InvoiceSheet, type SheetData } from "./InvoiceSheet";
+import { usePageTitle } from "./pageTitle";
 import { invoicePageCopy, invoiceWords, type InvoiceSettings } from "./ordersContent";
 import { resolveLogo } from "./storefront/parts";
 import type { LogoConfig } from "./storefront/config";
@@ -22,6 +23,8 @@ export function InvoiceLink({ settings, data, marks, store }: {
   const L = settings.invoiceLang === "en" ? "en" : "ar";
   const c = invoicePageCopy[L];
   const title = settings.customTitle.trim() || invoiceWords[L].title;
+  /* the tab in the invoice's language too (app/invoice sends it in both, before the invoice is known) */
+  usePageTitle(`${title} · ${store.name}`);
   const face = useMemo(() => ({ name: store.name, color: store.color, url: store.url, logo: resolveLogo(store.logo ?? START_LOGO, store.setupLogo) }), [store]);
   return (
     <main dir={L === "ar" ? "rtl" : "ltr"} lang={L} className="invoice-page dash min-h-screen bg-page px-4 py-8 max-[620px]:px-2">

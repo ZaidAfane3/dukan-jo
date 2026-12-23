@@ -1,14 +1,15 @@
 import type { StorefrontConfig } from "../storefront/config";
 
-/* His plan has no background video, so the server kept the store's own background instead of the video a save sent
-   (serverSync.ts VIDEO_HELD): the open designer takes that background too, in what is on screen and in every Undo and Redo
+/* His plan has no background video, so the server kept the store's own background instead of the video a save sent, or the
+   file he chose can never be sent (serverSync.ts VIDEO_HELD): the open designer takes that background too, in what is on screen and in every Undo and Redo
    step, with his other changes as they are. */
 
 type Background = StorefrontConfig["pageBackground"];
 type Step = { config: { pageBackground: Background } };
 
-/* the video the save sent: by its address, or the copy still in this browser it was sent from ("bg-...", the same file) */
-const isHeld = (b: Background, held: Background) => b.kind === "video" && (b.media === held.media || (b.media.startsWith("bg-") && b.name === held.name && b.size === held.size));
+/* the background the save sent: by its address, or for a video the copy still in this browser it was sent from ("bg-...",
+   the same file) */
+const isHeld = (b: Background, held: Background) => b.kind === held.kind && b.kind !== "none" && (b.media === held.media || (b.kind === "video" && b.media.startsWith("bg-") && b.name === held.name && b.size === held.size));
 
 /** The design with the store's own background in place of the held video (the same design when it has another one) */
 export function withKeptBackground<D extends Step>(d: D, held: Background, kept: Background): D {

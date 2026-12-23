@@ -1,6 +1,6 @@
 import { PUBLIC_PRODUCT_FIELDS, salesRanks, type PublicSetup, type PublicStore, type PublicStoreOpen } from "@/components/publicStore";
 import { ordersPaused, planOf } from "./plans";
-import { inBin } from "@/components/safeOrder";
+import { inBin, SIZE_MAX, sizeName } from "@/components/safeOrder";
 import { storeReturns } from "./returns";
 import { cleanColours, cleanCoupon, cleanProductWords, parseList, PRODUCT_MAX } from "@/components/records";
 import { freeDeliveryShown, legacyFreeDelivery } from "@/components/discounts";
@@ -11,6 +11,7 @@ import { cleanLine, cleanLines, safeStoredImage, SLUG_RULE } from "@/components/
 import { cleanSetup } from "@/components/safeAccount";
 import { safePicture, sanitizeDesign, sanitizePages } from "@/components/safeDesign";
 import { defaultConfig, type PageRef, type StorefrontConfig } from "@/components/storefront/config";
+import { shownBlocks, shownDesign } from "@/components/storefront/shownDesign";
 import { stripPaidLooks, withLookOf } from "@/components/themeLooks";
 import { db } from "./db";
 import { courierApproved } from "./courierProof";
@@ -37,7 +38,7 @@ import { cleanCategoryList, publicCategoryList } from "@/components/storefront/c
    - paused by the merchant: its name, logo, colour and his "back soon" message
    - open: the store's public setup, design (with the free default theme in place of a paid theme it did not buy, and
      without the looks of one), visible products (with Diwan's «الأكثر مبيعًا» on, each one's place in the store's online
-     sales, never how many sold), published pages, free delivery offer and automatic discounts */
+     sales, never how many sold), published pages (of a hidden block only its place: storefront/shownDesign.ts), free delivery offer and automatic discounts */
 
 /* the only keys of the merchant's saved data this file ever asks the database for. Of "seen-themes" only the theme in
    use is read (server/themeOwnership.ts themeInUse), to know whether the store bought it; nothing of it is sent out. */
@@ -82,8 +83,8 @@ function publicProduct(p: Record<string, unknown>): Record<string, unknown> {
       const colours = cleanColours(p, safeStoredImage);
       if (colours.length) out[k] = colours;
     } else if (k === "sizes") {
-      /* each size's name and stock only */
-      if (Array.isArray(v)) out[k] = v.filter(isObj).slice(0, 40).map((z) => ({ name: z.name, quantity: z.quantity }));
+      /* each size's name and stock only, and the names it had before he renamed it: a basket kept under one finds it */
+      if (Array.isArray(v)) out[k] = v.filter(isObj).slice(0, 40).map((z) => ({ name: z.name, quantity: z.quantity, ...(strings(z.was, SIZE_MAX.was)?.length ? { was: strings(z.was, SIZE_MAX.was)?.map(sizeName) } : {}) }));
     } else if (k === "focus") {
       if (isObj(v)) out[k] = { x: v.x, y: v.y, ...(v.zoom !== undefined ? { zoom: v.zoom } : {}) };
     } else if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out[k] = v;
@@ -343,9 +344,14 @@ export async function shapePublicStore(
     if (isObj(template)) template = withoutMegaMenu(template as Partial<StorefrontConfig>);
   }
 
+  /* what he switched off (hidden blocks, links, footer parts, the bar) never leaves the server (shownDesign.ts) */
+  if (design) design = shownDesign(design);
+  if (isObj(template)) template = shownDesign(template as Partial<StorefrontConfig>);
+  const openPages = pages && pages.map((p) => (isObj(p) && Array.isArray(p.sections) ? { ...p, sections: shownBlocks(p.sections) } : p));
+
   /* his categories list (the Products page), checked: names and ids only, and only the categories customers can see
      (made on purpose, a product on show is in it, or the main category of one kept: categories.ts publicCategoryList) */
   const categories = publicCategoryList(cleanCategoryList(parse(data.get("seen-categories"))), shown);
 
-  return { status: "open", setup: publicSetup, design, template, products, ...(categories.length ? { categories } : {}), pages, freeDelivery, discounts, ...(onlyLang ? { onlyLang } : {}) };
+  return { status: "open", setup: publicSetup, design, template, products, ...(categories.length ? { categories } : {}), pages: openPages, freeDelivery, discounts, ...(onlyLang ? { onlyLang } : {}) };
 }

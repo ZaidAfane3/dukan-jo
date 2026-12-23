@@ -118,7 +118,7 @@ describe.skipIf(!ok)("two staff saving the same thing", () => {
     expect(await row(id)).toEqual({ until: "2099-01-31", day: 31 });
     let last: object = {};
     for (const [from, to] of [["2099-01-31", "2099-02-28"], ["2099-02-28", "2099-03-31"], ["2099-03-31", "2099-04-30"]]) {
-      last = { months: 1, plan: "basic", was: { plan: "basic", paidUntil: from }, until: to, key: key() };
+      last = { months: 1, plan: "basic", was: { plan: "basic", paidUntil: from }, until: to, reference: to, key: key() };
       expect((await pay(id, last)).body).toEqual({ result: "ok" });
       expect(await row(id)).toEqual({ until: to, day: 31 });
     }

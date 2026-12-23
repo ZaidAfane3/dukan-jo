@@ -125,7 +125,7 @@ export function UndoToast() {
       const id = note!.id;
       return {
         tone: note!.kind === "undone" ? "good" : "warn",
-        title: w[note!.kind],
+        title: note!.why?.(lang) ?? w[note!.kind],
         duration: note!.kind === "undone" ? 2200 : 4000,
         onTimeout: () => hideUndoNote(id),
       };

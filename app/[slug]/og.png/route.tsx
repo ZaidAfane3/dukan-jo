@@ -104,7 +104,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   const address = `${SITE_HOST}/${store.setup.slug}`;
   const p = req.nextUrl.searchParams.get("p");
   const saved = p ? store.products.find((x) => String(x.id) === p) : undefined;
-  /* the shared page's language (app/[slug]/page.tsx names it only when the product has another name in it) */
+  /* the shared page's language (app/[slug]/page.tsx names it, a one-language store's aside) */
   const l = req.nextUrl.searchParams.get("lang");
   /* the card's own words: a one-language store's language, else the shared page's (Arabic when none is named) */
   const en = (store.onlyLang ?? l) === "en";

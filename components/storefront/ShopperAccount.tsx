@@ -798,7 +798,7 @@ function SignIn({ lang, onDone, onClose }: { lang: Lang; onDone: () => void; onC
                   autoComplete="tel-national"
                   placeholder="7X XXX XXXX"
                   value={phone}
-                  onChange={(e) => setPhone(typedPhone(e.target.value))}
+                  onChange={(e) => { setPhone(typedPhone(e.target.value)); setError(""); }}
                   aria-invalid={!!error || undefined}
                   aria-describedby="shopper-phone-hint"
                   className={field}
@@ -819,7 +819,7 @@ function SignIn({ lang, onDone, onClose }: { lang: Lang; onDone: () => void; onC
                 autoComplete="one-time-code"
                 placeholder="••••••"
                 value={code}
-                onChange={(e) => setCode(codeDigits(e.target.value))}
+                onChange={(e) => { setCode(codeDigits(e.target.value)); setError(""); }}
                 aria-invalid={!!error || undefined}
                 className={`${field} text-center text-xl font-bold tracking-[0.5em]`}
                 style={fieldRadius}
@@ -1056,7 +1056,7 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
           <p className="font-bold">
             {w.nextCode} <bdi dir="ltr" className="select-all">{o.nextCode.code}</bdi>
           </p>
-          <p className="mt-0.5 text-xs opacity-80">{w.nextCodeUntil.replace("{date}", new Intl.DateTimeFormat(lang === "ar" ? "ar-JO-u-nu-latn" : "en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${o.nextCode.ends}T00:00:00Z`)))}</p>
+          <p className="mt-0.5 text-xs opacity-80">{w.nextCodeUntil.replace("{date}", new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-ca-gregory-nu-latn" : "en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${o.nextCode.ends}T00:00:00Z`)))}</p>
         </div>
       )}
       {/* rated once it was delivered: his rating stays his to hide or delete whatever the order's status now */}
@@ -1150,6 +1150,7 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: Rated 
   /* a change after it was sent offers to send again */
   const edit = <T,>(set: (v: T) => void) => (v: T) => {
     set(v);
+    setProblem("");
     if (state === "sent") setState("idle");
   };
   return (
@@ -1456,13 +1457,14 @@ function SettingsPage({ lang, onGone }: { lang: Lang; onGone: () => void }) {
             <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${p.promo ? "start-6" : "start-1"}`} />
           </button>
         </div>
-        <div className={rowCls}>
+        {/* (the button goes under the words when the row is too narrow for both: a phone) */}
+        <div className={`${rowCls} flex-wrap`}>
           <span className="shrink-0 opacity-75">{I.userX}</span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-[11rem]">
             <p className="font-bold">{w.remove}</p>
             <p className="mt-0.5 text-xs leading-relaxed opacity-65">{w.removeText}</p>
           </div>
-          <button type="button" onClick={() => setAsk(true)} className="h-10 shrink-0 px-5 text-sm font-bold transition hover:bg-red-50" style={{ color: RED, border: `1.5px solid ${RED}`, borderRadius: "var(--sf-pill)" }}>
+          <button type="button" onClick={() => setAsk(true)} className="ms-auto h-10 shrink-0 px-5 text-sm font-bold transition hover:bg-red-50" style={{ color: RED, border: `1.5px solid ${RED}`, borderRadius: "var(--sf-pill)" }}>
             {w.remove}
           </button>
         </div>

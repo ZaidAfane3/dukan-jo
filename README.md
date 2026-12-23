@@ -177,7 +177,8 @@ in the designer's Store identity (kept in the design as `header.storeLanguage`, 
 is in Arabic). A store in one language shows only that language to every visitor, with no language button, and its
 checkout, order page and emails follow it; the merchant's forms ask the store's texts in that language only. Diwan's
 `store_english` platform setting turns the choice on; with it off every store is in both languages. In a store in both,
-a product can also have its name and description in the other language (`components/productWords.ts`): customers reading
+a product can also have its name, description, short line and label in the other language (`components/productWords.ts`; a
+usual label such as "New" is translated by itself): customers reading
 that language see them in the store, the cart, their orders and their emails, and the main words where they are missing.
 A store in one language says them in its language the same way (what is kept in the other stays saved, and orders keep both
 names). The merchant's own pages (orders, invoices, reports) keep the main name. Products, info pages and the store's description

@@ -1,4 +1,4 @@
-import { priceCart } from "../safeOrder";
+import { priceCart, sizeOf } from "../safeOrder";
 import type { LostLine } from "./Cart";
 import { basketKey, basketParts } from "./basketKeys";
 import type { StoreProduct } from "./useStoreData";
@@ -44,7 +44,7 @@ export function readBasket(key: string, products: StoreProduct[]): { qty: Record
     const p = products.find((x) => String(x.id) === l.id);
     /* a product in sizes is kept by size; any other one by its id alone (priceCart does the same) */
     const colour = p?.colours?.find((c) => c.id === l.colour);
-    const now = out[basketKey(Number(l.id), p?.sizes?.length ? l.size : undefined, colour?.id)] ?? 0;
+    const now = out[basketKey(Number(l.id), p?.sizes?.length ? sizeOf(p.sizes, l.size)?.name ?? l.size : undefined, colour?.id)] ?? 0;
     if (now < was) lost.push({ name: p?.name ?? "", ...(p?.sizes?.length && l.size ? { size: l.size } : {}), ...(colour ? { colour: { ar: colour.ar, en: colour.en } } : {}), qty: now });
   }
   return { qty: out, lost };

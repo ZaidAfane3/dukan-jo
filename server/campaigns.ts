@@ -1,7 +1,7 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
-  campaignLang, campaignProblems, cleanAudience, cleanContent, MOBILE_SENDING, ordersFiltered,
+  campaignLang, campaignProblems, cleanAudience, cleanContent, MOBILE_SENDING, ordersFiltered, storeHome,
   UNSUB_REASONS, unsubReason,
   type CampaignAudience, type CampaignChannel, type CampaignContent, type CampaignProblem, type UnsubReason,
 } from "@/components/campaignRules";
@@ -609,11 +609,11 @@ export async function startCampaign(accountId: string, id: string, was?: unknown
 
 /* ---------------- the email ---------------- */
 
-type Sending = { id: string; accountId: string; status: string; channel: CampaignChannel; shopStatus: string; content: CampaignContent; sender: string; tracked: boolean };
+type Sending = { id: string; accountId: string; status: string; channel: CampaignChannel; shopStatus: string; slug: string; content: CampaignContent; sender: string; tracked: boolean };
 
 async function sendingOf(q: Q, id: string): Promise<Sending | null> {
   const { rows } = await q.query(
-    `SELECT c.id, c.account_id, c.status, c.channel, c.subject, c.heading, c.body, c.button_label, c.button_url, c.sender, c.tracked, s.status AS shop_status
+    `SELECT c.id, c.account_id, c.status, c.channel, c.subject, c.heading, c.body, c.button_label, c.button_url, c.sender, c.tracked, s.status AS shop_status, s.slug
        FROM store_campaigns c LEFT JOIN shops s ON s.account_id = c.account_id WHERE c.id = $1`,
     [id],
   );
@@ -626,6 +626,7 @@ async function sendingOf(q: Q, id: string): Promise<Sending | null> {
     status: String(r.status),
     channel,
     shopStatus: String(r.shop_status ?? ""),
+    slug: String(r.slug ?? ""),
     content: { channel, subject: text(r.subject), heading: text(r.heading), body: text(r.body), buttonLabel: text(r.button_label), buttonUrl: text(r.button_url) },
     sender: text(r.sender),
     tracked: r.tracked === true,
@@ -637,7 +638,7 @@ async function sendingOf(q: Q, id: string): Promise<Sending | null> {
     two languages): the line under it and the unsubscribe page it opens too, whatever language the reader signed up in.
     `track`: the campaign's id when it is tracked (the top of this file): its counting picture, and its button through
     the counting link. */
-function emailOf(accountId: string, sender: string, c: CampaignContent, to: string, hash: string, subject = c.subject, track: string | null = null): Email {
+function emailOf(accountId: string, sender: string, slug: string, c: CampaignContent, to: string, hash: string, subject = c.subject, track: string | null = null): Email {
   const token = unsubToken(accountId, hash);
   const counted = track ? trackToken(track, hash) : null;
   const lang = campaignLang(c);
@@ -649,6 +650,8 @@ function emailOf(accountId: string, sender: string, c: CampaignContent, to: stri
     sender,
     ...(c.heading ? { heading: c.heading } : {}),
     text: c.body,
+    /* the help line's "Contact the store", as in the store's other emails */
+    ...(slug ? { contact: storeHome(slug) } : {}),
     ...(c.buttonLabel && c.buttonUrl ? { button: { label: c.buttonLabel, url: counted ? clickUrl(counted) : c.buttonUrl } } : {}),
     ...(counted ? { pixel: openUrl(counted) } : {}),
     foot: { lang, text: foot.text, link: { label: foot.unsubscribe, url: unsubPage(token, lang) } },
@@ -685,7 +688,7 @@ export async function sendTest(me: { id: string; email: string }, body: Record<s
   }
   const lang = campaignLang(c);
   try {
-    await sendEmail(emailOf(me.id, shop.store, c, to, contactHash(me.id, "email", to), campaignTestSubject(lang, c.subject)));
+    await sendEmail(emailOf(me.id, shop.store, shop.slug, c, to, contactHash(me.id, "email", to), campaignTestSubject(lang, c.subject)));
     return { status: 200, body: { result: "ok", to } };
   } catch (e) {
     hour();
@@ -941,7 +944,7 @@ async function deliver(pool: Pool, s: Sending, key: string, rows: { contact_hash
   /* always in the same order: a batch sent again must be the very same request, or Resend refuses its key (409) */
   rows = [...rows].sort((a, b) => (a.contact_hash < b.contact_hash ? -1 : a.contact_hash > b.contact_hash ? 1 : 0));
   const hashes = rows.map((r) => r.contact_hash);
-  const emails = rows.map((r) => emailOf(s.accountId, s.sender, s.content, String(r.contact), r.contact_hash, s.content.subject, s.tracked ? s.id : null));
+  const emails = rows.map((r) => emailOf(s.accountId, s.sender, s.slug, s.content, String(r.contact), r.contact_hash, s.content.subject, s.tracked ? s.id : null));
   const { status, maybe } = await sendUnderKey(emails, key, again);
   const verdict = verdictOf(status, maybe);
   if (verdict === "sent") return (await settle(pool, s.id, hashes, "sent"), "sent");

@@ -67,7 +67,7 @@ export function lammaConfig(_lang: Lang, o: { samples: boolean; storeName?: stri
     visible: true,
     settings: {
       /* a title in both languages, never a copy of the store name (that would stay behind when he renames the store) */
-      title: S ? bi("Wear Colors Have Fun", "البس الوانك وانبسط") : bi("Wear your colors", "البس ألوانك"),
+      title: S ? bi("Wear Colors Have Fun", "البس ألوانك وانبسط") : bi("Wear your colors", "البس ألوانك"),
       subtitle: S ? bi("Comfy pieces in beautiful colors, for every place.", "قطع مريحة بألوان جميلة، لكل مكان.") : bi("A short line about your best products", "سطر قصير عن أفضل منتجاتك"),
       button: S ? bi("Let's shop", "يلا نتسوّق") : bi("Shop now", "تسوّق الآن"),
       backgrounds: [{ kind: "color", color: "#fff6ea", image: "" }],
@@ -82,7 +82,7 @@ export function lammaConfig(_lang: Lang, o: { samples: boolean; storeName?: stri
       eyebrow: S ? bi("✿ Summer 2026", "✿ صيف ٢٠٢٦") : bi("✿ New season", "✿ موسم جديد"),
       button2: bi("", ""),
       sticker: S ? bi("20%\nOFF", "خصم\n٢٠٪") : bi("", ""),
-      accentWord: S ? bi("Colors", "الوانك") : bi("colors", "ألوانك"),
+      accentWord: S ? bi("Colors", "ألوانك") : bi("colors", "ألوانك"),
       popColors: { accent: "#7c5cff", blob: "#c9b6ff", sticker: "#ffe36e" },
     },
   };

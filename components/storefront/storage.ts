@@ -320,11 +320,12 @@ export function loadDesignDraftPages(): InfoPage[] | null {
 
 /** Puts a design in the draft. Only the design is this one's: everything else the draft keeps beside it (the store's name
     and contact, his unsaved page changes, and anything a later version adds) stays as it is. False when the browser could
-    not keep it. */
-export function saveDesignDraft(config: StorefrontConfig): boolean {
+    not keep it. `newTheme`: a theme put on, so the one an older draft was made with (its `theme`) goes. */
+export function saveDesignDraft(config: StorefrontConfig, newTheme = false): boolean {
   try {
     /* a draft with no design yet, only the language picked in setup (pendingDraftLanguage): the design takes it */
     const { language: _language, ...rest } = readDraft() ?? {};
+    if (newTheme) delete rest.theme;
     const pending = rest.config ? null : draftLanguage({ language: _language });
     const cfg = pending ? { ...config, header: headerWithLanguage(config.header, pending) } : config;
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...rest, config: merge(sanitizeDesign(cfg)) }));

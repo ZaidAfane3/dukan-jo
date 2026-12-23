@@ -19,6 +19,7 @@ import { jordanNumber } from "@/components/phone";
 import { SITE_HOST, storeUrl } from "@/components/siteAddress";
 import { lineName } from "@/components/productWords";
 import type { SheetData } from "@/components/InvoiceSheet";
+import { shownInvoiceSettings, shownSheet } from "@/components/invoiceShown";
 import type { LogoConfig } from "@/components/storefront/config";
 import { reserveTry } from "./auth";
 import { shopOf } from "./campaigns";
@@ -307,10 +308,11 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   const taxNo = o.tax_number == null ? undefined : taxNumber(String(o.tax_number));
 
   return {
-    settings,
+    settings: shownInvoiceSettings(settings, sw.invoice_marks.on),
     marks: sw.invoice_marks.on,
     store: { name: storeName, color: setup?.color || "#ae72ff", url: slug ? storeUrl(slug) : "", logo, setupLogo: setup?.logo ?? "" },
-    data: {
+    /* all of this is in the page's source: only what the sheet draws goes (components/invoiceShown.ts) */
+    data: shownSheet(settings, {
       invoiceNo: text(o.number),
       orderNo: text(o.number),
       date: created.toLocaleString(dateLocale(L), { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: JORDAN_TZ }),
@@ -335,6 +337,6 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
       policy: policy || undefined,
       phone: setup?.phone || setup?.whatsapp || undefined,
       storeAddress: [ship?.address, ship?.city ? inLang(ship.city, KNOWN_CITIES, L) : ""].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
-    },
+    }),
   };
 }

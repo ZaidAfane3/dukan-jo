@@ -19,13 +19,13 @@ import { accountData, accountFrozen, accountValue, replaceAccountData, replaceAc
 import { oldName } from "./legacyNames";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "./orderNumbers";
 import { PRODUCT_LAST_ID } from "./productIds";
-import { LIST_KEYS, listMarks, marksOf, mergeList, VERSION_KEYS, withItemsOf, type ListMarks, deletionsUndone } from "./listMerge";
+import { fitList, LIST_KEYS, listMarks, marksOf, mergeList, textMark, VALUE_MAX, VERSION_KEYS, withItemsOf, type ListMarks, deletionsUndone } from "./listMerge";
 import { bounceIfSuspended } from "./suspended";
 import type { BackgroundWait } from "./media";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
-import { changeNotKept } from "./undo";
-import { forgetNotSaved, noteNotSaved, notePutBack, noteSaved, stamp } from "./notSaved";
+import { changeHeld, changeNotKept } from "./undo";
+import { forgetNotSaved, noteGone, noteNotSaved, notePutBack, noteSaved, stamp } from "./notSaved";
 import { browserOnlyKey } from "./browserKeys";
 
 /* ---------------- store orders and the saved stock ----------------
@@ -460,6 +460,7 @@ export function queueSave(key: string, value: string | null) {
   /* not the account's active tab: nothing of it is sent */
   if (!gate()) return;
   refusedCopies.delete(key);
+  tooBig.delete(key);
   writtenAgain.delete(key);
   sameAt.delete(key);
   waitedBefore.set(key, pending.has(key) || marks.has(key) || onTheWay.has(key) || inOutbox(key));
@@ -547,7 +548,10 @@ export const SAVES_CONFIRMED = "bastah-saves-confirmed";
     the server is busy), and when they have gone since (detail false). SaveNotice.tsx says so. */
 export const SAVE_WAITING = "bastah-save-waiting";
 let waitingNow = false;
+/* the last save sent had no answer, whatever the note still says of other changes: what a Save button goes by */
+let unheard = false;
 const waiting = (on: boolean) => {
+  unheard = on;
   if (on === waitingNow || typeof window === "undefined") return;
   waitingNow = on;
   window.dispatchEvent(new CustomEvent(SAVE_WAITING, { detail: on }));
@@ -623,13 +627,22 @@ export function flushSaves(o: { quick?: boolean } = {}): Promise<void> {
   batch.forEach((_, k) => latest.set(k, n));
   /* the mark of each change taken, so its confirmation crosses out only that change */
   const sent = new Map(Array.from(batch.keys(), (k) => [k, marks.get(k)] as const));
-  if (o.quick) return sendBatch(batch, n, owner, true, sent);
-  const mine: Promise<void> = (running ?? Promise.resolve()).then(() => sendBatch(batch, n, owner, false, sent));
+  if (o.quick) return track(sendBatch(batch, n, owner, true, sent));
+  const mine: Promise<void> = track((running ?? Promise.resolve()).then(() => sendBatch(batch, n, owner, false, sent)));
   running = mine;
   void mine.finally(() => {
     if (running === mine) running = null;
   });
   return mine;
+}
+
+/* the saves being sent, the quick ones too, until what became of them is known: a Save pressed waits for them */
+const going = new Set<Promise<void>>();
+function track(p: Promise<void>): Promise<void> {
+  going.add(p);
+  const over = () => void going.delete(p);
+  p.then(over, over);
+  return p;
 }
 
 /** Sends the changes waiting to go now, and says how it went, for a Save button that shows it (StatefulButton.tsx):
@@ -641,14 +654,16 @@ export function flushSaves(o: { quick?: boolean } = {}): Promise<void> {
 export async function sendNow(o: { linkAside?: boolean } = {}): Promise<"ok" | "refused" | "waiting"> {
   if (typeof window === "undefined") return "ok";
   let no = false;
-  /* what his plan held back ("plan-...") is said beside a save the server did keep: not a refused one, which the button
-     would ask him to send again */
+  /* what his plan held back ("plan-..."), a picture with no room as a file ("media-...": it stays where it was), and one
+     the server no longer has ("picture-gone"), are said beside a save the server did keep: not a refused one, which the button would ask him to send again */
   const hear = (e: Event) => {
     const why = String((e as CustomEvent<unknown>).detail);
-    if (!why.startsWith("plan-") && !/^background-(day|full|later)$/.test(why) && !(o.linkAside && (why === "slug-taken" || why === "slug-reserved"))) no = true;
+    if (!why.startsWith("plan-") && !/^(background-(day|full|later)|media-(day|full)|picture-gone.*)$/.test(why) && !(o.linkAside && (why === "slug-taken" || why === "slug-reserved"))) no = true;
   };
   window.addEventListener(SAVE_REFUSED, hear);
   saveNowPressed++;
+  /* what an earlier save met is not this one's answer (its page may write the change just after the press) */
+  unheard = false;
   const pressed = stamp();
   const same = [...sameAt].filter(([, at]) => Date.now() - at < 1_000).map(([k]) => k);
   sameAt.clear();
@@ -663,12 +678,17 @@ export async function sendNow(o: { linkAside?: boolean } = {}): Promise<"ok" | "
     /* A key put back to wait for its pictures (one still being cut, or still too big until its pictures have gone as
        files) is not on the server yet, though the send above is over: the Save button keeps saying it saves until it is
        (at most a minute and a half), so the store a visitor loads right after "Saved" is the saved one (QA: new picture
-       tiles reached the live store about 2 minutes after the button said saved). */
+       tiles reached the live store about 2 minutes after the button said saved). The same for a list merged with another
+       device's, which goes again at once, and for a save sent as the tab was hidden. */
     const until = Date.now() + 90_000;
-    while (pending.size && !no && !halted && !paused && !waitingNow && gate() && Date.now() < until) {
-      await new Promise((r) => setTimeout(r, 1_500));
-      if (!pending.size) continue;
-      await flushSaves();
+    while (!no && !halted && !paused && gate() && Date.now() < until) {
+      if (going.size) {
+        await Promise.allSettled([...going]);
+        continue;
+      }
+      if (unheard || !pending.size) break;
+      await new Promise((r) => setTimeout(r, staleTries.size ? 300 : 1_500));
+      if (pending.size) await flushSaves();
     }
     /* (one it wrote just after the press and could not keep) */
     if (justFailed()) no = true;
@@ -678,7 +698,7 @@ export async function sendNow(o: { linkAside?: boolean } = {}): Promise<"ok" | "
     window.removeEventListener(SAVE_REFUSED, hear);
   }
   if (no) return "refused";
-  if (waitingNow || halted || pending.size) return "waiting";
+  if (unheard || halted || pending.size) return "waiting";
   same.forEach((k) => notePutBack(k, pressed));
   return "ok";
 }
@@ -693,7 +713,7 @@ type Stale = { value: string | null; v: string };
 /* a key the server did not keep while it kept the rest: a paid theme put on the store without a purchase
    (app/api/store PUT), with the server's copy of the key to put back */
 type Held = { result?: string; theme?: string; value?: string | null; missing?: unknown; why?: unknown };
-type Reply = { status: number; result: string; planHeld?: { products?: number; limit?: number; nextOrder?: boolean; backgroundVideo?: boolean }; rewritten?: Record<string, string>; versions?: Record<string, string>; stale?: Record<string, Stale>; refused?: Record<string, Held>; missing?: unknown; why?: unknown } | null;
+type Reply = { status: number; result: string; key?: unknown; planHeld?: { products?: number; limit?: number; nextOrder?: boolean; backgroundVideo?: boolean }; rewritten?: Record<string, string>; versions?: Record<string, string>; stale?: Record<string, Stale>; refused?: Record<string, Held>; gone?: Record<string, unknown>; missing?: unknown; why?: unknown } | null;
 
 /* ---------------- the lists' versions (listMerge.ts) ----------------
    Per account, for each list of LIST_KEYS: the version of the server's copy this browser's copy goes on from, and the
@@ -701,6 +721,9 @@ type Reply = { status: number; result: string; planHeld?: { products?: number; l
    "stale" with its current copy, is merged item by item (and field by field) and sent again (at most 3 times, then the
    page says so). */
 type Base = { v: string } & ListMarks;
+/* `s`: the marks of what was sent from here and not confirmed yet (noteSent), by item id for a list, under "" for the rest.
+   The answer of a save the server kept may be lost: what it has then is his own, also after the page loaded again. */
+type Sent = Record<string, number[]>;
 const basesKey = (owner: string) => `bastah-base:${owner}`;
 
 /* A key's base: its version, and for a list the marks of its items and of their fields as in `text` */
@@ -725,7 +748,7 @@ function readBases(owner: string): Record<string, Base> {
    the side saved now, as before they were kept), then with the versions alone (a list changed elsewhere is then merged
    keeping every item of both), so a list is never left with no version at all. */
 function keepBases(owner: string, all: Record<string, Base>, shorter = 0) {
-  for (const cut of [(b: Base) => b, (b: Base) => ({ v: b.v, m: b.m }), (b: Base) => ({ v: b.v, m: {} })].slice(shorter))
+  for (const cut of [(b: Base) => b, (b: Base) => ({ v: b.v, m: b.m, ...(b.s ? { s: b.s } : {}) }), (b: Base) => ({ v: b.v, m: {}, ...(b.s ? { s: b.s } : {}) })].slice(shorter))
     try {
       localStorage.setItem(basesKey(owner), JSON.stringify(Object.fromEntries(Object.entries(all).map(([k, b]) => [k, cut(b)]))));
       unkept = null;
@@ -836,7 +859,40 @@ function noteSent(owner: string, set: Record<string, string>) {
     for (const [id, h] of Object.entries(m)) ids.set(id, (ids.get(id) ?? new Set<number>()).add(h));
     sentItems.set(sentKey(owner, k), ids);
   }
+  keepSent(owner, set);
 }
+/* ...and beside the versions, for a page that loads again before the answer (Base `s`): only what differs from what the
+   server had, so it stays small, and never in place of anything when this browser is full */
+function keepSent(owner: string, set: Record<string, string>) {
+  if (owner !== signedInAs() || accountFrozen()) return;
+  const all = { ...readBases(owner) };
+  let any = false;
+  for (const [k, v] of Object.entries(set)) {
+    const list = LIST_KEYS.has(k);
+    if (!list && !VERSION_KEYS.has(k)) continue;
+    const now = list ? listMarks(v) : { "": textMark(v) };
+    const base = all[k] ?? { v: "", m: {} };
+    const s: Sent = { ...base.s };
+    for (const [id, h] of Object.entries(now ?? {})) {
+      if (list && base.m?.[id] === h) continue;
+      if (!s[id]?.includes(h)) {
+        s[id] = [...(s[id] ?? []), h].slice(-4);
+        any = true;
+      }
+    }
+    /* (a key that is not a list and has no version here keeps none: its save names none, as before) */
+    if (Object.keys(s).length && (list || all[k])) all[k] = { ...base, s };
+  }
+  if (!any) return;
+  if (unkept?.owner === owner) return void (unkept = { owner, all });
+  try {
+    localStorage.setItem(basesKey(owner), JSON.stringify(all));
+  } catch {
+    /* no room: this page still knows */
+  }
+}
+/* whether the server's copy of a key that is not a list is one sent from here, its answer lost */
+const ownText = (base: Base | undefined, v: string | null): boolean => v !== null && !!base?.s?.[""]?.includes(textMark(v));
 /* The same for the design, which is not a list: the copies of it this tab sent that the server has not confirmed yet, per
    account, oldest first (at most a few: each confirmation drops it and the older ones). A save whose answer was lost
    (the connection dropped after the server kept it) leaves the design's version behind, so the next save comes back
@@ -862,12 +918,12 @@ function ownDesign(owner: string, v: string, drop: boolean): boolean {
 }
 
 /* the base marks, with each server item that is a copy this tab sent counted as the base (its fields' marks too) */
-function withOwnCopies(owner: string, k: string, base: ListMarks, theirs: string | null): ListMarks {
+function withOwnCopies(owner: string, k: string, base: Base, theirs: string | null): ListMarks {
   const ids = sentItems.get(sentKey(owner, k));
-  const now = ids && listMarks(theirs);
-  if (!ids || !now) return base;
+  const now = ids || base.s ? listMarks(theirs) : null;
+  if (!now) return base;
   const own = new Set<string>();
-  for (const [id, h] of Object.entries(now)) if (ids.get(id)?.has(h)) own.add(id);
+  for (const [id, h] of Object.entries(now)) if (ids?.get(id)?.has(h) || base.s?.[id]?.includes(h)) own.add(id);
   return withItemsOf(base, theirs, own);
 }
 
@@ -974,10 +1030,11 @@ function sameButFiles(mine: string, theirs: string): boolean {
    says it itself and offers to load the newest design or save its own over it), and its version moves to the server's
    only once this browser holds the server's copy. A newer change of it made since this one went then still names the
    older version, comes back "stale" too and is told then: never put over the other window's design without a word. */
-function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale, quiet = false): boolean {
+function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale, quiet = false, theme = ""): boolean {
   const owner = follow(who);
   if (!owner || signedInAs() !== owner || halted) return false;
   const design = k === DESIGN_KEY;
+  const own = typeof theirs.value === "string" && ownText(readBases(owner)[k], theirs.value);
   const takeVersion = () => writeBases(owner, { [k]: { v: theirs.v, m: {} } });
   if (!design) takeVersion();
   /* the server already has exactly this copy: it is this browser's own save (sent as the tab closed, kept, its answer
@@ -1002,7 +1059,7 @@ function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale, 
   if (design) {
     /* the server's copy is an earlier save of this tab whose answer was lost (sentDesigns): his own work, not another
        window's. It goes on from the server's version, and the newest copy here goes again, without a word */
-    if (typeof theirs.value === "string" && ownDesign(owner, theirs.value, true)) {
+    if (typeof theirs.value === "string" && (ownDesign(owner, theirs.value, true) || own)) {
       takeVersion();
       if (accountValue(k) !== theirs.value) {
         pending.set(k, accountValue(k) ?? sent);
@@ -1019,18 +1076,31 @@ function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale, 
        not saved yet (it asks before he leaves them). Any other page (a theme put on from My themes) has the general
        note, and the design sent is kept as the designer's draft, which opens there next time. */
     if (window.dispatchEvent(new CustomEvent(DESIGN_CHANGED_ELSEWHERE, { cancelable: true }))) {
-      keepRefusedDesign(sent);
+      keepRefusedDesign(sent, theme);
       noteNotSaved("design-stale", k, { mine: sent, kept: theirs.value });
       refused("design-stale");
     }
     return true;
   }
-  if (restoreAccountValue(k, typeof theirs.value === "string" ? theirs.value : null, sent)) showAgain(k);
-  /* the themes not kept only because the design saved with them was not (app/api/store): the design's note says it */
-  if (!quiet) {
-    noteNotSaved("stale", k, { mine: sent, kept: theirs.value });
-    refused("stale");
+  /* the themes not kept only because the design saved with them was not: the design's note says it. Only the theme in use
+     goes back; the rest of his goes again (themesBack) */
+  if (quiet) {
+    const kept = putThemesBack(theirs.value);
+    if (kept !== null && kept !== theirs.value) {
+      if (!pending.has(k)) pending.set(k, kept);
+      schedule(300);
+    }
+    return true;
   }
+  /* an earlier change of this very key from here, kept though its answer was lost: this newer one goes again over it */
+  if (own) {
+    if (!pending.has(k)) pending.set(k, accountValue(k) ?? sent);
+    schedule(300);
+    return true;
+  }
+  if (restoreAccountValue(k, typeof theirs.value === "string" ? theirs.value : null, sent)) showAgain(k);
+  noteNotSaved("stale", k, { mine: sent, kept: theirs.value });
+  refused("stale");
   return true;
 }
 
@@ -1061,9 +1131,10 @@ async function request(set: Record<string, string>, remove: string[], owner: str
      a word (QA EDGE-035). Named, the server keeps it only when nobody saved the design since, and otherwise answers
      "stale" (takeTheirs: the designer says so and lets him choose).
      A list or the design with no version known here says "" (none on the server, as far as this page knows), also when a
-     list is removed: the server's own, which this page never saw, is then never replaced or removed by it. */
+     list is removed: the server's own, which this page never saw, is then never replaced or removed by it. The other
+     keys with a version name it for a removal from the outbox too. */
   const based = (k: string) => LIST_KEYS.has(k) || k === DESIGN_KEY || (!!bases[k] && VERSION_KEYS.has(k) && replay.has(k));
-  const base = Object.fromEntries([...Object.keys(set).filter(based), ...remove.filter((k) => LIST_KEYS.has(k))].map((k) => [k, bases[k]?.v ?? ""]));
+  const base = Object.fromEntries([...Object.keys(set).filter(based), ...remove.filter((k) => LIST_KEYS.has(k) || (!!bases[k] && VERSION_KEYS.has(k) && replay.has(k)))].map((k) => [k, bases[k]?.v ?? ""]));
   const body = JSON.stringify(Object.keys(base).length ? { set, remove, base } : { set, remove });
   noteSent(me, set);
   noteSentDesign(me, set);
@@ -1077,8 +1148,8 @@ async function request(set: Record<string, string>, remove: string[], owner: str
     /* a save with no answer in 90 s counts as not sent (it stays in the outbox and goes again), so one that hangs never
        holds up every save after it; 90 s leaves room for a big save on a slow line, under Cloudflare's 100 s */
     const r = await fetch("/api/store", { method: "PUT", headers: { "Content-Type": "application/json", [CLIENT_HEADER]: "1", ...accountHeader(me) }, body, keepalive, credentials: "same-origin", signal: timeoutSignal(90_000) });
-    const j = ((await r.json().catch(() => null)) ?? {}) as { result?: string; rewritten?: unknown; versions?: unknown; stale?: unknown; refused?: unknown; planHeld?: unknown; missing?: unknown; why?: unknown };
-    return { status: r.status, result: j.result ?? (r.ok ? "ok" : "refused"), rewritten: asObject(j.rewritten), versions: asObject(j.versions), stale: asObject(j.stale), refused: asObject(j.refused), planHeld: asObject(j.planHeld), missing: j.missing, why: j.why };
+    const j = ((await r.json().catch(() => null)) ?? {}) as { result?: string; key?: unknown; rewritten?: unknown; versions?: unknown; stale?: unknown; refused?: unknown; planHeld?: unknown; gone?: unknown; missing?: unknown; why?: unknown };
+    return { status: r.status, result: j.result ?? (r.ok ? "ok" : "refused"), key: j.key, rewritten: asObject(j.rewritten), versions: asObject(j.versions), stale: asObject(j.stale), refused: asObject(j.refused), planHeld: asObject(j.planHeld), gone: asObject(j.gone), missing: j.missing, why: j.why };
   } catch {
     /* offline or the server is restarting (a Save button then says "Check connection": connection.ts) */
     noteNoConnection();
@@ -1107,20 +1178,26 @@ const DESIGN_KEY = "seen-storefront";
     when open, cancels it and says so itself (his work stays on its screen); otherwise the design sent is kept as the
     designer's draft and the page says it (SaveNotice.tsx "design-stale"). */
 export const DESIGN_CHANGED_ELSEWHERE = "bastah-design-changed-elsewhere";
-/** Fired on window when his plan has no background video and the server kept the store's own background in its place;
-    detail: the design as sent and as kept (texts). The open designer takes that background (designer/heldVideo.ts). */
+/** Fired on window when his plan has no background video and the server kept the store's own background in its place, or
+    when the file of a new background can never be sent and the store's own goes instead (keepLiveBackground); detail: the
+    design as sent and as kept (texts). The open designer takes that background (designer/heldVideo.ts). */
 export const VIDEO_HELD = "bastah-video-held";
 /** Fired on window (cancelable) when a new page background could not be uploaded now and the store keeps the one it has;
     detail: the design as he saved it and as sent (texts). The open designer counts the new one as not saved again;
     otherwise the design is kept as the designer's draft (keepLiveBackground, SaveNotice.tsx "background-..."). */
 export const BACKGROUND_WAITS = "bastah-background-waits";
+/** Fired on window (cancelable) when the design, or the draft of a store not live yet, was refused for its size; detail:
+    which key, and the server's copy of it (text or null). The open designer counts his work as not saved again; otherwise
+    the design is kept as the designer's draft (keepTooBig, SaveNotice.tsx "design-too-big"). */
+export const DESIGN_TOO_BIG = "bastah-design-too-big";
 /** Fired on window when a later save of the design goes whole: that note is no longer true (SaveNotice.tsx) */
 export const BACKGROUND_WENT = "bastah-background-went";
 const DESIGN_DRAFT_KEY = "seen-design-draft";
-function keepRefusedDesign(design: string) {
+/* `theme`: the theme it was put on with, which goes back in use when that draft is saved (Designer.tsx) */
+function keepRefusedDesign(design: string, theme = ""): boolean {
   try {
     const config = JSON.parse(design) as unknown;
-    if (!config || typeof config !== "object" || Array.isArray(config)) return;
+    if (!config || typeof config !== "object" || Array.isArray(config)) return false;
     /* written as the page writes it, so it is kept on the server too and opens on his other devices. Only the design is
        replaced: what the draft keeps beside it (the store's name and contact, his unsaved page changes) stays */
     let was: unknown = null;
@@ -1130,11 +1207,45 @@ function keepRefusedDesign(design: string) {
       /* not a draft: only the design is kept */
     }
     /* (the language a draft with no design kept alone is in the design sent: storage.ts pendingDraftLanguage) */
-    const { language: _language, ...keep } = was && typeof was === "object" && !Array.isArray(was) ? (was as Record<string, unknown>) : {};
-    localStorage.setItem(DESIGN_DRAFT_KEY, JSON.stringify({ ...keep, config }));
+    const { language: _language, theme: _theme, ...keep } = was && typeof was === "object" && !Array.isArray(was) ? (was as Record<string, unknown>) : {};
+    localStorage.setItem(DESIGN_DRAFT_KEY, JSON.stringify({ ...keep, config, ...(theme ? { theme } : {}) }));
+    return true;
   } catch {
     /* not a design, or storage full: the server's copy still comes back */
+    return false;
   }
+}
+
+/* His themes when the design saved with them was not kept: the theme in use is the server's again, with its look as the
+   server has it, and everything else of his stays (a theme just bought, his copies, their names), with what the server has
+   beside it. `theme`: the one he had put on, "" when it is the same. Null when they can't be read. */
+const THEMES_KEY = "seen-themes";
+function themesBack(mine: string, theirs: string | null): { themes: string; theme: string } | null {
+  type Item = { id: string; look?: unknown };
+  const read = (v: string | null) => {
+    const o = JSON.parse(v ?? "{}") as Record<string, unknown> | null;
+    if (!o || typeof o !== "object" || Array.isArray(o)) throw new Error("not themes");
+    const list = (x: unknown) => (Array.isArray(x) ? x.filter((i): i is Item => !!i && typeof i === "object" && typeof (i as Item).id === "string") : []);
+    return { o, owned: list(o.owned), custom: list(o.custom), active: typeof o.active === "string" ? o.active : "", names: o.names && typeof o.names === "object" ? o.names : {} };
+  };
+  try {
+    const m = read(mine);
+    const t = read(theirs);
+    const both = (a: Item[], b: Item[]) => [...a, ...b.filter((x) => !a.some((y) => y.id === x.id))];
+    const custom = m.custom.map((c) => ({ ...c, look: (c.id === t.active && t.custom.find((x) => x.id === c.id)?.look) || c.look }));
+    return { themes: JSON.stringify({ ...t.o, ...m.o, owned: both(m.owned, t.owned), custom: both(custom, t.custom), names: { ...t.names, ...m.names }, active: t.active }), theme: m.active === t.active ? "" : m.active };
+  } catch {
+    return null;
+  }
+}
+/* The same for the themes of this browser, a change of them still waiting included. Gives what is here now */
+function putThemesBack(theirs: string | null): string | null {
+  const mine = accountValue(THEMES_KEY);
+  const back = mine === null ? null : themesBack(mine, theirs);
+  if (mine === null || !back || !replaceAccountValue(THEMES_KEY, back.themes, mine)) return mine;
+  if (typeof pending.get(THEMES_KEY) === "string") pending.set(THEMES_KEY, back.themes);
+  showAgain(THEMES_KEY);
+  return back.themes;
 }
 
 /* The page background a design shows, null for none (a colour) */
@@ -1151,12 +1262,17 @@ const waitsHere = (bg: Record<string, unknown> | null) => !!bg && String(bg.medi
 /* A design whose new background this browser could not upload now (the day's limit, no room, the server busy): sent
    naming that file, the store would show no background at all. It goes with the one the store has instead, and the new
    one stays his unsaved change. As it is when the store shows none (it goes by itself once there is room:
-   resendOldPictures) or when the server can't be asked (the save waits too). */
-async function keepLiveBackground(design: string): Promise<string> {
-  if (!waitsHere(backgroundOf(design))) return design;
-  const live = backgroundOf((await serverValue(DESIGN_KEY))?.value);
-  if (!live || waitsHere(live)) return design;
-  return JSON.stringify({ ...(JSON.parse(design) as object), pageBackground: live });
+   resendOldPictures). `gone`: its file can never be sent, so with none on the store it goes without one. Null when the
+   server can't be asked: the save waits, never naming a file only this browser has. */
+async function keepLiveBackground(design: string, gone: boolean): Promise<string | null> {
+  const shown = waitsHere(backgroundOf(design));
+  if (!shown && !gone) return design;
+  const there = shown ? await serverValue(DESIGN_KEY) : { value: null };
+  if (!there) return null;
+  const live = backgroundOf(there.value);
+  const d = JSON.parse(design) as { pageBackground?: object };
+  if (live && !waitsHere(live)) return JSON.stringify({ ...d, pageBackground: live });
+  return gone ? JSON.stringify({ ...d, pageBackground: { ...d.pageBackground, kind: "none", media: "", name: "", size: 0, was: undefined } }) : design;
 }
 
 /* The keys a save sent that the server did not keep (app/api/store PUT "refused"), put back here as the server has
@@ -1207,6 +1323,21 @@ function takeBackRefused(held: Record<string, Held> | undefined, sent: Record<st
    beside it. Left as it was, the refused link would stay in his saved setup, and every later save of it would be refused
    (testing S-3). */
 const SETUP = "seen-setup";
+
+/** The products his plan sent to the bin: for sale in the list sent, deleted in the one the server kept */
+function heldIds(sent: string | undefined, kept: string | undefined): number[] {
+  const read = (v: string | undefined) => {
+    try {
+      const l: unknown = JSON.parse(v ?? "[]");
+      return Array.isArray(l) ? (l.filter((x) => x && typeof x === "object") as { id?: unknown; deletedAt?: unknown }[]) : [];
+    } catch {
+      return [];
+    }
+  };
+  const live = new Set(read(sent).filter((x) => !x.deletedAt).map((x) => x.id));
+  return read(kept).filter((x) => x.deletedAt && live.has(x.id)).map((x) => Number(x.id));
+}
+
 function slugOf(v: string): string {
   try {
     const s = JSON.parse(v) as { slug?: unknown } | null;
@@ -1256,21 +1387,39 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
       kept[k] = baseOf(k, v, r.rewritten?.[k] ?? sent[k]);
     }
     /* removed on the server: a later save of it must find none there */
-    for (const k of removed) if ((LIST_KEYS.has(k) || VERSION_KEYS.has(k)) && !r.refused?.[k] && !r.stale?.[k]) kept[k] = { v: "", m: {} };
+    for (const k of removed) {
+      if (!(LIST_KEYS.has(k) || VERSION_KEYS.has(k)) || r.refused?.[k] || r.stale?.[k]) continue;
+      kept[k] = { v: "", m: {} };
+      staleTries.delete(k);
+      if (me) sentItems.delete(sentKey(me, k));
+    }
     if (me && Object.keys(kept).length) writeBases(me, kept);
     /* the lists not saved because another device changed them: merged and sent again; a key that is not a list takes
        the server's newer copy */
+    const oldThemes = r.stale?.[DESIGN_KEY] && r.stale[THEMES_KEY];
+    const tried = oldThemes && typeof sent[THEMES_KEY] === "string" ? themesBack(sent[THEMES_KEY], oldThemes.value ?? null)?.theme : "";
     for (const [k, st] of Object.entries(r.stale ?? {})) {
       if (typeof sent[k] !== "string" || !st || typeof st.v !== "string") continue;
-      const handled = LIST_KEYS.has(k) ? mergeStale(owner, k, sent[k], st) : takeTheirs(owner, k, sent[k], st, k === "seen-themes" && !!r.stale?.[DESIGN_KEY]);
+      const handled = LIST_KEYS.has(k) ? mergeStale(owner, k, sent[k], st) : takeTheirs(owner, k, sent[k], st, k === THEMES_KEY && !!r.stale?.[DESIGN_KEY], tried);
       if (!handled) keep?.add(k);
     }
-    /* a list removed here that the server's copy was changed since, or never seen here: it stays, and is here again */
+    /* a key removed here that the server's copy was changed since, or never seen here. What is there of his own (a list's
+       items he had seen, or sent from here with the answer lost: the first discount, undone) goes, and is asked for
+       again; what another device added or changed stays, and is here again. */
     for (const k of removed) {
       const st = r.stale?.[k];
-      if (!st || typeof st.v !== "string" || typeof st.value !== "string" || !me || signedInAs() !== me || pending.has(k) || !restoreAccountValue(k, st.value, null)) continue;
+      if (!st || typeof st.v !== "string" || typeof st.value !== "string" || !me || signedInAs() !== me || pending.has(k)) continue;
+      const base = readBases(me)[k] ?? { v: "", m: {} };
+      const tries = (staleTries.get(k) ?? 0) + 1;
+      const left = tries > 3 ? st.value : LIST_KEYS.has(k) ? (mergeList(k, withOwnCopies(me, k, base, st.value), "[]", st.value) ?? st.value) : ownText(base, st.value) ? "[]" : st.value;
+      staleTries.set(k, tries);
+      if (left === "[]" && st.value !== "[]") pending.set(k, null);
+      else if (!restoreAccountValue(k, left, null)) continue;
+      else if (left !== st.value) pending.set(k, left);
+      else staleTries.delete(k);
       writeBases(me, { [k]: baseOf(k, st.v, st.value) });
-      showAgain(k);
+      if (pending.has(k)) schedule(300);
+      if (left !== "[]") showAgain(k);
     }
     /* the server kept some values with their pictures as files: this browser keeps that smaller copy, unless the page
        changed the key again since */
@@ -1311,6 +1460,16 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
        back (the store stays on the theme it had), unless the page changed the key again since, and the page says why
        (SaveNotice.tsx, with a way to the theme store) */
     takeBackRefused(r.refused, sent);
+    /* saved, but naming pictures the server no longer has (app/api/store "gone"): customers would see an empty place, so he
+       is told to choose them again, and the same file chosen again is sent again */
+    for (const [k, list] of Object.entries(r.gone ?? {})) {
+      const ids = Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+      if (!ids.length || typeof sent[k] !== "string") continue;
+      const why = k === DESIGN_KEY || k === DESIGN_DRAFT_KEY ? "picture-gone-design" : k === "seen-products" ? "picture-gone-product" : "picture-gone";
+      noteGone(why, k, r.rewritten?.[k] ?? sent[k], ids);
+      refused(why);
+      void import("./media").then((m) => m.forgetSent(ids));
+    }
     /* what his plan did not let in (app/api/store planHeld): this browser took the kept copy above; the page shows it and
        says why (SaveNotice.tsx), and the plan's numbers are read again */
     const held = r.planHeld;
@@ -1327,7 +1486,11 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
         noteNotSaved(why, k, { mine: sent[k], kept: r.rewritten?.[k] ?? accountValue(k) });
         refused(why);
       };
-      if (held.products) say("plan-products", "seen-products");
+      if (held.products) {
+        /* not said "Saved" too: what went to the bin is known from the list sent and the one kept */
+        changeHeld("products", heldIds(sent["seen-products"], r.rewritten?.["seen-products"]));
+        say("plan-products", "seen-products");
+      }
       if (held.nextOrder) say("plan-next", "seen-coupons");
       if (held.backgroundVideo) say("plan-video", DESIGN_KEY);
       void import("./planClient").then((m) => m.refreshPlan());
@@ -1357,16 +1520,88 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
   /* refused by Bastah (a request not from its own pages, a suspended store) or for its size or form: sending it again
      would not help, so the page says it was not kept (SaveNotice.tsx) */
   if (r.status === 403 || r.status === 409 || r.status === 423 || r.status === 400 || r.status === 413) {
-    const why = r.status === 413 ? "too-big" : r.status === 400 || r.status === 403 ? "invalid" : r.result;
+    const why = r.status === 413 ? (Object.keys(sent).every((k) => k === DESIGN_KEY || k === DESIGN_DRAFT_KEY) ? "design-too-big" : "too-big") : r.status === 400 || r.status === 403 ? "invalid" : r.result;
     for (const [k, v] of Object.entries(sent)) {
       noteRefusedCopy(owner, k, v);
       noteNotSaved(why, k);
+      if (why === "too-big" && LIST_KEYS.has(k) && !KEPT_TOO_BIG.has(k)) void fitAgain(owner, k, v, r.key === k);
     }
     refused(why);
     return "stop";
   }
   /* too many tries, or the server is not ready: later */
   return "retry";
+}
+
+/* What he made himself, refused by the server for its size (its pictures could not go as files): never dropped. His
+   themes, info pages, invoice and the designer's draft stay as this browser has them, in the outbox, so the server's copy
+   never goes over them, and go again on the next load. */
+const KEPT_TOO_BIG = new Set([DESIGN_KEY, DESIGN_DRAFT_KEY, "seen-themes", "seen-pages", "seen-invoice"]);
+/* those refused so on this page: a log out asks before they are lost, and does not send them over and over */
+const tooBig = new Set<string>();
+/* The design itself goes back to the server's copy, so this browser shows the store as customers see it: his work stays
+   unsaved in the open designer (DESIGN_TOO_BIG), or is kept as its draft. With no room here for that draft, or no answer
+   from the server, it stays as it is, like the others. The theme saved with it (`themes`: those of the same save) goes
+   back with it, and stays when it stays. True when the design went back. */
+async function keepTooBig(who: string | null, k: string, mine: string, mark: string | undefined, themes = false): Promise<boolean> {
+  const stays = () => {
+    if (pending.has(k)) return false;
+    tooBig.add(k);
+    /* kept here: closing the page loses nothing */
+    if (mark && marks.get(k) === mark) {
+      marks.delete(k);
+      replay.delete(k);
+    }
+    return false;
+  };
+  if (k !== DESIGN_KEY && k !== DESIGN_DRAFT_KEY) return stays();
+  const withThemes = k === DESIGN_KEY && (themes || pending.has(THEMES_KEY));
+  const all = await serverValues(withThemes ? [k, THEMES_KEY] : [k]);
+  const there = all?.[k];
+  const me = follow(who);
+  if (!there || halted || !me || signedInAs() !== me || pending.has(k) || accountValue(k) !== mine) return stays();
+  const tell = () => window.dispatchEvent(new CustomEvent(DESIGN_TOO_BIG, { cancelable: true, detail: { key: k, kept: there.value } }));
+  if (k === DESIGN_DRAFT_KEY) {
+    stays();
+    tell();
+    return false;
+  }
+  if (!restoreAccountValue(k, there.value, mine)) return stays();
+  const old = withThemes ? all[THEMES_KEY] : undefined;
+  const themesNow = old ? accountValue(THEMES_KEY) : null;
+  const tried = old && themesNow !== null ? themesBack(themesNow, old.value)?.theme : "";
+  if (tell() && !keepRefusedDesign(mine, tried) && restoreAccountValue(k, mine, there.value)) return stays();
+  if (old) putThemesBack(old.value);
+  writeBases(me, { [k]: baseOf(k, there.v, there.value), ...(old ? { [THEMES_KEY]: baseOf(THEMES_KEY, old.v, old.value) } : {}) });
+  noteNotSaved("design-too-big", k, { mine, kept: there.value });
+  settle(who, k, mark);
+  showAgain(k);
+  return true;
+}
+/* The themes kept here with a design that stays here refused for its size (keepTooBig): they go with its next save */
+let themesStay = false;
+
+/* A list the server refused for its size. Left here as it is, every later change of it would be refused too, a price or a
+   piece sold: so what made it grow is taken back (listMerge.ts fitList), the pages show it, and his other changes in it go
+   again. The note stays, about what was taken back. `keyed`: the list itself is too long; otherwise the whole store is,
+   and nothing of it may grow. A fitted list refused again gives way to the server's. */
+const fitted = new Map<string, string>();
+async function fitAgain(who: string | null, k: string, mine: string, keyed: boolean) {
+  const there = await serverValue(k);
+  const me = follow(who);
+  if (!there || halted || !me || signedInAs() !== me || pending.has(k)) return;
+  const merged = mergeList(k, withOwnCopies(me, k, readBases(me)[k] ?? { v: "", m: {} }, there.value), mine, there.value) ?? mine;
+  const next = fitted.get(k) === mine ? (there.value ?? "[]") : fitList(merged, there.value, keyed ? VALUE_MAX : (there.value ?? "[]").length);
+  fitted.delete(k);
+  /* (changed again meanwhile: that newer list is refused, and fitted, on its own) */
+  if (!replaceAccountValue(k, next, mine)) return;
+  writeBases(me, { [k]: baseOf(k, there.v, there.value) });
+  noteNotSaved("too-big", k, { mine, kept: next });
+  if (next !== (there.value ?? "[]")) {
+    fitted.set(k, next);
+    queueSave(k, next);
+  }
+  showAgain(k);
 }
 
 /* A key of a save the server answered "ok" for, kept as it was sent (or as the server wrote it): a note about it goes
@@ -1388,6 +1623,18 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
   const newer = (k: string) => pending.has(k) || (latest.get(k) ?? 0) > n;
   /* some keys were put back to wait for their pictures */
   let wait = false;
+  if (themesStay && batch.has(DESIGN_KEY)) {
+    themesStay = false;
+    const themes = accountValue(THEMES_KEY);
+    if (!batch.has(THEMES_KEY) && !pending.has(THEMES_KEY) && themes !== null && owner && follow(owner) === signedInAs()) {
+      batch.set(THEMES_KEY, themes);
+      sent.set(THEMES_KEY, readOutbox(follow(owner) as string)[THEMES_KEY]);
+    }
+  }
+  /* what became of the design of this save when its themes go in a request of their own: "back" the server's is here again,
+     "waits" it goes again later, "stays" it was refused and is still here. Never a theme in use its design is not */
+  let designWent: "" | "back" | "waits" | "stays" = !batch.has(DESIGN_KEY) && tooBig.has(DESIGN_KEY) ? "stays" : "";
+  const hadDesign = batch.has(DESIGN_KEY);
 
   /* closing, or out of sight: a live design whose new background is not uploaded yet waits for it (with the themes saved
      with it), so the store never loses the one it has. Closed, it goes from the outbox on the next load */
@@ -1418,14 +1665,27 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
     if (Array.from(batch.values()).some((v) => v !== null && (v.includes("data:image/") || v.includes('"media":"bg-')))) {
       const { holdsPictures, picturesOutOf } = await import("./media");
       for (const [k, v] of Array.from(batch)) {
-        if (v === null || !holdsPictures(k, v) || !stillOwner()) continue;
+        /* (taken out below: the themes wait with the design they were saved with) */
+        if (v === null || !batch.has(k) || !holdsPictures(k, v) || !stillOwner()) continue;
         const said: BackgroundWait[] = [];
         const out = await picturesOutOf(k, v, (why) => said.push(why)).catch(() => v);
         const waits = said[0];
-        const next = waits && k === DESIGN_KEY ? await keepLiveBackground(out) : out;
+        const gone = waits === "gone";
+        const next = waits && k === DESIGN_KEY ? await keepLiveBackground(out, gone) : out;
+        if (next === null) {
+          /* the store's own background can't be asked for now: the design waits, with the themes saved with it */
+          if (!stillOwner()) return;
+          putBack(owner, k, replaceAccountValue(k, out, v) ? out : v);
+          const themes = batch.get("seen-themes");
+          if (themes !== undefined) putBack(owner, "seen-themes", themes);
+          for (const x of [k, "seen-themes"]) if (batch.delete(x)) replay.add(x);
+          wait = true;
+          waiting(true);
+          continue;
+        }
         const kept = next !== out;
         /* (a live store's draft: he heard it from the save it comes from, or as he chose the file) */
-        if (waits && waits !== "later" && !kept && stillOwner() && (k === DESIGN_KEY || accountValue(DESIGN_KEY) === null)) {
+        if (waits && waits !== "later" && !gone && !kept && stillOwner() && (k === DESIGN_KEY || accountValue(DESIGN_KEY) === null)) {
           noteNotSaved(`media-${waits}`, k);
           refused(`media-${waits}`);
         }
@@ -1437,8 +1697,10 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
         backgroundKept ||= kept;
         if (kept && here) {
           showAgain(k);
-          if (window.dispatchEvent(new CustomEvent(BACKGROUND_WAITS, { cancelable: true, detail: { sent: v, kept: next } }))) keepRefusedDesign(v);
-          refused(`background-${waits}`);
+          /* a file that can never be sent is not his unsaved work: the open designer takes the store's background too */
+          if (gone) window.dispatchEvent(new CustomEvent(VIDEO_HELD, { detail: { sent: v, kept: next } }));
+          else if (window.dispatchEvent(new CustomEvent(BACKGROUND_WAITS, { cancelable: true, detail: { sent: v, kept: next } }))) keepRefusedDesign(v);
+          if (!gone || backgroundOf(v)) refused(`background-${waits}`);
         }
       }
     }
@@ -1466,6 +1728,12 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
   }
   /* a key changed again while the pictures were going: its newer value goes with the next save instead */
   Array.from(batch.keys()).forEach((k) => newer(k) && batch.delete(k));
+  /* a design put back to wait: the themes saved with it wait too */
+  const waitingThemes = hadDesign && !batch.has(DESIGN_KEY) ? batch.get(THEMES_KEY) : undefined;
+  if (waitingThemes !== undefined) {
+    batch.delete(THEMES_KEY);
+    putBack(owner, THEMES_KEY, waitingThemes);
+  }
   if (!batch.size) return;
   if (batch.has(DESIGN_KEY) && !backgroundKept) window.dispatchEvent(new Event(BACKGROUND_WENT));
 
@@ -1485,6 +1753,23 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
       /* taken by a later save while the ones before it went (saveNow): that one sends it */
       const ks = keys.filter((k) => !newer(k));
       if (!ks.length) return true;
+      if (designWent && ks.includes(THEMES_KEY) && !ks.includes(DESIGN_KEY) && Object.hasOwn(set, THEMES_KEY)) {
+        const there = designWent === "back" ? await serverValue(THEMES_KEY) : undefined;
+        const back = there && !newer(THEMES_KEY) ? putThemesBack(there.value) : null;
+        if (back !== null) {
+          set[THEMES_KEY] = back;
+          batch.set(THEMES_KEY, back);
+          designWent = "";
+        } else {
+          if (designWent === "waits") again.add(THEMES_KEY);
+          else {
+            themesStay = true;
+            await keepTooBig(owner, THEMES_KEY, set[THEMES_KEY], sent.get(THEMES_KEY));
+          }
+          keys = ks.filter((k) => k !== THEMES_KEY);
+        }
+        continue;
+      }
       const s = Object.fromEntries(ks.filter((k) => Object.hasOwn(set, k)).map((k) => [k, set[k]]));
       const rm = ks.filter((k) => remove.includes(k));
       const r = await put(s, rm, owner);
@@ -1507,12 +1792,26 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
         return true;
       }
       if (ks.length > 1 && r && (r.status === 400 || r.status === 413 || r.status === 403)) return false;
-      const keep = new Set<string>();
+      const keep = new Set<string>(r?.status === 413 ? ks.filter((k) => KEPT_TOO_BIG.has(k) && Object.hasOwn(s, k)) : []);
+      const own = [...keep];
       /* (refused for its link with none in it: never, but then it is a save not kept, not only a link) */
       const o = outcome(r && linkRefused(r, s) ? { status: 400, result: "invalid" } : r, s, owner, keep, rm);
       if (o === "ok") for (const k of ks) if (!keep.has(k)) savedAs(r, k, s[k] ?? null, madeAt.get(sent.get(k) ?? ""));
       /* kept, or refused for good (already said): either way no longer waiting */
       ks.forEach((k) => (o === "retry" ? again.add(k) : !keep.has(k) && settle(owner, k, sent.get(k))));
+      if (o !== "ok" && Object.hasOwn(s, DESIGN_KEY) && r?.result !== "not-ready") designWent = o === "retry" ? "waits" : "back";
+      else if (r?.stale?.[DESIGN_KEY]) designWent = "back";
+      for (const k of own) {
+        const back = await keepTooBig(owner, k, s[k], sent.get(k), Object.hasOwn(set, THEMES_KEY));
+        if (k !== DESIGN_KEY) continue;
+        /* (its themes were put back with it: they go as they are here now) */
+        designWent = back ? "" : "stays";
+        const themes = back && Object.hasOwn(set, THEMES_KEY) && !newer(THEMES_KEY) ? accountValue(THEMES_KEY) : null;
+        if (themes !== null) {
+          set[THEMES_KEY] = themes;
+          batch.set(THEMES_KEY, themes);
+        }
+      }
       return true;
     }
   };
@@ -1520,11 +1819,19 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
     /* the setup and the keys that open the store go in one request: the designer's first save marks the last setup step
        done and opens the store at once, and the server checks the store is ready against the setup in the same save
        (app/api/store PUT "not-ready"). Sent apart, the design would come first and be refused. */
-    const together = LIVE_TOGETHER.filter((k) => batch.has(k));
+    /* the themes go with the design they were saved with, and after it when each goes alone */
+    const together = [...LIVE_TOGETHER, ...(batch.has(DESIGN_KEY) ? [THEMES_KEY] : [])].filter((k) => batch.has(k));
     const asks = [together, ...Array.from(batch.keys()).filter((k) => !together.includes(k) && !remove.includes(k)).map((k) => [k]), remove.filter((k) => !together.includes(k))].filter((ks) => ks.length);
     const run = async (ks: string[]) => {
       /* one of them is at fault (a design too big, say): each on its own, the setup first, so the others are kept */
-      if ((refusedWhole && ks.length === batch.size) || !(await send(ks))) for (const k of ks) await send([k]);
+      if (!(refusedWhole && ks.length === batch.size) && (await send(ks))) return;
+      /* (the design and its themes first try as a pair: the server keeps both or neither) */
+      const pair = ks.length > 2 && ks.includes(DESIGN_KEY) && ks.includes(THEMES_KEY) ? [DESIGN_KEY, THEMES_KEY] : [];
+      for (const k of ks) {
+        if (pair.includes(k)) {
+          if (k === DESIGN_KEY && !(await send(pair))) for (const x of pair) await send([x]);
+        } else await send([k]);
+      }
     };
     /* closing: two at a time, there may be no time to wait (the server runs at most two saves of an account at once
        and asks the others to wait: app/api/store PUT); otherwise in order */
@@ -1548,11 +1855,16 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
     if (withSetup.size) schedule(300);
     /* a key waiting for its pictures keeps the growing wait between tries */
     if (!wait) failures = 0;
+    /* answered, all of it: the server is there, also when something goes again by itself (a list merged with another
+       device's). Only pictures that could not be sent still wait. */
+    if (!wait) unheard = false;
     nothingWaits();
     return;
   }
   /* put them back (anything changed since is newer and wins) and try again a little later */
   again.forEach((k) => !newer(k) && putBack(owner, k, batch.get(k) ?? null));
+  /* waiting from now on, as one from the outbox: another device may save the same key before it goes (VERSION_KEYS) */
+  again.forEach((k) => replay.add(k));
   waiting(true);
   failures++;
   schedule(Math.min(60_000, 2_000 * 2 ** failures));
@@ -1621,6 +1933,7 @@ export async function sendAllWaiting(): Promise<boolean> {
     await Promise.all(Array.from(onTheWay.values()));
     if (signedInAs() !== me) return false;
     if (!waitingKeys().size) return true;
+    if ([...waitingKeys()].every((k) => tooBig.has(k))) return false;
     /* could not be sent (put back to try later), or nothing could even be tried: asking is next */
     if (failures > 0 || halted || paused || !gate()) return false;
   }
@@ -1638,6 +1951,10 @@ export function dropSaves(o: { keepOutbox?: boolean } = {}) {
   replay.clear();
   waitedBefore.clear();
   removals.clear();
+  staleTries.clear();
+  fitted.clear();
+  tooBig.clear();
+  themesStay = false;
   failedWrites.clear();
   madeAt.clear();
   sameAt.clear();
@@ -1814,14 +2131,17 @@ export async function takeServerCopy(key: string): Promise<boolean> {
 
 /* One key as the server has it (null: none), with its version ("" for none); undefined when it can't be asked */
 async function serverValue(key: string): Promise<{ value: string | null; v: string } | undefined> {
+  return (await serverValues([key]))?.[key];
+}
+async function serverValues(keys: string[]): Promise<Record<string, { value: string | null; v: string }> | undefined> {
   if (halted) return undefined;
   try {
-    const r = await fetch(`/api/store?keys=${encodeURIComponent(key)}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
+    const r = await fetch(`/api/store?keys=${keys.map(encodeURIComponent).join(",")}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
     if (!r.ok || halted) return undefined;
     const j = (await r.json()) as { data?: Record<string, unknown>; versions?: Record<string, unknown> };
     if (!j.data || typeof j.data !== "object") return undefined;
-    const v = j.versions?.[key];
-    return { value: typeof j.data[key] === "string" ? (j.data[key] as string) : null, v: typeof v === "string" ? v : "" };
+    const { data, versions } = j;
+    return Object.fromEntries(keys.map((key) => [key, { value: typeof data[key] === "string" ? (data[key] as string) : null, v: typeof versions?.[key] === "string" ? (versions[key] as string) : "" }]));
   } catch {
     return undefined;
   }

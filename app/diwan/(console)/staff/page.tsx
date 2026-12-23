@@ -7,7 +7,7 @@ import { askOwnPassword, OwnPasswordField, passwordAgainWords } from "@/componen
 import { ChangeEmailDialog } from "@/components/diwan/StaffEmail";
 import { PasswordField, ShowPasswordOnce, usePasswordProblem } from "@/components/diwan/StaffPassword";
 import { passwordWords, STAFF_PASSWORD_MIN } from "@/components/diwan/staffRules";
-import { Accent, Empty, Badge, Btn, SaveBtn, card, cardHov, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
+import { Accent, Empty, Badge, Btn, SaveBtn, card, cardHov, field, Loaded, PageHead, send, useApi, useCreateOnce, useFmt, useT } from "@/components/diwan/ui";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { useLeaveGuard } from "@/components/leaveGuard";
 import { useSaveHold } from "@/components/saveHold";
@@ -387,6 +387,7 @@ function AddForm({ onDone, why }: { onDone: (text: string, added: Shown) => void
   const [busy, setBusy] = useState(false);
   /* asks before the name or email typed is lost; the passwords are never compared */
   useUnsaved({ name: v.name, email: v.email }, 0, busy, "member");
+  const once = useCreateOnce();
   const [err, setErr] = useState("");
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -394,8 +395,12 @@ function AddForm({ onDone, why }: { onDone: (text: string, added: Shown) => void
     setErr("");
     if (problemOf(v.password)) return;
     if (!v.myPassword) return setErr(t("Type your own password to confirm.", "اكتب كلمة مرورك للتأكيد."));
+    if (!once.begin()) return;
     setBusy(true);
-    const r = await send("/api/diwan/staff", "POST", v);
+    /* his own password is not part of the key: typed wrong and then right, it is still the same member */
+    const r = await send("/api/diwan/staff", "POST", { ...v, requestKey: once.key({ ...v, myPassword: "" }) });
+    once.end();
+    if (r.ok) once.made();
     setBusy(false);
     if (r.ok)
       onDone(

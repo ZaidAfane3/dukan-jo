@@ -1,5 +1,4 @@
 import { isUnlimited, money, salePrice, sellableStock } from "./safeOrder";
-import { productCategories } from "./records";
 import { SITE_DEFAULTS } from "./siteContent";
 import { SITE_HOST } from "./siteAddress";
 
@@ -90,8 +89,9 @@ export function categoryJsonLd(store: { slug: string; name: string }, category: 
   };
 }
 
-/** One product of an open store, as its own address shows it (null when it has no name or no real price) */
-export function productJsonLd(store: { slug: string; name: string }, p: Record<string, unknown>): Json | null {
+/** One product of an open store, as its own address shows it (null when it has no name or no real price). `category`: its
+    main category's name as the page shows it, "" for none */
+export function productJsonLd(store: { slug: string; name: string }, p: Record<string, unknown>, category: string): Json | null {
   const name = typeof p.name === "string" ? p.name.trim() : "";
   const price = money(p.price);
   if (!name || price === null || price <= 0) return null;
@@ -99,7 +99,6 @@ export function productJsonLd(store: { slug: string; name: string }, p: Record<s
   const storeUrl = `${SITE_URL}/${encodeURIComponent(store.slug)}`;
   const url = `${storeUrl}?p=${encodeURIComponent(String(p.id))}`;
   const images = Array.isArray(p.images) ? p.images.filter((x): x is string => typeof x === "string" && !!x).map(abs) : [];
-  const category = productCategories(p)[0] ?? "";
   const inStock = isUnlimited(p) || sellableStock(p) > 0;
   const crumbs = [
     { name: store.name || store.slug, item: storeUrl },

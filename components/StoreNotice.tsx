@@ -38,9 +38,9 @@ export function Notice({ kind, name, lang, ownerAction }: { kind: keyof typeof n
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-brand-ink">
       {ownerAction && <OwnerBar lang={lang} />}
-      <main className="grid flex-1 place-items-center px-5 py-16">
+      <main className="grid flex-1 grid-cols-[minmax(0,1fr)] place-items-center px-5 py-16">
         <div className="w-full max-w-md text-center">
-          {name?.trim() && <p className="text-lg font-extrabold"><bdi>{name}</bdi></p>}
+          {name?.trim() && <p className="break-words text-lg font-extrabold"><bdi>{name}</bdi></p>}
           {/* a store not open yet is "under maintenance": the same big drawing (its own safety colours, MaintenanceArt.tsx) */}
           {kind === "soon" && <MaintenanceArt className="mt-6" />}
           <h1 className="mt-6 text-3xl font-extrabold tracking-tight sm:text-4xl">{w.title}</h1>
@@ -120,7 +120,7 @@ export function MissingPage({ kind }: { kind?: "store" | "page" } = {}) {
   usePageTitle(`${w.title.replace(/!$/, "")} · ${brandName(lang)}`);
   if (which === "store" && !back) return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-fg">
-      <main className="grid flex-1 place-items-center px-5 py-16">
+      <main className="grid flex-1 grid-cols-[minmax(0,1fr)] place-items-center px-5 py-16">
         {/* the picture, the title, the two lines and the link, centred; only the picture moves, the rest is there at once */}
         <div className="nf max-w-xl">
           <StoreMissingArt />
@@ -138,7 +138,7 @@ export function MissingPage({ kind }: { kind?: "store" | "page" } = {}) {
   );
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-fg">
-      <main className="grid flex-1 place-items-center px-5 py-16">
+      <main className="grid flex-1 grid-cols-[minmax(0,1fr)] place-items-center px-5 py-16">
         <div className="w-full max-w-xl">
           <div dir="ltr" className={`flex items-center gap-5 ${lang === "ar" ? "justify-end" : "justify-start"}`}>
             <span className="text-7xl font-extrabold leading-none tracking-tight text-primary sm:text-8xl">404</span>
@@ -149,8 +149,8 @@ export function MissingPage({ kind }: { kind?: "store" | "page" } = {}) {
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
             {/* inside a store that exists: back to its home page first */}
             {back && (
-              <a href={`/${back.slug}`} className="inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
-                {back.name ? <>{missing.storeHomeNamed[lang].split("{name}")[0]}<bdi>{back.name}</bdi>{missing.storeHomeNamed[lang].split("{name}")[1]}</> : missing.storeHome[lang]}
+              <a href={`/${back.slug}`} className="inline-flex min-h-[44px] max-w-full items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
+                <span className="truncate">{back.name ? <>{missing.storeHomeNamed[lang].split("{name}")[0]}<bdi>{back.name}</bdi>{missing.storeHomeNamed[lang].split("{name}")[1]}</> : missing.storeHome[lang]}</span>
               </a>
             )}
             {/* the home page the words speak of: Bastah's own */}
@@ -187,7 +187,7 @@ export function MovedPage({ to, name }: { to: string; name: string }) {
   const href = `/${to}${rest}`;
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-fg">
-      <main className="grid flex-1 place-items-center px-5 py-16">
+      <main className="grid flex-1 grid-cols-[minmax(0,1fr)] place-items-center px-5 py-16">
         <div className="w-full max-w-xl">
           <h1 className="text-3xl font-extrabold tracking-tight text-fg/80 sm:text-4xl">{w.title}</h1>
           <p className="mt-5 leading-relaxed text-muted">{w.line}</p>
@@ -195,8 +195,8 @@ export function MovedPage({ to, name }: { to: string; name: string }) {
             <a href={href} className="hover:text-primary hover:underline">{`${STORE_PREFIX}${to}`}</a>
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <a href={href} className="inline-flex min-h-[44px] items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
-              {name ? <>{goNamed[0]}<bdi>{name}</bdi>{goNamed[1]}</> : w.go}
+            <a href={href} className="inline-flex min-h-[44px] max-w-full items-center rounded-full bg-ink px-6 text-sm font-bold text-onink shadow-sm transition hover:bg-deep">
+              <span className="truncate">{name ? <>{goNamed[0]}<bdi>{name}</bdi>{goNamed[1]}</> : w.go}</span>
             </a>
             <a href="/" className="inline-flex min-h-[44px] items-center rounded-full px-5 text-sm font-bold text-fg/80 ring-1 ring-fg/15 transition hover:ring-fg/30">{w.home}</a>
           </div>

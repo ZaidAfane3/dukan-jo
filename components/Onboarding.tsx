@@ -31,7 +31,8 @@ import { cleanFileName, cleanLine, cleanLines, cleanMoney, imageRules, mostBytes
 import { ACCOUNT_LIMITS, reservedSlugError } from "./safeAccount";
 import { pickPicture, pictureWaitWords, toSavedLogo } from "./designer/image";
 import { ImageCropper } from "./ImageCropper";
-import { keepPicture } from "./media";
+import { keepNewPicture } from "./media";
+import { pictureLimitWords, type PictureLimit } from "./mediaRules";
 import { FileDrop, PictureDrop } from "./FileDrop";
 import { merchantCall, onServer } from "./merchantApi";
 import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, ProofsUnread, syncProofPartner, unreadWords, usePartnerProofs, type ProofFile } from "./partnerProofs";
@@ -47,8 +48,8 @@ import { dropUndos, offerUndo } from "./undo";
 import { MAX_MONEY, PRODUCT_MAX, typedMoney } from "./records";
 import { kindWords, productsCopy } from "./productsContent";
 import { KIND_ICONS } from "./kindIcons";
-import { SizesEditor, sortSizes } from "./SizesEditor";
-import { PRODUCT_KINDS, kindHasSizes, kindShips, sizeName, sizeTwice, type ProductKind, type SizeStock } from "./safeOrder";
+import { SizesEditor, sortSizes, type SizeRow } from "./SizesEditor";
+import { PRODUCT_KINDS, kindHasSizes, kindShips, renamedSizes, sizeName, sizeTwice, type ProductKind, type SizeStock } from "./safeOrder";
 import { RudeNote } from "./RudeNote";
 import { usePageTitle } from "./pageTitle";
 import { amountTooBig, merchantMoney } from "./moneyText";
@@ -362,6 +363,7 @@ function IdentityStep({ store, onSave }: StepProps) {
   /* the logo as it is being cropped, shown in the preview avatar right away */
   const [logoLive, setLogoLive] = useState<string | null>(null);
   const [logoProblem, setLogoProblem] = useState<UploadProblem | null>(null);
+  const [logoLimit, setLogoLimit] = useState<PictureLimit | null>(null);
   /* a logo still being read: Save waits for it (it would go without it) */
   const [logoReading, setLogoReading] = useState(false);
   const [logoWait, setLogoWait] = useState(false);
@@ -429,10 +431,25 @@ function IdentityStep({ store, onSave }: StepProps) {
 
   const hexInvalid = hex.trim() !== "" && !normalizeHex(hex);
 
+  /* the cut logo is sent at once; with no room for pictures (or none today) the one before stays, and he is told */
+  const useCut = async (url: string, name: string) => {
+    const was = logoNow.current;
+    const cut = { url, name, size: formatSize(Math.round((url.length * 3) / 4)) };
+    setLogoLimit(null);
+    setLogo(cut);
+    setLogoPending(null);
+    setLogoLive(null);
+    const r = await keepNewPicture(url, "logo");
+    if (!("problem" in r)) return;
+    setLogoLimit(r.problem);
+    setLogo((cur) => (cur === cut ? was : cur));
+  };
+
   /* reads the chosen logo; what it gives back opens the cropper */
   const takeLogo = async (file: File) => {
     const picked = await pickPicture(file, imageRules.logo, 1024, "image/png");
     setLogoProblem("problem" in picked ? picked.problem : null);
+    setLogoLimit(null);
     if (!("url" in picked)) return;
     return () => setLogoPending({ url: picked.url, name: cleanFileName(file.name) });
   };
@@ -510,12 +527,13 @@ function IdentityStep({ store, onSave }: StepProps) {
         <div>
           <Label title={c.logoLabel} hint={c.logoHint} optional={c.optional} />
           {logoPending ? (
-            <ImageCropper lang={lang} src={logoPending.url} out={256} onLive={setLogoLive} onCancel={() => { setLogoPending(null); setLogoLive(null); }} onDone={(url) => { setLogo({ url, name: logoPending.name, size: formatSize(Math.round((url.length * 3) / 4)) }); setLogoPending(null); setLogoLive(null); }} />
+            <ImageCropper lang={lang} src={logoPending.url} out={256} onLive={setLogoLive} onCancel={() => { setLogoPending(null); setLogoLive(null); }} onDone={(url) => void useCut(url, logoPending.name)} />
           ) : (
             <PictureDrop lang={lang} fit="contain" accept="image/png,image/jpeg,image/webp,image/svg+xml" value={logo?.url} name={logo?.name} label={c.logoUpload} onFile={takeLogo} onRemove={removeLogo} onBusy={(b) => { setLogoReading(b); setLogoWait(false); }} />
           )}
           {/* the real reason, with the logo box's own kinds and limits */}
           {logoProblem && <p role="alert" className="mt-2 text-xs text-rose-600">{uploadProblemFor(logoProblem, imageRules.logo, lang)}</p>}
+          {logoLimit && <p role="alert" className="mt-2 text-xs text-rose-600">{pictureLimitWords[lang][logoLimit]}</p>}
           {logoWait && <p role="alert" className="mt-2 text-xs text-rose-600">{pictureWaitWords[lang]}</p>}
         </div>
 
@@ -586,7 +604,18 @@ function IdentityStep({ store, onSave }: StepProps) {
             saving?.start();
             let logoData = "";
             try {
-              logoData = kept ? await keepPicture(await toSavedLogo(kept.url), "logo") : "";
+              /* the logo he already had stays as it is saved */
+              const same = !!kept && kept.url === store.logo?.url && !!store.logoData;
+              const r = !kept || same ? { url: same ? store.logoData : "" } : await keepNewPicture(await toSavedLogo(kept.url), "logo");
+              if ("problem" in r) {
+                /* no room for it: the one before is back, he is told, and Save again keeps the rest */
+                setLogoLimit(r.problem);
+                savedUrl.current = store.logo?.url ?? null;
+                setLogo(store.logo);
+                saving?.finish(false);
+                return;
+              }
+              logoData = r.url;
             } catch {
               saving?.finish(false);
               return;
@@ -1022,7 +1051,7 @@ function ProductStep({ store, onSave }: StepProps) {
   const kw = kindWords[lang];
   const [kind, setKind] = useState<ProductKind>(saved?.kind ?? "standard");
   /* clothing and shoes: each size and how many of it (typed, so a string), in the product form's own editor */
-  const [sizes, setSizes] = useState<{ name: string; quantity: string }[]>(() => sortSizes((saved?.sizes ?? []).map((z) => ({ name: z.name, quantity: String(z.quantity) }))));
+  const [sizes, setSizes] = useState<SizeRow[]>(() => sortSizes((saved?.sizes ?? []).map((z): SizeRow => ({ name: z.name, quantity: String(z.quantity), from: z.name, ...(z.was ? { was: z.was } : {}) }))));
   const [name, setName] = useState(saved?.name ?? "");
   const [price, setPrice] = useState(saved?.price ?? "");
   /* optional, with the same limit and cleaning as the product editor's description */
@@ -1094,6 +1123,19 @@ function ProductStep({ store, onSave }: StepProps) {
     if (errors.sizes || errors.quantity) setErrors((x) => ({ ...x, sizes: undefined, quantity: undefined }));
   };
 
+  /* the cut photo is sent at once; with no room for pictures (or none today) the one before stays, and he is told */
+  const useCutPhoto = async (url: string) => {
+    const was = imageNow.current;
+    setImageError("");
+    setImage(url);
+    setImagePending("");
+    setImageLive(null);
+    const r = await keepNewPicture(url, "product");
+    if ("problem" in r) setImageError(pictureLimitWords[lang][r.problem]);
+    const kept = "problem" in r ? was : r.url;
+    if (kept !== url) setImage((cur) => (cur === url ? kept : cur));
+  };
+
   /* reads the chosen photo; what it gives back opens the cropper */
   const takePhoto = async (file: File) => {
     /* the same limit as the product editor (one rule, components/safe.ts) */
@@ -1113,13 +1155,14 @@ function ProductStep({ store, onSave }: StepProps) {
   const hasData = name.trim() !== "" || price !== "" || image !== null || description.trim() !== "";
 
   /* The name and the price must be filled */
-  const save = () => {
+  const save = async () => {
+    if (saving?.state === "loading") return;
     if (imageReading) return setImageError(pictureWaitWords[lang]);
     const next: typeof errors = {};
     if (visibleLength(name) < 2) next.name = p.errName;
     if (!(priceNumber > 0)) next.price = Number(price) > MAX_MONEY ? amountTooBig[lang] : p.errPrice;
     /* clothing and shoes: at least one size with a name (their stock is the sizes'), the product form's rule */
-    const savedSizes = sortSizes(sizes.map((z) => ({ name: sizeName(z.name), quantity: Math.max(0, Math.floor(Number(z.quantity) || 0)) })).filter((z) => z.name));
+    const savedSizes = sortSizes(renamedSizes(sizes.map((z) => ({ ...z, name: sizeName(z.name), quantity: Math.max(0, Math.floor(Number(z.quantity) || 0)) })).filter((z) => z.name)));
     if (sized) {
       if (!savedSizes.length) next.sizes = kw.errSizes;
       /* two sizes with the same name would leave one of them without its stock */
@@ -1137,7 +1180,22 @@ function ProductStep({ store, onSave }: StepProps) {
       focusFirst([...(noPhoto ? ["ob-product-photo"] : []), ...wrong.map((k) => `ob-product-${k}`)]);
       return;
     }
-    savedUrl.current = photo;
+    /* a photo not on the server yet goes first; no room for it: the one saved before is back, and he is told */
+    let sentPhoto = photo;
+    if (photo.startsWith("data:") && photo !== savedUrl.current) {
+      saving?.start();
+      const r = await keepNewPicture(photo, "product");
+      if ("problem" in r) {
+        saving?.finish(false);
+        setImage(savedUrl.current);
+        setImageError(pictureLimitWords[lang][r.problem]);
+        focusFirst(["ob-product-photo"]);
+        return;
+      }
+      sentPhoto = r.url;
+      setImage(r.url);
+    }
+    savedUrl.current = sentPhoto;
     const product = {
       kind,
       name: cleanLine(name, ACCOUNT_LIMITS.productName),
@@ -1145,11 +1203,13 @@ function ProductStep({ store, onSave }: StepProps) {
       /* clothing and shoes: their sizes are the stock (never unlimited); the others: the quantity, or none for unlimited */
       ...(sized ? { sizes: savedSizes } : unlimited ? {} : { quantity: Number(quantity) }),
       ...(physical && !needsShipping ? { shipping: false } : {}),
-      image: photo,
+      image: sentPhoto,
       description: cleanLines(description, PRODUCT_MAX.description),
     };
     /* it becomes a real product, with its cropped picture, so the store shows it */
     const id = keepProduct(product);
+    /* its sizes go on from the names just saved, for the next rename in this step */
+    if (sized && id) setSizes((v) => v.map((z) => { const h = savedSizes.find((x) => x.name === sizeName(z.name)); return h ? { ...z, from: h.name, was: h.was } : z; }));
     onSave({ product: { ...product, ...(id ? { id } : {}) } });
   };
 
@@ -1188,7 +1248,7 @@ function ProductStep({ store, onSave }: StepProps) {
         <div className="space-y-6 lg:order-2">
           <div>
             {imagePending ? (
-              <ImageCropper lang={lang} src={imagePending} shapes={["square", "tall", "wide"]} out={1200} type="image/jpeg" onLive={setImageLive} onCancel={() => { setImagePending(""); setImageLive(null); }} onDone={(url) => { setImage(url); setImagePending(""); setImageLive(null); void keepPicture(url, "product").then((kept) => kept !== url && setImage((cur) => (cur === url ? kept : cur))); }} />
+              <ImageCropper lang={lang} src={imagePending} shapes={["square", "tall", "wide"]} out={1200} type="image/jpeg" onLive={setImageLive} onCancel={() => { setImagePending(""); setImageLive(null); }} onDone={(url) => void useCutPhoto(url)} />
             ) : (
               <PictureDrop
                 lang={lang}

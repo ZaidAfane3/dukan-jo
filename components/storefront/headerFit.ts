@@ -2,11 +2,11 @@
    a row of their own under it, as the headers with the name in the middle have them. Whether they fit is measured from
    what is really in the row (its links, buttons, logo and name), never guessed from the screen's width. */
 
-/** The pill header on a phone, by how many of its buttons show (menu, language, search, account, basket): with four or
-    more the name had no room left, so the logo and the buttons are a little smaller (`tight`); with all five the language
-    button goes into the side menu. A store in one language has no such button, and its name the same room. This row has
-    no links beside the name (no `data-fit`), so the script below leaves it as the server drew it. */
-export const pillRoom = (buttons: unknown[]) => {
+/** A header on a phone, every look of it, by how many of its buttons show (menu, language, search, account, basket): with
+    four or more the name had no room left, so the logo and the buttons are a little smaller (`tight`); with all five the
+    language button goes into the side menu. A store in one language has no such button, and its name the same room. This
+    row has no links beside the name (no `data-fit`), so the script below leaves it as the server drew it. */
+export const phoneRoom = (buttons: unknown[]) => {
   const n = buttons.filter(Boolean).length;
   return { tight: n >= 4, langInMenu: n === 5 };
 };

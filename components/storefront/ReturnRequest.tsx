@@ -384,7 +384,7 @@ export function Find({ slug, lang, ended, number, setNumber, onFound }: { slug: 
         <>
           <p className="mb-5 text-sm leading-relaxed opacity-80">{w.find}</p>
           <label htmlFor="ret-number" className="mb-2 block text-sm font-bold">{w.number}</label>
-          <input id="ret-number" dir="ltr" inputMode="numeric" autoComplete="off" maxLength={10} placeholder="1042" value={number} onChange={(e) => setNumber(digits(e.target.value))} aria-invalid={!!error || undefined} className={field} style={ri} />
+          <input id="ret-number" dir="ltr" inputMode="numeric" autoComplete="off" maxLength={10} placeholder="1042" value={number} onChange={(e) => { setNumber(digits(e.target.value)); setError(""); }} aria-invalid={!!error || undefined} className={field} style={ri} />
         </>
       ) : (
         <>
@@ -553,7 +553,10 @@ export function OrderView({ slug, lang, prices, compact, order, who, policy, jus
             <ul className="grid gap-2.5">
               {order.lines.map((l) => {
                 const q = picked[l.i] ?? 0;
-                const set = (n: number) => setPicked((p) => ({ ...p, [l.i]: Math.max(0, Math.min(l.left, n)) }));
+                const set = (n: number) => {
+                  setPicked((p) => ({ ...p, [l.i]: Math.max(0, Math.min(l.left, n)) }));
+                  setError("");
+                };
                 const more = [l.size, l.colour && colourName(l.colour as Parameters<typeof colourName>[0], lang)].filter(Boolean).join(" · ");
                 return (
                   <li key={l.i} className={`flex items-center gap-3 p-3 ring-1 transition ${q ? "ring-2 ring-[var(--sf-primary)]" : "ring-black/10"} ${l.ok ? "" : "opacity-60"}`} style={{ ...ri, ...(q ? { background: TINT } : {}) }}>
@@ -584,7 +587,7 @@ export function OrderView({ slug, lang, prices, compact, order, who, policy, jus
             <legend className="mb-3 font-bold">{w.why}</legend>
             <div role="radiogroup" className="flex flex-wrap gap-2">
               {RETURN_REASONS.map((r) => (
-                <button key={r} type="button" role="radio" aria-checked={reason === r} onClick={() => setReason(r)} className="min-h-10 border px-4 py-2 text-sm font-semibold transition" style={{ borderRadius: "var(--sf-pill)", ...(reason === r ? primaryStyle : {}), borderColor: reason === r ? "var(--sf-primary)" : "rgb(0 0 0 / 0.3)" }}>
+                <button key={r} type="button" role="radio" aria-checked={reason === r} onClick={() => { setReason(r); setError(""); }} className="min-h-10 border px-4 py-2 text-sm font-semibold transition" style={{ borderRadius: "var(--sf-pill)", ...(reason === r ? primaryStyle : {}), borderColor: reason === r ? "var(--sf-primary)" : "rgb(0 0 0 / 0.3)" }}>
                   {RETURN_REASON_WORDS[r][lang]}
                 </button>
               ))}

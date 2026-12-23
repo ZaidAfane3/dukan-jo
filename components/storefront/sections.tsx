@@ -659,7 +659,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
         {k.showName && (centered ? (
           <h3 dir="auto" className="line-clamp-1 font-semibold" style={{ fontFamily: "var(--sf-heading)", fontSize: ctx.compact ? 18 : 22 }}>{href ? <a href={href}>{p.name}</a> : p.name}</h3>
         ) : (
-          <h3 dir="auto" className={`mt-0.5 text-sm font-bold ltr:text-left rtl:text-right ${plus && inBasket > 0 ? "line-clamp-2" : "line-clamp-1"}`}>{href ? <a href={href}>{p.name}</a> : p.name}</h3>
+          <h3 dir="auto" className={`mt-0.5 text-sm font-bold ltr:text-left rtl:text-right ${row || plus ? "line-clamp-2" : "line-clamp-1"}`}>{href ? <a href={href}>{p.name}</a> : p.name}</h3>
         ))}
         {!!p.colours?.length && (k.showColours ?? true) && <ColourDots p={p} ctx={ctx} on={dot} onPick={setDot} centered={centered} max={plus ? 3 : 5} />}
         {/* the short line ("cotton · soft · light") shows on the product page, under "Features", and here only when he turned on «سطر قصير» / "Short line" */}
@@ -1212,12 +1212,14 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   if (fd?.on && ctx.sells.delivers && !p.noShip) {
     /* (no amount that gets it: why, or nothing: components/discounts.ts moreForFree) */
     const { left, from, miss } = ctx.free ?? freeAsSaved(fd, basket);
-    const offer = from === null ? undefined : <>{w.freeFrom} {amount(from)}</>;
+    /* the amount in the order the top bar says it: «40 د.أ» read right to left, "40 JOD" left to right */
+    const said = (n: number) => <bdi>{moneyIn(n, pl)} {currency(pl)}</bdi>;
+    const offer = from === null ? undefined : <>{w.freeFrom} {said(from)}</>;
     if (basket <= 0) {
       if (offer) perks.push({ icon: icons.truck, t: offer });
     } else if (miss) perks.push({ icon: icons.truck, t: freeMissText(miss, ctx.lang) });
     else if (left === 0) perks.push({ icon: icons.truck, t: w.freeHere, bar: 1 });
-    else if (left !== null) perks.push({ icon: icons.truck, t: <>{w.freeLeft} {amount(left)} {w.freeLeftEnd}</>, d: offer, bar: basket / (basket + left) });
+    else if (left !== null) perks.push({ icon: icons.truck, t: <>{w.freeLeft} {said(left)} {w.freeLeftEnd}</>, d: offer, bar: basket / (basket + left) });
   }
   if (pickup && !p.noShip) perks.push({ icon: icons.pin, t: w.pickup, d: w.pickupD });
   const promises = sections?.find((x): x is Extract<SectionConfig, { type: "perks" }> => x.type === "perks" && x.visible)?.settings.items ?? [];
@@ -2955,10 +2957,11 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
           const plainBtn = `mt-4 inline-flex w-fit items-center gap-2 px-5 py-2.5 text-sm font-extrabold shadow-lg ${own && b.buttonStyle === "outline" ? "border-2" : own || ob ? "" : "bg-white text-royal"}`;
           const plainBtnStyle: React.CSSProperties | undefined = !own ? { borderRadius: "var(--sf-btn)", ...(ob ?? {}) } : b.buttonStyle === "outline" ? (ownC(b.accent) ? { borderRadius: "var(--sf-btn)", borderColor: b.accent, color: b.accent } : { borderRadius: "var(--sf-btn)", borderColor: "currentColor" }) : { borderRadius: "var(--sf-btn)", background: b.accent, color: onColor(b.accent!) };
           return (
-            <div key={n} data-item={itemOf(b)} className={shell} style={bg}>
+            /* (it grows with its words too, as the panel's banner above) */
+            <div key={n} data-item={itemOf(b)} className={`grid grid-cols-[minmax(0,1fr)] ${shell} supports-[overflow:clip]:overflow-clip ${tall ? (ctx.compact ? "!h-auto min-h-[420px]" : "!h-auto min-h-[600px]") : ""}`} style={bg}>
               {photo}
               <span aria-hidden className={`absolute inset-0 -z-10 ${middle ? "bg-black/40" : "bg-gradient-to-t from-black/65 via-black/15 to-transparent"}`} />
-              <div className={`flex h-full flex-col p-6 ${middle ? "items-center justify-center text-center" : "justify-end"}`} style={{ color: words }}>
+              <div className={`flex flex-col p-6 ${middle ? "items-center justify-center text-center" : "justify-end"}`} style={{ color: words }}>
                 {/* the small line above the title, in every text place (it showed only in the middle before) */}
                 {eyebrow && <p className={`mb-2 font-bold drop-shadow ${/[؀-ۿ]/.test(eyebrow) ? "" : "uppercase tracking-[0.18em]"}`} style={{ color: ownC(b.eyebrowColor) || "inherit", fontSize: b.eyebrowSize ? scaled(b.eyebrowSize, ctx.compact) : 13, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined, ...tx(b.styles?.eyebrow) }}><Say>{eyebrow}</Say></p>}
                 {title && <h3 className="font-extrabold leading-tight drop-shadow" style={{ fontFamily: displayFamily[b.font ?? "default"], color: ownC(b.titleColor) || "inherit", fontSize: fitTitle(scaled(b.titleSize ?? 84, ctx.compact), 13, title, "banner", b.font && b.font !== "default" ? displayFamily[b.font] : headingFamily(ctx.config.theme)), ...titleWrap, overflowWrap: "break-word", ...tx(b.styles?.title) }}><Say>{title}</Say></h3>}
@@ -3029,20 +3032,22 @@ function Slides({ s, ctx }: { s: Extract<SectionConfig, { type: "slides" }>["set
   const arrow = "absolute top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-fg shadow-md backdrop-blur transition hover:scale-105 hover:bg-white";
   return (
     <section className={section(ctx.compact)}>
-      <div className={`relative isolate overflow-hidden rounded-[var(--sf-r)] bg-black/5 ${ratio}`} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} /* reached with the keyboard: the picture stays while he is on it */ onFocus={(e) => { if (e.target.matches(":focus-visible")) setPaused(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }}>
+      {/* (the pictures lie in one grid place, and the box is clipped, not hidden, where the browser knows it: it grows when a
+          picture's words are taller than its shape, as the promo banners do, and a title is never cut off) */}
+      <div className={`relative isolate grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-[var(--sf-r)] bg-black/5 supports-[overflow:clip]:overflow-clip ${ratio}`} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} /* reached with the keyboard: the picture stays while he is on it */ onFocus={(e) => { if (e.target.matches(":focus-visible")) setPaused(true); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }}>
         {list.map((x, n) => {
           const img = (
             // eslint-disable-next-line @next/next/no-img-element
-            <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.full)} alt="" className="h-full w-full object-cover" style={picFill(x.pos)} />
+            <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.full)} alt="" className="absolute inset-0 h-full w-full object-cover" style={picFill(x.pos)} />
           );
           const w = wordsOf(x);
           /* with a button, the button leads (the picture itself is not a second link) */
           const whole = x.link && !ctx.design && !w?.button;
           return (
             /* only the picture shown takes a press or the keyboard (inert): the others lie over it, unseen */
-            <div key={n} data-item={itemOf(x)} className="absolute inset-0 transition-opacity duration-700" style={{ opacity: n === idx ? 1 : 0, pointerEvents: n === idx ? undefined : "none" }} aria-hidden={n !== idx} inert={n !== idx}>
+            <div key={n} data-item={itemOf(x)} className="relative col-start-1 row-start-1 flex min-w-0 flex-col justify-end transition-opacity duration-700" style={{ opacity: n === idx ? 1 : 0, pointerEvents: n === idx ? undefined : "none" }} aria-hidden={n !== idx} inert={n !== idx}>
               {whole ? (
-                <a {...linkProps(x.link, ctx)} className="block h-full w-full" tabIndex={n === idx ? 0 : -1}>
+                <a {...linkProps(x.link, ctx)} className="absolute inset-0 block" tabIndex={n === idx ? 0 : -1}>
                   {img}
                 </a>
               ) : (
@@ -3052,7 +3057,7 @@ function Slides({ s, ctx }: { s: Extract<SectionConfig, { type: "slides" }>["set
                 <>
                   {/* a soft dark fade under the words so they read on any picture */}
                   <span aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent" />
-                  <div className={`pointer-events-none absolute inset-x-0 bottom-0 text-white ${ctx.compact ? /* clear of the arrows */ (list.length > 1 ? "px-14 pb-9" : "px-5 pb-9") : "max-w-xl px-14 pb-12"}`}>
+                  <div className={`pointer-events-none relative w-full pt-6 text-white ${ctx.compact ? /* clear of the arrows */ (list.length > 1 ? "px-14 pb-9" : "px-5 pb-9") : "max-w-xl px-14 pb-12"}`}>
                     {w.title && <h3 className={`font-extrabold leading-tight ${ctx.compact ? "text-xl" : "text-3xl"}`} style={{ fontFamily: "var(--sf-heading)" }}><Say>{w.title}</Say></h3>}
                     {w.text && <p className={`mt-2 leading-relaxed opacity-90 ${ctx.compact ? "text-sm" : "text-base"}`}><Say>{w.text}</Say></p>}
                     {w.button && (

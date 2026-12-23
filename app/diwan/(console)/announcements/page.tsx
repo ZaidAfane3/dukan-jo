@@ -12,6 +12,8 @@ import { DkIcon } from "@/components/dash/Icon";
 import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, refusedWords, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveHold } from "@/components/saveHold";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
+import { fromJordanBox, toJordanBox } from "@/components/jordanTime";
+import { WhenBox } from "@/components/diwan/WhenBox";
 import { DeletedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useSaveState } from "@/components/StatefulButton";
 import { AnnouncementsSkeleton } from "@/components/diwan/skeletons";
@@ -52,13 +54,7 @@ const wordsOf = (r: Row): Was => ({
 });
 let opening = 0;
 
-/** An ISO time as the value of a datetime-local field (in this computer's time) */
-const toLocal = (iso: string | null) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
-const blank = (): Form => ({ id: null, titleEn: "", titleAr: "", bodyEn: "", bodyAr: "", audience: blankAudience(), banner: true, startsAt: toLocal(new Date().toISOString()), endsAt: "", n: ++opening });
+const blank = (): Form => ({ id: null, titleEn: "", titleAr: "", bodyEn: "", bodyAr: "", audience: blankAudience(), banner: true, startsAt: toJordanBox(Date.now()), endsAt: "", n: ++opening });
 const STATUS_TONE: Record<Row["status"], Tone> = { draft: "grey", scheduled: "blue", live: "green", ended: "grey" };
 
 export default function AnnouncementsPage() {
@@ -121,7 +117,7 @@ export default function AnnouncementsPage() {
     setForm({
       id: r.id, draft: r.status === "draft", titleEn: r.titleEn, titleAr: r.titleAr, bodyEn: r.bodyEn, bodyAr: r.bodyAr,
       audience: audienceForm(r.audience, shops),
-      banner: r.banner, startsAt: toLocal(r.startsAt), endsAt: toLocal(r.endsAt), was: wordsOf(r), n: ++opening,
+      banner: r.banner, startsAt: toJordanBox(r.startsAt), endsAt: toJordanBox(r.endsAt), was: wordsOf(r), n: ++opening,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -129,7 +125,7 @@ export default function AnnouncementsPage() {
      above the live and scheduled list, where the new one will be. */
   const copy = (r: Row, shops: ShopNames) => {
     edit(r, shops);
-    setFormState((f) => ({ ...f, id: null, draft: false, was: undefined, startsAt: toLocal(new Date().toISOString()), endsAt: "" }));
+    setFormState((f) => ({ ...f, id: null, draft: false, was: undefined, startsAt: toJordanBox(Date.now()), endsAt: "" }));
     setView("now");
   };
   /* the same announcement out again from now; the stores that read it already keep it read */
@@ -332,8 +328,8 @@ function Editor({ form, setForm, onSaved, onGone, onLoad }: {
     setGone(false);
     const body: Body = {
       titleEn: form.titleEn, titleAr: form.titleAr, bodyEn: form.bodyEn, bodyAr: form.bodyAr, audience: audienceBody(form.audience), banner: form.banner,
-      startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : null,
-      endsAt: form.endsAt ? new Date(form.endsAt).toISOString() : null,
+      startsAt: fromJordanBox(form.startsAt),
+      endsAt: fromJordanBox(form.endsAt),
       draft,
     };
     setBusy(true);
@@ -350,13 +346,13 @@ function Editor({ form, setForm, onSaved, onGone, onLoad }: {
         setForm({ ...form, id: null, draft: false, was: undefined });
         return onGone();
       }
-      /* publishing a draft starts it now at the earliest, so an end that has passed while it waited is refused too */
-      const passed = !draft && form.draft && r.data?.field === "endsAt" && !!body.endsAt && new Date(body.endsAt) <= new Date();
+      /* publishing starts it now at the earliest, so an end that has passed while it waited is refused too */
+      const passed = !draft && (form.draft || !form.id) && r.data?.field === "endsAt" && !!body.endsAt && new Date(body.endsAt) <= new Date();
       return setErr(
         draft && r.data?.field === "titleEn"
           ? t("Write a title first, in either language.", "اكتب عنوانًا أولًا، بأي لغة.")
           : passed
-            ? t("The end has already passed. A draft goes out from now when published, so choose a later end.", "موعد النهاية مضى. المسودة تُنشر من الآن، فاختر نهاية لاحقة.")
+            ? t("The end has already passed. It goes out from now when published, so choose a later end.", "موعد النهاية مضى. يبدأ من الآن عند النشر، فاختر نهاية لاحقة.")
             : fields[r.data?.field] ?? saveFailWords(t, saveFail(r)),
       );
     }
@@ -404,14 +400,8 @@ function Editor({ form, setForm, onSaved, onGone, onLoad }: {
           <AudiencePicker name="who" value={form.audience} onChange={(v) => set("audience", v)} />
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className={label} htmlFor="sa">{t("Starts", "يبدأ")}</label>
-              <input id="sa" type="datetime-local" className={field} value={form.startsAt} onChange={(e) => set("startsAt", e.target.value)} />
-            </div>
-            <div>
-              <label className={label} htmlFor="ea">{t("Ends (optional)", "ينتهي (اختياري)")}</label>
-              <input id="ea" type="datetime-local" className={field} value={form.endsAt} onChange={(e) => set("endsAt", e.target.value)} />
-            </div>
+            <WhenBox id="sa" label={t("Starts", "يبدأ")} value={form.startsAt} onChange={(v) => set("startsAt", v)} />
+            <WhenBox id="ea" label={t("Ends (optional)", "ينتهي (اختياري)")} value={form.endsAt} onChange={(v) => set("endsAt", v)} />
           </div>
           <label className="flex items-center gap-2 text-sm font-semibold">
             {/* PARITY: use <GlassCheck> */}

@@ -643,6 +643,36 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     expect(await inState("")).toEqual(Object.keys(ids));
   });
 
+  it("a suspended store whose free orders ran out unsaid is listed where its badge says", async () => {
+    const plans = (await import("@/app/api/diwan/plans/route")).GET;
+    const shops = (await import("@/app/api/diwan/shops/route")).GET;
+    const s = await store();
+    for (let i = 0; i < 4; i++) expect((await order(s.slug)).status).toBe(200);
+    const listed = async (route: typeof plans, path: string) => {
+      const j = await (await route(req(`${path}&q=${s.slug}`, "GET", undefined, staffCookie), { params: Promise.resolve({}) })).json();
+      return { n: j.total as number, rows: j.rows as { state?: string; free: { done: boolean } }[] };
+    };
+    const where = async () => {
+      const out: string[] = [];
+      for (const state of ["free", "choosing", "paused"]) {
+        const [a, b] = [await listed(plans, `/api/diwan/plans?state=${state}`), await listed(shops, `/api/diwan/shops?plan=${state}`)];
+        expect([a.n, b.n]).toEqual([a.rows.length, a.n]);
+        if (a.n) out.push(state, String(a.rows[0].state));
+      }
+      return out;
+    };
+    expect(await where()).toEqual(["free", "free"]);
+    /* the 5th order came as it was suspended: nothing is saved on the shop while it is closed */
+    expect((await order(s.slug)).status).toBe(200);
+    await pool.query(`UPDATE shops SET status = 'suspended', free_used_at = NULL, free_used_of = NULL WHERE account_id = $1`, [s.id]);
+    expect(await where()).toEqual(["choosing", "choosing"]);
+    await pool.query(`UPDATE shops SET free_used_at = now() - interval '3 days', free_used_of = 5 WHERE account_id = $1`, [s.id]);
+    expect(await where()).toEqual(["paused", "paused"]);
+    /* more free orders from Diwan than it used: it has some left again */
+    await setPlans({ freeOrders: 8 });
+    expect(await where()).toEqual(["free", "free"]);
+  });
+
   it("a ticket from a store given Pro is marked High and first; the free start's isn't", async () => {
     const { POST } = await import("@/app/api/tickets/route");
     const one = async (plan: PlanId | null) => {

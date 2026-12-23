@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { askText } from "@/components/diwan/dialogs";
-import { Accent, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useCreateOnce, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { typedMoney } from "@/components/records";
 import { useSaveHold } from "@/components/saveHold";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
@@ -168,15 +168,18 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
   const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
   useUnsaved(v, was, saving.state === "loading" || saving.state === "success", "item");
   const askUnsaved = useAskUnsaved("item");
+  const once = useCreateOnce();
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving.state === "success") return;
+    if (saving.state === "success" || !once.begin()) return;
     setBusy(true);
     saving.start();
     setErr("");
     setNewer(null);
     const body = { ...v, price: Number(v.price), developerId: v.developerId || null };
-    const r = item ? await send(`/api/diwan/marketplace/items/${item.id}`, "PATCH", { ...body, was }) : await send("/api/diwan/marketplace/items", "POST", body);
+    const r = item ? await send(`/api/diwan/marketplace/items/${item.id}`, "PATCH", { ...body, was }) : await send("/api/diwan/marketplace/items", "POST", { ...body, requestKey: once.key(body) });
+    once.end();
+    if (r.ok) once.made();
     setBusy(false);
     saving.finish(r.ok);
     if (r.ok) saving.afterSaved(onDone);
@@ -286,15 +289,18 @@ function DevForm({ dev, onDone }: { dev: Dev | null; onDone: () => void }) {
   const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
   useUnsaved(v, was, saving.state === "loading" || saving.state === "success", "developer");
   const askUnsaved = useAskUnsaved("developer");
+  const once = useCreateOnce();
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving.state === "success") return;
+    if (saving.state === "success" || !once.begin()) return;
     setBusy(true);
     saving.start();
     setErr("");
     setNewer(null);
     const body = { ...v, sharePct: Number(v.sharePct) };
-    const r = dev ? await send(`/api/diwan/marketplace/developers/${dev.id}`, "PATCH", { ...body, was }) : await send("/api/diwan/marketplace/developers", "POST", body);
+    const r = dev ? await send(`/api/diwan/marketplace/developers/${dev.id}`, "PATCH", { ...body, was }) : await send("/api/diwan/marketplace/developers", "POST", { ...body, requestKey: once.key(body) });
+    once.end();
+    if (r.ok) once.made();
     setBusy(false);
     saving.finish(r.ok);
     if (r.ok) saving.afterSaved(onDone);

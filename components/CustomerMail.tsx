@@ -183,11 +183,11 @@ export function OrderMessageDialog({ lang, orderId, number, email, tour, onClose
         </p>
         <div>
           <label htmlFor="order-message-subject" className={label}>{w.subject}</label>
-          <input id="order-message-subject" data-autofocus value={subject} readOnly={held} maxLength={CUSTOMER_MAIL_LIMITS.subject} onChange={(e) => (setSubject(e.target.value), saving.reset())} dir="auto" className={`${field} h-11`} />
+          <input id="order-message-subject" data-autofocus value={subject} readOnly={held} maxLength={CUSTOMER_MAIL_LIMITS.subject} onChange={(e) => (setSubject(e.target.value), saving.reset(), setProblem(""))} dir="auto" className={`${field} h-11`} />
         </div>
         <div>
           <label htmlFor="order-message-body" className={label}>{w.message}</label>
-          <textarea id="order-message-body" value={message} readOnly={held} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setMessage(e.target.value), saving.reset())} rows={6} dir="auto" className={`${field} py-3`} />
+          <textarea id="order-message-body" value={message} readOnly={held} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setMessage(e.target.value), saving.reset(), setProblem(""))} rows={6} dir="auto" className={`${field} py-3`} />
         </div>
         {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
       </div>
@@ -253,7 +253,7 @@ export function ContactReplyDialog({ lang, noticeId, name, contact, message, can
             {replied > 0 && <p className="text-sm font-semibold text-success">{w.replied(replied)}</p>}
             <div>
               <label htmlFor="contact-reply-body" className={label}>{w.yourReply}</label>
-              <textarea id="contact-reply-body" data-autofocus value={reply} readOnly={held} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setReply(e.target.value), saving.reset())} rows={6} dir="auto" className={`${field} py-3`} />
+              <textarea id="contact-reply-body" data-autofocus value={reply} readOnly={held} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setReply(e.target.value), saving.reset(), setProblem(""))} rows={6} dir="auto" className={`${field} py-3`} />
             </div>
             {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
           </>

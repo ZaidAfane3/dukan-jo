@@ -840,11 +840,12 @@ const rowCols = (a: ArchiveSetting) => `${ROW}, ${archivedAtSql(a)} AS archived_
 export const archiveSet = (p: string) =>
   `archived_at = CASE WHEN ${p}::text = status THEN archived_at ELSE NULL END, board_at = CASE WHEN ${p}::text = status THEN board_at ELSE NULL END`;
 
-export type ArchiveResult = { result: "ok"; moved: number } | { result: "off" | "invalid" | "not-delivered" };
+export type ArchiveResult = { result: "ok"; moved: number; stayed: MerchantStoreOrder[] } | { result: "off" | "invalid" };
 
 /** Moves some of the shop's store orders to the archive (`archive` true) or back onto the board. Only delivered,
-    cancelled or refunded orders (refused whole, "not-delivered", when one of them is not: nothing changes); the archive
-    switched off in Diwan refuses ("off"). Putting one back starts the store's time again from now (board_at), so it does
+    cancelled or refunded orders move; one that is none of these any more (moved from another tab or device) stays, and
+    comes back in `stayed` as it is now, so the page shows it; an id that is not his refuses them all ("invalid"); the
+    archive switched off in Diwan refuses ("off"). Putting one back starts the store's time again from now (board_at), so it does
     not leave again at once. Nothing else in the order changes: it keeps its status everywhere. */
 export async function archiveStoreOrders(accountId: string, ids: unknown, archive: unknown): Promise<ArchiveResult> {
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > ARCHIVE_BATCH || typeof archive !== "boolean") return { result: "invalid" };
@@ -852,15 +853,21 @@ export async function archiveStoreOrders(accountId: string, ids: unknown, archiv
   if (!list.every((x) => /^\d{1,18}$/.test(x))) return { result: "invalid" };
   const a = await storeArchive(accountId);
   if (!a.on) return { result: "off" };
-  return inTransaction(undefined, async (c): Promise<ArchiveResult> => {
+  const done = await inTransaction(undefined, async (c): Promise<{ moved: number; open: string[] } | null> => {
     const { rows } = await c.query(`SELECT id, status FROM store_orders WHERE account_id = $1 AND id = ANY($2::bigint[]) FOR UPDATE`, [accountId, list]);
-    if (rows.length !== list.length) return { result: "invalid" };
-    if (rows.some((r: { status: string }) => !archivable(r.status))) return { result: "not-delivered" };
+    if (rows.length !== list.length) return null;
+    const ids = (can: boolean) => rows.filter((r: { status: string }) => archivable(r.status) === can).map((r: { id: unknown }) => String(r.id));
+    const going = ids(true);
     const up = archive
-      ? await c.query(`UPDATE store_orders SET archived_at = now(), board_at = NULL WHERE account_id = $1 AND id = ANY($2::bigint[])`, [accountId, list])
-      : await c.query(`UPDATE store_orders SET archived_at = NULL, board_at = now() WHERE account_id = $1 AND id = ANY($2::bigint[])`, [accountId, list]);
-    return { result: "ok", moved: up.rowCount ?? 0 };
+      ? await c.query(`UPDATE store_orders SET archived_at = now(), board_at = NULL WHERE account_id = $1 AND id = ANY($2::bigint[])`, [accountId, going])
+      : await c.query(`UPDATE store_orders SET archived_at = NULL, board_at = now() WHERE account_id = $1 AND id = ANY($2::bigint[])`, [accountId, going]);
+    return { moved: up.rowCount ?? 0, open: ids(false) };
   });
+  if (!done) return { result: "invalid" };
+  if (!done.open.length) return { result: "ok", moved: done.moved, stayed: [] };
+  const pool = await db();
+  const { rows } = await pool.query(`SELECT ${rowCols(a)} FROM store_orders WHERE account_id = $1 AND id = ANY($2::bigint[]) ORDER BY id DESC`, [accountId, done.open]);
+  return { result: "ok", moved: done.moved, stayed: await stageTimes(pool, rows.map(merchantRow)) };
 }
 
 /** The merchant's own archive time (one of components/orderArchive.ts ARCHIVE_HOURS), or null to take Diwan's default */
@@ -1022,7 +1029,7 @@ const idsOf = (lines: { id: unknown }[]) => new Set(lines.map((l) => productId(l
 const holdsStock = (status: string) => status !== "cancelled" && status !== "refunded";
 
 /** A line of an order, as the merchant is told about it (a product short of stock, or pieces that could not go back) */
-export type StockLine = { name: string; qty: number; size?: string; /* the colour's name (Arabic / English) */ colour?: { ar: string; en: string } };
+export type StockLine = { name: string; qty: number; size?: string; /* the colour's name (Arabic / English) */ colour?: { ar: string; en: string }; /* the product no longer has its size or colour (stockTaken) */ gone?: true };
 
 export type StatusResult =
   /* `moved`: the order took its stock or gave it back (the merchant's page fetches the products again) */
@@ -1042,7 +1049,7 @@ export const returnedOf = (it: Record<string, unknown>): number => (typeof it.re
 /** Takes an order's stock (`take` true) or gives it back, in the caller's transaction under shopLock. Taking: each line
     takes what it asks for; `strict` refuses ("short", nothing changes) when a product still in the shop does not have
     enough (per size), otherwise each line takes what there is (never below 0) and keeps that. Giving back: exactly what
-    each line took; a size renamed or removed since can't take it back, so nothing is added anywhere and those lines are
+    each line took (a renamed size still finds it, safeOrder sizeOf); a size removed since can't take it back, so nothing is added anywhere and those lines are
     named (`notBack`) for the merchant to put right by hand. `items`: the order's lines to keep after a take (each with
     what it took), already made safe for the column, or null when they stay as they are. `alerts`: the products a take
     brought down to their low-stock number or to none (server/stockAlerts.ts), already in the merchant's bell in this
@@ -1063,7 +1070,7 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
     const from = colour ? null : tookColoursOf(it.tookColours);
     return qty > 0 ? [{ at, id: it.id, name: String(it.name ?? ""), qty, took, ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(colour ? { colour } : {}), ...(from ? { tookColours: from } : {}) }] : [];
   });
-  const told = (it: { name: string; qty: number; size?: string; colour?: LineColour }): StockLine => ({ name: it.name, qty: it.qty, ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: { ar: it.colour.ar, en: it.colour.en } } : {}) });
+  const told = (it: { name: string; qty: number; size?: string; colour?: LineColour; gone?: true }): StockLine => ({ name: it.name, qty: it.qty, ...(it.gone ? { gone: true } : {}), ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: { ar: it.colour.ar, en: it.colour.en } } : {}) });
   const saved = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products' FOR UPDATE`, [accountId]);
   const products = parse(saved.rows[0]?.value as string | undefined);
   if (!Array.isArray(products) || !lines.length) return { ok: true, items: null, notBack: [], alerts: [] };

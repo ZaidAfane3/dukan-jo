@@ -25,6 +25,9 @@ import { usePublicSettings } from "./platformPublic";
 import { OrderInvoice } from "./InvoiceSheet";
 import { Skeleton } from "./Skeleton";
 import { ConfirmMove, IC, Money, OrderPanel, StagePill, Toasts, TwoTone, keyOf, piecesOf, placeOf, useToasts, type ConfirmAsk, type Row } from "./OrderBoard";
+import { PayReceived, orderNow, sendPaid } from "./OrderPaid";
+import { shortText } from "./orderStock";
+import { pullOnlineKeys } from "./serverSync";
 import "./orders.css";
 import { EmptyState } from "./dash/EmptyState";
 import { storageEventIs } from "./demoSandbox";
@@ -156,6 +159,11 @@ export function OrdersArchive() {
       if (!r?.ok) return toast(o.statusFailed, "", true);
       setRows((l) => l.filter((x) => x.serverId !== row.serverId));
       setFound((f) => f && { ...f, rows: f.rows.filter((x) => x.serverId !== row.serverId) });
+      const now = serverRows(((await r.json().catch(() => null)) as { stayed?: unknown } | null)?.stayed)[0];
+      if (now) {
+        if (selected === keyOf(row)) setSelected(null);
+        return toast(b.backAlready.replace("{n}", String(row.id)).replace("{status}", o.statuses[now.status]), "", true);
+      }
     } else {
       const now = Date.now();
       const nextList = readLocal().map((x) => (x.id === row.id ? { ...x, archived: undefined, boardAt: now, deletedWhy: undefined } : x));
@@ -182,6 +190,28 @@ export function OrdersArchive() {
       yes: b.backYes,
       onYes: () => void putBack(row),
     });
+
+  /* «تم استلام الدفع»: the customer of a delivered card or CliQ order paid after it left the board */
+  const markPaid = async (row: Row) => {
+    if (!row.serverId) return;
+    const r = await sendPaid(row.serverId);
+    /* the order as it is now; one no longer in the archive leaves the list */
+    const take = (to: (x: Row) => Row | null) => {
+      const one = (x: Row) => (x.serverId === row.serverId ? to(x) ?? [] : x);
+      setRows((l) => l.flatMap(one));
+      setFound((f) => f && { ...f, rows: f.rows.flatMap(one) });
+    };
+    if (r.ok) {
+      take((x) => ({ ...x, payment: "paid" }));
+      if (r.moved) void pullOnlineKeys();
+      return;
+    }
+    if (r.why === "no-stock") return toast(shortText(r.short, lang), "", true);
+    if (r.why === "failed") return toast(o.payFailed, "", true);
+    toast(o.statusChanged, "", true);
+    const got = await orderNow(row);
+    if (got) take(() => (got.archived ? got : null));
+  };
 
   /* how long ago it was delivered: «سُلِّم قبل N أيام» from two days on, «سُلِّم قبل قليل» before */
   const days = (x: Row) => jordanDaysAgo(x.doneAt ?? x.archived ?? x.created);
@@ -332,6 +362,7 @@ export function OrdersArchive() {
           row={current}
           lang={lang}
           onClose={() => setSelected(null)}
+          payAction={<PayReceived key={keyOf(current)} row={current} lang={lang} onPay={markPaid} />}
           invoice={
             platform.invoice_printing.on && (
               <button type="button" onClick={() => setInvoiceOpen(true)} aria-haspopup="dialog" className="ob-btn ob-btn--ghost">

@@ -15,15 +15,17 @@ import { useSyncExternalStore } from "react";
 import { onAccountChange } from "./accountChange";
 import type { Lang } from "./content";
 
-type Undone = boolean | void | "offline" | "refused";
+type Undone = boolean | void | "offline" | "refused" | { why: (lang: Lang) => string };
 export type UndoOffer = {
   /** what was done, in his language ("3 products moved to Deleted products") */
   label: (lang: Lang) => string;
   /** puts things back; false when it can't, because what it would put back changed since; "offline" when it could not
-      reach the server (nothing changed, and it can be tried again); "refused" when the server did not accept it */
+      reach the server (nothing changed, and it can be tried again); "refused" when the server did not accept it; `why` when it can't for a reason of its own */
   undo: () => Undone | Promise<Undone>;
   /** the page that made it, to drop its undos when that page closes */
   scope: string;
+  /** the ids of what this change puts in the list (new or restored), for changeHeld */
+  adds?: number[];
   /** called once when its toast goes away without an undo (countdown over, closed, replaced by a newer one, its page
       closed, or he signed out): the change is final now (a proof upload is sent to Bastah then), Ctrl+Z included */
   onSettle?: () => void;
@@ -31,7 +33,7 @@ export type UndoOffer = {
 
 /* undoing: Undo was pressed (running, or waiting for the one before it); dropped: its page closed meanwhile */
 type Entry = UndoOffer & { id: number; at: number; undoing?: boolean; final?: boolean; dropped?: boolean };
-export type UndoNote = { id: number; kind: "undone" | "changed" | "offline" | "refused" };
+export type UndoNote = { id: number; kind: "undone" | "changed" | "offline" | "refused"; /* said instead of the kind's own words */ why?: (lang: Lang) => string };
 type State = { toast: Entry | null; note: UndoNote | null };
 
 /** how long the toast shows (the ring fills up in this time) */
@@ -98,6 +100,14 @@ export function changeNotKept() {
   if (state.toast && gone(state.toast)) emit({ toast: null });
 }
 
+/** The server kept these out of the list (over his plan's number of products: they wait in Deleted products): the undo of
+    the change that put them in goes, with its "Saved" or "restored" (SaveNotice.tsx says what happened) */
+export function changeHeld(scope: string, ids: number[]) {
+  const gone = (e: Entry) => e.scope === scope && !e.undoing && !!e.adds?.some((id) => ids.includes(id));
+  stack = stack.filter((e) => !gone(e));
+  if (state.toast && gone(state.toast)) hideUndo();
+}
+
 /** Whether the toast of this offer still shows (its countdown not over, not closed, not undone or replaced) */
 export const undoShowing = (id: number): boolean => state.toast?.id === id;
 
@@ -136,7 +146,8 @@ async function undoOne(e: Entry): Promise<boolean> {
   }
   e.undoing = false;
   waiting.delete(e);
-  const ok = out !== false && out !== "offline" && out !== "refused";
+  const why = out && typeof out === "object" ? out.why : undefined;
+  const ok = out !== false && out !== "offline" && out !== "refused" && !why;
   const shows = state.toast?.id === e.id;
   /* the server could not be reached: nothing changed, so it is said so and it can be tried again, from its toast (shown
      again unless a newer one took its place) or with Ctrl+Z. One that waits for its toast can only while that still
@@ -149,7 +160,7 @@ async function undoOne(e: Entry): Promise<boolean> {
   } else if (ok) e.final = true;
   else settle(e);
   const toast = again && !state.toast && stack.includes(e) ? e : shows && !again ? null : state.toast;
-  emit({ toast, ...(mine === account ? { note: { id: ++seq, kind: ok ? "undone" : out === "offline" || out === "refused" ? out : "changed" } } : {}) });
+  emit({ toast, ...(mine === account ? { note: { id: ++seq, kind: ok ? "undone" : out === "offline" || out === "refused" ? out : "changed", ...(why ? { why } : {}) } } : {}) });
   return ok;
 }
 

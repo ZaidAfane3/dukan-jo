@@ -913,7 +913,7 @@ export function Support() {
           {hasErrors(errors) && <RequiredNote text={requiredNote[lang]} show />}
           <div>
             <label htmlFor="t-subject" className={label}>{s.subject}<RequiredMark /></label>
-            <input id="t-subject" ref={subjectRef} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={s.subjectPh} dir="auto" maxLength={80} autoComplete="off" aria-required aria-invalid={!!errors.subject} className={`${field} h-[46px] ${errors.subject ? "!border-dk-bad" : ""}`} />
+            <input id="t-subject" ref={subjectRef} value={subject} onChange={(e) => { setSubject(e.target.value); if (errors.subject) setErrors((x) => ({ ...x, subject: undefined })); }} placeholder={s.subjectPh} dir="auto" maxLength={80} autoComplete="off" aria-required aria-invalid={!!errors.subject} className={`${field} h-[46px] ${errors.subject ? "!border-dk-bad" : ""}`} />
             {errors.subject && <p className="mt-1.5 text-xs text-dk-bad">{errors.subject}</p>}
           </div>
           <div>
@@ -923,7 +923,7 @@ export function Support() {
           </div>
           <div>
             <label htmlFor="t-message" className={label}>{s.message}<RequiredMark /></label>
-            <textarea id="t-message" value={message} onChange={(e) => setMessage(e.target.value)} placeholder={s.messagePh} dir="auto" rows={5} maxLength={1000} aria-required aria-invalid={!!errors.message} className={`${field} min-h-[110px] resize-y py-3 leading-[1.7] ${errors.message ? "!border-dk-bad" : ""}`} />
+            <textarea id="t-message" value={message} onChange={(e) => { setMessage(e.target.value); if (errors.message) setErrors((x) => ({ ...x, message: undefined })); }} placeholder={s.messagePh} dir="auto" rows={5} maxLength={1000} aria-required aria-invalid={!!errors.message} className={`${field} min-h-[110px] resize-y py-3 leading-[1.7] ${errors.message ? "!border-dk-bad" : ""}`} />
             {errors.message && <p className="mt-1.5 text-xs text-dk-bad">{errors.message}</p>}
           </div>
           <div>

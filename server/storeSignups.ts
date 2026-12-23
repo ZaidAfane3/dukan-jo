@@ -15,6 +15,8 @@ import { resendTurn } from "./resendPace";
 import { backInStockEmail, type EmailLang } from "./emailWords";
 import { findShop, isOpen } from "./storeOrders";
 import { ordersPaused, planHas, planOf, planRefusal } from "./plans";
+import { langIn, mailLangOf, storeLangOf } from "./storeEnglish";
+import type { StoreLanguage } from "@/components/storeEnglish";
 
 /* The emails visitors leave on a store (table store_signups, server/schema.ts), kept for the store's merchant only:
    - "newsletter": the store's newsletter block (POST /api/public/store/<link>/newsletter);
@@ -65,7 +67,6 @@ const parseJson = (v: string | null | undefined): unknown => {
     return null;
   }
 };
-const langOf = (v: unknown) => (v === "en" ? "en" : "ar");
 
 /* the shop at this link name, open for visitors, or the refusal */
 async function openShop(slug: unknown): Promise<{ id: string } | Extract<SignupResult, { status: 404 | 409 }>> {
@@ -99,13 +100,14 @@ export async function newsletterSignup(slug: unknown, body: Record<string, unkno
   /* he stopped or paused this store's emails: signing up doesn't bring them back (the unsubscribe page does) */
   if (await optedOut(shop.id, email)) return { status: 200, body: { result: "already" } };
   const pool = await db();
+  const lang = (await mailLangOf(pool, shop.id, body.lang)) ?? "ar";
   const hash = keyOf(shop.id, email);
   const put = await pool.query(
     `INSERT INTO store_signups (account_id, kind, email, email_hash, lang, source, page_id)
        SELECT $1, 'newsletter', $2, $3, $4, $5, $6
         WHERE (SELECT count(*) FROM store_signups WHERE account_id = $1 AND kind = 'newsletter') < ${SIGNUPS_MAX}
      ON CONFLICT (account_id, email_hash) WHERE kind = 'newsletter' DO NOTHING`,
-    [shop.id, seal(email), hash, langOf(body.lang), source, pageId],
+    [shop.id, seal(email), hash, lang, source, pageId],
   );
   if (put.rowCount) return { status: 200, body: { result: "ok" } };
   /* nothing kept: on the list already, or the store is at its ceiling (still "ok") */
@@ -121,7 +123,7 @@ export async function backInStockSignup(slug: unknown, body: Record<string, unkn
   const email = visitorEmail(body.email);
   const id = productId(body.product);
   if (!email || id === null) return { status: 400, body: { result: "invalid" } };
-  const size = sizeName(body.size);
+  const asked = sizeName(body.size);
   /* a colour of a product in colours (its id): that colour (of that size) must be the one sold out */
   const colour = colourIdOf(body.colour);
   const shop = await openShop(slug);
@@ -129,6 +131,8 @@ export async function backInStockSignup(slug: unknown, body: Record<string, unkn
   const p = (await savedProducts(shop.id)).find((x) => !inBin(x) && !x.hidden && productId(x.id) === id);
   if (!p) return { status: 409, body: { result: "gone" } };
   const sizes = productSizes(p);
+  /* the size under its name now (a page opened before he renamed it sends the old one) */
+  const size = sizeOf(sizes, asked)?.name ?? asked;
   if (colour) {
     const c = productColours(p).find((x) => x.id === colour);
     if (!c || (size && !sizes.some((z) => z.name === size))) return { status: 409, body: { result: "gone" } };
@@ -141,14 +145,16 @@ export async function backInStockSignup(slug: unknown, body: Record<string, unkn
   } else if (sellableStock(p) > 0) return { status: 409, body: { result: "in-stock" } };
   /* the ceiling counts those still waiting (those told keep no address); someone told before who asks again for the
      same product and size waits again, on the same row */
-  await (await db()).query(
+  const pool = await db();
+  const lang = (await mailLangOf(pool, shop.id, body.lang)) ?? "ar";
+  await pool.query(
     `INSERT INTO store_signups (account_id, kind, email, email_hash, lang, source, product_id, size, product_name)
        SELECT $1, 'back_in_stock', $2, $3, $4, 'product', $5, $6, $7
         WHERE (SELECT count(*) FROM store_signups WHERE account_id = $1 AND kind = 'back_in_stock' AND notified_at IS NULL) < ${SIGNUPS_MAX}
      ON CONFLICT (account_id, email_hash, product_id, size) WHERE kind = 'back_in_stock'
        DO UPDATE SET email = EXCLUDED.email, lang = EXCLUDED.lang, notified_at = NULL, claim_key = NULL, claimed_at = NULL, key_at = NULL, created_at = now()
        WHERE store_signups.notified_at IS NOT NULL`,
-    [shop.id, seal(email), keyOf(shop.id, email), langOf(body.lang), id, plainText(variantKey(size, colour)), plainText(cleanLine(p.name, PRODUCT_MAX.name) || null)],
+    [shop.id, seal(email), keyOf(shop.id, email), lang, id, plainText(variantKey(size, colour)), plainText(cleanLine(p.name, PRODUCT_MAX.name) || null)],
   );
   return { status: 200, body: { result: "ok" } };
 }
@@ -359,7 +365,7 @@ type Claimed = { id: string; email: string; lang: EmailLang };
 type ShopRow = { slug: string; name: string; status: string; paused: boolean; published: boolean; setup: string | null };
 
 /* the merchant's store (open or not) and his saved product, or why "Tell them it's back" can't go now */
-async function sellable(accountId: string, product: number, size: string): Promise<{ s: ShopRow; p: Record<string, unknown> } | "none" | "closed" | "sold-out"> {
+async function sellable(accountId: string, product: number, size: string): Promise<{ s: ShopRow; p: Record<string, unknown>; languages: StoreLanguage } | "none" | "closed" | "sold-out"> {
   const shop = await (await db()).query(
     `SELECT s.slug, s.name, s.status, s.paused, s.published, d.value AS setup FROM shops s
        LEFT JOIN store_data d ON d.account_id = s.account_id AND d.key = 'seen-setup' WHERE s.account_id = $1`,
@@ -372,12 +378,12 @@ async function sellable(accountId: string, product: number, size: string): Promi
   const p = (await savedProducts(accountId)).find((x) => !inBin(x) && productId(x.id) === product);
   if (!p) return "none";
   if (!readyNow(p, size)) return "sold-out";
-  return { s, p };
+  return { s, p, languages: await storeLangOf(await db(), accountId) };
 }
 
 /* the emails of one batch, always in the same order and the same words, so the batch sent again under its key (the
    sweep) is the very same request */
-function emailsOf(s: ShopRow, p: Record<string, unknown>, product: number, size: string, rows: Claimed[]): Email[] {
+function emailsOf({ s, p, languages }: { s: ShopRow; p: Record<string, unknown>; languages: StoreLanguage }, product: number, size: string, rows: Claimed[]): Email[] {
   const store = cleanSetup(parseJson(s.setup))?.name || s.name || s.slug;
   /* its name in each customer's language, its main name where it has none */
   const words = { name: cleanLine(p.name, PRODUCT_MAX.name), ...cleanProductWords(p) };
@@ -387,8 +393,10 @@ function emailsOf(s: ShopRow, p: Record<string, unknown>, product: number, size:
     .map((x) => {
       /* the size and, for a colour, its name in the customer's language */
       const c = colourOfKey(p, size);
-      const w = backInStockEmail(x.lang, { store, product: lineName(words, x.lang === "en" ? "en" : "ar"), size: variantOf(p, size).size, colour: c ? colourName(c, x.lang === "en" ? "en" : "ar") : "", url });
-      return { to: x.email, lang: x.lang, subject: w.subject, heading: w.heading, text: w.text, button: w.button, sender: store, contact: storeHome(s.slug), foot: { lang: x.lang, text: w.foot } };
+      /* the store's own language when it has one only now, whatever page he signed up on */
+      const lang = langIn(languages, x.lang) ?? "ar";
+      const w = backInStockEmail(lang, { store, product: lineName(words, lang), size: variantOf(p, size).size, colour: c ? colourName(c, lang) : "", url });
+      return { to: x.email, lang, subject: w.subject, heading: w.heading, text: w.text, button: w.button, sender: store, contact: storeHome(s.slug), foot: { lang, text: w.foot } };
     });
 }
 
@@ -632,7 +640,7 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
      allowances with them */
   for (const [id, b] of backs) tries.set(id, b);
   try {
-    const emails = emailsOf(ok.s, ok.p, g.id, g.size, go);
+    const emails = emailsOf(ok, g.id, g.size, go);
     let status = await sendEmailBatch(emails, key);
     let maybe = unclear(status);
     /* no answer, or Resend's own trouble: once more under the same key (never sent twice) */
@@ -652,7 +660,7 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
         await giveBack(accountId, key);
         return stopped(status);
       }
-      const r = await sendEach(accountId, key, go, (x) => emailsOf(ok.s, ok.p, g.id, g.size, [x])[0], Date.now() + EACH_MS);
+      const r = await sendEach(accountId, key, go, (x) => emailsOf(ok, g.id, g.size, [x])[0], Date.now() + EACH_MS);
       if (r.open) {
         kickBackInStockLater();
         return { status: 202, body: { result: "sending", sent: r.sent, left: await left() } };
@@ -738,7 +746,7 @@ export async function sweepBackInStock(): Promise<boolean> {
       continue;
     }
     const rows: Claimed[] = mine.rows.map((r) => ({ id: String(r.id), email: visitorEmail(r.email) ?? "", lang: r.lang === "en" ? "en" : "ar" }));
-    const emails = emailsOf(ok.s, ok.p, Number(b.product_id), String(b.size ?? ""), rows);
+    const emails = emailsOf(ok, Number(b.product_id), String(b.size ?? ""), rows);
     /* each on its turn of the clock every bulk sender shares (server/resendPace.ts) */
     await resendTurn();
     let status = await sendEmailBatch(emails, key);
@@ -761,7 +769,7 @@ export async function sweepBackInStock(): Promise<boolean> {
         held.set(baseOf(key), h);
         /* as in sendEach: too many refused and none taken, the untried ones wait again too */
         if (h.keys.length >= REFUSED_MAX && !answers.proven.has(baseOf(key))) await giveBack(accountId, key);
-      } else await sendEach(accountId, key, rows, (x) => emailsOf(ok.s, ok.p, Number(b.product_id), String(b.size ?? ""), [x])[0]);
+      } else await sendEach(accountId, key, rows, (x) => emailsOf(ok, Number(b.product_id), String(b.size ?? ""), [x])[0]);
     } else if (v === "back") await giveBack(accountId, key);
     else console.error("[back in stock] a batch sent again got", status, "(kept for later)");
   }

@@ -385,6 +385,13 @@ export function Dashboard() {
   useEffect(() => {
     goalNow.current = goal;
   }, [goal]);
+  /* changed in another tab, or a newer one came from another device */
+  useEffect(() => {
+    if (tour) return;
+    const on = (e: Event) => storageEventIs(e, GOAL_KEY) && setGoal(readGoal());
+    window.addEventListener("storage", on);
+    return () => window.removeEventListener("storage", on);
+  }, [tour]);
   /* only this page shows the goal: its undo goes when it closes */
   useEffect(() => () => dropUndos("home"), []);
   /* A real store's goal is kept, so it is still there tomorrow and on his other devices */
@@ -716,7 +723,7 @@ export function Dashboard() {
                   <>
                     <b>{tipLabel(tip.i)}</b>
                     <span>{h.netSales}: <b dir="ltr">{fmt(sales[tip.i] ?? 0)} {cur}</b></span>
-                    <span>{h.totalOrders}: <b>{orders[tip.i] ?? 0}</b></span>
+                    <span>{h.totalOrders}: <b>{countNum(orders[tip.i] ?? 0)}</b></span>
                   </>
                 )}
               </div>

@@ -7,7 +7,7 @@ import { agoText } from "./ordersContent";
 import { todayD } from "./dash/DatePicker";
 import { useFmt } from "./diwan/ui";
 import { fallbackName } from "./instagramCaption";
-import { jordanDayStart, jordanText, yearEnd, yearsBefore } from "./jordanTime";
+import { fromJordanBox, jordanDayStart, jordanText, toJordanBox, yearEnd, yearsBefore } from "./jordanTime";
 import { latestBirthday, storeToday } from "./records";
 import { cartRangeStart } from "./storeNumbers";
 
@@ -58,6 +58,19 @@ describe.each(["UTC", "Asia/Amman", "America/Los_Angeles", "Asia/Tokyo"])("a rea
     expect(renderToStaticMarkup(createElement(Ago))).toBe("<i>yesterday</i>");
     at(jordan("2026-12-23T00:10:59"));
     expect(renderToStaticMarkup(createElement(Ago))).toBe("<i>1 minute ago</i>");
+  });
+
+  it("a date and time typed in Diwan is Jordan's, and is shown again as typed", () => {
+    expect(fromJordanBox("2026-12-28T10:00")).toBe("2026-12-28T07:00:00.000Z");
+    expect(toJordanBox("2026-12-28T07:00:00.000Z")).toBe("2026-12-28T10:00");
+    expect(toJordanBox(jordan("2026-12-24T00:30:59"))).toBe("2026-12-24T00:30");
+    /* a winter from before October 2022 (UTC+2), and the hour skipped and the hour that came twice */
+    expect(fromJordanBox("2021-12-15T10:00")).toBe("2021-12-15T08:00:00.000Z");
+    for (const day of ["2022-02-24", "2022-02-25", "2021-10-28", "2021-10-29"]) {
+      for (const h of ["02:30", "12:00", "23:59"]) expect(toJordanBox(fromJordanBox(`${day}T${h}`))).toBe(`${day}T${h}`);
+    }
+    expect(toJordanBox(fromJordanBox("2021-10-29T00:30"))).toBe("2021-10-29T00:30");
+    expect([fromJordanBox(""), toJordanBox(null), toJordanBox(""), fromJordanBox("nonsense")]).toEqual([null, "", "", "nonsense"]);
   });
 
   it("Diwan's dates", () => {

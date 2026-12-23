@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BastahLogo } from "./BastahLogo";
+import { brandName } from "./content";
+import { usePageTitle } from "./pageTitle";
 import { UNSUB_REASONS, UNSUB_REASON_WORDS, type UnsubReason, type UnsubText } from "./merchantCampaignRules";
 import { LangSwitch, usePrefs } from "./Prefs";
 
@@ -78,6 +80,7 @@ export function BastahUnsubscribe(props: { token: string; linkLang: "ar" | "en";
   const { token, linkLang, text } = props;
   const { lang, setLang } = usePrefs();
   const w = words[lang];
+  usePageTitle(`${brandName(lang)} | ${w.title}`);
   /* the email's language first (quietly: not kept as the visitor's choice); hidden until then, so it never flashes in
      another */
   const [shown, setShown] = useState(false);

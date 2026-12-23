@@ -7,7 +7,7 @@ import { brandName } from "../content";
 import { onCategoryRenames } from "../categoryChanges";
 import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy, storageEventIs } from "../demoSandbox";
-import { adoptTheme, baseTheme, defaultTheme, findTheme, themeAddress, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
+import { adoptTheme, baseTheme, defaultTheme, draftThemeInUse, findTheme, themeAddress, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
 import { keptPageChanges, load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, saveSavedPages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
 import { usePrefs } from "../Prefs";
@@ -59,7 +59,7 @@ import { canSendPictures, keepPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
 import { keptInBrowser, picturesReading, pictureWaitWords, tooBigToKeepMoving } from "./image";
 import { onHandOver } from "../oneTab";
-import { BACKGROUND_WAITS, DESIGN_CHANGED_ELSEWHERE, pictureSavesHeld, SAVE_REFUSED, SAVE_WAITING, THEME_NOT_BOUGHT, VIDEO_HELD } from "../serverSync";
+import { BACKGROUND_WAITS, DESIGN_CHANGED_ELSEWHERE, DESIGN_TOO_BIG, pictureSavesHeld, SAVE_REFUSED, SAVE_WAITING, THEME_NOT_BOUGHT, VIDEO_HELD } from "../serverSync";
 import { SAVED_CLOSE_MS, StatefulButton } from "../StatefulButton";
 import { useSendSave } from "../useSendSave";
 import { usePageTitle } from "../pageTitle";
@@ -296,7 +296,7 @@ function keepWork(d: Draft): boolean {
   if (next.name !== s.name || next.description !== s.description || (next.descriptionEn ?? "") !== (s.descriptionEn ?? "") || next.color !== s.color || next.phone !== s.phone) if (!saveSetup(next)) return false;
   try {
     const identity: KeptIdentity = { ...id, base: setupIdentity(next) };
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity, ...(d.pages ? { pageChanges: changesOf(d.pages) } : {}), ...waBase(next) }));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity, ...(d.theme ? { theme: d.theme } : {}), ...(d.pages ? { pageChanges: changesOf(d.pages) } : {}), ...waBase(next) }));
     return true;
   } catch {
     return false;
@@ -761,6 +761,37 @@ export function Designer() {
     window.addEventListener(BACKGROUND_WAITS, on);
     return () => window.removeEventListener(BACKGROUND_WAITS, on);
   }, [templateMode]);
+  /* The design, or the draft of a store not live yet, was refused for its size (serverSync.ts DESIGN_TOO_BIG; SaveNotice.tsx
+     says it): his work stays on screen, counted as not saved against what the server has, so leaving asks. */
+  useEffect(() => {
+    if (templateMode) return;
+    const on = (e: Event) => {
+      if (leavingPage.current) return;
+      const { key, kept } = (e as CustomEvent<{ key: string; kept: string | null }>).detail;
+      /* a live store's draft is only what he left with: nothing here was saved as it */
+      if (key === DRAFT_KEY && storeIsLive()) return;
+      const was = initial();
+      was.config = withoutUnboughtLooks(was.config);
+      let onServer = key !== DRAFT_KEY;
+      if (key === DRAFT_KEY && kept) {
+        try {
+          const d = JSON.parse(kept) as { config?: unknown };
+          if (d.config) {
+            was.config = lightPage(withoutUnboughtLooks(designFrom(d.config)));
+            onServer = true;
+          }
+        } catch {
+          /* no draft there */
+        }
+      }
+      e.preventDefault();
+      if (key !== DRAFT_KEY || !onServer) draftBase.current = false;
+      setSaved(JSON.stringify(was));
+      setFlash(null);
+    };
+    window.addEventListener(DESIGN_TOO_BIG, on);
+    return () => window.removeEventListener(DESIGN_TOO_BIG, on);
+  }, [templateMode]);
   /* whether the store can sell (safeOrder readyToSell): the first save, which opens the store, waits until it can */
   /* his own courier counts once Bastah approved its proof, as the server checks it (useSellReady proof) */
   const sell = useSellReady({ designSaving: true, proof: true });
@@ -875,7 +906,7 @@ export function Designer() {
         const pagesLeft = keptPages(left as { pages?: unknown; pageChanges?: unknown });
         /* the setup's values fill the draft as they fill a new design (setupFill.ts): a draft made outside the designer
            from the store's design (the setup's language step, a theme put on in My themes) never had them */
-        const back: Draft = { config: withSetupFill(lightPage(withoutUnboughtLooks(left.config)), loadSetup(), (left as { [WA_BASE]?: unknown })[WA_BASE]), identity: own ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity), ...(pagesLeft ? { pages: pagesLeft } : {}) };
+        const back: Draft = { config: withSetupFill(lightPage(withoutUnboughtLooks(left.config)), loadSetup(), (left as { [WA_BASE]?: unknown })[WA_BASE]), identity: own ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity), ...(pagesLeft ? { pages: pagesLeft } : {}), ...(typeof left.theme === "string" && left.theme ? { theme: left.theme } : {}) };
         draftBase.current = !storeIsLive();
         setDraft(back);
         setSaved(JSON.stringify(draftBase.current ? back : d));
@@ -1830,6 +1861,8 @@ export function Designer() {
        (?theme=) is not the one in use, so nothing of his is changed by it. Saved, the theme being tried is the store's
        theme now: it becomes the one in use (as "Use this theme" makes it), so My themes, Diwan and the server's check of a
        paid theme all see it. */
+    /* (a draft of a refused save: the theme it was put on with is in use now, while he still has it) */
+    if (!trying && draftThemeInUse(kept.theme)) setUsingTheme(baseTheme(kept.theme ?? ""));
     if (!trying) keepActiveLook(kept.config);
     else if (markThemeInUse(trying.id)) {
       setActiveTheme(trying.name[lang]);
@@ -1890,7 +1923,7 @@ export function Designer() {
   const previewOfLinks: { sample: boolean; products?: StoreProduct[] } = { sample, products: tryProducts };
   const sampleChoice = !trying && !templateMode && (!hasOwnProducts || sample) ? { on: sample, set: setSample } : null;
   /* the design this page is built on, as it first came (a design he made himself goes back to Bastah's): the "original design" of the menu */
-  const originalTheme = findTheme(trying?.id ?? usingTheme) ?? defaultTheme;
+  const originalTheme = findTheme(trying?.id ?? (draft.theme ? baseTheme(draft.theme) : usingTheme)) ?? defaultTheme;
 
   /* where leaving goes: the dashboard, or the theme store from its button at the top left */
   const leave = () => {
@@ -2483,7 +2516,7 @@ export function Designer() {
         {panelOpen && (
           <TextColorNow.Provider value={legibleOn(draft.config.theme.text, draft.config.theme.background)}>
           <PageLookNow.Provider value={pageLook}>
-          <UsingTheme.Provider value={trying?.id ?? usingTheme}>
+          <UsingTheme.Provider value={trying?.id ?? (draft.theme ? baseTheme(draft.theme) : usingTheme)}>
           <StoreColorNow.Provider value={/^#[0-9a-f]{6}$/i.test(draft.identity.color) ? draft.identity.color : "#ae72ff"}>
           <SampleProducts.Provider value={sampleChoice}>
           <PreviewProducts.Provider value={previewOfLinks}>

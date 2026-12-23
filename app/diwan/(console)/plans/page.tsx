@@ -86,10 +86,10 @@ export default function PlansPage() {
                   </td>
                   <td className={`${td} tabular-nums`}>{r.free ? t(`${f.num(r.free.used)} of ${f.num(r.free.total)}`, `${f.num(r.free.used)} من ${f.num(r.free.total)}`) : ""}</td>
                   <td className={td}>
-                    {r.free?.done && r.free.endsAt && (
+                    {r.free?.done && (
                       <>
                         {r.free.paused ? t("Ended", "انتهت") : timeLeftText(t, r.free.endsAt)}
-                        <p className="mt-0.5 text-xs text-muted">{f.dateTime(r.free.endsAt)}</p>
+                        {r.free.endsAt && <p className="mt-0.5 text-xs text-muted">{f.dateTime(r.free.endsAt)}</p>}
                       </>
                     )}
                   </td>

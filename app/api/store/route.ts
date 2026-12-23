@@ -9,7 +9,7 @@ import { proofSent, sellWhy, type SellWhy } from "@/components/sellWhy";
 import { db } from "@/server/db";
 import { readSetting } from "@/server/settings";
 import { backgroundVideoOff, nextCouponsOff, planHas, planOf, productsWithin } from "@/server/plans";
-import { keepMediaInUse, movePicturesOut, sweepSoon } from "@/server/media";
+import { keepMediaInUse, mediaGone, movePicturesOut, sweepSoon } from "@/server/media";
 import { SHOP_KEYS, slugTaken, syncShopLocked, touchShop } from "@/server/shops";
 import { bigStockUnlimited, mergeOnlineSales, ONLINE_KEYS, onlineRev, renumberHandOrders, sellPlatform, shopLock, sizesNamedTwice, type OnlineKey } from "@/server/storeOrders";
 import { liveMissing, readyToSell, type SellNeed } from "@/components/safeOrder";
@@ -21,7 +21,7 @@ import { keepLegalPages } from "@/server/legalPages";
 import { enforcePagesSave } from "@/server/infoPages";
 import { slugHeld } from "@/server/slugHolds";
 import { STORE_QR_KEY } from "@/components/storeQr";
-import { LIST_KEYS, listMarks, mergeList, VERSION_KEYS } from "@/components/listMerge";
+import { LIST_KEYS, listMarks, mergeList, VALUE_MAX, VERSION_KEYS } from "@/components/listMerge";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "@/components/orderNumbers";
 import { PRODUCT_LAST_ID } from "@/components/productIds";
 import { GOAL_COLOR_KEY } from "@/components/goalColor";
@@ -76,7 +76,7 @@ export const dynamic = "force-dynamic";
    (the kept value comes back in "rewritten"). */
 
 const MAX_KEY = 200;
-const MAX_VALUE = 3_000_000;
+const MAX_VALUE = VALUE_MAX;
 const MAX_BODY = 8_000_000;
 /* about four times what a browser's localStorage holds */
 const MAX_TOTAL = 20_000_000;
@@ -112,9 +112,10 @@ const readyIn = (v: string | null) => {
 };
 
 /** All of the account's saved data, as { key: value }, or only the keys asked for (?keys=a,b). "rev": the newest store
-    order the saved products and coupons include, read in the same query so it always matches them. "times": when each
-    key was last changed here, so a browser's change the server never confirmed is kept only when it is newer
-    (components/serverSync.ts keepUnsent). */
+    order the saved products and coupons include, read in the same query so it always matches them. "versions":
+    of the lists and of VERSION_KEYS (components/listMerge.ts), which the browser names when it saves them: that is what
+    keeps a change it left waiting from going over a newer one of another device (PUT "base"). "times": when each key was
+    last changed here; no page decides anything by it. */
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return answer({ result: "none" }, 401);
@@ -192,8 +193,8 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   if (reportsAt >= 0 && (!(await readSetting("reports_features")).files || !planHas(await planOf(a.id), "reportFiles"))) set.splice(reportsAt, 1);
   /* the version each list's copy came from ("" when the browser had none on the server): a list changed since is not
      saved, and the answer gives it as it is now ("stale"), for the browser to merge with its own and send again. The
-     setup, pause and themes (VERSION_KEYS) name one only when the browser sends a change it kept waiting from before
-     (its outbox), the design on every save (serverSync.ts request): one another window or device saved since is not
+     other VERSION_KEYS (the setup, the pause, the invoice settings, ...) name one only when the browser sends a change
+     it kept waiting from before (its outbox), the design on every save (serverSync.ts request): one another window or device saved since is not
      kept either, and the browser takes the server's copy (the designer says so and lets him choose). */
   const base: Record<string, string> = {};
   if (body.base && typeof body.base === "object" && !Array.isArray(body.base))
@@ -360,6 +361,7 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   };
   /* a save answered inside the transaction that still hands over (not-ready): done after the connection is given back */
   let handOverAfter = false;
+  let gone: Record<string, string[]> = {};
   const client = await (await db()).connect();
   try {
     await client.query("BEGIN");
@@ -639,6 +641,8 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
     /* the reports' history (server/reportData.ts): the status changes of his own orders and the stock changes of his
        products in this save, against what the server has now, kept only with the save */
     await noteMerchantSave(client, a.id, set);
+    /* pictures this save names that the server cleared meanwhile: kept, and said (server/media.ts mediaGone) */
+    gone = await mediaGone(client, a.id, set.map(([k, v]) => [k, v as string]));
     if (remove.length) await client.query(`DELETE FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [a.id, remove]);
     if (set.length) {
       /* every key in one statement (a save can hold up to 500), so the locks above are held for one round trip, not one
@@ -713,5 +717,6 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
     ...(Object.keys(stale).length ? { stale } : {}),
     ...(Object.keys(refused).length ? { refused } : {}),
     ...(Object.keys(planHeld).length ? { planHeld } : {}),
+    ...(Object.keys(gone).length ? { gone } : {}),
   });
 }

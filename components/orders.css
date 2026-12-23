@@ -141,6 +141,16 @@ html[dir="rtl"] .ob-selbar { padding: 8px 18px 8px 8px; }
 .ob-selbar button.next:hover { background: rgb(var(--deep)); }
 .ob-selbar button.x { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; color: rgb(var(--muted-on-dark)); }
 
+/* a phone: as wide as the screen, how many and ✕ on the first line, what to do with them under it */
+@media (max-width: 560px) {
+  .ob-selbar, html[dir="rtl"] .ob-selbar { left: 12px; right: 12px; flex-wrap: wrap; border-radius: 24px; padding: 8px; transform: translate(0, 140%); }
+  .ob-selbar.on, html[dir="rtl"] .ob-selbar.on { transform: none; }
+  .ob-selbar b { flex: 1 0 calc(100% - 40px); padding-inline-start: 12px; }
+  .ob-selbar .sep { display: none; }
+  .ob-selbar button { order: 2; flex: 1 1 auto; }
+  .ob-selbar button.x { order: 1; flex: none; }
+}
+
 /* ---------- the filter pop-up ---------- */
 .ob-filter { position: fixed; z-index: 95; width: min(380px, calc(100vw - 16px)); overflow-y: auto; background: var(--o-white); border: 1px solid var(--o-line); border-radius: 18px; box-shadow: var(--o-shadow-lg); padding: 16px 16px 12px; animation: obPop 0.3s var(--o-spring) both; }
 .ob-filter .hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }

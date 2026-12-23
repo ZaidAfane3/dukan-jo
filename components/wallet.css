@@ -65,9 +65,9 @@ html[lang="en"] .wl-title em { font-family: var(--font-lp-calli), Georgia, serif
 .wl-own-cap { margin: 0; font-size: 14px; line-height: 22px; color: var(--w-muted); text-align: center; }
 .wl-own-cap b { font-weight: 700; color: var(--w-ink); }
 .wl-sum { min-width: 0; display: grid; gap: 28px; }
-.wl-sum-head { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
+.wl-sum-head { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
 .wl-sum-head h2 { margin: 0; font-size: 20px; line-height: 30px; font-weight: 700; }
-.wl-perw { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: relative; }
+.wl-perw { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .wl-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; border-radius: 999px; background: var(--w-hover); padding: 3px; font-size: 12.5px; }
 .wl-tabs button { border: 0; background: none; border-radius: 999px; padding: 5px 13px; color: var(--w-muted); cursor: pointer; font: inherit; transition: background 0.25s, color 0.25s; }
 .wl-tabs button:hover { color: var(--w-ink); }
@@ -75,6 +75,9 @@ html[lang="en"] .wl-title em { font-family: var(--font-lp-calli), Georgia, serif
 .wl-tabs button:focus-visible { outline: 2px solid var(--w-brand-ink); outline-offset: 1px; }
 .wl-hb.on { color: var(--w-ink); border-color: var(--w-ink); }
 .wl-range { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: 8; width: 260px; padding: 14px; background: var(--w-white); border: 1px solid var(--w-line); border-radius: 16px; box-shadow: 0 18px 40px -16px rgb(var(--dark) / 0.35); display: grid; gap: 10px; }
+/* it hangs from the whole head, never from the switch: on a phone the switch sits at the line's start, and the box ran off
+   the screen's side from it. There it goes edge to edge, as the Reports' one */
+@media (max-width: 560px) { .wl-range { inset-inline: 0; width: auto; } }
 .wl-range p { margin: 0; font-size: 13px; font-weight: 600; }
 /* the date picker's start / end pair, one above the other in the narrow popover, at the old date boxes' size */
 .wl-range .wl-dr { flex-direction: column; align-items: stretch; gap: 8px; }

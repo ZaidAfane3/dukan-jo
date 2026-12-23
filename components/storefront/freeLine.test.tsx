@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { ALL_FEATURES, legacyCoupon, moreForFree, priceDiscounts, type DiscountInput } from "../discounts";
 import type { Coupon } from "../records";
 import { CartPanel } from "./Cart";
-import { defaultConfig } from "./config";
+import { cartStyles, defaultConfig } from "./config";
 import { ProductPage, type Ctx, type Sells } from "./sections";
 
 const coupon = (x: Partial<Coupon>): Coupon => ({ id: "c", type: 0, name: "Sale", code: "", kind: "percent", value: 10, minOrder: 0, start: "", end: "", limit: 0, validDays: 0, used: 0, active: true, method: "auto", dtype: "order", ...x }) as Coupon;
@@ -121,6 +121,24 @@ describe("the line under cash", () => {
     expect(details("en", code)).toContain("Pay the store in cash.");
     expect(details("en", code)).not.toContain("when you receive your order");
     expect(details("ar", code)).toContain("ادفع للمتجر نقدًا.");
+  });
+});
+
+describe("a basket that empties while he is on his details", () => {
+  /* (another tab placed the order, or its last product went: review round 5, B2) */
+  const empty = (lang: "en" | "ar", look: string, more: object = {}) =>
+    renderToStaticMarkup(<CartPanel contained open showStep="details" look={look as never} onClose={() => {}} lang={lang} lines={[]} products={[]} setQty={() => {}} fd={{ on: false, min: 20 }} priceLanguage={lang} onCleared={() => {}} shipMode="own" ownFee={3} orderTo="s" {...more} />);
+  it.each(cartStyles)("says it is empty, with a way on, never a form that can't be sent (%s)", (look) => {
+    for (const [lang, title, on] of [["en", "Your cart is empty", "Keep shopping"], ["ar", "سلتك فارغة", "تابع التسوق"]] as const) {
+      const html = empty(lang, look);
+      expect(html).toContain(title);
+      expect(html).toContain(on);
+      expect(html).not.toContain("co-name");
+    }
+  });
+  it("Buy it now: its product went, his cart is not called empty", () => {
+    expect(empty("en", "drawer", { quick: true })).toContain("Just sold out");
+    expect(empty("en", "drawer", { quick: true })).not.toContain("Your cart is empty");
   });
 });
 

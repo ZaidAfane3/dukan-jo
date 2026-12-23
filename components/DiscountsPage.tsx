@@ -667,6 +667,8 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
             shown.map((c) => {
               const st = statusOf(c);
               const t = discountType(c);
+              /* a next-order coupon is said so: its prefix is not a code customers can enter */
+              const kind = c.type === 3 ? w.nextType.t : w.types[t].t;
               const name = shownName(c);
               const blocked = !discountAllowed(c, features);
               return (
@@ -674,7 +676,7 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
                   key={c.id}
                   role="button"
                   tabIndex={0}
-                  aria-label={`${name} · ${w.types[t].t}`}
+                  aria-label={`${name} · ${kind}`}
                   onClick={() => onOpen(c)}
                   onKeyDown={(e) => {
                     if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
@@ -691,7 +693,7 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
                     <span className="row-span-2 inline-grid place-items-center">
                       <Icon name={t} size={22} />
                     </span>
-                    <span>{w.types[t].t}</span>
+                    <span>{kind}</span>
                     <small className={`block text-[11.5px] ${tone.muted}`}>{c.method === "auto" ? w.autoShort : w.codeShort}{blocked && ` · ${w.pausedByBastah}`}</small>
                   </span>
                   <span>

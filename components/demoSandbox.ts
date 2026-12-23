@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Lang } from "./content";
 import { demoSeed, DEMO_SEED_VERSION } from "./demoData";
 import { moveStorageKeys } from "./legacyNames";
+import { noteDropped } from "./notSaved";
 import { noRoomFor, noRoomWrite, queueSave, sameWritten, storageFull } from "./serverSync";
 import { browserOnlyKey } from "./browserKeys";
 import { accountChanged } from "./accountChange";
@@ -290,6 +291,7 @@ export function installAccounts() {
     const had = mine && o.get.call(this, scoped(this, k)) !== null;
     o.remove.call(this, scoped(this, k));
     if (had) queueSave(k, null);
+    else if (mine) noteDropped(k);
   };
 }
 

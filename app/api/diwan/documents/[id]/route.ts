@@ -31,14 +31,16 @@ export const POST = staffRoute("documents", async (req: NextRequest, me, { param
   if (status === "rejected" && !note.trim()) return answer({ result: "note-needed" }, 400);
 
   const pool = await db();
-  const before = await pool.query(`SELECT id, account_id, kind, name, status, note, removed_at, partner_phone FROM documents WHERE public_id = $1 AND NOT draft`, [publicId]);
+  const before = await pool.query(`SELECT id, account_id, kind, name, status, note, removed_at, partner_phone, reviewed_by FROM documents WHERE public_id = $1 AND NOT draft`, [publicId]);
   const b = before.rows[0];
   if (!b) return answer({ result: "missing" }, 404);
   if (b.removed_at) return answer({ result: "removed" }, 409);
   const id = String(b.id);
   /* the status the change starts from: the one the page showed, or (no `from` sent) the one just read */
   const seen = from ?? b.status;
-  if (b.status !== seen) return answer({ result: "reviewed" }, 409);
+  /* his own review sent again (its first answer was lost) is already kept: never "someone else reviewed it" */
+  const mine = String(b.reviewed_by ?? "") === String(me.id) && b.status === status && (b.note ?? "") === note;
+  if (b.status !== seen && !mine) return answer({ result: "reviewed" }, 409);
   /* the same answer it already has (sent twice: a double click, two tabs) changes nothing and does not tell the
      merchant twice */
   if (b.status === status && (b.note ?? "") === note) return answer({ result: "ok" });

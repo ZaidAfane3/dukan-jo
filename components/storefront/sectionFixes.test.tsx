@@ -30,16 +30,23 @@ describe("animated pictures", () => {
     expect(draw(of(newSlides("s"), { slides: [pic(1), pic(2)] }), phone)).toContain("px-14 pb-9");
     expect(draw(of(newSlides("s"), { slides: [pic(1)] }), phone)).toContain("px-5 pb-9");
   });
+  it("the box grows with a picture's words, so a long title is never cut at the top", () => {
+    const html = draw(of(newSlides("s"), { slides: [1, 2].map((n) => ({ key: `s${n}`, image: `/${n}.jpg`, title: w(`T${n}`) })) }), { ...ctx(), compact: true } as Ctx);
+    expect(html).toMatch(/class="relative isolate grid [^"]*overflow-clip/);
+    expect(html.match(/class="relative col-start-1 row-start-1/g)).toHaveLength(2);
+    expect(html).not.toMatch(/absolute inset-x-0 bottom-0 text-white/);
+  });
 });
 
-it("a banner's text panel is part of the banner's height, so it is never cut; one without a panel keeps its shape", () => {
+it("a banner's text panel is part of the banner's height, so it is never cut; the words of one without a panel too", () => {
   const banner = (panel?: "light") => ({ id: "b", type: "banners", visible: true, settings: { items: [{ ...newBanner(), image: "/1.jpg", title: w("Hi"), panel }] } }) as unknown as SectionConfig;
   for (const compact of [true, false]) {
     const c = { ...ctx(), compact } as Ctx;
     const rich = draw(banner("light"), c);
     expect(rich).toContain("overflow-clip");
     expect(rich).not.toMatch(/class="absolute max-w-/);
-    expect(draw(banner(), c)).toContain("overflow-hidden");
+    expect(draw(banner(), c)).toContain("overflow-clip");
+    expect(draw(banner(), c)).not.toContain("flex h-full flex-col");
   }
 });
 
@@ -130,4 +137,14 @@ describe("sliding words", () => {
     expect(html.match(/Sale/g)).toHaveLength(copies * 2);
     expect(html.match(/<div class="flex shrink-0 items-center" aria-hidden="true">/g)).toHaveLength((copies - 1) * 2);
   });
+});
+
+it("a product's name gets two lines on a card with something beside it (the price, or the round +)", () => {
+  const h3 = (cards: object) => {
+    const c = ctx();
+    const html = draw(of(newCollection("c"), { productIds: [1, 2], count: 2 }), { ...c, config: { ...c.config, cards: { ...c.config.cards, showName: true, showAdd: false, ...cards } } } as Ctx);
+    return /<h3[^>]*>/.exec(html)?.[0] ?? "";
+  };
+  expect(h3({ info: "row" })).toContain("line-clamp-2");
+  expect(h3({ info: "stack", showAdd: true, add: "plus" })).toContain("line-clamp-2");
 });

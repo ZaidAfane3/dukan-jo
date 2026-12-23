@@ -471,9 +471,9 @@ function somethingOpen() {
 
 /* the buttons the stack never covers: the page's main button (the one he just pressed, or a form's submit), every button
    of a pop-up, dialog or drawer open over the page (it is drawn above them), and those of another note at the bottom
-   (data-undo-avoid: the tour bar) */
+   (data-undo-avoid: the tour bar), and the orders' selection bar whole, with its count */
 const KEEP_CLEAR =
-  'main button[type="submit"], main [data-main-action], [data-dukkan-popup] button, [role="dialog"] button, [role="alertdialog"] button, [aria-modal="true"] button, [data-undo-avoid] button';
+  'main button[type="submit"], main [data-main-action], [data-dukkan-popup] button, [role="dialog"] button, [role="alertdialog"] button, [aria-modal="true"] button, [data-undo-avoid] button, .ob-selbar.on';
 function buttonsToKeep(): Box[] {
   const list = Array.from(document.querySelectorAll<HTMLElement>(KEEP_CLEAR));
   const a = document.activeElement;

@@ -26,34 +26,34 @@ export const PUT = staffRoute("announce", async (req, staff, ctx) => {
   const a = await cleanAnnouncement(body, draft);
   if ("bad" in a) return answer({ result: "bad", field: a.bad }, 400);
   const out = await inTransaction(async (c): Promise<"none" | "draft" | "endsAt" | "same" | "changed" | { wasDraft: boolean }> => {
-    const was = (await c.query(`SELECT draft, title_en, title_ar, body_en, body_ar, audience, banner, starts_at, ends_at FROM announcements WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+    const was = (await c.query(`SELECT draft, title_en, title_ar, body_en, body_ar, audience, banner, starts_at, ends_at, now() AS clock FROM announcements WHERE id = $1 FOR UPDATE`, [id])).rows[0];
     if (!was) return "none";
     const now = {
       draft: was.draft, titleEn: was.title_en, titleAr: was.title_ar, bodyEn: was.body_en, bodyAr: was.body_ar, audience: was.audience, banner: was.banner,
       startsAt: was.starts_at, endsAt: was.ends_at,
     };
     if (changedMeanwhile(body.was, now)) {
-      /* the same save sent again after a lost answer is already there (a draft published starts at the moment it was
-         published, so its start is not compared) */
-      const opened = body.was as { draft?: unknown } | null;
-      const start = opened?.draft === true && !draft ? { startsAt: null } : {};
+      /* the same save sent again after a lost answer is already there (one sent with a start already passed was kept at
+         a later one, below, so that start is not compared) */
+      const start = !draft && a.startsAt <= was.clock && a.startsAt < was.starts_at ? { startsAt: null } : {};
       return sameValue({ ...a, draft, ...start }, { ...now, ...start }) ? "same" : "changed";
     }
     if (draft && !was.draft) return "draft";
-    /* publishing a draft starts it now at the earliest (below), so its end must be after now too: a draft whose end has
-       passed while it waited would go straight to Past and no merchant would ever see it */
-    if (was.draft && !draft && a.endsAt && a.endsAt <= new Date(Math.max(a.startsAt.getTime(), Date.now()))) {
-      return "endsAt";
-    }
+    /* it never starts before it goes out: publishing a draft starts it now at the earliest, and one published already
+       never moves back before its own start (or now, while it still waits for it). Its end must be after that: a draft
+       whose end has passed while it waited would go straight to Past and no merchant would ever see it */
+    const earliest: Date = was.draft || was.starts_at > was.clock ? was.clock : was.starts_at;
+    const startsAt = !draft && a.startsAt < earliest ? earliest : a.startsAt;
+    if (!draft && a.endsAt && a.endsAt <= startsAt) return "endsAt";
     await c.query(
       `UPDATE announcements SET title_en = $2, title_ar = $3, body_en = $4, body_ar = $5, audience = $6, banner = $7,
-              starts_at = CASE WHEN draft AND NOT $10::boolean THEN GREATEST($8::timestamptz, now()) ELSE $8::timestamptz END,
+              starts_at = $8::timestamptz,
               ends_at = $9, draft = $10,
               /* an edit that puts its end back in the future makes it current again: no longer "ended early" */
               ended_at = CASE WHEN $9::timestamptz IS NULL OR $9::timestamptz > now() THEN NULL ELSE ended_at END,
               ended_by = CASE WHEN $9::timestamptz IS NULL OR $9::timestamptz > now() THEN NULL ELSE ended_by END
         WHERE id = $1`,
-      plainParams([id, a.titleEn, a.titleAr, a.bodyEn, a.bodyAr, JSON.stringify(a.audience), a.banner, a.startsAt, a.endsAt, draft]),
+      plainParams([id, a.titleEn, a.titleAr, a.bodyEn, a.bodyAr, JSON.stringify(a.audience), a.banner, startsAt, a.endsAt, draft]),
     );
     return { wasDraft: was.draft };
   });

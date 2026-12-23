@@ -375,7 +375,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
             <p>{c.moneyHint}</p>
             <label htmlFor="ret-amount">{c.amount}</label>
             <span className="ret-amount">
-              <input id="ret-amount" dir="ltr" inputMode="decimal" className="ob-field" value={amount} aria-invalid={money === null || money > r.most} aria-describedby="ret-amount-h" onChange={(e) => setAmount(typedMoney(e.target.value))} />
+              <input id="ret-amount" dir="ltr" inputMode="decimal" className="ob-field" value={amount} aria-invalid={money === null || money > r.most} aria-describedby="ret-amount-h" onChange={(e) => (setAmount(typedMoney(e.target.value)), setError(""))} />
               <span>{lang === "ar" ? "د.أ" : "JOD"}</span>
             </span>
             <small id="ret-amount-h">{money === null ? c.amountBad : money > r.most ? c.amountMost(jod(r.most, lang)) : c.amountHint(jod(r.offer, lang))}</small>
@@ -423,7 +423,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
         <footer className="!block">
           <label className="block">
             <span className="mb-1.5 block text-sm font-semibold">{r.source === "hand" ? c.refuseWhyHand : c.refuseWhy}</span>
-            <textarea autoFocus dir="auto" className="ob-field ret-area" rows={2} maxLength={RETURN_NOTE_MAX} placeholder={c.refuseHint} value={why} readOnly={held} onChange={(e) => setWhy(e.target.value)} />
+            <textarea autoFocus dir="auto" className="ob-field ret-area" rows={2} maxLength={RETURN_NOTE_MAX} placeholder={c.refuseHint} value={why} readOnly={held} onChange={(e) => (setWhy(e.target.value), setError(""))} />
           </label>
           <div className="mt-3 flex justify-end gap-2">
             <button type="button" className="ob-btn ob-btn--ghost" disabled={held} onClick={() => setRefusing(false)}>{c.cancel}</button>
@@ -504,7 +504,10 @@ function ReturnSettings({ lang, settings, onSaved, onClose }: { lang: Lang; sett
   /* the ones left out first, then the rest as he has them */
   const [first] = useState(() => new Set(settings.except));
   const shown = products.filter((p) => searchMatches(p.names, q)).sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)));
-  const toggle = (id: number) => setS((x) => ({ ...x, except: x.except.includes(id) ? x.except.filter((n) => n !== id) : [...x.except, id] }));
+  const toggle = (id: number) => {
+    setError("");
+    setS((x) => ({ ...x, except: x.except.includes(id) ? x.except.filter((n) => n !== id) : [...x.except, id] }));
+  };
   const send = async () => {
     if (s.except.length > RETURN_EXCEPT_MAX) return setError(c.exceptMax(RETURN_EXCEPT_MAX));
     setError("");

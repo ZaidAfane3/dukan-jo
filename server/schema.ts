@@ -410,6 +410,9 @@ export const DIWAN_SCHEMA = `
      photo removed and brought back by Undo, or a picture re-used, stays. Files kept before this column start unmarked,
      so none goes sooner than it would have. */
   ALTER TABLE media ADD COLUMN IF NOT EXISTS unused_since TIMESTAMPTZ;
+  /* was_used: a saved page has named the file since it was last sent. One no page named yet (a design or product still
+     being written) keeps the full UNUSED_DAYS, also in a store that is full (server/media.ts sweepInTx). */
+  ALTER TABLE media ADD COLUMN IF NOT EXISTS was_used BOOLEAN NOT NULL DEFAULT false;
 
   /* ---------- messages to merchants ---------- */
   CREATE TABLE IF NOT EXISTS announcements (

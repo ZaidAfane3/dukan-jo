@@ -109,6 +109,27 @@ const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 export const jordanText = (v: string | number | Date, locale: string, style: Intl.DateTimeFormatOptions): string =>
   new Date(v).toLocaleString(locale, { ...style, timeZone: typeof v === "string" && DAY_ONLY.test(v) ? "UTC" : JORDAN_TZ });
 
+/** A moment as the value of a date-and-time box (datetime-local), in Jordan time wherever the browser is; "" for none */
+export function toJordanBox(v: string | number | Date | null | undefined): string {
+  if (v === null || v === undefined || v === "") return "";
+  const t = new Date(v).getTime();
+  if (Number.isNaN(t)) return "";
+  const p = jordanParts(t);
+  return `${isoOf(p.y, p.m, p.d)}T${String(p.h).padStart(2, "0")}:${String(p.min).padStart(2, "0")}`;
+}
+
+/** The moment a date-and-time box names, read as Jordan time (ISO); null when it is empty. What is no such date and time
+    goes back as it is, so the server refuses it instead of taking it for an empty box. */
+export function fromJordanBox(v: string): string | null {
+  if (!v) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v);
+  if (!m) return v;
+  const base = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+  /* around a clock change: the offset that gives back the same hour, the first of an hour that came twice */
+  const at = [base - offsetAt(base - 12 * HOUR), base - offsetAt(base + 12 * HOUR)].sort((a, b) => a - b);
+  return new Date(at.find((t) => toJordanBox(t) === m[0]) ?? at[0]).toISOString();
+}
+
 /** The same day `n` years before a YYYY-MM-DD day (29 February: the 28th in a year without one) */
 export function yearsBefore(day: string, n: number): string {
   const [y, m, d] = day.split("-").map(Number);

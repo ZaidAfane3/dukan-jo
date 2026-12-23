@@ -513,8 +513,10 @@ export function shopListSql(p: URLSearchParams, plans: PlansSetting = PLANS_DEFA
   /* where it stands with its plan (components/plans.ts PLAN_STATES): on one of the three, near or past its last paid day,
      or with none: free orders left, or its days to choose a plan running; or with its new orders paused */
   const plan = p.get("plan");
-  if (plan === "free") where.push(`s.plan IS NULL AND NOT COALESCE(${freeUsedSql(plans, "s")}, false)`);
-  else if (plan === "choosing") where.push(`${freeUsedSql(plans, "s")} AND NOT ${freePausedSql(plans, "s")}`);
+  /* its free orders are used: saved, or not saved yet (a suspended store is told nothing), as freeStart counts them */
+  const freeDone = `(COALESCE(${freeUsedSql(plans, "s")}, false) OR so.n >= ${Number(plans.freeOrders)})`;
+  if (plan === "free") where.push(`s.plan IS NULL AND NOT ${freeDone}`);
+  else if (plan === "choosing") where.push(`s.plan IS NULL AND ${freeDone} AND NOT COALESCE(${freePausedSql(plans, "s")}, false)`);
   else if (plan === "paused") where.push(ordersPausedSql(plans, "s"));
   else if (plan === "ending") where.push(planEndingSql(plans, "s"));
   else if (plan === "overdue") where.push(`s.plan IS NOT NULL AND s.plan_paid_until < (now() AT TIME ZONE 'Asia/Amman')::date`);

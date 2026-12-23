@@ -1,7 +1,7 @@
 /* The header's links go under the name only when they do not fit beside it (headerFit.ts), and the first page's script
    can run on its own */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { fitHeader, HEADER_FIT_SCRIPT, pillRoom } from "./headerFit";
+import { fitHeader, HEADER_FIT_SCRIPT, phoneRoom } from "./headerFit";
 
 type Css = Record<string, string>;
 class El {
@@ -77,9 +77,9 @@ it("the first page's script needs nothing from outside itself", () => {
   new Function(HEADER_FIT_SCRIPT)();
   expect(r.attrs.has("data-under")).toBe(true);
 });
-it("the phone's pill header: four buttons are small in a store of one language too, and only a fifth moves the language button", () => {
-  expect(pillRoom([true, true, true, true, true])).toEqual({ tight: true, langInMenu: true });
-  expect(pillRoom([true, false, true, true, true])).toEqual({ tight: true, langInMenu: false });
-  expect(pillRoom([false, true, true, true, {}])).toEqual({ tight: true, langInMenu: false });
-  expect(pillRoom([true, false, true, true, undefined])).toEqual({ tight: false, langInMenu: false });
+it("a phone's header: four buttons are small in a store of one language too, and only a fifth moves the language button", () => {
+  expect(phoneRoom([true, true, true, true, true])).toEqual({ tight: true, langInMenu: true });
+  expect(phoneRoom([true, false, true, true, true])).toEqual({ tight: true, langInMenu: false });
+  expect(phoneRoom([false, true, true, true, {}])).toEqual({ tight: true, langInMenu: false });
+  expect(phoneRoom([true, false, true, true, undefined])).toEqual({ tight: false, langInMenu: false });
 });

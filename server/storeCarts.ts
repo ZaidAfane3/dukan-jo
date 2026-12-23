@@ -794,7 +794,7 @@ async function runSweep(): Promise<void> {
 }
 
 /* what one store's reminders need during a sweep */
-type ShopCtx = { accountId: string; slug: string; store: string; auto: AutoRow; code: string; steps: number[] };
+type ShopCtx = { accountId: string; slug: string; store: string; languages: StoreLanguage; auto: AutoRow; code: string; steps: number[] };
 
 /** One sweep: every due step of every store with reminders on, oldest carts first. Gives how many went out. */
 export async function sweepCartReminders(): Promise<number> {
@@ -883,7 +883,7 @@ async function shopCtx(q: Q, accountId: string, limits: { max: number; gapHours:
   if (most < 1) return null;
   /* a code that ended (or was deleted) since he picked it is left out */
   const code = auto.coupon ? ((await usableCoupons(q, accountId)).find((x) => x.id === auto.coupon)?.code ?? "") : "";
-  return { accountId, slug: shop.slug, store: shop.store, auto, code, steps: cartSteps(auto, { ...limits, max: most }) };
+  return { accountId, slug: shop.slug, store: shop.store, languages: await storeLangOf(q, accountId), auto, code, steps: cartSteps(auto, { ...limits, max: most }) };
 }
 
 /* one step of one cart: "sent" (or written to the console in development), "skip" (taken meanwhile, the address had its
@@ -948,7 +948,8 @@ async function sendAutoReminder(pool: Q, ctx: ShopCtx, cartId: string, step: num
    "busy": Resend's "too many for now" (429), nothing went; "refused": a clear refusal (another 4xx, or nothing reached
    Resend), nothing went; "unsure": it may have gone (timed out, no connection, Resend's 5xx) */
 async function deliver(ctx: ShopCtx, cartId: string, step: number, row: { email: string; lang: string; items: unknown; subtotal: string; promised?: number | null }): Promise<"sent" | "busy" | "refused" | "unsure"> {
-  const lang = row.lang === "en" ? "en" : "ar";
+  /* the store's own language when it has one only now, whatever the basket was kept in */
+  const lang = langIn(ctx.languages, row.lang) ?? "ar";
   const items = (Array.isArray(row.items) ? row.items : []).filter(isObj);
   /* the most it can still get: what its first reminder promised, or fewer if the store has fewer steps now */
   const max = row.promised ? Math.min(Number(row.promised), ctx.steps.length) : ctx.steps.length;

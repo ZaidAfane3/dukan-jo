@@ -491,6 +491,202 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect([await server("seen-product-last-id"), await server("seen-order-last-number")]).toEqual(["6", "1009"]);
   }, 60_000);
 
+  it.each(["here", "reload"] as const)("the first discount, undone after its answer was lost, ends deleted (%s)", async (how) => {
+    let s = { ...(await signedIn({ "seen-setup": setupOf() })) };
+    put = () => "lost";
+    localStorage.setItem("seen-coupons", JSON.stringify([coupon(1)]));
+    expect(await s.sendNow()).toBe("waiting");
+    put = how === "reload" ? () => "down" : null;
+    localStorage.removeItem("seen-coupons");
+    if (how === "reload") {
+      await s.sendNow();
+      put = null;
+      const t = await open("reload");
+      await t.syncOnOpen();
+      expect(await t.sendAllWaiting()).toBe(true);
+      s = { ...s, ...t };
+    } else expect(await s.sendNow()).toBe("ok");
+    expect(await server("seen-coupons")).toBeNull();
+    expect(s.here("seen-coupons")).toBeNull();
+    expect(said).toEqual([]);
+  }, 60_000);
+
+  it("deleted while down, after an add whose answer was lost: gone after a reload, another device's stays", async () => {
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-coupons": [coupon(9)] });
+    put = () => "lost";
+    localStorage.setItem("seen-coupons", JSON.stringify([coupon(1), coupon(9)]));
+    await s.sendNow();
+    put = () => "down";
+    localStorage.setItem("seen-coupons", JSON.stringify([coupon(9)]));
+    await s.sendNow();
+    put = null;
+    await otherDevice({ "seen-coupons": JSON.stringify([coupon(1), coupon(9), coupon(7)]) });
+    const t = await open("reload");
+    await t.syncOnOpen();
+    expect(await t.sendAllWaiting()).toBe(true);
+    expect(JSON.parse((await server("seen-coupons"))!).map((c: { id: string }) => c.id).sort()).toEqual(["c7", "c9"]);
+    expect(JSON.parse(s.here("seen-coupons")!)).toHaveLength(2);
+    /* the whole list undone the same way: what the other device added stays, here too */
+    const u = await signedIn({ "seen-setup": setupOf() });
+    put = () => "lost";
+    localStorage.setItem("seen-coupons", JSON.stringify([coupon(1)]));
+    await u.sendNow();
+    put = null;
+    await otherDevice({ "seen-coupons": JSON.stringify([coupon(1), coupon(7)]) });
+    localStorage.removeItem("seen-coupons");
+    expect(await u.sendNow()).toBe("ok");
+    expect(JSON.parse((await server("seen-coupons"))!).map((c: { id: string }) => c.id)).toEqual(["c7"]);
+    expect(JSON.parse(u.here("seen-coupons")!)).toHaveLength(1);
+  }, 60_000);
+
+  it("a Save pressed after a lost answer says it saved, once the server has it", async () => {
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-coupons": [coupon(1)], "seen-freedelivery": '{"on":false}' });
+    put = () => "lost";
+    localStorage.setItem("seen-coupons", JSON.stringify([{ ...coupon(1), code: "TWO" }]));
+    expect(await s.sendNow()).toBe("waiting");
+    await s.flushSaves();
+    put = null;
+    const three = JSON.stringify([{ ...coupon(1), code: "THREE" }]);
+    localStorage.setItem("seen-coupons", three);
+    expect(await s.sendNow()).toBe("ok");
+    expect(await server("seen-coupons")).toBe(three);
+    expect(note).toBe(false);
+    /* the page writes its list just after the press, with the note of the outage still there */
+    put = () => "down";
+    localStorage.setItem("seen-coupons", "[]");
+    await s.sendNow();
+    put = null;
+    const press = s.sendNow();
+    localStorage.setItem("seen-coupons", three);
+    expect(await press).toBe("ok");
+    expect(await server("seen-coupons")).toBe(three);
+    /* a save sent as the tab was hidden, then lost: never "saved" */
+    put = () => sleep(300).then(() => { throw new Error("offline"); });
+    localStorage.setItem("seen-freedelivery", '{"on":true}');
+    void s.flushSaves({ quick: true });
+    expect(await s.sendNow()).toBe("waiting");
+  }, 60_000);
+
+  it.each(["seen-freedelivery", "seen-invoice", "seen-goal", "seen-store-qr", "seen-design-draft", "seen-ig-draft", "seen-setup"])("%s: a change left waiting never goes over a newer one of another device, and says so", async (k) => {
+    const v = (x: string) => (k === "seen-setup" ? setupOf({ name: x }) : JSON.stringify({ on: true, x }));
+    for (const how of ["other", "own", "gone", "old", "open"] as const) {
+      const s = await signedIn({ "seen-setup": setupOf(), [k]: v("first") });
+      put = () => (how === "own" ? "lost" : "down");
+      localStorage.setItem(k, v("mine"));
+      await s.sendNow();
+      put = () => "down";
+      if (how === "own") localStorage.setItem(k, v("mine2"));
+      if (how === "gone") localStorage.removeItem(k);
+      await s.sendNow();
+      put = null;
+      if (how !== "own") await otherDevice({ [k]: v("newer") });
+      /* a browser from before the key had a version */
+      if (how === "old") {
+        const b = JSON.parse(local.get(`bastah-base:${s.a.email}`)!);
+        delete b[k];
+        local.set(`bastah-base:${s.a.email}`, JSON.stringify(b));
+      }
+      /* ("open": the page stayed open all the while) */
+      const t = how === "open" ? s : await open();
+      if (how !== "open") await t.syncOnOpen();
+      expect(await t.sendAllWaiting()).toBe(true);
+      const want = v(how === "own" ? "mine2" : how === "old" ? "mine" : "newer");
+      expect([how, await server(k), s.here(k)]).toEqual([how, want, want]);
+      expect(said).toEqual(how === "other" || how === "open" ? ["stale"] : []);
+    }
+  }, 60_000);
+
+  it.each(["on its way", "lost", "after"] as const)("an order made by hand gets another number while he edits it (%s): one order, with his edit", async (how) => {
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-orders": [], "seen-order-last-number": "1000" });
+    await pool.query(`INSERT INTO store_orders (account_id, number, subtotal, total, customer_name, payment_method) VALUES ($1, 1001, 5, 5, 'x', 'cash')`, [s.a.id]);
+    const [o] = bigOrders(1);
+    const made = { ...o, id: 1001, created: 1_766_000_000_123 };
+    localStorage.setItem("seen-order-last-number", "1001");
+    const edit = () => {
+      const l = JSON.parse(localStorage.getItem("seen-orders")!) as { created: number }[];
+      localStorage.setItem("seen-orders", JSON.stringify(l.map((x) => (x.created === made.created ? { ...x, customer: "edited" } : x))));
+    };
+    if (how === "lost") put = () => "lost";
+    localStorage.setItem("seen-orders", JSON.stringify([made]));
+    if (how === "on its way") {
+      slow = 300;
+      const p = s.flushSaves();
+      await sleep(100);
+      edit();
+      await p;
+    } else {
+      await s.sendNow();
+      put = null;
+      edit();
+    }
+    expect(await s.sendNow()).toBe("ok");
+    for (const t of [await server("seen-orders"), s.here("seen-orders")]) expect(JSON.parse(t!).map((x: { id: number; customer: string }) => [x.id, x.customer])).toEqual([[1002, "edited"]]);
+  }, 60_000);
+
+  it("reports made on two devices are both kept", async () => {
+    const r = (id: number) => ({ id, name: `R${id}`, section: 0, range: 0, format: 0 });
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-reports": [r(1)] });
+    await pool.query(`UPDATE store_data SET value = $2 WHERE account_id = $1 AND key = 'seen-reports'`, [s.a.id, JSON.stringify([r(2), r(1)])]);
+    localStorage.setItem("seen-reports", JSON.stringify([r(3), r(1)]));
+    await s.sendNow();
+    const kept = JSON.parse((await server("seen-reports"))!).map((x: { id: number }) => x.id).sort();
+    /* (a plan without report files keeps none of it: app/api/store) */
+    expect([[1, 2], [1, 2, 3]]).toContainEqual(kept);
+  }, 60_000);
+
+  it("a list refused as too big gives back what made it grow, and later changes are saved", async () => {
+    const p = (id: number, o: object = {}) => ({ id, name: `P${id}`, price: 5, quantity: 3, kind: "standard", created: id, ...o });
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-orders": [], "seen-products": [1, 2, 3].map((i) => p(i, { notes: "t".repeat(900_000) })) });
+    const ns = await import("@/components/notSaved");
+    const now = () => JSON.parse(localStorage.getItem("seen-products")!) as { id: number; price: number }[];
+    localStorage.setItem("seen-products", JSON.stringify([p(4, { notes: "x".repeat(900_000) }), ...now().map((x) => (x.id === 2 ? { ...x, price: 7 } : x))]));
+    expect(await s.sendNow()).toBe("refused");
+    await sleep(500);
+    expect(await s.sendNow()).toBe("ok");
+    expect(now().map((x) => [x.id, x.price])).toEqual([[1, 5], [2, 7], [3, 5]]);
+    /* still said: that one was not saved */
+    expect(ns.stillNotSaved()).toEqual(["too-big"]);
+    localStorage.setItem("seen-products", JSON.stringify(now().map((x) => (x.id === 3 ? { ...x, price: 8 } : x))));
+    expect(await s.sendNow()).toBe("ok");
+    expect(JSON.parse((await server("seen-products"))!).map((x: { price: number }) => x.price)).toEqual([5, 7, 8]);
+    expect(ns.stillNotSaved()).toEqual(["too-big"]);
+  }, 60_000);
+
+  it("the draft that did not fit: its note goes with the design saved from it, or with the draft dropped", async () => {
+    for (const how of ["saved", "dropped"] as const) {
+      const s = await signedIn({ "seen-setup": setupOf({ done: [true, true, true] }), "seen-storefront": '{"a":0}' });
+      const ns = await import("@/components/notSaved");
+      roomFor(20);
+      expect(() => localStorage.setItem("seen-design-draft", "x".repeat(300))).toThrow();
+      expect(ns.stillNotSaved()).toEqual(["too-big"]);
+      room = Infinity;
+      await sleep(1_100);
+      if (how === "dropped") localStorage.removeItem("seen-design-draft");
+      else {
+        localStorage.setItem("seen-storefront", '{"a":1}');
+        expect(await s.sendNow()).toBe("ok");
+      }
+      expect(ns.stillNotSaved()).toEqual([]);
+    }
+  }, 60_000);
+
+  it("every synced key has a rule: a list, a version, or a reason", async () => {
+    const { LIST_KEYS, VERSION_KEYS } = await import("@/components/listMerge");
+    for (const k of LIST_KEYS) expect(VERSION_KEYS.has(k)).toBe(false);
+    const { readFileSync, readdirSync } = await import("node:fs");
+    const used = new Set<string>();
+    const read = (d: string) => {
+      for (const f of readdirSync(d, { withFileTypes: true })) {
+        if (f.isDirectory()) read(`${d}/${f.name}`);
+        else if (/\.tsx?$/.test(f.name) && !/\.test\./.test(f.name)) for (const m of readFileSync(`${d}/${f.name}`, "utf8").matchAll(/"(seen-[a-z0-9-]+)"/g)) used.add(m[1]);
+      }
+    };
+    ["components", "app"].forEach(read);
+    /* not the account's saved data: the page's own, one tab's, the tour's; and the ones listMerge.ts names */
+    const others = /^seen-(lang|theme|sidebar|signed-in|account-(profile|phone)|notifications|notif-prefs|tickets|(ticket|bug)-draft|bell-local|category-renames|design-view|closed-months|tour-.*|theme-filters-hidden|goal-color|product-last-id|order-last-number)$/;
+    expect([...used].filter((k) => !LIST_KEYS.has(k) && !VERSION_KEYS.has(k) && !others.test(k))).toEqual([]);
+  });
+
   it("the words for it have no long dashes and name the lists", async () => {
     const { noRoomParts, words } = await import("@/components/SaveNotice");
     for (const lang of ["en", "ar"] as const) {

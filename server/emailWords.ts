@@ -233,6 +233,8 @@ export type ReceiptOrder = {
   delivery: number | string;
   total: number | string;
   coupon?: string | null;
+  /* the discounts it got: a code, or the name customers saw; `ship`: free delivery. Left out: an older order, `coupon` alone */
+  discounts?: { code: string; name: string; ship: boolean }[];
   pay: string;
   fulfil: string;
   shipBy?: string | null;
@@ -319,15 +321,24 @@ export function orderReceipt(lang: EmailLang, o: ReceiptOrder, who: "customer" |
   /* delivery: its fee; free (a free delivery offer, or no fee); "the store confirms it" when his own courier has no fee
      set; no row for a pickup or an order with nothing to deliver */
   const fee = Number(o.delivery);
+  const off = Number(o.discount);
+  /* the discounts by name beside what they gave: the ones off the products or the order on the discount's row, a free
+     delivery code on the delivery's. An older order kept only its code: it gave the discount when there is one, else
+     the free delivery. Long names are cut, and past three only counted, so the row stays a row. */
+  const got = o.discounts ?? (o.coupon ? [{ code: o.coupon, name: "", ship: !(off > 0) }] : []);
+  const noteOf = (list: typeof got) => {
+    const names = list.map((d) => (d.code ? `${ar ? "الكود" : "Code"}: ${line(d.code, 30)}` : line(d.name, 40))).filter(Boolean);
+    const past = names.length - 3;
+    const note = [...names.slice(0, 3), ...(past > 0 ? [ltr(`+${past}`)] : [])].join(ar ? "، " : ", ");
+    return note ? { note } : {};
+  };
   const deliveryRow: ReceiptRow[] = !ships || pickup
     ? []
-    : [{ label: ar ? "رسوم التوصيل" : "Delivery fee", value: fee > 0 ? jod(fee, lang) : open ? feeOpenWords[lang].byStore : ar ? "مجاني" : "Free" }];
-  const off = Number(o.discount);
-  const code = o.coupon ? line(o.coupon, 30) : "";
+    : [{ label: ar ? "رسوم التوصيل" : "Delivery fee", ...(fee > 0 || open ? {} : noteOf(got.filter((d) => d.ship && d.code))), value: fee > 0 ? jod(fee, lang) : open ? feeOpenWords[lang].byStore : ar ? "مجاني" : "Free" }];
   const sums: ReceiptRow[] = [
     { label: ar ? "المجموع الفرعي" : "Subtotal", value: jod(o.subtotal, lang) },
     ...deliveryRow,
-    ...(off > 0 ? [{ label: ar ? "الخصم" : "Discount", ...(code ? { note: ar ? `الكود: ${code}` : `Code: ${code}` } : {}), value: jodOff(off, lang) }] : []),
+    ...(off > 0 ? [{ label: ar ? "الخصم" : "Discount", ...noteOf(got.filter((d) => !d.ship)), value: jodOff(off, lang) }] : []),
   ];
   /* CliQ and card by their logo (the merchant's says the payment is still awaited), cash in words */
   const logo = o.pay === "cliq" || o.pay === "card" ? PAY_LOGOS[o.pay] : undefined;
@@ -600,7 +611,7 @@ export type StaffChange = "added" | "deactivated" | "reactivated" | "passwordRes
 
 /* the time in Jordan, e.g. "20 Nov 2026, 14:05" (Latin digits in Arabic too, as Diwan shows them) */
 const ammanTime = (at: Date, lang: EmailLang) =>
-  new Intl.DateTimeFormat(lang === "ar" ? "ar-JO-u-nu-latn" : "en-GB", {
+  new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-ca-gregory-nu-latn" : "en-GB", {
     timeZone: "Asia/Amman", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
   }).format(at);
 
@@ -981,7 +992,7 @@ export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder)
     (server/nextOrderCodes.ts; owner, decision #37, made on delivery: 17 Dec 2026): the code and its last day (`ends`:
     YYYY-MM-DD) */
 export function nextCodeLine(lang: EmailLang, code: string, ends: string): string {
-  const day = new Intl.DateTimeFormat(lang === "ar" ? "ar-JO-u-nu-latn" : "en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${ends}T00:00:00Z`));
+  const day = new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-ca-gregory-nu-latn" : "en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${ends}T00:00:00Z`));
   const c = line(code, 20);
   return lang === "ar" ? `كود خصم لطلبك القادم: ${c}\nصالح حتى ${day}، لك وحدك ولمرة واحدة.` : `A discount code for your next order: ${c}\nValid until ${day}, for you only, once.`;
 }

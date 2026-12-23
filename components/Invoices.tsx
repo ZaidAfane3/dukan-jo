@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { INVOICE_SEND_AT, defaultInvoice, invoiceCopy, invoiceWords, ordersCopy, type InvoiceSettings, type Pos, type StatusKey } from "./ordersContent";
@@ -14,7 +14,9 @@ import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { useLeaveGuard } from "./leaveGuard";
-import { keepPicture } from "./media";
+import { keepNewPicture } from "./media";
+import { storageEventIs } from "./demoSandbox";
+import { pictureLimitWords, type PictureLimit } from "./mediaRules";
 import { usePublicSettings } from "./platformPublic";
 import { StatefulButton } from "./StatefulButton";
 import { useSendSave } from "./useSendSave";
@@ -139,6 +141,8 @@ function ImageBox({ title, choose, on, onToggle, url, onPick, onBusy, opacity, o
 }) {
   const { lang } = usePrefs();
   const [problem, setProblem] = useState<UploadProblem | null>(null);
+  /* no room for pictures in the store, or none today */
+  const [limit, setLimit] = useState<PictureLimit | null>(null);
   /* a PNG or JPG only (the mock-up's words), read and checked from its bytes and drawn again (its hidden data, such as
      GPS, is dropped). Then it is kept on Bastah's server like the store's other pictures (components/media.ts, POST
      /api/media, the logo's limits and checks) and the settings keep its address; signed out, in the tour, or when it
@@ -146,9 +150,11 @@ function ImageBox({ title, choose, on, onToggle, url, onPick, onBusy, opacity, o
   const take = async (f: File) => {
     const picked = await pickPicture(f, imageRules.invoice, 1600, "image/png");
     setProblem("problem" in picked ? picked.problem : null);
+    setLimit(null);
     if (!("url" in picked)) return;
-    const kept = await keepPicture(picked.url, "logo");
-    return () => onPick(kept);
+    const kept = await keepNewPicture(picked.url, "logo");
+    if ("problem" in kept) return void setLimit(kept.problem);
+    return () => onPick(kept.url);
   };
   return (
     <div className="grid gap-3 rounded-[14px] bg-soft p-[14px]">
@@ -160,6 +166,7 @@ function ImageBox({ title, choose, on, onToggle, url, onPick, onBusy, opacity, o
         <div className="grid animate-[fadeIn_.25s_ease_both] gap-3">
           <PictureDrop lang={lang} fit="contain" accept="image/png,image/jpeg" value={url} name={choose} label={c.drop} hint={c.dropHint} onFile={take} onBusy={onBusy} onRemove={() => onPick("")} />
           {problem && <p role="alert" className="text-[12px] text-rose-600">{problem === "type" || problem === "broken" ? c.badImage : uploadProblemFor(problem, imageRules.invoice, lang)}</p>}
+          {limit && <p role="alert" className="text-[12px] text-rose-600">{pictureLimitWords[lang][limit]}</p>}
           <Slider id={id} text={c.opacity} value={opacity} onChange={onOpacity} onWhite />
           {children}
         </div>
@@ -203,6 +210,19 @@ export function Invoices() {
   }, []);
 
   const dirty = ready && JSON.stringify(s) !== JSON.stringify(saved);
+  /* the settings came newer from another device or tab (serverSync.ts): shown, unless he is changing them here */
+  const dirtyNow = useRef(dirty);
+  dirtyNow.current = dirty;
+  useEffect(() => {
+    const on = (e: Event) => {
+      if (!storageEventIs(e, INVOICE_KEY) || dirtyNow.current) return;
+      const l = loadInvoice();
+      setSaved(l);
+      setS(l);
+    };
+    window.addEventListener("storage", on);
+    return () => window.removeEventListener("storage", on);
+  }, []);
   useLeaveGuard(dirty || saving.refused);
   const set = <K extends keyof InvoiceSettings>(k: K, v: InvoiceSettings[K]) => setS((x) => ({ ...x, [k]: v }));
   /* the sample's return line says his days */

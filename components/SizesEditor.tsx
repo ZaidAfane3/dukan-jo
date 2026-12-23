@@ -8,7 +8,8 @@ import type { Lang } from "./content";
 import { typedCount } from "./records";
 import { keptInBrowser, readPhoto } from "./designer/image";
 import { imageRules, mostBytes } from "./safe";
-import { keepPicture } from "./media";
+import { keepNewPicture } from "./media";
+import { pictureLimitWords, type PictureLimit } from "./mediaRules";
 import { PictureDrop } from "./FileDrop";
 import { kindWords, productsCopy, sizePresets } from "./productsContent";
 import { SIZE_MAX, sizeName, sizeTwice, type ProductKind } from "./safeOrder";
@@ -16,20 +17,27 @@ import { SIZE_MAX, sizeName, sizeTwice, type ProductKind } from "./safeOrder";
 import { sizeOrder, sortSizes } from "./sizeOrder";
 export { sizeOrder, sortSizes };
 
+/** A size as a form holds it: `from` the name it was opened with (none: he added it here) and `was` its older ones, which
+    stay with the row while he renames it (safeOrder renamedSizes) */
+export type SizeRow = { name: string; quantity: string; from?: string; was?: string[] };
+
 /** The sizes of a piece of clothing or a pair of shoes: one press adds a usual size, each size has its own quantity.
     Without `onChart` the size chart part is left out (setup leaves it for the Products page). `onBusy` hears when the size
     chart starts and finishes uploading, so the form waits for it before saving. */
-export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart = "", onChart, onBusy, error, inputClass, bare = false, lockedQty, lockedNote, lockedSizes = false }: { /* the heading is the section's own (the product form) */ bare?: boolean; /* a product in colours: each size's stock is its colours' together (ColoursEditor.tsx), shown here and typed there */ lockedQty?: number[]; /* what the locked quantities say instead of "from Product colours below" (colours paused by Diwan: Products.tsx) */ lockedNote?: string; /* colours paused by Diwan: the stored colours keep their stock by each size's name, so the sizes themselves (names, adding, removing) are shown and not changed here either */ lockedSizes?: boolean; id?: string; lang: Lang; kind: ProductKind; sizes: { name: string; quantity: string }[]; onChange: (v: { name: string; quantity: string }[]) => void; chart?: string; onChart?: (v: string) => void; onBusy?: (busy: boolean) => void; error?: string; inputClass: string }) {
+export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart = "", onChart, onBusy, error, inputClass, bare = false, lockedQty, lockedNote, lockedSizes = false }: { /* the heading is the section's own (the product form) */ bare?: boolean; /* a product in colours: each size's stock is its colours' together (ColoursEditor.tsx), shown here and typed there */ lockedQty?: number[]; /* what the locked quantities say instead of "from Product colours below" (colours paused by Diwan: Products.tsx) */ lockedNote?: string; /* colours paused by Diwan: the stored colours keep their stock by each size's name, so the sizes themselves (names, adding, removing) are shown and not changed here either */ lockedSizes?: boolean; id?: string; lang: Lang; kind: ProductKind; sizes: SizeRow[]; onChange: (v: SizeRow[]) => void; chart?: string; onChart?: (v: string) => void; onBusy?: (busy: boolean) => void; error?: string; inputClass: string }) {
   const w = kindWords[lang];
   /* the size chart: a picture he uploads (a file that is not a picture says so) */
-  const [chartBad, setChartBad] = useState(false);
+  const [chartBad, setChartBad] = useState<boolean | PictureLimit>(false);
   /* Reads and keeps the chosen chart; what it gives back puts it on the product.
      The form hears it is busy (onBusy) from the pick until the chart is in place, so Save waits for it. */
   const pickChart = async (f: File) => {
     setChartBad(false);
     const read = f.size <= mostBytes(imageRules.photo) ? await readPhoto(f, 1400) : null;
     /* a signed-in store keeps it on the server (components/media.ts); otherwise, or if it can't be sent now, it stays here */
-    const sent = read ? await keepPicture(read, "product") : null;
+    const r = read ? await keepNewPicture(read, "product") : null;
+    /* no room for pictures: the chart it had stays, and the form says why */
+    if (r && "problem" in r) return void setChartBad(r.problem);
+    const sent = r?.url ?? null;
     /* kept in this browser (not sent): a big moving picture as its first frame, so the product can still be kept */
     const url = sent && sent === read ? await keptInBrowser(sent, { max: 1400 }) : sent;
     setChartBad(!url);
@@ -49,7 +57,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
   const lastKey = useRef(0);
   if (keys.current.length !== sizes.length) keys.current = sizes.map(() => ++lastKey.current);
   /* a change, its rows' keys, and the known sizes put in order (smallest first: sizeOrder) */
-  const change = (list: { name: string; quantity: string }[], rowKeys: number[]) => {
+  const change = (list: SizeRow[], rowKeys: number[]) => {
     const order = sizeOrder(list);
     keys.current = order.map((j) => rowKeys[j]);
     onChange(order.map((j) => list[j]));
@@ -144,7 +152,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
         <div className="min-w-[200px] flex-1">
           <b className="text-[13.5px] font-semibold">{w.chart} <span className="text-xs font-normal text-dk-muted">{w.optional}</span></b>
           <p className="mt-1 text-[12.5px] leading-relaxed text-dk-muted">{w.chartHint}</p>
-          {chartBad && <p role="alert" className="mt-1.5 text-[12.5px] text-[#c0362c]">{w.chartBad}</p>}
+          {chartBad && <p role="alert" className="mt-1.5 text-[12.5px] text-[#c0362c]">{chartBad === true ? w.chartBad : pictureLimitWords[lang][chartBad]}</p>}
         </div>
         {/* OWNER DECIDES (gap 11): the mock-up has a plain "Upload the chart picture" button; single pictures use FileDrop */}
         {/* a set width: the picker fills its box, so a box sized by its content would be 0 wide and nothing could be pressed */}

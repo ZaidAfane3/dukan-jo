@@ -10,6 +10,8 @@ import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore
 import { useSaveHold } from "@/components/saveHold";
 import { useSaveState } from "@/components/StatefulButton";
 import { PopupsSkeleton } from "@/components/diwan/skeletons";
+import { fromJordanBox, toJordanBox } from "@/components/jordanTime";
+import { WhenBox } from "@/components/diwan/WhenBox";
 import { DeletedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { content } from "@/components/content";
@@ -56,14 +58,9 @@ type Form = {
 };
 const wordsOf = (r: Row): Body => ({ template: r.template, slots: r.slots, placement: r.placement, audience: r.audience, startsAt: r.startsAt, endsAt: r.endsAt, priority: r.priority });
 
-const toLocal = (iso: string | null) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
 const blank = (): Form => ({
   id: null, template: "card", slots: { ...POPUP_TEMPLATE_RULES.card.start }, placement: "home",
-  audience: blankAudience(), startsAt: toLocal(new Date().toISOString()), endsAt: "", priority: "0", was: null,
+  audience: blankAudience(), startsAt: toJordanBox(Date.now()), endsAt: "", priority: "0", was: null,
 });
 const SHOWN_TONE: Record<Shown, Tone> = { draft: "grey", scheduled: "blue", showing: "green", expired: "amber", ended: "grey" };
 
@@ -128,7 +125,7 @@ export default function PopupsPage() {
     setOpened((n) => n + 1);
     setForm({
       id: r.id, template: r.template in POPUP_TEMPLATE_RULES ? r.template : "card", slots: r.slots ?? {}, placement: r.placement,
-      audience: audienceForm(r.audience, shops), startsAt: toLocal(r.startsAt), endsAt: toLocal(r.endsAt), priority: String(r.priority), was: wordsOf(r),
+      audience: audienceForm(r.audience, shops), startsAt: toJordanBox(r.startsAt), endsAt: toJordanBox(r.endsAt), priority: String(r.priority), was: wordsOf(r),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -136,7 +133,7 @@ export default function PopupsPage() {
      current list, where the new draft will be. */
   const copy = (r: Row, shops: ShopNames) => {
     edit(r, shops);
-    setForm((f) => f && { ...f, id: null, startsAt: toLocal(new Date().toISOString()), endsAt: "", was: null });
+    setForm((f) => f && { ...f, id: null, startsAt: toJordanBox(Date.now()), endsAt: "", was: null });
     setView("now");
   };
 
@@ -542,8 +539,8 @@ function Editor({ form, setForm, onLoad, onSaved, onGone }: { form: Form; setFor
     }
     const body: Body = {
       template: form.template, slots, placement: form.placement, audience: audienceBody(form.audience),
-      startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : null,
-      endsAt: form.endsAt ? new Date(form.endsAt).toISOString() : null,
+      startsAt: fromJordanBox(form.startsAt),
+      endsAt: fromJordanBox(form.endsAt),
       priority: Number(form.priority || 0),
     };
     /* a second click while it is being saved does nothing; a new one is made once (useCreateOnce) */
@@ -630,14 +627,8 @@ function Editor({ form, setForm, onLoad, onSaved, onGone }: { form: Form; setFor
 
           {/* two across: three were too narrow for a date and time, which got cut */}
           <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className={label} htmlFor="psa">{t("Starts", "تبدأ")}</label>
-              <input id="psa" type="datetime-local" className={field} value={form.startsAt} onChange={(e) => set("startsAt", e.target.value)} />
-            </div>
-            <div>
-              <label className={label} htmlFor="pea">{t("Ends (optional)", "تنتهي (اختياري)")}</label>
-              <input id="pea" type="datetime-local" className={field} value={form.endsAt} onChange={(e) => set("endsAt", e.target.value)} />
-            </div>
+            <WhenBox id="psa" label={t("Starts", "تبدأ")} value={form.startsAt} onChange={(v) => set("startsAt", v)} />
+            <WhenBox id="pea" label={t("Ends (optional)", "تنتهي (اختياري)")} value={form.endsAt} onChange={(v) => set("endsAt", v)} />
             <div>
               <label className={label} htmlFor="ppr">{t("Priority (0 to 100)", "الأولوية (0 إلى 100)")}</label>
               <input id="ppr" inputMode="numeric" dir="ltr" className={field} value={form.priority} onChange={(e) => set("priority", latin(e.target.value).replace(/\D/g, "").slice(0, 3))} />

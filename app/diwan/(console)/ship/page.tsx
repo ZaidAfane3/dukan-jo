@@ -733,7 +733,7 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
                 </div>
                 {k === "sameDay" && (
                   <label className={label}>
-                    {t("Last order time", "آخر وقت للطلب")}
+                    {t("Last order time (Jordan)", "آخر وقت للطلب (بتوقيت الأردن)")}
                     <select id="speed-cutoff" className={`${box} !w-auto min-w-[10rem]`} value={draft.sameDay.cutoff} onChange={(x) => setDraft((v) => ({ ...v, sameDay: { ...v.sameDay, cutoff: Number(x.target.value) } }))}>
                       {(CUTOFFS.includes(draft.sameDay.cutoff) ? CUTOFFS : [...CUTOFFS, draft.sameDay.cutoff].sort((a, b) => a - b)).map((h) => <option key={h} value={h}>{hourWords(h, lang)}</option>)}
                     </select>

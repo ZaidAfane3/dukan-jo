@@ -59,6 +59,12 @@ function storeCategory(products: Record<string, unknown>[], name: unknown, lang:
   return matchCategory(name, storeCategories(withOtherCategory(withCategoryNames(shown, list, lang), lang), lang, list), list);
 }
 
+/** A product's main category as the page names it in this language ("" for none) */
+function shownCategoryOf(p: Record<string, unknown>, lang: "en" | "ar", saved?: unknown[]): string {
+  const own = productCategories(p)[0];
+  return own ? withOtherCategory(withCategoryNames([{ category: own }], cleanCategoryList(saved), lang), lang)[0].category : "";
+}
+
 /* The canonical address of a store's page: a product (?p=<id>), an info page (?page=<id>, or its readable address when
    it has one: pageAddress.ts, the number leading to the same canonical) or a category
    (?category=<name>) the store really shows is its own address; anything else (a search, a cart link, made-up or old
@@ -158,7 +164,9 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const storeDesc = (lang === "en" ? store.setup.descriptionEn : store.setup.description) ?? "";
   const title = product && typeof product.name === "string" && product.name ? `${product.name} | ${storeName}` : cat ? `${cat} | ${storeName}` : storeName;
   const description = (product && typeof product.description === "string" && product.description ? product.description : cat ? [cat, storeDesc].filter(Boolean).join(" · ") : storeDesc).slice(0, 160);
-  const image = { url: `/${encodeURIComponent(store.setup.slug)}/og.png${pid ? `?p=${pid}${product && product.name !== saved?.name ? `&lang=${lang}` : ""}` : ""}`, width: 1200, height: 630, alt: title };
+  /* (always in this page's language: the card has words of its own, the currency's too) */
+  const card = [pid ? `p=${pid}` : "", store.onlyLang ? "" : `lang=${lang}`].filter(Boolean).join("&");
+  const image = { url: `/${encodeURIComponent(store.setup.slug)}/og.png${card ? `?${card}` : ""}`, width: 1200, height: 630, alt: title };
   /* the merchant's own tab icon (Store identity in the designer), from his saved design (else the starter he began
      from): when he has one it is the only one the page names, so no browser shows Bastah's instead */
   const tabIcon = (v: unknown) => (v && typeof v === "object" ? (v as { identity?: { favicon?: unknown } }).identity?.favicon : undefined);
@@ -225,7 +233,7 @@ async function StoreBody({ slug, searchParams, early = false }: { slug: string; 
   const read = store.status === "paused" && q.account === "returns" ? await rows(slug) : null;
   const returns = read && (await returnsWhilePaused(read));
   const product = store.status === "open" && view?.product != null ? store.products.find((x) => Number(x.id) === view.product) : undefined;
-  const ld = store.status !== "open" ? null : product ? productJsonLd({ slug: store.setup.slug, name: store.setup.name }, productInLang(product, lang)) : view?.cat ? categoryJsonLd({ slug: store.setup.slug, name: store.setup.name }, view.cat) : null;
+  const ld = store.status !== "open" ? null : product ? productJsonLd({ slug: store.setup.slug, name: store.setup.name }, productInLang(product, lang), shownCategoryOf(product, lang, store.categories)) : view?.cat ? categoryJsonLd({ slug: store.setup.slug, name: store.setup.name }, view.cat) : null;
   /* the store is drawn on the server with its products (PublicStore), on the product, page or category of the address,
      in the visitor's language */
   return (

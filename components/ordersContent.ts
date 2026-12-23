@@ -122,6 +122,11 @@ type OrdersCopy = {
   /* confirming an order (it takes its stock then), or bringing it back out of cancelled or refunded: a product no longer
      has enough stock for it ({items}) */
   noStock: string;
+  /* the same, for a line whose size or colour the product no longer has ({items}) */
+  sizeGone: string;
+  /* the same two when an Undo would take the stock again */
+  undoNoStock: string;
+  undoSizeGone: string;
   /* a cancel gave the stock back, but some pieces had no size left to go back to ({items}) */
   notBack: string;
   /* "+ New order" waits for the store's orders, so its number follows theirs */
@@ -131,6 +136,9 @@ type OrdersCopy = {
   /* the same with a status picked ({status}: its name), or a search typed: only those orders are counted */
   storeShownStatus: string;
   storeShownFound: string;
+  /* an empty board column whose orders are older than the ones loaded; the same with a filter on */
+  stageOlder: string;
+  stageNoMatch: string;
   loadMore: string;
   loadingMore: string;
   moreFailed: string;
@@ -251,11 +259,16 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     statusReturnOpen: "Products of this order came back. Record the money you returned in Return requests first.",
     statusChanged: "This order was changed elsewhere in the meantime. It now shows its latest status: change it again if you need to.",
     noStock: "Not enough stock left for this order: {items}. Add stock on the Products page, then try again.",
-    notBack: "The order is cancelled, but some pieces could not go back to stock because their size no longer exists: {items}. Update the stock on the Products page.",
+    undoNoStock: "Can't undo: not enough stock left for {items}.",
+    undoSizeGone: "Can't undo: this size or colour is no longer on the product: {items}.",
+    sizeGone: "This size or colour is no longer on the product: {items}. Add it back on the Products page, then try again.",
+    notBack: "Some pieces could not go back to stock because their size no longer exists: {items}. Update the stock on the Products page.",
     newOrderWait: "Wait until your store's orders have loaded.",
     storeShown: "Showing {n} of {total} orders from your store page",
     storeShownStatus: "Showing {n} of {total} orders from your store page: {status}",
     storeShownFound: "Showing {n} of {total} matching orders from your store page",
+    stageOlder: "Orders here are older and not loaded yet.",
+    stageNoMatch: "No match in the orders loaded so far.",
     loadMore: "Load more",
     loadingMore: "Loading…",
     moreFailed: "Couldn't load more. Try again.",
@@ -372,11 +385,16 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     statusReturnOpen: "عادت منتجات من هذا الطلب. سجّل المبلغ الذي أعدته في طلبات الإرجاع أولًا.",
     statusChanged: "تغيّر هذا الطلب من مكان آخر في هذه الأثناء. تظهر الآن آخر حالة له: غيّرها مرة أخرى إن احتجت.",
     noStock: "لا يكفي المخزون المتبقي لهذا الطلب: {items}. أضف مخزونًا من صفحة المنتجات ثم حاول مرة أخرى.",
-    notBack: "أُلغي الطلب، لكن بعض القطع لم تعد إلى المخزون لأن مقاسها لم يعد موجودًا: {items}. عدّل المخزون من صفحة المنتجات.",
+    undoNoStock: "تعذّر التراجع: لا يكفي المخزون المتبقي: {items}.",
+    undoSizeGone: "تعذّر التراجع: هذا المقاس أو اللون لم يعد موجودًا في المنتج: {items}.",
+    sizeGone: "هذا المقاس أو اللون لم يعد موجودًا في المنتج: {items}. أعد إضافته من صفحة المنتجات ثم حاول مرة أخرى.",
+    notBack: "بعض القطع لم تعد إلى المخزون لأن مقاسها لم يعد موجودًا: {items}. عدّل المخزون من صفحة المنتجات.",
     newOrderWait: "انتظر حتى يكتمل تحميل طلبات متجرك.",
     storeShown: "يظهر {n} من أصل {total} من طلبات صفحة متجرك",
     storeShownStatus: "يظهر {n} من أصل {total} من طلبات صفحة متجرك: {status}",
     storeShownFound: "يظهر {n} من أصل {total} من الطلبات المطابقة من صفحة متجرك",
+    stageOlder: "الطلبات هنا أقدم ولم تُحمّل بعد.",
+    stageNoMatch: "لا نتائج ضمن الطلبات المحمّلة حتى الآن.",
     loadMore: "عرض المزيد",
     loadingMore: "جارٍ التحميل…",
     moreFailed: "تعذّر تحميل المزيد. حاول مجددًا.",
@@ -434,11 +452,13 @@ const boardEn = {
   noSkip: "You can't skip a stage",
   noSkipMove: "Move it to «{status}» first",
   archivedOne: "Order #{n} moved to the archive",
-  archivedOneHint: "Find it in «Archive» at the top",
+  archivedOneHint: "Find it in «Archive»",
   archivedMany: (n: number) => `${countNum(n)} orders moved to the archive`,
-  archivedManyHint: "Find them in «Archive» at the top",
+  archivedManyHint: "Find them in «Archive»",
   archivedSome: "{x} of {n} orders moved to the archive",
   archivedSomeHint: "The rest didn't move and are still selected. Try them again.",
+  /* the ones he moved off Delivered in another tab or on another device ({list}: their numbers) */
+  archiveStayed: (list: string, n: number) => (n === 1 ? `Order ${list} is no longer Delivered, so it stayed on the board.` : `Orders ${list} are no longer Delivered, so they stayed on the board.`),
   archiveFirst: "Move it to Delivered first",
   selectedOne: "1 order selected",
   selectedMany: (n: number) => `${countNum(n)} orders selected`,
@@ -482,6 +502,8 @@ const boardEn = {
   backYes: "Put it back",
   backDone: "Order #{n} is back on the board",
   backDoneHint: "You'll find it under Delivered",
+  /* moved on in another tab or on another device: it left the archive then */
+  backAlready: "Order #{n} is already on the board: {status}",
   /* a cancelled or refunded order put back: it shows in the orders list under its status */
   backNoteIn: (status: string) => `The order shows again in the orders list under «${status}». Nothing in the order itself changes.`,
   backDoneHintIn: (status: string) => `You'll find it in the orders list under «${status}»`,
@@ -521,6 +543,7 @@ const boardEn = {
   archiveSearch: "Search by order number or customer",
   noResults: "No results",
   archiveEmpty: "Nothing in the archive yet",
+  chipEmpty: "No orders here",
   archiveEmptyWait: (when: string) => `Drag an order from Delivered onto «Archive», or wait ${when} after delivery.`,
   archiveEmptyManual: "Drag an order from Delivered onto «Archive» when you are done with it.",
   deliveredAgo: (days: number) => (days >= 2 ? `Delivered ${countNum(days)} days ago` : "Delivered recently"),
@@ -581,11 +604,12 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     noSkip: "لا يمكن تخطّي مرحلة",
     noSkipMove: "انقله إلى «{status}» أولًا",
     archivedOne: "نُقل الطلب #{n} إلى الأرشيف",
-    archivedOneHint: "تجده في «الأرشيف» أعلى الصفحة",
+    archivedOneHint: "تجده في «الأرشيف»",
     archivedMany: (n: number) => `${arFew(n) ? "نُقلت" : "نُقل"} ${arCount(n, { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" })} إلى الأرشيف`,
-    archivedManyHint: "تجدها في «الأرشيف» أعلى الصفحة",
+    archivedManyHint: "تجدها في «الأرشيف»",
     archivedSome: "نُقل {x} من أصل {n} من الطلبات إلى الأرشيف",
     archivedSomeHint: "الباقي لم يُنقل وما زال محددًا. حاول نقله مرة أخرى.",
+    archiveStayed: (list: string, n: number) => (n === 1 ? `الطلب ${list} لم يعد «تم التوصيل»، فبقي على اللوحة.` : n === 2 ? `الطلبان ${list} لم يعودا «تم التوصيل»، فبقيا على اللوحة.` : `الطلبات ${list} لم تعد «تم التوصيل»، فبقيت على اللوحة.`),
     archiveFirst: "انقل الطلب إلى «تم التوصيل» أولًا",
     selectedOne: "طلب واحد محدد",
     selectedMany: (n: number) => arCount(n, { one: "طلب واحد محدد", two: "طلبان محددان", few: "طلبات محددة", many: "طلبًا محددًا" }),
@@ -629,6 +653,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     backYes: "إعادة إلى اللوحة",
     backDone: "أُعيد الطلب #{n} إلى اللوحة",
     backDoneHint: "تجده في «تم التوصيل»",
+    backAlready: "الطلب #{n} موجود على اللوحة أصلًا: {status}",
     backNoteIn: (status: string) => `سيظهر الطلب من جديد في قائمة الطلبات ضمن «${status}». لن يتغيّر شيء في الطلب نفسه.`,
     backDoneHintIn: (status: string) => `تجده في قائمة الطلبات ضمن «${status}»`,
     order: "طلب",
@@ -666,6 +691,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     archiveSearch: "ابحث برقم الطلب أو اسم العميل",
     noResults: "لا نتائج",
     archiveEmpty: "لا طلبات في الأرشيف بعد",
+    chipEmpty: "لا طلبات هنا",
     archiveEmptyWait: (when: string) => `اسحب طلبًا من «تم التوصيل» إلى «الأرشيف»، أو انتظر ${when} بعد توصيله.`,
     archiveEmptyManual: "اسحب طلبًا من «تم التوصيل» إلى «الأرشيف» متى انتهيت منه.",
     deliveredAgo: (days: number) => (days >= 2 ? `سُلِّم قبل ${arCount(days, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" })}` : "سُلِّم قبل قليل"),
@@ -1197,6 +1223,21 @@ export const invoicePageCopy = {
   store: { ar: "المتجر", en: "Store" },
   contact: { ar: "تواصل مع المتجر", en: "Contact the store" },
 } as const;
+
+/** What to say when not every order went to the archive. `left`: how many did not go for no answer or a refusal (still
+    selected, to try again); `stayed`: the numbers of the ones no longer delivered. */
+export function archiveNote(lang: Lang, { total, left, stayed }: { total: number; left: number; stayed: number[] }): { title: string; hint: string } {
+  const b = boardCopy[lang];
+  const more = stayed.length - 5;
+  const names = stayed.slice(0, 5).map((n) => `\u2066#${n}\u2069`);
+  if (more > 0) names.push(lang === "ar" ? `${countNum(more)} غيرها` : `${countNum(more)} more`);
+  const last = names.length > 1 ? names.pop() : undefined;
+  const list = names.join(lang === "ar" ? "، " : ", ") + (last ? (lang === "ar" ? ` و${last}` : ` and ${last}`) : "");
+  const why = stayed.length ? b.archiveStayed(list, stayed.length) : "";
+  const moved = total - left - stayed.length;
+  if (moved > 0) return { title: b.archivedSome.replace("{x}", countNum(moved)).replace("{n}", countNum(total)), hint: [why, left ? b.archivedSomeHint : ""].filter(Boolean).join(" ") };
+  return left ? { title: ordersCopy[lang].statusFailed, hint: why } : { title: why, hint: "" };
+}
 
 /** An order's status in words, wherever a list or a file shows it: one he deleted (a cancelled order with his reason:
     records.ts deletedWhy) says «محذوف» */

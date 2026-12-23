@@ -599,6 +599,7 @@ export function OrderPanel({
 
 /* no Bastah Ship here: he sends an order he adds by hand himself, so Bastah never ships it (owner, 22 Dec 2026) */
 type Way = "own" | "pickup";
+type ManualBox = "name" | "phone" | "address" | "fee" | "products";
 export type ManualOrder = Pick<Order, "customer" | "phone" | "total" | "items" | "fulfil" | "city" | "address" | "delivery" | "pay" | "note" | "shipBy" | "taxNumber">;
 
 /* The manual order's delivery fee and total, to the fils (money has 3 decimals): the fee it starts from written to the
@@ -663,7 +664,8 @@ export function ManualOrderPanel({
   const [address, setAddress] = useState("");
   const [pay, setPay] = useState<"cliq" | "cash">("cliq");
   const [note, setNote] = useState("");
-  const [err, setErr] = useState<Partial<Record<"name" | "phone" | "address" | "fee" | "products", string>>>({});
+  /* the boxes that were wrong when he pressed «إنشاء»: each shows what is wrong with it now, so it goes once put right */
+  const [told, setTold] = useState<ManualBox[]>([]);
   const leave = useLeaveGuard(useChanged([lines, name, phone, way, city, fee, address, pay, note]));
   const close = () => leave(onClose);
 
@@ -676,11 +678,10 @@ export function ManualOrderPanel({
   const total = manualTotal(priced.map((x) => ({ price: x.price, qty: x.l.qty })), feeNow);
   const cityList = cities[lang];
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const next: typeof err = {};
+  const mobile = jordanMobile(`0${latin(phone).replace(/\D/g, "")}`) || jordanMobile(phone);
+  const wrong = () => {
+    const next: Partial<Record<ManualBox, string>> = {};
     if (visibleLength(name) < 2) next.name = o.errName;
-    const mobile = jordanMobile(`0${latin(phone).replace(/\D/g, "")}`) || jordanMobile(phone);
     if (!mobile) next.phone = b.errPhone;
     if (way !== "pickup") {
       if (visibleLength(address) < 4) next.address = o.errAddress;
@@ -689,7 +690,15 @@ export function ManualOrderPanel({
     if (!priced.length) next.products = b.errProducts;
     /* past what an order can be kept at (records.ts MAX_MONEY), its total would be lost */
     else if (total > ORDER_LIMITS.total) next.products = b.errTooBig;
-    setErr(next);
+    return next;
+  };
+  const now = told.length ? wrong() : {};
+  const err: Partial<Record<ManualBox, string>> = Object.fromEntries(told.map((k) => [k, now[k]]));
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const next = wrong();
+    setTold(Object.keys(next) as ManualBox[]);
     const first = (["name", "phone", "fee", "address"] as const).find((k) => next[k]);
     if (first) return document.getElementById(`mo-${first}`)?.focus();
     if (next.products) return;
@@ -711,8 +720,8 @@ export function ManualOrderPanel({
       taxNumber,
     });
   };
-  const inv = (k: keyof typeof err) => (err[k] ? { "aria-invalid": true as const, "aria-describedby": `mo-${k}-e` } : {});
-  const errLine = (k: keyof typeof err) => err[k] && <small className="ob-mo-err" id={`mo-${k}-e`}>{err[k]}</small>;
+  const inv = (k: ManualBox) => (err[k] ? { "aria-invalid": true as const, "aria-describedby": `mo-${k}-e` } : {});
+  const errLine = (k: ManualBox) => err[k] && <small className="ob-mo-err" id={`mo-${k}-e`}>{err[k]}</small>;
   const WAYS: [Way, string][] = [["own", b.ways.own], ["pickup", b.ways.pickup]];
 
   return (
@@ -820,7 +829,7 @@ export function ManualOrderPanel({
                 aria-checked={way === k}
                 onClick={() => {
                   setWay(k);
-                  setErr((x) => ({ ...x, fee: undefined, address: undefined }));
+                  setTold((x) => x.filter((box) => box !== "fee" && box !== "address"));
                 }}
               >
                 {l}

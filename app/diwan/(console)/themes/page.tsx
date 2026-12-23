@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { askConfirm } from "@/components/diwan/dialogs";
-import { Accent, Empty, area, Badge, Btn, SaveBtn, chip, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, SaveBtn, chip, field, Loaded, PageHead, send, useApi, useCreateOnce, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { useAskUnsaved } from "@/components/diwan/useUnsaved";
 import { useLeaveGuard } from "@/components/leaveGuard";
@@ -592,6 +592,7 @@ function NewTheme({ from, taken, onClose, onMade }: { from: ThemeInfo[]; taken: 
   const [err, setErr] = useState("");
   const leave = useLeaveGuard(!!(name.en.trim() || name.ar.trim()), busy);
   const close = () => leave(onClose);
+  const once = useCreateOnce();
   const choices = useMemo(() => [{ id: "starter", label: t("The starter design (Platform settings)", "التصميم الأساسي (إعدادات المنصة)") }, { id: "original", label: t("Bastah's original design", "تصميم بسطة الأصلي") }, ...[madaTheme, ...from].map((x) => ({ id: `theme:${x.id}`, label: t(`A copy of ${x.name.en}`, `نسخة من ${x.name.ar}`) }))], [from, t]);
 
   const make = async (e: React.FormEvent) => {
@@ -615,9 +616,14 @@ function NewTheme({ from, taken, onClose, onMade }: { from: ThemeInfo[]; taken: 
       const src = [madaTheme, ...from].find((x) => x.id === start.slice(6));
       if (src) design = src.build("en", { samples: true });
     }
-    const r = await send("/api/diwan/themes", "POST", { id: code, name, design });
+    /* the key goes by what was chosen, not by the id: the list may have loaded again since a lost answer, with the theme
+       made then in it, and the id would be another */
+    const r = await send("/api/diwan/themes", "POST", { id: code, name, design, requestKey: once.key({ name, start }) });
     setBusy(false);
-    if (r.ok) onMade(code);
+    if (r.ok) {
+      once.made();
+      onMade(r.data?.id ?? code);
+    }
     else setErr(t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
   };
 

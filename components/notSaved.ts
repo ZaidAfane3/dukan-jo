@@ -27,6 +27,9 @@ const FILES = "*files";
 /* said by a page or a file's own sending, with no key: what they are about */
 const ABOUT: Record<string, string> = { "theme-not-bought": DESIGN, "background-gone": DESIGN, "plan-video": DESIGN, "media-day": FILES, "media-full": FILES };
 
+/* the key whose content another one's save takes the place of: the designer's draft goes with the design saved from it */
+const REPLACES: Record<string, string> = { [DESIGN]: "seen-design-draft" };
+
 /* A saved value in its parts: a list by its items' ids, the rest by its fields. The setup's pickup and delivery are one
    part: one form saves them, and he may put a refused change right with either. */
 function partsOf(key: string, text: string | null | undefined): Map<string, string> {
@@ -52,6 +55,11 @@ export function noteNotSaved(why: string, key: string, back?: { mine?: string | 
   list = list.filter((r) => r.why !== why || (r.key !== key && r.key !== FILES));
   list.push({ why, key, at: stamp(), path: typeof window === "undefined" ? "" : (window.location?.pathname ?? ""), ...(back && parts?.length ? { kept: back.kept, parts } : {}) });
 }
+/** `key` was saved as `value`, naming pictures the server no longer has (`ids`): put right once the parts naming them change */
+export function noteGone(why: string, key: string, value: string, ids: string[]) {
+  const parts = [...partsOf(key, value)].filter(([, x]) => ids.some((id) => x.includes(id))).map(([p]) => p);
+  noteNotSaved(why, key, { kept: value, parts });
+}
 /** A note shown with no refusal noted for it: noted now, when what it is about is known */
 export function noteShown(why: string) {
   if (Object.hasOwn(ABOUT, why) && !list.some((r) => r.why === why)) noteNotSaved(why, ABOUT[why]);
@@ -71,12 +79,16 @@ export function noteSaved(key: string, value: string | null, at: number | undefi
   const path = window.location?.pathname ?? "";
   const now = partsOf(key, value);
   drop((r) => {
+    if (at > r.at && value !== null && r.key === REPLACES[key]) return true;
     if (at <= r.at || (r.key === FILES ? r.path !== path : r.key !== key)) return false;
     if (!r.parts) return true;
     const was = partsOf(key, r.kept);
     return r.parts.some((p) => now.get(p) !== was.get(p));
   });
 }
+/** `key` was taken away here and there was nothing of it: what could not be kept of it (this browser was full) is not wanted
+    any more */
+export const noteDropped = (key: string) => void (list.length && drop((r) => r.key === key && !r.parts));
 /** He pressed Save on the page it was refused on, with `key` as the server has it: he put it back himself (`at`: when he
     pressed). What his plan held back is still held back. */
 export function notePutBack(key: string, at: number) {

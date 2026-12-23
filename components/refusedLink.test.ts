@@ -172,7 +172,7 @@ describe("one key at fault in a request", () => {
     saveDesign("mine");
     expect(await sendNow()).toBe("refused");
     expect([...db.keys()].sort()).toEqual(["seen-maintenance", "seen-setup"]);
-    expect(said).toEqual(["too-big"]);
+    expect(said).toEqual(["design-too-big"]);
   });
   it("a refusal with no words of its own is still said", async () => {
     const f = globalThis.fetch;

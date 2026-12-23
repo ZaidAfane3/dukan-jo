@@ -142,9 +142,9 @@ export function ChangeEmailDialog({ current, onClose, onDone }: { current: strin
       {step === "email" ? (
         <>
           <label htmlFor="st-new-email" className="mb-1.5 block text-sm font-medium">{t("New email", "البريد الجديد")}</label>
-          <input id="st-new-email" type="email" dir="ltr" className={field} required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} data-autofocus />
+          <input id="st-new-email" type="email" dir="ltr" className={field} required maxLength={254} value={email} onChange={(e) => (setEmail(e.target.value), setErr(""))} data-autofocus />
           <div className="mt-4">
-            <OwnPasswordField t={t} value={myPassword} onChange={setMyPassword} />
+            <OwnPasswordField t={t} value={myPassword} onChange={(x) => (setMyPassword(x), setErr(""))} />
           </div>
         </>
       ) : (
@@ -159,7 +159,7 @@ export function ChangeEmailDialog({ current, onClose, onDone }: { current: strin
             autoComplete="one-time-code"
             value={code}
             /* a code typed in Arabic digits (٠-٩) counts the same as one in Latin digits */
-            onChange={(e) => setCode(codeDigits(e.target.value))}
+            onChange={(e) => (setCode(codeDigits(e.target.value)), setErr(""))}
             data-autofocus
           />
           <button

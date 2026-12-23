@@ -399,7 +399,7 @@ const real = {
     availItems: ["In stock", "Low stock", "Out of stock"],
     best: { title: "Best sellers", desc: "The products that sold the most units in the period." },
     restock: { title: "To restock", desc: "Products sold out or running low, fewest left first." },
-    left: (n: number, at: number) => `${n} left · low at ${at}`,
+    left: (n: number, at: number) => `${countNum(n)} left · low at ${countNum(at)}`,
   },
   ar: {
     notTracked: "لا يُتتبّع بعد",
@@ -446,7 +446,7 @@ const real = {
     availItems: ["متوفر", "مخزون منخفض", "نفد"],
     best: { title: "الأكثر مبيعًا", desc: "المنتجات التي بيع منها أكبر عدد من القطع خلال الفترة." },
     restock: { title: "لإعادة التخزين", desc: "منتجات نفدت أو قاربت على النفاد، الأقل أولًا." },
-    left: (n: number, at: number) => `باقٍ ${n} · الحد ${at}`,
+    left: (n: number, at: number) => `باقٍ ${countNum(n)} · الحد ${countNum(at)}`,
   },
 };
 
@@ -771,7 +771,7 @@ function VisitorsReport({ productNames }: { productNames: Map<number, string> })
               onMouseLeave={() => setHover(null)}
               onFocus={() => setHover(i)}
               onBlur={() => setHover(null)}
-              aria-label={`${b.label}: ${b.visitors} ${v.visitors(b.visitors)}`}
+              aria-label={`${b.label}: ${countNum(b.visitors)} ${v.visitors(b.visitors)}`}
               className={`flex-1 rounded-sm transition-all duration-500 ${hover === i ? "bg-deep" : b.visitors ? "bg-brand" : "bg-lavender-tint"}`}
               style={{ height: `${b.visitors ? Math.max((b.visitors / peak) * 100, 8) : 4}%` }}
             />
@@ -916,7 +916,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
                 {o.byDay.map((d) => (
                   <span
                     key={d.day}
-                    title={`${dayName(d.day)}: ${d.orders} · ${money2(d.sales)}`}
+                    title={`${dayName(d.day)}: ${countNum(d.orders)} · ${money2(d.sales)}`}
                     className={`flex-1 rounded-sm transition-all duration-500 ${d.orders ? "bg-brand" : "bg-lavender-tint"}`}
                     style={{ height: `${d.orders ? Math.max((d.orders / peak) * 100, 8) : 4}%` }}
                   />
@@ -955,7 +955,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
     const keys = PAY_KEYS.filter((k) => k !== "none" || p.none.count > 0);
     return (
       <div className={grid}>
-        {card("rp-methods", w.methods, <Bars rows={keys.map((k) => ({ label: w.pays[k], value: p[k].count, shown: `${p[k].count} · ${money2(p[k].sum)}`, pay: k === "none" ? undefined : k }))} />, false)}
+        {card("rp-methods", w.methods, <Bars rows={keys.map((k) => ({ label: w.pays[k], value: p[k].count, shown: `${countNum(p[k].count)} · ${money2(p[k].sum)}`, pay: k === "none" ? undefined : k }))} />, false)}
         {card("rp-online", w.electronic, <Rate value={ratePercent(online, known)} tone="text-success" labels={w.electronicItems} a={online} b={known} />)}
       </div>
     );

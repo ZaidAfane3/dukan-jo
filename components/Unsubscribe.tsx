@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { UNSUB_REASONS, type UnsubReason } from "./campaignRules";
 import { BastahLogo } from "./BastahLogo";
+import { brandName } from "./content";
+import { usePageTitle } from "./pageTitle";
 
 /* The page a store's campaign email links to for "Unsubscribe" (app/unsubscribe, server/campaigns.ts), and where a mail
    app's own "Unsubscribe" leads when it opens the address in a browser. One click (owner, 19 Dec 2026): the server's
@@ -91,6 +93,7 @@ const undoneHere = (t: string) => {
 export function Unsubscribe({ token, store, logo, lang: first }: { token: string; store: string; logo: string; lang: "ar" | "en" }) {
   const [lang, setLang] = useState(first);
   const w = words[lang];
+  usePageTitle(`${brandName(lang)} | ${w.again}`);
   const [state, setState] = useState<State>("working");
   const [busy, setBusy] = useState<Action | null>(null);
   const [problem, setProblem] = useState<{ what: "fail" | "slow" | "bad"; retry: Action } | null>(null);

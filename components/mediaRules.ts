@@ -34,6 +34,20 @@ export const MEDIA_LIMITS = {
   accountDayBytes: 250_000_000,
 } as const;
 
+/** Why a picture was not taken though nothing is wrong with it: the store's room for pictures, or what it may send in a day,
+    is used up. Said in the form he picked it in. */
+export type PictureLimit = "full" | "day";
+export const pictureLimitWords: Record<"en" | "ar", Record<PictureLimit, string>> = {
+  en: {
+    full: "The picture was not added: your store's space for pictures is full. Remove some pictures, then add it again.",
+    day: "The picture was not added: you've uploaded a lot of pictures today. Add it again tomorrow.",
+  },
+  ar: {
+    full: "لم تُضف الصورة: امتلأت مساحة الصور في متجرك. احذف بعض الصور ثم أضفها مرة أخرى.",
+    day: "لم تُضف الصورة: رفعت الكثير من الصور اليوم. أضفها مرة أخرى غدًا.",
+  },
+};
+
 /** The longest side the browser shrinks a picture of each kind to, in pixels */
 export const MEDIA_SIDE: Record<MediaKind, number> = { product: 1600, logo: 1600, design: 2400, background: 2400 };
 

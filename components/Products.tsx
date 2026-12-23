@@ -16,7 +16,7 @@ import { SEARCH_OPEN } from "./searchSources";
 import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { FILTER_KEYS, kindWords, productsCopy, type FilterKey } from "./productsContent";
-import { SizesEditor, sortSizes } from "./SizesEditor";
+import { SizesEditor, sortSizes, type SizeRow } from "./SizesEditor";
 import { ColoursEditor, colourTotal, colourWords, moveCells, type ColourDraft } from "./ColoursEditor";
 import { moveSizeSkus } from "./sizeMoves";
 import { usePrefs } from "./Prefs";
@@ -28,7 +28,8 @@ import { nextProductId } from "./productIds";
 import { checkProductStep } from "./setup";
 import { FocusPicker } from "./FocusPicker";
 import { cutKeptAs, ImageCropper } from "./ImageCropper";
-import { keepPicture, uploadImage } from "./media";
+import { keepNewPicture, uploadImage } from "./media";
+import { pictureLimitWords, type PictureLimit } from "./mediaRules";
 import { onServer } from "./merchantApi";
 import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanInvoice, cleanProduct, cleanProductWords, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type ProductColour, type SendBy } from "./records";
 import { cleanLine, cleanLines, imageRules, mostBytes } from "./safe";
@@ -42,7 +43,7 @@ import { categoryRenames, categorySearchNames, matchCategory, renamedCategory, s
 import { readCategoryList } from "./storefront/useStoreData";
 import { foldText, searchWords } from "./storefront/search";
 import { loadConfig } from "./storefront/storage";
-import { PRODUCT_KINDS, colourHex, colourWord, kindHasSizes, kindShips, sizeName, sizeTwice, unitPrice, type ProductKind } from "./safeOrder";
+import { PRODUCT_KINDS, colourHex, colourWord, kindHasSizes, kindShips, renamedSizes, sizeKey, sizeName, sizeOf, sizeTwice, unitPrice, type ProductKind, type SizeStock } from "./safeOrder";
 import type { Lang } from "./content";
 import { arCount, countNum } from "./arCount";
 import { dropUndos, listUndo, offerUndo } from "./undo";
@@ -67,7 +68,7 @@ import type { SalesTax } from "./diwan/platformSettings";
 type Draft = {
   kind: ProductKind;
   /* clothing and shoes: each size and how many of it (typed, so a string) */
-  sizes: { name: string; quantity: string }[];
+  sizes: SizeRow[];
   /* clothing and shoes: a picture of the size chart ("" none) */
   sizeChart: string;
   /* «ألوان المنتج»: the product has colours (ColoursEditor.tsx), each its own pictures (colourPics) and stock */
@@ -168,18 +169,18 @@ const whole = (v: string, max?: number) => typedCount(v, max);
 
 /** The stock to save for a product he edited: what he changed in the editor (each size on its own), added to the stock
     the product has now. Pieces sold (or given back) since the editor was opened, on the store or in another tab, stay
-    counted, so his save never puts sold pieces back on sale. A size that is new or renamed gets what he typed, and a
-    product that had no limit, or now has none, gets what he typed too. */
-function stockSince(typed: { quantity: number; sizes: { name: string; quantity: number }[] }, opened: Product | null, now: Product | undefined) {
+    counted, so his save never puts sold pieces back on sale. A size that is new gets what he typed, one he renamed
+    is counted from the name it had (`before`, sizesBefore), and a product that had no limit, or now has none, gets what
+    he typed too. */
+function stockSince(typed: { quantity: number; sizes: SizeStock[] }, opened: Product | null, now: Product | undefined, before: (name: string) => string) {
   if (!opened || !now) return typed;
   const keep = (n: number) => Math.max(0, Math.min(MAX_COUNT, n));
   if (typed.sizes.length) {
     const was = opened.sizes ?? [];
     const has = now.sizes ?? [];
-    const key = (n: string) => n.toLowerCase();
     const sizes = typed.sizes.map((z) => {
-      const a = was.find((x) => key(x.name) === key(z.name));
-      const b = has.find((x) => key(x.name) === key(z.name));
+      const a = sizeOf(was, before(z.name));
+      const b = sizeOf(has, before(z.name));
       return a && b ? { ...z, quantity: keep(b.quantity + z.quantity - a.quantity) } : z;
     });
     return { quantity: sizes.reduce((n, z) => n + z.quantity, 0), sizes };
@@ -188,17 +189,29 @@ function stockSince(typed: { quantity: number; sizes: { name: string; quantity: 
   return { ...typed, quantity: keep(now.quantity + typed.quantity - opened.quantity) };
 }
 
+/** The name each size of the form had when it opened: a renamed row's old one, its own name for the others, and "" (none) for
+    a size he added under a name another row had */
+function sizesBefore(rows: SizeRow[]): (name: string) => string {
+  const from = new Map(rows.filter((z) => z.from).map((z) => [sizeKey(z.name), z.from as string]));
+  const taken = new Set([...from.values()].map(sizeKey));
+  return (name) => from.get(sizeKey(name)) ?? (taken.has(sizeKey(name)) ? "" : name);
+}
+
 /** The same for a product in colours: each colour's stock (of each size) he changed in the editor, added to what that
     colour has now, so pieces sold meanwhile stay sold; a new colour (or size) gets what he typed. Then the product's
     totals (each size's and its quantity) are all its colours together. */
-function coloursSince(typed: NonNullable<Product["colours"]>, sizes: { name: string; quantity: number }[], opened: Product | null, now: Product | undefined) {
+function coloursSince(typed: NonNullable<Product["colours"]>, sizes: SizeStock[], opened: Product | null, now: Product | undefined, before: (name: string) => string) {
   const keep = (n: number) => Math.max(0, Math.min(MAX_COUNT, n));
   const colours = typed.map((c) => {
     const a = opened?.colours?.find((x) => x.id === c.id);
     const b = now?.colours?.find((x) => x.id === c.id);
     if (!a || !b) return c;
     if (c.sizes) {
-      const cells = Object.fromEntries(Object.entries(c.sizes).map(([k, v]) => [k, a.sizes && b.sizes && k in a.sizes && k in b.sizes ? keep(b.sizes[k] + v - a.sizes[k]) : v]));
+      const cells = Object.fromEntries(Object.entries(c.sizes).map(([k, v]) => {
+        const x = sizeOf(opened?.sizes ?? [], before(k))?.name;
+        const y = sizeOf(now?.sizes ?? [], before(k))?.name;
+        return [k, a.sizes && b.sizes && x !== undefined && y !== undefined && x in a.sizes && y in b.sizes ? keep(b.sizes[y] + v - a.sizes[x]) : v];
+      }));
       return { ...c, sizes: cells };
     }
     return a.quantity !== undefined && b.quantity !== undefined ? { ...c, quantity: keep(b.quantity + (c.quantity ?? 0) - a.quantity) } : c;
@@ -482,9 +495,11 @@ export function Products() {
     const before = itemsNow.current;
     itemsNow.current = next;
     setItems(next);
+    const live = new Set(before.filter((x) => !x.deletedAt).map((x) => x.id));
     offerUndo({
       scope: "products",
       label,
+      adds: next.filter((x) => !x.deletedAt && !live.has(x.id)).map((x) => x.id),
       undo: listUndo({
         before,
         after: next,
@@ -537,8 +552,11 @@ export function Products() {
   const formRef = useRef<HTMLFormElement>(null);
   /* The product's photos: shrunk and saved with the product, so the store shows them */
   const [photos, setPhotos] = useState<string[]>([]);
-  /* what went wrong with the last photos picked: a file refused ("bad"), or more than fit ("max") */
-  const [photoBad, setPhotoBad] = useState<false | "bad" | "max">(false);
+  /* what went wrong with the last photos picked: a file refused ("bad"), more than fit ("max"), or no room for pictures
+     in the store or in the day ("full", "day") */
+  const [photoBad, setPhotoBad] = useState<false | "bad" | "max" | PictureLimit>(false);
+  /* a photo just cut, on its way: Save waits for it */
+  const [cutBusy, setCutBusy] = useState(0);
   /* photos still on their way: shown blurred with the Lavender scan line moving over them until they arrive */
   const [pending, setPending] = useState<{ key: number; url: string }[]>([]);
   const pendingKey = useRef(0);
@@ -574,7 +592,7 @@ export function Products() {
   const snapshot = (d: Draft, imgs: string[], f: { x: number; y: number }) => JSON.stringify([d, imgs, f]);
   /* a new category typed but not added yet is a change too: Save keeps it */
   /* pictures still on their way are changes too: leaving would lose them */
-  const sending = uploading > 0 || (kindHasSizes(draft.kind) && chartBusy) || colourBusy > 0;
+  const sending = uploading > 0 || cutBusy > 0 || (kindHasSizes(draft.kind) && chartBusy) || colourBusy > 0;
   const dirty = editing !== null && (saving.refused || sending || snapshot(draft, photos, focus) !== clean || cleanLine(typedCat, NEW_CATEGORY_MAX) !== cleanCat);
   /* for the close after "Saved": a change typed during that moment keeps the editor open */
   const dirtyNow = useRef(false);
@@ -682,7 +700,7 @@ export function Products() {
 
   const openEdit = (x: Product) => {
     /* known sizes smallest first, as the editor lists them (a product saved in another order opens in this one) */
-    const sizesD = sortSizes((x.sizes ?? []).map((z) => ({ name: z.name, quantity: String(z.quantity) })));
+    const sizesD = sortSizes((x.sizes ?? []).map((z): SizeRow => ({ name: z.name, quantity: String(z.quantity), from: z.name, ...(z.was ? { was: z.was } : {}) })));
     const d: Draft = {
       kind: x.kind ?? "standard",
       sizes: sizesD,
@@ -862,11 +880,13 @@ export function Products() {
 
   /* A signed-in store sends each photo to Bastah's server (shrunk in the browser first, components/media.ts) and keeps its
      address. Signed out or in the tour, or when it can't be sent right now, it is shrunk to a small picture kept in this
-     browser (so a few of them fit in its storage); the next save sends it. */
-  const onePhoto = async (f: File): Promise<string | null> => {
+     browser (so a few of them fit in its storage); the next save sends it. With no room for pictures left (or none today)
+     it is not taken at all, and the form says so: kept inside the product, a few of them would fill the product list. */
+  const onePhoto = async (f: File): Promise<string | { limit: PictureLimit } | null> => {
     if (onServer()) {
-      const up = await uploadImage(f, "product");
+      const up = await uploadImage(f, "product", { quiet: true });
       if ("url" in up) return up.url;
+      if (up.problem === "full" || up.problem === "day") return { limit: up.problem };
       /* not a picture we take: no use trying again here */
       if (up.problem === "type" || up.problem === "size" || up.problem === "broken" || up.problem === "dimensions" || up.problem === "empty") return null;
     }
@@ -891,9 +911,10 @@ export function Products() {
     });
     /* another product was opened meanwhile: these photos are not its own */
     if (photoRound.current !== round) return;
-    const ok = made.filter((u): u is string => !!u);
+    const ok = made.filter((u): u is string => typeof u === "string");
+    const limit = made.find((u): u is { limit: PictureLimit } => !!u && typeof u === "object")?.limit;
     /* a file that is not a picture or is too big, and pictures past the ones that fit, are reported, not dropped silently */
-    setPhotoBad(ok.length < taken.length || taken.length < fits.length ? "bad" : fits.length < files.length ? "max" : false);
+    setPhotoBad(limit ?? (ok.length < taken.length || taken.length < fits.length ? "bad" : fits.length < files.length ? "max" : false));
     setPhotos((cur) => [...cur, ...ok].slice(0, MAX_PHOTOS));
   };
 
@@ -955,16 +976,22 @@ export function Products() {
           ...(sized ? { sizes: Object.fromEntries(namedSizes.map((x) => [x.name, cnt(c.cells[x.i])])) } : { quantity: cnt(c.qty) }),
         }))
       : [];
-    const sizes = sortSizes(
+    /* a size another device renamed since the form opened: the name it has there stays among its old ones */
+    const sizesNow = (typeof editing === "number" && itemsNow.current.find((x) => x.id === editing)?.sizes) || [];
+    const oldNames = (z: SizeRow) => {
+      const n = z.from ? sizeOf(sizesNow, z.from) : undefined;
+      return n && n.name !== z.from ? [...(z.was ?? []), ...(n.was ?? []), n.name] : z.was;
+    };
+    const sizes = sortSizes(renamedSizes(
       draft.sizes
-        .map((z) => ({ name: sizeName(z.name), quantity: byColour ? colours.reduce((n, c) => n + (c.sizes?.[sizeName(z.name)] ?? 0), 0) : Math.max(0, Math.floor(Number(z.quantity) || 0)) }))
+        .map((z) => ({ from: z.from, was: oldNames(z), name: sizeName(z.name), quantity: byColour ? colours.reduce((n, c) => n + (c.sizes?.[sizeName(z.name)] ?? 0), 0) : Math.max(0, Math.floor(Number(z.quantity) || 0)) }))
         .filter((z) => z.name),
-    );
+    ));
     const colourSum = colours.reduce((n, c) => n + (c.quantity ?? 0), 0);
     const bad = productProblems({ name: draft.name, price, sale, images: shownPhotos, quantity: byColour && !sized ? colourSum : quantity, unlimited: draft.unlimited, kind: draft.kind, sizes });
     if (bad.includes("name")) next.name = p.errName;
     /* a photo still on its way would be left out: Save says to wait for it (the mock-up's message) */
-    if (uploading > 0) next.images = p.imagesUploading;
+    if (uploading > 0 || cutBusy > 0) next.images = p.imagesUploading;
     else if (bad.includes("images")) next.images = p.errImages;
     if (bad.includes("price")) next.price = p.errPrice;
     if (bad.includes("sale")) next.sale = p.errSale;
@@ -1062,8 +1089,8 @@ export function Products() {
       /* the stock he typed, as a change from what the editor opened with: what sold meanwhile is not put back */
       const now = list.find((x) => x.id === editing);
       /* a product in colours: each colour (and size) on its own, then the totals from them */
-      if (!base.unlimited && byColour) Object.assign(base, coloursSince(base.colours ?? [], base.sizes, opened.current, now));
-      else if (!base.unlimited) Object.assign(base, stockSince({ quantity: base.quantity, sizes: base.sizes }, opened.current, now));
+      if (!base.unlimited && byColour) Object.assign(base, coloursSince(base.colours ?? [], base.sizes, opened.current, now, sizesBefore(draft.sizes)));
+      else if (!base.unlimited) Object.assign(base, stockSince({ quantity: base.quantity, sizes: base.sizes }, opened.current, now, sizesBefore(draft.sizes)));
       /* if the product was removed meanwhile (in another tab), his edits bring it back instead of being lost */
       change(
         now ? list.map((x) => (x.id === editing ? { ...x, ...base } : x)) : [{ id: editing as number, created: Date.now(), ...base }, ...list],
@@ -1086,14 +1113,15 @@ export function Products() {
               if (!hit) return c;
               return { ...c, qty: hit.quantity !== undefined ? String(hit.quantity) : c.qty, cells: hit.sizes ? draft.sizes.map((z, i) => (sizeName(z.name) ? String(hit.sizes?.[sizeName(z.name)] ?? 0) : c.cells[i] ?? "")) : c.cells };
             }),
-            ...(sized ? { sizes: draft.sizes.map((z) => { const h = (saved.sizes ?? []).find((x) => x.name.toLowerCase() === sizeName(z.name).toLowerCase()); return h ? { ...z, quantity: String(h.quantity) } : z; }) } : { quantity: String(saved.quantity) }),
+            ...(sized ? { sizes: draft.sizes.map((z) => { const h = (saved.sizes ?? []).find((x) => x.name.toLowerCase() === sizeName(z.name).toLowerCase()); return h ? { ...z, quantity: String(h.quantity), from: h.name, was: h.was } : z; }) } : { quantity: String(saved.quantity) }),
           }
       : sized
         ? {
             ...draft,
             sizes: draft.sizes.map((z) => {
               const hit = (saved.sizes ?? []).find((x) => x.name.toLowerCase() === sizeName(z.name).toLowerCase());
-              return hit ? { ...z, quantity: String(hit.quantity) } : z;
+              /* (its name now is the one the next rename keeps) */
+              return hit ? { ...z, quantity: String(hit.quantity), from: hit.name, was: hit.was } : z;
             }),
           }
         : { ...draft, quantity: String(saved.quantity) };
@@ -1598,7 +1626,7 @@ export function Products() {
                           )}
                         />
                       </div>
-                      {photoBad && <p role="alert" className="pp-err">{photoBad === "max" ? p.imagesMax : p.imagesBad}</p>}
+                      {photoBad && <p role="alert" className="pp-err">{photoBad === "max" ? p.imagesMax : photoBad === "bad" ? p.imagesBad : pictureLimitWords[lang][photoBad]}</p>}
                       {errors.images && <p role="alert" className="pp-err">{errors.images}</p>}
                     </div>
 
@@ -1951,13 +1979,20 @@ export function Products() {
               onCancel={closeCrop}
               onDone={(url) => {
                 const at = cropShown;
+                const was = photos[at];
                 setPhotos((cur) => cur.map((x, j) => (j === at ? url : x)));
+                setPhotoBad(false);
                 closeCrop();
-                void keepPicture(url, "product").then((kept) => {
-                  if (kept === url) return;
-                  cutKeptAs(url, kept);
-                  setPhotos((cur) => cur.map((x) => (x === url ? kept : x)));
-                });
+                setCutBusy((n) => n + 1);
+                void keepNewPicture(url, "product")
+                  .then((r) => {
+                    /* no room for the cut one: the photo goes back to how it was */
+                    const kept = "url" in r ? r.url : was;
+                    if ("problem" in r) setPhotoBad(r.problem);
+                    else if (kept !== url) cutKeptAs(url, kept);
+                    if (kept !== url) setPhotos((cur) => cur.map((x) => (x === url ? kept : x)));
+                  })
+                  .finally(() => setCutBusy((n) => n - 1));
               }}
             />
           </div>

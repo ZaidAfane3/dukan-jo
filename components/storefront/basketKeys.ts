@@ -1,3 +1,4 @@
+import { sizeOf } from "../safeOrder";
 import type { StoreProduct } from "./useStoreData";
 
 /* The basket's entry of one product (StorefrontTheme's qty, the kept basket in visitorBasket.ts): its id, "id|size" for
@@ -55,4 +56,21 @@ export function lineStock(p: StoreProduct, size?: string | null, colour?: string
     return p.unlimited ? p.quantity : c.quantity;
   }
   return size ? p.sizes?.find((z) => z.name === size)?.quantity ?? 0 : p.quantity;
+}
+
+/** The basket after the store's products were read again: a size the merchant renamed meanwhile goes on under its name now
+    (safeOrder sizeOf), so its line keeps its stock and its buttons. The same object when nothing is renamed. */
+export function withSizesNow<T extends Record<string, number> | null>(basket: T, products: StoreProduct[]): T {
+  if (!basket) return basket;
+  let changed = false;
+  const next: Record<string, number> = {};
+  for (const [k, n] of Object.entries(basket)) {
+    const { id, size, colour } = basketParts(k);
+    const p = size ? products.find((x) => String(x.id) === id) : undefined;
+    const now = p?.sizes?.length ? sizeOf(p.sizes, size)?.name : undefined;
+    const key = now && now !== size ? basketKey(Number(id), now, colour) : k;
+    if (key !== k) changed = true;
+    next[key] = (next[key] ?? 0) + n;
+  }
+  return changed ? (next as T) : basket;
 }

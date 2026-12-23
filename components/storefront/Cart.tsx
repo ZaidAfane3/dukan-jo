@@ -637,7 +637,7 @@ function PolicyLink({ link, newTab }: { link: StorePolicyLink; newTab: string })
   );
 }
 
-export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, showStep, doneWords, hide = [], checkoutWord = "", buyNowWord = "", orderTo, notice, onNoticeSeen, onFree, autoDiscounts, quick = false, terms, policies = [], catList }: { /* the store's published policies (returns, terms, privacy) in the visitor's language: links by the order button, the return policy on the thank-you. `href`: its own address (opens in a new tab, the checkout stays); else `onOpen` opens it in the store */ policies?: StorePolicyLink[]; /* his categories list: a discount on categories covers a product by either name of one, as the server reads it */ catList?: CategoryItem[]; /* «أوافق على الشروط» / "I agree to the terms" (designer: cart, cart.terms): a tick box the customer must tick before placing the order, with the store's words ("": the store's own) and a way to open the page it names */ terms?: { text: string; onOpen?: () => void }; open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; /* an order is in: which checkout it came from and the lines it holds, so only those leave the basket */ onCleared: (from: Checkout, ordered: readonly PricedLine[]) => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; /* the designer's page menu: the step of the checkout to show (the thank-you with a sample order) */ showStep?: "cart" | "details" | "done"; /* the merchant's own thank-you title and message ("": the store's own words) */ doneWords?: { title: string; text: string }; /* the parts he switched off in the designer (suggestions, coupon box) */ hide?: CartPart[]; /* his own words for the Checkout button ("": the store's) */ checkoutWord?: string; /* his own words for the «اشترِ الآن» / "Buy it now" button, the title of its checkout too ("": the store's) */ buyNowWord?: string; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the free delivery offer as this basket stands (FreeShown), so the store's bar and product page say what the cart does */ onFree?: (v: FreeShown) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; shipSpeeds?: string[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[]; /* «اشترِ الآن» / "Buy it now": `lines` are the one product bought now (not the basket), the panel opens on the
+export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, showStep, doneWords, hide = [], checkoutWord = "", buyNowWord = "", orderTo, notice, onNoticeSeen, onFree, autoDiscounts, quick = false, basketAsked = 0, terms, policies = [], catList }: { /* goes up each time the store opens the panel to show the basket itself ("View cart"), whatever step it was left on */ basketAsked?: number; /* the store's published policies (returns, terms, privacy) in the visitor's language: links by the order button, the return policy on the thank-you. `href`: its own address (opens in a new tab, the checkout stays); else `onOpen` opens it in the store */ policies?: StorePolicyLink[]; /* his categories list: a discount on categories covers a product by either name of one, as the server reads it */ catList?: CategoryItem[]; /* «أوافق على الشروط» / "I agree to the terms" (designer: cart, cart.terms): a tick box the customer must tick before placing the order, with the store's words ("": the store's own) and a way to open the page it names */ terms?: { text: string; onOpen?: () => void }; open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; /* an order is in: which checkout it came from and the lines it holds, so only those leave the basket */ onCleared: (from: Checkout, ordered: readonly PricedLine[]) => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; /* the designer's page menu: the step of the checkout to show (the thank-you with a sample order) */ showStep?: "cart" | "details" | "done"; /* the merchant's own thank-you title and message ("": the store's own words) */ doneWords?: { title: string; text: string }; /* the parts he switched off in the designer (suggestions, coupon box) */ hide?: CartPart[]; /* his own words for the Checkout button ("": the store's) */ checkoutWord?: string; /* his own words for the «اشترِ الآن» / "Buy it now" button, the title of its checkout too ("": the store's) */ buyNowWord?: string; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the free delivery offer as this basket stands (FreeShown), so the store's bar and product page say what the cart does */ onFree?: (v: FreeShown) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; shipSpeeds?: string[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[]; /* «اشترِ الآن» / "Buy it now": `lines` are the one product bought now (not the basket), the panel opens on the
      details, and the basket (kept on the server for reminders too) is left as it is */ quick?: boolean }) {
   const w = words[lang];
   /* the public store: after an order (or a "changed" answer) the store's products are read again, so what just sold out shows as sold out */
@@ -653,6 +653,14 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const view = views[which];
   const setView = (c: Checkout, v: Partial<CheckoutView> | ((x: CheckoutView) => Partial<CheckoutView>)) => setViews((m) => ({ ...m, [c]: { ...m[c], ...(typeof v === "function" ? v(m[c]) : v) } }));
   const { lost, step, sendErr, placed } = view;
+  /* the store asked for the basket itself ("View cart" on the "added" box): never the details he left it on. A
+     thank-you he has not seen yet stays: it is the only word that his order is in */
+  const askedWas = useRef(basketAsked);
+  useEffect(() => {
+    if (askedWas.current === basketAsked) return;
+    askedWas.current = basketAsked;
+    setView("basket", (x) => (x.step === "details" ? { step: "cart" } : {}));
+  }, [basketAsked]);
   const setLost = (v: LostLine[]) => setView(which, { lost: v });
   const setStep = (v: Step | ((x: Step) => Step)) => setView(which, (x) => ({ step: typeof v === "function" ? v(x.step) : v }));
   const setSendErr = (v: string) => setView(which, { sendErr: v });
@@ -1593,6 +1601,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const s = skins[look] ?? skins.drawer;
   const luxe = look === "luxe";
   const count = lines.reduce((n, l) => n + l.qty, 0);
+  /* nothing left to order (emptied in another tab, its last product gone): said on every step but the thank-you. His
+     step and what he typed wait, for a basket that fills again. Not while his order is being sent: its answer comes */
+  const nothing = lines.length === 0 && step !== "done" && !(sending && step === "details");
   const progress = freeNow || !freeLeft ? 100 : (afterCoupon / (afterCoupon + freeLeft)) * 100;
   const next = () => (step === "cart" ? setStep("details") : place());
   /* every way to pay is off (Bastah's settings in Diwan, or none he chose), or no delivery set up and no pickup: no
@@ -2204,7 +2215,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         {guard("last")}
         {luxe ? (
           <div className={s.head}>
-            <div>{step === "details" && back}</div>
+            <div>{step === "details" && !nothing && back}</div>
             <div className="text-center">
               {title}
               <span aria-hidden className="mx-auto mt-1.5 flex items-center justify-center gap-2 text-[var(--sf-accent)]">
@@ -2217,7 +2228,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           </div>
         ) : (
           <div className={s.head}>
-            {step === "details" ? back : title}
+            {step === "details" && !nothing ? back : title}
             {closeBtn}
           </div>
         )}
@@ -2227,8 +2238,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           <div className={s.body}>
           {step === "done" ? (
             doneView
-          ) : lines.length === 0 && step === "cart" ? (
-            lostShown.length ? soldOutView : emptyView
+          ) : nothing ? (
+            /* ("Buy it now" holds one product: it can only have gone, his cart is not what is empty) */
+            lostShown.length || quick ? soldOutView : emptyView
           ) : luxe ? (
             <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-[minmax(0,1fr)_330px] md:gap-10">
               <div>{step === "details" ? (ordersPaused ? pausedView : detailsView) : cartView}</div>

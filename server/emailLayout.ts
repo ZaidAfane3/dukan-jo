@@ -342,7 +342,7 @@ function receiptBox(lang: EmailLang, r: EmailReceipt): string {
 
   const sums = r.sums.length
     ? `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0">${r.sums
-        .map((x) => `<tr>${td(start, `font-size:14px;line-height:1.5;color:${MUTED}`, `${escapeHtml(x.label)}${x.note ? `<br><span style="font-size:12px">${escapeHtml(x.note)}</span>` : ""}`)}${td(end, `font-size:14px;line-height:1.5;font-weight:700;color:${INK};white-space:nowrap;vertical-align:top`, escapeHtml(x.value))}</tr>`)
+        .map((x) => `<tr>${td(start, `padding-${end}:12px;font-size:14px;line-height:1.5;color:${MUTED};word-break:break-word`, `${escapeHtml(x.label)}${x.note ? `<br><span style="font-size:12px">${escapeHtml(x.note)}</span>` : ""}`)}${td(end, `font-size:14px;line-height:1.5;font-weight:700;color:${INK};white-space:nowrap;vertical-align:top`, escapeHtml(x.value))}</tr>`)
         .join("")}</table>`
     : "";
   const total = `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="margin-top:${r.sums.length ? 10 : 0}px;border-top:2px solid ${INK}"><tr>
@@ -357,7 +357,7 @@ function receiptBox(lang: EmailLang, r: EmailReceipt): string {
   const mark = r.sums.length ? `background-image:url('${brand("mark")}');background-repeat:no-repeat;background-position:${end} bottom;background-size:84px 97px` : "";
 
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 24px"><tr><td align="center">
-<table role="presentation" width="${SLIP_W}" cellpadding="0" cellspacing="0" style="width:100%;max-width:${SLIP_W}px;margin:0 auto">
+<table role="presentation" width="${SLIP_W}" cellpadding="0" cellspacing="0" style="width:100%;max-width:${SLIP_W}px;table-layout:fixed;margin:0 auto">
 <tr><td style="font-size:0;line-height:0">${edgeImg("top")}</td></tr>
 <tr><td class="dk-slip" bgcolor="${PAPER}" style="background-color:${PAPER};background-image:url('${brand("paper")}');padding:10px 26px 20px">
 ${head}${facts}${dashed()}${items}${r.sums.length ? dashed("10px 0 12px") : `<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>`}

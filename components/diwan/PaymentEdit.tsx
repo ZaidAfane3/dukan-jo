@@ -156,9 +156,9 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
           </label>
           <label className="block">
             <span className={label}>{t("Why it is corrected *", "سبب التصحيح *")}</span>
-            <textarea rows={2} maxLength={500} dir="auto" value={reason} onChange={(e) => setReason(e.target.value)} className={area} />
+            <textarea rows={2} maxLength={500} dir="auto" value={reason} onChange={(e) => (setReason(e.target.value), setErr(""))} className={area} />
           </label>
-          <OwnPasswordField t={t} value={myPassword} onChange={setMyPassword} />
+          <OwnPasswordField t={t} value={myPassword} onChange={(x) => (setMyPassword(x), setErr(""))} />
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
           {history.length > 0 && (
             <section aria-label={t("History", "السجل")} className="border-t border-fg/10 pt-3">

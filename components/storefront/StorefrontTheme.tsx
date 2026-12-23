@@ -7,14 +7,14 @@ import { usePrefs } from "../Prefs";
 import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, samplePageId, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, currency, icons, ProductImage, LogoMark, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
-import { basketKey, basketParts, lineStock, withoutOrdered } from "./basketKeys";
+import { basketKey, basketParts, lineStock, withoutOrdered, withSizesNow } from "./basketKeys";
 import { CategoryPage, emptyForCustomers, footerSignups, partEmptyAt, shopAt, partUnseen, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, RETURN_WORDS, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { Marquee } from "./Marquee";
 import { usePublicSettings } from "../platformPublic";
 import { LEGAL_PAGES } from "../diwan/platformSettings";
 import { categoryLink, categoryOfLink, isPhoneLink, partLinkShows, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
-import { fitHeader, pillRoom } from "./headerFit";
+import { fitHeader, phoneRoom } from "./headerFit";
 import { useWindowFocus } from "./useWindowFocus";
 import { SEARCH_MAX, searchCopy, searchIndex, searchProducts } from "./search";
 import { useMediaUrl } from "./mediaStore";
@@ -414,6 +414,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* «اشترِ الآن» / "Buy it now" (product page, productPage.buyNow): the one product (its size and colour) and how many,
      checked out on its own in the same panel; the basket is not touched. null: the panel is the basket. */
   const [quick, setQuick] = useState<Record<string, number> | null>(null);
+  /* the basket itself, with what he just added ("View cart", or the cart opening after an add): the panel goes to its
+     basket step. The header's cart button opens it where he left it. */
+  const [basketAsked, setBasketAsked] = useState(0);
+  const showBasket = useCallback(() => {
+    setQuick(null);
+    setBasketAsked((n) => n + 1);
+    setCartOpen(true);
+  }, []);
   const buyNow = useCallback((p: StoreProduct, n: number, size?: string, colour?: string) => {
     if ((p.sizes?.length && !size) || (p.colours?.length && !colour) || n <= 0) return;
     const v = cartQty(n, lineStock(p, size, colour));
@@ -479,11 +487,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const fits = was > 0 || Object.keys(qtyNow.current).length < ORDER_LIMITS.lines;
     setQty(p, n, size, colour);
     if (design || !interactive || needs || was > 0 || n <= 0 || !fits || cartQty(n, lineStock(p, size, colour)) <= 0) return;
-    if (afterAdd === "open") {
-      setQuick(null);
-      setCartOpen(true);
-    } else if (afterAdd === "box") setAddedBox({ p, size, colour, at: Date.now() });
-  }, [setQty, design, interactive, afterAdd]);
+    if (afterAdd === "open") showBasket();
+    else if (afterAdd === "box") setAddedBox({ p, size, colour, at: Date.now() });
+  }, [setQty, design, interactive, afterAdd, showBasket]);
   const openCart = (e?: React.MouseEvent) => {
     /* in the designer the cart button shows the cart page of the designer (instead of picking the header) */
     if (design) {
@@ -534,6 +540,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     for (let a = el.parentElement; sized && a && a !== box; a = a.parentElement) sized.observe(a);
     return () => { on.removeEventListener("scroll", place, { capture: true }); window.removeEventListener("resize", place); sized?.disconnect(); };
   }, [design, showCart]);
+  /* a size the merchant renamed while this page is open: the basket and "Buy it now" follow it */
+  useEffect(() => {
+    setQtyMap((m) => withSizesNow(m, data.products));
+    setQuick((m) => withSizesNow(m, data.products));
+  }, [data.products]);
   const linesOf = (m: Record<string, number>) => Object.entries(m).flatMap(([key, n]) => {
     /* "id~colour|size" (basketKeys.ts): split at the first bar only, so a size whose name has a bar ("S|M") stays whole
        (visitorBasket.ts reads it the same way) */
@@ -1245,9 +1256,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       </button>
     ) : null;
   /* The shopper's account icon (ShopperAccount.tsx): the public store only, drawn like the header's other buttons; a text
-     header (`word`) writes «حسابي» instead. The loading screen keeps its place, so the header does not change as the store arrives */
+     header (`word`) writes «حسابي» instead. The loading screen keeps its place, so the header does not change as the store arrives,
+     and the merchant's preview (`addressed`, the designer's phone view too) shows it, so its header is the customers' */
   const accountButton = (className: string, style?: React.CSSProperties, word = false) =>
-    routed && visitor ? <AccountButton lang={lang} className={className} style={style} word={word} onOpen={openAccount} onSignOut={() => acctNow.current && closeAccount()} /> : design || skeleton ? <AccountButtonLook lang={lang} className={className} style={style} word={word} /> : null;
+    routed && visitor ? <AccountButton lang={lang} className={className} style={style} word={word} onOpen={openAccount} onSignOut={() => acctNow.current && closeAccount()} /> : design || skeleton || addressed ? <AccountButtonLook lang={lang} className={className} style={style} word={word} /> : null;
   const tagline = inLang(config.identity.tagline, lang);
   /* the name shows beside the logo unless he switched it off; with no logo the name always shows */
   const nameShown = config.identity.showName !== false || !config.identity.showLogo;
@@ -1255,10 +1267,20 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const namePlace = design && store && !store.name?.trim() ? (
     <span className="truncate rounded-md border-2 border-dashed border-rose-400 px-2.5 py-0.5 text-sm font-bold text-rose-500">{lang === "ar" ? "اكتب اسم متجرك" : "Write your store name"}</span>
   ) : null;
+  /* on a phone with many buttons in the name's row, smaller ones, and the language button in the side menu, whatever the
+     header's look (headerFit.ts phoneRoom); the links look with the name on a line of its own has the room already */
+  const ownLine = config.nav.style === "links" && config.nav.place === "start";
+  const phoneFit = phoneRoom([h.showMenu, h.showLanguage, h.showSearch, h.showCart, (routed && visitor) || design || skeleton || addressed]);
+  const tight = compact && !ownLine && phoneFit.tight;
+  const langInMenu = tight && phoneFit.langInMenu;
+  /* a name on a phone goes on to a second line, and only then ends with "…": never broken in the middle of a word (a long
+     word ends with "…" itself), the page's own rule for long words aside */
+  const nameLines = "line-clamp-2 text-ellipsis [overflow-wrap:normal]";
   /* the logo's height in the header (his size, a little smaller on a phone; none: 40) */
   /* (on a phone a big logo beside the name is held to 48 px, so the name keeps room to show its start: b2 test #1) */
-  const logoPx = config.identity.logoSize ? (compact ? Math.min(Math.round(config.identity.logoSize * 0.75), nameShown ? 48 : 90) : config.identity.logoSize) : 40;
-  const nameSizeOwn = config.identity.nameSize ? (compact ? Math.round(config.identity.nameSize * 0.75) : config.identity.nameSize) : undefined;
+  const logoOwn = config.identity.logoSize ? (compact ? Math.min(Math.round(config.identity.logoSize * 0.75), nameShown ? 48 : 90) : config.identity.logoSize) : 40;
+  const logoPx = tight && nameShown ? Math.min(logoOwn, 32) : logoOwn;
+  const nameSizeOwn = config.identity.nameSize ? (compact ? Math.min(Math.round(config.identity.nameSize * 0.75), tight ? 20 : Infinity) : config.identity.nameSize) : undefined;
   /* «رأس شفاف فوق الغلاف» / "See-through over the cover" (header.overCover, owner's decision #15): on the home page, over an
      edge-to-edge cover that is its first block (coverUnderHeader), the header has no bar of its own and white words with a
      soft shadow; it turns solid once the shopper scrolls (or opens a dropdown, whose panel takes the header's colors). The
@@ -1365,18 +1387,20 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   };
   const brand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center ${compact ? "gap-2" : "gap-2.5"} ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary" : ""}`}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown} tile />}
+      {/* (with no name beside it a wide logo gives way on a phone too, or it lies over the buttons; on a wider screen the
+          links beside it go under the row first, headerFit.ts) */}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown || compact} tile />}
       {(nameShown || tagline || taglineHole) && (
         /* beside a wide logo the logo gives way first (LogoMark give), so the name keeps its room; when the row is shorter
            still the name ends with "…" in its own place (a fixed least width pushed it out under the buttons, cut with no "…") */
         <span className={`flex min-w-0 flex-col ${centered ? "items-center" : nameEnd ? "items-end" : ""}`}>
           {/* his own size wins (a little smaller on a phone); without one, the theme's */}
           {!nameShown ? null : namePlace ?? (config.identity.nameFont ? (
-            <span dir="auto" className={`max-w-full truncate font-bold ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40), lineHeight: NAME_LINE }} title={data.name}>{data.name}</span>
+            <span dir="auto" className={`max-w-full font-bold ${tight ? nameLines : "truncate"} ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (tight ? 20 : compact ? 30 : 40), lineHeight: NAME_LINE }} title={data.name}>{data.name}</span>
           ) : (
             /* on a phone a name with no room on one line goes on to a second (whole words), and only then ends with "…"
                (pages test, 18 Dec 2026: «متجر الحافة» showed as «متجر...» at 360–390px beside the language button) */
-            <span dir="auto" className={`max-w-full font-extrabold tracking-tight ${compact ? "line-clamp-2 break-words text-base leading-tight" : "truncate text-xl"} ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ color: nameColor, fontSize: nameSizeOwn, lineHeight: nameSizeOwn ? NAME_LINE : undefined }} title={data.name}>{data.name}</span>
+            <span dir="auto" className={`max-w-full font-extrabold tracking-tight ${compact ? `${nameLines} text-base leading-tight` : "truncate text-xl"} ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ color: nameColor, fontSize: nameSizeOwn, lineHeight: nameSizeOwn ? NAME_LINE : undefined }} title={data.name}>{data.name}</span>
           ))}
           {/* the small line under the name ("FINE JEWELRY"), in an elegant italic; Arabic is never slanted or spaced out (it breaks the joined letters) */}
           {taglineHole && <SpotHole spot="identity:tagline" text={holeWords[lang].tagline} className="mt-1" />}
@@ -1556,7 +1580,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const searchWidthMid = { small: "w-44", medium: "w-[clamp(11rem,calc(var(--sf-w)*0.2),16rem)]", large: "w-[clamp(11rem,calc(var(--sf-w)*0.23),20rem)]" }[searchSize];
   const actions = (
     <div className={`flex shrink-0 items-center ${compact ? "gap-1.5" : "gap-2"} ${nameEnd ? "flex-row-reverse" : ""}`}>
-              {langButton(iconBtn, onWhite)}
+              {!langInMenu && langButton(iconBtn, onWhite)}
               {searchIcon && searchPop(
                 <button type="button" onClick={(e) => { e.stopPropagation(); setSearchOpen((v) => !v); }} aria-label={config.texts.search[lang] || c.search} aria-expanded={searchOpen} className={iconBtn} style={onWhite}>
                   {icons.search}
@@ -1856,14 +1880,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   });
   const navOn = navHere >= 0 ? navHere : onHome && navPicked !== null ? navPicked : design && navSpotted ? 0 : -1;
   /* The pill header: the name in a dark pill, the links in a white pill (the chosen one colored), and a round basket button */
-  /* on a phone with many buttons on, smaller ones, and the language button in the side menu (headerFit.ts pillRoom) */
-  const pillFit = pillRoom([h.showMenu, h.showLanguage, h.showSearch, h.showCart, (routed && visitor) || design || skeleton]);
-  const pillTight = compact && pillHeader && pillFit.tight;
-  const langInMenu = pillTight && pillFit.langInMenu;
   const pillBrand = (
-    <a href={homeHref} data-spot="identity" onClick={brandClick} className={`inline-flex min-w-0 max-w-full items-center font-extrabold ${pillTight ? "gap-2 px-2.5 py-1.5 text-base" : "gap-2.5 px-5 py-2 text-xl"}`} style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={pillTight ? Math.min(logoPx, 32) : logoPx} give tile />}
-      {namePlace ?? <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right" style={{ fontSize: nameSizeOwn }} title={data.name}>{data.name}</span>}
+    <a href={homeHref} data-spot="identity" onClick={brandClick} className={`inline-flex min-w-0 max-w-full items-center font-extrabold ${tight ? "gap-1.5 px-1.5 py-1.5 text-base leading-tight" : "gap-2.5 px-5 py-2 text-xl"}`} style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give tile />}
+      {namePlace ?? <span dir="auto" className={`min-w-0 ${tight ? nameLines : "truncate"} ltr:text-left rtl:text-right`} style={{ fontSize: nameSizeOwn }} title={data.name}>{data.name}</span>}
     </a>
   );
   /* With the search open, the pill of links turns into the search field in the same place, and the links are hidden until it closes */
@@ -1912,7 +1932,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     <div className="mt-3 flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{pillNav}</div>
   ) : null;
   /* The other buttons of the header follow their switches in the pill header too: menu, search, account, language */
-  const pillIcon = `relative grid ${pillTight ? "h-10 w-10" : "h-11 w-11"} shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)] bg-white transition hover:-translate-y-0.5`;
+  const pillIcon = `relative grid ${tight ? "h-10 w-10 max-[374px]:h-9 max-[374px]:w-9" : "h-11 w-11"} shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)] bg-white transition hover:-translate-y-0.5`;
   const pillMenu = h.showMenu && (
     <button type="button" onClick={(e) => { e.stopPropagation(); setMenu(true); }} aria-label={c.menu} data-spot="menu" className={pillIcon} style={onWhite}>
       {icons.menu}
@@ -1945,13 +1965,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      picked none (it used to be Lamma's mint in every theme; Lamma keeps its mint because its theme sets cartColor itself) */
   const pillCartBg = config.nav.cartColor || "#ae72ff";
   const pillCart = h.showCart && (
-    <button type="button" onClick={openCart} data-open-cart aria-label={`${c.cart}: ${cart.count}`} className={`relative grid ${pillTight ? "h-10 w-10" : "h-11 w-11"} shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]`} style={{ background: pillCartBg, ...surfaceInk(ctx, pillCartBg), ...(config.nav.cartColor ? {} : { color: "#1f0433" }) }}>
+    <button type="button" onClick={openCart} data-open-cart aria-label={`${c.cart}: ${cart.count}`} className={`relative grid ${tight ? "h-10 w-10 max-[374px]:h-9 max-[374px]:w-9" : "h-11 w-11"} shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]`} style={{ background: pillCartBg, ...surfaceInk(ctx, pillCartBg), ...(config.nav.cartColor ? {} : { color: "#1f0433" }) }}>
       {icons.bag}
       {cart.count > 0 && <span className="absolute -start-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-[var(--sf-text)] px-1 text-[10px] font-extrabold text-[var(--sf-text)]" style={config.theme.saleColor ? { background: "var(--sf-sale)", color: "var(--sf-onsale)" } : { background: "#ff8fb1", ...surfaceInk(ctx, "#ff8fb1") }}>{cart.count}</span>}
     </button>
   );
-  const plain = "relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--sf-text)] transition hover:bg-black/[0.05]";
-  const textCart = config.nav.cartLook === "text";
+  const plain = `relative grid ${tight ? "h-10 w-10 max-[374px]:h-9 max-[374px]:w-9" : "h-11 w-11"} shrink-0 place-items-center rounded-full text-[var(--sf-text)] transition hover:bg-black/[0.05]`;
+  /* (words for buttons only where they have the room: on a phone, in the name's own row, icons) */
+  const textCart = config.nav.cartLook === "text" && (!compact || ownLine);
   /* the Latin digits in both languages, like every number of the store (see moneyIn) */
   const digits = (n: number) => String(n);
   const wordBtn = "inline-flex min-h-[44px] items-center whitespace-nowrap text-sm font-light tracking-[0.04em] transition hover:opacity-70";
@@ -1989,7 +2010,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     </div>
   ) : (
     <div className={`flex items-center ${plainRow}`}>
-      {langButton(plain)}
+      {!langInMenu && langButton(plain)}
       {h.showSearch && searchAlways && <div data-bar className={`me-1 shrink-0 ${searchWidthMid}`}>{search}</div>}
       {h.showSearch && !searchAlways && searchPop(
         <button type="button" onClick={(e) => { e.stopPropagation(); setSearchOpen((v) => !v); }} aria-label={config.texts.search[lang] || c.search} aria-expanded={searchOpen} className={plain}>
@@ -2059,18 +2080,18 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           centered ? (
             /* The name in the middle: menu | name | buttons, and the links under it */
             <div className={compact ? "px-4 py-3" : "px-8 py-4"}>
-              <div className={`grid ${nameMid} items-center gap-2`}>
+              <div className={`grid ${nameMid} items-center ${tight ? "gap-1.5" : "gap-2"}`}>
                 <div className="flex items-center justify-start gap-2">{pillMenu}</div>
                 <div className="min-w-0">{pillBrand}</div>
-                <div className="flex items-center justify-end gap-2">{pillExtras}{pillCart}</div>
+                <div className={`flex items-center justify-end ${tight ? "gap-1.5" : "gap-2"}`}>{pillExtras}{pillCart}</div>
               </div>
               {pillUnder}
             </div>
           ) : compact ? (
             <div className="px-4 py-3">
-              <div className={`flex items-center justify-between gap-3 ${nameEnd ? "flex-row-reverse" : ""}`}>
-                <div className={`flex min-w-0 items-center gap-2 ${nameEnd ? "flex-row-reverse" : ""}`}>{pillMenu}{pillBrand}</div>
-                <div className={`flex shrink-0 items-center gap-2 ${nameEnd ? "flex-row-reverse" : ""}`}>{pillExtras}{pillCart}</div>
+              <div className={`flex items-center justify-between ${tight ? "gap-1.5" : "gap-3"} ${nameEnd ? "flex-row-reverse" : ""}`}>
+                <div className={`flex min-w-0 items-center ${tight ? "gap-1.5" : "gap-2"} ${nameEnd ? "flex-row-reverse" : ""}`}>{pillMenu}{pillBrand}</div>
+                <div className={`flex shrink-0 items-center ${tight ? "gap-1.5" : "gap-2"} ${nameEnd ? "flex-row-reverse" : ""}`}>{pillExtras}{pillCart}</div>
               </div>
               {pillUnder}
             </div>
@@ -2129,7 +2150,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           ) : compact ? (
             /* on a phone the name stays in the middle; the menu button and the other buttons swap sides when the name is set
                to the end */
-            <div className={`grid ${nameMid} items-center gap-3 px-4 py-3`}>
+            <div className={`grid ${nameMid} items-center ${tight ? "gap-2" : "gap-3"} px-4 py-3`}>
               <div className="flex items-center justify-start">{nameEnd ? plainActions : menuBtn}</div>
               <div className="min-w-0">{brand}</div>
               <div className="flex items-center justify-end">{nameEnd ? menuBtn : plainActions}</div>
@@ -2150,7 +2171,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           )
         ) : centered ? (
           /* Name in the middle: menu (and the full search bar, when he chose it) | name | search icon and cart, all in one row */
-          <div className={`grid ${nameMid} items-center gap-3 ${compact ? "px-4 py-3" : "px-8 py-4"}`}>
+          <div className={`grid ${nameMid} items-center ${tight ? "gap-2" : "gap-3"} ${compact ? "px-4 py-3" : "px-8 py-4"}`}>
             <div className="flex min-w-0 items-center justify-start gap-3">
               {menuBtn}
               {!searchIcon && !searchByCart && <div className={`min-w-0 ${searchWidthMid}`}>{search}</div>}
@@ -2225,12 +2246,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             </div>
             <button type="button" onClick={() => setAddedBox(null)} aria-label={lang === "ar" ? "إغلاق" : "Close"} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-lg opacity-60 transition hover:bg-black/[0.06] hover:opacity-100">×</button>
           </div>
-          <button type="button" onClick={() => { setAddedBox(null); setQuick(null); setCartOpen(true); }} className="mt-3 h-10 w-full rounded-[min(var(--sf-r),12px)] bg-[var(--sf-primary)] text-sm font-bold text-[var(--sf-on)] transition hover:opacity-90">
+          <button type="button" onClick={() => { setAddedBox(null); showBasket(); }} className="mt-3 h-10 w-full rounded-[min(var(--sf-r),12px)] bg-[var(--sf-primary)] text-sm font-bold text-[var(--sf-on)] transition hover:opacity-90">
             {lang === "ar" ? "عرض السلة" : "View cart"}
           </button>
         </div>
       )}
-      {!design && interactive && <CartPanel catList={data.catList} onFree={quick ? undefined : setCartFree} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(from, ordered) => (from === "quick" ? setQuick((m) => (m ? {} : m)) : setQtyMap((m) => withoutOrdered(m, ordered)))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
+      {!design && interactive && <CartPanel catList={data.catList} onFree={quick ? undefined : setCartFree} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} basketAsked={basketAsked} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(from, ordered) => (from === "quick" ? setQuick((m) => (m ? {} : m)) : setQtyMap((m) => withoutOrdered(m, ordered)))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": `${headH}px` } as React.CSSProperties) : {}) }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} slug={visitor.setup.slug} policy={returnPolicy} onTab={openAccount} onClose={closeAccount} />
@@ -2342,9 +2363,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                 {icons.close}
               </button>
             </div>
-            {/* the language button, when the phone's pill header has no room for it (langInMenu) */}
+            {/* the language button, when the phone's header has no room for it (langInMenu) */}
             {langInMenu && (
-              <button type="button" onClick={(e) => { switchLang(e); if (!design) setMenu(false); }} aria-label={langLabel} lang={lang === "ar" ? "en" : "ar"} className="flex min-h-[44px] w-full shrink-0 items-center gap-2.5 rounded-full border-2 border-[var(--sf-text)] bg-white px-5 text-start text-base font-bold" style={onWhite}>
+              <button type="button" onClick={(e) => { switchLang(e); if (!design) setMenu(false); }} aria-label={langLabel} lang={lang === "ar" ? "en" : "ar"} className={`flex min-h-[44px] w-full shrink-0 items-center gap-2.5 rounded-full bg-white px-5 text-start text-base font-bold ${pillHeader ? "border-2 border-[var(--sf-text)]" : "ring-1 ring-black/[0.08]"}`} style={onWhite}>
                 <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" /></svg>
                 {lang === "ar" ? "English" : "العربية"}
               </button>

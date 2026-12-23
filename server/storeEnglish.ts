@@ -34,3 +34,10 @@ export function langIn(l: StoreLanguage, asked: unknown): "en" | "ar" | null {
   if (l !== "both") return l;
   return asked === "en" || asked === "ar" ? asked : null;
 }
+
+/** The language an email to a store's customer goes in: worked out when it is sent, so a store that has one language now
+    writes in it, whatever was kept with the order, the sign-up or the message (`kept`). null when nothing was kept in a
+    store in both. */
+export async function mailLangOf(c: Queryable, accountId: string, kept: unknown): Promise<"en" | "ar" | null> {
+  return langIn(await storeLangOf(c, accountId), kept);
+}

@@ -118,6 +118,33 @@ describe.skipIf(!ok)("two staff with the same thing open in Diwan", () => {
     expect((await call(PUT, "PUT", id, { ...form, draft: true })).body).toEqual({ result: "bad", field: "draft" });
   });
 
+  it("an announcement starts when it is published, not when its form was opened", async () => {
+    const { POST } = await import("@/app/api/diwan/announcements/route");
+    const { PUT } = await import("@/app/api/diwan/announcements/[id]/route");
+    const H = 3_600_000;
+    const iso = (ms: number) => new Date(Date.now() + ms).toISOString();
+    const form = { titleEn: "Hi", titleAr: "أهلًا", bodyEn: "Text", bodyAr: "نص", audience: { all: true }, banner: true, endsAt: null };
+    const startOf = async (id: string) => new Date((await pool.query(`SELECT starts_at FROM announcements WHERE id = $1`, [id])).rows[0].starts_at).getTime();
+    const near = (ms: number) => expect(Math.abs(ms - Date.now())).toBeLessThan(30_000);
+    const old = await call(POST, "POST", null, { ...form, startsAt: iso(-5 * H) });
+    expect(old).toMatchObject({ status: 200, body: { row: { status: "live" } } });
+    near(await startOf(old.body.id));
+    /* a later start stays; a draft keeps what was typed */
+    const later = iso(5 * H);
+    expect(await startOf((await call(POST, "POST", null, { ...form, startsAt: later })).body.id)).toBe(Date.parse(later));
+    const past = iso(-5 * H);
+    expect(await startOf((await call(POST, "POST", null, { ...form, startsAt: past, draft: true })).body.id)).toBe(Date.parse(past));
+    /* an end already passed is refused, though it is after the form's start */
+    expect(await call(POST, "POST", null, { ...form, startsAt: iso(-5 * H), endsAt: iso(-H) })).toMatchObject({ status: 400, body: { field: "endsAt" } });
+    /* an edit of a published one keeps its start (its box holds minutes only), and never moves it back */
+    const at = await startOf(old.body.id);
+    const minute = new Date(Math.floor(at / 60_000) * 60_000).toISOString();
+    expect((await call(PUT, "PUT", old.body.id, { ...form, titleEn: "Typo", startsAt: minute })).status).toBe(200);
+    expect(await startOf(old.body.id)).toBe(at);
+    expect((await call(PUT, "PUT", old.body.id, { ...form, startsAt: iso(-9 * H) })).status).toBe(200);
+    expect(await startOf(old.body.id)).toBe(at);
+  });
+
   it("a draft campaign to merchants: saving, and sending what was confirmed", async () => {
     const { POST } = await import("@/app/api/diwan/merchant-campaigns/route");
     const { PUT } = await import("@/app/api/diwan/merchant-campaigns/[id]/route");

@@ -70,12 +70,17 @@ export const PATCH = staffRoute("announce", async (req, me, { params }) => {
   const p = await cleanPopup(body);
   if ("bad" in p) return answer({ result: "bad", field: p.bad }, 400);
   const c = p.columns;
-  const out = await inTransaction(async (q): Promise<"saved" | "same" | "changed" | "missing"> => {
-    const now = (await q.query(`SELECT template, slots, placement, audience, starts_at AS "startsAt", ends_at AS "endsAt", priority FROM popups WHERE id = $1 FOR UPDATE`, [params.id])).rows[0];
-    if (!now) return "missing";
+  const out = await inTransaction(async (q): Promise<"saved" | "same" | "changed" | "missing" | "endsAt"> => {
+    const row = (await q.query(`SELECT template, slots, placement, audience, starts_at AS "startsAt", ends_at AS "endsAt", priority, status, now() AS clock FROM popups WHERE id = $1 FOR UPDATE`, [params.id])).rows[0];
+    if (!row) return "missing";
+    const { status, clock, ...now } = row;
+    /* one released already never moves back before its own start (or now, while it still waits for it), as an announcement */
+    const earliest: Date | null = status === "draft" ? null : now.startsAt > clock ? clock : now.startsAt;
+    if (earliest && p.startsAt < earliest) p.startsAt = earliest;
     const { columns: _columns, ...sent } = p;
     /* the same save sent again after a lost answer is already there */
     if (changedMeanwhile(body.was, now)) return sameValue(sent, now) ? "same" : "changed";
+    if (p.endsAt && p.endsAt <= p.startsAt) return "endsAt";
     await q.query(
     `UPDATE popups SET template = $2, slots = $3, placement = $4, title_en = $5, title_ar = $6, body_en = $7, body_ar = $8, image = $9,
             button_en = $10, button_ar = $11, button_link = $12, audience = $13, starts_at = $14, ends_at = $15, priority = $16,
@@ -86,6 +91,7 @@ export const PATCH = staffRoute("announce", async (req, me, { params }) => {
     return "saved";
   });
   if (out === "missing") return answer({ result: "missing" }, 404);
+  if (out === "endsAt") return answer({ result: "bad", field: "endsAt" }, 400);
   if (out === "changed") return answer({ result: "changed", row: await onePopup(params.id) }, 409);
   if (out === "same") return answer({ result: "ok", row: await onePopup(params.id) });
   await audit(req, me.id, "popup.edit", { type: "popup", id: params.id }, null, { title: c.titleEn, template: p.template, placement: p.placement, audience: p.audience, status: cur.status });

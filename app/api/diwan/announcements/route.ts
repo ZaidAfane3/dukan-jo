@@ -42,19 +42,22 @@ export const GET = staffRoute("announce", async (req) => {
 });
 
 /** Makes an announcement (and its one bell row, which every shop it is for reads from). { draft: true } saves it as a
-    draft («حفظ كمسودة»): kept in Diwan's list, never shown to a merchant until it is published. */
+    draft («حفظ كمسودة»): kept in Diwan's list, never shown to a merchant until it is published. One published starts now
+    at the earliest: the form's start is from when the page was opened, which can be hours ago. */
 export const POST = staffRoute("announce", async (req, staff) => {
   const body = await readJson(req, 50_000);
   if (!body) return answer({ result: "bad" }, 400);
   const draft = body.draft === true;
   const a = await cleanAnnouncement(body, draft);
   if ("bad" in a) return answer({ result: "bad", field: a.bad }, 400);
+  /* it goes out now at the earliest (below), so its end must be after now too */
+  if (!draft && a.endsAt && a.endsAt <= new Date()) return answer({ result: "bad", field: "endsAt" }, 400);
   /* sent twice (a double click, a retry) with the same key: made once (server/onceKey.ts) */
   return onceByKey(`announcement:${staff.id}`, body.requestKey, async () => {
     const id = await inTransaction(async (c) => {
       const { rows } = await c.query(
         `INSERT INTO announcements (title_en, title_ar, body_en, body_ar, audience, banner, starts_at, ends_at, created_by, draft)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+         VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $10::boolean THEN $7::timestamptz ELSE GREATEST($7::timestamptz, now()) END, $8, $9, $10) RETURNING id`,
         plainParams([a.titleEn, a.titleAr, a.bodyEn, a.bodyAr, JSON.stringify(a.audience), a.banner, a.startsAt, a.endsAt, staff.id, draft]),
       );
       await c.query(`INSERT INTO notifications (account_id, announcement_id, kind) VALUES (NULL, $1, 'announcement')`, [rows[0].id]);

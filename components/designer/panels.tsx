@@ -62,7 +62,8 @@ import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "../storefront/ligh
 export type Identity = { name: string; description: string; descriptionEn: string; color: string; phone: string };
 /* `pages`: the store's pages as he changed them in the designer, not saved yet (none: the saved pages, unchanged). Saved
    with the design by its Save button (Designer.tsx), never before. */
-export type Draft = { config: StorefrontConfig; identity: Identity; pages?: InfoPage[] };
+/* theme: the theme the design was put on with, when that save was refused (serverSync.ts themesBack): in use once it is saved */
+export type Draft = { config: StorefrontConfig; identity: Identity; pages?: InfoPage[]; theme?: string };
 export type Update = (fn: (d: Draft) => Draft) => void;
 export type Focus = { id: string; field?: string; n: number } | null;
 
@@ -2851,6 +2852,9 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
      back the background that was there before */
   const [pending, setPending] = useState<{ id: string; src: string } | null>(null);
   const before = useRef(bg);
+  /* the background each chosen file took the place of, and the files the server refused: a refused one gives way to it */
+  const replaced = useRef(new Map<string, typeof bg>());
+  const badFiles = useRef(new Set<string>());
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const store = (id: string, url: string) =>
     fetch(url)
@@ -2869,11 +2873,15 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
     if ("problem" in r) {
       if (r.problem === "size" || r.problem === "type" || r.problem === "broken") {
         /* the browser took it but Bastah's server did not (a video built in a way the server can't check): it would never
-           reach the live store, so it is not kept here either. The designer shows what customers will see, and says why. */
+           reach the live store, so it is not kept here either. The background from before it is back, and he is told why. */
         void markMedia(id, true);
         const video = /^video\//.test(blob.type) || /\.(mp4|webm)$/i.test(draftNow.current.name);
         setProblem(uploadProblemFor(video && r.problem === "type" ? "broken" : r.problem, imageRules.background, lang));
-        update((d) => (d.config.pageBackground.media === id ? { ...d, config: { ...d.config, pageBackground: { ...d.config.pageBackground, kind: "none", media: "", name: "", size: 0, was: undefined } } } : d));
+        badFiles.current.add(id);
+        let old = replaced.current.get(id);
+        while (old && badFiles.current.has(old.media)) old = replaced.current.get(old.media);
+        const back = old ?? { kind: "none" as const, media: "", name: "", size: 0, was: undefined };
+        update((d) => (d.config.pageBackground.media === id ? { ...d, config: { ...d.config, pageBackground: { ...d.config.pageBackground, pos: undefined, was: undefined, ...back, veil: d.config.pageBackground.veil } } } : d));
       }
       return;
     }
@@ -2939,6 +2947,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
       if (!ok) return setProblem(t.failed);
       setProblem("");
       before.current = bg;
+      replaced.current.set(id, draftNow.current);
       setLiveMedia(id, picked.url);
       set({ kind: "image", media: id, name: cleanFileName(file.name), size: media.size, pos: undefined, was: undefined });
       setPending({ id, src: picked.url });
@@ -2953,6 +2962,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
     setBusy(false);
     if (!ok) return setProblem(t.failed);
     setProblem("");
+    replaced.current.set(id, draftNow.current);
     set({ kind: isVideo ? "video" : "image", media: id, name: cleanFileName(file.name), size: media.size, pos: undefined, was: undefined });
     void promote(id);
   };

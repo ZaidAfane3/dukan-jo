@@ -15,7 +15,8 @@ const METHODS = ["bank", "cliq", "cash", "card"];
    { months: 1 to 24 } it also moves the store's "paid until" that many months on (components/plans.ts extendPaidUntil),
    and { plan } gives it that plan (needed for a store with none); without months the payment stands on its own (a paid
    theme, say). With months it sends { was: { plan, paidUntil }, until }, what the form showed (`until`: the date after
-   this payment): 409 "changed", nothing saved, when that changed since or the date would be another. The merchant gets a message in their bell.
+   this payment): 409 "changed", nothing saved, when that changed since or the date would be another. The same amount,
+   method, day and reference recorded before: 409 "same-payment", nothing saved, unless { again: true } is sent. The merchant gets a message in their bell.
    Needs the staff member's own password with it ({ myPassword }, server/staffConfirm.ts passwordAgain). */
 export const POST = staffRoute("billing", async (req, staff, ctx) => {
   const id = await shopId(ctx);
@@ -45,6 +46,8 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
   const c = await (await db()).connect();
   try {
     await c.query("BEGIN");
+    /* one payment of a store at a time, so two staff recording the same one at once are seen by the check below */
+    await c.query(`SELECT 1 FROM shops WHERE account_id = $1 FOR UPDATE`, [id]);
     const { rows } = await c.query(
       `INSERT INTO payments (account_id, amount, method, reference, paid_on, marked_by, note, request_key, months, plan) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT (account_id, request_key) WHERE request_key IS NOT NULL DO NOTHING RETURNING id`,
@@ -93,6 +96,18 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
         [id, after.plan, after.paidUntil, todayJo, planDayOf(before.paidUntil, todayJo, day)],
       );
       await audit(req, staff.id, "shop.plan", { type: "shop", id }, null, { before, after, payment: String(rows[0].id), store: await shopNameOf(id, c) }, c);
+    }
+    /* the same money recorded already under another key (the answer was lost and the page opened again, or another staff
+       member recorded it): asked about once, saved only when he says it is another payment ({ again: true }) */
+    if (b?.again !== true) {
+      const { rows: twin } = await c.query(
+        `SELECT 1 FROM payments WHERE account_id = $1 AND id <> $2 AND amount = $3::numeric AND method = $4 AND paid_on = $5::date AND COALESCE(reference, '') = $6 LIMIT 1`,
+        [id, rows[0].id, amount, method, paidOn, plainText(reference) ?? ""],
+      );
+      if (twin.length) {
+        await c.query("ROLLBACK");
+        return answer({ result: "same-payment" }, 409);
+      }
     }
     await audit(req, staff.id, "shop.payment", { type: "shop", id }, note || null, { payment: String(rows[0].id), amount, method, store: await shopNameOf(id, c) }, c);
     await notify(id, "paymentReceived", { amount, method }, c);

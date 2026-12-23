@@ -310,6 +310,8 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
     return list.filter((r) => searchMatches([r.name], query));
   }, [list, query]);
 
+  /* typing in a box clears its own mistake, as in Settings */
+  const fixed = (k: keyof typeof errors) => setErrors((x) => (x[k] ? { ...x, [k]: undefined } : x));
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const next: typeof errors = {};
@@ -493,13 +495,13 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
             <div className="mt-5 space-y-5">
               <div>
                 <label htmlFor="r-name" className="mb-2 block text-sm font-semibold">{c.name}<RequiredMark /></label>
-                <input id="r-name" ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder={c.namePh} maxLength={50} aria-required aria-invalid={!!errors.name} className={`${field} h-11`} />
+                <input id="r-name" ref={nameRef} value={name} onChange={(e) => (setName(e.target.value), fixed("name"))} placeholder={c.namePh} maxLength={50} aria-required aria-invalid={!!errors.name} className={`${field} h-11`} />
                 {errors.name && <p className="mt-1.5 text-xs text-rose-600">{errors.name}</p>}
               </div>
               <div>
                 <label htmlFor="r-amount" className="mb-2 block text-sm font-semibold">{c.after}<RequiredMark /></label>
                 <div className="flex gap-3">
-                  <input id="r-amount" dir="ltr" inputMode="numeric" value={amount} onChange={(e) => setAmount(typedCount(e.target.value).slice(0, 3))} aria-required aria-invalid={!!errors.amount} className={`${field} h-11 w-28 text-start`} />
+                  <input id="r-amount" dir="ltr" inputMode="numeric" value={amount} onChange={(e) => (setAmount(typedCount(e.target.value).slice(0, 3)), fixed("amount"))} aria-required aria-invalid={!!errors.amount} className={`${field} h-11 w-28 text-start`} />
                   <select value={unit} onChange={(e) => setUnit(Number(e.target.value) as 0 | 1)} aria-label={c.after} className={`${field} h-11 flex-1`}>
                     {c.units.map((u, i) => <option key={u} value={i}>{u}</option>)}
                   </select>
@@ -514,7 +516,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
               </div>
               <div>
                 <label htmlFor="r-discount" className="mb-2 block text-sm font-semibold">{c.discount}</label>
-                <input id="r-discount" dir="ltr" inputMode="numeric" value={discount} onChange={(e) => setDiscount(typedCount(e.target.value).slice(0, 2))} className={`${field} h-11 text-start`} />
+                <input id="r-discount" dir="ltr" inputMode="numeric" value={discount} onChange={(e) => (setDiscount(typedCount(e.target.value).slice(0, 2)), fixed("discount"))} className={`${field} h-11 text-start`} />
                 <p className="mt-1.5 text-xs text-muted">{c.discountHint}</p>
                 {errors.discount && <p className="mt-1.5 text-xs text-rose-600">{errors.discount}</p>}
               </div>

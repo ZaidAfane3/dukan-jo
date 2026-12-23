@@ -15,6 +15,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { typedCount } from "./records";
+import { pictureLimitWords, type PictureLimit } from "./mediaRules";
 import { COLOUR_MAX } from "./safeOrder";
 import { XIcon } from "./productFields";
 import { sizeMoves } from "./sizeMoves";
@@ -153,7 +154,7 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
   pics: boolean;
   error?: string;
   /* the product form's own picture upload (Products.tsx onePhoto: the server, or a small picture kept in this browser) */
-  addPhoto: (f: File) => Promise<string | null>;
+  addPhoto: (f: File) => Promise<string | { limit: PictureLimit } | null>;
   /* how many colour pictures are still on their way: Save waits for them */
   onBusy: (n: number) => void;
 }) {
@@ -161,6 +162,8 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
   const [picker, setPicker] = useState<string | null>(null);
   const [pending, setPending] = useState<Record<string, number>>({});
   const [picBad, setPicBad] = useState<string | null>(null);
+  /* why, when the store has no room for pictures (or none today) */
+  const [picLimit, setPicLimit] = useState<PictureLimit | null>(null);
   const files = useRef<Record<string, HTMLInputElement | null>>({});
   /* always the latest list, for pictures that finish after other changes */
   const latest = useRef(colours);
@@ -225,7 +228,8 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
     const made = await Promise.all(take.map((f) => addPhoto(f).catch(() => null))).finally(() => busy(-take.length));
     /* the editor closed while they uploaded: they belong to nothing on screen now */
     if (!alive.current) return;
-    const ok = made.filter((u): u is string => !!u);
+    const ok = made.filter((u): u is string => typeof u === "string");
+    setPicLimit(made.find((u): u is { limit: PictureLimit } => !!u && typeof u === "object")?.limit ?? null);
     if (ok.length < take.length || take.length < list.length) setPicBad(id);
     const now = latest.current;
     if (!now.some((x) => x.id === id)) return;
@@ -373,7 +377,7 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
                     )}
                   </div>
                   <input ref={(el) => { files.current[c.id] = el; }} type="file" multiple accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { void pickPics(c.id, e.target.files); e.target.value = ""; }} />
-                  {picBad === c.id && <p role="alert" className="pp-err">{lang === "ar" ? "تعذّر رفع بعض الصور. استخدم صور PNG أو JPG أو WebP بحجم أصغر." : "Some pictures couldn't be added. Use PNG, JPG or WebP pictures of a smaller size."}</p>}
+                  {picBad === c.id && <p role="alert" className="pp-err">{picLimit ? pictureLimitWords[lang][picLimit] : lang === "ar" ? "تعذّر رفع بعض الصور. استخدم صور PNG أو JPG أو WebP بحجم أصغر." : "Some pictures couldn't be added. Use PNG, JPG or WebP pictures of a smaller size."}</p>}
                 </div>
               )}
             </div>

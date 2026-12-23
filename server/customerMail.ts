@@ -9,6 +9,7 @@ import { customerMailFrame } from "./emailWords";
 import { okKey } from "./onceKey";
 import { orderForEmail } from "./orderEmailData";
 import { readSetting } from "./settings";
+import { mailLangOf } from "./storeEnglish";
 
 /* A merchant writing to one of his store's customers through Bastah (owner, 19 Dec 2026). The merchant sees his
    customers' emails masked ("sa***@gmail.com": components/safeEmail.ts), so his own mail app can't reach them, and must
@@ -181,7 +182,9 @@ export async function replyToContact(accountId: string, noticeId: string, words:
   const shop = await shopOf(pool, accountId);
   if (!shop) return { status: 404, body: { result: "none" } };
   if (shop.status === "suspended") return { status: 423, body: { result: "suspended" } };
-  const p = (rows[0].params ?? {}) as Record<string, unknown>;
+  const kept = (rows[0].params ?? {}) as Record<string, unknown>;
+  /* the language he wrote in, or the store's own when it has one only */
+  const p: Record<string, unknown> = { ...kept, lang: await mailLangOf(pool, accountId, kept.lang) };
   /* a message kept before replies went through Bastah has no address to send to */
   const to = typeof p.email === "string" ? p.email : "";
   if (!to.includes("@")) return { status: 409, body: { result: "no-email" } };

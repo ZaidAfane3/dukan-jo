@@ -31,13 +31,31 @@ export const LIST_KEYS = new Set([
   "seen-categories",
   "seen-orders-deleted",
   "seen-subscribers",
+  /* the reports he made (reportFiles.ts): one made on each device, both stay */
+  "seen-reports",
 ]);
 
-/** Keys that are not lists but carry a version too (the setup, the design, the pause, the themes): a change of one left
-    waiting in the browser's outbox names the version it was made from when it is sent later (the design: every save of
-    it does, serverSync.ts request), and the server does not keep it when another device saved the key since
-    (app/api/store "stale"; the browser then takes the server's copy) */
-export const VERSION_KEYS = new Set(["seen-setup", "seen-storefront", "seen-maintenance", "seen-themes"]);
+/** Keys that are not lists but carry a version too: a change of one left waiting in the browser's outbox names the version
+    it was made from when it is sent later (the design: every save of it does, serverSync.ts request), and the server
+    does not keep it when another device saved the key since (app/api/store "stale"; the browser then takes the server's
+    copy). Every key an account saves is a list, one of these, or one of the few that need neither: the two last numbers
+    given, which only go up (orderNumbers.ts, productIds.ts), the goal's old colour, always kept empty (goalColor.ts), and
+    whether the theme store's filters are folded (ThemeStore.tsx), a view of the page where the last one simply wins. */
+export const VERSION_KEYS = new Set([
+  "seen-setup",
+  "seen-storefront",
+  "seen-maintenance",
+  "seen-themes",
+  "seen-freedelivery",
+  "seen-invoice",
+  "seen-goal",
+  "seen-store-qr",
+  "seen-design-draft",
+  "seen-ig-draft",
+]);
+
+/** The most characters one saved key may hold once its pictures are files (app/api/store) */
+export const VALUE_MAX = 3_000_000;
 
 /* lists whose deleted items go to a bin first (a "deletedAt" date), from which they can be put back */
 const BIN_KEYS = new Set(["seen-products"]);
@@ -73,8 +91,9 @@ export type FieldMarks = { n: string[]; h: Record<string, string>; k?: Record<st
    item and not in `n`, since such keys (a colour's random id) differ from item to item and would grow every item's text */
 
 /** What a list's merge goes on from: the marks of its items as the server had them, and of their fields (none in a
-    base kept by an older version of the app) */
-export type ListMarks = { m: ItemMarks; f?: FieldMarks };
+    base kept by an older version of the app). `s`: the marks of what this browser sent and has no answer for yet, by item
+    id (serverSync.ts noteSent) */
+export type ListMarks = { m: ItemMarks; f?: FieldMarks; s?: Record<string, number[]> };
 
 /* An item's id: its id (or an email or a code for lists keyed by those), or the item itself for a list of names */
 function itemId(x: unknown): string | null {
@@ -167,7 +186,7 @@ export function listMarks(text: string | null | undefined): ItemMarks | null {
 }
 
 /** The marks of a saved list's items and of their fields (null: not a list that can be merged) */
-export function marksOf(text: string | null | undefined): Required<ListMarks> | null {
+export function marksOf(text: string | null | undefined): Required<Omit<ListMarks, "s">> | null {
   const list = asList(text);
   const m = list && byId(list);
   if (!m) return null;
@@ -183,6 +202,31 @@ export function marksOf(text: string | null | undefined): Required<ListMarks> | 
     }
   });
   return { m: out, f };
+}
+
+/** The mark of a saved text (a key that is not a list) */
+export const textMark = (text: string): number => mark(text);
+
+/** A list the server refused for its size, made to fit in `max`: his changes that made it grow most are taken back first
+    (an item he added goes, one he changed is as the server has it), and the rest of them stay. The server's own list when
+    that is not enough. */
+export function fitList(mineText: string, serverText: string | null, max: number): string {
+  const server = serverText ?? "[]";
+  const mineList = asList(mineText);
+  const mine = mineList && byId(mineList);
+  const theirs = byId(asList(server) ?? []);
+  if (!mine || !theirs) return server;
+  const size = (x: unknown) => (x === undefined ? 0 : JSON.stringify(x).length + 1);
+  let total = [...mine.values()].reduce((n: number, x) => n + size(x), 1);
+  const grew = [...mine].map(([id, x]) => ({ id, by: size(x) - size(theirs.get(id)) })).filter((x) => x.by > 0).sort((a, b) => b.by - a.by);
+  for (const g of grew) {
+    if (total <= max) break;
+    const was = theirs.get(g.id);
+    if (was === undefined) mine.delete(g.id);
+    else mine.set(g.id, was);
+    total -= g.by;
+  }
+  return total <= max ? JSON.stringify([...mine.values()]) : server;
 }
 
 /** `base` with the items of `ids` taken as they are in the list `text` (a copy of them this browser sent itself, which
@@ -208,7 +252,7 @@ export function withItemsOf(base: ListMarks, text: string | null, ids: Set<strin
       else if (f.k) delete f.k[id];
     }
   }
-  return f ? { m, f } : { m };
+  return { m, ...(f ? { f } : {}), ...(base.s ? { s: base.s } : {}) };
 }
 
 /* field marks as kept in the browser's storage, checked (they may be from another version of the app) */
@@ -302,7 +346,8 @@ function sameMaking(a: unknown, b: unknown): boolean {
 
 /* One of his orders under two numbers: the server gave the one he just added another number (a store order took its own
    first: server/storeOrders.ts renumberHandOrders) and its answer was lost, so this side still has the first. Made at the
-   same millisecond, from the same place, for the same customer and total: one order. */
+   same millisecond, from the same place, for the same customer and total: one order. (Changed here since: known by
+   what this browser sent, ListMarks `s`.) */
 function sameOrder(a: unknown, b: unknown): boolean {
   if (!isRecord(a) || !isRecord(b)) return false;
   return typeof a.created === "number" && a.created > 0 && (["created", "channel", "customer", "phone", "total"] as const).every((k) => a[k] === b[k]);
@@ -385,7 +430,7 @@ export function mergeList(key: string, marks: ListMarks, mineText: string, their
   const renumbered = (m: unknown): unknown => {
     if (key !== "seen-orders") return null;
     for (const [id, t] of theirs) {
-      if (mine.has(id) || joined.has(id) || !sameOrder(m, t)) continue;
+      if (mine.has(id) || joined.has(id) || !(sameOrder(m, t) || (isRecord(m) && isRecord(t) && marks.s?.[`i:${m.id}`]?.includes(mark({ ...t, id: m.id }))))) continue;
       joined.add(id);
       return { ...(bothChanged(m, t, bin) as Record<string, unknown>), id: (t as Record<string, unknown>).id };
     }

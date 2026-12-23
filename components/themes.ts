@@ -453,6 +453,13 @@ export function markThemeInUse(id: string): boolean {
   return saveThemeState({ ...loadThemeState(), active: id });
 }
 
+/** After the designer saved a draft whose first save was refused (the draft's `theme`): that theme is in use, unless he no
+    longer has it. False when nothing changed. */
+export function draftThemeInUse(id: string | undefined): boolean {
+  if (!id || loadThemeState().active === id || (!findTheme(id) && !loadThemeState().custom.some((c) => c.id === id))) return false;
+  return markThemeInUse(id);
+}
+
 /** Adds the theme to the merchant's themes (prototype: no payment is taken). `method`: the way he chose to pay (one Diwan
     has on; the server checks it again). */
 export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: true; state: ThemeState } | { ok: false; why: "method-off" | "failed" | "gone" | "other-account" } | { ok: false; why: "price-changed"; price: number }> {
@@ -646,7 +653,7 @@ const pagesNow = (): InfoPage[] | undefined => (designGoesToDraft() && loadDesig
 /** A design he saved, or the default one, drawn on his store as it is now (My themes and its previews): over his draft
     while the store is not live, where his logo and header are */
 export const onHisStore = (look: ThemeLook): StorefrontConfig => composeDesign(designNow(), look);
-const putDesign = (c: StorefrontConfig): boolean => (designGoesToDraft() ? saveDesignDraft(c) : saveConfig(c));
+const putDesign = (c: StorefrontConfig): boolean => (designGoesToDraft() ? saveDesignDraft(c, true) : saveConfig(c));
 
 /** Makes the theme the store's design (the designer's draft while the store is not live: designGoesToDraft). A paid theme
     he has not bought (or a copy of one) is not put on: false, nothing changes (the pages ask unboughtBase first, to say why). */

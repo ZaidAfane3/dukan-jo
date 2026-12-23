@@ -361,9 +361,10 @@ export const kindShips = (k: ProductKind) => k !== "digital" && k !== "service";
     (server/storeOrders.ts); a cart with one product that ships is delivered as usual. */
 export const productShips = (p: { kind?: unknown; shipping?: unknown }) => kindShips(productKind(p.kind)) && p.shipping !== false;
 
-/** One size of a product and how many of it the store has */
-export type SizeStock = { name: string; quantity: number };
-export const SIZE_MAX = { name: 12, count: 30 };
+/** One size of a product and how many of it the store has. `was`: the names it had before the merchant renamed it
+    (renamedSizes), so the orders, baskets and "Remind me" requests that name it the old way still find it (sizeOf) */
+export type SizeStock = { name: string; quantity: number; was?: string[] };
+export const SIZE_MAX = { name: 12, count: 30, was: 5 };
 /** A size's name as it is saved: one short line cleaned like every other name (no hidden marks, no < or >), or "" */
 export const sizeName = (v: unknown): string => cleanLine(v, SIZE_MAX.name);
 /* the name as it was kept before sizes were cleaned (capitals aside): two saved sizes that only became the same by the
@@ -401,14 +402,40 @@ export function newSizeTwice(incoming: unknown[], stored: unknown[]): boolean {
     return id === null || before.get(id) !== JSON.stringify(p.sizes ?? null);
   });
 }
+/* each size's old names as they are kept: never one a size of the product has now (that size is the one it names), nor one
+   an earlier size of the list keeps; the last few */
+function withOldNames(sizes: SizeStock[], old: unknown[]): SizeStock[] {
+  if (!old.some((v) => Array.isArray(v) && v.length)) return sizes;
+  const taken = new Set(sizes.map((z) => sizeKey(z.name)));
+  return sizes.map((z, i) => {
+    const names: string[] = [];
+    /* the newest first, so the last few are kept */
+    for (const v of (Array.isArray(old[i]) ? (old[i] as unknown[]) : []).slice(-4 * SIZE_MAX.was).reverse()) {
+      const n = sizeName(v);
+      if (!n || taken.has(sizeKey(n)) || names.length >= SIZE_MAX.was) continue;
+      taken.add(sizeKey(n));
+      names.unshift(n);
+    }
+    return names.length ? { ...z, was: names } : z;
+  });
+}
+/** The sizes as a form saves them: a row he renamed (`from`: the name it had when the form opened) keeps that name among
+    its old ones. A row he added has no `from`, so a size deleted and another added are never one size. */
+export function renamedSizes(rows: { name: string; quantity: number; from?: string; was?: string[] }[]): SizeStock[] {
+  return withOldNames(
+    rows.map(({ name, quantity }) => ({ name, quantity })),
+    rows.map((z) => [...(z.was ?? []), ...(z.from && sizeKey(z.from) !== sizeKey(z.name) ? [z.from] : [])]),
+  );
+}
 /** The sizes of a product (only a kind sold in sizes has them): each named once, with a whole stock */
 export function productSizes(p: { kind?: unknown; sizes?: unknown }): SizeStock[] {
   if (!kindHasSizes(productKind(p.kind)) || !Array.isArray(p.sizes)) return [];
   const seen = new Map<string, { at: SizeStock; kept: Set<string> }>();
   const out: SizeStock[] = [];
+  const old: unknown[] = [];
   for (const x of p.sizes) {
     if (!x || typeof x !== "object") continue;
-    const { name: raw, quantity } = x as { name?: unknown; quantity?: unknown };
+    const { name: raw, quantity, was } = x as { name?: unknown; quantity?: unknown; was?: unknown };
     const name = sizeName(raw);
     if (!name) continue;
     const had = seen.get(name.toLowerCase());
@@ -422,8 +449,9 @@ export function productSizes(p: { kind?: unknown; sizes?: unknown }): SizeStock[
     const at = { name, quantity: stock(quantity) };
     seen.set(name.toLowerCase(), { at, kept: new Set([sizeAsKept(raw)]) });
     out.push(at);
+    old.push(was);
   }
-  return out;
+  return withOldNames(out, old);
 }
 /* the saved sizes with their new stock (`left`: productSizes with it), keeping anything else they carry. Sizes counted
    together as one (productSizes) have all of it on the first, so read again it is the same. */
@@ -449,11 +477,13 @@ export function sellableStock(p: { unlimited?: unknown; quantity?: unknown; kind
 
 /** The size of a product an order line names: the one saved with exactly that name, or else the first one that is the
     same size (sizeKey). An order keeps the size as it was when it was placed, and the merchant may since have written it
-    with other capitals or spaces ("m" -> "M"): taking or giving back its stock still finds it. undefined: none. */
+    with other capitals or spaces ("m" -> "M"), or renamed it ("M" -> "Medium", `was`): taking or giving back its stock
+    still finds it. A size that has the name now always comes before one that had it. undefined: none. */
 export function sizeOf(sizes: SizeStock[], size: unknown): SizeStock | undefined {
   const name = sizeName(size);
   if (!name) return undefined;
-  return sizes.find((z) => z.name === name) ?? sizes.find((z) => sizeKey(z.name) === sizeKey(name));
+  const k = sizeKey(name);
+  return sizes.find((z) => z.name === name) ?? sizes.find((z) => sizeKey(z.name) === k) ?? sizes.find((z) => z.was?.some((n) => sizeKey(n) === k));
 }
 
 /* ============================== colours ==============================
@@ -483,11 +513,13 @@ export const colourWord = (v: unknown): string => cleanLine(v, COLOUR_MAX.name);
 /** A colour's name in a language, the other language's when that one was left empty */
 export const colourName = (c: { ar?: string; en?: string } | null | undefined, lang: "ar" | "en"): string => (c ? (lang === "ar" ? c.ar || c.en : c.en || c.ar) || "" : "");
 
-/** The cell of a colour's size grid that a size is in: exactly that name, or else the same size (sizeKey) */
-function cellOf(cells: Record<string, unknown>, size: string): unknown {
+/** The cell of a colour's size grid that a size is in: exactly that name, or else the same size (sizeKey), or else one still
+    under a name it had before (`was`) */
+function cellOf(cells: Record<string, unknown>, size: string, was: string[] = []): unknown {
   if (Object.hasOwn(cells, size)) return cells[size];
   const k = Object.keys(cells).find((n) => sizeKey(n) === sizeKey(size));
-  return k === undefined ? undefined : cells[k];
+  if (k !== undefined) return cells[k];
+  return was.length ? cellOf(cells, was[was.length - 1], was.slice(0, -1)) : undefined;
 }
 /* a colour's size grid with its sizes' names as they are kept now (sizeName); sizes counted together as one
    (productSizes) are together here too */
@@ -530,7 +562,7 @@ export function productColours(p: { kind?: unknown; sizes?: unknown; colours?: u
     if (sizes.length) {
       const cells = c.sizes && typeof c.sizes === "object" && !Array.isArray(c.sizes) ? cleanCells(c.sizes as Record<string, unknown>) : {};
       const grid: Record<string, number> = {};
-      for (const z of sizes) grid[z.name] = stock(cellOf(cells, z.name));
+      for (const z of sizes) grid[z.name] = stock(cellOf(cells, z.name, z.was));
       out.push({ id, ar, en, hex, quantity: Object.values(grid).reduce((n, q) => n + q, 0), sizes: grid });
     } else out.push({ id, ar, en, hex, quantity: stock(c.quantity) });
   }
@@ -656,7 +688,9 @@ export function priceCart(lines: { id: unknown; qty: unknown; size?: unknown; co
     const q = typeof l?.qty === "number" && Number.isFinite(l.qty) ? Math.floor(l.qty) : 0;
     /* a size counts only for a product sold in sizes: any other product is one line whatever size is sent with it, so
        two lines of it with different sizes can't each take its whole stock */
-    const size = id !== null && byId.get(id)?.sizes?.length ? sizeName(l?.size) : "";
+    /* (one he picked before the merchant renamed it is that size under its name now: sizeOf) */
+    const sizes = id !== null ? byId.get(id)?.sizes : undefined;
+    const size = sizes?.length ? sizeOf(sizes, l?.size)?.name ?? sizeName(l?.size) : "";
     /* the same for a colour: only a product in colours has one */
     const colour = id !== null && byId.get(id)?.colours?.length ? colourIdOf(l?.colour) : "";
     if (id === null || q <= 0) {
@@ -895,8 +929,9 @@ export function tookColoursOf(v: unknown): Record<string, number> | null {
     limit when it was ordered gets nothing added, whatever it has now). A line with no colour of a product in colours
     also keeps what each colour gave (`tookColours`, taken in the colours' order as takeStock does), so the cancel gives
     each colour back its own. `short`: a line that could not have all it asks for from a product that is still there (a
-    product with no limit never is; one deleted for good has nothing to take). */
-export function stockTaken<T extends { id?: unknown; qty: number; size?: string; colour?: unknown }>(list: unknown[], items: T[]): { lines: (T & { took: number; tookColours?: Record<string, number> })[]; short: T[] } {
+    product with no limit never is; one deleted for good has nothing to take); `gone` when the product no longer has the
+    line's size or colour at all, so adding stock can't help. */
+export function stockTaken<T extends { id?: unknown; qty: number; size?: string; colour?: unknown }>(list: unknown[], items: T[]): { lines: (T & { took: number; tookColours?: Record<string, number> })[]; short: (T & { gone?: true })[] } {
   const byId = new Map<number, Record<string, unknown>>();
   for (const raw of list) {
     const id = raw && typeof raw === "object" && !Array.isArray(raw) ? productId((raw as Record<string, unknown>).id) : null;
@@ -906,7 +941,7 @@ export function stockTaken<T extends { id?: unknown; qty: number; size?: string;
   const used = new Map<string, number>();
   /* each product's colours as the lines before have left them (takeStock takes in the same order) */
   const cellsLeft = new Map<number, ColourStock[]>();
-  const short: T[] = [];
+  const short: (T & { gone?: true })[] = [];
   const lines = items.map((it): T & { took: number; tookColours?: Record<string, number> } => {
     const id = productId(it.id);
     const p = id === null ? undefined : byId.get(id);
@@ -924,7 +959,7 @@ export function stockTaken<T extends { id?: unknown; qty: number; size?: string;
     const has = cid ? (c ? (sizes.length ? (z ? c.sizes?.[z.name] ?? 0 : 0) : isUnlimited(p) ? UNLIMITED_STOCK : c.quantity) : 0) : sizes.length ? z?.quantity ?? 0 : stock(p.quantity);
     const took = Math.max(0, Math.min(it.qty, has - (used.get(k) ?? 0)));
     used.set(k, (used.get(k) ?? 0) + took);
-    if (took < it.qty) short.push(it);
+    if (took < it.qty) short.push((sizes.length && it.size && !z) || (cid && !c) ? { ...it, gone: true } : it);
     /* a product in colours (with no limit and no sizes takeStock leaves its colours alone): the colours this line takes from */
     if (!colours.length || (sizes.length && !z) || took <= 0) return { ...it, took };
     if (!cellsLeft.has(id as number)) cellsLeft.set(id as number, colours.map((x) => ({ ...x, sizes: x.sizes ? { ...x.sizes } : undefined })));
@@ -982,7 +1017,7 @@ export function holdsStockAfter(o: { pay?: string; paid?: boolean }, held: boole
 }
 
 /** The lines of an order whose pieces can't go back to the saved stock when it is cancelled: the product is now sold in
-    sizes and the line's size is no longer one of them (renamed or removed since), so nothing is added anywhere for it and
+    sizes and the line's size is no longer one of them (removed since; a renamed one still is, sizeOf), so nothing is added anywhere for it and
     the merchant is told instead. A product with no limit now needs nothing back; one deleted for good is gone. */
 export function stockNotBack<T extends { id?: unknown; size?: string; colour?: unknown; took: number }>(list: unknown[], items: T[]): T[] {
   return items.filter((it) => {
@@ -1080,7 +1115,7 @@ function takeSince(p: Record<string, unknown>, stored: Record<string, unknown> |
     /* a size he no longer has: takeStock gives it nowhere either */
     if (sizes.length && !z) continue;
     const size = z?.name ?? "";
-    const cell = (c: ColourStock) => (c.sizes ? stock(cellOf(c.sizes, size)) : c.quantity);
+    const cell = (c: ColourStock) => (c.sizes ? stock(cellOf(c.sizes, size, z?.was)) : c.quantity);
     const room = productColours(out).map((c) => {
       const t = theirs.find((y) => y.id === c.id);
       return { id: c.id, n: t ? cell(t) - cell(c) : 0 };

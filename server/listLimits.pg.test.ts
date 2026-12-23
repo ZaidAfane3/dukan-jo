@@ -58,7 +58,7 @@ describe.skipIf(!ok)("list limits on a local Postgres", () => {
     expect(got[2_000]).toMatchObject({ id: 2_001 });
   }, 30_000);
 
-  it("1,001 orders go to the archive in batches; a batch with an open order stays, whole, and the others move", async () => {
+  it("1,001 orders go to the archive in batches; an order moved off Delivered meanwhile stays and comes back as it is, the others move", async () => {
     const { archiveStoreOrders } = await import("./storeOrders");
     const s = await store({ "seen-products": goods(1) });
     const { rows } = await pool.query(
@@ -69,14 +69,22 @@ describe.skipIf(!ok)("list limits on a local Postgres", () => {
     const all = rows.map((r) => String(r.id));
     expect(await archiveStoreOrders(s.id, all.slice(0, ARCHIVE_BATCH + 1), true)).toEqual({ result: "invalid" });
     await pool.query(`UPDATE store_orders SET status = 'processing' WHERE id = $1`, [all[700]]);
-    const send = async (part: string[]) => (await archiveStoreOrders(s.id, part, true)).result === "ok";
-    const left = await archiveInBatches(all, send);
-    expect(left).toEqual(all.slice(500, 1_000));
-    const kept = await pool.query(`SELECT id FROM store_orders WHERE account_id = $1 AND archived_at IS NULL ORDER BY id`, [s.id]);
-    expect(kept.rows.map((r) => String(r.id)).sort()).toEqual([...left].sort());
-    /* tried again once that order is delivered: the rest move */
-    await pool.query(`UPDATE store_orders SET status = 'delivered' WHERE id = $1`, [all[700]]);
-    expect(await archiveInBatches(left, send)).toEqual([]);
+    const stayed: { serverId: string; number: number; status: string }[] = [];
+    const send = async (part: string[]) => {
+      const r = await archiveStoreOrders(s.id, part, true);
+      if (r.result === "ok") stayed.push(...(r.stayed as unknown as typeof stayed));
+      return r.result === "ok";
+    };
+    expect(await archiveInBatches(all, send)).toEqual([]);
+    expect(stayed).toHaveLength(1);
+    expect(stayed[0]).toMatchObject({ serverId: all[700], status: "processing" });
+    const kept = await pool.query(`SELECT id FROM store_orders WHERE account_id = $1 AND archived_at IS NULL`, [s.id]);
+    expect(kept.rows.map((r) => String(r.id))).toEqual([all[700]]);
+    /* put back meanwhile elsewhere: said the same way, and nothing else of the store moves */
+    expect(await archiveStoreOrders(s.id, [all[700]], false)).toMatchObject({ result: "ok", moved: 0, stayed: [{ serverId: all[700] }] });
+    /* another store's order refuses them all */
+    const other = await store({ "seen-products": goods(1) });
+    expect(await archiveStoreOrders(other.id, all.slice(0, 2), true)).toEqual({ result: "invalid" });
   }, 60_000);
 
   it("301 returns with the oldest still open: it comes first, and the pages reach every one once", async () => {

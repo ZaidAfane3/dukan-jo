@@ -218,8 +218,9 @@ export async function putMedia(pool: Pool, accountId: string | null, kind: Media
       const same = await c.query(`SELECT id, bytes FROM media WHERE ${accountId === null ? "account_id IS NULL AND sha256 = $1" : "sha256 = $1 AND account_id = $2"} LIMIT 1`, accountId === null ? [sha256] : [sha256, accountId]);
       if (same.rows[0]) {
         if (accountId !== null) givenAgainNow(accountId, same.rows[0].id);
-        /* in use again from now: the sweep starts counting its unused time again, also after a restart of this server */
-        await c.query(`UPDATE media SET unused_since = NULL WHERE id = $1 AND unused_since IS NOT NULL`, [same.rows[0].id]);
+        /* in use again from now: the sweep starts counting its unused time again, also after a restart of this server, and
+           it waits for its page like a new file */
+        await c.query(`UPDATE media SET unused_since = NULL, was_used = false WHERE id = $1 AND (unused_since IS NOT NULL OR was_used)`, [same.rows[0].id]);
         return { ok: true, id: same.rows[0].id, url: mediaUrl(same.rows[0].id), bytes: same.rows[0].bytes, existed: true };
       }
       if (accountId !== null) {
@@ -254,7 +255,8 @@ export async function putMedia(pool: Pool, accountId: string | null, kind: Media
   /* full: files no saved page uses any more (a replaced photo, a cut picture tried before the last one) are cleared,
      at most every few minutes (otherwise each next picture of a full store reads all its saved data again). Here the
      wait is FULL_UNUSED_HOURS, not UNUSED_DAYS: a store at its limit that removed photos to make room would otherwise
-     be refused for two days. An hour is still longer than any Undo keeps a removed photo to bring back. */
+     be refused for two days. An hour is still longer than any Undo keeps a removed photo to bring back. A file no saved
+     page has named yet (was_used) is work not saved: it keeps the UNUSED_DAYS here too. */
   if (!sweepDue(accountId, FULL_SWEEP_EVERY)) return first;
   return (await sweepUnusedMedia(pool, accountId, FULL_UNUSED_HOURS)) > 0 ? attempt() : first;
 }
@@ -384,7 +386,8 @@ export function sweepSoon(pool: Pool, accountId: string): void {
 /* How long a file no saved page mentions is kept before it is cleared: time for a picture just sent whose page has not
    been saved yet (a product being written, a design being made). It used to be a week. */
 export const UNUSED_DAYS = 2;
-/* the same wait for a store that is full and is sending a file (putMedia): it can't send anything until room is made */
+/* the same wait for a store that is full and is sending a file (putMedia): it can't send anything until room is made.
+   Only for a file a saved page used and dropped. */
 export const FULL_UNUSED_HOURS = 1;
 
 /** Clears an account's files that none of its saved data mentions any more (a photo replaced or removed, a picture cut
@@ -422,7 +425,23 @@ export async function keepMediaInUse(c: Query, accountId: string, values: string
   if (!ids.size) return;
   /* waits for a sweep that is running, so its marks don't come after these */
   await sweepLock(c, accountId);
-  await c.query(`UPDATE media SET unused_since = NULL WHERE account_id = $1 AND unused_since IS NOT NULL AND id = ANY($2::text[])`, [accountId, Array.from(ids)]);
+  await c.query(`UPDATE media SET unused_since = NULL, was_used = true WHERE account_id = $1 AND (unused_since IS NOT NULL OR NOT was_used) AND id = ANY($2::text[])`, [accountId, Array.from(ids)]);
+}
+
+/** The pictures a save names that no longer exist and that its saved copy did not name (that was said then), by key:
+    a file cleared while its page waited to be saved. Called inside the save's transaction, before its keys are written;
+    a sweep that is running is waited for. An order's copies of old photos are not looked at. */
+export async function mediaGone(c: Query, accountId: string, set: [string, string][]): Promise<Record<string, string[]>> {
+  const named = set.flatMap(([k, v]) => ((PICTURE_KEYS[k] || k === "seen-design-draft") && k !== "seen-orders" && v.includes("/media/") ? [[k, Array.from(new Set(mediaIdsIn(v)))] as const] : []));
+  if (!named.length) return {};
+  await sweepLock(c, accountId);
+  const all = await c.query(`SELECT id FROM media WHERE id = ANY($1::text[])`, [named.flatMap(([, ids]) => ids)]);
+  const here = new Set(all.rows.map((r) => r.id as string));
+  const gone = named.map(([k, ids]) => [k, ids.filter((id) => !here.has(id))] as const).filter(([, ids]) => ids.length);
+  if (!gone.length) return {};
+  const was = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [accountId, gone.map(([k]) => k)]);
+  const before = new Map<string, Set<string>>(was.rows.map((r) => [r.key as string, new Set(mediaIdsIn(String(r.value)))]));
+  return Object.fromEntries(gone.map(([k, ids]) => [k, ids.filter((id) => !before.get(k)?.has(id))] as const).filter(([, ids]) => ids.length));
 }
 
 async function sweepInTx(c: Query, accountId: string, hours: number): Promise<{ id: string; backend: string }[]> {
@@ -449,6 +468,8 @@ async function sweepInTx(c: Query, accountId: string, hours: number): Promise<{ 
      UNION ALL SELECT image || ' ' || slots::text FROM popups WHERE image LIKE 'http%/media/%' OR slots::text LIKE '%/media/%'`,
   );
   for (const r of platform.rows) mediaIdsIn(String(r.v)).forEach((id) => used.add(id));
+  /* named by a saved page: once it no longer is, a full store may clear it sooner */
+  await c.query(`UPDATE media SET was_used = true WHERE account_id = $1 AND NOT was_used AND id = ANY($2::text[])`, [accountId, Array.from(used)]);
   /* and a file just given again for a picture sent once more, whose page is not saved yet */
   givenAgainSince(accountId, hours).forEach((id) => used.add(id));
   const ids = Array.from(used);
@@ -457,9 +478,9 @@ async function sweepInTx(c: Query, accountId: string, hours: number): Promise<{ 
   /* found unused now: the wait starts here (a file already marked keeps its first date) */
   await c.query(`UPDATE media SET unused_since = now() WHERE account_id = $1 AND unused_since IS NULL AND NOT (id = ANY($2::text[]))`, [accountId, ids]);
   const gone = await c.query(
-    `DELETE FROM media WHERE account_id = $1 AND created_at < now() - make_interval(hours => $2::int)
-        AND unused_since < now() - make_interval(hours => $2::int) AND NOT (id = ANY($3::text[])) RETURNING id, backend`,
-    [accountId, hours, ids],
+    `DELETE FROM media WHERE account_id = $1 AND created_at < now() - make_interval(hours => CASE WHEN was_used THEN $2::int ELSE $4::int END)
+        AND unused_since < now() - make_interval(hours => CASE WHEN was_used THEN $2::int ELSE $4::int END) AND NOT (id = ANY($3::text[])) RETURNING id, backend`,
+    [accountId, hours, ids, Math.max(hours, UNUSED_DAYS * 24)],
   );
   return gone.rows as { id: string; backend: string }[];
 }

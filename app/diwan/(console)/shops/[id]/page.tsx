@@ -994,6 +994,8 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
   /* this form's key for a payment: the server saves one payment per key, however many times it arrives */
   const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join("");
   const [payKey, setPayKey] = useState(newKey);
+  /* the payment he was told is recorded already: confirming that same one again records it as another */
+  const [twinTold, setTwinTold] = useState("");
   const [error, setError] = useState("");
   useUnsaved({ reason, note, pay, months, payPlan, planTo, until }, 0, busy, "panel");
 
@@ -1006,6 +1008,10 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
     "not-allowed": t("Your role can't do this.", "صلاحياتك لا تسمح بذلك."),
     "key-used-plan": t("This payment was already saved, with other months or another plan. Reload the page, then set the plan and “Paid until” with “Change the plan”.", "حُفظت هذه الدفعة من قبل بعدد أشهر آخر أو باقة أخرى. أعد تحميل الصفحة، ثم اضبط الباقة و«مدفوعة حتى» من «تغيير الباقة»."),
     changed: t("Someone changed this store's plan meanwhile. Reload the page and try again.", "غيّر أحد باقة هذا المتجر في هذه الأثناء. أعد تحميل الصفحة وحاول مجددًا."),
+    "same-payment": t(
+      "A payment with this amount, method, date and reference is already recorded for this store. If this is another payment, press Confirm again.",
+      "سُجلت لهذا المتجر من قبل دفعة بهذا المبلغ والطريقة والتاريخ والمرجع. إذا كانت هذه دفعة أخرى، فاضغط «تأكيد» مرة أخرى.",
+    ),
     "no-plan": t("Choose the plan this payment is for.", "اختر الباقة التي تخصها هذه الدفعة."),
   };
 
@@ -1018,10 +1024,12 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
     const r = await send(url, "POST", { ...(body as object), myPassword });
     sending.current = false;
     setBusy(false);
+    if (r.data?.result === "same-payment") setTwinTold(JSON.stringify(pay));
     if (!r.ok) return setError(passwordAgainWords(t, r.data) ?? errors[r.data?.about === "plan" ? "key-used-plan" : r.data?.result] ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
     setMyPassword("");
     /* the next payment marked from this form is a new one */
     setPayKey(newKey());
+    setTwinTold("");
     done(shop);
   };
 
@@ -1200,7 +1208,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
       </>
     );
     /* with months, it also moves "paid until" on (components/plans.ts extendPaidUntil, worked out again on the server) */
-    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey, months: Number(months), ...(months !== "0" ? { plan: payPlan, was, until: paidTo } : {}) });
+    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey, again: twinTold === JSON.stringify(pay), months: Number(months), ...(months !== "0" ? { plan: payPlan, was, until: paidTo } : {}) });
   }
 
   return (

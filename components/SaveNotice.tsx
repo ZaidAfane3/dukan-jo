@@ -26,9 +26,14 @@ import { StackToast, ToastHost } from "./dash/Toast";
 export const words = {
   en: {
     "too-big": "Some changes were not saved: your store has run out of space. Remove some products or pictures, then try again.",
-    "media-full": "A picture was not saved: your store's space for pictures is full. Remove some pictures, then try again.",
+    "design-too-big": "Your store design was not saved: there is no room for the pictures in it. Your changes are still in the store designer on this device. Remove some of its pictures, then save again.",
+    /* saved, but a picture in it is no longer on the server (app/api/store "gone") */
+    "picture-gone-design": "A picture in your store design is no longer on Bastah, so customers won't see it. Choose it again in the store designer, then save.",
+    "picture-gone-product": "A product photo is no longer on Bastah, so customers won't see it. Choose it again, then save the product.",
+    "picture-gone": "A picture you saved is no longer on Bastah, so it won't show. Choose it again, then save.",
+    "media-full": "A picture could not be uploaded: your store's space for pictures is full. Remove some pictures to make room.",
     "background-gone": "The page background was not saved: its file is no longer on this device or can't be used. Choose it again in the store designer.",
-    "media-day": "A picture was not saved: you've uploaded a lot today. Try again tomorrow.",
+    "media-day": "A picture could not be uploaded: you've uploaded a lot today. You can upload again tomorrow.",
     /* the design was saved, its new page background not yet (serverSync.ts keepLiveBackground) */
     "background-day": "Your store keeps the page background it had, because you've uploaded a lot today. The new one is still in the store designer, not saved. Save it there again tomorrow.",
     "background-full": "Your store keeps the page background it had, because its space for pictures is full. The new one is still in the store designer, not saved. Remove some pictures, then save it there again.",
@@ -51,9 +56,13 @@ export const words = {
   },
   ar: {
     "too-big": "لم تُحفظ بعض التعديلات: امتلأت مساحة متجرك. احذف بعض المنتجات أو الصور ثم حاول مرة أخرى.",
-    "media-full": "لم تُحفظ إحدى الصور: امتلأت مساحة الصور في متجرك. احذف بعض الصور ثم حاول مرة أخرى.",
+    "design-too-big": "لم يُحفظ تصميم متجرك: لا توجد مساحة للصور التي فيه. تعديلاتك ما زالت في مصمم المتجر على هذا الجهاز. احذف بعض صور التصميم ثم احفظ مرة أخرى.",
+    "picture-gone-design": "إحدى صور تصميم متجرك لم تعد موجودة لدى بسطة، فلن يراها عملاؤك. اخترها مرة أخرى في مصمم المتجر ثم احفظ.",
+    "picture-gone-product": "إحدى صور المنتجات لم تعد موجودة لدى بسطة، فلن يراها عملاؤك. اخترها مرة أخرى ثم احفظ المنتج.",
+    "picture-gone": "إحدى الصور التي حفظتها لم تعد موجودة لدى بسطة، فلن تظهر. اخترها مرة أخرى ثم احفظ.",
+    "media-full": "تعذّر رفع إحدى الصور: امتلأت مساحة الصور في متجرك. احذف بعض الصور لتتوفر مساحة.",
     "background-gone": "لم تُحفظ خلفية الصفحة: ملفها لم يعد على هذا الجهاز أو لا يمكن استخدامه. اخترها مرة أخرى في مصمم المتجر.",
-    "media-day": "لم تُحفظ إحدى الصور: رفعت الكثير اليوم. حاول مرة أخرى غدًا.",
+    "media-day": "تعذّر رفع إحدى الصور: رفعت الكثير اليوم. يمكنك الرفع مرة أخرى غدًا.",
     "background-day": "بقيت خلفية صفحة متجرك كما كانت، لأنك رفعت الكثير اليوم. الخلفية الجديدة ما زالت في مصمم المتجر دون حفظ. احفظها هناك مرة أخرى غدًا.",
     "background-full": "بقيت خلفية صفحة متجرك كما كانت، لأن مساحة الصور في متجرك امتلأت. الخلفية الجديدة ما زالت في مصمم المتجر دون حفظ. احذف بعض الصور ثم احفظها هناك مرة أخرى.",
     "background-later": "بقيت خلفية صفحة متجرك كما كانت، لأن الخلفية الجديدة لم تُرفع. ما زالت في مصمم المتجر دون حفظ. احفظها هناك مرة أخرى بعد قليل.",
@@ -113,6 +122,8 @@ export function SaveNotice() {
   /* counts the times it was said: the same reason on a later press comes in again, not on the same one */
   const [times, setTimes] = useState(0);
   const saidAt = useRef(0);
+  const shown = useRef(why);
+  shown.current = why;
   /* for "not-ready": what the server said this store is missing (serverSync.ts lastNotReady), so the note names it */
   const [reason, setReason] = useState<{ missing: unknown; why: unknown } | null>(null);
   /* changes that could not reach the server yet: said until they have gone (serverSync.ts SAVE_WAITING) */
@@ -168,6 +179,8 @@ export function SaveNotice() {
       const d = (e as CustomEvent<unknown>).detail;
       setHeld((now) => joinPlan(now, d));
       if (typeof d === "string") noteShown(d);
+      /* a picture tried again on its own never takes the place of what became of his background or design (the same limit) */
+      if ((d === "media-day" || d === "media-full") && /^(background-(day|full|later)|design-too-big)$/.test(shown.current ?? "")) return;
       if (said(d)) {
         setWhy(d);
         if (Date.now() - saidAt.current > 900) setTimes((n) => n + 1);

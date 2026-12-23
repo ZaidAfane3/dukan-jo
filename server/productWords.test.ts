@@ -157,7 +157,7 @@ describe("the public store", () => {
     expect(JSON.stringify(english.products[1])).not.toMatch(/حقيبة|mainName|nameEn|descriptionEn/);
     expect(buildStoreData("en", false, english).products.map((p) => p.name)).toEqual(["حقيبة", "Bag"]);
     expect(searchProducts(searchIndex(buildStoreData("en", false, english).products), "bag").map((p) => p.id)).toEqual([2]);
-    expect(JSON.stringify(productJsonLd({ slug: "s-shop", name: "S" }, productInLang(english.products[1], "en")))).toContain('"name":"Bag"');
+    expect(JSON.stringify(productJsonLd({ slug: "s-shop", name: "S" }, productInLang(english.products[1], "en"), ""))).toContain('"name":"Bag"');
   });
 
   it("an Arabic store whose main words are English shows the Arabic ones, and switching the language back and forth loses nothing", async () => {
@@ -182,7 +182,7 @@ describe("the public store", () => {
     const index = searchIndex(buildStoreData("en", false, store).products);
     expect(searchProducts(index, "bag").map((p) => p.id)).toEqual([2]);
     expect(searchProducts(index, "حقيبة").map((p) => p.id)).toEqual([1, 2]);
-    expect(JSON.stringify(productJsonLd({ slug: "s-shop", name: "S" }, productInLang(store.products[1], "en")))).toContain('"name":"Bag"');
+    expect(JSON.stringify(productJsonLd({ slug: "s-shop", name: "S" }, productInLang(store.products[1], "en"), ""))).toContain('"name":"Bag"');
   });
 });
 
@@ -204,12 +204,15 @@ describe("an order", () => {
   });
 
   it("is named in the customer's language in his emails, and by its main name in the merchant's", async () => {
-    const row = (lang: string | null) => ({ query: async () => ({ rows: [{ number: 1, created_at: "2026-12-22", lang, items: [{ id: 2, name: "حقيبة", nameEn: "Bag", qty: 1, price: 10 }] }] }) });
+    /* the store's design (its language) is asked for apart from the order */
+    const row = (lang: string | null, store = "both") => ({ query: async (sql: string) => ({ rows: sql.includes("store_data") ? [{ key: "seen-storefront", value: JSON.stringify({ header: { storeLanguage: store } }) }] : [{ number: 1, created_at: "2026-12-22", lang, items: [{ id: 2, name: "حقيبة", nameEn: "Bag", qty: 1, price: 10 }] }] }) });
     const name = async (lang: string | null, reader?: "customer") => (await orderForEmail(row(lang), "1", { id: "1" }, "S", reader))?.items[0].name;
     expect(await name("en", "customer")).toBe("Bag");
     expect(await name("ar", "customer")).toBe("حقيبة");
     expect(await name(null, "customer")).toBe("حقيبة");
     expect(await name("en")).toBe("حقيبة");
+    /* a store in Arabic only writes in Arabic, whatever page the order came from */
+    expect(await orderForEmail(row("en", "ar"), "1", { id: "1" }, "S", "customer")).toMatchObject({ lang: "ar", items: [{ name: "حقيبة" }] });
     expect(lineName({ name: "قديم" }, "en")).toBe("قديم");
   });
 });

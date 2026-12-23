@@ -7,6 +7,7 @@ import { db } from "@/server/db";
 import { audit, staffRoute } from "@/server/staff";
 import { plainParams } from "@/server/crypto";
 import { adoptPlatformMedia } from "@/server/media";
+import { onceByKey } from "@/server/onceKey";
 
 export const dynamic = "force-dynamic";
 
@@ -39,15 +40,18 @@ export const POST = staffRoute("marketplace", async (req: NextRequest, me) => {
   const name = cleanBi(body?.name, LISTING_LIMITS.name);
   const design = body?.design && typeof body.design === "object" && !Array.isArray(body.design) ? sanitizeDesign(body.design) : null;
   if (!themeIdOk(id) || !name || !design || !Array.isArray(design.sections)) return answer({ result: "invalid" }, 400);
-  const { rowCount } = await (await db()).query(
-    `INSERT INTO catalog_themes (id, source, status, name, price, sort, design, created_by, updated_by)
-     VALUES ($1, 'design', 'hidden', $2, 0, (SELECT COALESCE(max(sort), 0) + 10 FROM catalog_themes), $3, $4, $4)
-     ON CONFLICT (id) DO NOTHING`,
-    plainParams([id, JSON.stringify(name), JSON.stringify(design), me.id]),
-  );
-  if (!rowCount) return answer({ result: "taken" }, 409);
-  /* the pictures of the copied design belong to the platform from now on (server/media.ts adoptPlatformMedia) */
-  await adoptPlatformMedia(await db(), JSON.stringify(design));
-  await audit(req, me.id, "theme.create", { type: "theme", id }, null, { name: name.en || name.ar });
-  return answer({ result: "ok", id });
+  /* made once under the form's key: sent again after a lost answer, it gives the theme made then */
+  return onceByKey(`theme:${me.id}`, body?.requestKey, async () => {
+    const { rowCount } = await (await db()).query(
+      `INSERT INTO catalog_themes (id, source, status, name, price, sort, design, created_by, updated_by)
+       VALUES ($1, 'design', 'hidden', $2, 0, (SELECT COALESCE(max(sort), 0) + 10 FROM catalog_themes), $3, $4, $4)
+       ON CONFLICT (id) DO NOTHING`,
+      plainParams([id, JSON.stringify(name), JSON.stringify(design), me.id]),
+    );
+    if (!rowCount) return answer({ result: "taken" }, 409);
+    /* the pictures of the copied design belong to the platform from now on (server/media.ts adoptPlatformMedia) */
+    await adoptPlatformMedia(await db(), JSON.stringify(design));
+    await audit(req, me.id, "theme.create", { type: "theme", id }, null, { name: name.en || name.ar });
+    return answer({ result: "ok", id });
+  });
 });

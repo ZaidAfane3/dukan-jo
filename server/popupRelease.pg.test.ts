@@ -57,6 +57,28 @@ describe.skipIf(!ok)("releasing a pop-up's draft", () => {
     expect(await release(id)).toBe(200);
     expect(await start(id)).toBeGreaterThan(47 * 3600);
   });
+  it("an edit of a released one never moves its start back", async () => {
+    const { PATCH } = await import("@/app/api/diwan/popups/[id]/route");
+    const save = async (id: string, startsAt: number, endsAt: number | null = null) => {
+      const iso = (s: number) => new Date(Date.now() + s * 1000).toISOString();
+      const body = { template: "card", slots: { title: { en: "T", ar: "ت" }, body: { en: "B", ar: "ن" } }, placement: "home", audience: { newStores: true }, startsAt: iso(startsAt), endsAt: endsAt === null ? null : iso(endsAt), priority: 0 };
+      const r = await PATCH(
+        new NextRequest(`http://${HOST}/api/diwan/popups/${id}`, { method: "PATCH", headers: { host: HOST, origin: `http://${HOST}`, cookie: staff, "content-type": "application/json" }, body: JSON.stringify(body) }),
+        { params: Promise.resolve({ id }) } as never,
+      );
+      return { status: r.status, body: await r.json() };
+    };
+    const live = await add("-1 hour", "live");
+    expect(await save(live, -9 * 3600)).toMatchObject({ status: 200 });
+    expect(Math.abs((await start(live)) + 3600)).toBeLessThan(30);
+    expect(await save(live, -9 * 3600, -2 * 3600)).toMatchObject({ status: 400, body: { field: "endsAt" } });
+    const waiting = await add("2 days", "live");
+    expect(await save(waiting, -9 * 3600)).toMatchObject({ status: 200 });
+    expect(Math.abs(await start(waiting))).toBeLessThan(30);
+    const draft = await add("-1 hour");
+    expect(await save(draft, -9 * 3600)).toMatchObject({ status: 200 });
+    expect(await start(draft)).toBeLessThan(-8 * 3600);
+  });
   it("keeps the start of one already live when it is ended", async () => {
     const id = await add("-3 days", "live");
     expect(await release(id, "ended")).toBe(200);
