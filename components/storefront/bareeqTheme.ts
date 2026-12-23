@@ -10,7 +10,7 @@ import type { StoreProduct } from "./useStoreData";
    Everything of this theme is in this file, bareeqPages.ts and public/demo/bareeq: a fix for it never touches the designer,
    the default design or another theme.
 
-   Its pictures are listed in public/demo/bareeq/SOURCES.md: real photos in the sample store (real-*), which never go to a
+   Its pictures are listed in public/demo/bareeq/SOURCES.md: AI pictures and two photo bands in the sample store (real-*), which never go to a
    merchant, and CC0 flowers in our own flat shapes on his (free-*). With `samples` the products, the
    words and the numbers of a made-up shop are filled in and its menu opens its sample pages (ThemeInfo opensPages). Without
    them no words name a product or promise anything, and every link leads to a part of the home page. */
@@ -298,7 +298,7 @@ export function bareeqProducts(lang: Lang): StoreProduct[] {
     notes: L(notes),
     description: L(about),
     image: `/demo/bareeq/real-${file}.jpg`,
-    images: [`/demo/bareeq/real-${file}.jpg`, `/demo/bareeq/real-${file}-near.jpg`],
+    images: [`/demo/bareeq/real-${file}.jpg`],
     ...extra,
   });
   const fresh = { badge: L(bi("New", "جديد")) };

@@ -71,14 +71,14 @@ describe("Bareeq", () => {
       expect(p.endsWith(".svg") ? row : row?.split("|")[4].trim(), p).toMatch(p.endsWith(".svg") ? /our own line icons/ : /^CC0 1\.0 /);
       expect(rowOf(sample, p), p).toBeUndefined();
     }
-    for (const p of picturesIn([bareeqConfig("en", { samples: true }), bareeqPages(), bareeqProducts("en")])) if (p.includes("/real-")) expect(rowOf(sample, p), p).toMatch(/some rights reserved/);
+    for (const p of picturesIn([bareeqConfig("en", { samples: true }), bareeqPages(), bareeqProducts("en")])) if (p.includes("/real-")) expect(rowOf(sample, p), p).toMatch(/made by AI|some rights reserved/);
   });
-  it("shows no drawn product: every piece of the sample is a real photo", () => {
+  it("shows no drawn product: every piece of the sample is a photo or a photo-like AI picture", () => {
     for (const p of picturesIn([bareeqConfig("en", { samples: true }), bareeqPages(), bareeqProducts("en")])) expect(path.basename(p), p).toMatch(/^(real-|maker-|icon-|count-)/);
   });
   it("shows each sample piece closer under the cursor", () => {
     expect(bareeqConfig("en", { samples: true }).cards.hoverImage).toBe(true);
-    for (const p of bareeqProducts("en")) expect(p.images).toEqual([p.image, String(p.image).replace(".jpg", "-near.jpg")]);
+    for (const p of bareeqProducts("en")) expect(p.images).toEqual([p.image]);
   });
   it("the sample shop opens with its kinds of make-up, each with something in it, in both languages", () => {
     for (const lang of ["en", "ar"] as const) {
