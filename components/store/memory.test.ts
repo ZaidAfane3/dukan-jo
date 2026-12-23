@@ -3,7 +3,7 @@
    tests without a page, so React's two hooks here have a stand-in too. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Change } from "./apply";
-import type { Kind, Kinds } from "./kinds";
+import type { OneKind as Kind, One as Kinds } from "./kinds";
 
 const react = vi.hoisted(() => ({ opening: false, stops: [] as (() => void)[], drawn: 0 }));
 vi.mock("react", async (real) => ({

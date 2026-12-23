@@ -1,6 +1,6 @@
 import type { NextResponse } from "next/server";
 import { applyChange, readChange, type Change } from "@/components/store/apply";
-import { KINDS, readKind, type Kind, type Kinds } from "@/components/store/kinds";
+import { KINDS, readKind, type OneKind as Kind, type One as Kinds } from "@/components/store/kinds";
 import { db } from "@/server/db";
 import { keepMediaInUse, mediaGone, sweepSoon } from "@/server/media";
 import type { InTx } from "@/server/onceKey";

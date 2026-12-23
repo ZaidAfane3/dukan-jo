@@ -8,7 +8,7 @@ import { seenDone } from "../sendChange";
 import { lostSession } from "../serverSync";
 import { bounceIfSuspended } from "../suspended";
 import { applyChange, type Change } from "./apply";
-import { isKind, KIND_NAMES, KINDS, readKind, type Fields, type Kind, type Kinds } from "./kinds";
+import { isKind, KIND_NAMES, KINDS, readKind, type Fields, type OneKind as Kind, type One as Kinds } from "./kinds";
 
 /* Where the store's values are (memory.ts asks here, the pages never do): Bastah's server for a signed-in merchant, or
    this browser's own storage for a guest and for the tour's made-up store, which send nothing. */

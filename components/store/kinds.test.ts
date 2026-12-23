@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { demoSeed } from "@/components/demoData";
 import { ONLINE_KEYS } from "@/components/serverSync";
 import { LIST_KEYS, VERSION_KEYS } from "@/components/listMerge";
 import { INVOICE_KEY } from "@/components/ordersContent";
@@ -12,18 +13,22 @@ import { STORE_QR_KEY } from "@/components/storeQr";
 import { ONLINE_KEYS as SERVER_ONLINE_KEYS } from "@/server/storeOrders";
 import { VERSIONED } from "@/server/store/rules/lists";
 import { applyChange, onTop, readChange, type Change } from "./apply";
-import { KIND_KEYS, KIND_NAMES, KINDS, ONE, readKind, type Kind } from "./kinds";
+import { KIND_KEYS, KIND_NAMES, keyOf, KINDS, LISTS, ONE, readKind, SOON, type Kind, type ListKind, type Row } from "./kinds";
 
 /* a save let through its first checks asks the database: no test here has one */
 vi.mock("@/server/db", async (real) => ({ ...(await real<object>()), db: async () => { throw new Error("asked the database"); } }));
 const { saveStore } = await import("@/server/store/save");
 
-describe.each(KIND_NAMES)("%s", (kind: Kind) => {
-  const { key, read, write } = KINDS[kind];
+const LIST_NAMES = Object.keys(LISTS) as ListKind[];
+const ALL: Kind[] = [...KIND_NAMES, ...LIST_NAMES];
+const textOf = (kind: Kind, v: unknown) => (kind in LISTS ? JSON.stringify(v) : (KINDS[kind as keyof typeof KINDS].write as (v: unknown) => string)(v));
+
+describe.each(ALL.filter((k) => !SOON.includes(k)))("%s", (kind) => {
+  const key = keyOf(kind);
 
   it("is refused by the whole-copy save, set or removed, alone or beside other keys", async () => {
     const no = { status: 400, body: { result: "invalid" } };
-    const text = write(read(null) as never);
+    const text = textOf(kind, readKind(kind, null));
     expect(await saveStore({ id: "1" }, { set: { [key]: text } }, true)).toEqual(no);
     expect(await saveStore({ id: "1" }, { set: { "seen-freedelivery": "{}", [key]: text } }, true)).toEqual(no);
     expect(await saveStore({ id: "1" }, { remove: [key] }, true)).toEqual(no);
@@ -37,16 +42,53 @@ describe.each(KIND_NAMES)("%s", (kind: Kind) => {
   });
 
   it("is read back as it was written, and nothing or a broken text gives its defaults", () => {
-    const v = read(null);
-    expect(readKind(kind, write(v as never))).toEqual(v);
-    expect(readKind(kind, null)).toEqual(v);
+    const v = readKind(kind, null);
+    expect(readKind(kind, textOf(kind, v))).toEqual(v);
     expect(readKind(kind, "{broken")).toEqual(v);
   });
 });
 
 it("a key that is no kind still goes through that save", async () => {
   await expect(saveStore({ id: "1" }, { set: { "seen-freedelivery": "{}" } }, true)).rejects.toThrow("asked the database");
-  expect(new Set(KIND_KEYS).size).toBe(KIND_NAMES.length);
+  expect(new Set(ALL.map(keyOf)).size).toBe(ALL.length);
+});
+
+it.each([...SOON])("%s, still saved the old way, goes through that save too", async (kind) => {
+  expect(KIND_KEYS).not.toContain(keyOf(kind));
+  await expect(saveStore({ id: "1" }, { set: { [keyOf(kind)]: "[]" } }, true)).rejects.toThrow("asked the database");
+});
+
+describe("read twice gives the same", () => {
+  /* what a field may hold that is not one for it, or not as it is kept */
+  const ODD: unknown[] = [null, true, false, 0, -1, 3.7, 1e12, "", "abc", "  a \u00a0 b ", "12", "x".repeat(5000), "ض ".repeat(3000), [], ["a", "a", null, 5], [{}], {}, { id: 1 }, "data:image/png;base64,AAAA", "/media/1", "#ABCDEF"];
+  const seeds = [demoSeed("ar").local, demoSeed("en").local];
+  const saved = (kind: Kind) => seeds.flatMap((s) => (s[keyOf(kind)] ? [JSON.parse(s[keyOf(kind)]) as unknown] : []));
+
+  it.each(KIND_NAMES)("%s", (kind) => {
+    const { read, write } = KINDS[kind] as { read: (v: unknown) => unknown; write: (v: unknown) => string };
+    const none = read(null) as Row;
+    const all = [...saved(kind), ...ODD, ...Object.keys(none).flatMap((f) => ODD.map((v) => ({ ...none, [f]: v })))];
+    for (const x of all) {
+      const once = read(x);
+      expect(read(once), JSON.stringify(x).slice(0, 200)).toEqual(once);
+      expect(read(JSON.parse(write(once))), JSON.stringify(x).slice(0, 200)).toEqual(once);
+    }
+  });
+
+  it.each(LIST_NAMES)("%s", (kind) => {
+    const { clean, tidy, groups } = LISTS[kind];
+    const rows = saved(kind).flat() as Row[];
+    expect(rows.length, "the tour shows one").toBeGreaterThan(0);
+    const fields = new Set([...rows.flatMap((r) => Object.keys(r)), ...groups.flat()]);
+    for (const x of [...rows, {}, ...rows.slice(0, 5).flatMap((r) => [...fields].flatMap((f) => ODD.map((v) => ({ ...r, [f]: v }))))]) {
+      const once = clean(x);
+      if (once) expect(clean({ ...once }), JSON.stringify(x).slice(0, 200)).toEqual(once);
+      if (once) expect(clean(JSON.parse(JSON.stringify(once))), JSON.stringify(x).slice(0, 200)).toEqual(once);
+    }
+    const list = readKind(kind, JSON.stringify(rows));
+    expect(list.length).toBeGreaterThan(0);
+    if (tidy) expect(tidy(list)).toEqual(list);
+  });
 });
 
 it("no page keeps a kind in the browser itself", () => {
@@ -77,7 +119,7 @@ describe("one change (apply.ts)", () => {
 
   it("is only a field a page may set, with what he saw in it", () => {
     expect(set("pause", { on: true }, { on: false })).toEqual({ op: "set", kind: "pause", id: ONE, was: { on: true }, set: { on: false } });
-    for (const no of [set("pause", { ready: false }, { ready: true }), set("goal", {}, { amount: 1 }), set("goal", { amount: 1 }, {}), set("goal", { amount: 1, on: 1 }, { amount: 2 }), set("nothing", { a: 1 }, { a: 2 }), set("toString", { a: 1 }, { a: 2 }), set("goal", { amount: 1 }, { amount: 2 }, { id: "other" }), set("goal", { amount: 1 }, { amount: 2 }, { op: "remove" }), set("goal", null, null), readChange(null), readChange([])]) expect(no).toBeNull();
+    for (const no of [set("pause", { ready: false }, { ready: true }), set("goal", {}, { amount: 1 }), set("goal", { amount: 1 }, {}), set("goal", { amount: 1, on: 1 }, { amount: 2 }), set("nothing", { a: 1 }, { a: 2 }), set("toString", { a: 1 }, { a: 2 }), set("goal", { amount: 1 }, { amount: 2 }, { id: "other" }), set("goal", { amount: 1 }, { amount: 2 }, { op: "remove" }), set("goal", { amount: 1 }, { amount: 2 }, { more: 1 }), set("reminders", { name: "a" }, { name: "b" }), set("goal", null, null), readChange(null), readChange([])]) expect(no).toBeNull();
   });
 
   it("is done on what he saw, left when it is there already, and refused when somebody else changed it", () => {

@@ -5,7 +5,7 @@ import { onServer } from "../merchantApi";
 import { DESIGN_KEPT, SAVE_REFUSED, waitingKeys } from "../serverSync";
 import { changed } from "./apply";
 import { backend, closeHere, type Outcome, type Read } from "./backend";
-import { KIND_KEYS, KIND_NAMES, KINDS, ONE, type Fields, type Kind, type Kinds } from "./kinds";
+import { KIND_KEYS, KIND_NAMES, KINDS, ONE, type Fields, type OneKind as Kind, type One as Kinds } from "./kinds";
 
 /* THE STORE'S VALUES AS THE PAGES HAVE THEM: what the server last said, in this page's memory only. Nothing here is kept
    in the browser, and nothing is ever sent later by itself: a change is sent when he makes it, and its answer says what
