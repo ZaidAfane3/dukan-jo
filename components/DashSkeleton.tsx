@@ -391,41 +391,48 @@ function Archive() {
 
 /* Orders > Invoices (components/Invoices.tsx): the head with Restore defaults, then the settings cards on 5 of 12 columns
    and the sticky preview (its title, its line and the A4 sheet in a window-high frame) on the other 7 */
+/** The form and the paper: also what the page itself shows until its settings are read (Invoices.tsx) */
+export function InvoiceShape() {
+  return (
+    <div className="grid grid-cols-12 items-start gap-[18px]">
+      <div className="col-span-5 grid content-start gap-[18px] max-[1100px]:col-span-12">
+        {[534, 623].map((h, i) => (
+          <div key={i} className={`${box} !border-fg/10 grid content-start gap-[18px] p-[26px]`} style={{ height: h }}>
+            <Skeleton className="h-5 w-44 !rounded-md" />
+            {Array.from({ length: i ? 5 : 4 }, (_, j) => (
+              <div key={j} className="space-y-2.5">
+                <Skeleton className="h-4 w-36 !rounded-md" />
+                <Skeleton className="h-11 w-full" />
+                {j % 2 === 0 && <Skeleton className="h-11 w-full" />}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="col-span-7 grid gap-2.5 rounded-[18px] bg-soft p-[19px] max-[1100px]:col-span-12">
+        <Line h={24} w="w-24" />
+        <Line h={18} w="w-72" bar="h-3" />
+        <div className="h-[calc(100vh-190px)] overflow-hidden rounded-[18px] p-[15px]">
+          <div className="mx-auto aspect-[210/297] w-full rounded-md border border-dk-line bg-card p-8">
+            <div className="flex justify-between">
+              <Skeleton className="h-12 w-12" />
+              <Skeleton className="h-8 w-40" />
+            </div>
+            <Skeleton className="mt-10 h-4 w-1/2 !rounded-md" />
+            <Skeleton className="mt-3 h-4 w-1/3 !rounded-md" />
+            <Skeleton className="mt-10 h-48 w-full" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Invoice() {
   return (
     <>
       <Head chip="w-[99px]" title="w-80" tha={59} line="w-[21rem]" end={<Pill w="w-[130px]" />} />
-      <div className="grid grid-cols-12 items-start gap-[18px]">
-        <div className="col-span-5 grid content-start gap-[18px] max-[1100px]:col-span-12">
-          {[534, 623].map((h, i) => (
-            <div key={i} className={`${box} !border-fg/10 grid content-start gap-[18px] p-[26px]`} style={{ height: h }}>
-              <Skeleton className="h-5 w-44 !rounded-md" />
-              {Array.from({ length: i ? 5 : 4 }, (_, j) => (
-                <div key={j} className="space-y-2.5">
-                  <Skeleton className="h-4 w-36 !rounded-md" />
-                  <Skeleton className="h-11 w-full" />
-                  {j % 2 === 0 && <Skeleton className="h-11 w-full" />}
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-        <div className="col-span-7 grid gap-2.5 rounded-[18px] bg-soft p-[19px] max-[1100px]:col-span-12">
-          <Line h={24} w="w-24" />
-          <Line h={18} w="w-72" bar="h-3" />
-          <div className="h-[calc(100vh-190px)] overflow-hidden rounded-[18px] p-[15px]">
-            <div className="mx-auto aspect-[210/297] w-full rounded-md border border-dk-line bg-card p-8">
-              <div className="flex justify-between">
-                <Skeleton className="h-12 w-12" />
-                <Skeleton className="h-8 w-40" />
-              </div>
-              <Skeleton className="mt-10 h-4 w-1/2 !rounded-md" />
-              <Skeleton className="mt-3 h-4 w-1/3 !rounded-md" />
-              <Skeleton className="mt-10 h-48 w-full" />
-            </div>
-          </div>
-        </div>
-      </div>
+      <InvoiceShape />
     </>
   );
 }

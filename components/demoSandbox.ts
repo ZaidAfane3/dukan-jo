@@ -18,7 +18,8 @@ const DATA = "bastah-demo-data";
    choice) passes too, so PrefsProvider clears it from the real storage during the tour as well */
 const PASS = new Set([FLAG, DATA, "seen-lang", "seen-theme", "seen-sidebar", "seen-signed-in"]);
 
-type Maps = { local: Record<string, string>; session: Record<string, string>; v?: number };
+/* `lang`: the language the data was written in */
+type Maps = { local: Record<string, string>; session: Record<string, string>; v?: number; lang?: Lang };
 
 const proto = typeof Storage !== "undefined" ? Storage.prototype : null;
 const orig = proto && { get: proto.getItem, set: proto.setItem, remove: proto.removeItem, clear: proto.clear, key: proto.key };
@@ -58,7 +59,7 @@ export const editLocked = () => demoActive() && !ownCopy;
 /** Starts the tour with fresh made-up data, in the given language. */
 export function startDemo(lang: Lang) {
   realSet(FLAG, "1");
-  realSet(DATA, JSON.stringify({ ...demoSeed(lang), v: DEMO_SEED_VERSION }));
+  realSet(DATA, JSON.stringify({ ...demoSeed(lang), v: DEMO_SEED_VERSION, lang }));
   maps = null;
 }
 
@@ -69,12 +70,16 @@ export function reseedDemo(lang: Lang) {
     maps.local = seed.local;
     maps.session = seed.session;
     maps.v = DEMO_SEED_VERSION;
+    maps.lang = lang;
     realSet(DATA, JSON.stringify(maps));
   } else {
-    realSet(DATA, JSON.stringify({ ...seed, v: DEMO_SEED_VERSION }));
+    realSet(DATA, JSON.stringify({ ...seed, v: DEMO_SEED_VERSION, lang }));
   }
   tourWritten();
 }
+
+/** The language the tour's data is written in; null when it is not known */
+export const tourLang = (): Lang | null => maps?.lang ?? null;
 
 /** Ends the tour: the made-up data is dropped and the real storage is used again after the reload. */
 export function endDemo(to = "/") {
@@ -189,7 +194,7 @@ export function installDemoIfActive() {
       let lang: Lang = "ar";
       try { lang = orig.get.call(window.localStorage, "seen-lang") === "en" ? "en" : "ar"; } catch { /* storage blocked */ }
       const seed = demoSeed(lang);
-      maps = { local: seed.local, session: seed.session, v: DEMO_SEED_VERSION };
+      maps = { local: seed.local, session: seed.session, v: DEMO_SEED_VERSION, lang };
       realSet(DATA, JSON.stringify(maps));
     }
   } catch {

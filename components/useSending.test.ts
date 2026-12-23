@@ -17,6 +17,9 @@ const react = vi.hoisted(() => {
   return {
     begin: () => (i = 0),
     commit: () => after.splice(0).forEach((f) => f()),
+    /** the moment a saved form closes (SAVED_CLOSE_MS) */
+    close: () => react.closing?.(),
+    closing: null as (() => void) | null,
     unmount: () => slots.forEach((s) => s?.end?.()),
     clear: () => ((slots = []), (after = [])),
     hooks: {
@@ -46,7 +49,7 @@ vi.mock("./StatefulButton", () => ({
       start: react.hooks.useCallback(() => setState("loading"), []),
       finish: react.hooks.useCallback((ok: boolean) => setState(ok ? "success" : "error"), []),
       reset: react.hooks.useCallback(() => ((closing.current = null), setState("idle")), []),
-      afterSaved: react.hooks.useCallback((f: () => void) => (closing.current = f), []),
+      afterSaved: react.hooks.useCallback((f: () => void) => (react.closing = closing.current = f), []),
     };
   },
 }));
@@ -97,6 +100,18 @@ describe("useSending", () => {
     f.afterSaved(() => {});
     vi.setSystemTime(Date.now() + 5_000);
     expect(await f.send(async () => ok())).toBeUndefined();
+  });
+
+  it("a form that closed but stays on the page is not busy any more, so nothing waits for it", async () => {
+    const f = draw(() => useSending());
+    await f.send(async () => ok());
+    const closed = vi.fn();
+    f.afterSaved(closed);
+    expect(draw(() => useSending()).busy).toBe(true);
+    react.close();
+    expect(closed).toHaveBeenCalledOnce();
+    expect(draw(() => useSending()).busy).toBe(false);
+    expect(await f.send(async () => ok())).toEqual(ok());
   });
 
   it("an answer that comes after another item was opened, or the form closed, is not this form's", async () => {

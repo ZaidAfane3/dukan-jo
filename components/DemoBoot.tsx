@@ -1,12 +1,12 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { syncOnOpen } from "./accounts";
 import { isStaffPage } from "./diwan/nav";
 import { isSitePage, isStoreAddress } from "./safe";
-import { carryTour, demoActive, dropCarryFromAddress, endDemo, installAccounts, installDemoIfActive, reseedDemo } from "./demoSandbox";
-import { usePrefs } from "./Prefs";
+import { carryTour, demoActive, dropCarryFromAddress, endDemo, installAccounts, installDemoIfActive, reseedDemo, tourLang } from "./demoSandbox";
+import { usePrefs, usePrefsReady } from "./Prefs";
 import { OtherDeviceScreen } from "./OtherDeviceScreen";
 import { OtherTabScreen } from "./OtherTabScreen";
 import { SaveNotice } from "./SaveNotice";
@@ -183,13 +183,14 @@ export function DemoStrip() {
 
 /* Keeps the whole tour in the language the visitor chose. The names, products and orders of the tour are
    written in one language, so when the language changes they are written again and every page is built
-   again from them. Outside the tour this does nothing. */
+   again from them. A page opened again in the same language keeps what the visitor changed: every page starts in Arabic
+   until his choice is read, which is not a switch. Outside the tour this does nothing. */
 export function DemoRemount({ children }: { children: React.ReactNode }) {
   const { lang } = usePrefs();
-  const seeded = useRef<string | null>(null);
+  const ready = usePrefsReady();
   if (typeof window !== "undefined" && demoActive()) {
-    if (seeded.current !== null && seeded.current !== lang) reseedDemo(lang);
-    seeded.current = lang;
+    const written = tourLang();
+    if (ready && written && written !== lang) reseedDemo(lang);
     return <Fragment key={lang}>{children}</Fragment>;
   }
   return <>{children}</>;
