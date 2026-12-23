@@ -5,7 +5,7 @@ import { moveStorageKeys } from "./legacyNames";
 import { noteDropped } from "./notSaved";
 import { noRoomFor, noRoomWrite, queueSave, sameWritten, storageFull } from "./serverSync";
 import { browserOnlyKey } from "./browserKeys";
-import { accountChanged } from "./accountChange";
+import { accountChanged, tourWritten } from "./accountChange";
 
 /* The platform tour. While it runs, the dashboard reads and writes a separate copy of the browser's
    storage that starts filled with made-up data. A visitor's (or merchant's) real saved data is never
@@ -73,6 +73,7 @@ export function reseedDemo(lang: Lang) {
   } else {
     realSet(DATA, JSON.stringify({ ...seed, v: DEMO_SEED_VERSION }));
   }
+  tourWritten();
 }
 
 /** Ends the tour: the made-up data is dropped and the real storage is used again after the reload. */

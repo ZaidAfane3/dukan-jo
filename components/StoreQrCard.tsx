@@ -3,9 +3,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { toast } from "./dash/Toast";
+import { Skeleton } from "./Skeleton";
 import { demoOffText, useDemo } from "./demoSandbox";
 import { change as saveChange, useKind } from "./store/memory";
-import { notKept } from "./store/words";
+import { KindFailed, notKept } from "./store/words";
 import { storeUrl, STORE_PREFIX } from "./siteAddress";
 import { asDataUrl, QR_COLORS, saveFile, storeQrCode, storeQrPath, storeQrPlate, storeQrPng, storeQrSide, storeQrSvg, type QrColor, type StoreQrPrefs } from "./storeQr";
 
@@ -77,8 +78,10 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
   const kind = useKind("qr");
   /* a choice shows at once; one that was not kept goes back, and says so */
   const prefs: StoreQrPrefs = { ...kind.value, ...kind.going };
+  /* until his choices are read, no code is shown or given: it would be the plain one, not his */
+  const ready = kind.state === "ready";
   const change = async (p: StoreQrPrefs) => {
-    if (kind.state !== "ready") return;
+    if (!ready) return;
     const r = await saveChange("qr", prefs, p);
     if (r.result !== "ok") toast({ key: "store-qr", title: notKept[lang][r.result], tone: "bad" });
   };
@@ -117,7 +120,7 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
 
   const fileName = `${w.file}${slug}`;
   const download = async (f: Fmt) => {
-    if (!code || tour) return;
+    if (!code || !ready || tour) return;
     const mine = ++run.current;
     setFmt(f);
     setPct(0);
@@ -194,7 +197,9 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
         <div className="flex w-[190px] flex-col items-center gap-0.5 rounded-[18px] border border-dk-line bg-white px-3.5 pb-3 pt-3.5 text-center text-dk-ink shadow-[0_10px_30px_-18px_rgba(0,0,0,.35)]">
           {/* the tour's code is blurred: its link is made up, so it isn't offered to scan (owner, 14 Dec); the switches and
               Download stay on show, greyed */}
-          {code && (
+          {kind.state === "loading" && <Skeleton className="mb-2 aspect-square w-40" />}
+          {kind.state === "failed" && <KindFailed lang={lang} className="mb-2 grid aspect-square w-40 place-content-center" />}
+          {ready && code && (
             <svg viewBox={`0 0 ${side} ${side}`} role="img" aria-label={`${w.code}: ${url}`} className={`mb-2 block aspect-square w-40 ${tour ? "select-none blur-[5px]" : ""}`} shapeRendering="crispEdges">
               <rect width={side} height={side} fill="#fff" />
               <path d={storeQrPath(code)} fill={color} />
@@ -219,7 +224,7 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
               role="switch"
               aria-checked={prefs.logo}
               aria-label={w.logo}
-              disabled={tour}
+              disabled={tour || !ready}
               title={tour ? demoOffText(lang) : undefined}
               onClick={() => change({ ...prefs, logo: !prefs.logo })}
               className={`relative inline-block h-[22px] w-[38px] flex-none rounded-full transition-colors duration-300 disabled:opacity-50 ${prefs.logo ? "bg-ink" : "bg-dk-line"}`}
@@ -238,7 +243,7 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
                   type="button"
                   role="radio"
                   aria-checked={prefs.color === k}
-                  disabled={tour}
+                  disabled={tour || !ready}
                   onClick={() => change({ ...prefs, color: k })}
                   className={`rounded-full px-[13px] py-[5px] text-[12.5px] transition-colors duration-200 ${prefs.color === k ? "bg-white text-dk-ink shadow-[0_1px_2px_rgb(var(--dark)/.1)]" : "text-muted"}`}
                 >
@@ -263,7 +268,7 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
                 aria-haspopup="menu"
                 aria-expanded={dl === "open"}
                 aria-controls="qr-dl-menu"
-                disabled={tour || !code}
+                disabled={tour || !ready || !code}
                 title={tour ? demoOffText(lang) : undefined}
                 onClick={() => dl === "closed" && setDl("open")}
                 className={`${dl === "closed" ? "relative" : "absolute start-0 top-0"} flex h-9 w-max items-center gap-2 whitespace-nowrap rounded-full px-4 text-[13px] font-semibold transition-[opacity,transform] duration-200 focus-visible:shadow-[inset_0_0_0_2px_rgb(var(--primary))] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${shown(dl === "closed")}`}

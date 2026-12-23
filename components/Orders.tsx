@@ -8,7 +8,7 @@ import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { BOARD_STAGES, archiveNote, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey, orderStatusName } from "./ordersContent";
 import { usePrefs } from "./Prefs";
-import { cleanInvoice, cleanOrder, cleanProduct, countCouponUse, orderMatches, parseList, type Order, type OrderItem } from "./records";
+import { cleanOrder, cleanProduct, countCouponUse, orderMatches, parseList, type Order, type OrderItem } from "./records";
 import { handOrderTax, taxNumberAtSale, taxRegistered } from "./reportFacts";
 import { countDiscountUses, LEGACY_FD_ID } from "./discounts";
 import { maskEmail } from "./safeEmail";
@@ -48,7 +48,7 @@ import { itemsText, shortText, undoShortText, stockLines, sumLines, type StockLi
 import { dismissToast, toast as showToast } from "./dash/Toast";
 import "./orders.css";
 import { demoActive, storageEventIs, useDemo } from "./demoSandbox";
-import { useKind } from "./store/memory";
+import { reload as reloadKinds, useKind } from "./store/memory";
 import { dropTourMove, noteTourMove } from "./tourMoves";
 import { tourReturnHold } from "./tourReturns";
 import { createPortal } from "react-dom";
@@ -1370,6 +1370,11 @@ export function Orders() {
   useEffect(() => {
     if (creating && !settingsHeard) void refreshPublicSettings(true);
   }, [creating, settingsHeard]);
+  /* (and the store's invoice settings, which say whether it is registered) */
+  useEffect(() => {
+    if (creating && invoiceKind.state === "failed") void reloadKinds();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creating]);
 
   const loading = serverState === "loading";
   /* no orders at all (none on the board, none in the archive on the server or in this browser): the app's one empty

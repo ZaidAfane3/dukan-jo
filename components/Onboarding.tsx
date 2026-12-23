@@ -1,6 +1,7 @@
 "use client";
 
 import { rowIcons, type TwoToneIcon } from "./setupIcons";
+import { Skeleton } from "./Skeleton";
 import { StoreReadyCard } from "./StoreReadyCard";
 import { QTY_DIGITS, StockChoice } from "./StockChoice";
 import { useRouter } from "next/navigation";
@@ -15,6 +16,7 @@ import { usePrefs } from "./Prefs";
 import { shipCityShown, shipServes, shipWords, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
 import { storeUrl } from "./siteAddress";
 import { useKind } from "./store/memory";
+import { KindFailed } from "./store/words";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
 import { pushNotification } from "./notifications";
 import { SeenShipLogo, SeenShipMark } from "./SeenShip";
@@ -1874,8 +1876,9 @@ function LiveMoment({ slug }: { slug: string }) {
   /* saved but closed: the setup's end leaves it closed until he opens it on his home page (Diwan's setup_auto_open off),
      so this takes him there; once he opened it, it opens the store itself */
   const pause = useKind("pause");
-  const closed = pause.state !== "ready" || pause.value.on;
-  return <StoreReadyCard slug={slug} href={href} closed={closed} words={t} />;
+  if (pause.state === "loading") return <Skeleton className="h-[390px] w-full !rounded-[22px]" />;
+  if (pause.state === "failed") return <KindFailed lang={lang} className="py-10 text-center" />;
+  return <StoreReadyCard slug={slug} href={href} closed={pause.value.on} words={t} />;
 }
 
 /* ====================================================================

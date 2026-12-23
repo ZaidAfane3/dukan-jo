@@ -785,8 +785,8 @@ export function cleanReminder(x: Record<string, unknown>): Reminder | null {
 const POS = ["right", "center", "left"] as const;
 
 /* The watermark's or the stamp's picture: its address on Bastah's server ("/media/<id>"), or picture data (a PNG, JPEG or
-   WebP) while it could not be sent yet (signed out, the tour, no connection: the next save sends it, components/media.ts
-   picturesOutOf); anything else is no picture */
+   WebP) while it could not be sent yet (signed out, the tour, no connection: the next save sends it, store/backend.ts);
+   anything else is no picture */
 const INVOICE_PICTURE_MAX = 3_000_000;
 /** The longest an invoice's own words and its tax number may be (Settings, Invoices) */
 export const INVOICE_MAX = { title: 40, store: 50, thanks: 60, taxNumber: 15 };

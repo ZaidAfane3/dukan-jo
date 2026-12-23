@@ -71,6 +71,33 @@ describe("sendChange", () => {
     expect(keys()[2]).not.toBe(keys()[0]);
   });
 
+  it("no answer, but the page read that it was done: the same change later is a new one, in this tab and in another", async () => {
+    const { seenDone, sendChange: here } = await import("./sendChange");
+    await load();
+    const there = sendChange;
+    answers = ["lost", "lost"];
+    await here("/api/x", "POST", { n: 1 }, { who: "a@b.test" });
+    await there("/api/x", "POST", { n: 1 }, { who: "a@b.test" });
+    expect(keys()[1]).toBe(keys()[0]);
+    seenDone("/api/x", "c@d.test");
+    expect(kept.get("bastah-sending")).toContain(keys()[0]);
+    seenDone("/api/x", "a@b.test");
+    expect(kept.get("bastah-sending")).toBe("{}");
+    answers = ["lost"];
+    await there("/api/x", "POST", { n: 1 }, { who: "a@b.test" });
+    await here("/api/x", "POST", { n: 1 }, { who: "a@b.test" });
+    expect(keys()[2]).not.toBe(keys()[0]);
+    expect(keys()[3]).toBe(keys()[2]);
+  });
+
+  it("no room in the browser: the key is still kept by the page", async () => {
+    const full = vi.spyOn(localStorage, "setItem").mockImplementation(() => { throw new Error("full"); });
+    answers = ["lost"];
+    for (let i = 0; i < 2; i++) await sendChange("/api/x", "POST", { n: 1 });
+    full.mockRestore();
+    expect(keys()[1]).toBe(keys()[0]);
+  });
+
   it("words and passwords are never kept in the browser; a password typed again is the same request", async () => {
     answers = ["lost"];
     await sendChange("/api/x", "POST", { name: "Sara Khaled", myPassword: "Secret-1!" });

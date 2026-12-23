@@ -69,13 +69,14 @@ const KEEP_IT = `INSERT INTO request_answers (id, status, body) VALUES ($1, $2, 
 const CLEAR_OLD = `DELETE FROM request_answers WHERE made_at < now() - make_interval(mins => $1)`;
 
 /** Runs `make` once per `who` (the staff member or account), address, key and body; a repeat gets the same answer. An
-    answer that is not a success (4xx/5xx) is not kept, so a corrected or later try runs again. No key: it just runs. */
-export async function onceByKey(who: string, req: NextRequest, make: (kept: InTx) => Promise<NextResponse>): Promise<NextResponse> {
+    answer that is not a success (4xx/5xx) is not kept, so a corrected or later try runs again. No key: it just runs.
+    `keep`: a POST that only sets something says "set" (KEEP above). */
+export async function onceByKey(who: string, req: NextRequest, make: (kept: InTx) => Promise<NextResponse>, keep: keyof typeof KEEP = req.method === "POST" ? "made" : "set"): Promise<NextResponse> {
   const key = requestKey(req);
   if (!key || req.method === "GET" || req.method === "HEAD") return make({ had: async () => null, keep: async () => {} });
   const id = createHash("sha256").update(JSON.stringify([who, req.method, req.nextUrl.pathname, req.nextUrl.search, key])).update(await startOf(req)).digest("base64url");
   const read = async (c: Conn): Promise<Kept | null> => {
-    const had = (await c.query(HAD, [id, req.method === "POST" ? KEEP.made : KEEP.set])).rows[0];
+    const had = (await c.query(HAD, [id, KEEP[keep]])).rows[0];
     return had ? { status: Number(had.status), body: String(had.body), headers: JSON_HEADERS } : null;
   };
   let inside = false;

@@ -131,9 +131,7 @@ export async function syncShop(
   opts?: { log?: boolean },
 ): Promise<string | null> {
   const c: Q = q ?? (await db());
-  const was = opts?.log
-    ? ((await c.query(`SELECT name, slug, setup_done, published, paused, opened_at IS NOT NULL AS opened, ship_mode, theme_id, product_count, order_count FROM shops WHERE account_id = $1`, [accountId])).rows[0] as ShopWas | undefined)
-    : undefined;
+  const was = opts?.log ? ((await c.query(SHOP_WAS, [accountId])).rows[0] as ShopWas | undefined) : undefined;
   const known = (k: string) => !!fresh && (fresh.set.has(k) || fresh.removed.has(k));
   const ask = Array.from(SHOP_KEYS).filter((k) => !known(k));
   /* the values come back opened by db() */
@@ -237,6 +235,19 @@ export async function syncShop(
   return dropped;
 }
 
+/** The pause of a published store, set on its row in the change's own transaction (server/store/change.ts): its pages and
+    Diwan never have open a store he closed, also when the server stops right after. Nothing else of the row is worked
+    out, so updated_at stays (Diwan reads by it whether the rest is behind). Gives what to run once it is kept (its line
+    in the merchant log); null: there is no row that counts the store as published, so all of it is to be worked out
+    (syncShopLocked). */
+export async function pauseShop(c: Q, accountId: string | number, paused: boolean): Promise<(() => void) | null> {
+  const was = (await c.query(`${SHOP_WAS} FOR UPDATE`, [accountId])).rows[0] as ShopWas | undefined;
+  if (!was?.published) return null;
+  if (was.paused === paused && (paused || was.opened)) return () => {};
+  await c.query(`UPDATE shops SET paused = $2, opened_at = COALESCE(opened_at, CASE WHEN NOT $2 THEN now() END) WHERE account_id = $1`, [accountId, paused]);
+  return () => logShopChanges(accountId, was, { ...was, paused, done: [] });
+}
+
 /* the syncs of one account waiting in this process, one after the other (on globalThis: the start-up code and the routes
    are bundled apart), so many at once hold one connection of the pool between them, not one each */
 const syncLine = ((globalThis as { __bastahShopSync?: Map<string, Promise<unknown>> }).__bastahShopSync ??= new Map());
@@ -297,6 +308,7 @@ async function dropSetupSlug(c: Q, accountId: string | number, slug: string, had
   return null;
 }
 
+const SHOP_WAS = `SELECT name, slug, setup_done, published, paused, opened_at IS NOT NULL AS opened, ship_mode, theme_id, product_count, order_count FROM shops WHERE account_id = $1`;
 type ShopWas = { name: string; slug: string | null; setup_done: number; published: boolean; paused: boolean; opened?: boolean; ship_mode: string; theme_id: string | null; product_count: number; order_count: number };
 
 /* what a merchant's save changed in his store, as merchant log lines (server/merchantLog.ts) */

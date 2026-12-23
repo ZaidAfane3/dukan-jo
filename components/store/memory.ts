@@ -1,8 +1,8 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { onAccountChange } from "../accountChange";
+import { onAccountChange, onTourWritten } from "../accountChange";
 import { storageEventIs } from "../demoSandbox";
 import { onServer } from "../merchantApi";
-import { DESIGN_KEPT, SAVE_REFUSED } from "../serverSync";
+import { DESIGN_KEPT, SAVE_REFUSED, waitingKeys } from "../serverSync";
 import { changed } from "./apply";
 import { backend, closeHere, type Outcome, type Read } from "./backend";
 import { KIND_KEYS, KIND_NAMES, KINDS, ONE, type Fields, type Kind, type Kinds } from "./kinds";
@@ -14,7 +14,7 @@ import { KIND_KEYS, KIND_NAMES, KINDS, ONE, type Fields, type Kind, type Kinds }
      const goal = useKind("goal");                       // goal.state, goal.value; goal.going: a change on its way
      const r = await change("goal", goal.value, { amount: 2500 });
 
-   A page draws its placeholder until `state` is "ready"; "failed" has reload(). */
+   A page draws its placeholder until `state` is "ready"; "failed" has reload(), and is asked again by itself. */
 
 export type Slot<K extends Kind = Kind> = {
   state: "loading" | "ready" | "failed";
@@ -34,7 +34,7 @@ let revs: Partial<Record<Kind, number>> = {};
 let turn = 0;
 let loading: Promise<void> | null = null;
 let readAt = 0;
-const queue = new Map<Kind, Promise<unknown>>();
+const queue = new Map<Kind, Promise<Outcome>>();
 /* what each change still waiting sets, in their order */
 const sent = new Map<Kind, object[]>();
 function showGoing(k: Kind, sets: object[]) {
@@ -48,14 +48,41 @@ function set<K extends Kind>(k: K, part: Partial<Slot<K>>) {
 }
 const tell = () => listeners.forEach((l) => l());
 
+/* Everything here goes, as in a page just opened: another account, or the tour written again */
+function forget() {
+  turn++;
+  loading = null;
+  revs = {};
+  queue.clear();
+  sent.clear();
+  firstDesignWaits = false;
+  slots = START;
+}
+
+/* closed here by his first design, which the server may not have yet: until then it would say the store is open */
+let firstDesignWaits = false;
+
 function take(read: Read | undefined) {
   if (!read) return;
+  if (firstDesignWaits && !waitingKeys().has("seen-storefront")) firstDesignWaits = false;
   for (const k of KIND_NAMES) {
     const value = read.values[k];
-    if (!value || read.rev < (revs[k] ?? 0)) continue;
+    if (!value || read.rev < (revs[k] ?? 0) || (k === "pause" && firstDesignWaits)) continue;
     revs[k] = read.rev;
     set(k, { state: "ready", value });
   }
+}
+
+/* what could not be read the first time is asked again by itself while a page waits for it, less and less often */
+const RETRY_MS = 5_000;
+const RETRY_MOST_MS = 60_000;
+let retry: ReturnType<typeof setTimeout> | null = null;
+let tries = 0;
+function retryLater() {
+  if (retry) clearTimeout(retry);
+  retry = null;
+  if (!KIND_NAMES.some((k) => slots[k].state === "failed")) return void (tries = 0);
+  retry = setTimeout(() => listeners.size && void reload(), Math.min(RETRY_MOST_MS, RETRY_MS * 2 ** tries++));
 }
 
 /** Asks for the store's values again. The ones shown stay while it asks, and when it can't be reached. */
@@ -68,6 +95,7 @@ export function reload(): Promise<void> {
     readAt = Date.now();
     if (read) take(read);
     else for (const k of KIND_NAMES) if (slots[k].state === "loading") set(k, { state: "failed" });
+    retryLater();
     tell();
   })());
 }
@@ -81,15 +109,11 @@ function watch() {
   if (watching || typeof window === "undefined") return;
   watching = true;
   onAccountChange(() => {
-    turn++;
-    loading = null;
-    revs = {};
-    queue.clear();
-    sent.clear();
-    slots = START;
+    forget();
     tell();
     if (listeners.size) void reload();
   });
+  onTourWritten(forget);
   if (typeof BroadcastChannel !== "undefined") {
     others = new BroadcastChannel("bastah-store");
     others.onmessage = () => void (onServer() && again());
@@ -116,7 +140,7 @@ const subscribe = (l: () => void) => {
 export function useKind<K extends Kind>(kind: K): Slot<K> {
   const slot = useSyncExternalStore(subscribe, () => slots[kind], () => START[kind]);
   useEffect(() => {
-    if (slots[kind].state === "loading") void reload();
+    if (slots[kind].state !== "ready") void reload();
   }, [kind]);
   return slot as Slot<K>;
 }
@@ -154,6 +178,9 @@ export function change<K extends Kind>(kind: K, saw: Kinds[K], now: Kinds[K]): P
   return job;
 }
 
+/** The change of this kind still on its way, for a page opened again meanwhile that shows what became of it */
+export const onItsWay = (kind: Kind): Promise<Outcome> | null => (slots[kind].going ? queue.get(kind) ?? null : null);
+
 /** What an Undo made of a change says (undo.ts) */
 export const undone = (o: Outcome): boolean | "offline" | "refused" => (o.result === "ok" ? true : o.result === "changed" ? false : o.result);
 
@@ -161,6 +188,7 @@ export const undone = (o: Outcome): boolean | "offline" | "refused" => (o.result
     real store the server says so itself, once it kept the design (DESIGN_KEPT). */
 export function closedByFirstDesign() {
   closeHere();
+  firstDesignWaits = true;
   set("pause", { state: "ready", value: { on: true, ready: true } });
   tell();
 }

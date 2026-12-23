@@ -4,7 +4,7 @@ import { KINDS, readKind, type Kind, type Kinds } from "@/components/store/kinds
 import { db } from "@/server/db";
 import { keepMediaInUse, mediaGone, sweepSoon } from "@/server/media";
 import type { InTx } from "@/server/onceKey";
-import { SHOP_KEYS, syncShopLocked, touchShop } from "@/server/shops";
+import { pauseShop, syncShopLocked, touchShop } from "@/server/shops";
 import { sellPlatform, shopLock } from "@/server/storeOrders";
 import type { Client } from "./rules/context";
 import { openRule } from "./rules/live";
@@ -39,10 +39,13 @@ export async function changeStore(a: { id: string }, at: { kind: string; id: str
   const opens = changes.some((c) => c.kind === "pause");
   const platform = opens ? await sellPlatform() : null;
 
-  const values: Partial<Record<Kind, unknown>> = {};
+  const values: Partial<Kinds> = {};
+  /* as they are saved, before any change of this request */
+  const before: Partial<Record<Kind, unknown>> = {};
   const written: [string, string][] = [];
   let gone: Record<string, string[]> = {};
   let done: Record<string, unknown> = {};
+  let shopKept: (() => void) | null = null;
   const client = await (await db()).connect();
   try {
     await client.query("BEGIN");
@@ -56,8 +59,9 @@ export async function changeStore(a: { id: string }, at: { kind: string; id: str
     const one = async <K extends Kind>(c: Change<K>): Promise<No | null> => {
       const { key, write } = KINDS[c.kind];
       const now = readKind(c.kind, await savedValue(client, a.id, key, "hold"));
+      if (!Object.hasOwn(before, c.kind)) before[c.kind] = now;
       let next = applyChange(now, c);
-      if (next === "changed") return { status: 409, body: { result: "changed", kind: c.kind, rev: await revNow(client, a.id), values: { [c.kind]: now } } };
+      if (next === "changed") return { status: 409, body: { result: "changed", kind: c.kind, rev: await revNow(client, a.id), values: { [c.kind]: before[c.kind] } } };
       if (next !== now) {
         const rule = RULES[c.kind] as Rule<K> | undefined;
         const ruled = rule ? await rule(client, a, next) : next;
@@ -88,6 +92,7 @@ export async function changeStore(a: { id: string }, at: { kind: string; id: str
       await client.query("ROLLBACK");
       return { status: 413, body: { result: "too-big" } };
     }
+    if (values.pause) shopKept = await pauseShop(client, a.id, values.pause.on);
     const lost = Object.values(gone).flat();
     done = { result: "ok", rev: written.length ? await bumpRev(client, a.id) : await revNow(client, a.id), values, ...(lost.length ? { gone: lost } : {}) };
     await kept.keep(client, 200, done);
@@ -98,8 +103,10 @@ export async function changeStore(a: { id: string }, at: { kind: string; id: str
   } finally {
     client.release();
   }
-  /* kept already: a problem here only leaves Diwan's numbers behind until the next save (server/store/save.ts) */
-  if (written.some(([k]) => SHOP_KEYS.has(k))) await syncShopLocked(a.id, { log: true }).catch((e) => console.error("[shops] sync", a.id, e));
+  /* a store with no design yet, or no row: its row is worked out whole. Kept already: a problem here only leaves Diwan
+     behind until the next save (no page shows a store with no row). */
+  if (shopKept) shopKept();
+  else if (values.pause) await syncShopLocked(a.id, { log: true }).catch((e) => console.error("[shops] sync", a.id, e));
   touchShop(a.id);
   /* a picture no page uses any more doesn't stay public for long */
   if (written.length) sweepSoon(await db(), a.id);

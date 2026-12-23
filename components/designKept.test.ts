@@ -50,9 +50,13 @@ let live: Record<string, string> = {};
 let upload: () => Response;
 let asked = true;
 let answer: (set: Record<string, string>) => Response = () => new Response(JSON.stringify({ result: "ok" }));
+/* a change sent on its own (store/memory.ts) */
+let changed: () => Response;
 const puts: Record<string, string>[] = [];
 vi.stubGlobal("fetch", async (u: string, o?: { method?: string; body?: string }) => {
   if (u.startsWith("/api/media")) return upload();
+  if (u.startsWith("/api/store/kinds")) return new Response(JSON.stringify({ result: "ok", rev: 0, values: { invoice: {} } }));
+  if (u.startsWith("/api/store/change/")) return changed();
   if (u.startsWith("/api/store?")) return asked ? new Response(JSON.stringify({ data: live, versions: { [D]: "v1" } })) : new Response("{}", { status: 503 });
   const set = JSON.parse(o?.body ?? "{}").set as Record<string, string>;
   if (u === "/api/store" && o?.method === "PUT") puts.push(set);
@@ -89,7 +93,7 @@ const last = (k: string) => puts.findLast((s) => k in s)?.[k];
 
 beforeEach(() => {
   sync.dropSaves();
-  for (const k of [D, DRAFT, "seen-themes", "seen-pages", "seen-invoice"]) localStorage.removeItem(k);
+  for (const k of [D, DRAFT, "seen-themes", "seen-pages", "seen-freedelivery"]) localStorage.removeItem(k);
   sync.dropSaves();
   puts.length = said.length = 0;
   live = {};
@@ -113,9 +117,9 @@ describe("a new background", () => {
     const mine = design(bg(chosen()));
     localStorage.setItem(D, mine);
     localStorage.setItem("seen-themes", `{"active":"x"}`);
-    localStorage.setItem("seen-invoice", "{}");
+    localStorage.setItem("seen-freedelivery", "{}");
     expect(await sync.sendNow()).toBe("waiting");
-    expect(puts.map((s) => Object.keys(s))).toEqual([["seen-invoice"]]);
+    expect(puts.map((s) => Object.keys(s))).toEqual([["seen-freedelivery"]]);
     expect(localStorage.getItem(D)).toBe(mine);
     expect([...sync.waitingKeys()].sort()).toEqual([D, "seen-themes"]);
     asked = true;
@@ -242,7 +246,7 @@ describe("refused for its size", () => {
     expect(JSON.parse(last(T)!)).toEqual(back);
     expect(JSON.parse(localStorage.getItem(T)!)).toEqual(back);
   });
-  for (const k of [DRAFT, "seen-themes", "seen-pages", "seen-invoice"])
+  for (const k of [DRAFT, "seen-themes", "seen-pages"])
     it(`${k}: stays here and is not taken over by the server's; a log out asks, sending it once; saved once it fits`, async () => {
       live[k] = "[]";
       answer = tooBig(k);
@@ -258,6 +262,24 @@ describe("refused for its size", () => {
       expect(await sync.sendAllWaiting()).toBe(true);
       expect(last(k)).toBe(mine);
     });
+  it("the invoice, which goes as one change: this browser keeps none of it and shows the server's; nothing waits; saved once it fits", async () => {
+    const { change, kindNow, reload } = await import("./store/memory");
+    await reload();
+    const was = kindNow("invoice")!;
+    const mine = { ...was, thanksText: "Mine" };
+    changed = json({ result: "too-big" }, 413);
+    expect(await change("invoice", was, mine)).toEqual({ result: "refused" });
+    expect(kindNow("invoice")).toEqual(was);
+    expect(Object.keys(local).filter((k) => k.endsWith("seen-invoice"))).toEqual([]);
+    /* the form says it (refusedAgain.test.ts), not a note of the saves; a log out has nothing to send */
+    expect(said).toEqual([]);
+    expect(sync.waitingKeys().size).toBe(0);
+    expect(await sync.sendAllWaiting()).toBe(true);
+    expect(puts).toEqual([]);
+    changed = json({ result: "ok", rev: 1, values: { invoice: mine } });
+    expect(await change("invoice", was, mine)).toEqual({ result: "ok" });
+    expect(kindNow("invoice")).toEqual(mine);
+  });
 });
 
 it("a picture the server no longer has is said, beside a save that was kept, until it is changed", async () => {

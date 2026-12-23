@@ -123,7 +123,7 @@ describe("a page showing his list hears every change to it", () => {
 describe("every page hears another tab's change by the key's own name (storageEventKey)", () => {
   it("signed in: his account's keys by their names; another account's, the plain ones and cleared: none", () => {
     expect(storageEventKey(otherTab(`acct:${ME}:seen-products`))).toBe("seen-products");
-    expect(storageEventKey(otherTab(`acct:${ME}:seen-maintenance`))).toBe("seen-maintenance");
+    expect(storageEventKey(otherTab(`acct:${ME}:seen-setup`))).toBe("seen-setup");
     expect(storageEventKey(otherTab("acct:b@x.com:seen-products"))).toBe(null);
     expect(storageEventKey(otherTab("seen-products"))).toBe(null);
     expect(storageEventKey(otherTab(null))).toBe(null);

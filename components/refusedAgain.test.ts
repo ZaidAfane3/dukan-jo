@@ -3,7 +3,7 @@
    (demoSandbox.ts). A page writing it again on its own sends nothing. */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 class FakeStorage {
   kept = new Map<string, string>();
@@ -32,7 +32,15 @@ local.setItem("bastah-account", ME);
 
 let status = 413;
 const sent: Record<string, string>[] = [];
+/* the changes that go one at a time (store/memory.ts) */
+const changes: unknown[] = [];
 vi.stubGlobal("fetch", async (url: string, o?: { body?: string }) => {
+  if (url.startsWith("/api/store/kinds")) return new Response(JSON.stringify({ result: "ok", rev: 0, values: { goal: { amount: 0 }, invoice: {} } }), { status: 200 });
+  if (url.startsWith("/api/store/change/")) {
+    const [c] = (JSON.parse(o?.body ?? "{}") as { do: { kind: string; set: object }[] }).do;
+    changes.push(c.set);
+    return new Response(JSON.stringify(status === 200 ? { result: "ok", rev: changes.length, values: { [c.kind]: c.set } } : { result: "too-big" }), { status });
+  }
   if (url !== "/api/store") return new Response("{}", { status: 200 });
   sent.push((JSON.parse(o?.body ?? "{}") as { set: Record<string, string> }).set);
   return new Response(JSON.stringify({ result: status === 200 ? "ok" : "too-big" }), { status });
@@ -48,34 +56,34 @@ describe("Save again after the server refused it", () => {
     sent.length = 0;
   });
   it("sends the same copy again, and says saved only once the server kept it", async () => {
-    localStorage.setItem("seen-invoice", "A");
+    localStorage.setItem("seen-themes", "A");
     status = 413;
     expect(await sendNow()).toBe("refused");
-    localStorage.setItem("seen-invoice", "A");
+    localStorage.setItem("seen-themes", "A");
     expect(await sendNow()).toBe("refused");
     status = 200;
-    localStorage.setItem("seen-invoice", "A");
+    localStorage.setItem("seen-themes", "A");
     expect(await sendNow()).toBe("ok");
-    expect(sent).toEqual([{ "seen-invoice": "A" }, { "seen-invoice": "A" }, { "seen-invoice": "A" }]);
+    expect(sent).toEqual([{ "seen-themes": "A" }, { "seen-themes": "A" }, { "seen-themes": "A" }]);
     /* kept now: the same copy again is no change */
-    localStorage.setItem("seen-invoice", "A");
+    localStorage.setItem("seen-themes", "A");
     expect(await sendNow()).toBe("ok");
     expect(sent).toHaveLength(3);
   });
   it("another form's Save does not send it when its page did not write it again", async () => {
     status = 413;
-    localStorage.setItem("seen-invoice", "B");
+    localStorage.setItem("seen-themes", "B");
     expect(await sendNow()).toBe("refused");
     status = 200;
-    localStorage.setItem("seen-goal", "5");
+    localStorage.setItem("seen-freedelivery", "5");
     expect(await sendNow()).toBe("ok");
-    expect(sent).toEqual([{ "seen-invoice": "B" }, { "seen-goal": "5" }]);
+    expect(sent).toEqual([{ "seen-themes": "B" }, { "seen-freedelivery": "5" }]);
   });
   it("a page that writes it again when it hears of the refusal never loops", async () => {
-    const again = () => localStorage.setItem("seen-invoice", "C");
+    const again = () => localStorage.setItem("seen-themes", "C");
     win.addEventListener("bastah-save-refused", again);
     status = 413;
-    localStorage.setItem("seen-invoice", "C");
+    localStorage.setItem("seen-themes", "C");
     expect(await sendNow()).toBe("refused");
     await new Promise((r) => setTimeout(r, 1_000));
     win.removeEventListener("bastah-save-refused", again);
@@ -84,9 +92,57 @@ describe("Save again after the server refused it", () => {
 });
 
 describe("the forms saved with the account's data", () => {
-  it.each(["Dashboard", "Delivery", "DiscountsPage", "InfoPages", "Invoices", "MyThemes", "Products", "designer/Designer"])("%s knows its last save was refused (useSendSave.ts)", (f) => {
+  it.each(["Delivery", "DiscountsPage", "InfoPages", "MyThemes", "Products", "designer/Designer"])("%s knows its last save was refused (useSendSave.ts)", (f) => {
     const code = readFileSync(path.join(__dirname, `${f}.tsx`), "utf8");
     expect(code).toContain("useSendSave()");
     expect(code).not.toContain('(await sendNow()) === "ok"');
+  });
+});
+
+describe("the forms that send one change (store/memory.ts)", () => {
+  /* the copy refused above goes first, so nothing of the account's own saves is left */
+  beforeAll(async () => {
+    status = 200;
+    expect(await sendNow()).toBe("ok");
+  });
+  it.each([
+    ["goal", { amount: 5 }],
+    ["invoice", { thanksText: "Mine" }],
+  ] as const)("%s refused: Save again sends it again, and it is saved only once the server kept it", async (kind, typed) => {
+    const { change, kindNow, reload } = await import("./store/memory");
+    await reload();
+    const was = kindNow(kind)!;
+    const mine = { ...was, ...typed };
+    changes.length = sent.length = 0;
+    for (status of [413, 400]) {
+      expect(await change(kind, was, mine)).toEqual({ result: "refused" });
+      expect(kindNow(kind)).toEqual(was);
+    }
+    status = 200;
+    expect(await change(kind, was, mine)).toEqual({ result: "ok" });
+    expect(kindNow(kind)).toMatchObject(typed);
+    expect(changes).toEqual([typed, typed, typed]);
+    /* kept now: the same again is no change */
+    expect(await change(kind, kindNow(kind)!, mine)).toEqual({ result: "ok" });
+    expect(changes).toHaveLength(3);
+    /* nothing of it went with the account's own saves, nor will */
+    expect(await sendNow()).toBe("ok");
+    expect(sent).toEqual([]);
+  });
+  /* the button never says "Saved", nothing closes and no Undo is offered before the answer is "ok"; why it is not is said
+     on the form, and leaving asks while what is typed is not what is saved */
+  it.each([
+    ["Dashboard", "const r = await goalSaving.send(() => saveChange(", "if (r.result !== \"ok\") return sayGoal(notKept[lang][r.result]);", /\{\(goalOver \|\| goalWhy\) && <p id="goal-e" role="alert"[^>]*>\{goalOver \? amountTooBig\[lang\] : goalWhy\}/, "goalSaving.afterSaved(closeGoal)", "useLeaveGuard(goalOpen && !goalSaving.saved && goalText !=="],
+    ["Invoices", "const r = await saving.send(() => saveChange(", "return say(notKept[lang][r.result]);", /\{why && <p role="alert"[^>]*>\{why\}/, "setSaved(now);\n    /* changes typed since stay */", 'useLeaveGuard(dirty, saving.state === "loading")'],
+  ] as const)("%s says on the form that its save was refused, and why", (f, sends, says, shown, kept, leaving) => {
+    const code = readFileSync(path.join(__dirname, `${f}.tsx`), "utf8").replace(/\r\n/g, "\n");
+    const at = [sends, says, kept].map((x) => code.indexOf(x));
+    expect(at.every((x) => x > 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(code.slice(at[0], at[1])).toContain('(x) => x.result === "ok")');
+    expect(code.slice(at[2])).toContain("offerUndo({");
+    expect(code).toMatch(shown);
+    expect(code).toContain(leaving);
+    expect(code).not.toMatch(/useSendSave|sendNow/);
   });
 });

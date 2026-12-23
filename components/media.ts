@@ -194,6 +194,13 @@ export async function keepPicture(url: string, kind: MediaKind): Promise<string>
 /** A picture he just put in a form (picture data): its address, or itself as keepPicture gives it, but the store's room for
     pictures or the day's limit being used up is told, for the form to say: it is then never kept inside the saved data. */
 export async function keepNewPicture(url: string, kind: MediaKind): Promise<{ url: string } | { problem: PictureLimit }> {
+  const r = await sendNewPicture(url, kind);
+  if ("problem" in r) return r.problem === "full" || r.problem === "day" ? { problem: r.problem } : { url };
+  return r;
+}
+
+/** The same where only an address can be kept (a change: store/backend.ts): whatever stopped it is told */
+export async function sendNewPicture(url: string, kind: MediaKind): Promise<Uploaded> {
   if (!url.startsWith("data:image/") || !canSendPictures()) return { url };
   const print = await fingerprint(url);
   const key = staffStorePage() ? `staff:${print}` : print;
@@ -201,8 +208,7 @@ export async function keepNewPicture(url: string, kind: MediaKind): Promise<{ ur
   if (had) return { url: had };
   const r = await uploadImage(url, kind, { redraw: false, quiet: true });
   if ("url" in r) sent.set(key, Promise.resolve(r.url));
-  if ("problem" in r && (r.problem === "full" || r.problem === "day")) return { problem: r.problem };
-  return { url: "url" in r ? r.url : url };
+  return r;
 }
 
 /* ---------------- before a save: picture data still inside the saved data ---------------- */

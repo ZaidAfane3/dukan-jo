@@ -31,7 +31,7 @@ import { cutKeptAs, ImageCropper } from "./ImageCropper";
 import { keepNewPicture, uploadImage } from "./media";
 import { pictureLimitWords, type PictureLimit } from "./mediaRules";
 import { onServer } from "./merchantApi";
-import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanInvoice, cleanProduct, cleanProductWords, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type ProductColour, type SendBy } from "./records";
+import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanProduct, cleanProductWords, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type ProductColour, type SendBy } from "./records";
 import { cleanLine, cleanLines, imageRules, mostBytes } from "./safe";
 import { RudeNote } from "./RudeNote";
 import { StockChoice } from "./StockChoice";

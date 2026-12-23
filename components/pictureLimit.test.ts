@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("./demoSandbox", async (real) => ({ ...(await real<typeof import("./demoSandbox")>()), demoActive: () => false, signedInAs: () => "a@b.co" }));
 /* a moving GIF is sent as it is, so no canvas is needed */
 vi.mock("./safe", async (real) => ({ ...(await real<typeof import("./safe")>()), checkImage: async () => ({ kind: "gif", w: 9, h: 9, animated: true }) }));
-const { keepNewPicture, picturesOutOf } = await import("./media");
+const { keepNewPicture, picturesOutOf, sendNewPicture } = await import("./media");
 const { pictureLimitWords } = await import("./mediaRules");
 const { fitList } = await import("./listMerge");
 const { words } = await import("./SaveNotice");
@@ -35,6 +35,18 @@ it.each(["full", "day"] as const)("no room (%s): a new picture is told to the fo
   expect(await keepNewPicture(p, "product")).toEqual({ url });
   answer = limit(why);
   expect(await keepNewPicture(p, "product")).toEqual({ url });
+});
+
+it("where only an address can be kept, whatever stopped it is told, and it is sent again after", async () => {
+  const p = picture("address");
+  answer = () => { throw new TypeError("Failed to fetch"); };
+  expect(await sendNewPicture(p, "logo")).toEqual({ problem: "offline" });
+  answer = limit("full");
+  expect(await sendNewPicture(p, "logo")).toEqual({ problem: "full" });
+  answer = () => new Response(JSON.stringify({ result: "ok", url }));
+  expect(await sendNewPicture(p, "logo")).toEqual({ url });
+  expect(await sendNewPicture(url, "logo")).toEqual({ url });
+  expect(said).toEqual([]);
 });
 
 it("a picture already inside a list stays there in silence, and moves out once there is room", async () => {

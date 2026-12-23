@@ -13,6 +13,14 @@ export function onAccountChange(f: () => void): () => void {
   return () => void forgets.delete(f);
 }
 
+const tourForgets = new Set<() => void>();
+
+/** Calls `f` each time the tour's made-up store is written again (its language changed). It comes while the pages are
+    being drawn, right before they are built again: `f` only forgets, and draws nothing again. */
+export const onTourWritten = (f: () => void) => void tourForgets.add(f);
+/** The tour was written again (demoSandbox.ts reseedDemo only) */
+export const tourWritten = () => tourForgets.forEach((f) => f());
+
 /** The account changed (demoSandbox.ts signInAs only) */
 export function accountChanged() {
   for (const f of [...forgets]) {

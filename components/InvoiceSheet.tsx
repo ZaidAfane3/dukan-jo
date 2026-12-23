@@ -9,7 +9,7 @@ import { invoiceCopy, invoiceWords, type InvoiceSettings, type Pos } from "./ord
 import { feeIsOpen, feeOpenWords } from "./feeOpen";
 import { payWord } from "./orderWords";
 import { noticeWay } from "./orderNoticeRules";
-import { cleanInvoice, cleanProduct, parseList, type Order } from "./records";
+import { cleanProduct, parseList, type Order } from "./records";
 import { colourName, KNOWN_CITIES, inLang } from "./safeOrder";
 import { initialOf } from "./safe";
 import { loadSetup } from "./setup";

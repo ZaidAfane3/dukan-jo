@@ -1529,7 +1529,7 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
 }
 
 /* What he made himself, refused by the server for its size (its pictures could not go as files): never dropped. His
-   themes, info pages, invoice and the designer's draft stay as this browser has them, in the outbox, so the server's copy
+   themes, info pages and the designer's draft stay as this browser has them, in the outbox, so the server's copy
    never goes over them, and go again on the next load. */
 const KEPT_TOO_BIG = new Set([DESIGN_KEY, DESIGN_DRAFT_KEY, "seen-themes", "seen-pages"]);
 /* those refused so on this page: a log out asks before they are lost, and does not send them over and over */

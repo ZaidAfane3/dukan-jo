@@ -40,6 +40,7 @@ let answer: (set: Record<string, string>) => Answer = () => ok;
 vi.stubGlobal("fetch", async (url: string, o?: { body?: string }) => {
   /* the server is asked which link the store has */
   if (url.startsWith("/api/store?keys=seen-setup")) return new Response(JSON.stringify({ data: { "seen-setup": JSON.stringify(live) }, versions: {} }), { status: 200 });
+  if (url === "/api/store/change/pause/main") return new Response(JSON.stringify({ result: "not-ready", missing: ["delivery"], why: {} }), { status: 409 });
   if (url !== "/api/store") return new Response("{}", { status: 200 });
   const a = answer((JSON.parse(o?.body ?? "{}") as { set: Record<string, string> }).set);
   return new Response(JSON.stringify(a.body), { status: a.status ?? 200 });
@@ -97,11 +98,21 @@ describe("the note of a save the server refused", () => {
 
   it("two things refused for the same reason: stays until both are saved", async () => {
     await save("seen-setup", { ...live, shipping: null, pickup: false }, notReady("seen-setup", live));
-    await save("seen-maintenance", { on: false }, notReady("seen-maintenance", { on: true }));
-    await save("seen-maintenance", { on: false });
+    await save("seen-storefront", { d: 1 }, notReady("seen-storefront", null));
+    await save("seen-storefront", { d: 1 });
     expect(gone).toEqual([]);
     await save("seen-setup", { ...live, shipping: own });
     expect(gone).toEqual(["not-ready"]);
+  });
+
+  it("the store not opened as it can't sell: the switch says what is missing, no note comes, and one that is there stays", async () => {
+    const { change } = await import("./store/memory");
+    const open = () => change("pause", { on: true, ready: false }, { on: false, ready: false });
+    expect(await open()).toMatchObject({ result: "refused", missing: ["delivery"] });
+    expect(said).toEqual([]);
+    await save("seen-setup", { ...live, shipping: null, pickup: false }, notReady("seen-setup", live));
+    await open();
+    expect([said, gone]).toEqual([["not-ready"], []]);
   });
 
   it("too big, or not valid: goes with the next save of it the server keeps", async () => {

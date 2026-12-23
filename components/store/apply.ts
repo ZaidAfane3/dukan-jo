@@ -19,14 +19,23 @@ export function same(a: unknown, b: unknown): boolean {
 
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** A change as it was sent, or null when it is not one: an unknown kind, a field a page may not set, a field without what
-    he saw in it */
+/* A field whose value is not one for it ("abc" for the goal): the kind would read it as if nothing was there, and what is
+   saved would be lost. Empty on purpose is no such thing. */
+function wrongValue(kind: Kind, set: Record<string, unknown>): boolean {
+  const none = KINDS[kind].read(null) as Record<string, unknown>;
+  const read = KINDS[kind].read({ ...none, ...set }) as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : v);
+  return Object.keys(set).some((f) => same(read[f], none[f]) && set[f] != null && text(set[f]) !== "" && !same(text(set[f]), text(none[f])));
+}
+
+/** A change as it was sent, or null when it is not one: an unknown kind, a field a page may not set, a value that is not
+    one for its field, a field without what he saw in it */
 export function readChange(v: unknown): Change | null {
   if (!obj(v) || v.op !== "set" || !isKind(v.kind) || v.id !== ONE || !obj(v.was) || !obj(v.set)) return null;
   const fields: readonly string[] = KINDS[v.kind].fields;
   const named = Object.keys(v.set);
   const seen = Object.keys(v.was);
-  if (!named.length || named.length !== seen.length || named.some((f) => !fields.includes(f) || !Object.hasOwn(v.was as object, f))) return null;
+  if (!named.length || named.length !== seen.length || named.some((f) => !fields.includes(f) || !Object.hasOwn(v.was as object, f)) || wrongValue(v.kind, v.set)) return null;
   return { op: "set", kind: v.kind, id: ONE, was: v.was as Fields, set: v.set as Fields };
 }
 
@@ -40,6 +49,13 @@ export function applyChange<K extends Kind>(value: Kinds[K], c: Change<K>): Kind
   const left = (Object.keys(c.set) as (keyof Kinds[K])[]).filter((f) => !same(value[f], next[f]));
   if (left.some((f) => !same(value[f], c.was[f]))) return "changed";
   return left.length ? next : value;
+}
+
+/** A form's value after its change met a newer one ("changed"): what he changed since `was` stays, the rest is as it is
+    `now`, so his next save sends only his own fields again */
+export function onTop<K extends Kind>(kind: K, was: Kinds[K], mine: Kinds[K], now: Kinds[K]): Kinds[K] {
+  const his = changed(kind, was, mine);
+  return his ? { ...now, ...his.set } : now;
 }
 
 /** The fields of `now` that are not as in `was`, both ways: the change a form sends */

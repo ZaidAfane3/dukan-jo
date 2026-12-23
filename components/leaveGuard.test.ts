@@ -107,6 +107,9 @@ describe("the dashboard's forms", () => {
   it.each(guarded)("%s asks before what is typed is lost", (f) => {
     expect(read(`${f}.tsx`)).toMatch(/use(LeaveGuard|OwnLeave)\(/);
   });
+  it("one that stays open after its save asks again as soon as the save is answered, not once the button is done saying so", () => {
+    expect(read("Invoices.tsx")).toContain('useLeaveGuard(dirty, saving.state === "loading")');
+  });
   it("a page with a text area is one of them", () => {
     /* never opens today («قريبًا») */
     const not = ["Reminders.tsx"];

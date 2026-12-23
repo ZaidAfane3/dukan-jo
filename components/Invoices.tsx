@@ -19,6 +19,7 @@ import { pictureLimitWords, type PictureLimit } from "./mediaRules";
 import { usePublicSettings } from "./platformPublic";
 import { StatefulButton } from "./StatefulButton";
 import { useSaid, useSending } from "./useSending";
+import { onTop } from "./store/apply";
 import { change as saveChange, kindNow, undone, useKind } from "./store/memory";
 import { KindFailed, notKept } from "./store/words";
 import { Skeleton } from "./Skeleton";
@@ -137,6 +138,9 @@ function Switch({ on, onChange, name }: { on: boolean; onChange: (v: boolean) =>
   );
 }
 
+/* why a picture is not taken: another kind of file, or its size */
+const pictureProblem = (p: UploadProblem, lang: Lang) => (p === "type" || p === "broken" ? invoiceCopy[lang].badImage : uploadProblemFor(p, imageRules.invoice, lang));
+
 /** The watermark or the stamp: a switch, and while it is on the picture (printed on the store's invoices), its opacity
     and (the stamp) its place */
 function ImageBox({ title, choose, on, onToggle, url, onPick, onBusy, opacity, onOpacity, id, c, children }: {
@@ -148,8 +152,8 @@ function ImageBox({ title, choose, on, onToggle, url, onPick, onBusy, opacity, o
   const [limit, setLimit] = useState<PictureLimit | null>(null);
   /* a PNG or JPG only (the mock-up's words), read and checked from its bytes and drawn again (its hidden data, such as
      GPS, is dropped). Then it is kept on Bastah's server like the store's other pictures (components/media.ts, POST
-     /api/media, the logo's limits and checks) and the settings keep its address; signed out, in the tour, or when it
-     can't be sent now, the picture itself is kept and the next save sends it. */
+     /api/media, the logo's limits and checks) and the settings keep its address; when it can't be sent now, Save sends
+     it first (components/store/backend.ts), and signed out or in the tour the picture itself is kept. */
   const take = async (f: File) => {
     const picked = await pickPicture(f, imageRules.invoice, 1600, "image/png");
     setProblem("problem" in picked ? picked.problem : null);
@@ -168,7 +172,7 @@ function ImageBox({ title, choose, on, onToggle, url, onPick, onBusy, opacity, o
       {on && (
         <div className="grid animate-[fadeIn_.25s_ease_both] gap-3">
           <PictureDrop lang={lang} fit="contain" accept="image/png,image/jpeg" value={url} name={choose} label={c.drop} hint={c.dropHint} onFile={take} onBusy={onBusy} onRemove={() => onPick("")} />
-          {problem && <p role="alert" className="text-[12px] text-rose-600">{problem === "type" || problem === "broken" ? c.badImage : uploadProblemFor(problem, imageRules.invoice, lang)}</p>}
+          {problem && <p role="alert" className="text-[12px] text-rose-600">{pictureProblem(problem, lang)}</p>}
           {limit && <p role="alert" className="text-[12px] text-rose-600">{pictureLimitWords[lang][limit]}</p>}
           <Slider id={id} text={c.opacity} value={opacity} onChange={onOpacity} onWhite />
           {children}
@@ -221,7 +225,8 @@ export function Invoices() {
     setS(kind.value);
     setReady(true);
   }, [kind]);
-  useLeaveGuard(dirty, saving.busy);
+  /* only while it is on its way: words typed as the button still says "Saved" are asked about */
+  useLeaveGuard(dirty, saving.state === "loading");
   const set = <K extends keyof InvoiceSettings>(k: K, v: InvoiceSettings[K]) => setS((x) => ({ ...x, [k]: v }));
   /* the sample's return line says his days */
   const returnDays = useReturnDays();
@@ -240,8 +245,15 @@ export function Invoices() {
     if (r === undefined) return;
     const now = kindNow("invoice") ?? next;
     if (r.result !== "ok") {
-      /* changed elsewhere: his words stay, and the next Save goes over what is there now */
-      if (r.result === "changed") setSaved(now);
+      /* changed elsewhere: what he changed stays, on what is there now, and the next Save goes over it */
+      if (r.result === "changed") {
+        setSaved(now);
+        setS((cur) => onTop("invoice", was, cur, now));
+      }
+      /* the watermark or the stamp could not go */
+      const picture = r.result === "refused" ? r.picture : undefined;
+      if (picture === "full" || picture === "day") return say(pictureLimitWords[lang][picture]);
+      if (picture && picture !== "refused") return say(pictureProblem(picture, lang));
       return say(notKept[lang][r.result]);
     }
     setSaved(now);
@@ -454,7 +466,8 @@ export function Invoices() {
           <div role="status" className="sticky bottom-[18px] z-20 me-auto mt-[18px] flex w-max max-w-[calc(100%-24px)] animate-[fadeIn_.45s_ease_both] items-center gap-[14px] rounded-full py-2 pe-2 ps-[18px] dk-snack">
             <span className="flex items-center gap-2 text-[13px] font-semibold">
               <span className="h-2 w-2 rounded-full bg-brand shadow-[0_0_0_4px_rgb(var(--brand)/0.3)]" />
-              {c.unsaved}
+              {/* why the last Save was not kept: said here too, as Save may be far above or below */}
+              {why || c.unsaved}
             </span>
             <button type="button" onClick={() => void save()} className="h-[38px] rounded-full bg-ink px-5 text-[13px] font-semibold text-onink transition hover:bg-deep">{c.save}</button>
           </div>

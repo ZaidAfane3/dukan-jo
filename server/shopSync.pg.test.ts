@@ -80,8 +80,9 @@ describe.skipIf(!ok)("the shops row on a local Postgres", () => {
     const refund = (await import("./returns")).refundReturn(s.id, ret, { pay: "cash", amount: 10 });
     /* the refund's sync has read the store as open, and is about to write it */
     await Promise.race([there, refund.then((r) => Promise.reject(new Error(`no sync: ${r.result}`)))]);
-    const { PUT } = await import("@/app/api/store/route");
-    const save = PUT(req("/api/store", "PUT", { set: { "seen-maintenance": JSON.stringify({ on: true }) }, remove: [] }, s.cookie));
+    /* he closes the store meanwhile */
+    const { POST } = await import("@/app/api/store/change/[kind]/[id]/route");
+    const save = POST(req("/api/store/change/pause/main", "POST", { do: [{ op: "set", kind: "pause", id: "main", was: { on: false }, set: { on: true } }] }, s.cookie));
     await wait(800);
     open();
     expect((await refund).result).toBe("ok");

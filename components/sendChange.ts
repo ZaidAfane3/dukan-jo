@@ -38,9 +38,13 @@ const KEEP_MS = 24 * 60 * 60_000;
 const MOST = 30;
 type Unanswered = Record<string, { key: string; at: number; path: string; made: boolean }>;
 let here: Unanswered = {};
+/* the browser had no room for the last ones: only this page's memory has them */
+let onlyHere = false;
 function unanswered(): Unanswered {
   try {
-    here = { ...here, ...(JSON.parse(localStorage.getItem(STORE) ?? "{}") as Unanswered) };
+    /* another tab of this browser may have let some go: what is kept there counts, not what this page remembers */
+    const kept = JSON.parse(localStorage.getItem(STORE) ?? "{}") as Unanswered;
+    here = onlyHere ? { ...here, ...kept } : kept;
   } catch {
     /* no storage: this page's own memory */
   }
@@ -51,8 +55,9 @@ function keep(all: Unanswered) {
   here = Object.fromEntries(fresh.sort((a, b) => b[1].at - a[1].at).slice(0, MOST));
   try {
     localStorage.setItem(STORE, JSON.stringify(here));
+    onlyHere = false;
   } catch {
-    /* no storage, or no room */
+    onlyHere = true;
   }
 }
 /* The mark got its answer: it is let go, and with it the others about the same thing (the same address, or one under it):
@@ -62,6 +67,10 @@ function answered(mark: string, path: string) {
   here = Object.fromEntries(Object.entries(unanswered()).filter(([m, x]) => m !== mark && !about(x)));
   keep(here);
 }
+const placeOf = (path: string, who?: string | null) => `${who ?? ""} ${path.split("?")[0]}`;
+/** The answer of a change of this address was lost, but the page read since that it was done: it is let go as if answered,
+    so the same change made later is a new one */
+export const seenDone = (path: string, who?: string | null) => answered("", placeOf(path, who));
 /** A short mark of a text (two 32-bit sums and its length) */
 function markOf(text: string): string {
   let a = 0x811c9dc5;
@@ -88,7 +97,7 @@ export function sendChange(path: string, method: "POST" | "PUT" | "PATCH" | "DEL
   /* a password or a code is never part of the mark (it is kept in the browser), and typed wrong, then right, it is the same
      request (the server takes a repeat only with the same words: onceKey.ts) */
   const same = JSON.stringify(body ?? null, (k, v) => (/password|code/i.test(k) ? undefined : v));
-  const place = `${o.who ?? ""} ${path.split("?")[0]}`;
+  const place = placeOf(path, o.who);
   const text = `${method} ${path} ${sent ?? ""}`;
   const before = latest.get(place);
   if (before && before.text === text && Date.now() < before.until) return before.answer;

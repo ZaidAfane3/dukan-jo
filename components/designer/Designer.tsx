@@ -685,7 +685,7 @@ export function Designer() {
   const draftBase = useRef(false);
   /* saved but closed: the bar says so, not "Published". "ready": the setup's end left it closed and it was never opened
      (he opens it on his home page); "paused": he took it offline himself (the account menu's switch makes it live again) */
-  const pause = useKind("pause").value;
+  const { value: pause, state: pauseRead } = useKind("pause");
   const closed = !pause.on ? null : pause.ready ? "ready" : "paused";
   /* Diwan's switch: whether the first save opens the store by itself (off: it stays closed until he opens it) */
   const autoOpen = usePublicSettings().setup_auto_open.on;
@@ -2037,6 +2037,9 @@ export function Designer() {
           <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-lavender-wash px-3 py-1 text-xs font-bold text-primary">
             <span className="truncate">{t.trying}: {trying.name[lang]}</span>
           </span>
+        ) : isOpen && pauseRead !== "ready" ? (
+        /* open or closed is not known yet: neither is said */
+        null
         ) : isOpen && closed ? (
         <span title={closed === "ready" ? t.closedHint : t.pausedHint} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-800">
           {closed === "ready" ? t.closed : t.paused}

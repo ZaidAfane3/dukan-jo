@@ -13,6 +13,7 @@ import { designNow, findTheme, loadThemeState, onHisStore, previewProducts } fro
 import { safeStoredImage } from "@/components/safe";
 import { sampleProducts, type StoreProduct } from "@/components/storefront/useStoreData";
 import { useKind } from "@/components/store/memory";
+import { KindFailed } from "@/components/store/words";
 import { MaintenancePage } from "@/components/MaintenancePage";
 import { OpenStoreButton } from "@/components/StoreStatus";
 import { Notice } from "@/components/StoreNotice";
@@ -228,6 +229,9 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
       </div>
     );
   }
+
+  /* open or closed could not be read: neither his store nor its closed page would be sure to be what visitors see */
+  if (own && pause.state === "failed") return <div className="grid min-h-screen place-items-center bg-white px-5 text-center"><KindFailed lang={lang} /></div>;
 
   if (soon) {
     /* the "coming soon" page his visitors get (app/[slug]/PublicStore.tsx), with his bar on top and "Open your store now" */

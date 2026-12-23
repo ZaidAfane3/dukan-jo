@@ -34,5 +34,5 @@ export const POST = guarded(async (req: NextRequest) => {
     } finally {
       done();
     }
-  });
+  }, "set");
 });

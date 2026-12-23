@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Lang } from "./content";
 import type { Outcome } from "./store/backend";
-import { change, kindNow, undone, useKind } from "./store/memory";
+import { change, kindNow, onItsWay, undone, useKind } from "./store/memory";
+import { KindFailed } from "./store/words";
 import { offerUndo } from "./undo";
 import { liveMissing, sellLines, SellNeeds, sellWords, setupComesFirst, useSellReady } from "./ReadyToSell";
 import type { SellWhy } from "./sellWhy";
@@ -118,6 +119,22 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
   /* a paused store opens again only when it is ready to sell (safeOrder readyToSell; the server holds the switch to the
      same rule: app/api/store PUT "not-ready"). Pausing is always allowed. */
   const sell = useOpenNeeds();
+  /* what became of a switch he pressed; already as he wants it, changed elsewhere, nothing went wrong */
+  const say = (r: Outcome, on: boolean) => {
+    if (r.result === "ok") return;
+    setRefused(needsIn(r));
+    setFailed(!needsIn(r) && kindNow("pause")?.on !== on);
+  };
+  /* one pressed before the menu was closed is still on its way: its answer is said here */
+  useEffect(() => {
+    const job = onItsWay("pause");
+    const on = pause.going?.on;
+    let here = true;
+    if (job && on !== undefined) void job.then((r) => here && say(r, on));
+    return () => void (here = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (pause.state === "failed") return <KindFailed lang={lang} className="px-5 py-3.5" />;
   /* nothing until his setup is read too, so a store that can't go live never flashes as live first */
   if (pause.state !== "ready" || !sell.read) return null;
   /* the setup is not finished and the store was never published (owner, 16 Dec 2026: "I didn't finish the steps, why am
@@ -139,11 +156,7 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
     setFailed(false);
     setRefused(null);
     const r = await change("pause", m, { ...m, on });
-    /* already as he wants it, changed elsewhere: nothing went wrong */
-    if (r.result !== "ok") {
-      setRefused(needsIn(r));
-      return setFailed(!needsIn(r) && kindNow("pause")?.on !== on);
-    }
+    if (r.result !== "ok") return say(r, on);
     /* an Undo switches it back the same way, unless it was switched again since */
     offerUndo({
       scope: "store-status",

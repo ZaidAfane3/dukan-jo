@@ -1,5 +1,5 @@
 /* A save refused whole for the store link its setup names (app/api/store PUT 409 "slug-taken" / "slug-reserved"): what
-   was saved beside it (the design, the open or closed state) goes again in one request with the corrected setup, nothing
+   was saved beside it (the design, his free delivery) goes again in one request with the corrected setup, nothing
    is called saved before the server has it, and it always ends. Also the "not saved yet" note after a quick save, and
    one key at fault never taking the others of its request with it. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -65,20 +65,23 @@ vi.stubGlobal("fetch", async (url: string, o?: { method?: string; body?: string 
 });
 
 const { installAccounts, signInAs } = await import("./demoSandbox");
-const { dropSaves, flushSaves, SAVE_REFUSED, SAVE_WAITING, saveNow, sendNow, waitingKeys } = await import("./serverSync");
+const { DESIGN_KEPT, dropSaves, flushSaves, SAVE_REFUSED, SAVE_WAITING, saveNow, sendNow, waitingKeys } = await import("./serverSync");
 const { words } = await import("./SaveNotice");
 installAccounts();
 signInAs(ME);
 
 const said: string[] = [];
 let note = false;
+/* the pages ask for the open or closed state again: the server closes the store at its first design */
+let designKept = 0;
+win.addEventListener(DESIGN_KEPT, () => designKept++);
 win.addEventListener(SAVE_REFUSED, (e) => said.push((e as CustomEvent<string>).detail));
 win.addEventListener(SAVE_WAITING, (e) => (note = (e as CustomEvent<boolean>).detail));
-const three = ["seen-maintenance", "seen-setup", "seen-storefront"];
+const three = ["seen-freedelivery", "seen-setup", "seen-storefront"];
 const saveDesign = (slug: string, design = '{"d":1}') => {
   localStorage.setItem("seen-setup", setup(slug));
   localStorage.setItem("seen-storefront", design);
-  localStorage.setItem("seen-maintenance", '{"on":true,"ready":true}');
+  localStorage.setItem("seen-freedelivery", '{"on":true}');
 };
 
 beforeEach(async () => {
@@ -90,19 +93,20 @@ beforeEach(async () => {
   await sendNow();
   dropSaves();
   db.clear();
-  said.length = sent.length = 0;
+  said.length = sent.length = designKept = 0;
 });
 
 describe("a refused store link with a design beside it", () => {
   for (const had of ["", "old"])
-    it(`keeps the design and the state, sent together with ${had || "no"} link`, async () => {
+    it(`keeps the design and the free delivery, sent together with ${had || "no"} link`, async () => {
       if (had) db.set("seen-setup", setup(had));
       bad.add("lost");
       saveDesign("lost");
       expect(await sendNow()).toBe("refused");
       expect(sent).toEqual([three, three]);
       expect(db.get("seen-storefront")).toBe('{"d":1}');
-      expect(db.get("seen-maintenance")).toBe('{"on":true,"ready":true}');
+      expect(db.get("seen-freedelivery")).toBe('{"on":true}');
+      expect(designKept).toBe(1);
       expect(db.get("seen-setup")).toBe(setup(had));
       expect(localStorage.getItem("seen-setup")).toBe(setup(had));
       expect(said).toEqual(["slug-taken"]);
@@ -167,17 +171,18 @@ describe("a refused store link with a design beside it", () => {
 });
 
 describe("one key at fault in a request", () => {
-  it("a design too big does not take the setup and the state with it", async () => {
+  it("a design too big does not take the setup and the free delivery with it", async () => {
     big = "seen-storefront";
     saveDesign("mine");
     expect(await sendNow()).toBe("refused");
-    expect([...db.keys()].sort()).toEqual(["seen-maintenance", "seen-setup"]);
+    expect([...db.keys()].sort()).toEqual(["seen-freedelivery", "seen-setup"]);
+    expect(designKept).toBe(0);
     expect(said).toEqual(["design-too-big"]);
   });
   it("a refusal with no words of its own is still said", async () => {
     const f = globalThis.fetch;
     vi.stubGlobal("fetch", async () => reply(403, { result: "forbidden" }));
-    localStorage.setItem("seen-goal", "7");
+    localStorage.setItem("seen-ig-draft", "7");
     expect(await sendNow()).toBe("refused");
     vi.stubGlobal("fetch", f);
     expect(said).toEqual(["invalid"]);
@@ -188,14 +193,14 @@ describe("one key at fault in a request", () => {
 describe("the note that changes are not saved yet", () => {
   it("goes when the quick save of a hidden tab took the last one, not before", async () => {
     putDown = true;
-    localStorage.setItem("seen-goal", "8");
+    localStorage.setItem("seen-ig-draft", "8");
     expect(await sendNow()).toBe("waiting");
     expect(note).toBe(true);
     putDown = false;
     /* another change made while the quick save is on its way: still waiting */
     onPut = () => {
       onPut = null;
-      localStorage.setItem("seen-invoice", "X");
+      localStorage.setItem("seen-design-draft", "X");
     };
     await flushSaves({ quick: true });
     expect(note).toBe(true);
@@ -205,11 +210,11 @@ describe("the note that changes are not saved yet", () => {
   });
   it("goes when one key sent on its own was the last one", async () => {
     putDown = true;
-    localStorage.setItem("seen-maintenance", '{"on":true}');
+    localStorage.setItem("seen-freedelivery", '{"on":true}');
     await sendNow();
     expect(note).toBe(true);
     putDown = false;
-    expect(await saveNow("seen-maintenance", "")).toBe(true);
+    expect(await saveNow("seen-freedelivery", "")).toBe(true);
     expect(note).toBe(false);
   });
 });
