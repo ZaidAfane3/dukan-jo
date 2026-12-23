@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { content, type Lang } from "./content";
-import { loadMaintenance } from "./maintenance";
 import type { PublicSettings } from "./diwan/platformSettings";
 import { shipCityLists, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
 
@@ -13,6 +12,7 @@ import { useProofs } from "./proofStatus";
 import { cleanWhy, proofSent, sellWhy, type DeliveryWhy, type SellWhy } from "./sellWhy";
 import { storeIsLive } from "./storefront/storage";
 import { onServer } from "./merchantApi";
+import { kindNow } from "./store/memory";
 
 /* Whether the store can sell, as every merchant page asks it: the shared rule (safeOrder readyToSell) on his saved
    setup and what Diwan has on now. The server runs the same rule before a save opens the store (app/api/store PUT
@@ -147,8 +147,9 @@ export const sellPlatformOf = (s: PublicSettingsLike) => ({ pays: storePays(s), 
 /** readyToSell for a setup (the saved one when left out) with Diwan's settings as this page has them */
 export const sellCheck = (s: PublicSettingsLike, setup: SavedSetup | null = loadSetup()) => readyToSell(setup, sellPlatformOf(s));
 
-/** Whether customers can see the store now: its design was saved once and it is not under maintenance */
-export const storeLiveNow = () => storeIsLive() && !loadMaintenance().on;
+/** Whether customers can see the store now: its design was saved once and it is not under maintenance (false until that
+    is known, store/memory.ts) */
+export const storeLiveNow = () => storeIsLive() && kindNow("pause")?.on === false;
 
 /** The setup must be finished before the store counts as published (owner, 16 Dec 2026: "I didn't finish the steps, why
     am I able to see it"): setup steps are left (`missing` from useSellReady, with `proof` so his own courier's step

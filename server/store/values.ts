@@ -87,6 +87,16 @@ export async function replaceValue(q: Reader, accountId: Id, key: string, value:
   return !!done.rowCount;
 }
 
+/** One more change of this store's values, inside the change's own transaction, as its last step: gives its number */
+export async function bumpRev(q: Reader, accountId: Id): Promise<number> {
+  const { rows } = await q.query(`INSERT INTO store_rev (account_id, rev) VALUES ($1, 1) ON CONFLICT (account_id) DO UPDATE SET rev = store_rev.rev + 1 RETURNING rev`, [accountId]);
+  return Number(rows[0].rev);
+}
+export async function revNow(q: Reader, accountId: Id): Promise<number> {
+  const { rows } = await q.query(`SELECT rev FROM store_rev WHERE account_id = $1`, [accountId]);
+  return Number(rows[0]?.rev ?? 0);
+}
+
 /** One save of the account's values at a time (71004): a lock that exists before any row does. Always taken after the
     store-order lock (71002, server/storeOrders.ts shopLock), never the other way round. (server/shops.ts syncShopLocked
     takes the same one for longer than a transaction.) */

@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { countNum } from "./arCount";
 import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
-import { BOARD_STAGES, archiveNote, INVOICE_KEY, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey, orderStatusName } from "./ordersContent";
+import { BOARD_STAGES, archiveNote, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey, orderStatusName } from "./ordersContent";
 import { usePrefs } from "./Prefs";
 import { cleanInvoice, cleanOrder, cleanProduct, countCouponUse, orderMatches, parseList, type Order, type OrderItem } from "./records";
 import { handOrderTax, taxNumberAtSale, taxRegistered } from "./reportFacts";
@@ -48,6 +48,7 @@ import { itemsText, shortText, undoShortText, stockLines, sumLines, type StockLi
 import { dismissToast, toast as showToast } from "./dash/Toast";
 import "./orders.css";
 import { demoActive, storageEventIs, useDemo } from "./demoSandbox";
+import { useKind } from "./store/memory";
 import { dropTourMove, noteTourMove } from "./tourMoves";
 import { tourReturnHold } from "./tourReturns";
 import { createPortal } from "react-dom";
@@ -1339,6 +1340,7 @@ export function Orders() {
   const whenWords = (h: number) => (lang === "en" ? b.archiveWhen(h).replace(/^After/, "after") : b.archiveWhen(h));
   const rule = !setting.on ? "" : setting.hours > 0 ? b.ruleAuto(whenWords(setting.hours)) : b.ruleManual;
 
+  const invoiceKind = useKind("invoice");
   /* the manual order panel's lists, read when it opens: his products, his own delivery's cities and fee */
   const manual = useMemo(() => {
     if (!creating) return null;
@@ -1347,14 +1349,14 @@ export function Orders() {
     /* a store registered for sales tax (its invoice settings): each line keeps its product's VAT rate, from Diwan's list
        only once this page heard it from the server (R33: never the starting values or an old copy kept in this browser),
        and the order keeps the store's tax number as it is now */
-    let invoice: ReturnType<typeof cleanInvoice> | null = null;
+    const invoice = invoiceKind.state === "ready" ? invoiceKind.value : null;
     try {
       products = parseList(localStorage.getItem("seen-products"), cleanProduct);
-      invoice = cleanInvoice(JSON.parse(localStorage.getItem(INVOICE_KEY) ?? "null"));
     } catch {
       /* storage blocked: no products to pick */
     }
-    const tax = handOrderTax(taxRegistered(invoice), settingsHeard, platform.sales_tax);
+    /* whether it is registered is not known yet: said as rates that have not come */
+    const tax = invoice ? handOrderTax(taxRegistered(invoice), settingsHeard, platform.sales_tax) : { tax: null, unheard: true };
     return {
       products,
       tax: tax.tax,
@@ -1363,7 +1365,7 @@ export function Orders() {
       cities: ownCities(ship?.cities),
       fee: typeof ship?.fee === "number" ? ship.fee : null,
     };
-  }, [creating, platform, settingsHeard]);
+  }, [creating, platform, settingsHeard, invoiceKind]);
   /* the panel opens before Bastah's settings came (or the last ask failed): ask again now, so its lines can keep a rate */
   useEffect(() => {
     if (creating && !settingsHeard) void refreshPublicSettings(true);

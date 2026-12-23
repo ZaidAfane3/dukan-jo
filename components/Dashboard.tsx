@@ -6,7 +6,7 @@ import { brandName, content } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { AnimatedNumber, pointed, RefreshButton } from "./reportBits";
-import { demoActive, storageEventIs } from "./demoSandbox";
+import { demoActive } from "./demoSandbox";
 import { orderStatusName, ordersCopy, type StatusKey } from "./ordersContent";
 import { payWord } from "./orderWords";
 import { noticeWay, type NoticeWay } from "./orderNoticeRules";
@@ -30,13 +30,12 @@ import { arNoun, ordersText, viewsText, visitsText, countNum } from "./arCount";
 import { dropUndos, offerUndo } from "./undo";
 import { storeIsLive } from "./storefront/storage";
 import { PaymentMark } from "./PaymentMethodIcon";
-import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
-import { STORE_STATUS_EVENT } from "./StoreStatus";
+import { change as saveChange, kindNow, undone, useKind } from "./store/memory";
+import { KindFailed, notKept } from "./store/words";
 import { useLeaveGuard } from "./leaveGuard";
-import { lastNotReady } from "./serverSync";
-import { cleanWhy, type SellWhy } from "./sellWhy";
+import type { SellWhy } from "./sellWhy";
 import { StatefulButton } from "./StatefulButton";
-import { useSendSave } from "./useSendSave";
+import { useSaid, useSending } from "./useSending";
 import { openStore } from "./StoreStatus";
 import { usePageTitle } from "./pageTitle";
 import { amountTooBig, MERCHANT_MONEY, merchantMoney, moneyDecimals, jodText, currencyWord } from "./moneyText";
@@ -84,17 +83,6 @@ const words = {
     cancel: "إلغاء", minsAgo: "قبل 60 د", now: "الآن", noPay: "غير مسجّلة",
   },
 };
-
-/* The monthly sales goal he sets on the home page. A "seen-" key, so it is kept on the server with the rest of his store */
-const GOAL_KEY = "seen-goal";
-
-function readGoal(): number {
-  try {
-    return money(localStorage.getItem(GOAL_KEY)) ?? 0;
-  } catch {
-    return 0;
-  }
-}
 
 /* the home page's widgets with nothing to show: the app's one empty state, compact (it sits inside a widget's card) */
 function NotTracked({ title, note }: { title: string; note: string }) {
@@ -226,8 +214,10 @@ export function Dashboard() {
   }
   /* his store's link, once the setup gave it one */
   const [slug, setSlug] = useState("");
+  const pause = useKind("pause");
+  const shut = pause.state === "ready" && pause.value.on && storeIsLive();
   /* closed since the setup ended, never opened (maintenance.ts `ready`): the banner above the date with «افتح متجرك» */
-  const [ready, setReady] = useState(false);
+  const ready = shut && pause.value.ready;
   /* «افتح متجرك» on its way to the server, or the server did not keep it */
   const [opening, setOpening] = useState(false);
   const [openFailed, setOpenFailed] = useState(false);
@@ -238,11 +228,10 @@ export function Dashboard() {
      approved its proof, as on the server (useSellReady proof), so the list says when that is what is missing. */
   const sell = useSellReady({ proof: true });
   /* the store is published but taken offline (not live): said at the top, so he never forgets it is closed */
-  const [pausedSaved, setPaused] = useState(false);
   /* published only once the setup is done, or already on Bastah's server (ReadyToSell setupComesFirst, the account
      menu's rule too): a design kept only in this browser before the setup ended is not live, nor paused */
   const published = sell.read && !setupComesFirst(sell.missing);
-  const paused = pausedSaved && published;
+  const paused = shut && published;
   /* his Bastah Ship pickup city as saved ("" when he does not use Bastah Ship): a city Diwan took off the list is said here
      too, not only on Delivery options (the bell tells him once) */
   const [shipCity, setShipCity] = useState("");
@@ -251,31 +240,28 @@ export function Dashboard() {
   const options = platform.home_options;
   /* «افتح متجرك» waits until the store can sell, by the rule the server opens a saved store with (safeOrder liveMissing) */
   const canOpen = sell.read && liveMissing(sell.missing).length === 0;
-  /* the server did not open it as not ready to sell (app/api/store PUT "not-ready", serverSync.ts lastNotReady) for
-     something this page did not know of (changed on another device or in Diwan): what it said is missing */
+  /* the server did not open it as not ready to sell for something this page did not know of (changed on another device or in Diwan): what it said is missing */
   const [openRefused, setOpenRefused] = useState<{ missing: SellNeed[]; why?: SellWhy } | null>(null);
   const openNow = async () => {
     if (opening || !canOpen) return;
     setOpening(true);
     setOpenFailed(false);
     setOpenRefused(null);
-    const before = lastNotReady();
-    const ok = await openStore();
+    const r = await openStore();
     setOpening(false);
     /* opened: the congratulations pop-up comes from the dashboard's bar (StoreOpenedPopup.tsx StoreOpenedGreeting), once */
-    if (ok && !loadMaintenance().on) return;
-    const r = lastNotReady();
-    const missing = r !== before && Array.isArray(r.missing) ? (r.missing as unknown[]).filter((m): m is SellNeed => m === "pay" || m === "delivery" || m === "setup") : [];
-    if (missing.length && missing.length === (r.missing as unknown[]).length) setOpenRefused({ missing, why: cleanWhy(r.why) });
+    if (r.result === "ok") return;
+    if (r.result === "refused" && r.missing) setOpenRefused({ missing: r.missing, why: r.why });
     else setOpenFailed(true);
   };
-  const [goal, setGoal] = useState(0);
+  /* The monthly sales goal he sets here, on the server with the rest of his store (0: none) */
+  const goalSaved = useKind("goal");
+  const goal = goalSaved.value.amount;
   const [goalOpen, setGoalOpen] = useState(false);
   /* "Save goal" shows the goal reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
-  const goalSaving = useSendSave();
-  /* which opening of the form it is: the answer of a save from an earlier one closes nothing */
-  const goalTurn = useRef(0);
+  const goalSaving = useSending();
   const [goalText, setGoalText] = useState("");
+  const [goalWhy, sayGoal] = useSaid(goalText);
   const [now, setNow] = useState<Date | null>(null);
   /* A signed-in store's visitors, from Bastah's server (read again every minute); the tour keeps its made-up ones */
   const visitors = useStoreVisits();
@@ -315,13 +301,8 @@ export function Dashboard() {
       } catch {
         /* the latest orders stay empty */
       }
-      /* The store in the tour already has a monthly target */
-      setGoal(2500);
-      setNow(new Date());
-    } else {
-      setGoal(readGoal());
-      setNow(new Date());
     }
+    setNow(new Date());
   }, []);
 
   /* the setup steps read again when they change (a step finished in another tab, or the product step ticked by a product
@@ -346,23 +327,6 @@ export function Dashboard() {
     return () => window.clearTimeout(t);
   }, [cutHold]);
 
-  /* paused or opened from the profile menu (or in another tab): the home page follows */
-  useEffect(() => {
-    const read = () => {
-      const m = loadMaintenance();
-      setPaused(storeIsLive() && m.on);
-      setReady(storeIsLive() && m.on && m.ready === true);
-    };
-    read();
-    const onStorage = (e: StorageEvent) => (!e.key || storageEventIs(e, MAINTENANCE_KEY)) && read();
-    window.addEventListener(STORE_STATUS_EVENT, read);
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener(STORE_STATUS_EVENT, read);
-      window.removeEventListener("storage", onStorage);
-    };
-  }, []);
-
   /* The store's orders (and its visitors and carts) are read again: a real store's from Bastah's server, the tour's from
      its made-up store. Once done, the button's tooltip says when ("Updated at 14:05") and the summary's bars grow in again. */
   const reloadVisits = visitors.reload;
@@ -382,49 +346,11 @@ export function Dashboard() {
   }, [reloadOrders, reloadVisits, reloadCarts]);
   const refreshTitle = (id: string) => (updated[id] ? `${h.updatedAt} ${updated[id]}` : undefined);
 
-  /* the goal as it is now, for an undo (it checks the goal was not changed again since) */
-  const goalNow = useRef(0);
-  useEffect(() => {
-    goalNow.current = goal;
-  }, [goal]);
-  /* changed in another tab, or a newer one came from another device */
-  useEffect(() => {
-    if (tour) return;
-    const on = (e: Event) => storageEventIs(e, GOAL_KEY) && setGoal(readGoal());
-    window.addEventListener("storage", on);
-    return () => window.removeEventListener("storage", on);
-  }, [tour]);
   /* only this page shows the goal: its undo goes when it closes */
   useEffect(() => () => dropUndos("home"), []);
-  /* A real store's goal is kept, so it is still there tomorrow and on his other devices */
-  const putGoal = (v: number) => {
-    goalNow.current = v;
-    setGoal(v);
-    if (tour) return;
-    try {
-      localStorage.setItem(GOAL_KEY, String(v));
-    } catch {
-      /* storage blocked: the goal lasts until the page closes */
-    }
-  };
-  /* with an Undo that puts the goal before back */
-  const keepGoal = (v: number) => {
-    const was = goalNow.current;
-    if (v === was) return;
-    putGoal(v);
-    offerUndo({
-      scope: "home",
-      label: (l) => (l === "ar" ? `تغيّر هدف المبيعات الشهري إلى ${jodText(v, l, MERCHANT_MONEY)}` : `Monthly sales goal changed to ${jodText(v, l, MERCHANT_MONEY)}`),
-      undo: () => {
-        if (goalNow.current !== v) return false;
-        putGoal(was);
-      },
-    });
-  };
   const openGoal = () => {
     setGoalText(goal > 0 ? String(goal) : "");
     goalSaving.reset();
-    goalTurn.current++;
     setGoalOpen(true);
   };
   const closeGoal = () => {
@@ -433,17 +359,24 @@ export function Dashboard() {
   };
   const goalTyped = money(goalText) ?? 0;
   const goalOver = Number(goalText) > MAX_MONEY;
-  const leaveGoal = useLeaveGuard(goalOpen && goalSaving.state !== "success" && (goalSaving.refused || goalText !== (goal > 0 ? String(goal) : "")));
-  const saveGoal = () => {
-    /* already saved and about to close */
-    if (goalSaving.state === "success") return;
+  const leaveGoal = useLeaveGuard(goalOpen && !goalSaving.saved && goalText !== (goal > 0 ? String(goal) : ""), goalSaving.busy);
+  const saveGoal = async () => {
     if (!(goalTyped > 0)) return;
-    /* the same goal again after it was refused: written again, so it is sent again */
-    if (goalTyped === goalNow.current) putGoal(goalTyped);
-    else keepGoal(goalTyped);
-    const turn = goalTurn.current;
-    const mine = () => turn === goalTurn.current;
-    void goalSaving.send().then((ok) => ok && mine() && goalSaving.afterSaved(() => mine() && closeGoal()));
+    const was = goalSaved.value;
+    const r = await goalSaving.send(() => saveChange("goal", was, { amount: goalTyped }), (x) => x.result === "ok");
+    if (r === undefined) return;
+    if (r.result !== "ok") return sayGoal(notKept[lang][r.result]);
+    goalSaving.afterSaved(closeGoal);
+    if (was.amount === goalTyped) return;
+    /* with an Undo that puts the goal before back, unless it was changed again since */
+    offerUndo({
+      scope: "home",
+      label: (l) => (l === "ar" ? `تغيّر هدف المبيعات الشهري إلى ${jodText(goalTyped, l, MERCHANT_MONEY)}` : `Monthly sales goal changed to ${jodText(goalTyped, l, MERCHANT_MONEY)}`),
+      undo: async () => {
+        const now = kindNow("goal");
+        return now?.amount === goalTyped ? undone(await saveChange("goal", now, was)) : false;
+      },
+    });
   };
 
   /* ---------- Chart data (all zero for a new store) ---------- */
@@ -792,7 +725,11 @@ export function Dashboard() {
 
             {/* Monthly goal: the bar (Lavender), the month's sales against it and the percent */}
             <div className="mt-4 border-t border-fg/10 pt-4">
-              {goal > 0 && !goalOpen ? (
+              {goalSaved.state === "loading" ? (
+                <Skeleton className="h-[70px] w-full" />
+              ) : goalSaved.state === "failed" ? (
+                <KindFailed lang={lang} />
+              ) : goal > 0 && !goalOpen ? (
                 <div>
                   <div className="flex flex-wrap items-baseline justify-between gap-2.5">
                     <h2 className="text-sm font-bold">{h.goalLabel}</h2>
@@ -810,7 +747,7 @@ export function Dashboard() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    saveGoal();
+                    void saveGoal();
                   }}
                   /* Escape gives up a change (the saved goal stays) */
                   onKeyDown={(e) => {
@@ -823,7 +760,7 @@ export function Dashboard() {
                   <label className="mb-2.5 block text-sm font-bold" htmlFor="goal">{h.goalLabel}</label>
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative min-w-0 flex-[1_1_140px]" dir="ltr">
-                      <input id="goal" aria-invalid={goalOver} aria-describedby={goalOver ? "goal-e" : undefined} autoFocus value={goalText} readOnly={goalSaving.state === "loading" || goalSaving.state === "success"} onChange={(e) => setGoalText(typedMoney(e.target.value))} inputMode="decimal" autoComplete="off" placeholder={cur} className="h-10 w-full rounded-xl border border-control bg-card pe-11 ps-3.5 text-sm outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
+                      <input id="goal" aria-invalid={goalOver} aria-describedby={goalOver || goalWhy ? "goal-e" : undefined} autoFocus value={goalText} readOnly={goalSaving.busy} onChange={(e) => setGoalText(typedMoney(e.target.value))} inputMode="decimal" autoComplete="off" placeholder={cur} className="h-10 w-full rounded-xl border border-control bg-card pe-11 ps-3.5 text-sm outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
                       <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted">{cur}</span>
                     </div>
                     {/* the bar is always Bastah's colours: the colour option was removed (owner, 16 Dec 2026) */}
@@ -835,7 +772,7 @@ export function Dashboard() {
                       </button>
                     )}
                   </div>
-                  {goalOver && <p id="goal-e" role="alert" className="mt-1.5 text-xs text-rose-600">{amountTooBig[lang]}</p>}
+                  {(goalOver || goalWhy) && <p id="goal-e" role="alert" className="mt-1.5 text-xs text-rose-600">{goalOver ? amountTooBig[lang] : goalWhy}</p>}
                 </form>
               ) : (
                 <div>

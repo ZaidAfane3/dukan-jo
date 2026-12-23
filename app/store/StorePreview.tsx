@@ -12,7 +12,7 @@ import { useCatalog } from "@/components/catalog";
 import { designNow, findTheme, loadThemeState, onHisStore, previewProducts } from "@/components/themes";
 import { safeStoredImage } from "@/components/safe";
 import { sampleProducts, type StoreProduct } from "@/components/storefront/useStoreData";
-import { loadMaintenance } from "@/components/maintenance";
+import { useKind } from "@/components/store/memory";
 import { MaintenancePage } from "@/components/MaintenancePage";
 import { OpenStoreButton } from "@/components/StoreStatus";
 import { Notice } from "@/components/StoreNotice";
@@ -65,10 +65,14 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   /* His saved design is read in the browser, so show a placeholder until it is ready */
   const [ready, setReady] = useState(false);
   /* the store paused for maintenance (dashboard): visitors get the "back soon" page, with his message */
-  const [paused, setPaused] = useState<string | null>(null);
+  const pause = useKind("pause");
+  /* his own store as visitors get it, not a preview of it */
+  const [own, setOwn] = useState(false);
+  const shut = own && pause.value.on;
+  const paused = shut && !pause.value.ready;
   /* closed since its setup ended and never opened yet (maintenance.ts `ready`): visitors get "coming soon", not the
      maintenance page (server/publicStore.ts) */
-  const [soon, setSoon] = useState(false);
+  const soon = shut && pause.value.ready;
   /* opened by the designer's Preview button: the design as it is there now, unsaved changes too (designNow.ts), read once
      as the page opens (undefined: not read yet) */
   const fromDesigner = useRef<DesignNow | null | undefined>(undefined);
@@ -181,8 +185,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
       setConfig(drawn.config);
       setNow(drawn);
       setDemo(drawn.sample);
-      setPaused(null);
-      setSoon(false);
+      setOwn(false);
       setReady(true);
       return;
     }
@@ -193,10 +196,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
        a store that never went live see "coming soon" whether it is paused or not (server/publicStore.ts asks "published"
        before "paused"), so the maintenance page would not be what they see. Closed since its setup ended and never
        opened (`ready`), visitors get "coming soon" too, so that is the page he sees. */
-    const m = loadMaintenance();
-    const closed = !preview && !original && !starter && q.get("demo") !== "1" && !demoActive() && storeIsLive() && m.on;
-    setPaused(closed && !m.ready ? "" : null);
-    setSoon(closed && m.ready === true);
+    setOwn(!preview && !original && !starter && q.get("demo") !== "1" && !demoActive() && storeIsLive());
     setReady(true);
   }, [lang, preview, catalog, templateRev]);
 
@@ -221,7 +221,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
      storefront's own code with its words and pictures held back (StorefrontTheme `skeleton`), when the server could tell
      which (a ready theme, the original design); his own design lives in this browser only, so nothing is drawn for it
      (no made-up store shape). The preview's bar is drawn as it will be, so nothing moves when the store comes. */
-  if (!ready) {
+  if (!ready || (own && pause.state === "loading")) {
     return (
       <div role="status" aria-label="Loading" className="min-h-screen bg-white">
         {early && <StorefrontTheme skeleton config={early.config} products={early.products} store={early.store} />}
@@ -231,14 +231,14 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
 
   if (soon) {
     /* the "coming soon" page his visitors get (app/[slug]/PublicStore.tsx), with his bar on top and "Open your store now" */
-    return <Notice kind="soon" lang={lang} name={loadSetup()?.name?.trim() || defaultStoreName(lang)} ownerAction={<OpenStoreButton lang={lang} onOpened={() => { setSoon(false); setOpened(true); }} />} />;
+    return <Notice kind="soon" lang={lang} name={loadSetup()?.name?.trim() || defaultStoreName(lang)} ownerAction={<OpenStoreButton lang={lang} onOpened={() => setOpened(true)} />} />;
   }
 
   const title = <TabTitle title={preview ? `${b.preview} | ${loadSetup()?.name?.trim() || defaultStoreName(lang)}` : loadSetup()?.name?.trim() || defaultStoreName(lang)} />;
-  if (paused !== null) {
+  if (paused) {
     /* the visitors' page as they see it (no logo: Bastah's maintenance mark), with his bar on top and "Open your store
        now", which makes it live by the profile menu switch's rules and then shows his store here */
-    return <>{title}<MaintenancePage lang={lang} name={loadSetup()?.name?.trim() || defaultStoreName(lang)} message={paused} owner ownerAction={<OpenStoreButton lang={lang} onOpened={() => { setPaused(null); setOpened(true); }} />} /></>;
+    return <>{title}<MaintenancePage lang={lang} name={loadSetup()?.name?.trim() || defaultStoreName(lang)} message="" owner ownerAction={<OpenStoreButton lang={lang} onOpened={() => setOpened(true)} />} /></>;
   }
 
   return (

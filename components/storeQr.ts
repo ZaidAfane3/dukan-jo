@@ -6,7 +6,7 @@ import { qrMatrix } from "./qr";
    covers part of the code, so a code with one is made at error correction level Q (about 25% can be covered) rather than
    M. No browser APIs at the top level: the server reads STORE_QR_KEY (app/api/store). */
 
-/** Where the merchant's QR choices are kept (a store key, so they follow him to other devices: components/serverSync.ts) */
+/** Where the merchant's QR choices are kept (read and changed with useKind("qr"): components/store/memory.ts) */
 export const STORE_QR_KEY = "seen-store-qr";
 
 export type QrColor = "ink" | "brand";
@@ -22,22 +22,6 @@ export const QR_COLORS: Record<QrColor, string> = { ink: "#1f0433", brand: "#6d3
 export function cleanQrPrefs(v: unknown): StoreQrPrefs {
   const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
   return { logo: o.logo === true, color: o.color === "brand" ? "brand" : "ink" };
-}
-
-export function loadQrPrefs(): StoreQrPrefs {
-  try {
-    return cleanQrPrefs(JSON.parse(localStorage.getItem(STORE_QR_KEY) ?? "null"));
-  } catch {
-    return QR_PREFS_DEFAULT;
-  }
-}
-
-export function saveQrPrefs(p: StoreQrPrefs): void {
-  try {
-    localStorage.setItem(STORE_QR_KEY, JSON.stringify(p));
-  } catch {
-    /* storage blocked: the choice lasts until the page closes */
-  }
 }
 
 const QUIET = 4;

@@ -39,17 +39,13 @@ export const LIST_KEYS = new Set([
     it was made from when it is sent later (the design: every save of it does, serverSync.ts request), and the server
     does not keep it when another device saved the key since (app/api/store "stale"; the browser then takes the server's
     copy). Every key an account saves is a list, one of these, or one of the few that need neither: the two last numbers
-    given, which only go up (orderNumbers.ts, productIds.ts), the goal's old colour, always kept empty (goalColor.ts), and
+    given, which only go up (orderNumbers.ts, productIds.ts), and
     whether the theme store's filters are folded (ThemeStore.tsx), a view of the page where the last one simply wins. */
 export const VERSION_KEYS = new Set([
   "seen-setup",
   "seen-storefront",
-  "seen-maintenance",
   "seen-themes",
   "seen-freedelivery",
-  "seen-invoice",
-  "seen-goal",
-  "seen-store-qr",
   "seen-design-draft",
   "seen-ig-draft",
 ]);

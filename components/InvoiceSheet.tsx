@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useKind } from "./store/memory";
+import { KindFailed } from "./store/words";
 import { createPortal } from "react-dom";
 import { type Lang } from "./content";
-import { defaultInvoice, INVOICE_KEY, invoiceCopy, invoiceWords, type InvoiceSettings, type Pos } from "./ordersContent";
+import { invoiceCopy, invoiceWords, type InvoiceSettings, type Pos } from "./ordersContent";
 import { feeIsOpen, feeOpenWords } from "./feeOpen";
 import { payWord } from "./orderWords";
 import { noticeWay } from "./orderNoticeRules";
@@ -34,18 +36,6 @@ import { langOr } from "./langs";
    order (components/Orders.tsx, OrderInvoice below) with that order's own data, to print. Its look follows the owner's
    mock-up (redesign/wip/store-settings.js, item 29): white paper in A4 shape, dashed rules, the logo in a circle. The
    paper stays white with near-black text whatever the page around it, because it is what gets printed. */
-
-export { INVOICE_KEY };
-
-/** The invoice settings saved in this browser, each checked again (a broken one goes back to its default) */
-export function loadInvoice(): InvoiceSettings {
-  try {
-    const raw = localStorage.getItem(INVOICE_KEY);
-    return raw ? cleanInvoice(JSON.parse(raw)) : defaultInvoice;
-  } catch {
-    return defaultInvoice;
-  }
-}
 
 /** What one invoice prints. The sample fills every line; an order leaves out what it doesn't know (no receiver, no
     weight or delivery time is kept with an order). */
@@ -446,11 +436,12 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
   /* its return policy says his days: drawn again once they are read (returnPolicy) */
   useReturnDaysSure();
   const on = platform.invoice_printing.on;
-  const [s, setS] = useState<InvoiceSettings | null>(null);
+  const kind = useKind("invoice");
+  const ready = kind.state === "ready";
+  const s = kind.value;
   const printBtn = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element | null>(null);
   useEffect(() => {
-    setS(loadInvoice());
     opener.current = document.activeElement;
     return () => {
       document.documentElement.classList.remove("invoice-printing");
@@ -458,8 +449,8 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
     };
   }, []);
   useEffect(() => {
-    if (s) printBtn.current?.focus({ preventScroll: true });
-  }, [s]);
+    if (ready) printBtn.current?.focus({ preventScroll: true });
+  }, [ready]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -471,7 +462,7 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
   }, [on, onClose]);
 
   const print = () => {
-    if (!on) return;
+    if (!on || !ready) return;
     const root = document.documentElement;
     root.classList.add("invoice-printing");
     const done = () => {
@@ -482,7 +473,7 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
     window.print();
   };
 
-  if (!s || !on || typeof document === "undefined") return null;
+  if (kind.state === "loading" || !on || typeof document === "undefined") return null;
   const label = `${c.orderInvoice}${order.id}`;
   return createPortal(
     <div
@@ -496,7 +487,7 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
       <div className="invoice-print-box grid max-h-[calc(100vh-40px)] w-[min(680px,100%)] grid-rows-[auto_1fr] overflow-hidden rounded-[28px] bg-card shadow-[0_2px_4px_rgb(var(--dark)/.06),0_40px_80px_-24px_rgb(var(--dark)/.28)]">
         <header className="invoice-print-chrome flex items-center gap-2.5 border-b border-fg/10 px-5 py-4">
           <b className="flex-1 text-base font-bold">{c.orderInvoice}<span dir="ltr">{order.id}</span></b>
-          <button ref={printBtn} type="button" onClick={print} aria-label={c.print} title={c.print} className="grid h-[38px] w-[38px] place-items-center rounded-full border border-fg/10 bg-card transition hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <button ref={printBtn} type="button" onClick={print} disabled={!ready} aria-label={c.print} title={c.print} className="grid h-[38px] w-[38px] place-items-center rounded-full border border-fg/10 bg-card transition hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
             {printIcon}
           </button>
           <button type="button" onClick={onClose} aria-label={c.close} title={c.close} className="grid h-[38px] w-[38px] place-items-center rounded-full border border-fg/10 bg-card transition hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
@@ -504,7 +495,7 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
           </button>
         </header>
         <div className="invoice-print-paper overflow-auto bg-[repeating-linear-gradient(135deg,transparent_0_10px,rgb(var(--fg)/0.05)_10px_11px)] p-4">
-          <InvoiceSheet s={s} data={orderSheet(order, s.invoiceLang)} marks={platform.invoice_marks.on} />
+          {ready ? <InvoiceSheet s={s} data={orderSheet(order, s.invoiceLang)} marks={platform.invoice_marks.on} /> : <KindFailed lang={lang} className="rounded-xl bg-card p-4" />}
         </div>
       </div>
     </div>,

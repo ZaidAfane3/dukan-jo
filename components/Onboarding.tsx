@@ -14,8 +14,7 @@ import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { shipCityShown, shipServes, shipWords, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
 import { storeUrl } from "./siteAddress";
-import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
-import { STORE_STATUS_EVENT } from "./StoreStatus";
+import { useKind } from "./store/memory";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
 import { pushNotification } from "./notifications";
 import { SeenShipLogo, SeenShipMark } from "./SeenShip";
@@ -1874,19 +1873,8 @@ function LiveMoment({ slug }: { slug: string }) {
   useEffect(() => setHref(onServer() && storeIsLive() ? storeUrl(slug) : "/store"), [slug]);
   /* saved but closed: the setup's end leaves it closed until he opens it on his home page (Diwan's setup_auto_open off),
      so this takes him there; once he opened it, it opens the store itself */
-  const [closed, setClosed] = useState(() => storeIsLive() && loadMaintenance().on);
-  useEffect(() => {
-    const read = () => setClosed(storeIsLive() && loadMaintenance().on);
-    read();
-    const onStorage = (e: StorageEvent) => (!e.key || storageEventIs(e, MAINTENANCE_KEY)) && read();
-    window.addEventListener("storage", onStorage);
-    /* opened or closed in this tab (the account menu's switch, StoreStatus.tsx): no "storage" event comes for that */
-    window.addEventListener(STORE_STATUS_EVENT, read);
-    return () => {
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener(STORE_STATUS_EVENT, read);
-    };
-  }, []);
+  const pause = useKind("pause");
+  const closed = pause.state !== "ready" || pause.value.on;
   return <StoreReadyCard slug={slug} href={href} closed={closed} words={t} />;
 }
 

@@ -10,18 +10,20 @@ import { PictureDrop } from "./FileDrop";
 import { imageRules, uploadProblemFor, type UploadProblem } from "./safe";
 import { cleanInvoice, taxNumber } from "./records";
 import { loadSetup } from "./setup";
-import { dropUndos, offerUndo, valueUndo } from "./undo";
+import { dropUndos, offerUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { useLeaveGuard } from "./leaveGuard";
 import { keepNewPicture } from "./media";
-import { storageEventIs } from "./demoSandbox";
 import { pictureLimitWords, type PictureLimit } from "./mediaRules";
 import { usePublicSettings } from "./platformPublic";
 import { StatefulButton } from "./StatefulButton";
-import { useSendSave } from "./useSendSave";
+import { useSaid, useSending } from "./useSending";
+import { change as saveChange, kindNow, undone, useKind } from "./store/memory";
+import { KindFailed, notKept } from "./store/words";
+import { Skeleton } from "./Skeleton";
 import { useReturnDays } from "./storeReturnsNow";
-import { INVOICE_KEY, InvoiceSheet, loadInvoice, sampleSheet } from "./InvoiceSheet";
+import { InvoiceSheet, sampleSheet } from "./InvoiceSheet";
 import { INVOICE_MAX } from "./records";
 
 /* «تخصيص الفواتير»: the settings of the merchant's one invoice, the A4 invoice, with a live preview beside them. Built from
@@ -186,11 +188,14 @@ export function Invoices() {
   const [saved, setSaved] = useState<InvoiceSettings>(defaultInvoice);
   const [s, setS] = useState<InvoiceSettings>(defaultInvoice);
   const [store, setStore] = useState("");
+  const kind = useKind("invoice");
+  /* the settings are on the form (the ones he saw when he started changing them are `saved`) */
   const [ready, setReady] = useState(false);
   /* the title and store name boxes show the default words until he types in them (the mock-up's boxes start filled) */
   const [typed, setTyped] = useState({ title: false, store: false });
   /* Save shows the settings reaching the server (StatefulButton.tsx) */
-  const saving = useSendSave();
+  const saving = useSending();
+  const [why, say] = useSaid(s);
   /* the watermark or the stamp on its way to the server: Save waits for it */
   const [busy, setBusy] = useState({ watermark: false, stamp: false });
   const uploading = busy.watermark || busy.stamp;
@@ -203,28 +208,20 @@ export function Invoices() {
   usePageTitle(`${brandName(lang)} | ${c.title}`);
 
   useEffect(() => {
-    const l = loadInvoice();
-    setSaved(l);
-    setS(l);
     setStore(loadSetup()?.name ?? "");
-    setReady(true);
   }, []);
 
   const dirty = ready && JSON.stringify(s) !== JSON.stringify(saved);
-  /* the settings came newer from another device or tab (serverSync.ts): shown, unless he is changing them here */
   const dirtyNow = useRef(dirty);
   dirtyNow.current = dirty;
+  /* read, or changed elsewhere since: shown, unless he is changing them here */
   useEffect(() => {
-    const on = (e: Event) => {
-      if (!storageEventIs(e, INVOICE_KEY) || dirtyNow.current) return;
-      const l = loadInvoice();
-      setSaved(l);
-      setS(l);
-    };
-    window.addEventListener("storage", on);
-    return () => window.removeEventListener("storage", on);
-  }, []);
-  useLeaveGuard(dirty || saving.refused);
+    if (kind.state !== "ready" || dirtyNow.current) return;
+    setSaved(kind.value);
+    setS(kind.value);
+    setReady(true);
+  }, [kind]);
+  useLeaveGuard(dirty, saving.busy);
   const set = <K extends keyof InvoiceSettings>(k: K, v: InvoiceSettings[K]) => setS((x) => ({ ...x, [k]: v }));
   /* the sample's return line says his days */
   const returnDays = useReturnDays();
@@ -234,41 +231,39 @@ export function Invoices() {
   /* only this page can put its settings back: its undo goes when it closes */
   useEffect(() => () => dropUndos("invoices"), []);
 
-  const save = () => {
-    /* nothing changed since the last save (the button still says "Saved") and that one was kept, or a picture is still on
-       its way */
-    if ((!dirty && !saving.unsent) || uploading) return;
+  const save = async () => {
+    /* nothing changed since the last save, or a picture is still on its way */
+    if (!dirty || uploading) return;
     /* saved the way it is read back: cleaned, so what he sees is what was kept */
-    const kept = cleanInvoice(s);
-    const before = loadInvoice();
-    try {
-      localStorage.setItem(INVOICE_KEY, JSON.stringify(kept));
-    } catch {
-      /* storage unavailable: not kept, the button says so */
-      saving.finish(false);
-      return;
+    const [typedNow, was, next] = [s, saved, cleanInvoice(s)];
+    const r = await saving.send(() => saveChange("invoice", was, next), (x) => x.result === "ok");
+    if (r === undefined) return;
+    const now = kindNow("invoice") ?? next;
+    if (r.result !== "ok") {
+      /* changed elsewhere: his words stay, and the next Save goes over what is there now */
+      if (r.result === "changed") setSaved(now);
+      return say(notKept[lang][r.result]);
     }
-    setS(kept);
-    setSaved(kept);
-    void saving.send();
-    /* an Undo puts the settings saved before back, unless they were saved again since; changes typed since stay */
-    const after = loadInvoice();
-    const undo = valueUndo({
-      before,
-      after,
-      now: loadInvoice,
-      put: (v) => {
-        try {
-          localStorage.setItem(INVOICE_KEY, JSON.stringify(v));
-        } catch {
-          return false;
+    setSaved(now);
+    /* changes typed since stay */
+    setS((cur) => (cur === typedNow ? now : cur));
+    if (JSON.stringify(was) === JSON.stringify(now)) return;
+    /* an Undo puts the settings saved before back, unless they were saved again since */
+    offerUndo({
+      scope: "invoices",
+      label: (l) => undoSaved[l],
+      undo: async () => {
+        const there = kindNow("invoice");
+        if (JSON.stringify(there) !== JSON.stringify(now)) return false;
+        const back = undone(await saveChange("invoice", now, was));
+        if (back === true) {
+          setSaved(was);
+          setS((cur) => (JSON.stringify(cur) === JSON.stringify(now) ? was : cur));
+          saving.reset();
         }
-        setS((cur) => (JSON.stringify(cur) === JSON.stringify(kept) ? v : cur));
-        setSaved(v);
-        saving.reset();
+        return back;
       },
     });
-    if (undo) offerUndo({ scope: "invoices", label: (l) => undoSaved[l], undo });
   };
 
   const reset = () => {
@@ -300,12 +295,22 @@ export function Invoices() {
             </h1>
             <p className="mt-1.5 max-w-[620px] text-muted">{c.headSub}</p>
           </div>
-          <button type="button" onClick={reset} className="inline-flex items-center gap-2 rounded-full border border-fg/10 bg-card px-4 py-[9px] text-[13px] font-semibold transition hover:bg-soft">
+          <button type="button" onClick={reset} disabled={!ready} className="inline-flex items-center gap-2 rounded-full border border-fg/10 bg-card px-4 py-[9px] text-[13px] font-semibold transition hover:bg-soft">
             {c.reset}
           </button>
         </div>
 
-        <div className="grid grid-cols-12 items-start gap-[18px]">
+        {!ready && kind.state === "failed" && <KindFailed lang={lang} />}
+        {!ready && kind.state !== "failed" && (
+          <div aria-busy="true" className="grid grid-cols-12 items-start gap-[18px]">
+            <div className="col-span-5 grid gap-[18px] max-[1100px]:col-span-12">
+              <Skeleton className="h-[320px] !rounded-[18px]" />
+              <Skeleton className="h-[420px] !rounded-[18px]" />
+            </div>
+            <Skeleton className="col-span-7 h-[758px] !rounded-[18px] max-[1100px]:col-span-12" />
+          </div>
+        )}
+        <div className={`grid grid-cols-12 items-start gap-[18px] ${ready ? "" : "hidden"}`}>
           <div className="col-span-5 grid content-start gap-[18px] max-[1100px]:col-span-12">
             {/* the show/hide options: the box with the order rows first (owner, 9 Dec) */}
             <section className={card}>
@@ -427,9 +432,10 @@ export function Invoices() {
               {/* Save closes the page, under the last box */}
               <div className="flex items-center gap-3 pt-1.5">
                 {/* always dark, as in the mock-up: with nothing changed it does nothing */}
-                <StatefulButton type="button" onClick={save} state={saving.state} successText={c.saved} className="h-[46px] rounded-full bg-btn-ink px-[26px] text-[13px] font-semibold text-white transition hover:-translate-y-0.5 enabled:hover:bg-btn-ink-hover">
+                <StatefulButton type="button" onClick={() => void save()} state={saving.state} successText={c.saved} className="h-[46px] rounded-full bg-btn-ink px-[26px] text-[13px] font-semibold text-white transition hover:-translate-y-0.5 enabled:hover:bg-btn-ink-hover">
                   {c.save}
                 </StatefulButton>
+                {why && <p role="alert" className="text-xs font-semibold text-rose-600">{why}</p>}
               </div>
             </section>
           </div>
@@ -450,7 +456,7 @@ export function Invoices() {
               <span className="h-2 w-2 rounded-full bg-brand shadow-[0_0_0_4px_rgb(var(--brand)/0.3)]" />
               {c.unsaved}
             </span>
-            <button type="button" onClick={save} className="h-[38px] rounded-full bg-ink px-5 text-[13px] font-semibold text-onink transition hover:bg-deep">{c.save}</button>
+            <button type="button" onClick={() => void save()} className="h-[38px] rounded-full bg-ink px-5 text-[13px] font-semibold text-onink transition hover:bg-deep">{c.save}</button>
           </div>
         )}
       </main>

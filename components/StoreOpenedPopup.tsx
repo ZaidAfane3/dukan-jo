@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { CopyButton } from "./CopyButton";
 import { DashModal } from "./DashModal";
-import { demoActive, signedInAs, storageEventIs } from "./demoSandbox";
-import { MAINTENANCE_KEY } from "./maintenance";
+import { demoActive, signedInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { pageIsCalm, popupSlot, popupSlotChanged } from "./MerchantPopup";
 import { usePrefs } from "./Prefs";
@@ -14,7 +13,7 @@ import { SETUP_STEPS } from "./safeOrder";
 import { loadSetup } from "./setup";
 import { ShareMenu } from "./ShareMenu";
 import { storeAddress, storeUrl } from "./siteAddress";
-import { STORE_STATUS_EVENT } from "./StoreStatus";
+import { useKind } from "./store/memory";
 import { storeIsLive } from "./storefront/storage";
 import "./storeOpened.css";
 
@@ -83,6 +82,10 @@ type Shown = { slug: string; name: string; href: string };
 export function StoreOpenedGreeting() {
   const { lang } = usePrefs();
   const [shown, setShown] = useState<Shown | null>(null);
+  /* opened here, in another tab or on his store's own page: looked at again */
+  const pause = useKind("pause").value;
+  const look = useRef<(() => void) | null>(null);
+  useEffect(() => look.current?.(), [pause]);
   useEffect(() => {
     if (demoActive() || !onServer()) return;
     let live = true;
@@ -126,16 +129,11 @@ export function StoreOpenedGreeting() {
       }
     };
     void check();
-    const onEvent = () => void check();
-    /* opened in another tab of his (that tab's copy changed this browser's) */
-    const onStorage = (e: StorageEvent) => (!e.key || storageEventIs(e, MAINTENANCE_KEY)) && void check();
-    window.addEventListener(STORE_STATUS_EVENT, onEvent);
-    window.addEventListener("storage", onStorage);
+    look.current = () => void check();
     return () => {
       live = false;
       window.clearTimeout(wait);
-      window.removeEventListener(STORE_STATUS_EVENT, onEvent);
-      window.removeEventListener("storage", onStorage);
+      look.current = null;
     };
   }, []);
   if (!shown) return null;

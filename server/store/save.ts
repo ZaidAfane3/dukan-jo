@@ -1,6 +1,7 @@
 import { browserOnlyKey } from "@/components/browserKeys";
 import { ORDER_NUMBER_KEY } from "@/components/orderNumbers";
 import { PRODUCT_LAST_ID } from "@/components/productIds";
+import { KIND_KEYS } from "@/components/store/kinds";
 import { db } from "@/server/db";
 import { keepMediaInUse, mediaGone, sweepSoon } from "@/server/media";
 import { planOf } from "@/server/plans";
@@ -19,10 +20,9 @@ import { legalPagesRule, pagesRule } from "./rules/pages";
 import { picturesRule } from "./rules/pictures";
 import { productIdRule, productsRule } from "./rules/products";
 import { reportFilesRule } from "./rules/reports";
-import { goalColourRule, invoiceRule, storeQrRule } from "./rules/settings";
 import { handOver, storeLinkRule } from "./rules/setup";
 import { themesRule } from "./rules/themes";
-import { putValues, removeValues, savedSize, saveLock } from "./values";
+import { bumpRev, putValues, removeValues, savedSize, saveLock } from "./values";
 
 /* A MERCHANT'S SAVE (PUT /api/store, which checks who is asking first): its rules, one file a kind in rules/, in the one
    order they run in. What each rule may count on is where it stands here: before the transaction (only what can't be
@@ -31,7 +31,7 @@ import { putValues, removeValues, savedSize, saveLock } from "./values";
 
 const MAX_KEY = 200;
 /* about four times what a browser's localStorage holds */
-const MAX_TOTAL = 20_000_000;
+export const MAX_TOTAL = 20_000_000;
 
 /** The keys the browser shares between accounts are never stored per account. A key is a short name the pages choose: no
     character that can't be seen or stored (a null character), and never the mark of a sealed value (server/crypto.ts:
@@ -53,6 +53,8 @@ export async function saveStore(a: { id: string }, body: Record<string, unknown>
   if (sentSet.length + sentRemove.length > 500) return bad;
   for (const [k, v] of sentSet) if (!okKey(k) || typeof v !== "string") return bad;
   for (const k of sentRemove) if (typeof k !== "string" || !okKey(k)) return bad;
+  /* the kinds that go one change at a time have that one way in (server/store/change.ts) */
+  if ([...sentSet.map(([k]) => k), ...(sentRemove as string[])].some((k) => KIND_KEYS.includes(k))) return bad;
   const set = sentSet as Entry[];
   const remove = sentRemove as string[];
   await reportFilesRule({ a, set });
@@ -62,8 +64,6 @@ export async function saveStore(a: { id: string }, body: Record<string, unknown>
   const s: Save = { a, set, remove, sent: new Map(set.map((e) => [e[0], e])), base, unseen: unseenOf(set, base, namesVersions), rewritten: {}, refused: {}, stale: {}, planHeld: {} };
   const online = set.filter(([k]) => (ONLINE_KEYS as readonly string[]).includes(k));
 
-  await storeQrRule(s);
-  goalColourRule(s);
   await themesRule(s);
   lightDesignRule(s);
   const touchesLive = touchedKeys(s).some((k) => LIVE_KEYS.includes(k));
@@ -114,7 +114,6 @@ export async function saveStore(a: { id: string }, body: Record<string, unknown>
           if (why) return why;
         }
       }
-      await invoiceRule(s, client);
       await ordersRule(s, client);
       await productIdRule(s, client);
       /* the reports' history (server/reportData.ts): the status changes of his own orders and the stock changes of his
@@ -128,6 +127,7 @@ export async function saveStore(a: { id: string }, body: Record<string, unknown>
       /* the files these pages keep are in use from now: a mark the sweep made earlier (a photo sent before its product was
          saved, or removed and brought back by Undo) no longer counts toward clearing them */
       await keepMediaInUse(client, a.id, set.map(([, v]) => v));
+      await bumpRev(client, a.id);
       return null;
     };
     no = await inside();

@@ -1892,6 +1892,13 @@ export const DIWAN_SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS request_answers_at ON request_answers (made_at);
 
+  /* How many times a store's saved values were changed (server/store/values.ts bumpRev): every answer carries it, so a
+     page never puts an older answer over a newer one. */
+  CREATE TABLE IF NOT EXISTS store_rev (
+    account_id BIGINT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    rev        BIGINT NOT NULL
+  );
+
   /* ---------- shoppers' accounts across Bastah stores (owner, 16 Dec 2026): server/shopperSchema.ts ---------- */
 ${SHOPPER_SCHEMA}
 `;

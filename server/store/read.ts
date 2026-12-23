@@ -1,3 +1,4 @@
+import { KIND_KEYS } from "@/components/store/kinds";
 import type { Reader } from "./values";
 
 /* The reads of the stores' saved values that go with other tables, or over many stores (values.ts: one store's own). The
@@ -47,13 +48,23 @@ export async function whoSaved(q: Reader, keys: readonly string[]): Promise<{ ac
   return rows.map((r) => ({ accountId: String(r.account_id), key: r.key as string }));
 }
 
+/** These values of one store, with the number of its last change (values.ts bumpRev), read in one query so they match */
+export async function savedAtRev(q: Reader, accountId: string, keys: readonly string[]): Promise<{ values: Map<string, string>; rev: number }> {
+  const { rows } = await q.query(
+    `SELECT d.key, d.value, (SELECT rev FROM store_rev WHERE account_id = $1) AS rev FROM (SELECT 1) one LEFT JOIN store_data d ON d.account_id = $1 AND d.key = ANY($2::text[])`,
+    [accountId, keys],
+  );
+  return { values: new Map(rows.flatMap((r) => (r.key === null ? [] : [[r.key as string, r.value as string] as const]))), rev: Number(rows[0].rev ?? 0) };
+}
+
 /** What GET /api/store answers from: all a store saved (or only these keys), when each was last saved, and the newest
-    store order (`rev`), read in the same query so it always matches the products and coupons. `rev` null: nothing saved. */
+    store order (`rev`), read in the same query so it always matches the products and coupons. `rev` null: nothing saved.
+    Never the kinds with their own way (components/store/kinds.ts). */
 export async function savedForPages(q: Reader, accountId: string, only: readonly string[]): Promise<{ rows: { key: string; value: string; at: number }[]; rev: number | null }> {
   const { rows } = await q.query(
     `SELECT key, value, (EXTRACT(EPOCH FROM updated_at) * 1000)::float8 AS t, (SELECT COALESCE(MAX(id), 0) FROM store_orders WHERE account_id = $1) AS rev
-       FROM store_data WHERE account_id = $1${only.length ? " AND key = ANY($2::text[])" : ""}`,
-    only.length ? [accountId, only] : [accountId],
+       FROM store_data WHERE account_id = $1 AND key <> ALL($2::text[])${only.length ? " AND key = ANY($3::text[])" : ""}`,
+    only.length ? [accountId, KIND_KEYS, only] : [accountId, KIND_KEYS],
   );
   return { rows: rows.map((r) => ({ key: r.key as string, value: r.value as string, at: Math.round(Number(r.t)) })), rev: rows.length ? Number(rows[0].rev) : null };
 }

@@ -42,8 +42,7 @@ import { OptionsPanel, StorePagePanel, storePageList, storePageT, type StorePage
 import { hasStoreContact, pageAccess, visibleLength } from "../safe";
 import { SellNeeds, useSellReady } from "../ReadyToSell";
 import { usePublicSettings } from "../platformPublic";
-import { loadMaintenance, MAINTENANCE_KEY, saveMaintenance } from "../maintenance";
-import { STORE_STATUS_EVENT } from "../StoreStatus";
+import { closedByFirstDesign, kindNow, reload as reloadKinds, useKind } from "../store/memory";
 import type { Design } from "../storefront/sections";
 
 /* What can stop a save. The last five live in the footer (its contact form, and its social accounts). */
@@ -686,21 +685,8 @@ export function Designer() {
   const draftBase = useRef(false);
   /* saved but closed: the bar says so, not "Published". "ready": the setup's end left it closed and it was never opened
      (he opens it on his home page); "paused": he took it offline himself (the account menu's switch makes it live again) */
-  const [closed, setClosed] = useState<"ready" | "paused" | null>(null);
-  useEffect(() => {
-    const read = () => {
-      const m = loadMaintenance();
-      setClosed(!m.on ? null : m.ready ? "ready" : "paused");
-    };
-    read();
-    const onStorage = (e: StorageEvent) => (!e.key || storageEventIs(e, MAINTENANCE_KEY)) && read();
-    window.addEventListener(STORE_STATUS_EVENT, read);
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener(STORE_STATUS_EVENT, read);
-      window.removeEventListener("storage", onStorage);
-    };
-  }, []);
+  const pause = useKind("pause").value;
+  const closed = !pause.on ? null : pause.ready ? "ready" : "paused";
   /* Diwan's switch: whether the first save opens the store by itself (off: it stays closed until he opens it) */
   const autoOpen = usePublicSettings().setup_auto_open.on;
   /* The server did not keep the save that opened the store (it can't sell yet, app/api/store PUT "not-ready"): this
@@ -1848,21 +1834,15 @@ export function Designer() {
       return false;
     }
     /* the setup's end leaves the store closed, "ready", until he opens it himself on his home page (unless Diwan's
-       setup_auto_open is on): sent with the design and the setup, and the server keeps it closed whatever it gets, or,
-       with the switch on, saves it open even when this page's copy of the switch was behind and sent it closed
-       (app/api/store PUT). A copy behind the other way (on here, off in Diwan) sends none: the server closes it anyway
-       and this browser takes the closed value from its answer (serverSync.ts outcome), so the bar says so below. */
+       setup_auto_open is on): the server closes it itself with the design's first save (server/store/rules/live.ts), and
+       the pages show it closed now and ask the server once the save is answered. */
     /* the last setup step: once it is kept, the setup's end («متجرك جاهز», StoreReadyCard.tsx) comes up (owner, 22 Dec 2026) */
     const setupEnds = firstSave && next.done.every(Boolean);
     if (setupEnds && leaveTo.current === "/dashboard") {
       leaveTo.current = "/onboarding";
       goBack.current = null;
     }
-    if (firstSave && !autoOpen) {
-      saveMaintenance({ on: true, ready: true, message: { en: "", ar: "" } });
-      setClosed("ready");
-      window.dispatchEvent(new Event(STORE_STATUS_EVENT));
-    }
+    if (firstSave && !autoOpen) closedByFirstDesign();
     /* the theme in use, when it is one of his own (a copy or a design he saved), keeps what he just saved; a theme being tried
        (?theme=) is not the one in use, so nothing of his is changed by it. Saved, the theme being tried is the store's
        theme now: it becomes the one in use (as "Use this theme" makes it), so My themes, Diwan and the server's check of a
@@ -1898,14 +1878,13 @@ export function Designer() {
       });
     void saving.send((ok) => {
       if (ok && trying) setTryDone(true);
-      /* the first save's open or closed store is what the server kept (it may have changed it, see above): the bar and
-         the other pages here read it again */
-      if (firstSave) window.dispatchEvent(new Event(STORE_STATUS_EVENT));
+      /* open or closed is what the server says, also when the design was not kept */
+      if (firstSave) void reloadKinds();
       /* after a moment for the button to say "Saved"; not when he left, or started something else meanwhile (setupEnd.ts) */
       if (ok && setupEnds && hereNow.current) {
         setupEndTimer.current = setTimeout(() => {
           const step = setupEndStep({ here: hereNow.current, leaving: leavingPage.current, dirty: dirtyNow.current, dialog: ownDialogOpen(document), cutting: pictureSavesHeld(), naming: namingNow.current });
-          if (step === "stay" && loadMaintenance().ready) sayNotOpen();
+          if (step === "stay" && kindNow("pause")?.ready) sayNotOpen();
           if (step !== "go") return;
           leavingPage.current = true;
           releaseLeave();

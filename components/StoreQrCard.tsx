@@ -2,9 +2,12 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "./content";
-import { demoOffText, storageEventIs, useDemo } from "./demoSandbox";
+import { toast } from "./dash/Toast";
+import { demoOffText, useDemo } from "./demoSandbox";
+import { change as saveChange, useKind } from "./store/memory";
+import { notKept } from "./store/words";
 import { storeUrl, STORE_PREFIX } from "./siteAddress";
-import { asDataUrl, loadQrPrefs, QR_COLORS, saveFile, saveQrPrefs, storeQrCode, storeQrPath, storeQrPlate, storeQrPng, storeQrSide, storeQrSvg, STORE_QR_KEY, type QrColor, type StoreQrPrefs } from "./storeQr";
+import { asDataUrl, QR_COLORS, saveFile, storeQrCode, storeQrPath, storeQrPlate, storeQrPng, storeQrSide, storeQrSvg, type QrColor, type StoreQrPrefs } from "./storeQr";
 
 /* The store's QR code card on the Store link page (mock-up work-in-progress-dashboard-diwan.html:1295, 1572-1576 and the
    download pill 1681-1731, 1854-1901): the code as it prints (with «امسح للتسوق», the store's name and its address), his
@@ -71,18 +74,13 @@ const dropIcon = (
 export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: string; name: string; logo: string | null; lang: Lang; className?: string }) {
   const w = words[lang];
   const tour = useDemo();
-  const [prefs, setPrefs] = useState<StoreQrPrefs>({ logo: false, color: "ink" });
-  useEffect(() => {
-    const read = () => setPrefs(loadQrPrefs());
-    read();
-    /* chosen newer on another device or in another tab */
-    const on = (e: Event) => storageEventIs(e, STORE_QR_KEY) && read();
-    window.addEventListener("storage", on);
-    return () => window.removeEventListener("storage", on);
-  }, []);
-  const change = (p: StoreQrPrefs) => {
-    setPrefs(p);
-    saveQrPrefs(p);
+  const kind = useKind("qr");
+  /* a choice shows at once; one that was not kept goes back, and says so */
+  const prefs: StoreQrPrefs = { ...kind.value, ...kind.going };
+  const change = async (p: StoreQrPrefs) => {
+    if (kind.state !== "ready") return;
+    const r = await saveChange("qr", prefs, p);
+    if (r.result !== "ok") toast({ key: "store-qr", title: notKept[lang][r.result], tone: "bad" });
   };
 
   const url = storeUrl(slug);

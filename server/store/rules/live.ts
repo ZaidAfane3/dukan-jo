@@ -1,26 +1,20 @@
-import { maintenanceText } from "@/components/maintenance";
+import { MAINTENANCE_KEY, maintenanceText } from "@/components/maintenance";
 import { cleanSetup } from "@/components/safeAccount";
 import { liveMissing, readyToSell } from "@/components/safeOrder";
 import { proofSent, sellWhy, type SellWhy } from "@/components/sellWhy";
 import { approvedFor, courierApprovals, ownCourierPhone, pinLegacyApprovals, pinNextApprovals, proofChecks } from "@/server/courierProof";
 import { readSetting } from "@/server/settings";
 import type { sellPlatform } from "@/server/storeOrders";
-import { valueVersion } from "@/server/storeVersion";
 import { savedValues } from "../values";
-import { parsed, type Client, type Refusal, type Save } from "./context";
+import { parsed, type Client, type Entry, type Refusal, type Save } from "./context";
 
 /** the keys that decide whether the store is live and ready to sell */
-export const LIVE_KEYS = ["seen-setup", "seen-storefront", "seen-maintenance"];
+export const LIVE_KEYS = ["seen-setup", "seen-storefront", MAINTENANCE_KEY];
 
 const setupIn = (v: string | null) => cleanSetup(parsed(v));
 const pausedIn = (v: string | null) => {
   const m = parsed(v);
   return !!m && typeof m === "object" && (m as { on?: unknown }).on === true;
-};
-/* closed since the setup ended, never opened yet (components/maintenance.ts `ready`) */
-const readyIn = (v: string | null) => {
-  const m = parsed(v);
-  return pausedIn(v) && (m as { ready?: unknown }).ready === true;
 };
 
 /* A store opens to customers with its first design save (seen-storefront) and again when he takes it off maintenance
@@ -42,49 +36,15 @@ export async function liveRule(s: Save, client: Client, platform: Awaited<Return
     return sent ? sent[1] : remove.includes(k) ? null : was.get(k) ?? null;
   };
   const before = (k: string) => was.get(k) ?? null;
-  const isLive = (get: (k: string) => string | null) => get("seen-storefront") !== null && !pausedIn(get("seen-maintenance"));
-  /* the closed "ready" mark belongs to the design's first save only (Designer.tsx sends it when its own copy has no
-     design yet). A designer whose copy is behind (another device finished the setup since, and may have opened the
-     store) sends it with a design the server already has: never kept then, whatever happens to the design, so an
-     open store is never closed by it. Dropped, and answered "stale" with the server's copy for the browser to take
-     back (the same copy as sent: taken without a word). */
-  const sentPause = set.findIndex(([k]) => k === "seen-maintenance");
-  if (sentPause >= 0 && before("seen-storefront") !== null && readyIn(set[sentPause][1])) {
-    set.splice(sentPause, 1);
-    delete rewritten["seen-maintenance"];
-    const cur = before("seen-maintenance");
-    stale["seen-maintenance"] = { value: cur, v: cur === null ? "" : valueVersion(cur) };
-  }
+  const isLive = (get: (k: string) => string | null) => get("seen-storefront") !== null && !pausedIn(get(MAINTENANCE_KEY));
   /* the design's first save (the setup's last step) leaves the store closed, "ready", until he opens it himself
-     (owner, 15 Dec 2026), unless Diwan's switch setup_auto_open is on: kept closed whatever the page sent. The pages
-     send it closed with that save (Designer.tsx); a page that sent it open gets the closed value back in "rewritten".
-     It is still checked below as a store going live, so a store that can't sell yet keeps its first design back, as
-     before. */
+     (owner, 15 Dec 2026), unless Diwan's switch setup_auto_open is on. Closed here, with that save: no page sends the
+     pause with anything else (server/store/change.ts is its own way in). It is still checked below as a store going live,
+     so a store that can't sell yet keeps its first design back. */
   const firstSave = before("seen-storefront") === null && after("seen-storefront") !== null;
   /* through this save's connection, never a second one while it is held (r3 PR #47) */
-  const autoOpen = firstSave && (await readSetting("setup_auto_open", client)).on;
-  if (firstSave && !autoOpen && !pausedIn(after("seen-maintenance"))) {
-    const closed = maintenanceText({ on: true, ready: true, message: { en: "", ar: "" } });
-    const i = set.findIndex(([k]) => k === "seen-maintenance");
-    if (i >= 0) set[i][1] = closed;
-    else set.push(["seen-maintenance", closed]);
-    const j = remove.indexOf("seen-maintenance");
-    if (j >= 0) remove.splice(j, 1);
-    rewritten["seen-maintenance"] = closed;
-  }
-  /* With the switch on, the first save opens the store: a "ready" close sent with it (a page whose copy of the switch
-     was stale, or could not be read, sends one) is dropped and the store saved open, the open value going back in
-     "rewritten" so the page takes it. A store he paused himself (no "ready" mark) stays paused. */
-  if (autoOpen) {
-    const i = set.findIndex(([k]) => k === "seen-maintenance");
-    if (i >= 0 && readyIn(set[i][1])) {
-      const m = parsed(set[i][1]) as { message?: { en?: unknown; ar?: unknown } } | null;
-      const text = (x: unknown) => (typeof x === "string" ? x : "");
-      const open = maintenanceText({ on: false, message: { en: text(m?.message?.en), ar: text(m?.message?.ar) } });
-      set[i][1] = open;
-      rewritten["seen-maintenance"] = open;
-    }
-  }
+  if (firstSave && !pausedIn(before(MAINTENANCE_KEY)) && !(await readSetting("setup_auto_open", client)).on)
+    set.push([MAINTENANCE_KEY, maintenanceText({ on: true, ready: true, message: { en: "", ar: "" } })]);
   const afterSetup = setupIn(after("seen-setup"));
   const beforeSetup = setupIn(before("seen-setup"));
   /* an approval from before approvals kept their courier is tied to the courier saved until now (or to none when he
@@ -113,7 +73,7 @@ export async function liveRule(s: Save, client: Client, platform: Awaited<Return
      stop a live store, so a store that saved his own courier before a proof was asked (or puts it back with an Undo)
      still saves; its pages ask him for the proof instead */
   const newlyMissing = now.missing.filter((m) => m !== "setup" && !then.missing.includes(m));
-  if ((isLive(after) || firstSave) && !isLive(before) && opening.length) hold = ["seen-storefront", "seen-maintenance"];
+  if ((isLive(after) || firstSave) && !isLive(before) && opening.length) hold = ["seen-storefront", MAINTENANCE_KEY];
   else if (isLive(after) && isLive(before) && newlyMissing.length) hold = ["seen-setup"];
   hold = hold.filter((k) => set.some(([s]) => s === k) || remove.includes(k));
   if (hold.length) {
@@ -128,6 +88,8 @@ export async function liveRule(s: Save, client: Client, platform: Awaited<Return
       const j = remove.indexOf(k);
       if (j >= 0) remove.splice(j, 1);
       delete rewritten[k];
+      /* closed here with the design (above), not by the page: only the design is said */
+      if (k === MAINTENANCE_KEY && hold.includes("seen-storefront")) continue;
       refused[k] = { result: "not-ready", missing, why, value: was.get(k) ?? null };
     }
     /* nothing else in it (a list sent back "stale" is something: it is answered as usual, for the browser to merge) */
@@ -139,4 +101,14 @@ export async function liveRule(s: Save, client: Client, platform: Awaited<Return
      held back above) */
   if (set.some(([k]) => k === "seen-setup")) await pinNextApprovals(client, a.id, ownCourierPhone(after("seen-setup")));
   return null;
+}
+
+/** The store opened or closed by himself (server/store/change.ts): the rule above for the pause alone. Why it can't open
+    yet, or null. */
+export async function openRule(client: Client, a: { id: string }, pause: string, platform: Awaited<ReturnType<typeof sellPlatform>>): Promise<{ status: 409; body: Record<string, unknown> } | null> {
+  const entry: Entry = [MAINTENANCE_KEY, pause];
+  const s: Save = { a, set: [entry], remove: [], sent: new Map([[MAINTENANCE_KEY, entry]]), base: {}, unseen: [], rewritten: {}, refused: {}, stale: {}, planHeld: {} };
+  await liveRule(s, client, platform);
+  const no = s.refused[MAINTENANCE_KEY];
+  return no?.result === "not-ready" ? { status: 409, body: { result: "not-ready", missing: no.missing, why: no.why } } : null;
 }

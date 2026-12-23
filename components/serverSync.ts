@@ -539,6 +539,8 @@ let saveNowPressed = 0;
     "invalid", "media-full" when the store's space for pictures is full, or "media-day" when it sent all it may in a day),
     or when this browser has no room for a list the server has ("no-room": noRoomKeys) */
 export const SAVE_REFUSED = "bastah-save-refused";
+/** Fired on window when the server kept a design: the first one closes the store (store/memory.ts asks again) */
+export const DESIGN_KEPT = "bastah-design-kept";
 const refused = (why: string) => window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: why }));
 
 /** Fired on window when the server confirmed a save; detail is the keys it now has (string[]) */
@@ -1438,23 +1440,16 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
         window.dispatchEvent(new Event(SETUP));
       }
     }
-    /* the store's open or closed state the server added to the save although this browser did not send it: the design's
-       first save closes the store, "ready", while Diwan's setup_auto_open is off, also when this page's copy of the
-       switch said on and sent none (app/api/store PUT). This browser takes it, with its version, so the pages show the
-       store closed as customers see it, unless the page changed it here since (waiting to go, or on its way on its own:
-       saveNow); that change is the one that counts. The same for his setup, when a save of something else found that its
-       store link is another store's. */
-    for (const added of ["seen-maintenance", SETUP]) {
-      const shut = r.rewritten?.[added];
-      if (typeof shut === "string" && !Object.hasOwn(sent, added) && !removed.includes(added) && me && signedInAs() === me && !pending.has(added) && !marks.has(added) && restoreAccountValue(added, shut, accountValue(added))) {
-        const ver = r.versions?.[added];
-        if (typeof ver === "string") writeBases(me, { [added]: baseOf(added, ver, shut) });
-        if (added === SETUP) {
-          showAgain(SETUP);
-          window.dispatchEvent(new Event(SETUP));
-        }
-      }
+    /* his setup, when a save of something else found that its store link is another store's: this browser takes it, with
+       its version, unless the page changed it here since (waiting to go, or on its way on its own: saveNow) */
+    const shut = r.rewritten?.[SETUP];
+    if (typeof shut === "string" && !Object.hasOwn(sent, SETUP) && !removed.includes(SETUP) && me && signedInAs() === me && !pending.has(SETUP) && !marks.has(SETUP) && restoreAccountValue(SETUP, shut, accountValue(SETUP))) {
+      const ver = r.versions?.[SETUP];
+      if (typeof ver === "string") writeBases(me, { [SETUP]: baseOf(SETUP, ver, shut) });
+      showAgain(SETUP);
+      window.dispatchEvent(new Event(SETUP));
     }
+    if (typeof sent[DESIGN_KEY] === "string" && !r.refused?.[DESIGN_KEY]) window.dispatchEvent(new Event(DESIGN_KEPT));
     for (const k of Object.keys(sent)) withPictureData.delete(k);
     /* a paid theme he has not bought was put on the store: those keys were not kept. This browser takes the server's copy
        back (the store stays on the theme it had), unless the page changed the key again since, and the page says why
@@ -1536,7 +1531,7 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
 /* What he made himself, refused by the server for its size (its pictures could not go as files): never dropped. His
    themes, info pages, invoice and the designer's draft stay as this browser has them, in the outbox, so the server's copy
    never goes over them, and go again on the next load. */
-const KEPT_TOO_BIG = new Set([DESIGN_KEY, DESIGN_DRAFT_KEY, "seen-themes", "seen-pages", "seen-invoice"]);
+const KEPT_TOO_BIG = new Set([DESIGN_KEY, DESIGN_DRAFT_KEY, "seen-themes", "seen-pages"]);
 /* those refused so on this page: a log out asks before they are lost, and does not send them over and over */
 const tooBig = new Set<string>();
 /* The design itself goes back to the server's copy, so this browser shows the store as customers see it: his work stays
@@ -1611,7 +1606,7 @@ function savedAs(r: Reply, k: string, v: string | null, at: number | undefined) 
 }
 
 /* what decides whether the store is live, in the order they go when they must go apart */
-const LIVE_TOGETHER = ["seen-setup", "seen-storefront", "seen-maintenance"];
+const LIVE_TOGETHER = ["seen-setup", "seen-storefront"];
 
 async function sendBatch(batch: Map<string, string | null>, n: number, owner: string | null, quick: boolean, sent: Map<string, string | undefined>): Promise<void> {
   /* the account these changes belong to: if another one signs in while pictures are on their way, they are not sent.
@@ -2085,27 +2080,6 @@ export async function saveNowWhy(key: string, before: string): Promise<SaveNowAn
   const real = (there ?? (await serverValue(key)))?.value;
   if (value !== null && !halted && signedInAs() === owner) replaceAccountValue(key, real ?? before, value);
   return why;
-}
-
-/** Sends one small key of the signed-in account straight to the server from a page that never sends the account's
-    saves (the store as visitors see it, /store: oneTab.ts gate), and puts `value` in this browser only once the server
-    kept it: until then this browser (and the dashboard tab beside it, which reads the same storage) goes on showing what
-    the server has. The server checks it as any save (app/api/store PUT: "not-ready" with what is missing, a suspended
-    store...), and a refusal is said as for any save (SaveNotice.tsx). Only this key goes: the account's other changes
-    stay the dashboard tab's to send. True when the server kept it. */
-export async function saveFromPreview(key: string, value: string): Promise<boolean> {
-  const owner = signedInAs();
-  if (!owner || halted || missingHere(key)) return false;
-  const before = accountValue(key);
-  const set = { [key]: value };
-  const at = stamp();
-  const r = await put(set, [], owner);
-  if (halted || signedInAs() !== owner) return false;
-  if (outcome(r, set, owner) !== "ok" || !r || r.refused?.[key]) return false;
-  savedAs(r, key, value, at);
-  /* the browser's storage event tells the dashboard tab (Dashboard.tsx reads the switch again) */
-  restoreAccountValue(key, value, before);
-  return true;
 }
 
 /** The server's copy of one key, put in this browser when it has none (nothing is sent back), with its version for the

@@ -16,7 +16,7 @@ import { roundFils, keptMoney } from "./moneyText";
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
 
 /* Raise this whenever the demo's data changes: a tab that holds an older copy then loads the new one by itself */
-export const DEMO_SEED_VERSION = 26;
+export const DEMO_SEED_VERSION = 27;
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -552,6 +552,7 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
       "seen-products": JSON.stringify(products),
       "seen-orders": JSON.stringify(orderList),
       "seen-order-last-number": String(lastNumber),
+      "seen-goal": "2500",
       "seen-coupons": JSON.stringify(coupons),
       "seen-reminders": JSON.stringify(reminders),
       "seen-repurchase": JSON.stringify(repurchase),

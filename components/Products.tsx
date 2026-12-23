@@ -21,7 +21,7 @@ import { ColoursEditor, colourTotal, colourWords, moveCells, type ColourDraft } 
 import { moveSizeSkus } from "./sizeMoves";
 import { usePrefs } from "./Prefs";
 import { cleanSku, cleanSkus, cleanVatBp, colourSkuKey, sizeSkuKey, SKU_MAX, taxRegistered, typedSku } from "./reportFacts";
-import { INVOICE_KEY } from "./ordersContent";
+import { useKind } from "./store/memory";
 import { keptInBrowser, readPhoto } from "./designer/image";
 import { demoActive, storageEventIs } from "./demoSandbox";
 import { nextProductId } from "./productIds";
@@ -416,14 +416,7 @@ export function Products() {
   const salesTax = usePublicSettings().sales_tax;
   /* the server has answered with the settings (until then salesTax can be the defaults or an old cached copy) */
   const settingsHeard = useSettingsHeard();
-  const [taxed, setTaxed] = useState(false);
-  useEffect(() => {
-    try {
-      setTaxed(taxRegistered(cleanInvoice(JSON.parse(localStorage.getItem(INVOICE_KEY) ?? "null"))));
-    } catch {
-      /* storage blocked: not asked */
-    }
-  }, []);
+  const taxed = taxRegistered(useKind("invoice").value);
   const cw = colourWords[lang];
 
   const [items, setItems] = useState<Product[]>([]);
