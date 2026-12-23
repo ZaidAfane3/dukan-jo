@@ -23,6 +23,11 @@ export type MerchantStatus = "open" | "reply" | "solved" | "closed";
 export const merchantStatus = (s: string): MerchantStatus =>
   s === "waiting_merchant" ? "reply" : s === "resolved" ? "solved" : s === "closed" ? "closed" : "open";
 
+/** The ticket's last activity as the merchant sees it, as SQL: its newest message that is not internal, or staff's last
+    change of the status he sees. tickets.updated_at also moves with internal notes, priority and assignee: Diwan's only. */
+export const merchantActivitySql = (t: string) =>
+  `GREATEST(${t}.created_at, ${t}.status_seen_at, (SELECT max(m.created_at) FROM ticket_messages m WHERE m.ticket_id = ${t}.id AND NOT m.internal))`;
+
 /** A ticket number from the URL (1001 or #1001), or null */
 export function ticketNumber(v: string | undefined): number | null {
   let text = v ?? "";

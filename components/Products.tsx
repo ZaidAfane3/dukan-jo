@@ -44,7 +44,7 @@ import { foldText, searchWords } from "./storefront/search";
 import { loadConfig } from "./storefront/storage";
 import { PRODUCT_KINDS, colourHex, colourWord, kindHasSizes, kindShips, sizeName, sizeTwice, unitPrice, type ProductKind } from "./safeOrder";
 import type { Lang } from "./content";
-import { arCount } from "./arCount";
+import { arCount, countNum } from "./arCount";
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
@@ -58,7 +58,7 @@ import { InstagramImport, InstagramLinked } from "./InstagramImport";
 import { amountText, categoryOver, CategoryPicker, IC, Ico, Lbl, loadCategoryList, useCategoryItems, XIcon } from "./productFields";
 import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
 import { MissingChip, MissingNote, missingCopy } from "./MissingWords";
-import { missingWords, otherLang, unusedWords, wordKey, type WordField } from "./productWords";
+import { knownLabel, missingWords, otherLang, unusedWords, wordKey, type WordField } from "./productWords";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { applyCategoryChanges, categoriesAsk, categoriesButtonWords, discountsLosing, listsLosing, ProductCategories, productsWithCategories } from "./ProductCategories";
 import { EmptyState } from "./dash/EmptyState";
@@ -80,6 +80,10 @@ type Draft = {
   nameEn: string;
   descriptionAr: string;
   descriptionEn: string;
+  notesAr: string;
+  notesEn: string;
+  badgeAr: string;
+  badgeEn: string;
   price: string;
   sale: string;
   cost: string;
@@ -124,6 +128,10 @@ const blank: Draft = {
   nameEn: "",
   descriptionAr: "",
   descriptionEn: "",
+  notesAr: "",
+  notesEn: "",
+  badgeAr: "",
+  badgeEn: "",
   price: "",
   sale: "",
   cost: "",
@@ -444,6 +452,9 @@ export function Products() {
   /* the box he is typing in keeps its language, also while he empties it to write again */
   const [otherPin, setOtherPin] = useState<{ field: WordField; lang: Lang } | null>(null);
   const otherOf = (f: WordField) => (otherPin?.field === f ? otherPin.lang : otherLang(draft, f, lang));
+  /* the box for it: in a store in both, and in a store in one language when what he kept in it is what customers read
+     there (productWords.ts wordsInOnly) */
+  const otherShown = (f: WordField) => bothLangs || (otherOf(f) === catsLangs && (otherPin?.field === f || !!draft[wordKey(f, otherOf(f))]?.trim()));
   /* words of his no customer sees any more (the main ones are in their language now), shown before a save removes them */
   const unusedNote = (f: WordField) =>
     unusedWords(draft).filter((x) => x.field === f).map((x) => (
@@ -685,6 +696,10 @@ export function Products() {
       nameEn: x.nameEn ?? "",
       descriptionAr: x.descriptionAr ?? "",
       descriptionEn: x.descriptionEn ?? "",
+      notesAr: x.notesAr ?? "",
+      notesEn: x.notesEn ?? "",
+      badgeAr: x.badgeAr ?? "",
+      badgeEn: x.badgeEn ?? "",
       price: amountText(x.price),
       sale: amountText(x.sale),
       cost: amountText(x.cost),
@@ -993,6 +1008,10 @@ export function Products() {
       nameEn: undefined,
       descriptionAr: undefined,
       descriptionEn: undefined,
+      notesAr: undefined,
+      notesEn: undefined,
+      badgeAr: undefined,
+      badgeEn: undefined,
       ...cleanProductWords(draft),
       price,
       sale,
@@ -1302,7 +1321,7 @@ export function Products() {
           <div ref={planNote} tabIndex={-1} role="status" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[18px] border border-dk-line bg-card p-4 outline-none">
             <LockIcon size={26} />
             <p className="min-w-0 flex-1 basis-[220px] text-[13px] leading-relaxed">
-              <b className="font-semibold tabular-nums">{lang === "ar" ? `${inStore} من ${arCount(plan.limits.products, { one: "منتج واحد", two: "منتجين", few: "منتجات", many: "منتجًا" })} في باقتك.` : `${inStore} of ${plan.limits.products} products in your plan.`}</b>{" "}
+              <b className="font-semibold tabular-nums">{lang === "ar" ? `${countNum(inStore)} من ${arCount(plan.limits.products, { one: "منتج واحد", two: "منتجين", few: "منتجات", many: "منتجًا" })} في باقتك.` : `${countNum(inStore)} of ${countNum(plan.limits.products ?? 0)} products in your plan.`}</b>{" "}
               <span className="text-muted">{lang === "ar" ? "كل ما لديك يبقى ويُباع كالمعتاد. لإضافة المزيد، احذف منتجًا لا تحتاجه أو اطلب الترقية." : "Everything you have stays and keeps selling. To add more, delete one you don't need or ask to upgrade."}</span>
             </p>
             {plan.more.products && (
@@ -1532,7 +1551,7 @@ export function Products() {
                       <RudeNote lang={lang} text={draft.name} />
                     </div>
                     {/* a store in both languages: its name in the other one (components/productWords.ts) */}
-                    {bothLangs && (
+                    {otherShown("name") && (
                       <div className="pp-f">
                         <Lbl id="p-name-other" opt={mw.optional}>{mw.boxes.name[otherOf("name")]}</Lbl>
                         <input id="p-name-other" onFocus={() => setOtherPin({ field: "name", lang: otherOf("name") })} onBlur={() => setOtherPin(null)} value={draft[wordKey("name", otherOf("name"))]} onChange={(e) => set(wordKey("name", otherOf("name")), e.target.value)} maxLength={PRODUCT_MAX.name} dir={otherOf("name") === "ar" ? "rtl" : "ltr"} lang={otherOf("name")} className="pp-field" />
@@ -1692,7 +1711,7 @@ export function Products() {
                       <RudeNote lang={lang} text={draft.description} />
                     </div>
                     {/* a store in both languages: its description in the other one (components/productWords.ts) */}
-                    {bothLangs && (
+                    {otherShown("description") && (
                       <div className="pp-f">
                         <Lbl id="p-desc-other" opt={mw.optional}>{mw.boxes.description[otherOf("description")]}</Lbl>
                         <textarea id="p-desc-other" onFocus={() => setOtherPin({ field: "description", lang: otherOf("description") })} onBlur={() => setOtherPin(null)} rows={4} value={draft[wordKey("description", otherOf("description"))]} onChange={(e) => set(wordKey("description", otherOf("description")), e.target.value)} maxLength={PRODUCT_MAX.description} dir={otherOf("description") === "ar" ? "rtl" : "ltr"} lang={otherOf("description")} className="pp-field" />
@@ -1706,12 +1725,30 @@ export function Products() {
                         <input id="p-notes" value={draft.notes} onChange={(e) => set("notes", e.target.value)} placeholder={p.notesPh} maxLength={PRODUCT_MAX.notes} dir="auto" className="pp-field" />
                         <p className="pp-hint">{p.notesHint}</p>
                         <RudeNote lang={lang} text={draft.notes} />
+                        {/* a store in both languages: the short line in the other one */}
+                        {otherShown("notes") && (
+                          <div className="mt-4">
+                            <Lbl id="p-notes-other" opt={mw.optional}>{mw.boxes.notes[otherOf("notes")]}</Lbl>
+                            <input id="p-notes-other" onFocus={() => setOtherPin({ field: "notes", lang: otherOf("notes") })} onBlur={() => setOtherPin(null)} value={draft[wordKey("notes", otherOf("notes"))]} onChange={(e) => set(wordKey("notes", otherOf("notes")), e.target.value)} maxLength={PRODUCT_MAX.notes} dir={otherOf("notes") === "ar" ? "rtl" : "ltr"} lang={otherOf("notes")} className="pp-field" />
+                            <RudeNote lang={lang} text={draft[wordKey("notes", otherOf("notes"))]} />
+                          </div>
+                        )}
+                        {unusedNote("notes")}
                       </div>
                       <div className="pp-f">
                         <Lbl id="p-badge">{p.badge}</Lbl>
                         <input id="p-badge" value={draft.badge} onChange={(e) => set("badge", e.target.value)} placeholder={p.badgePh} maxLength={PRODUCT_MAX.badge} dir="auto" className="pp-field" />
                         <p className="pp-hint">{p.badgeHint}</p>
                         <RudeNote lang={lang} text={draft.badge} />
+                        {/* a store in both languages: the label in the other one; a common one («جديد») is said by itself, as the grey words show */}
+                        {otherShown("badge") && (
+                          <div className="mt-4">
+                            <Lbl id="p-badge-other" opt={mw.optional}>{mw.boxes.badge[otherOf("badge")]}</Lbl>
+                            <input id="p-badge-other" onFocus={() => setOtherPin({ field: "badge", lang: otherOf("badge") })} onBlur={() => setOtherPin(null)} value={draft[wordKey("badge", otherOf("badge"))]} onChange={(e) => set(wordKey("badge", otherOf("badge")), e.target.value)} placeholder={knownLabel(draft.badge, otherOf("badge"))} maxLength={PRODUCT_MAX.badge} dir={otherOf("badge") === "ar" ? "rtl" : "ltr"} lang={otherOf("badge")} className="pp-field" />
+                            <RudeNote lang={lang} text={draft[wordKey("badge", otherOf("badge"))]} />
+                          </div>
+                        )}
+                        {unusedNote("badge")}
                       </div>
                     </div>
                   </Sec>

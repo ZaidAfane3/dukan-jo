@@ -199,7 +199,7 @@ export async function saveStoreCart(
   /* priced from the store's saved products, as an order is (server/storeOrders.ts): what it sells now, at its prices */
   const saved = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [id]);
   /* (with Diwan's product colours off, every product as having none, as the order is priced) */
-  const { catalog, images } = catalogOf(parse(saved.rows[0]?.value as string | undefined), { colours: (await readSetting("product_colours")).on, bothLangs: languages === "both" });
+  const { catalog, images } = catalogOf(parse(saved.rows[0]?.value as string | undefined), { colours: (await readSetting("product_colours")).on });
   const priced = priceCart(lines as { id: unknown; qty: unknown; size?: unknown; colour?: unknown }[], catalog);
   if (!priced.items.length) return drop();
   /* worth more than one order can be: it can't be ordered as it is (the checkout says so), so no reminder of it either */
@@ -693,7 +693,7 @@ export async function previewCartAuto(accountId: string, body: unknown): Promise
   if (!shop) return { status: 404, body: { result: "none" } };
   /* a sample cart: his first two products he sells now, at their prices, with their pictures */
   const saved = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
-  const { catalog, images } = catalogOf(parse(saved.rows[0]?.value as string | undefined), { colours: false, bothLangs: (await storeLangOf(pool, accountId)) === "both" });
+  const { catalog, images } = catalogOf(parse(saved.rows[0]?.value as string | undefined), { colours: false });
   const picked = catalog.slice(0, 2);
   const priced = priceCart(picked.map((p, i) => ({ id: p.id, qty: i + 1, ...(p.sizes?.length ? { size: p.sizes[0].name } : {}) })), catalog);
   const items: Record<string, unknown>[] = priced.items.length

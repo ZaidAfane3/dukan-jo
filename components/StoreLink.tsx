@@ -246,7 +246,11 @@ export function StoreLink() {
     } catch {
       before = null;
     }
-    saveSetup({ ...s, slug: v, done: s.done.map((d, i) => (i === LINK_STEP ? true : d)) });
+    /* no room to keep it here: nothing was sent, and the page says why (serverSync.ts storageFull) */
+    if (!saveSetup({ ...s, slug: v, done: s.done.map((d, i) => (i === LINK_STEP ? true : d)) })) {
+      saving.finish(false);
+      return;
+    }
     /* on Bastah's server: sent at once, and "updated" only once the server kept it. Not kept (another store took it
        meanwhile, a reserved name, no connection): this browser has the server's setup back (saveNow), the page keeps
        the link it had and says why, so no refused link is left in his saved setup to refuse his later saves (testing S-3) */
@@ -290,7 +294,7 @@ export function StoreLink() {
           if (!r || r.status >= 500 || r.status === 429) return "offline";
           if (r.status !== 200 || r.data.result !== "available") return false;
         }
-        saveSetup({ ...now, slug: was });
+        if (!saveSetup({ ...now, slug: was })) return "refused";
         setSlug(was);
         setDraft(was);
         setSaveError("");

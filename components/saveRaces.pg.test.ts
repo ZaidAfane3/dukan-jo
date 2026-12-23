@@ -322,6 +322,175 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect(w.noRoomKeys()).toEqual(["seen-pages"]);
   }, 60_000);
 
+  const bigOrders = (count: number) => Array.from({ length: count }, (_, i) => ({ id: 1001 + i, customer: "N".repeat(900), created: i + 1, status: "pending", items: [], total: 1 }));
+  /* what this browser keeps now, and `more` */
+  const roomFor = (more: number) => (room = [...local].reduce((t, [k, x]) => t + k.length + x.length, 0) + more);
+  const count = async (k: string) => (JSON.parse((await server(k)) ?? "[]") as unknown[]).length;
+  const coupon = (i: number) => ({ id: `c${i}`, code: `CODE${i}`, created: i, used: 0 });
+
+  it("no room: another tab touching the list while the store loads never clears its mark, nor saves over the server's", async () => {
+    room = 200_000;
+    const s = await signedIn({ "seen-orders": bigOrders(300), "seen-setup": setupOf() });
+    expect(s.noRoomKeys()).toEqual(["seen-orders"]);
+    slow = 300;
+    const t = await open("reload");
+    const load = t.syncOnOpen();
+    await sleep(100);
+    win.dispatchEvent(new t.StorageEvent("storage", { key: `acct:${s.a.email}:seen-orders`, storageArea: (win as unknown as Window).localStorage }));
+    await load;
+    expect(t.noRoomKeys()).toEqual(["seen-orders"]);
+    expect(() => localStorage.setItem("seen-orders", JSON.stringify([{ id: 1, created: 9 }]))).toThrow();
+    expect(await count("seen-orders")).toBe(300);
+  }, 60_000);
+
+  it("a list made by a page that never saw the server's is merged with it, never put over it", async () => {
+    const s = await signedIn({ "seen-coupons": [], "seen-setup": setupOf() });
+    await otherDevice({ "seen-coupons": JSON.stringify([1, 2, 3].map(coupon)) });
+    local.delete(`bastah-base:${s.a.email}`);
+    const t = await open();
+    await t.syncOnOpen();
+    localStorage.setItem("seen-coupons", JSON.stringify([coupon(9)]));
+    await t.sendNow();
+    await t.sendAllWaiting();
+    expect(JSON.parse((await server("seen-coupons"))!).map((c: { code: string }) => c.code).sort()).toEqual(["CODE1", "CODE2", "CODE3", "CODE9"]);
+    expect(JSON.parse(s.here("seen-coupons")!)).toHaveLength(4);
+    /* it has seen them now: deleting them all is kept, and so is a new one after */
+    localStorage.setItem("seen-coupons", "[]");
+    expect(await t.sendNow()).toBe("ok");
+    expect(await count("seen-coupons")).toBe(0);
+    localStorage.setItem("seen-coupons", JSON.stringify([coupon(5)]));
+    expect(await t.sendNow()).toBe("ok");
+    expect(await count("seen-coupons")).toBe(1);
+    /* and removing the whole key */
+    localStorage.removeItem("seen-coupons");
+    expect(await t.sendNow()).toBe("ok");
+    expect(await server("seen-coupons")).toBeNull();
+  }, 60_000);
+
+  it("a removal by a page that never saw the server's list keeps it, and brings it back here", async () => {
+    const s = await signedIn({ "seen-coupons": [], "seen-setup": setupOf() });
+    await otherDevice({ "seen-coupons": JSON.stringify([1, 2].map(coupon)) });
+    local.delete(`bastah-base:${s.a.email}`);
+    const t = await open();
+    await t.syncOnOpen();
+    localStorage.removeItem("seen-coupons");
+    await t.sendNow();
+    expect(await count("seen-coupons")).toBe(2);
+    expect(JSON.parse(s.here("seen-coupons")!)).toHaveLength(2);
+  }, 60_000);
+
+  it("a merged list with no room here leaves the server's whole and is marked", async () => {
+    const s = await signedIn({ "seen-setup": setupOf() });
+    await otherDevice({ "seen-orders": JSON.stringify(bigOrders(300)) });
+    local.delete(`bastah-base:${s.a.email}`);
+    const t = await open();
+    await t.syncOnOpen();
+    roomFor(50_000);
+    localStorage.setItem("seen-orders", JSON.stringify([{ ...bigOrders(1)[0], customer: "mine", created: 99_999 }]));
+    expect(await t.sendNow()).toBe("refused");
+    expect(await count("seen-orders")).toBe(300);
+    expect(t.noRoomKeys()).toEqual(["seen-orders"]);
+  }, 60_000);
+
+  it("a new store's first lists are saved as they are", async () => {
+    const s = await signedIn({});
+    localStorage.setItem("seen-coupons", JSON.stringify([coupon(1)]));
+    localStorage.setItem("seen-orders", JSON.stringify(bigOrders(1)));
+    expect(await s.sendNow()).toBe("ok");
+    expect(await count("seen-coupons")).toBe(1);
+    expect(await count("seen-orders")).toBe(1);
+    expect(said).toEqual([]);
+  }, 60_000);
+
+  it("the server merges a list from an open page of the version before, which names none it never saw", async () => {
+    const s = await signedIn({ "seen-coupons": [1, 2, 3].map(coupon) });
+    const send = (body: object, h: Record<string, string>) => route.PUT(req("/api/store", "PUT", JSON.stringify(body), h));
+    const r = await send({ set: { "seen-coupons": JSON.stringify([coupon(9)]) }, remove: [] }, { "x-dukkan-client": "1", "x-dukkan-account": encodeURIComponent(s.a.email) });
+    expect(JSON.parse(((await r.json()) as { rewritten: Record<string, string> }).rewritten["seen-coupons"])).toHaveLength(4);
+    expect(await count("seen-coupons")).toBe(4);
+  }, 60_000);
+
+  it("the account's new email keeps the versions and the outbox in a nearly full browser", async () => {
+    const s = await signedIn({ "seen-coupons": Array.from({ length: 300 }, (_, i) => coupon(i)), "seen-setup": setupOf() });
+    put = () => "down";
+    localStorage.setItem("seen-freedelivery", '{"on":true}');
+    await s.sendNow();
+    local.set(`bastah-ticket-drafts:${s.a.email}`, "draft");
+    roomFor(40);
+    const to = `a-much-longer-name-${s.a.email}`;
+    s.renameAccount(s.a.email, to);
+    const bases = JSON.parse(local.get(`bastah-base:${to}`)!) as Record<string, { v: string }>;
+    expect(bases["seen-coupons"].v).toBeTruthy();
+    expect(local.get(`bastah-outbox:${to}`)).toContain("seen-freedelivery");
+    expect(local.get(`bastah-ticket-drafts:${to}`)).toBe("draft");
+    expect([...local.keys()].filter((k) => k.startsWith("bastah-") && k.endsWith(`:${s.a.email}`) && !k.includes(to))).toEqual([]);
+  }, 60_000);
+
+  it("a full browser says it was not saved at every press, and the link and the switch are not shown as done", async () => {
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-maintenance": pause(false), "seen-freedelivery": '{"on":false}' });
+    roomFor(5);
+    const { canUndo, offerUndo, undoShowing } = await import("@/components/undo");
+    const { saveSetup } = await import("@/components/setup");
+    const { openStore, undoStatus } = await import("@/components/StoreStatus");
+    for (let i = 1; i <= 3; i++) {
+      const offered = offerUndo({ scope: "x", label: () => "Saved", undo: () => true });
+      expect(() => localStorage.setItem("seen-freedelivery", JSON.stringify({ on: true, x: "y".repeat(100) }))).toThrow();
+      expect([undoShowing(offered), undoShowing(offerUndo({ scope: "x", label: () => "Saved", undo: () => true })), canUndo()]).toEqual([false, false, false]);
+      expect(await s.sendNow()).toBe("refused");
+      expect(said).toEqual(Array(i).fill("too-big"));
+      await sleep(1_050);
+    }
+    /* once a press with nothing failing: saved */
+    expect(await s.sendNow()).toBe("ok");
+    const before = localStorage.getItem("seen-setup")!;
+    expect(saveSetup({ ...JSON.parse(before), slug: `link-${n}`, description: "d".repeat(200) })).toBe(false);
+    expect(await s.saveNowWhy("seen-setup", before)).toBe("refused");
+    expect(JSON.parse((await server("seen-setup"))!).slug).toBe("");
+    roomFor(0);
+    local.delete(`acct:${s.a.email}:seen-maintenance`);
+    room -= 40;
+    expect(await openStore()).toBe(false);
+    expect(await undoStatus(false)).toBe("refused");
+  }, 60_000);
+
+  it("a link or a switch the server kept though its answer was lost is saved", async () => {
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-maintenance": pause(false) });
+    const { undoStatus } = await import("@/components/StoreStatus");
+    put = () => "lost";
+    const before = localStorage.getItem("seen-setup")!;
+    const linked = setupOf({ slug: `kept-${n}` });
+    localStorage.setItem("seen-setup", linked);
+    expect(await s.saveNowWhy("seen-setup", before)).toBe("ok");
+    expect(s.here("seen-setup")).toBe(linked);
+    expect(s.waitingKeys().size).toBe(0);
+    expect(await undoStatus(false)).toBe(true);
+    expect(JSON.parse((await server("seen-maintenance"))!).on).toBe(true);
+    /* with an earlier change still waiting under it */
+    put = () => "down";
+    const named = setupOf({ slug: `kept-${n}`, name: "New" });
+    localStorage.setItem("seen-setup", named);
+    await s.sendNow();
+    put = () => "lost";
+    const both = { slug: `kept2-${n}`, name: "New" };
+    localStorage.setItem("seen-setup", setupOf(both));
+    expect(await s.saveNowWhy("seen-setup", named)).toBe("ok");
+    expect(JSON.parse((await server("seen-setup"))!)).toMatchObject(both);
+  }, 60_000);
+
+  it("the last product id and order number only go up, here and on the server", async () => {
+    const s = await signedIn({ "seen-products": [], "seen-coupons": [], "seen-product-last-id": "3", "seen-order-last-number": "1003" });
+    await otherDevice({ "seen-product-last-id": "6", "seen-order-last-number": "1009" });
+    await s.pullOnlineKeys();
+    expect(s.here("seen-product-last-id")).toBe("6");
+    expect(s.here("seen-order-last-number")).toBe("1009");
+    localStorage.setItem("seen-product-last-id", "4");
+    expect(await s.sendNow()).toBe("ok");
+    expect(s.here("seen-product-last-id")).toBe("6");
+    for (const k of ["seen-product-last-id", "seen-order-last-number"]) localStorage.removeItem(k);
+    expect(await s.sendNow()).toBe("ok");
+    expect([await server("seen-product-last-id"), await server("seen-order-last-number")]).toEqual(["6", "1009"]);
+  }, 60_000);
+
   it("the words for it have no long dashes and name the lists", async () => {
     const { noRoomParts, words } = await import("@/components/SaveNotice");
     for (const lang of ["en", "ar"] as const) {

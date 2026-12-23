@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { countNum } from "./arCount";
 import { brandName, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { BOARD_STAGES, INVOICE_KEY, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey, orderStatusName } from "./ordersContent";
@@ -27,7 +28,8 @@ import { onlineRev, pullOnlineKeys, SAVES_CONFIRMED, noRoomFor } from "./serverS
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import { serverRows, type StoreOrderRow } from "./useStoreOrders";
 import { listStep } from "./storeOrderRows";
-import { changeLog, countMove, gone, moveHolds, placeMoved, restart, upsert } from "./orderRows";
+import { changeLog, countMove, gone, moveHolds, placeMoved, restart, settle, upsert } from "./orderRows";
+import { STEP_OF_STATUS, noticeWay } from "./orderNoticeRules";
 import { timeoutSignal } from "./timeoutSignal";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
@@ -619,7 +621,9 @@ export function Orders() {
 
   /* a search or a status picked while not every store order is loaded: the server finds them among all of them, and
      they join the list (a moment after the last key press) */
-  const allLoaded = serverOrders.length >= serverTotal && !cursor;
+  /* (the board's own: one archived since, or found by an archive status, is not counted among them) */
+  const boardLoaded = serverOrders.filter(onBoard).length;
+  const allLoaded = boardLoaded >= serverTotal && !cursor;
   /* the status and search picked now, as the server is asked for them (none: every order) */
   const viewQuery = (): URLSearchParams | null => {
     const q = query.trim().slice(0, 60);
@@ -699,7 +703,8 @@ export function Orders() {
      only ("Showing 100 of 399 orders: Delivered"), null until their count came (or once every order is loaded) */
   const pager = viewKey
     ? view && (() => {
-        const n = serverOrders.filter((x) => (filter === "all" || x.status === filter) && orderMatches(x, query)).length;
+        const closed = filter !== "all" && archivedAtOnce(filter);
+        const n = serverOrders.filter((x) => (filter === "all" || x.status === filter) && (closed || onBoard(x)) && orderMatches(x, query)).length;
         const words = query.trim() || filter === "all" ? o.storeShownFound : o.storeShownStatus.replace("{status}", o.statuses[filter]);
         /* a status alone: the count of its tab (serverCounts, which every list check brings again), so an order moved
            by Bastah Ship, another tab or another device leaves it right too; with a search, the server's count of it.
@@ -708,7 +713,7 @@ export function Orders() {
         const counted = !query.trim() && filter !== "all" && !archivedAtOnce(filter) && serverCounts ? serverCounts[filter] : view.total;
         return { n, total: Math.max(counted, n), more: view.next, words };
       })()
-    : { n: serverOrders.length, total: serverTotal, more: cursor, words: o.storeShown };
+    : { n: boardLoaded, total: Math.max(serverTotal, boardLoaded), more: cursor, words: o.storeShown };
   const dateOf =(t: number, time = false) => {
     const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: JORDAN_TZ }).format(new Date(t));
     if (!time) return day;
@@ -737,8 +742,9 @@ export function Orders() {
   const off = (st: StatusKey) => st === "cancelled" || st === "refunded";
   /* gives why the order was not moved (his own orders: a return on it, not enough stock, or changed in another tab since
      `asked` was drawn), null when it was, "" when an earlier move of it is still held (orderRows.ts moveHolds: nothing
-     done). A store order shows its new status at once; a refusal from the server is said when it comes (below). */
-  const setOrderStatus = (asked: Row, s: StatusKey): string | null => {
+     done). A store order shows its new status at once, and the answer here is the server's (or that it was not reached):
+     the caller says it in the corner, so each move gets one toast, true either way. */
+  const setOrderStatus = async (asked: Row, s: StatusKey): Promise<string | null> => {
     /* one of his own as it is now: the confirm box may have waited while another tab moved or deleted it, and moving the
        old copy would take its stock twice (a store order's `from` is checked by the server) */
     const now: Row | undefined = asked.serverId ? asked : ordersNow.current.find((x) => x.id === asked.id);
@@ -815,12 +821,14 @@ export function Orders() {
           : back
             ? back.whole
               ? back.row
-              : { ...x, status: st, archived: back.row.archived, boardAt: back.row.boardAt }
-            : { ...x, status: st, ...(x.status !== st ? { archived: closes ? Date.now() : undefined, boardAt: undefined } : {}) };
+              : { ...x, status: st, statusAt: back.row.statusAt, archived: back.row.archived, boardAt: back.row.boardAt }
+            : { ...x, status: st, ...(x.status !== st ? { statusAt: Date.now(), archived: closes ? Date.now() : undefined, boardAt: undefined } : {}) };
       const after = moved(was);
       serverNow.current = placeMoved(serverNow.current, after);
       setServerOrders((list) => placeMoved(list, moved(list.find((x) => x.serverId === serverId) ?? was)));
-      if (!listed && !after.archived) setServerTotal((n) => n + 1);
+      /* the total is the board's too: an order that leaves it or comes back to it counts */
+      const step = Number(onBoard(after)) - (listed ? Number(onBoard(listed)) : 0);
+      if (step) setServerTotal((n) => Math.max(0, n + step));
       /* one opened from the table's archive lists (not in the board's pages) shows its new status there too */
       setArch((a) => a && { ...a, rows: a.rows.map(moved) });
       /* the counts follow at once (the next list brings the server's own) */
@@ -880,24 +888,21 @@ export function Orders() {
     changes.start([serverId]);
     put(s);
     setNotice(null);
-    void send(s, was).then((r) => {
-      changes.end([serverId]);
-      holds.answered(key, r.ok);
-      if (!r.ok) {
-        /* a newer change of this order is on its way: it decides what shows */
-        if (!latest()) return;
-        setNotice({ key, text: refusal(r) });
-        /* said in the corner too: the move may have been made on the board, with no panel open */
-        toast(refusal(r), "", true);
-        /* refused: the order as the server has it; not reached: the status it had */
-        if (r.why === "offline") put(before.status, { row: before });
-        else void reload();
-        return;
-      }
-      if (r.moved) void pullOnlineKeys();
-      if (r.notBack.length) setNotice({ key, text: o.notBack.replace("{items}", itemsText(r.notBack)), warn: true });
-      /* asked first in the confirm box (the customer may be told by email of the new step), so not undone */
-    });
+    const r = await send(s, was);
+    changes.end([serverId]);
+    holds.answered(key, r.ok);
+    if (!r.ok) {
+      /* a newer change of this order is on its way: it decides what shows */
+      if (!latest()) return "";
+      setNotice({ key, text: refusal(r) });
+      /* refused: the order as the server has it; not reached: the status it had */
+      if (r.why === "offline") put(before.status, { row: before });
+      else void reload();
+      return refusal(r);
+    }
+    if (r.moved) void pullOnlineKeys();
+    if (r.notBack.length) setNotice({ key, text: o.notBack.replace("{items}", itemsText(r.notBack)), warn: true });
+    /* asked first in the confirm box (the customer may be told by email of the new step), so not undone */
     return null;
   };
   /* "Payment received" on a card or CliQ order from his public store (canMarkPaid): the server marks it paid and takes
@@ -1057,12 +1062,24 @@ export function Orders() {
     const newer = changes.since(changes.now());
     fetch(`/api/orders?${archKey}`, { credentials: "same-origin", cache: "no-store", signal: req.signal })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { orders?: unknown; next?: unknown } | null) => j && setArch((a) => ({ key: archKey, rows: restart(a?.key === archKey ? a.rows : [], serverRows(j.orders), newer), next: typeof j.next === "string" ? j.next : null })))
+      .then((j: { orders?: unknown; next?: unknown } | null) => {
+        if (!j || !Array.isArray(j.orders)) return;
+        const rows = serverRows(j.orders);
+        const next = typeof j.next === "string" ? j.next : null;
+        setArch((a) => ({ key: archKey, rows: restart(a?.key === archKey ? a.rows : [], rows, newer), next }));
+        /* an older copy among the board's pages (closed elsewhere since) never stands in for the server's row */
+        setServerOrders((list) => settle(list, rows, inArch(archKey), !!next, newer));
+      })
       .catch(() => {
         /* offline: the ones kept in this browser */
       });
     return () => req.abort();
   }, [archKey, listTurn, changes]);
+  /* whether an order, by its copy here, is in the archive list with this key */
+  const inArch = (key: string) => {
+    const st = new URLSearchParams(key).get("status");
+    return (x: Row) => !!x.archived && (!st || x.status === st);
+  };
   /* "Load more" under the archive's chips: the next older page of that list, added below */
   const loadArchMore = () => {
     if (!arch || arch.key !== archKey || !arch.next || archMore === "busy") return;
@@ -1077,6 +1094,7 @@ export function Orders() {
         const after = typeof j.next === "string" ? j.next : null;
         /* another chip picked meanwhile: its own list is left as it is */
         setArch((a) => (a && a.key === key ? { key, rows: upsert(a.rows, more, newer), next: after } : a));
+        setServerOrders((list) => settle(list, more, inArch(key), !!after, newer, next));
         setArchMore("idle");
       })
       .catch(() => setArchMore("failed"));
@@ -1113,25 +1131,34 @@ export function Orders() {
     };
   }, [layout, serverState]);
 
-  /* a move asks first (the confirm box); the customer is told by email when his store order has one */
-  const askMove = (row: Row, to: StatusKey) =>
-    setAsk({
+  /* a move asks first (the confirm box). Its line about the customer's email comes from the server's own rule for this
+     order and step (GET /api/orders/<id>?status=, server/orderNotices.ts orderNoticeGoes); not reached: no line */
+  const askMove = (row: Row, to: StatusKey) => {
+    const box: ConfirmAsk = {
       title: b.changeTitle,
       number: row.id,
       customer: row.customer,
       from: { status: row.status, label: orderStatusName(row, lang) },
       to: { status: to, label: o.statuses[to] },
-      /* PARITY: the order-step emails (build-notify) send it; the line shows for store orders with an email */
-      mail: !!row.serverId && !!row.email,
+      mail: false,
       yes: b.proceed,
-      onYes: () => {
-        const no = setOrderStatus(row, to);
+      onYes: async () => {
+        const no = await setOrderStatus(row, to);
         /* an earlier move of it is still on its way: not made, and said */
         if (no === "") toast(o.statusFailed, "", true);
         else if (no) toast(no, "", true);
         else toast(b.updated.replace("{n}", String(row.id)), o.statuses[to]);
       },
-    });
+    };
+    setAsk(box);
+    if (!row.serverId || !row.email || !STEP_OF_STATUS[to]) return;
+    fetch(`/api/orders/${row.serverId}?status=${to}`, { credentials: "same-origin", cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { mail?: unknown } | null) => j?.mail === true && setAsk((a) => (a === box ? { ...box, mail: true } : a)))
+      .catch(() => {
+        /* offline: nothing is promised */
+      });
+  };
   const shakeAt = (at: string) => setShake((x) => ({ at, n: (x?.n ?? 0) + 1 }));
   const skipText = (row: Row) => {
     const nx = nextStage(row.status);
@@ -1158,6 +1185,7 @@ export function Orders() {
       setServerOrders((list) => list.map(put));
       setArch((a) => a && { ...a, rows: a.rows.map(put) });
       setServerCounts((c) => (c ? { ...c, delivered: Math.max(0, c.delivered + (on ? -part.length : part.length)) } : c));
+      setServerTotal((n) => Math.max(0, n + (on ? -part.length : part.length)));
     };
     changes.start(ids);
     mark(true, ids);
@@ -1170,7 +1198,7 @@ export function Orders() {
     /* the parts that did not move are back on the board; the others stay moved */
     mark(false, left);
     if (left.length === rows.length) toast(o.statusFailed, "", true);
-    else toast(b.archivedSome.replace("{x}", String(rows.length - left.length)).replace("{n}", String(rows.length)), b.archivedSomeHint, true);
+    else toast(b.archivedSome.replace("{x}", countNum(rows.length - left.length)).replace("{n}", countNum(rows.length)), b.archivedSomeHint, true);
     const stay = new Set(left);
     return rows.filter((x) => x.serverId && stay.has(x.serverId));
   };
@@ -1252,20 +1280,28 @@ export function Orders() {
     setSelMode(false);
     setSel(new Set());
   };
-  const bulkNext = () => {
-    let moved = 0;
-    const refused: { x: Row; why: string }[] = [];
-    picked.forEach((x) => {
+  const bulkNext = async () => {
+    const going = picked.flatMap((x) => {
       const nx = nextStage(x.status);
-      if (!nx) return;
-      const why = setOrderStatus(x, nx);
-      if (why !== null) refused.push({ x, why });
-      else moved += 1;
+      return nx ? [{ x, nx }] : [];
     });
-    if (moved) toast(b.movedNext.replace("{x}", String(moved)), refused.length ? "" : moved < picked.length ? b.movedNextKept : b.movedNextEach);
+    const kept = going.length < picked.length;
+    /* unpicked at once, so a second press never moves them another stage; said once they are all answered */
+    setSel(new Set());
+    const answers = await Promise.all(
+      going.map(async ({ x, nx }) => {
+        const why = await setOrderStatus(x, nx);
+        return { x, why };
+      }),
+    );
+    const refused = answers.flatMap(({ x, why }) => (why === null ? [] : [{ x, why }]));
+    const moved = answers.length - refused.length;
+    if (moved) toast(b.movedNext.replace("{x}", String(moved)), refused.length ? "" : kept ? b.movedNextKept : b.movedNextEach);
     refused.filter(({ why }) => why).slice(0, 3).forEach(({ x, why }) => toast(`${b.order} \u2066#${x.id}\u2069`, why, true));
-    /* the ones that did not move stay selected, so he sees which */
-    setSel(new Set(refused.map(({ x }) => keyOf(x))));
+    if (!refused.length) return;
+    /* the ones that did not move are selected again, so he sees which */
+    setSelMode(true);
+    setSel((s0) => new Set([...s0, ...refused.map(({ x }) => keyOf(x))]));
   };
   const bulkArchive = () => {
     const rows = picked;
@@ -1330,7 +1366,7 @@ export function Orders() {
   );
   const moreLine = pager && pager.total > 0 && (pager.n < pager.total || !!pager.more) && (
     <div className="mt-3 flex flex-col items-center gap-2 text-sm">
-      <p className="text-xs text-muted">{pager.words.replace("{n}", String(pager.n)).replace("{total}", String(pager.total))}</p>
+      <p className="text-xs text-muted">{pager.words.replace("{n}", countNum(pager.n)).replace("{total}", countNum(pager.total))}</p>
       {pager.more && (
         <button type="button" onClick={loadMore} disabled={moreLoading} className="ob-btn ob-btn--ghost ob-btn--sm">
           {moreLoading ? o.loadingMore : o.loadMore}
@@ -1535,7 +1571,7 @@ export function Orders() {
               ))}
             </div>
             {chip === "arch" && <p className="ob-note">{rule}</p>}
-            <table className="ob-table">
+            <table className="ob-table dk-money-tbl">
               <thead>
                 <tr>
                   {selMode && (
@@ -1583,8 +1619,8 @@ export function Orders() {
                           <span dir="auto">{x.customer}</span>
                           <div className="text-[11.5px] text-[var(--o-muted)]">{placeOf(x, lang)}</div>
                         </td>
-                        <td><PayMark pay={x.pay} lang={lang} short /></td>
-                        <td><StagePill status={x.status} label={orderStatusName(x, lang)} /></td>
+                        <td><PayMark pay={x.pay} way={noticeWay(x)} lang={lang} short className="dk-way" /></td>
+                        <td><StagePill status={x.status} label={orderStatusName(x, lang)} className="dk-stage" /></td>
                         <td style={{ textAlign: "end" }}>
                           <span dir="ltr" className="font-semibold">{merchantMoney(x.total)} {lang === "ar" ? "د.أ" : "JOD"}</span>
                         </td>
@@ -1604,7 +1640,7 @@ export function Orders() {
           <>
             <b>{picked.length === 1 ? b.selectedOne : b.selectedMany(picked.length)}</b>
             <span className="sep" />
-            {anyNext && <button type="button" className="next" onClick={bulkNext}>{b.nextStage}</button>}
+            {anyNext && <button type="button" className="next" onClick={() => void bulkNext()}>{b.nextStage}</button>}
             {allDone && <button type="button" onClick={bulkArchive}>{b.toArchive}</button>}
             {platform.invoice_printing.on && <button type="button" onClick={() => setPrintQueue(picked)}>{b.printAll}</button>}
             <button type="button" className="x" aria-label={b.clearSelection} onClick={() => setSel(new Set())}>✕</button>
@@ -1620,8 +1656,8 @@ export function Orders() {
           lang={lang}
           onClose={() => setSelected(null)}
           /* «نقل إلى: X» moves it on one stage at once (the mock-up's panel asks nothing), with the toast */
-          onMove={(to) => {
-            const no = setOrderStatus(current, to);
+          onMove={async (to) => {
+            const no = await setOrderStatus(current, to);
             /* the second press of a double click */
             if (no === "") return;
             if (no) toast(no, "", true);

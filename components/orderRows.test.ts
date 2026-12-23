@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { MOVE_HOLD_MS, changeLog, countMove, gone, moveHolds, placeMoved, restart, upsert } from "./orderRows";
+import { MOVE_HOLD_MS, changeLog, countMove, gone, moveHolds, placeMoved, restart, settle, upsert } from "./orderRows";
 
 type R = { serverId?: string; status: string; archived?: number };
 const row = (serverId: string, status: string, archived?: number): R => ({ serverId, status, ...(archived ? { archived } : {}) });
@@ -92,7 +92,51 @@ describe("an order back from the archive", () => {
   });
 });
 
+describe("an archive list against the copies already here", () => {
+  const refunded = (r: R) => r.status === "refunded" && !!r.archived;
+  const none = () => false;
+  it("the server's row replaces an older one, and adds none", () => {
+    expect(settle([row("9", "cancelled", 1), row("8", "pending")], [row("9", "refunded", 2), row("7", "refunded", 2)], refunded, false, none)).toEqual([row("9", "refunded", 2), row("8", "pending")]);
+  });
+  it("one that left that list elsewhere goes, but not one past the page or on the board", () => {
+    const cancelled = (r: R) => r.status === "cancelled" && !!r.archived;
+    const here = [row("9", "cancelled", 1), row("3", "cancelled", 1), row("8", "pending")];
+    expect(settle(here, [row("5", "cancelled", 1)], cancelled, true, none)).toEqual([row("3", "cancelled", 1), row("8", "pending")]);
+    expect(settle(here, [], cancelled, false, none)).toEqual([row("8", "pending")]);
+    /* an older page says nothing of the newer orders */
+    expect(settle(here, [], cancelled, false, none, "5")).toEqual([row("9", "cancelled", 1), row("8", "pending")]);
+  });
+  it("never over his own change still on its way, or made since", () => {
+    const c = changeLog();
+    c.start(["9"]);
+    const began = c.now();
+    const mine = [row("9", "refunded", 3)];
+    expect(settle(mine, [row("9", "cancelled", 1)], refunded, false, c.since(began))).toEqual(mine);
+    c.end(["9"]);
+    expect(settle(mine, [], refunded, false, c.since(began))).toEqual(mine);
+    expect(settle(mine, [], refunded, false, c.since(c.now()))).toEqual([]);
+  });
+});
+
 describe("the page uses them", () => {
+  it("counts only the board's orders against the board's total", () => {
+    expect(page).toContain("const boardLoaded = serverOrders.filter(onBoard).length;");
+    expect(page).toContain("{ n: boardLoaded, total: Math.max(serverTotal, boardLoaded)");
+    expect(page).not.toContain("n: serverOrders.length");
+  });
+  it("both archive reads settle the older copies", () => {
+    expect(page.match(/setServerOrders\(\(list\) => settle\(/g)).toHaveLength(2);
+  });
+  it("a move is said once, after the server answered", () => {
+    const f = page.slice(page.indexOf("const setOrderStatus = "), page.indexOf("const markPaid = "));
+    expect(f).toContain("const r = await send(s, was);");
+    expect(f).not.toContain("toast(");
+    for (const l of page.split("\n").filter((x) => /=\s.*setOrderStatus\(/.test(x))) expect(l).toContain("await setOrderStatus(");
+  });
+  it("the confirm box asks the server about the email", () => {
+    expect(page).toContain("fetch(`/api/orders/${row.serverId}?status=${to}`");
+    expect(page).not.toContain("mail: !!row.serverId");
+  });
   it("every list of orders it reads leaves out the rows changed since", () => {
     for (const l of page.split("\n").filter((x) => /\b(upsert|restart|gone)\(/.test(x))) expect(l).toMatch(/newer\)/);
   });

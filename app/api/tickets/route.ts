@@ -1,7 +1,7 @@
 import { answer, readJson, tooManyFor } from "@/server/auth";
 import { seal } from "@/server/crypto";
 import { db } from "@/server/db";
-import { addMessage, checkPictures, inTransaction, merchantRoute, merchantStatus, pictureRoom, pictureRoomAnswer } from "@/server/tickets";
+import { addMessage, checkPictures, inTransaction, merchantActivitySql, merchantRoute, merchantStatus, pictureRoom, pictureRoomAnswer } from "@/server/tickets";
 import { cleanLine, cleanLines, visibleLength } from "@/components/safe";
 import { ACCOUNT_LIMITS, TICKET_MIN } from "@/components/safeAccount";
 import { onceByKey } from "@/server/onceKey";
@@ -19,7 +19,7 @@ const CATEGORIES = 6;
 /** My tickets, newest first: status in merchant terms, last activity, and whether Bastah replied since I last looked */
 export const GET = merchantRoute(async (_req, me) => {
   const { rows } = await (await db()).query(
-    `SELECT t.number, t.kind, t.category, t.subject, t.status, t.created_at, t.updated_at,
+    `SELECT t.number, t.kind, t.category, t.subject, t.status, t.created_at, ${merchantActivitySql("t")} AS updated_at,
             (SELECT m.body FROM ticket_messages m WHERE m.ticket_id = t.id AND m.author = 'merchant' ORDER BY m.created_at LIMIT 1) AS first,
             (SELECT array_agg(p.id ORDER BY p.id) FROM ticket_pictures p
                JOIN ticket_messages m ON m.id = p.message_id AND NOT m.internal

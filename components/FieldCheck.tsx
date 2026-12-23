@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { lettersText } from "./arCount";
 
 /* Bastah's own note under a field the browser finds wrong (an email without "@", a required field left empty, a text
    too short...), instead of the browser's grey bubble ("Please include an '@' in the email address"). One place for every
@@ -31,8 +32,8 @@ const words = {
     choose: "يرجى اختيار واحد.",
     email: "اكتب بريدًا إلكترونيًا مثل name@example.com",
     url: "اكتب رابطًا مثل https://example.com",
-    tooShort: (n: number) => `استخدم ${n} أحرف على الأقل.`,
-    tooLong: (n: number) => `استخدم ${n} حرفًا على الأكثر.`,
+    tooShort: (n: number) => `استخدم ${lettersText(n)} على الأقل.`,
+    tooLong: (n: number) => `استخدم ${lettersText(n)} على الأكثر.`,
     low: (n: string) => `استخدم ${n} أو أكثر.`,
     high: (n: string) => `استخدم ${n} أو أقل.`,
     number: "اكتب رقمًا.",

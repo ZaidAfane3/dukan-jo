@@ -102,4 +102,11 @@ describe("another shopper signs in from another tab", () => {
     expect(meAfter(out, a)).toMatchObject({ switched: false, turn: 0 });
     expect(meAfter(out, b)).toMatchObject({ switched: false, turn: 1 });
   });
+  it("signed out from elsewhere counts as ended, once; signing out here does not", () => {
+    const one = meAfter(NOBODY, a);
+    const over = meAfter(one, { signedIn: false });
+    expect([over.ends, meAfter(over, null).ends, meAfter(over, a).ends]).toEqual([1, 1, 1]);
+    expect(meAfter(one, null, true).ends).toBe(0);
+    expect(meAfter(NOBODY, null).ends).toBe(0);
+  });
 });

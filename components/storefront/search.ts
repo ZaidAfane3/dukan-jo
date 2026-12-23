@@ -1,4 +1,5 @@
 import type { Lang } from "../content";
+import { arCount, countNum } from "../arCount";
 import { foldText, searchWords } from "../foldText";
 import { categoriesOf, categorySearchNames, type CategoryItem } from "./categories";
 import type { StoreProduct } from "./useStoreData";
@@ -44,14 +45,9 @@ export function searchProducts(index: Entry[], query: string): StoreProduct[] {
 
 /** "3 products" / "3 منتجات", with the Arabic forms of the number (one, two, 3 to 10, 11 to 99, and 100 and up) */
 export function productCount(n: number, lang: Lang): string {
-  if (lang === "en") return n === 1 ? "1 product" : `${n} products`;
+  if (lang === "en") return n === 1 ? "1 product" : `${countNum(n)} products`;
   if (n === 0) return "لا منتجات";
-  if (n === 1) return "منتج واحد";
-  if (n === 2) return "منتجان";
-  const m = n % 100;
-  if (m >= 3 && m <= 10) return `${n} منتجات`;
-  if (m >= 11) return `${n} منتجًا`;
-  return `${n} منتج`;
+  return arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" });
 }
 
 /** The words of the results view, with the search set apart so it reads the right way in either language */

@@ -27,6 +27,12 @@ const planPausedSql = (s: PlansSetting, shop: string): string =>
 /** Whether a shops row's new customer orders are paused, by its free start or its plan's end (server/plans.ts ordersPaused) */
 export const ordersPausedSql = (s: PlansSetting, shop: string): string => `(COALESCE(${freePausedSql(s, shop)}, false) OR ${planPausedSql(s, shop)})`;
 
+/** When a shops row's orders paused, as SQL, for a row they are paused on: the end of its days to choose a plan, or the
+    start (in Jordan) of the first day after its paid plan's late days. Only numbers go into the text. */
+export const pausedSinceSql = (s: PlansSetting, shop: string): string =>
+  `(CASE WHEN ${shop}.plan IS NULL THEN ${shop}.free_used_at + make_interval(hours => ${Number(s.chooseDays) * 24})
+         ELSE (${shop}.plan_paid_until + ${Number(s.graceDays) + 1})::timestamp AT TIME ZONE 'Asia/Amman' END)`;
+
 /** Whether a shops row's plan ends within the warning days, its last paid day included */
 export const planEndingSql = (s: PlansSetting, shop: string): string =>
   `COALESCE(${shop}.plan IS NOT NULL AND ${shop}.plan_paid_until BETWEEN ${JORDAN_TODAY} AND ${JORDAN_TODAY} + ${Number(s.warnDays)}, false)`;
@@ -59,10 +65,10 @@ export async function sweepRenewals(now = new Date()): Promise<number> {
     const kind = KINDS[renewal.state];
     const params = { plan: r.plan, days: Math.max(0, renewal.left), until: r.until, ...(renewal.stopsOn ? { stops: renewal.stopsOn } : {}) };
     try {
-      /* a payment recorded meanwhile moved the date: nothing is told then */
+      /* a payment recorded meanwhile moved the date, or staff suspended the store: nothing is told then */
       const done = await pool.query(
         `WITH told AS (
-           UPDATE shops SET plan_told = $2 WHERE account_id = $1 AND plan = $3 AND plan_paid_until = $4::date AND plan_told IS DISTINCT FROM $2
+           UPDATE shops SET plan_told = $2 WHERE account_id = $1 AND plan = $3 AND plan_paid_until = $4::date AND plan_told IS DISTINCT FROM $2 AND status <> 'suspended'
            RETURNING account_id)
          INSERT INTO notifications (account_id, kind, params) SELECT account_id, $5, $6::jsonb FROM told RETURNING id`,
         [r.account_id, key, r.plan, r.until, kind, JSON.stringify(params)],

@@ -21,7 +21,8 @@ import { NEW_CATEGORY_MAX, productCategories, type Product } from "./records";
 import { cleanLine } from "./safe";
 import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, madeCategory, renamedCategories, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { designListsLosing, designWithCategoryRenames } from "./storefront/categoryLinks";
-import { arCount, sameJson } from "./undo";
+import { arCount, countNum } from "./arCount";
+import { sameJson } from "./undo";
 import { loadCategoryList, newCategoryId, saveCategoryList, useCategoryItems, XIcon } from "./productFields";
 import { DRAFT_KEY as IMPORT_DRAFT_KEY } from "./instagramDraft";
 import { announceCategoryRenames } from "./categoryChanges";
@@ -43,9 +44,9 @@ const words = {
     hasSubs: "Other categories are under it, so it stays a main category.",
     newPh: "e.g. Men, Women, Boys, Girls",
     add: "Add",
-    count: (n: number) => (n === 0 ? "No products yet" : n === 1 ? "1 product" : `${n} products`),
+    count: (n: number) => (n === 0 ? "No products yet" : n === 1 ? "1 product" : `${countNum(n)} products`),
     remove: "Delete this category",
-    removed: (n: number) => (n ? `Deleted on Save: ${n === 1 ? "its product loses" : `its ${n} products lose`} this category` : "Deleted on Save"),
+    removed: (n: number) => (n ? `Deleted on Save: ${n === 1 ? "its product loses" : `its ${countNum(n)} products lose`} this category` : "Deleted on Save"),
     keep: "Keep it",
     twice: "Another category has this name.",
     empty: "Write a name, or delete this category.",
@@ -55,7 +56,7 @@ const words = {
     close: "Close",
     ask: "Save these categories?",
     askYes: "Save anyway",
-    discountsLose: (names: string[], count: number) => `${count === 1 ? "A discount" : `${count} discounts`} on a deleted category will no longer cover it${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : ""}.`,
+    discountsLose: (names: string[], count: number) => `${count === 1 ? "A discount" : `${countNum(count)} discounts`} on a deleted category will no longer cover it${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : ""}.`,
     listsLose: (names: string[], count: number, emptied: number) =>
       `${count === 1 ? "A product list of your store design (a Product grid or one of its tabs) shows" : `${count} product lists of your store design (Product grids and their tabs) show`} a deleted category.${names.length ? ` ${names.length === 1 ? "List" : "Lists"}: ${names.map((x) => `“${x}”`).join(", ")}.` : ""} ${
         emptied === 0
@@ -85,7 +86,7 @@ const words = {
     keep: "إبقاؤه",
     twice: "لتصنيف آخر هذا الاسم.",
     empty: "اكتب اسمًا، أو احذف هذا التصنيف.",
-    max: (n: number) => `حتى ${n} تصنيفًا.`,
+    max: (n: number) => `حتى ${arCount(n, { one: "تصنيف واحد", two: "تصنيفين", few: "تصنيفات", many: "تصنيفًا" })}.`,
     save: "حفظ",
     cancel: "إلغاء",
     close: "إغلاق",

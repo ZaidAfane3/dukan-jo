@@ -83,4 +83,72 @@ describe.skipIf(!ok)("Diwan's daily lists", () => {
     const pay = await (await (await import("@/app/api/diwan/payments/route")).POST(req(`/api/diwan/payments?shop=${shop}`, { myPassword: PASSWORD }), at)).json();
     expect([pay.rows.length, pay.count]).toEqual([3, 4]);
   }, 120_000);
+
+  it("the merchant's last activity follows what he can see: not a note, a priority or an assignee; Diwan's list follows all of them", async () => {
+    const { addMessage } = await import("./tickets");
+    const make = async (subject: string) => {
+      const { rows } = await pool.query(`INSERT INTO tickets (account_id, subject, created_at, updated_at) VALUES ($1, $2, now() - interval '9 days', now() - interval '9 days') RETURNING id, number`, [shop, subject]);
+      await addMessage(pool as never, String(rows[0].id), { author: "merchant", body: "Hello" });
+      await pool.query(`UPDATE ticket_messages SET created_at = now() - interval '9 days' WHERE ticket_id = $1`, [rows[0].id]);
+      return Number(rows[0].number);
+    };
+    const first = await make("One");
+    const other = await make("Two");
+    await pool.query(`UPDATE tickets SET updated_at = now() - interval '1 day' WHERE number = $1`, [other]);
+    const { startSession } = await import("./auth");
+    const res = NextResponse.json({});
+    await startSession(res, req("/"), shop);
+    const mine = res.cookies.getAll().map((c) => `${c.name}=${c.value}`).join("; ");
+    const as = (p: string) => new NextRequest(`http://${HOST}${p}`, { headers: { host: HOST, cookie: mine } });
+    const ctx = { params: Promise.resolve({ number: String(first) }) } as never;
+    const list = async () => (await (await (await import("@/app/api/tickets/route")).GET(as("/api/tickets"), at)).json()).tickets as { number: number; updated: number; unread: boolean }[];
+    const seen = async () => {
+      const row = (await list()).find((t) => t.number === first)!;
+      const { rows } = await pool.query(`SELECT updated_at FROM tickets WHERE number = $1`, [first]);
+      return { age: Math.round((Date.now() - row.updated) / 86_400_000), unread: row.unread, staffAge: Math.round((Date.now() - rows[0].updated_at.getTime()) / 86_400_000) };
+    };
+    const back = () => pool.query(`UPDATE tickets SET updated_at = now() - interval '9 days', status_seen_at = status_seen_at - interval '5 days' WHERE number = $1`, [first]);
+    const patch = async (body: object) => {
+      const { PATCH } = await import("@/app/api/diwan/tickets/[number]/route");
+      const r = new NextRequest(`http://${HOST}/api/diwan/tickets/${first}`, { method: "PATCH", headers: { host: HOST, origin: `http://${HOST}`, "content-type": "application/json", cookie }, body: JSON.stringify(body) });
+      expect((await PATCH(r, ctx)).status).toBe(200);
+    };
+    const reply = async (body: string, internal: boolean) => {
+      const { POST } = await import("@/app/api/diwan/tickets/[number]/reply/route");
+      expect((await POST(req(`/api/diwan/tickets/${first}/reply`, { body, internal, requestKey: `r-${n}-${body}` }), ctx)).status).toBe(200);
+    };
+    const order = (await list()).map((t) => t.number);
+    const staffId = (await pool.query(`SELECT id FROM staff ORDER BY id DESC LIMIT 1`)).rows[0].id;
+    /* old: he sees nothing new, though Diwan's own time moves each time */
+    for (const step of [() => reply("note", true), () => patch({ priority: "high" }), () => patch({ assignee: String(staffId) }), /* "new" and "open" are one status to him */ () => patch({ status: "open" })]) {
+      await back();
+      await step();
+      expect(await seen()).toEqual({ age: 9, unread: false, staffAge: 0 });
+    }
+    /* Diwan's list, newest activity first: the ticket just touched is above the other */
+    const { GET } = await import("@/app/api/diwan/tickets/route");
+    const diwan = (await (await GET(req(`/api/diwan/tickets?q=daily-${n}`), at)).json()) as { rows?: { number: number }[]; tickets?: { number: number }[] };
+    expect((diwan.rows ?? diwan.tickets ?? []).map((t) => t.number)).toEqual([first, other]);
+    /* a status he sees otherwise ("waiting for you"), then a reply, move it; the list keeps its order (newest ticket first) */
+    await patch({ status: "waiting_merchant" });
+    expect((await seen()).age).toBe(0);
+    await back();
+    expect((await seen()).age).toBe(5);
+    await reply("answer", false);
+    expect(await seen()).toMatchObject({ age: 0, unread: true });
+    expect((await list()).map((t) => t.number)).toEqual(order);
+    const { GET: open } = await import("@/app/api/tickets/[number]/route");
+    const one = (await (await open(as(`/api/tickets/${first}`), ctx)).json()).ticket;
+    expect(Date.now() - one.updated).toBeLessThan(60_000);
+  });
+
+  it("the log names a deleted campaign draft that has only an Arabic subject, or no subject", async () => {
+    const { DELETE } = await import("@/app/api/diwan/merchant-campaigns/[id]/route");
+    for (const [subject, body, name] of [["عرض", "", "عرض"], ["", "أول الكلام", "أول الكلام"]]) {
+      const id = String((await pool.query(`INSERT INTO merchant_campaigns (subject_en, subject_ar, heading_en, heading_ar, body_en, body_ar, button_label_en, button_label_ar, button_url, audience) VALUES ('', $1, '', '', '', $2, '', '', '', '{}') RETURNING id`, [subject, body])).rows[0].id);
+      const r = new NextRequest(`http://${HOST}/api/diwan/merchant-campaigns/${id}`, { method: "DELETE", headers: { host: HOST, origin: `http://${HOST}`, cookie } });
+      expect((await DELETE(r, { params: Promise.resolve({ id }) } as never)).status).toBe(200);
+      expect((await pool.query(`SELECT meta FROM audit_log WHERE action = 'merchant_campaign.delete' AND target_id = $1`, [id])).rows[0].meta.title).toBe(name);
+    }
+  });
 });

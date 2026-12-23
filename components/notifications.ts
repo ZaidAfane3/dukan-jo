@@ -1,3 +1,4 @@
+import { arCount, countNum } from "./arCount";
 import { onAccountChange } from "./accountChange";
 import { content, dateLocale, type Lang } from "./content";
 import { demoActive, signedInAs } from "./demoSandbox";
@@ -291,7 +292,7 @@ function remindAllText(n: number, lang: Lang): string {
   const w = content[lang].notifications.remindAllSent;
   const rest = n % 100;
   const t = n === 1 ? w.one : n === 2 ? w.two : rest >= 3 && rest <= 10 ? w.few : w.many;
-  return t.split("{n}").join(String(n));
+  return t.split("{n}").join(countNum(n));
 }
 
 /** The text of a notification from the server, in the merchant's language (content.ts, notifications.server), and of
@@ -355,7 +356,7 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return fill(w.contactMessage, { contact: p.subject ? `${w.sep}${iso(p.subject)}` : "" });
     case "freeUsed": {
       const days = Number(p.days) || 0;
-      return fill(w.freeUsed, { orders: p.orders ?? "", days: lang === "ar" ? (days === 1 ? "يوم واحد" : days === 2 ? "يومان" : days % 100 >= 3 && days % 100 <= 10 ? `${days} أيام` : `${days} يومًا`) : days === 1 ? "1 day" : `${days} days` });
+      return fill(w.freeUsed, { orders: p.orders ?? "", days: lang === "ar" ? arCount(days, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يومًا" }) : days === 1 ? "1 day" : `${days} days` });
     }
     case "returnRequested":
       return fill(w.returnRequested);

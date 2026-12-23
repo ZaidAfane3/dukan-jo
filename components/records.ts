@@ -208,8 +208,10 @@ export function cleanProductWords(x: Record<string, unknown>): ProductWords {
   const out: ProductWords = {};
   const name = (v: unknown) => cleanLine(v, PRODUCT_MAX.name);
   const description = (v: unknown) => cleanLines(v, PRODUCT_MAX.description);
-  const words = { name: name(x.name), nameAr: name(x.nameAr), nameEn: name(x.nameEn), description: description(x.description), descriptionAr: description(x.descriptionAr), descriptionEn: description(x.descriptionEn) };
-  for (const f of ["name", "description"] as WordField[]) {
+  const badge = (v: unknown) => cleanLine(v, PRODUCT_MAX.badge);
+  const notes = (v: unknown) => cleanLine(v, PRODUCT_MAX.notes);
+  const words = { notes: notes(x.notes), notesAr: notes(x.notesAr), notesEn: notes(x.notesEn), badge: badge(x.badge), badgeAr: badge(x.badgeAr), badgeEn: badge(x.badgeEn), name: name(x.name), nameAr: name(x.nameAr), nameEn: name(x.nameEn), description: description(x.description), descriptionAr: description(x.descriptionAr), descriptionEn: description(x.descriptionEn) };
+  for (const f of ["name", "description", "notes", "badge"] as WordField[]) {
     const k = wordKey(f, otherLang(words, f));
     if (words[k]) out[k] = words[k];
   }

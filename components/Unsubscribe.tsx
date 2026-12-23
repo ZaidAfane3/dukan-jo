@@ -160,7 +160,7 @@ export function Unsubscribe({ token, store, logo, lang: first }: { token: string
   const btn = "inline-flex min-h-11 items-center justify-center rounded-xl px-5 py-2 text-center text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60";
   const plain = `${btn} w-full border border-fg/20 hover:bg-soft`;
   return (
-    <main dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} className="grid min-h-screen place-items-center bg-page px-4 py-10 text-fg">
+    <main dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} className="grid min-h-screen grid-cols-[minmax(0,1fr)] place-items-center bg-page px-4 py-10 text-fg">
       <div className="w-full max-w-md rounded-3xl bg-card p-7 shadow-sm ring-1 ring-fg/10">
         <div className="flex items-center justify-between gap-3">
           {/* Bastah's full logo on the white card (components/BastahLogo.tsx), 56px as on the sign-in page; the name is never typed as the logo */}

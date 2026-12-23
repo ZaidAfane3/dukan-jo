@@ -132,8 +132,9 @@ export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {
           ...(sh.mode !== "seen" && cleanMoney(sh.fee, ACCOUNT_LIMITS.shipFee) !== "" ? { fee: Number(cleanMoney(sh.fee, ACCOUNT_LIMITS.shipFee)) } : {}),
           /* his own courier's cities: only names on the list; none left means every city (the key is left out) */
           ...(sh.mode !== "seen" && savedCities(sh.cities).length ? { cities: savedCities(sh.cities) } : {}),
-          /* his note for Bastah Ship's courier at pickup: only with Bastah Ship, cleaned like his other text (lines kept) */
-          ...(sh.mode === "seen" && cleanLines(sh.courierNote, ACCOUNT_LIMITS.courierNote).trim() ? { courierNote: cleanLines(sh.courierNote, ACCOUNT_LIMITS.courierNote).trim() } : {}),
+          /* his note for Bastah Ship's courier at pickup, cleaned like his other text (lines kept): kept with his own courier
+             too, as the pickup city and address are, for when he goes back (nobody is shown it then: server/shops.ts) */
+          ...(cleanLines(sh.courierNote, ACCOUNT_LIMITS.courierNote).trim() ? { courierNote: cleanLines(sh.courierNote, ACCOUNT_LIMITS.courierNote).trim() } : {}),
           /* his own courier's options (each checked: safeOrder savedOwnSpeeds) and the ones his free delivery covers */
           ...(sh.mode !== "seen" && savedOwnSpeeds(sh.options).length ? { options: savedOwnSpeeds(sh.options) } : {}),
           ...(sh.mode !== "seen" && savedFreeOwn(sh.free, savedOwnSpeeds(sh.options)) ? { free: savedFreeOwn(sh.free, savedOwnSpeeds(sh.options)) } : {}),

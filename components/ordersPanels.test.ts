@@ -58,6 +58,6 @@ describe("a refused move", () => {
   it("every caller of setOrderStatus reads whether the order was moved", () => {
     const calls = src("Orders.tsx").split("\n").filter((l) => /setOrderStatus\(/.test(l));
     expect(calls.length).toBeGreaterThan(0);
-    expect(calls.filter((l) => !/=\s*setOrderStatus\(/.test(l))).toEqual([]);
+    expect(calls.filter((l) => !/=\s*(await )?setOrderStatus\(/.test(l))).toEqual([]);
   });
 });

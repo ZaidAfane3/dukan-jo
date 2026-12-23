@@ -28,6 +28,16 @@ export function saveFailWords(t: (en: string, ar: string) => string, why: SaveFa
   return `${not} ${refusedWords(t, why === "signed-out" ? { status: 401, data: null } : { status: 403, data: { result: why } })}`;
 }
 
+/** Under a Save whose saved thing was deleted meanwhile (404): what was typed stays, and the form is now a new one */
+export function DeletedMeanwhile() {
+  const t = useT();
+  return (
+    <p role="alert" className="text-sm font-semibold text-red-600">
+      {t("Not saved: this was deleted. What you typed is still here, and saving now makes a new one.", "لم يُحفظ: حُذف هذا. ما كتبته ما زال هنا، والحفظ الآن ينشئ نسخة جديدة.")}
+    </p>
+  );
+}
+
 /** The line beside a Save, when `state` is one of the reasons above */
 export function NotSaved({ state }: { state: string }) {
   const t = useT();

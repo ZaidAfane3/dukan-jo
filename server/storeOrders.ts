@@ -98,9 +98,10 @@ export const isOpen = (s: Pick<Shop, "status" | "published" | "paused">) => s.st
     delivered to an address (safeOrder productShips: a digital product, a service, or "Needs shipping" off). Also prices
     the carts customers leave (server/storeCarts.ts). Each product's colours too (safeOrder productColours): one must be
     chosen. `colours`: Diwan's product_colours switch; off, every product sells as having no colours (its colours are not
-    even read). `images` also has a colour's own first picture, under "<id>|<colour id>", for the order line of that colour. `bothLangs`: the store is in both
-    languages, so each line also keeps its name in the other one (components/productWords.ts). */
-export function catalogOf(products: unknown, o: { colours?: boolean; bothLangs?: boolean } = {}): { catalog: Sellable[]; images: Map<number | string, string>; noShip: Set<number>; cats: Map<number, string[]> } {
+    even read). `images` also has a colour's own first picture, under "<id>|<colour id>", for the order line of that colour. Each line also
+    keeps the product's name in the other language (components/productWords.ts), whatever the store's languages: the order
+    stays readable in the language it was bought in after the store changes them. */
+export function catalogOf(products: unknown, o: { colours?: boolean } = {}): { catalog: Sellable[]; images: Map<number | string, string>; noShip: Set<number>; cats: Map<number, string[]> } {
   const list = Array.isArray(products) ? products.filter(isObj) : [];
   const catalog: Sellable[] = [];
   const images = new Map<number | string, string>();
@@ -116,7 +117,7 @@ export function catalogOf(products: unknown, o: { colours?: boolean; bothLangs?:
     const price = money(p.price);
     const sizes = productSizes(p);
     const colours = o.colours !== false ? productColours(p) : [];
-    catalog.push({ id, name: shownName(cleanLine(p.name, PRODUCT_MAX.name)), ...(o.bothLangs ? lineNames(cleanProductWords(p)) : {}), price, sale: salePrice(price, p.sale), quantity: sellableStock(p), ...(sizes.length ? { sizes } : {}), ...(colours.length ? { colours } : {}) });
+    catalog.push({ id, name: shownName(cleanLine(p.name, PRODUCT_MAX.name)), ...lineNames(cleanProductWords(p)), price, sale: salePrice(price, p.sale), quantity: sellableStock(p), ...(sizes.length ? { sizes } : {}), ...(colours.length ? { colours } : {}) });
     /* a colour's own first picture, for its order lines (only while the product has a picture for each colour) */
     if (colours.length && p.colourPics === true && Array.isArray(p.colours)) {
       for (const c of p.colours) {
@@ -387,7 +388,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     /* every price and the stock from the shop's saved products, never from the customer's browser */
     const products = parse(data.get("seen-products"));
     /* Diwan's product colours off: every product is sold as having no colours (a colour sent is ignored) */
-    const { catalog, images, noShip, cats } = catalogOf(products, { colours: settings.product_colours.on, bothLangs: languages === "both" });
+    const { catalog, images, noShip, cats } = catalogOf(products, { colours: settings.product_colours.on });
     /* a cart of only products that are not delivered (codes, gift cards, services: safeOrder productShips) has no
        delivery: no fee, no city or address, and no delivery choice needed. One product that ships: as usual. */
     const ships = (lines as { id?: unknown }[]).some((l) => {
@@ -710,6 +711,9 @@ export type MerchantStoreOrder = {
   archived?: number;
   boardAt?: number;
   doneAt?: number;
+  /* when it got the status it has now, from its status history (stageTimes; the Orders page's lists only); left out when
+     its history has none */
+  statusAt?: number;
   /* what its history says and the fee a free delivery waived (components/orderFacts.ts OrderFacts): the waived fee on
      every list; the dates and refunds only with ?all=1 (allStoreOrders), which the dashboard and Reports read */
   facts?: OrderFacts;
@@ -810,6 +814,23 @@ export function archivedAtSql(a: ArchiveSetting, t = ""): string {
 export type OrderView = "all" | "board" | "archive";
 const viewWhere = (view: OrderView, a: ArchiveSetting) => (view === "board" ? ` AND ${archivedAtSql(a)} IS NULL` : view === "archive" ? ` AND ${archivedAtSql(a)} IS NOT NULL` : "");
 
+/** A page of store orders, each with when it got the status it has now: its last status change in order_status_history
+    (left out for one older than the history). One read for the page, by the history's index on the order. */
+async function stageTimes(q: { query: PoolClient["query"] }, orders: MerchantStoreOrder[]): Promise<MerchantStoreOrder[]> {
+  if (!orders.length) return orders;
+  const { rows } = await q.query(
+    `SELECT DISTINCT ON (store_order_id) store_order_id, to_value, changed_at FROM order_status_history
+      WHERE store_order_id = ANY($1::bigint[]) AND field = 'status' ORDER BY store_order_id, id DESC`,
+    [orders.map((o) => o.serverId)],
+  );
+  const last = new Map(rows.map((r: QueryResultRow) => [String(r.store_order_id), r]));
+  return orders.map((o) => {
+    const h = last.get(o.serverId);
+    const at = h && h.to_value === o.status ? ms(h.changed_at) : undefined;
+    return at ? { ...o, statusAt: at } : o;
+  });
+}
+
 /** The columns an order is read with, the archive time worked out with the store's setting */
 const rowCols = (a: ArchiveSetting) => `${ROW}, ${archivedAtSql(a)} AS archived_now`;
 
@@ -872,7 +893,7 @@ export async function listStoreOrders(accountId: string, before: string | null =
   const page = rows.slice(0, ORDERS_PAGE);
   /* the total only with the first page (later pages leave it out, and the page keeps the one it has) */
   const total = older ? undefined : Number((await pool.query(`SELECT count(*)::int AS n FROM store_orders WHERE account_id = $1${vw}`, [accountId])).rows[0].n);
-  return { orders: page.map(merchantRow), next: more ? String(page[page.length - 1].id) : null, total };
+  return { orders: await stageTimes(pool, page.map(merchantRow)), next: more ? String(page[page.length - 1].id) : null, total };
 }
 
 /** The shop's store orders for the home page and Reports, newest first, `max` at a time (the newest, or those older than
@@ -941,7 +962,7 @@ export async function findStoreOrders(accountId: string, query: string, status: 
       .filter((x: { row: MerchantStoreOrder }) => orderMatches(x.row, text));
     const left = older === null ? hits : hits.filter((x: { id: bigint }) => x.id < older);
     const page = left.slice(0, ORDERS_PAGE);
-    return { orders: page.map((x: { row: MerchantStoreOrder }) => x.row), next: left.length > ORDERS_PAGE ? String(page[page.length - 1].id) : null, ...(older === null ? { total: hits.length } : {}) };
+    return { orders: await stageTimes(pool, page.map((x: { row: MerchantStoreOrder }) => x.row)), next: left.length > ORDERS_PAGE ? String(page[page.length - 1].id) : null, ...(older === null ? { total: hits.length } : {}) };
   }
   const { rows } = await pool.query(
     `SELECT ${rowCols(a)} FROM store_orders WHERE account_id = $1${inStatus}${older === null ? "" : ` AND id < $${args.length + 1}`} ORDER BY id DESC LIMIT ${ORDERS_PAGE + 1}`,
@@ -950,7 +971,7 @@ export async function findStoreOrders(accountId: string, query: string, status: 
   const more = rows.length > ORDERS_PAGE;
   const page = rows.slice(0, ORDERS_PAGE);
   const total = older === null ? Number((await pool.query(`SELECT count(*)::int AS n FROM store_orders WHERE account_id = $1${inStatus}`, args)).rows[0].n) : undefined;
-  return { orders: page.map(merchantRow), next: more ? String(page[page.length - 1].id) : null, total };
+  return { orders: await stageTimes(pool, page.map(merchantRow)), next: more ? String(page[page.length - 1].id) : null, total };
 }
 
 /** One of the shop's store orders by its number (a link to an order that is not on the first page), or null */
@@ -958,7 +979,7 @@ export async function storeOrderByNumber(accountId: string, number: string, q?: 
   if (!/^\d{1,9}$/.test(number)) return null;
   const pool = q ?? (await db());
   const { rows } = await pool.query(`SELECT ${rowCols(await storeArchive(accountId, pool))} FROM store_orders WHERE account_id = $1 AND number = $2`, [accountId, number]);
-  return rows[0] ? merchantRow(rows[0]) : null;
+  return rows[0] ? (await stageTimes(pool, [merchantRow(rows[0])]))[0] : null;
 }
 
 /* a cash order is paid once it is delivered (the courier took the cash, or the customer paid at pickup): marked 'paid'

@@ -179,7 +179,8 @@ checkout, order page and emails follow it; the merchant's forms ask the store's 
 `store_english` platform setting turns the choice on; with it off every store is in both languages. In a store in both,
 a product can also have its name and description in the other language (`components/productWords.ts`): customers reading
 that language see them in the store, the cart, their orders and their emails, and the main words where they are missing.
-The merchant's own pages (orders, invoices, reports) keep the main name. Products, info pages and the store's description
+A store in one language says them in its language the same way (what is kept in the other stays saved, and orders keep both
+names). The merchant's own pages (orders, invoices, reports) keep the main name. Products, info pages and the store's description
 say when a language is missing.
 
 **The tour (`/demo`)** uses a made-up perfume store, kept in the tab only (`components/demoSandbox.ts`, data in

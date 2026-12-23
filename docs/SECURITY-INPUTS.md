@@ -192,7 +192,7 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/order-notices` | GET, PUT | merchant, own data | yes | own + account ceiling | JSON max 16_000 B | - | own |
 | `/api/orders/[id]/paid` | POST | merchant, own data | yes | account ceiling | - | URL part | own |
 | `/api/orders/[id]/email` | POST | merchant, own data | yes | own + account ceiling | JSON max 12_000 B | URL part | own |
-| `/api/orders/[id]` | PATCH | merchant, own data | yes | account ceiling | JSON max 1_000 B | URL part | own |
+| `/api/orders/[id]` | GET, PATCH | merchant, own data | yes | account ceiling | JSON max 1_000 B | URL part, `status` | own |
 | `/api/orders/archive` | GET, POST, PUT | merchant, own data | yes | account ceiling | JSON max 20_000 / 1_000 B | - | own |
 | `/api/orders` | GET | merchant, own data | read only | account ceiling | - | query | own |
 | `/api/returns` | GET, PUT, POST | merchant, own data | yes | account ceiling | JSON max 400_000 / 40_000 B | query | own |

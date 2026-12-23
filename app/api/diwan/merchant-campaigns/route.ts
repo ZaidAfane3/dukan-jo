@@ -1,5 +1,5 @@
 import { answer, readJson } from "@/server/auth";
-import { listMerchantCampaigns, saveMerchantDraft } from "@/server/merchantCampaigns";
+import { campaignTitle, listMerchantCampaigns, saveMerchantDraft } from "@/server/merchantCampaigns";
 import { onceByKey } from "@/server/onceKey";
 import { audit, staffRoute } from "@/server/staff";
 
@@ -23,7 +23,7 @@ export const POST = staffRoute("announce", async (req, staff) => {
     const r = await saveMerchantDraft(staff.id, null, body);
     if (r.status === 200) {
       const c = r.body.campaign;
-      await audit(req, staff.id, "merchant_campaign.create", { type: "merchant_campaign", id: c.id }, null, { title: c.subjectEn || c.subjectAr });
+      await audit(req, staff.id, "merchant_campaign.create", { type: "merchant_campaign", id: c.id }, null, { title: campaignTitle(c) });
     }
     return answer(r.body, r.status);
   });

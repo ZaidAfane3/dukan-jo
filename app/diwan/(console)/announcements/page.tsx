@@ -12,7 +12,7 @@ import { DkIcon } from "@/components/dash/Icon";
 import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, refusedWords, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveHold } from "@/components/saveHold";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
-import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { DeletedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useSaveState } from "@/components/StatefulButton";
 import { AnnouncementsSkeleton } from "@/components/diwan/skeletons";
 
@@ -160,9 +160,15 @@ export default function AnnouncementsPage() {
       danger: true,
     });
     if (!yes) return;
-    const res = await send(`/api/diwan/announcements/${r.id}`, "DELETE");
-    reloadBoth();
-    if (!res.ok && res.status !== 404) await tell({ title: refusedWords(t, res) ?? t("It couldn't be deleted. Try again.", "تعذّر الحذف. حاول مجددًا.") });
+    const go = async () => {
+      const res = await send(`/api/diwan/announcements/${r.id}`, "DELETE");
+      /* the editor empties when it was open on this one */
+      if (res.ok || res.status === 404) setFormState((cur) => (cur.id === r.id ? blank() : cur));
+      reloadBoth();
+      if (!res.ok && res.status !== 404) await tell({ title: refusedWords(t, res) ?? t("It couldn't be deleted. Try again.", "تعذّر الحذف. حاول مجددًا.") });
+    };
+    if (form.id === r.id) askUnsaved(() => void go());
+    else await go();
   };
 
   return (
@@ -179,7 +185,7 @@ export default function AnnouncementsPage() {
       />
 
       <div ref={editorTop} className="scroll-mt-24">
-        <Editor form={form} setForm={setForm} onSaved={(id, b, row, sent) => saved(s.data ?? null, id, b, row, sent)} onLoad={(r) => edit(r, { ...s.data?.shops, ...pastShops, ...Object.fromEntries(form.audience.shops.map((x) => [x.id, x])) })} />
+        <Editor form={form} setForm={setForm} onSaved={(id, b, row, sent) => saved(s.data ?? null, id, b, row, sent)} onGone={reloadBoth} onLoad={(r) => edit(r, { ...s.data?.shops, ...pastShops, ...Object.fromEntries(form.audience.shops.map((x) => [x.id, x])) })} />
       </div>
 
       <RunTabs view={view} setView={setView} label={t("Which announcements", "أي الإعلانات")} />
@@ -278,8 +284,8 @@ function Summary({ r, shops, past }: { r: Row; shops: ShopNames; past?: boolean 
   );
 }
 
-function Editor({ form, setForm, onSaved, onLoad }: {
-  form: Form; setForm: (f: Form | null) => void; onSaved: (id: string | null, body: Body, row: Row | null, sent: Form) => void;
+function Editor({ form, setForm, onSaved, onGone, onLoad }: {
+  form: Form; setForm: (f: Form | null) => void; onSaved: (id: string | null, body: Body, row: Row | null, sent: Form) => void; onGone: () => void;
   /* fills the form with the announcement as another staff member left it */
   onLoad: (r: Row) => void;
 }) {
@@ -299,7 +305,9 @@ function Editor({ form, setForm, onSaved, onLoad }: {
   useEffect(() => setErr(""), [form]);
   /* what another staff member saved since this one was opened: said until it is loaded or saved again */
   const [newer, setNewer] = useState<Row | null>(null);
-  useEffect(() => setNewer(null), [form.n]);
+  /* the saved one was deleted while it was open here: the form goes on as a new one */
+  const [gone, setGone] = useState(false);
+  useEffect(() => (setNewer(null), setGone(false)), [form.n]);
   const [look, setLook] = useState<Look>({ lang: "ar", phone: false });
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm({ ...form, [k]: v });
 
@@ -321,6 +329,7 @@ function Editor({ form, setForm, onSaved, onLoad }: {
     if (saving.state === "success" || drafting.state === "success" || busy || !once.begin()) return;
     setErr("");
     setNewer(null);
+    setGone(false);
     const body: Body = {
       titleEn: form.titleEn, titleAr: form.titleAr, bodyEn: form.bodyEn, bodyAr: form.bodyAr, audience: audienceBody(form.audience), banner: form.banner,
       startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : null,
@@ -336,6 +345,11 @@ function Editor({ form, setForm, onSaved, onLoad }: {
     st.finish(r.ok);
     if (!r.ok) {
       if (r.data?.result === "changed" && r.data.row) return setNewer(r.data.row);
+      if (r.status === 404 && form.id) {
+        setGone(true);
+        setForm({ ...form, id: null, draft: false, was: undefined });
+        return onGone();
+      }
       /* publishing a draft starts it now at the earliest, so an end that has passed while it waited is refused too */
       const passed = !draft && form.draft && r.data?.field === "endsAt" && !!body.endsAt && new Date(body.endsAt) <= new Date();
       return setErr(
@@ -406,6 +420,7 @@ function Editor({ form, setForm, onSaved, onLoad }: {
           </label>
 
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+          {gone && <DeletedMeanwhile />}
           {newer && <p><ChangedMeanwhile onLoad={() => onLoad(newer)} /></p>}
           {/* «نشر» black, «حفظ كمسودة» white with a line (html:1331). One already published can't go back to a draft. */}
           <div className="flex flex-wrap gap-2">

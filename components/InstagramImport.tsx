@@ -28,6 +28,7 @@
 
 import "./instagramImport.css";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { arCount, arFew, countNum } from "./arCount";
 import { DashModal } from "./DashModal";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { onServer } from "./merchantApi";
@@ -65,11 +66,11 @@ type Fail = "pictures" | "full" | "day" | "gone" | "too-big" | "plan";
 type Summary = { added: number; skipped: number; failed: number; why: Fail[]; stopped: string | null; left: number; landed: string[] };
 
 /* Arabic counts: «منشور واحد», «منشوران», «3 منشورات», «11 منشورًا» */
-const arPostsAcc = (n: number) => (n === 1 ? "منشور واحد" : n === 2 ? "منشورين" : n >= 3 && n <= 10 ? `${n} منشورات` : `${n} منشورًا`);
+const arPostsAcc = (n: number) => arCount(n, { one: "منشور واحد", two: "منشورين", few: "منشورات", many: "منشورًا" });
 /* «منتج واحد», «منتجان» (after «مراجعة» / «استيراد»: «منتجين»), «3 منتجات», «11 منتجًا» */
-const arProducts = (n: number) => (n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : n >= 3 && n <= 10 ? `${n} منتجات` : `${n} منتجًا`);
+const arProducts = (n: number) => arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" });
 const arProductsGen = (n: number) => (n === 2 ? "منتجين" : arProducts(n));
-const enProducts = (n: number) => (n === 1 ? "1 product" : `${n} products`);
+const enProducts = (n: number) => (n === 1 ? "1 product" : `${countNum(n)} products`);
 
 const copy = {
   ar: {
@@ -103,7 +104,7 @@ const copy = {
     clear: "إلغاء الكل",
     imported: "مستورد سابقًا",
     noPrice: "بدون سعر",
-    pictures: (n: number) => (n === 2 ? "صورتان" : n <= 10 ? `${n} صور` : `${n} صورة`),
+    pictures: (n: number) => arCount(n, { one: "صورة واحدة", two: "صورتان", few: "صور", many: "صورة" }),
     video: "فيديو",
     toReview: (n: number) => (n === 0 ? "مراجعة" : `مراجعة ${arProductsGen(n)}`),
     reviewTitle: (n: number) => `${arProducts(n)} للاستيراد`,
@@ -125,9 +126,9 @@ const copy = {
     running: "جارٍ الاستيراد",
     ran: "تم الاستيراد",
     progress: (d: number, n: number) => `جارٍ الاستيراد: ${d} من ${n}`,
-    doneHead: (n: number) => (n === 0 ? "لم يُضف أي منتج" : n === 1 ? "أُضيف منتج واحد إلى منتجاتك" : n === 2 ? "أُضيف منتجان إلى منتجاتك" : n <= 10 ? `أُضيفت ${n} منتجات إلى منتجاتك` : `أُضيف ${n} منتجًا إلى منتجاتك`),
+    doneHead: (n: number) => (n === 0 ? "لم يُضف أي منتج" : n === 1 ? "أُضيف منتج واحد إلى منتجاتك" : n === 2 ? "أُضيف منتجان إلى منتجاتك" : `${arFew(n) ? "أُضيفت" : "أُضيف"} ${arProducts(n)} إلى منتجاتك`),
     summary: (s: Summary) => `أُضيف ${s.added}، وتُخطّي ${s.skipped} (مستورد سابقًا)، وفشل ${s.failed}`,
-    left: (n: number) => (n === 1 ? "بقي منتج واحد في المسودة لتحاول استيراده مجددًا." : n === 2 ? "بقي منتجان في المسودة لتحاول استيرادهما مجددًا." : n <= 10 ? `بقيت ${n} منتجات في المسودة لتحاول استيرادها مجددًا.` : `بقي ${n} منتجًا في المسودة لتحاول استيرادها مجددًا.`),
+    left: (n: number) => (n === 1 ? "بقي منتج واحد في المسودة لتحاول استيراده مجددًا." : n === 2 ? "بقي منتجان في المسودة لتحاول استيرادهما مجددًا." : `${arFew(n) ? "بقيت" : "بقي"} ${arProducts(n)} في المسودة لتحاول استيرادها مجددًا.`),
     why: {
       pictures: "تعذّر تنزيل صور بعض المنشورات.",
       full: "امتلأت مساحة الصور في متجرك.",

@@ -18,10 +18,14 @@
 import { accountData, accountFrozen, accountValue, replaceAccountData, replaceAccountValue, restoreAccountValue, signedInAs, storageEventKey } from "./demoSandbox";
 import { oldName } from "./legacyNames";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "./orderNumbers";
+import { PRODUCT_LAST_ID } from "./productIds";
 import { LIST_KEYS, listMarks, marksOf, mergeList, VERSION_KEYS, withItemsOf, type ListMarks, deletionsUndone } from "./listMerge";
 import { bounceIfSuspended } from "./suspended";
+import type { BackgroundWait } from "./media";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
+import { changeNotKept } from "./undo";
+import { forgetNotSaved, noteNotSaved, notePutBack, noteSaved, stamp } from "./notSaved";
 import { browserOnlyKey } from "./browserKeys";
 
 /* ---------------- store orders and the saved stock ----------------
@@ -72,7 +76,7 @@ export async function pullOnlineKeys(): Promise<void> {
   const before = Object.fromEntries(ONLINE_KEYS.map((k) => [k, accountValue(k)]));
   const changedSince = watchChanges();
   try {
-    const r = await fetch(`/api/store?keys=${[...ONLINE_KEYS, ORDER_NUMBER_KEY].join(",")}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
+    const r = await fetch(`/api/store?keys=${[...ONLINE_KEYS, ORDER_NUMBER_KEY, PRODUCT_LAST_ID].join(",")}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
     if (r.status === 401 || r.status === 409) return lostSession();
     /* another tab signed this browser out or in as someone else meanwhile: the answer is not this tab's account's */
     if (!r.ok || halted) return;
@@ -91,10 +95,13 @@ export async function pullOnlineKeys(): Promise<void> {
       }
     }
     /* the last order number given: store orders raised it on the server, and this browser's next order (his own, or one
-       from his preview) goes on from the higher one (components/orderNumbers.ts) */
-    const num = j.data?.[ORDER_NUMBER_KEY];
-    const mine = accountValue(ORDER_NUMBER_KEY);
-    if (typeof num === "string" && lastOrderNumber(num) > lastOrderNumber(mine) && !pending.has(ORDER_NUMBER_KEY) && !inOutbox(ORDER_NUMBER_KEY) && !running) restoreAccountValue(ORDER_NUMBER_KEY, num, mine);
+       from his preview) goes on from the higher one (components/orderNumbers.ts). The same for the highest product id
+       (components/productIds.ts), which an Instagram import raises there. */
+    for (const k of [ORDER_NUMBER_KEY, PRODUCT_LAST_ID]) {
+      const num = j.data?.[k];
+      const mine = accountValue(k);
+      if (typeof num === "string" && lastOrderNumber(num) > lastOrderNumber(mine) && !pending.has(k) && !inOutbox(k) && !running) restoreAccountValue(k, num, mine);
+    }
   } catch {
     /* offline: the next page load tries again */
   } finally {
@@ -113,7 +120,7 @@ const showAgain = (k: string) => window.dispatchEvent(new StorageEvent("storage"
    them reads them again on showAgain, as after pullOnlineKeys) and the two numbers read only when one is given (the
    highest product id, components/productIds.ts; the last order number, components/orderNumbers.ts). An Instagram
    import changes only these on the server (server/instagram.ts: the products and the highest product id). */
-const LIVE_KEYS = new Set<string>([...ONLINE_KEYS, "seen-product-last-id", ORDER_NUMBER_KEY]);
+const LIVE_KEYS = new Set<string>([...ONLINE_KEYS, PRODUCT_LAST_ID, ORDER_NUMBER_KEY]);
 
 /** Takes the server's copy of the keys in `changed` (null: the server has none) into this browser while the page stays
     open, nothing sent back, and the pages showing them read them again: only when each of them is one an open page takes
@@ -201,6 +208,33 @@ const NAMED_BESIDE = ["bastah-ticket-drafts:", "bastah-2fa-first-seen:", "bastah
 /* this tab's sends held for Undo, "<key>:<email>", each naming its account inside too (heldSend.tsx keepDraft) */
 const HELD_SENDS = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
 
+const dropKey = (k: string) => {
+  try {
+    window.localStorage.removeItem(k);
+  } catch {
+    /* storage blocked */
+  }
+};
+/* One key under its new name. The old one goes first, since a nearly full browser has no room for both; with no room for
+   the new name either (a longer email), it is put back as it was: false. */
+function moveKey(from: string, to: string): boolean {
+  try {
+    const ls = window.localStorage;
+    const v = ls.getItem(from);
+    if (v === null) return true;
+    ls.removeItem(from);
+    try {
+      ls.setItem(to, v);
+    } catch {
+      ls.setItem(from, v);
+      return false;
+    }
+  } catch {
+    /* storage blocked: what waits still goes from memory */
+  }
+  return true;
+}
+
 /** Moves this browser's waiting changes, saved versions, ticket drafts and the rest it keeps for the account to its new
     email (the store itself is moved by Settings.tsx). Saves already taken under the old email go on under the new one. */
 export function renameAccount(from: string, to: string) {
@@ -208,17 +242,15 @@ export function renameAccount(from: string, to: string) {
   renamed.delete(to);
   renamed.forEach((v, k) => v === from && renamed.set(k, to));
   renamed.set(from, to);
-  try {
-    const ls = window.localStorage;
-    for (const name of [outboxKey, basesKey, revsKeyOf, ...NAMED_BESIDE.map((p) => (owner: string) => p + owner)]) {
-      const v = ls.getItem(name(from));
-      if (v === null) continue;
-      ls.setItem(name(to), v);
-      ls.removeItem(name(from));
-    }
-  } catch {
-    /* storage blocked: what waits still goes from memory */
+  /* each on its own, one that can't be moved never stops the others. No room for one of them: the versions are kept
+     shorter (keepBases), which leaves room for it. */
+  const bases = readBases(from);
+  if (Object.keys(bases).length) {
+    dropKey(basesKey(from));
+    keepBases(to, bases);
   }
+  for (const name of [outboxKey, revsKeyOf, ...NAMED_BESIDE.map((p) => (owner: string) => p + owner)])
+    for (let short = 1; !moveKey(name(from), name(to)) && short <= 2; short++) keepBases(to, bases, short);
   try {
     const ss = window.sessionStorage;
     const keys = Array.from({ length: ss.length }, (_, i) => ss.key(i)).filter((k): k is string => !!k && k.endsWith(`:${from}`) && HELD_SENDS.some((p) => p.test(k)));
@@ -296,6 +328,11 @@ export function forgetOutboxes(keep: string | null) {
     /* storage blocked */
   }
 }
+
+/** Whether this key, not in this browser, was removed here (and the server not told yet, or told while a page asked it
+    for the store): any other key that is not here only never came, or had no room */
+export const removedHere = (k: string) => accountValue(k) === null && (removals.has(k) || (inOutbox(k) && !noRoomFor(k)));
+const removals = new Set<string>();
 
 const inOutbox = (k: string) => {
   const me = signedInAs();
@@ -388,12 +425,17 @@ function listen() {
    opens, or on hearing of the refusal. */
 const refusedCopies = new Map<string, { owner: string; v: string }>();
 const writtenAgain = new Set<string>();
+/* when a page last wrote a key again as it was: a Save pressed with it put a refused change back (notSaved.ts) */
+const sameAt = new Map<string, number>();
+/* when each change was made, by its mark (notSaved.ts stamp) */
+const madeAt = new Map<string, number>();
 function noteRefusedCopy(owner: string | null, k: string, sent: string) {
   const me = follow(owner);
   if (me && signedInAs() === me && !pending.has(k) && accountValue(k) === sent) refusedCopies.set(k, { owner: me, v: sent });
 }
 /** The page wrote again exactly what this browser already has (demoSandbox.ts) */
 export function sameWritten(key: string, value: string) {
+  sameAt.set(key, Date.now());
   const r = refusedCopies.get(key);
   if (r && r.owner === signedInAs() && r.v === value) writtenAgain.add(key);
 }
@@ -412,10 +454,14 @@ const waitedBefore = new Map<string, boolean>();
 /** A change to the signed-in account's data (the key without its acct: prefix) */
 export function queueSave(key: string, value: string | null) {
   noteChange(key);
+  if (value === null) removals.add(key);
+  else removals.delete(key);
+  failedWrites.delete(key);
   /* not the account's active tab: nothing of it is sent */
   if (!gate()) return;
   refusedCopies.delete(key);
   writtenAgain.delete(key);
+  sameAt.delete(key);
   waitedBefore.set(key, pending.has(key) || marks.has(key) || onTheWay.has(key) || inOutbox(key));
   pending.set(key, value);
   /* this tab's own change now: saved as before */
@@ -423,6 +469,7 @@ export function queueSave(key: string, value: string | null) {
   const owner = signedInAs();
   if (owner) {
     const mark = newMark();
+    madeAt.set(mark, stamp());
     marks.set(key, mark);
     editOutbox(owner, (o) => (o[key] = mark));
   }
@@ -532,12 +579,19 @@ function themesWithoutActive(v: string): string | null {
   }
 }
 
-/** This browser's storage is full: a change could not even be kept here. Said once per page (as "out of space"),
-    never in a loop: the page goes on with what it shows. */
-let toldFull = false;
-export function storageFull() {
-  if (toldFull || typeof window === "undefined") return;
-  toldFull = true;
+/* The keys a page could not keep here for want of room, and when: a Save pressed with one says it was not saved */
+const failedWrites = new Map<string, number>();
+const justFailed = (k?: string) => [...failedWrites].some(([x, at]) => (k === undefined || x === k) && Date.now() - at < 1_000);
+/** This browser's storage is full: a change of `key` could not even be kept here. Said each time he presses (as "out of
+    space"), once for all a press writes: the page goes on with what it shows. */
+let toldFull = 0;
+export function storageFull(key: string) {
+  if (typeof window === "undefined") return;
+  failedWrites.set(key, Date.now());
+  changeNotKept();
+  noteNotSaved("too-big", key);
+  if (Date.now() - toldFull < 1_000) return;
+  toldFull = Date.now();
   refused("too-big");
 }
 
@@ -591,13 +645,16 @@ export async function sendNow(o: { linkAside?: boolean } = {}): Promise<"ok" | "
      would ask him to send again */
   const hear = (e: Event) => {
     const why = String((e as CustomEvent<unknown>).detail);
-    if (!why.startsWith("plan-") && !(o.linkAside && (why === "slug-taken" || why === "slug-reserved"))) no = true;
+    if (!why.startsWith("plan-") && !/^background-(day|full|later)$/.test(why) && !(o.linkAside && (why === "slug-taken" || why === "slug-reserved"))) no = true;
   };
   window.addEventListener(SAVE_REFUSED, hear);
   saveNowPressed++;
+  const pressed = stamp();
+  const same = [...sameAt].filter(([, at]) => Date.now() - at < 1_000).map(([k]) => k);
+  sameAt.clear();
   try {
     /* the form just pressed wrote a list this browser has no room for: not saved */
-    if (Date.now() - noRoomAt < 1_000) no = true;
+    if (Date.now() - noRoomAt < 1_000 || justFailed()) no = true;
     noRoomAt = 0;
     sendRefusedAgain();
     await flushSaves();
@@ -613,12 +670,17 @@ export async function sendNow(o: { linkAside?: boolean } = {}): Promise<"ok" | "
       if (!pending.size) continue;
       await flushSaves();
     }
+    /* (one it wrote just after the press and could not keep) */
+    if (justFailed()) no = true;
+    failedWrites.clear();
   } finally {
     saveNowPressed--;
     window.removeEventListener(SAVE_REFUSED, hear);
   }
   if (no) return "refused";
-  return waitingNow || halted || pending.size ? "waiting" : "ok";
+  if (waitingNow || halted || pending.size) return "waiting";
+  same.forEach((k) => notePutBack(k, pressed));
+  return "ok";
 }
 
 /* A batch body above this goes key by key (the server reads at most 8 MB, and one key's problem must not stop the rest) */
@@ -647,7 +709,10 @@ function baseOf(k: string, v: string, text: string | null | undefined): Base {
   return marks ? { v, ...marks } : { v, m: {} };
 }
 
+/* the bases there was no room to keep at all, even at their shortest: this page goes on with them */
+let unkept: { owner: string; all: Record<string, Base> } | null = null;
 function readBases(owner: string): Record<string, Base> {
+  if (unkept?.owner === owner) return unkept.all;
   try {
     const v = JSON.parse(localStorage.getItem(basesKey(owner)) ?? "{}") as Record<string, Base>;
     return v && typeof v === "object" ? v : {};
@@ -656,22 +721,26 @@ function readBases(owner: string): Record<string, Base> {
   }
 }
 
+/* Keeps the account's bases. Storage full: without the field marks (an item both sides changed is then taken whole from
+   the side saved now, as before they were kept), then with the versions alone (a list changed elsewhere is then merged
+   keeping every item of both), so a list is never left with no version at all. */
+function keepBases(owner: string, all: Record<string, Base>, shorter = 0) {
+  for (const cut of [(b: Base) => b, (b: Base) => ({ v: b.v, m: b.m }), (b: Base) => ({ v: b.v, m: {} })].slice(shorter))
+    try {
+      localStorage.setItem(basesKey(owner), JSON.stringify(Object.fromEntries(Object.entries(all).map(([k, b]) => [k, cut(b)]))));
+      unkept = null;
+      return;
+    } catch {
+      /* no room: shorter */
+    }
+  unkept = { owner, all };
+}
+
 function writeBases(owner: string, change: Record<string, Base>) {
   /* only for the account signed in here: a save answered after a log out (accounts.ts forgetAccount) never writes
      anything of the account back into this browser. A change still waiting keeps the version it was made from. */
   if (owner !== signedInAs() || accountFrozen()) return;
-  const all = { ...readBases(owner), ...change };
-  try {
-    localStorage.setItem(basesKey(owner), JSON.stringify(all));
-  } catch {
-    /* storage full: kept without the field marks (an item both sides changed is then taken whole from the side saved
-       now, as before they were kept); if even that does not fit, the next save of these lists goes whole */
-    try {
-      localStorage.setItem(basesKey(owner), JSON.stringify(Object.fromEntries(Object.entries(all).map(([k, b]) => [k, { v: b.v, m: b.m }]))));
-    } catch {
-      /* storage full */
-    }
-  }
+  keepBases(owner, { ...readBases(owner), ...change });
 }
 
 /** Notes the versions of the server's lists this browser now holds (accounts.ts, after it took the server's copy).
@@ -741,11 +810,13 @@ export function noteNoRoom(out: Set<string>) {
   const next = Object.fromEntries(Object.entries(all).filter(([k, b]) => k !== ROOM && b?.v !== NO_ROOM && !out.has(k)));
   out.forEach((k) => (next[k] = { v: NO_ROOM, m: {} }));
   if (!out.size && Object.keys(next).length === Object.keys(all).length) return;
-  try {
-    localStorage.setItem(basesKey(owner), JSON.stringify(next));
-  } catch {
-    /* storage blocked (it is smaller than what was there) */
-  }
+  keepBases(owner, next);
+}
+/** Marks these keys too, beside the ones already marked, and says it */
+export function addNoRoom(more: string[]) {
+  if (!more.length) return;
+  noteNoRoom(new Set([...noRoomKeys(), ...more]));
+  sayNoRoom();
 }
 
 const staleTries = new Map<string, number>();
@@ -801,7 +872,9 @@ function withOwnCopies(owner: string, k: string, base: ListMarks, theirs: string
 }
 
 /* The server's list changed since this copy (another device saved it): merged item by item with this browser's newest
-   copy, shown, and sent again with the server's version. A list that can not be merged goes whole, as before.
+   copy, shown, and sent again with the server's version. A list that can not be merged goes whole, as before. A list this
+   browser made without ever having the server's (no version, or "" for none there) never goes over it: every item of both
+   is kept, and one that can't be merged, or has no room here merged, leaves the server's as it is.
    False when this tab is no longer that account's (signed out while the save was on its way): the change is not
    dropped, it stays in the account's outbox and is merged after its next sign-in here. */
 function mergeStale(who: string | null, k: string, sent: string, theirs: Stale): boolean {
@@ -813,6 +886,7 @@ function mergeStale(who: string | null, k: string, sent: string, theirs: Stale):
     staleTries.delete(k);
     settle(owner, k, marks.get(k));
     noteRefusedCopy(owner, k, sent);
+    noteNotSaved("stale", k);
     try {
       sessionStorage.removeItem("bastah-synced");
     } catch {
@@ -823,9 +897,26 @@ function mergeStale(who: string | null, k: string, sent: string, theirs: Stale):
   }
   staleTries.set(k, tries);
   const mine = accountValue(k) ?? sent;
-  const base = readBases(owner)[k];
-  const next = (base && mergeList(k, withOwnCopies(owner, k, base, theirs.value), mine, theirs.value)) ?? mine;
-  if (next === mine || replaceAccountValue(k, next, mine)) {
+  const base = readBases(owner)[k] ?? { v: "", m: {} };
+  const unseen = !base.v && theirs.value !== null && listMarks(theirs.value) !== null;
+  const merged = mergeList(k, withOwnCopies(owner, k, base, theirs.value), mine, theirs.value);
+  const next = merged ?? mine;
+  const held = next === mine || replaceAccountValue(k, next, mine);
+  if (unseen && !pending.has(k) && (merged === null || (!held && accountValue(k) === mine))) {
+    staleTries.delete(k);
+    settle(owner, k, marks.get(k));
+    if (merged !== null || !restoreAccountValue(k, theirs.value, mine)) {
+      restoreAccountValue(k, null, mine);
+      addNoRoom([k]);
+    } else {
+      writeBases(owner, { [k]: baseOf(k, theirs.v, theirs.value) });
+      noteNotSaved("stale", k, { mine, kept: theirs.value });
+      refused("stale");
+    }
+    showAgain(k);
+    return true;
+  }
+  if (held) {
     writeBases(owner, { [k]: baseOf(k, theirs.v, theirs.value) });
     /* the pages showing it read it again: the other device's items appear */
     if (next !== mine) showAgain(k);
@@ -929,13 +1020,17 @@ function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale, 
        note, and the design sent is kept as the designer's draft, which opens there next time. */
     if (window.dispatchEvent(new CustomEvent(DESIGN_CHANGED_ELSEWHERE, { cancelable: true }))) {
       keepRefusedDesign(sent);
+      noteNotSaved("design-stale", k, { mine: sent, kept: theirs.value });
       refused("design-stale");
     }
     return true;
   }
   if (restoreAccountValue(k, typeof theirs.value === "string" ? theirs.value : null, sent)) showAgain(k);
   /* the themes not kept only because the design saved with them was not (app/api/store): the design's note says it */
-  if (!quiet) refused("stale");
+  if (!quiet) {
+    noteNotSaved("stale", k, { mine: sent, kept: theirs.value });
+    refused("stale");
+  }
   return true;
 }
 
@@ -964,12 +1059,14 @@ async function request(set: Record<string, string>, remove: string[], owner: str
   /* the design names it on every save, not only from the outbox: two windows (or devices) of the same store each open
      the designer on the design as it was, and the second Save would put its whole design over the first one's without
      a word (QA EDGE-035). Named, the server keeps it only when nobody saved the design since, and otherwise answers
-     "stale" (takeTheirs: the designer says so and lets him choose). No version known (a browser from before): as before. */
-  const based = (k: string) => !!bases[k] && (LIST_KEYS.has(k) || (VERSION_KEYS.has(k) && (replay.has(k) || k === DESIGN_KEY)));
-  const base = Object.fromEntries(Object.keys(set).filter(based).map((k) => [k, bases[k].v]));
+     "stale" (takeTheirs: the designer says so and lets him choose).
+     A list or the design with no version known here says "" (none on the server, as far as this page knows), also when a
+     list is removed: the server's own, which this page never saw, is then never replaced or removed by it. */
+  const based = (k: string) => LIST_KEYS.has(k) || k === DESIGN_KEY || (!!bases[k] && VERSION_KEYS.has(k) && replay.has(k));
+  const base = Object.fromEntries([...Object.keys(set).filter(based), ...remove.filter((k) => LIST_KEYS.has(k))].map((k) => [k, bases[k]?.v ?? ""]));
   const body = JSON.stringify(Object.keys(base).length ? { set, remove, base } : { set, remove });
   noteSent(me, set);
-  if (based(DESIGN_KEY)) noteSentDesign(me, set);
+  noteSentDesign(me, set);
   /* keepalive lets the request finish if the tab closes while it is on its way. Browsers allow it only while all such
      requests still on their way carry at most 64 KiB together, counted in bytes (an Arabic letter takes 2): one that
      does not fit goes the normal way (cut off by the closing tab, it stays in the outbox for the next load) */
@@ -1013,6 +1110,12 @@ export const DESIGN_CHANGED_ELSEWHERE = "bastah-design-changed-elsewhere";
 /** Fired on window when his plan has no background video and the server kept the store's own background in its place;
     detail: the design as sent and as kept (texts). The open designer takes that background (designer/heldVideo.ts). */
 export const VIDEO_HELD = "bastah-video-held";
+/** Fired on window (cancelable) when a new page background could not be uploaded now and the store keeps the one it has;
+    detail: the design as he saved it and as sent (texts). The open designer counts the new one as not saved again;
+    otherwise the design is kept as the designer's draft (keepLiveBackground, SaveNotice.tsx "background-..."). */
+export const BACKGROUND_WAITS = "bastah-background-waits";
+/** Fired on window when a later save of the design goes whole: that note is no longer true (SaveNotice.tsx) */
+export const BACKGROUND_WENT = "bastah-background-went";
 const DESIGN_DRAFT_KEY = "seen-design-draft";
 function keepRefusedDesign(design: string) {
   try {
@@ -1034,6 +1137,28 @@ function keepRefusedDesign(design: string) {
   }
 }
 
+/* The page background a design shows, null for none (a colour) */
+function backgroundOf(design: string | null | undefined): Record<string, unknown> | null {
+  try {
+    const bg = (JSON.parse(design ?? "null") as { pageBackground?: Record<string, unknown> } | null)?.pageBackground;
+    return bg && typeof bg === "object" && bg.kind !== "none" && typeof bg.media === "string" ? bg : null;
+  } catch {
+    return null;
+  }
+}
+const waitsHere = (bg: Record<string, unknown> | null) => !!bg && String(bg.media).startsWith("bg-");
+
+/* A design whose new background this browser could not upload now (the day's limit, no room, the server busy): sent
+   naming that file, the store would show no background at all. It goes with the one the store has instead, and the new
+   one stays his unsaved change. As it is when the store shows none (it goes by itself once there is room:
+   resendOldPictures) or when the server can't be asked (the save waits too). */
+async function keepLiveBackground(design: string): Promise<string> {
+  if (!waitsHere(backgroundOf(design))) return design;
+  const live = backgroundOf((await serverValue(DESIGN_KEY))?.value);
+  if (!live || waitsHere(live)) return design;
+  return JSON.stringify({ ...(JSON.parse(design) as object), pageBackground: live });
+}
+
 /* The keys a save sent that the server did not keep (app/api/store PUT "refused"), put back here as the server has
    them, unless the page changed the key again since, and the page says why (SaveNotice.tsx).
    - not ready to sell ("not-ready"): exactly the server's copy, none when it has none (a design the server does not
@@ -1047,6 +1172,7 @@ function takeBackRefused(held: Record<string, Held> | undefined, sent: Record<st
   let notBought = "";
   for (const [k, h] of Object.entries(held ?? {})) {
     if (h && h.result === "slug-taken") {
+      noteNotSaved("slug-taken", SETUP, { kept: accountValue(SETUP), parts: ["slug"] });
       refused("slug-taken");
       continue;
     }
@@ -1056,6 +1182,7 @@ function takeBackRefused(held: Record<string, Held> | undefined, sent: Record<st
       /* not in `set`: a removal the server did not keep */
       const mine = typeof sent[k] === "string" ? sent[k] : null;
       const theirs = typeof h.value === "string" ? h.value : null;
+      noteNotSaved("not-ready", k, { mine, kept: theirs });
       if (k === DESIGN_KEY && mine !== null && mine !== theirs && accountValue(k) === mine) keepRefusedDesign(mine);
       if (mine !== theirs && restoreAccountValue(k, theirs, mine)) showAgain(k);
       continue;
@@ -1065,6 +1192,7 @@ function takeBackRefused(held: Record<string, Held> | undefined, sent: Record<st
     const mine = sent[k];
     /* his themes, when the server had none yet: kept, with none in use (dropping them would lose his own copies) */
     const theirs = typeof h.value === "string" ? h.value : k === "seen-themes" ? themesWithoutActive(mine) : null;
+    noteNotSaved("theme-not-bought", k, { mine, kept: theirs });
     /* the design: as for "not-ready", kept as the draft, then exactly the server's copy (none: removed here) */
     if (k === DESIGN_KEY && mine !== theirs && accountValue(k) === mine) keepRefusedDesign(mine);
     if (mine !== theirs && (theirs !== null || k === DESIGN_KEY) && restoreAccountValue(k, theirs, mine)) showAgain(k);
@@ -1092,8 +1220,9 @@ const linkRefused = (r: Reply, sent: Record<string, string>) => !!r && r.status 
    and goes again), "newer" when the page changed the setup since. `none`: with no link, whatever the server says: the
    server's own link was refused too, and a setup with no link is never refused for it, so this always ends. */
 async function takeBackSlug(owner: string | null, mine: string, none: boolean): Promise<{ setup: string } | "later" | "newer"> {
-  const theirs = await serverValue(SETUP);
-  if (theirs === undefined || halted || signedInAs() !== follow(owner)) return "later";
+  const asked = await serverValue(SETUP);
+  if (asked === undefined || halted || signedInAs() !== follow(owner)) return "later";
+  const theirs = asked.value;
   let back = mine;
   try {
     const setup = JSON.parse(mine) as Record<string, unknown>;
@@ -1127,7 +1256,7 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
       kept[k] = baseOf(k, v, r.rewritten?.[k] ?? sent[k]);
     }
     /* removed on the server: a later save of it must find none there */
-    for (const k of removed) if ((LIST_KEYS.has(k) || VERSION_KEYS.has(k)) && !r.refused?.[k]) kept[k] = { v: "", m: {} };
+    for (const k of removed) if ((LIST_KEYS.has(k) || VERSION_KEYS.has(k)) && !r.refused?.[k] && !r.stale?.[k]) kept[k] = { v: "", m: {} };
     if (me && Object.keys(kept).length) writeBases(me, kept);
     /* the lists not saved because another device changed them: merged and sent again; a key that is not a list takes
        the server's newer copy */
@@ -1135,6 +1264,13 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
       if (typeof sent[k] !== "string" || !st || typeof st.v !== "string") continue;
       const handled = LIST_KEYS.has(k) ? mergeStale(owner, k, sent[k], st) : takeTheirs(owner, k, sent[k], st, k === "seen-themes" && !!r.stale?.[DESIGN_KEY]);
       if (!handled) keep?.add(k);
+    }
+    /* a list removed here that the server's copy was changed since, or never seen here: it stays, and is here again */
+    for (const k of removed) {
+      const st = r.stale?.[k];
+      if (!st || typeof st.v !== "string" || typeof st.value !== "string" || !me || signedInAs() !== me || pending.has(k) || !restoreAccountValue(k, st.value, null)) continue;
+      writeBases(me, { [k]: baseOf(k, st.v, st.value) });
+      showAgain(k);
     }
     /* the server kept some values with their pictures as files: this browser keeps that smaller copy, unless the page
        changed the key again since */
@@ -1187,9 +1323,13 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
         if (typeof kept === "string" && typeof sent[DESIGN_KEY] === "string") window.dispatchEvent(new CustomEvent(VIDEO_HELD, { detail: { sent: sent[DESIGN_KEY], kept } }));
       }
       /* one save can hold back more than one thing: each is said */
-      if (held.products) refused("plan-products");
-      if (held.nextOrder) refused("plan-next");
-      if (held.backgroundVideo) refused("plan-video");
+      const say = (why: string, k: string) => {
+        noteNotSaved(why, k, { mine: sent[k], kept: r.rewritten?.[k] ?? accountValue(k) });
+        refused(why);
+      };
+      if (held.products) say("plan-products", "seen-products");
+      if (held.nextOrder) say("plan-next", "seen-coupons");
+      if (held.backgroundVideo) say("plan-video", DESIGN_KEY);
       void import("./planClient").then((m) => m.refreshPlan());
     }
     return "ok";
@@ -1217,12 +1357,22 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
   /* refused by Bastah (a request not from its own pages, a suspended store) or for its size or form: sending it again
      would not help, so the page says it was not kept (SaveNotice.tsx) */
   if (r.status === 403 || r.status === 409 || r.status === 423 || r.status === 400 || r.status === 413) {
-    for (const [k, v] of Object.entries(sent)) noteRefusedCopy(owner, k, v);
-    refused(r.status === 413 ? "too-big" : r.status === 400 || r.status === 403 ? "invalid" : r.result);
+    const why = r.status === 413 ? "too-big" : r.status === 400 || r.status === 403 ? "invalid" : r.result;
+    for (const [k, v] of Object.entries(sent)) {
+      noteRefusedCopy(owner, k, v);
+      noteNotSaved(why, k);
+    }
+    refused(why);
     return "stop";
   }
   /* too many tries, or the server is not ready: later */
   return "retry";
+}
+
+/* A key of a save the server answered "ok" for, kept as it was sent (or as the server wrote it): a note about it goes
+   (notSaved.ts). Not one it refused or found changed elsewhere in that same save. */
+function savedAs(r: Reply, k: string, v: string | null, at: number | undefined) {
+  if (r && !r.refused?.[k] && !r.stale?.[k]) noteSaved(k, r.rewritten?.[k] ?? v, at);
 }
 
 /* what decides whether the store is live, in the order they go when they must go apart */
@@ -1239,6 +1389,19 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
   /* some keys were put back to wait for their pictures */
   let wait = false;
 
+  /* closing, or out of sight: a live design whose new background is not uploaded yet waits for it (with the themes saved
+     with it), so the store never loses the one it has. Closed, it goes from the outbox on the next load */
+  const design = batch.get(DESIGN_KEY);
+  if (quick && typeof design === "string" && waitsHere(backgroundOf(design)) && owner && readBases(owner)[DESIGN_KEY]?.v) {
+    for (const k of [DESIGN_KEY, "seen-themes"]) {
+      const v = batch.get(k);
+      if (v === undefined) continue;
+      batch.delete(k);
+      putBack(owner, k, v);
+    }
+    schedule(300);
+  }
+  let backgroundKept = false;
   if (!quick) {
     /* a picture being cut: its key waits until the cut is done */
     if (holds && !saveNowPressed) {
@@ -1256,12 +1419,27 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
       const { holdsPictures, picturesOutOf } = await import("./media");
       for (const [k, v] of Array.from(batch)) {
         if (v === null || !holdsPictures(k, v) || !stillOwner()) continue;
-        const next = await picturesOutOf(k, v).catch(() => v);
+        const said: BackgroundWait[] = [];
+        const out = await picturesOutOf(k, v, (why) => said.push(why)).catch(() => v);
+        const waits = said[0];
+        const next = waits && k === DESIGN_KEY ? await keepLiveBackground(out) : out;
+        const kept = next !== out;
+        /* (a live store's draft: he heard it from the save it comes from, or as he chose the file) */
+        if (waits && waits !== "later" && !kept && stillOwner() && (k === DESIGN_KEY || accountValue(DESIGN_KEY) === null)) {
+          noteNotSaved(`media-${waits}`, k);
+          refused(`media-${waits}`);
+        }
         if (next === v || !stillOwner()) continue;
         /* a change left in the outbox: kept with its picture data until answered (takeTheirs) */
         if (replay.has(k) && VERSION_KEYS.has(k)) withPictureData.set(k, { out: next, src: v });
-        replaceAccountValue(k, next, v);
+        const here = replaceAccountValue(k, next, v);
         batch.set(k, next);
+        backgroundKept ||= kept;
+        if (kept && here) {
+          showAgain(k);
+          if (window.dispatchEvent(new CustomEvent(BACKGROUND_WAITS, { cancelable: true, detail: { sent: v, kept: next } }))) keepRefusedDesign(v);
+          refused(`background-${waits}`);
+        }
       }
     }
     if (!stillOwner()) return;
@@ -1289,6 +1467,7 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
   /* a key changed again while the pictures were going: its newer value goes with the next save instead */
   Array.from(batch.keys()).forEach((k) => newer(k) && batch.delete(k));
   if (!batch.size) return;
+  if (batch.has(DESIGN_KEY) && !backgroundKept) window.dispatchEvent(new Event(BACKGROUND_WENT));
 
   const set: Record<string, string> = {};
   const remove: string[] = [];
@@ -1314,6 +1493,7 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
         if (typeof fixed === "object") {
           set[SETUP] = fixed.setup;
           batch.set(SETUP, fixed.setup);
+          noteNotSaved(r.result, SETUP, { kept: fixed.setup, parts: ["slug"] });
           /* said once this browser holds the kept link: the setup page reads it again on hearing it */
           refused(r.result);
           if (!newer(SETUP)) continue;
@@ -1330,6 +1510,7 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
       const keep = new Set<string>();
       /* (refused for its link with none in it: never, but then it is a save not kept, not only a link) */
       const o = outcome(r && linkRefused(r, s) ? { status: 400, result: "invalid" } : r, s, owner, keep, rm);
+      if (o === "ok") for (const k of ks) if (!keep.has(k)) savedAs(r, k, s[k] ?? null, madeAt.get(sent.get(k) ?? ""));
       /* kept, or refused for good (already said): either way no longer waiting */
       ks.forEach((k) => (o === "retry" ? again.add(k) : !keep.has(k) && settle(owner, k, sent.get(k))));
       return true;
@@ -1456,6 +1637,12 @@ export function dropSaves(o: { keepOutbox?: boolean } = {}) {
   marks.clear();
   replay.clear();
   waitedBefore.clear();
+  removals.clear();
+  failedWrites.clear();
+  madeAt.clear();
+  sameAt.clear();
+  forgetNotSaved();
+  unkept = null;
   halted = false;
   resumed = null;
   waiting(false);
@@ -1506,6 +1693,11 @@ export async function saveNowWhy(key: string, before: string): Promise<SaveNowAn
     refused(NO_ROOM);
     return "refused";
   }
+  /* the change just pressed could not be kept here (storageFull said so): what is here is the value before it */
+  if (justFailed(key)) {
+    failedWrites.delete(key);
+    return "refused";
+  }
   const mark = marks.get(key);
   /* (nothing written now: what waits is the earlier change itself) */
   const earlier = waitedBefore.get(key) === true || (value === before && mark !== undefined);
@@ -1525,6 +1717,7 @@ export async function saveNowWhy(key: string, before: string): Promise<SaveNowAn
     const fixed = await takeBackSlug(owner, value, false);
     if (fixed !== "newer" && !halted && signedInAs() === owner) {
       const back = typeof fixed === "object" ? fixed.setup : before;
+      noteNotSaved(r?.result ?? "slug-taken", key, { kept: back, parts: ["slug"] });
       replaceAccountValue(key, back, value);
       queueSave(key, back);
     } else if (fixed === "newer") settle(owner, key, mark);
@@ -1532,6 +1725,17 @@ export async function saveNowWhy(key: string, before: string): Promise<SaveNowAn
   }
   /* the session is gone (or signed out while it went): the change waits in the outbox for this account's next sign-in */
   if (halted || keep.has(key)) return "waiting";
+  /* no answer: the server may have kept it all the same. Asked, and when it has this very value it is saved. */
+  const there = o === "retry" ? await serverValue(key) : undefined;
+  if (there && signedInAs() === owner && !halted && (there.value === value || (value !== null && there.value !== null && sameButFiles(value, there.value)))) {
+    if (value !== null && there.value !== null && there.value !== value) replaceAccountValue(key, there.value, value);
+    if (LIST_KEYS.has(key) || VERSION_KEYS.has(key)) writeBases(owner, { [key]: baseOf(key, there.v, there.value) });
+    noteSaved(key, there.value, madeAt.get(mark ?? ""));
+    settle(owner, key, mark);
+    nothingWaits();
+    window.dispatchEvent(new CustomEvent(SAVES_CONFIRMED, { detail: [key] }));
+    return "ok";
+  }
   /* not kept, with an earlier change under it still waiting: that one waits again, at once (the tab may close now). Not
      when the store is not ready to sell: this change can't cause that alone, and outcome took the server's copy. */
   if (o !== "ok" && earlier && r?.result !== "not-ready" && signedInAs() === owner && !pending.has(key) && marks.get(key) === mark) {
@@ -1552,6 +1756,7 @@ export async function saveNowWhy(key: string, before: string): Promise<SaveNowAn
     }
     return o === "stop" ? "refused" : "offline";
   }
+  if (o === "ok") savedAs(r, key, value, madeAt.get(mark ?? ""));
   /* kept, or not kept and not tried again (it is undone below): no longer waiting */
   settle(owner, key, mark);
   nothingWaits();
@@ -1560,7 +1765,7 @@ export async function saveNowWhy(key: string, before: string): Promise<SaveNowAn
   const why = o === "stop" ? "refused" : "offline";
   /* a newer change of it since is not undone */
   if (signedInAs() !== owner || marks.has(key) || pending.has(key)) return why;
-  const real = await serverValue(key);
+  const real = (there ?? (await serverValue(key)))?.value;
   if (value !== null && !halted && signedInAs() === owner) replaceAccountValue(key, real ?? before, value);
   return why;
 }
@@ -1576,9 +1781,11 @@ export async function saveFromPreview(key: string, value: string): Promise<boole
   if (!owner || halted || missingHere(key)) return false;
   const before = accountValue(key);
   const set = { [key]: value };
+  const at = stamp();
   const r = await put(set, [], owner);
   if (halted || signedInAs() !== owner) return false;
   if (outcome(r, set, owner) !== "ok" || !r || r.refused?.[key]) return false;
+  savedAs(r, key, value, at);
   /* the browser's storage event tells the dashboard tab (Dashboard.tsx reads the switch again) */
   restoreAccountValue(key, value, before);
   return true;
@@ -1605,15 +1812,16 @@ export async function takeServerCopy(key: string): Promise<boolean> {
   }
 }
 
-/* One key as the server has it: null when it has none, undefined when it can't be asked */
-async function serverValue(key: string): Promise<string | null | undefined> {
+/* One key as the server has it (null: none), with its version ("" for none); undefined when it can't be asked */
+async function serverValue(key: string): Promise<{ value: string | null; v: string } | undefined> {
   if (halted) return undefined;
   try {
     const r = await fetch(`/api/store?keys=${encodeURIComponent(key)}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
     if (!r.ok || halted) return undefined;
-    const j = (await r.json()) as { data?: Record<string, unknown> };
+    const j = (await r.json()) as { data?: Record<string, unknown>; versions?: Record<string, unknown> };
     if (!j.data || typeof j.data !== "object") return undefined;
-    return typeof j.data[key] === "string" ? (j.data[key] as string) : null;
+    const v = j.versions?.[key];
+    return { value: typeof j.data[key] === "string" ? (j.data[key] as string) : null, v: typeof v === "string" ? v : "" };
   } catch {
     return undefined;
   }

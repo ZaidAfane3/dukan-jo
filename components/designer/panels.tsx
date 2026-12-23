@@ -5,7 +5,7 @@ import { latin } from "../digits";
 import { foldText, searchMatches } from "../foldText";
 import { usePrefs } from "../Prefs";
 import type { Lang } from "../content";
-import { arCount as arCounted } from "../arCount";
+import { arCount as arCounted, arFew, arManyAt, countNum } from "../arCount";
 import { drawnWhere, cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, dropNavHidden, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newFaq, FAQ_ROWS_MAX, type FaqRow, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook, type ProductTab, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX, type FeaturedSource } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
 import { MAX_LICENSES, showsRatings } from "../storefront/config";
@@ -3962,7 +3962,7 @@ const itemWords = {
 
 /* The lists with a limit: their name beside the count and what is said when one is full (see LimitLine). In Arabic the noun after
    the number is plural from 3 to 10 ("8 روابط") and singular from 11 ("12 رأيًا"). */
-const arCount = (n: number, plural: string, one: string) => `${n} ${n >= 3 && n <= 10 ? plural : one}`;
+const arCount = (n: number, plural: string, one: string) => `${countNum(n)} ${arFew(n) ? plural : arManyAt(n, one)}`;
 const enLimit = (counted: string, things: string): LimitText => ({ counted, full: (n) => `You can add up to ${n} ${things}` });
 const arLimit = (counted: string, plural: string, one: string): LimitText => ({ counted, full: (n) => `يمكنك إضافة ${arCount(n, plural, one)} كحد أقصى` });
 const limitWords: Record<Lang, Record<"messages" | "reviews" | "promises" | "items" | "links" | "pictures" | "backgrounds" | "banners" | "words" | "buttons" | "columns" | "tabs" | "products" | "categories" | "blocks", LimitText>> = {

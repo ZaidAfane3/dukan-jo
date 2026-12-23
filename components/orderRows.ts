@@ -54,6 +54,22 @@ export function gone<T extends Listed>(list: T[], fetched: T[], more: boolean, n
   return kept.length === list.length ? list : kept;
 }
 
+/** An archive list's page (`got`) against the orders already here: the server's row replaces an older copy of the same
+    order (none is added), and one that was in that list by its copy here (`inList`), in the stretch the page covers, and
+    is not in the answer has left it (moved from another tab or device), so its old copy goes. `more`: older pages are
+    still there; `before`: the page holds only orders older than that one. Orders with a newer row here are kept. */
+export function settle<T extends Listed>(list: T[], got: T[], inList: (x: T) => boolean, more: boolean, newer: Newer, before?: string): T[] {
+  const fresh = new Map(got.flatMap((x) => (x.serverId ? [[x.serverId, x] as const] : [])));
+  const floor = more && fresh.size ? [...fresh.keys()].map((id) => BigInt(id)).reduce((a, b) => (b < a ? b : a)) : null;
+  const covered = (id: string) => (floor === null || BigInt(id) >= floor) && (!before || BigInt(id) < BigInt(before));
+  return list.flatMap((x) => {
+    const id = x.serverId;
+    if (!id || newer(id)) return [x];
+    const now = fresh.get(id);
+    return now ? [now] : inList(x) && covered(id) ? [] : [x];
+  });
+}
+
 /** The list with an order just moved: in its place, or added when the list did not have it (opened from the archive's
     chips) and it is on the board now */
 export function placeMoved<T extends Listed>(list: T[], moved: T): T[] {

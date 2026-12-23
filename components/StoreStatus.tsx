@@ -75,7 +75,8 @@ const SHOWN = STORE_STATUS_EVENT;
     kept (saveTook false), this browser holds the server's state again (saveNowWhy put it back). */
 async function putStatus(on: boolean): Promise<SaveNowAnswer> {
   const before = maintenanceText(loadMaintenance());
-  saveMaintenance({ on, message: { en: "", ar: "" } });
+  /* no room to keep it here: nothing was sent (serverSync.ts storageFull says why) */
+  if (!saveMaintenance({ on, message: { en: "", ar: "" } })) return "refused";
   const save = saveNowWhy(MAINTENANCE_KEY, before);
   const job = save.then(saveTook);
   inFlight = job;

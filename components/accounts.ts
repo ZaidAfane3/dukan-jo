@@ -1,6 +1,6 @@
 import { timeoutSignal } from "./timeoutSignal";
 import { accountData, demoActive, freezeAccount, replaceAccountData, signedInAs, signInAs, storedValue } from "./demoSandbox";
-import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, holdStore, leaveWithoutAsking, noteNoRoom, ONLINE_KEYS, pauseSaves, renameAccount, resendOldPictures, resumeSaves, sayNoRoom, sendAllWaiting, setOnlineRev, stopSaves, takeLive, waitingKeys, watchChanges, whenSignedOut } from "./serverSync";
+import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, holdStore, leaveWithoutAsking, noteNoRoom, ONLINE_KEYS, pauseSaves, removedHere, renameAccount, resendOldPictures, resumeSaves, sayNoRoom, sendAllWaiting, setOnlineRev, stopSaves, takeLive, waitingKeys, watchChanges, whenSignedOut } from "./serverSync";
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
 import { loadDrafts } from "./ticketDrafts";
 import { keepUnsavedWork, releaseTab, tabState } from "./oneTab";
@@ -96,6 +96,13 @@ const markSynced = () => {
   }
 };
 
+/* Of the keys to keep as this browser has them (`keys`), the ones it can: a key that is not here and was not removed here
+   either (it had no room, or another tab only touched it) is taken from the server, never taken for one he deleted */
+const keptHere = (server: Record<string, string>, keys: Iterable<string>): Set<string> => {
+  const local = accountData();
+  return new Set([...keys].filter((k) => k in local || !(k in server) || removedHere(k)));
+};
+
 /* The server's copy of the store, except the keys this browser has a change of that the server has not confirmed yet
    (serverSync.ts outbox): the server's value of those is older, so this browser's stays */
 function serverCopyKeeping(server: Record<string, string>, keep: Set<string>): Record<string, string> {
@@ -115,7 +122,7 @@ async function loadStore(keep: Set<string> = new Set()): Promise<boolean> {
   const r = await call("/api/store", "GET");
   const newer = changedSince();
   if (r?.status !== 200 || !r.reply.data) return false;
-  const kept = new Set([...keep, ...waitingKeys(), ...newer]);
+  const kept = keptHere(r.reply.data, [...keep, ...waitingKeys(), ...newer]);
   /* with the versions of the lists taken, which their next save names (serverSync.ts, listMerge.ts) */
   const out = holdStore(serverCopyKeeping(r.reply.data, kept), r.reply.data, r.reply.versions, kept);
   /* the products and coupons just taken include the store's orders up to this one (serverSync.ts) */
@@ -712,7 +719,7 @@ export async function syncOnOpen() {
   if (r?.status !== 200 || !r.reply.data || leaving) return;
   markSynced();
   /* the server's copy, but a change this browser has not had confirmed yet is newer: it stays */
-  const kept = new Set([...keep, ...waitingKeys(), ...newer]);
+  const kept = keptHere(r.reply.data, [...keep, ...waitingKeys(), ...newer]);
   const local = accountData();
   const server = serverCopyKeeping(r.reply.data, kept);
   const same = Object.keys(local).length === Object.keys(server).length && Object.entries(server).every(([k, v]) => local[k] === v);

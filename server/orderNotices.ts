@@ -141,27 +141,51 @@ export function orderReceivedSoon(accountId: string | number, orderId: string | 
   void sendOrderNotice(String(accountId), String(orderId), "received").catch((e) => console.error("[order notices] received could not be sent:", (e as Error)?.message ?? e));
 }
 
-async function sendOrderNotice(accountId: string, orderId: string, step: NoticeStep): Promise<void> {
-  if (!emailOn() && !isDev()) return;
+/* the day's allowance a step's email takes from. «وصلنا طلبك» has one of its own (the same number): it goes for every
+   order a stranger can place from the store's page, so a flood of those can't use up the one the later steps and the
+   invoice share. */
+const dayKey = (accountId: string, step: NoticeStep) => (step === "received" ? `order-received-shop:${accountId}` : `order-notice-shop:${accountId}`);
+
+/* what a step's email of this order needs, or null when it is not sent: the rules at the top of this file, but the two
+   that take something (the day's allowance and the once-per-order claim). The sending and orderNoticeGoes both ask it. */
+async function noticeReady(accountId: string, orderId: string, step: NoticeStep) {
+  if (!emailOn() && !isDev()) return null;
   const { steps, perDay } = await allowedSteps();
   const saved = (await savedOf(accountId)).get(step);
   /* the step's own email is on (Diwan and the merchant) */
   const on = steps.includes(step) && (saved ? saved.on : NOTICE_ON_DEFAULT[step]);
-  if (!on) return;
+  if (!on) return null;
   const pool = await db();
   const shop = await shopOf(pool, accountId);
-  if (!shop || shop.status === "suspended") return;
+  if (!shop || shop.status === "suspended") return null;
   const o = await orderForEmail(pool, accountId, { id: orderId }, shop.store, "customer");
   const to = o?.email ?? "";
-  if (!o || !to) return;
+  if (!o || !to) return null;
   /* nothing goes out for delivery when the customer picks it up, or nothing is delivered */
   const way = noticeWay(o);
-  if (step === "shipping" && way !== "delivery") return;
+  if (step === "shipping" && way !== "delivery") return null;
+  return { perDay, saved, pool, shop, o, to, way };
+}
 
-  /* the day's allowance first, then the claim: two changes at once can't both send, and a refused one takes nothing.
-     «وصلنا طلبك» has an allowance of its own (the same number): it goes for every order a stranger can place from the
-     store's page, so a flood of those can't use up the one the later steps and the invoice share. */
-  const back = reserveTry(step === "received" ? `order-received-shop:${accountId}` : `order-notice-shop:${accountId}`, perDay, 24 * 60);
+/** Whether changing the order to this status emails its customer: the same rules as the sending, taking nothing (the
+    confirm box on the Orders page says so before the merchant agrees) */
+export async function orderNoticeGoes(accountId: string, orderId: string, status: string): Promise<boolean> {
+  const step = Object.hasOwn(STEP_OF_STATUS, status) ? STEP_OF_STATUS[status] : null;
+  if (!step || !/^\d{1,18}$/.test(orderId)) return false;
+  const r = await noticeReady(accountId, orderId, step);
+  if (!r) return false;
+  if ((await r.pool.query(`SELECT 1 FROM store_order_notices_sent WHERE order_id = $1 AND step = $2`, [orderId, step])).rows.length) return false;
+  const back = reserveTry(dayKey(accountId, step), r.perDay, 24 * 60);
+  back?.();
+  return !!back;
+}
+
+async function sendOrderNotice(accountId: string, orderId: string, step: NoticeStep): Promise<void> {
+  const ready = await noticeReady(accountId, orderId, step);
+  if (!ready) return;
+  const { perDay, saved, pool, shop, o, to, way } = ready;
+  /* the day's allowance first, then the claim: two changes at once can't both send, and a refused one takes nothing */
+  const back = reserveTry(dayKey(accountId, step), perDay, 24 * 60);
   if (!back) return void console.warn(`[order notices] store ${accountId} reached its ${perDay} order emails for the day`);
   /* the step's own email, once per order */
   const took = (await pool.query(`INSERT INTO store_order_notices_sent (order_id, step) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1`, [orderId, step])).rows.length > 0;

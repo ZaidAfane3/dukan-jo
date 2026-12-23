@@ -123,8 +123,9 @@
 html { --side-w: 268px; }
 html[data-side="collapsed"] { --side-w: 76px; }
 @media (min-width: 1024px) {
-  /* Only the page itself makes room for the sidebar, not popups that reuse the .dash colors. */
-  .dash.min-h-screen {
+  /* Only a dashboard page itself makes room for the sidebar: not popups that reuse the .dash colors, and not a
+     customer's page with no sidebar (the invoice and return links: a <main>). */
+  div.dash.min-h-screen {
     padding-inline-start: var(--side-w);
     transition: padding-inline-start .35s cubic-bezier(.22, 1, .36, 1);
   }
@@ -1334,3 +1335,16 @@ button[data-save-state="offline"] {
 .dz-stall:hover .dz-awning { transform: scaleY(1.18); }
 .dz-stall:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .dz-stall, .dz-awning { transition: none; } }
+
+/* A dashboard table that ends in an amount (the Wallet's payments, the latest orders, the Orders list) on a phone: every
+   column fits, so the amount and its status show without sliding; a way to pay is its mark alone (its name is still read
+   out), and a status may take two lines */
+@media (max-width: 560px) {
+  .dk-money-tbl :is(th, td) { padding-inline: 2px !important; }
+  .dk-money-tbl th { font-size: 11px !important; white-space: normal !important; }
+  .dk-money-tbl td { font-size: 12.5px !important; overflow-wrap: anywhere; }
+  .dk-money-tbl td:first-child { white-space: nowrap; }
+  .dk-money-tbl :is(td:last-child, .dk-stage) { overflow-wrap: normal; white-space: normal !important; }
+  .dk-money-tbl .dk-way > span ~ span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .dk-money-tbl .dk-stage { padding-inline: 5px; font-size: 11px; line-height: 16px; }
+}

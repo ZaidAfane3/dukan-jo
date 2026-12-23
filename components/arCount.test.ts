@@ -1,10 +1,14 @@
 /* Arabic counts in their counted form: 1, 2, 3 to 10, 11 to 99, then 100, 103, 111 */
 import { describe, expect, it } from "vitest";
-import { arCount, arFew, arNoun, secondsText, viewsText, visitsText } from "./arCount";
+import { arCount, arFew, arNoun, lettersText, ordersText, secondsText, viewsText, visitsText } from "./arCount";
+import { deliveredText, ordersText as cardOrders } from "./bastahCard";
 import { content } from "./content";
 import { boardCopy, piecesText } from "./ordersContent";
 import { productsCopy } from "./productsContent";
 import { waitText } from "./Reminders";
+import { listingProblemText } from "./themeListing";
+import { daysWords, returnsCopy } from "./returnsContent";
+import { productCount } from "./storefront/search";
 import { reportsCopy } from "./reportsContent";
 
 const b = boardCopy.ar;
@@ -16,6 +20,27 @@ describe("Arabic counts", () => {
       "منتج واحد", "منتجان", "3 منتجات", "10 منتجات", "11 منتجًا", "99 منتجًا", "100 منتج", "101 منتج", "102 منتج", "103 منتجات", "111 منتجًا", "200 منتج",
     ]);
     expect([2, 3, 10, 11, 103].map(arFew)).toEqual([false, true, true, false, true]);
+  });
+  /* 24 Dec 2026: none takes the singular, and every count from a thousand has its comma, in both languages */
+  const N = [0, 1, 2, 3, 10, 11, 99, 100, 101, 103, 1000];
+  it("orders at every form, none and a thousand too", () => {
+    const ar = ["0 طلب", "طلب واحد", "طلبان", "3 طلبات", "10 طلبات", "11 طلبًا", "99 طلبًا", "100 طلب", "101 طلب", "103 طلبات", "1,000 طلب"];
+    expect(N.map((n) => ordersText(n, true))).toEqual(ar);
+    expect(N.map((n) => cardOrders(n, "ar"))).toEqual(ar);
+    expect([1, 1000].map((n) => cardOrders(n, "en"))).toEqual(["1 order", "1,000 orders"]);
+    expect([0, 2, 3, 11, 1250].map((n) => deliveredText(n, "ar"))).toEqual(["0 طلب مُسلَّم", "طلبان مُسلَّمان", "3 طلبات مُسلَّمة", "11 طلبًا مُسلَّمًا", "1,250 طلبًا مُسلَّمًا"]);
+    expect(reportsCopy.ar.sec.perCustomerFrom(0, 0)).toBe("0 طلب من 0 عميل");
+    expect(reportsCopy.ar.sec.units(1250)).toBe("1,250 قطعة");
+  });
+  it("the counts that were written by hand", () => {
+    expect(N.map((n) => productCount(n, "ar"))).toEqual(["لا منتجات", "منتج واحد", "منتجان", "3 منتجات", "10 منتجات", "11 منتجًا", "99 منتجًا", "100 منتج", "101 منتج", "103 منتجات", "1,000 منتج"]);
+    expect(productCount(1000, "en")).toBe("1,000 products");
+    expect(N.map((n) => daysWords(n, "ar"))).toEqual(["0 يوم", "يوم واحد", "يومان", "3 أيام", "10 أيام", "11 يومًا", "99 يومًا", "100 يوم", "101 يوم", "103 أيام", "1,000 يوم"]);
+    expect([3, 11, 100, 1000].map(returnsCopy.ar.exceptSome)).toEqual(["3 منتجات لا يمكن إرجاعها.", "11 منتجًا لا يمكن إرجاعها.", "100 منتج لا يمكن إرجاعها.", "1,000 منتج لا يمكن إرجاعها."]);
+    expect([3, 11, 100, 1000].map(productsCopy.ar.undoHidden)).toEqual(["أُخفيت 3 منتجات من متجرك", "أُخفي 11 منتجًا من متجرك", "أُخفي 100 منتج من متجرك", "أُخفي 1,000 منتج من متجرك"]);
+    expect([productsCopy.en.undoBin(1250), boardCopy.en.selectedMany(1250)]).toEqual(["1,250 products deleted", "1,250 orders selected"]);
+    expect([10, 40, 100, 150].map(lettersText)).toEqual(["10 أحرف", "40 حرفًا", "100 حرف", "150 حرفًا"]);
+    expect(listingProblemText({ field: "name", why: "long", lang: "ar", max: 101 } as never, "ar")).toContain("101 حرف.");
   });
   it("the orders board and the archive", () => {
     expect([2, 3, 11, 100].map(b.selectedMany)).toEqual(["طلبان محددان", "3 طلبات محددة", "11 طلبًا محددًا", "100 طلب محدد"]);

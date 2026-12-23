@@ -8,7 +8,7 @@ import {
   type CampaignChannel, type CampaignContent, type CampaignField, type CampaignProblem, type CampaignWho, type UnsubReason,
 } from "./campaignRules";
 import { brandName, dateLocale, type Lang } from "./content";
-import { arCount } from "./arCount";
+import { arCount, countNum, lettersText } from "./arCount";
 import { DashboardBar } from "./DashboardBar";
 import { DashModal as Modal } from "./DashModal";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
@@ -140,7 +140,7 @@ const copy = {
       bodyPh: "Write your message here…",
       mobileBodyPh: "Write a short message…",
       bodyHint: "Plain text: each line becomes a paragraph.",
-      sms: (c: number, p: number) => `${c} characters · ${p === 1 ? "1 SMS" : `${p} SMS`}`,
+      sms: (c: number, p: number) => `${countNum(c)} ${c === 1 ? "character" : "characters"} · ${p === 1 ? "1 SMS" : `${p} SMS`}`,
       addButton: "Add a link button",
       addLink: "Add a link",
       buttonLabel: "Button text",
@@ -160,7 +160,7 @@ const copy = {
       anyTime: "Any time",
       dayN: (d: number) => (d === 365 ? "12 months" : `${d} days`),
       minOrders: "At least",
-      orders: (n: number) => (n === 1 ? "1 order" : `${n} orders`),
+      orders: (n: number) => (n === 1 ? "1 order" : `${countNum(n)} orders`),
       ordersNote: "Order filters keep only customers who ordered (cancelled and refunded orders don't count).",
       willEmail: (n: number) => `Will be sent to ~${enCustomers(n)} (who have an email)`,
       willMobile: (n: number) => `Will be sent to ~${enCustomers(n)} (who have a mobile number)`,
@@ -291,7 +291,7 @@ const copy = {
       bodyPh: "اكتب رسالتك هنا…",
       mobileBodyPh: "اكتب رسالة قصيرة…",
       bodyHint: "نص عادي: كل سطر يصبح فقرة.",
-      sms: (c: number, p: number) => `${c === 1 ? "حرف واحد" : c === 2 ? "حرفان" : c % 100 >= 3 && c % 100 <= 10 ? `${c} أحرف` : `${c} حرفًا`} · ${p === 1 ? "رسالة نصية واحدة" : p === 2 ? "رسالتان نصيتان" : `${p} رسائل نصية`}`,
+      sms: (c: number, p: number) => `${c === 2 ? "حرفان" : lettersText(c)} · ${arCount(p, { one: "رسالة نصية واحدة", two: "رسالتان نصيتان", few: "رسائل نصية", many: "رسالة نصية" })}`,
       addButton: "إضافة زر رابط",
       addLink: "إضافة رابط",
       buttonLabel: "نص الزر",
@@ -334,10 +334,10 @@ const copy = {
       started: "بدأ إرسال هذه الحملة، فلا يمكن تعديلها بعد الآن. لم تُحفظ تعديلاتك هنا؛ أغلق هذه النافذة لتراها في القائمة.",
     },
     problems: {
-      subject: { missing: "اكتب عنوان البريد.", long: `حتى ${CAMPAIGN_MAX.subject} حرفًا.` },
-      heading: { long: `حتى ${CAMPAIGN_MAX.heading} حرفًا.` },
+      subject: { missing: "اكتب عنوان البريد.", long: `حتى ${lettersText(CAMPAIGN_MAX.subject)}.` },
+      heading: { long: `حتى ${lettersText(CAMPAIGN_MAX.heading)}.` },
       body: { missing: "اكتب محتوى الرسالة.", long: "الرسالة أطول من المسموح." },
-      buttonLabel: { missing: "اكتب نص الزر.", long: `حتى ${CAMPAIGN_MAX.buttonLabel} حرفًا.` },
+      buttonLabel: { missing: "اكتب نص الزر.", long: `حتى ${lettersText(CAMPAIGN_MAX.buttonLabel)}.` },
       buttonUrl: { missing: "أضف رابط الزر.", link: "استخدم رابطًا لصفحة من متجرك (انظر أدناه)." },
       empty: "اكتب شيئًا أولًا.",
     },

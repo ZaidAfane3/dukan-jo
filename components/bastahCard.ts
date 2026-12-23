@@ -1,3 +1,4 @@
+import { arFew, arManyAt, ordersText as orders } from "./arCount";
 import type { CardSettings } from "./diwan/platformSettings";
 import type { StatusKey } from "./ordersContent";
 
@@ -54,24 +55,19 @@ export type WalletData = {
   period: { from: string; to: string; today: string; sales: number; byPay: Record<WalletPay, number>; cashToCollect: number };
   /* the ways to pay the store has on now (his choice of what Bastah has on) */
   pays: WalletPay[];
-  /* the table's orders: the period's newest; rowsCut: how many of its older ones were left out (the table says so) */
+  /* the table's orders: the period's newest; rowsCut: how many of its older ones were left out, rowsCutBy: of each way to pay
+     (not sent by a server from before it); the table says so */
   rows: WalletRow[];
   rowsCut: number;
+  rowsCutBy?: Record<WalletPay, number>;
   now: number;
 };
 
 /** The words for a count of orders, with Arabic's counting forms */
 export function ordersText(n: number, lang: "en" | "ar"): string {
-  if (lang !== "ar") return `${n} ${n === 1 ? "order" : "orders"}`;
-  const r = n % 100;
-  if (n === 1) return "طلب واحد";
-  if (n === 2) return "طلبان";
-  if (r >= 3 && r <= 10) return `${n} طلبات`;
-  if (r >= 11) return `${n} طلبًا`;
-  return `${n} طلب`;
+  return orders(n, lang === "ar");
 }
 export function deliveredText(n: number, lang: "en" | "ar"): string {
   if (lang !== "ar") return `${ordersText(n, lang)} delivered`;
-  const r = n % 100;
-  return `${ordersText(n, lang)} ${n === 1 ? "مُسلَّم" : n === 2 ? "مُسلَّمان" : r >= 3 && r <= 10 ? "مُسلَّمة" : r >= 11 ? "مُسلَّمًا" : "مُسلَّم"}`;
+  return `${ordersText(n, lang)} ${n === 1 ? "مُسلَّم" : n === 2 ? "مُسلَّمان" : arFew(n) ? "مُسلَّمة" : arManyAt(n, "مُسلَّمًا")}`;
 }

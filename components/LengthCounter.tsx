@@ -1,3 +1,4 @@
+import { lettersText } from "./arCount";
 import { cleanLine } from "./safe";
 
 /* A name that is too long is refused, never cut. While he types, the field shows how long it is once it is close to the
@@ -8,7 +9,7 @@ import { cleanLine } from "./safe";
 export const lineLength = (s: string) => cleanLine(s, 100_000).length;
 
 /** What to say when a name is over its limit. */
-export const nameTooLong = (max: number) => ({ en: `Names can be up to ${max} letters.`, ar: `يمكن أن يصل الاسم إلى ${max} حرفًا.` });
+export const nameTooLong = (max: number) => ({ en: `Names can be up to ${max} letters.`, ar: `يمكن أن يصل الاسم إلى ${lettersText(max)}.` });
 
 /** The counter shows from this many characters before the limit. */
 const NEAR = 10;

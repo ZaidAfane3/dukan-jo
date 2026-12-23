@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePrefs } from "./Prefs";
 import { SIGNED_OUT_ELSEWHERE, SIGNED_OUT_NOTE } from "./accounts";
 import { onAccountChange } from "./accountChange";
@@ -10,13 +10,14 @@ import { askPlanHref, type PlanAsk } from "./plans";
 import { usePlan } from "./planClient";
 import { planLockWords } from "./PlanLock";
 import { signInAddress } from "./safe";
-import { lastNotReady, noRoomKeys, SAVE_REFUSED, SAVE_WAITING, THEME_NOT_BOUGHT } from "./serverSync";
+import { BACKGROUND_WENT, lastNotReady, noRoomKeys, SAVE_REFUSED, SAVE_WAITING, THEME_NOT_BOUGHT } from "./serverSync";
 import { notSavedText } from "./ReadyToSell";
+import { forgetNotSaved, noteShown, SAVE_PUT_RIGHT, stillNotSaved } from "./notSaved";
 import { StackToast, ToastHost } from "./dash/Toast";
 
 /* Says so when the server refused to keep a change for good (serverSync.ts SAVE_REFUSED): the page already shows the
    change, so without this the merchant would think it was saved. A suspended store is sent to its own page, so only
-   these are said here. Shown on every merchant page, the store designer too (mounted by DemoBoot). It also says, once,
+   these are said here; each goes once what it is about is saved (notSaved.ts). Shown on every merchant page, the store designer too (mounted by DemoBoot). It also says, once,
    that a tab was sent to sign in because its session ended (accounts.ts SIGNED_OUT_NOTE), and, until they have gone,
    that changes could not reach the server yet and wait in this browser (serverSync.ts SAVE_WAITING). Both are toasts in
    the shared stack (components/dash/Toast.tsx), which stay until closed; this also draws that stack on every merchant
@@ -28,6 +29,10 @@ export const words = {
     "media-full": "A picture was not saved: your store's space for pictures is full. Remove some pictures, then try again.",
     "background-gone": "The page background was not saved: its file is no longer on this device or can't be used. Choose it again in the store designer.",
     "media-day": "A picture was not saved: you've uploaded a lot today. Try again tomorrow.",
+    /* the design was saved, its new page background not yet (serverSync.ts keepLiveBackground) */
+    "background-day": "Your store keeps the page background it had, because you've uploaded a lot today. The new one is still in the store designer, not saved. Save it there again tomorrow.",
+    "background-full": "Your store keeps the page background it had, because its space for pictures is full. The new one is still in the store designer, not saved. Remove some pictures, then save it there again.",
+    "background-later": "Your store keeps the page background it had, because the new one could not be uploaded. It is still in the store designer, not saved. Save it there again in a little while.",
     invalid: "Some changes could not be saved. Reload the page and try again.",
     "slug-taken": "Your store link was not saved: another store already uses it. Choose another link.",
     "slug-reserved": "Your store link was not saved: this name is reserved. Choose another link.",
@@ -49,6 +54,9 @@ export const words = {
     "media-full": "لم تُحفظ إحدى الصور: امتلأت مساحة الصور في متجرك. احذف بعض الصور ثم حاول مرة أخرى.",
     "background-gone": "لم تُحفظ خلفية الصفحة: ملفها لم يعد على هذا الجهاز أو لا يمكن استخدامه. اخترها مرة أخرى في مصمم المتجر.",
     "media-day": "لم تُحفظ إحدى الصور: رفعت الكثير اليوم. حاول مرة أخرى غدًا.",
+    "background-day": "بقيت خلفية صفحة متجرك كما كانت، لأنك رفعت الكثير اليوم. الخلفية الجديدة ما زالت في مصمم المتجر دون حفظ. احفظها هناك مرة أخرى غدًا.",
+    "background-full": "بقيت خلفية صفحة متجرك كما كانت، لأن مساحة الصور في متجرك امتلأت. الخلفية الجديدة ما زالت في مصمم المتجر دون حفظ. احذف بعض الصور ثم احفظها هناك مرة أخرى.",
+    "background-later": "بقيت خلفية صفحة متجرك كما كانت، لأن الخلفية الجديدة لم تُرفع. ما زالت في مصمم المتجر دون حفظ. احفظها هناك مرة أخرى بعد قليل.",
     invalid: "تعذّر حفظ بعض التعديلات. أعد تحميل الصفحة وحاول مرة أخرى.",
     "slug-taken": "لم يُحفظ رابط متجرك: متجر آخر يستخدمه. اختر رابطًا آخر.",
     "slug-reserved": "لم يُحفظ رابط متجرك: هذا الاسم محجوز. اختر رابطًا آخر.",
@@ -102,6 +110,9 @@ export function SaveNotice() {
   const [held, setHeld] = useState<readonly PlanWhy[]>([]);
   /* for "theme-not-bought": the theme, so "Buy it" opens the theme store on it */
   const [theme, setTheme] = useState("");
+  /* counts the times it was said: the same reason on a later press comes in again, not on the same one */
+  const [times, setTimes] = useState(0);
+  const saidAt = useRef(0);
   /* for "not-ready": what the server said this store is missing (serverSync.ts lastNotReady), so the note names it */
   const [reason, setReason] = useState<{ missing: unknown; why: unknown } | null>(null);
   /* changes that could not reach the server yet: said until they have gone (serverSync.ts SAVE_WAITING) */
@@ -136,6 +147,7 @@ export function SaveNotice() {
     () =>
       onAccountChange(() => {
         setHeld([]);
+        forgetNotSaved();
         setWhy((w) => (w === "signed-out" || w === "signed-out-elsewhere" ? w : null));
       }),
     [],
@@ -155,24 +167,38 @@ export function SaveNotice() {
     const on = (e: Event) => {
       const d = (e as CustomEvent<unknown>).detail;
       setHeld((now) => joinPlan(now, d));
+      if (typeof d === "string") noteShown(d);
       if (said(d)) {
         setWhy(d);
-        setTheme("");
-        setReason(d === "not-ready" ? lastNotReady() : null);
+        if (Date.now() - saidAt.current > 900) setTimes((n) => n + 1);
+        saidAt.current = Date.now();
+        if (d === "not-ready") setReason(lastNotReady());
       }
     };
     /* a paid theme he has not bought was not put on the store (serverSync.ts THEME_NOT_BOUGHT): detail is its id */
     const onTheme = (e: Event) => {
       const d = (e as CustomEvent<unknown>).detail;
+      noteShown("theme-not-bought");
       setWhy("theme-not-bought");
       setTheme(typeof d === "string" && /^[a-z][a-z0-9-]{1,30}$/.test(d) ? d : "");
     };
     const wait = (e: Event) => setWaiting((e as CustomEvent<unknown>).detail === true);
+    const went = () => setWhy((now) => (now === "background-day" || now === "background-full" || now === "background-later" ? (stillNotSaved().filter(said).pop() ?? null) : now));
+    /* saved after all: its note goes, and one it had taken the place of, about something still not saved, is back */
+    const right = (e: Event) => {
+      const d = (e as CustomEvent<unknown>).detail;
+      setHeld((now) => now.filter((x) => x !== d));
+      setWhy((now) => (now === d ? (stillNotSaved().filter(said).pop() ?? null) : now));
+    };
+    window.addEventListener(SAVE_PUT_RIGHT, right);
     window.addEventListener(SAVE_REFUSED, on);
+    window.addEventListener(BACKGROUND_WENT, went);
     window.addEventListener(THEME_NOT_BOUGHT, onTheme);
     window.addEventListener(SAVE_WAITING, wait);
     return () => {
+      window.removeEventListener(SAVE_PUT_RIGHT, right);
       window.removeEventListener(SAVE_REFUSED, on);
+      window.removeEventListener(BACKGROUND_WENT, went);
       window.removeEventListener(THEME_NOT_BOUGHT, onTheme);
       window.removeEventListener(SAVE_WAITING, wait);
     };
@@ -225,7 +251,7 @@ export function SaveNotice() {
           key="refused"
           role="alert"
           tone="bad"
-          version={`${why}:${theme}:${lang}`}
+          version={`${why}:${theme}:${lang}:${times}`}
           title={
             <>
               {/* not ready to sell: exactly what this store is missing; the general words when the answer names nothing known */}
@@ -247,7 +273,10 @@ export function SaveNotice() {
           }
           closable
           closeLabel={w.close}
-          onClose={() => setWhy(null)}
+          onClose={() => {
+            forgetNotSaved(said);
+            setWhy(null);
+          }}
         />
       )}
     </>

@@ -12,7 +12,7 @@ const coupon = (x: Partial<Coupon>): Coupon => ({ id: "c", type: 0, name: "Sale"
 const free = (x: Partial<Coupon> = {}) => coupon({ id: "f", type: 1, name: "Free", kind: "shipping", dtype: "ship", value: 0, minOrder: 20, ...x });
 const both = { comb: { prod: true, order: true, ship: true } } as Partial<Coupon>;
 const input = (list: Coupon[], price: number, code?: string): DiscountInput => ({ list, code, lines: price ? [{ id: 1, qty: 1, price }] : [], delivery: true, city: "", fee: 3, customer: null, features: ALL_FEATURES, today: "2026-12-23", now: "12:00" });
-const more = (list: Coupon[], price: number) => moreForFree(input(list, price), 20);
+const more = (list: Coupon[], price: number) => moreForFree(input(list, price));
 
 describe("moreForFree", () => {
   it("no other discount: what is missing, and 0 once it has it", () => {
@@ -34,7 +34,53 @@ describe("moreForFree", () => {
   it("a code's own minimum: the amount the code is taken at", () => {
     const list = [free({ id: "s", code: "SHIP20", method: undefined }), coupon({})];
     expect(priceDiscounts(input(list, 18, "SHIP20")).refusal).toBe("min");
-    expect(moreForFree(input(list, 18, "SHIP20"), 20, "s")).toBe(2);
+    expect(moreForFree(input(list, 18, "SHIP20"), "s")).toBe(2);
+  });
+  it("two offers: the higher one counts when the lower doesn't go with his code", () => {
+    const list = [free({ id: "a" }), free({ id: "b", minOrder: 25, ...both }), coupon({ id: "t", code: "SAVE10", method: undefined, comb: { ship: true } })];
+    const i = { ...input(list, 20), code: "SAVE10" };
+    expect(priceDiscounts(i).freeDelivery).toBe(false);
+    expect(moreForFree(i)).toBe(7.78);
+    /* without the code the lower one is reached */
+    expect(more(list, 20)).toBe(0);
+  });
+  it("one offer, kept away until a discount that goes with it saves more", () => {
+    const list = [free({ minOrder: 30, comb: { prod: true, order: true } }), coupon({ id: "p", kind: "fixed", value: 1.1, dtype: "prod", picks: [1] }), coupon({ id: "o", ...both })];
+    const i: DiscountInput = { ...input(list, 0), fee: 1, lines: [{ id: 1, qty: 3, price: 3.335 }] };
+    const n = moreForFree(i) ?? 0;
+    expect(n).toBeGreaterThan(0);
+    expect(priceDiscounts({ ...i, lines: [...i.lines, { id: 2, qty: 1, price: n }] }).freeDelivery).toBe(true);
+  });
+  it("an offer for new customers or for more pieces is never the amount promised", () => {
+    expect(more([free({ minOrder: 25 }), free({ id: "n", minOrder: 20, who: "new" })], 10)).toBe(15);
+    expect(more([free({ minOrder: 25 }), free({ id: "q", minOrder: 0, minQty: 2 })], 10)).toBe(15);
+  });
+  it("the least there is, against every amount tried one by one", () => {
+    let seed = 7;
+    const pick = <T,>(a: T[]): T => a[(seed = (seed * 48271) % 2147483647) % a.length];
+    const comb = () => pick([{}, both, { comb: { order: true, ship: true } }, { comb: { prod: true, ship: true } }, { comb: { prod: true, order: true } }]);
+    for (let k = 0; k < 30; k++) {
+      const list = [
+        free({ id: "f1", minOrder: pick([5, 10, 12.5]), ...comb() }),
+        ...pick([[], [free({ id: "f2", minOrder: pick([15, 20]), ...comb() })]]),
+        coupon({ id: "d1", kind: pick(["percent", "fixed"] as const), value: pick([5, 10, 33.3]), minOrder: pick([0, 8, 14]), ...comb() }),
+        coupon({ id: "d2", dtype: "prod", picks: [1], value: pick([10, 50]), ...comb() }),
+        coupon({ id: "d3", kind: "fixed", value: pick([1, 5]), code: "CODE", method: pick([undefined, "auto"] as const), ...comb() }),
+      ] as Coupon[];
+      const i = input(list, pick([0.005, 3.335, 5, 7.25]), pick(["CODE", undefined]));
+      const at = (n: number) => priceDiscounts({ ...i, lines: [...i.lines, { id: 2, qty: 1, price: n / 100 }] }).freeDelivery;
+      let least: number | null = priceDiscounts(i).freeDelivery ? 0 : null;
+      for (let n = 1; least === null && n <= 4000; n++) if (at(n)) least = n / 100;
+      const said = moreForFree(i);
+      expect(said !== null && said > 40 ? null : said, JSON.stringify([i.code, i.lines, list])).toBe(least);
+    }
+  });
+  it("stays quick for a basket of 100 lines", () => {
+    const list = [free({ minOrder: 900 }), ...Array.from({ length: 30 }, (_, n) => coupon({ id: `d${n}`, dtype: n % 2 ? "prod" : "order", value: 1 + n, picks: Array.from({ length: 50 }, (_, j) => j + n) }))];
+    const i = { ...input(list, 1), lines: Array.from({ length: 100 }, (_, n) => ({ id: n + 1, qty: 2, price: 1.335 })) };
+    const t = performance.now();
+    moreForFree(i);
+    expect(performance.now() - t).toBeLessThan(500);
   });
   it("every amount said gets it, over many prices and percents", () => {
     for (let percent = 1; percent <= 99; percent += 7)
@@ -59,6 +105,22 @@ describe("the cart's line", () => {
     expect(cart([coupon({ value: 20 }), free()], 18)).not.toContain("free delivery");
     expect(cart([coupon({ value: 20 }), free()], 18, "ar")).not.toContain("للتوصيل المجاني");
     expect(cart([free()], 18, "ar")).toContain("باقي 2 د.أ للتوصيل المجاني");
+  });
+});
+
+describe("the line under cash", () => {
+  const details = (lang: "en" | "ar", p: object, more: object = {}) =>
+    renderToStaticMarkup(<CartPanel contained open showStep="details" onClose={() => {}} lang={lang} lines={[{ p: p as never, qty: 1 }]} products={[p as never]} setQty={() => {}} fd={{ on: false, min: 20 }} priceLanguage={lang} onCleared={() => {}} shipMode="own" ownFee={3} orderTo="s" {...more} />);
+  it("delivered, picked up, or nothing to deliver", () => {
+    const code = { ...product(5), noShip: true };
+    const pickup = { shipMode: null, pickup: true };
+    expect(details("en", product(5))).toContain("Pay in cash when you receive your order");
+    expect(details("ar", product(5))).toContain("ادفع نقدًا عند استلام الطلب");
+    expect(details("en", product(5), pickup)).toContain("Pay in cash when you collect your order from the store.");
+    expect(details("ar", product(5), pickup)).toContain("ادفع نقدًا عند استلام طلبك من المتجر.");
+    expect(details("en", code)).toContain("Pay the store in cash.");
+    expect(details("en", code)).not.toContain("when you receive your order");
+    expect(details("ar", code)).toContain("ادفع للمتجر نقدًا.");
   });
 });
 

@@ -113,6 +113,8 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     /* the sample store is in both languages: the other one's name and description too (components/productWords.ts) */
     ...(ar ? { nameEn: name[0] } : { nameAr: name[1] }),
     ...(extra.description ? (ar ? { descriptionEn: extra.description[0] } : { descriptionAr: extra.description[1] }) : {}),
+    ...(extra.notes ? (ar ? { notesEn: extra.notes[0] } : { notesAr: extra.notes[1] }) : {}),
+    ...(extra.badge ? (ar ? { badgeEn: extra.badge[0] } : { badgeAr: extra.badge[1] }) : {}),
     price,
     sale: extra.sale ?? null,
     cost,

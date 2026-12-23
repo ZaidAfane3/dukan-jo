@@ -48,7 +48,7 @@ export function MaintenancePage({ lang, name, message, owner = false, ownerActio
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-fg">
       {owner && <OwnerBar lang={lang} />}
-      <main className="grid flex-1 place-items-center px-5 py-16">
+      <main className="grid flex-1 grid-cols-[minmax(0,1fr)] place-items-center px-5 py-16">
         <div className="w-full max-w-md text-center">
           <MaintenanceMark />
           <h1 className="mt-8 text-3xl font-extrabold tracking-tight sm:text-4xl">{d.title}</h1>

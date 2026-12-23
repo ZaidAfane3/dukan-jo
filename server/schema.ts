@@ -176,6 +176,8 @@ export const DIWAN_SCHEMA = `
   /* plan_priority: sent by a store whose plan has priority support (components/plans.ts "priority"): first in Diwan's list
      while it is open and still marked high or urgent (server/tickets.ts) */
   ALTER TABLE tickets ADD COLUMN IF NOT EXISTS plan_priority BOOLEAN NOT NULL DEFAULT false;
+  /* status_seen_at: when staff last changed the status as the merchant sees it (server/tickets.ts merchantActivitySql) */
+  ALTER TABLE tickets ADD COLUMN IF NOT EXISTS status_seen_at TIMESTAMPTZ;
   CREATE INDEX IF NOT EXISTS tickets_account ON tickets (account_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS tickets_status ON tickets (status, updated_at DESC);
   /* internal: a staff note the merchant never sees */

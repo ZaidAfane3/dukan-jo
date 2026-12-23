@@ -1,3 +1,4 @@
+import { arCount, countNum } from "@/components/arCount";
 import { SITE_HOST } from "@/components/siteAddress";
 import { moneyText, roundFils } from "@/components/moneyText";
 import { cutText } from "@/components/safe";
@@ -62,14 +63,7 @@ export type EmailWords = {
 
 const link = (path: string) => `https://${SITE_HOST}${path}`;
 /* "3 طلبات جديدة", "11 طلبًا جديدًا" (Arabic counts take another form from 11 on) */
-const arOrders = (n: number) => {
-  if (n === 2) return "طلبان جديدان";
-  const r = n % 100;
-  if (r >= 3 && r <= 10) return `${n} طلبات جديدة`;
-  if (r >= 11) return `${n} طلبًا جديدًا`;
-  /* 100, 101, 102, 200…: the singular */
-  return `${n} طلب جديد`;
-};
+const arOrders = (n: number) => arCount(n, { one: "طلب جديد", two: "طلبان جديدان", few: "طلبات جديدة", many: "طلبًا جديدًا" });
 /* written as everywhere else (components/moneyText.ts): "22", "18.50", "14.475" */
 const jod = (total: string | number, lang: EmailLang) => `${moneyText(Number(total))} ${lang === "ar" ? "د.أ" : "JOD"}`;
 /* an amount taken off ("-3.75 د.أ"): the minus and the number kept together left to right (Unicode isolate marks), so an
@@ -195,9 +189,9 @@ export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; 
           };
   return many
     ? {
-        subject: `${p.count} new orders on your store`,
+        subject: `${countNum(p.count)} new orders on your store`,
         heading: "New orders",
-        text: `${p.count} new orders came in on your store in the last few minutes.\nThe newest is order #${p.number}, ${jod(p.total, lang)}${how ? `, ${how}` : ""}.`,
+        text: `${countNum(p.count)} new orders came in on your store in the last few minutes.\nThe newest is order #${p.number}, ${jod(p.total, lang)}${how ? `, ${how}` : ""}.`,
         button: { label: "Open your orders", url: link("/orders") },
       }
     : o
@@ -417,7 +411,7 @@ export const shopSuspendedEmail = (lang: EmailLang, p: { reason?: string }): Ema
 
 /** The store is open again */
 /* "3 days" / «3 أيام», for the free start's words */
-const daysText = (lang: EmailLang, n: number) => (lang === "ar" ? (n === 1 ? "يوم واحد" : n === 2 ? "يومان" : n % 100 >= 3 && n % 100 <= 10 ? `${n} أيام` : `${n} يومًا`) : n === 1 ? "1 day" : `${n} days`);
+const daysText = (lang: EmailLang, n: number) => (lang === "ar" ? arCount(n, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يومًا" }) : n === 1 ? "1 day" : `${n} days`);
 
 /** The store's last free order came (server/freeStart.ts): `days` to choose a plan */
 export const freeUsedEmail = (lang: EmailLang, p: { orders: number; days: number }): EmailWords => {
@@ -782,14 +776,7 @@ export function stockAlertEmail(lang: EmailLang, p: { out: readonly { id: number
 /* ---------------- a store's customer (server/storeCarts.ts) ---------------- */
 
 /* "منتج واحد", "منتجان", "3 منتجات", "11 منتجًا", "100 منتج" (as the subject of a sentence) */
-const arPieces = (n: number) => {
-  if (n === 1) return "منتج واحد";
-  if (n === 2) return "منتجان";
-  const r = n % 100;
-  if (r >= 3 && r <= 10) return `${n} منتجات`;
-  if (r >= 11) return `${n} منتجًا`;
-  return `${n} منتج`;
-};
+const arPieces = (n: number) => arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" });
 
 /** A store's automatic reminder of the cart its customer left (server/storeCarts.ts, sent by the reminders sweep; the
     merchant's preview on Marketing > Automatic reminders is drawn from this same function), in the language he shopped
@@ -852,7 +839,7 @@ export function cartReminderEmail(
   const max = Math.max(1, Math.floor(p.max) || 1);
   if (ar) {
     const names = shown.length ? `: ${shown.join("، ")}${more ? "…" : ""}` : "";
-    const most = max === 1 ? "رسالة واحدة" : max === 2 ? "رسالتين" : max <= 10 ? `${max} رسائل` : `${max} رسالة`;
+    const most = arCount(max, { one: "رسالة واحدة", two: "رسالتين", few: "رسائل", many: "رسالة" });
     return {
       subject: `سلتك في ${store} بانتظارك`,
       heading: "سلتك بانتظارك",
@@ -872,7 +859,7 @@ export function cartReminderEmail(
     heading: "Your cart is waiting",
     ...written({
       message,
-      waiting: receipt ? `Your products are still waiting in your cart at ${store}.` : `You still have ${p.count === 1 ? "1 item" : `${p.count} items`} in your cart at ${store}${names}.`,
+      waiting: receipt ? `Your products are still waiting in your cart at ${store}.` : `You still have ${p.count === 1 ? "1 item" : `${countNum(p.count)} items`} in your cart at ${store}${names}.`,
       ...(code ? { code: { label: "Discount code", text: `Use the discount code ${code} when you finish your order.`, value: code } } : {}),
       note: "Press the button to go back to your cart and finish your order. Prices and stock may change before you order.",
     }),

@@ -80,10 +80,22 @@ const fresh = () => {
     Answers its id (for undoShowing and hideUndo). */
 export function offerUndo(o: UndoOffer): number {
   const e: Entry = { ...o, id: ++seq, at: Date.now() };
+  /* the change could not even be kept in this browser: nothing was saved, so nothing says it was */
+  if (!o.onSettle && Date.now() - notKeptAt < 300) return e.id;
   stack = [...fresh(), e].slice(-UNDO_KEEP);
   settle(state.toast);
   emit({ toast: e, note: null });
   return e.id;
+}
+
+let notKeptAt = 0;
+/** This browser had no room to keep a change (serverSync.ts storageFull): the undo a page offered for it in the same
+    press goes, with its "Saved" */
+export function changeNotKept() {
+  notKeptAt = Date.now();
+  const gone = (e: Entry) => !e.onSettle && !e.undoing && notKeptAt - e.at < 300;
+  stack = stack.filter((e) => !gone(e));
+  if (state.toast && gone(state.toast)) emit({ toast: null });
 }
 
 /** Whether the toast of this offer still shows (its countdown not over, not closed, not undone or replaced) */

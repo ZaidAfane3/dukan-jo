@@ -48,7 +48,7 @@ import { usePageTitle } from "./pageTitle";
 import { AnimatedNumber, Change, changeOf, changeTone, InfoTip, Money, mulberry32, pctDecimals, pointed, RefreshButton, type HelpInfo } from "./reportBits";
 import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
-import { arNoun, viewsText, visitsText } from "./arCount";
+import { arNoun, viewsText, visitsText, countNum } from "./arCount";
 import { reportsCopy } from "./reportsContent";
 import { PaymentMark, type PaymentMethod } from "./PaymentMethodIcon";
 import { activityData, ReportsActivity, Seg } from "./ReportsActivity";
@@ -385,7 +385,7 @@ const real = {
     returning: { title: "Returning customer rate", desc: "The share of the period's customers who bought more than once in it.", formula: ["Returning rate", "=", "Returning customers", "÷", "All customers", "×", "100"] },
     returningItems: ["Returning customers", "All customers"],
     top: { title: "Customers with the most orders", desc: "Your most loyal customers in the period, ranked by number of orders." },
-    ordersN: (n: number) => (n === 1 ? "1 order" : `${n} orders`),
+    ordersN: (n: number) => (n === 1 ? "1 order" : `${countNum(n)} orders`),
     noContact: "Orders with no phone or email: {n}. They are not counted as customers.",
     methods: { title: "Payment methods used", desc: "How the period's orders were paid, or will be paid on delivery, by number of orders and amount. Received counts on the day of the sale (cash: on delivery; card or CliQ: when you mark the payment received; an order you added: once it is past New), still to collect on the day placed. An order cancelled before it became a sale, and test orders, aren't counted; an order refunded or cancelled after it was sold stays on its sale day, and its refund shows under Refunds on the refund day." },
     pays: { card: "Card", cliq: "CliQ", cash: "Cash (on delivery or pickup)", none: "Not recorded (added by hand)" },
@@ -899,7 +899,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
     const peak = Math.max(...o.byDay.map((d) => d.orders), 1);
     return (
       <div className={grid}>
-        {card("ro-all", w.orders, <Stat delta={percentChange(o.all, before.all)} note={o.test ? w.testPlaced.replace("{n}", String(o.test)) : undefined}><span dir="ltr"><AnimatedNumber value={o.all} /></span></Stat>)}
+        {card("ro-all", w.orders, <Stat delta={percentChange(o.all, before.all)} note={o.test ? w.testPlaced.replace("{n}", countNum(o.test)) : undefined}><span dir="ltr"><AnimatedNumber value={o.all} /></span></Stat>)}
         {card("ro-avg", w.average, <Stat delta={rateChange(f.net, f.orders, fBefore.net, fBefore.orders, 1)}><Money value={f.average} currency={cur} /></Stat>)}
         {card("ro-cancel", w.cancel, <Rate value={o.cancelRate} tone="text-rose-500" labels={w.cancelItems} a={o.byStatus.cancelled} b={o.all} />)}
         {card("ro-status", w.byStatus, <Bars rows={STATUS_KEYS.map((k) => ({ label: st[k], value: o.byStatus[k] }))} />)}
@@ -940,7 +940,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
     const rate = ratePercent(c.repeat, c.customers);
     return (
       <div className={grid}>
-        {card("rc-all", w.customers, <Stat delta={percentChange(c.customers, before.customers)} note={c.unknown ? w.noContact.replace("{n}", String(c.unknown)) : undefined}><span dir="ltr"><AnimatedNumber value={c.customers} /></span></Stat>)}
+        {card("rc-all", w.customers, <Stat delta={percentChange(c.customers, before.customers)} note={c.unknown ? w.noContact.replace("{n}", countNum(c.unknown)) : undefined}><span dir="ltr"><AnimatedNumber value={c.customers} /></span></Stat>)}
         {card("rc-new", w.newCustomers, <Stat delta={percentChange(c.newCustomers, before.newCustomers)} tone="text-success"><span dir="ltr"><AnimatedNumber value={c.newCustomers} /></span></Stat>)}
         {card("rc-return", w.returning, <Rate value={rate} tone="text-success" labels={w.returningItems} a={c.repeat} b={c.customers} />)}
         {card("rc-top", w.top, <Bars rows={c.top.map((x) => ({ label: x.name, value: x.orders, shown: `${w.ordersN(x.orders)} · ${money2(x.spent)}` }))} />, true)}
@@ -967,7 +967,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
   return (
     <div className={grid}>
       {card("ri-products", w.products, <Stat><span dir="ltr"><AnimatedNumber value={inv.products} /></span></Stat>)}
-      {card("ri-stock", w.stock, <Stat note={inv.unlimited ? w.unlimited.replace("{n}", String(inv.unlimited)) : undefined}><span dir="ltr"><AnimatedNumber value={inv.stock} /></span></Stat>)}
+      {card("ri-stock", w.stock, <Stat note={inv.unlimited ? w.unlimited.replace("{n}", countNum(inv.unlimited)) : undefined}><span dir="ltr"><AnimatedNumber value={inv.stock} /></span></Stat>)}
       {card("ri-sold", w.sold, <Stat delta={percentChange(inv.sold, before.sold)}><span dir="ltr"><AnimatedNumber value={inv.sold} /></span></Stat>)}
       {card("ri-avail", w.availability, <Bars rows={w.availItems.map((label, i) => ({ label, value: [inv.inStock, inv.low, inv.out][i] }))} />)}
       {card("ri-best", w.best, <Bars rows={inv.topSold.map((x) => ({ label: x.name, value: x.qty }))} />)}

@@ -56,6 +56,9 @@ export type SheetData = {
   customerAddress?: string;
   receiver?: string;
   carrier?: string;
+  /* nothing in it is delivered (and no fee was taken): no shipping details and no delivery fee line. An older order with
+     no way saved keeps both */
+  noShip?: true;
   weight?: string;
   eta?: string;
   method?: string;
@@ -175,6 +178,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
     customer: o.customer,
     customerAddress: pickup ? w.pickup : [o.address, o.city ? inLang(o.city, KNOWN_CITIES, L) : ""].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
     carrier,
+    ...(o.shipBy === "none" && !delivery ? { noShip: true as const } : {}),
     method: o.pay === "cash" ? CASH_WORDS[o.shipBy === "none" ? "none" : pickup ? "pickup" : "delivery"][L] : o.pay ? w[o.pay] : undefined,
     pay: o.pay,
     items,
@@ -287,12 +291,14 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
         <hr className={`my-[14px] border-0 border-t-[1.5px] border-dashed border-silver`} />
 
         <div className="grid grid-cols-2 gap-4 max-[620px]:gap-2.5" style={sub}>
-          <div>
-            <p className={grey}>{w.shipping}</p>
-            {data.carrier && <p>{w.carrier}: {data.carrier}</p>}
-            {data.weight && <p>{w.weight}: <span dir="ltr">{data.weight}</span></p>}
-            {data.eta && <p>{w.eta}: {data.eta}</p>}
-          </div>
+          {!data.noShip && (
+            <div>
+              <p className={grey}>{w.shipping}</p>
+              {data.carrier && <p>{w.carrier}: {data.carrier}</p>}
+              {data.weight && <p>{w.weight}: <span dir="ltr">{data.weight}</span></p>}
+              {data.eta && <p>{w.eta}: {data.eta}</p>}
+            </div>
+          )}
           <div>
             <p className={grey}>{w.payment}</p>
             <p>{w.amount}: <span dir="ltr">{money(data.total)}</span></p>
@@ -330,7 +336,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
         {s.summary && (
           <div className="mt-[10px] border-y border-divider [&>p+p]:border-t [&>p+p]:border-silver">
             <p className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.sub}</span><span dir="ltr">{money(data.subtotal)}</span></p>
-            <p className="flex justify-between px-[10px] py-[6px]" style={sub}><span>{w.ship}</span>{data.feeOpen ? <span>{feeOpenWords[s.invoiceLang].byStore}</span> : <span dir="ltr">+ {money(data.delivery)}</span>}</p>
+            {!data.noShip && <p className="flex justify-between px-[10px] py-[6px]" style={sub}><span>{w.ship}</span>{data.feeOpen ? <span>{feeOpenWords[s.invoiceLang].byStore}</span> : <span dir="ltr">+ {money(data.delivery)}</span>}</p>}
             {/* the order's discount, a typed code's or an automatic one's, with their names (an order only; the total is
                 already after it), so the lines add up to the total */}
             {!!data.discount && (

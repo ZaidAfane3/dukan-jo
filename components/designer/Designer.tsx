@@ -59,7 +59,7 @@ import { canSendPictures, keepPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
 import { keptInBrowser, picturesReading, pictureWaitWords, tooBigToKeepMoving } from "./image";
 import { onHandOver } from "../oneTab";
-import { DESIGN_CHANGED_ELSEWHERE, pictureSavesHeld, SAVE_REFUSED, SAVE_WAITING, THEME_NOT_BOUGHT, VIDEO_HELD } from "../serverSync";
+import { BACKGROUND_WAITS, DESIGN_CHANGED_ELSEWHERE, pictureSavesHeld, SAVE_REFUSED, SAVE_WAITING, THEME_NOT_BOUGHT, VIDEO_HELD } from "../serverSync";
 import { SAVED_CLOSE_MS, StatefulButton } from "../StatefulButton";
 import { useSendSave } from "../useSendSave";
 import { usePageTitle } from "../pageTitle";
@@ -293,7 +293,7 @@ function keepWork(d: Draft): boolean {
     ...(id.color !== was.color && ok.color ? { color: id.color } : {}),
     ...(id.phone !== was.phone && ok.phone ? { phone: savedPhone(id.phone) } : {}),
   };
-  if (next.name !== s.name || next.description !== s.description || (next.descriptionEn ?? "") !== (s.descriptionEn ?? "") || next.color !== s.color || next.phone !== s.phone) saveSetup(next);
+  if (next.name !== s.name || next.description !== s.description || (next.descriptionEn ?? "") !== (s.descriptionEn ?? "") || next.color !== s.color || next.phone !== s.phone) if (!saveSetup(next)) return false;
   try {
     const identity: KeptIdentity = { ...id, base: setupIdentity(next) };
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity, ...(d.pages ? { pageChanges: changesOf(d.pages) } : {}), ...waBase(next) }));
@@ -384,6 +384,15 @@ function keepSavedDraft(d: Draft | null) {
   } catch {
     return false;
   }
+}
+
+/* The same, wherever the designer keeps a draft (Save, leaving, another tab taking over): on a store not live yet the
+   draft is his store's design, so a theme of his own in use keeps what he made too, as the store's Save does (without the
+   looks of themes he has not bought). A live store's draft is not saved yet: its theme stays. */
+export function keepWorkAndTheme(d: Draft, trying: boolean): boolean {
+  if (!keepWork(d)) return false;
+  if (!trying && !storeIsLive()) keepActiveLook(withoutUnboughtLooks(d.config));
+  return true;
 }
 
 export function Designer() {
@@ -726,6 +735,31 @@ export function Designer() {
     };
     window.addEventListener(DESIGN_CHANGED_ELSEWHERE, on);
     return () => window.removeEventListener(DESIGN_CHANGED_ELSEWHERE, on);
+  }, [templateMode]);
+  /* His new page background could not be uploaded now, and the store keeps the one it has (serverSync.ts
+     BACKGROUND_WAITS; SaveNotice.tsx says it): the new one stays on screen, counted as not saved. When he is leaving, it
+     is kept as the draft instead. */
+  useEffect(() => {
+    if (templateMode) return;
+    const on = (e: Event) => {
+      if (leavingPage.current) return;
+      const d = (e as CustomEvent<{ sent: string; kept: string }>).detail;
+      let was: Draft["config"]["pageBackground"], kept: Draft["config"]["pageBackground"];
+      try {
+        was = designFrom(JSON.parse(d.sent)).pageBackground;
+        kept = designFrom(JSON.parse(d.kept)).pageBackground;
+      } catch {
+        return;
+      }
+      e.preventDefault();
+      setSaved((s0) => {
+        const s = s0 ? (JSON.parse(s0) as Draft) : null;
+        return s && s.config.pageBackground.media === was.media ? JSON.stringify({ ...s, config: { ...s.config, pageBackground: kept } }) : s0;
+      });
+      setFlash(null);
+    };
+    window.addEventListener(BACKGROUND_WAITS, on);
+    return () => window.removeEventListener(BACKGROUND_WAITS, on);
   }, [templateMode]);
   /* whether the store can sell (safeOrder readyToSell): the first save, which opens the store, waits until it can */
   /* his own courier counts once Bastah approved its proof, as the server checks it (useSellReady proof) */
@@ -1071,8 +1105,8 @@ export function Designer() {
   useEffect(() => onHandOver(() => {
     /* the starter template or a Diwan theme is never kept as the merchant's own draft */
     if (templateMode) return;
-    if (dirty && draft && !readOnly && keepWork(draft)) setSaved(JSON.stringify(draft));
-  }), [dirty, draft, readOnly, templateMode]);
+    if (dirty && draft && !readOnly && keepWorkAndTheme(draft, !!trying)) setSaved(JSON.stringify(draft));
+  }), [dirty, draft, readOnly, templateMode, trying]);
 
   /* The tab Preview opens (in the ⋯ menu; app/store/StorePreview.tsx, /preview?draft=1) shows the design as it is here now, his
      unsaved changes too (owner's rule: Preview shows what he sees in the designer; nothing goes live before Save): that
@@ -1654,7 +1688,7 @@ export function Designer() {
     const before = loadSavedPages();
     if (draft.pages && !keepPages(pagesNow(draft.pages))) return false;
     const kept = withoutPages(config === draft.config ? draft : { ...draft, config });
-    if (!keepWork(kept)) {
+    if (!keepWorkAndTheme(kept, !!trying)) {
       setFlash("full");
       setTimeout(() => setFlash(null), 4000);
       return false;
@@ -1667,8 +1701,6 @@ export function Designer() {
       setUsingTheme(trying.id);
       setTryKept(true);
     }
-    /* one of his own in use keeps what he just saved, as the store's Save does below */
-    if (!trying) keepActiveLook(kept.config);
     setElsewhere(false);
     if (kept !== draft) setDraft(kept);
     setSaved(JSON.stringify(kept));
@@ -1773,7 +1805,11 @@ export function Designer() {
       /* the ways to pay he chose stay as they were */
       ...(prev?.pays ? { pays: prev.pays } : {}),
     };
-    saveSetup(next);
+    if (!saveSetup(next)) {
+      setFlash("full");
+      setTimeout(() => setFlash(null), 4000);
+      return false;
+    }
     /* the setup's end leaves the store closed, "ready", until he opens it himself on his home page (unless Diwan's
        setup_auto_open is on): sent with the design and the setup, and the server keeps it closed whatever it gets, or,
        with the switch on, saves it open even when this page's copy of the switch was behind and sent it closed
@@ -1872,7 +1908,7 @@ export function Designer() {
   /* leaving with the name or a contact number missing: the work is kept as a draft, and the store does not go live with it */
   const asDraft = (notReadyToOpen && !trying) || (!!problemNow && !templateMode && !trying && (problemNow.id === "name" || problemNow.id === "whatsapp" || problemNow.id === "phone" || problemNow.id === "contact" || problemNow.id === "email" || problemNow.id === "social"));
   /* the leave question's two ways out: keep (as a draft, or saved to the store) and leave, or drop the changes and leave */
-  const exitSave = () => { if (waitsForPicture()) return setExiting(false); if (asDraft) { if (keepWork(draft)) { setSaved(JSON.stringify(draft)); leave(); } else setExiting(false); return; } if (!save()) return setExiting(false);
+  const exitSave = () => { if (waitsForPicture()) return setExiting(false); if (asDraft) { if (keepWorkAndTheme(draft, !!trying)) { setSaved(JSON.stringify(draft)); leave(); } else setExiting(false); return; } if (!save()) return setExiting(false);
     /* a staff design not kept (somebody else saved it meanwhile) stays here with his work: he leaves once it is saved */
     if (templateMode) void staffSending.current.last.then((ok) => (ok ? leave() : setExiting(false)));
     else leave();

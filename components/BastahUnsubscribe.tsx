@@ -144,7 +144,7 @@ export function BastahUnsubscribe(props: { token: string; linkLang: "ar" | "en";
 
   const plain = "inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-fg/20 px-5 py-2 text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-60";
   return (
-    <main className={`grid min-h-screen place-items-center bg-page px-4 py-10 text-fg transition-opacity ${shown ? "opacity-100" : "opacity-0"}`}>
+    <main className={`grid min-h-screen grid-cols-[minmax(0,1fr)] place-items-center bg-page px-4 py-10 text-fg transition-opacity ${shown ? "opacity-100" : "opacity-0"}`}>
       <div className="w-full max-w-md rounded-3xl bg-card p-7 shadow-sm ring-1 ring-fg/10">
         <header className="flex items-center justify-between gap-3">
           {/* Bastah's full logo on the white card (components/BastahLogo.tsx), 56px as on the sign-in page; the name is never typed as the logo */}

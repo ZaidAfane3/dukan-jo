@@ -28,32 +28,43 @@ export const missingCopy = {
     boxes: {
       name: { en: "Name in English", ar: "Name in Arabic" },
       description: { en: "Description in English", ar: "Description in Arabic" },
+      notes: { en: "Short description in English", ar: "Short description in Arabic" },
+      badge: { en: "Label in English", ar: "Label in Arabic" },
     } as Record<WordField, Record<Lang, string>>,
     optional: "(optional)",
     product: (l: Lang, fields: WordField[]): string => {
-      const what = fields.length > 1 ? "name and description" : fields[0];
+      const said = fields.map((f) => (f === "badge" ? "label" : f === "notes" ? "short description" : f));
+      const what = said.length > 1 ? `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}` : said[0];
       const [here, main] = l === "en" ? ["English", "Arabic"] : ["Arabic", "English"];
       return `Visitors who read your store in ${here} see this product's ${what} in ${main}.`;
     },
     description: (l: Lang): string => `Visitors who read your store in ${l === "en" ? "English" : "Arabic"} see no description.`,
     /* productWords.ts unusedWords; the words themselves follow */
-    unused: (l: Lang, f: WordField): string => `The ${l === "en" ? "English" : "Arabic"} ${f} you wrote before is no longer shown, because the main ${f} is used instead. Saving removes it:`,
+    unused: (l: Lang, f: WordField): string => {
+      const what = f === "badge" ? "label" : f === "notes" ? "short description" : f;
+      return `The ${l === "en" ? "English" : "Arabic"} ${what} you wrote before is no longer shown, because the main ${what} is used instead. Saving removes it:`;
+    },
   },
   ar: {
     chip: { en: "ينقصه الإنجليزية", ar: "ينقصه العربية" } as Record<Lang, string>,
     boxes: {
       name: { en: "الاسم بالإنجليزية", ar: "الاسم بالعربية" },
       description: { en: "الوصف بالإنجليزية", ar: "الوصف بالعربية" },
+      notes: { en: "الوصف القصير بالإنجليزية", ar: "الوصف القصير بالعربية" },
+      badge: { en: "الشارة بالإنجليزية", ar: "الشارة بالعربية" },
     } as Record<WordField, Record<Lang, string>>,
     optional: "(اختياري)",
     product: (l: Lang, fields: WordField[]): string => {
-      const what = fields.length > 1 ? "اسم المنتج ووصفه" : fields[0] === "name" ? "اسم المنتج" : "وصف المنتج";
+      const first = { name: "اسم المنتج", description: "وصف المنتج", notes: "الوصف القصير للمنتج", badge: "شارة المنتج" };
+      const more = { name: "واسمه", description: "ووصفه", notes: "ووصفه القصير", badge: "وشارته" };
+      const what = fields.map((f, i) => (i ? more[f] : first[f])).join(" ");
       const [here, main] = l === "en" ? ["بالإنجليزية", "بالعربية"] : ["بالعربية", "بالإنجليزية"];
       return `زوار متجرك ${here} يرون ${what} ${main}.`;
     },
     description: (l: Lang): string => `زوار متجرك ${l === "en" ? "بالإنجليزية" : "بالعربية"} لا يرون أي وصف.`,
     unused: (l: Lang, f: WordField): string => {
-      const what = f === "name" ? "الاسم" : "الوصف";
+      if (f === "badge") return `الشارة ${l === "en" ? "الإنجليزية" : "العربية"} التي كتبتها سابقًا لم تعد تظهر، لأن الشارة الأساسية تظهر بدلًا منها. عند الحفظ تُحذف:`;
+      const what = f === "name" ? "الاسم" : f === "notes" ? "الوصف القصير" : "الوصف";
       return `${what} ${l === "en" ? "الإنجليزي" : "العربي"} الذي كتبته سابقًا لم يعد يظهر، لأن ${what} الأساسي يظهر بدلًا منه. عند الحفظ يُحذف:`;
     },
   },

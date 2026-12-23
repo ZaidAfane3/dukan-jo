@@ -6,6 +6,7 @@ import {
   MERCHANT_CAMPAIGNS_PER_DAY, UNSUB_REASONS, UNSUB_TEXT_DEFAULT, type MerchantAudience, type MerchantCampaignContent,
   type MerchantCampaignProblem, type UnsubReason, type UnsubText,
 } from "@/components/merchantCampaignRules";
+import { cutText } from "@/components/safe";
 import { SITE_HOST } from "@/components/siteAddress";
 import { reserveTry } from "./auth";
 import { blind, plainParams } from "./crypto";
@@ -432,11 +433,21 @@ export async function saveMerchantDraft(staffId: string, id: string | null, body
   return made ? { status: 200, body: { result: "ok", campaign: made } } : { status: 409, body: { result: "too-many-drafts" } };
 }
 
-/** Deletes a draft (one that started stays, with its numbers). Gives its subject for the log. */
-export async function deleteMerchantDraft(id: string): Promise<{ result: "ok"; subject: string } | { result: "none" | "not-draft" }> {
+/** What the staff log calls a campaign: its subject, else its heading, else its first words (a draft may have only some
+    of them, in one language) */
+export const campaignTitle = (c: Pick<MerchantCampaignContent, "subjectEn" | "subjectAr" | "headingEn" | "headingAr" | "bodyEn" | "bodyAr">): string =>
+  c.subjectEn || c.subjectAr || c.headingEn || c.headingAr || cutText((c.bodyEn || c.bodyAr).replace(/\s+/g, " ").trim(), 60);
+
+/** Deletes a draft (one that started stays, with its numbers). Gives its name for the log. */
+export async function deleteMerchantDraft(id: string): Promise<{ result: "ok"; title: string } | { result: "none" | "not-draft" }> {
   if (!/^\d{1,18}$/.test(id)) return { result: "none" };
-  const { rows } = await (await db()).query(`DELETE FROM merchant_campaigns WHERE id = $1 AND status = 'draft' RETURNING subject_en`, [id]);
-  if (rows[0]) return { result: "ok", subject: text(rows[0].subject_en) };
+  const { rows } = await (await db()).query(`DELETE FROM merchant_campaigns WHERE id = $1 AND status = 'draft' RETURNING subject_en, subject_ar, heading_en, heading_ar, body_en, body_ar`, [id]);
+  const r = rows[0];
+  if (r)
+    return {
+      result: "ok",
+      title: campaignTitle({ subjectEn: text(r.subject_en), subjectAr: text(r.subject_ar), headingEn: text(r.heading_en), headingAr: text(r.heading_ar), bodyEn: text(r.body_en), bodyAr: text(r.body_ar) }),
+    };
   return (await merchantCampaignOf(id)) ? { result: "not-draft" } : { result: "none" };
 }
 

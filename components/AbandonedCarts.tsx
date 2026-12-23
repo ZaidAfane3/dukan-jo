@@ -1,7 +1,7 @@
 "use client";
 
 import "./carts.css";
-import { arCount } from "./arCount";
+import { arCount, arManyAt, countNum } from "./arCount";
 import "./cartsFrames.css";
 import "./cartsList.css";
 import Link from "next/link";
@@ -288,7 +288,7 @@ function TT({ d, tint, size = 20, fill }: { d: string; tint: string; size?: numb
 /** An amount as the merchant's pages write it (moneyText.ts merchantMoney): at least two decimals, all three when it has
     fils ("14.475", never "14.48", as the Abandoned carts file writes it), thousands with commas, Latin digits */
 export const money = (n: number) => merchantMoney(Number(n) || 0);
-const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ""));
+const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => { const x = v[k] ?? ""; return typeof x === "number" ? countNum(x) : x; });
 const formOf = (n: number): Form => {
   const rest = n % 100;
   return n === 1 ? "one" : n === 2 ? "two" : rest >= 3 && rest <= 10 ? "few" : "many";
@@ -797,10 +797,10 @@ export function AbandonedCarts() {
     const d = Math.max(1, jordanDaysAgo(now - h * 3_600_000, now));
     return ar ? (d === 1 ? "أمس" : `قبل ${arCount(d, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" })}`) : d === 1 ? "Yesterday" : `${d} days ago`;
   };
-  const pieces = (n: number) => (ar ? arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" }) : `${n} ${n === 1 ? "product" : "products"}`);
+  const pieces = (n: number) => (ar ? arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" }) : `${countNum(n)} ${n === 1 ? "product" : "products"}`);
   /* the «?» lines, with Diwan's numbers */
   /* (Arabic says «100 تذكير», «101 تذكير», not «تذكيرًا», after a whole hundred) */
-  const reminders = (n: number) => (ar && n >= 100 && n % 100 <= 2 ? `${n} تذكير` : counted(t.nReminders, n));
+  const reminders = (n: number) => (ar && (n === 0 || n >= 100) && n % 100 <= 2 ? `${countNum(n)} ${arManyAt(n, "تذكيرًا")}` : counted(t.nReminders, n));
   const limits = t.limits.map((l) => fill(l, { max: reminders(rem.max), gap: counted(t.nHours, rem.gapHours), store: reminders(rem.storeDay), address: reminders(rem.addressDay) }));
 
   const firstLoad = !tour && (!live || (loading && carts === null));

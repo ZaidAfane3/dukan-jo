@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
+import { arCount, countNum } from "./arCount";
 import { dateLocale, type Lang } from "./content";
 import { dkBtn } from "./dash/Button";
 import { Skeleton } from "./Skeleton";
@@ -29,7 +30,7 @@ const words = {
     endingTitle: (left: number) => (left === 0 ? "Your plan ends today" : left === 1 ? "Your plan ends tomorrow" : `Your plan ends in ${left} days`),
     lateBasic: "Your plan's paid time has ended, so the Basic plan's limits count until you renew. Nothing you made is deleted, and your customers can keep ordering.",
     free: "Free start",
-    freeUsed: (n: number, of: number) => `${n} of ${of} free orders used`,
+    freeUsed: (n: number, of: number) => `${countNum(n)} of ${countNum(of)} free ${of === 1 ? "order" : "orders"} used`,
     freeLine: (price: string) => `Your first orders are free. After that, plans start from ${price} JOD a month.`,
     freeDone: (price: string, until: string) => `Choose a plan by ${until}, from ${price} JOD a month. Your store keeps selling until then; after that, new orders pause.`,
     freePaused: (price: string) => `Your customers still see your store, but they can't place new orders. Choose a plan, from ${price} JOD a month, and orders start again. Your orders, products, design and reports stay open to you.`,
@@ -60,10 +61,10 @@ const words = {
     ending: (stops: string | null) => `جدّدها ليبقى متجرك يستقبل الطلبات.${stops ? ` إن لم تُجدَّد، تتوقف الطلبات الجديدة مؤقتًا يوم ${stops}.` : ""}`,
     lateStops: (stops: string) => `ما زال متجرك يستقبل الطلبات، لكن الجديدة تتوقف مؤقتًا يوم ${stops} إن لم تُجدَّد.`,
     paused: "ما زال عملاؤك يرون متجرك، لكن لا يمكنهم إرسال طلبات جديدة. جدّد باقتك لتعود الطلبات. تبقى طلباتك ومنتجاتك وتصميمك وتقاريرك مفتوحة لك.",
-    endingTitle: (left: number) => (left === 0 ? "تنتهي باقتك اليوم" : left === 1 ? "تنتهي باقتك غدًا" : left === 2 ? "تنتهي باقتك بعد يومين" : left % 100 >= 3 && left % 100 <= 10 ? `تنتهي باقتك بعد ${left} أيام` : `تنتهي باقتك بعد ${left} يومًا`),
+    endingTitle: (left: number) => (left === 0 ? "تنتهي باقتك اليوم" : left === 1 ? "تنتهي باقتك غدًا" : left === 2 ? "تنتهي باقتك بعد يومين" : `تنتهي باقتك بعد ${arCount(left, { one: "", two: "", few: "أيام", many: "يومًا" })}`),
     lateBasic: "انتهت المدة المدفوعة من باقتك، فتسري حدود الباقة الأساسية حتى تجدّدها. لا يُحذف شيء مما أنشأته، ويستطيع عملاؤك الطلب كالمعتاد.",
     free: "البداية المجانية",
-    freeUsed: (n: number, of: number) => `استخدمت ${n} من ${of} ${of === 1 ? "طلب مجاني" : of === 2 ? "طلبين مجانيين" : of % 100 >= 3 && of % 100 <= 10 ? "طلبات مجانية" : of % 100 > 10 ? "طلبًا مجانيًا" : "طلب مجاني"}`,
+    freeUsed: (n: number, of: number) => `استخدمت ${countNum(n)} من ${arCount(of, { one: "طلب مجاني واحد", two: "طلبين مجانيين", few: "طلبات مجانية", many: "طلبًا مجانيًا" })}`,
     freeLine: (price: string) => `أول طلباتك مجانية. بعدها تبدأ الباقات من ${price} د.أ في الشهر.`,
     freeDone: (price: string, until: string) => `اختر باقة قبل ${until}، من ${price} د.أ في الشهر. يبيع متجرك كالمعتاد حتى ذلك الحين، ثم تتوقف الطلبات الجديدة مؤقتًا.`,
     freePaused: (price: string) => `ما زال عملاؤك يرون متجرك، لكن لا يمكنهم إرسال طلبات جديدة. اختر باقة، من ${price} د.أ في الشهر، لتعود الطلبات. تبقى طلباتك ومنتجاتك وتصميمك وتقاريرك متاحة لك.`,

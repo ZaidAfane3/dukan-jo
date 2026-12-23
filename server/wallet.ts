@@ -115,7 +115,7 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
   };
 
   /* the period's money and the orders of the table, the tour's rule too (components/walletRows.ts) */
-  const { picks, rowsCut, ...money } = walletPeriod(every.map((o) => ({ ...o, n: o.number, saleAt: walletSaleAt(o), now: walletOrderNow(o), atEnd: () => walletOrderAt(o, end) })), inPeriod);
+  const { picks, rowsCut, rowsCutBy, ...money } = walletPeriod(every.map((o) => ({ ...o, n: o.number, saleAt: walletSaleAt(o), now: walletOrderNow(o), atEnd: () => walletOrderAt(o, end) })), inPeriod);
   const shown = picks.map((p) => p.o);
   const names = shown.length
     ? new Map(
@@ -151,6 +151,7 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
     pays,
     rows,
     rowsCut,
+    rowsCutBy,
     now,
   };
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { arCount } from "./arCount";
+import { arCount, countNum, lettersText } from "./arCount";
 import { brandName, dateLocale, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { DashModal } from "./DashModal";
@@ -79,11 +79,11 @@ const copy = {
     notifying: "Sending…",
     notifyHint: "Available once the product (or size) is in stock and shown on your store.",
     sendingNow: "We're sending these emails now. It can take a few minutes.",
-    sendingAll: (n: number) => `${n === 1 ? "1 email is" : `${n} emails are`} being sent now. It can take a few minutes, and this page updates by itself.`,
+    sendingAll: (n: number) => `${n === 1 ? "1 email is" : `${countNum(n)} emails are`} being sent now. It can take a few minutes, and this page updates by itself.`,
     clear: "Clear list",
-    clearAsk: (n: number) => `Remove ${n === 1 ? "this 1 request" : `these ${n} requests`}? Nobody is emailed.`,
+    clearAsk: (n: number) => `Remove ${n === 1 ? "this 1 request" : `these ${countNum(n)} requests`}? Nobody is emailed.`,
     keep: "Keep",
-    sent: (n: number, left: number) => `Sent to ${n === 1 ? "1 customer" : `${n} customers`}.${left ? ` ${left} still waiting: press again to send to the next ones.` : ""}`,
+    sent: (n: number, left: number) => `Sent to ${n === 1 ? "1 customer" : `${countNum(n)} customers`}.${left ? ` ${countNum(left)} still waiting: press again to send to the next ones.` : ""}`,
     stub: "Email isn't set up on this server, so nothing was sent.",
     cleared: "The waiting list was cleared.",
     fail: {
@@ -132,9 +132,9 @@ const copy = {
     sendingNow: "نرسل هذه الإيميلات الآن. قد يستغرق ذلك بضع دقائق.",
     sendingAll: (n: number) => `${arCount(n, { one: "إيميل واحد", two: "إيميلان", few: "إيميلات", many: "إيميلًا" })} قيد الإرسال الآن. قد يستغرق ذلك بضع دقائق، وتتحدّث هذه الصفحة وحدها.`,
     clear: "مسح القائمة",
-    clearAsk: (n: number) => `حذف ${n === 1 ? "هذا الطلب" : n === 2 ? "هذين الطلبين" : `هذه الطلبات (${n})`}؟ لن يُرسل أي إيميل.`,
+    clearAsk: (n: number) => `حذف ${n === 1 ? "هذا الطلب" : n === 2 ? "هذين الطلبين" : `هذه الطلبات (${countNum(n)})`}؟ لن يُرسل أي إيميل.`,
     keep: "إبقاء",
-    sent: (n: number, left: number) => `أُرسل إلى ${arCount(n, { one: "عميل واحد", two: "عميلين", few: "عملاء", many: "عميلًا" })}.${left ? ` ما زال ${left} بالانتظار: اضغط مرة أخرى للإرسال إلى التالين.` : ""}`,
+    sent: (n: number, left: number) => `أُرسل إلى ${arCount(n, { one: "عميل واحد", two: "عميلين", few: "عملاء", many: "عميلًا" })}.${left ? ` ما زال ${countNum(left)} بالانتظار: اضغط مرة أخرى للإرسال إلى التالين.` : ""}`,
     stub: "البريد غير مُعدّ على هذا الخادم، لذلك لم يُرسل شيء.",
     cleared: "مُسحت قائمة الانتظار.",
     fail: {
@@ -554,7 +554,7 @@ const noticeCopy = {
       save: "Save",
       cancel: "Cancel",
       close: "Close",
-      long: (n: number) => `Up to ${n} characters.`,
+      long: (n: number) => `Up to ${countNum(n)} characters.`,
       fail: "It couldn't be saved. Check your connection and try again.",
       tour: "Nothing is saved in the tour.",
     },
@@ -586,7 +586,7 @@ const noticeCopy = {
       save: "حفظ",
       cancel: "إلغاء",
       close: "إغلاق",
-      long: (n: number) => `حتى ${n} حرف.`,
+      long: (n: number) => `حتى ${lettersText(n)}.`,
       fail: "تعذّر الحفظ. تأكّد من اتصالك وحاول مرة أخرى.",
       tour: "لا يُحفظ شيء في الجولة.",
     },

@@ -17,6 +17,7 @@ import { sheetVat, vatOrderOfRow } from "@/components/sheetVat";
 import { invoiceCarrier } from "@/components/invoiceCarrier";
 import { jordanNumber } from "@/components/phone";
 import { SITE_HOST, storeUrl } from "@/components/siteAddress";
+import { lineName } from "@/components/productWords";
 import type { SheetData } from "@/components/InvoiceSheet";
 import type { LogoConfig } from "@/components/storefront/config";
 import { reserveTry } from "./auth";
@@ -285,7 +286,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   const items = (Array.isArray(o.items) ? o.items : [])
     .filter((it: unknown): it is Record<string, unknown> => isObj(it))
     .map((it: Record<string, unknown>) => ({
-      name: text(it.name),
+      name: lineName(it, L),
       qty: Number(it.qty) || 0,
       price: Number(it.price) || 0,
       ...(typeof it.image === "string" && it.image ? { image: it.image } : {}),
@@ -317,6 +318,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
       /* the city, then only the start of the street (the merchant's own invoice has the whole address) */
       customerAddress: pickup ? w.pickup : [city ? inLang(city, KNOWN_CITIES, L) : "", streetStart(text(o.address))].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
       carrier,
+      ...(o.ship_by === "none" && !Number(o.delivery_fee) ? { noShip: true as const } : {}),
       method: pay === "cash" ? CASH_WORDS[o.ship_by === "none" ? "none" : pickup ? "pickup" : "delivery"][L] : pay === "cliq" || pay === "card" ? w[pay] : undefined,
       pay: pay === "cash" || pay === "cliq" || pay === "card" ? pay : undefined,
       items,

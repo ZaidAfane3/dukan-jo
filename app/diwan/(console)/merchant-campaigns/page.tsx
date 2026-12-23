@@ -8,7 +8,7 @@ import { Accent, Empty, area, Badge, Btn, DataTable, SaveBtn, card, field, Loade
 import { useSaveHold } from "@/components/saveHold";
 import { useLeaveCheck } from "@/components/leaveGuard";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
-import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { DeletedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useSaveState } from "@/components/StatefulButton";
 import {
   AUDIENCE_JOINED, AUDIENCE_LANGS, AUDIENCE_ORDERS, AUDIENCE_STORES, EVERY_MERCHANT, MARKETING_PAUSE_DAYS, MERCHANT_CAMPAIGN_MAX,
@@ -144,10 +144,15 @@ export default function MerchantCampaignsPage() {
       danger: true,
     });
     if (!yes) return;
-    const r = await send(`/api/diwan/merchant-campaigns/${c.id}`, "DELETE");
-    if (!r.ok && r.status !== 404) await tell({ title: refusedWords(t, r) ?? t("It couldn't be deleted. Try again.", "تعذّر الحذف. حاول مجددًا.") });
-    if (form?.id === c.id) setForm(null);
-    reloadBoth();
+    const go = async () => {
+      const r = await send(`/api/diwan/merchant-campaigns/${c.id}`, "DELETE");
+      if (r.ok || r.status === 404) setForm((cur) => (cur?.id === c.id ? null : cur));
+      else await tell({ title: refusedWords(t, r) ?? t("It couldn't be deleted. Try again.", "تعذّر الحذف. حاول مجددًا.") });
+      reloadBoth();
+    };
+    /* the editor closes with it: asked first when it holds words typed into this one */
+    if (form?.id === c.id) askUnsaved(() => void go());
+    else await go();
   };
   const stop = async (c: Campaign) => {
     const left = Math.max(0, c.recipients - c.sent - c.failed - c.skipped);
@@ -210,7 +215,7 @@ export default function MerchantCampaignsPage() {
         <Loaded s={s} skeleton={<AnnouncementsSkeleton />}>
           {(d) => (
             <>
-              {form && <Editor form={form} setForm={setForm} onDone={() => (setForm(null), reloadBoth())} onSaved={(f) => (kept(f), s.reload())} />}
+              {form && <Editor form={form} setForm={setForm} onDone={() => (setForm(null), reloadBoth())} onSaved={(f) => (kept(f), s.reload())} onGone={reloadBoth} />}
               {d.campaigns.length === 0 && !form ? (
                 <Empty title={t("No drafts. Sent campaigns are under Sent.", "لا توجد مسودات. الحملات المُرسلة في «المُرسلة».")} />
               ) : (
@@ -330,7 +335,7 @@ function Summary({ c }: { c: Campaign }) {
 }
 
 /** The form: the texts in both languages, the button, who it is for (counted live), a preview, and its buttons */
-function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: Dispatch<SetStateAction<Form | null>>; onDone: () => void; onSaved: (kept: Form) => void }) {
+function Editor({ form, setForm, onDone, onSaved, onGone }: { form: Form; setForm: Dispatch<SetStateAction<Form | null>>; onDone: () => void; onSaved: (kept: Form) => void; onGone: () => void }) {
   const t = useT();
   const f = useFmt();
   const w = useAudienceWords();
@@ -353,7 +358,9 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: Dispa
   useEffect(() => (setErr(""), setNote("")), [formKey]);
   /* what another staff member saved since this draft was opened: said until it is loaded or saved again */
   const [newer, setNewer] = useState<Campaign | null>(null);
-  useEffect(() => setNewer(null), [form.n]);
+  /* the saved one was deleted while it was open here: the form goes on as a new one */
+  const [gone, setGone] = useState(false);
+  useEffect(() => (setNewer(null), setGone(false)), [form.n]);
   /* the opening (form.n) that a refused send filled with the newer draft: said until the next press or another draft */
   const [loaded, setLoaded] = useState(0);
 
@@ -403,7 +410,11 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: Dispa
     const r = form.id ? await send(`/api/diwan/merchant-campaigns/${form.id}`, "PUT", { ...body, was: form.was }) : await send("/api/diwan/merchant-campaigns", "POST", { ...body, requestKey: once.key(body) });
     if (!r.ok) {
       if (r.data?.result === "changed" && r.data.campaign) setNewer(r.data.campaign);
-      else setErr(why(r, saveFailWords(t, saveFail(r))));
+      else if (r.status === 404 && form.id) {
+        setGone(true);
+        setForm((cur) => (cur && cur.n === form.n ? { ...cur, id: null, was: undefined } : cur));
+        onGone();
+      } else setErr(why(r, saveFailWords(t, saveFail(r))));
       return null;
     }
     once.made();
@@ -420,6 +431,7 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: Dispa
     setErr("");
     setNote("");
     setNewer(null);
+    setGone(false);
     setLoaded(0);
     try {
       await fn();
@@ -542,6 +554,7 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: Dispa
           </div>
 
           {err && <p role="alert" className="text-sm font-semibold text-red-600">{err}</p>}
+          {gone && <DeletedMeanwhile />}
           {newer && <p><ChangedMeanwhile onLoad={() => setForm(formOf(newer))} /></p>}
           {loaded === form.n && (
             <p role="alert" className="text-sm font-semibold text-red-600">

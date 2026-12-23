@@ -151,6 +151,59 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     expect(((await publicStore(s.slug)) as { ordersPaused?: boolean }).ordersPaused).toBeUndefined();
   });
 
+  it("a suspended store is told nothing about its free start; opened again it is told what is true then, once", async () => {
+    const { sweepFreeStarts } = await import("./freeStart");
+    const { sendQueuedNotices } = await import("./notify");
+    const { freePausedEmail, freeUsedEmail } = await import("./emailWords");
+    const sweep = async () => (await sweepFreeStarts(), await sendQueuedNotices());
+    const sent = (subject: string) => mails.filter((m) => m.subject.includes(subject)).length;
+    const status = (id: string, v: string) => pool.query(`UPDATE shops SET status = $2 WHERE account_id = $1`, [id, v]);
+    const pausedSubject = freePausedEmail("ar").subject;
+    /* its days end while it is suspended */
+    const s = await store();
+    for (let i = 0; i < 5; i++) await order(s.slug);
+    await sweep();
+    await status(s.id, "suspended");
+    await daysAgo(s.id, 3);
+    mails.length = 0;
+    await sweep();
+    await sweep();
+    expect([await bell(s.id), sent(pausedSubject)]).toEqual([["freeUsed"], 0]);
+    await status(s.id, "active");
+    await sweep();
+    await sweep();
+    expect([await bell(s.id), sent(pausedSubject)]).toEqual([["freeUsed", "freePaused"], 1]);
+    /* told before it was suspended: not told again */
+    await status(s.id, "suspended");
+    await sweep();
+    await status(s.id, "active");
+    await sweep();
+    expect(await bell(s.id)).toEqual(["freeUsed", "freePaused"]);
+    /* suspended between the notice and its email: the email does not go */
+    const mid = await store();
+    for (let i = 0; i < 5; i++) await order(mid.slug);
+    await sweep();
+    await daysAgo(mid.id, 3);
+    mails.length = 0;
+    await sweepFreeStarts();
+    await status(mid.id, "suspended");
+    await sendQueuedNotices();
+    expect(sent(pausedSubject)).toBe(0);
+    /* an old store over the number, suspended: its days start when it opens again */
+    const old = await store();
+    for (let i = 0; i < 6; i++) await order(old.slug);
+    await pool.query(`UPDATE shops SET free_used_at = NULL, free_used_of = NULL, status = 'suspended' WHERE account_id = $1`, [old.id]);
+    await pool.query(`DELETE FROM notifications WHERE account_id = $1`, [old.id]);
+    await sweep();
+    expect([(await free(old.id)).free_used_at, await bell(old.id)]).toEqual([null, []]);
+    await status(old.id, "active");
+    mails.length = 0;
+    await sweep();
+    expect(await bell(old.id)).toEqual(["freeUsed"]);
+    expect(sent(freeUsedEmail("ar", { orders: 5, days: 3 }).subject)).toBe(1);
+    expect(Date.now() - (await free(old.id)).free_used_at.getTime()).toBeLessThan(60_000);
+  });
+
   it("two orders at the same moment: both of the last ones are kept, with one date and one notice; after the days both are refused", async () => {
     const s = await store();
     for (let i = 0; i < 4; i++) await order(s.slug);
@@ -534,6 +587,31 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     expect((await send(next, staffCookie)).status).toBe(200);
     const { readSetting } = await import("./settings");
     expect(await readSetting("plans")).toEqual(next);
+  });
+
+  it("Diwan's Plans page: paused stores by when their orders paused, free start and paid plan together, with the setting's days", async () => {
+    const { GET } = await import("@/app/api/diwan/plans/route");
+    const name = `pausedsort${++n}`;
+    const made: Record<string, string> = {};
+    for (const [k, plan] of [["free1", null], ["paid2", "growth"], ["free4", null], ["paid60", "basic"]] as const) {
+      made[k] = (await store(plan)).id;
+      await pool.query(`UPDATE shops SET name = $2 WHERE account_id = $1`, [made[k], `${name} ${k}`]);
+    }
+    const order4 = async () => {
+      const j = await (await GET(req(`/api/diwan/plans?state=paused&q=${name}`, "GET", undefined, staffCookie))).json();
+      return j.rows.map((r: { id: string }) => Object.keys(made).find((k) => made[k] === String(r.id)));
+    };
+    /* paused 1 and 4 days ago (3 days to choose); paid plans late for 7 days, then paused 2 and 60 days ago */
+    const freeAt = (k: string, d: number) => pool.query(`UPDATE shops SET free_used_at = now() - make_interval(days => $2), free_used_of = 5 WHERE account_id = $1`, [made[k], d]);
+    const paidTo = (k: string, d: number) => pool.query(`UPDATE shops SET plan_paid_until = (now() AT TIME ZONE 'Asia/Amman')::date - $2::int WHERE account_id = $1`, [made[k], d]);
+    await freeAt("free1", 4);
+    await freeAt("free4", 7);
+    await paidTo("paid2", 10);
+    await paidTo("paid60", 68);
+    expect(await order4()).toEqual(["paid60", "free4", "paid2", "free1"]);
+    /* no late days and 1 day to choose: the paid ones paused 7 days earlier, the free ones 2 */
+    await setPlans({ graceDays: 0, chooseDays: 1 });
+    expect(await order4()).toEqual(["paid60", "paid2", "free4", "free1"]);
   });
 
   it("Diwan's Plans page: each store in its state only", async () => {

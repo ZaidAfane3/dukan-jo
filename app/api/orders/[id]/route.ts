@@ -1,8 +1,14 @@
 import { answer, currentAccount, readJson } from "@/server/auth";
+import { orderNoticeGoes } from "@/server/orderNotices";
 import { setStoreOrderStatus } from "@/server/storeOrders";
 import { merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
+
+/* Whether changing his order to a status emails its customer now: GET /api/orders/<id>?status=, for the line in the Orders
+   page's confirm box. The rule is the sending's own (server/orderNotices.ts orderNoticeGoes); nothing is sent or
+   counted. An id that is not an order of his shop answers false, as one that does not exist. */
+export const GET = merchantRoute(async (req, me, ctx) => answer({ result: "ok", mail: await orderNoticeGoes(me.id, String(ctx.params.id ?? ""), req.nextUrl.searchParams.get("status") ?? "") }));
 
 /* The merchant changes the status of one of his store orders: PATCH /api/orders/<id> { status, from }. Only an order of
    his own shop (any other id answers 404, as one that does not exist); from Bastah's own pages only (merchantRoute).

@@ -10,7 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { OrderPath } from "./OrderPath";
 import { CASH_WORDS } from "./customerOrderWords";
-import { BOARD_STAGES, STATUS_PILL, agoText, boardCopy, invoiceWords, orderStatusName, ordersCopy, piecesText, type StatusKey } from "./ordersContent";
+import { noticeWay, type NoticeWay } from "./orderNoticeRules";
+import { BOARD_STAGES, STATUS_PILL, agoText, boardCopy, invoiceWords, orderStatusName, ordersCopy, piecesText, placedAgo, type StatusKey } from "./ordersContent";
 import { jordanMobile, jordanNumber, typedPhone } from "./phone";
 import { latin, plainAmount } from "./digits";
 import { KNOWN_CITIES, ORDER_LIMITS, colourName, inLang, isCity, lineMost, pickedIn, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
@@ -37,11 +38,11 @@ export const keyOf = (x: Row) => (x.serverId ? `s:${x.serverId}` : `l:${x.id}`);
 export const fromStore = (x: Row) => !!x.pay && (x.channel === 1 || x.payment === "test");
 
 /** How a store order is paid, worked out from its way to pay and its status (nothing is kept for it in the browser):
-    cash is "Cash on delivery" (or on pickup) until it is delivered, then "Paid (cash)", the same rule the home page and
+    cash is "Cash on delivery" (or on pickup, or "Cash" with nothing to deliver) until it is delivered, then "Paid (cash)", the same rule the home page and
     Reports count a sale by (storeNumbers.ts saleState); card and CliQ take no money online, so they say nothing was
     charged until he marks the payment received ("Payment received": `payment` "paid"), then "Paid (card)" / "Paid (CliQ)".
     Null for an order he added himself. */
-export function payLine(x: Row, o: Copy): { text: string; hint?: string; tone: "paid" | "due" | "test" | "off" } | null {
+export function payLine(x: Row, o: Copy, lang: Lang): { text: string; hint?: string; tone: "paid" | "due" | "test" | "off" } | null {
   if (!fromStore(x)) return null;
   if ((x.pay === "card" || x.pay === "cliq") && x.payment === "paid") {
     if (x.status === "cancelled") return { text: o.cancelledPaid, tone: "off" };
@@ -53,9 +54,13 @@ export function payLine(x: Row, o: Copy): { text: string; hint?: string; tone: "
   if (x.status === "delivered") return { text: o.paidCash, tone: "paid" };
   if (x.status === "cancelled") return { text: o.cancelledPay, tone: "off" };
   if (x.status === "refunded") return { text: o.refundedPay, tone: "off" };
-  const pickup = x.fulfil === "pickup";
-  return { text: pickup ? o.cashPickup : o.payNames.cash, hint: pickup ? o.cashPickupHint : o.cashHint, tone: "due" };
+  const way = noticeWay(x);
+  return { text: CASH_WORDS[way][lang], hint: way === "pickup" ? o.cashPickupHint : way === "none" ? o.cashNoneHint : o.cashHint, tone: "due" };
 }
+
+/** When the order reached the stage it is on, or undefined when that is not kept: a store order's from its status history
+    (the server's lists), one kept in this browser only when it was delivered */
+export const stageAt = (x: Row): number | undefined => x.statusAt ?? (x.status === "delivered" ? x.doneAt : undefined);
 
 /** A card or CliQ order from his public store whose payment he can mark received: not paid yet, not cancelled or refunded */
 export function canMarkPaid(x: Row) {
@@ -139,12 +144,13 @@ export const xIcon = (
 );
 
 /** A way to pay as he picks or reads it: always its logo, with no box around it; cash has no logo, so its banknote keeps the
-    words beside it (PaymentMethodIcon.tsx). `short`: one word for cash, on a card.
+    words beside it (PaymentMethodIcon.tsx). `way`: how the order reaches the customer, which words its cash ("Cash on
+    pickup"; "none": plain "Cash"). `short`: one word for cash, on a card (the full words stay for screen readers).
     Nothing for an order with no way saved. */
-export function PayMark({ pay, lang, cashWords, short = false }: { pay?: Order["pay"] | "apple"; lang: Lang; cashWords?: string; short?: boolean }) {
+export function PayMark({ pay, way = "delivery", lang, cashWords, short = false, className }: { pay?: Order["pay"] | "apple"; way?: NoticeWay; lang: Lang; cashWords?: string; short?: boolean; className?: string }) {
   if (!pay) return null;
   const names = ordersCopy[lang].payNames;
-  return <PaymentMark method={pay} name={pay === "apple" ? "Apple Pay" : pay === "cash" ? cashWords ?? names.cash : names[pay]} short={short ? ordersCopy[lang].cashShort : undefined} />;
+  return <PaymentMark method={pay} name={pay === "apple" ? "Apple Pay" : pay === "cash" ? cashWords ?? CASH_WORDS[way][lang] : names[pay]} short={short ? ordersCopy[lang].cashShort : undefined} className={className} />;
 }
 
 /** A status's solid pill (the mock-up's stage colours) */
@@ -210,7 +216,7 @@ export function OrderCard({
           {selecting && <span className="ob-ck" aria-hidden />}
           <bdi dir="ltr">#{row.id}</bdi>
         </span>
-        <span>{agoText(row.created, lang)}</span>
+        <span title={placedAgo(row.created, lang)}>{agoText(row.created, lang)}</span>
       </div>
       <div className="mid">
         <b dir="auto">{row.customer}</b>
@@ -218,7 +224,7 @@ export function OrderCard({
       </div>
       <div className="meta">
         <span>{[place, piecesText(piecesOf(row), lang)].filter(Boolean).join(" · ")}</span>
-        <PayMark pay={row.pay} lang={lang} short />
+        <PayMark pay={row.pay} way={noticeWay(row)} lang={lang} short />
       </div>
     </div>
   );
@@ -396,10 +402,11 @@ export function OrderPanel({
   const place = [row.city && inLang(row.city, KNOWN_CITIES, lang), row.address].filter(Boolean).join(lang === "ar" ? "، " : ", ");
   const methodText = way && <>{b.ways[way]}{way === "own" && row.speedName && <> · <bdi>{row.speedName[lang]}</bdi></>}</>;
   const path = !pickup && !nothing && at >= 0;
+  const reached = stageAt(row);
   const shown = row.phone ? phoneShown(row.phone) : "";
   /* paid or not: a store order's payLine (cash still to collect says «غير مدفوع بعد», its way to pay is the line above);
      an order from his own preview is a test */
-  const paid = payLine(row, o);
+  const paid = payLine(row, o, lang);
   const payState = paid ? { text: paid.tone === "due" ? b.unpaid : paid.text, hint: paid.hint, tone: paid.tone } : row.payment === "test" ? { text: o.testOrder, hint: o.testOrderHint, tone: "test" as const } : null;
   return (
     <Drawer label={`${b.order} #${row.id}`} onClose={onClose}>
@@ -409,7 +416,7 @@ export function OrderPanel({
           <b>
             {b.order} <bdi dir="ltr">#{row.id}</bdi>
           </b>
-          <div className="text-xs text-[var(--o-muted)]">{agoText(row.created, lang)}</div>
+          <div className="text-xs text-[var(--o-muted)]">{placedAgo(row.created, lang)}</div>
         </div>
         <span className="flex-1" />
         <StagePill status={row.status} label={orderStatusName(row, lang)} />
@@ -504,7 +511,7 @@ export function OrderPanel({
               {row.pay && (
                 <div className="ob-row">
                   <span>{b.payment}</span>
-                  <b><PayMark pay={row.pay} lang={lang} cashWords={pickup ? o.cashPickup : nothing ? CASH_WORDS.none[lang] : undefined} /></b>
+                  <b><PayMark pay={row.pay} way={noticeWay(row)} lang={lang} /></b>
                 </div>
               )}
               {payState && (
@@ -520,7 +527,7 @@ export function OrderPanel({
         </div>
 
         {/* delivered to the customer and on one of the four stages: the journey, then the delivery (OrderPath.tsx) */}
-        {path && <OrderPath key={row.id} lang={lang} at={at} created={row.created} method={way && methodText} address={place} />}
+        {path && <OrderPath key={row.id} lang={lang} at={at} created={row.created} stageAt={stageAt(row)} method={way && methodText} address={place} />}
 
         {/* the others (pickup, cancelled, refunded): the delivery here and the plain list of stages at the end.
             «التوصيل»: how it reaches the customer and where (its fee is in the summary above). The mock-up's
@@ -565,7 +572,7 @@ export function OrderPanel({
                   <span className="dot" aria-hidden>{at >= 0 && i <= at ? "✓" : ""}</span>
                   <div>
                     <b className="text-[13px] font-semibold">{o.statuses[s]}</b>
-                    <div className="text-xs text-[var(--o-muted)]">{at >= 0 && i <= at ? (i === at ? agoText(row.created, lang) : b.stepDone) : "-"}</div>
+                    <div className="text-xs text-[var(--o-muted)]">{at < 0 || i > at ? "-" : i === 0 ? placedAgo(row.created, lang) : i < at ? b.stepDone : reached ? agoText(reached, lang) : ""}</div>
                   </div>
                 </li>
               ))}
@@ -848,7 +855,7 @@ export function ManualOrderPanel({
           <h3 id="mo-g3">{b.payment}</h3>
           <div className="ob-mo-chips" role="radiogroup" aria-labelledby="mo-g3">
             {(["cliq", "cash"] as const).map((k) => (
-              <button key={k} type="button" role="radio" aria-checked={pay === k} onClick={() => setPay(k)}><PayMark pay={k} lang={lang} /></button>
+              <button key={k} type="button" role="radio" aria-checked={pay === k} onClick={() => setPay(k)}><PayMark pay={k} way={way === "pickup" ? "pickup" : "delivery"} lang={lang} /></button>
             ))}
             {/* Apple Pay and cards are not open yet (as on the Wallet's ways to pay) */}
             {(["apple", "card"] as const).map((k) => (

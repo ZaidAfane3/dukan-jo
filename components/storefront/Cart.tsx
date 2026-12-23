@@ -1042,8 +1042,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      amount does, and then none is said, here or on the store's bar and product page, which are told by onFree) */
   const freeInput = { ...discountInput(couponList(), code, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))), delivery: true };
   const freeOffer = fd.on && canDeliver && covered;
-  const freeLeft = freeOffer ? moreForFree(freeInput, fd.min) : null;
-  const freeFrom = freeOffer ? moreForFree({ ...freeInput, lines: [], code: undefined }, fd.min) : null;
+  const freeLeft = freeOffer ? moreForFree(freeInput) : null;
+  const freeFrom = freeOffer ? moreForFree({ ...freeInput, lines: [], code: undefined }) : null;
   const freeMiss: FreeMiss = !fd.on || !ships || fulfil === "pickup" || freeNow ? "" : !covered ? "speed" : freeLeft === null && discount > 0 ? "comb" : "";
   useEffect(() => onFree?.({ left: freeLeft, from: freeFrom, miss: freeMiss }), [freeLeft, freeFrom, freeMiss, onFree]);
   /* A code taken that takes nothing off this order (free delivery on a pickup, another city, a speed or fee it doesn't
@@ -1759,7 +1759,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (t === "bxgy") return "";
     const mine = t === "prod" ? lines.filter((l) => (c.applies === "cats" ? anyCategoryOf(l.p.catsSaved ?? categoriesOf(l.p), c.cats, catList) : !!c.picks?.includes(l.p.id))) : lines;
     /* (free delivery: the amount that gets it with this code, or no amount when none does) */
-    const left = t === "ship" && c.minOrder > 0 ? moreForFree(discountInput(orderTo ? [c, ...autos()] : couponList(), typed, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))), c.minOrder, c.id) : 0;
+    const left = t === "ship" && c.minOrder > 0 ? moreForFree(discountInput(orderTo ? [c, ...autos()] : couponList(), typed, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))), c.id) : 0;
     if (left) return w.minAmount.replace("{min}", amount(c.minOrder)).replace("{left}", amount(left));
     const spent = t === "prod" ? toFils(mine.reduce((n, l) => n + l.qty * priceAt(l.p), 0)) : t === "ship" ? c.minOrder : subtotal;
     const pieces = mine.reduce((n, l) => n + l.qty, 0);
@@ -1875,6 +1875,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const focusRing = "has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--sf-primary)]";
   /* cash is named by how the order reaches him, as on his account and in his emails (components/customerOrderWords.ts) */
   const wayNow = (o: { ships: boolean; fulfil: Fulfil }): NoticeWay => (o.ships ? o.fulfil : "none");
+  /* the line under cash, by how the order reaches him (the thank-you's own words when nothing is brought to him) */
+  const cashHint = (way: NoticeWay) => (way === "none" ? w.cashNextNone : way === "pickup" ? w.cashNextPickup : w.hintCash);
   const payName = (k: Pay, way: NoticeWay) => (k === "cliq" ? w.payCliq : k === "cash" ? CASH_WORDS[way][lang] : w.payCard);
   /* what is being bought, a row for each size and colour: "Buy it now" and the luxe look's summary */
   const boughtRows = lines.map(({ p, qty, size, colour }) => (
@@ -2019,7 +2021,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
                 <PaymentMethodIcon method={k === "cash" ? "cod" : k} size={24} className={on ? "" : "opacity-80"} />
                 <span className={`min-w-0 flex-1 text-start ${on ? "" : "opacity-75"}`}>
                   {hasPayLogo(k) ? <span className="sr-only">{payName(k, wayNow({ ships, fulfil }))}</span> : <span className="block text-sm font-bold leading-snug">{payName(k, wayNow({ ships, fulfil }))}</span>}
-                  <span className={`block text-xs leading-snug opacity-70 ${hasPayLogo(k) ? "" : "mt-0.5"}`}>{k === "cliq" ? w.hintCliq : k === "cash" ? w.hintCash : w.hintCard}</span>
+                  <span className={`block text-xs leading-snug opacity-70 ${hasPayLogo(k) ? "" : "mt-0.5"}`}>{k === "cliq" ? w.hintCliq : k === "cash" ? cashHint(wayNow({ ships, fulfil })) : w.hintCard}</span>
                 </span>
               </label>
             );

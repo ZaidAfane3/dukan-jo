@@ -41,7 +41,7 @@ export function ReturnLink() {
   }, [go]);
   const w = words[state];
   return (
-    <main className="dash grid min-h-screen place-items-center bg-page px-5 text-fg">
+    <main className="dash grid min-h-screen grid-cols-[minmax(0,1fr)] place-items-center bg-page px-5 text-fg">
       <div className="grid w-full max-w-[460px] gap-3 rounded-[18px] border border-fg/10 bg-card px-6 py-6 text-center">
         <div role={state === "wait" ? "status" : "alert"} className="grid gap-3">
           <p dir="rtl" lang="ar" className="text-[15px] font-semibold leading-[1.7]">{w.ar}</p>

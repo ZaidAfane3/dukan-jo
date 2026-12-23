@@ -4,7 +4,7 @@ import { notify } from "@/server/notify";
 import { audit, staffRoute } from "@/server/staff";
 import { YIELD_CLOSE_REQUEST } from "@/server/closeRequest";
 import { ticketChanged } from "@/server/ticketEvents";
-import { addMessage, inTransaction, PRIORITIES, STATUSES, staffList, ticketNumber, type DbStatus } from "@/server/tickets";
+import { addMessage, inTransaction, merchantStatus, PRIORITIES, STATUSES, staffList, ticketNumber, type DbStatus } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
 
@@ -102,9 +102,10 @@ export const PATCH = staffRoute("tickets", async (req, staff, ctx) => {
     const reopens = !!changes.status && status !== "resolved" && status !== "closed";
     await c.query(
       `UPDATE tickets SET status = COALESCE($2, status), priority = COALESCE($3, priority),${reopens ? ` ${YIELD_CLOSE_REQUEST},` : ""}
-              assignee_id = CASE WHEN $4::boolean THEN $5::bigint ELSE assignee_id END, updated_at = now()
+              assignee_id = CASE WHEN $4::boolean THEN $5::bigint ELSE assignee_id END, updated_at = now(),
+              status_seen_at = CASE WHEN $6::boolean THEN now() ELSE status_seen_at END
         WHERE id = $1`,
-      [t.id, changes.status ? status : null, changes.priority ? priority : null, !!changes.assignee, assignee || null],
+      [t.id, changes.status ? status : null, changes.priority ? priority : null, !!changes.assignee, assignee || null, !!changes.status && merchantStatus(status as string) !== merchantStatus(t.status)],
     );
     const tid = String(t.id);
     if (changes.status) {

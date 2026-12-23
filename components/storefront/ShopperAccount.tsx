@@ -76,6 +76,8 @@ const W = {
     menu: "قائمة الحساب",
     /* another shopper signed in from another tab of this browser while this page was open */
     switched: "تغيّر الحساب المسجَّل في هذا المتصفح، وهذه الصفحة تعرض الآن الحساب المسجَّل حاليًا. أي تغيير لم تحفظه من قبل لم يُحفظ.",
+    /* his session ended while this page was open (signed out from another tab, or it ran out) */
+    ended: "انتهى تسجيل دخولك في هذا المتصفح. سجّل الدخول من جديد للمتابعة. أي تغيير لم تحفظه من قبل لم يُحفظ.",
     all: "الكل",
     number: "رقم الطلب",
     store: "المتجر",
@@ -189,6 +191,7 @@ const W = {
     signOutFailed: "Couldn't sign out. Check your connection and try again.",
     menu: "Account menu",
     switched: "The account signed in on this browser changed, and this page now shows the account signed in now. Any change you hadn't saved was not kept.",
+    ended: "You're signed out on this browser. Sign in again to go on. Any change you hadn't saved was not kept.",
     all: "All",
     number: "Order no.",
     store: "Store",
@@ -278,15 +281,16 @@ const W = {
 
 /* `account`: the signed-in account's tag (server/shoppers.ts shopperTag). `switched`: another account took the place of the
    one this page was showing (signed in from another tab), said once above the account's pages. `turn` goes up whenever the
-   account signed in is not the one before it, so nothing opened for one person stays for the next. */
-export type Me = { status: "unknown" | "out" | "in"; name: string; account: string; switched: boolean; turn: number; last: string };
-export const NOBODY: Me = { status: "unknown", name: "", account: "", switched: false, turn: 0, last: "" };
-/** Who is signed in after the server's answer */
-export function meAfter(was: Me, j: { signedIn?: boolean; name?: unknown; account?: unknown } | null): Me {
-  if (!j?.signedIn) return { ...was, status: "out", name: "", account: "", switched: false };
+   account signed in is not the one before it, so nothing opened for one person stays for the next. `ends` goes up when his
+   session is over without his signing out here (from another tab, or it ran out). */
+export type Me = { status: "unknown" | "out" | "in"; name: string; account: string; switched: boolean; turn: number; last: string; ends: number };
+export const NOBODY: Me = { status: "unknown", name: "", account: "", switched: false, turn: 0, last: "", ends: 0 };
+/** Who is signed in after the server's answer (`here`: he signed out, or deleted his account, on this page) */
+export function meAfter(was: Me, j: { signedIn?: boolean; name?: unknown; account?: unknown } | null, here = false): Me {
+  if (!j?.signedIn) return { ...was, status: "out", name: "", account: "", switched: false, ends: was.ends + (was.status === "in" && !here ? 1 : 0) };
   const account = typeof j.account === "string" ? j.account : "";
   const other = was.last !== "" && was.last !== account;
-  return { status: "in", name: typeof j.name === "string" ? j.name : "", account, switched: was.status === "in" && (other || was.switched), turn: was.turn + (other ? 1 : 0), last: account };
+  return { status: "in", name: typeof j.name === "string" ? j.name : "", account, switched: was.status === "in" && (other || was.switched), turn: was.turn + (other ? 1 : 0), last: account, ends: was.ends };
 }
 let me: Me = NOBODY;
 const SERVER_ME: Me = NOBODY;
@@ -299,7 +303,7 @@ const setMe = (v: Me) => {
 let outs = 0;
 const setOut = () => {
   outs++;
-  setMe(meAfter(me, null));
+  setMe(meAfter(me, null, true));
 };
 let asking: Promise<void> | null = null;
 /** Asks the server again whether this browser is signed in (after signing in or out, or a page that found it signed out) */
@@ -610,11 +614,24 @@ export function AccountView({ tab, lang, prices, compact, slug, policy, onTab, o
   useEffect(() => {
     top.current?.scrollIntoView({ block: "start" });
   }, [shown]);
+  /* another account took his place, or he was signed out, while this page was open (he may be far down it, on a phone):
+     back to the top, on the line that says so. What he had typed is gone with his page, never in the next one's form. */
+  const note = useRef<HTMLParagraphElement>(null);
+  const [at] = useState({ turn: who.turn, ends: who.ends });
+  const ended = who.status === "out" && who.ends !== at.ends;
+  useEffect(() => {
+    if (who.turn === at.turn && who.ends === at.ends) return;
+    top.current?.scrollIntoView({ block: "start" });
+    note.current?.focus({ preventScroll: true });
+  }, [who.turn, who.ends, at]);
+  const notice = (text: string) => <p ref={note} tabIndex={-1} role="alert" className="mx-auto mb-6 px-4 py-3 text-sm font-semibold leading-relaxed outline-none ring-1 ring-black/15" style={{ borderRadius: "var(--sf-ri)" }}>{text}</p>;
 
   if (tab === "returns")
     return (
       <div ref={top} className={`${compact ? "px-4 py-8" : "px-8 py-12"} scroll-mt-[calc(var(--sf-head,0px)+1rem)]`}>
-        {/* (an order opened by one account's sign-in never stays for the next) */}
+        {who.switched && <div className="mx-auto max-w-2xl">{notice(w.switched)}</div>}
+        {/* (an order opened by one account's sign-in never stays for the next; signed out, the form stays his own order's,
+            and sending it asks for a new code: ReturnRequest onLost) */}
         <ReturnRequest key={who.turn} slug={slug} lang={lang} prices={prices} compact={compact} policy={policy} onClose={onClose} />
       </div>
     );
@@ -622,7 +639,10 @@ export function AccountView({ tab, lang, prices, compact, slug, policy, onTab, o
   return (
     <div ref={top} className={`${compact ? "px-4 py-8" : "px-8 py-12"} scroll-mt-[calc(var(--sf-head,0px)+1rem)]`}>
       {shown === "signin" ? (
-        <SignIn lang={lang} onDone={() => onTab(after)} onClose={onClose} />
+        <>
+          {ended && <div className="mx-auto max-w-md">{notice(w.ended)}</div>}
+          <SignIn lang={lang} onDone={() => onTab(after)} onClose={onClose} />
+        </>
       ) : (
         <div className={compact ? "" : "grid grid-cols-[240px_minmax(0,1fr)] items-start gap-8"}>
           <nav aria-label={w.menu} className={compact ? `-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]` : `${card} sticky top-[calc(var(--sf-head,0px)+1.5rem)] p-2`} style={compact ? undefined : cardRadius}>
@@ -659,7 +679,7 @@ export function AccountView({ tab, lang, prices, compact, slug, policy, onTab, o
           </nav>
           <div className="min-w-0">
             <Together lang={lang} />
-            {who.switched && <p role="alert" className="mb-6 px-4 py-3 text-sm font-semibold leading-relaxed ring-1 ring-black/15" style={{ borderRadius: "var(--sf-ri)" }}>{w.switched}</p>}
+            {who.switched && notice(w.switched)}
             {/* each page is one account's: another one signed in opens it again, so nothing typed or shown for one stays for the other */}
             {shown === "orders" || shown === "pending" ? (
               <OrdersPage key={who.account} lang={lang} prices={prices} pending={shown === "pending"} compact={compact} />

@@ -72,7 +72,7 @@ export function LoadErrorPage({ error, lang, inside = false }: { error: Error; l
     else window.location.href = inside ? "/diwan" : "/";
   };
   return (
-    <div dir={lang === "ar" ? "rtl" : "ltr"} className={`grid place-items-center px-5 py-16 text-fg ${inside ? "min-h-[60vh]" : "min-h-screen bg-page"}`}>
+    <div dir={lang === "ar" ? "rtl" : "ltr"} className={`grid grid-cols-[minmax(0,1fr)] place-items-center px-5 py-16 text-fg ${inside ? "min-h-[60vh]" : "min-h-screen bg-page"}`}>
       <div role="alert" className="w-full max-w-md text-center">
         <svg viewBox="0 0 24 24" className="mx-auto h-10 w-10 text-primary" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />

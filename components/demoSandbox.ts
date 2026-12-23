@@ -276,8 +276,8 @@ export function installAccounts() {
     try {
       o.set.call(this, scoped(this, k), v);
     } catch (e) {
-      /* the browser's storage is full: the page is told so once (the page's own catch carries on) */
-      if (mine) storageFull();
+      /* the browser's storage is full: the page is told so (the page's own catch carries on) */
+      if (mine) storageFull(k);
       throw e;
     }
     if (mine && !same) queueSave(k, String(v));

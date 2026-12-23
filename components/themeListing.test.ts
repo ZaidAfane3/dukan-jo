@@ -33,8 +33,8 @@ describe("listingProblem", () => {
     expect(listingProblemText(tags, "en")).toBe("Tags: up to 6 lines, and there are 8 now. Nothing was saved.");
     expect(listingProblemText(tags, "ar")).toBe("الوسوم: الحد الأقصى 6 أسطر، وعددها الآن 8. لم يُحفظ شيء.");
     const about = listingProblem({ about: both(L.about + 1) })!;
-    expect(listingProblemText(about, "en")).toBe("About it (English): it is too long, up to 1200 characters. Nothing was saved.");
-    expect(listingProblemText(about, "ar")).toBe("عنه (بالإنجليزية): النص أطول من المسموح، والحد الأقصى 1200 حرف. لم يُحفظ شيء.");
+    expect(listingProblemText(about, "en")).toBe("About it (English): it is too long, up to 1,200 characters. Nothing was saved.");
+    expect(listingProblemText(about, "ar")).toBe("عنه (بالإنجليزية): النص أطول من المسموح، والحد الأقصى 1,200 حرف. لم يُحفظ شيء.");
   });
 });
 

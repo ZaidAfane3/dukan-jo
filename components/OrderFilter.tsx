@@ -5,6 +5,7 @@
    archive (`archive`) also filters by how the order ended and by when it was placed. */
 
 import { useEffect, useRef, useState } from "react";
+import { countNum } from "./arCount";
 import { ammanFirst, inLang, KNOWN_CITIES } from "./safeOrder";
 import { boardCopy, ordersCopy, type StatusKey } from "./ordersContent";
 import { IC, PayMark, TwoTone, piecesOf, placeKey, type Row } from "./OrderBoard";
@@ -108,14 +109,14 @@ export function useOrderFilter(lang: "en" | "ar", rows: Row[], { archive = false
           <div className="chips">
             {list.map(([v, l]) => (
               <button key={v} type="button" className="chip" aria-pressed={!!of[g]?.has(v)} onClick={() => toggle(g, v)}>
-                {g === "pay" ? <PayMark pay={v as "cliq" | "cash" | "card"} lang={lang} /> : <span dir="auto">{l}</span>}
+                {g === "pay" ? <PayMark pay={v as "cliq" | "cash" | "card"} way="none" lang={lang} /> : <span dir="auto">{l}</span>}
               </button>
             ))}
           </div>
         </section>
       ))}
       <div className="ft">
-        <span>{note ?? (n ? b.showing.replace("{x}", String(rows.filter(match).length)).replace("{y}", String(rows.length)) : b.allShown)}</span>
+        <span>{note ?? (n ? b.showing.replace("{x}", countNum(rows.filter(match).length)).replace("{y}", countNum(rows.length)) : b.allShown)}</span>
         <button type="button" className="ob-btn ob-btn--ink ob-btn--sm" onClick={() => setAt(null)}>{b.done}</button>
       </div>
     </div>

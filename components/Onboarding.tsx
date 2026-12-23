@@ -258,7 +258,7 @@ function PhoneField({ id, value, onChange, onBlur, placeholder, label, invalid =
         onBlur={onBlur}
         placeholder={placeholder}
         aria-label={label}
-        className="h-full flex-1 bg-transparent px-3 outline-none placeholder:text-muted/70"
+        className="h-full min-w-0 flex-1 bg-transparent px-3 outline-none placeholder:text-muted/70"
       />
     </span>
   );
@@ -441,7 +441,7 @@ function IdentityStep({ store, onSave }: StepProps) {
   const swatches = logoColor ? [logoColor, ...SWATCHES] : SWATCHES;
 
   return (
-    <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">
+    <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <div className="space-y-8 lg:order-2">
         <RequiredNote text={c.requiredNote} show={!!nameError} />
         {languageAsked && (
@@ -593,7 +593,7 @@ function IdentityStep({ store, onSave }: StepProps) {
             }
             /* the store's language goes into its design (the draft while the store is not live yet: storeLanguageNow.ts),
                sent with the step's save; only when he changed it (a new store left on Arabic keeps a design without it) */
-            if (languageAsked && storeLang !== savedLanguage) saveMyStoreLanguage(storeLang);
+            if (languageAsked && storeLang !== savedLanguage && !saveMyStoreLanguage(storeLang)) return void saving?.finish(false);
             onSave({ name: cleanLine(name, ACCOUNT_LIMITS.storeName), description: cleanLines(descriptions.ar, ACCOUNT_LIMITS.description), descriptionEn: cleanLines(descriptions.en, ACCOUNT_LIMITS.description), logo: kept, logoData, color });
           }}
         >
@@ -790,7 +790,7 @@ function ServiceStep({ store, onSave }: StepProps) {
   const box = "mt-0.5 h-5 w-5 shrink-0 accent-[rgb(var(--primary))]";
 
   return (
-    <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">
+    <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <div className="space-y-6 lg:order-2">
         {/* One of the two is needed; WhatsApp is the one filled in by default */}
         {noneShown && <p className={`!mt-4 rounded-xl px-3 py-2 text-sm ${noneError ? "bg-rose-500/10 font-semibold text-rose-600" : "bg-primary/10 text-primary"}`} role={noneError ? "alert" : undefined}>{sv.oneNeeded}</p>}
@@ -887,7 +887,7 @@ function LinkStep({ store, onSave }: StepProps) {
   const [dropped, setDropped] = useState(false);
 
   return (
-    <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">
+    <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <div className="space-y-6 lg:order-2">
         <RequiredNote text={c.requiredNote} show={tried && showError} />
         <div className="!mt-4">
@@ -905,7 +905,7 @@ function LinkStep({ store, onSave }: StepProps) {
               autoCapitalize="none"
               aria-label={c.link.label}
               aria-invalid={showError}
-              className="h-full flex-1 bg-transparent px-3 outline-none placeholder:text-muted/70"
+              className="h-full min-w-0 flex-1 bg-transparent px-3 outline-none placeholder:text-muted/70"
             />
           </div>
           {showError ? (
@@ -1184,7 +1184,7 @@ function ProductStep({ store, onSave }: StepProps) {
 
       <h3 className="mb-1 mt-10 font-bold">{p.dataTitle}</h3>
       {Object.values(errors).some(Boolean) && <div className="mb-4"><RequiredNote text={c.requiredNote} show /></div>}
-      <div className="grid gap-8 rounded-2xl border border-fg/10 p-4 sm:p-5 lg:grid-cols-[1fr_1.1fr]">
+      <div className="grid grid-cols-1 gap-8 rounded-2xl border border-fg/10 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div className="space-y-6 lg:order-2">
           <div>
             {imagePending ? (
@@ -1513,11 +1513,11 @@ function ShippingStep({ store, onSave }: StepProps) {
         return;
       }
       /* his note for Bastah Ship's courier (Delivery page «ملاحظات لمندوب التوصيل») stays as it is: this step doesn't ask about it */
-      const courierNote = loadSetup()?.shipping?.mode === "seen" ? loadSetup()?.shipping?.courierNote : undefined;
+      const courierNote = loadSetup()?.shipping?.courierNote;
       onSave({ pickup, pays, shipping: { mode: "seen", kind: 0, name: s.seenName, phone: "", proofs: [], city, address: cleanLine(address, ACCOUNT_LIMITS.address), ...(courierNote ? { courierNote } : {}) } });
     };
     return (
-      <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">
+      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <div className="space-y-8 lg:order-2">
           {modeCards}
           <RequiredNote text={c.requiredNote} show={!!error || Object.values(errors).some(Boolean)} />
@@ -1636,7 +1636,7 @@ function ShippingStep({ store, onSave }: StepProps) {
   };
 
   return (
-    <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">
+    <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <div className="space-y-8 lg:order-2">
         {modeCards}
         <RequiredNote text={c.requiredNote} show={Object.values(errors).some(Boolean)} />
@@ -1831,15 +1831,18 @@ function LiveMoment({ slug }: { slug: string }) {
    ==================================================================== */
 
 /* What the Delivery page saved that the setup's shipping step doesn't ask about (his
-   own courier's options, the speeds his free delivery covers, his note for Bastah Ship's courier): kept as saved while
-   the way he delivers stays the same, so opening this page or finishing a setup step never drops them */
-function keptShipChoices(mode: "own" | "seen"): Partial<NonNullable<SavedSetup["shipping"]>> {
+   own courier's options, the speeds his free delivery covers): kept as saved while the way he delivers stays the same, so
+   opening this page or finishing a setup step never drops them. His note for Bastah Ship's courier stays whichever way he
+   picks, as his pickup city and address do: going back to Bastah Ship finds it. */
+export function keptShipChoices(mode: "own" | "seen"): Partial<NonNullable<SavedSetup["shipping"]>> {
   const was = loadSetup()?.shipping;
-  if (!was || was.mode !== mode) return {};
+  if (!was) return {};
+  const note = was.courierNote ? { courierNote: was.courierNote } : {};
+  if (was.mode !== mode) return note;
   return {
+    ...note,
     ...(was.options?.length ? { options: was.options } : {}),
     ...(mode === "own" && was.free ? { free: was.free } : {}),
-    ...(mode === "seen" && was.courierNote ? { courierNote: was.courierNote } : {}),
   };
 }
 
@@ -1919,7 +1922,7 @@ export function Onboarding() {
 
   useEffect(() => {
     if (!restored) return;
-    saveSetup({
+    const kept = saveSetup({
       name: store.name,
       description: store.description,
       ...(store.descriptionEn ? { descriptionEn: store.descriptionEn } : {}),
@@ -1938,7 +1941,7 @@ export function Onboarding() {
     const i = sendAfter.current;
     if (i === null) return;
     sendAfter.current = null;
-    void stepSave.run(async () => (await sendNow()) === "ok").then((ok) => {
+    void stepSave.run(async () => kept && (await sendNow()) === "ok").then((ok) => {
       if (!ok) return;
       setTimeout(() => {
         if (viewNow.current !== i) return;
@@ -2085,7 +2088,7 @@ export function Onboarding() {
                     id={`ob-task-${i}`}
                     role="region"
                     aria-labelledby={`ob-row-${i}`}
-                    className="animate-[fadeIn_0.35s_ease] rounded-b-2xl border border-t-0 border-brand bg-card px-4 pb-6 sm:px-7 [&>*:first-child]:mt-5"
+                    className="animate-[fadeIn_0.35s_ease] rounded-b-2xl border border-t-0 border-brand bg-card px-4 pb-6 pt-5 sm:px-7 [&>*:first-child]:mt-0"
                   >
                     <StepSave.Provider value={stepSave}>{stepBody(i)}</StepSave.Provider>
                   </div>

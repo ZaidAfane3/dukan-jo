@@ -52,7 +52,7 @@ export function InvoiceGone({ why, store }: { why: GoneWhy; store?: { name: stri
   const w = invoicePageCopy[why];
   const c = invoicePageCopy;
   return (
-    <main data-invoice-state={why} className="dash grid min-h-screen place-items-center bg-page px-5">
+    <main data-invoice-state={why} className="dash grid min-h-screen grid-cols-[minmax(0,1fr)] place-items-center bg-page px-5">
       <div className="grid max-w-[460px] gap-3 rounded-[18px] border border-fg/10 bg-card px-6 py-6 text-center">
         <p dir="rtl" lang="ar" className="text-[15px] font-semibold leading-[1.7]">{w.ar}</p>
         <p dir="ltr" lang="en" className="text-[14px] leading-[1.6] text-muted">{w.en}</p>

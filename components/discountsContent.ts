@@ -3,7 +3,7 @@
    language, change the other. The few lines the mock-up has no words for are marked where they are. */
 
 import type { Lang } from "./content";
-import { arCount } from "./undo";
+import { arCount, countNum } from "./arCount";
 import { amountTooBig } from "./moneyText";
 import { CATEGORY_LIST_MAX, PICKS_MAX, type DiscountType } from "./records";
 
@@ -62,7 +62,7 @@ const en = {
   browse: "Browse",
   noPicks: "No products chosen yet.",
   /* chosen products that are in the bin (or gone): the discount works on them again if they are restored */
-  gonePicks: (n: number) => (n === 1 ? "1 deleted product" : `${n} deleted products`),
+  gonePicks: (n: number) => (n === 1 ? "1 deleted product" : `${countNum(n)} deleted products`),
   remove: "Remove ",
   /* (no mock-up words: a store with no categories on its products yet) */
   noCats: "Your products have no categories yet.",
@@ -133,7 +133,7 @@ const en = {
   forEvery: "For every city",
   forN: (n: number) => (n === 1 ? "For 1 city" : `For ${n} cities`),
   off: "off",
-  onProducts: (n: number) => (n === 1 ? "On 1 product" : `On ${n} products`),
+  onProducts: (n: number) => (n === 1 ? "On 1 product" : `On ${countNum(n)} products`),
   onCats: (n: number) => (n === 1 ? "On 1 category" : `On ${n} categories`),
   buysLine: (v: string, byAmount: boolean, cur: string) => `Buys ${v}${byAmount ? ` ${cur}` : v === "1" ? " item" : " items"}`,
   getsFree: (n: string) => `Gets ${n} free`,
@@ -350,7 +350,7 @@ const ar: Words = {
   filsOnly: "المبالغ حتى 3 منازل عشرية (بالفلس)، فحُذف الباقي.",
   errDays: "أدخل عدد أيام بين 1 و365.",
   checkTitle: "راجع الحقول المظللة",
-  checkSub: (n) => arCount(n, { one: "حقل واحد يحتاج تعديلًا", two: "حقلان يحتاجان تعديلًا", few: "حقول تحتاج تعديلًا", many: "حقلًا تحتاج تعديلًا" }),
+  checkSub: (n) => `${arCount(n, { one: "حقل واحد", two: "حقلان", few: "حقول", many: "حقلًا" })} ${n === 1 ? "يحتاج" : n === 2 ? "يحتاجان" : "تحتاج"} تعديلًا`,
 
   chooseProducts: "اختر المنتجات",
   searchProducts: "ابحث عن منتج",

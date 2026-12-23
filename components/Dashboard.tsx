@@ -8,6 +8,8 @@ import { usePrefs } from "./Prefs";
 import { AnimatedNumber, pointed, RefreshButton } from "./reportBits";
 import { demoActive, storageEventIs } from "./demoSandbox";
 import { orderStatusName, ordersCopy, type StatusKey } from "./ordersContent";
+import { CASH_WORDS } from "./customerOrderWords";
+import { noticeWay, type NoticeWay } from "./orderNoticeRules";
 import { defaultStoreName, loadSetup } from "./setup";
 import { rowIcons } from "./setupIcons";
 import { LaunchRibbon, RIBBON_CUT_MS } from "./LaunchRibbon";
@@ -24,7 +26,7 @@ import { ThemeAccessNotice } from "./ThemeAccessNotice";
 import { PlanNotice } from "./PlanCard";
 import { useStoreVisits } from "./storeVisits";
 import { useCartSums } from "./storeCartsSummary";
-import { arNoun, ordersText, viewsText, visitsText } from "./arCount";
+import { arNoun, ordersText, viewsText, visitsText, countNum } from "./arCount";
 import { dropUndos, offerUndo } from "./undo";
 import { storeIsLive } from "./storefront/storage";
 import { PaymentMark } from "./PaymentMethodIcon";
@@ -193,7 +195,7 @@ export function Dashboard() {
   /* In the platform tour everything is already made-up data */
   const [tour, setTour] = useState(false);
   /* In the tour the latest orders are the same orders the Orders page lists */
-  const [tourOrders, setTourOrders] = useState<{ n: number; name: string; city: string; pay?: "cliq" | "cash" | "card"; total: number; status: StatusKey; deletedWhy?: string }[]>([]);
+  const [tourOrders, setTourOrders] = useState<{ n: number; name: string; city: string; pay?: "cliq" | "cash" | "card"; total: number; status: StatusKey; way: NoticeWay; deletedWhy?: string }[]>([]);
   /* "Monthly" first and on when the page opens, as in the mock-up */
   const [mode, setMode] = useState<"daily" | "monthly">("monthly");
   /* the bar pointed at (or focused): its tooltip shows above it */
@@ -306,7 +308,7 @@ export function Dashboard() {
       setTour(true);
       try {
         const list = parseList(localStorage.getItem("seen-orders"), cleanOrder);
-        setTourOrders(list.sort((a, b) => b.created - a.created).slice(0, 5).map((x) => ({ n: x.id, name: x.customer, city: x.city ?? "", pay: x.pay, total: x.total, status: x.status, deletedWhy: x.deletedWhy })));
+        setTourOrders(list.sort((a, b) => b.created - a.created).slice(0, 5).map((x) => ({ n: x.id, name: x.customer, city: x.city ?? "", pay: x.pay, total: x.total, status: x.status, way: noticeWay(x), deletedWhy: x.deletedWhy })));
       } catch {
         /* the latest orders stay empty */
       }
@@ -403,7 +405,7 @@ export function Dashboard() {
     putGoal(v);
     offerUndo({
       scope: "home",
-      label: (l) => (l === "ar" ? `تغيّر هدف المبيعات الشهري إلى ${v} د.أ` : `Monthly sales goal changed to ${v} JOD`),
+      label: (l) => (l === "ar" ? `تغيّر هدف المبيعات الشهري إلى ${fmt(v)} د.أ` : `Monthly sales goal changed to ${fmt(v)} JOD`),
       undo: () => {
         if (goalNow.current !== v) return false;
         putGoal(was);
@@ -494,11 +496,11 @@ export function Dashboard() {
   };
 
   /* ---------- Smaller cards ---------- */
-  type Row = { n: number; id?: number; name: string; city: string; pay?: "cliq" | "cash" | "card"; status: StatusKey; deletedWhy?: string; total: string };
+  type Row = { n: number; id?: number; name: string; city: string; pay?: "cliq" | "cash" | "card"; status: StatusKey; way: NoticeWay; deletedWhy?: string; total: string };
   const latest: Row[] =
     tour && tourOrders.length
       ? tourOrders.map((x) => ({ ...x, total: fmt(x.total) }))
-      : latestOrders(data.orders, 5).map((o) => ({ id: o.id, n: o.id, name: o.customer, city: o.city ?? "", pay: o.pay, status: o.status, deletedWhy: o.deletedWhy, total: fmt(o.total) }));
+      : latestOrders(data.orders, 5).map((o) => ({ id: o.id, n: o.id, name: o.customer, city: o.city ?? "", pay: o.pay, status: o.status, way: noticeWay(o), deletedWhy: o.deletedWhy, total: fmt(o.total) }));
 
   const goalProgress = goal > 0 ? Math.min((netSales / goal) * 100, 100) : 0;
   /* the percent written: 100 only once the goal is reached */
@@ -748,10 +750,10 @@ export function Dashboard() {
                     /* the same rule as Reports (storeNumbers.ts saleState): a sale is a delivered order; orders on their way
                        are not counted, and card or CliQ test orders (nothing charged) are not counted */
                     /* orders on their way are not listed under it here (owner, 19 Dec 2026); Reports still shows them */
-                    note: thisMonth?.notCharged ? w.notCharged.replace("{n}", String(thisMonth.notCharged)) : undefined,
+                    note: thisMonth?.notCharged ? w.notCharged.replace("{n}", countNum(thisMonth.notCharged)) : undefined,
                     d: change.sales,
                   },
-                  { k: "orders", title: h.orders, value: orderTotal, loading: numbersLoading, failed: numbersFailed, note: testOrders ? w.testOrders.replace("{n}", String(testOrders)) : undefined, d: change.orders },
+                  { k: "orders", title: h.orders, value: orderTotal, loading: numbersLoading, failed: numbersFailed, note: testOrders ? w.testOrders.replace("{n}", countNum(testOrders)) : undefined, d: change.orders },
                   { k: "avg", title: h.avgOrder, value: average, money: true, loading: numbersLoading, failed: numbersFailed, d: change.avg },
                 ] as { k: keyof typeof KPI_ICONS; title: string; value: number; money?: boolean; text?: string; loading?: boolean; failed?: boolean; note?: string; d: number | null }[]).map((m) => (
                   <div key={m.k} className="flex min-w-0 items-center gap-2">
@@ -969,7 +971,7 @@ export function Dashboard() {
                 </div>
               ) : latest.length ? (
                 <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-[13px]">
+                  <table className="dk-money-tbl w-full border-collapse text-[13px]">
                     <thead>
                       <tr>
                         {h.cols.map((c, i) => (
@@ -993,10 +995,10 @@ export function Dashboard() {
                               {city && <div className="truncate text-[11.5px] text-muted">{city}</div>}
                             </td>
                             <td className="border-b border-fg/10 px-1.5 py-[11px]">
-                              {o.pay ? <PaymentMark method={o.pay} name={pay[o.pay]} short={ordersCopy[lang].cashShort} /> : <span role="img" aria-label={w.noPay} title={w.noPay} className="text-muted">-</span>}
+                              {o.pay ? <PaymentMark method={o.pay} name={o.pay === "cash" ? CASH_WORDS[o.way][lang] : pay[o.pay]} short={ordersCopy[lang].cashShort} className="dk-way" /> : <span role="img" aria-label={w.noPay} title={w.noPay} className="text-muted">-</span>}
                             </td>
                             <td className="border-b border-fg/10 px-1.5 py-[11px]">
-                              <span className={`dh-st dh-st-${o.status}`}>{orderStatusName(o, lang)}</span>
+                              <span className={`dk-stage dh-st dh-st-${o.status}`}>{orderStatusName(o, lang)}</span>
                             </td>
                             <td dir="ltr" className="whitespace-nowrap border-b border-fg/10 px-1.5 py-[11px] text-end rtl:text-start">{o.total} {cur}</td>
                           </tr>

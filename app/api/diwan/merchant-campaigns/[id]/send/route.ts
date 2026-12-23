@@ -1,5 +1,5 @@
 import { answer, readJson } from "@/server/auth";
-import { startMerchantCampaign } from "@/server/merchantCampaigns";
+import { campaignTitle, startMerchantCampaign } from "@/server/merchantCampaigns";
 import { audit, staffRoute } from "@/server/staff";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export const POST = staffRoute("announce", async (req, staff, { params }) => {
   const r = await startMerchantCampaign(id, staff.id, (await readJson(req, 100_000))?.was);
   if (r.status === 200) {
     const c = r.body.campaign;
-    await audit(req, staff.id, "merchant_campaign.send", { type: "merchant_campaign", id }, null, { title: c.subjectEn || c.subjectAr, count: c.recipients, audience: c.audience });
+    await audit(req, staff.id, "merchant_campaign.send", { type: "merchant_campaign", id }, null, { title: campaignTitle(c), count: c.recipients, audience: c.audience });
   }
   return answer(r.body, r.status);
 });

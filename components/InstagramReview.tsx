@@ -10,6 +10,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { arCount } from "./arCount";
 import { categoryOver, CategoryPicker, Lbl, loadCategoryList, XIcon } from "./productFields";
 import { leaveAsking, useLeaveGuard } from "./leaveGuard";
 import { useSaveHold } from "./saveHold";
@@ -30,7 +31,7 @@ const words = {
     editHint: "اضغط للتعديل",
     edited: "معدّل",
     remove: "إزالة من الاستيراد",
-    pictures: (n: number) => (n === 1 ? "صورة واحدة" : n === 2 ? "صورتان" : n <= 10 ? `${n} صور` : `${n} صورة`),
+    pictures: (n: number) => arCount(n, { one: "صورة واحدة", two: "صورتان", few: "صور", many: "صورة" }),
     eyebrow: "تعديل المنتج قبل الاستيراد",
     makeMain: "اجعلها الأساسية",
     earlier: "قدّمها",

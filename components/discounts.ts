@@ -338,12 +338,22 @@ function productSavings(c: Coupon, lines: DiscountLine[], list: CategoryItem[] =
 /* The minimum of an order or delivery discount: an amount (on `amount`) or a number of pieces */
 const meetsMin = (c: Coupon, amount: number, pieces: number) => !(c.minOrder > 0 && amount < c.minOrder) && !((c.minQty ?? 0) > 0 && pieces < (c.minQty ?? 0));
 
+/* what a product discount takes off, by discount, kept between tries of the same products (moreForFree) */
+type Savings = Map<Coupon, ReturnType<typeof productSavings>>;
+
 /** The discounts a cart gets (see the top of this file) */
-export function priceDiscounts(input: DiscountInput): DiscountResult {
+export const priceDiscounts = (input: DiscountInput): DiscountResult => priceWith(input, new Map());
+
+function priceWith(input: DiscountInput, saved: Savings): DiscountResult {
   const f = input.features ?? ALL_FEATURES;
   const today = input.today ?? storeToday();
   const now = input.now ?? storeTime();
   const lines = input.lines.filter((l) => l.qty > 0);
+  const savings = (c: Coupon) => {
+    const s = saved.get(c) ?? productSavings(c, lines, input.catList);
+    saved.set(c, s);
+    return s;
+  };
   const subtotal = fils(lines.reduce((n, l) => n + l.qty * l.price, 0));
   const pieces = lines.reduce((n, l) => n + l.qty, 0);
   const skip = new Set(input.skip ?? []);
@@ -366,7 +376,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
   const alone = (c: Coupon): { value: number } | { why: CouponRefusal } => {
     const t = discountType(c);
     if (t === "prod" || t === "bxgy") {
-      const s = productSavings(c, lines, input.catList);
+      const s = savings(c);
       return "why" in s ? s : { value: s.off.reduce((a, b) => a + b, 0) };
     }
     if (t === "order") {
@@ -443,7 +453,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
     for (const c of chosen) {
       const t = discountType(c);
       if (t !== "prod" && t !== "bxgy") continue;
-      const s = productSavings(c, lines, input.catList);
+      const s = savings(c);
       if ("why" in s) continue;
       s.off.forEach((v, i) => {
         if (v > lineBest[i].off) lineBest[i] = { off: v, id: c.id };
@@ -549,42 +559,67 @@ export function freeDeliveryShown(list: Coupon[], f: DiscountFeatures = ALL_FEAT
   return mins.length ? { on: true, min: Math.min(...mins) } : { on: false, min: 25 };
 }
 
-/** How much more in products gets this basket free delivery (0: it has it), or null when no such amount can be promised:
-    another discount that doesn't combine with it takes its place there. The one amount the cart, a code's minimum, the
-    store's bar and the product page say. `min`: the offer's minimum, on what is paid after the discounts; `codeId`: the
-    typed code's own free delivery, else any. The amount is always tried: priceDiscounts gives free delivery to the
-    basket with one more product of that price (in whole piastres, as amounts are shown). */
-export function moreForFree(input: DiscountInput, min: number, codeId?: string): number | null {
-  const plus = (more: number) => {
-    const r = priceDiscounts(more > 0 ? { ...input, lines: [...input.lines, { id: -1, qty: 1, price: more }] } : input);
-    const subtotal = fils(input.lines.reduce((n, l) => n + Math.max(0, l.qty) * l.price, 0) + more);
-    return { free: r.freeDelivery && (!codeId || (r.coupon?.id === codeId && !r.waits)), subtotal, paid: fils(subtotal - r.discount) };
-  };
-  const up = (n: number) => Math.ceil(toFils(n) / 10) / 100;
-  const has = plus(0);
-  if (has.free) return 0;
-  /* the products alone reach it (its free delivery then goes before a discount it doesn't combine with), or what is paid
-     after the discounts does */
-  for (const x of [up(min - has.subtotal), up(min - has.paid)]) if (x > 0 && plus(x).free) return x;
-  /* a percent takes its part of what is added too: a little more each time, then the least that is enough */
-  let low = Math.max(0, up(min - has.paid));
-  let high = 0;
-  for (let i = 0; i < 12 && !high; i++) {
-    const at = plus(low);
-    if (at.paid >= min || at.paid <= 0) return null;
-    const next = up(low + ((min - at.paid) * at.subtotal) / at.paid);
-    if (plus(next).free) high = next;
-    else if (next <= low) return null;
-    else low = next;
+/* the most an order comes to (safeOrder ORDER_LIMITS.total), in piastres: no more than that is ever tried */
+const MOST_PIASTRES = 100_000_000;
+/* the most amounts where one automatic discount passes another that are tried (a store with very many discounts) */
+const CROSSINGS_MAX = 200;
+
+/** How much more in products gets this basket free delivery (0: it has it), or null when no amount does: another
+    discount that doesn't combine with it always takes its place. The one amount the cart, a code's minimum, the store's
+    bar and the product page say: the least that any running free delivery gives (`codeId`: the typed code's own only).
+    The amount is always tried: priceDiscounts gives free delivery to the basket with one more product of that price (in
+    whole piastres, as amounts are shown).
+    The discounts a basket gets change only where one reaches its minimum or saves more than another. Between two such
+    amounts more products never lose free delivery, so each stretch is asked at its end, and the first that has it is
+    halved down to the least. */
+export function moreForFree(input: DiscountInput, codeId?: string): number | null {
+  const isFree = (r: DiscountResult) => r.freeDelivery && (!codeId || (r.coupon?.id === codeId && !r.waits));
+  if (isFree(priceDiscounts(input))) return 0;
+  const f = input.features ?? ALL_FEATURES;
+  const today = input.today ?? storeToday();
+  const now = input.now ?? storeTime();
+  const pieces = input.lines.reduce((n, l) => n + Math.max(0, l.qty), 0);
+  /* no amount is promised by an offer that asks for more pieces, or that the customer may turn out not to have */
+  const list = input.list.filter((c) => c.method !== "auto" || (!running(c, f, today, now) && !(discountType(c) === "ship" && ((c.minQty ?? 0) > pieces || (!input.customer && (c.who || c.oneEach))))));
+  /* the products' own savings are the same whatever is added, so they are worked out once */
+  const saved: Savings = new Map();
+  const free = (piastres: number) => isFree(priceWith({ ...input, list, today, now, lines: [...input.lines, { id: -1, qty: 1, price: piastres / 100 }] }, saved));
+
+  const typed = latin(input.code ?? "").replace(/\s+/g, "").toUpperCase();
+  const mine = list.filter((c) => c.method === "auto" || (!!typed && c.code.toUpperCase() === typed));
+  const tried = [...input.lines.filter((l) => l.qty > 0), { id: -1, qty: 1, price: 0 }];
+  const totals: number[] = [];
+  const steady = [input.fee ?? 0];
+  const percents: number[] = [];
+  for (const c of mine) {
+    const t = discountType(c);
+    if (t === "prod" || t === "bxgy") {
+      const s = productSavings(c, tried, input.catList);
+      if ("off" in s) steady.push(fils(s.off.reduce((a, b) => a + b, 0)));
+      continue;
+    }
+    if (c.minOrder > 0) totals.push(c.minOrder);
+    if (t === "order") (c.kind === "percent" ? percents : steady).push(c.value);
   }
-  if (!high) return null;
-  while (high - low > 0.0101) {
-    const mid = up((low + high) / 2);
-    if (mid >= high) break;
-    if (plus(mid).free) high = mid;
-    else low = mid;
+  const has = fils(input.lines.reduce((n, l) => n + Math.max(0, l.qty) * l.price, 0));
+  const toAdd = (total: number) => Math.ceil(toFils(fils(total - has)) / 10);
+  const inReach = (n: number) => n > 1 && n < MOST_PIASTRES;
+  /* a percent passes a steady saving where it comes to as much, a half fils either way (percentOf rounds) */
+  const crossings = [...steady, ...percents.filter((p) => p > 0).flatMap((p) => [...new Set(steady)].flatMap((v) => [((v - 0.0005) * 100) / p, ((v + 0.0005) * 100) / p]))];
+  const passes = [...new Set(crossings.map(toAdd))].filter(inReach).sort((a, b) => a - b).slice(0, CROSSINGS_MAX);
+  const starts = [...new Set([1, ...totals.map(toAdd).filter(inReach), ...passes])].sort((a, b) => a - b);
+  for (let i = 0; i < starts.length; i++) {
+    let low = starts[i];
+    let high = (starts[i + 1] ?? MOST_PIASTRES + 1) - 1;
+    if (!free(high)) continue;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (free(mid)) high = mid;
+      else low = mid + 1;
+    }
+    return high / 100;
   }
-  return high;
+  return null;
 }
 
 /** A discount's words for the order: its code, or the name customers saw */

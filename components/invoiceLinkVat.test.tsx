@@ -59,6 +59,7 @@ vi.mock("@/server/db", () => ({
 
 import { invoiceForLink, invoiceToken, type InvoiceView } from "@/server/invoiceEmails";
 import { InvoiceSheet, orderSheet } from "./InvoiceSheet";
+import { invoiceWords } from "./ordersContent";
 import { orderVatByRate, type CountedOrder } from "./storeNumbers";
 
 const store = { name: "S", logo: {} as never, color: "#000", url: "" };
@@ -100,6 +101,37 @@ describe("the courier is the order's own on both invoices, whatever the store's 
       expect(orderSheet({ ...order, shipBy }, "en").carrier).toBe(link);
       expect(link === "Bastah Ship").toBe(shipBy === "dukkan");
     }
+  });
+});
+
+describe("an order with nothing to deliver", () => {
+  const paid = { ...ROW, delivery_fee: 0, total: 17.4 };
+  const both = async (row: object, more: object, L: "ar" | "en") => {
+    fake.row = { ...paid, ...row };
+    fake.invoice = { ...INVOICE, invoiceLang: L };
+    try {
+      const v = await linkView();
+      return [text(v.settings, v.data), text(v.settings, orderSheet({ ...order, delivery: 0, total: 17.4, ...more }, L))];
+    } finally {
+      fake.row = ROW;
+      fake.invoice = INVOICE;
+    }
+  };
+  it("no shipping details and no delivery fee, on his customer's invoice and his own print, in both languages", async () => {
+    for (const L of ["ar", "en"] as const)
+      for (const t of await both({ ship_by: "none" }, { shipBy: "none" }, L)) {
+        expect(t).not.toContain(invoiceWords[L].shipping);
+        expect(t).not.toContain(invoiceWords[L].ship);
+        expect(t).toContain(invoiceWords[L].payment);
+      }
+  });
+  it("a free delivery, a fee that was taken, and an older order with no way saved keep both", async () => {
+    const kept = [[{}, { shipBy: "dukkan" }], [{ ship_by: null }, {}], [{ ship_by: "none", delivery_fee: 3 }, { shipBy: "none", delivery: 3 }]] as const;
+    for (const [row, more] of kept)
+      for (const t of await both(row, more, "en")) {
+        expect(t).toContain(invoiceWords.en.shipping);
+        expect(t).toContain(invoiceWords.en.ship);
+      }
   });
 });
 
@@ -184,5 +216,17 @@ describe("the return policy on the customer's invoice when the store saved no pa
       fake.since = null;
       fake.returns = null;
     }
+  });
+});
+
+describe("the products on the invoice his customer opens", () => {
+  it("are named in the invoice's language, their main name where they have none; the merchant's own sheet keeps the main names", async () => {
+    const was = { invoice: fake.invoice, row: fake.row };
+    const items = [{ id: 1, name: "هودي", nameEn: "Hoodie", qty: 1, price: 10 }, { id: 2, name: "قديم", qty: 1, price: 5 }];
+    fake.row = { ...ROW, items };
+    expect((await linkView()).data.items.map((x) => x.name)).toEqual(["Hoodie", "قديم"]);
+    fake.invoice = { ...INVOICE, invoiceLang: "ar" };
+    expect((await linkView()).data.items.map((x) => x.name)).toEqual(["هودي", "قديم"]);
+    Object.assign(fake, was);
   });
 });

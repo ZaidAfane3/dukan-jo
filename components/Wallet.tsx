@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
-import { dateLocale } from "./content";
+import { brandName, dateLocale } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { merchantCall, onServer } from "./merchantApi";
 import { loadSetup, saveSetup, type SavedSetup } from "./setup";
@@ -16,7 +16,7 @@ import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { arCount } from "./arCount";
 import { dayNumberOfKey, dayNumberStart, jordanDaysAgo, yearEnd } from "./jordanTime";
 import { firstSale, fromFils, orderAt, sharesOf, toFils } from "./storeNumbers";
-import { walletPeriod, walletRow } from "./walletRows";
+import { noPaymentsText, rowsCutText, walletPeriod, walletRow, type WalletTab as Tab } from "./walletRows";
 import { partsOf } from "./orderFacts";
 import { piecesLeft } from "./returnRules";
 import { localRows } from "./storeOrderRows";
@@ -42,7 +42,6 @@ import { EmptyState } from "./dash/EmptyState";
 
 type Per = "month" | "day";
 type Range = { from: string; to: string } | null;
-type Tab = "all" | WalletPay;
 
 /* the four ways to pay, in the mock-up's order; card and Apple Pay are coming soon, not tied to the cards */
 type MethodKey = "cash" | "cliq" | "card" | "applepay";
@@ -252,7 +251,7 @@ export function tourWallet(from: string, to: string, today: string): WalletData 
   const end = Math.min(now, dayNumberStart((dayNumberOfKey(to) ?? 0) + 1));
   const delivered = orders.filter((o) => o.status === "delivered").length;
   const index = levelOf(delivered, w.settings);
-  const { picks, rowsCut, ...sums } = walletPeriod(
+  const { picks, rowsCut, rowsCutBy, ...sums } = walletPeriod(
     orders.map((o) => ({ n: o.id, pay: o.pay ?? "cash", total: o.total, placed: o.created, saleAt: firstSale(o), now: o, atEnd: () => orderAt(o, end), order: o })),
     inPeriod,
   );
@@ -263,7 +262,7 @@ export function tourWallet(from: string, to: string, today: string): WalletData 
     const rest = o.status === "refunded" && piecesLeft(o.items ?? [], parts.map((x) => x.lines)).some((n) => n > 0);
     return walletRow(p, o.customer, !parts.length ? undefined : rest ? o.total : fromFils(parts.reduce((n, x) => n + toFils(x.amount), 0)));
   });
-  return { ...w, level: { delivered, index }, period: { ...w.period, ...sums }, rows, rowsCut, now };
+  return { ...w, level: { delivered, index }, period: { ...w.period, ...sums }, rows, rowsCut, rowsCutBy, now };
 }
 
 /* the card pop-up, and the button it grows out of (null: closed) */
@@ -273,7 +272,7 @@ export function Wallet() {
   const { lang } = usePrefs();
   const w = useMemo(() => words(lang), [lang]);
   const t = w.t;
-  usePageTitle(t("المحفظة", "Wallet"));
+  usePageTitle(`${brandName(lang)} | ${t("المحفظة", "Wallet")}`);
   const loc = dateLocale(lang);
 
   const [today, setToday] = useState(() => storeToday());
@@ -387,7 +386,10 @@ export function Wallet() {
     const cur = loadSetup();
     const base: SavedSetup = cur ?? { name: "", description: "", color: "#ae72ff", phone: "", slug: "", done: Array.from({ length: 6 }, () => false), product: null, shipping: null };
     const chosen = base.pays ?? storePays(platform);
-    saveSetup({ ...base, pays: PAYMENTS.filter((p) => (p === k ? !on : chosen.includes(p))) });
+    if (!saveSetup({ ...base, pays: PAYMENTS.filter((p) => (p === k ? !on : chosen.includes(p))) })) {
+      flipping.current = false;
+      return say({ title: t("لم يُحفظ التغيير", "The change wasn't saved"), sub: t("مساحة التخزين في هذا المتصفح ممتلئة.", "This browser's storage is full."), bad: true });
+    }
     const was = d.pays;
     setData((x) => (x ? { ...x, pays: on ? x.pays.filter((p) => p !== k) : PAYMENTS.filter((p) => p === k || x.pays.includes(p)) } : x));
     say(
@@ -489,7 +491,7 @@ export function Wallet() {
 
             <Methods w={w} d={d} flip={flip} />
 
-            <Payments w={w} d={d} lang={lang} tab={tab} setTab={setTab} />
+            <Payments w={w} d={d} kind={p.kind} lang={lang} tab={tab} setTab={setTab} />
           </>
         )}
       </main>
@@ -770,11 +772,13 @@ function ago(ms: number, now: number, lang: Lang) {
   if (d === 1) return ar ? "أمس" : "Yesterday";
   return ar ? `قبل ${arCount(d, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" })}` : `${d} days ago`;
 }
-function Payments({ w, d, lang, tab, setTab }: { w: W; d: WalletData; lang: Lang; tab: Tab; setTab: (t: Tab) => void }) {
+function Payments({ w, d, kind, lang, tab, setTab }: { w: W; d: WalletData; kind: Period["kind"]; lang: Lang; tab: Tab; setTab: (t: Tab) => void }) {
   const t = w.t;
   /* the tabs: everything, and each way to pay */
   const tabs: [Tab, React.ReactNode][] = [["all", t("الكل", "All")], ...(["cash", "cliq"] as const).map((k): [Tab, React.ReactNode] => [k, <PaymentMark key={k} method={k} name={w.method(k).name} />])];
   const rows = d.rows.filter((r) => tab === "all" || r.pay === tab);
+  /* the table keeps the period's newest orders (walletRows.ts ROWS_MAX) and says how many of this tab's it left out */
+  const cut = rowsCutText(d, tab, lang);
   const cell = (v: number) => (
     <span className="wl-num">
       {`${w.jod} `}
@@ -798,7 +802,7 @@ function Payments({ w, d, lang, tab, setTab }: { w: W; d: WalletData; lang: Lang
         </div>
       </div>
       <div className="wl-tw">
-        <table className="wl-tbl">
+        <table className="wl-tbl dk-money-tbl">
           <thead>
             <tr>
               <th>#</th>
@@ -821,7 +825,7 @@ function Payments({ w, d, lang, tab, setTab }: { w: W; d: WalletData; lang: Lang
                       <div className="small">{ago(r.at, d.now, lang)}</div>
                     </td>
                     <td className="muted">
-                      <PaymentMark method={r.pay} name={w.method(r.pay).name} />
+                      <PaymentMark method={r.pay} name={w.method(r.pay).name} className="dk-way" />
                     </td>
                     <td className="end">
                       <span className={(r.back || r.off) && r.part === undefined ? "back" : undefined}>{cell(r.amount)}</span>
@@ -835,19 +839,14 @@ function Payments({ w, d, lang, tab, setTab }: { w: W; d: WalletData; lang: Lang
             ) : (
               <tr>
                 <td colSpan={4} className="none">
-                  <EmptyState compact icon="coin" hint={t("لا دفعات بهذه الطريقة بعد.", "No payments with this method yet.")} />
+                  <EmptyState compact icon="coin" hint={cut ?? noPaymentsText(tab, kind, lang)} />
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
-      {/* the table keeps the period's newest orders (server/wallet.ts ROWS_MAX) and says how many it left out */}
-      {tab === "all" && d.rowsCut > 0 && (
-        <p className="mt-3 text-xs font-medium text-muted">
-          {lang === "ar" ? `لا يظهر هنا ${ordersText(d.rowsCut, "ar")} من أوائل هذه الفترة.` : `${ordersText(d.rowsCut, "en")} from earlier in this period ${d.rowsCut === 1 ? "isn't" : "aren't"} shown here.`}
-        </p>
-      )}
+      {cut && rows.length > 0 && <p className="mt-3 text-xs font-medium text-muted">{cut}</p>}
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import { arCount, countNum, lettersText } from "./arCount";
 import { plainAmount } from "./digits";
 import { cleanLine, cleanLines, visibleLength } from "./safe";
 
@@ -110,18 +111,17 @@ export function listingProblem(body: Record<string, unknown>): ListingProblem | 
   return null;
 }
 
-const arCount = (n: number, few: string, many: string, hundred: string) => `${n} ${n % 100 >= 3 && n % 100 <= 10 ? few : n % 100 === 0 ? hundred : many}`;
 /** The problem in words, with its limit */
 export function listingProblemText(p: ListingProblem, lang: "en" | "ar"): string {
   const name = LISTING_FIELDS[p.field][lang];
   if (p.why === "many")
     return lang === "ar"
-      ? `${name}: الحد الأقصى ${arCount(p.max, "أسطر", "سطرًا", "سطر")}، وعددها الآن ${p.count}. لم يُحفظ شيء.`
+      ? `${name}: الحد الأقصى ${arCount(p.max, { one: "سطر واحد", two: "سطران", few: "أسطر", many: "سطرًا" })}، وعددها الآن ${countNum(p.count)}. لم يُحفظ شيء.`
       : `${name}: up to ${p.max} lines, and there are ${p.count} now. Nothing was saved.`;
   const line = "items" in LISTING_FIELDS[p.field];
   return lang === "ar"
-    ? `${name} (${p.lang === "ar" ? "بالعربية" : "بالإنجليزية"}): ${line ? "أحد الأسطر" : "النص"} أطول من المسموح، والحد الأقصى ${arCount(p.max, "أحرف", "حرفًا", "حرف")}${line ? " للسطر" : ""}. لم يُحفظ شيء.`
-    : `${name} (${p.lang === "ar" ? "Arabic" : "English"}): ${line ? "a line is" : "it is"} too long, up to ${p.max} characters${line ? " a line" : ""}. Nothing was saved.`;
+    ? `${name} (${p.lang === "ar" ? "بالعربية" : "بالإنجليزية"}): ${line ? "أحد الأسطر" : "النص"} أطول من المسموح، والحد الأقصى ${lettersText(p.max)}${line ? " للسطر" : ""}. لم يُحفظ شيء.`
+    : `${name} (${p.lang === "ar" ? "Arabic" : "English"}): ${line ? "a line is" : "it is"} too long, up to ${countNum(p.max)} characters${line ? " a line" : ""}. Nothing was saved.`;
 }
 
 export const cleanColor = (v: unknown) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : "#1f0433");

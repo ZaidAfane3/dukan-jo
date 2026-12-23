@@ -17,7 +17,7 @@ import { lineLength, nameTooLong } from "./LengthCounter";
 import { accountData, replaceAccountData, signedInAs, signInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { useLeaveGuard } from "./leaveGuard";
-import { flushSaves, pauseSaves, renameAccount } from "./serverSync";
+import { addNoRoom, flushSaves, pauseSaves, renameAccount } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { TwoStepSettings } from "./TwoStepSettings";
 import { DatePicker } from "./dash/DatePicker";
@@ -203,8 +203,10 @@ function moveStoreTo(from: string, email: string) {
   const data = accountData();
   replaceAccountData({});
   signInAs(email, { renamed: true });
-  replaceAccountData(data);
+  /* what still waits and the versions first, while there is room; a part of the store that no longer fits is said, and
+     never read as empty and saved over */
   renameAccount(from, email);
+  addNoRoom(replaceAccountData(data));
 }
 /* The mock-up's card (themes-account.js:575): white, a thin line, 28px corners, 24px inside; it rises in as the page opens */
 const card = "rounded-[28px] border border-fg/10 bg-card p-6 animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both]";

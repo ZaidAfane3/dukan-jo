@@ -6,6 +6,7 @@
      paid, never; a refunded one is marked returned. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SETTING_DEFAULTS } from "@/components/diwan/platformSettings";
+import { noPaymentsText, rowsCutText } from "@/components/walletRows";
 
 const t = (day: string, hm = "12:00") => new Date(`${day}T${hm}:00+03:00`).getTime();
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -141,5 +142,27 @@ describe("the payments table", () => {
     at(t("2026-12-19"));
     const w = await walletOf("9", "2026-12-01", "2026-12-31");
     expect([w.rows.length, w.rowsCut, w.rows[0].n, w.rows[299].n]).toEqual([300, 5, 1305, 1006]);
+  });
+  it("counts the ones left out of each way to pay, and each tab says its own", async () => {
+    /* the 7 oldest: 3 by CliQ, 4 cash */
+    data.orders = Array.from({ length: 307 }, (_, i) =>
+      row(String(i + 1), { ...(i < 3 ? { payment_method: "cliq", payment_status: "paid" } : {}), status: "pending", created_at: iso(t("2026-12-02") + i * 60_000) }),
+    );
+    at(t("2026-12-19"));
+    const w = await walletOf("9", "2026-12-01", "2026-12-31");
+    expect([w.rowsCut, w.rowsCutBy]).toEqual([7, { cash: 4, cliq: 3, card: 0 }]);
+    expect(w.rows.some((r) => r.pay === "cliq")).toBe(false);
+    expect(rowsCutText(w, "all", "ar")).toBe("لا يظهر هنا 7 طلبات من أوائل هذه الفترة.");
+    expect(rowsCutText(w, "cliq", "ar")).toBe("لا يظهر هنا 3 طلبات عبر كليك من أوائل هذه الفترة.");
+    expect(rowsCutText(w, "cliq", "en")).toBe("3 CliQ orders from earlier in this period aren't shown here.");
+    expect(rowsCutText({ rowsCut: 1, rowsCutBy: { cash: 1, cliq: 0, card: 0 } }, "cash", "en")).toBe("1 cash on delivery order from earlier in this period isn't shown here.");
+    expect(rowsCutText({ rowsCut: 1, rowsCutBy: { cash: 1, cliq: 0, card: 0 } }, "cliq", "en")).toBeNull();
+    /* an answer from a server before the counts by way */
+    expect([rowsCutText({ rowsCut: 7 }, "all", "en"), rowsCutText({ rowsCut: 7 }, "cliq", "en")]).toEqual(["7 orders from earlier in this period aren't shown here.", null]);
+  });
+  it("an empty tab names its way and its period", () => {
+    expect((["day", "month", "date", "range"] as const).map((k) => noPaymentsText("all", k, "ar"))).toEqual(["لا دفعات اليوم بعد.", "لا دفعات هذا الشهر بعد.", "لا دفعات في هذا اليوم.", "لا دفعات في هذه الفترة."]);
+    expect((["day", "month", "date", "range"] as const).map((k) => noPaymentsText("cliq", k, "en"))).toEqual(["No CliQ payments today yet.", "No CliQ payments this month yet.", "No CliQ payments on this day.", "No CliQ payments in this period."]);
+    expect(noPaymentsText("cash", "day", "ar")).toBe("لا دفعات نقدًا عند الاستلام اليوم بعد.");
   });
 });

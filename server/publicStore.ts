@@ -18,7 +18,7 @@ import { keepLegalPages } from "./legalPages";
 import { legalOf, pagesForShow } from "@/components/diwan/platformSettings";
 import { themeInUse, themeOwner } from "./themeOwnership";
 import { storeOnlyLang } from "@/components/storeEnglish";
-import { mainWordsOnly } from "@/components/productWords";
+import { wordsInOnly } from "@/components/productWords";
 import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
 import { shownRatings } from "./storeRatings";
 import { returnDaysOf } from "@/components/returnsPromise";
@@ -65,7 +65,7 @@ function publicProduct(p: Record<string, unknown>): Record<string, unknown> {
   for (const k of PUBLIC_PRODUCT_FIELDS) {
     const v = p[k];
     if (v === undefined || v === null) continue;
-    if (k === "nameAr" || k === "nameEn" || k === "descriptionAr" || k === "descriptionEn") {
+    if (k === "nameAr" || k === "nameEn" || k === "descriptionAr" || k === "descriptionEn" || k === "notesAr" || k === "notesEn" || k === "badgeAr" || k === "badgeEn") {
       if (words[k]) out[k] = words[k];
     } else if (k === "categories") out[k] = strings(v, 20)?.map((c) => cleanLine(c, PRODUCT_MAX.category)).filter(Boolean);
     else if (k === "images") out[k] = strings(v, 8)?.map(safeStoredImage).filter(Boolean);
@@ -317,8 +317,8 @@ export async function shapePublicStore(
      never how many sold (components/publicStore.ts salesRanks); the sales are read from the products, no order is read */
   const ranks = (await setting(["best_selling"] as const)).best_selling.on ? salesRanks(shown) : null;
   const products = shown.map((p) => {
-    /* a store in one language sends its products' main words only */
-    const said = onlyLang ? mainWordsOnly(p) : p;
+    /* a store in one language sends its products' words in that language only */
+    const said = onlyLang ? wordsInOnly(p, onlyLang) : p;
     const out = publicProduct(coloursOn ? said : { ...said, colours: undefined, colourPics: undefined });
     const rank = ranks?.get(p.id as number);
     return rank ? { ...out, rank } : out;

@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { flushSync } from "react-dom";
 
 import type { Lang } from "./content";
+import { dropLangParam, keepTabLang, tabLang } from "./langAddress";
 import { UP } from "./loadFailKeys";
 export type { Lang };
 
@@ -161,6 +162,22 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     if (quietLang.current !== lang) langCookie(lang);
   }, [lang, ready]);
 
+  /* Back to a page the browser kept whole (no load, so no script reads its address again): it takes the language chosen in
+     this tab since. A page that has a language of its own (/en, an email's page) stays in it. */
+  useEffect(() => {
+    const shown = (e: PageTransitionEvent) => {
+      const chose = e.persisted ? tabLang() : null;
+      const p = window.location.pathname;
+      if (!chose || p === "/en" || p.startsWith("/en/")) return;
+      if (quietLang.current && !/[?&]lang=(ar|en)/.test(window.location.search)) return;
+      quietLang.current = null;
+      dropLangParam();
+      setLangState(chose);
+    };
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, []);
+
   const switching = useRef(false);
   /* presses of a language switch made while the page is still moving from the last one: each asks for the other
      language, so once the move ends an odd number of them switches once more (a quick double press comes back) */
@@ -192,16 +209,9 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     langCookie(l);
     saveLang(l);
     /* an address that names a language (?lang=) no longer does: a reload would open that one again, not the one he
-       chose (its other parameters and its hash stay) */
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.has("lang")) {
-        url.searchParams.delete("lang");
-        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-      }
-    } catch {
-      /* the address stays as it is */
-    }
+       chose. The pages opened before keep theirs in the tab's history: langAddress.ts */
+    keepTabLang(l);
+    dropLangParam();
 
     const apply = () => {
       document.documentElement.lang = l;

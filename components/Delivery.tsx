@@ -256,10 +256,10 @@ export function Delivery() {
         else if (proof.busy || !proof.ready) next.proof = s.errProofWait;
         else if (!hasUsableProof(proof.proofs, phone)) next.proof = s.errProof;
       }
-      /* the Bastah Ship pickup city and address saved before stay with it (only used while Bastah Ship is chosen), so
+      /* the Bastah Ship pickup city, address and courier note saved before stay with it (only used while Bastah Ship is chosen), so
          switching back to Bastah Ship finds them filled */
       const was = (loadSetup() ?? setup)?.shipping;
-      shipping = { mode: "own", kind, name: cleanLine(name, 60), phone: savedMobile(phone), city: was?.city ?? "", address: was?.address ?? "", fee: Number(amount) || 0, cities: savedCities(cities), ...(opts.length ? { options: opts.map(optSaved) } : {}), ...(ownFree ? { free: ownFree.filter((id) => opts.some((o) => o.id === id)) } : {}) };
+      shipping = { mode: "own", kind, name: cleanLine(name, 60), phone: savedMobile(phone), city: was?.city ?? "", address: was?.address ?? "", ...(was?.courierNote ? { courierNote: was.courierNote } : {}), fee: Number(amount) || 0, cities: savedCities(cities), ...(opts.length ? { options: opts.map(optSaved) } : {}), ...(ownFree ? { free: ownFree.filter((id) => opts.some((o) => o.id === id)) } : {}) };
     }
     /* drawn now, so a part folded shut opens before the cursor goes into it (a shut part can't take the cursor) */
     flushSync(() => setErrors(next));
@@ -284,7 +284,8 @@ export function Delivery() {
     }
     setLiveBlock(false);
     const before = savedOf(loadSetup());
-    saveSetup({ ...base, pickup, shipping });
+    /* no room to keep it here: the button says it was not saved (storageFull says why) */
+    if (!saveSetup({ ...base, pickup, shipping })) return void saving.send();
     /* the proofs still waiting for a check follow the partner's new name */
     if (shipping?.mode === "own") syncProofPartner(shipping.name, shipping.kind);
     setSetup({ ...base, pickup, shipping });
@@ -297,7 +298,7 @@ export function Delivery() {
       now: () => savedOf(loadSetup()),
       put: (v) => {
         const cur = loadSetup() ?? base;
-        saveSetup({ ...cur, ...v });
+        if (!saveSetup({ ...cur, ...v })) return false;
         if (v.shipping?.mode === "own" && (v.shipping.name !== after.shipping?.name || v.shipping.kind !== after.shipping?.kind)) syncProofPartner(v.shipping.name, v.shipping.kind);
         fill(loadSetup());
         saving.reset();

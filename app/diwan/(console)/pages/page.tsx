@@ -10,7 +10,7 @@ import { Accent, Empty, area, Badge, Btn, DataTable, SaveBtn, card, field, Loade
 import { useSaveHold } from "@/components/saveHold";
 import { useSaveState } from "@/components/StatefulButton";
 import { PagesSkeleton } from "@/components/diwan/skeletons";
-import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { DeletedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { PAGE_LIMITS, PAGE_NEXT, PAGE_SLUG, type PageStatus } from "@/components/bastahPages";
 import { latin } from "@/components/digits";
@@ -121,7 +121,7 @@ export default function PagesPage() {
           const d = { ...raw, shops: js.names(raw.shops) };
           return (
             <>
-              {form && <Editor key={opened} form={form} setForm={setForm} onLoad={(r) => edit(r, d)} onSaved={(id, b, row) => saved(d, id, b, row)} />}
+              {form && <Editor key={opened} form={form} setForm={setForm} onLoad={(r) => edit(r, d)} onSaved={(id, b, row) => saved(d, id, b, row)} onGone={s.reload} />}
               <div className="relative">
                 <SavedNote note={form ? null : js.note} />
                 {js.rows(d.pages).length === 0 && !form ? (
@@ -131,7 +131,7 @@ export default function PagesPage() {
                   />
                 ) : (
                   <DataTable head={[t("Page", "الصفحة"), t("Status", "الحالة"), t("Last edited", "آخر تعديل"), t("Opened by", "فتحها"), ""]}>
-                    {js.rows(d.pages, byListOrder).map((r) => <PageRow key={r.id} r={r} d={d} ring={js.note?.id === r.id ? "dk-flash" : ""} onEdit={() => askUnsaved(() => edit(r, d))} reload={s.reload} />)}
+                    {js.rows(d.pages, byListOrder).map((r) => <PageRow key={r.id} r={r} d={d} ring={js.note?.id === r.id ? "dk-flash" : ""} onEdit={() => askUnsaved(() => edit(r, d))} beforeDelete={(then) => (form?.id === r.id ? askUnsaved(then) : then())} onDeleted={() => setForm((cur) => (cur?.id === r.id ? null : cur))} reload={s.reload} />)}
                   </DataTable>
                 )}
               </div>
@@ -143,7 +143,11 @@ export default function PagesPage() {
   );
 }
 
-function PageRow({ r, d, ring, onEdit, reload }: { r: Row; d: Data; ring: string; onEdit: () => void; reload: () => void }) {
+function PageRow({ r, d, ring, onEdit, beforeDelete, onDeleted, reload }: {
+  r: Row; d: Data; ring: string; onEdit: () => void;
+  /* asks first when the editor holds words typed into this page */
+  beforeDelete: (then: () => void) => void; onDeleted: () => void; reload: () => void;
+}) {
   const t = useT();
   const f = useFmt();
   const w = useWords();
@@ -160,7 +164,10 @@ function PageRow({ r, d, ring, onEdit, reload }: { r: Row; d: Data; ring: string
     const res = asking === "delete" ? await send(`/api/diwan/pages/${r.id}`, "DELETE") : await send(`/api/diwan/pages/${r.id}`, "PATCH", { status: asking });
     setBusy(false);
     setAsking(null);
-    if (res.ok) return reload();
+    /* 404: someone deleted it already */
+    const deleted = asking === "delete" && (res.ok || res.status === 404);
+    if (deleted) onDeleted();
+    if (res.ok || deleted) return reload();
     setErr(
       res.data?.result === "not-ready"
         ? t("Write its text in English and Arabic first (Edit).", "اكتب نصها بالإنجليزية والعربية أولًا (تعديل).")
@@ -216,7 +223,7 @@ function PageRow({ r, d, ring, onEdit, reload }: { r: Row; d: Data; ring: string
                   <span className="font-semibold">{asking === "delete" ? t("Delete this draft for good?", "حذف هذه المسودة نهائيًا؟") : `${w.move(r.status, asking)}?`}</span>{" "}
                   <span className="text-dk-muted">{asking === "delete" ? "" : w.ask(asking)}</span>
                 </p>
-                <Btn kind={asking === "delete" || asking === "hidden" ? "danger" : "primary"} disabled={busy} onClick={() => void act()}>{t("Yes", "نعم")}</Btn>
+                <Btn kind={asking === "delete" || asking === "hidden" ? "danger" : "primary"} disabled={busy} onClick={() => (asking === "delete" ? beforeDelete(() => void act()) : void act())}>{t("Yes", "نعم")}</Btn>
                 <Btn kind="ghost" disabled={busy} onClick={() => setAsking(null)}>{t("Cancel", "إلغاء")}</Btn>
               </div>
             )}
@@ -243,7 +250,7 @@ function useEdited() {
   };
 }
 
-function Editor({ form, setForm, onLoad, onSaved }: { form: Form; setForm: (f: Form | null) => void; /* fills the form from the page as it is saved now */ onLoad: (r: Row) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void }) {
+function Editor({ form, setForm, onLoad, onSaved, onGone }: { form: Form; setForm: (f: Form | null) => void; /* fills the form from the page as it is saved now */ onLoad: (r: Row) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void; onGone: () => void }) {
   const t = useT();
   const [, setBusy] = useState(false);
   /* Save shows the save reaching the server (StatefulButton.tsx); the editor closes once it says "Saved" */
@@ -255,6 +262,8 @@ function Editor({ form, setForm, onLoad, onSaved }: { form: Form; setForm: (f: F
   const askUnsaved = useAskUnsaved();
   /* another staff member saved this page since the form was filled */
   const [newer, setNewer] = useState<Row | null>(null);
+  /* the saved one was deleted while it was open here: the form goes on as a new one */
+  const [gone, setGone] = useState(false);
   const [err, setErr] = useState("");
   /* a message about the form goes as soon as the form is changed: it may be fixed now, and Publish checks again */
   useEffect(() => setErr(""), [form]);
@@ -283,6 +292,8 @@ function Editor({ form, setForm, onLoad, onSaved }: { form: Form; setForm: (f: F
       slug, titleEn: form.titleEn, titleAr: form.titleAr, summaryEn: form.summaryEn, summaryAr: form.summaryAr, bodyEn: form.bodyEn, bodyAr: form.bodyAr,
       inMenu: form.inMenu, sort: Number(form.sort || 100), audience: audienceBody(form.audience),
     };
+    setNewer(null);
+    setGone(false);
     setBusy(true);
     saving.start();
     const r = form.id ? await send(`/api/diwan/pages/${form.id}`, "PATCH", { ...body, was: form.was }) : await send("/api/diwan/pages", "POST", { ...body, requestKey: once.key(body) });
@@ -296,6 +307,11 @@ function Editor({ form, setForm, onLoad, onSaved }: { form: Form; setForm: (f: F
       return saving.afterSaved(() => onSaved(id, body, (r.data?.row as Row | undefined) ?? null));
     }
     if (r.data?.result === "changed" && r.data.row) return setNewer(r.data.row as Row);
+    if (r.status === 404 && form.id) {
+      setGone(true);
+      setForm({ ...form, id: null, was: null });
+      return onGone();
+    }
     if (r.data?.result === "taken") return setErr(t("Another page has this address.", "توجد صفحة أخرى بهذا العنوان."));
     setErr(fields[r.data?.field] ?? saveFailWords(t, saveFail(r)));
   };
@@ -386,6 +402,7 @@ function Editor({ form, setForm, onLoad, onSaved }: { form: Form; setForm: (f: F
           <AudiencePicker name="pwho" value={form.audience} onChange={(v) => set("audience", v)} />
 
           {err && <p role="alert" className="text-sm font-semibold text-red-600">{err}</p>}
+          {gone && <DeletedMeanwhile />}
           {newer && <p><ChangedMeanwhile onLoad={() => onLoad(newer)} /></p>}
           <div className="flex flex-wrap gap-2">
             <SaveBtn type="submit" state={saving.state}>{form.id ? t("Save changes", "حفظ التعديلات") : t("Save as draft", "حفظ كمسودة")}</SaveBtn>

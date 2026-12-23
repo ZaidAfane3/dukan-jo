@@ -110,7 +110,7 @@ async function encode(c: HTMLCanvasElement, type: "image/webp" | "image/png", qu
 }
 
 /** Sends a file as it is. "offline" means it may work later (no connection, the server busy or restarting). */
-async function send(file: Blob, kind: MediaKind): Promise<Uploaded> {
+async function send(file: Blob, kind: MediaKind, quiet = false): Promise<Uploaded> {
   const staff = staffStorePage();
   let r: Response;
   try {
@@ -133,11 +133,11 @@ async function send(file: Blob, kind: MediaKind): Promise<Uploaded> {
   }
   /* what a store may send in one day is used up: its space is not full, tomorrow it can go on */
   if (r.status === 409 && reply?.result === "day") {
-    window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "media-day" }));
+    if (!quiet) window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "media-day" }));
     return { problem: "day" };
   }
   if (r.status === 409) {
-    window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "media-full" }));
+    if (!quiet) window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "media-full" }));
     return { problem: "full" };
   }
   if (r.status === 413) return { problem: "size" };
@@ -148,8 +148,9 @@ async function send(file: Blob, kind: MediaKind): Promise<Uploaded> {
 
 /** Shrinks a picture (see planShrink) and keeps it on Bastah's server; gives its address. `input`: a file chosen on the
     device, or picture data a page made. A video (page background only) or a moving GIF is sent as it is. Only where
-    pictures are sent (canSendPictures): otherwise { problem: "refused" } and nothing is sent. */
-export async function uploadImage(input: Blob | string, kind: MediaKind, o: { redraw?: boolean } = {}): Promise<Uploaded> {
+    pictures are sent (canSendPictures): otherwise { problem: "refused" } and nothing is sent. `quiet`: a limit reached is
+    not said here, the caller says it. */
+export async function uploadImage(input: Blob | string, kind: MediaKind, o: { redraw?: boolean; quiet?: boolean } = {}): Promise<Uploaded> {
   if (!canSendPictures()) return { problem: "refused" };
   const blob = typeof input === "string" ? dataUrlBlob(input) : input;
   if (!blob) return { problem: "broken" };
@@ -160,7 +161,7 @@ export async function uploadImage(input: Blob | string, kind: MediaKind, o: { re
   const rule = { ...mediaRule(kind), svg: redraw, shrink: redraw };
   const check = await checkImage(blob, rule);
   if ("problem" in check) return check;
-  if (check.kind === "mp4" || check.kind === "webm" || check.animated) return send(blob, kind);
+  if (check.kind === "mp4" || check.kind === "webm" || check.animated) return send(blob, kind, o.quiet);
   const side = MEDIA_SIDE[kind];
   const img = await decode(blob, check.kind === "svg");
   if (!img) return { problem: "broken" };
@@ -176,9 +177,9 @@ export async function uploadImage(input: Blob | string, kind: MediaKind, o: { re
   ctx.drawImage(img, 0, 0, fit.w, fit.h);
   const alpha = check.kind !== "jpeg" && hasAlpha(c);
   const plan = planShrink({ kind: check.kind, animated: check.animated, w: w0, h: h0, bytes: blob.size, alpha, redraw }, side);
-  if (plan.mode === "keep") return send(blob, kind);
+  if (plan.mode === "keep") return send(blob, kind, o.quiet);
   const out = await encode(c, plan.type, plan.quality, alpha);
-  return out ? send(out, kind) : { problem: "broken" };
+  return out ? send(out, kind, o.quiet) : { problem: "broken" };
 }
 
 /** Picture data a page just made, kept on the server when the store is there: its address, or the picture data itself
@@ -210,6 +211,17 @@ async function fingerprint(text: string): Promise<string> {
   }
 }
 
+/* the same for a file: a background's name stays while it is cut again (designer/panels.tsx), its bytes tell the cuts apart */
+async function fingerprintFile(b: Blob): Promise<string> {
+  try {
+    const d = await crypto.subtle.digest("SHA-256", await b.arrayBuffer());
+    return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, "0")).join("");
+  } catch {
+    /* no crypto.subtle: never taken for another one */
+    return `${b.size}:${Math.random()}`;
+  }
+}
+
 function once(picture: string, make: () => Promise<string | null>): Promise<string | null> {
   /* a store's own file of a picture is never given to a platform design, or the other way round */
   const key = staffStorePage() ? `staff:${picture}` : picture;
@@ -230,9 +242,13 @@ const HAS_OLD_BACKGROUND = /"media":"bg-[a-z0-9]+"/i;
 /** Whether a saved key still holds pictures that belong on the server */
 export const holdsPictures = (key: string, value: string) => !!PICTURE_KEYS[key] && (value.includes("data:image/") || HAS_OLD_BACKGROUND.test(value));
 
+/** Why a background this browser has could not be sent now */
+export type BackgroundWait = "day" | "full" | "later";
+
 /** A saved key's value with the pictures still inside it sent as files and replaced by their addresses (the value as it
-    was when there are none, or when none could be sent now) */
-export async function picturesOutOf(key: string, value: string): Promise<string> {
+    was when there are none, or when none could be sent now). `waits` is told of a page background that could not be sent
+    now, instead of him: the caller says what became of it (serverSync.ts keepLiveBackground) */
+export async function picturesOutOf(key: string, value: string, waits?: (why: BackgroundWait) => void): Promise<string> {
   const kind = PICTURE_KEYS[key];
   if (!kind || !holdsPictures(key, value) || !canSendPictures()) return value;
   let stop = false;
@@ -248,21 +264,24 @@ export async function picturesOutOf(key: string, value: string): Promise<string>
         return "url" in r ? r.url : null;
       });
     } else if (field === "media" && OLD_BACKGROUND.test(text)) {
-      url = await once(`idb:${text}`, async () => {
-        const { getMedia, markMedia, mediaHere } = await import("./storefront/mediaStore");
-        const blob = await getMedia(text);
-        if (!blob) {
-          /* never held here ("elsewhere"): the device he chose it on still sends it, so its name stays */
-          if ((await mediaHere(text)) === "gone") lost = text;
-          return null;
-        }
+      const { getMedia, markMedia, mediaHere } = await import("./storefront/mediaStore");
+      const blob = await getMedia(text);
+      if (!blob) {
+        /* never held here ("elsewhere"): the device he chose it on still sends it, so its name stays */
+        if ((await mediaHere(text)) === "gone") lost = text;
+        return null;
+      }
+      let why: BackgroundWait | null = "later";
+      url = await once(`idb:${text}:${await fingerprintFile(blob)}`, async () => {
         /* named by saved data again (an Undo): the only copy until the server answers */
         await markMedia(text, false);
-        const r = await uploadImage(blob, "background", { redraw: false });
+        const r = await uploadImage(blob, "background", { redraw: false, quiet: !!waits });
+        if ("problem" in r) why = r.problem === "day" || r.problem === "full" ? r.problem : r.problem === "offline" ? "later" : null;
         if ("problem" in r && (r.problem === "size" || r.problem === "type" || r.problem === "broken")) lost = text;
         if ("url" in r || lost === text) await markMedia(text, true);
         return "url" in r ? r.url : null;
       });
+      if (!url && why) waits?.(why);
     }
     return url;
   });

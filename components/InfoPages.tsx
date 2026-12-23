@@ -1669,7 +1669,7 @@ function Editor({
         }
       />
 
-      <form ref={formRef} onSubmit={save} noValidate className="grid items-start gap-[22px] min-[1100px]:grid-cols-[minmax(0,1fr)_300px]">
+      <form ref={formRef} onSubmit={save} noValidate className="grid grid-cols-1 items-start gap-[22px] min-[1100px]:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex min-w-0 flex-col gap-3.5">
           {/* «استخدم السياسة التلقائية»: only on Bastah's three policies, while Diwan has it on */}
           {draft.legal && sw.auto && (

@@ -1,5 +1,5 @@
 import type { NextRequest, NextResponse } from "next/server";
-import { answer, currentAccount, guarded, otherAccount, sameOrigin, startRunning, tooManyFor, readJsonOr, unreadable, type SessionAccount } from "@/server/auth";
+import { answer, CLIENT_HEADER, currentAccount, guarded, otherAccount, sameOrigin, startRunning, tooManyFor, readJsonOr, unreadable, type SessionAccount } from "@/server/auth";
 import { hasDoubleDash, reservedForNew } from "@/components/safe";
 import { browserOnlyKey } from "@/components/browserKeys";
 import { cleanSetup } from "@/components/safeAccount";
@@ -21,8 +21,9 @@ import { keepLegalPages } from "@/server/legalPages";
 import { enforcePagesSave } from "@/server/infoPages";
 import { slugHeld } from "@/server/slugHolds";
 import { STORE_QR_KEY } from "@/components/storeQr";
-import { LIST_KEYS, VERSION_KEYS } from "@/components/listMerge";
+import { LIST_KEYS, listMarks, mergeList, VERSION_KEYS } from "@/components/listMerge";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "@/components/orderNumbers";
+import { PRODUCT_LAST_ID } from "@/components/productIds";
 import { GOAL_COLOR_KEY } from "@/components/goalColor";
 import { maintenanceText } from "@/components/maintenance";
 import { keepAlertsWhenOff } from "@/server/productAlerts";
@@ -197,9 +198,17 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   const base: Record<string, string> = {};
   if (body.base && typeof body.base === "object" && !Array.isArray(body.base))
     for (const [k, v] of Object.entries(body.base as Record<string, unknown>)) if (VERSIONED(k) && typeof v === "string" && v.length <= 64) base[k] = v;
+  /* a list sent with no version by a page that names the ones it knows (serverSync.ts CLIENT_HEADER): that page never saw
+     the server's, so it is merged with it below, item by item, never put over it. (A tab from before that header names
+     no version at all, and saves whole as it always did.) */
+  const unseen = req.headers.get(CLIENT_HEADER) === null ? [] : set.filter(([k]) => LIST_KEYS.has(k) && !Object.hasOwn(base, k));
   const online = set.filter(([k]) => (ONLINE_KEYS as readonly string[]).includes(k));
   /* the last order number the store gave (components/orderNumbers.ts): store orders raise it too, so a save never lowers it */
   let numberEntry = set.find(([k]) => k === ORDER_NUMBER_KEY);
+  /* the highest product id given (components/productIds.ts): an Instagram import raises it here too, the same rule. And
+     neither is ever removed: the next number would be one already given. */
+  const productIdEntry = set.find(([k]) => k === PRODUCT_LAST_ID);
+  for (let i = remove.length - 1; i >= 0; i--) if (remove[i] === ORDER_NUMBER_KEY || remove[i] === PRODUCT_LAST_ID) remove.splice(i, 1);
   /* his own orders: an order he just added may carry a number a store order took meanwhile (renumberHandOrders) */
   const ordersSave = set.some(([k]) => k === "seen-orders");
 
@@ -354,27 +363,28 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   const client = await (await db()).connect();
   try {
     await client.query("BEGIN");
-    const asked = set.map(([k]) => k).filter((k) => Object.hasOwn(base, k));
+    const asked = [...set.map(([k]) => k), ...(remove as string[])].filter((k) => Object.hasOwn(base, k));
     /* a save of the products or coupons waits for an order being placed on the store, and takes again what the store
        sold online that the browser's copy has not seen. Any save that locks or writes a row a store order locks too
        (the lists read FOR UPDATE below, the setup, design and pause, or one of the order's own keys) takes the same lock
        first, before any row: a store order takes it and then those rows, so the two can never each hold what the other
        waits for (a deadlock that would fail one of them) */
     const touched = [...set.map(([k]) => k), ...(remove as string[])];
-    if (online.length || numberEntry || ordersSave || asked.length || touchesLive || touched.some((k) => ORDER_ROW_KEYS.includes(k))) await shopLock(client, a.id);
+    if (online.length || numberEntry || productIdEntry || ordersSave || asked.length || unseen.length || touchesLive || touched.some((k) => ORDER_ROW_KEYS.includes(k))) await shopLock(client, a.id);
     /* one save of the account's lists, or of what decides whether the store is live (setup, design, pause), at a time:
        a lock that exists before any row does, so a second device that also had no copy on the server ("") waits for
        the first and then finds its row, and gets "stale" to merge with it, instead of writing over it (a row lock alone
        can't hold a row that isn't there yet); and a store's readiness is checked against what the save before kept.
        Always taken after the store-order lock above (71002, then 71004), never the other way round. */
-    if (asked.length || touchesLive) await client.query(`SELECT pg_advisory_xact_lock(71004, ($1::bigint % 2147483647)::int)`, [a.id]);
+    if (asked.length || unseen.length || touchesLive) await client.query(`SELECT pg_advisory_xact_lock(71004, ($1::bigint % 2147483647)::int)`, [a.id]);
     if (asked.length) {
       const { rows } = await client.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[]) FOR UPDATE`, [a.id, asked]);
       const now = new Map<string, string>(rows.map((r) => [r.key as string, r.value as string]));
       for (const k of asked) {
         const cur = now.get(k) ?? null;
         const v = cur === null ? "" : valueVersion(cur);
-        if (v !== base[k]) stale[k] = { value: cur, v };
+        /* (removed, and none here any more: nothing to keep) */
+        if (v !== base[k] && !(cur === null && remove.includes(k))) stale[k] = { value: cur, v };
       }
       /* the theme in use goes with the design it was put on with (My themes "Use this theme", or a theme tried in the
          designer and saved): a design not kept because another window or device saved one since keeps the themes sent
@@ -386,7 +396,25 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
         stale["seen-themes"] = { value: cur, v: cur === null ? "" : valueVersion(cur) };
       }
       for (let i = set.length - 1; i >= 0; i--) if (Object.hasOwn(stale, set[i][0])) set.splice(i, 1);
+      /* a list removed by a page that has not seen it as it is now stays, and goes back to that page */
+      for (let i = remove.length - 1; i >= 0; i--) if (Object.hasOwn(stale, remove[i] as string)) remove.splice(i, 1);
       for (const k of Object.keys(stale)) delete rewritten[k];
+    }
+    if (unseen.length) {
+      const { rows } = await client.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[]) FOR UPDATE`, [a.id, unseen.map(([k]) => k)]);
+      const now = new Map<string, string>(rows.map((r) => [r.key as string, r.value as string]));
+      for (const entry of unseen) {
+        const cur = now.get(entry[0]);
+        if (cur === undefined || cur === entry[1] || listMarks(cur) === null) continue;
+        /* one that can't be merged leaves the server's as it is */
+        const both = mergeList(entry[0], { m: {} }, entry[1] as string, cur) ?? cur;
+        if (both.length > MAX_VALUE) {
+          await client.query("ROLLBACK");
+          return answer({ result: "too-big", key: entry[0] }, 413);
+        }
+        entry[1] = both;
+        rewritten[entry[0]] = both;
+      }
     }
     if (touchesLive && platform) {
       /* read under the lock and held until the commit: the values every other such save of this account will see */
@@ -599,6 +627,13 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
       if (kept > 0 && String(kept) !== numberEntry[1]) {
         numberEntry[1] = String(kept);
         rewritten[ORDER_NUMBER_KEY] = String(kept);
+      }
+    }
+    if (productIdEntry) {
+      const stored = lastOrderNumber(await storedValue(client, a.id, PRODUCT_LAST_ID));
+      if (stored > lastOrderNumber(productIdEntry[1])) {
+        productIdEntry[1] = String(stored);
+        rewritten[PRODUCT_LAST_ID] = String(stored);
       }
     }
     /* the reports' history (server/reportData.ts): the status changes of his own orders and the stock changes of his

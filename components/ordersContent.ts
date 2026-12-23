@@ -1,5 +1,5 @@
 import type { Lang } from "./content";
-import { arCount, arFew } from "./arCount";
+import { arCount, arFew, countNum } from "./arCount";
 import { feeOpenWords } from "./feeOpen";
 import { jordanDaysAgo } from "./jordanTime";
 
@@ -85,6 +85,7 @@ type OrdersCopy = {
   paidCash: string;
   cashHint: string;
   cashPickupHint: string;
+  cashNoneHint: string;
   testCard: string;
   testCliq: string;
   /* a card or CliQ store order: nothing is charged online, so he marks it paid once the customer paid him ("Payment
@@ -224,6 +225,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     paidCash: "Paid (cash)",
     cashHint: "The customer pays when the order arrives. Mark it Delivered once you have the cash.",
     cashPickupHint: "The customer pays at your store when collecting the order. Mark it Delivered once you have the cash.",
+    cashNoneHint: "The customer pays you in cash. Nothing in this order is delivered. Mark it Delivered once you have the cash.",
     testCard: "Card (test, nothing charged)",
     testCliq: "CliQ (test, nothing charged)",
     payDueHint: "Nothing was charged on your store's page. Once the customer has paid you, press “Payment received”.",
@@ -344,6 +346,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     paidCash: "مدفوع (نقدًا)",
     cashHint: "يدفع العميل عند وصول الطلب. غيّر الحالة إلى «تم التوصيل» بعد استلام المبلغ.",
     cashPickupHint: "يدفع العميل في متجرك عند استلام الطلب. غيّر الحالة إلى «تم التوصيل» بعد استلام المبلغ.",
+    cashNoneHint: "يدفع لك العميل نقدًا، ولا شيء في هذا الطلب يحتاج إلى توصيل. غيّر الحالة إلى «تم التوصيل» بعد استلام المبلغ.",
     testCard: "بطاقة (تجريبي، لم يُخصم شيء)",
     testCliq: "كليك (تجريبي، لم يُخصم شيء)",
     payDueHint: "لم يُخصم أي مبلغ عبر صفحة متجرك. بعد أن يدفع لك العميل، اضغط «تم استلام الدفع».",
@@ -432,13 +435,13 @@ const boardEn = {
   noSkipMove: "Move it to «{status}» first",
   archivedOne: "Order #{n} moved to the archive",
   archivedOneHint: "Find it in «Archive» at the top",
-  archivedMany: (n: number) => `${n} orders moved to the archive`,
+  archivedMany: (n: number) => `${countNum(n)} orders moved to the archive`,
   archivedManyHint: "Find them in «Archive» at the top",
   archivedSome: "{x} of {n} orders moved to the archive",
   archivedSomeHint: "The rest didn't move and are still selected. Try them again.",
   archiveFirst: "Move it to Delivered first",
   selectedOne: "1 order selected",
-  selectedMany: (n: number) => `${n} orders selected`,
+  selectedMany: (n: number) => `${countNum(n)} orders selected`,
   selectedRegion: "Selected orders",
   nextStage: "Move to the next stage",
   toArchive: "Move to the archive",
@@ -520,7 +523,7 @@ const boardEn = {
   archiveEmpty: "Nothing in the archive yet",
   archiveEmptyWait: (when: string) => `Drag an order from Delivered onto «Archive», or wait ${when} after delivery.`,
   archiveEmptyManual: "Drag an order from Delivered onto «Archive» when you are done with it.",
-  deliveredAgo: (days: number) => (days >= 2 ? `Delivered ${days} days ago` : "Delivered recently"),
+  deliveredAgo: (days: number) => (days >= 2 ? `Delivered ${countNum(days)} days ago` : "Delivered recently"),
   backBtn: "Back to the board",
   /* the rule under «Archived» and in the board's «?» */
   ruleAuto: (when: string) => `Delivered orders move to the archive ${when} of delivery, or drag one onto it. Cancelled and refunded orders move there at once.`,
@@ -697,7 +700,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
 
 /** How many pieces, as the cards say it: 1 item / 2 items; قطعة واحدة، قطعتان، 3 قطع، 11 قطعة */
 export const piecesText = (n: number, lang: Lang) =>
-  lang === "ar" ? arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" }) : `${n} ${n === 1 ? "item" : "items"}`;
+  lang === "ar" ? arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" }) : `${countNum(n)} ${n === 1 ? "item" : "items"}`;
 
 /** How long ago, as the cards say it: «قبل دقيقة»، «قبل 6 د»، «قبل ساعة»، «قبل ساعتين»، «أمس», "6 min ago", "2 h ago" */
 export function agoText(t: number, lang: Lang, now = Date.now()): string {
@@ -711,6 +714,12 @@ export function agoText(t: number, lang: Lang, now = Date.now()): string {
   const d = Math.max(1, jordanDaysAgo(t, now));
   if (d === 1) return ar ? "أمس" : "Yesterday";
   return ar ? `قبل ${arCount(d, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" })}` : `${d} days ago`;
+}
+
+/** When the order was placed, named as such, so it is never read as the time of its stage: "Placed 6 h ago", «أُنشئ الطلب قبل 6 ساعات» */
+export function placedAgo(t: number, lang: Lang, now = Date.now()): string {
+  const ago = agoText(t, lang, now);
+  return lang === "ar" ? `أُنشئ الطلب ${ago}` : `Placed ${ago.replace(/^[JY]/, (c) => c.toLowerCase())}`;
 }
 
 type Row = { key: keyof InvoiceSettings; label: string; hint?: string };

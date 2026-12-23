@@ -1,5 +1,6 @@
 /* The words of return requests («طلبات الإرجاع»), Arabic and English: the merchant's page (OrderReturns.tsx), the store's
    return page (storefront/ReturnRequest.tsx) and Diwan's store page. The emails' words: server/emailWords.ts returnEmail. */
+import { arCount, countNum } from "./arCount";
 import type { ReturnReason, ReturnState } from "./returnRules";
 
 type L2 = { ar: string; en: string };
@@ -33,7 +34,7 @@ export const RETURN_STATE_CUSTOMER: Record<ReturnState, L2> = {
 };
 
 export const daysWords = (n: number, lang: "ar" | "en"): string =>
-  lang === "ar" ? (n === 1 ? "يوم واحد" : n === 2 ? "يومان" : n % 100 >= 3 && n % 100 <= 10 ? `${n} أيام` : `${n} يومًا`) : n === 1 ? "1 day" : `${n} days`;
+  lang === "ar" ? arCount(n, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يومًا" }) : n === 1 ? "1 day" : `${n} days`;
 
 const en = {
   title: "Return requests",
@@ -51,7 +52,7 @@ const en = {
   offFinish: "Bastah has return requests off for now. You can still finish the ones whose products came back to you.",
   failed: "The requests couldn't be loaded. Check your connection.",
   retry: "Try again",
-  oldest: (n: number, all: number) => `Showing ${n} of ${all} requests.`,
+  oldest: (n: number, all: number) => `Showing ${countNum(n)} of ${countNum(all)} requests.`,
   state: "State",
   reason: "Reason",
   order: "Order",
@@ -118,7 +119,7 @@ const en = {
   except: "Products that can't be returned",
   exceptSearch: "Search your products",
   exceptNone: "All your products can be returned.",
-  exceptSome: (n: number) => (n === 1 ? "1 product can't be returned." : `${n} products can't be returned.`),
+  exceptSome: (n: number) => (n === 1 ? "1 product can't be returned." : `${countNum(n)} products can't be returned.`),
   policy: "Customers read your return policy before they send a request. Write there who pays the return delivery.",
   policyLink: "Edit the return policy",
   save: "Save",
@@ -154,7 +155,7 @@ const ar: typeof en = {
   offFinish: "أوقفت بسطة طلبات الإرجاع حاليًا. يمكنك إنهاء الطلبات التي وصلتك منتجاتها.",
   failed: "تعذّر تحميل الطلبات. تأكد من اتصالك.",
   retry: "حاول مرة أخرى",
-  oldest: (n, all) => `يظهر ${n} من أصل ${all} من الطلبات.`,
+  oldest: (n, all) => `يظهر ${countNum(n)} من أصل ${countNum(all)} من الطلبات.`,
   state: "الحالة",
   reason: "السبب",
   order: "الطلب",
@@ -220,7 +221,7 @@ const ar: typeof en = {
   except: "منتجات لا يمكن إرجاعها",
   exceptSearch: "ابحث في منتجاتك",
   exceptNone: "يمكن إرجاع كل منتجاتك.",
-  exceptSome: (n) => (n === 1 ? "منتج واحد لا يمكن إرجاعه." : n === 2 ? "منتجان لا يمكن إرجاعهما." : n % 100 >= 3 && n % 100 <= 10 ? `${n} منتجات لا يمكن إرجاعها.` : `${n} منتجًا لا يمكن إرجاعها.`),
+  exceptSome: (n) => (n === 1 ? "منتج واحد لا يمكن إرجاعه." : n === 2 ? "منتجان لا يمكن إرجاعهما." : `${arCount(n, { one: "", two: "", few: "منتجات", many: "منتجًا" })} لا يمكن إرجاعها.`),
   policy: "يقرأ العملاء سياسة الإرجاع قبل إرسال الطلب. اكتب فيها من يدفع توصيل الإرجاع.",
   policyLink: "عدّل سياسة الإرجاع",
   save: "حفظ",

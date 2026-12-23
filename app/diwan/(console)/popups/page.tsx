@@ -10,7 +10,7 @@ import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore
 import { useSaveHold } from "@/components/saveHold";
 import { useSaveState } from "@/components/StatefulButton";
 import { PopupsSkeleton } from "@/components/diwan/skeletons";
-import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { DeletedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { content } from "@/components/content";
 import { latin } from "@/components/digits";
@@ -162,7 +162,7 @@ export default function PopupsPage() {
             const d = { ...raw, shops: js.names(raw.shops) };
             return (
               <>
-                {form && <Editor key={opened} form={form} setForm={setForm} onLoad={(r) => edit(r, d.shops)} onSaved={(id, b, row) => saved(d, id, b, row)} />}
+                {form && <Editor key={opened} form={form} setForm={setForm} onLoad={(r) => edit(r, d.shops)} onSaved={(id, b, row) => saved(d, id, b, row)} onGone={reloadBoth} />}
                 <div className="relative">
                   <SavedNote note={form ? null : js.note} />
                   <div className="space-y-3">
@@ -172,7 +172,7 @@ export default function PopupsPage() {
                         sub={t("Make one to tell merchants about an offer or something new. Ended ones are under Past.", "أنشئ واحدة لتخبر التجار بعرض أو بشيء جديد. المنتهية في «السابقة».")}
                       />
                     )}
-                    {js.rows(d.popups).map((r) => <PopupRow key={r.id} r={r} shops={d.shops} ring={js.ring(r.id)} onEdit={() => askUnsaved(() => edit(r, d.shops))} reload={reloadBoth} />)}
+                    {js.rows(d.popups).map((r) => <PopupRow key={r.id} r={r} shops={d.shops} ring={js.ring(r.id)} onEdit={() => askUnsaved(() => edit(r, d.shops))} beforeDelete={(then) => (form?.id === r.id ? askUnsaved(then) : then())} onDeleted={() => setForm((cur) => (cur?.id === r.id ? null : cur))} reload={reloadBoth} />)}
                   </div>
                 </div>
               </>
@@ -201,7 +201,7 @@ export default function PopupsPage() {
 
 /** One pop-up in a list. In the past list (`past`) it is kept as it ran: no editing, only starting it again or copying
     it into a new draft. */
-function PopupRow({ r, shops, past, ring = "", onEdit, onCopy, reload }: { r: Row; shops: ShopNames; past?: boolean; ring?: string; onEdit?: () => void; onCopy?: () => void; reload: () => void }) {
+function PopupRow({ r, shops, past, ring = "", onEdit, onCopy, beforeDelete, onDeleted, reload }: { r: Row; shops: ShopNames; past?: boolean; ring?: string; onEdit?: () => void; onCopy?: () => void; /* asks first when the editor holds words typed into this one */ beforeDelete?: (then: () => void) => void; onDeleted?: () => void; reload: () => void }) {
   const t = useT();
   const f = useFmt();
   const audienceText = useAudienceText();
@@ -226,7 +226,9 @@ function PopupRow({ r, shops, past, ring = "", onEdit, onCopy, reload }: { r: Ro
     const res = a === "delete" ? await send(`/api/diwan/popups/${r.id}`, "DELETE") : await send(`/api/diwan/popups/${r.id}`, "PATCH", { status: a });
     setBusy(false);
     setAsking(null);
-    if (res.ok) return reload();
+    /* 404: someone deleted it already */
+    if (a === "delete" && (res.ok || res.status === 404)) onDeleted?.();
+    if (res.ok || (a === "delete" && res.status === 404)) return reload();
     setErr(res.data?.result === "over" ? t("Its end has passed: edit it and set a new end first.", "انتهى وقتها: عدّلها وحدد نهاية جديدة أولًا.") : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
   };
 
@@ -298,7 +300,7 @@ function PopupRow({ r, shops, past, ring = "", onEdit, onCopy, reload }: { r: Ro
         ) : asking ? (
           <>
             <p className="me-2 text-sm font-semibold">{askWord(asking)}</p>
-            <Btn kind={asking === "delete" || asking === "ended" ? "danger" : "primary"} disabled={busy} onClick={() => act(asking)}>{t("Yes", "نعم")}</Btn>
+            <Btn kind={asking === "delete" || asking === "ended" ? "danger" : "primary"} disabled={busy} onClick={() => (asking === "delete" && beforeDelete ? beforeDelete(() => void act(asking)) : void act(asking))}>{t("Yes", "نعم")}</Btn>
             <Btn kind="ghost" disabled={busy} onClick={() => setAsking(null)}>{t("Cancel", "إلغاء")}</Btn>
           </>
         ) : (
@@ -468,7 +470,7 @@ function SlotField({ def, value, onChange, onLang, onBusy }: { /* a picture bein
   );
 }
 
-function Editor({ form, setForm, onLoad, onSaved }: { form: Form; setForm: React.Dispatch<React.SetStateAction<Form | null>>; /* fills the form from the pop-up as it is saved now */ onLoad: (r: Row) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void }) {
+function Editor({ form, setForm, onLoad, onSaved, onGone }: { form: Form; setForm: React.Dispatch<React.SetStateAction<Form | null>>; /* fills the form from the pop-up as it is saved now */ onLoad: (r: Row) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void; onGone: () => void }) {
   const t = useT();
   const [, setBusy] = useState(false);
   /* Save shows the save reaching the server (StatefulButton.tsx); the editor closes once it says "Saved" */
@@ -480,6 +482,8 @@ function Editor({ form, setForm, onLoad, onSaved }: { form: Form; setForm: React
   const askUnsaved = useAskUnsaved();
   /* another staff member saved this pop-up since the form was filled */
   const [newer, setNewer] = useState<Row | null>(null);
+  /* the saved one was deleted while it was open here: the form goes on as a new one */
+  const [gone, setGone] = useState(false);
   const [err, setErr] = useState("");
   /* a message about the form goes as soon as the form is changed: it may be fixed now, and Publish checks again */
   useEffect(() => setErr(""), [form]);
@@ -528,6 +532,7 @@ function Editor({ form, setForm, onLoad, onSaved }: { form: Form; setForm: React
     e.preventDefault();
     if (reading) return setErr(t(pictureWaitWords.en, pictureWaitWords.ar));
     setErr("");
+    setNewer(null);
     /* only this template's slots go, with the empty lines of lists left out */
     const slots: SlotValues = {};
     for (const s of rule.slots) {
@@ -543,6 +548,7 @@ function Editor({ form, setForm, onLoad, onSaved }: { form: Form; setForm: React
     };
     /* a second click while it is being saved does nothing; a new one is made once (useCreateOnce) */
     if (saving.state === "success" || !once.begin()) return;
+    setGone(false);
     setBusy(true);
     saving.start();
     const r = form.id ? await send(`/api/diwan/popups/${form.id}`, "PATCH", { ...body, was: form.was }) : await send("/api/diwan/popups", "POST", { ...body, requestKey: once.key(body) });
@@ -551,6 +557,11 @@ function Editor({ form, setForm, onLoad, onSaved }: { form: Form; setForm: React
     if (r.ok && !form.id) once.made();
     saving.finish(r.ok);
     if (r.data?.result === "changed" && r.data.row) return setNewer(r.data.row as Row);
+    if (r.status === 404 && form.id) {
+      setGone(true);
+      setForm((f) => f && { ...f, id: null, was: null });
+      return onGone();
+    }
     if (!r.ok) return setErr(r.data?.field ? messageFor(r.data.field) : saveFailWords(t, saveFail(r)));
     /* an edit keeps its id; a new one has the id the server answered with */
     const id = form.id ?? (r.data?.id ? String(r.data.id) : null);
@@ -635,6 +646,7 @@ function Editor({ form, setForm, onLoad, onSaved }: { form: Form; setForm: React
           <p className="-mt-2 text-xs text-muted">{t("A store sees one pop-up at a time: the highest priority first, then the newest. The next one waits for its next page.", "يرى المتجر نافذة واحدة في كل مرة: الأعلى أولوية أولًا، ثم الأحدث. التالية تنتظر الصفحة التالية.")}</p>
 
           {err && <p role="alert" className="text-sm font-semibold text-red-600">{err}</p>}
+          {gone && <DeletedMeanwhile />}
           {newer && <p><ChangedMeanwhile onLoad={() => onLoad(newer)} /></p>}
           <div className="flex flex-wrap gap-2">
             <SaveBtn type="submit" state={saving.state}>{form.id ? t("Save changes", "حفظ التعديلات") : t("Save as draft", "حفظ كمسودة")}</SaveBtn>

@@ -1,5 +1,5 @@
 import { answer, readJson } from "@/server/auth";
-import { deleteMerchantDraft, merchantCampaignOf, saveMerchantDraft } from "@/server/merchantCampaigns";
+import { campaignTitle, deleteMerchantDraft, merchantCampaignOf, saveMerchantDraft } from "@/server/merchantCampaigns";
 import { audit, staffRoute } from "@/server/staff";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export const PUT = staffRoute("announce", async (req, staff, { params }) => {
   const r = await saveMerchantDraft(staff.id, String(params.id ?? ""), body);
   if (r.status === 200) {
     const c = r.body.campaign;
-    await audit(req, staff.id, "merchant_campaign.edit", { type: "merchant_campaign", id: c.id }, null, { title: c.subjectEn || c.subjectAr });
+    await audit(req, staff.id, "merchant_campaign.edit", { type: "merchant_campaign", id: c.id }, null, { title: campaignTitle(c) });
   }
   return answer(r.body, r.status);
 });
@@ -29,7 +29,7 @@ export const DELETE = staffRoute("announce", async (req, staff, { params }) => {
   const id = String(params.id ?? "");
   const r = await deleteMerchantDraft(id);
   if (r.result === "ok") {
-    await audit(req, staff.id, "merchant_campaign.delete", { type: "merchant_campaign", id }, null, { title: r.subject });
+    await audit(req, staff.id, "merchant_campaign.delete", { type: "merchant_campaign", id }, null, { title: r.title });
     return answer({ result: "ok" });
   }
   return answer({ result: r.result }, r.result === "none" ? 404 : 409);

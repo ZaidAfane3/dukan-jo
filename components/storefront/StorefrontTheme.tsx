@@ -14,7 +14,7 @@ import { usePublicSettings } from "../platformPublic";
 import { LEGAL_PAGES } from "../diwan/platformSettings";
 import { categoryLink, categoryOfLink, isPhoneLink, partLinkShows, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
-import { fitHeader } from "./headerFit";
+import { fitHeader, pillRoom } from "./headerFit";
 import { useWindowFocus } from "./useWindowFocus";
 import { SEARCH_MAX, searchCopy, searchIndex, searchProducts } from "./search";
 import { useMediaUrl } from "./mediaStore";
@@ -1552,7 +1552,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const searchSize = config.nav.searchSize ?? "medium";
   const searchByCart = config.nav.searchPlace === "cart";
   const searchWidth = { small: "max-w-xs", medium: "max-w-xl", large: "max-w-3xl" }[searchSize];
-  const searchWidthMid = { small: "w-44", medium: "w-64", large: "w-80" }[searchSize];
+  /* (beside the other buttons it is narrower on a small screen, so the store's name keeps its room) */
+  const searchWidthMid = { small: "w-44", medium: "w-[clamp(11rem,calc(var(--sf-w)*0.2),16rem)]", large: "w-[clamp(11rem,calc(var(--sf-w)*0.23),20rem)]" }[searchSize];
   const actions = (
     <div className={`flex shrink-0 items-center ${compact ? "gap-1.5" : "gap-2"} ${nameEnd ? "flex-row-reverse" : ""}`}>
               {langButton(iconBtn, onWhite)}
@@ -1855,9 +1856,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   });
   const navOn = navHere >= 0 ? navHere : onHome && navPicked !== null ? navPicked : design && navSpotted ? 0 : -1;
   /* The pill header: the name in a dark pill, the links in a white pill (the chosen one colored), and a round basket button */
-  /* on a phone with every button on (menu, language, search, account, basket) the name had no room left: the language
-     button goes into the side menu, and the logo and the buttons are a little smaller */
-  const pillTight = compact && pillHeader && !!h.showMenu && !!h.showLanguage && h.showSearch && h.showCart && !!((routed && visitor) || design || skeleton);
+  /* on a phone with many buttons on, smaller ones, and the language button in the side menu (headerFit.ts pillRoom) */
+  const pillFit = pillRoom([h.showMenu, h.showLanguage, h.showSearch, h.showCart, (routed && visitor) || design || skeleton]);
+  const pillTight = compact && pillHeader && pillFit.tight;
+  const langInMenu = pillTight && pillFit.langInMenu;
   const pillBrand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className={`inline-flex min-w-0 max-w-full items-center font-extrabold ${pillTight ? "gap-2 px-2.5 py-1.5 text-base" : "gap-2.5 px-5 py-2 text-xl"}`} style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
       {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={pillTight ? Math.min(logoPx, 32) : logoPx} give tile />}
@@ -1920,7 +1922,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const searchAlways = !compact && config.nav.style !== "button" && config.nav.searchLook === "bar";
   /* the pill header's always-open search: a white pill with a thick line, like its buttons */
   const pillBar = (
-    <label className={`relative flex h-11 shrink-0 items-center gap-2 border-2 border-[var(--sf-text)] bg-white px-4 ${searchWidthMid}`} style={{ ...onWhite, borderRadius: "var(--sf-pill)" }}>
+    <label data-bar className={`relative flex h-11 shrink-0 items-center gap-2 border-2 border-[var(--sf-text)] bg-white px-4 ${searchWidthMid}`} style={{ ...onWhite, borderRadius: "var(--sf-pill)" }}>
       <span className="shrink-0 text-sf-text/60">{icons.search}</span>
       <input {...suggestProps("pillbar")} value={query} onChange={(e) => typeQuery(e.target.value)} onKeyDown={searchKeys} maxLength={SEARCH_MAX} enterKeyHint="search" placeholder={config.texts.search[lang] || c.search} aria-label={config.texts.search[lang] || c.search} className="h-full min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none placeholder:text-sf-text/50" />
       {clearX("-me-2")}
@@ -1929,7 +1931,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   );
   const pillExtras = (
     <>
-      {!pillTight && langButton(pillIcon, onWhite)}
+      {!langInMenu && langButton(pillIcon, onWhite)}
       {h.showSearch && searchAlways && pillBar}
       {h.showSearch && !searchAlways && (
         <button type="button" data-search-zone onClick={(e) => { e.stopPropagation(); setSearchOpen((v) => !v); }} aria-label={config.texts.search[lang] || c.search} aria-expanded={searchOpen} className={`${pillIcon} ${searchOpen ? "!bg-[var(--sf-text)] !text-[var(--sf-bg)]" : ""}`} style={searchOpen ? undefined : onWhite}>
@@ -1963,7 +1965,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           <span aria-hidden className="opacity-50">·</span>
         </>
       )}
-      {h.showSearch && searchAlways && <div className={`shrink-0 ${searchWidthMid}`}>{search}</div>}
+      {h.showSearch && searchAlways && <div data-bar className={`shrink-0 ${searchWidthMid}`}>{search}</div>}
       {h.showSearch && !searchAlways && (
         <>
           {searchPop(<button type="button" onClick={(e) => { e.stopPropagation(); setSearchOpen((v) => !v); }} aria-expanded={searchOpen} className={wordBtn}>{config.texts.search[lang] || c.search}</button>)}
@@ -1988,7 +1990,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   ) : (
     <div className={`flex items-center ${plainRow}`}>
       {langButton(plain)}
-      {h.showSearch && searchAlways && <div className={`me-1 shrink-0 ${searchWidthMid}`}>{search}</div>}
+      {h.showSearch && searchAlways && <div data-bar className={`me-1 shrink-0 ${searchWidthMid}`}>{search}</div>}
       {h.showSearch && !searchAlways && searchPop(
         <button type="button" onClick={(e) => { e.stopPropagation(); setSearchOpen((v) => !v); }} aria-label={config.texts.search[lang] || c.search} aria-expanded={searchOpen} className={plain}>
           {icons.search}
@@ -2167,9 +2169,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             {menuBtn}
             <div className={`min-w-0 ${compact ? "flex-1" : "max-w-[60%] shrink"}`}>{brand}</div>
 
-            {!compact && !searchIcon && !searchByCart && <div className={`mx-auto w-full min-w-[11rem] shrink-[40] ${searchWidth}`}>{search}</div>}
+            {!compact && !searchIcon && !searchByCart && <div className={`mx-auto min-w-[11rem] shrink grow-[999] basis-[11rem] ${searchWidth}`}>{search}</div>}
             {!compact && (searchIcon || searchByCart) && <div className="flex-1" />}
-            {!compact && !searchIcon && searchByCart && <div className={`w-full min-w-[11rem] shrink-[40] ${searchWidth}`}>{search}</div>}
+            {!compact && !searchIcon && searchByCart && <div className={`min-w-[11rem] shrink grow-[999] basis-[11rem] ${searchWidth}`}>{search}</div>}
 
             {actions}
           </div>
@@ -2340,8 +2342,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                 {icons.close}
               </button>
             </div>
-            {/* the language button, when the phone's pill header has no room for it (pillTight) */}
-            {pillTight && (
+            {/* the language button, when the phone's pill header has no room for it (langInMenu) */}
+            {langInMenu && (
               <button type="button" onClick={(e) => { switchLang(e); if (!design) setMenu(false); }} aria-label={langLabel} lang={lang === "ar" ? "en" : "ar"} className="flex min-h-[44px] w-full shrink-0 items-center gap-2.5 rounded-full border-2 border-[var(--sf-text)] bg-white px-5 text-start text-base font-bold" style={onWhite}>
                 <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" /></svg>
                 {lang === "ar" ? "English" : "العربية"}
@@ -3027,7 +3029,7 @@ function Footer({ config, data, compact, lang, shop, design, logo, namePlace, on
 function NotFoundView({ lang, compact, config, onBack }: { lang: "en" | "ar"; compact: boolean; config: StorefrontConfig; onBack: () => void }) {
   const own = (k: "notFound" | "notFoundText" | "back") => config.texts[k]?.[lang]?.trim() ?? "";
   return (
-    <section data-not-found className={`nf-store grid place-items-center text-center ${compact ? "min-h-[420px] px-4 py-12" : "min-h-[560px] px-8 py-16"}`}>
+    <section data-not-found className={`nf-store grid grid-cols-[minmax(0,1fr)] place-items-center text-center ${compact ? "min-h-[420px] px-4 py-12" : "min-h-[560px] px-8 py-16"}`}>
       <div className="nf max-w-xl">
         <StoreMissingArt />
         <h1 className={`mt-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${compact ? "text-3xl" : "text-4xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>

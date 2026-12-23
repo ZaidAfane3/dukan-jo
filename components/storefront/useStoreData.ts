@@ -18,8 +18,7 @@ import { checkoutShipMode, COLOUR_MAX, isUnlimited, money, productColours, produ
 import { cleanLine, cleanLines, safeStoredImage } from "../safe";
 import { noPhotoHue, WARM_HUE } from "./NoPhoto";
 import { cleanProductWords, PRODUCT_MAX, productCategories } from "../records";
-import { lineNames, mainWordsOnly, productInLang } from "../productWords";
-import { myOnlyLang } from "./storeLanguageNow";
+import { lineNames, productInLang } from "../productWords";
 import { shownMobile } from "../phone";
 import { cleanCategoryList, storeCategories, withCategoryNames, withOtherCategory, type CategoryItem } from "./categories";
 import { cleanRatings, type ShownRating } from "./ratingRules";
@@ -269,9 +268,9 @@ export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStore
   /* his own preview: the places in his online sales worked out from his own products, as the server sends visitors them
      (Diwan's «الأكثر مبيعًا» off: none); a visitor's come from the server */
   const ranks = visitor || publicSettings().best_selling?.on === false ? null : salesRanks(list.filter((p) => !p.deletedAt && !p.hidden));
-  /* each product's name and description in the language shown; a store in one language: its main words, as saved */
-  const oneLang = visitor ? !!visitor.onlyLang : myOnlyLang(publicSettings().store_english?.on !== false) !== null;
-  const said = (p: Record<string, unknown>) => (oneLang ? mainWordsOnly(p) : productInLang(p, lang));
+  /* each product's name, description, short line and label in the language the store is shown in (a store in one
+     language: that one, also while the designer is in the other) */
+  const said = (p: Record<string, unknown>) => productInLang(p, shownIn);
   const saved = list.filter((p) => !p.deletedAt && !p.hidden).map((p) => toStoreProduct({ ...said(coloursOn ? p : { ...p, colours: undefined }), ...(visitor ? {} : { rank: ranks?.get(p.id as number) }) })).filter((p) => !Number.isNaN(p.id) && !seen.has(p.id) && !!seen.add(p.id));
 
   const isDemo = sample;

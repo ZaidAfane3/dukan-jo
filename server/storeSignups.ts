@@ -13,7 +13,6 @@ import { db } from "./db";
 import { emailOn, sendEmailBatch, type Email } from "./email";
 import { resendTurn } from "./resendPace";
 import { backInStockEmail, type EmailLang } from "./emailWords";
-import { storeLangOf } from "./storeEnglish";
 import { findShop, isOpen } from "./storeOrders";
 import { ordersPaused, planHas, planOf, planRefusal } from "./plans";
 
@@ -360,7 +359,7 @@ type Claimed = { id: string; email: string; lang: EmailLang };
 type ShopRow = { slug: string; name: string; status: string; paused: boolean; published: boolean; setup: string | null };
 
 /* the merchant's store (open or not) and his saved product, or why "Tell them it's back" can't go now */
-async function sellable(accountId: string, product: number, size: string): Promise<{ s: ShopRow; p: Record<string, unknown>; /* the store is in both languages */ both: boolean } | "none" | "closed" | "sold-out"> {
+async function sellable(accountId: string, product: number, size: string): Promise<{ s: ShopRow; p: Record<string, unknown> } | "none" | "closed" | "sold-out"> {
   const shop = await (await db()).query(
     `SELECT s.slug, s.name, s.status, s.paused, s.published, d.value AS setup FROM shops s
        LEFT JOIN store_data d ON d.account_id = s.account_id AND d.key = 'seen-setup' WHERE s.account_id = $1`,
@@ -373,15 +372,15 @@ async function sellable(accountId: string, product: number, size: string): Promi
   const p = (await savedProducts(accountId)).find((x) => !inBin(x) && productId(x.id) === product);
   if (!p) return "none";
   if (!readyNow(p, size)) return "sold-out";
-  return { s, p, both: (await storeLangOf(await db(), accountId)) === "both" };
+  return { s, p };
 }
 
 /* the emails of one batch, always in the same order and the same words, so the batch sent again under its key (the
    sweep) is the very same request */
-function emailsOf(s: ShopRow, p: Record<string, unknown>, product: number, size: string, rows: Claimed[], both: boolean): Email[] {
+function emailsOf(s: ShopRow, p: Record<string, unknown>, product: number, size: string, rows: Claimed[]): Email[] {
   const store = cleanSetup(parseJson(s.setup))?.name || s.name || s.slug;
-  /* its name in each customer's language (a store in one language: its main name) */
-  const words = { name: cleanLine(p.name, PRODUCT_MAX.name), ...(both ? cleanProductWords(p) : {}) };
+  /* its name in each customer's language, its main name where it has none */
+  const words = { name: cleanLine(p.name, PRODUCT_MAX.name), ...cleanProductWords(p) };
   const url = `https://${SITE_HOST}/${s.slug}?p=${product}`;
   return [...rows]
     .sort((a, b) => Number(a.id) - Number(b.id))
@@ -633,7 +632,7 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
      allowances with them */
   for (const [id, b] of backs) tries.set(id, b);
   try {
-    const emails = emailsOf(ok.s, ok.p, g.id, g.size, go, ok.both);
+    const emails = emailsOf(ok.s, ok.p, g.id, g.size, go);
     let status = await sendEmailBatch(emails, key);
     let maybe = unclear(status);
     /* no answer, or Resend's own trouble: once more under the same key (never sent twice) */
@@ -653,7 +652,7 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
         await giveBack(accountId, key);
         return stopped(status);
       }
-      const r = await sendEach(accountId, key, go, (x) => emailsOf(ok.s, ok.p, g.id, g.size, [x], ok.both)[0], Date.now() + EACH_MS);
+      const r = await sendEach(accountId, key, go, (x) => emailsOf(ok.s, ok.p, g.id, g.size, [x])[0], Date.now() + EACH_MS);
       if (r.open) {
         kickBackInStockLater();
         return { status: 202, body: { result: "sending", sent: r.sent, left: await left() } };
@@ -739,7 +738,7 @@ export async function sweepBackInStock(): Promise<boolean> {
       continue;
     }
     const rows: Claimed[] = mine.rows.map((r) => ({ id: String(r.id), email: visitorEmail(r.email) ?? "", lang: r.lang === "en" ? "en" : "ar" }));
-    const emails = emailsOf(ok.s, ok.p, Number(b.product_id), String(b.size ?? ""), rows, ok.both);
+    const emails = emailsOf(ok.s, ok.p, Number(b.product_id), String(b.size ?? ""), rows);
     /* each on its turn of the clock every bulk sender shares (server/resendPace.ts) */
     await resendTurn();
     let status = await sendEmailBatch(emails, key);
@@ -762,7 +761,7 @@ export async function sweepBackInStock(): Promise<boolean> {
         held.set(baseOf(key), h);
         /* as in sendEach: too many refused and none taken, the untried ones wait again too */
         if (h.keys.length >= REFUSED_MAX && !answers.proven.has(baseOf(key))) await giveBack(accountId, key);
-      } else await sendEach(accountId, key, rows, (x) => emailsOf(ok.s, ok.p, Number(b.product_id), String(b.size ?? ""), [x], ok.both)[0]);
+      } else await sendEach(accountId, key, rows, (x) => emailsOf(ok.s, ok.p, Number(b.product_id), String(b.size ?? ""), [x])[0]);
     } else if (v === "back") await giveBack(accountId, key);
     else console.error("[back in stock] a batch sent again got", status, "(kept for later)");
   }

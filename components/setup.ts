@@ -37,7 +37,8 @@ export type SavedSetup = {
      out: he has not chosen, Diwan's default holds; [] is his choice of none */
   /* options: with his own courier, his own delivery options beside his fee (safeOrder OwnSpeed/ownSpeeds); left out: none */
   /* courierNote: with Bastah Ship, his standing note for its courier at pickup («ملاحظات لمندوب التوصيل»: which door, call
-     before arriving; ACCOUNT_LIMITS.courierNote), shown to Bastah Ship on each of his pickups; left out: none */
+     before arriving; ACCOUNT_LIMITS.courierNote), shown to Bastah Ship on each of his pickups; with his own
+     courier it is only kept, for when he goes back to Bastah Ship; left out: none */
   shipping: { mode: "own" | "seen"; kind: number; name: string; phone: string; city: string; address: string; fee?: number; cities?: string[]; free?: string[]; options?: OwnSpeed[]; courierNote?: string } | null;
   /* The ways to pay he takes (safeOrder savedPays/orderPays). Left out: a store from before he could choose, every way
      Bastah has on. A new store starts with [] (no orders until he turns one on). */
@@ -118,7 +119,8 @@ function keepProductStep() {
     keeping = false;
     const s = readSetup();
     if (!s || s.done[PRODUCT_STEP - 1] === true || !hasOwnProduct()) return;
-    saveSetup({ ...s, done: s.done.map((d, n) => (n === PRODUCT_STEP - 1 ? true : d)) });
+    /* no room for it: not tried again on this page (each try would say so) */
+    keeping = !saveSetup({ ...s, done: s.done.map((d, n) => (n === PRODUCT_STEP - 1 ? true : d)) });
   }, 0);
 }
 
@@ -229,11 +231,13 @@ export function setupProductSaver(opened: (SetupProduct & { id?: number }) | nul
   };
 }
 
-export function saveSetup(setup: SavedSetup) {
+/** False when this browser could not keep it (its storage is full, which it says itself: serverSync.ts storageFull) */
+export function saveSetup(setup: SavedSetup): boolean {
   try {
     localStorage.setItem(KEY, JSON.stringify(cleanSetup(setup, setup.done.length) ?? setup));
     window.dispatchEvent(new Event("seen-setup"));
+    return true;
   } catch {
-    /* storage unavailable: the home page just won't know his progress */
+    return false;
   }
 }

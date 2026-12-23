@@ -15,6 +15,9 @@ import { REAL_STORE_ORDER } from "./shops";
       (server/storeOrders.ts placeStoreOrder). He is told again;
    4. a plan given by staff starts orders again at once: nothing is stored that has to be undone.
 
+   A suspended store is told none of it: its page is closed, so "your store is still visible" would be untrue. What it was
+   not told waits: once staff open it again, the next sweep tells it what is true then, once.
+
    Counted: the orders customers placed, as everywhere else (server/shops.ts REAL_STORE_ORDER): a cash order when it is
    placed, whatever happens to it later; a card or CliQ one once its payment was received. Orders the merchant adds
    himself are never counted and never stopped. A store that already had them all before this existed gets its days from
@@ -48,7 +51,7 @@ export async function noteFreeUsed(accountId: string | null, q?: Reader): Promis
   const { rows } = await on.query(
     `WITH told AS (
        UPDATE shops s SET free_used_at = now(), free_used_of = $1, free_paused_told = false
-        WHERE ${accountId === null ? "" : "s.account_id = $3 AND "}s.plan IS NULL AND NOT COALESCE(${usedSql(s, "s")}, false)
+        WHERE ${accountId === null ? "" : "s.account_id = $3 AND "}s.plan IS NULL AND s.status <> 'suspended' AND NOT COALESCE(${usedSql(s, "s")}, false)
           AND (SELECT count(*) FROM (SELECT 1 FROM store_orders o WHERE o.account_id = s.account_id AND ${REAL_STORE_ORDER()} LIMIT $1) x) >= $1
         RETURNING s.account_id)
      INSERT INTO notifications (account_id, kind, params) SELECT account_id, 'freeUsed', $2::jsonb FROM told RETURNING id, account_id`,
@@ -68,17 +71,17 @@ export function freeUsedNotice(told: FreeNotice[]): void {
     how many were told orders paused. Their emails are queued: the caller then awaits notify.ts sendQueuedNotices. */
 export async function sweepFreeStarts(): Promise<number> {
   const pool = await db();
-  /* by the time an email goes: still no plan, and his days still run (or his orders are still paused) */
+  /* by the time an email goes: still no plan, not suspended, and his days still run (or his orders are still paused) */
   const running = "free_used_at IS NOT NULL AND NOT free_paused_told";
   const still = (accountId: string, mark: typeof running | "free_paused_told") => async () =>
-    (await pool.query(`SELECT 1 FROM shops WHERE account_id = $1 AND plan IS NULL AND ${mark}`, [accountId])).rows.length > 0;
+    (await pool.query(`SELECT 1 FROM shops WHERE account_id = $1 AND plan IS NULL AND status <> 'suspended' AND ${mark}`, [accountId])).rows.length > 0;
   for (const n of await noteFreeUsed(null)) queueNoticeEmail({ ...n, kind: "freeUsed", still: still(n.accountId, running) });
   const s = await readSetting("plans", pool);
   const paused = freePausedSql(s, "s");
   /* no longer paused (a plan, or more days or orders from Diwan): he is told again if it ever pauses again */
   await pool.query(`UPDATE shops s SET free_paused_told = false WHERE s.free_paused_told AND NOT COALESCE(${paused}, false)`);
   const { rows } = await pool.query(
-    `WITH told AS (UPDATE shops s SET free_paused_told = true WHERE NOT s.free_paused_told AND ${paused} RETURNING s.account_id)
+    `WITH told AS (UPDATE shops s SET free_paused_told = true WHERE NOT s.free_paused_told AND s.status <> 'suspended' AND ${paused} RETURNING s.account_id)
      INSERT INTO notifications (account_id, kind, params) SELECT account_id, 'freePaused', '{}'::jsonb FROM told RETURNING id, account_id`,
   );
   for (const r of rows) queueNoticeEmail({ accountId: String(r.account_id), kind: "freePaused", params: {}, noticeId: String(r.id), still: still(String(r.account_id), "free_paused_told") });

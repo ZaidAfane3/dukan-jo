@@ -3,7 +3,7 @@
    would count with the new product's cost and name. So the highest id ever given is kept with the store ("seen-" keys
    are saved with the account), and ids already in orders are never handed out again either. */
 
-const LAST_ID = "seen-product-last-id";
+export const PRODUCT_LAST_ID = "seen-product-last-id";
 const ORDERS = "seen-orders";
 
 /** The highest product id any saved order mentions */
@@ -31,13 +31,13 @@ function highestInOrders(): number {
 export function nextProductId(items: { id: number }[]): number {
   let last = 0;
   try {
-    last = Number(localStorage.getItem(LAST_ID)) || 0;
+    last = Number(localStorage.getItem(PRODUCT_LAST_ID)) || 0;
   } catch {
     /* storage blocked: the products and orders still keep it above every id in use */
   }
   const id = Math.max(last, highestInOrders(), ...items.map((x) => x.id), 0) + 1;
   try {
-    localStorage.setItem(LAST_ID, String(id));
+    localStorage.setItem(PRODUCT_LAST_ID, String(id));
   } catch {
     /* storage blocked */
   }

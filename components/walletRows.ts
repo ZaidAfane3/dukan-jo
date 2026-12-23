@@ -1,4 +1,4 @@
-import type { WalletPay, WalletRow } from "./bastahCard";
+import { ordersText, type WalletPay, type WalletRow } from "./bastahCard";
 import { roundFils } from "./moneyText";
 import { collectInPeriod, fromFils, saleState, toFils, type CountedOrder } from "./storeNumbers";
 
@@ -26,7 +26,7 @@ export type WalletPick<T> = { o: T; at: number; due: boolean };
     - "Collected on delivery": cash orders placed in the period still on their way at its end and not already a sale in it
       (owner, 19-20 Dec 2026, R17/R24: Reports' Payments "Still to collect", collectInPeriod).
     - the table: exactly those orders, so its sold rows add up to the first and its `due` rows to the second; newest
-      first, past ROWS_MAX the oldest left out and counted (`rowsCut`). */
+      first, past ROWS_MAX the oldest left out and counted, all together (`rowsCut`) and of each way to pay (`rowsCutBy`). */
 export function walletPeriod<T extends WalletEntry>(orders: readonly T[], inPeriod: (t: number) => boolean) {
   const by: Record<WalletPay, number> = { cash: 0, cliq: 0, card: 0 };
   let due = 0;
@@ -43,13 +43,47 @@ export function walletPeriod<T extends WalletEntry>(orders: readonly T[], inPeri
   }
   all.sort((a, b) => b.at - a.at || b.o.n - a.o.n);
   const picks = all.slice(0, ROWS_MAX);
+  const rowsCutBy: Record<WalletPay, number> = { cash: 0, cliq: 0, card: 0 };
+  for (const x of all.slice(ROWS_MAX)) rowsCutBy[x.o.pay] += 1;
   return {
     sales: fromFils(by.cash + by.cliq + by.card),
     byPay: { cash: fromFils(by.cash), cliq: fromFils(by.cliq), card: fromFils(by.card) },
     cashToCollect: fromFils(due),
     picks,
     rowsCut: all.length - picks.length,
+    rowsCutBy,
   };
+}
+
+type Lang = "en" | "ar";
+/** The table's tab: every payment, or one way to pay */
+export type WalletTab = "all" | WalletPay;
+const WAY: Record<WalletPay, Record<Lang, string>> = {
+  cash: { ar: "نقدًا عند الاستلام", en: "cash on delivery" },
+  cliq: { ar: "عبر كليك", en: "CliQ" },
+  card: { ar: "بالبطاقة", en: "card" },
+};
+
+/** The note under a tab's rows: how many of its older orders are not in the table; null: none, or (a way's tab) the
+    server that answered didn't count them by way */
+export function rowsCutText(d: { rowsCut: number; rowsCutBy?: Record<WalletPay, number> }, tab: WalletTab, lang: Lang): string | null {
+  const n = tab === "all" ? d.rowsCut : (d.rowsCutBy?.[tab] ?? 0);
+  if (!(n > 0)) return null;
+  if (lang === "ar") return `لا يظهر هنا ${ordersText(n, "ar")}${tab === "all" ? "" : ` ${WAY[tab].ar}`} من أوائل هذه الفترة.`;
+  const orders = tab === "all" ? ordersText(n, "en") : ordersText(n, "en").replace(" ", ` ${WAY[tab].en} `);
+  return `${orders} from earlier in this period ${n === 1 ? "isn't" : "aren't"} shown here.`;
+}
+
+/** A tab with no payments: which way, and in which period (Wallet.tsx periodOf: today, this month, a picked day, picked days) */
+export function noPaymentsText(tab: WalletTab, kind: "day" | "month" | "date" | "range", lang: Lang): string {
+  const when = {
+    day: { ar: "اليوم بعد", en: "today yet" },
+    month: { ar: "هذا الشهر بعد", en: "this month yet" },
+    date: { ar: "في هذا اليوم", en: "on this day" },
+    range: { ar: "في هذه الفترة", en: "in this period" },
+  }[kind][lang];
+  if (lang === "ar") return `لا دفعات${tab === "all" ? "" : ` ${WAY[tab].ar}`} ${when}.`;
+  return `No ${tab === "all" ? "" : `${WAY[tab].en} `}payments ${when}.`;
 }
 
 /** One row of the table. `given`: what was given back of the order (undefined: no refund kept). An order still to

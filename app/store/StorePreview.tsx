@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { usePageTitle } from "@/components/pageTitle";
 import { usePrefs } from "@/components/Prefs";
 import { StorefrontTheme } from "@/components/storefront/StorefrontTheme";
 import { defaultConfig, type StorefrontConfig } from "@/components/storefront/config";
@@ -200,8 +201,6 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   }, [lang, preview, catalog, templateRev]);
 
   useEffect(() => {
-    const name = loadSetup()?.name?.trim() || defaultStoreName(lang);
-    if (name) document.title = preview ? `${b.preview} | ${name}` : name;
     /* only picture data or the site's own file: never a link to another site or a javascript: address */
     const icon = safeStoredImage(config.identity.favicon);
     if (!icon) return;
@@ -216,7 +215,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
       link.remove();
       old.forEach((l) => document.head.appendChild(l));
     };
-  }, [config.identity.favicon, preview, b.preview, lang]);
+  }, [config.identity.favicon]);
 
   /* The loading screen, until his design is read in this browser: the store the address names, drawn from its design by the
      storefront's own code with its words and pictures held back (StorefrontTheme `skeleton`), when the server could tell
@@ -235,14 +234,16 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
     return <Notice kind="soon" lang={lang} name={loadSetup()?.name?.trim() || defaultStoreName(lang)} ownerAction={<OpenStoreButton lang={lang} onOpened={() => { setSoon(false); setOpened(true); }} />} />;
   }
 
+  const title = <TabTitle title={preview ? `${b.preview} | ${loadSetup()?.name?.trim() || defaultStoreName(lang)}` : loadSetup()?.name?.trim() || defaultStoreName(lang)} />;
   if (paused !== null) {
     /* the visitors' page as they see it (no logo: Bastah's maintenance mark), with his bar on top and "Open your store
        now", which makes it live by the profile menu switch's rules and then shows his store here */
-    return <MaintenancePage lang={lang} name={loadSetup()?.name?.trim() || defaultStoreName(lang)} message={paused} owner ownerAction={<OpenStoreButton lang={lang} onOpened={() => { setPaused(null); setOpened(true); }} />} />;
+    return <>{title}<MaintenancePage lang={lang} name={loadSetup()?.name?.trim() || defaultStoreName(lang)} message={paused} owner ownerAction={<OpenStoreButton lang={lang} onOpened={() => { setPaused(null); setOpened(true); }} />} /></>;
   }
 
   return (
     <div className="min-h-screen bg-white">
+      {title}
       {opened && <StoreOpenedGreeting />}
       {preview && !live && !framed && <PreviewBanner b={b} />}
       {now && !framed && (
@@ -262,6 +263,12 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
       </div>
     </div>
   );
+}
+
+/* The store's name in the browser's tab, once the store is read (the "coming soon" page sets its own: StoreNotice.tsx) */
+function TabTitle({ title }: { title: string }) {
+  usePageTitle(title);
+  return null;
 }
 
 /* The bar on top of his preview before launch: always there, leading back to the launch steps (drawn on his loading screen

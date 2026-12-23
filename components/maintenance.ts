@@ -38,10 +38,12 @@ export function loadMaintenance(): Maintenance {
 /** How it is saved */
 export const maintenanceText = (m: Maintenance) => JSON.stringify({ on: m.on, ...(m.on && m.ready ? { ready: true } : {}), message: { en: cleanLines(m.message.en, MAINTENANCE_MAX), ar: cleanLines(m.message.ar, MAINTENANCE_MAX) } });
 
-export function saveMaintenance(m: Maintenance) {
+/** False when this browser could not keep it */
+export function saveMaintenance(m: Maintenance): boolean {
   try {
     localStorage.setItem(KEY, maintenanceText(m));
+    return true;
   } catch {
-    /* storage unavailable */
+    return false;
   }
 }

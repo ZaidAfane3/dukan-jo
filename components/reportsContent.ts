@@ -4,7 +4,7 @@
 
 import { hourWords } from "./jordanTime";
 import type { Period } from "./storeNumbers";
-import { arNoun, ordersText as orders, visitsText as visits } from "./arCount";
+import { arNoun, countNum, ordersText as orders, visitsText as visits } from "./arCount";
 import { arCount } from "./undo";
 
 /* Arabic counted nouns (1 طلب واحد · 2 طلبان · 3–10 طلبات · 11–99 طلبًا · 100 طلب), English one or many */
@@ -294,10 +294,10 @@ function words(ar: boolean) {
       /* net sales with no known cost: in net sales, not in the profit, so the cards add up */
       costless: (amount: string) => t(`لا يدخل في الربح: ${amount} من مبيعات بتكلفة غير معروفة (بعد المرتجعات)`, `Not in the profit: ${amount} of sales with unknown cost (after refunds)`),
       unknownCost: (n: number) =>
-        t(`${n === 1 ? "قطعة مباعة واحدة" : `${n} من القطع المباعة`} تكلفتها غير معروفة، فلم تُحسب`, `${n === 1 ? "1 sold item has" : `${n} sold items have`} no known cost, so ${n === 1 ? "it isn't" : "they aren't"} counted`),
+        t(`${n === 1 ? "قطعة مباعة واحدة" : `${countNum(n)} من القطع المباعة`} تكلفتها غير معروفة، فلم تُحسب`, `${n === 1 ? "1 sold item has" : `${countNum(n)} sold items have`} no known cost, so ${n === 1 ? "it isn't" : "they aren't"} counted`),
       /* orders he added himself with only a total (no products): counted as gross sales with no discount or delivery */
       totalOnly: (n: number) =>
-        t(`${n === 1 ? "طلب يدوي واحد" : `${n} من الطلبات اليدوية`} بلا منتجات، حُسب بإجماليه`, `${n === 1 ? "1 order you added" : `${n} orders you added`} with only a total, counted by ${n === 1 ? "its" : "their"} total`),
+        t(`${n === 1 ? "طلب يدوي واحد" : `${countNum(n)} من الطلبات اليدوية`} بلا منتجات، حُسب بإجماليه`, `${n === 1 ? "1 order you added" : `${countNum(n)} orders you added`} with only a total, counted by ${n === 1 ? "its" : "their"} total`),
       /* refunds on their own day (a sale stays a sale on the day it became one), and net sales after them */
       refunds: {
         title: t("المرتجعات", "Refunds"),
@@ -518,7 +518,7 @@ function words(ar: boolean) {
         /* a section's own switch */
         groupAll: (name: string) => (ar ? `كل أعمدة ${name}` : `All columns in ${name}`),
         /* the bar at the bottom: the count big, then these words */
-        inFile: (n: number) => (ar ? (n === 1 ? "عمود في الملف" : n === 2 ? "عمودان في الملف" : n % 100 >= 3 && n % 100 <= 10 ? "أعمدة في الملف" : "عمودًا في الملف") : n === 1 ? "column in the file" : "columns in the file"),
+        inFile: (n: number) => (ar ? `${arNoun(n, { one: "عمود", few: "أعمدة", many: "عمودًا" })} في الملف` : n === 1 ? "column in the file" : "columns in the file"),
         needOne: t("الملف يحتاج عمودًا واحدًا على الأقل", "The file needs at least one column"),
       },
       edit: t("تعديل", "Edit"),
