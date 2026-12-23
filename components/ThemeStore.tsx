@@ -152,11 +152,11 @@ export function ThemeStore() {
         <ArrowIcon />
       </Link>
     ) : (
-      <button type="button" onClick={() => buy(t)} aria-label={`${w.store.buy}: ${t.name[lang]}`} className={`${buyBtn} ${cls}`}>
+      <button type="button" onClick={() => buy(t)} aria-label={`${t.price > 0 ? w.store.buy : w.checkout.getFree}: ${t.name[lang]}`} className={`${buyBtn} ${cls}`}>
         <span aria-hidden className={shine} />
         <BagIcon />
-        {w.store.buy}
-        {withPrice && (
+        {t.price > 0 ? w.store.buy : w.checkout.getFree}
+        {withPrice && t.price > 0 && (
           <>
             {" · "}
             <span dir="ltr" className="[unicode-bidi:isolate]">{priceText(t.price, lang, w.store.free)}</span>
@@ -360,7 +360,7 @@ export function ThemeStore() {
                     <button type="button" onClick={() => { const t = previewing; setPreviewing(null); buy(t); }} className={`${buyBtn} h-12 px-[22px] text-sm`}>
                       <span aria-hidden className={shine} />
                       <BagIcon />
-                      {w.store.buy} · <span dir="ltr" className="[unicode-bidi:isolate]">{priceText(previewing.price, lang, w.store.free)}</span>
+                      {previewing.price > 0 ? <>{w.store.buy} · <span dir="ltr" className="[unicode-bidi:isolate]">{priceText(previewing.price, lang, w.store.free)}</span></> : w.checkout.getFree}
                     </button>
                   )}
                 </div>

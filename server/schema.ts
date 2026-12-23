@@ -719,7 +719,9 @@ export const DIWAN_SCHEMA = `
     END IF;
   END $$;
   INSERT INTO catalog_themes (id, source, status, price, sort, released_at) VALUES
-    ('atelier', 'code', 'live', 19.99, 10, now()), ('lamma', 'code', 'live', 39, 20, now())
+    ('atelier', 'code', 'live', 19.99, 10, now()), ('lamma', 'code', 'live', 39, 20, now()),
+    ('riwaq', 'code', 'live', 0, 30, now()),
+    ('wahj', 'code', 'live', 0, 40, now()), ('nabd', 'code', 'live', 0, 50, now()), ('bareeq', 'code', 'live', 0, 280, now()), ('mawja', 'code', 'live', 0, 270, now()), ('raqmi', 'code', 'live', 0, 260, now()), ('safra', 'code', 'live', 0, 250, now()), ('ghosn', 'code', 'live', 0, 240, now()), ('jawhar', 'code', 'live', 0, 230, now()), ('nada', 'code', 'live', 0, 220, now()), ('lamsa', 'code', 'live', 0, 210, now()), ('atyab', 'code', 'live', 0, 200, now()), ('bayti', 'code', 'live', 0, 190, now()), ('hadiya', 'code', 'live', 0, 180, now()), ('souq', 'code', 'live', 0, 170, now()), ('anaqa', 'code', 'live', 0, 160, now()), ('haqiba', 'code', 'live', 0, 150, now()), ('raneen', 'code', 'live', 0, 140, now()), ('wishah', 'code', 'live', 0, 130, now()), ('zayy', 'code', 'live', 0, 120, now()), ('farha', 'code', 'live', 0, 110, now()), ('layan', 'code', 'live', 0, 100, now()), ('hattaf', 'code', 'live', 0, 90, now()), ('khatwa', 'code', 'live', 0, 80, now()), ('majlis', 'code', 'live', 0, 70, now()), ('masar', 'code', 'live', 0, 60, now())
   ON CONFLICT (id) DO NOTHING;
 
   /* ---------- store orders: one order per checkout ----------

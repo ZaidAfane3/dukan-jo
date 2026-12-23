@@ -10,7 +10,7 @@ import { defaultStoreName, loadSetup } from "@/components/setup";
 import { useCatalog } from "@/components/catalog";
 import { composeDesign, findTheme, loadThemeState, previewProducts } from "@/components/themes";
 import { safeStoredImage } from "@/components/safe";
-import { sampleProducts, type StoreProduct } from "@/components/storefront/useStoreData";
+import { sampleProducts, type StoreData, type StoreProduct } from "@/components/storefront/useStoreData";
 import { loadMaintenance } from "@/components/maintenance";
 import { MaintenancePage } from "@/components/MaintenancePage";
 import { OpenStoreButton } from "@/components/StoreStatus";
@@ -53,7 +53,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   const [demo, setDemo] = useState(false);
   /* /store?theme=mada: a ready theme's own made-up store, with its photos and products, to look at (nothing of his is shown or saved) */
   /* products: the theme's made-up ones; none: his own (a design he saved is shown on his own store) */
-  const [showcase, setShowcase] = useState<{ products?: StoreProduct[]; name?: string; color?: string } | null>(null);
+  const [showcase, setShowcase] = useState<{ products?: StoreProduct[]; pages?: StoreData["pages"]; name?: string; color?: string } | null>(null);
   /* His saved design is read in the browser, so show a placeholder until it is ready */
   const [ready, setReady] = useState(false);
   /* the store paused for maintenance (dashboard): visitors get the "back soon" page, with his message */
@@ -148,7 +148,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
     const shown = findTheme(q.get("theme"));
     if (shown) {
       setConfig(shown.build(lang, { samples: true }));
-      setShowcase({ products: previewProducts(lang, shown), name: shown.demo?.name[lang] ?? shown.name[lang], color: shown.demo?.color ?? "" });
+      setShowcase({ products: previewProducts(lang, shown), pages: shown.opensPages ? shown.pages?.().map((p) => ({ id: p.id, title: p.title[lang], content: p.content[lang], rich: p.rich?.[lang], sections: p.sections ?? [] })) : undefined, name: shown.demo?.name[lang] ?? shown.name[lang], color: shown.demo?.color ?? "" });
       setReady(true);
       return;
     }
@@ -247,7 +247,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
           (StorefrontTheme STORE_COLUMN) */}
       <div className="bg-white">
         {showcase ? (
-          <StorefrontTheme addressed config={config} products={showcase.products} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
+          <StorefrontTheme addressed config={config} products={showcase.products} samplePages={showcase.pages} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
         ) : (
           /* his store in one language shows here as his customers see it (components/storeEnglish.ts) */
           <StorefrontTheme addressed config={config} owner={!demo} sample={demo} onlyLang={onlyLang ?? undefined} store={storeNow} />

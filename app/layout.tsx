@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { SITE_HOST } from "@/components/siteAddress";
 import { shareMeta } from "@/components/shareMeta";
-import { Almarai, Amiri, Aref_Ruqaa, Baloo_Bhaijaan_2, Cairo, Cormorant_Garamond, El_Messiri, IBM_Plex_Sans_Arabic, Lemonada, Noto_Kufi_Arabic, Readex_Pro, Tajawal } from "next/font/google";
+import { Archivo, Almarai, Amiri, Aref_Ruqaa, Baloo_Bhaijaan_2, Cairo, Cormorant_Garamond, El_Messiri, Fraunces, Geist, Harmattan, IBM_Plex_Sans_Arabic, Instrument_Sans, Inter, Lemonada, Newsreader, Noto_Kufi_Arabic, Oswald, Prompt, Readex_Pro, Roboto_Mono, Rubik, Tajawal, Work_Sans } from "next/font/google";
 import { BuildTimeLogger } from "@/components/BuildTimeLogger";
 import { DemoBoot, DemoRemount } from "@/components/DemoBoot";
 import { FieldCheck } from "@/components/FieldCheck";
@@ -35,6 +35,24 @@ const almarai = Almarai({ subsets: ["arabic"], weight: ["300", "400", "700"], va
 /* A clean, modern Kufi Arabic for fashion stores (with its English letters, so English stores can use it too).
    Almarai writes Arabic only: the English font pickers leave it out (fontChoices in storefront/config.ts). */
 const kufi = Noto_Kufi_Arabic({ subsets: ["arabic", "latin"], weight: ["300", "400", "500", "600", "800"], variable: "--font-kufi", preload: false });
+/* A warm, soft serif for titles and a plain modern sans for text. They write English only: Arabic letters pass on to Amiri and
+   IBM Plex Arabic (fontFamily in storefront/config.ts), so no made-up fallback face here either.
+   (The dev server makes one whatever adjustFontFallback says, unless a fallback is named: the font's own name adds nothing.) */
+const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", preload: false, adjustFontFallback: false, fallback: ["Fraunces"] });
+const instrument = Instrument_Sans({ subsets: ["latin"], variable: "--font-instrument", preload: false, adjustFontFallback: false, fallback: ["Instrument Sans"] });
+/* six more of the same kind: a clean sans, a newspaper serif, a typewriter face, a wide, open sans, a sturdy and a sharp one */
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", preload: false, adjustFontFallback: false, fallback: ["Inter"] });
+const newsreader = Newsreader({ subsets: ["latin"], variable: "--font-newsreader", preload: false, adjustFontFallback: false, fallback: ["Newsreader"] });
+const mono = Roboto_Mono({ subsets: ["latin"], variable: "--font-mono-store", preload: false, adjustFontFallback: false, fallback: ["Roboto Mono"] });
+const prompt = Prompt({ subsets: ["latin"], weight: ["300", "400", "500", "600", "700"], variable: "--font-prompt", preload: false, adjustFontFallback: false, fallback: ["Prompt"] });
+const work = Work_Sans({ subsets: ["latin"], variable: "--font-work", preload: false, adjustFontFallback: false, fallback: ["Work Sans"] });
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist", preload: false, adjustFontFallback: false, fallback: ["Geist"] });
+/* a light, handwritten-feeling Arabic face with its own Latin letters (theme fonts) */
+const harmattan = Harmattan({ subsets: ["arabic", "latin"], weight: ["400", "500", "600", "700"], variable: "--font-harmattan", preload: false });
+/* a tall, narrow face for titles, and a rounded sans with its own Arabic letters (theme fonts) */
+const oswald = Oswald({ subsets: ["latin"], variable: "--font-oswald", preload: false, adjustFontFallback: false, fallback: ["Oswald"] });
+const archivo = Archivo({ subsets: ["latin"], variable: "--font-archivo", preload: false, adjustFontFallback: false, fallback: ["Archivo"] });
+const rubik = Rubik({ subsets: ["arabic", "latin"], variable: "--font-rubik", preload: false });
 /* Bastah's own landing page (components/home.css): its body text, and the English headline's slanted word. Their own
    copies, so the store fonts above keep exactly the weights they had. Loaded only where the landing page uses them. */
 const lpBody = IBM_Plex_Sans_Arabic({ subsets: ["arabic", "latin"], weight: ["400", "600"], variable: "--font-lp-body", preload: false });
@@ -83,7 +101,7 @@ export default function RootLayout({
         {/* one reload, then Bastah's error page, when the page's own code or styles fail to arrive on a full load */}
         <script dangerouslySetInnerHTML={{ __html: loadFailScript }} />
       </head>
-      <body className={`${sans.variable} ${elegantLatin.variable} ${elegantArabic.variable} ${cairo.variable} ${tajawal.variable} ${plex.variable} ${ruqaa.variable} ${lemonada.variable} ${baloo.variable} ${messiri.variable} ${almarai.variable} ${kufi.variable} ${lpBody.variable} ${lpCalli.variable}`}>
+      <body className={`${sans.variable} ${elegantLatin.variable} ${elegantArabic.variable} ${cairo.variable} ${tajawal.variable} ${plex.variable} ${ruqaa.variable} ${lemonada.variable} ${baloo.variable} ${messiri.variable} ${almarai.variable} ${kufi.variable} ${fraunces.variable} ${instrument.variable} ${inter.variable} ${newsreader.variable} ${mono.variable} ${prompt.variable} ${work.variable} ${geist.variable} ${harmattan.variable} ${oswald.variable} ${archivo.variable} ${rubik.variable} ${lpBody.variable} ${lpCalli.variable}`}>
         <PrefsProvider>
           <BuildTimeLogger />
           <DemoBoot />

@@ -1,0 +1,244 @@
+/* When a merchant puts any of Bastah's themes on his store, everything that is his arrives: his logo, tab icon, name, contact
+   details, accounts, announcement bar, menu, footer, pages, language and cart choices; his sections show his products; and
+   nothing of the theme's sample store comes along. Every theme of the code is checked, so a new one is too. */
+import { beforeEach, describe, expect, it } from "vitest";
+
+const store = new Map<string, string>();
+Object.assign(globalThis, {
+  localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, String(v)), removeItem: (k: string) => void store.delete(k), clear: () => store.clear(), key: (i: number) => [...store.keys()][i] ?? null, get length() { return store.size; } },
+  window: { dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {}, setTimeout: () => 0 },
+});
+
+const { cartAfterOf, defaultConfig, footerColumns, pageIdOf } = await import("./storefront/config");
+const { adoptTheme, applyTheme, composeDesign, customizeTheme, defaultTheme, loadThemeState, lookOf, themes } = await import("./themes");
+const { loadConfig } = await import("./storefront/storage");
+const { sanitizeDesign } = await import("./safeDesign");
+const { cleanProduct } = await import("./records");
+const { resolveLogo } = await import("./storefront/parts");
+type Config = typeof defaultConfig;
+type Theme = (typeof themes)[number];
+
+const all: Theme[] = [defaultTheme, ...themes];
+const langs = ["ar", "en"] as const;
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+const PIC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const bi = (en: string, ar: string) => ({ en, ar });
+
+/* ---- the merchant ---- */
+const page = (id: number, en: string, ar: string, type: 0 | 1 | 2 = 0) => ({ id, type, published: true, footer: true, title: { en, ar }, content: { en: `${en} text`, ar: `نص ${ar}` }, created: 1 });
+const pages = [page(1, "Return policy", "سياسة الاسترجاع", 1), page(2, "Privacy and terms", "الخصوصية والشروط", 2), page(77, "Wholesale", "بيع الجملة"), page(78, "Contact us", "تواصل معنا"), page(79, "About us", "من نحن"), page(80, "Delivery", "التوصيل")];
+const products = [
+  { id: 501, name: "Olive soap bar", price: 4.5, sale: 3.25, categories: ["Soap"], quantity: 12, images: [PIC] },
+  { id: 502, name: "Wool scarf", price: 18, sale: null, categories: ["Scarves"], kind: "clothing", sizes: [{ name: "S", stock: 3 }, { name: "M", stock: 0 }], quantity: 3, images: [PIC, PIC] },
+  { id: 503, name: "Clay cup", price: 6, sale: null, categories: ["Cups"], quantity: 0, images: [PIC] },
+];
+const setup = { name: "Zaytouna Test", description: "محل تجريبي", descriptionEn: "A test shop", color: "#0a7a55", phone: "790000001", whatsapp: "790000002", slug: "zaytouna-test", done: [true, true, true, true, true, true], pickup: true, logo: PIC, product: null, shipping: null, pays: ["cash"] };
+/** A store he set up fully in the designer */
+function full(): Config {
+  const c = clone(defaultConfig);
+  c.identity.logo = { kind: "image", sample: "star", image: PIC } as Config["identity"]["logo"];
+  c.identity.favicon = PIC;
+  c.identity.showLogo = true;
+  Object.assign(c.identity, { tagline: bi("Soap from our village", "صابون من قريتنا"), logoSize: 52, nameSize: 21 });
+  c.nav.links = [{ en: "Wholesale", ar: "جملة", to: "page:77" }, { en: "Soap", ar: "صابون", to: "cat:Soap" }];
+  c.header.showLanguage = true;
+  c.header.storeLanguage = "both";
+  c.announcement = { ...c.announcement, show: true, messages: [{ ...clone(c.announcement.messages[0] ?? {}), en: "Closed on Fridays", ar: "مغلق يوم الجمعة" } as Config["announcement"]["messages"][number]] };
+  Object.assign(c.footer, { about: bi("We make soap.", "نصنع الصابون."), email: "shop@example.com", address: bi("Test street, Amman", "شارع التجربة، عمّان"), whatsapp: "+962 790000002", telegram: "zaytounatest", social: { instagram: "zaytounatest", facebook: "zaytounatest.fb", x: "zaytounatest.x", youtube: "", snapchat: "", tiktok: "zaytounatest.tt" } });
+  c.footer.columns = [...footerColumns(c.footer), { id: "his-col", kind: "custom", visible: true, title: bi("Help", "مساعدة"), links: [{ id: "h1", label: bi("Wholesale orders", "طلبات الجملة"), link: "page:77", visible: true }] }];
+  c.footer.certificate = { ...c.footer.certificate, number: "123456" };
+  c.cart = { ...(c.cart ?? { style: "side" }), terms: true, termsPage: 2, after: "open" } as Config["cart"];
+  c.productPage = { ...(c.productPage ?? { style: "classic" }), buyNow: true, few: 9 } as Config["productPage"];
+  return c;
+}
+/** A store just set up: nothing written in the designer, the logo of the setup */
+const fresh = (): Config => clone(defaultConfig);
+
+/** All words in a value */
+const words = (v: unknown): string[] => (typeof v === "string" ? [v] : Array.isArray(v) ? v.flatMap(words) : v && typeof v === "object" ? Object.values(v).flatMap(words) : []);
+const links = (v: unknown): string[] => words(v).filter((w) => /^page:\d+$/.test(w));
+const base = new Set(words(defaultConfig));
+/** A design without the random keys its rows get when it is built */
+const noKeys = (c: Config) => JSON.parse(JSON.stringify(sanitizeDesign(clone(c)), (k, v) => (k === "key" ? undefined : v)));
+/* Known, from before this test: a theme whose neutral words still promise an offer (tell the owner before changing it) */
+const KNOWN_OFFERS: Record<string, string[]> = { mada: ["Up to 50% off", "خصم حتى ٥٠٪"] };
+
+/** What only the theme's sample store has: its name and phone, its products, its reviews */
+function sampleOf(t: Theme, lang: "ar" | "en"): string[] {
+  const c = t.build(lang, { samples: true });
+  const out = [t.demo?.phone, t.demo?.about.ar, t.demo?.about.en, ...(t.sampleProducts?.(lang) ?? []).map((p) => p.name)];
+  for (const s of c.sections) if (s.type === "reviews") out.push(...words(s.settings.items).filter((w) => w.length > 12));
+  return [...new Set(out.filter((w): w is string => !!w && w.trim().length > 3))];
+}
+
+/** Everything of his, as a design must still have it */
+const his = (c: Config) => ({
+  logo: c.identity.logo, favicon: c.identity.favicon, showLogo: c.identity.showLogo, tagline: (c.identity as { tagline?: unknown }).tagline, logoSize: (c.identity as { logoSize?: unknown }).logoSize, nameSize: c.identity.nameSize,
+  menu: c.nav.links.map(({ en, ar, to }) => ({ en, ar, to })), language: [c.header.showLanguage, c.header.storeLanguage], announcement: c.announcement,
+  about: c.footer.about, email: c.footer.email, address: c.footer.address, whatsapp: c.footer.whatsapp, telegram: c.footer.telegram, social: c.footer.social, certificate: c.footer.certificate,
+  column: footerColumns(c.footer).find((x) => x.id === "his-col"), shown: footerColumns(c.footer).filter((x) => ["about", "pages", "contact", "social"].includes(x.kind)).map((x) => [x.kind, x.visible]).sort(),
+  cart: [c.cart?.terms, c.cart?.termsPage, c.cart?.after], product: [c.productPage?.buyNow, c.productPage?.few], texts: c.texts, background: c.pageBackground,
+});
+
+/** What must not be in his store after a theme is put on */
+function leftovers(c: Config, t: Theme, lang: "ar" | "en"): string[] {
+  const all = words(c);
+  const out: string[] = [];
+  for (const w of sampleOf(t, lang)) if (all.some((x) => x === w && !base.has(w))) out.push(`sample words: ${w}`);
+  const mine = new Set(pages.map((p) => `page:${p.id}`));
+  for (const l of links(c)) if (!mine.has(l)) out.push(`link to no page of his: ${l}`);
+  for (const s of c.sections) {
+    if ("productIds" in s.settings && (s.settings.productIds as number[] | undefined)?.length) out.push(`${s.id}: sample products picked`);
+    if (s.type === "reviews" && s.settings.source !== "ratings" && s.settings.items.length) out.push(`${s.id}: made-up reviews`);
+    if (s.type === "faq" && s.settings.items.some((r) => r.a.en || r.a.ar)) out.push(`${s.id}: made-up answers`);
+    /* a link inside a block leads to a block that is there, the footer, his page or a category */
+    for (const [k, v] of Object.entries(JSON.parse(JSON.stringify(s.settings)) as Record<string, unknown>)) if ((k === "link" || k === "link2") && typeof v === "string" && v && pageIdOf(v) === null && !/^(cat:|https?:|footer$)/.test(v) && !c.sections.some((x) => x.id === v)) out.push(`${s.id}: ${k} leads nowhere (${v})`);
+  }
+  return out;
+}
+/** A promise about price or delivery that he did not make */
+const offers = (c: Config) => [...new Set(words([c.sections, c.announcement]).filter((w) => !base.has(w) && !w.startsWith("/") && !w.startsWith("data:") && w !== "Closed on Fridays" && (/\d+\s*[%٪]|[%٪]\s*[\d٠-٩]+|[٠-٩]+\s*[%٪]/.test(w) || /\b\d+(\.\d+)?\s*JOD\b|[\d٠-٩]+\s*د\.أ/.test(w) || /free (delivery|shipping)|(توصيل|شحن) مجاني/i.test(w))))];
+
+const cases = all.flatMap((t) => langs.map((lang) => [t.id, lang, t] as const));
+
+beforeEach(() => {
+  store.clear();
+  store.set("seen-setup", JSON.stringify(setup));
+  store.set("seen-pages", JSON.stringify(pages));
+  store.set("seen-products", JSON.stringify(products));
+  /* the paid ones were bought (the purchase itself is the server's: app/api/themes/purchase) */
+  store.set("seen-themes", JSON.stringify({ owned: themes.map((t) => ({ id: t.id, at: 1, paid: 0 })), custom: [], active: "dukkan" }));
+});
+
+describe("a merchant puts a theme on his store", () => {
+  it.each(themes.map((t) => [t.id, t] as const))("%s: its kind of cart (a page of its own or not) arrives, is saved, and goes with the theme", (_id, t) => {
+    const kind = (c: Config["cart"]) => [c?.style ?? "drawer", !!c?.full, !!c?.page];
+    const theirs = t.build("ar", { samples: false, storeName: setup.name });
+    store.set("seen-storefront", JSON.stringify({ ...full(), cart: { style: "luxe", full: true, page: true, after: "stay" } }));
+    expect(applyTheme(t, "ar")).toBe(true);
+    const got = loadConfig();
+    expect(kind(got.cart)).toEqual(kind(theirs.cart));
+    expect(kind(sanitizeDesign(clone(got))?.cart)).toEqual(kind(theirs.cart));
+    /* what "Add to cart" does stays his */
+    expect(got.cart?.after).toBe("stay");
+    /* none chosen: as the theme's own preview does it, where its reference opens the side cart by itself */
+    if (theirs.theme.fx?.includes("cartFoot")) expect(cartAfterOf({ ...got, cart: { style: got.cart?.style ?? "drawer" } })).toBe("open");
+    if (theirs.cart?.page) expect(theirs.cart).toMatchObject({ style: "luxe", full: true });
+  });
+  it.each(cases)("%s (%s): all that is his stays, whichever way it is put on", (_id, lang, t) => {
+    const cur = full();
+    const built = () => t.build(lang, { samples: false, storeName: setup.name });
+    store.set("seen-storefront", JSON.stringify(cur));
+    expect(applyTheme(t, lang)).toBe(true);
+    const applied = loadConfig();
+    expect(loadThemeState().active).toBe(t.id);
+    store.set("seen-storefront", JSON.stringify(cur));
+    expect(customizeTheme(t, lang)).toBe("ok");
+    const ways: [string, Config][] = [["used", applied], ["customized", loadConfig()], ["composed", composeDesign(cur, lookOf(built()), pages)], ["adopted", adoptTheme(cur, built(), pages)]];
+    store.set("seen-storefront", JSON.stringify(cur));
+    const before = his(loadConfig());
+    expect(before.logo).toMatchObject({ kind: "image", image: PIC });
+    for (const [way, out] of ways) {
+      expect(his(out), way).toEqual(way === "used" || way === "customized" ? before : his(cur));
+      expect(leftovers(out, t, lang), way).toEqual([]);
+    }
+    /* and it is the theme's look, not his old one */
+    expect(applied.sections.map((s) => s.id)).toEqual(built().sections.map((s) => s.id));
+    /* his products, categories, prices and stock are not touched */
+    expect(JSON.parse(store.get("seen-products") ?? "[]")).toEqual(products);
+    expect(products.map((p) => cleanProduct(p)?.name)).toEqual(products.map((p) => p.name));
+  });
+
+  it.each(cases)("%s (%s): a store just set up shows its setup logo, and no words or offers it did not write", (_id, lang, t) => {
+    store.set("seen-storefront", JSON.stringify(fresh()));
+    expect(applyTheme(t, lang)).toBe(true);
+    const out = loadConfig();
+    expect(out.identity.logo.kind).toBe("auto");
+    expect(out.identity.showLogo).toBe(true);
+    expect(leftovers(out, t, lang)).toEqual([]);
+    expect(offers(out)).toEqual(KNOWN_OFFERS[t.id] ?? []);
+    expect([out.footer.email, out.footer.whatsapp, out.footer.telegram, ...Object.values(out.footer.social)].filter(Boolean)).toEqual([]);
+  });
+
+  it.each(cases)("%s (%s): a store with one product and no logo shows its name, and nothing it does not have", (_id, lang, t) => {
+    const plain: Record<string, unknown> = { ...setup };
+    delete plain.logo;
+    store.set("seen-setup", JSON.stringify(plain));
+    store.set("seen-pages", "[]");
+    store.set("seen-products", JSON.stringify(products.slice(0, 1)));
+    store.set("seen-storefront", JSON.stringify(fresh()));
+    expect(applyTheme(t, lang)).toBe(true);
+    const out = loadConfig();
+    /* no logo of the theme or of another store in its place: the first letter of his name, or his name alone */
+    const logo = resolveLogo(out.identity.logo, "");
+    expect(logo.kind).toBe("letter");
+    expect(logo.image ?? "").toBe("");
+    expect(out.identity.favicon ?? "").toBe("");
+    expect(links(out)).toEqual([]);
+    expect(leftovers(out, t, lang)).toEqual([]);
+    expect(offers(out)).toEqual(KNOWN_OFFERS[t.id] ?? []);
+  });
+
+  it.each(cases)("%s (%s): some section shows his products", (_id, lang, t) => {
+    const c = t.build(lang, { samples: false });
+    const shows = c.sections.filter((s) => s.visible && ["products", "featured", "collection", "discounts"].includes(s.type));
+    expect(shows.length).toBeGreaterThan(0);
+    /* one of them needs nothing picked, pinned or on sale: it shows all he has */
+    expect(shows.some((s) => s.type === "products" && !(s.settings as { productIds?: number[] }).productIds?.length)).toBe(true);
+  });
+
+  /* Mada, Dukkan, Lamma and Atelier are from before the row that fills itself; Lamsa's home page has no category row, its menu holds them */
+  it.each(cases.filter(([id]) => !["mada", "dukkan", "lamma", "atelier", "lamsa"].includes(id)))("%s (%s): his categories fill a row by themselves", (_id, lang, t) => {
+    const rows = t.build(lang, { samples: false }).sections.filter((s) => s.visible && s.type === "tiles" && s.settings.auto);
+    expect(rows.length).toBeGreaterThan(0);
+  });
+
+  it.each(cases)("%s (%s): the title he writes on a cover is the one that shows", (_id, lang, t) => {
+    const covered = t.build(lang, { samples: false }).sections.flatMap((s) => (s.type === "hero" && s.settings.backgrounds?.length === 1 && s.settings.backgrounds[0].title?.[lang]?.trim() ? [s.id] : []));
+    expect(covered).toEqual([]);
+  });
+
+  it.each(cases)("%s (%s): no two footer columns with the same title", (_id, lang, t) => {
+    store.set("seen-storefront", JSON.stringify(full()));
+    applyTheme(t, lang);
+    const titles = loadConfig().footer.columns!.filter((c) => c.visible !== false && c.id !== "his-col").map((c) => (c.kind === "custom" ? c.title?.[lang] : c.kind === "pages" ? { en: "Important links", ar: "روابط مهمة" }[lang] : c.kind));
+    expect(titles.length).toBe(new Set(titles).size);
+  });
+
+  it("a link he renamed keeps the theme's dropdown beside it, and is not lost with the block it led to", () => {
+    const get = (id: string) => all.find((x) => x.id === id)!;
+    const start = full();
+    start.nav.links = [];
+    store.set("seen-storefront", JSON.stringify(start));
+    applyTheme(get("souq"), "en");
+    const mine = loadConfig();
+    mine.nav.links = mine.nav.links.map((l) => (l.to === "deals" ? { ...l, en: "My offers", ar: "عروضي" } : l));
+    store.set("seen-storefront", JSON.stringify(mine));
+    applyTheme(get("anaqa"), "en");
+    const out = loadConfig();
+    const kept = out.nav.links.find((l) => l.en === "My offers");
+    expect(kept).toBeTruthy();
+    expect(kept!.to === "products" || out.sections.some((s) => s.id === kept!.to)).toBe(true);
+    applyTheme(get("nabd"), "en");
+    expect(loadConfig().nav.links.some((l) => l.menu)).toBe(true);
+  });
+
+  it("a trip through every theme and back leaves nothing behind", () => {
+    const left: string[] = [];
+    for (const start of [full, fresh]) {
+      for (const t of all) {
+        store.set("seen-storefront", JSON.stringify(start()));
+        applyTheme(t, "ar");
+        const once = noKeys(loadConfig()) as Record<string, unknown>;
+        for (const other of all) {
+          store.set("seen-storefront", JSON.stringify(start()));
+          applyTheme(other, "ar");
+          applyTheme(t, "ar");
+          const back = noKeys(loadConfig()) as Record<string, unknown>;
+          for (const k of Object.keys(back)) if (JSON.stringify(back[k]) !== JSON.stringify(once[k])) left.push(`${start.name}: ${other.id} left its ${k} in ${t.id}`);
+        }
+      }
+    }
+    expect(left).toEqual([]);
+  }, 60_000 /* every theme with every other one */);
+});

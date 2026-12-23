@@ -19,6 +19,9 @@ export const cartParts = ["suggest", "coupon"] as const;
 /** What happens when a shopper presses "Add to cart" (StorefrontConfig.cart.after) */
 export const cartAfters = ["box", "open", "stay"] as const;
 export type CartAfter = (typeof cartAfters)[number];
+/** What happens after "Add to cart": his choice; none made, the small box, or the side cart itself in a theme whose
+    reference opens it (theme.fx cartFoot) */
+export const cartAfterOf = (c: StorefrontConfig): CartAfter => c.cart?.after ?? (c.theme.fx?.includes("cartFoot") ? "open" : "box");
 export type CartPart = (typeof cartParts)[number];
 export type TextKey = (typeof textKeys)[number];
 export type StoreTexts = Record<TextKey, Bi>;
@@ -70,10 +73,13 @@ export function withCategoryLook(cur: CategoryPageConfig | undefined, look: Cate
   const { titleSize: _s, titleAlign: _a, rows: _r, ...own } = cur ?? {};
   return { ...own, ...categoryLook(look) };
 }
-/** The store's basket with a theme's basket look on it: only the look (style) is the theme's; his terms tick box, its
+/** The store's basket with a theme's basket look on it: only the look (style, and whether it is a page of its own) is the theme's; his terms tick box, its
     words and page, the parts he switched off and what "Add to cart" does stay his (none of his: the side panel). */
 export function withCartLook(cur: StorefrontConfig["cart"], look: StorefrontConfig["cart"]): NonNullable<StorefrontConfig["cart"]> {
-  return { ...cur, style: look?.style ?? cur?.style ?? "drawer" };
+  const { full: _full, page: _page, ...his } = cur ?? ({} as Partial<NonNullable<StorefrontConfig["cart"]>>);
+  void _full;
+  void _page;
+  return { ...his, style: look?.style ?? cur?.style ?? "drawer", ...(look?.full ? { full: true } : {}), ...(look?.full && look.page ? { page: true } : {}) };
 }
 /* the sizes the category page's title can have, in px (on a phone it shrinks, like every big title) */
 export const CATEGORY_TITLE = { min: 20, max: 140 };
@@ -101,7 +107,7 @@ export type LogoConfig = { kind: "auto" | "letter" | "sample" | "image"; sample:
 
 /* One background of the hero banner: a color ("" means the store color), a picture kept in this browser, or a video
    (`video`: a YouTube or Vimeo link, played by itself, muted, on a loop: storefront/video.ts) */
-export type HeroBg = { kind: "color" | "image" | "video"; color: string; image: string; video?: string; /* where the picture sits in the banner */ pos?: PicPos; /* words of its own while it shows (empty: the cover's main words) */ title?: Bi; subtitle?: Bi; button?: Bi; link?: string; /* where the words sit while it shows (none: the cover's own spot) */ textPos?: "center" | "bottom-start" | "bottom-center" };
+export type HeroBg = { kind: "color" | "image" | "video"; color: string; image: string; video?: string; /* where the picture sits in the banner */ pos?: PicPos; /* words of its own while it shows (empty: the cover's main words) */ title?: Bi; subtitle?: Bi; button?: Bi; link?: string; /* where the words sit while it shows (none: the cover's own spot) */ textPos?: "center" | "bottom-start" | "bottom-center" | "middle" };
 
 /* One picture (or GIF) of the animated-pictures element, with an optional link */
 export type Slide = { /* its own name, so its card stays open on it when the list is reordered */ key?: string; image: string; link: string; /* where the picture sits in its frame */ pos?: PicPos; /* words of its own on the picture (empty: none); the button shows only with a link */ title?: Bi; text?: Bi; button?: Bi };
@@ -111,9 +117,43 @@ export type Slide = { /* its own name, so its card stays open on it when the lis
 export type Tile = { /* its own name, so it keeps its place in the designer when the list is reordered */ key?: string; image: string; label: Bi; link: string; chip?: "light" | "dark"; /* where the picture sits in its frame */ pos?: PicPos; /* its own short text and button (empty: none; the button shows only with a link) */ text?: Bi; button?: Bi; /* «صورة كبيرة»: it takes two columns and two rows (not the circles) */ big?: boolean };
 
 /* The fonts a merchant can pick, and the extra display fonts a banner title can use */
-export type ThemeFont = "readex" | "plex" | "elegant" | "cairo" | "tajawal" | "baloo" | "messiri" | "almarai" | "kufi";
+export type ThemeFont = "readex" | "plex" | "elegant" | "cairo" | "tajawal" | "baloo" | "messiri" | "almarai" | "kufi" | "fraunces" | "instrument" | "inter" | "newsreader" | "mono" | "prompt" | "work" | "geist" | "harmattan" | "oswald" | "rubik" | "archivo";
 /* The font of the hero title: "" follows the titles font of the store */
 export type HeroFont = "" | ThemeFont | "ruqaa" | "lemonada" | "amiri";
+/* Small touches that belong to a theme and have no switch in the designer (theme.fx, globals.css [data-sf-fx]):
+   lift (product cards rise under the mouse), fill (outlined buttons fill dark), sweep (the fill slides across), zoom (tiles and
+   banners' pictures come closer), shrink (those pictures settle as the page scrolls), gradient (the big text's title in the
+   store's two colors), corners6 (buttons rounded by 6px), flush (no strip of page between the last block and the footer),
+   squareForms (the newsletter's box and button take the buttons' corners), phoneMenu (on a phone the header is one row, with a
+   menu button for the links), ownInk (words on a light button take the theme's text color, not Bastah's dark purple), whiteInk (words on a fill stay white wherever white passes 3:1 on it), shade (a
+   soft shadow under a button the mouse is on), greyLinks (the header's links turn grey under the mouse), leafTiles (pictures with the name under them take a leaf shape), torn
+   (a torn paper edge above colored bands and the footer), bareIcons (perks without a square behind the icon), accentCover (the
+   cover's accent word also in the plain banner), bottomBar (on a phone: home, menu, search and basket in a bar at the
+   bottom), titleLine (a thin line with a small diamond under section titles), pillTabs (a block's tabs together in one pill),
+   twoLineNames (product names in two lines), barAdd (the add button on the picture is a full-width dark bar), hideHeader (the
+   header leaves while scrolling down and comes back on the way up), plainOffers (the offers block without its tinted box),
+   cartInk (the basket's colored words in the text color), sideMenu (on a computer the header is a fixed column at the start side,
+   the page beside it), pillAdd (the wide add button is a small outlined pill), iconAdd (the add button on the picture is a small
+   white square with the basket), stripBadge (the badge is a strip across the top of the picture), midLabel (tile names in a
+   centered white label), veilNames (tile names in the middle on an even veil), lineTabs (a block's tabs are plain centered words,
+   the open one underlined), wideBanners (banners reach the page's edges), lowBanner (a centered banner's words sit low), farha (the Farha theme's own cards, waves and thin buttons), zayy (the Zayy theme's own card lines and phone bar), evenWords (a phone cover's low words stay
+   in the middle, and a picture slider's words follow the page's side), pillForms (every button and tab is a full pill), roundAdd (on a
+   phone the add button on the picture is a small circle), haqiba (the Haqiba theme's own square badge and light titles), midTabs (a block's tabs in the middle with a
+   thin line), evenCards (a centered card's name and price in one size), noViewAll (no "View all" beside section titles),
+   midFooter (the footer's columns are centered), photoApart (products beside a photo stay clear of it), boxTabs (a block's tabs
+   without a border, the open one in a beige box), popStack (the first-visit sign-up has its form under its words), barBrand (barAdd in the button color),
+   lightNames (product names in a regular weight), atyab (the Atyab theme's links around the name, mosaic of pictures and
+   halves of photo and white), lamsa (the Lamsa theme's own small card words, perks line and centered newsletter), jawhar (the Jawhar
+   theme's grey row of links that stays, plain category words and strip under tall photos), ghosn (the Ghosn theme's
+   bigger small text, white cards, outlined questions and torn title band), safra (the Safra theme's
+   cards with the photo to the edges, square category photos and service boxes), bareeq (the Bareeq theme's
+   cut photos, outlines and patterned bands), raqmi (the Raqmi theme's link row, two-colour buttons and rounded
+   footer), mawja (the Mawja theme's long search, square cart buttons and rounded banners), riwaq, wahj, nabd, raneen, nada, majlis, masar, khatwa, hattaf, souq, wishah, layan and anaqa (these themes' own headers,
+   cards and block layouts), wordPics (small round product pictures between the words of a big line or a white words
+   strip), tileRail (more categories than the row holds slide in one row with arrows), tileCount (a category's name with
+   how many products it has) */
+export const themeFx = ["lift", "fill", "sweep", "zoom", "shrink", "gradient", "corners6", "flush", "squareForms", "phoneMenu", "ownInk", "shade", "greyLinks", "leafTiles", "torn", "bareIcons", "accentCover", "bottomBar", "titleLine", "pillTabs", "twoLineNames", "barAdd", "hideHeader", "plainOffers", "cartInk", "sideMenu", "pillAdd", "iconAdd", "stripBadge", "midLabel", "veilNames", "lineTabs", "wideBanners", "lowBanner", "farha", "zayy", "evenWords", "pillForms", "roundAdd", "haqiba", "midTabs", "evenCards", "noViewAll", "midFooter", "photoApart", "boxTabs", "popStack", "barBrand", "lightNames", "atyab", "lamsa", "jawhar", "ghosn", "safra", "bareeq", "raqmi", "mawja", "bayti", "riwaq", "wahj", "nada", "wordPics", "tileRail", "tileCount", "hadiya", "whiteInk", "cartFoot", "cartTable", "cartTitle", "addToast", "majlis", "hattaf", "masar", "khatwa", "nabd", "raneen", "souq", "wishah", "layan", "anaqa", "buyPair", "buyStack", "buyRow"] as const;
+export type ThemeFx = (typeof themeFx)[number];
 /* The faint pattern behind the page */
 export type PatternKey = "none" | "stars" | "dots" | "lines" | "diamonds" | "waves";
 
@@ -215,13 +255,13 @@ export const moveXY = (m: number | SectionMove | undefined): SectionMove => (typ
    height), stretched by sx and sy, turned by r degrees; the frame around it stays where it is */
 export type PicEdit = { x: number; y: number; sx: number; sy: number; r: number };
 /* the section's own title look (none: the theme's): its size in px, its color and its font */
-export type TitleLook = { size?: number; color?: string; font?: HeroFont };
+export type TitleLook = { size?: number; color?: string; font?: HeroFont; /* this title's own side, and a small line above it (a theme's; no switch in the designer) */ align?: "start" | "center"; eyebrow?: Bi; /* and a line under it */ sub?: Bi };
 
 /* How many products a row of product cards holds on a computer (none: 4) */
 export type RowColumns = 2 | 3 | 4 | 5 | 6;
 /* «عدد المنتجات في الصف» (owner: "show more than 4 products in a row"): the products of a product block on a computer and on a
    phone, and whether they sit in one row that slides (default) or in as many rows as they need */
-export type ProductRows = { columns?: RowColumns; phoneColumns?: 1 | 2 | 3; arrange?: "slide" | "rows"; /* «حتى حافة الصفحة» (sliding row): the row runs off the page's edge, the next card peeking, with a page count ("1/3") instead of dots */ edge?: boolean };
+export type ProductRows = { columns?: RowColumns; phoneColumns?: 1 | 2 | 3; arrange?: "slide" | "rows" | /* its named lists side by side, up to three narrow columns of small rows (products block; a theme's) */ "lists"; /* «حتى حافة الصفحة» (sliding row): the row runs off the page's edge, the next card peeking, with a page count ("1/3") instead of dots */ edge?: boolean };
 
 /* «منتجات مميزة» / "Featured products" (owner, decision #38, 17 Dec 2026: Featured and Pinned products are one block): which
    products it shows, the ones he pins on the Products page («تثبيت المنتج» / "Feature this product") or the ones he picks by hand */
@@ -231,11 +271,11 @@ export type FeaturedSource = "pinned" | "picked";
 export type ProductTab = { key?: string; label: Bi; source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[] };
 
 export type SectionConfig = (
-  | { id: string; type: "hero"; visible: boolean; settings: { title: Bi; subtitle: Bi; button: Bi; backgrounds: HeroBg[]; autoplay: boolean; seconds: number; showCards: boolean; layout?: "banner" | "split" | "pop" | "orbit"; photo?: string; photoSide?: "start" | "end"; photo2?: string; /* where the two buttons lead (see linkProps in sections.tsx) */ link?: string; link2?: string; photoPos?: PicPos; photo2Pos?: PicPos; sticker?: Bi; accentWord?: Bi; popColors?: { accent?: string; blob?: string; sticker?: string }; eyebrow?: Bi; price?: string; size?: Bi; button2?: Bi; panelColor?: string; fullWidth?: boolean; /* banner cover: where the words sit and how tall it is */ textPos?: "center" | "bottom-start" | "bottom-center"; height?: "normal" | "tall"; /* «تظليل الصور»: a dark fade over the pictures and videos so the words read (default on) */ shade?: boolean; /* «دوائر خفيفة»: the two soft circles of the usual cover (default on) */ orbs?: boolean; /* the cover's own size in px (none: as wide as the page and as tall as its words); unlinked: width and height change on their own, not together */ box?: { width?: number; height?: number; unlinked?: boolean }; titleFont?: HeroFont; /* the products on the cards beside the text (empty: the first ones) */ cardIds?: number[]; /* how those cards look: fanned (default), in a row or one big picture; a white frame or the picture alone; the picture shape; the name under it */ cardLook?: { arrange?: "fan" | "row" | "single"; frame?: "card" | "bare"; shape?: "portrait" | "square" | "round"; showName?: boolean }; styles?: { title?: TextStyle; subtitle?: TextStyle; eyebrow?: TextStyle }; colors?: { title?: string; subtitle?: string; eyebrow?: string; price?: string; detail?: string; button?: string }; sizes?: { title?: number; subtitle?: number; eyebrow?: number; price?: number; detail?: number; button?: number } } }
+  | { id: string; type: "hero"; visible: boolean; settings: { title: Bi; subtitle: Bi; button: Bi; backgrounds: HeroBg[]; autoplay: boolean; seconds: number; showCards: boolean; layout?: "banner" | "split" | "pop" | "orbit"; photo?: string; photoSide?: "start" | "end"; photo2?: string; /* where the two buttons lead (see linkProps in sections.tsx) */ link?: string; link2?: string; photoPos?: PicPos; photo2Pos?: PicPos; sticker?: Bi; accentWord?: Bi; popColors?: { accent?: string; blob?: string; sticker?: string }; eyebrow?: Bi; price?: string; size?: Bi; button2?: Bi; panelColor?: string; fullWidth?: boolean; /* banner cover: where the words sit and how tall it is */ textPos?: "center" | "bottom-start" | "bottom-center" | "middle"; height?: "normal" | "tall"; /* «تظليل الصور»: a dark fade over the pictures and videos so the words read (default on) */ shade?: boolean; /* «دوائر خفيفة»: the two soft circles of the usual cover (default on) */ orbs?: boolean; /* the cover's own size in px (none: as wide as the page and as tall as its words); unlinked: width and height change on their own, not together */ box?: { width?: number; height?: number; unlinked?: boolean }; titleFont?: HeroFont; /* the products on the cards beside the text (empty: the first ones) */ cardIds?: number[]; /* how those cards look: fanned (default), in a row or one big picture; a white frame or the picture alone; the picture shape; the name under it */ cardLook?: { arrange?: "fan" | "row" | "single"; frame?: "card" | "bare"; shape?: "portrait" | "square" | "round"; showName?: boolean }; styles?: { title?: TextStyle; subtitle?: TextStyle; eyebrow?: TextStyle }; colors?: { title?: string; subtitle?: string; eyebrow?: string; price?: string; detail?: string; button?: string }; sizes?: { title?: number; subtitle?: number; eyebrow?: number; price?: number; detail?: number; button?: number } } }
   | { id: string; type: "perks"; visible: boolean; settings: { items: Perk[]; /* where the icon and words sit in each box: in a row on the left or the right, or stacked in the middle ("start": the side the words begin on, the default) */ align?: "start" | "left" | "center" | "right"; /* the boxes' own background (a color or a gradient) and border (empty: the theme's white box with a faint line) */ cardBg?: string; border?: "none" | "thin" | "thick"; borderColor?: string } }
   | { id: string; type: "featured"; visible: boolean; settings: { title: Bi; count: number; /* the products he picked for it, in his order (none: the ones marked featured) */ productIds?: number[]; /* «أي المنتجات» / "Which products" (decision #38): the ones he pins on the Products page, or the ones he picks here (none: as before, the picked ones when he picked any, else the pinned ones) */ source?: FeaturedSource } & ProductRows }
   | { id: string; type: "discounts"; visible: boolean; settings: { title: Bi; count: number } & ProductRows }
-  | { id: string; type: "tiles"; visible: boolean; settings: { title: Bi; items: Tile[]; columns: 3 | 4 | 5 | 6 | 8; /* "circles": round pictures in thin rings, the name under each */ style?: "classic" | "editorial" | "circles" | /* a row of brand logos, each shown whole */ "logos"; /* where its "view all" leads (editorial; "": every product) */ link?: string; /* «شكل الاسم» (classic): on a dark fade over the picture (default), on a small white label, or under the picture */ nameLook?: "shade" | "label" | "under" } }
+  | { id: string; type: "tiles"; visible: boolean; settings: { title: Bi; items: Tile[]; /* while it has no pictures of its own: the store's categories, each with the photo of one of its products (a theme's row, so it is not empty on his store) */ auto?: boolean; columns: 3 | 4 | 5 | 6 | 8; /* "circles": round pictures in thin rings, the name under each */ style?: "classic" | "editorial" | "circles" | /* one open picture and narrow ones that open under the mouse */ "accordion" | /* one big picture beside a list of the others */ "journal" | /* a row of brand logos, each shown whole */ "logos"; /* where its "view all" leads (editorial; "": every product) */ link?: string; /* «شكل الاسم» (classic): on a dark fade over the picture (default), on a small white label, or under the picture */ nameLook?: "shade" | "label" | "under" } }
   | { id: string; type: "banners"; visible: boolean; settings: { items: Banner[]; height?: "normal" | "tall" } }
   | { id: string; type: "ribbon"; visible: boolean; settings: { items: Bi[]; background: string; color: string; /* the words slide across in one line (default) or stand still */ motion?: "move" | "still"; speed?: "slow" | "normal" | "fast"; /* the words' size in px (empty: 18) */ size?: number } }
   | { id: string; type: "chips"; visible: boolean; settings: { items: { /* its own name, so it keeps its place in the designer when reordered */ key?: string; label: Bi; color: string; link: string }[]; /* how the row sits: where the buttons gather, whether they are tilted, how big */ align?: "start" | "center" | "end"; tilt?: boolean; size?: "sm" | "md" | "lg" } }
@@ -243,8 +283,8 @@ export type SectionConfig = (
      (unless it has a band color of its own), instead of in its place on the home page */ inFooter?: boolean; /* «نافذة ترحيب» / "Welcome pop-up": a home page sign-up shown
      to a shopper as a pop-up a few seconds into his first visit (once per browser), instead of in its place */ welcome?: boolean; /* the pop-up shown after subscribing */ popup?: { title: Bi; text: Bi; button: Bi; background: string; accent: string; image?: string; imagePos?: PicPos; textFont?: HeroFont } } }
   | { id: string; type: "slides"; visible: boolean; settings: { slides: Slide[]; autoplay: boolean; seconds: number; ratio: "wide" | "standard" } }
-  | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; /* the designer shows this older block as "Featured products" too (decision #38): "pinned" shows the products pinned on the Products page instead of his picks (none: his picks) */ source?: FeaturedSource; count: number; columns: RowColumns; /* where "view all" leads ("": every product of the store) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string } & ProductRows }
-  | { id: string; type: "reviews"; visible: boolean; settings: { title: Bi; items: Review[]; /* where its reviews come from (showsRatings); none: see there */ source?: "ratings" | "typed" } }
+  | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; /* the designer shows this older block as "Featured products" too (decision #38): "pinned" shows the products pinned on the Products page instead of his picks (none: his picks) */ source?: FeaturedSource; count: number; columns: RowColumns; /* where "view all" leads ("": every product of the store) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string; /* a picture on half the width with its own words and button, the row sliding beside it (a theme's) */ photo?: string; photoTitle?: Bi; photoText?: Bi; photoButton?: Bi; photoLink?: string; /* the photo at the row's end side instead of its start */ photoSide?: "start" | "end" } & ProductRows }
+  | { id: string; type: "reviews"; visible: boolean; settings: { title: Bi; items: Review[]; /* where its reviews come from (showsRatings); none: see there */ source?: "ratings" | "typed"; /* one review at a time in big words under a quote mark (none: cards) */ look?: "quote" } }
   | { id: string; type: "text"; visible: boolean; settings: { title: Bi; body: Bi; align: "start" | "center"; tint: boolean; /* "statement": a centered block with a small line above, a big title, a button and a row of short promises */ style?: "plain" | "statement"; eyebrow?: Bi; button?: Bi; link?: string; trust?: Bi[]; /* text sizes in pixels and colors of their own (empty: the theme's) */ sizes?: { title?: number; body?: number; eyebrow?: number; button?: number }; colors?: { title?: string; body?: string; eyebrow?: string; button?: string }; styles?: { title?: TextStyle; body?: TextStyle; eyebrow?: TextStyle }; /* «صورة بجانب النص» / "Picture beside the text" (plain look): a picture on one side, the words and the button on the other (none: words only); where the picture sits in its frame; its side (start: where the words begin) */ image?: string; imagePos?: PicPos; imageSide?: "start" | "end"; /* «عرض النص» / "Text width" (plain look, no picture): a narrow column of about 42rem (default) or the whole block */ width?: "narrow" | "full" } }
   /* «فيديو» / "Video": a YouTube or Vimeo video from its link (components/storefront/video.ts). quiet: it plays by itself,
      muted and on a loop, with no controls (like a moving picture); otherwise the visitor presses play. ratio: wide 16:9,
@@ -576,7 +616,15 @@ export type StorefrontConfig = {
     titleSlant?: "none" | "last" | "all";
     /* The buttons on the big picture and the banners («الأزرار» / "Buttons"): their shape (none: the corners' choice) and the
        color of the ones that are white otherwise (none: white) */
-    buttonShape?: "round" | "soft" | "square";
+    buttonShape?: "round" | "soft" | "slight" | "square";
+    /* "spaced": those buttons' words are thin, spaced capitals (Arabic: thin only, as its letters stay joined) */
+    buttonText?: "spaced";
+    /* "regular": every title in the titles font at its plain weight, instead of heavy (globals.css [data-sf-titles]) */
+    titleWeight?: "regular" | "medium";
+    /* The titles and the product cards fade in as the shopper scrolls to them (globals.css [data-sf-reveal]) */
+    reveal?: boolean;
+    /* the touches of its theme, kept while he edits (none: a design of his own) */
+    fx?: ThemeFx[];
     buttonColor?: string;
     /* hairlines: a thin line in the store color under the header and over the footer */
     hairlines?: boolean;
@@ -658,7 +706,8 @@ export type StorefrontConfig = {
     /* "row" puts the name on one side and the price on the other */
     info: "stack" | "row" | "center";
     /* "plus": a round + button instead of the wide "add to cart" button */
-    add: "wide" | "plus";
+    /* "hover": the wide button on the picture itself, shown under the mouse (always there on a touch screen) */
+    add: "wide" | "plus" | "hover";
     /* The color of the price ("" means the text color) */
     priceColor: string;
     /* The color of the round + button */
@@ -669,7 +718,7 @@ export type StorefrontConfig = {
      the default; "open": the cart opens; "stay": only the button changes, as before). terms: a tick box «أوافق على
      الشروط» the shopper must tick before placing the order (off unless he turns it on), with his own words (empty: the
      store's own) and the page of his it opens (an info page id; none: no link) */
-  cart?: { style: CartStyle; /* the parts of the cart he switched off (none: all show) */ off?: CartPart[]; after?: CartAfter; terms?: boolean; termsText?: Bi; termsPage?: number };
+  cart?: { style: CartStyle; /* the "luxe" cart fills the whole screen, as a page of its own (globals.css [data-sf-cart]) */ full?: boolean; /* with full: the page sits under the store's own header, wide, with a "Home / Cart" line and the code and the sums in cards of their own (globals.css [data-sf-cartpage]) */ page?: boolean; /* the parts of the cart he switched off (none: all show) */ off?: CartPart[]; after?: CartAfter; terms?: boolean; termsText?: Bi; termsPage?: number };
   /* How the page of a product looks (see ProductPage in sections.tsx). A design saved before it was kept has none: the classic page. */
   /* buyNow: a «اشترِ الآن» / "Buy it now" button under the add button (off unless he turns it on), with his own words
      for it (empty: the store's own "Buy it now"); off: the parts of the product page he switched off (none: all show) */
@@ -849,6 +898,18 @@ export const fontFamily: Record<ThemeFont, string> = {
   messiri: "var(--font-messiri), var(--font-sans), sans-serif",
   almarai: "var(--font-almarai), var(--font-sans), sans-serif",
   kufi: "var(--font-kufi), var(--font-sans), sans-serif",
+  fraunces: "var(--font-fraunces), var(--font-elegant-ar), Georgia, serif",
+  instrument: "var(--font-instrument), var(--font-plex), var(--font-sans), sans-serif",
+  inter: "var(--font-inter), var(--font-plex), var(--font-sans), sans-serif",
+  newsreader: "var(--font-newsreader), var(--font-elegant-ar), Georgia, serif",
+  mono: "var(--font-mono-store), var(--font-plex), var(--font-sans), monospace",
+  prompt: "var(--font-prompt), var(--font-sans), sans-serif",
+  work: "var(--font-work), var(--font-plex), var(--font-sans), sans-serif",
+  geist: "var(--font-geist), var(--font-plex), var(--font-sans), sans-serif",
+  harmattan: "var(--font-harmattan), var(--font-sans), sans-serif",
+  oswald: "var(--font-oswald), var(--font-cairo), var(--font-sans), sans-serif",
+  archivo: "var(--font-archivo), var(--font-plex), var(--font-sans), sans-serif",
+  rubik: "var(--font-rubik), var(--font-sans), sans-serif",
 };
 
 /* A new picture-tiles element starts empty: he adds his own pictures. */
@@ -953,6 +1014,19 @@ export const storeFonts: FontChoice[] = [
   { key: "messiri", name: { en: "El Messiri (elegant)", ar: "المسيري (أنيق)" }, latin: true },
   /* English letters in Cormorant Garamond, Arabic letters in Amiri */
   { key: "elegant", name: { en: "Cormorant (elegant)", ar: "أميري (أنيق)" }, latin: true },
+  /* English letters only; Arabic ones in Amiri and IBM Plex, which the Arabic pickers already offer */
+  { key: "fraunces", name: { en: "Fraunces (warm serif)", ar: "فرونسس (إنجليزي)" }, latin: true, noAr: true },
+  { key: "instrument", name: { en: "Instrument Sans (modern)", ar: "إنسترومنت (إنجليزي)" }, latin: true, noAr: true },
+  { key: "inter", name: { en: "Inter (clean)", ar: "إنتر (إنجليزي)" }, latin: true, noAr: true },
+  { key: "newsreader", name: { en: "Newsreader (newspaper)", ar: "نيوزريدر (إنجليزي)" }, latin: true, noAr: true },
+  { key: "mono", name: { en: "Roboto Mono (typewriter)", ar: "روبوتو مونو (إنجليزي)" }, latin: true, noAr: true },
+  { key: "prompt", name: { en: "Prompt (wide)", ar: "برومت (إنجليزي)" }, latin: true, noAr: true },
+  { key: "work", name: { en: "Work Sans (sturdy)", ar: "وورك سانس (إنجليزي)" }, latin: true, noAr: true },
+  { key: "geist", name: { en: "Geist (sharp)", ar: "جيست (إنجليزي)" }, latin: true, noAr: true },
+  { key: "harmattan", name: { en: "Harmattan (soft)", ar: "هارمتان (ناعم)" }, latin: true },
+  { key: "rubik", name: { en: "Rubik (rounded)", ar: "روبيك (مستدير)" }, latin: true },
+  { key: "archivo", name: { en: "Archivo (sturdy)", ar: "أركيفو (إنجليزي)" }, latin: true, noAr: true },
+  { key: "oswald", name: { en: "Oswald (tall)", ar: "أوزوالد (إنجليزي)" }, latin: true, noAr: true },
   { key: "almarai", name: { en: "Almarai (light)", ar: "المراعي (خفيف)" }, latin: false },
   { key: "amiri", name: { en: "Amiri (classic)", ar: "أميري (كلاسيكي)" }, latin: true, noAr: true, titles: true },
   { key: "ruqaa", name: { en: "Aref Ruqaa (royal)", ar: "رقعة (ملكي)" }, latin: true, titles: true },
@@ -1031,8 +1105,8 @@ export function newContact(id: string): SectionConfig {
 
 /* ---------------- Links to pages the store does not have ---------------- */
 
-/* A ready theme's sample pages (9100 to 9399) are not in a merchant's store */
-export const samplePageId = (id: number) => id >= 9100 && id < 9400;
+/* A ready theme's sample pages (9100 to 9699) are not in a merchant's store */
+export const samplePageId = (id: number) => id >= 9100 && id < 9700;
 export const pageIdOf = (link: string) => (/^page:\d+$/.test((link ?? "").trim()) ? Number(link.trim().slice(5)) : null);
 /* A page of the store, as the links need it */
 export type PageRef = { id: number; title: Bi; type?: number; published?: boolean };

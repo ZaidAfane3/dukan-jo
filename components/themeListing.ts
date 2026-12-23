@@ -49,7 +49,7 @@ export const LISTING_LIMITS = { name: 40, tagline: 120, about: 1200, feature: 14
 /* A new theme's code name: lowercase letters, digits and dashes. The code's own themes and the merchants' saved designs
    ("mine-...") keep theirs. */
 export const THEME_ID = /^[a-z][a-z0-9-]{1,30}$/;
-export const CODE_THEME_IDS = ["dukkan", "mada", "atelier", "lamma"];
+export const CODE_THEME_IDS = ["dukkan", "mada", "atelier", "lamma", "riwaq", "wahj", "nabd", "bareeq", "mawja", "raqmi", "safra", "ghosn", "jawhar", "nada", "lamsa", "atyab", "bayti", "hadiya", "souq", "anaqa", "haqiba", "raneen", "wishah", "zayy", "farha", "layan", "hattaf", "khatwa", "majlis", "masar"];
 /* ids a new theme can never take: the code's themes, and "bastah", which the code reads as its default design (themes.ts
    findTheme), so a Diwan theme with it would open as the free default and could not be bought (Diwan's themeIdFor then
    gives it "bastah-2") */

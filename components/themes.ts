@@ -13,6 +13,58 @@ import { lammaPages } from "./storefront/lammaPages";
 import { lammaConfig, lammaProducts } from "./storefront/lammaTheme";
 import { madaPages } from "./storefront/madaPages";
 import { madaConfig, madaProducts } from "./storefront/madaTheme";
+import { masarPages } from "./storefront/masarPages";
+import { masarConfig, masarProducts } from "./storefront/masarTheme";
+import { majlisPages } from "./storefront/majlisPages";
+import { majlisConfig, majlisProducts } from "./storefront/majlisTheme";
+import { khatwaPages } from "./storefront/khatwaPages";
+import { khatwaConfig, khatwaProducts } from "./storefront/khatwaTheme";
+import { hattafPages } from "./storefront/hattafPages";
+import { hattafConfig, hattafProducts } from "./storefront/hattafTheme";
+import { layanPages } from "./storefront/layanPages";
+import { layanConfig, layanProducts } from "./storefront/layanTheme";
+import { farhaPages } from "./storefront/farhaPages";
+import { farhaConfig, farhaProducts } from "./storefront/farhaTheme";
+import { zayyPages } from "./storefront/zayyPages";
+import { zayyConfig, zayyProducts } from "./storefront/zayyTheme";
+import { wishahPages } from "./storefront/wishahPages";
+import { wishahConfig, wishahProducts } from "./storefront/wishahTheme";
+import { raneenPages } from "./storefront/raneenPages";
+import { raneenConfig, raneenProducts } from "./storefront/raneenTheme";
+import { haqibaPages } from "./storefront/haqibaPages";
+import { haqibaConfig, haqibaProducts } from "./storefront/haqibaTheme";
+import { anaqaPages } from "./storefront/anaqaPages";
+import { anaqaConfig, anaqaProducts } from "./storefront/anaqaTheme";
+import { souqPages } from "./storefront/souqPages";
+import { souqConfig, souqProducts } from "./storefront/souqTheme";
+import { hadiyaPages } from "./storefront/hadiyaPages";
+import { hadiyaConfig, hadiyaProducts } from "./storefront/hadiyaTheme";
+import { baytiPages } from "./storefront/baytiPages";
+import { baytiConfig, baytiProducts } from "./storefront/baytiTheme";
+import { atyabPages } from "./storefront/atyabPages";
+import { atyabConfig, atyabProducts } from "./storefront/atyabTheme";
+import { lamsaPages } from "./storefront/lamsaPages";
+import { lamsaConfig, lamsaProducts } from "./storefront/lamsaTheme";
+import { nadaPages } from "./storefront/nadaPages";
+import { nadaConfig, nadaProducts } from "./storefront/nadaTheme";
+import { jawharPages } from "./storefront/jawharPages";
+import { jawharConfig, jawharProducts } from "./storefront/jawharTheme";
+import { ghosnPages } from "./storefront/ghosnPages";
+import { ghosnConfig, ghosnProducts } from "./storefront/ghosnTheme";
+import { safraPages } from "./storefront/safraPages";
+import { safraConfig, safraProducts } from "./storefront/safraTheme";
+import { raqmiPages } from "./storefront/raqmiPages";
+import { raqmiConfig, raqmiProducts } from "./storefront/raqmiTheme";
+import { mawjaPages } from "./storefront/mawjaPages";
+import { mawjaConfig, mawjaProducts } from "./storefront/mawjaTheme";
+import { bareeqPages } from "./storefront/bareeqPages";
+import { bareeqConfig, bareeqProducts } from "./storefront/bareeqTheme";
+import { nabdPages } from "./storefront/nabdPages";
+import { nabdConfig, nabdProducts } from "./storefront/nabdTheme";
+import { riwaqPages } from "./storefront/riwaqPages";
+import { riwaqConfig, riwaqProducts } from "./storefront/riwaqTheme";
+import { wahjPages } from "./storefront/wahjPages";
+import { wahjConfig, wahjProducts } from "./storefront/wahjTheme";
 import { categoryLook, footerColumns, withThemeLook, type CategoryLook, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
 import { designFrom, loadConfig, loadDesignDraft, loadDesignDraftPages, loadTemplate, saveConfig, saveDesignDraft, storeIsLive } from "./storefront/storage";
 import type { ListingRow } from "./themeListing";
@@ -110,6 +162,8 @@ export type ThemeInfo = {
   rev?: number;
   /* The sub pages the theme's buttons lead to. They are saved as the store's pages when a private copy of the theme is opened. */
   pages?: () => InfoPage[];
+  /* The theme's preview (/store?theme=<id>) opens its sample pages. Off: a link to one leads to the products there. */
+  opensPages?: true;
   demo?: { name: Bi; about: Bi; color: string; phone: string };
   build: (lang: Lang, o: { samples: boolean; storeName?: string }) => StorefrontConfig;
 };
@@ -196,6 +250,719 @@ export const themes: ThemeInfo[] = [
     pages: lammaPages,
     demo: { name: bi("Lamma", "لَمّة"), about: bi("Comfy pieces in beautiful colors, for every place.", "قطع مريحة بألوان جميلة، لكل مكان."), color: "#2b1b47", phone: "70 000 0000" },
     build: lammaConfig,
+  },
+  {
+    id: "riwaq",
+    name: bi("Riwaq", "رِواق"),
+    tagline: bi("A calm, photo-led home page for home, craft and gift stores", "صفحة رئيسية هادئة تقودها الصور لمتاجر المنزل والحِرف والهدايا"),
+    about: bi(
+      "A white page with thin lines, a framed cover, centered product cards, a wide photo band, your story beside a picture and questions that open and close. Change the words, the pictures and the colors and it fits any store.",
+      "صفحة بيضاء بخطوط رفيعة، وغلاف بإطار، وبطاقات منتجات متوسطة، وشريط صورة عريض، وقصتك بجانب صورة، وأسئلة تُفتح وتُغلق. غيّر الكلمات والصور والألوان فتناسب أي متجر.",
+    ),
+    price: THEME_PRICES.riwaq,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/riwaq.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("A framed cover with two buttons", "غلاف بإطار مع زرّين"),
+      bi("Your name in the middle, with the menu in a row under it", "اسمك في المنتصف والقائمة في صف تحته"),
+      bi("Centered product cards, three in a row, with category filters", "بطاقات منتجات متوسطة، ثلاث في الصف، مع فلاتر الأقسام"),
+      bi("A wide photo band and your story beside a picture", "شريط صورة عريض وقصتك بجانب صورة"),
+      bi("Customer reviews and questions that open and close", "آراء العملاء وأسئلة تُفتح وتُغلق"),
+      bi("A newsletter band and a footer with your own columns", "نشرة بريدية وتذييل بأعمدتك الخاصة"),
+    ],
+    sampleProducts: riwaqProducts,
+    rev: 1,
+    pages: riwaqPages,
+    opensPages: true,
+    demo: { name: bi("Riwaq", "رِواق"), about: bi("Pieces for the home, made slowly and used every day.", "قطع للمنزل، تُصنع على مهل وتُستعمل كل يوم."), color: "#d9381a", phone: "70 000 0000" },
+    build: riwaqConfig,
+  },
+  {
+    id: "wahj",
+    name: bi("Wahj", "وهج"),
+    tagline: bi("A home page that goes from sunrise to night as you scroll", "صفحة رئيسية تمضي من الشروق إلى الليل كلما مرّرت"),
+    about: bi(
+      "The page is one day: it opens on a cream sunrise, warms into golden hour and ends at night in the footer, with a stop and pieces for each part of the day. Big plain titles, tall photos and square corners. Change the words, the pictures and the colors and it fits any store.",
+      "الصفحة يوم كامل: تبدأ بشروق كريمي، وتدفأ عند الغروب، وتنتهي ليلًا في التذييل، مع محطة وقطع لكل وقت. عناوين كبيرة بسيطة وصور طويلة وحواف مربعة. غيّر الكلمات والصور والألوان فتناسب أي متجر.",
+    ),
+    price: THEME_PRICES.wahj,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/wahj.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("Section colors that go from sunrise to night down the page", "ألوان أقسام تنتقل من الشروق إلى الليل على طول الصفحة"),
+      bi("An edge-to-edge cover under a see-through header", "غلاف بعرض الصفحة تحت رأس شفاف"),
+      bi("A sliding row of tall product cards, ready for tabs", "صف منزلق من بطاقات منتجات طويلة، جاهز للتبويبات"),
+      bi("Two tall photo banners and a wide night banner", "بنران طويلان بالصور وبنر ليلي عريض"),
+      bi("Customer reviews on a night background", "آراء العملاء على خلفية ليلية"),
+      bi("A newsletter inside the footer, on every page", "نشرة بريدية داخل التذييل في كل صفحة"),
+    ],
+    sampleProducts: wahjProducts,
+    rev: 1,
+    pages: wahjPages,
+    opensPages: true,
+    demo: { name: bi("Wahj", "وهج"), about: bi("Clothes for the whole day, from first light to last.", "ملابس لليوم كله، من أول ضوء إلى آخره."), color: "#35382e", phone: "70 000 0000" },
+    build: wahjConfig,
+  },
+  {
+    id: "nabd",
+    name: bi("Nabd", "نبض"),
+    tagline: bi("A clear, busy home page for electronics and big catalogs", "صفحة رئيسية واضحة وحيوية للإلكترونيات والمتاجر الكبيرة"),
+    about: bi(
+      "Categories come first, then best sellers, deals and picks for each time of day. A wide search bar, outlined product cards and blue buttons keep a big catalog easy to shop. Change the words, the pictures and the colors and it fits any store.",
+      "الأقسام أولًا، ثم الأكثر طلبًا والعروض واختيارات لكل وقت من اليوم. شريط بحث عريض وبطاقات منتجات بإطار وأزرار زرقاء تسهّل التسوّق من متجر كبير. غيّر الكلمات والصور والألوان فيناسب أي متجر.",
+    ),
+    price: THEME_PRICES.nabd,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/nabd.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("A cover that goes from morning to night", "غلاف ينتقل من الصباح إلى الليل"),
+      bi("Four picture cards joined by one heartbeat line", "أربع بطاقات مصوّرة يصلها خط نبض واحد"),
+      bi("A wide search bar and a category menu with pictures", "شريط بحث عريض وقائمة أقسام بالصور"),
+      bi("Outlined product cards that show a second picture under the mouse", "بطاقات منتجات بإطار تُظهر صورة ثانية تحت المؤشر"),
+      bi("Deals, customer reviews and questions that open and close", "عروض وآراء عملاء وأسئلة تُفتح وتُغلق"),
+      bi("A newsletter band and a footer with your own columns", "نشرة بريدية وتذييل بأعمدتك الخاصة"),
+    ],
+    sampleProducts: nabdProducts,
+    rev: 1,
+    pages: nabdPages,
+    opensPages: true,
+    demo: { name: bi("Nabd", "نبض"), about: bi("Devices that keep up with your day.", "أجهزة تواكب يومك."), color: "#2563eb", phone: "70 000 0000" },
+    build: nabdConfig,
+  },
+  {
+    id: "bareeq",
+    name: bi("Bareeq", "بريق"),
+    tagline: bi("A playful make-up store like a paper collage, with photos cut in shapes", "متجر مكياج مرح كلوحة قصاصات ورق، بصور مقصوصة بأشكال هندسية"),
+    about: bi(
+      "Product photos cut as nonagons, squares and octagons, each in a thin outline, some with a colored copy behind. Around them, white boxes on patterned bands that end in a zigzag or a slope, moving bars of words and a slider of geometric pictures. Change the words, the pictures and the colors as you like.",
+      "صور منتجات مقصوصة بتسعة أضلاع أو مربعة أو بثمانية أضلاع، لكل منها إطار رفيع، وخلف بعضها نسخة ملوّنة. وحولها مربعات بيضاء على خلفيات منقوشة تنتهي بخط متعرّج أو مائل، وأشرطة كلمات متحركة، وشرائح صور هندسية. غيّر الكلمات والصور والألوان كما تريد.",
+    ),
+    price: THEME_PRICES.bareeq,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/bareeq.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("Product photos cut in shapes, a different one for each row", "صور منتجات مقصوصة بأشكال، لكل صف شكل"),
+      bi("One accent color changes all the colored outlines", "لون واحد يغيّر كل الإطارات الملوّنة"),
+      bi("A slider of pictures with your words on them", "شرائح صور وعليها كلماتك"),
+      bi("Moving bars of words between the blocks", "أشرطة كلمات متحركة بين الأجزاء"),
+      bi("Your categories in small squares with your products' photos", "أقسام متجرك في مربعات صغيرة بصور منتجاتك"),
+      bi("A row for the products on sale", "صف للمنتجات المخفّضة"),
+    ],
+    sampleProducts: bareeqProducts,
+    rev: 1,
+    pages: bareeqPages,
+    opensPages: true,
+    demo: { name: bi("Bareeq", "بريق"), about: bi("Lipstick, gloss, brushes and nail polish.", "أحمر شفاه وملمّع وفرش وطلاء أظافر."), color: "#333333", phone: "70 000 0000" },
+    build: bareeqConfig,
+  },
+  {
+    id: "mawja",
+    name: bi("Mawja", "موجة"),
+    tagline: bi("A home electronics and audio store in white and clear blue, with rounded banners and square buttons", "متجر للأجهزة المنزلية والصوتيات بالأبيض والأزرق الواضح، ببنرات مستديرة الزوايا وأزرار مربعة"),
+    about: bi(
+      "A long search box over a row of links, a pale cover with big words, and a moving line under it. Then your categories in small squares, wide banners, six products in a row, one product shown alone, a tall photo beside your picks, a black band, reviews and a contact form over a cream footer. Change the words, the pictures and the colors as you like.",
+      "مربع بحث طويل فوق صف من الروابط، وغلاف فاتح بكلمات كبيرة، وتحته شريط متحرك. ثم أقسامك في مربعات صغيرة، وبنرات عريضة، وستة منتجات في الصف، ومنتج واحد وحده، وصورة طويلة بجانب اختياراتك، وشريط أسود، وآراء العملاء، ونموذج تواصل فوق تذييل كريمي. غيّر الكلمات والصور والألوان كما تريد.",
+    ),
+    price: THEME_PRICES.mawja,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/mawja.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("A long search box in the header, always in view", "مربع بحث طويل في الترويسة، ظاهر دائمًا"),
+      bi("Your categories in a row of small squares", "أقسامك في صف من المربعات الصغيرة"),
+      bi("Six products in a row, each with a square cart button", "ستة منتجات في الصف، لكل منها زر سلة مربع"),
+      bi("One product you pin, shown alone and large", "منتج تثبّته يظهر وحده وبحجم كبير"),
+      bi("Wide and half-width banners with a button on each", "بنرات عريضة ونصفية وعلى كل منها زر"),
+      bi("A small box after adding to the cart, so shoppers stay on the page", "نافذة صغيرة بعد الإضافة إلى السلة، فيبقى المتسوّق في الصفحة"),
+    ],
+    sampleProducts: mawjaProducts,
+    rev: 1,
+    pages: mawjaPages,
+    opensPages: true,
+    demo: { name: bi("Mawja", "موجة"), about: bi("Sound, screens and small devices for every room.", "صوت وشاشات وأجهزة صغيرة لكل غرفة."), color: "#014cc5", phone: "70 000 0000" },
+    build: mawjaConfig,
+  },
+  {
+    id: "raqmi",
+    name: bi("Raqmi", "رقمي"),
+    tagline: bi("A digital cards and top-ups store: dark header, small cards, big pictures", "متجر بطاقات رقمية وشحن رصيد: ترويسة داكنة وبطاقات صغيرة وصور كبيرة"),
+    about: bi(
+      "An almost black header with a row of links, your categories as square pictures, a wide dark cover, a sliding row of small product cards six across and a wide picture band. Then sand boxes for your store's good points, big centered words and a dark footer. Change the words, the pictures and the colors as you like.",
+      "ترويسة شبه سوداء مع صف روابط، وأقسامك بصور مربعة، وغلاف داكن عريض، وصف منزلق من بطاقات منتجات صغيرة، ستة في الصف، ولوحة عريضة بصورة. ثم مربعات رملية لمزايا متجرك وكلمات كبيرة في الوسط وتذييل داكن. غيّر الكلمات والصور والألوان كما تريد.",
+    ),
+    price: THEME_PRICES.raqmi,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/raqmi.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("Your categories as pictures at the top of the page", "أقسامك بصور في أعلى الصفحة"),
+      bi("Small product cards in a sliding row, with the add button always in view", "بطاقات منتجات صغيرة في صف منزلق وزر الإضافة ظاهر دائمًا"),
+      bi("A wide dark cover and a wide band with pictures you can replace", "غلاف داكن عريض ولوحة عريضة بصور يمكنك استبدالها"),
+      bi("A picture beside a sliding row of the products you pin", "صورة بجانب صف منزلق من المنتجات التي تثبّتها"),
+      bi("A questions block that shows once you write your own", "قسم أسئلة يظهر حين تكتب أسئلتك"),
+      bi("A bar at the bottom on phones: home, menu, search and basket", "شريط سفلي على الهاتف: الرئيسية والقائمة والبحث والسلة"),
+    ],
+    sampleProducts: raqmiProducts,
+    rev: 1,
+    pages: raqmiPages,
+    opensPages: true,
+    demo: { name: bi("Raqmi", "رقمي"), about: bi("Gift cards, top-ups and subscriptions.", "بطاقات هدايا وشحن رصيد واشتراكات."), color: "#083b23", phone: "70 000 0000" },
+    build: raqmiConfig,
+  },
+  {
+    id: "safra",
+    name: bi("Safra", "سفرة"),
+    tagline: bi("A travel and services store in calm greens, with large photos", "متجر رحلات وخدمات بأخضر هادئ وصور كبيرة"),
+    about: bi(
+      "A rounded cover whose photos change, white cards with a square photo and a line for the place or the time, large photos for your categories, a green card with a photo on one side and words on the other, and a message form on a pale band. It suits trips, bookings and services, and any store with good photos. Change the words, the pictures and the colors as you like.",
+      "غلاف بزوايا مستديرة تتبدّل صوره، وبطاقات بيضاء بصورة مربعة وسطر للمكان أو المدة، وصور كبيرة لأقسامك، وبطاقة خضراء نصفها صورة ونصفها كلام، ونموذج مراسلة على شريط فاتح. يناسب الرحلات والحجوزات والخدمات، وكل متجر صوره جميلة. غيّر الكلمات والصور والألوان كما تريد.",
+    ),
+    price: THEME_PRICES.safra,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/safra.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("A rounded cover whose photos change", "غلاف بزوايا مستديرة تتبدّل صوره"),
+      bi("A line for the place or the time on each card", "سطر للمكان أو المدة على كل بطاقة"),
+      bi("Large photos for your categories, the name in the middle", "صور كبيرة لأقسامك والاسم في وسطها"),
+      bi("A green card with a photo beside the words", "بطاقة خضراء فيها صورة بجانب الكلام"),
+      bi("A message form on the home page", "نموذج مراسلة في الصفحة الرئيسية"),
+      bi("A light footer with centered columns", "تذييل فاتح بأعمدة في الوسط"),
+    ],
+    sampleProducts: safraProducts,
+    rev: 1,
+    pages: safraPages,
+    opensPages: true,
+    demo: { name: bi("Safra", "سفرة"), about: bi("Trips, stays and travel services.", "رحلات وإقامات وخدمات سفر."), color: "#2c2c2c", phone: "70 000 0000" },
+    build: safraConfig,
+  },
+  {
+    id: "ghosn",
+    name: bi("Ghosn", "غصن"),
+    tagline: bi("Natural care on torn paper", "عناية طبيعية على ورق ممزّق"),
+    about: bi(
+      "A calm olive and paper design for natural skincare, soap and oils: one big product on the cover, categories in the shape of a leaf, and torn paper edges between the sections. Change the words, the pictures and the colors as you like.",
+      "تصميم هادئ بلون الزيتون والورق لمتاجر العناية الطبيعية والصابون والزيوت: منتج كبير على الغلاف، وتصنيفات بشكل ورقة شجر، وحواف ورق ممزّقة بين الأقسام. غيّر الكلمات والصور والألوان كما تحب.",
+    ),
+    price: THEME_PRICES.ghosn,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/ghosn.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("A wide cover on paper with a torn edge", "غلاف عريض على ورق بحافة ممزّقة"),
+      bi("Categories in the shape of a leaf", "تصنيفات بشكل ورقة شجر"),
+      bi("A big photo beside your sliding products", "صورة كبيرة بجانب منتجاتك المتحركة"),
+      bi("Four pictures that open under the mouse", "أربع صور تتوسع عند مرور المؤشر"),
+      bi("A second picture of the product on hover", "صورة ثانية للمنتج عند مرور المؤشر"),
+    ],
+    sampleProducts: ghosnProducts,
+    rev: 1,
+    pages: ghosnPages,
+    opensPages: true,
+    demo: { name: bi("Ghosn", "غصن"), about: bi("Oils, balms and masks from plants we know, made a little at a time.", "زيوت وبلسم وأقنعة من نباتات نعرفها، نصنعها بكميات قليلة وبعناية."), color: "#505e23", phone: "70 000 0000" },
+    build: ghosnConfig,
+  },
+  {
+    id: "jawhar",
+    name: bi("Jawhar", "جوهر"),
+    tagline: bi("A gold and fine jewelry store on cream, with black words and round thin buttons", "متجر ذهب ومجوهرات بخلفية كريمية وكلمات سوداء وأزرار دائرية رفيعة"),
+    about: bi(
+      "Your name in the middle over a grey row of links that stays as you scroll, a tall photo cover, square pictures for your categories and flat cards with everything in the middle. Then a black banner, a second cover and a dark green footer. Change the words, the pictures and the colors as you like.",
+      "اسم متجرك في الوسط فوق صف روابط رمادي يبقى عند التمرير، وغلاف بصورة كبيرة، وصور مربعة للأقسام، وبطاقات بسيطة كلماتها في الوسط. ثم بنر أسود وغلاف ثانٍ وتذييل أخضر داكن. غيّر الكلمات والصور والألوان كما تريد.",
+    ),
+    price: THEME_PRICES.jawhar,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/jawhar.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("Two tall photo covers with an outlined button", "غلافان بصور كبيرة وزر بإطار رفيع"),
+      bi("Square pictures for your categories, filled from your products", "صور مربعة لأقسامك تُملأ من منتجاتك"),
+      bi("Product rows under round tabs", "صفوف منتجات تحت أزرار دائرية"),
+      bi("A wide black banner and a card with a group of photos", "بنر أسود عريض وبطاقة بمجموعة صور"),
+      bi("Reviews one at a time in large words", "آراء العملاء واحدًا واحدًا بكلمات كبيرة"),
+      bi("A bar at the bottom on phones: home, menu, search and basket", "شريط سفلي على الهاتف: الرئيسية والقائمة والبحث والسلة"),
+    ],
+    sampleProducts: jawharProducts,
+    rev: 1,
+    pages: jawharPages,
+    opensPages: true,
+    demo: { name: bi("Jawhar", "جوهر"), about: bi("Rings, earrings, necklaces and bracelets.", "خواتم وأقراط وقلائد وأساور."), color: "#000000", phone: "70 000 0000" },
+    build: jawharConfig,
+  },
+{
+    id: "nada",
+    name: bi("Nada", "ندى"),
+    tagline: bi("Bright, soft and full of color, for beauty and care stores", "مشرق وناعم ومليء بالألوان لمتاجر الجمال والعناية"),
+    about: bi(
+      "A white store with soft bands of lilac, pink, lime, yellow and sky between its sections. Big bright covers, product tabs, picture stories and light grey product cards that show a second picture. Change the words, the pictures and the colors and it fits any store.",
+      "متجر أبيض تفصل بين أقسامه شرائط ناعمة من الليلكي والوردي والأخضر الفاتح والأصفر والسماوي. أغلفة كبيرة مشرقة، وتبويبات منتجات، وقصص بالصور، وبطاقات منتجات رمادية فاتحة تُظهر صورة ثانية. غيّر الكلمات والصور والألوان فيناسب أي متجر."
+    ),
+    price: THEME_PRICES.nada,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/nada.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("Three bright covers with a see-through header that turns white as you scroll", "ثلاثة أغلفة مشرقة ورأس صفحة شفاف يصير أبيض عند النزول"),
+      bi("Product tabs in one sliding row", "تبويبات منتجات في صف واحد يتحرك"),
+      bi("Three picture stories on a soft yellow and pink fade", "ثلاث قصص مصوّرة على تدرّج ناعم من الأصفر إلى الوردي"),
+      bi("Product cards that show a second picture under the mouse", "بطاقات منتجات تُظهر صورة ثانية تحت المؤشر"),
+      bi("Offers, customer reviews and questions that open and close", "عروض وآراء عملاء وأسئلة تُفتح وتُغلق"),
+      bi("A black footer with the newsletter in it and your own columns", "تذييل أسود فيه النشرة البريدية وأعمدتك الخاصة"),
+    ],
+    sampleProducts: nadaProducts,
+    rev: 1,
+    pages: nadaPages,
+    opensPages: true,
+    demo: { name: bi("Nada", "ندى"), about: bi("Bath bombs, soap and lip balm, with every ingredient written down.", "كرات استحمام وصابون ومرطّب شفاه، وكل المكوّنات مكتوبة."), color: "#000000", phone: "70 000 0000" },
+    build: nadaConfig,
+  },
+  {
+    id: "lamsa",
+    name: bi("Lamsa", "لمسة"),
+    tagline: bi("A quiet white page for accessories, with one piece shown large", "صفحة بيضاء هادئة للإكسسوارات تبرز قطعة واحدة كبيرة"),
+    about: bi(
+      "A short page in black and white. One piece is shown large beside its words, then a pale band with a big title, your products as flat squares, four promises with line icons, a newsletter and a white footer with everything in its middle. Every corner is square. Change the words, the pictures and the colors as you like.",
+      "صفحة قصيرة بالأبيض والأسود. قطعة كبيرة بجانب كلماتها، ثم شريط فاتح بعنوان كبير، ومنتجاتك في مربعات بسيطة، وأربع مزايا بأيقونات خطية، ونشرة بريدية وتذييل أبيض كل ما فيه في الوسط. كل الزوايا مربعة. غيّر الكلمات والصور والألوان كما تريد.",
+    ),
+    price: THEME_PRICES.lamsa,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/lamsa.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("One large picture beside a title and a button", "صورة كبيرة بجانب عنوان وزر"),
+      bi("A pale band with a big title", "شريط فاتح بعنوان كبير"),
+      bi("Flat square product cards with a second photo under the mouse", "بطاقات منتجات مربعة بصورة ثانية عند مرور المؤشر"),
+      bi("Your categories in a side menu", "أقسامك في قائمة جانبية"),
+      bi("Four promises with line icons, without boxes", "أربع مزايا بأيقونات خطية من دون مربعات"),
+      bi("A bar at the bottom on phones: home, menu, search and basket", "شريط سفلي على الهاتف: الرئيسية والقائمة والبحث والسلة"),
+    ],
+    sampleProducts: lamsaProducts,
+    rev: 1,
+    pages: lamsaPages,
+    opensPages: true,
+    demo: { name: bi("Lamsa", "لمسة"), about: bi("Earrings, necklaces and bangles for every day.", "أقراط وسلاسل وأساور لكل يوم."), color: "#000000", phone: "70 000 0000" },
+    build: lamsaConfig,
+  },
+  {
+    id: "atyab",
+    name: bi("Atyab", "أطياب"),
+    tagline: bi("A deep green store for perfume, oud and bakhoor", "متجر بأخضر عميق للعطور والعود والبخور"),
+    about: bi(
+      "A wide cover, category circles and large photo bands lead to your perfumes. Half-page photos sit beside sliding products, and the cart opens as a full page. Change the words, the pictures and the colors to fit your store.",
+      "غلاف عريض ودوائر للأقسام وصور كبيرة تقود إلى عطورك. صور بنصف الصفحة بجانب منتجات متحركة، والسلة تُفتح في صفحة كاملة. غيّر الكلمات والصور والألوان لتناسب متجرك.",
+    ),
+    price: THEME_PRICES.atyab,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/atyab.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("A full-width cover under a header that turns green as you scroll", "غلاف بعرض الصفحة تحت شريط علوي يصبح أخضر عند التمرير"),
+      bi("Category circles and a mosaic of picture and color tiles", "دوائر للأقسام وفسيفساء من الصور والألوان"),
+      bi("Half-page photos beside sliding products", "صور بنصف الصفحة بجانب منتجات متحركة"),
+      bi("Product cards that show a second picture under the mouse", "بطاقات منتجات تُظهر صورة ثانية تحت المؤشر"),
+      bi("A full-page cart with a clear order summary", "سلة بصفحة كاملة مع ملخص واضح للطلب"),
+    ],
+    sampleProducts: atyabProducts,
+    rev: 1,
+    pages: atyabPages,
+    opensPages: true,
+    demo: { name: bi("Atyab", "أطياب"), about: bi("Perfume, oud and bakhoor, in small batches.", "عطور وعود وبخور، بكميات صغيرة."), color: "#00582c", phone: "70 000 0000" },
+    build: atyabConfig,
+  },
+  {
+    id: "bayti",
+    name: bi("Bayti", "بيتي"),
+    tagline: bi("A home and kitchen store in white and soft green, full of photos of rooms", "متجر للبيت والمطبخ بالأبيض والأخضر الهادئ، مليء بصور الغرف"),
+    about: bi(
+      "A tall photo cover under a see-through header, a row of categories, product rows with tabs and photos of rooms. Then a grey band with big words, a photo beside your products, a green band for one product, reviews and a contact form. Change the words, the pictures and the colors as you like.",
+      "غلاف طويل بصورة تحت ترويسة شفافة، وصف للأقسام، وصفوف منتجات بألسنة، وصور للغرف. ثم شريط رمادي بكلمات كبيرة، وصورة بجانب منتجاتك، ومساحة خضراء لمنتج واحد، وآراء العملاء، ونموذج تواصل. غيّر الكلمات والصور والألوان كما تريد.",
+    ),
+    price: THEME_PRICES.bayti,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/bayti.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("A tall photo cover under a see-through header", "غلاف طويل بصورة تحت ترويسة شفافة"),
+      bi("Product rows with tabs, five side by side", "صفوف منتجات بألسنة، خمسة في الصف"),
+      bi("Big photos beside your products", "صور كبيرة بجانب منتجاتك"),
+      bi("Shop by room, by place and by category", "تسوّق حسب الغرفة والمكان والقسم"),
+      bi("A second photo of the product under the mouse", "صورة ثانية للمنتج عند مرور المؤشر"),
+      bi("A bar at the bottom on phones: home, menu, search and basket", "شريط سفلي على الهاتف: الرئيسية والقائمة والبحث والسلة"),
+    ],
+    sampleProducts: baytiProducts,
+    rev: 1,
+    pages: baytiPages,
+    opensPages: true,
+    demo: { name: bi("Bayti", "بيتي"), about: bi("For the table, the kitchen and every room.", "للمائدة والمطبخ وكل غرفة."), color: "#83bc9c", phone: "70 000 0000" },
+    build: baytiConfig,
+  },
+  {
+    id: "hadiya",
+    name: bi("Hadiya", "هدية"),
+    tagline: bi("A calm flower shop in blush and dusty rose, for flowers and gifts", "محل ورد هادئ بالوردي الفاتح والوردي المعتّق، لمتاجر الورد والهدايا"),
+    about: bi(
+      "A cover that is only a picture, a rose line of moving words, and a white page broken by pale rose bands. Your categories and occasions in pictures, square photos with a second one under the mouse, your story beside a picture, and a light grey footer. Change the words, the pictures and the colors as you like.",
+      "غلاف من صورة فقط، وسطر وردي من الكلمات المتحركة، وصفحة بيضاء تتخللها أشرطة وردية فاتحة. أقسامك ومناسباتك بالصور، وصور مربعة تظهر ثانيتها عند مرور المؤشر، وقصتك بجانب صورة، وتذييل رمادي فاتح. غيّر الكلمات والصور والألوان كما تحب.",
+    ),
+    price: THEME_PRICES.hadiya,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/hadiya.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("An edge-to-edge cover and a moving line of words", "غلاف بعرض الصفحة وسطر كلمات متحرك"),
+      bi("Pictures for your categories, and a row for occasions", "صور لأقسامك وصف للمناسبات"),
+      bi("Product rows on white and on pale rose, and rows with tabs", "صفوف منتجات على الأبيض وعلى الوردي الفاتح، وصفوف بتبويبات"),
+      bi("A second photo and an add button under the mouse", "صورة ثانية وزر إضافة عند مرور المؤشر"),
+      bi("Your story beside a picture, and rose boxes of reasons", "قصتك بجانب صورة، ومربعات وردية للمزايا"),
+      bi("Questions that open and close, and a light grey footer", "أسئلة تُفتح وتُغلق، وتذييل رمادي فاتح"),
+    ],
+    sampleProducts: hadiyaProducts,
+    rev: 1,
+    pages: hadiyaPages,
+    opensPages: true,
+    demo: { name: bi("Hadiya", "هدية"), about: bi("Flowers and gifts tied by hand, for every occasion.", "ورد وهدايا نربطها باليد، لكل مناسبة."), color: "#a26459", phone: "70 000 0000" },
+    build: hadiyaConfig,
+  },
+  {
+    id: "souq",
+    name: bi("Souq", "سوق"),
+    tagline: bi("Everyday clothes and shoes for the family, with offers", "ملابس وأحذية يومية للعائلة مع العروض"),
+    about: bi(
+      "A busy clothing store in warm orange on white and grey: a wide cover, categories first, outlined product cards and offers in red. Change the words, the pictures and the colors as you like.",
+      "متجر ملابس حيوي بالبرتقالي الدافئ على الأبيض والرمادي: غلاف عريض، والأقسام أولًا، وبطاقات منتجات بإطار، والعروض بالأحمر. غيّر الكلمات والصور والألوان كما تريد.",
+    ),
+    price: THEME_PRICES.souq,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/souq.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("Wide cover with a see-through header", "غلاف عريض تحت ترويسة شفافة"),
+      bi("Categories menu with pictures and counts", "قائمة أقسام بالصور وعدد المنتجات"),
+      bi("Offers row filled from your discounts", "صف عروض يمتلئ من خصوماتك"),
+      bi("A second picture when the mouse is over a product", "صورة ثانية عند مرور المؤشر على المنتج"),
+      bi("Cart on a full page", "سلة في صفحة كاملة"),
+    ],
+    sampleProducts: souqProducts,
+    rev: 1,
+    pages: souqPages,
+    opensPages: true,
+    demo: { name: bi("Souq", "سوق"), about: bi("T-shirts, jeans, shoes and kids' clothes.", "تيشيرتات وجينز وأحذية وملابس أطفال."), color: "#E99702", phone: "70 000 0000" },
+    build: souqConfig,
+  },
+  {
+    id: "anaqa",
+    name: bi("Anaqa", "أناقة"),
+    tagline: bi("A calm clothing store with its menu at the side", "متجر ملابس هادئ وقائمته على الجانب"),
+    about: bi(
+      "For women's and men's clothes. The logo and menu stay in a side column on a computer, with large pictures and deep purple buttons. Change the words, the pictures and the colors as you like.",
+      "للملابس النسائية والرجالية. يبقى الشعار والقائمة في عمود جانبي على الكمبيوتر، مع صور كبيرة وأزرار بنفسجية داكنة. غيّر الكلمات والصور والألوان كما تريد.",
+    ),
+    price: THEME_PRICES.anaqa,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/anaqa.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("The menu stays in view beside the page on a computer", "تبقى القائمة ظاهرة بجانب الصفحة على الكمبيوتر"),
+      bi("Product tabs, department pictures and a block for reduced prices", "تبويبات للمنتجات وصور للأقسام وقسم للأسعار المخفّضة"),
+    ],
+    sampleProducts: anaqaProducts,
+    rev: 1,
+    pages: anaqaPages,
+    opensPages: true,
+    demo: { name: bi("Anaqa", "أناقة"), about: bi("Clothes for women and men.", "ملابس للنساء والرجال."), color: "#2f1a49", phone: "70 000 0000" },
+    build: anaqaConfig,
+  },
+  {
+    id: "haqiba",
+    name: bi("Haqiba", "حقيبة"),
+    tagline: bi("A calm bag store on pale grey", "متجر حقائب هادئ على رمادي فاتح"),
+    about: bi(
+      "A near-black header with your name in the middle, and products that stand straight on a pale grey page. Square buttons, light centered titles, edge-to-edge pictures and a light footer. Change the words, the pictures and the colors as you like.",
+      "ترويسة شبه سوداء واسمك في وسطها، ومنتجات تقف مباشرة على صفحة رمادية فاتحة. أزرار مربعة وعناوين خفيفة في الوسط وصور بعرض الصفحة وتذييل فاتح. غيّر الكلمات والصور والألوان كما تحب.",
+    ),
+    price: THEME_PRICES.haqiba,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/haqiba.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("A tall cover with changing pictures", "غلاف طويل بصور متبدلة"),
+      bi("Product tabs with a thin line under the open one", "تبويبات للمنتجات بخط رفيع تحت المفتوح منها"),
+      bi("A second photo and a small basket button under the mouse", "صورة ثانية وزر سلة صغير عند مرور المؤشر"),
+      bi("One big and two small category pictures", "صورة كبيرة وصورتان صغيرتان للأقسام"),
+      bi("Edge-to-edge pictures to tell how you work", "صور بعرض الصفحة تحكي عن عملك"),
+      bi("A full-page cart", "سلة بصفحة كاملة"),
+    ],
+    sampleProducts: haqibaProducts,
+    rev: 1,
+    pages: haqibaPages,
+    opensPages: true,
+    demo: { name: bi("Haqiba", "حقيبة"), about: bi("Backpacks, handbags, shoulder bags and clutches.", "حقائب ظهر ويد وكتف وكلتش."), color: "#1c1c1c", phone: "70 000 0000" },
+    build: haqibaConfig,
+  },
+  {
+    id: "raneen",
+    name: bi("Raneen", "رنين"),
+    tagline: bi("A busy phone accessories shop, with every product type up front", "متجر إكسسوارات هواتف مليء بالمنتجات، وكل الأقسام في أوله"),
+    about: bi(
+      "A black header with a wide search bar, product types on white cards, then best sellers, collections in tabs and calm colored panels. Change the words, the pictures and the colors as you like.",
+      "ترويسة سوداء فيها شريط بحث عريض، وأقسام المنتجات على بطاقات بيضاء، ثم الأكثر مبيعًا والمجموعات في تبويبات ولوحات بألوان هادئة. غيّر الكلمات والصور والألوان كما تريد.",
+    ),
+    price: THEME_PRICES.raneen,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/raneen.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("A wide search bar in a black header", "شريط بحث عريض في ترويسة سوداء"),
+      bi("Your categories on white cards at the top", "أقسامك على بطاقات بيضاء في أول الصفحة"),
+      bi("A second picture and an add button when the mouse is over a product", "صورة ثانية وزر إضافة عند مرور المؤشر على المنتج"),
+      bi("Product rows with tabs", "صفوف منتجات بتبويبات"),
+    ],
+    sampleProducts: raneenProducts,
+    rev: 1,
+    pages: raneenPages,
+    opensPages: true,
+    demo: { name: bi("Raneen", "رنين"), about: bi("Cases, cables and small speakers for the phone you already have.", "أغطية وأسلاك ومكبّرات صوت صغيرة للهاتف الذي معك."), color: "#000000", phone: "70 000 0000" },
+    build: raneenConfig,
+  },
+{
+  id: "wishah",
+  name: bi("Wishah", "وشاح"),
+  tagline: bi("A calm store for everyday abayas and scarves", "متجر هادئ للعبايات والأوشحة اليومية"),
+  about: bi("White pages and one olive-beige color, with a wide search bar, a dark cover, category pictures and tabs over your products. Made for abayas and scarves, and it suits any clothing store.", "صفحات بيضاء ولون زيتي بيج واحد، مع شريط بحث عريض وغلاف داكن وصور للتصنيفات وتبويبات فوق منتجاتك. صُمّم للعبايات والأوشحة، ويناسب أي متجر ملابس."),
+  price: THEME_PRICES.wishah,
+  tags: [bi("Bastah design", "تصميم بسطة")],
+  shot: "/themes/wishah.webp",
+  features: [
+    bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+    bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+    bi("A wide search bar, so customers find a model by its number", "شريط بحث عريض، ليجد العملاء الموديل برقمه"),
+    bi("Tabs over your products, and a row that fills with your sale prices", "تبويبات فوق منتجاتك، وصف يمتلئ بالمنتجات المخفّضة"),
+    bi("On a phone: a bar at the bottom for the menu, search and cart", "على الهاتف: شريط سفلي للقائمة والبحث والسلة"),
+  ],
+  sampleProducts: wishahProducts,
+  rev: 1,
+  pages: wishahPages,
+  opensPages: true,
+  demo: { name: bi("Wishah", "وشاح"), about: bi("Abayas and scarves for every day", "عبايات وأوشحة لكل يوم"), color: "#807967", phone: "70 000 0000" },
+  build: wishahConfig,
+},
+  {
+    id: "zayy",
+    name: bi("Zayy", "زِيّ"),
+    tagline: bi("A calm women's fashion store in deep teal, with tall photos", "متجر أزياء نسائية هادئ بالأخضر المزرق الداكن وصور طويلة"),
+    about: bi(
+      "A photo cover under a see-through header that turns teal as you scroll, moving bars between the blocks, small cards for your categories, a photo beside a row of products and a mosaic of photos. Then cream boxes for your promises and a teal footer. Change the words, the pictures and the colors as you like.",
+      "غلاف بصورة تحت ترويسة شفافة تتلوّن عند التمرير، وأشرطة متحركة بين الأجزاء، وبطاقات صغيرة للأقسام، وصورة بجانب صف منتجات، ولوحة صور. ثم مربعات كريمية لمزايا متجرك وتذييل بلون الترويسة. غيّر الكلمات والصور والألوان كما تريد.",
+    ),
+    price: THEME_PRICES.zayy,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/zayy.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("A photo cover under a see-through header", "غلاف بصورة تحت ترويسة شفافة"),
+      bi("Moving bars of words between the blocks", "أشرطة كلمات متحركة بين الأجزاء"),
+      bi("A photo beside a sliding row of products", "صورة بجانب صف منتجات منزلق"),
+      bi("A second photo and a button on it under the mouse", "صورة ثانية وزر فوقها عند مرور المؤشر"),
+      bi("A mosaic of photos with links", "لوحة صور بروابط"),
+      bi("A bar at the bottom on phones: home, menu, search and basket", "شريط سفلي على الهاتف: الرئيسية والقائمة والبحث والسلة"),
+    ],
+    sampleProducts: zayyProducts,
+    rev: 1,
+    pages: zayyPages,
+    opensPages: true,
+    demo: { name: bi("Zayy", "زِيّ"), about: bi("Women's clothing, bags and shoes.", "أزياء نسائية وحقائب وأحذية."), color: "#164e61", phone: "70 000 0000" },
+    build: zayyConfig,
+  },
+  {
+    id: "farha",
+    name: bi("Farha", "فرحة"),
+    tagline: bi("A bright, tidy store for children's clothes and toys", "متجر مرتّب ومبهج لملابس الأطفال وألعابهم"),
+    about: bi(
+      "A tall cover with the header over it, a soft grey page with white cards, a sunny yellow band and rows of products that slide. Then your reasons beside a picture, your brands, your customers' ratings and a dark footer. Change the words, the pictures and the colors as you like.",
+      "غلاف طويل والترويسة فوقه، وصفحة رمادية هادئة ببطاقات بيضاء، وشريط أصفر مشمس، وصفوف منتجات منزلقة. ثم مزايا متجرك بجانب صورة، والعلامات التي تبيعها، وتقييمات عملائك، وتذييل داكن. غيّر الكلمات والصور والألوان كما تحب.",
+    ),
+    price: THEME_PRICES.farha,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/farha.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("A tall cover under a see-through header", "غلاف طويل تحت ترويسة شفافة"),
+      bi("White product cards with a clear add to cart button", "بطاقات منتجات بيضاء بزر واضح للإضافة إلى السلة"),
+      bi("A yellow band for your offer or your story", "شريط أصفر لعرضك أو قصتك"),
+      bi("Product rows that slide, with arrows", "صفوف منتجات منزلقة بأسهم"),
+      bi("Your reasons beside a picture, and a row for your brands", "مزايا متجرك بجانب صورة، وصف للعلامات التي تبيعها"),
+      bi("Your customers' ratings, one at a time on a sky band", "تقييمات عملائك واحدًا تلو الآخر على شريط سماوي"),
+    ],
+    sampleProducts: farhaProducts,
+    rev: 1,
+    pages: farhaPages,
+    opensPages: true,
+    demo: { name: bi("Farha", "فرحة"), about: bi("Clothes and toys for children.", "ملابس وألعاب للأطفال."), color: "#004956", phone: "70 000 0000" },
+    build: farhaConfig,
+  },
+  {
+    id: "layan",
+    name: bi("Layan", "ليان"),
+    tagline: bi("A dressy store in black and sand, for abayas and modest wear", "متجر أنيق بالأسود والرملي، للعبايات والملابس المحتشمة"),
+    about: bi(
+      "A dark edge-to-edge cover with your name in the middle, a black line of moving words, and a white page with bold centered titles. Outlined cards, sand buttons, round categories and a near-black footer. Change the words, the pictures and the colors as you like.",
+      "غلاف داكن بعرض الصفحة واسمك في وسطه، وسطر أسود من الكلمات المتحركة، وصفحة بيضاء بعناوين عريضة في الوسط. بطاقات محددة وأزرار رملية وأقسام دائرية وتذييل شبه أسود. غيّر الكلمات والصور والألوان كما تحب.",
+    ),
+    price: THEME_PRICES.layan,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/layan.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("An edge-to-edge cover under a see-through header", "غلاف بعرض الصفحة تحت ترويسة شفافة"),
+      bi("A second photo and a button on it under the mouse", "صورة ثانية وزر فوقها عند مرور المؤشر"),
+      bi("A sliding product row with tabs", "صف منتجات منزلق بتبويبات"),
+      bi("Round categories and a wall of pictures with one big tile", "أقسام دائرية وجدار صور مع صورة كبيرة"),
+      bi("Your story beside a picture, and boxes of reasons", "قصتك بجانب صورة، ومربعات للمزايا"),
+      bi("A newsletter inside a near-black footer", "نشرة بريدية داخل تذييل شبه أسود"),
+    ],
+    sampleProducts: layanProducts,
+    rev: 1,
+    pages: layanPages,
+    opensPages: true,
+    demo: { name: bi("Layan", "ليان"), about: bi("Abayas and modest wear, sewn with care.", "عبايات وملابس محتشمة نخيطها بعناية."), color: "#d4a574", phone: "70 000 0000" },
+    build: layanConfig,
+  },
+
+  {
+    id: "hattaf",
+    name: bi("Hattaf", "هتاف"),
+    tagline: bi("A bright, busy sports shop, for shirts, kits and fan gear", "متجر رياضي مشرق ومليء بالمنتجات، للقمصان والأطقم ومستلزمات المشجعين"),
+    about: bi(
+      "A white page, square dark buttons and tall product pictures, so the colors of your products stand out. Offers, categories, new arrivals and best sellers follow each other, with one dark band for your big news. Change the words, the pictures and the colors as you like.",
+      "صفحة بيضاء وأزرار داكنة مربعة وصور منتجات طويلة، لتبرز ألوان منتجاتك. تتتابع العروض والأقسام والجديد والأكثر طلبًا، مع شريط داكن واحد لأهم أخبارك. غيّر الكلمات والصور والألوان كما تحب.",
+    ),
+    price: THEME_PRICES.hattaf,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/hattaf.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("A cover with a big picture on one side and your words on the other", "غلاف بصورة كبيرة في جهة وكلماتك في الجهة الأخرى"),
+      bi("Tall product cards that show the second picture under the mouse", "بطاقات منتجات طويلة تُظهر الصورة الثانية عند مرور المؤشر"),
+      bi("Category pictures, offers, new arrivals and best sellers", "صور للأقسام، وعروض، ومنتجات جديدة، والأكثر طلبًا"),
+      bi("Sizes on the product page and as a filter", "المقاسات في صفحة المنتج وفي التصفية"),
+      bi("Reviews, questions that open and close, and a journal", "آراء العملاء، وأسئلة تُفتح وتُغلق، ومدونة"),
+      bi("A newsletter inside a clean white footer", "نشرة بريدية داخل تذييل أبيض مرتب"),
+    ],
+    sampleProducts: hattafProducts,
+    rev: 1,
+    pages: hattafPages,
+    opensPages: true,
+    demo: { name: bi("Hattaf", "هتاف"), about: bi("Shirts, scarves and balls for the people who sing until the last minute.", "قمصان وأوشحة وكرات لمن يغنّي حتى آخر دقيقة."), color: "#2e2e2e", phone: "70 000 0000" },
+    build: hattafConfig,
+  },
+  {
+    id: "khatwa",
+    name: bi("Khatwa", "خطوة"),
+    tagline: bi("A deep green store for shoes and bags", "متجر بأخضر داكن للأحذية والحقائب"),
+    about: bi(
+      "White pages, deep green bars, a big moving line of words, square photos and light titles. Change the words, the pictures and the colors as you like.",
+      "صفحات بيضاء وأشرطة خضراء داكنة، وسطر كلمات كبير متحرك، وصور مربعة، وعناوين رفيعة. غيّر الكلمات والصور والألوان كما تحب.",
+    ),
+    price: THEME_PRICES.khatwa,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/khatwa.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("Edge-to-edge photos between the product rows", "صور بعرض الصفحة بين صفوف المنتجات"),
+      bi("An edge-to-edge cover and a big moving line of words", "غلاف بعرض الصفحة وسطر كلمات كبير متحرك"),
+      bi("Category pictures with one big tile", "صور أقسام مع صورة كبيرة"),
+      bi("Product rows with tabs, and a second photo under the mouse", "صفوف منتجات بتبويبات، وصورة ثانية عند مرور المؤشر"),
+      bi("Your story beside a picture", "قصتك بجانب صورة"),
+      bi("A newsletter inside a deep green footer", "نشرة بريدية داخل تذييل أخضر داكن"),
+    ],
+    sampleProducts: khatwaProducts,
+    rev: 1,
+    pages: khatwaPages,
+    opensPages: true,
+    demo: { name: bi("Khatwa", "خطوة"), about: bi("Shoes and bags for every day.", "أحذية وحقائب لكل يوم."), color: "#17331a", phone: "70 000 0000" },
+    build: khatwaConfig,
+  },
+  {
+    id: "majlis",
+    name: bi("Majlis", "مجلس"),
+    tagline: bi("A calm furniture store in black and white", "متجر أثاث هادئ بالأبيض والأسود"),
+    about: bi(
+      "A wide dark cover with the header over it, rooms as pictures, products in tabs, your story and a journal. Black, white and soft grey with square corners. Change the words, the pictures and the colors and it fits any store.",
+      "غلاف داكن عريض والترويسة فوقه، وغرف بالصور، ومنتجات في تبويبات، وقصتك ومدوّنة. أسود وأبيض ورمادي هادئ بحواف مربعة. غيّر الكلمات والصور والألوان فيناسب أي متجر.",
+    ),
+    price: THEME_PRICES.majlis,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/majlis.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("A full-width cover with the header over it", "غلاف بعرض الصفحة والترويسة فوقه"),
+      bi("Add to cart appears on the picture under the mouse", "زر الإضافة إلى السلة يظهر على الصورة تحت المؤشر"),
+      bi("Picture tiles with white name labels", "مربعات صور بأسماء على بطاقات بيضاء"),
+      bi("Your story beside a picture, and a wide photo band", "قصتك بجانب صورة، وشريط صورة عريض"),
+      bi("Titles and products fade in on scroll", "العناوين والمنتجات تظهر بهدوء مع التمرير"),
+    ],
+    sampleProducts: majlisProducts,
+    rev: 1,
+    pages: majlisPages,
+    opensPages: true,
+    demo: { name: bi("Majlis", "مجلس"), about: bi("Sofas, tables, beds and lamps for every room.", "كنب وطاولات وأسرّة ومصابيح لكل غرفة."), color: "#0d0d0d", phone: "70 000 0000" },
+    build: majlisConfig,
+  },
+  {
+    id: "masar",
+    name: bi("Masar", "مَسار"),
+    tagline: bi("A streetwear store with wide photos and light serif titles", "متجر ملابس شارع بصور عريضة وعناوين أنيقة"),
+    about: bi(
+      "Near-black on white with one red. A slideshow, product rows, your categories in pictures, wide photo bands and your story. Change the words, the pictures and the colors as you like.",
+      "أسود على أبيض مع أحمر واحد. صور متحركة، وصفوف منتجات، وأقسامك بالصور، وشرائط صور عريضة، وقصتك. غيّر الكلمات والصور والألوان كما تشاء.",
+    ),
+    price: THEME_PRICES.masar,
+    tags: [bi("Bastah design", "تصميم بسطة")],
+    shot: "/themes/masar.webp",
+    features: [
+      bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
+      bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
+      bi("A slideshow cover", "غلاف بصور متحركة"),
+      bi("Your categories in pictures", "أقسامك بالصور"),
+      bi("Your name in the middle, with the menu beside it and the cart as a word", "اسمك في المنتصف والقائمة بجانبه والسلة مكتوبة ككلمة"),
+      bi("Product cards with the add button on the picture", "بطاقات منتجات وزر الإضافة على الصورة"),
+      bi("A wide photo band and your story beside a picture", "شريط صورة عريض وقصتك بجانب صورة"),
+      bi("A newsletter and a footer with your own columns", "نشرة بريدية وتذييل بأعمدتك الخاصة"),
+    ],
+    sampleProducts: masarProducts,
+    rev: 1,
+    pages: masarPages,
+    opensPages: true,
+    demo: { name: bi("Masar", "مَسار"), about: bi("Streetwear, shoes and skateboards.", "ملابس شارع وأحذية وألواح تزلج."), color: "#060606", phone: "70 000 0000" },
+    build: masarConfig,
   },
 ];
 
@@ -484,7 +1251,7 @@ export function lookOf(c: StorefrontConfig): ThemeLook {
 
 /* ---------------- Footer links on the buyer's store ---------------- */
 
-/* A theme's sample pages (9100 to 9399) are not in the buyer's store: a link to one goes to his own page of the same kind (see matchPage) */
+/* A theme's sample pages (9100 to 9699) are not in the buyer's store: a link to one goes to his own page of the same kind (see matchPage) */
 let samples: Map<number, InfoPage> | null = null;
 const sampleOf = (id: number) => (samples ??= new Map(themes.flatMap((t) => t.pages?.() ?? []).map((p) => [p.id, p] as const))).get(id);
 /** The title of a theme's sample page, to find his page of the same kind */
@@ -494,28 +1261,42 @@ const sampleWords = (id: number) => { const p = sampleOf(id); return p ? [p.titl
 let themeCols: Map<string, FooterColumn[]> | null = null;
 const sameBi = (a?: Bi, b?: Bi) => (a?.en ?? "") === (b?.en ?? "") && (a?.ar ?? "") === (b?.ar ?? "");
 /** A footer column a theme put there and he never changed: its title and every link's words are the theme's (its links may have
-    been pointed at his pages, or dropped). Such a column goes when another design is put on. */
-function fromATheme(col: FooterColumn): boolean {
+    been pointed at his pages and named as they are, or dropped). Such a column goes when another design is put on. */
+function fromATheme(col: FooterColumn, pages: InfoPage[]): boolean {
+  const asHisPage = (theme: FooterTab, l: FooterTab) => {
+    const was = pageIdOf(theme.link), now = pageIdOf(l.link);
+    const page = was !== null && samplePageId(was) && now !== null ? pages.find((p) => p.id === now) : undefined;
+    return !!page && sameBi(l.label, pageWords(page, theme.label));
+  };
   if (!themeCols) {
     themeCols = new Map();
     for (const t of [defaultTheme, ...themes]) {
       for (const c of footerColumns(t.build("en", { samples: false }).footer)) if (c.kind === "custom") themeCols.set(c.id, [...(themeCols.get(c.id) ?? []), c]);
     }
   }
-  return (themeCols.get(col.id) ?? []).some((t) => sameBi(t.title, col.title) && (col.links ?? []).every((l) => (t.links ?? []).some((x) => x.id === l.id && sameBi(x.label, l.label))));
+  return (themeCols.get(col.id) ?? []).some((t) => sameBi(t.title, col.title) && (col.links ?? []).every((l) => (t.links ?? []).some((x) => x.id === l.id && (sameBi(x.label, l.label) || asHisPage(x, l)))));
 }
+/** The words of a link to one of his pages: the page's own title, in a language it has none the theme's word */
+const pageWords = (p: { title: Bi }, label: Bi): Bi => ({ en: p.title.en?.trim() ? p.title.en : label.en, ar: p.title.ar?.trim() ? p.title.ar : label.ar });
 
 type NavLink = StorefrontConfig["nav"]["links"][number];
 /* The menu links Bastah's themes come with */
 let themeNav: NavLink[] | null = null;
 /** A header link a theme brought and he never changed: its words, where it leads and its color are a theme's, and it is no
-    dropdown (a theme's link he made a dropdown of, or pointed or colored himself, is his: it stays) */
-const fromThemeNav = (l: NavLink) => !l.menu && (themeNav ??= [defaultTheme, ...themes].flatMap((t) => t.build("en", { samples: false }).nav.links)).some((x) => sameBi(x, l) && (x.to ?? "") === (l.to ?? "") && (x.color ?? "") === (l.color ?? ""));
+    dropdown but the one a theme wrote (a theme's link he made a dropdown of, or pointed or colored himself, is his: it stays) */
+/* (in any order of its fields: a saved design writes them in its own) */
+const menuShape = (m: NavLink["menu"]) => JSON.stringify(m ?? null, (k, v) => (k === "id" || k === "key" ? undefined : v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1))) : v));
+const fromThemeNav = (l: NavLink) => (themeNav ??= [defaultTheme, ...themes].flatMap((t) => t.build("en", { samples: false }).nav.links)).some((x) => sameBi(x, l) && (x.to ?? "") === (l.to ?? "") && (x.color ?? "") === (l.color ?? "") && menuShape(x.menu) === menuShape(l.menu));
 /** The menu links of a store with a new design put on: the links he wrote himself stay; links a theme brought (as it wrote them)
-    go, and the new design's links fill a menu that has none of his. */
-function mergeNavLinks(cur: NavLink[] | undefined, theirs: NavLink[]): NavLink[] {
-  const mine = (cur ?? []).filter((l) => !fromThemeNav(l));
-  return mine.length ? mine : theirs;
+    go, and the new design's links fill a menu that has none of his. A menu that mixed both keeps his and gets the new design's
+    links beside them (but one to a place his own already lead to; a dropdown always comes, it leads to more than one), so a link he renamed does not cost him the others. */
+function mergeNavLinks(cur: NavLink[] | undefined, theirs: NavLink[], was: { id: string }[] = [], now: { id: string }[] = []): NavLink[] {
+  /* a link of his to a block of the old design that the new one does not have would be hidden from customers: it leads to the products */
+  const lost = (to?: string) => !!to && was.some((s) => s.id === to) && !now.some((s) => s.id === to);
+  const mine = (cur ?? []).filter((l) => !fromThemeNav(l)).map((l) => (lost(l.to) ? { ...l, to: "products" } : l));
+  if (!mine.length) return theirs;
+  if (mine.length === (cur ?? []).length) return mine;
+  return [...mine, ...theirs.filter((t) => !mine.some((m) => sameBi(m, t) || (!!t.to && !t.menu && m.to === t.to)))];
 }
 /** The places of his header links that go when a design is put on (see mergeNavLinks): the side menu forgets them (dropNavHidden) */
 const navGone = (cur: NavLink[] | undefined): number[] => (cur ?? []).flatMap((l, i) => (fromThemeNav(l) ? [i] : []));
@@ -530,8 +1311,9 @@ function pageLinker(pages: InfoPage[]) {
     if (id !== null && !samplePageId(id)) return has.has(id) ? x : null;
     if (id === null && x.link.trim()) return x;
     const m = matchPage([...(id !== null ? sampleWords(id) : []), x.label.en, x.label.ar], live);
-    /* No shipping page: the returns policy is the closest (and it is named as his page is) */
-    if (m) return { ...x, link: `page:${m.page.id}`, label: m.near ? { ...m.page.title } : x.label };
+    /* No shipping page: the returns policy is the closest (and it is named as his page is). A sample page's link takes his
+       page's own title too: a theme's "Exchanges" is his "Return policy" */
+    if (m) return { ...x, link: `page:${m.page.id}`, label: m.near || id !== null ? pageWords(m.page, x.label) : x.label };
     /* An empty link the theme left for him to fill stays; a sample page he does not have goes */
     return id === null ? x : null;
   };
@@ -572,7 +1354,7 @@ export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Foo
      theme brought, as that theme wrote it, is not his: it goes with that theme. */
   const ids = new Set(look.columns.map((c) => c.id));
   const mine = footerColumns(cur)
-    .filter((col) => col.kind === "custom" && !ids.has(col.id) && !fromATheme(col))
+    .filter((col) => col.kind === "custom" && !ids.has(col.id) && !fromATheme(col, pages))
     .map((col) => ({ ...col, links: fixLinks(col.links, fix) }))
     .filter((col) => col.links.length);
   f.columns = [...theirs, ...mine];
@@ -589,7 +1371,7 @@ export function composeDesign(cur: StorefrontConfig, look: ThemeLook, pages?: In
   /* the theme's links to its sample pages lead to his own pages (or his products) */
   return relinkPages(
     withThemeLook(cur, l, {
-      navLinks: mergeNavLinks(cur.nav?.links, l.nav?.links ?? []),
+      navLinks: mergeNavLinks(cur.nav?.links, l.nav?.links ?? [], cur.sections, l.sections),
       navGone: navGone(cur.nav?.links),
       footer: mergeFooter(cur.footer, l.footer, list),
       showLogo: (theirs) => keptShowLogo(cur, theirs),
@@ -608,7 +1390,7 @@ export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages
   const list = pages ?? loadPages();
   return relinkPages(
     withThemeLook(cur, { ...b, categoryPage: categoryLook(b.categoryPage) ?? {} }, {
-      navLinks: mergeNavLinks(cur.nav?.links, b.nav.links),
+      navLinks: mergeNavLinks(cur.nav?.links, b.nav.links, cur.sections, b.sections),
       navGone: navGone(cur.nav?.links),
       footer: mergeFooter(cur.footer, { ...b.footer, columns: footerColumns(b.footer) }, list),
       showLogo: (theirs) => keptShowLogo(cur, theirs),
