@@ -14,9 +14,10 @@ export const nameTooLong = (max: number) => ({ en: `Names can be up to ${max} le
 const NEAR = 10;
 
 /** The small "52/60" under a name field: nothing while it is short, red with a message once it is over.
-    hideMessage: the field already shows the same mistake (after pressing save), so only the number is shown. */
-export function LengthCounter({ value, max, lang, id, hideMessage = false }: { value: string; max: number; lang: "en" | "ar"; id?: string; hideMessage?: boolean }) {
-  const n = lineLength(value);
+    hideMessage: the field already shows the same mistake (after pressing save), so only the number is shown.
+    count: the length the field is checked by, when it is not a one-line text (a message of several lines keeps its lines). */
+export function LengthCounter({ value, max, lang, id, hideMessage = false, count }: { value: string; count?: number; max: number; lang: "en" | "ar"; id?: string; hideMessage?: boolean }) {
+  const n = count ?? lineLength(value);
   if (n < max - NEAR) return null;
   const over = n > max;
   return (

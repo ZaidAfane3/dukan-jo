@@ -61,7 +61,7 @@ const FLY_MS = 650;
 /* login: "Connect with Instagram" (Meta's sign-in) can be offered: the server has its Meta settings
    (components/instagramConnect.ts) */
 type Status = { on: boolean; maxPosts: number; connected: boolean; username?: string; login?: boolean };
-type Fail = "pictures" | "full" | "gone" | "too-big" | "plan";
+type Fail = "pictures" | "full" | "day" | "gone" | "too-big" | "plan";
 type Summary = { added: number; skipped: number; failed: number; why: Fail[]; stopped: string | null; left: number; landed: string[] };
 
 /* Arabic counts: «منشور واحد», «منشوران», «3 منشورات», «11 منشورًا» */
@@ -131,6 +131,7 @@ const copy = {
     why: {
       pictures: "تعذّر تنزيل صور بعض المنشورات.",
       full: "امتلأت مساحة الصور في متجرك.",
+      day: "رفعت الكثير من الصور اليوم. حاول مرة أخرى غدًا.",
       gone: "بعض المنشورات لم تعد موجودة على إنستغرام.",
       "too-big": "قائمة منتجاتك كبيرة جدًا لإضافة المزيد.",
       plan: "وصلت إلى عدد المنتجات في باقتك.",
@@ -207,6 +208,7 @@ const copy = {
     why: {
       pictures: "Some posts' pictures couldn't be downloaded.",
       full: "Your store's space for pictures is full.",
+      day: "You've uploaded a lot of pictures today. Try again tomorrow.",
       gone: "Some posts are no longer on Instagram.",
       "too-big": "Your product list is too big to add more.",
       plan: "You've reached your plan's number of products.",
@@ -342,6 +344,9 @@ export function InstagramLinked({ lang }: { lang: Lang }) {
   );
 }
 
+/** The posts just made into products, marked; a list that was never read stays unread (null), never an empty one */
+export const markImported = <T extends { id: string; imported?: boolean }>(posts: T[] | null, done: ReadonlySet<string>): T[] | null => posts && posts.map((p) => (done.has(p.id) ? { ...p, imported: true } : p));
+
 function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowHidden, onShowImported }: { lang: Lang; status: Status; setStatus: (s: Status) => void; back: ConnectReturn | null; onClose: () => void; onImported: () => void; onShowHidden: () => void; onShowImported: () => void }) {
   const t = copy[lang];
   const cc = connectCopy[lang];
@@ -468,7 +473,12 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
     const ids = new Set(itemsNow.current.map((x) => x.id));
     if (posts) setChosen(new Set(open.filter((p) => ids.has(p.id)).map((p) => p.id)));
     setNeedConnect(false);
+    toPicking();
+  };
+  /* the posts are read again when they never were (a draft imported before they arrived, or after they failed to load) */
+  const toPicking = () => {
     setView("pick");
+    if (status.connected && posts === null && !loading && !problem) void load();
   };
   /* the first screen's entrance played: once per opening of the window, not again on coming back to it from the draft */
   const introPlayed = useRef(false);
@@ -497,7 +507,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
     setAskDelete(false);
     updateItems(() => [], true);
     setChosen(new Set(open.map((p) => p.id)));
-    setView("pick");
+    toPicking();
   };
   const removeItem = (id: string) => {
     updateItems((cur) => cur.filter((x) => x.id !== id));
@@ -506,7 +516,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
       next.delete(id);
       return next;
     });
-    if (itemsNow.current.length === 0) setView("pick");
+    if (itemsNow.current.length === 0) toPicking();
   };
 
   /* the import: the reviewed products in his order, IMPORT_BATCH per call, each call's posts on their own, with his
@@ -580,7 +590,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
     }
     importing.finish(s.failed === 0);
     /* the posts made into products are marked and no longer picked */
-    setPosts((cur) => (cur ?? []).map((p) => (done.has(p.id) ? { ...p, imported: true } : p)));
+    setPosts((cur) => markImported(cur, done));
     setChosen((cur) => new Set([...cur].filter((id) => !done.has(id))));
     /* a call with no answer (cut off, no connection) may still have added its products on the server: fetched too */
     if (s.added || s.stopped === "offline") {
@@ -646,7 +656,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
       {summary.left > 0 && items.length > 0 ? (
         <button type="button" onClick={() => { setSummary(null); setView("review"); }} className={ghost}>{t.backToDraft}</button>
       ) : (
-        <button type="button" onClick={() => { setSummary(null); setView("pick"); }} className={ghost}>{t.again}</button>
+        <button type="button" onClick={() => { setSummary(null); toPicking(); }} className={ghost}>{t.again}</button>
       )}
       {summary.added > 0 ? (
         <button type="button" onClick={onShowImported} className={ink}>{t.seeImported}</button>

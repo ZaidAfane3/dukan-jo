@@ -23,6 +23,7 @@ import { merchantMoney, roundFils } from "./moneyText";
 import { cancelDate, deliveryWaived, lineCostAtSale, paidDate, partsOf, refundDate, STEP1_DATA, stepsOf } from "./orderFacts";
 import { orderStatusName, ordersCopy } from "./ordersContent";
 import type { Product } from "./records";
+import { inLang, KNOWN_CITIES } from "./safeOrder";
 import { profitIn, promotionName, promotionNames, summaryFigures, wayOf } from "./sectionNumbers";
 import { collectInPeriod, customerKey, customerTotals, divFils, freeDeliveryEntries, fromFils, inventoryReport, isSale, isTestOrder, orderAt, orderSplit, ordersReport, orderVat, paymentsReport, periodSpans, placedOrders, ratePercent, refundsIn, saleEntries, salesFigures, saleState, soldIn, toFils, type CountedOrder, type Period, type SalesFigures, type Span } from "./storeNumbers";
 import { dayNumberOfKey, dayNumberStart, jordanDayKey, jordanDayNumber, jordanDays, JORDAN_TZ, keyOfDayNumber } from "./jordanTime";
@@ -251,6 +252,9 @@ export type Column<R> = {
   /* not a sum, but read off the whole period's row (FileDef.total) on the "Total" line: an average over the span */
   whole?: true;
   value: (r: R, x: Ctx) => Raw;
+  /* a text cell as the file writes it: kept as saved (a city in the language it was chosen in, and a closed month's cells
+     never change), put in the file's language only when the file is shown */
+  shown?: (v: string, lang: Lang) => string;
   /* the "Total" line's value when it is not a plain sum (an average, a rate) */
   total?: (rows: R[], x: Ctx) => Raw;
 };
@@ -279,6 +283,7 @@ const PAY_NAMES = { cash: ["الدفع عند الاستلام", "Cash on delive
 const payName = (k: keyof typeof PAY_NAMES, x: Ctx) => x.t(PAY_NAMES[k][0], PAY_NAMES[k][1]);
 const WAY_NAMES = { dukkan: ["شحن بسطة", "Bastah Ship"], own: ["مندوبك الخاص", "Your own courier"], pickup: ["استلام من المتجر", "Pickup from the store"], nothing: ["لا شيء للتوصيل", "Nothing to deliver"], none: ["لم تُختر بعد", "Not chosen yet"] } as const;
 const LEVEL_NAMES: Record<string, readonly [string, string]> = { standard: ["عادي", "Standard"], express: ["سريع", "Express"], sameDay: ["في نفس اليوم", "Same day"] };
+const cityShown = (v: string, lang: Lang) => inLang(v, KNOWN_CITIES, lang);
 const pair = (x: Ctx, p: readonly [string, string]) => x.t(p[0], p[1]);
 
 /* ============================== 1. Sales (one row per day) ============================== */
@@ -506,7 +511,7 @@ function channelText(o: ReportOrder, x: Ctx): string {
 function productsText(o: ReportOrder, x: Ctx): string {
   return (o.items ?? [])
     .map((l) => {
-      const opts = [l.size, l.colour ? (x.lang === "ar" ? l.colour.ar || l.colour.en : l.colour.en || l.colour.ar) : ""].filter(Boolean).join("، ");
+      const opts = [l.size, l.colour ? (x.lang === "ar" ? l.colour.ar || l.colour.en : l.colour.en || l.colour.ar) : ""].filter(Boolean).join(x.lang === "ar" ? "، " : ", ");
       return `${l.name}${opts ? ` (${opts})` : ""} × ${l.qty}`;
     })
     .join(" · ");
@@ -554,8 +559,8 @@ const LINES: FileDef<LineRow> = {
     col<LineRow>({ id: "status", end: true, ar: "الحالة في نهاية الفترة", en: "Status at the end of the period", kind: "text", on: true, value: (r, x) => statusName(r, x) }),
     col<LineRow>({ id: "channel", ar: "القناة", en: "Channel", kind: "text", value: (r, x) => channelText(r.o, x) }),
     col<LineRow>({ id: "customer", ar: "اسم العميل", en: "Customer name", kind: "text", on: true, value: (r) => r.o.customer }),
-    col<LineRow>({ id: "city", ar: "المدينة", en: "City", kind: "text", value: (r) => r.o.city ?? "" }),
-    col<LineRow>({ id: "products", ar: "المنتجات والكميات", en: "Products and quantities", kind: "text", value: (r, x) => productsText(r.o, x) }),
+    col<LineRow>({ id: "city", ar: "المدينة", en: "City", kind: "text", value: (r) => r.o.city ?? "", shown: cityShown }),
+    col<LineRow>({ id: "products", ar: "المنتجات والكميات", en: "Products and quantities", kind: "text", value: (r, x) => productsText(r.o, x), shown: (v, lang) => (lang === "ar" ? v : v.replace(/ \(([^()]*)\)(?= × \d)/g, (s) => s.replace(/، /g, ", "))) }),
     col<LineRow>({ id: "gross", ar: "إجمالي المبيعات", en: "Gross sales", kind: "money", sum: true, value: (r) => r.m.gross }),
     col<LineRow>({ id: "discount", ar: "خصم المنتجات", en: "Product discount", kind: "money", sum: true, value: (r) => r.m.discount }),
     col<LineRow>({ id: "discountCode", ar: "كود الخصم", en: "Discount code", kind: "text", value: (r, x) => promotionNames(r.o).map((n) => promotionName(n, x.lang)).join(x.lang === "ar" ? "، " : ", ") }),
@@ -651,7 +656,7 @@ const CUSTOMERS: FileDef<CustomerRow> = {
   rows: customerRows,
   columns: [
     col<CustomerRow>({ id: "customer", ar: "العميل", en: "Customer", kind: "text", on: true, legacy: true, value: (r) => r.name }),
-    col<CustomerRow>({ id: "city", ar: "المدينة", en: "City", kind: "text", legacy: true, value: (r) => r.city }),
+    col<CustomerRow>({ id: "city", ar: "المدينة", en: "City", kind: "text", legacy: true, value: (r) => r.city, shown: cityShown }),
     col<CustomerRow>({ id: "orders", ar: "الطلبات", en: "Orders", kind: "count", on: true, legacy: true, value: (r) => r.orders }),
     col<CustomerRow>({ id: "spent", ar: "المشتريات", en: "Spent", kind: "money", on: true, legacy: true, value: (r) => r.spent }),
     /* «متوسط الطلب»: net sales ÷ sold orders, as everywhere (owner) */
@@ -768,7 +773,7 @@ const INVENTORY: FileDef<StockRow> = {
   rows: stockRows,
   columns: [
     col<StockRow>({ id: "product", ar: "المنتج", en: "Product", kind: "text", on: true, legacy: true, value: (r) => r.name }),
-    col<StockRow>({ id: "category", ar: "التصنيف", en: "Category", kind: "text", value: (r) => (r.p ? r.p.categories?.join("، ") || r.p.category || "" : "") }),
+    col<StockRow>({ id: "category", ar: "التصنيف", en: "Category", kind: "text", value: (r, x) => (r.p ? r.p.categories?.join(x.lang === "ar" ? "، " : ", ") || r.p.category || "" : ""), shown: (v, lang) => (lang === "ar" ? v : v.replace(/، /g, ", ")) }),
     col<StockRow>({ id: "brand", ar: "العلامة التجارية", en: "Brand", kind: "text", value: (r) => r.p?.brand ?? "" }),
     col<StockRow>({ id: "price", ar: "السعر الأصلي", en: "Regular price", kind: "money", legacy: true, value: (r) => r.p?.price ?? null }),
     col<StockRow>({ id: "sale", ar: "سعر التخفيض", en: "Sale price", kind: "money", legacy: true, value: (r) => r.p?.sale ?? null }),
@@ -1162,7 +1167,7 @@ export function formatFile(f: FrozenFile, ids: readonly string[]): Built {
   const head = cols.map((c, i) => (at[i] >= 0 ? f.head[at[i]] : `${lang === "ar" ? c.ar : c.en}${c.kind === "money" ? ` (${cur})` : ""}`));
   if (f.note !== null) return { rows: [head, [f.note, ...head.slice(1).map(() => "")]], top: [], untracked: true };
   const cell = (row: readonly Raw[], i: number) => (at[i] >= 0 ? cellText(cols[i].kind, row[at[i]], x) : "");
-  const rows = [head, ...f.cells.map((r) => cols.map((_, i) => cell(r, i)))];
+  const rows = [head, ...f.cells.map((r) => cols.map((c, i) => (c.shown ? c.shown(cell(r, i), lang) : cell(r, i))))];
   if (!f.cells.length) rows.push([t("لا بيانات في هذه الفترة", "No data in this period"), ...head.slice(1).map(() => "")]);
   else if (f.total && cols.some(totalled)) {
     const total = f.total;

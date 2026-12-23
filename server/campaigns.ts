@@ -16,9 +16,11 @@ import { db } from "./db";
 import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
 import { campaignFoot, campaignTestSubject } from "./emailWords";
 import { resendTurn } from "./resendPace";
+import { changedMeanwhile, sameValue } from "./sameSetting";
 import { readSetting, readSettings, type Reader } from "./settings";
 import type { CampaignLimits } from "@/components/diwan/platformSettings";
 import { promoKey, promoOffAmong, shopperReady } from "./shoppers";
+import { inTransaction } from "./tickets";
 import { campaignEmailsUsed, ordersPaused, planHas, planOf, planRefusal } from "./plans";
 import { planWithMore, type PlanId } from "@/components/plans";
 
@@ -450,12 +452,18 @@ export type SaveResult =
   | { status: 200; body: { result: "ok"; campaign: Campaign } }
   | { status: 400; body: { result: "invalid"; problems: CampaignProblem[] } }
   | { status: 404; body: { result: "none" } }
-  | { status: 409; body: { result: "not-draft" | "too-many-drafts" } };
+  | { status: 409; body: { result: "not-draft" | "too-many-drafts" } }
+  /* another tab saved the draft since the form was filled: nothing saved; the draft as it is now */
+  | { status: 409; body: { result: "changed"; campaign: Campaign } };
+
+/* what a draft's form holds, as saved */
+const wordsOf = ({ channel, subject, heading, body, buttonLabel, buttonUrl, audience }: Campaign) => ({ channel, subject, heading, body, buttonLabel, buttonUrl, audience });
 
 const sealed = (s: string) => (s ? seal(s) : null);
 
 /** Saves a draft: a new one (id null) or one of his drafts, from { channel, subject, heading, body, buttonLabel,
-    buttonUrl, audience }. A campaign that already started can't change. */
+    buttonUrl, audience }. A campaign that already started can't change. `was` in the body: the texts and audience the
+    form was filled from ("changed" when others are saved by now). */
 export async function saveDraft(accountId: string, id: string | null, body: Record<string, unknown>): Promise<SaveResult> {
   const pool = await db();
   const c = cleanContent(body);
@@ -466,13 +474,21 @@ export async function saveDraft(accountId: string, id: string | null, body: Reco
   const values = [accountId, c.channel, sealed(c.subject), sealed(c.heading), sealed(c.body), sealed(c.buttonLabel), sealed(c.buttonUrl), JSON.stringify(audience)];
   if (id !== null) {
     if (!/^\d{1,18}$/.test(id)) return { status: 404, body: { result: "none" } };
-    const { rows } = await pool.query(
-      `UPDATE store_campaigns SET channel = $2, subject = $3, heading = $4, body = $5, button_label = $6, button_url = $7, audience = $8::jsonb, updated_at = now()
-        WHERE id = $9 AND account_id = $1 AND status = 'draft' RETURNING ${COLUMNS}`,
-      [...values, id],
-    );
-    if (rows[0]) return { status: 200, body: { result: "ok", campaign: rowOf(rows[0]) } };
-    return (await campaignOf(accountId, id)) ? { status: 409, body: { result: "not-draft" } } : { status: 404, body: { result: "none" } };
+    return inTransaction(async (q): Promise<SaveResult> => {
+      const old = (await q.query(`SELECT ${COLUMNS} FROM store_campaigns WHERE id = $1 AND account_id = $2 FOR UPDATE`, [id, accountId])).rows[0];
+      if (!old) return { status: 404, body: { result: "none" } };
+      const cur = rowOf(old);
+      if (cur.status !== "draft") return { status: 409, body: { result: "not-draft" } };
+      /* the same save sent again after a lost answer is already there: ok */
+      if (changedMeanwhile(body.was, wordsOf(cur)))
+        return sameValue({ ...c, audience }, wordsOf(cur)) ? { status: 200, body: { result: "ok", campaign: cur } } : { status: 409, body: { result: "changed", campaign: cur } };
+      const { rows } = await q.query(
+        `UPDATE store_campaigns SET channel = $2, subject = $3, heading = $4, body = $5, button_label = $6, button_url = $7, audience = $8::jsonb, updated_at = now()
+          WHERE id = $9 AND account_id = $1 RETURNING ${COLUMNS}`,
+        [...values, id],
+      );
+      return { status: 200, body: { result: "ok", campaign: rowOf(rows[0]) } };
+    });
   }
   const { rows } = await pool.query(
     `INSERT INTO store_campaigns (account_id, channel, subject, heading, body, button_label, button_url, audience)
@@ -499,6 +515,8 @@ export type StartResult =
   /* not-draft: it started already (a second press, another tab); no-recipients: nobody to send to; mobile-soon: SMS /
      WhatsApp can't be sent yet */
   | { status: 409; body: { result: "not-draft" | "no-recipients" | "mobile-soon"; status?: CampaignStatus } }
+  /* the draft was saved with other words or filters after the ones he confirmed (another tab): the draft as it is now */
+  | { status: 409; body: { result: "changed"; campaign: Campaign } }
   | { status: 423; body: { result: "suspended" } }
   /* his plan has no campaigns (`plan`: the lowest that does) */
   | { status: 403; body: ReturnType<typeof planRefusal> }
@@ -514,8 +532,9 @@ export type StartResult =
 
 /** "Send now": starts one of his drafts (see the top of this file). Everything is checked and the recipients fixed in
     one transaction, under a lock per store, so two presses (or two tabs) start it once and two campaigns started at the
-    same moment can't both pass the wait between campaigns. */
-export async function startCampaign(accountId: string, id: string): Promise<StartResult> {
+    same moment can't both pass the wait between campaigns. `was`: the texts and audience he confirmed; others saved
+    since are never sent. */
+export async function startCampaign(accountId: string, id: string, was?: unknown): Promise<StartResult> {
   if (!/^\d{1,18}$/.test(id)) return { status: 404, body: { result: "none" } };
   /* the shopper tables set up first (the first call after a start alters store_orders): inside the transaction below,
      which reads store_orders before promoOffAmong, that setup would wait on it while it waits on the setup */
@@ -531,6 +550,7 @@ export async function startCampaign(accountId: string, id: string): Promise<Star
     if (!rows[0]) return await done({ status: 404 as const, body: { result: "none" as const } });
     const cur = rowOf(rows[0]);
     if (cur.status !== "draft") return await done({ status: 409 as const, body: { result: "not-draft" as const, status: cur.status } });
+    if (changedMeanwhile(was, wordsOf(cur))) return await done({ status: 409 as const, body: { result: "changed" as const, campaign: cur } });
     const shop = await shopOf(c, accountId);
     if (!shop || shop.status === "suspended") return await done({ status: 423 as const, body: { result: "suspended" as const } });
     const problems = campaignProblems(cur, shop.slug, true);
@@ -702,6 +722,18 @@ export function kickCampaigns(): void {
     });
 }
 
+/* Nothing is sending, but a stopped campaign's last batch may still be 'sending' (no clear answer when it was stopped):
+   the worker ends and wakes once, when the oldest of them is old enough for resumeStale to settle it. None left: no
+   timer. (Two servers may both wake: resumeStale's claim lets only one settle a batch.) */
+async function lookAgain(pool: Pool): Promise<void> {
+  const { rows } = await pool.query(
+    `SELECT EXTRACT(EPOCH FROM min(claimed_at) + make_interval(mins => ${STALE_MINUTES}) - now())::float8 AS wait FROM store_campaign_recipients WHERE status = 'sending'`,
+  );
+  const wait = rows[0]?.wait;
+  if (wait == null || run.retry) return;
+  run.retry = setTimeout(() => ((run.retry = null), kickCampaigns()), Math.min(STALE_MINUTES * 60, Math.max(5, Number(wait) + 1)) * 1000);
+}
+
 async function work(): Promise<void> {
   const pool = await db();
   let quiet = 0;
@@ -709,7 +741,7 @@ async function work(): Promise<void> {
     run.again = false;
     await resumeStale(pool);
     const { rows } = await pool.query(`SELECT id FROM store_campaigns WHERE status = 'sending' ORDER BY started_at, id`);
-    if (!rows.length) return;
+    if (!rows.length) return lookAgain(pool);
     let sentAny = false;
     let wait = 0;
     /* one batch of each campaign in turn, so one big campaign doesn't hold up the stores that start after it */

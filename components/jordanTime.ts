@@ -41,6 +41,9 @@ export function jordanParts(t: number): { y: number; m: number; d: number; h: nu
 /** The Jordan day a moment falls on, as a whole number (days since 1 January 1970 of that date) */
 export const jordanDayNumber = (t: number): number => Math.floor((t + offsetAt(t)) / DAY);
 
+/** How many Jordan days ago a moment was: 0 today, 1 yesterday (from one midnight to the next, never by 24 hours) */
+export const jordanDaysAgo = (t: number, now = Date.now()): number => jordanDayNumber(now) - jordanDayNumber(t);
+
 /** The Jordan date of a moment as YYYY-MM-DD */
 export function jordanDayKey(t: number): string {
   const p = jordanParts(t);
@@ -132,4 +135,11 @@ export function jordanDays(span: { from: number; to: number }, max = 400): { fro
     from = to;
   }
   return out;
+}
+
+/** An hour of the day in words (the same-day cut-off, the busiest hours): "1 pm" / «1 ظهرًا» */
+export function hourWords(h: number, lang: "en" | "ar"): string {
+  const n = h % 12 === 0 ? 12 : h % 12;
+  if (lang === "en") return `${n} ${h >= 12 ? "pm" : "am"}`;
+  return `${n} ${h < 12 ? "صباحًا" : h < 16 ? "ظهرًا" : h < 19 ? "عصرًا" : "مساءً"}`;
 }

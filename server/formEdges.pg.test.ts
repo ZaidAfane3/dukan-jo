@@ -95,4 +95,12 @@ describe.skipIf(!ok)("the store's forms on a local Postgres", () => {
     ];
     for (const r of others) expect(r.status).toBeLessThan(500);
   });
+
+  it("back in stock from an older page: a product, size or colour gone since is said, never a wrong email", async () => {
+    const stock = (await import("@/app/api/public/store/[slug]/back-in-stock/route")).POST as Post;
+    const ask = (more: object, email = `g${++n}@example.test`) => post(stock, "back-in-stock", { email, lang: "en", ...more });
+    for (const more of [{ product: 1, size: "99" }, { product: 1, colour: "gone1" }, { product: 77 }]) expect(await ask(more)).toEqual({ status: 409, body: { result: "gone" } });
+    expect(await ask({ product: 1, size: "44" })).toEqual({ status: 409, body: { result: "in-stock" } });
+    expect(await ask({ product: 1, size: "44" }, "not an email")).toEqual({ status: 400, body: { result: "invalid" } });
+  });
 });

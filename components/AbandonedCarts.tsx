@@ -8,6 +8,7 @@ import { demoActive } from "./demoSandbox";
 import { readTourCarts, type TourCart } from "./demoData";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { brandName, content } from "./content";
+import { jordanDaysAgo } from "./jordanTime";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { cleanOrder, parseList } from "./records";
@@ -190,7 +191,7 @@ const words = {
     steps: [
       ["تُركت", "أضاف العميل منتجات ولم يُكمل الطلب"],
       ["وصلها تذكير", "بريد إلكتروني باسم متجرك"],
-      ["عادت واشترت", "أكمل العميل طلبه بعد التذكير"],
+      ["عادت واشترت", "أكمل العميل طلبه"],
     ],
     all: "الكل",
     stages: "السلات حسب المرحلة",
@@ -792,7 +793,7 @@ export function AbandonedCarts() {
       const n = Math.max(1, Math.floor(h));
       return ar ? (n <= 1 ? "قبل ساعة" : n === 2 ? "قبل ساعتين" : `قبل ${n}${formOf(n) === "few" ? " ساعات" : " ساعة"}`) : n <= 1 ? "1 hour ago" : `${n} hours ago`;
     }
-    const d = Math.round(h / 24);
+    const d = Math.max(1, jordanDaysAgo(now - h * 3_600_000, now));
     return ar ? (d === 1 ? "أمس" : d === 2 ? "قبل يومين" : `قبل ${d}${formOf(d) === "few" ? " أيام" : " يومًا"}`) : d === 1 ? "Yesterday" : `${d} days ago`;
   };
   const pieces = (n: number) => (ar ? (n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : `${n} ${formOf(n) === "few" ? "منتجات" : "منتجًا"}`) : `${n} ${n === 1 ? "product" : "products"}`);

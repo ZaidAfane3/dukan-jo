@@ -27,7 +27,7 @@ import {
   type FileInput,
   type ReportOrder,
 } from "./reportColumns";
-import { readReports, reportCsv, reportTable, writeReports, REPORTS_KEY, type ReportInputs, type SavedReport } from "./reportFiles";
+import { readReports, reportCsv, reportTable, withReport, writeReports, REPORTS_KEY, type ReportInputs, type SavedReport } from "./reportFiles";
 import { paymentsReport, RANGE_PERIODS, toFils } from "./storeNumbers";
 
 /* ---------- a sample store ---------- */
@@ -178,7 +178,7 @@ describe("each file type's columns and values for a sample store", () => {
     expect(o["Date delivered"]).toBe("18 Dec 2026");
     expect(rows[0]).toMatchObject({ Channel: "By hand · WhatsApp", "Gross sales (JOD)": "12.345", "Paid or not at the end of the period": "Paid", "Cost of goods (JOD)": "Cost unknown" });
     expect(rows[2]).toMatchObject({ "Paid or not at the end of the period": "Test: nothing charged" });
-    expect(rows[3]).toMatchObject({ "Products and quantities": "Shirt (M، Red) × 1", "Delivery way and speed": "Your own courier · Evening", "Paid or not at the end of the period": "To collect" });
+    expect(rows[3]).toMatchObject({ "Products and quantities": "Shirt (M, Red) × 1", "Delivery way and speed": "Your own courier · Evening", "Paid or not at the end of the period": "To collect" });
     expect(rows[4]).toMatchObject({ "Status at the end of the period": "Cancelled", "Paid or not at the end of the period": "" });
     /* no Total line: cancelled and test orders are listed too */
     expect(rows.some((r) => Object.values(r).includes("Total"))).toBe(false);
@@ -276,6 +276,14 @@ describe("the column choice is kept with the report", () => {
     const r: SavedReport = { id: 1, name: "Month", section: 7, range: 2, format: 0, columns: ["number", "total", "paid"] };
     writeReports([r]);
     expect(readReports()).toEqual([r]);
+  });
+  it("an edit of a report deleted meanwhile in another tab brings it back; else it stays in its place", () => {
+    const [a, b]: SavedReport[] = [1, 2].map((id) => ({ id, name: `R${id}`, section: 0, range: 2, format: 0 }));
+    writeReports([b]);
+    writeReports(withReport(readReports(), { ...a, name: "Edited" }));
+    expect(readReports().map((r) => r.name)).toEqual(["Edited", "R2"]);
+    writeReports(withReport(readReports(), { ...b, name: "Second" }));
+    expect(readReports().map((r) => r.name)).toEqual(["Edited", "Second"]);
   });
   it("a report saved with the last 7 or 30 days or a custom range (no longer offered) reads as this month", () => {
     localStorage.setItem(REPORTS_KEY, JSON.stringify([

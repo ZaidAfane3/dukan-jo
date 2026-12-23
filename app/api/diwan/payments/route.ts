@@ -4,7 +4,7 @@ import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
 import { lookupKeys } from "@/server/crypto";
 import { db } from "@/server/db";
 import { dayOf } from "@/server/shopActions";
-import { likeText } from "@/server/shops";
+import { foldLike, foldSql } from "@/server/foldSql";
 import { readStoreNumber } from "@/server/storeNumber";
 import { audit, staffRoute, type Staff } from "@/server/staff";
 import { passwordAgain } from "@/server/staffConfirm";
@@ -42,14 +42,13 @@ async function payments(req: NextRequest, staff: Staff, exporting: boolean) {
   if (to) where.push(`x.paid_on <= ${add(to)}::date`);
   const q = (p.get("q") ?? "").trim().slice(0, 100);
   if (q) {
-    const like = add(likeText(q));
+    const like = add(foldLike(q));
     const [e, m] = lookupKeys(q);
     /* the owner's email and mobile are encrypted: found only when typed in full. A theme is found by its code name or
        the name the theme store gives it. */
     /* the store number, when what was typed is one (5 digits, «#48213» too) */
     const no = readStoreNumber(q);
-    where.push(`(s.name ILIKE ${like} OR s.slug ILIKE ${like} OR x.reference ILIKE ${like} OR x.theme_id ILIKE ${like}
-                 OR x.theme_name->>'en' ILIKE ${like} OR x.theme_name->>'ar' ILIKE ${like} OR a.email_hash = ${add(e)} OR a.phone_hash = ${add(m)}${
+    where.push(`(${["s.name", "s.slug", "x.reference", "x.theme_id", "x.theme_name->>'en'", "x.theme_name->>'ar'"].map((c) => `${foldSql(c)} LIKE ${like}`).join(" OR ")} OR a.email_hash = ${add(e)} OR a.phone_hash = ${add(m)}${
                    no === null ? "" : ` OR s.store_number = ${add(no)}`
                  })`);
   }

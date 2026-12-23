@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { brandName, content, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
-import { AnimatedNumber, RefreshButton } from "./reportBits";
+import { AnimatedNumber, pointed, RefreshButton } from "./reportBits";
 import { demoActive, storageEventIs } from "./demoSandbox";
 import { orderStatusName, ordersCopy, type StatusKey } from "./ordersContent";
 import { defaultStoreName, loadSetup } from "./setup";
@@ -30,9 +30,10 @@ import { PaymentMark } from "./PaymentMethodIcon";
 import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
 import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { useLeaveGuard } from "./leaveGuard";
-import { lastNotReady, sendNow } from "./serverSync";
+import { lastNotReady } from "./serverSync";
 import { cleanWhy, type SellWhy } from "./sellWhy";
-import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
+import { SAVED_CLOSE_MS, StatefulButton } from "./StatefulButton";
+import { useSendSave } from "./useSendSave";
 import { openStore } from "./StoreStatus";
 import { usePageTitle } from "./pageTitle";
 import { amountTooBig, MERCHANT_MONEY, merchantMoney, moneyDecimals } from "./moneyText";
@@ -193,11 +194,11 @@ export function Dashboard() {
   /* In the platform tour everything is already made-up data */
   const [tour, setTour] = useState(false);
   /* In the tour the latest orders are the same orders the Orders page lists */
-  const [tourOrders, setTourOrders] = useState<{ n: number; name: string; city: string; pay?: "cliq" | "cash" | "card"; total: number; status: StatusKey }[]>([]);
+  const [tourOrders, setTourOrders] = useState<{ n: number; name: string; city: string; pay?: "cliq" | "cash" | "card"; total: number; status: StatusKey; deletedWhy?: string }[]>([]);
   /* "Monthly" first and on when the page opens, as in the mock-up */
   const [mode, setMode] = useState<"daily" | "monthly">("monthly");
   /* the bar pointed at (or focused): its tooltip shows above it */
-  const [tip, setTip] = useState<{ i: number; x: number; y: number } | null>(null);
+  const [tipSaid, setTip] = useState<{ i: number; x: number; y: number } | null>(null);
   const stackRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState<Record<string, boolean>>({});
@@ -269,7 +270,7 @@ export function Dashboard() {
   const [goal, setGoal] = useState(0);
   const [goalOpen, setGoalOpen] = useState(false);
   /* "Save goal" shows the goal reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
-  const goalSaving = useSaveState();
+  const goalSaving = useSendSave();
   const [goalText, setGoalText] = useState("");
   const [now, setNow] = useState<Date | null>(null);
   /* A signed-in store's visitors, from Bastah's server (read again every minute); the tour keeps its made-up ones */
@@ -306,7 +307,7 @@ export function Dashboard() {
       setTour(true);
       try {
         const list = parseList(localStorage.getItem("seen-orders"), cleanOrder);
-        setTourOrders(list.sort((a, b) => b.created - a.created).slice(0, 5).map((x) => ({ n: x.id, name: x.customer, city: x.city ?? "", pay: x.pay, total: x.total, status: x.status })));
+        setTourOrders(list.sort((a, b) => b.created - a.created).slice(0, 5).map((x) => ({ n: x.id, name: x.customer, city: x.city ?? "", pay: x.pay, total: x.total, status: x.status, deletedWhy: x.deletedWhy })));
       } catch {
         /* the latest orders stay empty */
       }
@@ -421,13 +422,15 @@ export function Dashboard() {
   };
   const goalTyped = money(goalText) ?? 0;
   const goalOver = Number(goalText) > MAX_MONEY;
-  const leaveGoal = useLeaveGuard(goalOpen && goalSaving.state !== "success" && goalText !== (goal > 0 ? String(goal) : ""));
+  const leaveGoal = useLeaveGuard(goalOpen && goalSaving.state !== "success" && (goalSaving.refused || goalText !== (goal > 0 ? String(goal) : "")));
   const saveGoal = () => {
     /* already saved and about to close */
     if (goalSaving.state === "success") return;
     if (!(goalTyped > 0)) return;
-    keepGoal(goalTyped);
-    void goalSaving.run(async () => (await sendNow()) === "ok").then((ok) => {
+    /* the same goal again after it was refused: written again, so it is sent again */
+    if (goalTyped === goalNow.current) putGoal(goalTyped);
+    else keepGoal(goalTyped);
+    void goalSaving.send().then((ok) => {
       if (!ok) return;
       setTimeout(closeGoal, SAVED_CLOSE_MS);
     });
@@ -454,6 +457,7 @@ export function Dashboard() {
   const real = salesSeries(data.orders, today, mode);
   const sales = real.sales;
   const orders = real.orders;
+  const tip = tipSaid && pointed(tipSaid.i, sales.length) !== null ? tipSaid : null;
   /* the figures under the chart are this month's in both views, like the title says (and the goal is a monthly one) */
   const thisMonth = salesFigures(data.orders, data.products, rangeSpan(2, today));
   /* the same days of last month (1 to 13 November beside 1 to 13 December), for each figure's change badge */
@@ -765,7 +769,7 @@ export function Dashboard() {
                       ) : m.text ? (
                         <p className="mt-1 text-sm font-semibold text-muted">{m.text}</p>
                       ) : (
-                        <div className="flex items-center gap-1.5 whitespace-nowrap">
+                        <div className="flex flex-wrap items-center gap-x-1.5 whitespace-nowrap">
                           {m.money && lang === "ar" && <small className="text-xs font-medium text-muted">{cur}</small>}
                           <b dir="ltr" className="dk-kpi text-[22px] tabular-nums">
                             <AnimatedNumber value={m.value} decimals={m.money ? moneyDecimals(m.value, MERCHANT_MONEY) : 0} />
@@ -814,7 +818,7 @@ export function Dashboard() {
                   <label className="mb-2.5 block text-sm font-bold" htmlFor="goal">{h.goalLabel}</label>
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative min-w-0 flex-[1_1_140px]" dir="ltr">
-                      <input id="goal" aria-invalid={goalOver} aria-describedby={goalOver ? "goal-e" : undefined} autoFocus value={goalText} onChange={(e) => setGoalText(typedMoney(e.target.value))} inputMode="decimal" autoComplete="off" placeholder={cur} className="h-10 w-full rounded-xl border border-control bg-card pe-11 ps-3.5 text-sm outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
+                      <input id="goal" aria-invalid={goalOver} aria-describedby={goalOver ? "goal-e" : undefined} autoFocus value={goalText} readOnly={goalSaving.state === "loading" || goalSaving.state === "success"} onChange={(e) => setGoalText(typedMoney(e.target.value))} inputMode="decimal" autoComplete="off" placeholder={cur} className="h-10 w-full rounded-xl border border-control bg-card pe-11 ps-3.5 text-sm outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
                       <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted">{cur}</span>
                     </div>
                     {/* the bar is always Bastah's colours: the colour option was removed (owner, 16 Dec 2026) */}

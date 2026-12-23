@@ -1,3 +1,4 @@
+import { onAccountChange } from "./accountChange";
 import { content, dateLocale, type Lang } from "./content";
 import { demoActive, signedInAs } from "./demoSandbox";
 import { bounceIfSuspended } from "./suspended";
@@ -88,6 +89,13 @@ let serverAnswered = false;
 let loading: Promise<void> | null = null;
 /* a request asked for after the one on its way (refreshServerNotifications `again`) */
 let again: Promise<void> | null = null;
+/* another account: the list of the one before goes, and a request still on its way for it is not used */
+onAccountChange(() => {
+  serverList = [];
+  serverAnswered = false;
+  loading = again = null;
+  changed();
+});
 
 /* a notice as the server sends it (GET /api/notifications, GET /api/notifications/<id>) */
 type ServerItem = { id: string; kind: string; params: Record<string, unknown>; ts: number; read: boolean };
@@ -118,18 +126,23 @@ const changed = () => window.dispatchEvent(new Event(EVENT));
 export function refreshServerNotifications(o: { again?: boolean } = {}): Promise<void> {
   if (!serverMode()) return Promise.resolve();
   if (o.again && loading) {
+    const who = signedInAs();
     again ??= loading.then(() => {
+      if (signedInAs() !== who) return;
       again = null;
       return refreshServerNotifications();
     });
     return again;
   }
-  loading ??= fetch("/api/notifications", { credentials: "same-origin", cache: "no-store" })
+  if (loading) return loading;
+  const mine: Promise<void> = fetch("/api/notifications", { credentials: "same-origin", cache: "no-store" })
     .then(async (r) => {
+      if (loading !== mine) return;
       /* signed out while the page was open: if Bastah suspended the store, the merchant is shown why */
       if (r.status === 401) void bounceIfSuspended();
       if (!r.ok) return;
       const j = (await r.json()) as { items?: ServerItem[] };
+      if (loading !== mine) return;
       serverList = (j.items ?? []).filter((x) => SERVER_KINDS.has(x.kind)).map(fromServer);
       serverAnswered = true;
       changed();
@@ -138,9 +151,10 @@ export function refreshServerNotifications(o: { again?: boolean } = {}): Promise
       /* offline: the bell keeps what it has */
     })
     .finally(() => {
-      loading = null;
+      if (loading === mine) loading = null;
     });
-  return loading;
+  loading = mine;
+  return mine;
 }
 
 /** One message from the store's contact form by its server id (digits), for its email's "Reply in Bastah" link when
@@ -253,6 +267,10 @@ export function notificationLink(item: AppNotification): string | null {
   if (item.kind === "twoStepOff" || item.kind === "twoStepOn") return "/settings#two-step";
   /* a product running low or out: Products opens it, where he adds stock */
   if ((item.kind === "lowStock" || item.kind === "outOfStock") && /^-?\d+$/.test(item.params.id ?? "")) return `/products?open=${item.params.id}`;
+  /* an order from his own store preview, kept in this browser: Orders opens it */
+  if (item.kind === "orderCreated" && /^\d+$/.test(item.params.id ?? "")) return `/orders?open=${item.params.id}`;
+  if (item.kind === "reminderSent" || item.kind === "remindAllSent") return "/marketing/abandoned-carts";
+  if (item.kind === "couponCreated") return "/marketing/discounts";
   /* one of his campaigns was stopped: his campaigns, where it shows as stopped */
   if (item.kind === "campaignStopped") return "/marketing/campaigns";
   /* his store was turning customers away for an hour's worth of orders: Orders, where they all are */

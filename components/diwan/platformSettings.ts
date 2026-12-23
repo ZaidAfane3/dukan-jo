@@ -1,8 +1,9 @@
-import { latin } from "../digits";
+import { latin, plainAmount } from "../digits";
 import { cleanEmail, cleanLine, cleanLines, cleanMoney, noLongDash, visibleLength } from "../safe";
 import { cleanPlans, PLANS_DEFAULT, type PlansSetting } from "../plans";
 import { ARCHIVE_DEFAULT, archiveHoursOf, type ArchiveSetting } from "../orderArchive";
 import { RETURN_DAYS_MAX, RETURNS_DEFAULT, type ReturnsSetting } from "../returnRules";
+import { returnsBoth, type ReturnDays } from "../returnsPromise";
 
 /* The platform settings Diwan can change (platform_settings rows), their starting values and the rules each value must pass.
    Plain TypeScript with no browser APIs: the settings route runs the same clean functions on every value it is sent, and the
@@ -22,7 +23,7 @@ export type ThemePay = (typeof THEME_PAYS)[number];
     and never counts it as money received (Payments, Settings' ways to pay, Themes). Turn on with a real checkout. */
 export const THEME_CHECKOUT_CHARGES = false;
 export type Bi = { en: string; ar: string };
-/* Bastah Ship, Bastah's own delivery service: its flat price per order (also what a store's customer pays for delivery), the
+/* Bastah Ship, Bastah's own delivery service: its standard price per order (also what a store's customer pays for delivery), the
    cities it picks up from, the short line under the price, the points listed beside it and its delivery speeds (`levels`).
    `former`: the names its cities had before Diwan renamed them (kept by the server, never edited: formerAfter) */
 export type BastahShip = { price: number; cities: Bi[]; policy: Bi; features: Bi[]; levels: ShipLevels; rules: DeliveryRules; former?: FormerCity[] };
@@ -364,7 +365,7 @@ export const SETTING_DEFAULTS: PlatformSettings = {
     policy: { en: "Billed per order. No monthly fee and no contract.", ar: "تُحتسب لكل طلب. بلا اشتراك شهري ولا عقود." },
     features: [
       { en: "Pickup from your address", ar: "استلام من عنوانك" },
-      { en: "Flat price, no contracts", ar: "سعر ثابت بلا عقود" },
+      { en: "Set price per order, no contracts", ar: "سعر محدد لكل طلب، بلا عقود" },
     ],
     levels: LEVEL_DEFAULTS,
     rules: RULES_DEFAULTS,
@@ -496,13 +497,15 @@ type ShownPage = { id: number; type: number; created: number; legal?: unknown; a
 /** The pages as the store shows them, by Diwan's switches: a policy with «استخدم السياسة التلقائية» on shows Diwan's
     template as it is now (its text "updates with it"), and with the formatting switched off a page shows its plain
     text. The same on the server (server/publicStore.ts) and in his own preview (storefront/useStoreData.ts). */
-export function pagesForShow<P extends ShownPage>(pages: P[], templates: StoreLegalTemplates, sw: InfoPagesSwitches): P[] {
+export function pagesForShow<P extends ShownPage>(pages: P[], templates: StoreLegalTemplates, sw: InfoPagesSwitches, /* the days the store takes returns for: the return template says them (returnsPromise.ts) */ returnDays?: ReturnDays): P[] {
   return pages.map((p) => {
     const k = sw.auto && p.auto === true ? legalOf(p) : null;
     if (k) {
       const { rich: _r, ...rest } = p;
-      return { ...rest, title: { ...templates[k].title }, content: { ...templates[k].body } } as P;
+      return { ...rest, title: { ...templates[k].title }, content: k === "returns" ? returnsBoth(templates[k].body, returnDays) : { ...templates[k].body } } as P;
     }
+    /* a store's starting copy of the return template he never changed is Bastah's text too */
+    if (p.rich === undefined && legalOf(p) === "returns" && p.content.en === templates.returns.body.en && p.content.ar === templates.returns.body.ar) return { ...p, content: returnsBoth(p.content, returnDays) };
     if (!sw.rich && p.rich !== undefined) {
       const { rich: _r, ...rest } = p;
       return rest as P;
@@ -593,7 +596,7 @@ function biList(v: unknown, maxItems: number, max: number): Bi[] | null {
    the Cities card saves the list on its own, and taking a city off must not stop that save. null: unusable. */
 function speedOf(v: unknown, served: Bi[]): ShipSpeed | null {
   if (!isObj(v) || typeof v.on !== "boolean") return null;
-  const p = cleanMoney(typeof v.price === "number" ? String(v.price) : v.price, LIMITS.shipPrice);
+  const p = cleanMoney(typeof v.price === "string" ? plainAmount(v.price) : v.price, LIMITS.shipPrice);
   const time = biLine(v.time, LIMITS.shipTime);
   if (p === "" || !time) return null;
   if (v.cities !== null && !Array.isArray(v.cities)) return null;
@@ -741,7 +744,7 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
 
     case "dukkan_ship": {
       if (!isObj(v)) return null;
-      const p = cleanMoney(typeof v.price === "number" ? String(v.price) : v.price, LIMITS.shipPrice);
+      const p = cleanMoney(typeof v.price === "string" ? plainAmount(v.price) : v.price, LIMITS.shipPrice);
       const cities = biList(v.cities, LIMITS.shipCities, LIMITS.city);
       /* the old starting point about tracking, still in settings saved before it was dropped (owner, 22 Dec 2026) */
       const features = biList(v.features, LIMITS.shipFeatures, LIMITS.shipFeature)?.filter((f) => f.ar !== "تتبّع لكل طلب");
@@ -853,7 +856,6 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       return perDay === null ? null : { perDay };
     }
 
-    case "campaign_tracking":
     case "invoice_emails": {
       /* the switch and a whole number of days; a row saved before the days existed (only the switch) keeps its switch
          and gets the starting days, anything else wrong is refused */
@@ -861,6 +863,7 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       const days = v.days === undefined ? SETTING_DEFAULTS.invoice_emails.days : wholeIn(v.days, 1, LIMITS.invoiceLinkDaysMax);
       return days === null ? null : { on: v.on, days };
     }
+    case "campaign_tracking":
     case "invoice_printing":
     case "invoice_marks":
     case "merchant_campaign_opens":

@@ -69,6 +69,35 @@ export const NOTICE_DEFAULTS: Record<NoticeStep, NoticeText> = {
   },
 };
 
+/** How an order reaches its customer, as far as its emails' starting words go: brought to him, picked up from the store,
+    or with nothing to deliver (server/orderNotices.ts sends the last two no "out for delivery" email) */
+export type NoticeWay = "delivery" | "pickup" | "none";
+export const noticeWay = (o: { fulfil?: string | null; shipBy?: string | null }): NoticeWay =>
+  o.fulfil === "pickup" || o.shipBy === "pickup" ? "pickup" : o.shipBy === "none" ? "none" : "delivery";
+
+/* the finished order's words when nothing was delivered: picked up, or nothing to deliver */
+const DONE: NoticeText = {
+  ar: { subject: "اكتمل طلبك {رقم_الطلب}", body: "مرحبًا {الاسم}،\nاكتمل طلبك {رقم_الطلب}، ونتمنى أن ينال إعجابك.\nيسعدنا أن نعرف رأيك فيه: زر متجرنا وأخبرنا كيف كانت تجربتك." },
+  en: { subject: "Your order {order} is complete", body: "Hi {name},\nYour order {order} is complete. We hope you love it.\nWe'd like to know what you think: visit our store and tell us how it went." },
+};
+/** The starting words of an order nobody delivers, for the steps whose usual ones (NOTICE_DEFAULTS) speak of a delivery */
+export const NOTICE_WAY_DEFAULTS: Record<Exclude<NoticeWay, "delivery">, Partial<Record<NoticeStep, NoticeText>>> = {
+  pickup: {
+    confirmed: {
+      ar: { subject: NOTICE_DEFAULTS.confirmed.ar.subject, body: "مرحبًا {الاسم}،\nأكّدنا طلبك {رقم_الطلب} وبدأنا تجهيزه لتستلمه من المتجر.\nشكرًا لتسوّقك من {المتجر}." },
+      en: { subject: NOTICE_DEFAULTS.confirmed.en.subject, body: "Hi {name},\nWe've confirmed your order {order} and started getting it ready for you to pick up from the store.\nThank you for shopping at {store}." },
+    },
+    delivered: DONE,
+  },
+  none: {
+    confirmed: {
+      ar: { subject: NOTICE_DEFAULTS.confirmed.ar.subject, body: "مرحبًا {الاسم}،\nأكّدنا طلبك {رقم_الطلب} وبدأنا تجهيزه.\nشكرًا لتسوّقك من {المتجر}." },
+      en: { subject: NOTICE_DEFAULTS.confirmed.en.subject, body: "Hi {name},\nWe've confirmed your order {order} and started getting it ready.\nThank you for shopping at {store}." },
+    },
+    delivered: DONE,
+  },
+};
+
 /* room for a text over the limit to be kept long enough to be refused, never quietly cut */
 const ROOM = 2;
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -91,11 +120,11 @@ export type NoticeLong = { lang: "ar" | "en"; field: "subject" | "body" };
 export const noticeTooLong = (t: NoticeText): NoticeLong[] =>
   (["ar", "en"] as const).flatMap((lang) => (["subject", "body"] as const).filter((field) => t[lang][field].length > NOTICE_MAX[field]).map((field) => ({ lang, field })));
 
-/** One language's words as they go out: his where he wrote them, else the starting ones */
-export const noticeWordsFor = (step: NoticeStep, saved: NoticeText | null, lang: "ar" | "en"): NoticeWords => ({
-  subject: saved?.[lang].subject || NOTICE_DEFAULTS[step][lang].subject,
-  body: saved?.[lang].body || NOTICE_DEFAULTS[step][lang].body,
-});
+/** One language's words as they go out: his where he wrote them, else the starting ones for how the order reaches him */
+export const noticeWordsFor = (step: NoticeStep, saved: NoticeText | null, lang: "ar" | "en", way: NoticeWay = "delivery"): NoticeWords => {
+  const start = ((way !== "delivery" && NOTICE_WAY_DEFAULTS[way][step]) || NOTICE_DEFAULTS[step])[lang];
+  return { subject: saved?.[lang].subject || start.subject, body: saved?.[lang].body || start.body };
+};
 
 /** A text with its words filled in for one order (both spellings of each word) */
 export function fillNotice(s: string, v: Record<NoticeToken, string>): string {

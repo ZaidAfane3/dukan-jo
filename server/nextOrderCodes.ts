@@ -13,7 +13,7 @@ import { readSettings } from "./settings";
    only say a code comes once the order is delivered. When the order becomes delivered (the merchant's Orders page:
    server/storeOrders.ts setStoreOrderStatus; Bastah Ship's mark: server/shipOrders.ts markShipOrder), giveNextCode makes
    its one unique code (PREFIX + 6 letters/digits), kept in store_next_codes for that customer only (his mobile or email
-   at the store), working from the delivery day for the coupon's days. It is made once per order: delivered again after
+   at the store), working at once and for the coupon's days, counted from the day its email goes (codeEnds). It is made once per order: delivered again after
    a move away gives the same code back, never a second one. It works at once; the customer sees it on the order in his
    account (server/shoppers.ts) and gets it in an email of its own within the hour (server/nextCodeEmails.ts; owner,
    17 Dec 2026), whether the store's "delivered" email is on or off.
@@ -133,13 +133,28 @@ export async function nextCodeComes(q: Q, accountId: string, couponId: string | 
 export const nextCodeFor = (row: NextCode, phoneHash: string | null, emailHash: string | null) =>
   (!!row.phoneHash && row.phoneHash === phoneHash) || (!!row.emailHash && row.emailHash === emailHash);
 
+/* SAMPLE (owner, 17 Dec 2026: "within an hour"): how long after the delivered mark the code's email goes
+   (server/nextCodeEmails.ts). It leaves a moment to undo a delivered mark made by mistake (an order moved away from
+   delivered is no longer live, and its code is not sent), and with the sweep every minute keeps the email well inside
+   the hour. */
+export const CODE_EMAIL_AFTER_MINUTES = 30;
+/* room for the sweep's minute and the emails ahead of it, so one due just before midnight counts from the next day */
+const EMAIL_ROOM_MINUTES = 5;
+
+/** The last day of a code made at `made`: its coupon's days, the day its email goes counted as the first (Jordan's
+    dates). That day is today, except for a code made shortly before midnight: a 1-day code made at 23:45 works through
+    the next day, instead of ending before its email went. */
+export function codeEnds(validDays: number, made = Date.now()): string {
+  const last = new Date(`${storeToday(new Date(made + (CODE_EMAIL_AFTER_MINUTES + EMAIL_ROOM_MINUTES) * 60_000))}T00:00:00Z`);
+  last.setUTCDate(last.getUTCDate() + Math.max(1, validDays) - 1);
+  return last.toISOString().slice(0, 10);
+}
+
 /* Makes a unique code (inside the delivery's transaction): the coupon's prefix and 6 random letters/digits, never one of
-   the store's own codes or another code made before, working from today (the delivery day) for the coupon's days */
+   the store's own codes or another code made before, working from today (the delivery day) to codeEnds */
 async function makeNextCode(q: Q, accountId: string, coupon: Coupon, o: { number: number; phoneHash: string | null; emailHash: string | null }, taken: string[]): Promise<boolean> {
   const starts = storeToday();
-  const last = new Date(`${starts}T00:00:00Z`);
-  last.setUTCDate(last.getUTCDate() + Math.max(1, coupon.validDays) - 1);
-  const ends = last.toISOString().slice(0, 10);
+  const ends = codeEnds(coupon.validDays);
   const prefix = coupon.code.toUpperCase().slice(0, 20 - SUFFIX);
   const own = new Set(taken.map((x) => x.toUpperCase()));
   for (let i = 0; i < 6; i++) {

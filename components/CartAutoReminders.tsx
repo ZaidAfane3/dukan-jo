@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { brandName, content, type Lang } from "./content";
+import { arCount } from "./arCount";
 import { DashboardBar } from "./DashboardBar";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
@@ -74,6 +75,7 @@ const words = {
       third: "Pick a time for the third reminder, after a second one.",
       text: `Your message can be up to ${CART_MESSAGE_MAX} characters.`,
       coupon: "That discount code can't be used now. Pick another.",
+      plan: "Your plan doesn't have automatic reminders, so they can't be turned on. Upgrade your plan first.",
     } as Record<string, string>,
     suspended: "Your store is suspended, so nothing can be saved.",
     loadFail: "Your reminders couldn't load. Check your connection and try again.",
@@ -103,10 +105,10 @@ const words = {
     second: "التذكير الثاني (بعد الأول)",
     third: "التذكير الثالث (بعد الثاني)",
     none: "بدون",
-    hours: (n: number) => (n === 1 ? "ساعة" : n === 2 ? "ساعتين" : n <= 10 ? `${n} ساعات` : `${n} ساعة`),
-    days: (n: number) => (n === 1 ? "يوم" : n === 2 ? "يومين" : n <= 10 ? `${n} أيام` : `${n} يومًا`),
+    hours: (n: number) => (arCount(n, { one: "ساعة", two: "ساعتين", few: "ساعات", many: "ساعة" })),
+    days: (n: number) => (arCount(n, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" })),
     whenNote: (max: number, gap: number) =>
-      `تحصل السلة على ${max === 1 ? "تذكير واحد" : max === 2 ? "تذكيرين" : `${max} تذكيرات`} كحد أقصى، بين كل تذكيرين ${gap === 24 ? "يوم" : `${gap} ساعة`} على الأقل. وتتوقف حين يكمل العميل طلبه أو يفرغ سلته.`,
+      `تحصل السلة على ${arCount(max, { one: "تذكير واحد", two: "تذكيرين", few: "تذكيرات", many: "تذكيرًا" })} كحد أقصى، بين كل تذكيرين ${gap === 24 ? "يوم" : arCount(gap, { one: "ساعة", two: "ساعتان", few: "ساعات", many: "ساعة" })} على الأقل. وتتوقف حين يكمل العميل طلبه أو يفرغ سلته.`,
     what: "ماذا تتضمن الرسالة",
     items: "منتجات السلة مع صورها وأسعارها",
     message: "رسالة قصيرة منك",
@@ -132,6 +134,7 @@ const words = {
       third: "اختر موعد التذكير الثالث بعد تذكير ثانٍ.",
       text: `يمكن أن تصل رسالتك إلى ${CART_MESSAGE_MAX} حرف.`,
       coupon: "لا يمكن استخدام كود الخصم هذا الآن. اختر غيره.",
+      plan: "باقتك لا تشمل التذكيرات التلقائية، فلا يمكن تشغيلها. رقِّ باقتك أولًا.",
     } as Record<string, string>,
     suspended: "متجرك موقوف، فلا يمكن حفظ شيء.",
     loadFail: "تعذّر تحميل تذكيراتك. تحقّق من اتصالك وحاول مجددًا.",
@@ -298,7 +301,10 @@ export function CartAutoReminders() {
     saving.finish(false);
     if (r?.status === 400) return setProblem(t.problems[String(r.data.problem)] ?? t.saveFail);
     if (r?.status === 423) return setProblem(t.suspended);
-    if (r?.status === 403 && r.data.result === "plan") return setLocked(true);
+    if (r?.status === 403 && r.data.result === "plan") {
+      setLocked(true);
+      return setProblem(t.problems.plan);
+    }
     setProblem(t.saveFail);
   };
 
@@ -323,7 +329,7 @@ export function CartAutoReminders() {
           <p className="mt-1.5 max-w-[620px] text-muted">{t.sub}</p>
         </div>
 
-        {/* not in his plan: his settings stay as saved, none goes out, and he can still turn it off (server/storeCarts.ts) */}
+        {/* not in his plan: none goes out; he can still change them or turn them off, not on (server/storeCarts.ts) */}
         {locked && (
           <PlanLock
             lang={lang}

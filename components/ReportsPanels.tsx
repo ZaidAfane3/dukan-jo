@@ -15,7 +15,7 @@ import { cleanLine } from "./safe";
 import { dateLocale } from "./content";
 import { leaveFirst, useChanged, useLeaveGuard } from "./leaveGuard";
 import { reportsCopy } from "./reportsContent";
-import { downloadCsv, OFFERED_RANGES, PICKED_RANGE, printReport, readReports, reportFileName, reportPeriod, reportTable, REPORTS_KEY, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
+import { downloadCsv, OFFERED_RANGES, PICKED_RANGE, printReport, readReports, reportFileName, reportPeriod, reportTable, REPORTS_KEY, withReport, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
 import { columnsOf, pickedColumns, TYPE_ORDER } from "./reportColumns";
 import { ColumnPicker, ColumnSummary } from "./ReportColumnPicker";
 import { hiddenColumns, inTypeOrder, pickedOnly, quickColumns, shownColumns } from "./reportPicker";
@@ -105,7 +105,7 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
     /* an edit keeps the report's id (its place in the list); no file is made, he downloads it when he wants */
     if (editing) {
       const r: SavedReport = { ...editing, ...v };
-      writeReports(readReports().map((x) => (x.id === r.id ? r : x)));
+      writeReports(withReport(readReports(), r));
       setList(readReports());
       setEditing(null);
       setOpen("manage");
@@ -209,7 +209,8 @@ function Drawer({ label, onClose, closeLabel, bare, children }: { label: string;
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const keys = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return close.current();
+      /* (one a dropdown's list inside already used closes only that list) */
+      if (e.key === "Escape") return e.defaultPrevented ? undefined : close.current();
       /* the focus stays inside the panel */
       if (e.key !== "Tab" || !box.current) return;
       const all = Array.from(box.current.querySelectorAll<HTMLElement>("button:not(:disabled), input, select, [tabindex='0']"));

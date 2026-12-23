@@ -38,16 +38,16 @@ export const PUT = staffRoute("marketplace", async (req: NextRequest, me, { para
       /* the same save sent again (its first answer was lost) is already kept */
       return now.design && sameValue(now.design, config) ? { again: true, version: now.version as string } : { newer: { design: now.design ? sanitizeDesign(now.design) : null, version: now.version as string } };
     const { rows } = await c.query(
-      `UPDATE catalog_themes SET design = $2::jsonb, updated_by = $3, updated_at = now() WHERE id = $1 RETURNING md5(design::text) AS version`,
+      `UPDATE catalog_themes SET design = $2::jsonb, updated_by = $3, updated_at = now() WHERE id = $1 RETURNING md5(design::text) AS version, name`,
       plainParams([params.id, text, me.id]),
     );
-    return { version: rows[0].version as string };
+    return { version: rows[0].version as string, name: rows[0].name };
   });
   if (!done) return answer({ result: "missing" }, 404);
   if (done.newer) return answer({ result: "changed", ...done.newer }, 409);
   if (done.again) return answer({ result: "ok", version: done.version });
   /* its pictures were sent under whichever merchant account this browser is signed in as: they are the platform's now */
   await adoptPlatformMedia(await db(), text);
-  await audit(req, me.id, "theme.design", { type: "theme", id: params.id }, null, { bytes: text.length, sections: config.sections.length });
+  await audit(req, me.id, "theme.design", { type: "theme", id: params.id }, null, { name: done.name, bytes: text.length, sections: config.sections.length });
   return answer({ result: "ok", version: done.version });
 });

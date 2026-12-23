@@ -2,9 +2,10 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import type { Lang } from "../content";
-import { latin } from "../digits";
+import { plainAmount } from "../digits";
+import { typedMoney } from "../records";
 import { categoryPageOf, choicesOf, filterProducts, NOTHING_PICKED, pickedCount, sortProducts, SORT_KEYS, type CategoryPageConfig, type Choice, type FilterKey, type Picked, type SortKey } from "./filters";
-import { currency, icons, money } from "./parts";
+import { currency, icons } from "./parts";
 import { productCount } from "./search";
 import type { StoreProduct } from "./useStoreData";
 
@@ -44,9 +45,13 @@ const words = {
   },
 } satisfies Record<Lang, unknown>;
 
+/** The price boxes' hints: whole amounts with no thousands comma, so a hint typed back as shown is read the same ("1,200"
+    is 1.200 there: digits.ts plainAmount) */
+export const priceHint = (range: { lo: number; hi: number }) => ({ from: String(Math.floor(range.lo)), to: String(Math.ceil(range.hi)) });
+
 /** A typed amount ("12", "١٢٫٥", "12,5") as a number, or null for an empty or unreadable box */
 const amount = (s: string): number | null => {
-  const t = latin(s).replace(",", ".").trim();
+  const t = plainAmount(s);
   if (!t) return null;
   const n = Number(t);
   return Number.isFinite(n) && n >= 0 ? n : null;
@@ -147,9 +152,9 @@ export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, ke
         <fieldset key={k}>
           <legend className="contents">{title}</legend>
           <div className="flex items-center gap-2">
-            <input aria-label={`${t.titles.price} ${t.from}`} inputMode="decimal" value={minText} onChange={(e) => setMinText(e.target.value.slice(0, 9))} placeholder={`${t.from} ${money(Math.floor(ch.price!.lo))}`} className={box} />
+            <input aria-label={`${t.titles.price} ${t.from}`} inputMode="decimal" value={minText} onChange={(e) => setMinText(typedMoney(e.target.value))} placeholder={`${t.from} ${priceHint(ch.price!).from}`} className={box} />
             <span aria-hidden className="opacity-50">-</span>
-            <input aria-label={`${t.titles.price} ${t.to}`} inputMode="decimal" value={maxText} onChange={(e) => setMaxText(e.target.value.slice(0, 9))} placeholder={`${t.to} ${money(Math.ceil(ch.price!.hi))}`} className={box} />
+            <input aria-label={`${t.titles.price} ${t.to}`} inputMode="decimal" value={maxText} onChange={(e) => setMaxText(typedMoney(e.target.value))} placeholder={`${t.to} ${priceHint(ch.price!).to}`} className={box} />
             <span className="shrink-0 text-xs font-bold opacity-60">{currency(priceLanguage ?? lang)}</span>
           </div>
         </fieldset>

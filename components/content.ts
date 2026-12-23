@@ -270,7 +270,7 @@ export type Content = {
     abandoned: { cards: string[]; rows: string[]; empty: string };
     noData: string;
     widgets: Record<"orders" | "customers" | "visits" | "payments" | "inventory", ReportWidget[]>;
-    help: Record<"totalSales" | "netSales" | "netProfit" | "totalCosts" | "discounts" | "cogs" | "shipping" | "taxes" | "fees" | "abandoned" | "lostRevenue" | "recovery" | "topProducts", { title: string; desc: string; formula?: string[] }>;
+    help: Record<"totalSales" | "netSales" | "netProfit" | "totalCosts" | "discounts" | "cogs" | "shipping" | "abandoned" | "lostRevenue" | "recovery" | "topProducts", { title: string; desc: string; formula?: string[] }>;
   };
   home: {
     pageTitle: string;
@@ -733,7 +733,7 @@ export const content: Record<Lang, Content> = {
         pickupHint: "Customers who choose pickup pay no shipping fee. You can turn this off at any time.",
         modes: [
           { title: "I have my own delivery", desc: "A courier or delivery company I already work with." },
-          { title: "Use Bastah Ship", desc: "Our own delivery service. One flat price for every order." },
+          { title: "Use Bastah Ship", desc: "Our own delivery service. A set price per order, by delivery speed." },
         ],
         seenName: "Bastah Ship",
         /* Bastah Ship's price, the line under it, its pickup cities and its points are platform settings Bastah's staff
@@ -795,7 +795,7 @@ export const content: Record<Lang, Content> = {
       refresh: "Refresh",
       updated: "Updated at",
       summary: "Summary",
-      rows: ["Gross sales", "Discounts", "Net sales", "Cost of goods sold", "Free delivery you paid for", "Taxes", "Payment fees", "Total costs", "Net profit"],
+      rows: ["Gross sales", "Discounts", "Net sales", "Cost of goods sold", "Free delivery you paid for", "Total costs", "Net profit"],
       sampleToggle: "Preview with sample data",
       sampleNote: "Sample data, not real sales",
       soon: "This report is coming soon in this prototype.",
@@ -854,8 +854,6 @@ export const content: Record<Lang, Content> = {
         discounts: { title: "Discounts", desc: "What discount codes and offers took off the products. A free delivery isn't a discount here." },
         cogs: { title: "Cost of goods sold", desc: "What the products you sold cost you, from the cost saved with each product on the order the day it sold." },
         shipping: { title: "Free delivery you paid for", desc: "The delivery fees a free delivery discount waived, which you still pay the courier: exact with Bastah Ship, an estimate with your own courier." },
-        taxes: { title: "Taxes", desc: "Taxes collected or owed on these sales." },
-        fees: { title: "Payment fees", desc: "Fees charged by payment providers on each order." },
         abandoned: { title: "Abandoned carts", desc: "Carts where a customer added products but left without completing the order, in the selected period." },
         lostRevenue: { title: "Potential lost revenue", desc: "The total value of the items left in abandoned carts. These are sales you can still win back." },
         recovery: {
@@ -1309,7 +1307,7 @@ export const content: Record<Lang, Content> = {
         pickupHint: "العميل الذي يختار الاستلام من المتجر لا يدفع رسوم شحن. يمكنك إيقاف هذا الخيار في أي وقت.",
         modes: [
           { title: "لدي طريقة توصيل خاصة", desc: "شركة توصيل أو شخص أتعامل معه بالفعل." },
-          { title: "استخدم شحن بسطة", desc: "خدمة التوصيل الخاصة بنا، بسعر ثابت لكل طلب." },
+          { title: "استخدم شحن بسطة", desc: "خدمة التوصيل الخاصة بنا، بسعر محدد لكل طلب حسب سرعة التوصيل." },
         ],
         seenName: "شحن بسطة",
         perOrder: "لكل طلب",
@@ -1369,7 +1367,7 @@ export const content: Record<Lang, Content> = {
       refresh: "تحديث",
       updated: "آخر تحديث",
       summary: "الملخص",
-      rows: ["إجمالي المبيعات", "الخصومات", "صافي المبيعات", "تكلفة المنتجات المباعة", "توصيل مجاني تحمّلته", "الضرائب", "رسوم الدفع الإلكتروني", "إجمالي التكاليف", "صافي الأرباح"],
+      rows: ["إجمالي المبيعات", "الخصومات", "صافي المبيعات", "تكلفة المنتجات المباعة", "توصيل مجاني تحمّلته", "إجمالي التكاليف", "صافي الأرباح"],
       sampleToggle: "معاينة ببيانات تجريبية",
       sampleNote: "بيانات تجريبية وليست مبيعات حقيقية",
       soon: "هذا التقرير قادم قريبًا في هذا النموذج الأولي.",
@@ -1427,8 +1425,6 @@ export const content: Record<Lang, Content> = {
         discounts: { title: "الخصومات", desc: "ما خصمته أكواد الخصم والعروض من المنتجات. التوصيل المجاني ليس خصمًا هنا." },
         cogs: { title: "تكلفة المنتجات المباعة", desc: "ما كلّفتك المنتجات التي بعتها، من التكلفة المحفوظة مع كل منتج في الطلب يوم بيعه." },
         shipping: { title: "توصيل مجاني تحمّلته", desc: "رسوم التوصيل التي أعفى منها خصم توصيل مجاني، وتدفعها أنت لشركة التوصيل: دقيقة مع شحن بسطة، وتقديرية مع مندوبك الخاص." },
-        taxes: { title: "الضرائب", desc: "الضرائب المحصّلة أو المستحقة على هذه المبيعات." },
-        fees: { title: "رسوم الدفع الإلكتروني", desc: "الرسوم التي تفرضها جهات الدفع على كل طلب." },
         abandoned: { title: "عدد السلات المتروكة", desc: "السلات التي أضاف فيها العميل منتجات ثم غادر دون إتمام الطلب، خلال الفترة المحددة." },
         lostRevenue: { title: "الدخل المحتمل فقدانه", desc: "القيمة الإجمالية للمنتجات المتروكة في السلات. هذه مبيعات ما زال بإمكانك استعادتها." },
         recovery: {

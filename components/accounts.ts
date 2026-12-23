@@ -6,7 +6,9 @@ import { loadDrafts } from "./ticketDrafts";
 import { keepUnsavedWork, releaseTab, tabState } from "./oneTab";
 import { asSuspension, forgetSuspension, rememberSuspension, SUSPENDED_PATH } from "./suspended";
 import { isSitePage, pageAccess, signInAddress } from "./safe";
+import { sessionOver } from "./signedOut";
 import { endGuest, isGuest } from "./guest";
+import { undosDone } from "./undo";
 
 /* The merchants' accounts. They live on the server (app/api/auth, the passwords hashed with scrypt, in a session cookie
    the page can't read). Each account has its own store: everything the dashboard saves is kept in this browser under
@@ -324,7 +326,8 @@ export async function readyToLogOut(waitMs = 5_000): Promise<{ saved: boolean; d
   if (!signedInAs()) return { saved: true, drafts: 0 };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<boolean>((r) => (timer = setTimeout(() => r(false), waitMs)));
-  const saved = await Promise.race([sendAllWaiting(), late]);
+  /* an Undo still running puts something back: it ends first, so what it saves goes too */
+  const saved = await Promise.race([undosDone().then(sendAllWaiting), late]);
   clearTimeout(timer);
   return { saved, drafts: signedInAs() ? loadDrafts().length : 0 };
 }
@@ -378,9 +381,9 @@ async function endServerSession() {
     /* storage blocked */
   }
   const r = await call("/api/auth/logout", "POST");
-  /* told (or there was no session): done. No answer, the server failing, or too many requests: later (the mark stays,
+  /* told (or there was no session): done. No answer, or any other (signedOut.ts): later (the mark stays,
      unless a sign-in here dropped it meanwhile: its own session counts then) */
-  if (r && r.status < 500 && r.status !== 429 && r.status !== 408) dropPendingLogOut();
+  if (sessionOver(r)) dropPendingLogOut();
   else window.addEventListener("online", () => void tellPendingLogOut(), { once: true });
 }
 async function tellPendingLogOut() {

@@ -698,6 +698,32 @@ export async function readJsonOr(req: NextRequest, max: number): Promise<{ body:
   }
 }
 
+/** Reads a file sent as the body, or null when it is longer than max: read piece by piece like readJsonOr */
+export async function readBytes(req: NextRequest, max: number): Promise<Uint8Array | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > max) return null;
+  const reader = req.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.byteLength;
+  }
+  return out;
+}
+
 /** The answer for a body readJsonOr could not take: 413 "too-big" or 400 "invalid" */
 export const unreadable = (why: "too-big" | "invalid") => answer({ result: why }, why === "too-big" ? 413 : 400);
 

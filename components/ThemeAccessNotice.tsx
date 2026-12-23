@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useCatalog } from "./catalog";
+import { signedInAs } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
 import { findTheme, leaveUnboughtTheme, themeAddress } from "./themes";
 
@@ -46,8 +47,8 @@ const synced = () => {
   }
 };
 
-/* once per page load: React may run the effect twice */
-let ran = false;
+/* once per page load and account: React may run the effect twice */
+let ran: string | null = null;
 
 export function ThemeAccessNotice() {
   const { lang } = usePrefs();
@@ -58,8 +59,9 @@ export function ThemeAccessNotice() {
   useEffect(() => {
     const before = readNote();
     if (before) setLeft(before);
-    if (ran) return;
-    ran = true;
+    const me = signedInAs() ?? "";
+    if (ran === me) return;
+    ran = me;
     let tries = 0;
     let timer: number | undefined;
     const check = () => {

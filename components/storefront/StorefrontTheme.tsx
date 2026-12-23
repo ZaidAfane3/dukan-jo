@@ -7,8 +7,9 @@ import { usePrefs } from "../Prefs";
 import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, samplePageId, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, currency, icons, ProductImage, LogoMark, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
-import { basketKey, basketParts, lineStock } from "./basketKeys";
+import { basketKey, basketParts, lineStock, withoutOrdered } from "./basketKeys";
 import { CategoryPage, emptyForCustomers, footerSignups, partEmptyAt, shopAt, partUnseen, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, RETURN_WORDS, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
+import { Marquee } from "./Marquee";
 import { usePublicSettings } from "../platformPublic";
 import { LEGAL_PAGES } from "../diwan/platformSettings";
 import { categoryLink, categoryOfLink, isPhoneLink, partLinkShows, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
@@ -20,11 +21,12 @@ import { storeVars } from "./storeVars";
 import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
 import { pageWords } from "./config";
 import { storeLinkLang } from "./pageLanguage";
+import { lostGoesHome } from "./partWay";
 import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, type StoreData, type StoreProduct } from "./useStoreData";
 import { isOther, menuCategories, nestCategories, sameCategory, type CategoryItem } from "./categories";
 import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
 import { PaymentMark } from "../PaymentMethodIcon";
-import { CartPanel, freeMissText, type FreeMiss, type LostLine, type StorePolicyLink } from "./Cart";
+import { CartPanel, freeMissText, LineChoice, picturedIn, type FreeMiss, type LostLine, type StorePolicyLink } from "./Cart";
 import { footerColors, footerDim, footerNameSize, hex, legibleOn, readsOn } from "./footerColors";
 import { lightPage } from "./lightPage";
 import { jordanNumber, shownMobile } from "../phone";
@@ -38,6 +40,7 @@ import { AccountButton, AccountButtonLook, AccountView, accountTabOf, type Accou
 const ReportStore = dynamic(() => import("./ReportStore").then((m) => m.ReportStore), { ssr: false });
 import { useVisitorStore } from "./visitorStore";
 import { useShownRatings } from "./ratings";
+import { returnsWords } from "../returnsPromise";
 import { sendVisit } from "../storeVisits";
 import { usePageTitle } from "../pageTitle";
 import { basketStorageKey, readBasket, withRestored, writeBasket } from "./visitorBasket";
@@ -51,6 +54,22 @@ import { pageIdOfParam, pageParam } from "../pageAddress";
    reaches the edges spreads into that room with --sf-gut (sections.tsx bleed). */
 const STORE_COLUMN = 1180;
 const COLUMN_PAD = `max(0px, calc((100% - ${STORE_COLUMN}px) / 2))`;
+
+/** The store's own width (--sf-w) and the room on each side of the content's column on a wide screen (--sf-gut: 0 on a
+    phone, in the designer). A store that fills the window takes the window's (100vw), so the first HTML, before the page's
+    code runs, and the loading screen already reach the edges, and nothing moves once it is measured. That counts the
+    scrollbar too: a few pixels the root cuts off, and the words stay in the column whatever the room is (sections.tsx
+    bleed). A preview (the designer, a theme's card) takes its own width. `width`: as measured (null: not yet);
+    `windowWidth`: the window's then.
+    Never `container-type` on the root: iPhones before iOS 18.4 (Chrome before 129, Firefox before 133) then place every
+    `position: fixed` part inside it (the basket, the side menu, the windows) on the whole page, not on the screen.
+    `contain: inline-size`, with `flow-root` on the root, keeps the rest of what it did: what is inside never widens the
+    store, and margins stay inside. */
+export const storeWidthVars = (width: number | null, windowWidth = 0) => ({
+  contain: "inline-size",
+  "--sf-w": width === null || Math.abs(windowWidth - width) <= 40 ? "100vw" : `${width}px`,
+  "--sf-gut": `max(0px, calc((var(--sf-w) - ${STORE_COLUMN}px) / 2))`,
+});
 
 /* The public store gives each product, each page and each category of the store its own address: /<store>?p=<product
    id>, ?page=<page id> (or the page's readable address, pageAddress.ts: ?page=about, the number working too) or
@@ -451,7 +470,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [welcomeOpen]);
-  const [addedBox, setAddedBox] = useState<{ p: StoreProduct; at: number } | null>(null);
+  const [addedBox, setAddedBox] = useState<{ p: StoreProduct; size?: string; colour?: string; at: number } | null>(null);
   useEffect(() => {
     if (!addedBox) return;
     const t = setTimeout(() => setAddedBox(null), 5000);
@@ -468,7 +487,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (afterAdd === "open") {
       setQuick(null);
       setCartOpen(true);
-    } else if (afterAdd === "box") setAddedBox({ p, at: Date.now() });
+    } else if (afterAdd === "box") setAddedBox({ p, size, colour, at: Date.now() });
   }, [setQty, design, interactive, afterAdd]);
   const openCart = (e?: React.MouseEvent) => {
     /* in the designer the cart button shows the cart page of the designer (instead of picking the header) */
@@ -881,7 +900,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      (search.ts: name, categories and the merchant's words about the product; hidden products are never in the store's
      list, so never found). Clearing it (the box's ×, Escape, an empty box or "Clear search") brings the home page back
      as it was: its sections stay drawn underneath, only hidden, and the page goes back to where he was. */
-  const index = useMemo(() => searchIndex(data.products), [data.products]);
+  const index = useMemo(() => searchIndex(data.products, data.catList), [data.products, data.catList]);
   /* the merchant's own thank-you words (the designer's thank-you page), in the language shown */
   const doneWords = useMemo(() => ({ title: config.texts.doneTitle?.[lang]?.trim() ?? "", text: config.texts.doneText?.[lang]?.trim() ?? "" }), [config.texts, lang]);
   /* the designer's search pages: a search for the first product's first word, or for words nothing matches */
@@ -1130,7 +1149,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* what the store offers now (the ways to pay and home delivery, as its checkout works them out): the promises of its
      parts follow it (sellsOf) */
   const sellsNow = sellsOf(platform, data);
-  const sellsKey = `${sellsNow.pays.join()}|${sellsNow.delivers}|${sellsNow.returns}`;
+  const sellsKey = `${sellsNow.pays.join()}|${sellsNow.delivers}|${sellsNow.returns}|${sellsNow.returnDays}`;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const sells = useMemo(() => sellsNow, [sellsKey]);
   /* the public store only: where its newsletter block sends a visitor's email (POST /api/public/store/<link>/newsletter),
@@ -1167,11 +1186,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     "--sf-syc": config.theme.spacing === "airy" ? "56px" : "28px",
     "--sf-sb": config.theme.spacing === "airy" ? "16px" : "40px",
     "--sf-sbc": config.theme.spacing === "airy" ? "8px" : "28px",
-    /* the room on each side of the content's column on a wide screen (0 on a phone, in the designer): worked out by the
-       browser from the store's own width (the root is a size container, so 100cqw is its width), so the page's first HTML,
-       before its code runs, and the loading screen already reach the edges like the store will */
-    containerType: "inline-size",
-    "--sf-gut": `max(0px, calc((100cqw - ${STORE_COLUMN}px) / 2))`,
+    ...(measured ? storeWidthVars(width, window.innerWidth) : storeWidthVars(null)),
   } as React.CSSProperties;
 
   /* the search bar and the basket are always there, and the header always stays in view while scrolling (no longer
@@ -1773,6 +1788,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (pageId !== null && productId === null && find()) return scroll();
     /* a part of the home page: a search showing gives way to the home page first */
     const searching = !!queryNow.current.trim();
+    if (lostGoesHome({ lost, open: pageId !== null || productId !== null || !!catNow.current, searching, here: !!find() })) {
+      if (searching) endSearch(false);
+      moveTo({ product: null, page: null });
+      setTimeout(scroll, 60);
+      return;
+    }
     if (searching) endSearch(pageId === null && productId === null);
     if (pageId !== null || productId !== null || catNow.current) {
       /* a category open (or a product opened from one) gives way to the home page too */
@@ -1973,7 +1994,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     {/* a very long word with no spaces breaks onto the next line instead of running out of its column (designer notes) */}
     {/* overflow-clip, not overflow-hidden: it cuts what spills out the same way, but is no scroll box of its own, so the
         header, the page background picture and Back to top can stay in view while the page scrolls (decision #22) */}
-    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate overflow-clip text-[var(--sf-text)] [overflow-wrap:break-word]" style={{ ...vars, "--sf-head": `${headH}px` } as React.CSSProperties} {...(skeleton ? { "data-sf-skeleton": "", inert: true, "aria-busy": true } : {})}>
+    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate flow-root overflow-clip text-[var(--sf-text)] [overflow-wrap:break-word]" style={{ ...vars, "--sf-head": `${headH}px` } as React.CSSProperties} {...(skeleton ? { "data-sf-skeleton": "", inert: true, "aria-busy": true } : {})}>
       {/* the public store's tab says what is open: the product or the page, then the store (the home page: the store) */}
       {routed && visitor && settled && <StoreTabTitle title={[shownProduct?.name ?? (pageId !== null ? shownPage?.title : shownCat ?? ""), data.name].map((x) => x?.trim()).filter(Boolean).join(" · ") || data.name} />}
       {/* The page background: behind the banners, products and everything else. The picture is the size of the screen and
@@ -2007,7 +2028,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       )}
       {data.isDemo && design && <p className="px-4 py-2 text-center text-xs font-medium" style={{ background: "color-mix(in srgb, var(--sf-primary) 10%, white)" }}>{c.sample}</p>}
 
-      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l, labels) => linkProps(l, ctx, labels)} linkShows={partShows} noReturns={sells.returns === null} spotted={spotted("announcement")} />
+      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang), freeMiss) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l, labels) => linkProps(l, ctx, labels)} linkShows={partShows} noReturns={sells.returns === null} returnDays={sells.returnDays} spotted={spotted("announcement")} />
 
       {/* see-through over the cover (glassTop above): no bar, no line, white words with a soft shadow (the white buttons and
           the search box keep their own words, with no shadow); it takes no room, so the cover runs up under it */}
@@ -2148,7 +2169,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         /* the cart drawn inside the preview where he is looking, filled with the first products when nothing was added
            (sample products while the store has none, so the cart's design can be seen) */
         <div className={`absolute z-[60] ${cartAt ? "" : "inset-x-0 top-0 h-[min(100%,880px)]"}`} style={cartAt ? { top: cartAt.top, height: cartAt.height, left: cartAt.left, width: cartAt.width } : undefined}>
-          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} catList={data.catList} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).flatMap((p) => sampleLine(p)).slice(0, 2)} products={data.products} setQty={designCartQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} />
+          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} catList={data.catList} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).flatMap((p) => sampleLine(p)).slice(0, 2)} products={data.products} setQty={designCartQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(_from, ordered) => setQtyMap((m) => withoutOrdered(m, ordered))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} />
         </div>
       )}
       {/* on the public store the order goes to Bastah's server for the merchant (a test order: no payment yet), in his preview it is saved in his browser */}
@@ -2173,10 +2194,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
            after 5 seconds */
         <div role="status" key={addedBox.at} className="fixed end-3 top-[calc(var(--sf-headend,var(--sf-head,0px))+0.75rem)] z-[70] w-[min(22rem,calc(100vw-1.5rem))] rounded-[var(--sf-r)] border border-black/10 bg-[var(--sf-bg)] p-3 text-[var(--sf-text)] shadow-2xl">
           <div className="flex items-center gap-3">
-            <ProductImage p={addedBox.p} className="h-14 w-14 shrink-0 overflow-hidden rounded-[min(var(--sf-r),10px)]" sizes="56px" />
+            <ProductImage p={picturedIn(addedBox.p, addedBox.colour)} className="h-14 w-14 shrink-0 overflow-hidden rounded-[min(var(--sf-r),10px)]" sizes="56px" />
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-xs font-bold opacity-80"><span aria-hidden className="[&>svg]:h-4 [&>svg]:w-4">{icons.check}</span>{lang === "ar" ? "أُضيف إلى سلتك" : "Added to your cart"}</p>
               <p className="truncate text-sm font-semibold">{addedBox.p.name}</p>
+              <LineChoice p={addedBox.p} size={addedBox.size} colour={addedBox.colour} lang={lang} />
             </div>
             <button type="button" onClick={() => setAddedBox(null)} aria-label={lang === "ar" ? "إغلاق" : "Close"} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-lg opacity-60 transition hover:bg-black/[0.06] hover:opacity-100">×</button>
           </div>
@@ -2185,7 +2207,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           </button>
         </div>
       )}
-      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} catList={data.catList} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick((m) => (m ? {} : m)) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
+      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} catList={data.catList} onFreeMiss={quick ? undefined : setFreeMiss} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(from, ordered) => (from === "quick" ? setQuick((m) => (m ? {} : m)) : setQtyMap((m) => withoutOrdered(m, ordered)))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": `${headH}px` } as React.CSSProperties) : {}) }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} slug={visitor.setup.slug} policy={returnPolicy} onTab={openAccount} onClose={closeAccount} />
@@ -2394,10 +2416,10 @@ function freeDeliveryText(fd: FreeDelivery, lang: "en" | "ar", total: number, pr
   return ar ? "طلبك يحصل على توصيل مجاني" : "Your order gets free delivery";
 }
 
-function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount, basketEmpty, offerColor, linkFor, linkShows, noReturns = false, spotted = false }: { config: StorefrontConfig; lang: "en" | "ar"; design?: Design; reduceMotion: boolean; offer: string; /* the store's free delivery amount, "" while the offer is off */ freeAmount: string; basketEmpty: boolean; offerColor: string; /* a link's place, with its words (one naming a category opens it: linkProps) */ linkFor: (link: string, labels: (string | undefined)[]) => React.AnchorHTMLAttributes<HTMLAnchorElement>; /* whether a link to a block of the home page shows (partLinkShows: the header's, side menu's and footer's one rule) */ linkShows: (link: string, labels: (string | undefined)[]) => boolean; /* the store has no return policy customers can open: a message promising returns is left out (sections.tsx Sells.returns) */ noReturns?: boolean; /* its settings are open in the designer: switched off, it shows where it would be */ spotted?: boolean }) {
+function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount, basketEmpty, offerColor, linkFor, linkShows, noReturns = false, returnDays, spotted = false }: { config: StorefrontConfig; lang: "en" | "ar"; design?: Design; reduceMotion: boolean; offer: string; /* the store's free delivery amount, "" while the offer is off */ freeAmount: string; basketEmpty: boolean; offerColor: string; /* a link's place, with its words (one naming a category opens it: linkProps) */ linkFor: (link: string, labels: (string | undefined)[]) => React.AnchorHTMLAttributes<HTMLAnchorElement>; /* whether a link to a block of the home page shows (partLinkShows: the header's, side menu's and footer's one rule) */ linkShows: (link: string, labels: (string | undefined)[]) => boolean; /* the store has no return policy customers can open: a message promising returns is left out (sections.tsx Sells.returns) */ noReturns?: boolean; /* the days it takes returns for: Bastah's own returns message says them (returnsPromise.ts) */ returnDays?: number | null; /* its settings are open in the designer: switched off, it shows where it would be */ spotted?: boolean }) {
   const a = config.announcement;
   /* only what he wrote in this language: an empty message is skipped (never the other language's words in its place) */
-  const written = a.show ? a.messages.map((m) => ({ ...m, label: m.text[lang] ?? "", bold: inLang(m.lead, lang) })).filter((m) => m.label.trim() || m.bold) : [];
+  const written = a.show ? a.messages.map((m) => ({ ...m, label: returnsWords(m.text[lang] ?? "", lang, returnDays), bold: inLang(m.lead, lang) })).filter((m) => m.label.trim() || (m.bold && !m.text[lang]?.trim())) : [];
   /* a message naming the free delivery amount (FREE_DELIVERY_AMOUNT) gets the store's own amount, the one the cart and the
      product page use; while the offer is off it is left out, so it never promises what the store doesn't give */
   const namesFree = (m: { label: string; bold: string }) => m.label.includes(FREE_DELIVERY_AMOUNT) || m.bold.includes(FREE_DELIVERY_AMOUNT);
@@ -2494,23 +2516,15 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
     /* one bar: every message in the colors of the first one (the free delivery offer too) */
     const bar = { color: list[0].color, textColor: list[0].textColor };
     const pace = { slow: 1.6, normal: 1, fast: 0.6 }[a.speed ?? "normal"];
-    const copies = (k: string) => (
-      <div key={k} className="flex shrink-0 items-center" aria-hidden={k !== "a"}>
-        {[0, 1, 2].map((r) => list.map((m, n) => (
-          <span key={`${r}-${n}`} className="flex items-center">
+    return frame(bar, (
+      <Marquee base={3} seconds={Math.round(Math.max(20, chars * 0.9 * 3 / 2) * pace)} rtl={lang === "ar"} className="py-2">
+        {(r, k) => list.map((m, n) => (
+          <span key={n} className="flex items-center">
             {item({ ...m, ...bar }, `${k}${r}${n}`, "px-8")}
             <span aria-hidden className="opacity-50" style={{ color: inkOn(bar) }}>•</span>
           </span>
-        )))}
-      </div>
-    );
-    return frame(bar, (
-      <div dir="ltr" className="dk-ticker overflow-hidden py-2">
-        <div className={`dk-marquee flex w-max ${lang === "ar" ? "dk-marquee-rev" : ""}`} style={{ "--dk-d": `${Math.round(Math.max(20, chars * 0.9 * 3 / 2) * pace)}s` } as React.CSSProperties}>
-          {copies("a")}
-          {copies("b")}
-        </div>
-      </div>
+        ))}
+      </Marquee>
     ));
   }
 

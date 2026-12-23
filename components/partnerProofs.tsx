@@ -6,6 +6,7 @@ import { merchantCall, onServer } from "./merchantApi";
 import { checkImage, cleanFileName, imageRules, uploadProblemText } from "./safe";
 import { arCount, dropUndos, hideUndo, offerUndo, undoShowing } from "./undo";
 import { jordanMobile } from "./phone";
+import { HOLD_MAX_MINUTES } from "./proofHold";
 import { refreshProofs } from "./proofStatus";
 
 /* Proof for the merchant's own delivery partner (the setup's shipping step and the Delivery page). For a signed-in
@@ -78,7 +79,7 @@ export const hasUsableProof = (list: ProofFile[], phone?: string): boolean =>
 const serverId = (f: ProofFile) => (f.id.startsWith("doc-") ? f.id.slice(4) : null);
 
 /** how often a page whose Undo toast still shows tells the server to keep its new proofs back: well inside the server's
-    hold (server/courierProof.ts HOLD_MINUTES), even in a background tab, which the browser lets run a timer about once a
+    hold (proofHold.ts HOLD_MINUTES), even in a background tab, which the browser lets run a timer about once a
     minute */
 const HOLD_EVERY_MS = 30_000;
 
@@ -86,26 +87,32 @@ const HOLD_EVERY_MS = 30_000;
    so it can last longer than the server's hold), the server is asked to keep them back a while longer
    (app/api/documents/send "hold"), so a proof that can still be undone never reaches Diwan first. Asked again as soon as
    the tab shows again. When the server says one already went (the page could not ask in time, or the longest hold is
-   over), the toast closes: Undo is not offered for a proof staff may be checking. Stops once the toast is gone; the
-   proofs are sent then (onSettle), or by the server once the last hold is over if the page closed. */
-function keepHeld(toastId: number, ids: string[]) {
+   over), the toast closes: Undo is not offered for a proof staff may be checking. It closes by the page's own clock too
+   once the longest hold is over (`since`: when the first of them started to go up), as the server can't always be asked.
+   Stops once the toast is gone; the proofs are sent then (onSettle), or by the server once the last hold is over if the
+   page closed. */
+export function keepHeld(toastId: number, ids: string[], since: number) {
+  const until = since + HOLD_MAX_MINUTES * 60_000;
   let timer = 0;
+  let end = 0;
   /* asks again when the server said the first of them reaches its longest hold (its `left`) */
   let atCap = 0;
   const stop = () => {
     window.clearInterval(timer);
     window.clearTimeout(atCap);
+    window.clearTimeout(end);
     document.removeEventListener("visibilitychange", onShow);
+  };
+  const close = () => {
+    stop();
+    hideUndo(toastId);
   };
   const ask = async () => {
     if (!undoShowing(toastId)) return stop();
+    if (Date.now() >= until) return close();
     const r = await merchantCall("/api/documents/send", "POST", { ids, hold: true });
     if (!undoShowing(toastId)) return stop();
-    if (r && r.status === 200 && Array.isArray(r.data.held) && r.data.held.length < ids.length) {
-      stop();
-      hideUndo(toastId);
-      return;
-    }
+    if (r && r.status === 200 && Array.isArray(r.data.held) && r.data.held.length < ids.length) return close();
     const left = r && r.status === 200 ? Number(r.data.left) : NaN;
     if (Number.isFinite(left) && left >= 0 && left * 1000 < HOLD_EVERY_MS) {
       window.clearTimeout(atCap);
@@ -116,6 +123,7 @@ function keepHeld(toastId: number, ids: string[]) {
     if (!document.hidden) void ask();
   };
   timer = window.setInterval(() => void ask(), HOLD_EVERY_MS);
+  end = window.setTimeout(close, Math.max(0, until - Date.now()));
   document.addEventListener("visibilitychange", onShow);
 }
 
@@ -131,6 +139,9 @@ const toBase64 = (file: Blob) =>
     r.readAsDataURL(file);
   });
 
+/* an Undo the server did not answer, or not now (its own trouble, too many calls): nothing changed, it can be tried again */
+const notNow = (r: { status: number }) => r.status >= 500 || r.status === 429;
+
 /** What a refused upload or removal tells the merchant */
 function refusal(status: number, result: unknown, s: Words): string {
   if (result === "too-many") return s.proofMax;
@@ -143,6 +154,41 @@ function refusal(status: number, result: unknown, s: Words): string {
   return s.proofFailed;
 }
 
+/** Asks until it is answered once (`ask` gives null when it was not): again by itself, less often each time, only while
+    the tab is in view, as soon as he comes back to it, and on `retry`. `failed` is told each time, `got` once. */
+export function askUntilRead<T>(ask: () => Promise<T | null>, got: (v: T) => void, failed: () => void) {
+  let over = false;
+  let asking = false;
+  let timer = 0;
+  let wait = 5_000;
+  const stop = () => {
+    over = true;
+    window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", onShow);
+  };
+  const retry = async () => {
+    if (over || asking) return;
+    asking = true;
+    window.clearTimeout(timer);
+    const v = await ask().catch(() => null);
+    asking = false;
+    if (over) return;
+    if (v !== null) {
+      stop();
+      return got(v);
+    }
+    failed();
+    timer = window.setTimeout(onShow, wait);
+    wait = Math.min(wait * 2, 60_000);
+  };
+  const onShow = () => {
+    if (!document.hidden) void retry();
+  };
+  document.addEventListener("visibilitychange", onShow);
+  void retry();
+  return { retry: () => void retry(), stop };
+}
+
 /** The partner's proofs: the list, what went wrong last, whether a file is on its way, and whether files go to the
     server (`sends`) or stay in this browser. `initial` is what the page already holds (only used when nothing is sent). */
 export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "ar") {
@@ -151,6 +197,9 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
   const [busy, setBusy] = useState(false);
   /* signed in, files can be added only once the server's list is here: it replaces the whole list when it comes */
   const [ready, setReady] = useState(true);
+  /* the server's list could not be read: said, and asked again, never taken for an empty one */
+  const [unread, setUnread] = useState(false);
+  const again = useRef<() => void>(() => {});
   /* the list as it is now, for counting while files are being added (the state seen by add() would be stale) */
   const current = useRef(proofs);
   current.current = proofs;
@@ -178,16 +227,20 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
     if (!onServer()) return;
     setSends(true);
     setReady(false);
-    let live = true;
-    merchantCall("/api/documents", "GET").then((r) => {
-      if (!live) return;
-      setReady(true);
-      if (!r || r.status !== 200 || !Array.isArray(r.data.documents)) return;
-      setProofs((r.data.documents as ServerDoc[]).filter((d) => d.kind === "courier_proof").map(fromServer));
-    });
-    return () => {
-      live = false;
-    };
+    const list = askUntilRead(
+      async () => {
+        const r = await merchantCall("/api/documents", "GET");
+        return r && r.status === 200 && Array.isArray(r.data.documents) ? (r.data.documents as ServerDoc[]) : null;
+      },
+      (docs) => {
+        putList(docs.filter((d) => d.kind === "courier_proof").map(fromServer));
+        setUnread(false);
+        setReady(true);
+      },
+      () => setUnread(true),
+    );
+    again.current = list.retry;
+    return list.stop;
   }, []);
 
   /** Checks and adds the picked files: images or PDF only (read from their bytes), 5 MB each, 5 in play (rejected ones
@@ -197,6 +250,8 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
     let message = "";
     setBusy(true);
     const added: ProofFile[] = [];
+    /* when the first of them started to go up: the server's hold counts from its upload */
+    let since = 0;
     for (const file of picked) {
       if (proofsInPlay(current.current) >= MAX_PROOFS) {
         message = s.proofMax;
@@ -216,6 +271,7 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
           message = uploadProblemText.broken[lang];
           continue;
         }
+        since ||= Date.now();
         /* the type its bytes are, not the one its name gives (a PNG named .jpg is still a good PNG) */
         const r = await merchantCall("/api/documents", "POST", { kind: "courier_proof", data, type: PROOF_MIME[check.kind] ?? "", name: file.name, partner: partner.name, partnerKind: partner.kind, partnerPhone: partner.phone ?? "" });
         if (!r || r.status !== 200 || !r.data.document) {
@@ -247,26 +303,30 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
     /* an Undo takes the files just added out again (from the server too), unless one of them is already gone. Until its
        countdown ends they are held back; then they go to Bastah (app/api/documents/send) */
     const sendIds = added.map(serverId).filter((x): x is string => !!x);
+    /* the ones still to take out: an Undo cut short goes on from there */
+    let left = added;
     const toastId = offerUndo({
       scope: "proofs",
       onSettle: sendIds.length ? () => void merchantCall("/api/documents/send", "POST", { ids: sendIds }) : undefined,
       label: (l) => undoWords[l].added(added.length, added[0].name),
       undo: async () => {
-        if (!added.every((f) => current.current.some((x) => x.id === f.id))) return false;
-        for (const f of added) {
+        if (!left.every((f) => current.current.some((x) => x.id === f.id))) return false;
+        for (const f of left) {
           const id = serverId(f);
           if (!id) continue;
           const r = await merchantCall(`/api/documents/${id}`, "DELETE");
-          if (!r || (r.status !== 200 && r.status !== 404)) return false;
+          if (!r || notNow(r)) return "offline";
+          if (r.status !== 200 && r.status !== 404) return false;
+          left = left.filter((x) => x.id !== f.id);
           putList(current.current.filter((x) => x.id !== f.id));
         }
-        const ids = new Set(added.map((f) => f.id));
+        const ids = new Set(left.map((f) => f.id));
         putList(current.current.filter((x) => !ids.has(x.id)));
         setError("");
         return true;
       },
     });
-    if (sendIds.length) keepHeld(toastId, sendIds);
+    if (sendIds.length) keepHeld(toastId, sendIds, since);
   };
 
   /** Removes one file (from the server too, when it is there) */
@@ -293,7 +353,8 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
         let back = f;
         if (id) {
           const r = await merchantCall(`/api/documents/${id}/restore`, "POST", {});
-          if (!r || r.status !== 200 || !r.data.document) return false;
+          if (!r || notNow(r)) return "offline";
+          if (r.status !== 200 || !r.data.document) return false;
           back = fromServer(r.data.document as ServerDoc);
         }
         const list = current.current.filter((x) => x.id !== back.id);
@@ -315,7 +376,22 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
     kept.current = new Set(proofs.flatMap((f) => (f.url?.startsWith("blob:") ? [f.url] : [])));
   };
 
-  return { proofs, error, busy, ready, sends, add, remove, keep };
+  return { proofs, error, busy, ready, unread, retry: () => again.current(), sends, add, remove, keep };
+}
+
+/** What the page says while his files could not be read, and when he saves meanwhile */
+export const unreadWords = {
+  en: { line: "We couldn't load the files you sent before.", again: "Try again", save: "Your files must load before you can save. Press «Try again» below." },
+  ar: { line: "تعذّر تحميل الملفات التي أرسلتها من قبل.", again: "حاول مجددًا", save: "يجب أن تُحمَّل ملفاتك قبل الحفظ. اضغط «حاول مجددًا» بالأسفل." },
+};
+/** The line under the upload box while his files could not be read, with a way to ask again */
+export function ProofsUnread({ lang, onRetry }: { lang: "en" | "ar"; onRetry: () => void }) {
+  return (
+    <p role="alert" className="mt-2 text-xs text-rose-600">
+      {unreadWords[lang].line}{" "}
+      <button type="button" onClick={onRetry} className="font-semibold underline underline-offset-2">{unreadWords[lang].again}</button>
+    </p>
+  );
 }
 
 /** Tells the server who the partner is now (after the merchant saved a new name or kind), so the proofs still waiting

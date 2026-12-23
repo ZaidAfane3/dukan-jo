@@ -7,13 +7,15 @@ export const dynamic = "force-dynamic";
 /* The merchant's «طلبات الإرجاع» (server/returns.ts):
    GET: his requests, the open ones first and then the newest, a page at a time (?before=, the last page's `next`), and
    his settings. `on` false: Bastah has the feature off (the page says so), and only
-   the ones whose products are back are listed, to be finished.
+   the ones whose products are back are listed, to be finished. ?only=settings: his settings alone (his preview's
+   promises: components/storeReturnsNow.ts).
    PUT { ask, days, except, digital }: his settings.
    POST { source, number, lines, reason, note }: he opens a return himself, from an order's panel; accepted at once. */
 
 export const GET = merchantRoute(async (req, me) => {
   const before = req.nextUrl.searchParams.get("before") ?? undefined;
   const settings = await storeReturns(me.id);
+  if (req.nextUrl.searchParams.get("only") === "settings") return answer({ result: "ok", settings });
   return answer({ result: "ok", settings, ...(await returnsOf(me.id, undefined, undefined, settings.on ? undefined : "received", before)) });
 });
 

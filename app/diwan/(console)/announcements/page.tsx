@@ -2,13 +2,17 @@
 
 import { useState, useEffect, useRef } from "react";
 import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceText, type Audience, type AudienceForm, type ShopNames } from "@/components/diwan/AudiencePicker";
-import { askConfirm } from "@/components/diwan/dialogs";
+import { askConfirm, tell } from "@/components/diwan/dialogs";
+import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import { HomeSketch, MockDashboard, PreviewPanel, Screens, type Look } from "@/components/diwan/MerchantPreview";
 import { AnnouncementCard } from "@/components/AnnouncementBanner";
 import { content } from "@/components/content";
 import { RunTabs, StartAgain, type RunView } from "@/components/diwan/pastRuns";
 import { DkIcon } from "@/components/dash/Icon";
-import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, refusedWords, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { useSaveHold } from "@/components/saveHold";
+import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
+import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useSaveState } from "@/components/StatefulButton";
 import { AnnouncementsSkeleton } from "@/components/diwan/skeletons";
 
@@ -36,7 +40,17 @@ type Form = {
   /* draft: the one being edited is a saved draft (it can be saved as a draft again; a published one can't) */
   id: string | null; draft?: boolean; titleEn: string; titleAr: string; bodyEn: string; bodyAr: string;
   audience: AudienceForm; banner: boolean; startsAt: string; endsAt: string;
+  /* the saved announcement the form was filled from, sent with a save */
+  was?: Was;
+  /* which opening of the editor this is: typing keeps it, a blank form or another announcement gets a new one */
+  n: number;
 };
+type Was = Pick<Row, "titleEn" | "titleAr" | "bodyEn" | "bodyAr" | "audience" | "banner" | "startsAt" | "endsAt"> & { draft: boolean };
+const wordsOf = (r: Row): Was => ({
+  draft: r.status === "draft", titleEn: r.titleEn, titleAr: r.titleAr, bodyEn: r.bodyEn, bodyAr: r.bodyAr, audience: r.audience, banner: r.banner,
+  startsAt: r.startsAt, endsAt: r.endsAt,
+});
+let opening = 0;
 
 /** An ISO time as the value of a datetime-local field (in this computer's time) */
 const toLocal = (iso: string | null) => {
@@ -44,7 +58,7 @@ const toLocal = (iso: string | null) => {
   const d = new Date(iso);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
-const blank = (): Form => ({ id: null, titleEn: "", titleAr: "", bodyEn: "", bodyAr: "", audience: blankAudience(), banner: true, startsAt: toLocal(new Date().toISOString()), endsAt: "" });
+const blank = (): Form => ({ id: null, titleEn: "", titleAr: "", bodyEn: "", bodyAr: "", audience: blankAudience(), banner: true, startsAt: toLocal(new Date().toISOString()), endsAt: "", n: ++opening });
 const STATUS_TONE: Record<Row["status"], Tone> = { draft: "grey", scheduled: "blue", live: "green", ended: "grey" };
 
 export default function AnnouncementsPage() {
@@ -61,6 +75,8 @@ export default function AnnouncementsPage() {
   /* the editor is always open (the mock-up): a blank form when nothing is being edited */
   const [form, setFormState] = useState<Form>(blank);
   const setForm = (f: Form | null) => setFormState(f ?? blank());
+  useUnsaved(form, form.n);
+  const askUnsaved = useAskUnsaved();
   /* the top bar's «إعلان جديد» comes here with ?new=1: the editor is already open, so it takes the cursor to the title */
   const editorTop = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -76,12 +92,14 @@ export default function AnnouncementsPage() {
   };
 
   /* the saved announcement as the list will show it (the server's copy replaces it when the list has loaded again) */
-  const saved = (d: Data, id: string | null, b: Body, answered: Row | null) => {
-    const wasEdit = !!form.id && !form.draft;
-    const names = form.audience.who === "accounts" ? Object.fromEntries(form.audience.shops.map((x) => [x.id, { name: x.name, slug: x.slug ?? null }])) : undefined;
-    setForm(null);
+  const saved = (d: Data | null, id: string | null, b: Body, answered: Row | null, sent: Form) => {
+    const wasEdit = !!sent.id && !sent.draft;
+    const names = sent.audience.who === "accounts" ? Object.fromEntries(sent.audience.shops.map((x) => [x.id, { name: x.name, slug: x.slug ?? null }])) : undefined;
+    /* words typed after the press stay, now as an edit of what was saved; another announcement opened since is left alone */
+    setFormState((cur) => (cur === sent ? blank() : cur.n !== sent.n || !id ? cur : { ...cur, id, draft: !!b.draft, was: answered ? wordsOf(answered) : undefined }));
     reloadBoth();
-    if (!id) return;
+    /* the list never loaded: it is being read again, with the saved one in it */
+    if (!id || !d) return;
     const prev = d.announcements.find((x) => x.id === id);
     const now = new Date();
     const startsAt = b.startsAt ?? now.toISOString();
@@ -103,7 +121,7 @@ export default function AnnouncementsPage() {
     setForm({
       id: r.id, draft: r.status === "draft", titleEn: r.titleEn, titleAr: r.titleAr, bodyEn: r.bodyEn, bodyAr: r.bodyAr,
       audience: audienceForm(r.audience, shops),
-      banner: r.banner, startsAt: toLocal(r.startsAt), endsAt: toLocal(r.endsAt),
+      banner: r.banner, startsAt: toLocal(r.startsAt), endsAt: toLocal(r.endsAt), was: wordsOf(r), n: ++opening,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -111,7 +129,7 @@ export default function AnnouncementsPage() {
      above the live and scheduled list, where the new one will be. */
   const copy = (r: Row, shops: ShopNames) => {
     edit(r, shops);
-    setFormState((f) => ({ ...f, id: null, draft: false, startsAt: toLocal(new Date().toISOString()), endsAt: "" }));
+    setFormState((f) => ({ ...f, id: null, draft: false, was: undefined, startsAt: toLocal(new Date().toISOString()), endsAt: "" }));
     setView("now");
   };
   /* the same announcement out again from now; the stores that read it already keep it read */
@@ -129,8 +147,10 @@ export default function AnnouncementsPage() {
       confirm: t("End now", "إنهاء الآن"),
     });
     if (!yes) return;
-    await send(`/api/diwan/announcements/${r.id}`, "PATCH", { end: true });
+    const res = await send(`/api/diwan/announcements/${r.id}`, "PATCH", { end: true });
     reloadBoth();
+    /* 404: it ended or was deleted meanwhile, as the list now shows */
+    if (!res.ok && res.status !== 404) await tell({ title: refusedWords(t, res) ?? t("It didn't end. Merchants still see it. Try again.", "لم يُنهَ الإعلان وما زال التجار يرونه. حاول مجددًا.") });
   };
   const remove = async (r: Row) => {
     const yes = await askConfirm({
@@ -140,8 +160,9 @@ export default function AnnouncementsPage() {
       danger: true,
     });
     if (!yes) return;
-    await send(`/api/diwan/announcements/${r.id}`, "DELETE");
+    const res = await send(`/api/diwan/announcements/${r.id}`, "DELETE");
     reloadBoth();
+    if (!res.ok && res.status !== 404) await tell({ title: refusedWords(t, res) ?? t("It couldn't be deleted. Try again.", "تعذّر الحذف. حاول مجددًا.") });
   };
 
   return (
@@ -158,7 +179,7 @@ export default function AnnouncementsPage() {
       />
 
       <div ref={editorTop} className="scroll-mt-24">
-        <Editor form={form} setForm={setForm} onSaved={(id, b, row) => s.data && saved(s.data, id, b, row)} />
+        <Editor form={form} setForm={setForm} onSaved={(id, b, row, sent) => saved(s.data ?? null, id, b, row, sent)} onLoad={(r) => edit(r, { ...s.data?.shops, ...pastShops, ...Object.fromEntries(form.audience.shops.map((x) => [x.id, x])) })} />
       </div>
 
       <RunTabs view={view} setView={setView} label={t("Which announcements", "أي الإعلانات")} />
@@ -177,7 +198,7 @@ export default function AnnouncementsPage() {
                       <article key={r.id} id={`row-${r.id}`} className={`${card} ${js.ring(r.id)}`}>
                         <Summary r={r} shops={d.shops} />
                         <div className="mt-3 flex flex-wrap gap-2 border-t border-fg/10 pt-3">
-                          <Btn kind="ghost" onClick={() => edit(r, d.shops)}>{t("Edit", "تعديل")}</Btn>
+                          <Btn kind="ghost" onClick={() => askUnsaved(() => edit(r, d.shops))}>{t("Edit", "تعديل")}</Btn>
                           {r.status !== "ended" && r.status !== "draft" && <Btn kind="ghost" onClick={() => void end(r)}>{t("End now", "إنهاء الآن")}</Btn>}
                           {/* quiet like Delete on Pop-ups and Pages: it asks before deleting, so it needn't be the loudest button */}
                           <Btn kind="ghost" className="!text-red-600" onClick={() => void remove(r)}>{t("Delete", "حذف")}</Btn>
@@ -207,7 +228,7 @@ export default function AnnouncementsPage() {
                           note={t("It shows again from now, at the top of their bell. Stores that read or closed it already won't be told again.", "سيظهر مجددًا من الآن في أعلى الإشعارات. المتاجر التي قرأته أو أغلقته لن تُنبَّه مجددًا.")}
                           start={(endsAt) => startAgain(r, endsAt)}
                         />
-                        <Btn kind="ghost" onClick={() => copy(r, shops)}>{t("Copy into a new one", "نسخه إلى إعلان جديد")}</Btn>
+                        <Btn kind="ghost" onClick={() => askUnsaved(() => copy(r, shops))}>{t("Copy into a new one", "نسخه إلى إعلان جديد")}</Btn>
                         {/* the history stays unless someone deletes one on purpose, from here (it asks first) */}
                         <Btn kind="ghost" className="ms-auto !text-red-600" onClick={() => void remove(r)}>{t("Delete", "حذف")}</Btn>
                       </div>
@@ -257,17 +278,28 @@ function Summary({ r, shops, past }: { r: Row; shops: ShopNames; past?: boolean 
   );
 }
 
-function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | null) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void }) {
+function Editor({ form, setForm, onSaved, onLoad }: {
+  form: Form; setForm: (f: Form | null) => void; onSaved: (id: string | null, body: Body, row: Row | null, sent: Form) => void;
+  /* fills the form with the announcement as another staff member left it */
+  onLoad: (r: Row) => void;
+}) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   /* Save shows the save reaching the server (StatefulButton.tsx); the editor empties once it says "Saved". «نشر» and
      «حفظ كمسودة» each have their own, so only the one pressed turns */
   const saving = useSaveState();
   const drafting = useSaveState();
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success" || drafting.state === "loading" || drafting.state === "success");
   const once = useCreateOnce();
+  useUnsaved(null, 0, busy || saving.state === "success" || drafting.state === "success");
+  const askUnsaved = useAskUnsaved();
   const [err, setErr] = useState("");
   /* a message about the form goes as soon as the form is changed: it may be fixed now, and Publish checks again */
   useEffect(() => setErr(""), [form]);
+  /* what another staff member saved since this one was opened: said until it is loaded or saved again */
+  const [newer, setNewer] = useState<Row | null>(null);
+  useEffect(() => setNewer(null), [form.n]);
   const [look, setLook] = useState<Look>({ lang: "ar", phone: false });
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm({ ...form, [k]: v });
 
@@ -288,6 +320,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
     /* a second click while it is being saved does nothing; a new one is made once (useCreateOnce) */
     if (saving.state === "success" || drafting.state === "success" || busy || !once.begin()) return;
     setErr("");
+    setNewer(null);
     const body: Body = {
       titleEn: form.titleEn, titleAr: form.titleAr, bodyEn: form.bodyEn, bodyAr: form.bodyAr, audience: audienceBody(form.audience), banner: form.banner,
       startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : null,
@@ -296,12 +329,13 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
     };
     setBusy(true);
     st.start();
-    const r = form.id ? await send(`/api/diwan/announcements/${form.id}`, "PUT", body) : await send("/api/diwan/announcements", "POST", { ...body, requestKey: once.key(body) });
+    const r = form.id ? await send(`/api/diwan/announcements/${form.id}`, "PUT", { ...body, was: form.was }) : await send("/api/diwan/announcements", "POST", { ...body, requestKey: once.key(body) });
     setBusy(false);
     once.end();
     if (r.ok && !form.id) once.made();
     st.finish(r.ok);
     if (!r.ok) {
+      if (r.data?.result === "changed" && r.data.row) return setNewer(r.data.row);
       /* publishing a draft starts it now at the earliest, so an end that has passed while it waited is refused too */
       const passed = !draft && form.draft && r.data?.field === "endsAt" && !!body.endsAt && new Date(body.endsAt) <= new Date();
       return setErr(
@@ -309,12 +343,12 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
           ? t("Write a title first, in either language.", "اكتب عنوانًا أولًا، بأي لغة.")
           : passed
             ? t("The end has already passed. A draft goes out from now when published, so choose a later end.", "موعد النهاية مضى. المسودة تُنشر من الآن، فاختر نهاية لاحقة.")
-            : fields[r.data?.field] ?? t("It was not saved. Try again.", "لم يُحفظ. حاول مرة أخرى."),
+            : fields[r.data?.field] ?? saveFailWords(t, saveFail(r)),
       );
     }
     /* an edit keeps its id; a new one has the id the server answered with */
     const id = form.id ?? (r.data?.id ? String(r.data.id) : null);
-    st.afterSaved(() => onSaved(id, body, (r.data?.row as Row | undefined) ?? null));
+    st.afterSaved(() => onSaved(id, body, (r.data?.row as Row | undefined) ?? null, form));
   };
 
   const label = "mb-1 block text-sm font-semibold";
@@ -333,7 +367,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
   const dirty = !!(form.id || form.titleEn || form.titleAr || form.bodyEn || form.bodyAr);
   const published = !!form.id && !form.draft;
   return (
-    <form onSubmit={(e) => void save(e)} className="mb-8 grid gap-[18px] xl:grid-cols-2">
+    <form ref={hold} onSubmit={(e) => void save(e)} className="mb-8 grid gap-[18px] xl:grid-cols-2">
       {/* the form (html:1331 card span-6) */}
       <section className={`${card} min-w-0 space-y-4`}>
           {form.id && <h2 className="text-[16px] font-semibold">{form.draft ? t("Edit draft", "تعديل المسودة") : t("Edit announcement", "تعديل الإعلان")}</h2>}
@@ -372,6 +406,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
           </label>
 
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+          {newer && <p><ChangedMeanwhile onLoad={() => onLoad(newer)} /></p>}
           {/* «نشر» black, «حفظ كمسودة» white with a line (html:1331). One already published can't go back to a draft. */}
           <div className="flex flex-wrap gap-2">
             <SaveBtn type="submit" state={saving.state} disabled={busy && saving.state === "idle"}>{published ? t("Save changes", "حفظ التعديلات") : t("Publish", "نشر")}</SaveBtn>
@@ -380,7 +415,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
                 {t("Save draft", "حفظ كمسودة")}
               </SaveBtn>
             )}
-            {dirty && <Btn kind="ghost" type="button" onClick={() => setForm(null)}>{t("Cancel", "إلغاء")}</Btn>}
+            {dirty && <Btn kind="ghost" type="button" onClick={() => askUnsaved(() => setForm(null))}>{t("Cancel", "إلغاء")}</Btn>}
           </div>
       </section>
 

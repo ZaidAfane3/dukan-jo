@@ -5,6 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { LEVEL_NAMES, LIMITS, shipCityOf, SHIP_LEVELS, type Bi, type BastahShip, type FastLevel, type ShipLevels, type ShipSpeed } from "@/components/diwan/platformSettings";
 import { hourWords, LockMark, SpeedArt } from "@/components/ShipSpeed";
 import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
+import { NotSaved, saveFail, type SaveFail } from "@/components/diwan/saveFail";
+import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
+import { useLeaveCheck } from "@/components/leaveGuard";
 import { Dialog } from "@/components/diwan/dialogs";
 import { Empty, area, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { useSaveState, type SaveState } from "@/components/StatefulButton";
@@ -13,11 +16,12 @@ import { useUrlParam } from "@/components/diwan/shopBits";
 import { ShipOrders } from "@/components/diwan/ShipOrders";
 import { typedText, useListScroll, useListState } from "@/components/diwan/useListState";
 import { latin } from "@/components/digits";
+import { typedMoney } from "@/components/records";
 import { jordanText } from "@/components/jordanTime";
 
 /* Bastah Ship, Bastah's own delivery. Two tabs, kept in the address (?tab=settings) so a reload or a shared link opens
    the same one: Orders (the first), the customer orders of stores that deliver with it, for staff to pick up, deliver
-   and mark (components/diwan/ShipOrders.tsx); and Settings. In Settings its one price for every order and every city
+   and mark (components/diwan/ShipOrders.tsx); and Settings. In Settings its standard price, the same for every city,
    comes first: the checkout charges it on every new order of a store that delivers with Bastah Ship (the server prices each order again from this
    setting, server/storeOrders.ts; an order already placed keeps the delivery fee it was placed with). Then the cities it
    picks up from and delivers to, its delivery speeds (standard, express, same day: Speeds), what merchants read about it,
@@ -40,6 +44,7 @@ export default function ShipPage() {
   const t = useT();
   const f = useFmt();
   const [tabParam, setTab] = useUrlParam("tab");
+  const askUnsaved = useAskUnsaved();
   const tab = tabParam === "settings" ? "settings" : "orders";
   /* the settings load only when their tab is open */
   const s = useApi<Data>(tab === "settings" ? "/api/diwan/ship" : null);
@@ -64,7 +69,7 @@ export default function ShipPage() {
             type="button"
             role="tab"
             aria-selected={tab === x.key}
-            onClick={() => setTab(x.key === "orders" ? "" : x.key)}
+            onClick={() => tab !== x.key && askUnsaved(() => setTab(x.key === "orders" ? "" : x.key))}
             className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${tab === x.key ? "bg-ink text-onink" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
           >
             {x.label}
@@ -113,7 +118,7 @@ function ChangedLine({ d }: { d: Data }) {
     another card's save never undoes it. `was`: the same part as this card started from; when another was saved since, it is
     refused ("changed") and `newer` gets the value saved now. Resolves to "" when saved, or what went wrong; `kept` gets the
     whole value the server saved (after its own clean-up, e.g. a city written twice kept once). */
-async function saveShip(part: Partial<BastahShip>, was: Partial<BastahShip>, newer: (v: BastahShip) => void, reason = "", kept?: (v: BastahShip) => void, renamed?: { from: string; to: string }[]): Promise<string> {
+async function saveShip(part: Partial<BastahShip>, was: Partial<BastahShip>, newer: (v: BastahShip) => void, reason = "", kept?: (v: BastahShip) => void, renamed?: { from: string; to: string }[]): Promise<"" | "changed" | "speed-cities" | SaveFail> {
   const r = await send("/api/diwan/settings", "PUT", { key: "dukkan_ship", part, was, reason, ...(renamed?.length ? { renamed } : {}) });
   if (r.ok && r.data?.value) kept?.(r.data.value as BastahShip);
   if (r.status === 409 && r.data?.result === "changed") {
@@ -121,7 +126,7 @@ async function saveShip(part: Partial<BastahShip>, was: Partial<BastahShip>, new
     return "changed";
   }
   /* "speed-cities": the cities' change would leave a switched-on speed with no city (the server refuses it) */
-  return r.ok ? "" : r.status === 400 ? (r.data?.result === "speed-cities" ? "speed-cities" : "invalid") : "failed";
+  return r.ok ? "" : r.status === 400 && r.data?.result === "speed-cities" ? "speed-cities" : saveFail(r);
 }
 
 /** A card's draft of one saved value. When the saved value changes (any card saved, the page reloaded it), the draft
@@ -134,6 +139,8 @@ function useDraft<T>(saved: T): [T, React.Dispatch<React.SetStateAction<T>>, Rea
   useEffect(() => {
     shown.current = draft;
   }, [draft]);
+  /* leaving the page or the tab asks while the draft is not saved */
+  useLeaveCheck(() => JSON.stringify(shown.current) !== JSON.stringify(base.current));
   const now = JSON.stringify(saved);
   useEffect(() => {
     const cur = JSON.stringify(shown.current);
@@ -152,12 +159,17 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
   const [open, setOpen] = useState(false);
   const [price, setPrice] = useState("");
   const [reason, setReason] = useState("");
-  const [state, setState] = useState<"idle" | "busy" | "invalid" | "failed" | "changed">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "changed" | "speed-cities" | SaveFail>("idle");
   /* the price the box was opened on, and a newer one another staff member saved meanwhile */
   const [was, setWas] = useState(0);
   const [newer, setNewer] = useState(0);
   /* "Save the price" shows the save reaching the server (StatefulButton.tsx); the box closes once it says "Saved" */
   const button = useSaveState();
+  /* on its way, or saved and about to close: nothing typed then is lost */
+  const held = button.state === "loading" || button.state === "success";
+  useUnsaved(open ? { price, reason } : null, was, held, "price");
+  const askUnsaved = useAskUnsaved("price");
+  const close = () => askUnsaved(() => setOpen(false));
   /* the price the server just confirmed, shown at once over the page it was saved on: the reload behind it takes a moment
      on a slow connection, and until then the big price would still be the old one next to "Price saved". The fresh page
      replaces it. */
@@ -201,7 +213,7 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
       if (typeof v.price === "number") kept = v.price;
     });
     button.finish(!why);
-    if (why) return setState(why as "invalid" | "failed" | "changed");
+    if (why) return setState(why);
     setJustSaved({ on: d, price: kept });
     setState("idle");
     button.afterSaved(() => setOpen(false));
@@ -211,10 +223,10 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
     <section className={`${card} p-6`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold">{t("Delivery price for every order", "سعر التوصيل لكل طلب")}</h2>
-          <p className="mt-0.5 text-sm text-muted">{t("The same price for every city.", "السعر نفسه لكل المدن.")}</p>
+          <h2 className="text-base font-bold">{t("Standard delivery price", "سعر التوصيل العادي")}</h2>
+          <p className="mt-0.5 text-sm text-muted">{t("The same for every city. Faster speeds have their own prices.", "السعر نفسه لكل المدن. وللسرعات الأسرع أسعارها.")}</p>
           <p className="mt-4 text-5xl font-extrabold tabular-nums tracking-tight">{f.jod(current)}</p>
-          <p className="mt-2 text-sm text-muted">{t("What a customer pays for delivery on each order from a store that delivers with Bastah Ship.", "ما يدفعه العميل للتوصيل في كل طلب من متجر يوصّل عبر شحن بسطة.")}</p>
+          <p className="mt-2 text-sm text-muted">{t("What a customer pays for standard delivery on each order from a store that delivers with Bastah Ship.", "ما يدفعه العميل للتوصيل العادي في كل طلب من متجر يوصّل عبر شحن بسطة.")}</p>
         </div>
         <div className="flex flex-col items-end gap-2">
           <Btn onClick={start}>{t("Change the price", "تغيير السعر")}</Btn>
@@ -266,13 +278,13 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
       {open && (
         <Dialog
           title={t("Change the delivery price", "تغيير سعر التوصيل")}
-          body={t("One price for every order and every city.", "سعر واحد لكل طلب ولكل المدن.")}
-          onClose={() => setOpen(false)}
+          body={t("The standard speed's price, the same for every city.", "سعر السرعة العادية، نفسه لكل المدن.")}
+          onClose={close}
           onSubmit={submit}
           busy={state === "busy"}
           footer={
             <>
-              <Btn type="button" kind="ghost" onClick={() => setOpen(false)} disabled={state === "busy"}>{t("Cancel", "إلغاء")}</Btn>
+              <Btn type="button" kind="ghost" onClick={close} disabled={state === "busy"}>{t("Cancel", "إلغاء")}</Btn>
               <SaveBtn type="submit" state={button.state} disabled={(!ok || same) && button.state === "idle"}>{t("Save the price", "حفظ السعر")}</SaveBtn>
             </>
           }
@@ -289,7 +301,8 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
               dir="ltr"
               className={`${field} max-w-[10rem] text-lg font-semibold tabular-nums`}
               value={price}
-              onChange={(x) => setPrice(latin(x.target.value))}
+              readOnly={held}
+              onChange={(x) => setPrice(typedMoney(x.target.value))}
               aria-invalid={!ok}
               aria-describedby="ship-price-help"
             />
@@ -299,7 +312,7 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
             {t(`From 0 to ${LIMITS.shipPrice} JOD, up to 3 decimals. 0 is free delivery.`, `من 0 إلى ${LIMITS.shipPrice} د.أ، حتى 3 خانات عشرية. 0 يعني توصيلًا مجانيًا.`)}
           </p>
           <label htmlFor="ship-reason" className="mb-1 mt-4 block text-sm font-medium">{t("Reason (optional, kept in the staff log)", "السبب (اختياري، يُحفظ في سجل الفريق)")}</label>
-          <textarea id="ship-reason" dir="auto" rows={2} maxLength={300} className={area} value={reason} onChange={(x) => setReason(x.target.value)} />
+          <textarea id="ship-reason" dir="auto" rows={2} maxLength={300} className={area} value={reason} readOnly={held} onChange={(x) => setReason(x.target.value)} />
           {ok && !same && (
             <p className="mt-4 rounded-xl bg-primary/10 px-3 py-2 text-sm ring-1 ring-primary/25">
               {t(`New orders will be charged ${f.jod(n)} for delivery; orders already placed keep their price.`, `ستُحتسب ${f.jod(n)} للتوصيل على الطلبات الجديدة؛ والطلبات السابقة تبقى بسعرها.`)}
@@ -319,7 +332,7 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
               />
             </p>
           )}
-          {state === "failed" && <p role="alert" className="mt-3 text-sm text-red-600">{t("Not saved. Try again.", "لم يُحفظ. حاول مجددًا.")}</p>}
+          {state !== "invalid" && <p className="mt-3 empty:hidden"><NotSaved state={state} /></p>}
         </Dialog>
       )}
     </section>
@@ -356,7 +369,7 @@ const filled = <T extends Bi>(l: T[]): T[] => l.filter((x) => x.en.trim() || x.a
 
 /* `fill`: puts a saved value into the card's drafts (another staff member's, when he asks for it) */
 function useSave(onSaved: () => void, fill: (v: BastahShip) => void) {
-  const [state, setState] = useState<"idle" | "busy" | "saved" | "bad" | "speed-cities" | "changed">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "saved" | SaveFail | "speed-cities" | "changed">("idle");
   const [newer, setNewer] = useState<BastahShip | null>(null);
   const load = () => {
     if (newer) fill(newer);
@@ -366,6 +379,7 @@ function useSave(onSaved: () => void, fill: (v: BastahShip) => void) {
   };
   /* the card's Save shows the save reaching the server (StatefulButton.tsx); `state` keeps why it was not kept */
   const button = useSaveState();
+  useLeaveCheck(() => false, state === "busy");
   /* `kept`: the card shows what the server really saved, not what was typed */
   const save = async (part: Partial<BastahShip>, was: Partial<BastahShip>, kept?: (v: BastahShip) => void, renamed?: { from: string; to: string }[]) => {
     setState("busy");
@@ -378,7 +392,7 @@ function useSave(onSaved: () => void, fill: (v: BastahShip) => void) {
       setState("speed-cities");
       return onSaved();
     }
-    if (why) return setState(why === "changed" ? "changed" : "bad");
+    if (why) return setState(why);
     setState("saved");
     setTimeout(() => setState((x) => (x === "saved" ? "idle" : x)), 2500);
     onSaved();
@@ -391,7 +405,7 @@ function SaveRow({ state, button, onSave, onLoad, d }: { state: string; button: 
   return (
     <div className="mt-5 flex flex-wrap items-center gap-3">
       <SaveBtn onClick={onSave} state={button}>{t("Save", "حفظ")}</SaveBtn>
-      {state === "bad" && <span role="alert" className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
+      <NotSaved state={state} />
       {state === "changed" && <ChangedMeanwhile onLoad={onLoad} />}
       {state === "speed-cities" && (
         <span role="alert" className="text-sm text-red-600">
@@ -661,7 +675,7 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
                     value={draft[k].price}
                     aria-invalid={tried && badPrice(k)}
                     aria-describedby={tried && badPrice(k) ? `speed-${k}-price-e` : undefined}
-                    onChange={(x) => set(k, { price: latin(x.target.value) })}
+                    onChange={(x) => set(k, { price: typedMoney(x.target.value) })}
                   />
                   {tried && badPrice(k) && <span id={`speed-${k}-price-e`} className="font-medium text-red-600">{t(`Enter a price from 0 to ${LIMITS.shipPrice} JOD.`, `اكتب سعرًا من 0 إلى ${LIMITS.shipPrice} د.أ.`)}</span>}
                 </label>
@@ -732,7 +746,7 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
       </div>
       <div className="flex flex-wrap items-center gap-3.5">
         <SaveBtn onClick={save} state={s.button}>{t("Save", "حفظ")}</SaveBtn>
-        {s.state === "bad" && <span role="alert" className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
+        <NotSaved state={s.state} />
         {/* refused by the server: the list of cities changed meanwhile and a speed that is on has none left */}
         {s.state === "speed-cities" && (
           <span role="alert" className="text-sm text-red-600">
@@ -740,7 +754,7 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
           </span>
         )}
         {s.state === "changed" && <ChangedMeanwhile onLoad={s.load} />}
-        {logged && s.state !== "bad" && s.state !== "speed-cities" && s.state !== "changed" && (
+        {logged && (s.state === "idle" || s.state === "busy" || s.state === "saved") && (
           <span aria-live="polite" className="text-xs text-muted">
             {t("Written to the staff log:", "سُجّل في سجل الفريق:")} <b dir="auto" className="text-fg">{t(`${d.by ?? "You"} changed Bastah Ship speeds`, `${d.by ?? "أنت"} غيّر سرعات شحن بسطة`)}</b> · <bdi>{logged}</bdi>
           </span>

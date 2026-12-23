@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useSaveState } from "../StatefulButton";
-import { area, Busy, Empty, LoadMore, SaveBtn, send, useFmt, useMore, useT } from "./ui";
+import { area, Busy, Empty, LoadMore, SaveBtn, send, useCreateOnce, useFmt, useMore, useT } from "./ui";
 import { NotesSkeleton } from "./skeletons";
 
 /* The team's internal notes about one store (the redesign mock-up's store panel, html:1423 «ملاحظات داخلية»): each a
@@ -33,20 +33,30 @@ export function ShopNotes({ shopId }: { shopId: string }) {
   /* the note just added, shown at once while the list loads again */
   const [added, setAdded] = useState<Note[]>([]);
   const saving = useSaveState();
+  /* one note at a time, and each saved once (its key), also after a retry whose first answer was lost */
+  const once = useCreateOnce();
 
   const add = async () => {
-    const body = text.trim();
-    if (!body || saving.state === "loading") return;
+    const typed = text;
+    const body = typed.trim();
+    if (!body || !once.begin()) return;
     setErr("");
     saving.start();
-    const r = await send(`/api/diwan/shops/${encodeURIComponent(shopId)}/notes`, "POST", { body });
+    let r: Awaited<ReturnType<typeof send>>;
+    try {
+      r = await send(`/api/diwan/shops/${encodeURIComponent(shopId)}/notes`, "POST", { body, requestKey: once.key(body) });
+    } finally {
+      once.end();
+    }
     saving.finish(r.ok);
     if (!r.ok || !r.data?.row) {
       if (r.status !== 401) setErr(t("The note was not saved. Try again.", "لم تُحفظ الملاحظة. حاول مجددًا."));
       return;
     }
-    setText("");
-    setAdded((a) => [r.data.row as Note, ...a]);
+    once.made();
+    /* only what was sent goes: words typed since then stay */
+    setText((x) => (x === typed ? "" : x.startsWith(typed) ? x.slice(typed.length).trimStart() : x));
+    setAdded((a) => [r.data.row as Note, ...a.filter((x) => x.id !== r.data.row.id)]);
   };
 
   /* the new ones first, without the ones the fresh list already has */

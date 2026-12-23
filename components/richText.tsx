@@ -1,6 +1,6 @@
 import { Fragment, createElement, type CSSProperties, type ReactNode } from "react";
 import { cleanRich } from "./safeDesign";
-import { isList, type Align, type Block, type Line, type RichDoc, type Run } from "./richDoc";
+import { isList, type Align, type Block, type Line, type ListBlock, type RichDoc, type Run } from "./richDoc";
 
 /* Showing and editing an info page's formatted text (richDoc.ts).
 
@@ -140,20 +140,55 @@ const SKIP = /^(SCRIPT|STYLE|TEMPLATE|IFRAME|OBJECT|EMBED|SVG|MATH|NOSCRIPT|TITL
 
 function alignOf(el: Element): Align | undefined {
   const s = ((el as HTMLElement).style?.textAlign || el.getAttribute("align") || "").toLowerCase();
-  const rtl = (el.closest("[dir]")?.getAttribute("dir") || el.ownerDocument.documentElement.dir) === "rtl";
+  const dir = el.closest("[dir]")?.getAttribute("dir") || el.ownerDocument.documentElement.dir;
+  const rtl = dir === "rtl";
   if (s === "center") return "center";
+  /* pasted from a page whose direction didn't come along: "start" is the reader's own side */
+  if (!dir) return s === "left" || s === "right" ? s : undefined;
   if (s === "left" || s === "right") return s;
   if (s === "start") return rtl ? "right" : "left";
   if (s === "end") return rtl ? "left" : "right";
   return undefined;
 }
 
+/* whether an element makes its words bold: its own weight when it says one (Google Docs wraps all it copies in a <b> of
+   normal weight), else its tag, else as around it */
+function boldOf(tag: string, weight: string | undefined, around: true | undefined): true | undefined {
+  if (weight && /^(bold|bolder|normal|lighter|\d+)$/.test(weight)) return /^bold/.test(weight) || Number(weight) >= 600 ? true : undefined;
+  return tag === "B" || tag === "STRONG" ? true : around;
+}
+
+/* Word writes a list as paragraphs marked "mso-list", each starting with its bullet or number in a part marked "Ignore" */
+const WORD_ITEM = /mso-list:\s*(?!none|ignore)\S/i;
+const WORD_MARK = /mso-list:\s*ignore/i;
+const styleText = (el: Element) => el.getAttribute("style") || "";
+function wordMark(el: Element): string {
+  for (const c of Array.from(el.childNodes)) {
+    if (c.nodeType !== 1) continue;
+    const got = WORD_MARK.test(styleText(c as Element)) ? c.textContent || "" : wordMark(c as Element);
+    if (got) return got;
+  }
+  return "";
+}
+const NUMBERED = /^[\s\u00a0(]*([0-9\u0660-\u0669]+|[a-z]{1,4}|[\u0621-\u064a]{1,2})\s*[.)-]/i;
+
 /** Reads the editor's box (or pasted HTML, parsed in a document that runs nothing) back into a cleaned document */
 export function readEditor(root: Node): RichDoc {
   const out: Block[] = [];
   /* the block being filled: a paragraph or heading, or the current item of a list */
   let cur: { runs: Run[] } | null = null;
+  /* the list whose item is being read, and whether the item's next words start a new line (a paragraph inside it) */
+  let list: ListBlock | null = null;
+  let newLine = false;
+  /* the last list made of Word's paragraphs, or of Word online's one-item lists: the next item goes on with it */
+  let joined: ListBlock | null = null;
+  const goesOn = (k: "ul" | "ol") => joined?.k === k && out.filter((b) => isList(b) || b.r.some((x) => x.t.trim())).pop() === joined;
   const runsOf = () => {
+    if (!cur && list) {
+      const line: Line = { r: [] };
+      list.li.push(line);
+      cur = { runs: line.r };
+    }
     if (!cur) {
       const b: Block = { k: "p", r: [] };
       out.push(b);
@@ -162,8 +197,13 @@ export function readEditor(root: Node): RichDoc {
     return cur.runs;
   };
   const push = (text: string, m: Marks) => {
-    if (!text) return;
+    /* spaces between two blocks are not text */
+    if (!text || ((!cur || newLine) && text !== "\n" && !text.trim())) return;
     const runs = runsOf();
+    if (newLine) {
+      newLine = false;
+      if (runs.length) runs[runs.length - 1].t += "\n";
+    }
     const last = runs[runs.length - 1];
     if (last && !!last.b === !!m.b && !!last.i === !!m.i && !!last.u === !!m.u && last.href === m.href) last.t += text;
     else runs.push({ t: text, ...(m.b ? { b: true } : {}), ...(m.i ? { i: true } : {}), ...(m.u ? { u: true } : {}), ...(m.href ? { href: m.href } : {}) });
@@ -176,7 +216,7 @@ export function readEditor(root: Node): RichDoc {
     if (n.nodeType !== 1) return;
     const el = n as HTMLElement;
     const tag = el.tagName.toUpperCase();
-    if (SKIP.test(tag)) return;
+    if (SKIP.test(tag) || WORD_MARK.test(styleText(el))) return;
     if (tag === "BR") {
       push("\n", m);
       return;
@@ -184,7 +224,8 @@ export function readEditor(root: Node): RichDoc {
     if (BLOCK.test(tag)) return block(el, m);
     const st = el.style;
     const next: Marks = { ...m };
-    if (tag === "B" || tag === "STRONG" || (st && (st.fontWeight === "bold" || Number(st.fontWeight) >= 600))) next.b = true;
+    if (boldOf(tag, st?.fontWeight, m.b)) next.b = true;
+    else delete next.b;
     if (tag === "I" || tag === "EM" || (st && st.fontStyle === "italic")) next.i = true;
     if (tag === "U" || (st && /underline/.test(st.textDecoration || st.textDecorationLine || ""))) next.u = true;
     if (tag === "A") {
@@ -196,33 +237,48 @@ export function readEditor(root: Node): RichDoc {
   const block = (el: HTMLElement, m: Marks) => {
     const tag = el.tagName.toUpperCase();
     if (tag === "UL" || tag === "OL") {
-      const list: Block = { k: tag === "UL" ? "ul" : "ol", li: [] };
-      out.push(list);
+      const k = tag === "UL" ? "ul" : "ol";
+      const outer = list;
+      /* a list inside a list, in one of its items or straight in it, is read as more items of the same list */
+      if (!outer) {
+        const one = /ListContainerWrapper/.test(el.parentElement?.className || "");
+        if (one && goesOn(k)) list = joined;
+        else out.push((list = { k, li: [] }));
+        joined = one ? list : null;
+      }
       el.childNodes.forEach((c) => {
-        if (c.nodeType === 1 && (c as Element).tagName.toUpperCase() === "LI") {
-          const line: Line = { r: [] };
-          const a = alignOf(c as Element);
-          if (a) line.a = a;
-          list.li.push(line);
-          cur = { runs: line.r };
-          c.childNodes.forEach((x) => {
-            /* a list inside a list item is read as more items of the same list */
-            if (x.nodeType === 1 && /^(UL|OL)$/.test((x as Element).tagName.toUpperCase())) {
-              (x as Element).querySelectorAll("li").forEach((li) => {
-                const l2: Line = { r: [] };
-                list.li.push(l2);
-                cur = { runs: l2.r };
-                li.childNodes.forEach((y) => inline(y, m));
-              });
-            } else inline(x, m);
-          });
-        } else if (c.nodeType === 1 || (c.nodeValue || "").trim()) {
-          const line: Line = { r: [] };
-          list.li.push(line);
-          cur = { runs: line.r };
-          inline(c, m);
-        }
+        cur = null;
+        newLine = false;
+        inline(c, m);
       });
+      cur = null;
+      newLine = false;
+      list = outer;
+      return;
+    }
+    if (list) {
+      const inItem: ListBlock = list;
+      const line: Line = { r: [] };
+      if (tag === "LI") {
+        inItem.li.push(line);
+        cur = { runs: line.r };
+      } else newLine = !!cur && cur.runs.length > 0;
+      const a = alignOf(el);
+      const at = tag === "LI" ? line : inItem.li[inItem.li.length - 1];
+      if (a && at && cur && at.r === cur.runs && !at.a) at.a = a;
+      el.childNodes.forEach((c) => inline(c, m));
+      newLine = !!cur && cur.runs.length > 0;
+      return;
+    }
+    if (WORD_ITEM.test(styleText(el))) {
+      const k = NUMBERED.test(wordMark(el)) ? "ol" : "ul";
+      if (!goesOn(k) || !joined) out.push((joined = { k, li: [] }));
+      const line: Line = { r: [] };
+      const a = alignOf(el);
+      if (a) line.a = a;
+      joined.li.push(line);
+      cur = { runs: line.r };
+      el.childNodes.forEach((c) => inline(c, m));
       cur = null;
       return;
     }

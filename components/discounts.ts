@@ -15,7 +15,9 @@
    - the code the customer typed is always taken when it can be; then the automatic ones, the one saving the most first,
      each only when it combines with every one already taken: two discounts go together only when each one's
      "combinations" tick the other's kind (products, the order, delivery); a free delivery whose minimum the cart doesn't
-     reach takes nothing off and keeps no other discount out;
+     reach takes nothing off and keeps no other discount out, and so does a typed code that takes nothing off this cart
+     (free delivery on a pickup or another city, a product code a better discount beats): the total is then the one
+     without it;
    - one product discount per product (the one taking the most off it), any number of order discounts (on what the
      products come to after the product discounts), one free delivery.
 
@@ -161,6 +163,9 @@ export type DiscountResult = {
   /* the typed code when it was taken, or why it was not */
   coupon: Coupon | null;
   refusal: CouponRefusal | null;
+  /* the code is taken but takes nothing off this cart as it is: it is kept (listed first in `applied`, 0) until it does,
+     and the other discounts are the ones the cart gets without it */
+  waits: boolean;
   /* off the products, and off the order */
   productOff: number;
   orderOff: number;
@@ -348,7 +353,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
     let i = 0;
     return input.lines.map((l) => (l.qty > 0 ? (off[i++] ?? 0) : 0));
   };
-  const empty: DiscountResult = { applied: [], coupon: null, refusal: null, productOff: 0, orderOff: 0, discount: 0, freeDelivery: false, notFor, lineOff: input.lines.map(() => 0) };
+  const empty: DiscountResult = { applied: [], coupon: null, refusal: null, waits: false, productOff: 0, orderOff: 0, discount: 0, freeDelivery: false, notFor, lineOff: input.lines.map(() => 0) };
 
   /* free delivery: delivered to an address, the city among its cities, and the fee within its limit */
   const shipFits = (c: Coupon): boolean => {
@@ -410,7 +415,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
     .map((x) => x.c);
 
   /* the code, then each automatic one that combines with every one already taken (`out`: left out, see below) */
-  const pick = (out: Set<string>): Coupon[] => {
+  const pick = (code: Coupon | null, out: Set<string>): Coupon[] => {
     const chosen: Coupon[] = [];
     /* the kinds taken, and the kinds every one taken goes with: a long list is read once, not each against each */
     const taken = new Set<DiscountClass>();
@@ -420,7 +425,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
       taken.add(classOf(discountType(c)));
       goes = goes.filter((k) => combOf(c)[k]);
     };
-    if (coupon) take(coupon);
+    if (code) take(code);
     for (const c of autos) {
       if (out.has(c.id)) continue;
       const kind = classOf(discountType(c));
@@ -473,35 +478,47 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
 
   /* A free delivery the cart is delivered to but doesn't reach (its minimum is on what is paid after the discounts it
      goes with) takes nothing off, yet it kept out the discounts that don't combine with it: the discounts are chosen
-     again without it, until every free delivery taken applies. A code for free delivery is then refused for its
-     minimum, as any coupon. */
-  const out = new Set<string>();
-  let chosen = pick(out);
-  let got = settle(chosen);
-  for (;;) {
-    const missed = chosen.filter((c) => discountType(c) === "ship" && !got.amountOf.has(c.id) && input.delivery && shipFits(c));
-    if (!missed.length) break;
-    for (const c of missed) {
-      if (c === coupon) {
-        coupon = null;
-        refusal = "min";
-      } else out.add(c.id);
+     again without it, until every free delivery taken applies. `short`: the code itself is the one. */
+  const work = (code: Coupon | null) => {
+    const out = new Set<string>();
+    for (;;) {
+      const chosen = pick(code, out);
+      const got = settle(chosen);
+      const missed = chosen.filter((c) => discountType(c) === "ship" && !got.amountOf.has(c.id) && shipFits(c));
+      const short = !!code && missed.includes(code);
+      if (short || !missed.length) return { chosen, got, short };
+      for (const c of missed) out.add(c.id);
     }
-    chosen = pick(out);
-    got = settle(chosen);
+  };
+  let done = work(coupon);
+  /* A code that takes nothing off never costs the customer the discounts it doesn't combine with: they are chosen as if
+     it was not typed. Free delivery under its minimum is refused for it, as any coupon; any other code waits. (Free
+     delivery with the fee still to be confirmed does give something: no fee will be asked.) */
+  let waits = false;
+  if (coupon) {
+    const gives = (done.got.amountOf.get(coupon.id) ?? 0) > 0 || (input.fee === null && done.got.amountOf.has(coupon.id));
+    if (done.short) {
+      coupon = null;
+      refusal = "min";
+    } else waits = !gives;
+    if (done.short || waits) done = work(null);
+    /* left out of an order being placed: not kept with it, and none of its uses spent */
+    if (waits && input.placing) {
+      coupon = null;
+      waits = false;
+    }
   }
-  if (!chosen.length) return { ...empty, refusal };
-  const { amountOf, productOff, orderOff, freeDelivery, lineOff } = got;
+  const { chosen } = done;
+  if (!chosen.length && !waits) return { ...empty, refusal };
+  const { amountOf, productOff, orderOff, freeDelivery, lineOff } = done.got;
 
   /* the ones that took something off (free delivery: that it applied, whatever the fee) */
   const applied: AppliedDiscount[] = chosen
     .filter((c) => amountOf.has(c.id))
     .map((c) => ({ id: c.id, code: c.method === "auto" ? "" : c.code, name: c.name, dtype: discountType(c), amount: amountOf.get(c.id) ?? 0 }));
-  /* the code stays taken while it waits for the cart (free delivery chosen before the city): shown, nothing off yet;
-     left out of an order being placed */
-  if (coupon && !applied.some((a) => a.id === coupon!.id) && input.placing) coupon = null;
-  if (coupon && !applied.some((a) => a.id === coupon!.id)) applied.unshift({ id: coupon.id, code: coupon.code, name: coupon.name, dtype: discountType(coupon), amount: 0 });
-  return { applied, coupon, refusal, productOff, orderOff, discount: fils(Math.min(subtotal, productOff + orderOff)), freeDelivery, notFor, lineOff: offOf(lineOff) };
+  /* the code stays taken while it waits for the cart (free delivery chosen before the city): shown, nothing off yet */
+  if (coupon && waits) applied.unshift({ id: coupon.id, code: coupon.code, name: coupon.name, dtype: discountType(coupon), amount: 0 });
+  return { applied, coupon, refusal, waits, productOff, orderOff, discount: fils(Math.min(subtotal, productOff + orderOff)), freeDelivery, notFor, lineOff: offOf(lineOff) };
 }
 
 /** The saved discounts after an order used them: each counts one more use, by its id (`by: -1`: the order was

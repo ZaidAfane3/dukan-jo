@@ -4,6 +4,7 @@ import { cutText } from "@/components/safe";
 import { colourName, KNOWN_CITIES } from "@/components/safeOrder";
 import { lineName } from "@/components/productWords";
 import { dateLocale } from "@/components/content";
+import { feeIsOpen, feeOpenWords } from "@/components/feeOpen";
 import { isPlanId, planPhrase } from "@/components/plans";
 import { PRODUCT_MAX } from "@/components/records";
 import { storeHome } from "@/components/campaignRules";
@@ -315,7 +316,8 @@ export function orderReceipt(lang: EmailLang, o: ReceiptOrder, who: "customer" |
       }
     : undefined;
   const head = { store: line(o.store, 60), title: ar ? "إيصال الطلب" : "Order receipt" };
-  const total: ReceiptRow = { label: ar ? "المجموع" : "Total", value: jod(o.total, lang) };
+  const open = feeIsOpen({ feeOpen: o.feeOpen, delivery: o.delivery, ships: ships && !pickup });
+  const total: ReceiptRow = { label: open ? feeOpenWords[lang].totalBefore : ar ? "المجموع" : "Total", value: jod(o.total, lang) };
   if (short) return { ...head, facts, items, ...(more ? { more } : {}), sums: [], total };
 
   /* delivery: its fee; free (a free delivery offer, or no fee); "the store confirms it" when his own courier has no fee
@@ -323,7 +325,7 @@ export function orderReceipt(lang: EmailLang, o: ReceiptOrder, who: "customer" |
   const fee = Number(o.delivery);
   const deliveryRow: ReceiptRow[] = !ships || pickup
     ? []
-    : [{ label: ar ? "رسوم التوصيل" : "Delivery fee", value: fee > 0 ? jod(fee, lang) : o.feeOpen ? (ar ? "يؤكّده المتجر" : "Confirmed by the store") : ar ? "مجاني" : "Free" }];
+    : [{ label: ar ? "رسوم التوصيل" : "Delivery fee", value: fee > 0 ? jod(fee, lang) : open ? feeOpenWords[lang].byStore : ar ? "مجاني" : "Free" }];
   const off = Number(o.discount);
   const code = o.coupon ? line(o.coupon, 30) : "";
   const sums: ReceiptRow[] = [
@@ -1009,11 +1011,12 @@ export function nextLaterLine(lang: EmailLang): string {
 }
 
 /** The email that gives a next-order code, within the hour after its order is delivered (server/nextCodeEmails.ts): its
-    subject and opening words, with the order notices' fill-in words (nextCodeLine goes under them) */
-export function nextCodeEmail(lang: EmailLang): { subject: string; body: string } {
+    subject and opening words, with the order notices' fill-in words (nextCodeLine goes under them). `delivered` false: he
+    picked it up, or nothing was delivered */
+export function nextCodeEmail(lang: EmailLang, delivered = true): { subject: string; body: string } {
   return lang === "ar"
-    ? { subject: "كود خصم لطلبك القادم من {المتجر}", body: "مرحبًا {الاسم}،\nوصلك طلبك {رقم_الطلب}، وشكرًا لتسوّقك من {المتجر}." }
-    : { subject: "A discount code for your next order at {store}", body: "Hi {name},\nYour order {order} was delivered. Thank you for shopping at {store}." };
+    ? { subject: "كود خصم لطلبك القادم من {المتجر}", body: `مرحبًا {الاسم}،\n${delivered ? "وصلك" : "اكتمل"} طلبك {رقم_الطلب}، وشكرًا لتسوّقك من {المتجر}.` }
+    : { subject: "A discount code for your next order at {store}", body: `Hi {name},\nYour order {order} ${delivered ? "was delivered" : "is complete"}. Thank you for shopping at {store}.` };
 }
 
 /** The emails a store's customer gets about his return request (server/returns.ts returnMail): it arrived, it was accepted

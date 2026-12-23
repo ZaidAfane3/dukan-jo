@@ -3,7 +3,7 @@
    (a stand-in here). Also what the window warns about before a delete. */
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Product } from "./records";
-import type { CategoryItem } from "./storefront/categories";
+import { CATEGORY_LIST_MAX, type CategoryItem } from "./storefront/categories";
 
 /* a stand-in for the browser's storage */
 const store = new Map<string, string>();
@@ -16,7 +16,7 @@ Object.assign(globalThis, {
   },
 });
 
-const { applyCategoryChanges, discountsLosing, oneNameField, productsWithCategories } = await import("./ProductCategories");
+const { applyCategoryChanges, discountsLosing, oneNameField, productsWithCategories, typedCategory } = await import("./ProductCategories");
 const { onCategoryRenames } = await import("./categoryChanges");
 
 const product = (id: number, categories: string[], x: Partial<Product> = {}): Product => ({
@@ -143,5 +143,24 @@ describe("oneNameField", () => {
     expect(oneNameField(pins, "en", row)).toBe("ar");
     expect(oneNameField(pins, "en", { ...row, ar: "" })).toBe("ar");
     expect(oneNameField(pins, "en", { id: "n", ar: "", en: "" })).toBe("en");
+  });
+});
+
+describe("typedCategory (the «Add» box, and Save with a name still in it)", () => {
+  const row = (id: string, ar: string, en: string) => ({ id, ar, en });
+  it("nothing typed adds nothing", () => {
+    expect(typedCategory("", [])).toBeNull();
+    expect(typedCategory("   ", [])).toBeNull();
+  });
+  it("a new name makes its row, in its own language", () => {
+    expect(typedCategory(" Shoes ", [row("w", "نسائي", "Women")])).toMatchObject({ ar: "", en: "Shoes", made: true });
+    expect(typedCategory("أحذية", [])).toMatchObject({ ar: "أحذية", en: "" });
+  });
+  it("a name the list has, in either language and any case, is said", () => {
+    expect(typedCategory("women", [row("w", "نسائي", "Women")])).toBe("twice");
+    expect(typedCategory("نسائي", [row("w", "نسائي", "Women")])).toBe("twice");
+  });
+  it("no room is said", () => {
+    expect(typedCategory("One more", Array.from({ length: CATEGORY_LIST_MAX }, (_, i) => row(`c${i}`, "", `C${i}`)))).toBe("full");
   });
 });

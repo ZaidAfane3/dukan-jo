@@ -19,9 +19,10 @@ import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
 import { pushNotification } from "./notifications";
 import { SeenShipLogo, SeenShipMark } from "./SeenShip";
-import { loadSetup, PRODUCT_STEP, saveSetup, SETUP_KEY, setupProductNow, syncSetupProduct, type SavedSetup } from "./setup";
+import { loadSetup, PRODUCT_STEP, saveSetup, SETUP_KEY, setupProductNow, setupProductSaver, type SavedSetup } from "./setup";
 import { leaveFirst, useChanged, useLeaveGuard } from "./leaveGuard";
 import { SAVE_REFUSED, sendNow } from "./serverSync";
+import { useSaveHold } from "./saveHold";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { Tilt } from "./ui";
 import { latin } from "./digits";
@@ -33,7 +34,7 @@ import { ImageCropper } from "./ImageCropper";
 import { keepPicture } from "./media";
 import { FileDrop, PictureDrop } from "./FileDrop";
 import { merchantCall, onServer } from "./merchantApi";
-import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs, type ProofFile } from "./partnerProofs";
+import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, ProofsUnread, syncProofPartner, unreadWords, usePartnerProofs, type ProofFile } from "./partnerProofs";
 import { loadConfig, saveConfig, storeIsLive } from "./storefront/storage";
 import { MissingNote, missingCopy } from "./MissingWords";
 import { saveMyStoreLanguage, useStoreLanguage } from "./storefront/storeLanguageNow";
@@ -946,7 +947,8 @@ function LinkStep({ store, onSave }: StepProps) {
                   setReserved(slug);
                   setHeld(!!r.data.held);
                 }
-                focusFirst(["ob-link"]);
+                /* a moment later: the step lets go of its fields first (saveHold.ts) */
+                setTimeout(() => focusFirst(["ob-link"]), 60);
                 return;
               }
             }
@@ -1004,7 +1006,7 @@ function ProductStep({ store, onSave }: StepProps) {
   const p = c.product;
 
   /* The step opens with the product as it is now in the product list (it may have sold some, or been changed on the
-     Products page), not the setup's older copy of it; saving writes back only what he changed here (syncSetupProduct).
+     Products page), not the setup's older copy of it; saving writes back only what he changed here (setupProductSaver).
      The product was deleted since: the step makes a new one, starting from the setup's copy. */
   const [saved] = useState(() => {
     const copy = store.product;
@@ -1015,6 +1017,7 @@ function ProductStep({ store, onSave }: StepProps) {
     delete rest.id;
     return rest;
   });
+  const [keepProduct] = useState(() => setupProductSaver(saved));
   /* the same kinds, words and rules as the product form (Products.tsx): one list in productsContent.ts */
   const kw = kindWords[lang];
   const [kind, setKind] = useState<ProductKind>(saved?.kind ?? "standard");
@@ -1146,7 +1149,7 @@ function ProductStep({ store, onSave }: StepProps) {
       description: cleanLines(description, PRODUCT_MAX.description),
     };
     /* it becomes a real product, with its cropped picture, so the store shows it */
-    const id = syncSetupProduct(product, saved?.id, saved ?? undefined) ?? saved?.id;
+    const id = keepProduct(product);
     onSave({ product: { ...product, ...(id ? { id } : {}) } });
   };
 
@@ -1418,7 +1421,7 @@ function ShippingStep({ store, onSave }: StepProps) {
   const [fee, setFee] = useState(own?.fee !== undefined ? String(own.fee) : "");
   const [cities, setCities] = useState<string[]>(savedCities(own?.cities)); /* none picked until he picks (owner, 18 Dec 2026) */
   /* the proofs go to Bastah's server as soon as they are picked (components/partnerProofs.tsx) */
-  const { proofs, error, busy, ready: proofsReady, sends: proofsSent, add: addProofs, remove: removeProof, keep: keepProofs } = usePartnerProofs(own?.proofs ?? [], s, lang);
+  const { proofs, error, busy, ready: proofsReady, unread: proofsUnread, retry: retryProofs, sends: proofsSent, add: addProofs, remove: removeProof, keep: keepProofs } = usePartnerProofs(own?.proofs ?? [], s, lang);
   const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; pays?: string; proof?: string }>({});
   const saving = useContext(StepSave);
   const cityEn = inLang(city, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, "en");
@@ -1427,6 +1430,10 @@ function ShippingStep({ store, onSave }: StepProps) {
   useEffect(() => {
     if (!busy && hasUsableProof(proofs, phone)) setErrors((x) => (x.proof ? { ...x, proof: undefined } : x));
   }, [busy, proofs, phone]);
+  /* his files loaded after all: the line that asked him to wait for them goes */
+  useEffect(() => {
+    if (proofsReady) setErrors((x) => (x.proof === unreadWords[lang].save ? { ...x, proof: undefined } : x));
+  }, [proofsReady, lang]);
 
   /* Images and PDFs only, up to 5 files of 5 MB in play (rejected ones don't count), checked from their bytes. Each one is sent with the partner as typed
      now; saving the step tells the server the final name (syncProofPartner). */
@@ -1612,7 +1619,8 @@ function ShippingStep({ store, onSave }: StepProps) {
     if (paysMissing()) next.pays = payWords[lang].none;
     /* his own courier needs at least one proof sent for it (owner decision 2026-12-04; Bastah Ship needs none): a file
        still on its way, or the server's list not read yet, is waited for rather than counted or refused */
-    if (busy || !proofsReady) next.proof = s.errProofWait;
+    if (proofsUnread) next.proof = unreadWords[lang].save;
+    else if (busy || !proofsReady) next.proof = s.errProofWait;
     else if (!hasUsableProof(proofs, phone)) next.proof = s.errProof;
     setErrors(next);
     const wrong = (["pays", "name", "phone", "fee", "cities", "proof"] as const).filter((k) => next[k]);
@@ -1717,11 +1725,12 @@ function ShippingStep({ store, onSave }: StepProps) {
             busy={busy}
             disabled={!proofsReady || proofsInPlay(proofs) >= MAX_PROOFS}
             label={s.proofAdd}
-            note={<span dir="ltr">{proofsInPlay(proofs)}/{MAX_PROOFS}</span>}
+            note={proofsReady && <span dir="ltr">{proofsInPlay(proofs)}/{MAX_PROOFS}</span>}
             onFiles={(picked) => void addProofs(picked, { name: cleanLine(name, ACCOUNT_LIMITS.shipName), kind, phone })}
           />
           {errors.proof && <FieldError id="ob-ship-proof-err">{errors.proof}</FieldError>}
           <p className="mt-2 text-xs text-muted">{s.proofLimit}</p>
+          {proofsUnread && <ProofsUnread lang={lang} onRetry={retryProofs} />}
           {error && <p role="alert" className="mt-1 text-xs text-rose-600">{error}</p>}
 
           <ProofRows proofs={proofs} s={s} phone={phone} onRemove={(f) => void removeProof(f)} />
@@ -1845,6 +1854,8 @@ export function Onboarding() {
   /* the open task's Save button (StepSave above); `sendAfter`: the task just saved, sent to the server once the setup
      below has it */
   const stepSave = useSaveState();
+  /* nothing typed in a step while it saves, or as it closes, is lost: its fields wait */
+  const stepBox = useSaveHold(stepSave.state === "loading" || stepSave.state === "success");
   const sendAfter = useRef<number | null>(null);
 
   usePageTitle(`${brandName(lang)} | ${view === null ? (done.every(Boolean) ? c.summary : c.title) : c.tasks[view].title}`);
@@ -2069,6 +2080,7 @@ export function Onboarding() {
                 </button>
                 {isOpen && (
                   <div
+                    ref={stepBox}
                     id={`ob-task-${i}`}
                     role="region"
                     aria-labelledby={`ob-row-${i}`}

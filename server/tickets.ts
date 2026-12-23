@@ -4,6 +4,8 @@ import { imageSize, isComplete, MAX_PIXELS, MAX_SIDE, TICKET_PICTURE_BYTES } fro
 import { accountBusy, answer, currentAccount, guarded, sameOrigin } from "./auth";
 import { lookupKeys, seal } from "./crypto";
 import { db } from "./db";
+import { foldLike, foldSql } from "./foldSql";
+import { latin } from "@/components/digits";
 import { storageFull } from "./media";
 import { stripMetadata } from "./mediaBytes";
 import { ownValue } from "@/components/ownValue";
@@ -199,7 +201,7 @@ export function merchantRoute(fn: (req: NextRequest, me: Merchant, ctx: { params
 }
 
 /** A LIKE pattern that matches the text as typed (its % and _ are not wildcards) */
-export const likeOf = (s: string) => `%${s.replace(/[\u0000-\u001f\u007f]/g, "").replace(/[\\%_]/g, (c) => "\\" + c)}%`;
+export { likeOf } from "./foldSql";
 
 /* ---------------- Diwan's lists ---------------- */
 
@@ -232,11 +234,11 @@ export async function listTickets(sp: URLSearchParams, kinds: string[], staffId:
   if (/^\d{1,18}$/.test(shop)) where.push(`t.account_id = ${p(shop)}`);
   const q = (sp.get("q") ?? "").trim().slice(0, 100);
   if (q) {
-    const num = /^#?\d{1,12}$/.test(q) ? Number(q.replace("#", "")) : null;
-    const like = p(likeOf(q));
+    const num = /^#?\d{1,12}$/.test(latin(q)) ? Number(latin(q).replace("#", "")) : null;
+    const like = p(foldLike(q));
     const [e, m] = lookupKeys(q);
     /* emails, mobiles and subjects are encrypted: an email or mobile is found only when typed in full */
-    where.push(`(s.name ILIKE ${like} OR s.slug ILIKE ${like} OR a.email_hash = ${p(e)} OR a.phone_hash = ${p(m)}${num ? ` OR t.number = ${p(num)}` : ""})`);
+    where.push(`(${foldSql("s.name")} LIKE ${like} OR s.slug LIKE ${like} OR a.email_hash = ${p(e)} OR a.phone_hash = ${p(m)}${num ? ` OR t.number = ${p(num)}` : ""})`);
   }
   const base = `FROM tickets t JOIN accounts a ON a.id = t.account_id LEFT JOIN shops s ON s.account_id = t.account_id`;
   const pool = await db();

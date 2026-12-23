@@ -1,0 +1,35 @@
+"use client";
+
+import { refusedWords, useT } from "./ui";
+
+/* Why a save in Diwan did not go through, the one set of words for every form: "check the values" only when the server
+   said the values are wrong */
+
+const FAILS = ["invalid", "offline", "too-many", "signed-out", "not-allowed", "outdated", "server", "failed"] as const;
+export type SaveFail = (typeof FAILS)[number];
+
+/** From send()'s answer (status 0: no answer came) */
+export function saveFail(r: { status: number; data: any }): SaveFail {
+  if (r.status === 0) return "offline";
+  if (r.status === 401) return "signed-out";
+  if (r.status === 403) return r.data?.result === "not-allowed" ? "not-allowed" : "outdated";
+  if (r.status === 429) return "too-many";
+  if (r.status >= 500) return "server";
+  return r.status === 400 || r.status === 413 || r.status === 422 ? "invalid" : "failed";
+}
+
+export function saveFailWords(t: (en: string, ar: string) => string, why: SaveFail): string {
+  const not = t("Not saved:", "لم يُحفظ:");
+  if (why === "invalid") return `${not} ${t("check the values.", "تحقق من القيم.")}`;
+  if (why === "offline") return `${not} ${t("the server did not answer. Check your connection and try again.", "لم يصل رد من الخادم. تحقق من اتصالك وحاول مجددًا.")}`;
+  if (why === "too-many") return `${not} ${t("too many tries. Wait a little and try again.", "محاولات كثيرة. انتظر قليلًا ثم حاول مجددًا.")}`;
+  if (why === "server") return `${not} ${t("something went wrong on the server. Try again.", "حدث خطأ في الخادم. حاول مجددًا.")}`;
+  if (why === "failed") return t("Not saved. Try again.", "لم يُحفظ. حاول مجددًا.");
+  return `${not} ${refusedWords(t, why === "signed-out" ? { status: 401, data: null } : { status: 403, data: { result: why } })}`;
+}
+
+/** The line beside a Save, when `state` is one of the reasons above */
+export function NotSaved({ state }: { state: string }) {
+  const t = useT();
+  return (FAILS as readonly string[]).includes(state) ? <span role="alert" className="text-sm text-red-600">{saveFailWords(t, state as SaveFail)}</span> : null;
+}

@@ -257,6 +257,60 @@ describe.skipIf(!ok)("two staff saving the same thing", () => {
     expect(await len()).toBe(null);
   });
 
+  it("a theme's details: nothing cut, a live one keeps its words, and a step gives the version before it", async () => {
+    const id = `t${++n}`;
+    const T = { en: "Theme", ar: "ثيم" };
+    await pool.query(`INSERT INTO catalog_themes (id, source, status, name, tagline, design) VALUES ($1, 'design', 'live', $2, $2, '{"sections":[]}')`, [id, JSON.stringify(T)]);
+    const { PATCH } = await import("@/app/api/diwan/themes/[id]/route");
+    const go = async (body: object, of = id) => read(await PATCH(req(`/api/diwan/themes/${of}`, "PATCH", body), { params: Promise.resolve({ id: of }) } as never));
+    const tags = (k: number) => Array.from({ length: k }, (_, i) => ({ en: `tag ${i}`, ar: "" }));
+    const saved = async () => (await pool.query(`SELECT name, tagline, tags, status FROM catalog_themes WHERE id = $1`, [id])).rows[0];
+    const one = await go({ tags: tags(6) });
+    expect(one.status).toBe(200);
+    expect(await go({ tags: tags(8), name: { en: "New", ar: "New" } })).toEqual({ status: 400, body: { result: "invalid", field: "tags", why: "many", count: 8, max: 6 } });
+    expect(await go({ name: { en: "a".repeat(41), ar: "" } })).toEqual({ status: 400, body: { result: "invalid", field: "name", why: "long", lang: "en", max: 40 } });
+    /* live: never without its name or short line in both languages */
+    for (const name of [{ en: "Theme", ar: "" }, { en: "", ar: "ثيم" }]) expect(await go({ name })).toEqual({ status: 409, body: { result: "not-ready", missing: "name" } });
+    for (const tagline of [{ en: "", ar: "" }, { en: "Theme", ar: "" }]) expect(await go({ tagline })).toEqual({ status: 409, body: { result: "not-ready", missing: "tagline" } });
+    expect(await saved()).toEqual({ name: T, tagline: T, tags: tags(6), status: "live" });
+    const step = await go({ status: "hidden" });
+    expect(step).toMatchObject({ status: 200, body: { was: one.body.updatedAt } });
+    expect((await go({ tags: tags(2), updatedAt: step.body.updatedAt })).status).toBe(200);
+    expect((await go({ tags: tags(1), updatedAt: one.body.updatedAt })).status).toBe(409);
+    /* hidden: it may wait half written, but not go live so */
+    expect((await go({ tagline: { en: "", ar: "" } })).status).toBe(200);
+    expect(await go({ status: "live" })).toEqual({ status: 409, body: { result: "not-ready", missing: "tagline" } });
+    /* a theme of the code, live: empty words are the code's own */
+    const code = `c${++n}`;
+    await pool.query(`INSERT INTO catalog_themes (id, source, status) VALUES ($1, 'code', 'live')`, [code]);
+    expect((await go({ name: { en: "", ar: "" }, tagline: { en: "", ar: "" }, price: "5" }, code)).status).toBe(200);
+    await pool.query(`DELETE FROM catalog_themes WHERE id = ANY($1)`, [[id, code]]);
+  });
+
+  it("a merchant's campaign draft open in two tabs: the second save is told, with the draft as it is", async () => {
+    const id = await store("pro");
+    const { saveDraft, startCampaign } = await import("./campaigns");
+    const words = (subject: string) => ({ channel: "email", subject, heading: "", body: "News", buttonLabel: "", buttonUrl: "", audience: { who: "all", days: 0, minOrders: 1 } });
+    const made = await saveDraft(id, null, words("First"));
+    if (made.status !== 200) throw new Error("not made");
+    const d = made.body.campaign.id;
+    /* two tabs opened on "First", saving at once: one is kept, the other told */
+    const both = await Promise.all(["A", "B"].map((x) => saveDraft(id, d, { ...words(x), was: words("First") })));
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    const won = both[0].status === 200 ? "A" : "B";
+    expect(both.find((r) => r.status === 409)).toMatchObject({ body: { result: "changed", campaign: { id: d, subject: won } } });
+    /* the winner's save again (its answer lost) is ok; the other one, once he chose his over it, too */
+    expect((await saveDraft(id, d, { ...words(won), was: words("First") })).status).toBe(200);
+    expect((await saveDraft(id, d, { ...words("Mine"), was: words(won) })).status).toBe(200);
+    /* a filter alone counts; a tab from before `was` is not refused; another store's draft is not found */
+    expect(await saveDraft(id, d, { ...words("X"), was: { ...words("Mine"), audience: { who: "buyers", days: 0, minOrders: 1 } } })).toMatchObject({ status: 409, body: { result: "changed" } });
+    expect((await saveDraft(id, d, words("Old tab"))).status).toBe(200);
+    expect((await saveDraft(await store("pro"), d, { ...words("X"), was: words("Old tab") })).status).toBe(404);
+    expect(await startCampaign(id, d, words("Mine"))).toMatchObject({ status: 409, body: { result: "changed", campaign: { subject: "Old tab" } } });
+    await pool.query(`UPDATE store_campaigns SET status = 'sent' WHERE id = $1`, [d]);
+    expect(await saveDraft(id, d, { ...words("X"), was: words("First") })).toEqual({ status: 409, body: { result: "not-draft" } });
+  });
+
   it("the design of a theme made in Diwan", async () => {
     const id = `t${++n}`;
     await pool.query(`INSERT INTO catalog_themes (id, source, name) VALUES ($1, 'design', '{"en":"T","ar":"T"}')`, [id]);

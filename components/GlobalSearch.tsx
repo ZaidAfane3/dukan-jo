@@ -4,14 +4,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { animate, useMotionValue, motion, useReducedMotion } from "framer-motion";
 import { DkIcon, type DkIconName } from "./dash/Icon";
-import { latin } from "./digits";
+import { foldText } from "./foldText";
 import { discountWords } from "./discountsContent";
 import { leaveFirst } from "./leaveGuard";
 import { usePrefs } from "./Prefs";
 import { cleanOrder, cleanProduct, discountType, parseList, phoneDigits, productCategories, type Coupon, type Order } from "./records";
 import { emailMatches } from "./safeEmail";
-import { findStoreOrder, loadStoreOrders, readCoupons, readInfoPages, SEARCH_OPEN, useStoreOrders, type SearchPage } from "./searchSources";
+import { findStoreOrder, loadStoreOrders, readCategories, readCoupons, readInfoPages, SEARCH_OPEN, useStoreOrders, type SearchPage } from "./searchSources";
 import { loadSetup } from "./setup";
+import { categorySearchNames, shownCategory, type CategoryItem } from "./storefront/categories";
 
 /* The groups, in the order they are shown: products, orders, discounts, his own info pages, the dashboard's pages */
 const GROUPS = [0, 1, 2, 3, 4] as const;
@@ -90,15 +91,8 @@ const copy = {
   },
 };
 
-/* Arabic spelling variants should match each other, and Arabic-Indic digits the Latin ones. */
-const norm = (s: string) =>
-  latin(s)
-    .toLowerCase()
-    .replace(/[ً-ٟـ]/g, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .trim();
+/* the one way every search compares words (foldText.ts) */
+const norm = foldText;
 
 /* Saved orders and products, cleaned the same way their own pages clean them (anything broken is left out) */
 function read(key: "seen-orders" | "seen-products"): Record<string, unknown>[] {
@@ -110,17 +104,18 @@ function read(key: "seen-orders" | "seen-products"): Record<string, unknown>[] {
   }
 }
 
-/** Every product he has with the text it is searched by, however many there are: only what the list shows is cut */
-export const productIndex = (products: Record<string, unknown>[]) =>
+/** Every product he has with the text it is searched by, however many there are: only what the list shows is cut.
+    `list`: his categories, so a product is found by either name of its category */
+export const productIndex = (products: Record<string, unknown>[], list: CategoryItem[] = []) =>
   products
     .filter((p) => !p.deletedAt)
     .map((p) => {
-      const cats = productCategories(p).join(", ");
-      return { id: String(p.id), name: String(p.name ?? ""), cats, hay: norm(`${p.name ?? ""}\n${p.nameAr ?? ""}\n${p.nameEn ?? ""}\n${cats}\n${p.brand ?? ""}`) };
+      const cats = productCategories(p);
+      return { id: String(p.id), name: String(p.name ?? ""), cats, hay: norm(`${p.name ?? ""}\n${p.nameAr ?? ""}\n${p.nameEn ?? ""}\n${categorySearchNames(cats, list).join("\n")}\n${p.brand ?? ""}`) };
     });
 
-type Local = { orders: Record<string, unknown>[]; products: Record<string, unknown>[]; coupons: Coupon[]; infoPages: SearchPage[] };
-const noLocal: Local = { orders: [], products: [], coupons: [], infoPages: [] };
+type Local = { orders: Record<string, unknown>[]; products: Record<string, unknown>[]; coupons: Coupon[]; infoPages: SearchPage[]; cats: CategoryItem[] };
+const noLocal: Local = { orders: [], products: [], coupons: [], infoPages: [], cats: [] };
 
 function Spinner() {
   return (
@@ -148,7 +143,7 @@ export function GlobalSearch() {
      store's orders start loading now (not on the first key), and the list fetched is used again for the rest of the
      visit, refreshed in the background. */
   const refresh = () => {
-    setData({ orders: read("seen-orders"), products: read("seen-products"), coupons: readCoupons(), infoPages: readInfoPages() });
+    setData({ orders: read("seen-orders"), products: read("seen-products"), coupons: readCoupons(), infoPages: readInfoPages(), cats: readCategories() });
     loadStoreOrders();
   };
 
@@ -174,7 +169,7 @@ export function GlobalSearch() {
         /* kept as bare digits (no +962 or leading 0) so a phone is found however it is typed, like on the Orders page */
         phone: phoneDigits(String(o.phone ?? "")),
       }));
-    const products = productIndex(data.products);
+    const products = productIndex(data.products, data.cats);
     const coupons = data.coupons.map((x) => ({ x, hay: norm(`${x.code}\n${x.name}`) }));
     const infoPages = data.infoPages.map((p) => ({ p, title: norm(`${p.title.en}\n${p.title.ar}`), body: norm(`${p.content.en}\n${p.content.ar}`) }));
     return { orders, products, coupons, infoPages };
@@ -203,7 +198,7 @@ export function GlobalSearch() {
     const by = (b: { en: string; ar: string }) => b[lang] || b[lang === "ar" ? "en" : "ar"];
 
     index.products.forEach((p) => {
-      if (p.hay.includes(t)) out.push({ id: `p${p.id}`, group: 0, label: p.name, sub: p.cats, href: `/products?open=${p.id}` });
+      if (p.hay.includes(t)) out.push({ id: `p${p.id}`, group: 0, label: p.name, sub: p.cats.map((n) => shownCategory(n, data.cats, lang)).join(lang === "ar" ? "، " : ", "), href: `/products?open=${p.id}` });
     });
 
     index.orders.forEach((o) => {
@@ -238,7 +233,7 @@ export function GlobalSearch() {
 
     const seen: Record<Group, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
     return out.filter((r) => ++seen[r.group] <= PER_GROUP[r.group]);
-  }, [t, index, lang, c, dw]);
+  }, [t, index, data.cats, lang, c, dw]);
 
   /* The highlighted result is kept by what it is, so results arriving later (store orders) don't move it */
   const activeAt = Math.max(0, results.findIndex((r) => r.id === activeId));

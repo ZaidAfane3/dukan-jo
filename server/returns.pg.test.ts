@@ -122,6 +122,9 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     await m.startShopperSession(res, req("/"), String(rows[0].id));
     return cookieOf(res);
   };
+  /* every code asked for an order so far is sent or refused: they go one after the other after the answer (the code route's
+     own queue), so this waits for the last one however slow the computer is, never a fixed time */
+  const codesDone = async (orderId: string) => (await import("./emailVerify")).oneAtATime(`return-code:${orderId}`, async () => {});
   const waitMail = async (to: string, has: (m: Mail) => boolean) => {
     for (let k = 0; k < 60; k++) {
       const m = mails.find((x) => x.to === to && has(x));
@@ -198,7 +201,7 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     const s = await store();
     const o = await order(s);
     for (let k = 0; k < 15; k++) expect((await pub("code", s.slug, { number: o.number, lang: "en" }, { ip: `10.8.0.${k + 1}` })).body.result).toBe("sent");
-    await new Promise((r) => setTimeout(r, 1500));
+    await codesDone(o.id);
     const got = mails.filter((x) => x.to === o.email && x.code);
     expect(got.length).toBe(11);
     const long = got.find((x) => x.code!.length > 6)!.code!;
@@ -215,10 +218,10 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     const sentTo = () => mails.filter((x) => x.to === o.email && x.code).length;
     /* the same visitor pressing again within the minute: one email, one counted */
     for (let k = 0; k < 8; k++) expect((await pub("code", s.slug, { number: o.number, lang: "en" }, { ip: "10.7.0.1" })).body).toEqual({ result: "sent", again: 60 });
-    await new Promise((r) => setTimeout(r, 800));
+    await codesDone(o.id);
     expect(sentTo()).toBe(1);
     for (let k = 0; k < 12; k++) await pub("code", s.slug, { number: o.number, lang: "en" }, { ip: `10.7.1.${k + 1}` });
-    await new Promise((r) => setTimeout(r, 4000));
+    await codesDone(o.id);
     /* ten, and one long */
     expect(sentTo()).toBe(11);
     /* four a day for one visitor, however long he waits between them */
@@ -226,7 +229,7 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     const o2 = await order(s);
     for (let k = 0; k < 3; k++) {
       await pub("code", s.slug, { number: o2.number, lang: "en" }, { ip: "10.7.2.1" });
-      await new Promise((r) => setTimeout(r, 400));
+      await codesDone(o2.id);
       await pool.query(`UPDATE email_codes SET created_at = now() - interval '2 minutes' WHERE ref = $1`, [`rt:${o2.id}`]);
     }
     expect(limitReached(`return-code-each:${o2.id}|10.7.2.1`, 3, 24 * 60)).toBe(true);
@@ -575,6 +578,34 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect((await list(s)).list.map((r: { number: number; mail: boolean }) => [r.number, r.mail])).toEqual([[5002, false], [none.number, false], [o.number, true]]);
   });
 
+  it("a hand order's last refund, its answer lost: the lists say it is refunded, until he changes its status himself", async () => {
+    const s = await store();
+    const hand = (id: number, status: string) => ({ id, customer: "H", phone: "0790000000", status, channel: 0, pay: "cash", created: Date.now(), total: 20, items: [{ id: 1, name: "Oud", qty: 2, price: 10 }] });
+    await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, 'seen-orders', $2)`, [s.id, JSON.stringify([hand(5003, "delivered"), hand(5004, "delivered")])]);
+    const { askReturn } = await import("./returns");
+    const { GET } = await import("@/app/api/orders/route");
+    const facts = async (q: string) => (await (await GET(req(`/api/orders?${q}`, "GET", undefined, s.cookie))).json()).handFacts as Record<string, { allBack?: boolean }>;
+    for (const [number, q] of [[5003, 2], [5004, 1]] as const) {
+      const a = (await askReturn({ accountId: s.id, source: "hand", number }, { lines: [{ i: 0, q }], reason: "other" }, "merchant")) as { id: string };
+      expect((await step(s, a.id, { step: "receive", stock: [true] })).status).toBe(200);
+      expect((await step(s, a.id, { step: "refund", amount: q * 10, pay: "cash" })).body.full).toBe(q === 2);
+    }
+    const full = async () => (await list(s)).list.map((r: { number: number; full?: boolean }) => [r.number, r.full === true]);
+    expect(await full()).toEqual([[5004, false], [5003, true]]);
+    for (const q of ["hand=1", "all=1"]) {
+      const f = await facts(q);
+      expect([f[5003]?.allBack, f[5004]?.allBack]).toEqual([true, undefined]);
+    }
+    /* put right and saved, then set back to delivered by him: his own choice from now on, and no second refund */
+    const { noteStatusMove } = await import("./reportData");
+    await noteStatusMove(pool as never, { accountId: s.id, orderNo: 5003, from: "delivered", to: "refunded", actor: "merchant", total: 20 });
+    expect(await full()).toEqual([[5004, false], [5003, false]]);
+    await noteStatusMove(pool as never, { accountId: s.id, orderNo: 5003, from: "refunded", to: "delivered", actor: "merchant", total: 20 });
+    expect(await full()).toEqual([[5004, false], [5003, false]]);
+    expect((await facts("hand=1"))[5003]?.allBack).toBeUndefined();
+    expect((await refunds(s)).map((r) => r.amount)).toEqual([20, 10]);
+  });
+
   it("an order of many pieces is new like any other; one saved as \"review\" before that status went becomes new, its history too", async () => {
     const s = await store();
     const o = await order(s, [{ id: 1, qty: 9 }, { id: 2, qty: 4 }], false);
@@ -630,5 +661,30 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     const list = orders as unknown as CountedOrder[];
     expect(refundsIn(list, { from: 0, to: start - 1000 })).toMatchObject({ count: 0, amount: 0 });
     expect(refundsIn(list, { from: start - 1000, to: Date.now() + 1000 })).toMatchObject({ count: 1, amount: 18, net: 18, cogs: 8 });
+  });
+  it("the store's page promises the days it accepts, open or paused, and none when its customers can't ask", async () => {
+    await setReturns();
+    const s = await store();
+    const { publicStore, returnsWhilePaused, storeRows } = await import("./publicStore");
+    const { saveStoreReturns } = await import("./returns");
+    await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, 'seen-pages', $2)`, [s.id, JSON.stringify([{ id: 1, type: 1, legal: "returns", auto: true, published: true, footer: true, title: { en: "R", ar: "ر" }, content: { en: "", ar: "" }, created: Date.now() }])]);
+    type Shown = { returns?: true; returnDays?: number; pages: { content: { en: string; ar: string } }[] };
+    const open = async () => (await publicStore(s.slug)) as unknown as Shown;
+    expect(await open()).toMatchObject({ returns: true, returnDays: 7 });
+    expect(await saveStoreReturns(s.id, { ask: true, days: 14, except: [], digital: false })).toBe("ok");
+    expect(await open()).toMatchObject({ returns: true, returnDays: 14 });
+    expect((await open()).pages[0].content.en).toContain("within 14 days");
+    expect((await open()).pages[0].content.ar).toContain("خلال 14 يومًا");
+    await pool.query(`UPDATE shops SET paused = true WHERE account_id = $1`, [s.id]);
+    expect(((await returnsWhilePaused((await storeRows(s.slug))!)) as unknown as Shown).pages[0].content.en).toContain("within 14 days");
+    await pool.query(`UPDATE shops SET paused = false WHERE account_id = $1`, [s.id]);
+    await saveStoreReturns(s.id, { ask: false, days: 14, except: [], digital: false });
+    const none = await open();
+    expect([none.returns, none.returnDays]).toEqual([undefined, undefined]);
+    expect(none.pages[0].content.en).not.toMatch(/within \d+ days/);
+    await saveStoreReturns(s.id, { ask: true, days: 14, except: [], digital: false });
+    await setReturns({ on: false });
+    expect((await open()).returnDays).toBeUndefined();
+    await setReturns();
   });
 });

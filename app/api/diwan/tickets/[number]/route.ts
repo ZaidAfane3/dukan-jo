@@ -15,7 +15,8 @@ export const GET = staffRoute("tickets", async (req, staff, ctx) => {
   if (!number) return answer({ result: "none" }, 404);
   const pool = await db();
   const { rows } = await pool.query(
-    `SELECT t.*, COALESCE(s.name, '') AS shop, a.name AS owner, s.slug, s.status AS shop_status, s.phone AS store_phone
+    `SELECT t.*, COALESCE(s.name, '') AS shop, a.name AS owner, s.slug, s.status AS shop_status, s.phone AS store_phone,
+            (SELECT name FROM staff WHERE id = t.assignee_id) AS assignee_name
        FROM tickets t JOIN accounts a ON a.id = t.account_id LEFT JOIN shops s ON s.account_id = t.account_id
       WHERE t.number = $1`,
     [number],
@@ -44,6 +45,7 @@ export const GET = staffRoute("tickets", async (req, staff, ctx) => {
       status: t.status,
       priority: t.priority,
       assigneeId: t.assignee_id ? String(t.assignee_id) : null,
+      assigneeName: t.assignee_name ?? null,
       where: t.where_text,
       created: t.created_at,
       updated: t.updated_at,

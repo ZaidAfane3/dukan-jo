@@ -11,6 +11,7 @@ import { newAttempt } from "./ticketsApi";
 import { pushNotification } from "./notifications";
 import { usePrefs } from "./Prefs";
 import { useLeaveGuard } from "./leaveGuard";
+import { useSaveHold } from "./saveHold";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { CodeInput } from "./TwoStepSettings";
 
@@ -123,6 +124,8 @@ export function CloseAccount({ email }: { email?: string }) {
   const [attempt, setAttempt] = useState("");
   const saving = useSaveState();
   const busy = saving.state === "loading";
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold<HTMLFormElement>(busy || saving.state === "success");
   const leave = useLeaveGuard(asking && saving.state !== "success" && (reason !== null || note.trim() !== "" || code !== ""), busy);
   /* the one-minute wait after a code: kept across Cancel, so opening the dialog again never sends another at once */
   const [until, setUntil] = useState(0);
@@ -197,7 +200,7 @@ export function CloseAccount({ email }: { email?: string }) {
   };
 
   const submit = async () => {
-    if (saving.state === "loading") return;
+    if (saving.state === "loading" || saving.state === "success") return;
     if (reason === null) return setError(w.pickReason);
     if (code.length !== 6) return setError(w.typeCode);
     setError("");
@@ -265,6 +268,7 @@ export function CloseAccount({ email }: { email?: string }) {
           }
         >
           <form
+            ref={hold}
             id="close-account-form"
             noValidate
             className="space-y-5"

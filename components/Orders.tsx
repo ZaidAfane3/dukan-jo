@@ -20,6 +20,7 @@ import { loadSetup } from "./setup";
 import { RequiredMark } from "./Required";
 import { DELETE_REASON, afterDeleteCheck, cleanDeleteReason, deleteReasonOk, everSale, handFactsNow, logDeletion, unlogDeletion } from "./orderDeletions";
 import type { OrderFacts } from "./orderFacts";
+import { allBackOf, markHandRefunded } from "./handRefunds";
 import { serverMode } from "./notifications";
 import { useLeaveGuard } from "./leaveGuard";
 import { onlineRev, pullOnlineKeys, SAVES_CONFIRMED } from "./serverSync";
@@ -375,6 +376,16 @@ export function Orders() {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
+  /* the facts as they come: an order of his that a return refunded, its answer lost on the way, is put right first */
+  const heardFacts = (f: Map<number, OrderFacts>) => {
+    if (markHandRefunded(allBackOf(f))) {
+      const list = loadOrders();
+      loadedList.current = list;
+      ordersNow.current = list;
+      setOrders(list);
+    }
+    setHandFacts(f);
+  };
   /* his own orders' facts: read when the page opens and again each time a change of his orders reached the server (it
      may have made one a sale) */
   useEffect(() => {
@@ -383,7 +394,7 @@ export function Orders() {
       return;
     }
     let stop = false;
-    const read = () => void handFactsNow().then((f) => !stop && setHandFacts((was) => f ?? (was instanceof Map ? was : "failed")));
+    const read = () => void handFactsNow().then((f) => !stop && (f ? heardFacts(f) : setHandFacts((was) => (was instanceof Map ? was : "failed"))));
     read();
     const onSaved = (e: Event) => {
       const keys = (e as CustomEvent<string[]>).detail;
@@ -399,7 +410,7 @@ export function Orders() {
   useEffect(() => {
     if (selected === null || handFacts !== "failed" || !serverMode()) return;
     let stop = false;
-    void handFactsNow().then((f) => !stop && f && setHandFacts(f));
+    void handFactsNow().then((f) => !stop && f && heardFacts(f));
     return () => {
       stop = true;
     };
@@ -728,14 +739,20 @@ export function Orders() {
   /* each store order's latest status change: an older one that fails never puts its status back over a newer one */
   const changeSeq = useRef(new Map<string, number>());
   const off = (st: StatusKey) => st === "cancelled" || st === "refunded";
-  const setOrderStatus = (row: Row, s: StatusKey) => {
-    if (row.status === s) return;
+  /* gives why the order was not moved (his own orders: a return on it, or not enough stock), null when it was. A store
+     order shows its new status at once; a refusal from the server is said when it comes (below). */
+  const setOrderStatus = (row: Row, s: StatusKey): string | null => {
+    if (row.status === s) return null;
+    const refuse = (text: string) => {
+      setNotice({ key, text });
+      return text;
+    };
     const serverId = row.serverId;
     const was = row.status;
     const key = keyOf(row);
     if (!serverId) {
       const hold = demoActive() ? tourReturnHold(row, s) : null;
-      if (hold) return setNotice({ key, text: hold === "returned" ? o.statusReturned : o.statusReturnOpen });
+      if (hold) return refuse(hold === "returned" ? o.statusReturned : o.statusReturnOpen);
       /* an order from his own store preview: its stock is in this browser (moveLocalStock), taken once he confirms it and
          given back when he cancels it; its coupon's use goes with cancelling. One he added by hand took none. */
       const local = row.channel === 1;
@@ -744,7 +761,7 @@ export function Orders() {
       const stockGo = heldNow !== holdsNext;
       const couponGo = local && off(was) !== off(s);
       const m = stockGo ? moveLocalStock(row, holdsNext) : null;
-      if (m && !m.ok) return setNotice({ key, text: o.noStock.replace("{items}", itemsText(m.short)) });
+      if (m && !m.ok) return refuse(o.noStock.replace("{items}", itemsText(m.short)));
       setNotice(m?.notBack.length ? { key, text: o.notBack.replace("{items}", itemsText(m.notBack)), warn: true } : null);
       if (couponGo) moveLocalCoupon(row, off(s) ? -1 : 1);
       /* the archive's marks go with any status change; delivered, it keeps when (the archive's time counts from it) */
@@ -754,7 +771,7 @@ export function Orders() {
       /* the tour has no server history: its change is kept in its own status log (tourMoves.ts), so its reports date it
          as a real store's (a change after a month closed counts in the open month) */
       const logged = demoActive() ? noteTourMove({ id: row.id, from: was, to: s, at: Date.now(), ...(row.doneAt ? { doneAt: row.doneAt } : {}) }) : null;
-      return change(
+      change(
         ordersNow.current.map((x) => (x.id === row.id ? after : x)),
         statusLabel(row.id, s),
         (undone) => {
@@ -775,6 +792,7 @@ export function Orders() {
         /* asked first in the confirm box (or moved on from the panel or the selection bar): no Undo */
         true,
       );
+      return null;
     }
     /* an order from his public store: shown at once, saved on the server, and put back if the server did not take it.
        `back`: putting it back, with the archive's marks it had (the row before the change), or the server's row whole
@@ -866,6 +884,7 @@ export function Orders() {
       if (r.notBack.length) setNotice({ key, text: o.notBack.replace("{items}", itemsText(r.notBack)), warn: true });
       /* asked first in the confirm box (the customer may be told by email of the new step), so not undone */
     });
+    return null;
   };
   /* "Payment received" on a card or CliQ order from his public store (canMarkPaid): the server marks it paid and takes
      its stock then (POST /api/orders/<id>/paid), or refuses when a product no longer has enough (nothing changes). Paid,
@@ -1087,8 +1106,9 @@ export function Orders() {
       mail: !!row.serverId && !!row.email,
       yes: b.proceed,
       onYes: () => {
-        setOrderStatus(row, to);
-        toast(b.updated.replace("{n}", String(row.id)), o.statuses[to]);
+        const no = setOrderStatus(row, to);
+        if (no) toast(no, "", true);
+        else toast(b.updated.replace("{n}", String(row.id)), o.statuses[to]);
       },
     });
   const shakeAt = (at: string) => setShake((x) => ({ at, n: (x?.n ?? 0) + 1 }));
@@ -1211,20 +1231,24 @@ export function Orders() {
   };
   const bulkNext = () => {
     let moved = 0;
+    const refused: { x: Row; why: string }[] = [];
     picked.forEach((x) => {
       const nx = nextStage(x.status);
       if (!nx) return;
-      setOrderStatus(x, nx);
-      moved += 1;
+      const why = setOrderStatus(x, nx);
+      if (why) refused.push({ x, why });
+      else moved += 1;
     });
-    toast(b.movedNext.replace("{x}", String(moved)), moved < picked.length ? b.movedNextKept : b.movedNextEach);
-    setSel(new Set());
+    if (moved) toast(b.movedNext.replace("{x}", String(moved)), refused.length ? "" : moved < picked.length ? b.movedNextKept : b.movedNextEach);
+    refused.slice(0, 3).forEach(({ x, why }) => toast(`${b.order} \u2066#${x.id}\u2069`, why, true));
+    /* the ones that did not move stay selected, so he sees which */
+    setSel(new Set(refused.map(({ x }) => keyOf(x))));
   };
   const bulkArchive = () => {
     const rows = picked;
     endSelection();
     void archiveRows(rows).then((left) => {
-      if (!left.length) return toast(rows.length === 1 ? b.archivedOne.replace("{n}", String(rows[0].id)) : b.archivedMany.replace("{x}", String(rows.length)), rows.length === 1 ? b.archivedOneHint : b.archivedManyHint);
+      if (!left.length) return toast(rows.length === 1 ? b.archivedOne.replace("{n}", String(rows[0].id)) : b.archivedMany(rows.length), rows.length === 1 ? b.archivedOneHint : b.archivedManyHint);
       /* the ones that did not move are selected again, so he sees which and can try them once more */
       setSelMode(true);
       setSel(new Set(left.map(keyOf)));
@@ -1555,7 +1579,7 @@ export function Orders() {
       <div className={`ob ob-selbar${selMode && picked.length ? " on" : ""}`} role="region" aria-label={b.selectedRegion}>
         {picked.length > 0 && (
           <>
-            <b>{picked.length === 1 ? b.selectedOne : b.selectedMany.replace("{x}", String(picked.length))}</b>
+            <b>{picked.length === 1 ? b.selectedOne : b.selectedMany(picked.length)}</b>
             <span className="sep" />
             {anyNext && <button type="button" className="next" onClick={bulkNext}>{b.nextStage}</button>}
             {allDone && <button type="button" onClick={bulkArchive}>{b.toArchive}</button>}
@@ -1574,8 +1598,9 @@ export function Orders() {
           onClose={() => setSelected(null)}
           /* «نقل إلى: X» moves it on one stage at once (the mock-up's panel asks nothing), with the toast */
           onMove={(to) => {
-            setOrderStatus(current, to);
-            toast(b.updatedPanel, o.statuses[to]);
+            const no = setOrderStatus(current, to);
+            if (no) toast(no, "", true);
+            else toast(b.updatedPanel, o.statuses[to]);
           }}
           invoice={
             /* «الفاتورة»: the order's A4 invoice, to print (owner's mock-up, 13 Dec 2026). Diwan can switch invoice
@@ -1605,7 +1630,7 @@ export function Orders() {
       {printQueue.length > 0 && <OrderInvoice key={keyOf(printQueue[0])} order={printQueue[0]} lang={lang} onClose={() => setPrintQueue((q) => q.slice(1))} />}
 
       {confirmDelete && current && (
-        <div className="fixed inset-0 z-[96] grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && closeDelete()}>
+        <div className="ob-over fixed inset-0 z-[96] grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && closeDelete()}>
           <form
             onSubmit={(e) => {
               e.preventDefault();

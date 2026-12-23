@@ -12,6 +12,10 @@ const textOf = (v: unknown): string =>
 /** Whether two saved values are the same */
 export const sameValue = (a: unknown, b: unknown): boolean => textOf(a) === textOf(b);
 
+/** Whether what is saved (`now`) is another than the one a form was filled from (`was`). A request without `was` (a page
+    opened before forms sent it) is never refused. */
+export const changedMeanwhile = (was: unknown, now: unknown): boolean => was !== undefined && !sameValue(was, now);
+
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** Whether `a` and `b` agree on the fields named (null: on all of it). `ship`: Bastah Ship's saved value, when it is that

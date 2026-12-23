@@ -2,6 +2,7 @@ import { answer } from "@/server/auth";
 import { open, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { body, notFound, shopId, shopNameOf, textOf } from "@/server/shopActions";
+import { onceByKey } from "@/server/onceKey";
 import { audit, staffRoute } from "@/server/staff";
 
 export const dynamic = "force-dynamic";
@@ -37,16 +38,19 @@ export const GET = staffRoute("shops.read", async (req, _staff, ctx) => {
   });
 });
 
-/* { body }: adds a note (1 to 1,000 characters) */
+/* { body, requestKey }: adds a note (1 to 1,000 characters), once per requestKey (server/onceKey.ts) */
 export const POST = staffRoute("shops.read", async (req, staff, ctx) => {
   const id = await shopId(ctx);
   if (!id) return notFound();
-  const text = textOf((await body(req))?.body, MAX);
+  const sent = await body(req);
+  const text = textOf(sent?.body, MAX);
   if (!text) return answer({ result: "empty" }, 400);
-  const { rows } = await (await db()).query(
-    `INSERT INTO shop_notes (account_id, staff_id, body) VALUES ($1, $2, $3) RETURNING id, created_at`,
-    [id, staff.id, seal(text)],
-  );
-  await audit(req, staff.id, "shop.note", { type: "shop", id }, null, { store: await shopNameOf(id) });
-  return answer({ result: "ok", row: { id: String(rows[0].id), body: text, created_at: rows[0].created_at, author: staff.name } });
+  return onceByKey(`shop-note:${staff.id}:${id}`, sent?.requestKey, async () => {
+    const { rows } = await (await db()).query(
+      `INSERT INTO shop_notes (account_id, staff_id, body) VALUES ($1, $2, $3) RETURNING id, created_at`,
+      [id, staff.id, seal(text)],
+    );
+    await audit(req, staff.id, "shop.note", { type: "shop", id }, null, { store: await shopNameOf(id) });
+    return answer({ result: "ok", row: { id: String(rows[0].id), body: text, created_at: rows[0].created_at, author: staff.name } });
+  });
 });

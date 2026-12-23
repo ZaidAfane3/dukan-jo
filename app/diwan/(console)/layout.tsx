@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { DialogHost } from "@/components/diwan/dialogs";
 import { DiwanShell } from "@/components/diwan/Shell";
+import { UnsavedWatch } from "@/components/diwan/useUnsaved";
 import { safeNext } from "@/components/diwan/safeNext";
 import { STAFF_COOKIE, staffFromToken } from "@/server/staff";
 
@@ -29,6 +30,8 @@ export default async function DiwanLayout({ children }: { children: React.ReactN
     <>
       <DiwanShell staff={{ name: s.name, email: s.email, role: s.role }}>{children}</DiwanShell>
       <DialogHost />
+      {/* asks before the page is left with a form open and not saved (components/diwan/useUnsaved.tsx) */}
+      <UnsavedWatch />
     </>
   );
 }

@@ -53,6 +53,8 @@ function themeInUse(r: Record<string, unknown>): ThemeInUse {
 
 /* how many rows of each part of the store's history the page shows; "See all" opens the whole list, filtered to it */
 const FEW = 5;
+/* the page's «السجل» puts the merchant's and the team's lines together and shows the newest 8: as many of each are sent */
+const HISTORY = 8;
 
 /* One shop, as Diwan shows it: the shop row, its owner, its status, and its whole history with Bastah, each part with
    its count and newest rows: payments and themes bought, tickets (support, bugs and ideas), documents, reports about it,
@@ -77,9 +79,9 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
   if (!id) return notFound();
   const q = (sql: string) => pool.query(sql, [id]).then((r) => r.rows);
   /* a part of the history: its newest rows and how many there are, or null when this staff member's role can't see it */
-  const part = async (allowed: boolean, rowsSql: string, countSql: string) => {
+  const part = async (allowed: boolean, rowsSql: string, countSql: string, few = FEW) => {
     if (!allowed) return null;
-    const rows = await q(`${rowsSql} LIMIT ${FEW}`);
+    const rows = await q(`${rowsSql} LIMIT ${few}`);
     const counted = (await q(countSql))[0];
     /* total: the sum the count query gives too (payments), so it is not asked for again */
     return { rows, count: Number(counted?.n ?? 0), ...(counted?.total !== undefined ? { total: counted.total as string } : {}) };
@@ -162,6 +164,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
          FROM audit_log l LEFT JOIN staff st ON st.id = l.staff_id
         WHERE ${aboutShopSql("l", "$1")} AND ${SHOWN_SQL("l")} ORDER BY l.at DESC, l.id DESC`,
       `SELECT count(*)::int AS n FROM audit_log l WHERE ${aboutShopSql("l", "$1")} AND ${SHOWN_SQL("l")}`,
+      HISTORY,
     ),
     /* its return requests: the order's number and where each stands, never the customer, the products or the note */
     part(
@@ -203,7 +206,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
     shop[0] ? Promise.all([sellPlatform(), courierApprovals(pool, id), proofChecks(pool, id)]).then(([p, approvals, proofs]) => ({ ...p, approvals, proofs })) : null,
     /* what the merchant did with the account and the store (server/merchantLog.ts): the newest lines and how many */
     Promise.all([
-      q(`${MERCHANT_LOG_SELECT} WHERE l.account_id = $1 ORDER BY l.id DESC LIMIT ${FEW}`),
+      q(`${MERCHANT_LOG_SELECT} WHERE l.account_id = $1 ORDER BY l.id DESC LIMIT ${HISTORY}`),
       q(`SELECT count(*)::int AS n FROM merchant_log WHERE account_id = $1`),
     ])
       .then(async ([rows, n]) => ({ rows: await merchantLines(pool, rows), count: Number(n[0]?.n ?? 0) }))

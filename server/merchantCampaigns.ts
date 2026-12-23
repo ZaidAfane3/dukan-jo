@@ -13,7 +13,7 @@ import { db } from "./db";
 import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
 import { bastahCampaignFoot } from "./emailWords";
 import { readSetting, type Reader } from "./settings";
-import { sameValue } from "./sameSetting";
+import { changedMeanwhile, sameValue } from "./sameSetting";
 import { STORE_ORDERS_SQL } from "./shops";
 import { inTransaction } from "./tickets";
 
@@ -381,9 +381,16 @@ export type SaveResult =
   | { status: 200; body: { result: "ok"; campaign: MerchantCampaign } }
   | { status: 400; body: { result: "invalid"; problems: MerchantCampaignProblem[] } }
   | { status: 404; body: { result: "none" } }
-  | { status: 409; body: { result: "not-draft" | "too-many-drafts" } };
+  | { status: 409; body: { result: "not-draft" | "too-many-drafts" } }
+  /* another staff member saved the draft since the form was filled: nothing saved; the draft as it is now */
+  | { status: 409; body: { result: "changed"; campaign: MerchantCampaign } };
 
-/** Saves a draft: a new one (id null) or a draft, from its texts and { audience }. One that started can't change. */
+/* what a draft's form holds, as saved */
+const wordsOf = ({ subjectEn, subjectAr, headingEn, headingAr, bodyEn, bodyAr, buttonLabelEn, buttonLabelAr, buttonUrl, audience }: MerchantCampaign) =>
+  ({ subjectEn, subjectAr, headingEn, headingAr, bodyEn, bodyAr, buttonLabelEn, buttonLabelAr, buttonUrl, audience });
+
+/** Saves a draft: a new one (id null) or a draft, from its texts and { audience }. One that started can't change.
+    `was` in the body: the texts and audience the form was filled from ("changed" when another is saved by now). */
 export async function saveMerchantDraft(staffId: string, id: string | null, body: Record<string, unknown>): Promise<SaveResult> {
   const c = cleanMerchantContent(body);
   const audience = cleanMerchantAudience(body.audience);
@@ -394,15 +401,25 @@ export async function saveMerchantDraft(staffId: string, id: string | null, body
   const values = plainParams([c.subjectEn, c.subjectAr, c.headingEn, c.headingAr, c.bodyEn, c.bodyAr, c.buttonLabelEn, c.buttonLabelAr, c.buttonUrl, JSON.stringify(audience)]);
   if (id !== null) {
     if (!/^\d{1,18}$/.test(id)) return { status: 404, body: { result: "none" } };
-    const { rowCount } = await pool.query(
-      `UPDATE merchant_campaigns SET subject_en = $1, subject_ar = $2, heading_en = $3, heading_ar = $4, body_en = $5, body_ar = $6,
-              button_label_en = $7, button_label_ar = $8, button_url = $9, audience = $10::jsonb, updated_at = now()
-        WHERE id = $11 AND status = 'draft'`,
-      [...values, id],
-    );
-    const now = await merchantCampaignOf(id);
-    if (rowCount && now) return { status: 200, body: { result: "ok", campaign: now } };
-    return now ? { status: 409, body: { result: "not-draft" } } : { status: 404, body: { result: "none" } };
+    const out = await inTransaction(async (q) => {
+      const { rows } = await q.query(`SELECT ${COLUMNS} ${FROM} WHERE c.id = $1 FOR UPDATE OF c`, [id]);
+      if (!rows[0]) return "none";
+      const cur = rowOf(rows[0]);
+      if (cur.status !== "draft") return "not-draft";
+      /* the same save sent again after a lost answer is already there: ok */
+      if (changedMeanwhile(body.was, wordsOf(cur))) return sameValue({ ...c, audience }, wordsOf(cur)) ? "ok" : "changed";
+      await q.query(
+        `UPDATE merchant_campaigns SET subject_en = $1, subject_ar = $2, heading_en = $3, heading_ar = $4, body_en = $5, body_ar = $6,
+                button_label_en = $7, button_label_ar = $8, button_url = $9, audience = $10::jsonb, updated_at = now()
+          WHERE id = $11`,
+        [...values, id],
+      );
+      return "ok";
+    });
+    const now = out === "none" ? null : await merchantCampaignOf(id);
+    if (!now) return { status: 404, body: { result: "none" } };
+    if (out === "ok") return { status: 200, body: { result: "ok", campaign: now } };
+    return out === "changed" ? { status: 409, body: { result: "changed", campaign: now } } : { status: 409, body: { result: "not-draft" } };
   }
   const { rows } = await pool.query(
     `INSERT INTO merchant_campaigns (subject_en, subject_ar, heading_en, heading_ar, body_en, body_ar, button_label_en, button_label_ar, button_url, audience, created_by)
@@ -429,13 +446,16 @@ export type StartResult =
   | { status: 404; body: { result: "none" } }
   /* not-draft: it started already (a second press, another tab); no-recipients: the audience reaches nobody */
   | { status: 409; body: { result: "not-draft" | "no-recipients"; status?: MerchantCampaignStatus } }
+  /* another staff member changed the draft after `was` was saved: nothing sent */
+  | { status: 409; body: { result: "changed"; campaign: MerchantCampaign } }
   | { status: 429; body: { result: "daily-limit"; max: number } }
   /* email is not set up on this server (RESEND_API_KEY / EMAIL_FROM) */
   | { status: 503; body: { result: "no-sender" } };
 
 /** "Send": starts a draft (see the top of this file). Everything is checked and the recipients fixed in one transaction,
-    under one lock, so two presses (or two staff at once) start it once and can't pass the daily allowance together. */
-export async function startMerchantCampaign(id: string, staffId: string): Promise<StartResult> {
+    under one lock, so two presses (or two staff at once) start it once and can't pass the daily allowance together.
+    `was`: the texts and audience the staff member confirmed; other ones saved since are never sent in their name. */
+export async function startMerchantCampaign(id: string, staffId: string, was?: unknown): Promise<StartResult> {
   if (!/^\d{1,18}$/.test(id)) return { status: 404, body: { result: "none" } };
   const pool = await db();
   const c = await pool.connect();
@@ -448,6 +468,7 @@ export async function startMerchantCampaign(id: string, staffId: string): Promis
     if (!rows[0]) return await done({ status: 404 as const, body: { result: "none" as const } });
     const cur = rowOf(rows[0]);
     if (cur.status !== "draft") return await done({ status: 409 as const, body: { result: "not-draft" as const, status: cur.status } });
+    if (changedMeanwhile(was, wordsOf(cur))) return await done({ status: 409 as const, body: { result: "changed" as const, campaign: cur } });
     const problems = merchantCampaignProblems(cur, true);
     if (problems.length) return await done({ status: 400 as const, body: { result: "invalid" as const, problems } });
     if (!emailOn()) return await done({ status: 503 as const, body: { result: "no-sender" as const } });
@@ -588,6 +609,18 @@ export function kickMerchantCampaigns(): void {
     });
 }
 
+/* Nothing is sending, but a stopped campaign's last batch may still be 'sending' (no clear answer when it was stopped):
+   the worker ends and wakes once, when the oldest of them is old enough for resumeStale to settle it. None left: no
+   timer. (Two servers may both wake: resumeStale's claim lets only one settle a batch.) */
+async function lookAgain(pool: Pool): Promise<void> {
+  const { rows } = await pool.query(
+    `SELECT EXTRACT(EPOCH FROM min(claimed_at) + make_interval(mins => ${STALE_MINUTES}) - now())::float8 AS wait FROM merchant_campaign_recipients WHERE status = 'sending'`,
+  );
+  const wait = rows[0]?.wait;
+  if (wait == null || run.retry) return;
+  run.retry = setTimeout(() => ((run.retry = null), kickMerchantCampaigns()), Math.min(STALE_MINUTES * 60, Math.max(5, Number(wait) + 1)) * 1000);
+}
+
 async function work(): Promise<void> {
   const pool = await db();
   let quiet = 0;
@@ -595,7 +628,7 @@ async function work(): Promise<void> {
     run.again = false;
     await resumeStale(pool);
     const { rows } = await pool.query(`SELECT id FROM merchant_campaigns WHERE status = 'sending' ORDER BY started_at, id`);
-    if (!rows.length) return;
+    if (!rows.length) return lookAgain(pool);
     let sentAny = false;
     let wait = 0;
     for (const r of rows) {

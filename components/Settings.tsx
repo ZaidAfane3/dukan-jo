@@ -12,7 +12,7 @@ import { usePrefs } from "./Prefs";
 import { shipWords, usePublicSettings } from "./platformPublic";
 import { isJordanMobile, phoneError, savedMobile, shownMobile, typedPhone } from "./phone";
 import { cleanDate, cleanLine, emailOf, isBlank, passwordProblem, visibleLength } from "./safe";
-import { ACCOUNT_LIMITS, cleanProfile, DOB_MIN, dobError, passwordError, type Profile } from "./safeAccount";
+import { ACCOUNT_LIMITS, cleanProfile, DOB_MIN, dobError, passwordError, profileChanges, profileFollows, type Profile } from "./safeAccount";
 import { lineLength, nameTooLong } from "./LengthCounter";
 import { accountData, replaceAccountData, signedInAs, signInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
@@ -48,6 +48,8 @@ const live = {
     phonePh: "7X XXX XXXX",
     slow: "Too many tries. Wait a few minutes and try again.",
     failed: "Couldn't save. Check your connection and try again.",
+    loadFail: "Some of your saved details couldn't be loaded, so they may look empty here. They are still saved.",
+    retry: "Try again",
     emailWaiting: "Saved. Your new email takes effect once you type the code we sent to it.",
     emailNotSent: "Saved, but we couldn't send a code to your new email yet. Send a new code below.",
     oldWaiting: "Saved. To change your email, first type the code we sent to your current email.",
@@ -79,6 +81,8 @@ const live = {
     phonePh: "7X XXX XXXX",
     slow: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا.",
     failed: "تعذّر الحفظ. تحقق من اتصالك وحاول مجددًا.",
+    loadFail: "تعذّر تحميل بعض بياناتك المحفوظة، لذا قد تظهر فارغة هنا. ما زالت محفوظة.",
+    retry: "حاول مجددًا",
     emailWaiting: "تم الحفظ. يُعتمد بريدك الجديد بعد كتابة الرمز الذي أرسلناه إليه.",
     emailNotSent: "تم الحفظ، لكن لم نتمكّن من إرسال رمز إلى بريدك الجديد بعد. أرسل رمزًا جديدًا أدناه.",
     oldWaiting: "تم الحفظ. لتغيير بريدك، اكتب أولًا الرمز الذي أرسلناه إلى بريدك الحالي.",
@@ -198,7 +202,7 @@ function keepProfile(clean: Profile) {
 function moveStoreTo(from: string, email: string) {
   const data = accountData();
   replaceAccountData({});
-  signInAs(email);
+  signInAs(email, { renamed: true });
   replaceAccountData(data);
   renameAccount(from, email);
 }
@@ -253,7 +257,7 @@ function FieldError({ id, children }: { id: string; children: string }) {
 
 function Field({ label, children, error, id, required = false }: { label: string; children: ReactNode; error?: string; id?: string; required?: boolean }) {
   return (
-    <div className="grid min-w-0 gap-[7px]">
+    <div className="grid min-w-0 grid-cols-1 gap-[7px]">
       <label htmlFor={id} className="text-[13px] font-semibold">
         {label}
         {required && <span className="ms-[3px] text-rose-600" aria-hidden>*</span>}
@@ -322,8 +326,14 @@ export function Settings() {
   const l = live[lang];
   /* The profile as last loaded or saved, to know if there are unsaved changes */
   const [kept, setKept] = useState(JSON.stringify(EMPTY));
-  /* The profile as the fields show it: the 9 digits after the fixed +962, and the city in the language of the page */
-  const forFields = (x: Profile): Profile => ({ ...x, phone: shownMobile(x.phone), city: inLang(x.city, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang) });
+  /* the server's profile could not be loaded: the page says so, with "Try again" */
+  const [loadFailed, setLoadFailed] = useState(false);
+  /* a save went through: a load still on its way is older than it */
+  const savedOnce = useRef(false);
+  /* The profile as the fields show it: the 9 digits after the fixed +962 */
+  const forFields = (x: Profile): Profile => ({ ...x, phone: shownMobile(x.phone) });
+  /* the city is kept as it was saved, and only shown in the language of the page */
+  const cityShown = inLang(p.city, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang);
   const today = storeToday();
   const dirty = JSON.stringify(p) !== kept || current !== "" || next !== "" || confirm !== "" || contactPw !== "";
   /* a new email or mobile (what the account signs in with): the server keeps it only with his password, so the box for it
@@ -343,34 +353,35 @@ export function Settings() {
     setServer(true);
     /* the profile as the server has it (another device may have changed it) */
     let alive = true;
-    /* a new email asked for before (here or on another device), still waiting for its code */
-    void merchantCall("/api/account/email", "GET").then((r) => {
-      if (!alive || r?.status !== 200 || typeof r.data.pending !== "string") return;
-      const step = r.data.step === "old" ? "old" : "new";
-      /* live false: its code could not be sent, or ran out: the box says so and "Send a new code" works at once */
-      setEmailWait({ step, email: r.data.pending, to: typeof r.data.to === "string" ? r.data.to : r.data.pending, sent: r.data.live !== false });
-    });
-    void merchantCall("/api/account", "GET").then((r) => {
-      if (!alive || r?.status !== 200 || !r.data.profile) return;
-      const fresh = cleanProfile(r.data.profile);
-      keepProfile(fresh);
-      const view = forFields(fresh);
-      /* the fields follow it only while he has not started typing */
-      const before = JSON.stringify(shown);
-      setP((cur) => (JSON.stringify(cur) === before ? view : cur));
-      setKept(JSON.stringify(view));
-    });
+    void loadServer(shown, () => alive);
+    void loadWaiting(() => alive);
     return () => {
       alive = false;
     };
   }, []);
-
-  /* the page language can arrive after the profile is loaded: the city follows it, saved or not */
-  useEffect(() => {
-    const follow = (x: Profile): Profile => ({ ...x, city: inLang(x.city, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang) });
-    setP(follow);
-    setKept((k) => JSON.stringify(follow(JSON.parse(k) as Profile)));
-  }, [lang]);
+  /* a new email asked for before (here or on another device), still waiting for its code. When it can't be read, the page
+     says so as it does for the profile, so the box is never just missing */
+  const loadWaiting = async (alive: () => boolean = () => true) => {
+    const r = await merchantCall("/api/account/email", "GET");
+    if (!alive() || savedOnce.current) return;
+    if (r?.status !== 200) return setLoadFailed(true);
+    if (typeof r.data.pending !== "string") return;
+    const step = r.data.step === "old" ? "old" : "new";
+    /* live false: its code could not be sent, or ran out: the box says so and "Send a new code" works at once */
+    setEmailWait({ step, email: r.data.pending, to: typeof r.data.to === "string" ? r.data.to : r.data.pending, sent: r.data.live !== false });
+  };
+  /* `shown`: the profile the fields started from. Each field he has not typed in follows the server's */
+  const loadServer = async (shown: Profile, alive: () => boolean = () => true) => {
+    setLoadFailed(false);
+    const r = await merchantCall("/api/account", "GET");
+    if (!alive() || savedOnce.current) return;
+    if (r?.status !== 200 || !r.data.profile) return setLoadFailed(true);
+    const fresh = cleanProfile(r.data.profile);
+    keepProfile(fresh);
+    const view = forFields(fresh);
+    setP((cur) => profileFollows(cur, shown, view));
+    setKept(JSON.stringify(view));
+  };
 
   /* Leaving the page with unsaved changes asks first */
   useLeaveGuard(dirty);
@@ -429,6 +440,14 @@ export function Settings() {
     let pwChanged = false;
     /* what is kept: the name cleaned, the email in lower case and the mobile as +9627XXXXXXXX */
     let clean: Profile = { ...cleanProfile(p), name: cleanLine(p.name, ACCOUNT_LIMITS.name), email: emailOf(p.email), phone: savedMobile(p.phone) };
+    /* what goes to the server: only what he changed */
+    const changes = profileChanges(p, wasP, clean);
+    /* the password boxes empty after a save, but not one typed in again while it ran */
+    const emptyPasswords = () => {
+      setCurrent((v) => (v === current ? "" : v));
+      setNext((v) => (v === next ? "" : v));
+      setConfirm((v) => (v === confirm ? "" : v));
+    };
 
     /* signed in: the server checks it all again and keeps it. The password first, so a wrong current password
        changes nothing; then the profile. */
@@ -447,7 +466,7 @@ export function Settings() {
         /* a new password with a new email or mobile: those are checked first (the password, and that no other account has
            them), so a refused email never leaves the password changed behind it */
         if (changing && identity) {
-          const c = await merchantCall("/api/account", "PUT", { ...clean, password: idPw, check: true, lang });
+          const c = await merchantCall("/api/account", "PUT", { ...changes, password: idPw, check: true, lang });
           if (c?.data.result === "password-needed") return void showErrors({ [idField]: l.contactPwWrong });
           if (c?.data.result === "wrong-password") return void showErrors({ [idField]: l.wrongCurrent });
           if (c?.data.result === "taken") return void showErrors({ email: l.takenEmail });
@@ -464,9 +483,7 @@ export function Settings() {
           if (r?.status !== 200) return flash(l.failed, 5000);
           /* changed: the fields are emptied now, so a problem with the profile below never sends it again */
           pwChanged = true;
-          setCurrent("");
-          setNext("");
-          setConfirm("");
+          emptyPasswords();
         }
         const before = signedInAs();
         /* a new email: the changes waiting go first, under the email the server still has, and nothing more is sent
@@ -476,7 +493,7 @@ export function Settings() {
         const resume = renaming ? pauseSaves() : () => {};
         try {
           /* the password as it is now: the new one when it was just changed above */
-          const r = await merchantCall("/api/account", "PUT", { ...(identity ? { ...clean, password: changing ? next : idPw } : clean), lang });
+          const r = await merchantCall("/api/account", "PUT", { ...changes, ...(identity ? { password: changing ? next : idPw } : {}), lang });
           if (r?.data.result === "password-needed") return void stop({ [idField]: l.contactPwWrong });
           if (r?.data.result === "wrong-password") return void stop({ [idField]: l.wrongCurrent });
           if (r?.data.result === "taken") return void stop({ email: l.takenEmail });
@@ -505,13 +522,14 @@ export function Settings() {
     }
     saving.finish(true);
 
+    savedOnce.current = true;
+    setLoadFailed(false);
     keepProfile(clean);
-    setP(forFields(clean));
+    /* what he typed while it was saving stays, still unsaved */
+    setP((cur) => profileFollows(cur, p, forFields(clean)));
     setKept(JSON.stringify(forFields(clean)));
-    setCurrent("");
-    setNext("");
-    setConfirm("");
-    setContactPw("");
+    if (!pwChanged) emptyPasswords();
+    setContactPw((v) => (v === contactPw ? "" : v));
     /* a new password in the same save is said too */
     const withPw = (text: string) => (changing ? `${text} ${l.pwAlso}` : text);
     if (waiting) {
@@ -611,18 +629,24 @@ export function Settings() {
         >
           {/* Account details, then Password under it: one column at every width (owner, 15 Dec: "vertical, not side by
               side"), as the cards after the form */}
-          <div className="grid gap-[18px]">
+          <div className="grid grid-cols-1 gap-[18px]">
             <section id="account" className={`${card} scroll-mt-24`}>
               <h2 className="mb-5 flex items-center gap-3 text-[17px] !font-bold">
                 <TwoTone name="user" />
                 {s.account.title}
               </h2>
-              <div className="grid gap-4">
+              {loadFailed && (
+                <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-dk-warn-tint px-3.5 py-3 text-[13px] leading-relaxed text-fg">
+                  <span className="min-w-0 flex-1 basis-[220px]">{l.loadFail}</span>
+                  <button type="button" onClick={() => (void loadServer(wasP), void loadWaiting())} className="h-9 rounded-full border border-control bg-card px-4 text-[13px] font-semibold hover:border-fg">{l.retry}</button>
+                </div>
+              )}
+              <div className="grid grid-cols-1 gap-4">
                 <Field label={s.account.name} error={err("name")} id="set-name" required>
                   {/* room past the limit, so a longer name is shown as too long instead of being stopped or cut */}
                   <input id="set-name" aria-invalid={!!errors.name} maxLength={ACCOUNT_LIMITS.name * 2} value={p.name} onChange={(e) => set("name", e.target.value)} autoComplete="name" className={`${field} ${errors.name ? bad : ""}`} />
                 </Field>
-                <div className="grid gap-3.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                   <Field label={s.account.phone} error={err("phone")} id="set-phone" required>
                     <span dir="ltr" className={`flex h-[46px] items-center overflow-hidden rounded-xl border bg-card text-sm transition focus-within:border-fg focus-within:ring-[3px] focus-within:ring-fg/10 ${errors.phone ? "!border-rose-600 focus-within:!ring-rose-600/20" : "border-control"}`}>
                       <span className="flex h-full items-center gap-2 border-e border-fg/10 bg-soft px-3 text-sm font-semibold">
@@ -656,12 +680,12 @@ export function Settings() {
                     </div>
                   </div>
                 </div>
-                <div className="grid gap-3.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                   <Field label={s.account.dob} error={err("dob")} id="set-dob">
                     {/* the shared easyui-style date picker (components/dash/DatePicker.tsx); "birth" opens on the years */}
                     <DatePicker id="set-dob" mode="birth" aria-invalid={!!errors.dob} aria-describedby={errors.dob ? "set-dob-err" : undefined} value={p.dob} min={DOB_MIN} max={today} onChange={(v) => set("dob", v)} className={`${field} ${errors.dob ? bad : ""}`} />
                   </Field>
-                  <div className="grid min-w-0 gap-[7px]">
+                  <div className="grid min-w-0 grid-cols-1 gap-[7px]">
                     <span id="set-gender" className="text-[13px] font-semibold">{s.account.gender}</span>
                     {/* two buttons on a soft track, the chosen one a raised white chip (mock-up themes-account.js:588-590).
                         PARITY: use <GlidingPill> (build-shared-2026-12-13) once merged. */}
@@ -681,7 +705,7 @@ export function Settings() {
                     </div>
                   </div>
                 </div>
-                <div className="grid gap-3.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                   {/* Jordan is the only country Bastah works in, so no dropdown (owner, 15 Dec: "why do we have a drop
                       box"): a locked field with the flag and the name and a small lock. Nothing is saved or sent for it. */}
                   <Field label={s.account.country} id="set-country">
@@ -699,13 +723,13 @@ export function Settings() {
                   <Field label={s.account.city} id="set-city">
                     {/* the cities Bastah Ship works in, from Diwan (the mock-up lists the 12 governorates: the owner decides) */}
                     <SelectWrap>
-                      <select id="set-city" value={p.city} onChange={(e) => set("city", e.target.value)} className={`${selectBox} ${p.city ? "" : "text-muted"}`}>
+                      <select id="set-city" value={cityShown} onChange={(e) => set("city", e.target.value)} className={`${selectBox} ${p.city ? "" : "text-muted"}`}>
                         <option value="">{s.account.cityPh}</option>
                         {cities.map((c) => (
                           <option key={c} value={c}>{c}</option>
                         ))}
                         {/* a city saved before the list was cut stays shown, so the profile is not changed by itself */}
-                        {p.city && !cities.includes(p.city) && <option value={p.city}>{p.city}</option>}
+                        {cityShown && !cities.includes(cityShown) && <option value={cityShown}>{cityShown}</option>}
                       </select>
                     </SelectWrap>
                   </Field>
@@ -719,7 +743,7 @@ export function Settings() {
                 <TwoTone name="shield" />
                 {s.password.title}
               </h2>
-              <div className="grid gap-4">
+              <div className="grid grid-cols-1 gap-4">
                 <Field label={s.password.current} error={err("current")} id="set-current">
                   <PasswordInput id="set-current" value={current} onChange={(v) => { setCurrent(v); clearError("current"); }} placeholder={s.password.ph} autoComplete="current-password" invalid={!!errors.current} lang={lang} />
                 </Field>

@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { brandName, dateLocale } from "./content";
-import { JORDAN_TZ } from "./jordanTime";
+import { JORDAN_TZ, jordanDaysAgo } from "./jordanTime";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
@@ -17,7 +17,7 @@ import { usePageTitle } from "./pageTitle";
 import { boardCopy, ordersCopy, piecesText, orderStatusName } from "./ordersContent";
 import { useOrderFilter } from "./OrderFilter";
 import { unlogDeletion } from "./orderDeletions";
-import { inArchive, type ArchiveSetting } from "./orderArchive";
+import { archiveHits, inArchive, type ArchiveSetting } from "./orderArchive";
 import { cleanOrder, orderMatches, parseList, type Order } from "./records";
 import { serverMode } from "./notifications";
 import { serverRows } from "./useStoreOrders";
@@ -57,8 +57,12 @@ export function OrdersArchive() {
   const [more, setMore] = useState(false);
   const [local, setLocal] = useState<Order[]>([]);
   const [q, setQ] = useState("");
-  /* the server's matches for the search among every archived store order (not only the pages loaded) */
-  const [found, setFound] = useState<Row[] | null>(null);
+  /* the server's matches for the search among every archived store order (not only the pages loaded): the words they are
+     for, the pages of them brought so far and where the next one starts; `failed`: the last page asked for did not come */
+  const [found, setFound] = useState<{ text: string; rows: Row[]; next: string | null; failed?: boolean } | null>(null);
+  const [moreFound, setMoreFound] = useState(false);
+  /* «أعد المحاولة» after a search that did not come */
+  const [again, setAgain] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [ask, setAsk] = useState<ConfirmAsk | null>(null);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
@@ -91,28 +95,38 @@ export function OrdersArchive() {
   }, []);
 
   /* a search while not every archived store order is loaded: the server finds them (a moment after the last key) */
+  const part = !!next && serverMode();
+  const search = async (text: string, before: string | null, signal?: AbortSignal) => {
+    const r = await fetch(`/api/orders?view=archive&q=${encodeURIComponent(text.slice(0, 60))}${before ? `&before=${encodeURIComponent(before)}` : ""}`, { credentials: "same-origin", cache: "no-store", signal }).catch(() => null);
+    const j = r?.ok ? ((await r.json().catch(() => null)) as { orders?: unknown; next?: unknown } | null) : null;
+    if (signal?.aborted) return;
+    setFound((f) => {
+      /* another search since: its own answer decides */
+      if (before && f?.text !== text) return f;
+      const had = before && f ? f.rows : [];
+      if (!j) return { text, rows: had, next: before, failed: true };
+      const got = serverRows(j.orders);
+      return { text, rows: [...had, ...got.filter((x) => !had.some((y) => y.serverId === x.serverId))], next: typeof j.next === "string" ? j.next : null };
+    });
+  };
   useEffect(() => {
     const text = q.trim();
-    if (!text || !next || !serverMode()) return setFound(null);
+    if (!text || !part) return setFound(null);
     const req = new AbortController();
-    const t = window.setTimeout(() => {
-      fetch(`/api/orders?view=archive&q=${encodeURIComponent(text.slice(0, 60))}`, { credentials: "same-origin", cache: "no-store", signal: req.signal })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j: { orders?: unknown } | null) => j && setFound(serverRows(j.orders)))
-        .catch(() => {
-          /* offline: the search covers the orders loaded */
-        });
-    }, 350);
+    const t = window.setTimeout(() => void search(text, null, req.signal), 350);
     return () => {
       window.clearTimeout(t);
       req.abort();
     };
-  }, [q, next]);
+  }, [q, part, again]);
 
   const archivedLocal = useMemo(() => local.filter((x) => inArchive(x, setting)), [local, setting]);
   const all: Row[] = useMemo(() => [...archivedLocal, ...rows].sort((a, z) => z.created - a.created), [archivedLocal, rows]);
   const text = q.trim();
-  const searched = text ? [...archivedLocal.filter((x) => orderMatches(x, text)), ...(found ?? rows.filter((x) => orderMatches(x, text)))].sort((a, z) => z.created - a.created) : all;
+  /* the answer for the words in the box now (an older one is never shown for them) */
+  const hits = found && found.text === text ? found : null;
+  const searching = !!text && part && !hits;
+  const searched = text ? archiveHits(all.filter((x) => orderMatches(x, text)), hits?.rows ?? []) : all;
   /* «تصفية» counts every archived order: while it is open or on, the pages not loaded yet are brought one after another
      (a page that did not come stops it, with a way to try again) */
   const [restFailed, setRestFailed] = useState(false);
@@ -131,7 +145,7 @@ export function OrdersArchive() {
     byMonth.set(m, [...(byMonth.get(m) ?? []), x]);
   }
   const months = [...byMonth];
-  const current = [...all, ...(found ?? [])].find((x) => keyOf(x) === selected) ?? null;
+  const current = [...all, ...(found?.rows ?? [])].find((x) => keyOf(x) === selected) ?? null;
 
   /* «إعادة إلى اللوحة»: back on the board in its own status (Delivered, or the orders list under Cancelled or
      Refunded); nothing else in the order changes, and the customer is told nothing. His archive time counts again from
@@ -141,7 +155,7 @@ export function OrdersArchive() {
       const r = await fetch("/api/orders/archive", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [row.serverId], archived: false }) }).catch(() => null);
       if (!r?.ok) return toast(o.statusFailed, "", true);
       setRows((l) => l.filter((x) => x.serverId !== row.serverId));
-      setFound((l) => l && l.filter((x) => x.serverId !== row.serverId));
+      setFound((f) => f && { ...f, rows: f.rows.filter((x) => x.serverId !== row.serverId) });
     } else {
       const now = Date.now();
       const nextList = readLocal().map((x) => (x.id === row.id ? { ...x, archived: undefined, boardAt: now, deletedWhy: undefined } : x));
@@ -170,7 +184,7 @@ export function OrdersArchive() {
     });
 
   /* how long ago it was delivered: «سُلِّم قبل N أيام» from two days on, «سُلِّم قبل قليل» before */
-  const days = (x: Row) => Math.floor((Date.now() - (x.doneAt ?? x.archived ?? x.created)) / 86_400_000);
+  const days = (x: Row) => jordanDaysAgo(x.doneAt ?? x.archived ?? x.created);
 
   return (
     <div className="dash min-h-screen bg-page">
@@ -270,7 +284,7 @@ export function OrdersArchive() {
                 </section>
                 ))
               ) : all.length ? (
-                <EmptyState compact live icon={<TwoTone {...IC.archive} size={32} />} hint={b.noResults} className="mt-3" />
+                <EmptyState compact live icon={<TwoTone {...IC.archive} size={32} />} hint={searching || (filtering && next && !restFailed) ? o.loadingMore : b.noResults} className="mt-3" />
               ) : (
                 <EmptyState
                   icon={<TwoTone {...IC.archive} size={48} />}
@@ -283,6 +297,20 @@ export function OrdersArchive() {
                   {o.loadFailed}{" "}
                   <button type="button" onClick={() => setRestFailed(false)} className="font-semibold underline">{o.retry}</button>
                 </p>
+              )}
+              {/* a search: the rest of its matches (with «تصفية» on every page is brought above, so nothing is left to ask for) */}
+              {hits?.failed && !filtering && (
+                <p role="alert" className="mt-4 text-center text-sm text-rose-600">
+                  {o.loadFailed}{" "}
+                  <button type="button" disabled={moreFound} onClick={() => { if (!hits.next) return setAgain((n) => n + 1); setMoreFound(true); void search(text, hits.next).finally(() => setMoreFound(false)); }} className="font-semibold underline">{o.retry}</button>
+                </p>
+              )}
+              {hits?.next && !hits.failed && !filtering && (
+                <div className="mt-4 text-center">
+                  <button type="button" className="ob-btn ob-btn--ghost ob-btn--sm" disabled={moreFound} onClick={() => { setMoreFound(true); void search(text, hits.next).finally(() => setMoreFound(false)); }}>
+                    {moreFound ? o.loadingMore : o.loadMore}
+                  </button>
+                </div>
               )}
               {next && !text && !(filtering && restFailed) && (
                 <div className="mt-4 text-center">

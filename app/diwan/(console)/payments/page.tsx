@@ -99,6 +99,8 @@ export default function PaymentsPage() {
   /* no payment and no theme at all (kinds counts both, for the same store), not "none match": the tabs, search and
      filters hide until there is one (owner, 16 Dec 2026: nothing to filter, only the empty state) */
   const nothingAtAll = !!s.data && s.data.kinds.payment + s.data.kinds.theme === 0 && !method && !from && !to && !q.trim();
+  /* the counts are taken after the search and the dates, so an empty list is "none match" while any filter is set */
+  const narrowed = !!(method || from || to || q.trim());
   const whatFor = (r: Pay) =>
     r.kind === "theme"
       ? t(`Theme: ${themeLabel(t, r)}`, `ثيم: ${themeLabel(t, r)}`)
@@ -320,7 +322,7 @@ export default function PaymentsPage() {
                     THEME_CHECKOUT_CHARGES ? t("Price", "السعر") : t("Listed price", "السعر المعروض"),
                     t("Method", "الطريقة"), t("Paid through", "طريقة الدفع"),
                   ]}
-                  empty={!d.rows.length && (d.kinds.theme ? t("No theme purchases match.", "لا توجد مشتريات ثيمات مطابقة.") : t("No themes bought yet.", "لم تُشترَ أي ثيمات بعد."))}
+                  empty={!d.rows.length && (narrowed || d.kinds.theme ? t("No theme purchases match.", "لا توجد مشتريات ثيمات مطابقة.") : t("No themes bought yet.", "لم تُشترَ أي ثيمات بعد."))}
                 >
                   {d.rows.map((r) => (
                     <tr key={`${r.kind}-${r.id}`}>
@@ -355,7 +357,7 @@ export default function PaymentsPage() {
                     t("Note", "ملاحظة"),
                     "",
                   ]}
-                  empty={!d.rows.length && (d.all.count ? t("No payments match.", "لا توجد مدفوعات مطابقة.") : t("No payments yet.", "لا توجد مدفوعات بعد."))}
+                  empty={!d.rows.length && (narrowed || d.all.count ? t("No payments match.", "لا توجد مدفوعات مطابقة.") : t("No payments yet.", "لا توجد مدفوعات بعد."))}
                 >
                   {d.rows.map((r) => (
                     <tr key={`${r.kind}-${r.id}`}>

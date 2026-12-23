@@ -1,4 +1,5 @@
 import type { Lang } from "./content";
+import { arCount, arFew } from "./arCount";
 import type { ProductKind } from "./safeOrder";
 
 export type FilterKey =
@@ -98,6 +99,8 @@ type Copy = {
   catNewPh: string;
   catAdd: string;
   catNone: string;
+  /* more categories picked, or typed, than a product may have */
+  catFull: (max: number) => string;
   catRemove: string;
   /* the small grey word after a heading that is not required */
   optional: string;
@@ -273,11 +276,12 @@ export const productsCopy: Record<Lang, Copy> = {
     vatGone: (rate, standard) => `${rate}% is no longer offered: the standard ${standard}% is used`,
     category: "Category",
     categoryPh: "For example: Clothing",
-    catHint: "Optional. Pick one or more of your categories, or make a new one. Your store uses them in its menu and filters, and shows products without one under Other. A category a product uses can't be deleted.",
+    catHint: "Optional. Pick one or more of your categories, or make a new one. Your store uses them in its menu and filters, and shows products without one under Other. To delete a category a product uses, open Categories.",
     costAbove: "The cost is higher than the price: you lose money on every sale",
     catNewPh: "e.g. Men, Women, Boys, Girls",
     catAdd: "Add",
     catNone: "No categories yet. Add your first one below.",
+    catFull: (max) => `Up to ${max} categories for a product. Unpick one to add another.`,
     catRemove: "Remove this category",
     optional: "(optional)",
     brand: "Brand",
@@ -437,11 +441,12 @@ export const productsCopy: Record<Lang, Copy> = {
     vatGone: (rate, standard) => `نسبة ${rate}% لم تعد متاحة، تُستخدم النسبة الأساسية ${standard}%`,
     category: "التصنيف",
     categoryPh: "مثال: ملابس",
-    catHint: "اختياري. اختر تصنيفًا أو أكثر من تصنيفاتك، أو أنشئ تصنيفًا جديدًا. يستخدمها متجرك في القائمة والفلاتر، ويعرض المنتجات التي بلا تصنيف تحت «أخرى». لا يمكن حذف تصنيف يستخدمه منتج.",
+    catHint: "اختياري. اختر تصنيفًا أو أكثر من تصنيفاتك، أو أنشئ تصنيفًا جديدًا. يستخدمها متجرك في القائمة والفلاتر، ويعرض المنتجات التي بلا تصنيف تحت «أخرى». لحذف تصنيف يستخدمه منتج، افتح «التصنيفات».",
     costAbove: "سعر التكلفة أعلى من سعر البيع، ستخسر في كل بيعة",
     catNewPh: "مثال: رجالي، نسائي، أولاد، بنات",
     catAdd: "إضافة",
     catNone: "لا توجد تصنيفات بعد. أضف أول تصنيف بالأسفل.",
+    catFull: (max) => `حتى ${arCount(max, { one: "تصنيف واحد", two: "تصنيفين", few: "تصنيفات", many: "تصنيفًا" })} للمنتج. أزل واحدًا لتضيف غيره.`,
     catRemove: "حذف هذا التصنيف",
     optional: "(اختياري)",
     brand: "العلامة التجارية",
@@ -515,7 +520,7 @@ export const productsCopy: Record<Lang, Copy> = {
     deletedNote: "هذا المنتج محذوف. استعده ليعود بكل تفاصيله.",
     deleteForever: "حذف نهائي",
     foreverAsk: "هل تريد حذف المنتج نهائيًا؟ لا يمكن استعادته بعد ذلك.",
-    linksLost: (names, count) => `تصميم متجرك فيه روابط إلى هنا${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}${count > names.length ? (names.length ? ` و${count - names.length} غيرها` : ` (${count === 1 ? "رابط واحد" : `${count} روابط`})`) : ""}. لن يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"} في القوائم بعد الآن، وستعرض الأزرار كل المنتجات. غيّرها من مصمم المتجر.`,
+    linksLost: (names, count) => `تصميم متجرك فيه روابط إلى هنا${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}${count > names.length ? (names.length ? ` و${count - names.length} غيرها` : ` (${arCount(count, { one: "رابط واحد", two: "رابطان", few: "روابط", many: "رابطًا" })})`) : ""}. لن يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"} في القوائم بعد الآن، وستعرض الأزرار كل المنتجات. غيّرها من مصمم المتجر.`,
     linksAsk: "هل تريد حفظ هذا المنتج؟",
     saveAnyway: "احفظ على أي حال",
     hideAsk: (n) => (n === 1 ? "هل تريد إخفاء هذا المنتج؟" : `هل تريد إخفاء ${n} من المنتجات؟`),
@@ -525,10 +530,10 @@ export const productsCopy: Record<Lang, Copy> = {
     undoBin: (n) => (n === 1 ? "حُذف المنتج" : `حُذف ${n} من المنتجات`),
     undoRestored: (n) => (n === 1 ? "تمت استعادة المنتج" : `استُعيد ${n} من المنتجات`),
     showSelected: "إظهار",
-    noPriceStaysHidden: (n) => (n === 1 ? "منتج بلا سعر يبقى مخفيًا" : n === 2 ? "منتجان بلا سعر يبقيان مخفيين" : n <= 10 ? `${n} منتجات بلا سعر تبقى مخفية` : `${n} منتجًا بلا سعر يبقى مخفيًا`),
+    noPriceStaysHidden: (n) => (n === 1 ? "منتج بلا سعر يبقى مخفيًا" : n === 2 ? "منتجان بلا سعر يبقيان مخفيين" : arFew(n) ? `${n} منتجات بلا سعر تبقى مخفية` : `${n} منتجًا بلا سعر يبقى مخفيًا`),
     hideSelected: "إخفاء",
-    undoHidden: (n) => (n === 1 ? "أُخفي المنتج من متجرك" : n === 2 ? "أُخفي منتجان من متجرك" : n <= 10 ? `أُخفيت ${n} منتجات من متجرك` : `أُخفي ${n} منتجًا من متجرك`),
-    undoShown: (n) => (n === 1 ? "ظهر المنتج في متجرك" : n === 2 ? "ظهر منتجان في متجرك" : n <= 10 ? `ظهرت ${n} منتجات في متجرك` : `ظهر ${n} منتجًا في متجرك`),
+    undoHidden: (n) => (n === 1 ? "أُخفي المنتج من متجرك" : n === 2 ? "أُخفي منتجان من متجرك" : arFew(n) ? `أُخفيت ${n} منتجات من متجرك` : `أُخفي ${n} منتجًا من متجرك`),
+    undoShown: (n) => (n === 1 ? "ظهر المنتج في متجرك" : n === 2 ? "ظهر منتجان في متجرك" : arFew(n) ? `ظهرت ${n} منتجات في متجرك` : `ظهر ${n} منتجًا في متجرك`),
     undoSaved: (name) => `تم الحفظ · ${name}`,
     undoForever: (n) => `حُذف ${n} نهائيًا`,
     undoCat: (c) => `حُذف التصنيف «${c}»`,

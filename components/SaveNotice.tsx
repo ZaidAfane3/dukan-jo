@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { usePrefs } from "./Prefs";
 import { SIGNED_OUT_ELSEWHERE, SIGNED_OUT_NOTE } from "./accounts";
+import { onAccountChange } from "./accountChange";
 import { signedInAs } from "./demoSandbox";
 import { askPlanHref, type PlanAsk } from "./plans";
 import { usePlan } from "./planClient";
@@ -25,6 +26,7 @@ export const words = {
   en: {
     "too-big": "Some changes were not saved: your store has run out of space. Remove some products or pictures, then try again.",
     "media-full": "A picture was not saved: your store's space for pictures is full. Remove some pictures, then try again.",
+    "media-day": "A picture was not saved: you've uploaded a lot today. Try again tomorrow.",
     invalid: "Some changes could not be saved. Reload the page and try again.",
     "slug-taken": "Your store link was not saved: another store already uses it. Choose another link.",
     "slug-reserved": "Your store link was not saved: this name is reserved. Choose another link.",
@@ -43,6 +45,7 @@ export const words = {
   ar: {
     "too-big": "لم تُحفظ بعض التعديلات: امتلأت مساحة متجرك. احذف بعض المنتجات أو الصور ثم حاول مرة أخرى.",
     "media-full": "لم تُحفظ إحدى الصور: امتلأت مساحة الصور في متجرك. احذف بعض الصور ثم حاول مرة أخرى.",
+    "media-day": "لم تُحفظ إحدى الصور: رفعت الكثير اليوم. حاول مرة أخرى غدًا.",
     invalid: "تعذّر حفظ بعض التعديلات. أعد تحميل الصفحة وحاول مرة أخرى.",
     "slug-taken": "لم يُحفظ رابط متجرك: متجر آخر يستخدمه. اختر رابطًا آخر.",
     "slug-reserved": "لم يُحفظ رابط متجرك: هذا الاسم محجوز. اختر رابطًا آخر.",
@@ -111,6 +114,15 @@ export function SaveNotice() {
       window.removeEventListener("focus", look);
     };
   }, [signedOutNote]);
+  /* another account: what was said of the one before's store goes with it (this stays mounted between them) */
+  useEffect(
+    () =>
+      onAccountChange(() => {
+        setHeld([]);
+        setWhy((w) => (w === "signed-out" || w === "signed-out-elsewhere" ? w : null));
+      }),
+    [],
+  );
 
   useEffect(() => {
     /* this tab was sent to sign in because its session ended (accounts.ts): said once, here */

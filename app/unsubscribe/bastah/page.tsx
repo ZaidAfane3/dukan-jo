@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { BastahUnsubscribe } from "@/components/BastahUnsubscribe";
+import { UNSUB_TEXT_DEFAULT } from "@/components/merchantCampaignRules";
 import { marketingUnsubInfo, readUnsubText, unsubLinkLang } from "@/server/merchantCampaigns";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,10 @@ export const metadata: Metadata = {
 export default async function BastahUnsubscribePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const token = typeof sp.t === "string" ? sp.t.slice(0, 100) : "";
-  const [info, text] = await Promise.all([token ? marketingUnsubInfo(token).catch(() => null) : null, readUnsubText()]);
+  /* the server couldn't look ("failed") is not a bad link: the page keeps the link, and its own request says if it still
+     fails, with "Try again". The message falls back to the usual one. */
+  const failed = (e: unknown) => (console.error("[unsubscribe page]", (e as Error)?.message ?? e), "failed" as const);
+  const [info, text] = await Promise.all([token ? marketingUnsubInfo(token).catch(failed) : null, readUnsubText().catch((e) => (failed(e), UNSUB_TEXT_DEFAULT))]);
   return (
     <BastahUnsubscribe token={info ? token : ""} linkLang={unsubLinkLang(token) ?? "ar"} text={text} />
   );

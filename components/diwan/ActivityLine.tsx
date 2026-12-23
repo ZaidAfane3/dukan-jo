@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { arCount } from "../arCount";
 import { isPlanId, PLAN_NAMES } from "../plans";
 import { REASON_WORDS, type ReportReason } from "../storeReports";
-import { actionWords, documentKindWords, documentNumber, settingWords } from "./activityWords";
+import { actionWords, documentKindWords, documentNumber, settingPartWords, settingWords } from "./activityWords";
 import { can, roleName } from "./perms";
 import { methodText } from "./shopBits";
 import { PRIORITY, STATUS, type TPriority, type TStatus } from "./ticketWords";
@@ -158,6 +159,14 @@ const fieldWords = (t: T, f: string) => (FIELD[f] ? t(FIELD[f][0], FIELD[f][1]) 
 /* an arrow that points the way the text reads */
 const arrow = (t: T) => t(" → ", " ← ");
 
+/* a setting's part that is a switch: "combining discounts: on → off"; the setting's own switch without a name, as the
+   line already names the setting ("Changed platform settings: Store QR code", "on → off") */
+function settingChange(t: T, setting: string, c: Change): string {
+  const say = (v: string | null) => (v === "true" ? t("on", "مفعّل") : v === "false" ? t("off", "متوقف") : v);
+  const from = c.from == null || c.from === "" ? "" : `${say(c.from)}${arrow(t)}`;
+  return `${c.field === "on" ? "" : `${settingPartWords(t, setting, c.field)}: `}${from}${say(c.to) || t("none", "لا شيء")}`;
+}
+
 /** "status: Open → Solved" */
 function changeWords(t: T, action: string, c: Change, withName = true): string {
   const from = c.from == null || c.from === "" ? null : valueWords(t, action, c.field, c.from);
@@ -217,7 +226,9 @@ export function ActivityText({ row }: { row: ActivityRow }) {
   const d = row.detail ?? {};
   const changes = d.changes ?? [];
   const ticket = row.targetType === "ticket" && row.targetId && /^\d+$/.test(row.targetId) ? row.targetId : null;
-  const more = d.changedFields?.length ? t(`changed: ${d.changedFields.map((x) => fieldWords(t, x)).join(", ")}`, `تغيّر: ${d.changedFields.map((x) => fieldWords(t, x)).join("، ")}`) : "";
+  const setting = row.action === "settings.change" ? (row.targetId ?? "") : null;
+  const parts = Array.from(new Set((d.changedFields ?? []).map((x) => (setting !== null ? settingPartWords(t, setting, x) : fieldWords(t, x)))));
+  const more = parts.length ? t(`changed: ${parts.join(", ")}`, `تغيّر: ${parts.join("، ")}`) : "";
 
   if (ticket && row.action === "ticket.update") {
     const assign = changes.find((c) => c.field === "assignee");
@@ -262,7 +273,7 @@ export function ActivityText({ row }: { row: ActivityRow }) {
       <>
         {row.action === "ticket.reply" ? t("Replied to ticket ", "ردّ على التذكرة ") : t("Added a team note to ticket ", "أضاف ملاحظة داخلية للتذكرة ")}
         <TicketRef n={ticket} />
-        {d.count ? t(` with ${d.count} picture${d.count > 1 ? "s" : ""}`, ` مع ${d.count} صورة`) : ""}
+        {d.count ? t(` with ${d.count} picture${d.count > 1 ? "s" : ""}`, ` مع ${arCount(Number(d.count), { one: "صورة واحدة", two: "صورتين", few: "صور", many: "صورة" })}`) : ""}
       </>
     );
 
@@ -300,7 +311,7 @@ export function ActivityText({ row }: { row: ActivityRow }) {
   if (row.action === "shop.payment" && d.amount) bits.push(`${f.jod(d.amount)}${d.method ? `${t(", ", "، ")}${methodText(t, d.method)}` : ""}`);
   if (row.action === "settings.change" && row.targetId) bits.push(settingWords(t, row.targetId));
   const said = [
-    ...changes.map((c) => changeWords(t, row.action, c, !(row.action === "document.review" || (row.action === "staff.role" && c.field === "role")))),
+    ...changes.map((c) => setting !== null ? settingChange(t, setting, c) : changeWords(t, row.action, c, !(row.action === "document.review" || (row.action === "staff.role" && c.field === "role")))),
     ...(more ? [more] : []),
   ];
   if (typeof d.count === "number" && (row.action === "shops.export" || row.action === "payments.export")) said.push(f.count(d.count, ["row", "rows"], { one: "صف واحد", two: "صفّان", few: "صفوف", many: "صفًا" }));

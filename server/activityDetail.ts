@@ -2,7 +2,7 @@
    here, on the server, and only a short list of safe facts goes to the page (Diwan's activity page and a store's page):
    which field changed and its old and new value for plain values (a status, a priority, a role, a price), the names of
    the staff members a ticket was given to (the log keeps their ids), a title, an amount. Nothing else from the details is
-   sent: never a password, a code, a setting's value (only which parts of it changed, and a short plain one like Bastah Ship's
+   sent: never a password, a code, a setting's value (only which parts of it changed, a switch turned on or off, and a short plain one like Bastah Ship's
    price, which every store shows anyway) or a note's text (the line's reason is already shown on its own).
    A reviewed document is named by its kind and number ("Proof of delivery #002"), never by its file's name. */
 
@@ -61,15 +61,41 @@ function diff(before: Record<string, unknown> | null, after: Record<string, unkn
   return { ...(changes.length ? { changes } : {}), ...(named.length ? { changedFields: named.slice(0, 8) } : {}) };
 }
 
+/** The same for a platform setting, with each of its switches told on or off with both sides: its own (`on`), a part that
+    is a switch, and a part with a switch inside it (a way to pay: { on, note }; its other words are named as changed) */
+function settingDiff(before: Record<string, unknown> | null, after: Record<string, unknown> | null): Pick<Detail, "changes" | "changedFields"> {
+  if (!after) return {};
+  const switches: Change[] = [];
+  const rest: Record<string, unknown> = {};
+  for (const k of Object.keys(after)) {
+    const a = after[k];
+    const b = before?.[k];
+    if (typeof a === "boolean") {
+      if (a !== b) switches.push({ field: k, from: typeof b === "boolean" ? String(b) : null, to: String(a) });
+      continue;
+    }
+    const inA = obj(a);
+    const inB = obj(b);
+    if (typeof inA?.on === "boolean" && typeof inB?.on === "boolean" && inA.on !== inB.on) {
+      switches.push({ field: k, from: String(inB.on), to: String(inA.on) });
+      if (same({ ...inA, on: null }, { ...inB, on: null })) continue;
+    }
+    rest[k] = a;
+  }
+  const d = diff(before, rest);
+  const changes = [...switches, ...(d.changes ?? [])];
+  return { ...(changes.length ? { changes } : {}), ...(d.changedFields ? { changedFields: d.changedFields } : {}) };
+}
+
 /* a name kept in the log as text, or in both languages ({ en, ar }: a theme's) */
-const nameOf = (v: unknown): string | null => str(v) ?? str(obj(v)?.en) ?? str(obj(v)?.ar);
+const nameOf = (v: unknown): string | null => str(v) || str(obj(v)?.en) || str(obj(v)?.ar) || null;
 
 /** The safe facts of one line (see the top of this file) */
 function detailOf(action: string, meta: Record<string, unknown> | null, staffNames: Map<string, string>, targetName: string | null, targetId: string | null = null): Detail | null {
   const m = meta ?? {};
   const before = obj(m.before);
   const after = obj(m.after);
-  const title = str(m.title) ?? str(m.name) ?? str(m.slug) ?? undefined;
+  const title = str(m.title) || nameOf(m.name) || str(m.slug) || undefined;
   switch (action) {
     case "ticket.update": {
       const changes: Change[] = [];
@@ -139,7 +165,14 @@ function detailOf(action: string, meta: Record<string, unknown> | null, staffNam
     case "page.status":
       return { title, changes: [{ field: "status", from: str(m.from), to: str(m.to) }] };
     case "marketplace.item_status":
-      return { changes: [{ field: "status", from: str(m.before), to: str(m.after) }] };
+      return { title, changes: [{ field: "status", from: str(m.before), to: str(m.after) }] };
+    case "marketplace.item_add":
+    case "marketplace.developer_add":
+      return { title: nameOf(after?.name) ?? undefined };
+    /* an old line that kept no name: the theme's id, as below */
+    case "theme.design":
+    case "theme.delete":
+      return { title: title ?? targetId ?? undefined };
     case "page.edit":
       return { title, changedFields: Array.isArray(m.changed) ? m.changed.filter((x): x is string => typeof x === "string").slice(0, 8) : undefined };
     case "theme.edit":
@@ -150,10 +183,10 @@ function detailOf(action: string, meta: Record<string, unknown> | null, staffNam
       /* a theme whose name did not change is named by its id (its key, as "lamma") */
       return { ...diff(before, after), title: nameOf(after?.name) ?? nameOf(before?.name) ?? (action.startsWith("theme.") ? targetId ?? undefined : undefined) };
     case "settings.change": {
-      /* which parts of the setting changed, by name; only short plain values (Bastah Ship's price) with both sides. A
+      /* which parts of the setting changed, by name; only switches and short plain values (Bastah Ship's price) with both sides. A
          first save compares with the starting value. */
       const start = targetId && targetId in SETTING_DEFAULTS ? obj(SETTING_DEFAULTS[targetId as SettingKey]) : null;
-      const d = diff(before ?? start, after);
+      const d = settingDiff(before ?? start, after);
       return d.changes || d.changedFields ? d : null;
     }
     case "tickets.canned.save":

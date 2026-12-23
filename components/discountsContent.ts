@@ -61,6 +61,8 @@ const en = {
   cats: "Specific categories",
   browse: "Browse",
   noPicks: "No products chosen yet.",
+  /* chosen products that are in the bin (or gone): the discount works on them again if they are restored */
+  gonePicks: (n: number) => (n === 1 ? "1 deleted product" : `${n} deleted products`),
   remove: "Remove ",
   /* (no mock-up words: a store with no categories on its products yet) */
   noCats: "Your products have no categories yet.",
@@ -117,7 +119,7 @@ const en = {
   /* next-order coupons (see nextType): their own fields */
   prefix: "Code prefix",
   validDays: "Valid for (days after delivery)",
-  nextNote: "Each order placed while this coupon runs gets a unique code for the customer's next order, made from this prefix when the order is delivered. It shows in his account right away and works from that day, and he gets it by email within an hour of delivery. Only he can use it, once.",
+  nextNote: "Each order placed while this coupon runs gets a unique code for the customer's next order, made from this prefix when the order is delivered. It shows in his account right away and works from that day, and he gets it by email within an hour of delivery. Its days count from the day of that email. Only he can use it, once.",
   errPrefix: "Up to 14 letters or digits, so each code made from it fits.",
 
   /* the summary beside the form */
@@ -242,6 +244,7 @@ const ar: Words = {
   cats: "أقسام محددة",
   browse: "تصفّح",
   noPicks: "لم تختر منتجات بعد.",
+  gonePicks: (n) => arCount(n, { one: "منتج محذوف واحد", two: "منتجان محذوفان", few: "منتجات محذوفة", many: "منتجًا محذوفًا" }),
   remove: "إزالة ",
   noCats: "لا أقسام لمنتجاتك بعد.",
   buys: "يشتري العميل",
@@ -295,7 +298,7 @@ const ar: Words = {
   more: "زِد",
   prefix: "بادئة الرمز",
   validDays: "صالح لمدة (أيام بعد التوصيل)",
-  nextNote: "كل طلب يُقدَّم أثناء سريان هذا الكوبون يحصل صاحبه على رمز فريد لطلبه القادم، يُنشأ من هذه البادئة حين يُوصَّل الطلب. يظهر في حسابه فورًا ويعمل من يومها، ويصله بالإيميل خلال ساعة من توصيل طلبه. يستخدمه هو وحده، ولمرة واحدة.",
+  nextNote: "كل طلب يُقدَّم أثناء سريان هذا الكوبون يحصل صاحبه على رمز فريد لطلبه القادم، يُنشأ من هذه البادئة حين يُوصَّل الطلب. يظهر في حسابه فورًا ويعمل من يومها، ويصله بالإيميل خلال ساعة من توصيل طلبه. وتُحسب أيامه من يوم إرسال هذا الإيميل. يستخدمه هو وحده، ولمرة واحدة.",
   errPrefix: "حتى 14 حرفًا أو رقمًا، حتى تتّسع لها كل الرموز المنشأة منها.",
 
   defName: "كوبون خصم ",

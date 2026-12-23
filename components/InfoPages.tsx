@@ -4,11 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, Reorder, useDragControls } from "framer-motion";
 import { SEARCH_OPEN } from "./searchSources";
+import { searchMatches } from "./foldText";
 import { brandName } from "./content";
 import type { SectionConfig } from "./storefront/config";
 import { sanitizePages } from "./safeDesign";
 import { cleanLine, cleanLines, visibleLength } from "./safe";
-import { sideWritten } from "./pageWords";
+import { pageChanged, sideWritten } from "./pageWords";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { publicSettings, refreshPublicSettings, usePublicSettings } from "./platformPublic";
@@ -16,7 +17,9 @@ import { LEGAL_PAGES, legalOf, legalStarter, type LegalPage } from "./diwan/plat
 import { useOwnLeave } from "./leaveGuard";
 import { leaveUnasked, sendNow, takeServerCopy } from "./serverSync";
 import { toast } from "./dash/Toast";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { StatefulButton } from "./StatefulButton";
+import { useSendSave } from "./useSendSave";
+import { useSaveHold } from "./saveHold";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { onServer } from "./merchantApi";
@@ -34,6 +37,9 @@ import { docHtml, fillEditor, readEditor, readPastedHtml } from "./richText";
 import { EmptyState } from "./dash/EmptyState";
 import { ToggleGroup } from "./dash/ToggleGroup";
 import { storageEventIs } from "./demoSandbox";
+import { staffStorePage } from "./staffStore";
+import { returnsBoth } from "./returnsPromise";
+import { returnDaysNow, useReturnDays } from "./storeReturnsNow";
 import { arCount } from "./undo";
 
 type Bi = { en: string; ar: string };
@@ -404,6 +410,8 @@ export function load(): InfoPage[] {
 
 /** The pages as saved (what customers see), never the designer's unsaved copy */
 export function loadSaved(): InfoPage[] {
+  /* Bastah's own design (the starter template, a Diwan theme): never the pages of the merchant signed in here */
+  if (staffStorePage()) return starterPages();
   try {
     const raw = localStorage.getItem(scope);
     if (raw) {
@@ -437,6 +445,7 @@ export function savePages(list: InfoPage[]): boolean {
 
 /** Saves the list of pages for real (the designer's Save), never into the designer's unsaved copy */
 export function saveSavedPages(list: InfoPage[]): boolean {
+  if (staffStorePage()) return false;
   try {
     localStorage.setItem(scope, JSON.stringify(scope === KEY ? list.filter((x) => !themePage(x.id)) : list));
     return true;
@@ -464,6 +473,12 @@ export function sameNamePage(list: { id: number; title: Bi }[], id: number | str
 export const SAME_NAME_WORDS = {
   en: "Another page already has this name. You can still save, but customers may mix them up.",
   ar: "توجد صفحة أخرى بهذا الاسم. يمكنك الحفظ، لكن قد يخلط العملاء بينهما.",
+};
+
+/* Bastah's template as his store shows it: the return one with his days (returnsPromise.ts) */
+const shownTpl = (k: LegalPage) => {
+  const t = publicSettings().store_legal_templates[k];
+  return k === "returns" ? { ...t, body: returnsBoth(t.body, returnDaysNow()) } : t;
 };
 
 /* Ready pages a merchant can start a new page from. The text is a starting point he can edit. It never repeats the page's
@@ -1022,11 +1037,11 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
 
   /* «الصفحات»: his pages, policies left out */
   const mine = pages.filter((p) => !isPol(p));
-  const q = query.trim().toLowerCase();
+  const q = query.trim();
   /* «ترتيب التذييل» / "Footer order": his pages as the store lists them (the order of the saved list: the footer's links
      and the phone menu's), which he changes here (pages test, 18 Dec 2026: the footer always showed the newest first) */
   const ordering = sort === 2;
-  const found = mine.filter((p) => !q || t(p.title).toLowerCase().includes(q));
+  const found = mine.filter((p) => searchMatches([p.title.en, p.title.ar], q));
   const shown = ordering ? found : [...found].sort(sort === 0 ? (a, b) => b.created - a.created : (a, b) => t(a.title).localeCompare(t(b.title), lang));
   /* his pages in their new order, put back in the places his pages have in the whole list (the policies keep theirs) */
   const reorderMine = (next: InfoPage[]) => {
@@ -1174,7 +1189,7 @@ function Editor({
   draft,
   setDraft,
   lang,
-  page,
+  page: pageNow,
   pagesNow,
   commit,
   onMade,
@@ -1211,6 +1226,10 @@ function Editor({
   setLeaveThen: (then: (() => void) | null) => void;
 }) {
   const c = copy[lang];
+  /* the page as last seen in the list: deleted meanwhile in another tab, his Save brings it back instead of being lost */
+  const pageSeen = useRef(pageNow);
+  if (pageNow) pageSeen.current = pageNow;
+  const page = pageNow ?? (typeof draft.id === "number" ? pageSeen.current : undefined);
   /* the language of the words he writes here: it starts as the dashboard's (or his store's one language, storeEnglish.ts);
      a store in both languages switches it here, without leaving the page (owner, 22 Dec 2026) */
   const [tl, setTl] = useState<Lang>(textLang);
@@ -1219,6 +1238,7 @@ function Editor({
   const other = tl === "ar" ? "en" : "ar";
   const ps = usePublicSettings();
   const sw = ps.info_pages;
+  const returnDays = useReturnDays();
   const isNew = draft.id === "new";
   const policy = !!draft.legal || draft.pol;
   const lock = !!draft.legal && sw.auto && draft.auto;
@@ -1234,6 +1254,8 @@ function Editor({
   const addressRef = useRef<HTMLInputElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [url, setUrl] = useState("");
+  /* the address the link box opened with: only a typed change of it is kept by Save */
+  const urlWas = useRef("");
   const [marks, setMarks] = useState({ bold: false, italic: false, underline: false, ul: false, ol: false, align: "", block: "p" });
   const [asking, setAsking] = useState(false);
   /* the links of his store that lead to this page, worked out when they are shown: while hiding it or before deleting it */
@@ -1244,7 +1266,7 @@ function Editor({
   );
   /* PARITY: use <Toast> («تم حفظ الصفحة» + title on save, «عاد نص قالب بسطة» / «يمكنك تعديل النص الآن» on the switch;
      built on build-shared-2026-12-13). Until then the switch says it in its own hint line below. */
-  const saving = useSaveState();
+  const saving = useSendSave();
   /* what he had when it opened (or last saved): the side panel's choices and the text as the box reads it back */
   const startDraft = useRef(JSON.stringify(draft));
   const [textChanged, setTextChanged] = useState(false);
@@ -1253,13 +1275,15 @@ function Editor({
   const openedTitle = () => (JSON.parse(startDraft.current) as Draft).title;
   const keptTitle = !!kept && kept.title !== kept.from.title;
   const keptText = !!kept && JSON.stringify(kept.doc) !== kept.from.doc;
-  const dirty = !lock && (textChanged || keptTitle || keptText || JSON.stringify(draft) !== startDraft.current);
+  const dirty = saving.refused || pageChanged({ lock, draft: JSON.stringify(draft), start: startDraft.current, words: textChanged || keptTitle || keptText });
   useEffect(() => {
     onDirty(dirty);
-  }, [dirty, onDirty]);
+    /* (and at each step of a save: Save said nothing is left to lose, and the server may have refused it) */
+  }, [dirty, onDirty, saving.state]);
   /* «احفظ ثم غادر» in the leave question: where to go once the page is saved */
   const thenLeave = useRef<(() => void) | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
+  /* (nothing changes in it from Save until it closes: what was typed meanwhile would be lost) */
+  const formRef = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
   /* a title cut to its last whole word as he pasted or typed past the limit */
   const [titleCut, setTitleCut] = useState(false);
   /* the selection inside the box when he went to the link box or a button, put back before a command runs */
@@ -1267,7 +1291,7 @@ function Editor({
 
   /* the template's text, as Bastah's staff wrote it in Diwan, for this language */
   const tplDoc = (k: LegalPage, l: Lang = tl): { title: string; doc: RichDoc } => {
-    const tp = publicSettings().store_legal_templates[k];
+    const tp = shownTpl(k);
     const o: Lang = l === "ar" ? "en" : "ar";
     const title = tp.title[l] || tp.title[o];
     return { title, doc: plainToRich(tp.body[l] || tp.body[o], title) };
@@ -1327,6 +1351,15 @@ function Editor({
     if (isNew && !draft.legal) setTimeout(() => titleRef.current?.focus({ preventScroll: true }), 60);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /* the automatic return policy again once his return days are read, or change */
+  useEffect(() => {
+    if (!box.current || !lock || draft.legal !== "returns") return;
+    const start = tplDoc("returns").doc;
+    fillEditor(box.current, start);
+    setDoc(start);
+    startDoc.current = JSON.stringify(readEditor(box.current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returnDays]);
 
   const len = richLength(doc);
   const sync = () => {
@@ -1386,7 +1419,8 @@ function Editor({
   const openLink = () => {
     const s = document.getSelection();
     const a = s?.anchorNode?.parentElement?.closest("a");
-    setUrl(a && box.current?.contains(a) ? a.getAttribute("href") ?? "" : "");
+    urlWas.current = a && box.current?.contains(a) ? a.getAttribute("href") ?? "" : "";
+    setUrl(urlWas.current);
     setErrors((e) => ({ ...e, url: undefined }));
     setLinkOpen(true);
     setTimeout(() => urlRef.current?.focus(), 0);
@@ -1397,7 +1431,7 @@ function Editor({
     if (!/^(https?:\/\/[^\s"<>]+\.[^\s"<>]+|mailto:[^\s"<>]+@[^\s"<>]+|tel:\+?[\d\s-]{6,})$/i.test(v)) {
       setErrors((e) => ({ ...e, url: c.linkBad }));
       urlRef.current?.focus();
-      return;
+      return false;
     }
     setLinkOpen(false);
     restore();
@@ -1407,6 +1441,7 @@ function Editor({
       document.execCommand("insertHTML", false, docHtml([{ k: "p", r: [{ t: v.replace(/^(mailto|tel):/i, ""), href: v }] }]).replace(/^<p>|<\/p>$/g, ""));
     } else document.execCommand("createLink", false, v);
     sync();
+    return true;
   };
   const cancelLink = () => {
     setLinkOpen(false);
@@ -1446,6 +1481,12 @@ function Editor({
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.state === "loading" || saving.state === "success") return;
+    /* a link typed but not added with its button yet is added first, never dropped */
+    if (linkOpen && !lock && url.trim() && url.trim() !== urlWas.current && !addLink()) {
+      thenLeave.current = null;
+      return;
+    }
     const now = box.current ? readEditor(box.current) : doc;
     const next: typeof errors = {};
     /* A page written only in the other language can still be saved from this one (to hide it, say): with both of this
@@ -1488,7 +1529,7 @@ function Editor({
       if (tp) return { title: { ...tp.title }, content: { ...tp.body } };
       /* An automated policy he turns off here keeps, in the other language, the template's words as customers read them
          until now (pages test 18 Dec 2026, POL-01): the copy saved with it can be older than Diwan's template */
-      const was = saved && draft.legal && sw.auto && saved.auto === true ? ps.store_legal_templates[draft.legal] : null;
+      const was = saved && draft.legal && sw.auto && saved.auto === true ? shownTpl(draft.legal) : null;
       const p: InfoPage | null =
         saved && was && (was.title[other] || was.body[other])
           ? { ...saved, title: { ...saved.title, [other]: was.title[other] || saved.title[other] }, content: { ...saved.content, [other]: was.body[other] || saved.content[other] }, ...(saved.rich ? { rich: Object.fromEntries(Object.entries(saved.rich).filter(([k]) => k !== other)) as RichBi } : {}) }
@@ -1538,7 +1579,7 @@ function Editor({
       /* from now on this editor edits that page, so Save again (after "Try again") never makes a second one */
       stay = { ...draft, id, title: byOther ? "" : draft.title };
     } else {
-      list = l.map((p) => {
+      list = (page && !l.some((p) => p.id === draft.id) ? [page, ...l] : l).map((p) => {
         if (p.id !== draft.id) return p;
         const { rich: _r, auto: _a, pol: _p, address: _ad, was: _w, ...rest } = p;
         /* the address it leaves keeps working: old links are sent on to the new one (pageAddress.ts keptOldAddresses) */
@@ -1560,7 +1601,7 @@ function Editor({
     const after = thenLeave.current;
     thenLeave.current = null;
     /* saving takes him back to the list (owner, 9 Dec), once the button says Saved (or where he was going: «احفظ ثم غادر») */
-    void saving.run(async () => (await sendNow()) === "ok").then((ok) => {
+    void saving.send().then((ok) => {
       if (ok) saving.afterSaved(after ?? close);
     });
   };

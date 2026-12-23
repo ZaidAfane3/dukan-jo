@@ -8,7 +8,7 @@ import { isJordanMobile, savedMobile, typedAnyPhone } from "./phone";
 import { cleanLine, cleanLines, isPickupAddress, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { PaymentMark } from "./PaymentMethodIcon";
-import { ammanFirst, inLang, KNOWN_CITIES, ownCities, PAYMENTS, freeKeys, OWN_SPEED_LIMITS, sameDayPast, savedCities, savedFreeOwn, savedOwnSpeeds, shipSpeeds, speedKey, type OwnSpeed, type Payment } from "./safeOrder";
+import { ammanFirst, inLang, KNOWN_CITIES, ownCities, PAYMENTS, OWN_SPEED_LIMITS, sameDayPast, savedCities, savedFreeOwn, savedOwnSpeeds, shipSpeeds, speedKey, type OwnSpeed, type Payment } from "./safeOrder";
 import { LEVEL_NAMES, SHIP_LEVELS, type Bi, type DeliveryRules, type PublicSettings } from "./diwan/platformSettings";
 import { ClockMark, CountUp, hourWords, SpeedChoice } from "./ShipSpeed";
 import { usePrefs } from "./Prefs";
@@ -17,7 +17,7 @@ import { loadSetup, saveSetup, type SavedSetup } from "./setup";
 import { typedMoney } from "./records";
 import { cleanMoney } from "./safe";
 import { ACCOUNT_LIMITS } from "./safeAccount";
-import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs } from "./partnerProofs";
+import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, ProofsUnread, syncProofPartner, unreadWords, usePartnerProofs } from "./partnerProofs";
 import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
@@ -26,8 +26,8 @@ import { TOUR_COURIER_KEY, type TourCourier } from "./demoData";
 import { FileDrop } from "./FileDrop";
 import { sellCheck, sellWords, storeLiveNow } from "./ReadyToSell";
 import { useLeaveGuard } from "./leaveGuard";
-import { sendNow } from "./serverSync";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { StatefulButton } from "./StatefulButton";
+import { useSendSave } from "./useSendSave";
 import { moneyText } from "./moneyText";
 import { ScooterArt, StallArt, TickMark, VanArt, WarnMark } from "./deliveryOptionsArt";
 import "./deliveryOptions.css";
@@ -138,7 +138,7 @@ export function Delivery() {
   /* Each mistake shows under its own field */
   const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; options?: string; proof?: string }>({});
   /* the Save button shows the save reaching the server (StatefulButton.tsx) */
-  const saving = useSaveState();
+  const saving = useSendSave();
   /* the save was stopped: it would leave his live store without a way for customers to get their orders */
   const [liveBlock, setLiveBlock] = useState(false);
   const proof = usePartnerProofs([], s, lang);
@@ -146,6 +146,10 @@ export function Delivery() {
   useEffect(() => {
     if (!proof.busy && hasUsableProof(proof.proofs, phone)) setErrors((x) => (x.proof ? { ...x, proof: undefined } : x));
   }, [proof.busy, proof.proofs, phone]);
+  /* his files loaded after all: the line that asked him to wait for them goes */
+  useEffect(() => {
+    if (proof.ready) setErrors((x) => (x.proof === unreadWords[lang].save ? { ...x, proof: undefined } : x));
+  }, [proof.ready, lang]);
 
   usePageTitle(`${brandName(lang)} | ${w.title}`);
 
@@ -158,7 +162,7 @@ export function Delivery() {
     if (filled) setKept(typed);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the form was filled or saved
   }, [filled]);
-  useLeaveGuard(kept !== "" && typed !== kept);
+  useLeaveGuard(kept !== "" && (typed !== kept || saving.refused));
 
   /* the form shows the saved delivery options (when the page opens, and after an undo) */
   const fill = (v: SavedSetup | null) => {
@@ -248,7 +252,8 @@ export function Delivery() {
          a file still on its way, or the server's list not read yet, is waited for. Signed in only: in the tour the files
          stay in the browser and this page starts without the ones picked in setup */
       if (proof.sends) {
-        if (proof.busy || !proof.ready) next.proof = s.errProofWait;
+        if (proof.unread) next.proof = unreadWords[lang].save;
+        else if (proof.busy || !proof.ready) next.proof = s.errProofWait;
         else if (!hasUsableProof(proof.proofs, phone)) next.proof = s.errProof;
       }
       /* the Bastah Ship pickup city and address saved before stay with it (only used while Bastah Ship is chosen), so
@@ -295,10 +300,11 @@ export function Delivery() {
         saveSetup({ ...cur, ...v });
         if (v.shipping?.mode === "own" && (v.shipping.name !== after.shipping?.name || v.shipping.kind !== after.shipping?.kind)) syncProofPartner(v.shipping.name, v.shipping.kind);
         fill(loadSetup());
+        saving.reset();
       },
     });
     if (undo) offerUndo({ scope: "delivery", label: savedLabel(before, after), undo });
-    void saving.run(async () => (await sendNow()) === "ok");
+    void saving.send();
   };
 
   /* the owner's delivery options design (deliveryOptions.css, deliveryOptionsArt.tsx, 16 Dec 2026), its script ported:
@@ -476,11 +482,12 @@ export function Delivery() {
                   busy={proof.busy}
                   disabled={!proof.ready || proofsInPlay(proof.proofs) >= MAX_PROOFS}
                   label={s.proofAdd}
-                  note={<span dir="ltr">{proofsInPlay(proof.proofs)}/{MAX_PROOFS}</span>}
+                  note={proof.ready && <span dir="ltr">{proofsInPlay(proof.proofs)}/{MAX_PROOFS}</span>}
                   onFiles={(picked) => void proof.add(picked, { name: cleanLine(name, ACCOUNT_LIMITS.shipName), kind, phone })}
                 />
                 {errors.proof && <p id="d-proof-err" className="mt-1.5 text-xs text-rose-600">{errors.proof}</p>}
                 <p className="mt-2 text-xs text-muted">{s.proofLimit}</p>
+                {proof.unread && <ProofsUnread lang={lang} onRetry={proof.retry} />}
                 {proof.error && <p role="alert" className="mt-1 text-xs text-rose-600">{proof.error}</p>}
                 <ProofRows proofs={proof.proofs} s={s} phone={phone} onRemove={(f) => void proof.remove(f)} />
                 {proof.sends && <p className="mt-3 text-xs text-muted">{s.serverNote}</p>}
@@ -745,6 +752,12 @@ export function typedBi(b: Bi, l: "ar" | "en", v: string, both: boolean): Bi {
   return b[h].trim() && b[h] !== b[l] ? { ...b, [l]: v } : { ...b, [l]: v, [h]: v };
 }
 
+/** The options his free delivery covers, as the form shows them: freeKeys's rule on every option in the form, so one not
+    finished yet (no name, its time in one language) shows its tick and keeps it while another one is ticked */
+export function freeTicked(free: string[] | undefined, options: readonly Pick<OwnSpeed, "id">[], rules: Pick<DeliveryRules, "freeChoice" | "freeDefault">): string[] {
+  return (rules.freeChoice ? savedFreeOwn(free, options) : undefined) ?? (rules.freeDefault.own ? options.map((o) => o.id) : []);
+}
+
 /** With his own courier: «خيارات توصيل إضافية», his own options beside his fee (owner, 14 Dec 2026: "optional, they
     have one and they fill it as they want"). Each has a name and a time he writes in both languages, a price, an
     "offered" box, and (while Diwan lets merchants choose) whether his free delivery covers it. At most Diwan's cap
@@ -761,7 +774,7 @@ export function OwnOptions({ lang, rules, value, onChange, free, onFree, error }
   const typed = (b: Bi, l: "ar" | "en", v: string): Bi => typedBi(b, l, v, langs.length > 1);
   if (!rules.ownSpeeds) return value.length ? <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{t.off}</p> : null;
   /* the ones his free delivery covers now: his own choice, or Diwan's default until he chooses */
-  const freeOn = freeKeys("own", { free, options: value.map((o) => ({ ...o, price: 0 })) }, rules);
+  const freeOn = freeTicked(free, value, rules);
   const set = (id: string, part: Partial<OptDraft>) => onChange(value.map((o) => (o.id === id ? { ...o, ...part } : o)));
   const full = value.length >= rules.ownMax;
   const box = "h-4 w-4 shrink-0 accent-[rgb(var(--primary))]";

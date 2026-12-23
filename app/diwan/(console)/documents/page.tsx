@@ -336,7 +336,7 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
             <Btn type="submit" kind={next === "rejected" ? "danger" : "good"} disabled={busy}>
               {busy ? t("Saving…", "جارٍ الحفظ…") : next === "approved" ? t("Approve", "قبول") : t("Reject", "رفض")}
             </Btn>
-            <Btn type="button" kind="ghost" onClick={() => setNext(null)}>{t("Cancel", "إلغاء")}</Btn>
+            <Btn type="button" kind="ghost" disabled={busy} onClick={() => setNext(null)}>{t("Cancel", "إلغاء")}</Btn>
           </div>
         </form>
       ) : (

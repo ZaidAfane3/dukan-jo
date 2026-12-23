@@ -50,6 +50,7 @@ const TABLES = `
   CREATE TEMP TABLE closed_months (account_id BIGINT NOT NULL, month TEXT NOT NULL, closed_at TIMESTAMPTZ NOT NULL DEFAULT now(), data TEXT NOT NULL, marks TEXT, UNIQUE (account_id, month)) ON COMMIT DROP;
   CREATE TEMP TABLE order_status_history (id BIGSERIAL PRIMARY KEY, account_id BIGINT, order_no INTEGER, store_order_id BIGINT, source TEXT, field TEXT DEFAULT 'status', from_value TEXT, to_value TEXT, actor TEXT DEFAULT 'merchant', changed_at TIMESTAMPTZ DEFAULT now()) ON COMMIT DROP;
   CREATE TEMP TABLE order_refunds (id BIGSERIAL PRIMARY KEY, account_id BIGINT, order_no INTEGER, store_order_id BIGINT, source TEXT, amount NUMERIC(12, 3), lines JSONB, actor TEXT DEFAULT 'merchant', refunded_at TIMESTAMPTZ DEFAULT now(), undone_at TIMESTAMPTZ) ON COMMIT DROP;
+  CREATE TEMP TABLE order_returns (id BIGSERIAL PRIMARY KEY, account_id BIGINT, order_no INTEGER, store_order_id BIGINT, source TEXT, status TEXT, full_return BOOLEAN DEFAULT false, refunded_at TIMESTAMPTZ) ON COMMIT DROP;
   CREATE TEMP TABLE stock_history (id BIGSERIAL PRIMARY KEY, account_id BIGINT, product_id BIGINT, size TEXT DEFAULT '', colour TEXT DEFAULT '', change INTEGER, stock_after INTEGER, reason TEXT, order_no INTEGER, store_order_id BIGINT, changed_at TIMESTAMPTZ DEFAULT now(), from_unlimited BOOLEAN NOT NULL DEFAULT false) ON COMMIT DROP;
 `;
 

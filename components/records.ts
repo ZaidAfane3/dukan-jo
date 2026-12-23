@@ -5,7 +5,8 @@
    No React and no browser APIs here: once Bastah has a backend, the server runs the same rules on what it receives. */
 
 import { INVOICE_SEND_AT, STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./ordersContent";
-import { latin } from "./digits";
+import { latin, plainAmount } from "./digits";
+import { foldText, searchMatches } from "./foldText";
 import { yearsBefore } from "./jordanTime";
 import { emailMatches, maskedEmail } from "./safeEmail";
 import { percentOf, roundFils } from "./moneyText";
@@ -35,15 +36,16 @@ export function count(v: unknown, fallback = 0, max = MAX_COUNT, min = 0): numbe
 }
 
 /** An amount as he types it: Arabic digits become Latin, one dot, at most `decimals` decimals (3 for JOD: its fils, the
-    same as money() keeps), no extra zeros in front ("007" becomes "7"). Letters, minus signs and exponents ("1e9") are
-    dropped. */
+    same as money() keeps), no extra zeros in front ("007" becomes "7"). Commas are read as plainAmount (digits.ts) says.
+    Letters (with the dots of «د.أ»), minus signs and exponents ("1e9") are dropped. Its box takes no maxLength: the
+    browser would cut a pasted "100,000.125" before the comma is gone. */
 export const typedMoney = (v: string, decimals = 3) =>
-  latin(v).replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").replace(new RegExp(`^(\\d*\\.\\d{0,${decimals}}).*$`), "$1").replace(/^0+(?=\d)/, "").slice(0, 10);
+  plainAmount(latin(v).replace(/(\p{L})[.,،]+/gu, "$1").replace(/[^\d.,،]/g, "")).replace(/(\..*)\./g, "$1").replace(new RegExp(`^(\\d*\\.\\d{0,${decimals}}).*$`), "$1").replace(/^0+(?=\d)/, "").slice(0, 10);
 
-/** A whole number as he types it: what comes after a decimal point is dropped ("1.5" is 1, not 15), no extra zeros
-    in front, and never above `max`. */
+/** A whole number as he types it: what comes after a decimal point is dropped ("1.5" and "1,5" are 1, not 15), a
+    comma before three digits is thousands ("1,000" is 1000), no extra zeros in front, and never above `max`. */
 export const typedCount = (v: string, max?: number) => {
-  const d = latin(v).split(".")[0].replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  const d = latin(v).replace(/[,،](?=\d{3}(?!\d))/g, "").split(/[.,،]/)[0].replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   return max !== undefined && d && Number(d) > max ? String(max) : d;
 };
 
@@ -442,10 +444,10 @@ export const phoneDigits = (v: string) => latin(v).replace(/\D/g, "").replace(/^
     orders with this too (server/storeOrders.ts), over the masked address only, never the full one it keeps, so the
     hidden part can't be found out or a guessed address confirmed by searching. */
 export function orderMatches(x: { id: number; customer: string; phone: string; email?: string }, query: string): boolean {
-  const q = query.trim().toLowerCase().replace(/^#/, "");
+  const q = foldText(query).replace(/^#/, "");
   if (!q) return true;
   const qd = phoneDigits(q);
-  return String(x.id).includes(q) || x.customer.toLowerCase().includes(q) || x.phone.includes(q) || emailMatches(x.email, q) || (qd.length >= 3 && phoneDigits(x.phone).includes(qd));
+  return String(x.id).includes(q) || searchMatches([x.customer], q) || x.phone.includes(q) || emailMatches(x.email, q) || (qd.length >= 3 && phoneDigits(x.phone).includes(qd));
 }
 
 /** An order's coupon as saved: a valid code and a discount, or nothing */

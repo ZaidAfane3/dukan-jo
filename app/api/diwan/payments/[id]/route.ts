@@ -62,8 +62,7 @@ export const PATCH = staffRoute("billing", async (req: NextRequest, staff, ctx) 
   if (!id) return answer({ result: "not-found" }, 404);
   const b = await body(req);
   const version = typeof b?.version === "number" && Number.isInteger(b.version) && b.version > 0 ? b.version : null;
-  /* "12,5" typed with a comma is 12.5 */
-  const amount = jodOf(typeof b?.amount === "string" ? b.amount.replace(",", ".") : b?.amount);
+  const amount = jodOf(b?.amount);
   const method = typeof b?.method === "string" && METHODS.includes(b.method) ? b.method : null;
   const paidOn = dayOf(b?.paidOn);
   /* a payment of 0 isn't a payment (QA 31), and it can't be paid on a day still to come (Jordan's day), as when it is recorded */

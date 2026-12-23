@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { useMemo, useState } from "react";
-import { Accent, Empty, Badge, card, cardHov, ListBar, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, chip } from "@/components/diwan/ui";
+import { Accent, Empty, Badge, card, cardHov, ListBar, Loaded, LoadMore, PageHead, refusedWords, send, useFmt, useMore, useT, chip } from "@/components/diwan/ui";
+import { tell } from "@/components/diwan/dialogs";
 import { FeedbackSkeleton } from "@/components/diwan/skeletons";
 import { ticketPicture, type TicketRow } from "@/components/diwan/TicketBits";
 import { KIND, STATUS, STATUS_ORDER } from "@/components/diwan/ticketWords";
@@ -41,8 +42,9 @@ export default function FeedbackPage() {
 
   const setStatusOf = async (number: number, to: string) => {
     setBusy(number);
-    await send(`/api/diwan/tickets/${number}`, "PATCH", { status: to });
+    const r = await send(`/api/diwan/tickets/${number}`, "PATCH", { status: to });
     setBusy(null);
+    if (!r.ok) await tell({ title: refusedWords(t, r) ?? t("The status was not changed. Try again.", "لم تتغيّر الحالة. حاول مجددًا.") });
     s.reload();
   };
 

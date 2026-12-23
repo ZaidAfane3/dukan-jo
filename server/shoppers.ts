@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import type { Pool, PoolClient } from "pg";
+import { feeIsOpen } from "@/components/feeOpen";
 import { jordanMobile, savedMobile } from "@/components/phone";
 import { cleanLine, cleanLines, safeStoredImage } from "@/components/safe";
 import { lineNames } from "@/components/productWords";
@@ -521,7 +522,7 @@ export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[
       total: num(r.total),
       fulfil: r.fulfil === "pickup" ? "pickup" : "delivery",
       ...(r.fulfil !== "pickup" && r.ship_by === "none" ? { noShip: true as const } : {}),
-      ...(r.fee_open === true && r.ship_by !== "none" && !num(r.delivery_fee) ? { feeOpen: true as const } : {}),
+      ...(feeIsOpen({ feeOpen: r.fee_open, delivery: r.delivery_fee, ships: r.fulfil !== "pickup" && r.ship_by !== "none" }) ? { feeOpen: true as const } : {}),
       city: cleanLine(r.city ?? "", 60),
       pay,
       paid,

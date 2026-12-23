@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
      PUT /api/abandoned-carts/auto { on, first, second, third, items, message, text: { ar, en }, coupon }
                                    -> { settings }
    Answers 400 "invalid" with { problem: "first" | "second" | "third" | "text" | "coupon", long? } (components/
-   cartReminderRules.ts checkCartAuto: a time that is not one of the choices is refused; steps past Diwan's most are dropped and a step under its gap moves to the next choice that keeps it), 409 "other-account" (the page was signed in as
+   cartReminderRules.ts checkCartAuto: a time that is not one of the choices is refused; steps past Diwan's most are dropped and a step under its gap moves to the next choice that keeps it), 403 "plan" (turning them on while his plan has none; ones on already can still be changed), 409 "other-account" (the page was signed in as
    another account), 423 "suspended", 413 "too-big", 429 "slow-down". */
 const MAX_BODY = 8_000;
 

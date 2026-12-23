@@ -851,8 +851,8 @@ export const DIWAN_SCHEMA = `
 
   /* ---------- store files: the platform's own, the way their bytes are kept, and files taken down ----------
      A file with no account (account_id NULL) is the platform's: a picture of a theme store design or of the starter
-     design (server/media.ts adoptPlatformMedia). Staff upload those while signed in as some merchant, so the ones saved
-     before this change are handed to the platform here (every start: it only moves what is still under an account).
+     design (server/media.ts adoptPlatformMedia). Staff used to send those while signed in as some merchant, so the ones
+     saved then are handed to the platform here (every start: it only moves what is still under an account).
      Bytes are kept uncompressed (STORAGE EXTERNAL; pictures and videos are already compressed), so a piece of a file
      (a video's Range, a piece of a stream) is read without reading the whole file first. Applies to files kept from
      now on. media_blocked: the bytes of files Diwan took down, which can't be kept again. */
@@ -1663,8 +1663,8 @@ export const DIWAN_SCHEMA = `
      store_next_codes: the unique code a customer gets once his order is delivered, from the next-order coupon that ran
      when he placed it (seen-coupons, type 3: its prefix and what it takes off), for his next order only. coupon_id: that
      coupon; order_number: the order it came with (one code per order); phone_hash, email_hash: that customer's
-     fingerprints at the store (only he can use it); starts, ends: the delivery day and the last day it works (the
-     coupon's days, both counted); used_order: the order that used it (NULL: not used). It works only while the order it
+     fingerprints at the store (only he can use it); starts, ends: the day it was made and the last day it works (the
+     coupon's days, the day its email goes counted as the first: nextOrderCodes.ts codeEnds); used_order: the order that used it (NULL: not used). It works only while the order it
      came with is delivered (read from the order itself). */
   CREATE TABLE IF NOT EXISTS store_next_codes (
     account_id   BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,

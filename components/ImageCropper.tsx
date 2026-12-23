@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cropBox, cropPicture, fitZoom, type Crop } from "./designer/image";
+import { cancelCut, inCut, newHand, openCut } from "./designer/hand";
 import { holdPictureSaves } from "./serverSync";
 
 type Lang = "en" | "ar";
@@ -94,11 +95,15 @@ export function ImageCropper({
   done.current = onDone;
   /* each cut shown while he works must not be sent to the server as a file: the save waits until he is done */
   useEffect(() => holdPictureSaves(), []);
+  /* the whole cut is one Undo step in the designer, and Cancel leaves none (designer/hand.ts) */
+  const [hand] = useState(newHand);
+  useEffect(() => openCut(hand), [hand]);
+  const cancel = () => cancelCut(hand, onCancel);
 
   useEffect(() => {
     const img = new Image();
     img.onload = () => setSize({ w: img.naturalWidth || 1, h: img.naturalHeight || 1 });
-    img.onerror = onCancel;
+    img.onerror = cancel;
     img.src = src;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]);
@@ -127,7 +132,7 @@ export function ImageCropper({
         again.current = false;
         const { crop: c, shape: sh } = latest.current;
         const url = await cropPicture(src, sh === "original" ? size.w / size.h : RATIO[sh], c, Math.min(out, 320), type);
-        if (open.current && url) live.current?.(url);
+        if (open.current && url) inCut(hand, () => live.current?.(url));
       } while (again.current && open.current);
       drawing.current = false;
       /* once his hand stops, the store gets the picture at its full size, so leaving without pressing Done keeps it sharp */
@@ -138,11 +143,11 @@ export function ImageCropper({
         void cropPicture(src, sh === "original" ? size.w / size.h : RATIO[sh], c, out, type).then((url) => {
           if (!open.current || !url || drawing.current) return;
           remember(url, { src, shape: sh, crop: c });
-          live.current?.(url);
+          inCut(hand, () => live.current?.(url));
         });
       }, 400);
     })();
-  }, [size, shape, crop, src, out, type]);
+  }, [size, shape, crop, src, out, type, hand]);
 
   if (!size) return null;
   const ratio = shape === "original" ? size.w / size.h : RATIO[shape];
@@ -164,7 +169,7 @@ export function ImageCropper({
     setBusy(false);
     if (url) {
       remember(url, { src, shape, crop });
-      done.current(url);
+      inCut(hand, () => done.current(url));
     }
   };
 
@@ -240,7 +245,7 @@ export function ImageCropper({
           <button type="button" onClick={() => setCrop({ x: 0, y: 0, zoom: 1 })} className="text-[12.5px] font-semibold text-primary hover:underline">{w.reset}</button>
         </div>
         <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={onCancel} className="rounded-full border border-dk-line bg-white px-4 py-[9px] text-[13px] font-semibold transition hover:border-dk-ink-2">{w.cancel}</button>
+          <button type="button" onClick={cancel} className="rounded-full border border-dk-line bg-white px-4 py-[9px] text-[13px] font-semibold transition hover:border-dk-ink-2">{w.cancel}</button>
           {/* PARITY: use the shared ink button */}
           <button type="button" disabled={busy} onClick={() => void use()} className="rounded-full bg-btn-ink px-4 py-[9px] text-[13px] font-semibold text-white transition enabled:hover:bg-btn-ink-hover disabled:opacity-50">{busy ? "…" : w.done}</button>
         </div>
@@ -281,7 +286,7 @@ export function ImageCropper({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={busy} onClick={() => void use()} className="rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-onink transition hover:bg-deep disabled:opacity-50">{busy ? "…" : onLive ? w.done : w.use}</button>
-        <button type="button" onClick={onCancel} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft">{w.cancel}</button>
+        <button type="button" onClick={cancel} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft">{w.cancel}</button>
         {(crop.x !== 0 || crop.y !== 0 || crop.zoom !== 1 || r !== 0) && (
           <button type="button" onClick={() => setCrop({ x: 0, y: 0, zoom: 1 })} className="text-sm font-semibold text-primary hover:underline">{w.reset}</button>
         )}

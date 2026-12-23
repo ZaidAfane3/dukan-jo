@@ -1,9 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { askConfirm, tell } from "@/components/diwan/dialogs";
 import { AnnouncementsSkeleton, DailyLineSkeleton } from "@/components/diwan/skeletons";
+import { arCount } from "@/components/arCount";
 import { Accent, Empty, area, Badge, Btn, DataTable, SaveBtn, card, field, Loaded, LoadMore, PageHead, refusedWords, send, useApi, useCreateOnce, useFmt, useMore, useT, type ArForms, type Tone, chip } from "@/components/diwan/ui";
+import { useSaveHold } from "@/components/saveHold";
+import { useLeaveCheck } from "@/components/leaveGuard";
+import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
+import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useSaveState } from "@/components/StatefulButton";
 import {
   AUDIENCE_JOINED, AUDIENCE_LANGS, AUDIENCE_ORDERS, AUDIENCE_STORES, EVERY_MERCHANT, MARKETING_PAUSE_DAYS, MERCHANT_CAMPAIGN_MAX,
@@ -37,19 +42,25 @@ type Today = { used: number; max: number };
 type NowData = { campaigns: Campaign[]; today: Today; emailOn: boolean };
 type PastData = { rows: Campaign[]; page: number; pages: number; today: Today; emailOn: boolean };
 type Reach = { count: number; off: number; paused: number };
-type Form = MerchantCampaignContent & { id: string | null; audience: MerchantAudience };
+type Was = MerchantCampaignContent & { audience: MerchantAudience };
+/* was: the saved draft the form was filled from, sent with a save. n: which opening of the form this is (typing keeps it,
+   another draft or a blank form gets a new one) */
+type Form = Was & { id: string | null; was?: Was; n: number };
+let opening = 0;
 type View = "now" | "past" | "unsub";
 
 const blank = (): Form => ({
   id: null, subjectEn: "", subjectAr: "", headingEn: "", headingAr: "", bodyEn: "", bodyAr: "",
-  buttonLabelEn: "", buttonLabelAr: "", buttonUrl: "", audience: { ...EVERY_MERCHANT },
+  buttonLabelEn: "", buttonLabelAr: "", buttonUrl: "", audience: { ...EVERY_MERCHANT }, n: ++opening,
 });
-const formOf = (c: Campaign): Form => ({
-  id: c.id, subjectEn: c.subjectEn, subjectAr: c.subjectAr, headingEn: c.headingEn, headingAr: c.headingAr, bodyEn: c.bodyEn,
+/* what a draft's form holds, as saved */
+const wordsOf = (c: Campaign): Was => ({
+  subjectEn: c.subjectEn, subjectAr: c.subjectAr, headingEn: c.headingEn, headingAr: c.headingAr, bodyEn: c.bodyEn,
   bodyAr: c.bodyAr, buttonLabelEn: c.buttonLabelEn, buttonLabelAr: c.buttonLabelAr, buttonUrl: c.buttonUrl, audience: { ...c.audience },
 });
+const formOf = (c: Campaign): Form => ({ id: c.id, ...wordsOf(c), was: wordsOf(c), n: ++opening });
 const bodyOf = (f: Form) => {
-  const { id: _id, ...rest } = f;
+  const { id: _id, was: _was, n: _n, ...rest } = f;
   return rest;
 };
 
@@ -97,6 +108,10 @@ export default function MerchantCampaignsPage() {
   const s = useApi<NowData>("/api/diwan/merchant-campaigns?view=now");
   const past = useMore<PastData>(view === "past" ? "/api/diwan/merchant-campaigns?view=past" : null, (d, n) => (n < d.pages ? `page=${n + 1}` : null));
   const [form, setForm] = useState<Form | null>(null);
+  const kept = useUnsaved(form, form?.n);
+  const askUnsaved = useAskUnsaved();
+  /* the campaign stays behind the other tabs; the unsubscribe page's message goes with its tab */
+  const askUnsub = useAskUnsaved("unsub");
   const reloadBoth = () => {
     s.reload();
     past.reload();
@@ -117,7 +132,7 @@ export default function MerchantCampaignsPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const copy = (c: Campaign) => {
-    setForm({ ...formOf(c), id: null });
+    setForm({ ...formOf(c), id: null, was: undefined });
     setView("now");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -182,7 +197,7 @@ export default function MerchantCampaignsPage() {
 
       <div role="tablist" aria-label={t("Which campaigns", "أي الحملات")} className="mb-4 flex flex-wrap gap-2">
         {tabs.map(([k, word]) => (
-          <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
+          <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => askUnsub(() => setView(k))}
             className={chip(view === k)}>
             {word}
           </button>
@@ -195,7 +210,7 @@ export default function MerchantCampaignsPage() {
         <Loaded s={s} skeleton={<AnnouncementsSkeleton />}>
           {(d) => (
             <>
-              {form && <Editor form={form} setForm={setForm} onDone={() => (setForm(null), reloadBoth())} onSaved={() => s.reload()} />}
+              {form && <Editor form={form} setForm={setForm} onDone={() => (setForm(null), reloadBoth())} onSaved={(f) => (kept(f), s.reload())} />}
               {d.campaigns.length === 0 && !form ? (
                 <Empty title={t("No drafts. Sent campaigns are under Sent.", "لا توجد مسودات. الحملات المُرسلة في «المُرسلة».")} />
               ) : (
@@ -205,7 +220,7 @@ export default function MerchantCampaignsPage() {
                     actions={(c) =>
                       c.status === "draft" ? (
                         <>
-                          <Btn kind="ghost" className="dk-btn--sm" onClick={() => edit(c)}>{t("Edit", "تعديل")}</Btn>
+                          <Btn kind="ghost" className="dk-btn--sm" onClick={() => askUnsaved(() => edit(c))}>{t("Edit", "تعديل")}</Btn>
                           <Btn kind="danger" className="dk-btn--sm" onClick={() => void remove(c)}>{t("Delete", "حذف")}</Btn>
                         </>
                       ) : (
@@ -226,7 +241,7 @@ export default function MerchantCampaignsPage() {
               {d.rows.length === 0 ? (
                 <Empty title={t("No campaign was sent yet.", "لم تُرسل أي حملة بعد.")} />
               ) : (
-                <CampaignTable rows={d.rows} actions={(c) => <Btn kind="ghost" className="dk-btn--sm" onClick={() => copy(c)}>{t("Copy into a new draft", "نسخها إلى مسودة جديدة")}</Btn>} />
+                <CampaignTable rows={d.rows} actions={(c) => <Btn kind="ghost" className="dk-btn--sm" onClick={() => askUnsaved(() => copy(c))}>{t("Copy into a new draft", "نسخها إلى مسودة جديدة")}</Btn>} />
               )}
               <LoadMore s={past} />
             </>
@@ -315,14 +330,18 @@ function Summary({ c }: { c: Campaign }) {
 }
 
 /** The form: the texts in both languages, the button, who it is for (counted live), a preview, and its buttons */
-function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: Form | null) => void; onDone: () => void; onSaved: () => void }) {
+function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: Dispatch<SetStateAction<Form | null>>; onDone: () => void; onSaved: (kept: Form) => void }) {
   const t = useT();
   const f = useFmt();
   const w = useAudienceWords();
   const once = useCreateOnce();
   const [busy, setBusy] = useState<"" | "save" | "test" | "send">("");
+  useUnsaved(null, 0, busy !== "");
+  const askUnsaved = useAskUnsaved();
   /* "Save draft" shows the draft reaching the server (StatefulButton.tsx): its "Saved" is the confirmation */
   const draftSave = useSaveState();
+  /* nothing typed while it saves or goes is lost: the fields wait */
+  const hold = useSaveHold<HTMLElement>(busy !== "");
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
   const [look, setLook] = useState<"ar" | "en">("ar");
@@ -332,6 +351,11 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
   /* a message about the form goes as soon as its words or filters change: it may be fixed now */
   const formKey = JSON.stringify(bodyOf(form));
   useEffect(() => (setErr(""), setNote("")), [formKey]);
+  /* what another staff member saved since this draft was opened: said until it is loaded or saved again */
+  const [newer, setNewer] = useState<Campaign | null>(null);
+  useEffect(() => setNewer(null), [form.n]);
+  /* the opening (form.n) that a refused send filled with the newer draft: said until the next press or another draft */
+  const [loaded, setLoaded] = useState(0);
 
   /* the live count, a moment after the filters change; an older answer never replaces a newer one */
   const asked = useRef(0);
@@ -367,25 +391,27 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
     (r.data?.result === "invalid" && Array.isArray(r.data?.problems) ? problemWords(r.data.problems) : null) ??
     (r.data?.result === "not-draft" ? t("This campaign was already sent, so it can't change.", "أُرسلت هذه الحملة بالفعل، فلا يمكن تعديلها.") : null) ??
     (r.data?.result === "too-many-drafts" ? t("There are too many drafts. Delete some first.", "المسودات كثيرة. احذف بعضها أولًا.") : null) ??
-    (r.data?.result === "daily-limit" ? t(`${r.data.max} campaigns were started today already. Try again tomorrow.`, `بدأت ${r.data.max} حملات اليوم بالفعل. حاول غدًا.`) : null) ??
+    (r.data?.result === "daily-limit" ? t(`${r.data.max} campaigns were started today already. Try again tomorrow.`, `بدأت ${arCount(Number(r.data.max), { one: "حملة واحدة", two: "حملتان", few: "حملات", many: "حملة" })} اليوم بالفعل. حاول غدًا.`) : null) ??
     (r.data?.result === "no-recipients" ? t("No merchant matches these filters.", "لا يوجد تاجر يطابق هذه الفلاتر.") : null) ??
     (r.data?.result === "no-sender" ? t("Email isn't set up on this server.", "البريد غير مُعدّ على هذا الخادم.") : null) ??
     (r.data?.result === "slow-down" ? t("Too many tests for now. Try again later.", "تجارب كثيرة الآن. حاول لاحقًا.") : null) ??
     fallback;
 
-  /* saves the draft (a new one is made once, useCreateOnce); its id, or null when it wasn't saved */
-  const save = async (): Promise<string | null> => {
+  /* saves the draft (a new one is made once, useCreateOnce); the draft as saved, or null when it wasn't */
+  const save = async (): Promise<Campaign | null> => {
     const body = bodyOf(form);
-    const r = form.id ? await send(`/api/diwan/merchant-campaigns/${form.id}`, "PUT", body) : await send("/api/diwan/merchant-campaigns", "POST", { ...body, requestKey: once.key(body) });
+    const r = form.id ? await send(`/api/diwan/merchant-campaigns/${form.id}`, "PUT", { ...body, was: form.was }) : await send("/api/diwan/merchant-campaigns", "POST", { ...body, requestKey: once.key(body) });
     if (!r.ok) {
-      setErr(why(r, t("It was not saved. Try again.", "لم تُحفظ. حاول مرة أخرى.")));
+      if (r.data?.result === "changed" && r.data.campaign) setNewer(r.data.campaign);
+      else setErr(why(r, saveFailWords(t, saveFail(r))));
       return null;
     }
     once.made();
-    const id = String(r.data?.campaign?.id ?? form.id ?? "");
-    if (!form.id && id) setForm({ ...form, id });
-    onSaved();
-    return id || null;
+    const c: Campaign = r.data.campaign;
+    /* onto the form as it is now: words typed since the press stay; another draft opened since is left alone */
+    setForm((cur) => (cur && cur.n === form.n ? { ...cur, id: c.id, was: wordsOf(c) } : cur));
+    onSaved({ ...form, id: c.id, was: wordsOf(c) });
+    return c;
   };
 
   const run = async (what: "save" | "test" | "send", fn: () => Promise<void>) => {
@@ -393,6 +419,8 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
     setBusy(what);
     setErr("");
     setNote("");
+    setNewer(null);
+    setLoaded(0);
     try {
       await fn();
     } finally {
@@ -412,9 +440,9 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
     else setErr(why(r, t("The test couldn't be sent. Try again.", "تعذّر إرسال التجربة. حاول مجددًا.")));
   });
   const sendNow = () => run("send", async () => {
-    const id = await save();
-    if (!id) return;
-    const c = await countOf(form.audience);
+    const draft = await save();
+    if (!draft) return;
+    const c = await countOf(draft.audience);
     if (!c) return setErr(t("The merchants couldn't be counted. Try again.", "تعذّر عدّ التجار. حاول مجددًا."));
     const n = c.count;
     if (!n) return setErr(t("No merchant matches these filters.", "لا يوجد تاجر يطابق هذه الفلاتر."));
@@ -427,8 +455,16 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
       confirm: t("Send now", "أرسل الآن"),
     });
     if (!yes) return;
-    const r = await send(`/api/diwan/merchant-campaigns/${id}/send`, "POST", {});
+    const r = await send(`/api/diwan/merchant-campaigns/${draft.id}/send`, "POST", { was: wordsOf(draft) });
     if (r.ok) return onDone();
+    /* saved by another staff member since the question was asked: nothing went out, and the form takes the draft as it is
+       now, so what is sent next is what is seen */
+    if (r.data?.result === "changed" && r.data.campaign) {
+      const now = formOf(r.data.campaign);
+      setForm(now);
+      setLoaded(now.n);
+      return onSaved(now);
+    }
     setErr(why(r, t("It couldn't be sent. Try again.", "تعذّر الإرسال. حاول مجددًا.")));
   });
 
@@ -468,7 +504,7 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
   const P = look === "ar";
   const pv = { subject: P ? form.subjectAr : form.subjectEn, heading: P ? form.headingAr : form.headingEn, body: P ? form.bodyAr : form.bodyEn, button: P ? form.buttonLabelAr : form.buttonLabelEn };
   return (
-    <section className={`${card} mb-6`}>
+    <section ref={hold} className={`${card} mb-6`}>
       <h2 className="mb-4 text-lg font-bold">{form.id ? t("Edit draft", "تعديل المسودة") : t("New campaign", "حملة جديدة")}</h2>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div className="min-w-0 space-y-5">
@@ -506,12 +542,18 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
           </div>
 
           {err && <p role="alert" className="text-sm font-semibold text-red-600">{err}</p>}
+          {newer && <p><ChangedMeanwhile onLoad={() => setForm(formOf(newer))} /></p>}
+          {loaded === form.n && (
+            <p role="alert" className="text-sm font-semibold text-red-600">
+              {t("Another staff member changed this draft, so nothing was sent. It's shown here as it is now: check it, then send it.", "غيّر أحد أعضاء الفريق هذه المسودة، فلم يُرسل شيء. تظهر هنا كما هي الآن: راجعها ثم أرسلها.")}
+            </p>
+          )}
           {note && <p role="status" className="text-sm font-semibold text-success">{note}</p>}
           <div className="flex flex-wrap gap-2">
             <Btn type="button" disabled={!!busy} onClick={() => void sendNow()}>{busy === "send" ? t("Sending…", "جارٍ الإرسال…") : t("Send…", "إرسال…")}</Btn>
             <SaveBtn kind="ghost" type="button" state={draftSave.state} disabled={!!busy && busy !== "save"} onClick={() => void saveOnly()}>{t("Save draft", "حفظ المسودة")}</SaveBtn>
             <Btn kind="ghost" type="button" disabled={!!busy} onClick={() => void test()}>{busy === "test" ? t("Sending the test…", "جارٍ إرسال التجربة…") : look === "ar" ? t("Send me a test in Arabic", "أرسل إليّ تجربة بالعربية") : t("Send me a test in English", "أرسل إليّ تجربة بالإنجليزية")}</Btn>
-            <Btn kind="ghost" type="button" disabled={!!busy} onClick={() => setForm(null)}>{t("Close", "إغلاق")}</Btn>
+            <Btn kind="ghost" type="button" disabled={!!busy} onClick={() => askUnsaved(() => setForm(null))}>{t("Close", "إغلاق")}</Btn>
           </div>
         </div>
 
@@ -567,6 +609,9 @@ function UnsubPage() {
   /* Save shows the message reaching the server (StatefulButton.tsx): its "Saved" is the confirmation; the line above it
      says why when it was not kept */
   const saving = useSaveState();
+  /* the boxes then show what the server kept: nothing is typed meanwhile */
+  const hold = useSaveHold<HTMLElement>(saving.state === "loading");
+  useLeaveCheck(() => !!text && !!was && JSON.stringify(text) !== JSON.stringify(was), busy, "unsub");
   useEffect(() => {
     if (s.data && !text) {
       setText(s.data.text);
@@ -592,7 +637,7 @@ function UnsubPage() {
       else
         setMsg({
           ok: false,
-          words: refusedWords(t, r) ?? (r.data?.result === "too-long" ? t(`Each language can be up to ${f.num(UNSUB_TEXT_MAX)} characters.`, `الحد ${f.num(UNSUB_TEXT_MAX)} حرف لكل لغة.`) : t("It was not saved. Try again.", "لم تُحفظ. حاول مرة أخرى.")),
+          words: refusedWords(t, r) ?? (r.data?.result === "too-long" ? t(`Each language can be up to ${f.num(UNSUB_TEXT_MAX)} characters.`, `الحد ${f.num(UNSUB_TEXT_MAX)} حرف لكل لغة.`) : saveFailWords(t, saveFail(r))),
         });
     } finally {
       setBusy(false);
@@ -634,7 +679,7 @@ function UnsubPage() {
             </ul>
           </section>
 
-          <section className={card}>
+          <section ref={hold} className={card}>
             <h2 className="font-bold">{t("The page's message", "رسالة الصفحة")}</h2>
             <p className="mt-1 text-sm text-muted">
               {t(

@@ -143,9 +143,4 @@ export function SpeedChoice({ options, value, onChange, lang, price, label, id, 
   );
 }
 
-/** An hour of the day as the same-day cut-off reads it (Jordan time): "1 pm" / «1 ظهرًا» */
-export function hourWords(h: number, lang: "en" | "ar"): string {
-  const n = h % 12 === 0 ? 12 : h % 12;
-  if (lang === "en") return `${n} ${h >= 12 ? "pm" : "am"}`;
-  return `${n} ${h < 12 ? "صباحًا" : h < 16 ? "ظهرًا" : h < 19 ? "عصرًا" : "مساءً"}`;
-}
+export { hourWords } from "./jordanTime";

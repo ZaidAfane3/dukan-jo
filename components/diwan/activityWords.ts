@@ -180,6 +180,59 @@ export const settingWords = (t: (en: string, ar: string) => string, key: string)
   return w ? t(w[0], w[1]) : key.replace(/_/g, " ");
 };
 
+/* The parts of each platform setting, as its card on the Settings page (or the Bastah Ship page) names them: a log line
+   says which changed. Every part of every setting has its words here (server/activityDetail.test.ts checks it). */
+const SETTING_PART: Record<string, Record<string, [en: string, ar: string]>> = {
+  payment_methods: { cod: ["Cash on delivery", "الدفع عند الاستلام"], cliq: ["CliQ", "كليك"], card: ["Card", "بطاقة"] },
+  dukkan_ship: {
+    price: ["price", "السعر"], cities: ["cities", "المدن"], policy: ["short line", "السطر القصير"], features: ["features", "المزايا"],
+    levels: ["delivery speeds", "سرعات التوصيل"], rules: ["free delivery and own courier options", "خيارات التوصيل المجاني والمندوب الخاص"], former: ["old city names", "أسماء المدن السابقة"],
+  },
+  store_legal_templates: { returns: ["return policy", "سياسة الاسترجاع"], terms: ["terms", "الشروط والأحكام"], privacy: ["privacy policy", "سياسة الخصوصية"] },
+  support_contact: { phone: ["phone", "الهاتف"], whatsapp: ["WhatsApp", "واتساب"], email: ["email", "البريد"] },
+  bastah_card: { silver: ["Silver card", "البطاقة الفضية"], gold: ["Gold card", "البطاقة الذهبية"], black: ["Royal card", "البطاقة الملكية"] },
+  info_pages: { rich: ["formatting bar", "شريط التنسيق"], auto: ["automated policy", "السياسة التلقائية"], ownPolicies: ["new policies", "السياسات الجديدة"] },
+  order_notices: {
+    received: ["order received", "وصلنا طلبك"], confirmed: ["order confirmed", "تأكيد الطلب"], shipping: ["out for delivery", "خرج للتوصيل"],
+    delivered: ["delivered and review", "تم التوصيل والتقييم"], refund: ["refund", "استرجاع المبلغ"], perDay: ["most emails a store sends in a day", "أكثر عدد من الرسائل يرسله المتجر في اليوم"],
+  },
+  reports_features: { activity: ["store activity", "نشاط المتجر"], files: ["reports to download", "تقارير للتنزيل"] },
+  order_archive: { hours: ["time before an order is archived", "المدة قبل أرشفة الطلب"] },
+  order_returns: { ask: ["customers can ask in a new store", "السماح للعملاء بالطلب في المتجر الجديد"], days: ["days to ask after delivery", "أيام الطلب بعد التوصيل"] },
+  discount_features: {
+    prod: ["amount off products", "خصم على منتجات"], bxgy: ["buy X get Y", "اشترِ X واحصل على Y"], order: ["amount off the order", "خصم على الطلب"], ship: ["free delivery", "توصيل مجاني"],
+    auto: ["automatic discounts", "الخصومات التلقائية"], who: ["who can use it", "من يستطيع استخدامه"], oneEach: ["once per customer", "مرة واحدة لكل عميل"], combine: ["combining discounts", "الجمع مع خصومات أخرى"],
+    cities: ["free delivery to chosen cities", "توصيل مجاني لمدن محددة"], cap: ["free delivery up to a fee", "توصيل مجاني حتى مبلغ معيّن"], minQty: ["minimum number of pieces", "حد أدنى لعدد القطع"],
+  },
+  invoice_emails: { days: ["days an invoice link works", "أيام عمل رابط الفاتورة"] },
+  home_options: { goalColor: ["goal bar colour", "لون شريط الهدف"], changeBadges: ["change badges", "شارات التغيّر"] },
+  cart_reminders: {
+    max: ["most reminders for one cart", "أكثر عدد من التذكيرات للسلة الواحدة"], gapHours: ["least hours between two reminders", "أقل عدد ساعات بين تذكيرين"],
+    storeDay: ["most reminders a store sends in 24 hours", "أكثر عدد من التذكيرات يرسله المتجر في 24 ساعة"], addressDay: ["most reminders one email gets in 24 hours", "أكثر عدد من التذكيرات يصل بريدًا واحدًا في 24 ساعة"],
+  },
+  coupon_guesses: {
+    visitor: ["wrong codes for one visitor in all stores", "الأكواد الخاطئة للزائر الواحد في كل المتاجر"], visitorStore: ["wrong codes for one visitor in one store", "الأكواد الخاطئة للزائر الواحد في متجر واحد"],
+    blockHours: ["hours without trying codes after that", "ساعات منع تجربة الأكواد بعد ذلك"], store: ["wrong codes in one store from all visitors", "الأكواد الخاطئة في متجر واحد من كل الزوار"],
+  },
+  campaign_limits: { gapDays: ["days between two campaigns", "الأيام بين حملتين"] },
+  plans: {
+    plans: ["prices and limits", "الأسعار والحدود"], fallback: ["features with no plan", "المزايا بلا باقة"], features: ["the plan each feature starts from", "الباقة التي تبدأ منها كل ميزة"],
+    freeOrders: ["free orders for a new store", "الطلبات المجانية للمتجر الجديد"], chooseDays: ["days to choose a plan", "أيام اختيار باقة"], overdue: ["what happens when a plan ends", "ما يحدث عند انتهاء الباقة"],
+    warnDays: ["days of reminders before a plan ends", "أيام التذكير قبل انتهاء الباقة"], graceDays: ["days the store keeps selling after it ends", "أيام يبيع فيها المتجر بعد انتهائها"],
+  },
+  sales_tax: { rates: ["rates", "النسب"], standard: ["standard rate", "النسبة الأساسية"] },
+  heard_about: { choices: ["choices", "الخيارات"], other: ["“Other” choice", "خيار «أخرى»"] },
+  sms_daily_cap: { perDay: ["most messages in a day", "أكثر عدد من الرسائل في اليوم"] },
+  instagram_import: { maxPosts: ["most posts to import", "أكثر عدد من المنشورات للاستيراد"] },
+};
+/** A part of a platform setting in words; `on` is the setting's own switch. A part no longer there: "other details" */
+export const settingPartWords = (t: (en: string, ar: string) => string, key: string, part: string) => {
+  const w = SETTING_PART[key]?.[part] ?? (part === "on" ? (["the switch", "التشغيل"] as const) : null);
+  return w ? t(w[0], w[1]) : t("other details", "تفاصيل أخرى");
+};
+/** Whether a part of a setting has words of its own (for the test) */
+export const settingPartKnown = (key: string, part: string) => part === "on" || !!SETTING_PART[key]?.[part];
+
 /* A document's kind, in the same words as the cards on Diwan's Documents page, so a log line and its card match */
 const DOCUMENT_KIND: Record<string, [en: string, ar: string]> = {
   courier_proof: ["Proof of delivery", "إثبات التوصيل"],

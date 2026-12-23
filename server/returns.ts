@@ -25,7 +25,7 @@ import { checkMedia, storageFull } from "./media";
 import { kindOfMime, stripMetadata } from "./mediaBytes";
 import { emailNotice, notify } from "./notify";
 import { orderForEmail } from "./orderEmailData";
-import { notePartRefund, noteStockMoves } from "./reportData";
+import { handAllBackSql, notePartRefund, noteStockMoves } from "./reportData";
 import { readSetting } from "./settings";
 import { syncShopLocked } from "./shops";
 import { changeStatusIn, inTransaction, merchantRow, returnedOf, shopLock, writeKey, type StockLine } from "./storeOrders";
@@ -405,6 +405,9 @@ export type MerchantReturn = {
   stock: boolean;
   /** the customer is emailed each step; false: the order has no email, so the merchant tells him himself */
   mail: boolean;
+  /** an order he added himself: its last piece came back with a return like this, and he has not changed its status
+      since, so it is refunded in his list too (server/reportData.ts handAllBackSql, components/handRefunds.ts) */
+  full?: boolean;
   /** a card or CliQ order whose payment he has not marked received: that comes first */
   unpaid?: boolean;
   created: number;
@@ -413,7 +416,7 @@ export type MerchantReturn = {
   refunded?: number;
 };
 
-const COLS = `r.id, r.order_no, r.source, r.opened_by, r.status, r.lines, r.reason, r.note, r.refuse_reason, r.amount, r.pay, r.created_at, r.answered_at, r.received_at, r.refunded_at`;
+const COLS = `r.id, r.order_no, r.source, r.opened_by, r.status, r.lines, r.reason, r.note, r.refuse_reason, r.amount, r.pay, r.created_at, r.answered_at, r.received_at, r.refunded_at, ${handAllBackSql("r")} AS hand_back`;
 
 function rowOf(r: Record<string, unknown>, o: Found, photos: string[]): MerchantReturn {
   const lines = cleanReturnLines(r.lines) ?? [];
@@ -445,6 +448,7 @@ function rowOf(r: Record<string, unknown>, o: Found, photos: string[]): Merchant
     ...(returnPay(r.pay) ? { pay: returnPay(r.pay) as ReturnPay } : {}),
     stock: o.source === "store",
     mail: o.mail,
+    ...(r.hand_back === true ? { full: true } : {}),
     ...(isOpenReturn(status) && saleState(o.order as CountedOrder) !== "sale" ? { unpaid: true } : {}),
     created: ms(r.created_at) ?? 0,
     ...at("answered", r.answered_at),

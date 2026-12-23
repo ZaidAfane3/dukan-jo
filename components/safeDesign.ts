@@ -11,9 +11,10 @@
 import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartAfters, cartParts, productPageParts, cartStyles, defaultConfig, CATEGORY_TITLE, FILTER_KEYS, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newContact, newFaq, FAQ_ROWS_MAX, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig, ANNOUNCE_LEAD_MAX, BAR_LINK_MAX, BAR_LINKS_MAX } from "./storefront/config";
 import { cutText, isMediaUrl, normalizeHex, safeUrl } from "./safe";
 import { NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, withNavKeys } from "./storefront/config";
-import { MAX_LICENSES } from "./storefront/config";
+import { GRID_CATEGORIES_MAX, GRID_PICKS_MAX, HERO_PICKS_MAX, MAX_LICENSES, ROW_PICKS_MAX, SECTIONS_MAX } from "./storefront/config";
 import { isPageAddress, PAGE_ADDRESSES_KEPT } from "./pageAddress";
 import { CATEGORY_LINK_MAX, categoryLink } from "./storefront/categoryLinks";
+import { MOVE_KEY } from "./storefront/moveKeys";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "./storefront/lightPage";
 import { okRichLink, RICH_BLOCKS_MAX, RICH_ITEMS_MAX, RICH_MAX, RICH_RUNS_MAX, type Align, type Line, type RichBi, type RichDoc, type Run } from "./richDoc";
 
@@ -221,7 +222,7 @@ const shapes: Shapes = {
     layout: oneOf("banner", "split", "pop", "orbit"), photo: pic, photoSide: oneOf("start", "end"), photo2: pic, link, link2: link,
     photoPos: pos, photo2Pos: pos, sticker: bi(), accentWord: bi(), popColors: colorsOf("accent", "blob", "sticker"), eyebrow: bi(),
     price: text(60), size: bi(), button2: bi(), panelColor: color, fullWidth: bool, textPos: oneOf("center", "bottom-start", "bottom-center"),
-    height: oneOf("normal", "tall"), shade: bool, orbs: bool, box: obj({ width: num(320, 1600, true), height: num(160, 900, true), unlinked: bool }), titleFont: heroFont, cardIds: list(productId, 24),
+    height: oneOf("normal", "tall"), shade: bool, orbs: bool, box: obj({ width: num(320, 1600, true), height: num(160, 900, true), unlinked: bool }), titleFont: heroFont, cardIds: list(productId, HERO_PICKS_MAX),
     cardLook: obj({ arrange: oneOf("fan", "row", "single"), frame: oneOf("card", "bare"), shape: oneOf("portrait", "square", "round"), showName: bool }),
     styles: stylesOf("title", "subtitle", "eyebrow"),
     colors: colorsOf("title", "subtitle", "eyebrow", "price", "detail", "button"),
@@ -229,7 +230,7 @@ const shapes: Shapes = {
     sizes: obj({ title: num(HERO_TITLE_MIN, HERO_TITLE_MAX), subtitle: size, eyebrow: size, price: size, detail: size, button: size }),
   },
   perks: { items: list(obj({ title: bi(), desc: para, icon: oneOf("truck", "shield", "returns", "gift", "clock", "chat", "image"), image: pic }, () => ({ icon: "truck", title: E(), desc: E() })), 12), align: oneOf("start", "left", "center", "right"), cardBg: color, border: oneOf("none", "thin", "thick"), borderColor: color },
-  featured: { title: bi(), count: num(0, 48, true), productIds: list(productId, 48), source: oneOf("pinned", "picked"), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool },
+  featured: { title: bi(), count: num(0, 48, true), productIds: list(productId, ROW_PICKS_MAX), source: oneOf("pinned", "picked"), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool },
   discounts: { title: bi(), count: num(0, 48, true), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool },
   tiles: { title: bi(), items: list(obj({ key: itemKey, image: pic, label: bi(), link, chip: oneOf("light", "dark"), pos, text: para, button: bi(), big: bool }, () => ({ image: "", label: E(), link: "" })), 24), columns: oneOf(3, 4, 5, 6, 8), style: oneOf("classic", "editorial", "circles", "logos"), link, nameLook: oneOf("shade", "label", "under") },
   banners: {
@@ -254,15 +255,15 @@ const shapes: Shapes = {
   /* the link as he typed it (a link the store can't play shows nothing: storefront/video.ts) */
   video: { title: bi(), text: para, link: text(300), quiet: bool, ratio: oneOf("wide", "standard", "tall") },
   slides: { slides: list(obj({ key: itemKey, image: pic, link, pos, title: bi(), text: para, button: bi() }, () => ({ image: "", link: "" })), 20), autoplay: bool, seconds, ratio: oneOf("wide", "standard") },
-  collection: { title: bi(), productIds: list(productId, 48), source: oneOf("pinned", "picked"), count: num(0, 48, true), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool, link, background: color, color },
+  collection: { title: bi(), productIds: list(productId, ROW_PICKS_MAX), source: oneOf("pinned", "picked"), count: num(0, 48, true), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool, link, background: color, color },
   reviews: { title: bi(), items: list(obj({ name: text(80), text: text(1500), stars: oneOf(1, 2, 3, 4, 5) }, () => ({ name: "", text: "", stars: 5 })), 50), source: oneOf("ratings", "typed") },
   text: {
     title: bi(), body: para, align: oneOf("start", "center"), tint: bool, style: oneOf("plain", "statement"), eyebrow: bi(), button: bi(), link, trust: list((v) => bi()(v ?? "", 0), 8),
     sizes: sizesOf("title", "body", "eyebrow", "button"), colors: colorsOf("title", "body", "eyebrow", "button"), styles: stylesOf("title", "body", "eyebrow"),
     image: pic, imagePos: pos, imageSide: oneOf("start", "end"), width: oneOf("narrow", "full"),
   },
-  products: { title: bi(), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool, showFilters: bool, limit: num(0, 500, true), source: oneOf("all", "categories", "picked"), categories: list(text(60), 30), productIds: list(productId, 100),
-    tabName: bi(), tabs: list(obj({ key: itemKey, label: bi(), source: oneOf("all", "categories", "picked"), categories: list(text(60), 30), productIds: list(productId, 100) }, () => ({ label: E() })), 5) },
+  products: { title: bi(), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool, showFilters: bool, limit: num(0, 500, true), source: oneOf("all", "categories", "picked"), categories: list(text(60), GRID_CATEGORIES_MAX), productIds: list(productId, GRID_PICKS_MAX),
+    tabName: bi(), tabs: list(obj({ key: itemKey, label: bi(), source: oneOf("all", "categories", "picked"), categories: list(text(60), GRID_CATEGORIES_MAX), productIds: list(productId, GRID_PICKS_MAX) }, () => ({ label: E() })), 5) },
 };
 
 /* A section of each kind as the designer adds it: what a saved section is missing comes from here */
@@ -293,7 +294,7 @@ function sanitizeMoves(v: unknown, flat = false): Record<string, number | { x: n
   const out: Record<string, number | { x: number; y: number }> = {};
   const fin = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
   for (const [k, n] of Object.entries(v).slice(0, 60)) {
-    if (!/^(box|card|h|p|img|btn):\d{1,3}$/.test(k)) continue;
+    if (!MOVE_KEY.test(k)) continue;
     /* a bare number: only sideways (saved before he could move up and down) */
     if (fin(n)) out[k] = Math.round(Math.max(-100, Math.min(100, n)) * 10) / 10;
     else if (isObj(n) && (fin(n.x) || fin(n.y))) {
@@ -311,7 +312,7 @@ function sanitizePics(v: unknown): Record<string, { x: number; y: number; sx: nu
   const n = (x: unknown, lo: number, hi: number, d: number) => (typeof x === "number" && Number.isFinite(x) ? Math.round(Math.max(lo, Math.min(hi, x)) * 1000) / 1000 : d);
   const out: Record<string, { x: number; y: number; sx: number; sy: number; r: number }> = {};
   for (const [k, p] of Object.entries(v).slice(0, 60)) {
-    if (!/^img:\d{1,3}$/.test(k) || !isObj(p)) continue;
+    if (!/^img[:@]/.test(k) || !MOVE_KEY.test(k) || !isObj(p)) continue;
     out[k] = { x: n(p.x, -500, 500, 0), y: n(p.y, -500, 500, 0), sx: n(p.sx, 0.05, 10, 1), sy: n(p.sy, 0.05, 10, 1), r: n(p.r, -360, 360, 0) };
   }
   return Object.keys(out).length ? out : undefined;
@@ -344,7 +345,7 @@ export function sanitizeSections(v: unknown): SectionConfig[] | undefined {
   if (!Array.isArray(v)) return undefined;
   const seen = new Set<string>();
   const out: SectionConfig[] = [];
-  v.slice(0, 60).forEach((x, i) => {
+  v.slice(0, SECTIONS_MAX).forEach((x, i) => {
     const s = sanitizeSection(x, i);
     if (!s) return;
     let sid = s.id;
@@ -414,7 +415,7 @@ const top: Top = {
     favicon: pic, showName: bool, nameFont: heroFont, nameColor: color, nameSize: num(12, 72, true), logoSize: num(24, 120, true), tagline: bi(160), taglineFont: heroFont, taglineColor: color,
   }),
   sections: sanitizeSections,
-  pageBackground: obj({ kind: oneOf("none", "image", "video"), media: (v) => (typeof v === "string" && (/^[\w:.-]{0,120}$/.test(v) || isMediaUrl(v)) ? v : undefined), name: text(160), size: num(0, 1e10, true), /* never under PAGE_VEIL_MIN, so a dark picture can't make the page dark */ veil: num(PAGE_VEIL_MIN, 90), pos }),
+  pageBackground: obj({ kind: oneOf("none", "image", "video"), was: oneOf("image", "video"), media: (v) => (typeof v === "string" && (/^[\w:.-]{0,120}$/.test(v) || isMediaUrl(v)) ? v : undefined), name: text(160), size: num(0, 1e10, true), /* never under PAGE_VEIL_MIN, so a dark picture can't make the page dark */ veil: num(PAGE_VEIL_MIN, 90), pos }),
   announcement: obj({
     show: bool, motion: oneOf("fade", "ticker"), seconds, speed: oneOf("slow", "normal", "fast"),
     messages: list(obj({ text: messageText, link, color, textColor: color, lead: bi(ANNOUNCE_LEAD_MAX) }, () => ({ text: E(), link: "", color: "#1f0433", textColor: "" })), ANNOUNCE_MESSAGES_MAX),

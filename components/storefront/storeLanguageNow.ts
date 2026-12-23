@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { demoActive } from "../demoSandbox";
 import { usePublicSettings } from "../platformPublic";
 import { designLanguage, headerWithLanguage, storeDesignLanguage, type StoreLanguage } from "../storeEnglish";
+import { staffStorePage } from "../staffStore";
 import { loadConfig, loadDesignDraft, saveConfig, saveDesignDraft, storeIsLive } from "./storage";
 
 /* His own store's language in the dashboard (components/storeEnglish.ts): what the setup's Store identity step shows and
@@ -32,6 +33,8 @@ function readJson(key: string): unknown {
     storeDesignLanguage: the store's own design once it is live, else the designer's draft), read from this browser's copy */
 export function myDesignLanguage(): StoreLanguage {
   if (typeof window === "undefined") return "ar";
+  /* the starter template and Diwan's themes are written in both */
+  if (staffStorePage()) return "both";
   /* the tour: its sample store's design only */
   if (demoActive()) return designLanguage(readJson(KEY));
   return storeDesignLanguage(storeIsLive() ? readJson(KEY) : undefined, readJson(DRAFT_KEY));

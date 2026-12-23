@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { DashModal } from "./DashModal";
 import { useLeaveGuard } from "./leaveGuard";
+import { useSaveHold } from "./saveHold";
 import { StatefulButton, type SaveState } from "./StatefulButton";
 import { NEW_CATEGORY_MAX, productCategories, type Product } from "./records";
 import { cleanLine } from "./safe";
@@ -306,7 +307,19 @@ export function applyCategoryChanges(list: CategoryItem[], before: CategoryItem[
   return after;
 }
 
-export function ProductCategories({ lang, languages, products, onClose, onSave, state }: {
+/** What the name typed in the «Add» box makes: its new row, "twice" when the list has that name, "full" when the list
+    has no room, null with nothing typed */
+export function typedCategory(typed: string, live: Row[]): Row | "twice" | "full" | null {
+  const v = cleanLine(typed, NEW_CATEGORY_MAX);
+  if (!v) return null;
+  if (live.some((r) => [r.ar, r.en].some((n) => cleanLine(n, NEW_CATEGORY_MAX).toLowerCase() === v.toLowerCase()))) return "twice";
+  if (live.length >= CATEGORY_LIST_MAX) return "full";
+  /* its one name goes in the language its letters are in; with both languages the other box waits for its twin */
+  const c = categoryOfName(v, newCategoryId());
+  return { id: c.id, ar: c.ar, en: c.en, made: true };
+}
+
+export function ProductCategories({ lang, languages, products, onClose, onSave, state, refused = false, asking = false }: {
   lang: Lang;
   /* the languages the store shows (its «لغة المتجر» / "Store language": storeEnglish.ts): both, an Arabic and an English
      name for each; one, a name in it */
@@ -317,6 +330,10 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
      the list was put on everything (applyCategoryChanges), with that list */
   onSave: (list: CategoryItem[], before: CategoryItem[], applied: (list: CategoryItem[]) => void) => void;
   state: SaveState;
+  /* the server did not keep the last Save (useSendSave.ts): leaving asks */
+  refused?: boolean;
+  /* the page's own question is open over this window: Escape answers that one only */
+  asking?: boolean;
 }) {
   const w = words[lang];
   /* the list as everything names it now: as the window opened, then the list its last Save put on everything. A Save
@@ -363,20 +380,32 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
     return c ? products.filter((x) => !x.deletedAt && x.categories.some((n) => !!categoryItemOf(n, [c]))).length : 0;
   };
   const edit = (id: string, patch: Partial<Row>) => setRows((all) => all.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-  const add = () => {
-    const v = cleanLine(typed, NEW_CATEGORY_MAX);
-    if (!v || live.length >= CATEGORY_LIST_MAX || live.some((r) => namesOf(r).includes(v.toLowerCase()))) return;
-    /* its one name goes in the language its letters are in; with both languages the other box waits for its twin */
-    const c = categoryOfName(v, newCategoryId());
-    setRows((all) => [...all, { id: c.id, ar: c.ar, en: c.en, made: true }]);
+  /* why the typed name was not added, until he changes it */
+  const [typedBad, setTypedBad] = useState<"twice" | "full" | null>(null);
+  const typedBox = useRef<HTMLInputElement>(null);
+  /* the typed name as a row of the list; false when it can't be added (said under its box) */
+  const takeTyped = (): Row | null | false => {
+    const r = typedCategory(typed, live);
+    if (typeof r === "string") {
+      setTypedBad(r);
+      typedBox.current?.focus();
+      return false;
+    }
+    if (r) setRows((all) => [...all, r]);
     setTyped("");
+    setTypedBad(null);
+    return r;
   };
+  const add = () => void takeTyped();
   const save = () => {
     setTried(true);
     if (live.some((r) => problem(r))) return;
     /* not again while it is sending or has just been saved (the window then closes) */
     if (state === "loading" || state === "success") return;
-    onSave(live.map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}), ...(r.made ? { made: true as const } : {}) })), start, applied);
+    /* a name still in the «Add» box is added first, never dropped */
+    const more = takeTyped();
+    if (more === false) return;
+    onSave((more ? [...live, more] : live).map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}), ...(r.made ? { made: true as const } : {}) })), start, applied);
   };
   /* The list his Save put on everything (`list`; the products, his discounts and his store design took it already, even
      when sending it then fails): the window goes on from it, so it only offers what can still be undone. A category it
@@ -391,8 +420,10 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
   };
   /* the names as a Save would keep them, against the list it opened with (or last saved) */
   const key = (all: Row[]) => JSON.stringify(all.map((r) => [r.id, clean(r.ar), clean(r.en), r.main && all.some((o) => o.id === r.main) ? r.main : ""]));
-  const leave = useLeaveGuard(state !== "success" && (typed.trim() !== "" || key(live) !== key(start.map(rowOf))));
+  const leave = useLeaveGuard(state !== "success" && (refused || typed.trim() !== "" || key(live) !== key(start.map(rowOf))));
   const close = () => leave(onClose);
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold(state === "loading" || state === "success");
   const footer = (
     <>
       <StatefulButton type="button" state={state} disabled={state === "success"} onClick={save} className="pp-btn pp-btn--ink">{w.save}</StatefulButton>
@@ -400,7 +431,8 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
     </>
   );
   return (
-    <DashModal title={w.title} onClose={close} footer={footer} labelId="pp-cats-title" closeLabel={w.close}>
+    <DashModal title={w.title} onClose={close} locked={asking} footer={footer} labelId="pp-cats-title" closeLabel={w.close}>
+      <div ref={hold}>
       <p className="text-[13px] leading-relaxed text-dk-muted">{w.hint}</p>
       {both && <p className="mt-1 text-[12.5px] leading-relaxed text-dk-muted">{w.oneEnough}</p>}
       {rows.length === 0 ? (
@@ -467,11 +499,12 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
           })}
         </ul>
       )}
-      {live.length < CATEGORY_LIST_MAX ? (
+      {live.length < CATEGORY_LIST_MAX || typed.trim() ? (
         <div className="mt-4 flex items-center gap-2">
           <input
+            ref={typedBox}
             value={typed}
-            onChange={(e) => setTyped(e.target.value)}
+            onChange={(e) => { setTyped(e.target.value); setTypedBad(null); }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
@@ -483,13 +516,17 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
             maxLength={NEW_CATEGORY_MAX}
             dir="auto"
             data-autofocus
-            className="pp-field"
+            aria-invalid={!!typedBad}
+            aria-describedby={typedBad ? "pp-cats-new-e" : undefined}
+            className={`pp-field ${typedBad ? "bad" : ""}`}
           />
           <button type="button" onClick={add} className="pp-btn pp-btn--ghost pp-btn--sm shrink-0">{w.add}</button>
         </div>
       ) : (
         <p className="mt-4 text-[12.5px] text-dk-muted">{w.max(CATEGORY_LIST_MAX)}</p>
       )}
+      </div>
+      {typedBad && <p id="pp-cats-new-e" role="alert" className="mt-1 text-[12.5px] text-[#c0362c]">{typedBad === "full" ? w.max(CATEGORY_LIST_MAX) : w.twice}</p>}
     </DashModal>
   );
 }

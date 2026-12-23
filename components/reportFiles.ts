@@ -100,6 +100,10 @@ export function writeReports(list: SavedReport[]): boolean {
   }
 }
 
+/** The list with an edited report in its place; one deleted meanwhile in another tab comes back at the top, so the edit is
+    never lost */
+export const withReport = (list: SavedReport[], r: SavedReport): SavedReport[] => (list.some((x) => x.id === r.id) ? list.map((x) => (x.id === r.id ? r : x)) : [r, ...list]);
+
 /** "<report name> <YYYY-MM-DD>.<ext>" (owner, 10 Dec: clear download names, the report's name and the date), without
     characters a file name can't have */
 export function reportFileName(name: string, ext: "csv" | "pdf", lang: "ar" | "en", now = new Date()): string {

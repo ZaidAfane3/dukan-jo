@@ -2,6 +2,7 @@
    mock-up's own words (redesign: V.reports, wip/heatmap.js, wip/home-products-reports.js section 14), Arabic and English
    in step. The older section reports (?section=) keep their words in content.ts reports and Reports.tsx. */
 
+import { hourWords } from "./jordanTime";
 import type { Period } from "./storeNumbers";
 import { arCount } from "./undo";
 
@@ -181,10 +182,10 @@ function words(ar: boolean) {
       hourShort: (h: number) => (ar ? `${h % 12 || 12} ${h < 12 ? "ص" : "م"}` : `${h % 12 || 12}${h < 12 ? "a" : "p"}`),
       hourLong: (h: number) => (ar ? `${h % 12 || 12} ${h < 12 ? "ص" : "م"}` : `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`),
       hourRange: (h1: number, h2: number) => {
-        const a = h1 % 12 || 12;
-        const b = h2 % 12 || 12;
-        if (ar) return `${a} إلى ${b} ${h2 <= 12 ? "صباحًا" : h2 < 18 ? "ظهرًا" : "مساءً"}`;
-        return `${a} to ${b} ${h2 >= 12 ? "pm" : "am"}`;
+        /* each end keeps its own part of the day ("10 pm to 12 am"), said once when both have the same ("8 to 10 pm") */
+        const a = hourWords(h1 % 24, ar ? "ar" : "en");
+        const b = hourWords(h2 % 24, ar ? "ar" : "en");
+        return `${a.split(" ")[1] === b.split(" ")[1] ? a.split(" ")[0] : a} ${ar ? "إلى" : "to"} ${b}`;
       },
     },
 

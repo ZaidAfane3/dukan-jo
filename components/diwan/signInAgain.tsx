@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { usePrefs } from "../Prefs";
 import { StackToast, ToastHost } from "../dash/Toast";
 import { safeNext } from "./safeNext";
+import { forgetTicketDrafts } from "./ticketDrafts";
+import { releaseLeave } from "../leaveGuard";
 
 /* When a staff session ends (12 hours, or 60 minutes with nothing done) the next request answers 401 and the page goes
    to the sign-in. Before it goes, the text typed on the page and not sent yet (a ticket reply, a note, a form) is kept
@@ -69,11 +71,14 @@ export function toSignIn() {
     /* storage blocked or full: the sign-in still brings the staff member back to the page */
   }
   const page = here();
+  /* the typed text is kept above: the browser must not ask whether to leave */
+  releaseLeave();
   window.location.href = page.startsWith("/diwan/login") ? "/diwan/login" : `/diwan/login?next=${encodeURIComponent(page)}`;
 }
 
 /** Forgets any kept text (signing out on purpose) */
 export function forgetDrafts() {
+  forgetTicketDrafts();
   try {
     sessionStorage.removeItem(KEY);
   } catch {

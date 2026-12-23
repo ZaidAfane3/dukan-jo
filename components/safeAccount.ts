@@ -70,6 +70,16 @@ export function cleanProfile(v: unknown): Profile {
   };
 }
 
+const PROFILE_FIELDS = ["name", "email", "phone", "dob", "gender", "city"] as const;
+/** What he changed since the profile was loaded (`was`): the only fields a save sends, so one that never loaded is never
+    sent empty (app/api/account keeps a field that is left out). `clean`: `now` as it is saved. */
+export const profileChanges = (now: Profile, was: Profile, clean: Profile = now): Partial<Profile> =>
+  Object.fromEntries(PROFILE_FIELDS.filter((k) => now[k] !== was[k]).map((k) => [k, clean[k]]));
+/** The form once the server's copy (`to`) is here: each field he left as it was (`from`) follows it, one he typed in
+    meanwhile stays */
+export const profileFollows = (now: Profile, from: Profile, to: Profile): Profile =>
+  ({ ...now, ...Object.fromEntries(PROFILE_FIELDS.filter((k) => now[k] === from[k]).map((k) => [k, to[k]])) });
+
 /* ---------------- first-time setup ---------------- */
 
 export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {

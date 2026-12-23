@@ -13,7 +13,8 @@ import { sendNow } from "./serverSync";
 import { cleanOrder, parseList, storeToday } from "./records";
 import { demoActive } from "./demoSandbox";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
-import { dayNumberOfKey, dayNumberStart, yearEnd } from "./jordanTime";
+import { arCount } from "./arCount";
+import { dayNumberOfKey, dayNumberStart, jordanDaysAgo, yearEnd } from "./jordanTime";
 import { collectInPeriod, firstSale, fromFils, orderAt, sharesOf, toFils, type CountedOrder } from "./storeNumbers";
 import { partsOf } from "./orderFacts";
 import { piecesLeft } from "./returnRules";
@@ -406,7 +407,7 @@ export function Wallet() {
         ? { title: `${t("أُوقفت ", "Turned off: ")}${name}`, sub: t("لن تظهر لعملائك عند الدفع.", "Customers won't see it at checkout.") }
         : { title: `${t("فُعّلت ", "Turned on: ")}${name}`, sub: t("تظهر لعملائك عند الدفع.", "Customers see it at checkout.") },
     );
-    const sent = await sendNow();
+    const sent = await sendNow({ linkAside: true });
     flipping.current = false;
     if (sent === "refused") {
       /* the server kept the old ways to pay: put them back here too */
@@ -768,16 +769,16 @@ function ago(ms: number, now: number, lang: Lang) {
   const ar = lang === "ar";
   const s = Math.max(0, (now - ms) / 1000);
   if (s < 3600) {
-    const m = Math.max(1, Math.round(s / 60));
+    const m = Math.max(1, Math.floor(s / 60));
     return ar ? `قبل ${m} د` : `${m} min ago`;
   }
   if (s < 86400) {
-    const h = Math.round(s / 3600);
+    const h = Math.floor(s / 3600);
     return ar ? (h === 1 ? "قبل ساعة" : h === 2 ? "قبل ساعتين" : `قبل ${h} ${h <= 10 ? "ساعات" : "ساعة"}`) : `${h} h ago`;
   }
-  const d = Math.round(s / 86400);
+  const d = Math.max(1, jordanDaysAgo(ms, now));
   if (d === 1) return ar ? "أمس" : "Yesterday";
-  return ar ? (d === 2 ? "قبل يومين" : d <= 10 ? `قبل ${d} أيام` : `قبل ${d} يومًا`) : `${d} days ago`;
+  return ar ? `قبل ${arCount(d, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" })}` : `${d} days ago`;
 }
 function Payments({ w, d, lang, tab, setTab }: { w: W; d: WalletData; lang: Lang; tab: Tab; setTab: (t: Tab) => void }) {
   const t = w.t;

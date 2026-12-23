@@ -1,0 +1,86 @@
+/* The customer's account pages: signed out only when the server says so, nothing closes a delete on its way, and a rating
+   typed while the last one was being sent stays */
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { sessionOver } from "../signedOut";
+import { lostGoesHome } from "./partWay";
+import { ratingAfter } from "./ratingRules";
+import { ConfirmRemove, refreshShopper, signOutNow } from "./ShopperAccount";
+
+const answer = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
+/* each address answers in turn (null: no connection) */
+const server = (logout: Response | null, me: Response | null) =>
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const r = url.endsWith("/logout") ? logout : me;
+    if (!r) throw new TypeError("offline");
+    return r;
+  }));
+const signedIn = async () => {
+  server(null, answer(200, { signedIn: true, name: "Sara" }));
+  await refreshShopper();
+};
+afterEach(() => vi.unstubAllGlobals());
+
+describe("sign out", () => {
+  it("done when the server ended the session, or had none", async () => {
+    for (const r of [answer(200, { result: "ok" }), answer(401)]) {
+      await signedIn();
+      server(r, null);
+      expect(await signOutNow()).toBe(true);
+    }
+  });
+  it("still signed in: offline, a failing server, or refused", async () => {
+    for (const [logout, me] of [[null, null], [answer(503), answer(503)], [answer(403), answer(200, { signedIn: true, name: "Sara" })]] as const) {
+      await signedIn();
+      server(logout, me);
+      expect(await signOutNow()).toBe(false);
+    }
+  });
+  it("the answer got lost, but the server says he is out", async () => {
+    await signedIn();
+    server(null, answer(200, { signedIn: false }));
+    expect(await signOutNow()).toBe(true);
+  });
+  it("one rule for the merchant's too", () => {
+    expect([200, 204, 401].map((status) => sessionOver({ status }))).toEqual([true, true, true]);
+    expect([403, 404, 408, 429, 500, 503].some((status) => sessionOver({ status }))).toBe(false);
+    expect(sessionOver(null)).toBe(false);
+  });
+});
+
+describe("deleting the account", () => {
+  it.each([[true, 3], [false, 0]])("busy %s: %i of its three buttons are off", (busy, off) => {
+    const html = renderToStaticMarkup(<ConfirmRemove lang="en" busy={busy} onYes={() => {}} onNo={() => {}} />);
+    expect(html.match(/<button/g)).toHaveLength(3);
+    expect(html.match(/disabled=""/g) ?? []).toHaveLength(off);
+  });
+});
+
+describe("a rating's answer", () => {
+  const sent = { stars: 4, text: "Good ", show: false };
+  const saved = { stars: 4, text: "Good", show: false };
+  it("nothing changed meanwhile: what was saved shows", () => {
+    expect(ratingAfter(sent, { ...sent }, saved, true)).toEqual({ form: saved, changed: false });
+    expect(ratingAfter(sent, { ...sent }, null, true)).toEqual({ form: { stars: 0, text: "", show: false }, changed: false });
+  });
+  it("stars, words or the switch changed meanwhile: they stay, after a send and after a delete", () => {
+    for (const now of [{ ...sent, stars: 5 }, { ...sent, text: "Good, fast" }, { ...sent, show: true }])
+      for (const s of [saved, null]) expect(ratingAfter(sent, now, s, true)).toEqual({ form: now, changed: true });
+  });
+  it("no longer delivered: the saved stars and words show, his choice to show it stays", () => {
+    expect(ratingAfter(sent, { stars: 1, text: "x", show: true }, saved, false)).toEqual({ form: { ...saved, show: true }, changed: true });
+    expect(ratingAfter(sent, { ...sent, text: "x" }, saved, false)).toEqual({ form: saved, changed: false });
+    expect(ratingAfter(sent, { ...sent, show: true }, null, false)).toEqual({ form: { stars: 0, text: "", show: false }, changed: false });
+  });
+});
+
+describe("a link to a part of the home page, on page not found", () => {
+  const at = { lost: true, open: false, searching: false, here: false };
+  it("opens the home page first; the footer, on the page itself, only scrolls", () => {
+    expect(lostGoesHome(at)).toBe(true);
+    expect(lostGoesHome({ ...at, here: true })).toBe(false);
+    expect(lostGoesHome({ ...at, here: true, searching: true })).toBe(true);
+    expect(lostGoesHome({ ...at, lost: false })).toBe(false);
+    expect(lostGoesHome({ ...at, open: true })).toBe(false);
+  });
+});

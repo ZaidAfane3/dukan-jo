@@ -4,10 +4,11 @@
    for the whole visit (one list per account) and the search shows "Searching…" until they are in. */
 
 import { useSyncExternalStore } from "react";
+import { onAccountChange } from "./accountChange";
 import { signedInAs } from "./demoSandbox";
 import { serverMode } from "./notifications";
-import { publicSettings } from "./platformPublic";
 import { cleanCoupon, cleanOrder, parseList, type Coupon, type Order } from "./records";
+import { cleanCategoryList, type CategoryItem } from "./storefront/categories";
 
 /** Fired on window when a search result is picked for the page already open (its address got a new ?open=ID): that
     page opens the item, as it does when it opens with ?open (Products, Coupons, Info pages) */
@@ -41,6 +42,11 @@ const empty = (account: string | null, status: SourceStatus): StoreOrders => ({ 
 let state: StoreOrders = empty(null, "off");
 let running: string | null = null;
 const listeners = new Set<() => void>();
+/* another account: the orders of the one before leave the memory now, not at the next search */
+onAccountChange(() => {
+  running = null;
+  set(empty(null, "off"));
+});
 
 const set = (next: StoreOrders) => {
   state = next;
@@ -139,8 +145,8 @@ export function useStoreOrders(): StoreOrders {
 
 /* ---------------------------------------------------------------- kept in this browser */
 
-/** His info pages, as the Info pages dashboard (InfoPages.tsx) keeps them; before he saved any, the three every store
-    starts with (the same ids, 1 to 3, the Info pages dashboard gives them). Only the text the search needs is taken. */
+/** His info pages, as the Info pages dashboard (InfoPages.tsx) keeps them; before he saved any, none (his policies
+    start empty: InfoPages.tsx starterPages). Only the text the search needs is taken. */
 export type SearchPage = { id: number; type: 0 | 1 | 2; published: boolean; title: Bi; content: Bi };
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -168,16 +174,20 @@ export function readInfoPages(): SearchPage[] {
   } catch {
     return [];
   }
-  const t = publicSettings().store_legal_templates;
-  return [
-    { id: 1, type: 1, published: true, title: { ...t.returns.title }, content: { ...t.returns.body } },
-    { id: 2, type: 2, published: true, title: { ...t.terms.title }, content: { ...t.terms.body } },
-    { id: 3, type: 2, published: true, title: { ...t.privacy.title }, content: { ...t.privacy.body } },
-  ];
+  return [];
 }
 
 /* The sample coupons an older version loaded are not his (as in Coupons.tsx) */
 const OLD_SAMPLES = new Set(["s1", "s2", "s3", "s4"]);
+
+/** His categories list, as the Products page keeps it (both names of each) */
+export function readCategories(): CategoryItem[] {
+  try {
+    return cleanCategoryList(JSON.parse(localStorage.getItem("seen-categories") ?? "[]"));
+  } catch {
+    return [];
+  }
+}
 
 /** His coupons, as the Coupons page (Coupons.tsx) keeps them */
 export function readCoupons(): Coupon[] {

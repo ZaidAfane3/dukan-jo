@@ -702,7 +702,8 @@ export function dashboardNext(raw: string | null | undefined): string | null {
     const base = "http://bastah.invalid";
     const u = new URL(raw, base);
     if (u.origin !== base || pageAccess(u.pathname, u.searchParams) !== "merchant") return null;
-    return `${u.pathname}${u.search}${u.hash}`;
+    /* never "//host", which the browser reads as another site ("/.//host" becomes it) */
+    return u.pathname.startsWith("//") ? null : `${u.pathname}${u.search}${u.hash}`;
   } catch {
     return null;
   }
@@ -724,8 +725,9 @@ export function isStoreAddress(pathname: string): boolean {
 /* the product's name since 16 Dec 2026 (Bastah): new stores can't take it, one that already has it keeps it */
 const RESERVED_FOR_NEW = new Set([...PAGES_ADDED_LATER, "bastah", "basta"]);
 /* Rude words a store link may not hold, in English and in Arabic written in Latin letters (Arabic letters can't be typed
-   at all: a link is English letters, digits and dashes). Long words are found anywhere in the link, dashes ignored
-   ("my-fuck-shop", "sharmoota"); short ones only as a whole part between dashes, so "glass" or "sussex" stay allowed. */
+   at all: a link is English letters, digits and dashes). Long words are found anywhere in a part between dashes, and
+   across dashes where the parts spell the word ("my-fuck-shop", "sharmoota", "s-h-i-t": spelledIn); short ones only as
+   a whole part, so "glass" or "sussex" stay allowed. */
 const BAD_ANYWHERE = [
   "fuck", "shit", "bitch", "bastard", "cunt", "pussy", "porn", "slut", "whore", "nigger", "nigga", "faggot", "asshole",
   "hentai", "dildo", "blowjob", "boobs", "horny", "nudes",
@@ -736,10 +738,53 @@ const BAD_PART = new Set([
   "sex", "xxx", "tits", "fag", "dick", "cock", "anal", "milf", "rape", "nazi", "isis", "nude",
   "kos", "kus", "kuss", "koss", "zeb", "zib", "zebi", "nik", "neek", "nayek", "tiz", "teez", "ayre", "ayri", "khara", "khra", "kalb",
 ]);
+/* Ordinary words that hold one of them by accident once written together ("freshitems", "thorny", "menudesserts",
+   "shopornaments", "kitchentailor", "sharmoutlet", "farahbalqa", "barakahbakery", «الأحباب» "2a7bab"): taken out before looking */
+const INNOCENT = new RegExp(
+  [
+    /* sh + it: "freshitems", "washit" (never "bullshit") */
+    "shit(?=ems|alian|aly|ouch)", "(?:fre|fle|cra|tra|spla|sma|cru|bru|blu|swi|poli|fini|furni|engli|turki|briti|iri)shit$", "^(?:wa|ma|ca|da|di|fi|wi|pu|me|fla|ru|carwa)shit$", "^(?:har|ak|ra)shit",
+    "thorny", "scunthorpe", "cunt(?=il|old)", "slut(?=f|h)", "menudes(?=s|i|k)", "porna(?=ment)", "kitchentai(?=l)", "whore(?=nt|sale|ad|al)", "opussy(?=r|l)", "(?:rab|or|ha)bitch", "(?:cu|fit)bitch(?=[ao])", "mandildo(?=k)",
+    "sharmout(?=l|d|f)", "sharmot(?=el)", "(?:far|sab|sal|min|rim|tim|ish)ahbal", "barakahba", "(?:siddi|shafi)qahba", "m[ei]tnak(?=hl|hee)", "manyak(?=out|in)", "2a7bab",
+  ].join("|"),
+  "g",
+);
+/* what may follow a word spelled across dashes ("shi-tty", "slu-ts") */
+const ENDINGS = /^(?:s|es|y|ty|ies|er|ing|ting|ed)?$/;
+/** Whether the parts of a link, joined, spell a word: from the start of a part, to the end of one (or its usual ending),
+    or with a part of one letter in it ("s-hitty", "bullshi-t"). Letters of two ordinary words that only happen to meet
+    ("fresh-items", "design-interiors", "barakah-bakery") don't. */
+function spelledIn(parts: readonly string[], word: string): boolean {
+  for (let i = 0; i < parts.length; i++) {
+    let run = "";
+    for (let j = i; j < parts.length; j++) {
+      run += parts[j];
+      if (j === i) continue;
+      if (run.startsWith(word) && ENDINGS.test(run.slice(word.length))) return true;
+      const at = run.indexOf(word);
+      if (at < 0) continue;
+      /* the parts the word itself runs over */
+      const over: string[] = [];
+      let from = 0;
+      for (const p of parts.slice(i, j + 1)) {
+        if (from + p.length > at && from < at + word.length) over.push(p);
+        from += p.length;
+      }
+      if (over.length > 1 && over.some((p) => p.length === 1)) return true;
+      break;
+    }
+  }
+  return false;
+}
+/* whether a link holds a word: in one part, or spelled across its parts */
+const holds = (parts: readonly string[], word: string, innocent: RegExp): boolean => parts.some((p) => p.replace(innocent, ".").includes(word)) || spelledIn(parts, word);
+/* the ones no two ordinary words make when they meet: found across dashes wherever they are ("motherf-ucker") */
+const NEVER_ORDINARY = new Set(["fuck", "nigger", "nigga", "faggot", "blowjob", "sharmoot", "sharmo6", "kosomak", "kosomk", "kusumak", "kosokht", "ibnelkalb", "ibnkalb"]);
 /** Whether a link holds a rude word */
 export const isRudeSlug = (s: string): boolean => {
-  const flat = s.replace(/-/g, "");
-  return BAD_ANYWHERE.some((w) => flat.includes(w)) || s.split("-").some((part) => BAD_PART.has(part));
+  const parts = s.split("-").filter(Boolean);
+  const flat = parts.join("");
+  return BAD_ANYWHERE.some((w) => (NEVER_ORDINARY.has(w) ? flat.includes(w) : holds(parts, w, INNOCENT))) || parts.some((part) => BAD_PART.has(part));
 };
 /* Links that would look like Bastah itself. Every store lives at Bastah's own address, so a store at
    ".../secure-login" or ".../dukkan-support" could pass for a page of the platform and ask people for their password.
@@ -753,7 +798,9 @@ const OFFICIAL_PART = new Set([
   "password", "account", "accounts", "payment", "payments", "support", "helpdesk", "helpcenter", "helpcentre", "staff", "moderator",
   "refund", "refunds",
 ]);
-const OFFICIAL_ANYWHERE = ["helpcenter", "helpcentre", "helpdesk", "customerservice", "customercare", "securelogin", "signin", "resetpassword"];
+const OFFICIAL_ANYWHERE = ["helpcenter", "helpcentre", "helpdesk", "customerservice", "customercare", "securelogin", "resetpassword"];
+/* "signin" is also inside ordinary words: "designing", "design-interiors", "signing" */
+const NOT_SIGN_IN = /(?:de|as|con|re)signin|signin(?=g|teri|nov)/g;
 const BRANDS = ["dukkan", "dukan", "dokkan", "diwan", "bastah", "basta"];
 const BRAND_COMPANION = new Set([
   ...Array.from(OFFICIAL_PART), "team", "help", "care", "service", "services", "pay", "app", "jo", "store", "shop", "online", "com", "net",
@@ -762,7 +809,8 @@ const BRAND_COMPANION = new Set([
 /** Whether a link could pass for a page of Bastah's own */
 export const isOfficialSlug = (s: string): boolean => {
   const flat = s.replace(/-/g, "");
-  if (s.split("-").some((part) => OFFICIAL_PART.has(part)) || OFFICIAL_ANYWHERE.some((w) => flat.includes(w))) return true;
+  const parts = s.split("-").filter(Boolean);
+  if (parts.some((part) => OFFICIAL_PART.has(part)) || OFFICIAL_ANYWHERE.some((w) => flat.includes(w)) || holds(parts, "signin", NOT_SIGN_IN)) return true;
   return BRANDS.some((b) => (flat.startsWith(b) && BRAND_COMPANION.has(flat.slice(b.length))) || (flat.endsWith(b) && BRAND_COMPANION.has(flat.slice(0, -b.length))));
 };
 /** A name the platform keeps, a rude one, or one that looks like Bastah's own, when a store chooses or changes its link. A

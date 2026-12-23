@@ -54,7 +54,9 @@ export type SignupResult =
   /* the store is not open (suspended, not published, paused), as for an order */
   | { status: 409; body: { result: "closed" } }
   /* back in stock: the product (or that size) can be bought now */
-  | { status: 409; body: { result: "in-stock" } };
+  | { status: 409; body: { result: "in-stock" } }
+  /* back in stock: the product, or that size or colour of it, is not in the store any more (his page is an older one) */
+  | { status: 409; body: { result: "gone" } };
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const parseJson = (v: string | null | undefined): unknown => {
@@ -114,7 +116,8 @@ export async function newsletterSignup(slug: unknown, body: Record<string, unkno
 
 /** "Remind me when it's back": { email, lang, product (its id), size? }. Only for a product the store shows (not in
     the bin, not hidden) that is sold out: a product in sizes needs one of its sizes that is sold out, or no size when
-    every size is. A product that can be bought answers "in-stock". */
+    every size is. A product that can be bought answers "in-stock"; one the store no longer shows, or a size or colour it
+    no longer has, answers "gone". */
 export async function backInStockSignup(slug: unknown, body: Record<string, unknown>): Promise<SignupResult> {
   const email = visitorEmail(body.email);
   const id = productId(body.product);
@@ -125,16 +128,16 @@ export async function backInStockSignup(slug: unknown, body: Record<string, unkn
   const shop = await openShop(slug);
   if (!("id" in shop)) return shop;
   const p = (await savedProducts(shop.id)).find((x) => !inBin(x) && !x.hidden && productId(x.id) === id);
-  if (!p) return { status: 404, body: { result: "none" } };
+  if (!p) return { status: 409, body: { result: "gone" } };
   const sizes = productSizes(p);
   if (colour) {
     const c = productColours(p).find((x) => x.id === colour);
-    if (!c || (size && !sizes.some((z) => z.name === size))) return { status: 400, body: { result: "invalid" } };
+    if (!c || (size && !sizes.some((z) => z.name === size))) return { status: 409, body: { result: "gone" } };
     const left = c.sizes ? (size ? c.sizes[size] ?? 0 : c.quantity) : isUnlimited(p) ? 1 : c.quantity;
     if (left > 0) return { status: 409, body: { result: "in-stock" } };
   } else if (size) {
     const z = sizes.find((x) => x.name === size);
-    if (!z) return { status: 400, body: { result: "invalid" } };
+    if (!z) return { status: 409, body: { result: "gone" } };
     if (z.quantity > 0) return { status: 409, body: { result: "in-stock" } };
   } else if (sellableStock(p) > 0) return { status: 409, body: { result: "in-stock" } };
   /* the ceiling counts those still waiting (those told keep no address); someone told before who asks again for the

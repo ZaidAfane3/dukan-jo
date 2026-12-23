@@ -287,7 +287,8 @@ export function StoreLink() {
         if (!now || now.slug !== v) return false;
         if (onServer()) {
           const r = await merchantCall(`/api/shop/slug?slug=${encodeURIComponent(was)}`, "GET");
-          if (!r || r.status !== 200 || r.data.result !== "available") return false;
+          if (!r || r.status >= 500 || r.status === 429) return "offline";
+          if (r.status !== 200 || r.data.result !== "available") return false;
         }
         saveSetup({ ...now, slug: was });
         setSlug(was);
@@ -317,10 +318,10 @@ export function StoreLink() {
           <p className="mt-1.5 max-w-[620px] text-muted">{c.headLine}</p>
         </div>
 
-        <div className="grid gap-[18px] lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-12">
           {/* the link card and the own-domain card under it: 7 of 12 columns, the QR code card the other 5 (one under the
               other on narrow screens) */}
-          <div className={`grid content-start gap-[18px] ${qrOn && slug ? "lg:col-span-7" : "lg:col-span-12"}`}>
+          <div className={`grid grid-cols-1 content-start gap-[18px] ${qrOn && slug ? "lg:col-span-7" : "lg:col-span-12"}`}>
             <section className="rounded-[18px] border border-dk-line bg-card p-5 animate-[sp-up_.7s_cubic-bezier(.22,1,.36,1)_both]">
               <h2 className="mb-3 text-base font-semibold">{c.current}</h2>
               {/* a link taken before it became a page of the platform (safe.ts PAGES_ADDED_LATER): kept, but it can't be reached */}

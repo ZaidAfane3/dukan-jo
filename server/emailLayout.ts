@@ -1,3 +1,5 @@
+import { isStoreAddress } from "@/components/safe";
+import { inLang } from "@/components/site/sitePages";
 import { SITE_HOST } from "@/components/siteAddress";
 
 /* The one look of every email Bastah sends (owner, 2026-12-14: "make sample emails, with a nice design"; then the same
@@ -211,14 +213,14 @@ function helpOf(lang: EmailLang, e: Pick<Email, "help" | "contact" | "sender">):
   const w = HELP[lang];
   const site = (p: string) => `https://${SITE_HOST}${p}`;
   if (e.sender) {
-    const url = e.contact ? safeUrl(e.contact) : null;
+    const url = e.contact ? linkIn(e.contact, lang) : null;
     /* a store's own email also says where to report the store to Bastah (owner, 15 Dec 2026) */
-    const report = { text: w.report, link: { label: w.reportLink, url: site(lang === "en" ? "/en/contact" : "/contact") } };
+    const report = { text: w.report, link: { label: w.reportLink, url: site(inLang("/contact", lang)) } };
     return { title: w.title, text: w.store(e.sender), link: url ? { label: w.storeLink, url } : null, report };
   }
   if (e.help === "staff") return { title: w.title, text: w.staff, link: null };
   if (e.help === "dashboard") return { title: w.title, text: w.us, link: { label: w.support, url: site("/support") } };
-  return { title: w.title, text: w.us, link: { label: w.contact, url: site("/contact") } };
+  return { title: w.title, text: w.us, link: { label: w.contact, url: site(inLang("/contact", lang)) } };
 }
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -230,6 +232,16 @@ export const safeUrl = (u: string) => {
   } catch {
     return null;
   }
+};
+
+/** safeUrl, and a store's own page opens in the email's language: without ?lang= a store opens in Arabic for whoever has
+    no choice saved in that browser (a mail app's own browser has none). A store in one language ignores it. */
+const linkIn = (u: string, lang: EmailLang): string | null => {
+  const safe = safeUrl(u);
+  if (!safe || lang !== "en") return safe;
+  const url = new URL(safe);
+  if (isStoreAddress(url.pathname) && !url.searchParams.has("lang")) url.searchParams.set("lang", "en");
+  return url.toString();
 };
 
 const dirOf = (lang: EmailLang) => (lang === "ar" ? "rtl" : "ltr");
@@ -369,7 +381,7 @@ const receiptText = (r: EmailReceipt) =>
 
 /* the one button: a table cell painted Lavender around the link (its words Dark), so Outlook (which ignores a link's padding) draws it too */
 function buttonOf(lang: EmailLang, button: Button | undefined): string {
-  const url = button ? safeUrl(button.url) : null;
+  const url = button ? linkIn(button.url, lang) : null;
   if (!button || !url) return "";
   return `<table role="presentation" dir="${dirOf(lang)}" cellpadding="0" cellspacing="0" align="${startOf(lang)}" style="margin:8px 0 4px"><tr>
 <td bgcolor="${LAVENDER}" style="border-radius:12px;background:${LAVENDER}">
@@ -530,7 +542,7 @@ ${p(`font-size: 16px; line-height: 26px; font-weight: 500; color: ${INK};`, esca
       )
     : "";
 
-  const url = e.button ? safeUrl(e.button.url) : null;
+  const url = e.button ? linkIn(e.button.url, lang) : null;
   const button = e.button && url
     ? row(
         "padding: 20px 40px 0;",
@@ -697,7 +709,7 @@ export function textOf(e: Omit<Email, "to">): string {
       x.text,
       x.details?.length ? x.details.map((d) => (d.long ? `${d.label}:\n${d.value}` : `${d.label}: ${d.value}`)).join("\n") : null,
       x.receipt ? receiptText(x.receipt) : null,
-      x.button && safeUrl(x.button.url) ? `${x.button.label}: ${safeUrl(x.button.url)}` : null,
+      x.button && safeUrl(x.button.url) ? `${x.button.label}: ${linkIn(x.button.url, x.lang)}` : null,
     ]
       .filter(Boolean)
       .join("\n\n"),

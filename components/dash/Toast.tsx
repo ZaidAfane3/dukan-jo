@@ -4,11 +4,13 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion, type Transition } from "framer-motion";
+import { onAccountChange } from "../accountChange";
 import { BastahLogo } from "../BastahLogo";
 import { leaveFirst } from "../leaveGuard";
 import { usePrefs } from "../Prefs";
 import { getNotifications, markRead, notificationLink, notificationsComplete, onNotificationsChange, refreshServerNotifications } from "../notifications";
 import { merchantMoney } from "../moneyText";
+import { inLang, KNOWN_CITIES } from "../safeOrder";
 import { usePublicSettings } from "../platformPublic";
 import "./toastStack.css";
 
@@ -75,6 +77,11 @@ const subscribe = (f: () => void) => {
   };
 };
 const EMPTY: Item[] = [];
+/* another account: a new-order pop-up still showing is the one before's customer */
+onAccountChange(() => {
+  items = items.filter((x) => !x.t.order);
+  emit();
+});
 
 /** Show a toast from anywhere: toast({ title: "تم النسخ" }) or toast({ title: "تذكرة جديدة", sub: "#12" }). Answers its id. */
 export function toast(t: ToastInput): number {
@@ -588,7 +595,7 @@ function useNewOrderPopup() {
         POPPED.add(n.id);
         const ar = langRef.current === "ar";
         const p = n.params;
-        const bits = [p.name, p.city, p.total ? `${merchantMoney(Number(p.total))} ${ar ? "د.أ" : "JOD"}` : ""].filter(Boolean);
+        const bits = [p.name, p.city && inLang(String(p.city), KNOWN_CITIES, ar ? "ar" : "en"), p.total ? `${merchantMoney(Number(p.total))} ${ar ? "د.أ" : "JOD"}` : ""].filter(Boolean);
         toast({
           order: true,
           ms: 5000,

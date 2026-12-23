@@ -40,6 +40,19 @@ export async function refreshPlan(): Promise<void> {
   return asking;
 }
 
+/** True when the plan was asked for and could not be read, and no earlier answer is known */
+export const planFailed = (k: { who: string; plan: MerchantPlan | null } | null, who: string): boolean => !!k && !!who && k.who === who && !k.plan;
+export function usePlanFailed(): boolean {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const show = () => setFailed(planFailed(known, whoNow()));
+    show();
+    window.addEventListener(CHANGED, show);
+    return () => window.removeEventListener(CHANGED, show);
+  }, []);
+  return failed;
+}
+
 /** His plan, or null while unknown (nothing is locked then). `fresh`: read it again as the page opens (its numbers). */
 export function usePlan(fresh = false): MerchantPlan | null {
   const [plan, setPlan] = useState<MerchantPlan | null>(null);

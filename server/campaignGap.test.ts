@@ -87,6 +87,21 @@ describe("the count before sending", () => {
   });
 });
 
+describe("what is sent is what was confirmed", () => {
+  const was = { channel: "email", subject: "Hello", heading: "", body: "News", buttonLabel: "", buttonUrl: "", audience: EVERYONE };
+  it("starts the draft with the words and audience the merchant confirmed", async () => {
+    expect((await startCampaign(STORE, "50", was)).status).toBe(200);
+  });
+  it("another tab saved other words or filters since: nothing starts, and the draft comes back as it is now", async () => {
+    for (const change of [{ subject: "Hi" }, { heading: "New" }, { body: "Old news" }, { buttonUrl: "https://x" }, { audience: { ...EVERYONE, who: "buyers" } }]) {
+      expect(await startCampaign(STORE, "50", { ...was, ...change })).toMatchObject({ status: 409, body: { result: "changed", campaign: { id: "50", subject: "Hello", body: "News" } } });
+    }
+    expect((await startCampaign(STORE, "50", null)).status).toBe(409);
+    expect(inserted).toEqual([]);
+    expect(started).toBeNull();
+  });
+});
+
 describe("Send now", () => {
   it("the first campaign goes to everyone", async () => {
     expect((await startCampaign(STORE, "50")).status).toBe(200);

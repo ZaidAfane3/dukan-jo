@@ -1,13 +1,13 @@
 import type { Pool } from "pg";
 import { storeHome } from "@/components/campaignRules";
-import { fillNotice } from "@/components/orderNoticeRules";
+import { fillNotice, noticeWay } from "@/components/orderNoticeRules";
 import { storeToday } from "@/components/records";
 import { reserveTry } from "./auth";
 import { shopOf } from "./campaigns";
 import { db } from "./db";
 import { emailOn, sendEmail } from "./email";
 import { nextCodeEmail, nextCodeLine, orderNo, orderNoticeFrame } from "./emailWords";
-import { liveOrderSql, nextCodeOfOrder } from "./nextOrderCodes";
+import { CODE_EMAIL_AFTER_MINUTES, liveOrderSql, nextCodeOfOrder } from "./nextOrderCodes";
 import { orderForEmail } from "./orderEmailData";
 import { ordersPaused, planOf } from "./plans";
 import { resendTurn } from "./resendPace";
@@ -40,13 +40,14 @@ import { readSetting } from "./settings";
    however many tries it needs: the slot its first try took is held (`held`) while a try may have gone, so retries under
    the same key take none, and it is given back only when nothing went. Each email takes its turn on Bastah's bulk clock
    (server/resendPace.ts resendTurn), so sign-in codes always get through; Resend's "too many for now" (429) ends the
-   sweep until the next minute. In development without email set up, a line in the server's console says what would
+   sweep until the next minute.
+
+   A code's days are counted from the day its email goes (nextOrderCodes.ts codeEnds), so it can end first only when the
+   email was held up long (the day's number reached, new orders paused, Resend slow). A code past its last day is never
+   emailed: each sweep closes those ('done') and says how many in the server's console, and one that ends while its
+   email waits its turn is dropped the same way. The customer still had it in his account while it worked. In development without email set up, a line in the server's console says what would
    have been sent. Nothing is logged of the address or the code. */
 
-/* SAMPLE (owner, 17 Dec 2026: "within an hour"): how long after the delivered mark the code's email goes. It leaves a
-   moment to undo a delivered mark made by mistake (an order moved away from delivered is no longer live, and its code is
-   not sent), and with the sweep every minute keeps the email well inside the hour. */
-export const CODE_EMAIL_AFTER_MINUTES = 30;
 const SWEEP_MS = 60_000;
 /* the codes one page of a sweep reads (oldest due first), and the most pages one sweep reads (the rest wait a minute) */
 const PAGE = 200;
@@ -118,6 +119,12 @@ export async function sweepNextCodeEmails(q?: Q): Promise<number> {
   /* a slot taken more than a day ago no longer counts (its window has passed): forgotten */
   for (const [id, h] of held) if (Date.now() - h.at >= DAY_MS) held.delete(id);
   const today = storeToday();
+  /* ended before their email could go: closed, and said once */
+  const ended = await pool.query(
+    `UPDATE store_next_codes SET email_state = 'done' WHERE used_order IS NULL AND email_state IS NULL AND ends < $1::date RETURNING order_number`,
+    [today],
+  );
+  if (ended.rows.length) console.warn(`[next-order codes] ${ended.rows.length} not emailed: past their last day before their email could go`);
   const tried = new Set<string>();
   let perDay: number | null = null;
   let sent = 0;
@@ -214,7 +221,7 @@ async function sendCodeEmail(pool: Q, c: { accountId: string; code: string; orde
   }
 
   const lang = o.lang === "en" ? "en" : "ar";
-  const words = nextCodeEmail(lang);
+  const words = nextCodeEmail(lang, noticeWay(o) === "delivery");
   const first = text(o.name).trim().split(/\s+/)[0] || (lang === "ar" ? "عميلنا" : "there");
   const fill = (s: string) => fillNotice(s, { name: first, order: orderNo(o.number), store: shop.store });
   const frame = orderNoticeFrame(lang, "delivered", o);
@@ -243,6 +250,11 @@ async function sendCodeEmail(pool: Q, c: { accountId: string; code: string; orde
   if (!keyAt) await note("sending", new Date(now), key);
   try {
     await resendTurn();
+    /* its last day ended while it waited its turn: a dead code is never emailed */
+    if (next.ends < storeToday()) {
+      console.warn(`[next-order codes] the code of order ${c.orderId} not emailed: its last day ended before its turn came`);
+      return (await done(), "skip");
+    }
     await sendEmail(email, { key: `next-code:${c.orderId}` });
     held.delete(id);
     await note("done", new Date(now), key);

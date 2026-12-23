@@ -11,7 +11,7 @@ inputs that are not API routes, and the checks every route shares.
 | Who is asking | `server/tickets.ts` `merchantRoute`, `server/documents.ts` `documentsRoute`, `app/api/instagram/guard.ts`, `server/staff.ts` `staffRoute`, `server/shoppers.ts` `currentShopper` | Signed in (401 otherwise), Diwan staff need the 2-step code and the route's permission (403). Merchant routes always use the session's own account id in every query (`account_id = $n`), never an id from the request, so one merchant can't reach another's orders, documents, tickets or campaigns. |
 | Cross-site requests (CSRF) | `server/auth.ts` `sameOrigin` | Every request that changes something must carry an `Origin` that is Bastah's own https address (`SITE_HOST`), never compared with the Host header. All 120-odd changing routes have it (column "Origin" below). Session cookies are http-only, `SameSite=Lax` (Diwan's `Strict`), `Secure` on https. |
 | Limits on tries | `server/auth.ts` `tooMany`, `tooManyAtStore`, `tooManyFor`, `reserveTry`, `signInTries` | Per visitor address, per store, per account or per mailbox, in memory (they start again after a deploy). Merchant routes share a ceiling of 600 calls per 10 minutes per account (`accountBusy`), every Diwan route 900 per staff member; the merchant routes without it have a limit of their own, and only the session questions (`/api/auth/me`, `/api/auth/logout`) have none. |
-| Body size | `server/auth.ts` `readJson` / `readJsonOr`, `app/api/media` `readBody` | Read piece by piece and dropped the moment it passes the route's limit (a missing or false Content-Length can't get past it). Not a JSON object: 400 "invalid"; too big: 413 "too-big". |
+| Body size | `server/auth.ts` `readJson` / `readJsonOr` / `readBytes` | Read piece by piece and dropped the moment it passes the route's limit (a missing or false Content-Length can't get past it). Not a JSON object: 400 "invalid"; too big: 413 "too-big". |
 | Form shape (new) | `server/forms.ts` (zod) | Sign-in, sign-up, password reset, 2-step, Diwan sign-in, shopper sign-in, and every public store form: each field the right type and no longer than a real form sends, before anything else reads the body. Unknown extra fields are let through (the routes never read them), so an older open page is not refused. |
 | Cleaning | `components/safe.ts` (`cleanLine`, `cleanLines`, `emailOf`, `safeUrl`, `safeColor`, `safeImage`, `safeStoredImage`, `cleanFileName`), `components/safeAccount.ts`, `components/safeOrder.ts`, `components/safeDesign.ts`, `components/records.ts` | Trims, cuts to the limit, removes control characters, `<` `>`, zero-width and direction-override characters; links only http(s); colours only `#rrggbb`; pictures only Bastah's own `/media/...` or picture data. Prices and stock are always recomputed from the store's saved catalog (`priceCart`), never taken from the request. |
 | Database | every `pool.query` / `c.query` | Parameterized (`$1`, `$2` ...). Where SQL text is put together, the pieces are fixed text from the code (column lists, sort orders picked from a fixed table, `$n` placeholders, whole numbers already parsed); a search's `%` and `_` are made literal (`likeOf`). A sort name from the address is looked up only among the table's own keys (`components/ownValue.ts`, fixed in this round). |
@@ -88,15 +88,15 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/auth/totp` | POST | sign-in in progress | yes | own | JSON max 500 B | - | zod + own |
 | `/api/auth/totp/setup` | GET, POST | merchant, own data | yes | own + account ceiling | JSON max 500 B | - | own |
 | `/api/badges` | GET, POST | merchant, own data | yes | account ceiling | JSON max 200 B | - | own |
-| `/api/campaigns/[id]` | GET, PUT, DELETE | merchant, own data | yes | account ceiling | JSON max 64_000 B | URL part | own |
-| `/api/campaigns/[id]/send` | POST | merchant, own data | yes | account ceiling | - | URL part | own |
+| `/api/campaigns/[id]` | GET, PUT, DELETE | merchant, own data | yes | account ceiling | JSON max 128_000 B | URL part | own |
+| `/api/campaigns/[id]/send` | POST | merchant, own data | yes | account ceiling | JSON max 64_000 B | URL part | own |
 | `/api/campaigns/audience` | GET | merchant, own data | read only | own + account ceiling | - | query | own |
 | `/api/campaigns` | GET, POST | merchant, own data | yes | account ceiling | JSON max 64_000 B | query | own |
 | `/api/campaigns/test` | POST | merchant, own data | yes | account ceiling | JSON max 64_000 B | - | own |
 | `/api/closed-months` | GET | merchant, own data | read only | account ceiling | - | query | own |
 | `/api/diwan/account/email` | GET, POST | staff | yes | own + staff ceiling | JSON max 1_000 B, staff password again | - | own |
 | `/api/diwan/activity` | GET | staff (audit.read) | read only | staff ceiling | - | query | own |
-| `/api/diwan/announcements/[id]` | PUT, PATCH, DELETE | staff (announce) | yes | staff ceiling | JSON max 50_000 / 500 B | URL part | own |
+| `/api/diwan/announcements/[id]` | PUT, PATCH, DELETE | staff (announce) | yes | staff ceiling | JSON max 100_000 / 500 B | URL part | own |
 | `/api/diwan/announcements` | GET, POST | staff (announce) | yes | staff ceiling | JSON max 50_000 B | query | own |
 | `/api/diwan/announcements/shops` | GET | staff (announce) | read only | staff ceiling | - | query | own |
 | `/api/diwan/auth/code` | POST | sign-in in progress | yes | own | JSON max 2_000 B | - | zod + own |
@@ -108,21 +108,22 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/diwan/campaigns/[id]` | GET | staff (shops.read) | read only | staff ceiling | - | URL part | own |
 | `/api/diwan/campaigns/[id]/stop` | POST | staff (shops.status) | yes | staff ceiling | - | URL part | own |
 | `/api/diwan/campaigns` | GET | staff (shops.read) | read only | staff ceiling | - | query | own |
-| `/api/diwan/complaints/[id]` | PATCH | staff (complaints) | yes | staff ceiling | JSON max 6_000 B | URL part | own |
+| `/api/diwan/complaints/[id]` | PATCH | staff (complaints) | yes | staff ceiling | JSON max 20_000 B | URL part | own |
 | `/api/diwan/complaints` | GET, POST | staff (complaints) | yes | staff ceiling | JSON max 6_000 B | query | own |
 | `/api/diwan/documents/[id]/file` | GET | staff (documents) | read only | staff ceiling | - | URL part | own |
 | `/api/diwan/documents/[id]` | POST | staff (documents) | yes | staff ceiling | JSON max 4_000 B | URL part | own |
 | `/api/diwan/documents` | GET | staff (documents) | read only | staff ceiling | - | query | own |
 | `/api/diwan/feedback` | GET | staff (tickets) | read only | staff ceiling | - | query | own |
 | `/api/diwan/funnel` | GET | staff (shops.read) | read only | staff ceiling | - | query | own |
-| `/api/diwan/marketplace/developers/[id]` | PATCH | staff (marketplace) | yes | staff ceiling | JSON max 4_000 B | URL part | own |
+| `/api/diwan/marketplace/developers/[id]` | PATCH | staff (marketplace) | yes | staff ceiling | JSON max 8_000 B | URL part | own |
 | `/api/diwan/marketplace/developers` | POST | staff (marketplace) | yes | staff ceiling | JSON max 4_000 B | - | own |
-| `/api/diwan/marketplace/items/[id]` | PATCH | staff (marketplace) | yes | staff ceiling | JSON max 6_000 B | URL part | own |
+| `/api/diwan/marketplace/items/[id]` | PATCH | staff (marketplace) | yes | staff ceiling | JSON max 12_000 B | URL part | own |
 | `/api/diwan/marketplace/items` | POST | staff (marketplace) | yes | staff ceiling | JSON max 6_000 B | - | own |
 | `/api/diwan/marketplace` | GET | staff (marketplace) | read only | staff ceiling | - | - | own |
 | `/api/diwan/media` | GET, DELETE | staff (shops.status) | yes | staff ceiling | JSON max 4_000 B, staff password again | query | own |
-| `/api/diwan/merchant-campaigns/[id]` | GET, PUT, DELETE | staff (announce) | yes | staff ceiling | JSON max 100_000 B | URL part | own |
-| `/api/diwan/merchant-campaigns/[id]/send` | POST | staff (announce) | yes | staff ceiling | - | URL part | own |
+| `/api/diwan/media` | POST | staff | yes | staff ceiling, own | bytes, capped | query | own |
+| `/api/diwan/merchant-campaigns/[id]` | GET, PUT, DELETE | staff (announce) | yes | staff ceiling | JSON max 200_000 B | URL part | own |
+| `/api/diwan/merchant-campaigns/[id]/send` | POST | staff (announce) | yes | staff ceiling | JSON max 100_000 B | URL part | own |
 | `/api/diwan/merchant-campaigns/[id]/stop` | POST | staff (announce) | yes | staff ceiling | - | URL part | own |
 | `/api/diwan/merchant-campaigns/count` | POST | staff (announce) | yes | staff ceiling | JSON max 2_000 B | - | own |
 | `/api/diwan/merchant-campaigns` | GET, POST | staff (announce) | yes | staff ceiling | JSON max 100_000 B | query | own |

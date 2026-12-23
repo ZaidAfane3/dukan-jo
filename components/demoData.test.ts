@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { notificationLink, type AppNotification } from "./notifications";
 import { demoSeed, TOUR_CARTS_KEY, TOUR_RETURNS_KEY, type TourCart } from "./demoData";
 
 /* The platform tour shows every dashboard feature with sample data (owner, 18 Dec 2026): these check that the made-up
@@ -54,6 +55,24 @@ describe.each(["ar", "en"] as const)("demoSeed (%s)", (lang) => {
     }
     const bell = JSON.parse(seed.session["seen-notifications"] ?? seed.local["seen-notifications"]) as { kind: string; params: { number?: string } }[];
     expect(bell.find((n) => n.kind === "returnRequested")?.params.number).toBe(String(list[0].number));
+  });
+
+  it("lists the bell newest first, and every notice leads somewhere real", () => {
+    const bell = JSON.parse(seed.session["seen-notifications"]) as AppNotification[];
+    expect(bell.map((n) => n.ts)).toEqual(bell.map((n) => n.ts).sort((a, b) => b - a));
+    const products = JSON.parse(seed.local["seen-products"]) as { id: number; name: string }[];
+    const tickets = JSON.parse(seed.session["seen-tickets"]) as { id: string }[];
+    for (const n of bell) {
+      /* a contact message opens its reply form instead of a page (DashboardBar.tsx pick) */
+      if (n.kind === "contactMessage") continue;
+      const link = notificationLink(n);
+      expect(link, n.kind).toBeTruthy();
+      const to = new URL(link ?? "", "https://x.test");
+      const open = to.searchParams.get("open");
+      if (to.pathname === "/products") expect(products.find((p) => String(p.id) === open)?.name).toBe(n.params.name);
+      if (to.pathname === "/orders") expect(orders.some((o) => String(o.id) === open)).toBe(true);
+      if (to.pathname === "/support") expect(tickets.some((t) => t.id === `#${to.searchParams.get("ticket")}`)).toBe(true);
+    }
   });
 
   it("has one deleted order in the archive, with its reason", () => {

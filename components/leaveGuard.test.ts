@@ -114,8 +114,8 @@ describe("the dashboard's forms", () => {
     expect(all.filter((f) => !guarded.includes(f.slice(0, -4)))).toEqual([]);
   });
   it("only one guard: no page keeps a watch of its own", () => {
-    const own = readdirSync(dir).filter((f) => f.endsWith(".tsx") && read(f).includes('addEventListener("beforeunload"')).sort();
-    expect(own).toEqual(["InfoPages.tsx", "LeaveAsk.tsx", "Support.tsx", "heldSend.tsx"]);
+    const own = readdirSync(dir, { recursive: true }).map((f) => String(f).replace(/\\/g, "/")).filter((f) => /(?<!\.test)\.tsx?$/.test(f) && read(f).includes('addEventListener("beforeunload"')).sort();
+    expect(own).toEqual(["InfoPages.tsx", "Support.tsx", "designer/Designer.tsx", "heldSend.tsx", "leaveWatch.ts", "serverSync.ts"]);
   });
   it("the search, the bell, the account menu and the toasts go through it", () => {
     for (const f of ["GlobalSearch.tsx", "DashboardBar.tsx", "ProfileMenu.tsx", "dash/Toast.tsx"]) expect(read(f)).toContain("leaveFirst(");

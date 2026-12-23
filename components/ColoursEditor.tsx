@@ -14,7 +14,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
-import { latin } from "./digits";
+import { typedCount } from "./records";
 import { COLOUR_MAX } from "./safeOrder";
 import { XIcon } from "./productFields";
 import { sizeMoves } from "./sizeMoves";
@@ -133,7 +133,7 @@ export function typedColourName(c: { ar: string; en: string }, v: string, l: Lan
   return oneLanguage && (!twin.trim() || twin === mine) ? { ar: v, en: v } : { [l]: v };
 }
 
-const digits = (v: string) => latin(v).replace(/[^0-9]/g, "").replace(/^0+(?=\d)/, "").slice(0, 6);
+const digits = (v: string) => typedCount(v).slice(0, 6);
 const count = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
 /** A colour's stock as typed: its cells together (with sizes) or its quantity */
 export const colourTotal = (c: ColourDraft, sized: boolean, sizeCount: number) => (sized ? c.cells.slice(0, sizeCount).reduce((n, v) => n + count(v), 0) : count(c.qty));
@@ -229,7 +229,10 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
     if (ok.length < take.length || take.length < list.length) setPicBad(id);
     const now = latest.current;
     if (!now.some((x) => x.id === id)) return;
-    onChange(now.map((x) => (x.id === id ? { ...x, images: [...x.images, ...ok].slice(0, COLOUR_MAX.pictures) } : x)));
+    const next = now.map((x) => (x.id === id ? { ...x, images: [...x.images, ...ok].slice(0, COLOUR_MAX.pictures) } : x));
+    /* kept here at once: another colour's pictures may finish before the page draws these */
+    latest.current = next;
+    onChange(next);
   };
   const sizeCount = sizes.length;
   const named0 = sizes.map((z) => z.name.trim());
@@ -278,7 +281,7 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
                     <span aria-hidden className="h-7 w-7 rounded-full border border-control" style={{ background: c.hex }} />
                   </button>
                   {picker === c.id && (
-                    <div role="dialog" aria-label={w.swatch} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setPicker(null))} className="absolute start-0 top-12 z-20 w-[244px] rounded-2xl border border-dk-line bg-white p-3 shadow-xl">
+                    <div role="dialog" aria-label={w.swatch} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), setPicker(null))} className="absolute start-0 top-12 z-20 w-[244px] rounded-2xl border border-dk-line bg-white p-3 shadow-xl">
                       <div className="grid grid-cols-7 gap-1.5">
                         {COLOUR_PRESETS.map((x) => (
                           <button

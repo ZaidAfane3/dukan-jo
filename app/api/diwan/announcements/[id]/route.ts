@@ -2,7 +2,9 @@ import { answer, readJson } from "@/server/auth";
 import { db } from "@/server/db";
 import { cleanAnnouncement } from "@/server/announce";
 import { cleanWhen } from "@/server/audience";
+import { changedMeanwhile, sameValue } from "@/server/sameSetting";
 import { audit, staffRoute } from "@/server/staff";
+import { inTransaction } from "@/server/tickets";
 import { plainParams } from "@/server/crypto";
 import { oneAnnouncement } from "../rows";
 
@@ -13,41 +15,54 @@ const idOf = (v: string | undefined) => (/^\d{1,15}$/.test(v ?? "") ? v! : null)
 /** Edits an announcement (the shops that already read it keep their read). A draft can be saved again as a draft
     ({ draft: true }) or published (anything else). One already published never goes back to being a draft: merchants may
     have seen it. Publishing a draft dates it from now at the earliest, so it is at the top of the bell, not where it was
-    first written. */
+    first written.
+    `was`: the announcement the form was filled from (the page's wordsOf); 409 "changed" with the row as it is
+    now when another staff member edited, published or ended it since, and nothing is saved. */
 export const PUT = staffRoute("announce", async (req, staff, ctx) => {
   const id = idOf(ctx.params.id);
-  const body = await readJson(req, 50_000);
+  const body = await readJson(req, 100_000);
   if (!id || !body) return answer({ result: "bad" }, 400);
   const draft = body.draft === true;
   const a = await cleanAnnouncement(body, draft);
   if ("bad" in a) return answer({ result: "bad", field: a.bad }, 400);
-  const pool = await db();
-  const was = (await pool.query(`SELECT draft FROM announcements WHERE id = $1`, [id])).rows[0];
-  if (!was) return answer({ result: "none" }, 404);
-  if (draft && !was.draft) return answer({ result: "bad", field: "draft" }, 400);
-  /* publishing a draft starts it now at the earliest (below), so its end must be after now too: a draft whose end has
-     passed while it waited would go straight to Past and no merchant would ever see it */
-  if (was.draft && !draft && a.endsAt && a.endsAt <= new Date(Math.max(a.startsAt.getTime(), Date.now()))) {
-    return answer({ result: "bad", field: "endsAt" }, 400);
-  }
-  const { rowCount } = await pool.query(
-    `UPDATE announcements SET title_en = $2, title_ar = $3, body_en = $4, body_ar = $5, audience = $6, banner = $7,
-            starts_at = CASE WHEN draft AND NOT $10::boolean THEN GREATEST($8::timestamptz, now()) ELSE $8::timestamptz END,
-            ends_at = $9, draft = $10,
-            /* an edit that puts its end back in the future makes it current again: no longer "ended early" */
-            ended_at = CASE WHEN $9::timestamptz IS NULL OR $9::timestamptz > now() THEN NULL ELSE ended_at END,
-            ended_by = CASE WHEN $9::timestamptz IS NULL OR $9::timestamptz > now() THEN NULL ELSE ended_by END
-      WHERE id = $1 AND (draft OR NOT $10::boolean)`,
-    plainParams([id, a.titleEn, a.titleAr, a.bodyEn, a.bodyAr, JSON.stringify(a.audience), a.banner, a.startsAt, a.endsAt, draft]),
-  );
-  /* nothing changed: deleted meanwhile, or (saved as a draft) published meanwhile by another staff member: the check above
-     read it before that, and a published one never goes back to being a draft */
-  if (!rowCount) {
-    const now = (await pool.query(`SELECT draft FROM announcements WHERE id = $1`, [id])).rows[0];
-    return now ? answer({ result: "bad", field: "draft" }, 400) : answer({ result: "none" }, 404);
-  }
+  const out = await inTransaction(async (c): Promise<"none" | "draft" | "endsAt" | "same" | "changed" | { wasDraft: boolean }> => {
+    const was = (await c.query(`SELECT draft, title_en, title_ar, body_en, body_ar, audience, banner, starts_at, ends_at FROM announcements WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+    if (!was) return "none";
+    const now = {
+      draft: was.draft, titleEn: was.title_en, titleAr: was.title_ar, bodyEn: was.body_en, bodyAr: was.body_ar, audience: was.audience, banner: was.banner,
+      startsAt: was.starts_at, endsAt: was.ends_at,
+    };
+    if (changedMeanwhile(body.was, now)) {
+      /* the same save sent again after a lost answer is already there (a draft published starts at the moment it was
+         published, so its start is not compared) */
+      const opened = body.was as { draft?: unknown } | null;
+      const start = opened?.draft === true && !draft ? { startsAt: null } : {};
+      return sameValue({ ...a, draft, ...start }, { ...now, ...start }) ? "same" : "changed";
+    }
+    if (draft && !was.draft) return "draft";
+    /* publishing a draft starts it now at the earliest (below), so its end must be after now too: a draft whose end has
+       passed while it waited would go straight to Past and no merchant would ever see it */
+    if (was.draft && !draft && a.endsAt && a.endsAt <= new Date(Math.max(a.startsAt.getTime(), Date.now()))) {
+      return "endsAt";
+    }
+    await c.query(
+      `UPDATE announcements SET title_en = $2, title_ar = $3, body_en = $4, body_ar = $5, audience = $6, banner = $7,
+              starts_at = CASE WHEN draft AND NOT $10::boolean THEN GREATEST($8::timestamptz, now()) ELSE $8::timestamptz END,
+              ends_at = $9, draft = $10,
+              /* an edit that puts its end back in the future makes it current again: no longer "ended early" */
+              ended_at = CASE WHEN $9::timestamptz IS NULL OR $9::timestamptz > now() THEN NULL ELSE ended_at END,
+              ended_by = CASE WHEN $9::timestamptz IS NULL OR $9::timestamptz > now() THEN NULL ELSE ended_by END
+        WHERE id = $1`,
+      plainParams([id, a.titleEn, a.titleAr, a.bodyEn, a.bodyAr, JSON.stringify(a.audience), a.banner, a.startsAt, a.endsAt, draft]),
+    );
+    return { wasDraft: was.draft };
+  });
+  if (out === "none") return answer({ result: "none" }, 404);
+  if (out === "draft" || out === "endsAt") return answer({ result: "bad", field: out }, 400);
+  if (out === "same") return answer({ result: "ok", row: await oneAnnouncement(id) });
+  if (out === "changed") return answer({ result: "changed", row: await oneAnnouncement(id) }, 409);
   /* a draft published now is its first time out, so the log says "created" for it, like a new one published at once */
-  await audit(req, staff.id, was.draft && !draft ? "announcement.create" : "announcement.edit", { type: "announcement", id }, null, {
+  await audit(req, staff.id, out.wasDraft && !draft ? "announcement.create" : "announcement.edit", { type: "announcement", id }, null, {
     title: a.titleEn || a.titleAr, audience: a.audience, banner: a.banner, ...(draft ? { draft: true } : {}),
   });
   /* the row as the list shows it now, so Diwan can update it in the list at once */
@@ -74,25 +89,25 @@ export const PATCH = staffRoute("announce", async (req, staff, ctx) => {
       `UPDATE announcements n SET starts_at = LEAST(n.starts_at, now()), restarted_at = now(), ends_at = $2, ended_at = NULL, ended_by = NULL
          FROM announcements o
         WHERE n.id = $1 AND o.id = n.id AND NOT n.draft AND n.ends_at IS NOT NULL AND n.ends_at <= now()
-        RETURNING n.title_en, o.starts_at AS was_start, o.ends_at AS was_end`,
+        RETURNING n.title_en, n.title_ar, o.starts_at AS was_start, o.ends_at AS was_end`,
       [id, endsAt],
     );
     if (!rows[0]) return answer({ result: "none" }, 404);
     /* the run before, so the activity log keeps when it ran the first time */
     await audit(req, staff.id, "announcement.restart", { type: "announcement", id }, null, {
-      title: rows[0].title_en, before: { startsAt: rows[0].was_start, endsAt: rows[0].was_end }, endsAt,
+      title: rows[0].title_en || rows[0].title_ar, before: { startsAt: rows[0].was_start, endsAt: rows[0].was_end }, endsAt,
     });
     return answer({ result: "ok" });
   }
 
   const { rows } = await pool.query(
     `UPDATE announcements SET ends_at = now(), starts_at = LEAST(starts_at, now()), ended_at = now(), ended_by = $2
-      WHERE id = $1 AND NOT draft AND (ends_at IS NULL OR ends_at > now()) RETURNING title_en`,
+      WHERE id = $1 AND NOT draft AND (ends_at IS NULL OR ends_at > now()) RETURNING title_en, title_ar`,
     [id, staff.id],
   );
   if (!rows[0]) return answer({ result: "none" }, 404);
   /* the title, so the activity log says which announcement ended */
-  await audit(req, staff.id, "announcement.end", { type: "announcement", id }, null, { title: rows[0].title_en });
+  await audit(req, staff.id, "announcement.end", { type: "announcement", id }, null, { title: rows[0].title_en || rows[0].title_ar });
   return answer({ result: "ok" });
 });
 
@@ -100,8 +115,8 @@ export const PATCH = staffRoute("announce", async (req, staff, ctx) => {
 export const DELETE = staffRoute("announce", async (req, staff, ctx) => {
   const id = idOf(ctx.params.id);
   if (!id) return answer({ result: "bad" }, 400);
-  const { rows } = await (await db()).query(`DELETE FROM announcements WHERE id = $1 RETURNING title_en`, [id]);
+  const { rows } = await (await db()).query(`DELETE FROM announcements WHERE id = $1 RETURNING title_en, title_ar`, [id]);
   if (!rows[0]) return answer({ result: "none" }, 404);
-  await audit(req, staff.id, "announcement.delete", { type: "announcement", id }, null, { title: rows[0].title_en });
+  await audit(req, staff.id, "announcement.delete", { type: "announcement", id }, null, { title: rows[0].title_en || rows[0].title_ar });
   return answer({ result: "ok" });
 });

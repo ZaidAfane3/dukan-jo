@@ -19,6 +19,10 @@ export function mulberry32(seed: number) {
   };
 }
 
+/** The bar or point of a chart that is pointed at, only while the chart still has it. A tap keeps its place on a phone, so
+    a shorter period (a year, then this month) can come with a place past its last day: nothing is pointed at then. */
+export const pointed = (at: number | null, points: number): number | null => (at !== null && at >= 0 && at < points ? at : null);
+
 /** Decimals for a percentage: one when it has a tenth, none when it is whole (0%, 25%, never 0.0% or 25.0%) */
 export const pctDecimals = (v: number) => (Number.isInteger(Math.round(v * 10) / 10) ? 0 : 1);
 

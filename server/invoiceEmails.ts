@@ -1,7 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { storeHome } from "@/components/campaignRules";
 import { dateLocale, type Lang } from "@/components/content";
-import { pagesForShow, starterLegalPages } from "@/components/diwan/platformSettings";
+import { pagesForShow } from "@/components/diwan/platformSettings";
+import { feeIsOpen } from "@/components/feeOpen";
 import { BOARD_STAGES, INVOICE_KEY, invoiceWords, type InvoiceSettings } from "@/components/ordersContent";
 import { cleanInvoice, taxNumber } from "@/components/records";
 import { safeStoredImage } from "@/components/safe";
@@ -22,8 +23,11 @@ import { blind } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail } from "./email";
 import { invoiceEmail } from "./emailWords";
+import { startingPages } from "./legalPages";
 import { orderForEmail } from "./orderEmailData";
+import { storeReturns } from "./returns";
 import { readSetting, readSettings } from "./settings";
+import { returnDaysOf } from "@/components/returnsPromise";
 
 /* The store's invoice, emailed to its customer (owner, 14 Dec 2026: «متى تُرسل الفاتورة» now sends it).
 
@@ -242,7 +246,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   /* older than Diwan's days (read now, so a change there applies to the links already sent too) */
   if (now - who.sent > sw.invoice_emails.days * 24 * 60 * 60) return { why: "expired", store: named() };
   const { rows: orders } = await pool.query(
-    `SELECT number, created_at, status, items, subtotal, discount, delivery_fee, total, fulfil, ship_by, payment_method, customer_name, city, address, notes, delivery_note, tax_number
+    `SELECT number, created_at, status, items, subtotal, discount, delivery_fee, total, fulfil, ship_by, fee_open, payment_method, customer_name, city, address, notes, delivery_note, tax_number
        FROM store_orders WHERE id = $1 AND account_id = $2`,
     [who.orderId, who.accountId],
   );
@@ -262,9 +266,11 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   const logo: LogoConfig = { kind, sample: (lg && typeof lg.sample === "string" ? lg.sample : "shop") as LogoConfig["sample"], image: kind === "image" ? safeStoredImage(safePicture(lg?.image) ?? "") : "" };
 
   /* the store's own return policy (its published return page), as the merchant's printed invoice has it */
-  const pages = (data.has("seen-pages") ? sanitizePages(parse(data.get("seen-pages"))) : undefined) ?? starterLegalPages(sw.store_legal_templates);
+  const pages = (data.has("seen-pages") ? sanitizePages(parse(data.get("seen-pages"))) : undefined) ?? sanitizePages(parse(await startingPages(pool, who.accountId))) ?? [];
+  /* the days its customers can ask for a return in; a failure names none */
+  const returnDays = await storeReturns(who.accountId, pool).then(returnDaysOf).catch((e) => (console.error("[invoice returns]", who.accountId, e), null));
   type Shown = Parameters<typeof pagesForShow>[0][number] & { published?: boolean };
-  const page = pagesForShow(pages as Shown[], sw.store_legal_templates, sw.info_pages).find((p) => p.type === 1 && p.published === true);
+  const page = pagesForShow(pages as Shown[], sw.store_legal_templates, sw.info_pages, returnDays).find((p) => p.type === 1 && p.published === true);
   let policy = "";
   if (page) {
     const lines = (page.content[L] || page.content[L === "ar" ? "en" : "ar"] || "").split(/\n+/).map((x) => x.trim()).filter(Boolean);
@@ -314,6 +320,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
       items,
       subtotal: Number(o.subtotal) || 0,
       delivery: pickup ? 0 : Number(o.delivery_fee) || 0,
+      ...(feeIsOpen({ feeOpen: o.fee_open, delivery: o.delivery_fee, ships: !pickup && o.ship_by !== "none" }) ? { feeOpen: true as const } : {}),
       ...(discount ? { discount } : {}),
       ...(vat ? { vat } : {}),
       ...(taxNo !== undefined ? { taxNumber: taxNo } : {}),

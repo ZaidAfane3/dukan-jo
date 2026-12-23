@@ -105,20 +105,28 @@ const MIME = { png: "image/png", jpeg: "image/jpeg", webp: "image/webp", gif: "i
 export const SERVED_MIME: ReadonlySet<string> = new Set(Object.values(MIME));
 
 /** "space": the platform as a whole has no room left (storageFull), whatever this account keeps */
-export type MediaProblem = "invalid" | "too-big" | "full" | "space" | "plan";
+export type MediaProblem = "invalid" | "too-big" | "full" | "day" | "space" | "plan";
 
 /** What a file really is, from its bytes: a picture (or, for the page background, a video) of a kind and size the
     kind accepts, complete, and not a huge picture. Its type comes from those bytes, never from a name or a header. A
     video must be built like a real one (its boxes fit from the first byte to the last and it has a video track,
     server/mediaBytes.ts): "ftyp" at byte 4 is not enough. An HEIC or AVIF photo, which starts like an MP4, is
     refused by checkImageBytes (its brand). */
-export function checkMedia(bytes: Uint8Array, kind: MediaKind): { mime: string } | { problem: Exclude<MediaProblem, "full" | "space"> } {
+export function checkMedia(bytes: Uint8Array, kind: MediaKind): { mime: string } | { problem: Exclude<MediaProblem, "full" | "day" | "space"> } {
   const check = checkImageBytes(bytes, mediaRule(kind));
   if ("problem" in check) return { problem: check.problem === "size" ? "too-big" : "invalid" };
   if (check.kind === "svg" || check.kind === "pdf") return { problem: "invalid" };
   if ((check.kind === "mp4" || check.kind === "webm") && !videoLooksReal(bytes, check.kind)) return { problem: "invalid" };
   return { mime: MIME[check.kind] };
 }
+
+/* whether a file starts like a video its kind takes (only the page background's does), without reading it through
+   (checkMedia does) */
+const isVideo = (bytes: Uint8Array, kind: MediaKind): boolean => {
+  if (kind !== "background") return false;
+  const check = checkImageBytes(bytes, mediaRule(kind));
+  return "kind" in check && (check.kind === "mp4" || check.kind === "webm");
+};
 
 /* ---------------- the room left on the platform ---------------- */
 
@@ -172,12 +180,20 @@ async function inTx<T>(pool: Pool, fn: (c: PoolClient) => Promise<T>): Promise<T
 
 /** Keeps one file for an account. The same bytes sent again by the same account give the file it already has. Refused:
     "invalid" (not a picture or video this kind takes, or a file Diwan took down), "too-big" (over the file's limit),
-    "plan" (a video, and his plan has no background video), "full" (the account would go over its plan's total, or over what it may send in a day, even after files no page uses any
-    more were cleared), "space" (the platform has no room left, storageFull).
+    "plan" (a video, and his plan has no background video), "full" (the account would go over its plan's total, even after files no page uses any
+    more were cleared), "day" (over what it may send in a day, the same way), "space" (the platform has no room left, storageFull).
     The file's hidden data (EXIF with GPS, XMP, comments; a video's place and device) is taken out first
     (server/mediaBytes.ts), whichever way it came: a page redraws most pictures, but a GIF, an animated WebP, a video
-    or a file sent straight to the API arrive as they were made. */
-export async function putMedia(pool: Pool, accountId: string, kind: MediaKind, data: Uint8Array): Promise<PutResult> {
+    or a file sent straight to the API arrive as they were made.
+    accountId null: a file staff send for a platform design (app/api/diwan/media). It is the platform's from the start,
+    so no store's plan, room or day counts it, and no store's sweep or closing takes it. */
+export async function putMedia(pool: Pool, accountId: string | null, kind: MediaKind, data: Uint8Array): Promise<PutResult> {
+  /* a video (known from its first bytes) his plan does not have is refused before it is read through: that is the most
+     work a file asks for. One he already keeps goes on, and is given back below. Asked again under the lock. */
+  if (accountId !== null && isVideo(data, kind) && !planHas(await planOf(accountId, pool), "backgroundVideo")) {
+    const { rows } = await pool.query(`SELECT 1 FROM media WHERE account_id = $1 AND sha256 = $2`, [accountId, createHash("sha256").update(data).digest("hex")]);
+    if (!rows.length) return { ok: false, problem: "plan" };
+  }
   const sent = checkMedia(data, kind);
   if ("problem" in sent) return { ok: false, problem: sent.problem };
   const fileKind = kindOfMime(sent.mime);
@@ -197,27 +213,31 @@ export async function putMedia(pool: Pool, accountId: string, kind: MediaKind, d
   const attempt = () =>
     inTx(pool, async (c): Promise<PutResult> => {
       /* one file at a time per account, so two sent together can't both slip under the limit */
-      await c.query(`SELECT id FROM accounts WHERE id = $1 FOR UPDATE`, [accountId]);
-      const same = await c.query(`SELECT id, bytes FROM media WHERE account_id = $1 AND sha256 = $2`, [accountId, sha256]);
+      if (accountId === null) await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('media-platform', 0))`);
+      else await c.query(`SELECT id FROM accounts WHERE id = $1 FOR UPDATE`, [accountId]);
+      const same = await c.query(`SELECT id, bytes FROM media WHERE ${accountId === null ? "account_id IS NULL AND sha256 = $1" : "sha256 = $1 AND account_id = $2"} LIMIT 1`, accountId === null ? [sha256] : [sha256, accountId]);
       if (same.rows[0]) {
-        givenAgainNow(accountId, same.rows[0].id);
+        if (accountId !== null) givenAgainNow(accountId, same.rows[0].id);
         /* in use again from now: the sweep starts counting its unused time again, also after a restart of this server */
         await c.query(`UPDATE media SET unused_since = NULL WHERE id = $1 AND unused_since IS NOT NULL`, [same.rows[0].id]);
         return { ok: true, id: same.rows[0].id, url: mediaUrl(same.rows[0].id), bytes: same.rows[0].bytes, existed: true };
       }
-      /* his plan, through this transaction's own connection: a page background's video only on a plan that has it, and
-         the room his plan gives (server/plans.ts) */
-      const plan = await planOf(accountId, c);
-      if (checked.mime.startsWith("video/") && !planHas(plan, "backgroundVideo")) return { ok: false, problem: "plan" };
-      const used = await c.query(
-        `SELECT count(*)::int AS n, COALESCE(sum(bytes), 0)::bigint AS total,
-                COALESCE(sum(bytes) FILTER (WHERE created_at > now() - interval '1 day'), 0)::bigint AS day
-           FROM media WHERE account_id = $1`,
-        [accountId],
-      );
-      const u = used.rows[0];
-      if (u.n + 1 > MEDIA_LIMITS.accountFiles || Number(u.total) + bytes.length > pictureBytes(plan.setting, plan.active) || Number(u.day) + bytes.length > MEDIA_LIMITS.accountDayBytes) {
-        return { ok: false, problem: "full" };
+      if (accountId !== null) {
+        /* his plan, through this transaction's own connection: a page background's video only on a plan that has it, and
+           the room his plan gives (server/plans.ts) */
+        const plan = await planOf(accountId, c);
+        if (checked.mime.startsWith("video/") && !planHas(plan, "backgroundVideo")) return { ok: false, problem: "plan" };
+        const used = await c.query(
+          `SELECT count(*)::int AS n, COALESCE(sum(bytes), 0)::bigint AS total,
+                  COALESCE(sum(bytes) FILTER (WHERE created_at > now() - interval '1 day'), 0)::bigint AS day
+             FROM media WHERE account_id = $1`,
+          [accountId],
+        );
+        const u = used.rows[0];
+        if (u.n + 1 > MEDIA_LIMITS.accountFiles || Number(u.total) + bytes.length > pictureBytes(plan.setting, plan.active)) {
+          return { ok: false, problem: "full" };
+        }
+        if (Number(u.day) + bytes.length > MEDIA_LIMITS.accountDayBytes) return { ok: false, problem: "day" };
       }
       if (await storageFull(c, bytes.length)) return { ok: false, problem: "space" };
       const id = newId();
@@ -228,8 +248,9 @@ export async function putMedia(pool: Pool, accountId: string, kind: MediaKind, d
 
   const first = await attempt();
   /* a store that keeps sending: what its pages no longer use is cleared now and then, not only once it is full */
+  if (accountId === null) return first;
   if (first.ok && !first.existed) sweepSoon(pool, accountId);
-  if (first.ok || first.problem !== "full") return first;
+  if (first.ok || (first.problem !== "full" && first.problem !== "day")) return first;
   /* full: files no saved page uses any more (a replaced photo, a cut picture tried before the last one) are cleared,
      at most every few minutes (otherwise each next picture of a full store reads all its saved data again). Here the
      wait is FULL_UNUSED_HOURS, not UNUSED_DAYS: a store at its limit that removed photos to make room would otherwise
@@ -412,8 +433,8 @@ async function sweepInTx(c: Query, accountId: string, hours: number): Promise<{ 
   /* the orders customers placed keep the photo each product had then, long after the product changed it */
   const orders = await c.query(`SELECT items::text AS v FROM store_orders WHERE account_id = $1 AND items::text LIKE '%/media/%'`, [accountId]);
   for (const r of orders.rows) mediaIdsIn(String(r.v)).forEach((id) => used.add(id));
-  /* a staff member signed in as a merchant uploads the pictures of the theme store's designs and the starter design
-     under that merchant's account, but saves them outside it: whatever the platform's designs and settings use stays */
+  /* a theme store design copied from this store names its files, saved outside it: whatever the platform's designs and
+     settings use stays */
   const platform = await c.query(
     `SELECT design::text AS v FROM catalog_themes WHERE design::text LIKE '%/media/%'
      UNION ALL SELECT value::text FROM platform_settings WHERE value::text LIKE '%/media/%'`,
@@ -436,10 +457,10 @@ async function sweepInTx(c: Query, accountId: string, hours: number): Promise<{ 
 
 /* ---------------- files the platform owns ---------------- */
 
-/** Hands the files a platform design uses (a theme store design, the starter design) to the platform. Staff upload them
-    from the designer while signed in as some merchant, so they were kept under that merchant's account: they used up
-    its room and would go with it if it were deleted. Owned by no account (account_id NULL), they count against no one
-    and no account's sweep touches them. Gives how many files moved. */
+/** Hands the files a platform design uses (a theme store design, the starter design) to the platform. The designer sends
+    staff's new pictures as the platform's own (app/api/diwan/media), but a design copied from a merchant's store, or
+    made before that, names files kept under his account: they would go with it if it were deleted. Owned by no account
+    (account_id NULL), they count against no one and no account's sweep touches them. Gives how many files moved. */
 export async function adoptPlatformMedia(pool: Query, text: string): Promise<number> {
   const ids = Array.from(new Set(mediaIdsIn(text)));
   if (!ids.length) return 0;
@@ -512,7 +533,7 @@ export async function movePicturesOut(pool: Pool, accountId: string, key: string
     const bytes = dataUrlBytes(text);
     if (!bytes) return null;
     const r = await putMedia(pool, accountId, kind, bytes);
-    if (!r.ok && (r.problem === "full" || r.problem === "space")) full = true;
+    if (!r.ok && (r.problem === "full" || r.problem === "day" || r.problem === "space")) full = true;
     return r.ok ? r.url : null;
   });
 }

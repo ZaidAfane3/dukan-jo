@@ -19,6 +19,9 @@ beforeEach(async () => {
     get state() {
       return list[at].state;
     },
+    get length() {
+      return list.length;
+    },
     pushState: (state: Entry["state"], _: string, url?: string) => {
       list = [...list.slice(0, at + 1), { state, url: abs(url) }];
       at++;
@@ -76,5 +79,124 @@ describe("the extra step", () => {
     step.addLeaveStep();
     window.history.replaceState(list[at].state, "", "/orders");
     expect(step.onLeaveStep()).toBe(false);
+  });
+});
+
+describe("the browser's Back while something is not saved (the dashboard's forms and the designer)", () => {
+  let pops: (() => void)[];
+  let asks: (() => void)[];
+  let held: boolean;
+  const go = (n: number) => {
+    at = Math.max(0, Math.min(list.length - 1, at + n));
+    pops.slice().forEach((f) => f());
+  };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    pops = [];
+    asks = [];
+    held = true;
+    Object.assign(window.history, { go, forward: () => go(1), back: () => go(-1) });
+    Object.assign(window, {
+      setTimeout: (f: () => void, ms: number) => setTimeout(f, ms),
+      clearTimeout: (n: ReturnType<typeof setTimeout>) => clearTimeout(n),
+      addEventListener: (_: string, f: () => void) => pops.push(f),
+      removeEventListener: (_: string, f: () => void) => (pops = pops.filter((x) => x !== f)),
+    });
+    vi.stubGlobal("document", { addEventListener: () => {}, removeEventListener: () => {} });
+  });
+  afterEach(() => vi.useRealTimers());
+  const watch = (home = () => {}) => step.askOnBack({ held: () => held, ask: (then) => asks.push(then), home });
+
+  it("asks at every Back, on the one step, and Yes leaves with no Back left over", () => {
+    watch();
+    for (let i = 1; i <= 3; i++) {
+      go(-1);
+      vi.advanceTimersByTime(400);
+      expect([asks.length, at, list.length]).toEqual([i, 2, 3]);
+    }
+    guard.releaseLeave();
+    asks[2]();
+    expect(paths()[at]).toBe("/wallet");
+  });
+
+  it("with nothing before this page, Yes opens the home page", () => {
+    list = [list[1]];
+    at = 0;
+    const home = vi.fn();
+    watch(home);
+    go(-1);
+    guard.releaseLeave();
+    asks[0]();
+    expect(home).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(5_000);
+    expect(home).toHaveBeenCalledOnce();
+  });
+
+  it("a Back that takes long is waited for: the home page never opens over it", () => {
+    const home = vi.fn();
+    watch(home);
+    go(-1);
+    guard.releaseLeave();
+    const slow = vi.fn();
+    Object.assign(window.history, { go: slow });
+    asks[0]();
+    vi.advanceTimersByTime(10_000);
+    expect(slow).toHaveBeenCalledExactlyOnceWith(-2);
+    expect(home).not.toHaveBeenCalled();
+  });
+
+  it("knows it after a reload too, and a page opened after this one is not one before it", () => {
+    list = [list[1]];
+    at = 0;
+    const home = vi.fn();
+    watch(home)();
+    /* reloaded on the step, with other pages ahead of it */
+    list.push({ state: null, url: `${B}/wallet` }, { state: null, url: `${B}/orders` });
+    watch(home);
+    go(-1);
+    asks[0]();
+    expect(home).toHaveBeenCalledOnce();
+  });
+
+  it("a filter or a tab changed while the step is there: still one step, and the address stays as changed", () => {
+    watch();
+    window.history.replaceState(null, "", "/settings?tab=2");
+    expect([step.onLeaveStep(), list.length]).toEqual([true, 3]);
+    go(-1);
+    vi.advanceTimersByTime(400);
+    expect([asks.length, at, paths()]).toEqual([1, 2, ["/wallet", "/settings?tab=2", "/settings?tab=2"]]);
+    guard.releaseLeave();
+    asks[0]();
+    expect(paths()[at]).toBe("/wallet");
+  });
+
+  it("saved after a filter changed: the page under the step takes the changed address", () => {
+    watch()();
+    window.history.replaceState(null, "", "/settings?tab=2");
+    const stop = step.dropLeaveStep();
+    vi.advanceTimersByTime(500);
+    expect([at, paths()[at], step.onLeaveStep()]).toEqual([1, "/settings?tab=2", false]);
+    stop();
+  });
+
+  it("yes to another row of the same page (the address replaced): the step goes once the leaving is over", () => {
+    watch()();
+    guard.releaseLeave();
+    window.history.replaceState({ __NA: true }, "", "/settings?t=2");
+    const stop = step.dropLeaveStep();
+    vi.advanceTimersByTime(500);
+    expect(at).toBe(2);
+    vi.advanceTimersByTime(1700);
+    expect([at, paths()[at]]).toEqual([1, "/settings?t=2"]);
+    stop();
+  });
+
+  it("saved, or loaded again with nothing changed: the step goes", () => {
+    watch()();
+    expect(at).toBe(2);
+    const stop = step.dropLeaveStep();
+    vi.advanceTimersByTime(500);
+    expect([paths()[at], step.onLeaveStep()]).toEqual(["/settings", false]);
+    stop();
   });
 });

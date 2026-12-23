@@ -12,7 +12,7 @@ import type { Lang } from "./content";
 import { UNDO_TOAST_MS, canUndo, hideUndo, hideUndoNote, runUndo, useUndo } from "./undo";
 import { dismissToast, toast as showToast, updateToast, type ToastInput } from "./dash/Toast";
 
-const words: Record<Lang, { undo: string; undoHint: string; close: string; undone: string; changed: string; offline: string }> = {
+const words: Record<Lang, { undo: string; undoHint: string; close: string; undone: string; changed: string; offline: string; refused: string }> = {
   en: {
     undo: "Undo",
     undoHint: "Undo (Ctrl+Z or ⌘Z)",
@@ -20,6 +20,7 @@ const words: Record<Lang, { undo: string; undoHint: string; close: string; undon
     undone: "Undone",
     changed: "Can't undo: it changed since.",
     offline: "Can't undo right now: no connection. Check your connection and try again.",
+    refused: "Can't undo: Bastah didn't accept the change.",
   },
   ar: {
     undo: "تراجع",
@@ -28,6 +29,7 @@ const words: Record<Lang, { undo: string; undoHint: string; close: string; undon
     undone: "تم التراجع",
     changed: "تعذّر التراجع: تغيّر منذ ذلك الحين.",
     offline: "تعذّر التراجع الآن: لا يوجد اتصال. تحقق من اتصالك وحاول مرة أخرى.",
+    refused: "تعذّر التراجع: لم تقبل بسطة التغيير.",
   },
 };
 
@@ -43,10 +45,12 @@ const typingIn = (t: EventTarget | null) => {
 };
 
 /** Shows (or keeps up to date) the stack's toast under this key, and takes the one shown before it away. `stay`: what
-    the one before becomes when a newer one takes its place (it stays in the stack, behind the new one) */
-function useStackToast(key: string | null, input: () => ToastInput, deps: unknown[], stay?: (t: ToastInput) => ToastInput) {
+    the one before becomes when a newer one takes its place (it stays in the stack, behind the new one). `since`: a new
+    value starts its time again */
+function useStackToast(key: string | null, input: () => ToastInput, deps: unknown[], stay?: (t: ToastInput) => ToastInput, since = 0) {
   const prev = useRef<string | null>(null);
   const last = useRef<ToastInput | null>(null);
+  const from = useRef(since);
   useEffect(() => {
     if (prev.current && prev.current !== key) {
       if (key && stay && last.current) updateToast(prev.current, stay(last.current), { restart: true });
@@ -57,9 +61,10 @@ function useStackToast(key: string | null, input: () => ToastInput, deps: unknow
     if (!key) return;
     const t = { ...input(), key };
     last.current = t;
-    if (!updateToast(key, t)) showToast(t);
+    if (!updateToast(key, t, { restart: from.current !== since })) showToast(t);
+    from.current = since;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, ...deps]);
+  }, [key, since, ...deps]);
 }
 
 export function UndoToast() {
@@ -109,6 +114,8 @@ export function UndoToast() {
     /* a newer change took its place: it stays behind the new one for a moment as a plain note of what was done (its
        Undo goes: only the newest change has the button, Ctrl+Z still goes back step by step) */
     (t) => ({ key: t.key, tone: "none", title: t.title, duration: 3200 }),
+    /* an undo that could not reach the server can be tried again: its time starts again (undo.ts) */
+    toast?.at,
   );
 
   /* "Undone" / "Can't undo" shows for a moment */
@@ -118,7 +125,7 @@ export function UndoToast() {
       const id = note!.id;
       return {
         tone: note!.kind === "undone" ? "good" : "warn",
-        title: note!.kind === "undone" ? w.undone : note!.kind === "offline" ? w.offline : w.changed,
+        title: w[note!.kind],
         duration: note!.kind === "undone" ? 2200 : 4000,
         onTimeout: () => hideUndoNote(id),
       };

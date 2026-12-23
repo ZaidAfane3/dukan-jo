@@ -35,22 +35,23 @@ const ROW = {
 };
 const INVOICE = { taxOn: true, taxNumber: "123456789", zeroTax: true, invoiceLang: "en", summary: true };
 /* what the mocked database answers (a test may change them, then puts them back) */
-const fake = { invoice: INVOICE as Record<string, unknown>, row: ROW as Record<string, unknown> };
+const fake = { invoice: INVOICE as Record<string, unknown>, row: ROW as Record<string, unknown>, since: null as Date | null, returns: null as Record<string, unknown> | null };
 
 vi.mock("@/server/crypto", () => ({ blind: (s: string) => "f".repeat(64) + s.length.toString(16).padStart(4, "0") }));
 vi.mock("@/server/settings", async () => {
   const { SETTING_DEFAULTS } = await import("@/components/diwan/platformSettings");
   return {
     readSettings: async () => ({ ...SETTING_DEFAULTS, invoice_emails: { ...SETTING_DEFAULTS.invoice_emails, on: true, days: 30 } }),
-    readSetting: async () => null,
+    readSetting: async (k: keyof typeof SETTING_DEFAULTS) => (k === "store_legal_templates" || k === "order_returns" ? SETTING_DEFAULTS[k] : null),
   };
 });
 vi.mock("@/server/db", () => ({
   db: async () => ({
     query: async (sql: string) => {
-      if (/FROM shops/.test(sql)) return { rows: [{ slug: "s", name: "S", status: "active" }] };
+      if (/FROM shops/.test(sql)) return { rows: [{ slug: "s", name: "S", status: "active", since: fake.since }] };
       if (/FROM store_data/.test(sql)) return { rows: [{ key: "seen-invoice", value: JSON.stringify(fake.invoice) }] };
       if (/FROM store_orders/.test(sql)) return { rows: [fake.row] };
+      if (/FROM store_returns/.test(sql)) return { rows: fake.returns ? [fake.returns] : [] };
       return { rows: [] };
     },
   }),
@@ -152,6 +153,36 @@ describe("R33: the customer's invoice link prints the tax as it was when the ord
       expect(text(v.settings, v.data)).not.toMatch(/Sales tax|Tax no/);
     } finally {
       reset();
+    }
+  });
+});
+
+describe("a fee the store still confirms (feeOpen.ts)", () => {
+  it("the customer's invoice link says so, as the merchant's sheet does", async () => {
+    fake.row = { ...ROW, ship_by: "own", fee_open: true, delivery_fee: "0.000" };
+    expect((await linkView()).data.feeOpen).toBe(true);
+    fake.row = { ...ROW, ship_by: "own", fee_open: null, delivery_fee: "0.000" };
+    expect((await linkView()).data.feeOpen).toBeUndefined();
+    fake.row = ROW;
+  });
+});
+
+/* a store that saved no pages has no return policy (they start empty); one live from before keeps Bastah's */
+describe("the return policy on the customer's invoice when the store saved no pages", () => {
+  it("none for a store of today, the template for one live before policies started empty", async () => {
+    try {
+      fake.since = new Date(Date.UTC(2026, 11, 20));
+      expect((await linkView()).data.policy).toBeUndefined();
+      fake.since = new Date(Date.UTC(2026, 10, 1));
+      expect((await linkView()).data.policy).toContain("within 7 days");
+      /* the store's own days, and none when its customers can't ask */
+      fake.returns = { enabled: true, days: 14, except_ids: [], digital: false };
+      expect((await linkView()).data.policy).toContain("within 14 days");
+      fake.returns = { ...fake.returns, enabled: false };
+      expect((await linkView()).data.policy).not.toMatch(/within \d+ days/);
+    } finally {
+      fake.since = null;
+      fake.returns = null;
     }
   });
 });

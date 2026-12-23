@@ -41,6 +41,7 @@ const S = {
   minutes: 10,
   /* server/emailVerify.ts maskEmail("ahmad.store@gmail.com") */
   masked: "ah••••••@gmail.com",
+  phone: "+962 79 000 0000",
   order: 1042,
   total: "48.75",
 };
@@ -110,6 +111,14 @@ const EMAILS = [
   [MERCHANTS, "Password reset code", "A merchant forgot his password.", coded((l) => W.resetCodeEmail(l))],
   [MERCHANTS, "2-step turned off by Bastah", "Bastah's team turned off a merchant's 2-step sign-in.", notice((l) => W.twoStepOffEmail(l))],
   [MERCHANTS, "2-step turned off by the merchant", "The merchant turned off 2-step sign-in himself.", notice((l) => W.twoStepOffEmail(l, true))],
+  [MERCHANTS, "2-step turned on", "The merchant turned on 2-step sign-in: codes go to his email.", notice((l) => W.twoStepOnEmail(l))],
+  [MERCHANTS, "2-step turned on, by WhatsApp", "The same, with the codes sent on WhatsApp.", notice((l) => W.twoStepOnEmail(l, S.phone))],
+  /* ---- his plan ---- */
+  [MERCHANTS, "Free orders used", "A store with no plan got the last of its free orders.", notice((l) => W.freeUsedEmail(l, { orders: 5, days: 3 }))],
+  [MERCHANTS, "New orders paused, no plan chosen", "The days to choose a plan ended with none chosen.", notice((l) => W.freePausedEmail(l))],
+  [MERCHANTS, "Plan ending", "A plan's last paid day is near, each day from Diwan's warning days on.", notice((l) => W.planEndingEmail(l, { plan: "growth", days: 3, until: "2027-01-18", stops: "2027-01-22" }))],
+  [MERCHANTS, "Plan ended", "The last paid day passed and the store still takes orders.", notice((l) => W.planLateEmail(l, { plan: "growth", until: "2027-01-18", stops: "2027-01-22" }))],
+  [MERCHANTS, "New orders paused, plan not renewed", "The days after a plan's end are over and it was not renewed.", notice((l) => W.planPausedEmail(l, { plan: "growth" }))],
   /* ---- the store ---- */
   [MERCHANTS, "New order", "A customer orders (if New orders by email is on).", notice((l) => W.orderPlacedEmail(l, { number: S.order, total: S.total, count: 1, pay: "cash", fulfil: "delivery", order: sampleOrder(l) }))],
   [MERCHANTS, "New order, paid by CliQ", "The same, while the CliQ payment is awaited.", notice((l) => W.orderPlacedEmail(l, { number: S.order, total: S.total, count: 1, pay: "cliq", fulfil: "delivery", order: { ...sampleOrder(l), pay: "cliq" } }))],
@@ -118,6 +127,7 @@ const EMAILS = [
   [MERCHANTS, "A product is running low", "An order brought a product down to its warning number.", notice((l) => W.stockAlertEmail(l, { out: [], low: [{ id: 8, name: S.products[l][1], left: 3 }] }))],
   [MERCHANTS, "Several products low or out", "One order changed several products at once.", notice((l) => W.stockAlertEmail(l, { out: [{ id: 7, name: S.products[l][0] }], low: [{ id: 8, name: S.products[l][1], left: 3 }, { id: 9, name: S.products[l][2], left: 1 }] }))],
   [MERCHANTS, "New return request", "A customer asked to return products of an order.", notice((l) => W.returnRequestedEmail(l, { number: S.order, name: S.customer[l], count: 2 }))],
+  [MERCHANTS, "Contact form message", "A visitor wrote from the store's contact form.", notice((l) => W.contactMessageEmail(l, { name: S.customer[l], email: "sa••••••@gmail.com", phone: S.phone, message: tr("مرحبًا، هل يتوفر عطر العود الملكي بحجم أكبر؟", "Hi, does Royal Oud come in a bigger size?")(l), reply: 41 }))],
   [MERCHANTS, "Delivery failed", "Bastah Ship could not deliver an order.", notice((l) => W.shipFailedEmail(l, { number: S.order, note: tr("لم يرد الزبون على الهاتف بعد ثلاث محاولات", "The customer didn't answer the phone after three tries")(l) }))],
   [MERCHANTS, "Support replied", "Bastah's support answered a ticket.", notice((l) => W.ticketRepliedEmail(l, { number: 318, subject: tr("مشكلة في رفع صور المنتجات", "Trouble uploading product photos")(l) }))],
   [MERCHANTS, "Document approved", "Bastah approved a document the merchant sent.", notice((l) => W.documentStatusEmail(l, { name: tr("السجل التجاري", "Commercial registration")(l), approved: true }))],
@@ -152,6 +162,19 @@ const EMAILS = [
   [CUSTOMERS, "Order on its way", "The order goes out for delivery.", orderNotice("shipping")],
   [CUSTOMERS, "Order delivered", "The order was delivered.", orderNotice("delivered")],
   [CUSTOMERS, "Order refunded", "The merchant refunded the order (off unless the merchant turns it on).", orderNotice("refund")],
+  /* server/nextCodeEmails.ts sendCodeEmail */
+  [
+    CUSTOMERS,
+    "Next-order discount code",
+    "Half an hour after an order is delivered, when a next-order coupon runs.",
+    (l) => {
+      const w = W.nextCodeEmail(l);
+      const fill = (s) => N.fillNotice(s, { name: S.customer[l], order: W.orderNo(S.order), store: S.store[l] });
+      const frame = W.orderNoticeFrame(l, "delivered", sampleOrder(l));
+      const subject = fill(w.subject);
+      return { lang: l, subject, heading: frame.heading ?? subject, text: `${fill(w.body)}\n\n${W.nextCodeLine(l, "NEXT-7K2M", "2027-01-31")}`, receipt: frame.receipt, sender: S.store[l], contact: site(`/${S.slug}`), button: { label: frame.button, url: site(`/${S.slug}`) }, foot: { lang: l, text: frame.foot } };
+    },
+  ],
   /* server/returns.ts returnMail and app/api/public/store/<link>/return/code */
   ...[
     ["Return request received", "The customer asked to return products.", "requested"],

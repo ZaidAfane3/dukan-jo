@@ -97,6 +97,9 @@ function logFail(step: string, k: Kind, token: string, what: string) {
   console.error(`[instagram] ${step} (${k === "fb" ? "graph.facebook.com" : "graph.instagram.com"}) failed: ${clean.slice(0, 400)}`);
 }
 
+/** Whether Meta's error is a passing fault of its own, whatever type it gives */
+export const passing = (status: number, code: number, transient: unknown): boolean => status >= 500 || code === 1 || code === 2 || transient === true;
+
 /* One call to Instagram. The token goes in the address (Meta's way); the address is never written to a log. `step`:
    what the call is for, named in the log when it fails. */
 async function graph(url: URL, token: string, step: string, wait = GRAPH_WAIT): Promise<Record<string, unknown>> {
@@ -112,13 +115,16 @@ async function graph(url: URL, token: string, step: string, wait = GRAPH_WAIT): 
   }
   const j = (await r.json().catch(() => null)) as Record<string, unknown> | null;
   if (r.ok && j && typeof j === "object") return j;
-  const e = (j?.error ?? {}) as { code?: unknown; type?: unknown; error_subcode?: unknown; message?: unknown; fbtrace_id?: unknown };
+  const e = (j?.error ?? {}) as { code?: unknown; type?: unknown; error_subcode?: unknown; message?: unknown; fbtrace_id?: unknown; is_transient?: unknown };
   const code = Number(e.code);
   logFail(step, k, token, `HTTP ${r.status}, code ${String(e.code ?? "-")}, subcode ${String(e.error_subcode ?? "-")}, type ${String(e.type ?? "-")}, trace ${String(e.fbtrace_id ?? "-")}: ${typeof e.message === "string" ? e.message : "(no message)"}`);
   /* 4, 17, 32, 613, 80001-80014: the app or the account made too many calls; 190 and OAuth errors: the token does not
      work; 10 and 200-299: it has no permission to read this; 100 (a 400): it can't read this (a field or an edge this
      kind of token does not have, or a post that is not his) */
   if ([4, 17, 32, 613].includes(code) || (code >= 80001 && code <= 80014) || r.status === 429) throw new IgError("limit");
+  /* a passing fault on Meta's side (its codes 1 and 2, is_transient, a 5xx) also comes as an "OAuthException": the token is
+     fine, so he is told to try again, not to connect again */
+  if (code !== 190 && passing(r.status, code, e.is_transient)) throw new IgError("down");
   if (code === 190 || e.type === "OAuthException" || code === 10 || (code >= 200 && code < 300) || r.status === 400 || r.status === 401 || r.status === 403) throw new IgError("token");
   throw new IgError("down");
 }
@@ -422,9 +428,9 @@ async function eachLimited<T>(items: T[], n: number, fn: (x: T) => Promise<void>
 /* ---------------- the import ---------------- */
 
 /** Why one post was not imported: none of its pictures could be fetched or kept ("pictures"), the store's room for
-    files is used up ("full"), the post is not there (deleted, or not his: "gone"), his products are too big to add
+    files is used up ("full") or what it may send in a day is ("day"), the post is not there (deleted, or not his: "gone"), his products are too big to add
     more to ("too-big"), or his plan has no room for more products ("plan") */
-export type ImportFail = "pictures" | "full" | "gone" | "too-big" | "plan";
+export type ImportFail = "pictures" | "full" | "day" | "gone" | "too-big" | "plan";
 export type ImportResult = { added: string[]; skipped: string[]; failed: { id: string; why: ImportFail }[] };
 
 /* the most his saved products may take (app/api/store MAX_VALUE), and all his saved data (MAX_TOTAL) */
@@ -471,7 +477,7 @@ export async function importPosts(
   const problem = new Map<string, MediaProblem>();
   const jobs = todo.flatMap((p) => p.pictures.map((url, i) => ({ post: p.id, i, url })));
   await eachLimited(jobs, PICTURES_AT_ONCE, async (j) => {
-    if (problem.get(j.post) === "full" || problem.get(j.post) === "space") return;
+    if (problem.get(j.post) === "full" || problem.get(j.post) === "day" || problem.get(j.post) === "space") return;
     /* out of time: the rest of the pictures are left (a post with none fails as "pictures") */
     if (left(PICTURE_WAIT) < MIN_WAIT) return;
     const bytes = await fetchPicture(j.url, left(PICTURE_WAIT));
@@ -485,7 +491,7 @@ export async function importPosts(
   for (const p of todo) {
     const images = kept.get(p.id)!.filter((u): u is string => !!u);
     if (images.length) ready.push({ post: p, images });
-    else result.failed.push({ id: p.id, why: problem.get(p.id) === "full" || problem.get(p.id) === "space" ? "full" : "pictures" });
+    else result.failed.push({ id: p.id, why: problem.get(p.id) === "full" || problem.get(p.id) === "space" ? "full" : problem.get(p.id) === "day" ? "day" : "pictures" });
   }
   if (!ready.length) return result;
 

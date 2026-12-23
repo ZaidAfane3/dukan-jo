@@ -20,6 +20,9 @@ export default async function UnsubscribePage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const token = typeof sp.t === "string" ? sp.t.slice(0, 200) : "";
   const lang = sp.l === "en" ? "en" : "ar";
-  const info = token ? await unsubInfo(token).catch(() => null) : null;
+  /* the server couldn't look ("failed") is not a bad link: the page keeps the link, and its own request says if it still
+     fails, with "Try again" */
+  const info = token ? await unsubInfo(token).catch((e) => (console.error("[unsubscribe page]", (e as Error)?.message ?? e), "failed" as const)) : null;
+  if (info === "failed") return <Unsubscribe token={token} store="" logo="" lang={lang} />;
   return <Unsubscribe token={info ? token : ""} store={info?.store ?? ""} logo={info?.logo ?? ""} lang={lang} />;
 }

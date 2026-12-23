@@ -4,6 +4,7 @@ import { cleanSetup } from "@/components/safeAccount";
 import { isTestOrder, saleState } from "@/components/storeNumbers";
 import { lookupKeys, NAME_KEYS_VERSION, nameKeys, nameSearchKeys, plainText, seal } from "./crypto";
 import { db } from "./db";
+import { foldLike, foldSql } from "./foldSql";
 import { logMerchant, type MerchantAction, type MerchantMeta } from "./merchantLog";
 import { holdOldSlug } from "./slugHolds";
 import { giveStoreNumber, readStoreNumber } from "./storeNumber";
@@ -389,9 +390,6 @@ export function touchShop(accountId: string | number): void {
     merchant closed the store for a while), else open */
 export const STATUS_SQL = `CASE WHEN s.status = 'suspended' THEN 'suspended' WHEN s.paused AND s.published AND s.opened_at IS NULL THEN 'ready' WHEN s.paused THEN 'paused' ELSE 'open' END`;
 
-/** Escapes % _ and \ so a search finds them as typed */
-export const likeText = (s: string) => `%${s.replace(/[\u0000-\u001f\u007f]/g, "").replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-
 /** The orders customers placed on the store's page (store_orders) of the shop `s`, as a LATERAL subquery: counted the
     way the merchant's Home counts them (components/storeNumbers.ts). Every one is a store order, so one paid by card or
     CliQ is a test order (no payment is taken online yet: isTestOrder) and is not counted, until the merchant marks its
@@ -486,7 +484,7 @@ export function shopListSql(p: URLSearchParams, plans: PlansSetting = PLANS_DEFA
   const add = (v: unknown) => `$${params.push(v)}`;
   const q = (p.get("q") ?? "").trim().slice(0, 100);
   if (q) {
-    const like = add(likeText(q));
+    const like = add(foldLike(q));
     const [e, m] = lookupKeys(q);
     /* the owner's name, email and mobile are encrypted: email and mobile are found only when typed in full, the name by
        its full words (every word typed must be one of the name's words, in any order) */
@@ -495,7 +493,7 @@ export function shopListSql(p: URLSearchParams, plans: PlansSetting = PLANS_DEFA
     /* the store number (server/storeNumber.ts) when what was typed is one: 5 digits, «#48213» too */
     const no = readStoreNumber(q);
     const byNumber = no === null ? "" : ` OR s.store_number = ${add(no)}`;
-    where.push(`(s.name ILIKE ${like} OR s.slug ILIKE ${like} OR a.email_hash = ${add(e)} OR a.phone_hash = ${add(m)}${byName}${byNumber})`);
+    where.push(`(${foldSql("s.name")} LIKE ${like} OR s.slug LIKE ${like} OR a.email_hash = ${add(e)} OR a.phone_hash = ${add(m)}${byName}${byNumber})`);
   }
   const status = p.get("status");
   if (status && (SHOP_STATUSES as readonly string[]).includes(status)) where.push(`(${STATUS_SQL}) = ${add(status)}`);

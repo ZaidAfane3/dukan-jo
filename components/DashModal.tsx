@@ -18,7 +18,7 @@ export function DashModal({ title, onClose, children, footer, labelId, closeLabe
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     box.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && live.current();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && live.current();
     document.addEventListener("keydown", onKey);
     const was = document.body.style.overflow;
     document.body.style.overflow = "hidden";

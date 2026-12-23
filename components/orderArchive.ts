@@ -55,6 +55,12 @@ export const archivable = (status: string) => status === "delivered" || archived
     server, which works the rule out for it and sends `archived` already decided). */
 export type ArchiveFacts = { status: string; archived?: number; boardAt?: number; doneAt?: number };
 
+/** A search of the archive: the matches among the orders loaded and the server's own, each order once, newest first */
+export function archiveHits<T extends { serverId?: string; created: number }>(loaded: T[], server: T[]): T[] {
+  const have = new Set(loaded.map((x) => x.serverId).filter(Boolean));
+  return [...loaded, ...server.filter((x) => !have.has(x.serverId))].sort((a, z) => z.created - a.created);
+}
+
 /** Whether an order is in the archive now, with the store's setting (`on`: Diwan's switch; `hours`: his chosen time) */
 export function inArchive(o: ArchiveFacts, s: ArchiveSetting, now = Date.now()): boolean {
   if (!s.on || !archivable(o.status)) return false;

@@ -48,8 +48,10 @@ const TOP_PRODUCTS_PER_DAY = 20;
 /* ---------------- who is counted ---------------- */
 
 /* Programs that open pages on their own: search engines, link previews (WhatsApp, Facebook...), monitors, scripts and
-   headless browsers. They are not visitors. */
-const BOT = /bot|crawl|spider|slurp|archiver|facebookexternalhit|facebookcatalog|meta-externalagent|whatsapp|preview|embedly|pinterest|headless|lighthouse|pagespeed|phantom|selenium|puppeteer|playwright|curl|wget|python|httpclient|okhttp|axios|node-fetch|undici|go-http|java\/|libwww|monitor|uptime|pingdom/i;
+   headless browsers. They are not visitors. A person's phone or app can carry some of the same words: CUBOT and TECNO
+   Phantom phones, the Phantom wallet's browser, "[Pinterest/iOS]", an app naming WhatsApp after its browser
+   (storeVisits.test.ts lists both kinds). */
+const BOT = /(?<!cu)bot|crawl|spider|slurp|archiver|facebookexternalhit|facebookcatalog|meta-external(?:agent|fetcher)|^whatsapp|preview|embedly|pinterest\/0\.|headless|lighthouse|pagespeed|phantomjs|selenium|puppeteer|playwright|curl|wget|python|httpclient|okhttp|axios|node-fetch|undici|go-http|java\/|libwww|monitor|uptime|pingdom/i;
 
 /** True when the request comes from a program, not a person */
 export function isBot(ua: string): boolean {

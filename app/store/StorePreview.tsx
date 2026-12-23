@@ -21,6 +21,7 @@ import { usePublicSettings } from "@/components/platformPublic";
 import { storeOnlyLang } from "@/components/storeEnglish";
 import { DESIGN_NOW_CHANGED, designFromOpener, inDesignerFrame, type DesignNow } from "@/components/storefront/designNow";
 import { setDesignerPages } from "@/components/InfoPages";
+import { staffStorePage } from "@/components/staffStore";
 
 const banner = {
   en: { title: "Your store is under construction", body: "All you have to do is finish the launch steps today to start your journey with Bastah.", button: "Finish the launch steps", preview: "Preview" },
@@ -31,6 +32,12 @@ const openingWords = { en: "Opening the preview…", ar: "جارٍ فتح الم
 const nowWords = {
   en: "A preview of your design as it is in the designer, unsaved changes included. Your customers see them once you press Save changes.",
   ar: "معاينة لتصميمك كما هو في المصمم، مع التعديلات غير المحفوظة. يراها زبائنك بعد أن تضغط «حفظ التغييرات».",
+};
+
+/* the same for the starter template or a Diwan theme (staff: designNow.ts STAFF_NOW) */
+const staffNowWords = {
+  en: "A preview of this design as it is in the designer, unsaved changes included.",
+  ar: "معاينة لهذا التصميم كما هو في المصمم، مع التعديلات غير المحفوظة.",
 };
 
 /* The merchant's store as visitors see it: his saved design with the products he has added. Like the public store, the
@@ -74,7 +81,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   const ownPages = useRef(false);
   useEffect(() => () => setDesignerPages(null, null), []);
   useEffect(() => {
-    if (!preview || !inDesignerFrame()) return;
+    if (!(preview || staffStorePage()) || !inDesignerFrame()) return;
     setFramed(true);
     const changed = (e: MessageEvent) => {
       if (e.source !== window.parent || e.origin !== window.location.origin || e.data !== DESIGN_NOW_CHANGED) return;
@@ -160,7 +167,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
       setReady(true);
       return;
     }
-    if (fromDesigner.current === undefined) fromDesigner.current = preview ? designFromOpener() : null;
+    if (fromDesigner.current === undefined) fromDesigner.current = preview || starter ? designFromOpener() : null;
     const drawn = fromDesigner.current;
     setLive(storeIsLive());
     if (drawn) {
@@ -240,7 +247,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
       {preview && !live && !framed && <PreviewBanner b={b} />}
       {now && !framed && (
         <p role="status" className="bg-brand-dark px-5 py-2.5 text-center text-sm font-semibold text-white">
-          {nowWords[lang]}
+          {(preview ? nowWords : staffNowWords)[lang]}
         </p>
       )}
       {/* Like a real website, the store fills the browser; its content keeps a comfortable width in the middle

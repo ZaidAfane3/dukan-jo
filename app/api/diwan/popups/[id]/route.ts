@@ -3,18 +3,22 @@ import { answer, readJson } from "@/server/auth";
 import { db } from "@/server/db";
 import { cleanWhen } from "@/server/audience";
 import { cleanPopup } from "@/server/popups";
+import { changedMeanwhile, sameValue } from "@/server/sameSetting";
 import { audit, staffRoute } from "@/server/staff";
+import { inTransaction } from "@/server/tickets";
 import { plainParams } from "@/server/crypto";
 import { onePopup } from "../rows";
 
 export const dynamic = "force-dynamic";
 
-const MAX = 700_000;
+/* a pop-up (its picture may be picture data), and the one the form was filled from with it */
+const MAX = 1_400_000;
 const idOk = (v: string) => /^\d{1,15}$/.test(v);
 
 /** Either { status } (the next step: draft → live → ended, and ended → live again), { restart: true, endsAt } (one of the
     past, ended or with its end passed, shows again from now: endsAt is a new end or null for none), or the whole pop-up
-    as the form sends it. A shop that already saw a pop-up does not see it again after an edit or a restart. Answers
+    as the form sends it, with `was`, the one it was filled from ("changed", 409, with the row as it is now, when another
+    staff member changed it since: nothing is saved). A shop that already saw a pop-up does not see it again after an edit or a restart. Answers
     "ok", "bad" with the field, "missing", "step" (not a step it can take from here), "over" (its end has passed: change
     the end first). */
 export const PATCH = staffRoute("announce", async (req, me, { params }) => {
@@ -63,13 +67,24 @@ export const PATCH = staffRoute("announce", async (req, me, { params }) => {
   const p = await cleanPopup(body);
   if ("bad" in p) return answer({ result: "bad", field: p.bad }, 400);
   const c = p.columns;
-  await pool.query(
+  const out = await inTransaction(async (q): Promise<"saved" | "same" | "changed" | "missing"> => {
+    const now = (await q.query(`SELECT template, slots, placement, audience, starts_at AS "startsAt", ends_at AS "endsAt", priority FROM popups WHERE id = $1 FOR UPDATE`, [params.id])).rows[0];
+    if (!now) return "missing";
+    const { columns: _columns, ...sent } = p;
+    /* the same save sent again after a lost answer is already there */
+    if (changedMeanwhile(body.was, now)) return sameValue(sent, now) ? "same" : "changed";
+    await q.query(
     `UPDATE popups SET template = $2, slots = $3, placement = $4, title_en = $5, title_ar = $6, body_en = $7, body_ar = $8, image = $9,
             button_en = $10, button_ar = $11, button_link = $12, audience = $13, starts_at = $14, ends_at = $15, priority = $16,
             updated_by = $17, updated_at = now()
       WHERE id = $1`,
     plainParams([params.id, p.template, JSON.stringify(p.slots), p.placement, c.titleEn, c.titleAr, c.bodyEn, c.bodyAr, c.image, c.buttonEn, c.buttonAr, c.buttonLink, JSON.stringify(p.audience), p.startsAt, p.endsAt, p.priority, me.id]),
-  );
+    );
+    return "saved";
+  });
+  if (out === "missing") return answer({ result: "missing" }, 404);
+  if (out === "changed") return answer({ result: "changed", row: await onePopup(params.id) }, 409);
+  if (out === "same") return answer({ result: "ok", row: await onePopup(params.id) });
   await audit(req, me.id, "popup.edit", { type: "popup", id: params.id }, null, { title: c.titleEn, template: p.template, placement: p.placement, audience: p.audience, status: cur.status });
   /* the row as the list shows it now, so Diwan can update it in the list at once */
   return answer({ result: "ok", row: await onePopup(params.id) });

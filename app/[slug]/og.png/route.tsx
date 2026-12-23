@@ -106,6 +106,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   const saved = p ? store.products.find((x) => String(x.id) === p) : undefined;
   /* the shared page's language (app/[slug]/page.tsx names it only when the product has another name in it) */
   const l = req.nextUrl.searchParams.get("lang");
+  /* the card's own words: a one-language store's language, else the shared page's (Arabic when none is named) */
+  const en = (store.onlyLang ?? l) === "en";
   const product = saved && (l === "ar" || l === "en") ? productInLang(saved, l) : saved;
   const firstPic = (x: Record<string, unknown>) => (Array.isArray(x.images) ? x.images[0] : undefined);
 
@@ -160,9 +162,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
         {product ? (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", marginTop: 22 }}>
             {price !== null && (
-              <div style={{ display: "flex", flexDirection: "row-reverse", gap: 14, alignItems: "baseline", fontSize: 54, color: "#dcc6ff" }}>
+              <div style={{ display: "flex", flexDirection: en ? "row" : "row-reverse", gap: 14, alignItems: "baseline", fontSize: 54, color: "#dcc6ff" }}>
                 <span>{moneyText(price)}</span>
-                <span style={{ fontSize: 36 }}>دينار</span>
+                <span style={{ fontSize: 36 }}>{en ? "JOD" : "دينار"}</span>
               </div>
             )}
             <div style={{ display: "flex", marginTop: 14 }}>
@@ -171,7 +173,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
           </div>
         ) : (
           <div style={{ display: "flex", marginTop: 22 }}>
-            <Line text="تسوّق الآن من متجرنا" size={32} color="rgba(255,255,255,.78)" width={520} />
+            <Line text={en ? "Shop our store now" : "تسوّق الآن من متجرنا"} size={32} color="rgba(255,255,255,.78)" width={520} />
           </div>
         )}
       </div>

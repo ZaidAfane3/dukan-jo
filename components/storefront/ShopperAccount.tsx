@@ -4,15 +4,17 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import { dateLocale } from "../content";
 import { DatePicker } from "../dash/DatePicker";
 import { codeDigits } from "../digits";
+import { feeOpenWords } from "../feeOpen";
 import { jordanText } from "../jordanTime";
 import { latestBirthday } from "../records";
 import { jordanMobile, phoneError, typedPhone } from "../phone";
+import { sessionOver } from "../signedOut";
 import { payNote, storePayKey, usePublicSettings } from "../platformPublic";
 import { PaymentMark } from "../PaymentMethodIcon";
 import { lineName } from "../productWords";
 import { colourName, inLang, KNOWN_CITIES } from "../safeOrder";
 import { currency, moneyIn } from "./parts";
-import { RATING_TEXT_MAX } from "./ratingRules";
+import { RATING_TEXT_MAX, ratingAfter, type RatingForm } from "./ratingRules";
 import { ReturnRequest, type ReturnPolicy } from "./ReturnRequest";
 import { useStoreTone } from "./storeTone";
 
@@ -65,6 +67,8 @@ const W = {
     account: "حسابي",
     settings: "الإعدادات",
     signOut: "تسجيل الخروج",
+    signingOut: "جارٍ تسجيل الخروج…",
+    signOutFailed: "تعذّر تسجيل الخروج. تحقق من اتصالك وحاول مرة أخرى.",
     menu: "قائمة الحساب",
     all: "الكل",
     number: "رقم الطلب",
@@ -89,8 +93,8 @@ const W = {
     discount: "الخصم",
     delivery: "رسوم التوصيل",
     free: "مجاني",
-    feeByStore: "يؤكدها المتجر",
-    beforeDelivery: "الإجمالي قبل التوصيل",
+    feeByStore: feeOpenWords.ar.byStore,
+    beforeDelivery: feeOpenWords.ar.totalBefore,
     grand: "الإجمالي",
     payWith: "طريقة الدفع",
     payNames: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" },
@@ -175,6 +179,8 @@ const W = {
     account: "My account",
     settings: "Settings",
     signOut: "Sign out",
+    signingOut: "Signing out…",
+    signOutFailed: "Couldn't sign out. Check your connection and try again.",
     menu: "Account menu",
     all: "All",
     number: "Order no.",
@@ -199,8 +205,8 @@ const W = {
     discount: "Discount",
     delivery: "Delivery fee",
     free: "Free",
-    feeByStore: "Confirmed by the store",
-    beforeDelivery: "Total before delivery",
+    feeByStore: feeOpenWords.en.byStore,
+    beforeDelivery: feeOpenWords.en.totalBefore,
     grand: "Total",
     payWith: "Payment",
     payNames: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" },
@@ -304,13 +310,33 @@ async function post(url: string, body: unknown): Promise<{ status: number; json:
   const r = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", accept: "application/json" }, body: JSON.stringify(body) });
   return { status: r.status, json: (await r.json().catch(() => null)) as Record<string, unknown> | null };
 }
-async function signOutNow(): Promise<void> {
-  try {
-    await post("/api/shopper/logout", {});
-  } catch {
-    /* offline: the next answer from the server says signed out or in anyway */
-  }
-  setMe({ status: "out", name: "" });
+/** Signs out, and answers whether he is: only the server ends his session (its cookie can't be read or removed here).
+    An answer lost on the way, or refused: the server is asked whether he is still signed in. */
+export async function signOutNow(): Promise<boolean> {
+  const r = await post("/api/shopper/logout", {}).catch(() => null);
+  if (sessionOver(r)) setMe({ status: "out", name: "" });
+  else await refreshShopper();
+  return me.status === "out";
+}
+/* «تسجيل الخروج» where it is pressed: `done` runs only once he is signed out (and what he pressed is still there) */
+function useSignOut(done: () => void) {
+  const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+  const run = async (): Promise<boolean> => {
+    if (state === "busy") return false;
+    setState("busy");
+    const out = await signOutNow();
+    if (!here.current) return out;
+    setState(out ? "idle" : "failed");
+    if (out) done();
+    return out;
+  };
+  const forget = useCallback(() => setState((s) => (s === "failed" ? "idle" : s)), []);
+  return { state, run, forget };
 }
 
 /* ---------------- icons (thin outlines in the words' colour) ---------------- */
@@ -365,10 +391,12 @@ export function AccountButton({ lang, className, style, word = false, onOpen, on
   const menuId = useId();
   /* which edge the card hangs from: under the icon, toward the page's middle (so it never runs off the screen) */
   const [side, setSide] = useState<"left" | "right">("right");
+  const { state: leaving, run: signOut, forget } = useSignOut(onSignOut);
   const close = useCallback((focusBack: boolean) => {
     setOpen(false);
+    forget();
     if (focusBack) btn.current?.focus({ preventScroll: true });
-  }, []);
+  }, [forget]);
   useLayoutEffect(() => {
     if (!open || !btn.current) return;
     const r = btn.current.getBoundingClientRect();
@@ -447,27 +475,28 @@ export function AccountButton({ lang, className, style, word = false, onOpen, on
           <div aria-hidden className="mx-4 my-1 h-px bg-black/[0.06]" />
           <MenuRow
             icon={I.signOut}
-            text={w.signOut}
+            text={leaving === "busy" ? w.signingOut : w.signOut}
             red
-            onClick={() => {
-              close(true);
-              void signOutNow().then(onSignOut);
-            }}
+            busy={leaving === "busy"}
+            /* the menu closes once he is signed out; still signed in, it says so (open again if he closed it meanwhile) */
+            onClick={() => void signOut().then((out) => (out ? close(!!list.current) : setOpen(true)))}
           />
+          {leaving === "failed" && <p role="alert" className="px-4 pb-2 pt-1 text-xs font-semibold" style={{ color: RED }}>{w.signOutFailed}</p>}
         </div>
       )}
     </div>
   );
 }
 
-function MenuRow({ icon, text, onClick, red = false }: { icon: ReactNode; text: string; onClick: () => void; red?: boolean }) {
+function MenuRow({ icon, text, onClick, red = false, busy = false }: { icon: ReactNode; text: string; onClick: () => void; red?: boolean; busy?: boolean }) {
   const [hot, setHot] = useState(false);
   return (
     <button
       type="button"
       role="menuitem"
       tabIndex={-1}
-      onClick={onClick}
+      aria-disabled={busy || undefined}
+      onClick={() => !busy && onClick()}
       onMouseEnter={() => setHot(true)}
       onMouseLeave={() => setHot(false)}
       onFocus={() => setHot(true)}
@@ -528,6 +557,7 @@ export function AccountView({ tab, lang, prices, compact, slug, policy, onTab, o
   const shown: AccountTab = who.status === "in" ? (tab === "signin" ? "orders" : tab) : "signin";
   const after = tab === "signin" ? "orders" : tab;
   const top = useRef<HTMLDivElement>(null);
+  const { state: leaving, run: signOut } = useSignOut(onClose);
   useEffect(() => {
     top.current?.scrollIntoView({ block: "start" });
   }, [shown]);
@@ -566,10 +596,11 @@ export function AccountView({ tab, lang, prices, compact, slug, policy, onTab, o
             {!compact && (
               <>
                 <div aria-hidden className="mx-3 my-1 h-px bg-black/[0.06]" />
-                <button type="button" onClick={() => void signOutNow().then(onClose)} className="flex w-full items-center gap-3 px-3 py-2.5 text-start text-sm font-medium transition-colors hover:bg-black/[0.03]" style={{ color: RED, borderRadius: "var(--sf-ri)" }}>
+                <button type="button" disabled={leaving === "busy"} onClick={() => void signOut()} className="flex w-full items-center gap-3 px-3 py-2.5 text-start text-sm font-medium transition-colors hover:bg-black/[0.03] disabled:opacity-60" style={{ color: RED, borderRadius: "var(--sf-ri)" }}>
                   {I.signOut}
-                  {w.signOut}
+                  {leaving === "busy" ? w.signingOut : w.signOut}
                 </button>
+                {leaving === "failed" && <p role="alert" className="px-3 pb-2 pt-1 text-xs font-semibold" style={{ color: RED }}>{w.signOutFailed}</p>}
               </>
             )}
           </nav>
@@ -976,6 +1007,9 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: Rated 
   const [stars, setStars] = useState(o.rating?.stars ?? 0);
   const [text, setText] = useState(o.rating?.text ?? "");
   const [show, setShow] = useState(o.rating?.show ?? false);
+  /* the form as it is now, for an answer that comes later: what he changed meanwhile stays (ratingRules.ts ratingAfter) */
+  const now = useRef<RatingForm>({ stars, text, show });
+  now.current = { stars, text, show };
   const [state, setState] = useState<"idle" | "sending" | "sent" | "deleting">("idle");
   const [problem, setProblem] = useState("");
   /* no longer delivered: only whether it shows, or deleting it */
@@ -983,28 +1017,31 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: Rated 
   /* The server's answer (server/storeRatings.ts RateAnswer): the order's status now and its rating as saved, put on the
      order in his list, so the page follows what was really kept (an order refunded since the page opened: only `show`
      was saved, or nothing when he never rated it, and the form then closes). Answers whether what he sent is what was
-     saved. */
-  const settle = (json: Record<string, unknown> | null, sentStars: number, sentText: string): boolean => {
+     saved, and whether he changed the form since (`sent`: as it was then). */
+  const settle = (json: Record<string, unknown> | null, sent: RatingForm): { kept: boolean; changed: boolean } => {
     const st = typeof json?.status === "string" && json.status in W.en.statuses ? (json.status as Order["status"]) : undefined;
     const r = json?.rating && typeof json.rating === "object" ? (json.rating as Record<string, unknown>) : null;
     const saved: Rating | null = r && typeof r.stars === "number" && typeof r.text === "string" ? { stars: r.stars, text: r.text, show: r.show === true } : null;
     onRated(saved, st);
-    setStars(saved?.stars ?? 0);
-    setText(saved?.text ?? "");
-    setShow(saved?.show ?? false);
-    return json?.result === "ok" || (json?.result === "shown-only" && !!saved && saved.stars === sentStars && saved.text === sentText);
+    const { form, changed } = ratingAfter(sent, now.current, saved, (st ?? o.status) === "delivered");
+    setStars(form.stars);
+    setText(form.text);
+    setShow(form.show);
+    return { kept: json?.result === "ok" || (json?.result === "shown-only" && !!saved && saved.stars === sent.stars && saved.text === sent.text.trim()), changed };
   };
   const send = async () => {
     if (!stars) return setProblem(w.rateNoStars);
     setProblem("");
     setState("sending");
     try {
-      const sentText = text.trim();
-      const r = await post("/api/shopper/rating", { key: o.key, stars, text: sentText, show });
+      const sent = now.current;
+      const r = await post("/api/shopper/rating", { key: o.key, stars: sent.stars, text: sent.text.trim(), show: sent.show });
       if (r.status === 401) return void refreshShopper(true);
       const known = r.json?.result === "ok" || r.json?.result === "shown-only" || r.json?.result === "not-delivered";
       if (!known) throw new Error("refused");
-      if (settle(r.json, stars, sentText)) setState("sent");
+      const { kept, changed } = settle(r.json, sent);
+      /* changed while it was on its way: the button offers to send that too */
+      if (kept) setState(changed ? "idle" : "sent");
       else {
         /* his stars or words were not kept (the order is no longer delivered): said, never "sent". The form now shows
            what was kept, read-only, so a press again only saves whether it shows, never another refusal */
@@ -1020,11 +1057,12 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: Rated 
     setProblem("");
     setState("deleting");
     try {
+      const sent = now.current;
       const r = await post("/api/shopper/rating", { key: o.key, remove: true });
       if (r.status === 401) return void refreshShopper(true);
       if (r.status !== 200) throw new Error("refused");
       setState("idle");
-      settle(r.json && { ...r.json, rating: null }, 0, "");
+      settle(r.json && { ...r.json, rating: null }, sent);
     } catch {
       setState("idle");
       setProblem(w.rateDeleteFailed);
@@ -1123,7 +1161,7 @@ function ProfilePage({ lang }: { lang: Lang }) {
   if (failed)
     return (
       <div className={`${card} px-6 py-10 text-center`} style={cardRadius}>
-        <p className="text-sm font-semibold">{w.errSave}</p>
+        <p className="text-sm font-semibold">{w.net}</p>
         <button type="button" onClick={() => void load()} className="mt-3 text-sm font-bold text-[var(--sf-primarytext,var(--sf-primary))] hover:underline">{w.retry}</button>
       </div>
     );
@@ -1342,11 +1380,12 @@ function SettingsPage({ lang, onGone }: { lang: Lang; onGone: () => void }) {
   );
 }
 
-function ConfirmRemove({ lang, busy, onYes, onNo }: { lang: Lang; busy: boolean; onYes: () => void; onNo: () => void }) {
+export function ConfirmRemove({ lang, busy, onYes, onNo }: { lang: Lang; busy: boolean; onYes: () => void; onNo: () => void }) {
   const w = W[lang];
   const no = useRef<HTMLButtonElement>(null);
   const noNow = useRef(onNo);
-  noNow.current = onNo;
+  /* while the account is being deleted nothing closes it: Cancel would not stop that, and its answer is seen */
+  noNow.current = busy ? () => {} : onNo;
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     no.current?.focus();
@@ -1359,12 +1398,12 @@ function ConfirmRemove({ lang, busy, onYes, onNo }: { lang: Lang; busy: boolean;
   }, []);
   return (
     <div className="fixed inset-0 z-[80] grid place-items-center p-4" role="alertdialog" aria-modal="true" aria-labelledby="sh-rm-h" aria-describedby="sh-rm-t">
-      <button type="button" aria-label={w.cancel} tabIndex={-1} onClick={onNo} className="absolute inset-0 bg-black/40" />
+      <button type="button" aria-label={w.cancel} tabIndex={-1} disabled={busy} onClick={onNo} className="absolute inset-0 bg-black/40" />
       <div className="relative w-full max-w-md bg-white p-6 text-[var(--sf-text)] shadow-2xl" style={cardRadius}>
         <h2 id="sh-rm-h" className="text-lg font-extrabold" style={{ fontFamily: "var(--sf-heading)" }}>{w.removeAsk}</h2>
         <p id="sh-rm-t" className="mt-2 text-sm leading-relaxed opacity-75">{w.removeText} {w.removeSure}</p>
         <div className="mt-6 flex flex-wrap justify-end gap-3">
-          <button ref={no} type="button" onClick={onNo} className="h-11 px-5 text-sm font-bold ring-1 ring-black/15" style={{ borderRadius: "var(--sf-pill)" }}>{w.cancel}</button>
+          <button ref={no} type="button" disabled={busy} onClick={onNo} className="h-11 px-5 text-sm font-bold ring-1 ring-black/15 disabled:opacity-60" style={{ borderRadius: "var(--sf-pill)" }}>{w.cancel}</button>
           <button type="button" disabled={busy} onClick={onYes} className="h-11 px-5 text-sm font-bold text-white disabled:opacity-60" style={{ background: RED, borderRadius: "var(--sf-pill)" }}>
             {busy ? w.removing : w.removeYes}
           </button>

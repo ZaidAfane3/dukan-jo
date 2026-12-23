@@ -1,0 +1,165 @@
+/* Two merchants on one tab, one after the other, with no reload between them: nothing the pages kept in memory of the
+   first may show to the second (accountChange.ts). */
+import { renderToString } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+class FakeStorage {
+  kept = new Map<string, string>();
+  get length() {
+    return this.kept.size;
+  }
+  key(i: number) {
+    return [...this.kept.keys()][i] ?? null;
+  }
+  getItem(k: string) {
+    return this.kept.get(k) ?? null;
+  }
+  setItem(k: string, v: string) {
+    this.kept.set(k, String(v));
+  }
+  removeItem(k: string) {
+    this.kept.delete(k);
+  }
+}
+const local = new FakeStorage();
+const win = Object.assign(new EventTarget(), { localStorage: local, sessionStorage: new FakeStorage(), location: new URL("https://x.test/dashboard") });
+const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
+Object.assign(globalThis, { Storage: FakeStorage, localStorage: local, sessionStorage: win.sessionStorage, window: win, document: doc });
+
+type Call = { url: string; method: string; body: unknown };
+const calls: Call[] = [];
+let answers: Record<string, () => Response | Promise<Response>> = {};
+const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
+vi.stubGlobal("fetch", async (url: string, o?: { method?: string; body?: unknown }) => {
+  calls.push({ url, method: o?.method ?? "GET", body: o?.body });
+  const path = Object.keys(answers).find((k) => url.startsWith(k));
+  return path ? answers[path]() : json({ result: "ok" });
+});
+const settle = () => new Promise((r) => setTimeout(r, 5));
+
+const { installAccounts, signInAs } = await import("./demoSandbox");
+const { onAccountChange } = await import("./accountChange");
+const badges = await import("./merchantBadges");
+const bell = await import("./notifications");
+const { refreshProofs, useProofs } = await import("./proofStatus");
+const { notBought, refreshThemeAccess } = await import("./themes");
+const { keepPicture } = await import("./media");
+const { SAVE_REFUSED } = await import("./serverSync");
+installAccounts();
+
+const A = "a@x.com";
+const B = "b@x.com";
+const Numbers = () => <i>{JSON.stringify(badges.useMerchantBadges("/dashboard"))}</i>;
+const Proofs = () => <i>{useProofs().docs.length}</i>;
+const notice = (id: string) => ({ items: [{ id, kind: "orderPlaced", params: { name: "Customer of A" }, ts: 5, read: false }] });
+
+beforeEach(() => {
+  signInAs(null);
+  signInAs(A);
+  calls.length = 0;
+  answers = {};
+});
+
+describe("another account on the same tab", () => {
+  it("tells of another account or none, not of the same one or its new email", () => {
+    const told = vi.fn();
+    const stop = onAccountChange(told);
+    signInAs(A);
+    signInAs("new@x.com", { renamed: true });
+    expect(told).not.toHaveBeenCalled();
+    signInAs(null);
+    signInAs(B);
+    expect(told).toHaveBeenCalledTimes(2);
+    stop();
+    signInAs(null);
+    expect(told).toHaveBeenCalledTimes(2);
+  });
+
+  it("the menu's numbers and the bell's moment start again", async () => {
+    answers["/api/badges"] = () => json({ counts: { orders: 7 }, bellSeen: 9_000 });
+    badges.loadBadges();
+    await settle();
+    expect(renderToString(<Numbers />)).toContain("7");
+    signInAs(B);
+    expect(renderToString(<Numbers />)).not.toContain("7");
+    calls.length = 0;
+    /* older than what A had seen: still B's own to mark */
+    badges.bellSeen(100);
+    expect(calls.map((c) => c.method)).toEqual(["POST"]);
+  });
+
+  it("the menu asks for B although A's session had ended, and A's late answer is not used", async () => {
+    answers["/api/badges"] = () => json({}, 401);
+    badges.loadBadges();
+    await settle();
+    let late = (_: Response) => {};
+    signInAs(null);
+    signInAs(A);
+    answers["/api/badges"] = () => new Promise<Response>((r) => (late = r));
+    badges.loadBadges();
+    signInAs(B);
+    late(json({ counts: { orders: 7 }, bellSeen: 9_000 }));
+    await settle();
+    expect(renderToString(<Numbers />)).not.toContain("7");
+    calls.length = 0;
+    badges.loadBadges();
+    expect(calls).toHaveLength(1);
+  });
+
+  it("the bell's list goes, and A's late list never lands in B's bell", async () => {
+    answers["/api/notifications"] = () => json(notice("1"));
+    await bell.refreshServerNotifications();
+    expect(bell.getNotifications()).toHaveLength(1);
+    signInAs(B);
+    expect(bell.getNotifications()).toHaveLength(0);
+    expect(bell.notificationsComplete()).toBe(false);
+
+    signInAs(A);
+    let late = (_: Response) => {};
+    answers["/api/notifications"] = () => new Promise<Response>((r) => (late = r));
+    void bell.refreshServerNotifications();
+    signInAs(B);
+    answers["/api/notifications"] = () => json({ items: [] });
+    const own = bell.refreshServerNotifications();
+    late(json(notice("2")));
+    await own;
+    await settle();
+    expect(bell.getNotifications()).toHaveLength(0);
+    expect(bell.notificationsComplete()).toBe(true);
+  });
+
+  it("the courier's proofs and the bought themes are B's own", async () => {
+    answers["/api/documents"] = () => json({ documents: [{ id: "1", kind: "courier_proof", status: "approved", createdAt: "" }] });
+    answers["/api/themes/access"] = () => json({ paid: ["zz-paid"], bought: [] });
+    await refreshProofs();
+    await refreshThemeAccess();
+    expect(renderToString(<Proofs />)).toContain("1");
+    expect(notBought("zz-paid")).toBe(true);
+    signInAs(B);
+    expect(renderToString(<Proofs />)).toContain("0");
+    expect(notBought("zz-paid")).toBe(false);
+  });
+
+  it("the same picture is sent again for B, never given A's address", async () => {
+    const pic = `data:image/png;base64,${"A".repeat(40)}`;
+    const shown: unknown[] = [];
+    const on = (e: Event) => shown.push((e as CustomEvent).detail);
+    window.addEventListener(SAVE_REFUSED, on);
+    vi.spyOn(await import("./safe"), "checkImage").mockResolvedValue({ kind: "gif", animated: true } as never);
+    answers["/api/media"] = () => json({ result: "ok", url: "/media/of-a" });
+    const first = await keepPicture(pic, "product");
+    signInAs(B);
+    answers["/api/media"] = () => json({ result: "ok", url: "/media/of-b" });
+    const second = await keepPicture(pic, "product");
+    expect([first, second]).toEqual(["/media/of-a", "/media/of-b"]);
+
+    /* what may be sent in a day is used up: its own words, not "your space is full" */
+    signInAs(A);
+    answers["/api/media"] = () => json({ result: "day" }, 409);
+    expect(await keepPicture(pic, "product")).toBe(pic);
+    answers["/api/media"] = () => json({ result: "full" }, 409);
+    expect(await keepPicture(pic, "product")).toBe(pic);
+    expect(shown).toEqual(["media-day", "media-full"]);
+    window.removeEventListener(SAVE_REFUSED, on);
+  });
+});

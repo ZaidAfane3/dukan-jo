@@ -8,7 +8,11 @@
      WebM's Tags, Chapters, title and date) is taken out, and whatever comes after the end of the picture is dropped. The picture itself is never decoded or changed. A JPEG keeps only which
      way up it is (its EXIF orientation), so a photo sent without being redrawn does not turn on its side.
 
-   Each gives null when the file is not built the way its kind must be: the caller refuses it. */
+   Each gives null when the file is not built the way its kind must be: the caller refuses it.
+
+   Reading a file happens in one go in the one server process, so every store waits for it: the work for ANY file,
+   accepted or refused, stays within a few times its size. Whatever a file can ask for more than once (tiny parts, tables,
+   places in the file, objects) has a limit far above any real file's (server/mediaBytes.test.ts). */
 
 type Kind = "png" | "jpeg" | "webp" | "gif" | "mp4" | "webm";
 
@@ -123,10 +127,17 @@ function hasVideoTrack(b: Uint8Array, moovKids: Box[]): boolean {
   return moovKids.some((x) => x.type === "trak" && handlerOf(b, x) === "vide");
 }
 
+/* What all of a file's metadata tracks together may ask for: chunks and samples read one by one, and bytes blanked. A
+   real one has a few samples a second, and its tracks share no bytes; a small track saying "25 million samples of 1 byte",
+   or thousands of tracks all naming the same bytes, kept the one server process busy for minutes. */
+const MP4_MAX_SAMPLES = 250_000;
+type Work = { samples: number; bytes: number };
+
 /** Where a track's samples are in the file, read from its sample tables (stsc, stsz or stz2, stco or co64): one
     [start, end) per chunk. Null when the tables are missing, don't agree with each other, point outside the file's
-    mdat boxes, or the samples are kept in another file (a data reference that is not "this file"). */
-function sampleRanges(b: Uint8Array, trak: Box, mdats: Box[]): [number, number][] | null {
+    mdat boxes, ask for more than what is `left`, or the samples are kept in another file (a data reference that is not
+    "this file"). */
+function sampleRanges(b: Uint8Array, trak: Box, mdats: Box[], left: Work): [number, number][] | null {
   const minf = kidOf(b, kidOf(b, trak, "mdia"), "minf");
   const stbl = kidOf(b, minf, "stbl");
   if (!stbl) return null;
@@ -154,12 +165,14 @@ function sampleRanges(b: Uint8Array, trak: Box, mdats: Box[]): [number, number][
   /* the samples' sizes */
   if (stsz.end - stsz.body < 12) return null;
   const sampleCount = u32be(b, stsz.body + 8);
-  let sizeOf: (s: number) => number;
+  /* one size for all of them (a chunk's length is then a product, not a sum), or 0: each has its own */
+  const fixed = stsz.type === "stsz" ? u32be(b, stsz.body + 4) : 0;
+  left.samples -= chunkCount + (fixed ? 0 : sampleCount);
+  if (left.samples < 0) return null;
+  let sizeOf: (s: number) => number = () => fixed;
   if (stsz.type === "stsz") {
-    const fixed = u32be(b, stsz.body + 4);
     if (fixed) {
       if (sampleCount * fixed > b.length) return null;
-      sizeOf = () => fixed;
     } else {
       if (stsz.body + 12 + sampleCount * 4 > stsz.end) return null;
       sizeOf = (s) => u32be(b, stsz.body + 12 + s * 4);
@@ -202,8 +215,12 @@ function sampleRanges(b: Uint8Array, trak: Box, mdats: Box[]): [number, number][
     const per = runs ? runAt(run).per : 0;
     if (sample + per > sampleCount) return null;
     let len = 0;
-    for (let k = 0; k < per; k++) len += sizeOf(sample++);
+    if (fixed) len = per * fixed;
+    else for (let k = 0; k < per; k++) len += sizeOf(sample + k);
+    sample += per;
     if (!len) continue;
+    left.bytes -= len;
+    if (left.bytes < 0) return null;
     const start = chunkAt(c);
     const end = start + len;
     if (!inMdat(start, end)) return null;
@@ -233,6 +250,7 @@ function stripMp4(src: Uint8Array): Uint8Array | null {
   const fragmented = parsed.top.some((x) => x.type === "moof");
   /* the hidden boxes, and any top-level box a player has no use for (a recorder's own, see mp4Boxes) */
   for (const x of parsed.top) if (MP4_HIDDEN.has(x.type) || !MP4_TOP.has(x.type)) blank(x);
+  const left: Work = { samples: MP4_MAX_SAMPLES, bytes: src.length * 2 };
   for (const x of parsed.moovKids) {
     if (x.type === "udta" || x.type === "meta") blank(x);
     if (x.type !== "trak") continue;
@@ -241,7 +259,7 @@ function stripMp4(src: Uint8Array): Uint8Array | null {
        rather than kept with the track's data still inside. */
     const handler = handlerOf(src, x);
     if (!fragmented && handler && META_TRACK.has(handler)) {
-      const ranges = sampleRanges(src, x, mdats);
+      const ranges = sampleRanges(src, x, mdats, left);
       if (!ranges) return null;
       for (const [start, end] of ranges) b.fill(0, start, end);
       blank(x);
@@ -298,19 +316,22 @@ const SEGMENT_KIDS = new Set([0x114d9b74, INFO, TRACKS, CLUSTER, 0x1c53bb6b, TAG
 const INFO_HIDDEN = new Set([0x7ba9, 0x4461, 0x7384, 0x3c83b9, 0x3e83bb]);
 /* a real Info holds about ten fields; one with far more (130,000 empty titles) is not a video (testing FZ-03) */
 const INFO_MAX_FIELDS = 256;
+/* every element read in one file (clusters, index, tracks): a real one of 25 MB has a few thousand at most, while an empty
+   one takes 2 bytes, so 12 million would fit */
+const WEBM_MAX_ELEMENTS = 200_000;
 const TRACK_ENTRY = 0xae;
 const TRACK_TYPE = 0x83;
 
 /** Whether a WebM's Tracks holds a video track (a TrackEntry whose TrackType is 1): an audio file, or one with no track
-    at all, is not a video (testing FZ-05) */
-function hasVideoEntry(b: Uint8Array, tracks: Element): boolean {
+    at all, is not a video (testing FZ-05). `read` counts the elements read in the whole file. */
+function hasVideoEntry(b: Uint8Array, tracks: Element, read: { n: number }): boolean {
   for (let i = tracks.body; i < tracks.end; ) {
     const t = elementAt(b, i, tracks.end);
-    if (!t || t.unknown) return false;
+    if (!t || t.unknown || ++read.n > WEBM_MAX_ELEMENTS) return false;
     if (t.id === TRACK_ENTRY) {
       for (let k = t.body; k < t.end; ) {
         const f = elementAt(b, k, t.end);
-        if (!f || f.unknown) break;
+        if (!f || f.unknown || ++read.n > WEBM_MAX_ELEMENTS) break;
         if (f.id === TRACK_TYPE && f.end - f.body >= 1 && f.end - f.body <= 8) {
           let type = 0;
           for (let n = f.body; n < f.end; n++) type = type * 256 + b[n];
@@ -342,10 +363,11 @@ function webmParts(b: Uint8Array): { hidden: Element[] } | null {
   const hidden: Element[] = [];
   let video = false;
   let cluster = false;
+  const read = { n: 0 };
   for (let i = seg.body; i < seg.end; ) {
     const e = elementAt(b, i, seg.end);
-    if (!e || !SEGMENT_KIDS.has(e.id)) return null;
-    if (e.id === TRACKS && !e.unknown && hasVideoEntry(b, e)) video = true;
+    if (!e || !SEGMENT_KIDS.has(e.id) || ++read.n > WEBM_MAX_ELEMENTS) return null;
+    if (e.id === TRACKS && !e.unknown && hasVideoEntry(b, e, read)) video = true;
     if (e.id === CLUSTER) cluster = true;
     if (e.id === TAGS || e.id === CHAPTERS) hidden.push(e);
     if (e.id === INFO && !e.unknown) {
@@ -354,7 +376,7 @@ function webmParts(b: Uint8Array): { hidden: Element[] } | null {
       let fields = 0;
       for (let k = e.body; k < e.end; ) {
         const f = elementAt(b, k, e.end);
-        if (!f || f.unknown || ++fields > INFO_MAX_FIELDS) return null;
+        if (!f || f.unknown || ++fields > INFO_MAX_FIELDS || ++read.n > WEBM_MAX_ELEMENTS) return null;
         if (INFO_HIDDEN.has(f.id)) found.push(f);
         if (f.id === 0xbf) crc = f;
         k = f.end;
@@ -406,6 +428,11 @@ function stripWebm(src: Uint8Array): Uint8Array | null {
 
 /* ============================== pictures ============================== */
 
+/* The parts of a JPEG (its blocks before the picture's data), a PNG (its chunks) or a GIF (its frames and other blocks):
+   a real one has a few, or some thousands when it moves; one of millions of tiny parts is refused, like a WebP
+   (WEBP_MAX_CHUNKS) */
+const PICTURE_MAX_PARTS = 50_000;
+
 /** A JPEG's EXIF orientation (1 to 8), from its APP1 block, or 1 */
 function orientationOf(app1: Uint8Array): number {
   if (app1.length < 14 || ascii(app1, 0, 6) !== "Exif\0\0") return 1;
@@ -445,6 +472,7 @@ function stripJpeg(b: Uint8Array): Uint8Array | null {
   const parts: Uint8Array[] = [b.subarray(0, 2)];
   let orientation = 1;
   let i = 2;
+  let blocks = 0;
   /* the blocks before the picture's data: only what draws it right is kept (JFIF, the colour profile, Adobe's colour
      mark, the tables and the frame); EXIF, XMP, IPTC, comments and the other APP blocks go */
   for (;;) {
@@ -456,7 +484,7 @@ function stripJpeg(b: Uint8Array): Uint8Array | null {
     }
     if (m === 0xd9) return null;
     const len = u16be(b, i + 2);
-    if (len < 2 || i + 2 + len > b.length) return null;
+    if (len < 2 || i + 2 + len > b.length || ++blocks > PICTURE_MAX_PARTS) return null;
     const seg = b.subarray(i, i + 2 + len);
     const body = seg.subarray(4);
     if (m === 0xda) break;
@@ -499,8 +527,9 @@ const PNG_HIDDEN = new Set(["eXIf", "tEXt", "zTXt", "iTXt", "tIME"]);
 function stripPng(b: Uint8Array): Uint8Array | null {
   if (b.length < 8 || b[0] !== 0x89 || ascii(b, 1, 3) !== "PNG") return null;
   const parts: Uint8Array[] = [b.subarray(0, 8)];
+  let chunks = 0;
   for (let i = 8; ; ) {
-    if (i + 12 > b.length) return null;
+    if (i + 12 > b.length || ++chunks > PICTURE_MAX_PARTS) return null;
     const len = u32be(b, i);
     const type = ascii(b, i + 4, 4);
     if (!/^[A-Za-z]{4}$/.test(type) || i + 12 + len > b.length) return null;
@@ -568,8 +597,9 @@ function stripGif(b: Uint8Array): Uint8Array | null {
       if (n === 0) return k;
     }
   };
+  let count = 0;
   for (;;) {
-    if (i >= b.length) return null;
+    if (i >= b.length || ++count > PICTURE_MAX_PARTS) return null;
     const t = b[i];
     if (t === 0x3b) {
       parts.push(b.subarray(i, i + 1));
@@ -634,9 +664,10 @@ function pdfWordEnd(s: string, i: number): number {
   return i;
 }
 
-/** The PDF value at i (after any spaces), or null when it doesn't read */
-function pdfValue(s: string, i: number, depth = 0): PdfValue | null {
+/** The PDF value at i (after any spaces), or null when it doesn't read. Throws when more values are read than are `left`. */
+function pdfValue(s: string, i: number, left: PdfWork, depth = 0): PdfValue | null {
   if (depth > 32) return null;
+  if (--left.values < 0) throw new Error("too many values");
   i = pdfSkipWs(s, i);
   const start = i;
   const c = s[i];
@@ -658,7 +689,7 @@ function pdfValue(s: string, i: number, depth = 0): PdfValue | null {
       if (s[i] === ">" && s[i + 1] === ">") return { kind: "dict", start, end: i + 2, dict };
       if (s[i] !== "/") return null;
       const keyEnd = pdfWordEnd(s, i + 1);
-      const v = pdfValue(s, keyEnd, depth + 1);
+      const v = pdfValue(s, keyEnd, left, depth + 1);
       if (!v) return null;
       dict.set(s.slice(i + 1, keyEnd), v);
       i = v.end;
@@ -675,7 +706,7 @@ function pdfValue(s: string, i: number, depth = 0): PdfValue | null {
     for (;;) {
       i = pdfSkipWs(s, i);
       if (s[i] === "]") return { kind: "array", start, end: i + 1, items };
-      const v = pdfValue(s, i, depth + 1);
+      const v = pdfValue(s, i, left, depth + 1);
       if (!v) return null;
       items.push(v);
       i = v.end;
@@ -691,18 +722,27 @@ function pdfValue(s: string, i: number, depth = 0): PdfValue | null {
   return /^([+-]?(\d+\.?\d*|\.\d+)|true|false|null)$/.test(word) ? { kind: "other", start, end } : null;
 }
 
-/** Where each object begins (just after "obj"), by "num gen": an updated PDF can hold several copies of one. Built in
+/* a PDF of 5 MB whose objects hold anything at all has far fewer; more of them are only "1 0 obj" over and over */
+const PDF_MAX_OBJECTS = 100_000;
+/* an object's number and generation (at most 65535) as one number, so half a million of them don't make as many texts */
+const pdfKey = (num: number, gen: number) => num * 65_536 + gen;
+
+/** Where each object begins (just after "obj"), by pdfKey: an updated PDF can hold several copies of one. Built in
     one pass over the file. Looking each reference up with its own scan of the whole file instead made a small PDF full
-    of /Info references cost seconds to minutes of work, freezing the one server process (audit F02). */
-function pdfObjectIndex(s: string): Map<string, number[]> {
-  const index = new Map<string, number[]>();
+    of /Info references cost seconds to minutes of work, freezing the one server process (audit F02). Throws past
+    PDF_MAX_OBJECTS (the file is kept as it came). */
+function pdfObjectIndex(s: string): Map<number, number | number[]> {
+  const index = new Map<number, number | number[]>();
   const re = /(?<![0-9])(\d+)[\0\t\n\f\r ]+(\d+)[\0\t\n\f\r ]+obj(?![^\0\t\n\f\r ()<>[\]{}/%])/g;
+  let n = 0;
   for (let m = re.exec(s); m; m = re.exec(s)) {
-    const key = `${Number(m[1])} ${Number(m[2])}`;
+    if (++n > PDF_MAX_OBJECTS) throw new Error("too many objects");
+    const key = pdfKey(Number(m[1]), Number(m[2]));
     const at = m.index + m[0].length;
-    const list = index.get(key);
-    if (list) list.push(at);
-    else index.set(key, [at]);
+    const had = index.get(key);
+    if (had === undefined) index.set(key, at);
+    else if (typeof had === "number") index.set(key, [had, at]);
+    else had.push(at);
   }
   return index;
 }
@@ -712,6 +752,9 @@ function pdfObjectIndex(s: string): Map<string, number[]> {
    it should, instead of spending the server's time on it (each object read can run to the end of the file). */
 const PDF_MAX_REFS = 64;
 const PDF_MAX_READS = 512;
+/* the values (texts, numbers, names, lists) read in all of those objects: a real one holds a few dozen */
+const PDF_MAX_VALUES = 100_000;
+type PdfWork = { values: number };
 
 /** The PDF text with the data of every stream (between "stream" and its "endstream") turned to spaces, or null when a
     stream has no end (the file can't be read safely) */
@@ -746,10 +789,24 @@ export function stripPdf(src: Uint8Array): Uint8Array {
     /* where each copy of an object begins; throws (the file is kept as it came) once it asks for more reads than any
        real PDF needs */
     const pdfObjects = (_s: string, [num, gen]: [number, number]): number[] => {
-      const found = index.get(`${num} ${gen}`) ?? [];
+      const found = [index.get(pdfKey(num, gen)) ?? []].flat();
       reads += found.length;
       if (reads > PDF_MAX_READS) throw new Error("too many objects");
       return found;
+    };
+    /* and once the objects and XMP streams read are together longer than twice the file: copies inside one another
+       ("1 0 obj << /A (1 0 obj << /A ("...), or streams that say they reach the same end, would each be read to the end of
+       the file. A value that doesn't read ends the work: every caller below then keeps the file as it came. */
+    let room = s.length * 2;
+    const take = (n: number) => {
+      room -= n;
+      if (room < 0) throw new Error("too much to read");
+    };
+    const left: PdfWork = { values: PDF_MAX_VALUES };
+    const valueAt = (at: number): PdfValue | null => {
+      const v = pdfValue(s, at, left);
+      if (v) take(v.end - at);
+      return v;
     };
     const b = new Uint8Array(src);
     let changed = false;
@@ -776,7 +833,7 @@ export function stripPdf(src: Uint8Array): Uint8Array {
       if (v.kind === "array") return (v.items ?? []).every((x) => x.kind === "ref" || blankText(x));
       if (v.kind !== "ref" || !v.ref) return true;
       for (const at of pdfObjects(s, v.ref)) {
-        const t = pdfValue(s, at);
+        const t = valueAt(at);
         if (!t || (t.kind !== "string" && t.kind !== "hex")) return false;
         spaces(t);
       }
@@ -786,7 +843,7 @@ export function stripPdf(src: Uint8Array): Uint8Array {
     /* the document information: every text in it but the dates */
     for (const ref of refsTo("Info")) {
       for (const at of pdfObjects(s, ref)) {
-        const info = pdfValue(s, at);
+        const info = valueAt(at);
         if (!info || info.kind !== "dict" || !info.dict) return src;
         for (const [key, v] of Array.from(info.dict)) {
           if (PDF_KEEP.has(key)) continue;
@@ -798,7 +855,7 @@ export function stripPdf(src: Uint8Array): Uint8Array {
     /* XMP: a /Metadata stream of /Subtype /XML that is not compressed */
     for (const ref of refsTo("Metadata")) {
       for (const at of pdfObjects(s, ref)) {
-        const head = pdfValue(s, at);
+        const head = valueAt(at);
         if (!head || head.kind !== "dict" || !head.dict) return src;
         const d = head.dict;
         const sub = d.get("Subtype");
@@ -812,19 +869,20 @@ export function stripPdf(src: Uint8Array): Uint8Array {
         if (len?.kind === "other") length = Number(s.slice(len.start, len.end));
         else if (len?.kind === "ref" && len.ref) {
           const objs = pdfObjects(s, len.ref);
-          const n = objs.length === 1 ? pdfValue(s, objs[0]) : null;
+          const n = objs.length === 1 ? valueAt(objs[0]) : null;
           if (n?.kind === "other") length = Number(s.slice(n.start, n.end));
         }
         if (!Number.isInteger(length) || length < 0 || from + length > s.length) return src;
+        take(length);
         if (!/^[\0\t\n\f\r ]*endstream/.test(s.slice(from + length, from + length + 32))) return src;
         /* an XMP packet that says nothing, padded with spaces (as XMP packets are) to the stream's length */
         const empty = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/></x:xmpmeta>`;
         const end = `<?xpacket end="w"?>`;
         /* a line end the stream's data ends with stays */
-        let room = length;
-        while (room > 0 && (raw[from + room - 1] === "\n" || raw[from + room - 1] === "\r")) room--;
-        const text = room >= empty.length + end.length ? empty + " ".repeat(room - empty.length - end.length) + end : " ".repeat(room);
-        for (let k = 0; k < room; k++) b[from + k] = text.charCodeAt(k);
+        let size = length;
+        while (size > 0 && (raw[from + size - 1] === "\n" || raw[from + size - 1] === "\r")) size--;
+        const text = size >= empty.length + end.length ? empty + " ".repeat(size - empty.length - end.length) + end : " ".repeat(size);
+        for (let k = 0; k < size; k++) b[from + k] = text.charCodeAt(k);
         changed = true;
       }
     }

@@ -12,16 +12,17 @@ import { BastahLogo } from "./BastahLogo";
    address's fingerprint, never the address; the store sees only how many gave each, and an "Undo" takes it away).
    In the language the email was read in (the link's l=), with a switch to the other that changes the words in place (no new load, so it never unsubscribes again after an "Undo"). After an "Undo", a reload of this tab doesn't
    unsubscribe again either (kept in this tab only); a fresh open of the email's link does. A link that isn't a real
-   one says so and does nothing. */
+   one says so and does nothing. An empty store name (the server couldn't read it as the page opened): the words say
+   "this store". */
 
 const words = {
   ar: {
     working: "جارٍ إلغاء اشتراكك…",
     done: "تم إلغاء اشتراكك",
-    doneLine: (s: string) => `لن تصلك رسائل متجر «${s}» التسويقية بعد الآن.`,
+    doneLine: (s: string) => (s ? `لن تصلك رسائل متجر «${s}» التسويقية بعد الآن.` : "لن تصلك رسائل هذا المتجر التسويقية بعد الآن."),
     undo: "تراجع",
     back: "عدت مشتركًا",
-    backLine: (s: string) => `ستصلك رسائل متجر «${s}» من جديد.`,
+    backLine: (s: string) => (s ? `ستصلك رسائل متجر «${s}» من جديد.` : "ستصلك رسائل هذا المتجر من جديد."),
     again: "إلغاء الاشتراك",
     busy: "جارٍ الحفظ…",
     reason: "لماذا؟ (اختياري)",
@@ -43,10 +44,10 @@ const words = {
   en: {
     working: "Unsubscribing you…",
     done: "You're unsubscribed",
-    doneLine: (s: string) => `You won't get marketing emails from ${s} any more.`,
+    doneLine: (s: string) => `You won't get marketing emails from ${s || "this store"} any more.`,
     undo: "Undo",
     back: "You're subscribed again",
-    backLine: (s: string) => `You'll get emails from ${s} again.`,
+    backLine: (s: string) => `You'll get emails from ${s || "this store"} again.`,
     again: "Unsubscribe",
     busy: "Saving…",
     reason: "Why? (optional)",
@@ -170,7 +171,7 @@ export function Unsubscribe({ token, store, logo, lang: first }: { token: string
             </button>
           )}
         </div>
-        {token && (
+        {token && (store || logo) && (
           <div className="mt-5 flex items-center gap-3">
             {logo && (
               // eslint-disable-next-line @next/next/no-img-element

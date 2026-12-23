@@ -1,3 +1,4 @@
+import { plainAmount } from "@/components/digits";
 import { cleanLine, cleanMoney, emailOf, visibleLength } from "@/components/safe";
 
 /* The theme and app marketplace: outside developers and what they send in. Checked the same way when made and changed. */
@@ -30,7 +31,7 @@ export function cleanDeveloper(b: Record<string, unknown> | null) {
 export function cleanItemFields(b: Record<string, unknown> | null) {
   const name = cleanLine(b?.name, 80);
   const description = cleanLine(b?.description ?? "", 600);
-  const price = cleanMoney(typeof b?.price === "number" ? String(b.price) : b?.price, 10_000);
+  const price = cleanMoney(typeof b?.price === "number" ? String(b.price) : typeof b?.price === "string" ? plainAmount(b.price) : "", 10_000);
   const version = cleanLine(b?.version ?? "1.0", 20);
   const dev = b?.developerId;
   const developerId = dev === null || dev === "" || dev === undefined ? null : typeof dev === "string" && /^\d{1,18}$/.test(dev) ? dev : undefined;

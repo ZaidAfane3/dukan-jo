@@ -597,7 +597,7 @@ export async function cartAutoOf(accountId: string): Promise<{ settings: CartAut
     /* his steps as Diwan allows them now (fitCartAuto): a step past Diwan's most has no picker, and a save keeps these */
     settings: fitCartAuto(settings, fit),
     limits: { on: limits.on, max: fit.max, gapHours: limits.gapHours },
-    /* the plan that has them, when his has none (then nothing goes out, and he can only switch them off) */
+    /* the plan that has them, when his has none (then nothing goes out: he can change them or switch them off, not on) */
     locked: plan.limits.cartReminders === 0,
     coupons: coupons.map((c) => ({ id: c.id, code: c.code, name: c.name })),
     languages,
@@ -612,7 +612,8 @@ export type CartAutoSave =
 
 /** Saves the merchant's choice (checked again here, refused when anything is off: components/cartReminderRules.ts
     checkCartAuto; his steps fitted to Diwan's limits now, so a step past Diwan's most never stops a save). A code must be one he can use now, unless it is the one already saved (it may have ended since: it
-    is then just left out of the emails). Turning them on starts the clock: only carts left from now get reminders. */
+    is then just left out of the emails). Turning them on starts the clock: only carts left from now get reminders. A plan without them
+    refuses turning them on (403 "plan"), not changing ones that are on already. */
 export async function saveCartAuto(accountId: string, body: unknown): Promise<CartAutoSave> {
   const limits = await readSetting("cart_reminders");
   const c = checkCartAuto(body, limits);
@@ -620,7 +621,8 @@ export async function saveCartAuto(accountId: string, body: unknown): Promise<Ca
   const pool = await db();
   const plan = await planOf(accountId);
   const before = await autoRow(pool, accountId);
-  if (c.value.on && !planHas(plan, "cartReminders")) return { status: 403, body: planRefusal(plan, "cartReminders") };
+  /* on already (he had a bigger plan): still his to change, and none goes out until his plan has them (the sweep) */
+  if (c.value.on && !before?.on && !planHas(plan, "cartReminders")) return { status: 403, body: planRefusal(plan, "cartReminders") };
   /* the steps his plan doesn't have now stay as he saved them before: they wait for a bigger plan, never erased */
   const most = plan.limits.cartReminders;
   const v = { ...c.value, ...(most < 2 ? { second: before?.second ?? 0 } : {}), ...(most < 3 ? { third: before?.third ?? 0 } : {}) };

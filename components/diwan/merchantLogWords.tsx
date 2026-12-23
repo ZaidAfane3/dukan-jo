@@ -1,5 +1,6 @@
 "use client";
 
+import { arCount } from "@/components/arCount";
 import { content } from "@/components/content";
 
 /* The merchant log's lines in words (app/api/diwan/merchant-log, server/merchantLog.ts), in the staff member's
@@ -118,7 +119,7 @@ export function MerchantLineText({ row, t, lang }: { row: MerchantLine; t: T; la
     case "campaign.sent":
       detail =
         (m.channel === "mobile" ? t("by SMS / WhatsApp", "عبر الرسائل النصية / واتساب") : t("by email", "بالبريد الإلكتروني")) +
-        t(` to ${str(m.recipients)} customers`, ` إلى ${str(m.recipients)} عميل`);
+        t(` to ${str(m.recipients)} customers`, ` إلى ${arCount(Number(m.recipients) || 0, { one: "عميل واحد", two: "عميلين", few: "عملاء", many: "عميلًا" })}`);
       break;
     case "customer.emailed":
       detail = m.via === "contact" ? t("a reply to a contact-form message", "ردّ على رسالة من نموذج التواصل") : t("about an order", "بخصوص طلب");

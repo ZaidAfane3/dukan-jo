@@ -5,12 +5,16 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DkIcon } from "../dash/Icon";
 import { DashScrollbars } from "../DashScrollbars";
+import { latin } from "../digits";
+import { searchMatches } from "../foldText";
 import { usePageTitle } from "../pageTitle";
 import { LangSwitch } from "../Prefs";
 import { NewBadge, useBadges, useNewWords } from "./badges";
+import { tell } from "./dialogs";
 import { DIWAN_NAV, NAV_GROUPS, navItemFor, type NavGroup } from "./nav";
 import { can, type Role } from "./perms";
 import { DraftsBack, forgetDrafts } from "./signInAgain";
+import { leaveFirst, releaseLeave } from "../leaveGuard";
 import { Empty, send, StaffContext, useT } from "./ui";
 
 export type ShellStaff = { name: string; email: string; role: Role };
@@ -48,8 +52,11 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
   usePageTitle(pageName ? t(`${pageName.en} · Diwan`, `${pageName.ar} · ديوان`) : t("Bastah staff · Diwan", "فريق بسطة · ديوان"));
 
   const signOut = async () => {
-    await send("/api/diwan/auth/logout", "POST");
+    const r = await send("/api/diwan/auth/logout", "POST");
+    /* still signed in on this computer: said, never shown the sign-in page as if it worked (401: signed out already) */
+    if (!r.ok && r.status !== 401) return void tell({ title: t("You are still signed in. Check the connection and try again.", "ما زلت مسجّل الدخول. تحقّق من الاتصال وحاول مجددًا.") });
     forgetDrafts();
+    releaseLeave();
     window.location.href = "/diwan/login";
   };
 
@@ -145,7 +152,7 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
         )}
         <button
           type="button"
-          onClick={signOut}
+          onClick={() => leaveFirst(signOut)}
           aria-label={t("Sign out", "خروج")}
           title={t("Sign out", "خروج")}
           className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] text-dk-muted transition-colors hover:bg-dk-soft hover:text-dk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
@@ -350,12 +357,11 @@ function TopSearch() {
     return () => window.removeEventListener("keydown", key);
   }, []);
   const text = q.trim();
-  const num = /^#?\s*(\d{1,12})$/.exec(text)?.[1];
-  const low = text.toLowerCase();
+  const num = /^#?\s*(\d{1,12})$/.exec(latin(text))?.[1];
   const results: { href: string; label: string; icon: import("../dash/Icon").DkIconName }[] = text
     ? [
         ...(num ? [{ href: `/diwan/tickets/${num}`, label: t(`Open ticket #${num}`, `افتح التذكرة #${num}`), icon: "chat" as const }] : []),
-        ...DIWAN_NAV.filter((i) => i.en.toLowerCase().includes(low) || i.ar.includes(text)).map((i) => ({ href: i.href, label: t(i.en, i.ar), icon: i.icon })),
+        ...DIWAN_NAV.filter((i) => searchMatches([i.en, i.ar], text)).map((i) => ({ href: i.href, label: t(i.en, i.ar), icon: i.icon })),
         { href: `/diwan/shops?q=${encodeURIComponent(text)}`, label: t(`Stores matching “${text}”`, `المتاجر: «${text}»`), icon: "store" as const },
         { href: `/diwan/tickets?q=${encodeURIComponent(text)}&status=`, label: t(`Tickets matching “${text}”`, `التذاكر: «${text}»`), icon: "chat" as const },
       ].slice(0, 7)
@@ -364,10 +370,11 @@ function TopSearch() {
     setQ("");
     setOn(false);
     input.current?.blur();
-    router.push(href);
+    /* asked first when a form of the page holds changes that are not saved (leaveGuard.ts) */
+    leaveFirst(() => router.push(href));
   };
   return (
-    <div className={`relative ms-auto transition-[width] duration-300 [transition-timing-function:var(--dk-ease)] max-sm:w-auto max-sm:flex-1 ${on || q ? "w-[min(420px,40vw)]" : "w-[260px]"}`}>
+    <div className={`relative ms-auto min-w-0 transition-[width] duration-300 [transition-timing-function:var(--dk-ease)] max-sm:w-auto max-sm:flex-1 ${on || q ? "w-[min(420px,40vw)]" : "w-[260px]"}`}>
       <div className={`flex h-10 items-center gap-2.5 rounded-full border bg-white px-3.5 transition-[border-color,box-shadow] ${on ? "border-primary shadow-[0_0_0_3px_rgb(var(--brand)/.18)]" : "border-control hover:border-dk-muted"}`}>
         <DkIcon name="search" size={20} />
         <input

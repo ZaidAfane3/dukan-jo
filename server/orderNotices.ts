@@ -1,6 +1,6 @@
 import { storeHome } from "@/components/campaignRules";
 import {
-  cleanNoticeText, fillNotice, NOTICE_ON_DEFAULT, NOTICE_STEPS, noticeStep, noticeTooLong, noticeWordsFor, STEP_OF_STATUS,
+  cleanNoticeText, fillNotice, NOTICE_ON_DEFAULT, NOTICE_STEPS, noticeStep, noticeTooLong, noticeWay, noticeWordsFor, STEP_OF_STATUS,
   type NoticeLong, type NoticeStep, type NoticeText,
 } from "@/components/orderNoticeRules";
 import { reserveTry } from "./auth";
@@ -155,7 +155,8 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
   const to = o?.email ?? "";
   if (!o || !to) return;
   /* nothing goes out for delivery when the customer picks it up, or nothing is delivered */
-  if (step === "shipping" && (o.fulfil === "pickup" || o.shipBy === "pickup" || o.shipBy === "none")) return;
+  const way = noticeWay(o);
+  if (step === "shipping" && way !== "delivery") return;
 
   /* the day's allowance first, then the claim: two changes at once can't both send, and a refused one takes nothing.
      «وصلنا طلبك» has an allowance of its own (the same number): it goes for every order a stranger can place from the
@@ -168,7 +169,7 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
   const unclaim = () => pool.query(`DELETE FROM store_order_notices_sent WHERE order_id = $1 AND step = $2`, [orderId, step]).catch(() => {});
 
   const lang = o.lang === "en" ? "en" : "ar";
-  const words = noticeWordsFor(step, saved?.text ?? null, lang);
+  const words = noticeWordsFor(step, saved?.text ?? null, lang, way);
   const first = text(o.name).trim().split(/\s+/)[0] || (lang === "ar" ? "عميلنا" : "there");
   /* the number kept left to right, so an Arabic sentence shows "#1042" and not "1042#" */
   const fill = (s: string) => fillNotice(s, { name: first, order: orderNo(o.number), store: shop.store });

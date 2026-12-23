@@ -103,7 +103,8 @@ export function LoginForm() {
       setStep("code");
       setCodeSent(r.data.sent !== false);
       if (r.data.sent === false) {
-        setError(notSent(r.data.why));
+        /* the title and the line under it already say it was not sent: only what to do is left */
+        setError(r.data.why === "locked" || r.data.why === "slow-down" ? notSent(r.data.why) : t("Press “Send a new code” to try again.", "اضغط «إرسال رمز جديد» لتحاول مرة أخرى."));
         setWait(0);
       } else setWait(RESEND_SECONDS);
       return;

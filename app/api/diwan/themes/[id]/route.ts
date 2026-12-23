@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { cleanBi, cleanBiList, cleanColor, cleanPrice, liveProblem, LISTING_LIMITS, NEXT_STATUS, THEME_STATUSES, type ListingRow, type ThemeStatus } from "@/components/themeListing";
+import { cleanBi, cleanBiList, cleanColor, cleanPrice, listingProblem, liveProblem, LISTING_LIMITS, NEXT_STATUS, THEME_STATUSES, type ListingRow, type ThemeStatus } from "@/components/themeListing";
 import { answer, readJson } from "@/server/auth";
 import { readListings } from "@/server/catalog";
 import type { PoolClient } from "pg";
@@ -14,12 +14,15 @@ export const dynamic = "force-dynamic";
      go back to the code's own
    - price (JOD), sort (its place in the store: smaller first), featured
    - demo: the made-up store it is shown with { name, about, color }
-   - status: the next step (themeListing.ts NEXT_STATUS). Going live needs a design theme's name, tagline and design.
+   - status: the next step (themeListing.ts NEXT_STATUS). A design theme needs its name, tagline and design to go live, and to
+     be saved while it is live.
    - updatedAt: the theme's "last changed" the form was filled from (Diwan's details form sends its whole form). Two staff
      editing the same theme: the second save is told it changed meanwhile, 409 "changed" with the theme as it is now, and
      nothing of it is saved, rather than putting back the first one's changes without anyone seeing it. The row is locked
      while it is checked and saved (as payments do with their version), so two saves can't both pass the check.
-   Answers "ok" { updatedAt }, "invalid", "missing", "changed", "step" (not a step it can take from here), "not-ready" with what is missing. */
+   Words over their limit are refused whole, never cut: 400 "invalid" with the field and its limit (themeListing.ts
+   listingProblem).
+   Answers "ok" { updatedAt, was: the one before }, "invalid", "missing", "changed", "step" (not a step it can take from here), "not-ready" with what is missing. */
 export const PATCH = staffRoute("marketplace", async (req: NextRequest, me, { params }) => {
   const body = await readJson(req, 40_000);
   if (!body) return answer({ result: "invalid" }, 400);
@@ -50,6 +53,9 @@ async function edit(req: NextRequest, staffId: string, id: string, body: Record<
     return answer({ result: "changed", row }, 409);
   }
 
+  const over = listingProblem(body);
+  if (over) return answer({ result: "invalid", ...over }, 400);
+
   const set: Record<string, unknown> = {};
   const words = { name: LISTING_LIMITS.name, tagline: LISTING_LIMITS.tagline } as const;
   for (const [k, max] of Object.entries(words)) if (k in body) set[k] = cleanBi(body[k], max);
@@ -79,14 +85,15 @@ async function edit(req: NextRequest, staffId: string, id: string, body: Record<
     status = THEME_STATUSES.includes(body.status as ThemeStatus) ? (body.status as ThemeStatus) : null;
     if (!status) return answer({ result: "invalid", field: "status" }, 400);
     if (status !== cur.status && !NEXT_STATUS[cur.source][cur.status].includes(status)) return answer({ result: "step" }, 409);
-    if (status === "live") {
-      const after = { ...cur, ...set } as ListingRow;
-      const why = liveProblem(after);
-      if (why) return answer({ result: "not-ready", missing: why }, 409);
-    }
     if (status !== cur.status) set.status = status;
   }
-  if (!Object.keys(set).length) return answer({ result: "ok", updatedAt: versionOf(cur.updatedAt) });
+  /* what merchants can buy after this save has all it needs, one that is live already too */
+  if ((status ?? cur.status) === "live") {
+    const why = liveProblem({ ...cur, ...set } as ListingRow);
+    if (why) return answer({ result: "not-ready", missing: why }, 409);
+  }
+  const was = versionOf(cur.updatedAt);
+  if (!Object.keys(set).length) return answer({ result: "ok", updatedAt: was, was });
 
   const keys = Object.keys(set);
   const json = new Set(["name", "tagline", "about", "features", "tags", "demo"]);
@@ -100,7 +107,7 @@ async function edit(req: NextRequest, staffId: string, id: string, body: Record<
   );
   const before = Object.fromEntries(keys.map((k) => [k, (cur as Record<string, unknown>)[k] ?? null]));
   await audit(req, staffId, set.status ? "theme.status" : "theme.edit", { type: "theme", id }, null, { before, after: set }, c);
-  return answer({ result: "ok", updatedAt: versionOf(rows[0]?.updated_at) });
+  return answer({ result: "ok", updatedAt: versionOf(rows[0]?.updated_at), was });
 }
 
 /** Deletes a design theme that is not in the store and that nobody bought. A theme someone bought is hidden instead, so

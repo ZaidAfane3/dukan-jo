@@ -154,6 +154,12 @@ export function storeTax(invoice: unknown, tax: SalesTax): SalesTax | null {
 
 /* ---------------- reading it back ---------------- */
 
+/** SQL: the return `r` (order_returns) brought back the last piece of an order he added himself, and he has not changed
+    that order's status since. Such an order is refunded, but it lives in his browser's list, which learns it only from
+    the refund's answer: one lost on the way is put right from this (components/handRefunds.ts). */
+export const handAllBackSql = (r: string) =>
+  `(${r}.source = 'hand' AND ${r}.status = 'refunded' AND ${r}.full_return AND NOT EXISTS (SELECT 1 FROM order_status_history h WHERE h.account_id = ${r}.account_id AND h.order_no = ${r}.order_no AND h.source = 'hand' AND h.field = 'status' AND h.changed_at > ${r}.refunded_at))`;
+
 /** Each order's facts from its status history and refunds (components/orderHistory.ts factsOf), for the merchant's
     pages (GET /api/orders?all=1): his store orders by their server id, and the orders he keeps himself (store_data
     "seen-orders", read here as his last save has them) by their number. An order taken out of his list (deleted) is not
@@ -167,12 +173,14 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
   const ids = store.map((o) => o.serverId);
   /* this page's store orders, and with the first page his own orders too (server/schema.ts: by store_order_id, indexed) */
   const which = `account_id = $1 AND (${hand ? "source = 'hand' OR " : ""}(source = 'store' AND store_order_id = ANY($2::bigint[])))`;
-  const [hist, refunds, saved, marks] = await Promise.all([
+  const [hist, refunds, saved, marks, back] = await Promise.all([
     c.query(`SELECT id, order_no, store_order_id, source, field, from_value, to_value, changed_at FROM order_status_history WHERE ${which} ORDER BY id`, [accountId, ids]),
     c.query(`SELECT id, order_no, store_order_id, source, amount, lines, refunded_at, undone_at FROM order_refunds WHERE ${which} ORDER BY id`, [accountId, ids]),
     hand ? c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-orders'`, [accountId]) : Promise.resolve({ rows: [] as { value: string }[] }),
     bookOf(accountId, c as never, book),
+    hand ? c.query(`SELECT r.order_no FROM order_returns r WHERE r.account_id = $1 AND ${handAllBackSql("r")}`, [accountId]) : Promise.resolve({ rows: [] as { order_no: number }[] }),
   ]);
+  const allBack = new Set(back.rows.map((r) => Number(r.order_no)));
   /* each change at the moment the closed months' watermarks count it (components/closedMonths.ts markedAt): one a
      closed month did not see (written just before its end, committed after it closed) counts in a later month */
   const at = (kind: "h" | "r" | "u", id: unknown, v: unknown) => markedAt(marks, kind, Number(id), new Date(v as string).getTime());
@@ -205,6 +213,7 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
     const k = `h:${o.id}`;
     if (!rowsBy.has(k) && !refundsBy.has(k)) continue;
     const f = factsOf(o as CountedOrder, rowsBy.get(k) ?? [], refundsBy.get(k) ?? [], false);
+    if (allBack.has(o.id)) f.allBack = true;
     if (Object.keys(f).length) out.hand.set(o.id, f);
   }
   return out;

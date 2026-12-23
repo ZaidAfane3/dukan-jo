@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import type { Lang } from "./content";
 import { demoSeed, DEMO_SEED_VERSION } from "./demoData";
 import { moveStorageKeys } from "./legacyNames";
-import { queueSave, storageFull } from "./serverSync";
+import { queueSave, sameWritten, storageFull } from "./serverSync";
 import { browserOnlyKey } from "./browserKeys";
+import { accountChanged } from "./accountChange";
 
 /* The platform tour. While it runs, the dashboard reads and writes a separate copy of the browser's
    storage that starts filled with made-up data. A visitor's (or merchant's) real saved data is never
@@ -273,6 +274,8 @@ export function installAccounts() {
       throw e;
     }
     if (mine && !same) queueSave(k, String(v));
+    /* sent again by the next Save when it is a copy the server refused */
+    else if (mine) sameWritten(k, String(v));
   };
   proto.removeItem = function (this: Storage, k: string) {
     const mine = own(this, k);
@@ -450,8 +453,10 @@ export function restore(a: Area, k: string, v: string) {
   }
 }
 
-/** Signs in to an account (its store is used from now on), or out (null) */
-export function signInAs(email: string | null) {
+/** Signs in to an account (its store is used from now on), or out (null). `renamed`: the same account under its new
+    email. Any other change of account empties what the pages kept of the one before in memory (accountChange.ts). */
+export function signInAs(email: string | null, o: { renamed?: boolean } = {}) {
+  const other = email !== account && !o.renamed;
   account = email;
   frozen = false;
   try {
@@ -460,6 +465,7 @@ export function signInAs(email: string | null) {
   } catch {
     /* storage blocked */
   }
+  if (other) accountChanged();
 }
 
 /** The email of the account signed in, or null */

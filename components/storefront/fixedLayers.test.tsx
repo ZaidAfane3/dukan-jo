@@ -1,0 +1,51 @@
+/* The store's layers over the screen (the basket, the side menu, the pop-ups): placed against the screen on older
+   browsers too, and the "Added to your cart" box shows what was picked */
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { LineChoice, picturedIn } from "./Cart";
+import { storeWidthVars } from "./StorefrontTheme";
+import type { StoreProduct } from "./useStoreData";
+
+const file = (name: string) => readFileSync(new URL(name, import.meta.url), "utf8");
+
+describe("the store's root is never a size container", () => {
+  it("its width is kept without container-type, which held every fixed layer inside the page before iOS 18.4", () => {
+    for (const v of [storeWidthVars(null), storeWidthVars(1425, 1440), storeWidthVars(600, 1440)]) {
+      expect(v).not.toHaveProperty("containerType");
+      expect(v.contain).toBe("inline-size");
+    }
+    expect(file("./StorefrontTheme.tsx")).not.toMatch(/containerType|\[container-type|@container/);
+  });
+  it("the window's width before measuring and for a store that fills it, a preview's own width", () => {
+    expect(storeWidthVars(null)["--sf-w"]).toBe("100vw");
+    expect(storeWidthVars(1425, 1440)["--sf-w"]).toBe("100vw");
+    expect(storeWidthVars(600, 1440)["--sf-w"]).toBe("600px");
+  });
+  it("no size in the store asks the root for a container's width: only the banners, which are containers themselves", () => {
+    expect(file("./StorefrontTheme.tsx")).not.toMatch(/\dcq[wihb]/);
+    const uses = file("./sections.tsx").split(/\r?\n/).filter((l) => /(\d|\})cq(w|i|h|b|min|max)\b/.test(l));
+    for (const l of uses) expect(l).toMatch(/177\.78cqh|56\.25cqw|const fitTitle/);
+  });
+});
+
+it("the \"store open\" pop-up lets go of its last frame, so its Share sheet is placed on the screen", () => {
+  expect(/\.so-wow \{[^}]*\}/.exec(file("../storeOpened.css"))?.[0]).toMatch(/ backwards;/);
+});
+
+describe("the colour picked", () => {
+  const p = {
+    id: 1, name: "Hoodie", image: "/main.jpg",
+    colours: [{ id: "grey", ar: "رمادي", en: "Grey", hex: "#999999", quantity: 2 }, { id: "peach", ar: "خوخي", en: "Peach", hex: "#f2b8a0", quantity: 2, images: ["/peach.jpg"] }],
+  } as unknown as StoreProduct;
+  it("its own picture, else the product's", () => {
+    expect(picturedIn(p, "peach").image).toBe("/peach.jpg");
+    expect(picturedIn(p, "grey").image).toBe("/main.jpg");
+    expect(picturedIn(p)).toBe(p);
+  });
+  it("its name and the size in the store's language; nothing for a product with neither", () => {
+    expect(renderToStaticMarkup(<LineChoice p={p} colour="peach" size="M" lang="ar" />)).toMatch(/اللون.*خوخي.*المقاس.*M/);
+    expect(renderToStaticMarkup(<LineChoice p={p} colour="peach" size="M" lang="en" />)).toMatch(/Colour.*Peach.*Size.*M/);
+    expect(renderToStaticMarkup(<LineChoice p={p} lang="en" />)).toBe("");
+  });
+});

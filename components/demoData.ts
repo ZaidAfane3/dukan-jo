@@ -15,7 +15,7 @@ import type { MerchantReturn } from "@/server/returns";
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
 
 /* Raise this whenever the demo's data changes: a tab that holds an older copy then loads the new one by itself */
-export const DEMO_SEED_VERSION = 25;
+export const DEMO_SEED_VERSION = 26;
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -467,11 +467,11 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
   const lastDelivered = orderList.find((o) => o.status === "delivered" && o.shipBy === "dukkan");
   const notifications = [
     note("n1", "orderPlaced", { number: String(newest.id), name: newest.customer, total: newest.total.toFixed(3), pay: "cash", fulfil: "delivery" }, 18),
-    note("n2", "lowStock", { name: nameOf(3), left: "3" }, 140),
+    note("n2", "lowStock", { id: "3", name: nameOf(3), left: "3" }, 140),
     note("n3", "reminderSent", { name: people[23][ar ? 1 : 0] }, 260),
     /* a message from the store's contact form: pressing it opens the reply form (sending is off in the tour) */
     note("n9", "contactMessage", { name: people[2][ar ? 1 : 0], subject: "ra***@example.com", note: L("Hello, do you deliver to Irbid?", "مرحبًا، هل توصلون إلى إربد؟") }, 40),
-    note("n4", "outOfStock", { name: nameOf(8) }, 60 * 26, true),
+    note("n4", "outOfStock", { id: "8", name: nameOf(8) }, 60 * 26, true),
     ...(lastDelivered ? [note("n5", "shipDelivered", { number: String(lastDelivered.id) }, 60 * 20, true)] : []),
     note("n6", "ticketReplied", { number: "1042", subject: L("Changing my pickup address", "تغيير عنوان الاستلام") }, 60 * 30, true),
     note("n8", "couponCreated", { code: "OILS20" }, 60 * 48, true),
@@ -538,6 +538,8 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
   /* the newest request in the bell too */
   const asked = returns.list[0];
   if (asked) notifications.push(note("n10", "returnRequested", { number: String(asked.number) }, (now - asked.created) / 60_000));
+  /* newest first: the bell shows a browser's own notices in the order they are kept */
+  notifications.sort((a, b) => b.ts - a.ts);
 
   /* the Misk design with the tour store's pictures, in both languages (its pages then show a missing language) */
   const shown = demoConfig(perfumeStore, lang);

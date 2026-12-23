@@ -14,10 +14,11 @@ import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { useLeaveGuard } from "./leaveGuard";
-import { sendNow } from "./serverSync";
 import { keepPicture } from "./media";
 import { usePublicSettings } from "./platformPublic";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { StatefulButton } from "./StatefulButton";
+import { useSendSave } from "./useSendSave";
+import { useReturnDays } from "./storeReturnsNow";
 import { INVOICE_KEY, InvoiceSheet, loadInvoice, sampleSheet } from "./InvoiceSheet";
 
 /* «تخصيص الفواتير»: the settings of the merchant's one invoice, the A4 invoice, with a live preview beside them. Built from
@@ -181,7 +182,7 @@ export function Invoices() {
   /* the title and store name boxes show the default words until he types in them (the mock-up's boxes start filled) */
   const [typed, setTyped] = useState({ title: false, store: false });
   /* Save shows the settings reaching the server (StatefulButton.tsx) */
-  const saving = useSaveState();
+  const saving = useSendSave();
   /* the watermark or the stamp on its way to the server: Save waits for it */
   const [busy, setBusy] = useState({ watermark: false, stamp: false });
   const uploading = busy.watermark || busy.stamp;
@@ -202,16 +203,20 @@ export function Invoices() {
   }, []);
 
   const dirty = ready && JSON.stringify(s) !== JSON.stringify(saved);
-  useLeaveGuard(dirty);
+  useLeaveGuard(dirty || saving.refused);
   const set = <K extends keyof InvoiceSettings>(k: K, v: InvoiceSettings[K]) => setS((x) => ({ ...x, [k]: v }));
-  const sample = useMemo(() => (ready ? sampleSheet(s.invoiceLang) : null), [ready, s.invoiceLang]);
+  /* the sample's return line says his days */
+  const returnDays = useReturnDays();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sample = useMemo(() => (ready ? sampleSheet(s.invoiceLang) : null), [ready, s.invoiceLang, returnDays]);
 
   /* only this page can put its settings back: its undo goes when it closes */
   useEffect(() => () => dropUndos("invoices"), []);
 
   const save = () => {
-    /* nothing changed since the last save (the button still says "Saved"), or a picture is still on its way */
-    if (!dirty || uploading) return;
+    /* nothing changed since the last save (the button still says "Saved") and that one was kept, or a picture is still on
+       its way */
+    if ((!dirty && !saving.unsent) || uploading) return;
     /* saved the way it is read back: cleaned, so what he sees is what was kept */
     const kept = cleanInvoice(s);
     const before = loadInvoice();
@@ -224,7 +229,7 @@ export function Invoices() {
     }
     setS(kept);
     setSaved(kept);
-    void saving.run(async () => (await sendNow()) === "ok");
+    void saving.send();
     /* an Undo puts the settings saved before back, unless they were saved again since; changes typed since stay */
     const after = loadInvoice();
     const undo = valueUndo({
@@ -239,6 +244,7 @@ export function Invoices() {
         }
         setS((cur) => (JSON.stringify(cur) === JSON.stringify(kept) ? v : cur));
         setSaved(v);
+        saving.reset();
       },
     });
     if (undo) offerUndo({ scope: "invoices", label: (l) => undoSaved[l], undo });

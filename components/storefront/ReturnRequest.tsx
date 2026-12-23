@@ -56,6 +56,7 @@ const W = {
     ended: "انتهت مدة هذا الرابط أو أنه غير صحيح. اكتب رقم طلبك ليصلك رمز.",
     slow: "محاولات كثيرة. حاول بعد قليل.",
     net: "تعذّر الاتصال. حاول مرة أخرى.",
+    retry: "حاول مرة أخرى",
     order: "الطلب {n}",
     until: "يمكنك طلب الإرجاع حتى {d}",
     which: "ماذا تريد أن ترجع؟",
@@ -123,6 +124,7 @@ const W = {
     ended: "This link has ended or isn't right. Type your order number to get a code.",
     slow: "Too many tries. Try again shortly.",
     net: "Couldn't connect. Try again.",
+    retry: "Try again",
     order: "Order {n}",
     until: "You can ask for a return until {d}",
     which: "What do you want to return?",
@@ -198,7 +200,7 @@ export function ReturnRequest({ slug, lang, prices, compact, policy, onClose }: 
   const w = W[lang];
   const [key, setKey] = useState<Key | null>(null);
   const [order, setOrder] = useState<CustomerOrder | null>(null);
-  const [state, setState] = useState<"loading" | "find" | "order" | "net">("loading");
+  const [state, setState] = useState<"loading" | "find" | "order" | "net" | "slow">("loading");
   const [ended, setEnded] = useState(false);
   const [number, setNumber] = useState("");
   const [just, setJust] = useState(false);
@@ -214,7 +216,7 @@ export function ReturnRequest({ slug, lang, prices, compact, policy, onClose }: 
         setOrder(r.json.order);
         return setState("order");
       }
-      if (r.status !== 404) return setState("net");
+      if (r.status !== 404) return setState(r.status === 429 ? "slow" : "net");
       /* not signed in (or not his): his number is already in the form, and a code opens it */
       if ("number" in k) setNumber(String(k.number));
       else setEnded(true);
@@ -253,8 +255,11 @@ export function ReturnRequest({ slug, lang, prices, compact, policy, onClose }: 
       <h1 className="mb-5 text-3xl font-extrabold text-[var(--sf-title,var(--sf-text))]" style={{ fontFamily: "var(--sf-heading)" }}>{w.title}</h1>
       {state === "loading" ? (
         <p role="status" className="py-12 text-center text-sm opacity-60">{w.loading}</p>
-      ) : state === "net" ? (
-        <p role="alert" className="py-12 text-center text-sm">{w.net}</p>
+      ) : state === "net" || state === "slow" ? (
+        <div className="py-12 text-center text-sm">
+          <p role="alert">{w[state]}</p>
+          <button type="button" onClick={() => void open()} className={`${linkCls} mt-3`}>{w.retry}</button>
+        </div>
       ) : state === "find" ? (
         <Find slug={slug} lang={lang} ended={ended} number={number} setNumber={setNumber} onFound={found} />
       ) : (

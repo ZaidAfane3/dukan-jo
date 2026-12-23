@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Lang } from "./content";
 import { loadMaintenance, MAINTENANCE_KEY, maintenanceText, saveMaintenance, type Maintenance } from "./maintenance";
-import { lastNotReady, saveFromPreview, saveNow } from "./serverSync";
+import { lastNotReady, saveFromPreview, saveNowWhy, saveTook, type SaveNowAnswer } from "./serverSync";
 import { offerUndo } from "./undo";
 import { liveMissing, sellLines, SellNeeds, sellWords, setupComesFirst, useSellReady } from "./ReadyToSell";
 import { cleanWhy, type SellWhy } from "./sellWhy";
@@ -71,18 +71,30 @@ let inFlight: Promise<boolean> | null = null;
 export const STORE_STATUS_EVENT = "bastah-store-status";
 const SHOWN = STORE_STATUS_EVENT;
 
-/** Pauses or opens the store: kept in this browser and sent to the server at once, on its own. False when the server did
-    not keep it (this browser then holds the server's state again: saveNow put it back). */
-async function putStatus(on: boolean): Promise<boolean> {
+/** Pauses or opens the store: kept in this browser and sent to the server at once, on its own. Answers how it went; not
+    kept (saveTook false), this browser holds the server's state again (saveNowWhy put it back). */
+async function putStatus(on: boolean): Promise<SaveNowAnswer> {
   const before = maintenanceText(loadMaintenance());
   saveMaintenance({ on, message: { en: "", ar: "" } });
-  const job = saveNow(MAINTENANCE_KEY, before);
+  const save = saveNowWhy(MAINTENANCE_KEY, before);
+  const job = save.then(saveTook);
   inFlight = job;
   window.dispatchEvent(new Event(SHOWN));
-  const ok = await job;
+  await job;
   if (inFlight === job) inFlight = null;
   window.dispatchEvent(new Event(SHOWN));
-  return ok;
+  return save;
+}
+
+/** The Undo of a pause (`paused` true) or an opening: switches it back, unless it was switched again since, here or on
+    another device (false). No connection and a refusal say so themselves (undo.ts). */
+export async function undoStatus(paused: boolean): Promise<boolean | "offline" | "refused"> {
+  if (inFlight || loadMaintenance().on !== paused) return false;
+  const why = await putStatus(!paused);
+  if (why === "waiting") return "offline";
+  /* as it was before: kept, or kept though its answer was lost (the server's own state is here then) */
+  if (loadMaintenance().on !== paused) return true;
+  return why === "offline" || why === "refused" ? why : false;
 }
 
 /** Opens the store from the home page's «افتح متجرك» (Dashboard.tsx), once the setup left it closed: the same change as
@@ -91,7 +103,7 @@ async function putStatus(on: boolean): Promise<boolean> {
     connection), or another change of it is still on its way. */
 export async function openStore(): Promise<boolean> {
   if (inFlight) return false;
-  return putStatus(false);
+  return saveTook(await putStatus(false));
 }
 
 /* What a paused store still needs before it opens again: by the rule that keeps a live store selling once it was live
@@ -174,8 +186,8 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
     setM(next);
     setFailed(false);
     setSaving(true);
-    const ok = await putStatus(next.on);
-    /* not kept: this browser now holds the server's state again (saveNow put it back) */
+    const ok = saveTook(await putStatus(next.on));
+    /* not kept: this browser now holds the server's state again (saveNowWhy put it back) */
     if (!ok) setM(loadMaintenance());
     setFailed(!ok);
     setSaving(false);
@@ -184,7 +196,7 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
       offerUndo({
         scope: "store-status",
         label: (l) => (next.on ? words[l].undoPaused : words[l].undoOpened),
-        undo: () => (inFlight || loadMaintenance().on !== next.on ? false : putStatus(!next.on)),
+        undo: () => undoStatus(next.on),
       });
   };
   const off = disabled || saving || cantOpen || setupFirst;

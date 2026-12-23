@@ -7,9 +7,12 @@ export const dynamic = "force-dynamic";
 /* One of the signed-in merchant's own campaigns (server/campaigns.ts). Any other id answers 404, as one that does not
    exist.
      GET    /api/campaigns/<id>   { campaign } with its texts
-     PUT    /api/campaigns/<id>   saves a draft (the same body as POST /api/campaigns); 409 "not-draft" once it started
+     PUT    /api/campaigns/<id>   saves a draft (the same body as POST /api/campaigns); 409 "not-draft" once it started;
+                                  409 "changed" with the draft as it is now when `was` (the texts and audience the form was
+                                  filled from) is not what is saved any more: another tab saved it
      DELETE /api/campaigns/<id>   deletes a draft; 409 "not-draft" once it started (it stays, with its numbers) */
-const MAX_BODY = 64_000;
+/* the words and, in `was`, those before them */
+const MAX_BODY = 128_000;
 
 export const GET = merchantRoute(async (_req, me, ctx) => {
   const c = await campaignOf(me.id, String(ctx.params.id ?? ""));

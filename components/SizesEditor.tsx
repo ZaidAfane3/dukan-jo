@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
-import { latin } from "./digits";
+import { typedCount } from "./records";
 import { keptInBrowser, readPhoto } from "./designer/image";
 import { imageRules, mostBytes } from "./safe";
 import { keepPicture } from "./media";
@@ -116,7 +116,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
           <div key={keys.current[i]} data-size-row className="grid animate-[ppin_.3s_cubic-bezier(.22,1,.36,1)] grid-cols-[minmax(0,1fr)_minmax(0,150px)_32px] items-center gap-2 max-sm:grid-cols-[minmax(0,1fr)_minmax(0,110px)_32px]">
             <input value={z.name} readOnly={lockedSizes} tabIndex={lockedSizes ? -1 : undefined} onChange={(e) => edit(i, { name: e.target.value })} onBlur={() => leaveName(i)} maxLength={SIZE_MAX.name} aria-label={w.sizeName} dir="auto" className={`${inputClass} h-10 ${lockedSizes ? "cursor-default !border-dk-line !bg-page !text-dk-muted" : ""}`} />
             <span className="relative block">
-              <input value={lockedQty ? String(lockedQty[i] ?? 0) : z.quantity} readOnly={!!lockedQty} tabIndex={lockedQty ? -1 : undefined} onChange={(e) => edit(i, { quantity: latin(e.target.value).replace(/[^0-9]/g, "").slice(0, 6) })} inputMode="numeric" dir="ltr" aria-label={`${w.sizeQty} ${z.name}`} className={`${inputClass} h-10 pe-16 text-start ${lockedQty ? "cursor-default !border-dk-line !bg-page !text-dk-muted" : ""}`} />
+              <input value={lockedQty ? String(lockedQty[i] ?? 0) : z.quantity} readOnly={!!lockedQty} tabIndex={lockedQty ? -1 : undefined} onChange={(e) => edit(i, { quantity: typedCount(e.target.value).slice(0, 6) })} inputMode="numeric" dir="ltr" aria-label={`${w.sizeQty} ${z.name}`} className={`${inputClass} h-10 pe-16 text-start ${lockedQty ? "cursor-default !border-dk-line !bg-page !text-dk-muted" : ""}`} />
               {/* a named size with none left: the customer sees it as sold out */}
               {/* «نفد» once a quantity of 0 is written (not while the box is still empty), with room kept for it so it never covers the number */}
               {z.name.trim() && (lockedQty ? !((lockedQty[i] ?? 0) > 0) : z.quantity.trim() !== "" && !(Number(z.quantity) > 0)) && <em className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-[#fbe6e4] px-[7px] py-1 text-[10.5px] font-semibold not-italic leading-none text-[#c0362c]">{p.soldOut}</em>}

@@ -6,7 +6,8 @@ export const dynamic = "force-dynamic";
 
 /* One of Bastah's campaigns to merchants (server/merchantCampaigns.ts):
      GET     the campaign, its texts and numbers
-     PUT     saves a draft's texts and audience (one that started can't change: 409 "not-draft")
+     PUT     saves a draft's texts and audience (one that started can't change: 409 "not-draft"; `was`, what the form was
+             filled from, no longer what is saved: 409 "changed" with the campaign as it is now)
      DELETE  deletes a draft (one that started stays, with its numbers) */
 export const GET = staffRoute("announce", async (_req, _me, { params }) => {
   const c = await merchantCampaignOf(String(params.id ?? ""));
@@ -14,7 +15,7 @@ export const GET = staffRoute("announce", async (_req, _me, { params }) => {
 });
 
 export const PUT = staffRoute("announce", async (req, staff, { params }) => {
-  const body = await readJson(req, 100_000);
+  const body = await readJson(req, 200_000);
   if (!body) return answer({ result: "invalid" }, 400);
   const r = await saveMerchantDraft(staff.id, String(params.id ?? ""), body);
   if (r.status === 200) {

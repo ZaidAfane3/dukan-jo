@@ -1,9 +1,11 @@
 "use client";
 
 import { ShopAndOwner, ShopLink, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
+import { useSaveHold } from "@/components/saveHold";
 import { useSaveState } from "@/components/StatefulButton";
+import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import { ComplaintsSkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
@@ -172,11 +174,27 @@ function ReportRow({ row, statusName, open, onToggle, onDone }: { row: Row; stat
   const f = useFmt();
   const [status, setStatus] = useState<Status>(row.status);
   const [notes, setNotes] = useState(row.notes);
+  /* what the form was filled from (sent with a save), and what another staff member saved meanwhile */
+  const [was, setWas] = useState({ status: row.status, notes: row.notes });
+  const [newer, setNewer] = useState<{ status: Status; notes: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const fill = (x: { status: Status; notes: string }) => {
+    setStatus(x.status);
+    setNotes(x.notes);
+    setWas({ status: x.status, notes: x.notes });
+    setNewer(null);
+  };
+  /* the list came again: a form nobody touched (or whose save is in it now) shows the report as it is; one being written stays */
+  useEffect(() => {
+    if ((status === was.status && notes === was.notes) || (status === row.status && notes === row.notes)) fill(row);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [row.status, row.notes]);
   /* Save shows the save reaching the server (StatefulButton.tsx); the row closes once it says "Saved" */
   const saving = useSaveState();
-  const changed = status !== row.status || notes !== row.notes;
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
+  const changed = status !== was.status || notes !== was.notes;
   const suspended = row.shopStatus === "suspended";
 
   const save = async (e: React.FormEvent) => {
@@ -185,10 +203,17 @@ function ReportRow({ row, statusName, open, onToggle, onDone }: { row: Row; stat
     setBusy(true);
     saving.start();
     setErr("");
-    const r = await send(`/api/diwan/complaints/${row.id}`, "PATCH", { status, notes });
+    setNewer(null);
+    const r = await send(`/api/diwan/complaints/${row.id}`, "PATCH", { status, notes, was });
     setBusy(false);
     saving.finish(r.ok);
-    if (r.ok) saving.afterSaved(onDone);
+    if (r.ok) {
+      /* as the server kept it (tidied); words typed since the press stay */
+      const kept = r.data.now as { status: Status; notes: string };
+      setWas(kept);
+      setNotes((cur) => (cur === notes ? kept.notes : cur));
+      saving.afterSaved(onDone);
+    } else if (r.data?.result === "changed") setNewer(r.data.now);
     else setErr(t("That didn't work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
   };
 
@@ -231,7 +256,7 @@ function ReportRow({ row, statusName, open, onToggle, onDone }: { row: Row; stat
                 </ShopLink>
               </div>
               <p dir="auto" className="whitespace-pre-line break-words rounded-xl border border-dk-line bg-white px-3 py-2 text-start text-sm">{row.body}</p>
-              <form onSubmit={save} className="rounded-xl border border-dk-line bg-white p-3">
+              <form ref={hold} onSubmit={save} className="rounded-xl border border-dk-line bg-white p-3">
                 <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
                   <div>
                     <label htmlFor={`rs-${row.id}`} className="mb-1.5 block text-sm font-medium">{t("Status", "الحالة")}</label>
@@ -249,6 +274,7 @@ function ReportRow({ row, statusName, open, onToggle, onDone }: { row: Row; stat
                   </div>
                 </div>
                 {err && <p role="alert" className="mt-2 text-sm text-red-600">{err}</p>}
+                {newer && <p className="mt-2"><ChangedMeanwhile onLoad={() => fill(newer)} /></p>}
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <SaveBtn type="submit" state={saving.state} disabled={!changed && saving.state === "idle"}>{t("Save", "حفظ")}</SaveBtn>
                   <Btn type="button" kind="ghost" onClick={onToggle} disabled={busy}>{t("Close", "إغلاق")}</Btn>

@@ -5,9 +5,9 @@
    archive (`archive`) also filters by how the order ended and by when it was placed. */
 
 import { useEffect, useRef, useState } from "react";
-import { ammanFirst } from "./safeOrder";
+import { ammanFirst, inLang, KNOWN_CITIES } from "./safeOrder";
 import { boardCopy, ordersCopy, type StatusKey } from "./ordersContent";
-import { IC, PayMark, TwoTone, piecesOf, placeOf, type Row } from "./OrderBoard";
+import { IC, PayMark, TwoTone, piecesOf, placeKey, type Row } from "./OrderBoard";
 
 type Group = "status" | "time" | "city" | "prod" | "pay" | "pcs";
 type Choices = Record<Group, Set<string>> & Record<string, Set<string>>;
@@ -33,7 +33,7 @@ export function useOrderFilter(lang: "en" | "ar", rows: Row[], { archive = false
     sets.every((s) => !of[s.key]?.size || of[s.key].has(s.of(x))) &&
     (!of.status.size || of.status.has(x.deletedWhy ? "deleted" : x.status)) &&
     (!of.time.size || [...of.time].some((d) => x.created >= Date.now() - Number(d) * 86_400_000)) &&
-    (!of.city.size || of.city.has(placeOf(x, lang))) &&
+    (!of.city.size || of.city.has(placeKey(x))) &&
     (!of.pay.size || (!!x.pay && of.pay.has(x.pay))) &&
     (!of.pcs.size || of.pcs.has(pcsKey(x))) &&
     (!of.prod.size || (x.items ?? []).some((it) => of.prod.has(it.name)));
@@ -44,7 +44,7 @@ export function useOrderFilter(lang: "en" | "ar", rows: Row[], { archive = false
       else next.add(v);
       return { ...f, [g]: next };
     });
-  const names = (list: string[]) => [...new Set(list.filter(Boolean))].sort((a, z) => a.localeCompare(z, lang)).map((x) => [x, x]);
+  const names = (list: string[], label = (x: string) => x) => [...new Set(list.filter(Boolean))].map((x) => [x, label(x)]).sort((a, z) => a[1].localeCompare(z[1], lang));
 
   /* the pop-up sits under its button, inside the window; Esc or a click outside closes it */
   const place = () => {
@@ -98,7 +98,7 @@ export function useOrderFilter(lang: "en" | "ar", rows: Row[], { archive = false
               ["time", b.filterTime, DAYS.map((d) => [String(d), b.filterDays[d]])],
             ]
           : []),
-        ["city", b.city, ammanFirst(names(rows.filter((x) => x.fulfil !== "pickup").map((x) => placeOf(x, lang))), ([c]) => c)],
+        ["city", b.city, ammanFirst(names(rows.map(placeKey), (c) => inLang(c, KNOWN_CITIES, lang)), ([c]) => c)],
         ["prod", b.product, names(rows.flatMap((x) => (x.items ?? []).map((it) => it.name)))],
         ["pay", b.payment, (["cliq", "cash", "card"] as const).map((k) => [k, o.payNames[k]])],
         ["pcs", b.pieces, b.pieceChoices.map((l, i) => [String(i + 1), l])],

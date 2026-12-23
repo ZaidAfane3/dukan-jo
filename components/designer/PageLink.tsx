@@ -6,6 +6,10 @@ import { editLocked } from "../demoSandbox";
 import { picFill } from "../storefront/parts";
 import { load as loadPages, loadSaved as loadSavedPages, newPageId, pageTemplates, SAME_NAME_WORDS, sameNamePage, savePages } from "../InfoPages";
 import { input } from "./controls";
+import { cleanLine, visibleLength } from "../safe";
+import { staffStorePage } from "../staffStore";
+import { returnsBoth } from "../returnsPromise";
+import { returnDaysNow } from "../storeReturnsNow";
 import { safeDesignLink } from "../safeDesign";
 import { usePublicSettings } from "../platformPublic";
 import { categoryLink, categoryOfLink, isPhoneLink, productLink, productOfLink } from "../storefront/categoryLinks";
@@ -250,6 +254,8 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none, lab
      opens on Enter (or a click) only (designer notes: the keyboard got stuck on it, and "A web address" was out of reach) */
   const byKeys = useRef(false);
   const [atNew, setAtNew] = useState(false);
+  /* the starter template or a Diwan theme has no pages of its own to lead to, or to make */
+  const noPages = staffStorePage();
 
   return (
     <div className="space-y-2">
@@ -304,21 +310,21 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none, lab
             {productGone && <option value="__productgone">{w.productGone}</option>}
           </optgroup>
         )}
-        <optgroup label={w.pages}>
+        {(!noPages || isPage) && <optgroup label={w.pages}>
           {pages.map((p) => (
             <option key={p.id} value={`page:${p.id}`}>{p.title}</option>
           ))}
           {hiddenPage && <option value={value}>{`${hiddenPage.title[textLang] || hiddenPage.title[textLang === "ar" ? "en" : "ar"]} (${w.hiddenPart})`}</option>}
           {pageGone && <option value="__pagegone">{w.pageGone}</option>}
-          <option value="__new">{w.newPage}</option>
-        </optgroup>
+          {!noPages && <option value="__new">{w.newPage}</option>}
+        </optgroup>}
         {(web || kind === "web") && (
           <optgroup label={w.outside}>
             <option value="web">{w.web}</option>
           </optgroup>
         )}
       </select>
-      {isPage && !pageGone && openPage && (
+      {isPage && !pageGone && !noPages && openPage && (
         <button type="button" onClick={() => openPage(Number(value.slice(5)))} className="text-xs font-semibold text-primary hover:underline">{w.open}</button>
       )}
       {kind === "web" && <input dir="ltr" value={value} onChange={(e) => onChange(e.target.value)} placeholder={w.webPh} aria-label={w.web} aria-invalid={webBad} maxLength={160} className={`${input} h-10 text-start`} />}
@@ -367,7 +373,7 @@ export function NewPageDialog({ lang, textLang = lang, onClose, onCreated }: { l
 
   const create = () => {
     if (editLocked()) return setError(w.demo);
-    if (!title.trim()) return setError(w.errTitle);
+    if (!visibleLength(title)) return setError(w.errTitle);
     const list = loadPages();
     /* never the number of a page deleted before: a link that still names it must not lead to this new page */
     const id = newPageId(list, loadSavedPages());
@@ -379,8 +385,8 @@ export function NewPageDialog({ lang, textLang = lang, onClose, onCreated }: { l
       type: 0 as const,
       published: false,
       footer: true,
-      title: same ? tpl.title : ({ [tl]: title.trim(), [other]: "" } as { en: string; ar: string }),
-      content: tpl.content,
+      title: same ? tpl.title : ({ [tl]: cleanLine(title), [other]: "" } as { en: string; ar: string }),
+      content: returnsBoth(tpl.content, returnDaysNow()),
       created: Date.now(),
     };
     if (!savePages([page, ...list])) return setError(w.full);
@@ -459,7 +465,9 @@ export function PictureMover({ lang, image, value, onChange, ratio, radius, fill
           const g = grab.current;
           if (!g) return;
           const r = e.currentTarget.getBoundingClientRect();
-          onChange({ ...v, x: clamp(g.x + ((e.clientX - g.px) / r.width) * 100), y: clamp(g.y + ((e.clientY - g.py) / r.height) * 100) });
+          const x = clamp(g.x + ((e.clientX - g.px) / r.width) * 100), y = clamp(g.y + ((e.clientY - g.py) / r.height) * 100);
+          /* a press that has not moved it is no change */
+          if (x !== v.x || y !== v.y) onChange({ ...v, x, y });
         }}
         onPointerUp={() => (grab.current = null)}
         onPointerCancel={() => (grab.current = null)}

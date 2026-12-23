@@ -47,7 +47,7 @@ export function PlanCell({ plan, free, paidUntil, overdue }: { plan: PlanId | nu
       {free?.paused ? <Badge tone="red">{t("Orders paused", "الطلبات متوقفة")}</Badge> : free?.done ? <Badge tone="amber">{timeLeftText(t, free.endsAt)}</Badge> : <span className="text-dk-muted">{t("Free start", "بداية مجانية")}</span>}
       {free && (
         <p className="mt-0.5 text-xs text-dk-muted">
-          {t(`${f.num(free.used)} of ${f.num(free.total)} free orders`, `${f.num(free.used)} من ${f.num(free.total)} طلبات مجانية`)}
+          {t(`${f.num(free.used)} of ${f.num(free.total)} free orders`, `${f.num(free.used)} من ${f.count(free.total, ["order", "orders"], { one: "طلب مجاني واحد", two: "طلبين مجانيين", few: "طلبات مجانية", many: "طلبًا مجانيًا" })}`)}
         </p>
       )}
     </>

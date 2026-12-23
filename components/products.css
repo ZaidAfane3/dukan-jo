@@ -51,7 +51,7 @@
 
 /* buttons: the dark pill and the light one (PARITY: use the shared button style) */
 .pp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font: 600 13px/1.2 var(--display); white-space: nowrap; transition: transform 0.2s var(--ease), background 0.25s, color 0.25s, border-color 0.25s; cursor: pointer; }
-.pp-btn--ink { background: rgb(var(--dk-btn-ink)); color: var(--page); }
+.pp-btn--ink { background: rgb(var(--dk-btn-ink)); color: rgb(var(--neutral)); } /* not --page: a pop-up's own .dash sets that one again, and the words went dark on dark */
 .pp-btn--ink:hover { background: rgb(var(--dk-btn-ink-hover)); }
 .pp-btn--ghost { border: 1px solid var(--line); background: var(--white); color: var(--ink); }
 .pp-btn--ghost:hover { border-color: var(--ink-2); }

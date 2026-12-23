@@ -32,20 +32,23 @@ import { DatePicker } from "./dash/DatePicker";
 import { pushNotification } from "./notifications";
 import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
-import { CATEGORY_LIST_MAX, cleanCoupon, cleanProduct, COUPON_CODE, couponDates, discountType, MAX_MONEY, parseList, PICKS_MAX, storeTime, storeToday, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
+import { searchMatches } from "./foldText";
+import { CATEGORY_LIST_MAX, cleanCoupon, cleanCouponName, cleanProduct, COUPON_CODE, couponDates, discountType, MAX_MONEY, parseList, PICKS_MAX, storeTime, storeToday, typedCount, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
 import { combOf, discountAllowed, LEGACY_FD_ID, legacyCoupon, ALL_FEATURES } from "./discounts";
 import { FD_KEY, savedFreeDelivery } from "./freeDeliveryStore";
 import { discountWords, type DiscountWords } from "./discountsContent";
 import { KNOWN_CITIES, isUnlimited, salePrice, sellableStock } from "./safeOrder";
-import { safeStoredImage } from "./safe";
+import { safeStoredImage, visibleLength } from "./safe";
 import { useCategoryItems } from "./productFields";
 import { categoryKey, categoryLabel, sameCategory } from "./storefront/categories";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { dropUndos, offerUndo, snapshot, storageUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { leaveFirst, useLeaveGuard } from "./leaveGuard";
-import { pullOnlineKeys, sendNow } from "./serverSync";
-import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
+import { pullOnlineKeys } from "./serverSync";
+import { SAVED_CLOSE_MS, StatefulButton } from "./StatefulButton";
+import { useSendSave } from "./useSendSave";
+import { useSaveHold } from "./saveHold";
 import { jod, usePublicSettings } from "./platformPublic";
 import { EmptyState } from "./dash/EmptyState";
 import { StackToast } from "./dash/Toast";
@@ -294,6 +297,18 @@ function toCoupon(d: Draft, lang: Lang): Coupon {
   };
 }
 
+/** His list with a discount saved from the form (`c`). `cur`: the list as it is now. The form doesn't show whether the
+    discount is on, nor its uses, so those stay as the list has them (switched off in another tab, or counted by an order,
+    while the form was open). One no longer in the list (new, or deleted in another tab: his edits bring it back instead
+    of being lost, as with products) goes first. */
+export function withSaved(cur: Coupon[], c: Coupon): Coupon[] {
+  const now = cur.find((x) => x.id === c.id);
+  if (!now) return [c, ...cur];
+  const { usedOnline: _was, ...rest } = c;
+  const kept: Coupon = { ...rest, active: now.active, used: now.used, ...(now.usedOnline ? { usedOnline: now.usedOnline } : {}) };
+  return cur.map((x) => (x.id === c.id ? kept : x));
+}
+
 /* The mock-up's checks (validate()), with its words */
 export function validate(d: Draft, list: Coupon[], w: DiscountWords): Errors {
   const e: Errors = {};
@@ -308,7 +323,7 @@ export function validate(d: Draft, list: Coupon[], w: DiscountWords): Errors {
     else if (list.some((x) => x.id !== d.id && x.method !== "auto" && x.code.toUpperCase() === c)) e.code = w.errDup;
     /* a next-order coupon's prefix leaves room for the 6 letters/digits added to each code (server/nextOrderCodes.ts) */
     else if (d.next && c.length > 14) e.code = w.errPrefix;
-  } else if (d.title.trim().length < 2) e.title = w.errTitle;
+  } else if (visibleLength(cleanCouponName(d.title)) < 2) e.title = w.errTitle;
   if (d.next && !(num(d.validDays) >= 1 && num(d.validDays) <= 365)) e.validDays = w.errDays;
   if (d.type === "prod" || d.type === "order") {
     if (d.vKind === "pct" && num(d.value) > 100) e.value = w.errPct;
@@ -513,12 +528,12 @@ export function Discounts() {
   };
   /* saved from the form: a new one goes first (the newest first, as the mock-up); the old offer moves into the list */
   const save = (c: Coupon, from: Draft) => {
-    const cur = listNow.current;
-    const known = cur.some((x) => x.id === c.id);
-    if (!known && c.method !== "auto") pushNotification("couponCreated", { code: c.code });
+    /* the list as it is saved now: another tab may have changed it a moment ago */
+    const cur = loadList();
+    if (!from.id && c.method !== "auto" && !cur.some((x) => x.id === c.id)) pushNotification("couponCreated", { code: c.code });
     const moving = from.id === LEGACY_FD_ID;
     const fd = savedFreeDelivery();
-    write(known ? cur.map((x) => (x.id === c.id ? c : x)) : [c, ...cur], moving && fd ? { on: fd.on, min: fd.min, moved: true } : null, label("saved", shownName(c)));
+    write(withSaved(cur, moving && fd && !fd.moved ? { ...c, active: fd.on } : c), moving && fd ? { on: fd.on, min: fd.min, moved: true } : null, label("saved", shownName(c)));
   };
   const remove = (d: Draft) => {
     const c = d.base;
@@ -797,8 +812,7 @@ function ProductsWindow({ w, products, chosen, onDone, onClose }: { w: DiscountW
   const [q, setQ] = useState("");
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => search.current?.focus(), []);
-  const query = q.trim().toLowerCase();
-  const hits = products.filter((p) => !query || p.name.toLowerCase().includes(query));
+  const hits = products.filter((p) => searchMatches([p.name, p.nameAr, p.nameEn], q));
   return (
     <Modal labelledBy="dz-prod-t" onClose={onClose}>
       <header className="flex items-center justify-between px-[22px] pb-2.5 pt-3">
@@ -909,9 +923,9 @@ function Money({ k, unit, ph = "0.00", max = 9 }: { k: "buyAmt" | "getVal" | "ca
     <>
       <div dir="ltr" className="flex items-center">
         <span className={`grid h-[42px] place-items-center rounded-s-xl border border-e-0 border-control bg-white px-3 text-[13px] font-semibold ${tone.muted}`}>{unit ?? w.cur}</span>
-        <input id={`dz-${k}`} inputMode="decimal" maxLength={max} placeholder={ph} value={d[k]} onChange={(e) => {
-            setCut((latin(e.target.value).replace(/[^\d.]/g, "").split(".")[1] ?? "").length > 3);
-            set(k, typedMoney(e.target.value, 3));
+        <input id={`dz-${k}`} inputMode="decimal" placeholder={ph} value={d[k]} onChange={(e) => {
+            setCut((typedMoney(e.target.value, 9).split(".")[1] ?? "").length > 3);
+            set(k, typedMoney(e.target.value, 3).slice(0, max));
           }} {...invOf(err, k)} className={`${field} h-[42px] rounded-s-none`} />
       </div>
       <Err k={k} />
@@ -926,7 +940,7 @@ function Count({ k }: { k: "buyQty" | "getQty" | "perOrderN" | "minQty" | "lim" 
     <>
       <div dir="ltr" className={`flex max-w-[180px] items-center rounded-xl border border-control bg-white`}>
         <button type="button" aria-label={w.less} onClick={() => set(k, String(Math.max(1, (parseInt(d[k], 10) || 0) - 1)))} className="h-10 w-10 shrink-0 text-[17px]">−</button>
-        <input id={`dz-${k}`} inputMode="numeric" maxLength={4} value={d[k]} onChange={(e) => set(k, latin(e.target.value).replace(/\D/g, "").slice(0, 4))} {...invOf(err, k)} className="h-10 min-w-0 flex-1 bg-transparent px-1 text-center text-sm outline-none aria-[invalid=true]:text-[#c0362c]" />
+        <input id={`dz-${k}`} inputMode="numeric" value={d[k]} onChange={(e) => set(k, typedCount(e.target.value).slice(0, 4))} {...invOf(err, k)} className="h-10 min-w-0 flex-1 bg-transparent px-1 text-center text-sm outline-none aria-[invalid=true]:text-[#c0362c]" />
         <button type="button" aria-label={w.more} onClick={() => set(k, String((parseInt(d[k], 10) || 0) + 1))} className="h-10 w-10 shrink-0 text-[17px]">+</button>
       </div>
       <Err k={k} />
@@ -962,11 +976,13 @@ function Chips({ k, items, same = (a, b) => a === b, keepPicked = false }: { k: 
 function Browse({ k }: { k: BrowseKey }) {
   const { d, set, err, w, products, browse } = useForm();
   const chosen = products.filter((p) => d[k].includes(p.id));
+  /* chosen before, deleted since: said, so a pick nobody sees is never saved unseen */
+  const gone = d[k].filter((id) => !products.some((p) => p.id === id));
   return (
     <>
       <div className="mt-2 flex flex-col items-start gap-2">
         <button type="button" id={`dz-${k}`} onClick={() => browse(k)} {...invOf(err, k)} className={`${btnGhost} aria-[invalid=true]:border-[#c0362c]`}>{w.browse}</button>
-        {chosen.length ? (
+        {chosen.length || gone.length ? (
           <div className="flex flex-wrap gap-2">
             {chosen.map((p) => {
               const pic = safeStoredImage(p.images?.[0]);
@@ -979,6 +995,12 @@ function Browse({ k }: { k: BrowseKey }) {
                 </span>
               );
             })}
+            {gone.length > 0 && (
+              <span className={`inline-flex items-center gap-1.5 rounded-full border border-dashed ${tone.line} bg-white py-[5px] pe-2 ps-3 text-[12.5px] ${tone.muted}`}>
+                {w.gonePicks(gone.length)}
+                <button type="button" aria-label={`${w.remove}${w.gonePicks(gone.length)}`} onClick={() => set(k, d[k].filter((x) => !gone.includes(x)))} className={`rounded-full px-1 py-0.5 text-[11px] leading-none ${tone.muted} hover:bg-dk-line hover:text-dk-ink`}>✕</button>
+              </span>
+            )}
           </div>
         ) : (
           <Hint>{w.noPicks}</Hint>
@@ -1013,7 +1035,11 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
   /* the discount as opened or last saved: only a change since is asked about on the way out (leaveGuard.ts) */
   const [from, setFrom] = useState<Draft>(initial);
   const key = (x: Draft) => JSON.stringify({ ...x, id: null, base: null });
-  const leave = useLeaveGuard(key(d) !== key(from));
+  /* Save shows the discount reaching the server (StatefulButton.tsx); the form closes once it says it was saved */
+  const saving = useSendSave();
+  /* nothing changes from Save until it closes: what was typed meanwhile would be lost */
+  const held = useSaveHold(saving.state === "loading" || saving.state === "success");
+  const leave = useLeaveGuard(key(d) !== key(from) || saving.refused);
   const close = () => leave(onClose);
   /* his categories window renamed or deleted categories (maybe in another tab): the discount open here takes the same
      names, keeping what he typed, so its Save never brings an old one back (categoryChanges.ts). The saved discount it
@@ -1029,8 +1055,6 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
   const [err, setErr] = useState<Errors>({});
   const [browsing, setBrowsing] = useState<"picks" | "buyPicks" | "getPicks" | null>(null);
   const [toast, setToast] = useState<{ title: string; sub: string } | null>(null);
-  /* Save shows the discount reaching the server (StatefulButton.tsx); the form closes once it says it was saved */
-  const saving = useSaveState();
   const alive = useRef(true);
   /* (set again on mount: React's development mode mounts twice, and a false left from the first would keep it open) */
   useEffect(() => {
@@ -1086,7 +1110,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
     /* from now on it edits this discount, so pressing Save again (after "Try again") never makes a second one */
     setD((x) => ({ ...x, id: c.id, base: c }));
     setFrom(d);
-    void saving.run(async () => (await sendNow()) === "ok").then((ok) => ok && setTimeout(() => alive.current && onClose(), SAVED_CLOSE_MS));
+    void saving.send().then((ok) => ok && setTimeout(() => alive.current && onClose(), SAVED_CLOSE_MS));
   };
 
   const ty = w.types[d.type];
@@ -1104,7 +1128,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
       </div>
       <Head lang={lang} eyebrow={w.eyebrow} h1={d.base && d.id !== LEGACY_FD_ID ? w.editH : w.createH} />
 
-      <div className="grid items-start gap-[22px] min-[1101px]:grid-cols-[minmax(0,1fr)_320px]">
+      <div ref={held} className="grid items-start gap-[22px] min-[1101px]:grid-cols-[minmax(0,1fr)_320px]">
         <form id="dz-form" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex min-w-0 flex-col gap-3.5">
           {/* the kind, then code or automatic */}
           <Panel title={d.next ? w.nextType.t : ty.t}>
@@ -1133,7 +1157,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
                 {d.next && (
                   <>
                     <L htmlFor="dz-validDays">{w.validDays}</L>
-                    <input id="dz-validDays" dir="ltr" inputMode="numeric" maxLength={3} value={d.validDays} onChange={(e) => set("validDays", latin(e.target.value).replace(/\D/g, "").slice(0, 3))} {...inv("validDays")} className={`${field} max-w-[220px]`} />
+                    <input id="dz-validDays" dir="ltr" inputMode="numeric" value={d.validDays} onChange={(e) => set("validDays", typedCount(e.target.value).slice(0, 3))} {...inv("validDays")} className={`${field} max-w-[220px]`} />
                     <Err k="validDays" />
                   </>
                 )}

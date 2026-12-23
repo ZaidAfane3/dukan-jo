@@ -452,6 +452,7 @@ export function CustomDomainCard({ lang }: { lang: Lang }) {
             <input
               value={draft}
               disabled={!live}
+              readOnly={saving.state === "loading"}
               title={mode === "tour" ? demoOffText(lang) : undefined}
               onChange={(e) => {
                 setDraft(e.target.value.slice(0, 260));
@@ -588,7 +589,7 @@ export function CustomDomainCard({ lang }: { lang: Lang }) {
               <p id="domain-rm-text" className="mt-1 text-sm text-fg/80">{c.removeText}</p>
               <div className="mt-4 flex flex-wrap gap-3">
                 <StatefulButton type="button" autoFocus state={removing.state} onClick={() => void remove()} className="h-10 rounded-full bg-btn-ink px-5 text-[13px] font-semibold text-white transition enabled:hover:bg-btn-ink-hover">{c.removeYes}</StatefulButton>
-                <button type="button" onClick={() => setConfirming(false)} className="h-10 rounded-full border border-dk-line bg-white px-5 text-[13px] font-semibold transition hover:bg-dk-soft">{c.cancel}</button>
+                <button type="button" disabled={removing.state === "loading"} onClick={() => setConfirming(false)} className="h-10 rounded-full border border-dk-line bg-white px-5 text-[13px] font-semibold transition enabled:hover:bg-dk-soft disabled:opacity-60">{c.cancel}</button>
               </div>
             </div>
           )}

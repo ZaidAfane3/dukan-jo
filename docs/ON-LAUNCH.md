@@ -102,6 +102,14 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
       with real merchants (name, store, link) or remove the section before launch.
 - [ ] Demo store name: the demo store is called متجر عطور (perfume store) but its theme shows clothing.
 - [ ] Privacy policy and terms (/privacy, /terms) are a starting version: have them checked by a lawyer before launch.
+      Open points in the privacy policy, for the owner and the lawyer to decide (components/legalContent.ts):
+      - It says staff access is limited by role. Diwan has no roles today: every staff member can see and do
+        everything. Change the sentence, or add roles.
+      - It does not mention the shopper account: one account for each mobile number, shared by all stores on Bastah,
+        made with the first order (name, email, birthday, gender), and its sign-in cookie (bastah-shopper).
+      - It does not mention the Instagram connection: Bastah keeps the store's Instagram username, id and access key,
+        and reads its posts through Meta. This is also the page given to Meta for the app.
+      - It says the browser keeps a light or dark choice. That choice no longer exists.
 - [ ] Staff-typed Diwan text that still says Dukkan (for example the "Store rules" page summary): staff fix it in
       Diwan > Pages, and check the other staff-written text on the live server (owner, 17 Dec 2026).
 
@@ -257,6 +265,14 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
 - [ ] **Customer sign-in:** the FAQ says "mobile number or email" (`components/site/faqContent.ts`, `components/site/paymentsContent.ts`,
       `components/siteContent.ts`), but the code goes only to
       the mobile.
+- [ ] **Exporting coupons:** the Marketing page shows an "Export coupons" button (`components/site/marketingContent.ts`), but the
+      Discounts page has no export.
+- [ ] **"Payments and inventory in one report"** (`components/site/marketingContent.ts`): they are two separate reports and two
+      separate report files.
+- [ ] **Perfume size on the card:** the Perfumes page says each card shows "notes and size" (`components/site/industriesContent.ts`).
+      The notes show (the product's short description, once "Short line under the name" is switched on in the designer); the size does not.
+- [ ] **"Flat price per order" for Bastah Ship** («سعر ثابت لكل طلب»): each delivery speed has its own price since 22 Dec 2026
+      (`components/site/faqContent.ts`, `components/site/shippingContent.ts`, `components/site/industriesContent.ts`, `components/siteContent.ts`).
 
 ## Return requests (owner, 22 Dec 2026)
 - [ ] **Check the starting values** in Diwan > Settings > «طلبات الإرجاع»: customers can ask from every store, for 7 days

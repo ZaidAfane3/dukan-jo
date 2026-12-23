@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { dateLocale, type Lang } from "./content";
 import { defaultInvoice, INVOICE_KEY, invoiceCopy, invoiceWords, type InvoiceSettings, type Pos } from "./ordersContent";
+import { feeIsOpen, feeOpenWords } from "./feeOpen";
 import { cleanInvoice, cleanProduct, parseList, type Order } from "./records";
 import { colourName, KNOWN_CITIES, inLang } from "./safeOrder";
 import { initialOf } from "./safe";
@@ -22,6 +23,8 @@ import { PaymentMark } from "./PaymentMethodIcon";
 import { load as loadPages } from "./InfoPages";
 import { publicSettings, usePublicSettings } from "./platformPublic";
 import { pagesForShow } from "./diwan/platformSettings";
+import { returnsText } from "./returnsPromise";
+import { returnDaysNow, returnDaysSure, useReturnDaysSure } from "./storeReturnsNow";
 
 /* The A4 invoice, the merchant's only invoice (owner, 13 Dec 2026: the printer receipt is gone). One sheet, drawn two
    ways: on «تخصيص الفواتير» (components/Invoices.tsx) with sample data, so every setting shows at once, and from an
@@ -59,6 +62,8 @@ export type SheetData = {
   items: { name: string; qty: number; price: number; image?: string; desc?: string }[];
   subtotal: number;
   delivery: number;
+  /* no fee in the total: the store confirms it (feeOpen.ts) */
+  feeOpen?: true;
   discount?: number;
   /* the discounts that took it off (a code, or the name customers saw) */
   discountNames?: string[];
@@ -93,7 +98,7 @@ function products() {
 function returnPolicy(L: Lang): string {
   /* as the store shows it: with «استخدم السياسة التلقائية» on, Diwan's template as it is now (platformSettings.ts) */
   const ps = publicSettings();
-  const page = pagesForShow(loadPages(), ps.store_legal_templates, ps.info_pages).find((p) => p.type === 1 && p.published);
+  const page = pagesForShow(loadPages(), ps.store_legal_templates, ps.info_pages, returnDaysSure()).find((p) => p.type === 1 && p.published);
   if (!page) return "";
   const text = (page.content[L] || page.content[L === "ar" ? "en" : "ar"] || "").trim();
   const lines = text.split(/\n+/).map((x) => x.trim()).filter(Boolean);
@@ -134,7 +139,7 @@ export function sampleSheet(L: Lang): SheetData {
     delivery: 2.5,
     total: 50,
     note: w.orderNote,
-    policy: w.returnsText,
+    policy: returnsText(w.returnsText, L, returnDaysNow()) || undefined,
     phone: "+962 7X XXX XXXX",
     storeAddress: w.address,
     sample: true,
@@ -173,6 +178,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
     items,
     subtotal,
     delivery,
+    ...(feeIsOpen({ feeOpen: o.feeOpen, delivery, ships: !pickup && o.shipBy !== "none" }) ? { feeOpen: true as const } : {}),
     ...(discount ? { discount, ...(o.discountNames?.length ? { discountNames: o.discountNames } : {}) } : {}),
     ...(vat ? { vat } : {}),
     /* the tax number as it was when it was placed (R33), never today's */
@@ -322,7 +328,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
         {s.summary && (
           <div className="mt-[10px] border-y border-divider [&>p+p]:border-t [&>p+p]:border-silver">
             <p className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.sub}</span><span dir="ltr">{money(data.subtotal)}</span></p>
-            <p className="flex justify-between px-[10px] py-[6px]" style={sub}><span>{w.ship}</span><span dir="ltr">+ {money(data.delivery)}</span></p>
+            <p className="flex justify-between px-[10px] py-[6px]" style={sub}><span>{w.ship}</span>{data.feeOpen ? <span>{feeOpenWords[s.invoiceLang].byStore}</span> : <span dir="ltr">+ {money(data.delivery)}</span>}</p>
             {/* the order's discount, a typed code's or an automatic one's, with their names (an order only; the total is
                 already after it), so the lines add up to the total */}
             {!!data.discount && (
@@ -342,7 +348,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
               <p key={v.bp} className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.taxIn.replace("{rate}", rateText(v.bp))}</span><span dir="ltr">{money(v.amount)}</span></p>
             ))}
             {tax.zero && <p className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.tax0}</span><span dir="ltr">{money(0)}</span></p>}
-            <p className="flex justify-between !border-t-[1.5px] !border-dashed !border-divider px-[10px] py-[6px] text-[13.5px]" style={main}><span>{w.grand}</span><span dir="ltr">{money(data.total)}</span></p>
+            <p className="flex justify-between !border-t-[1.5px] !border-dashed !border-divider px-[10px] py-[6px] text-[13.5px]" style={main}><span>{data.feeOpen ? feeOpenWords[s.invoiceLang].totalBefore : w.grand}</span><span dir="ltr">{money(data.total)}</span></p>
           </div>
         )}
 
@@ -428,6 +434,8 @@ const printIcon = (
 export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?: unknown }; lang: Lang; onClose: () => void }) {
   const c = invoiceCopy[lang];
   const platform = usePublicSettings();
+  /* its return policy says his days: drawn again once they are read (returnPolicy) */
+  useReturnDaysSure();
   const on = platform.invoice_printing.on;
   const [s, setS] = useState<InvoiceSettings | null>(null);
   const printBtn = useRef<HTMLButtonElement>(null);

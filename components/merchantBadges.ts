@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { onAccountChange } from "./accountChange";
 import { serverMode } from "./notifications";
+import { signedInAs } from "./demoSandbox";
 import { timeoutSignal } from "./timeoutSignal";
 
 /* The red numbers of the merchant dashboard (server/merchantBadges.ts says what counts): beside Orders, Abandoned carts
@@ -43,6 +45,13 @@ function set(next: State) {
   window.dispatchEvent(new Event(EVENT));
 }
 
+/* another account: its own numbers and its own bell, and no answer still on its way for the one before */
+onAccountChange(() => {
+  asked++;
+  stopped = false;
+  set({ counts: {}, bellSeen: null });
+});
+
 function take(n: number, j: unknown) {
   const r = j as { counts?: Record<string, unknown>; bellSeen?: unknown } | null;
   if (n !== asked || !r?.counts) return;
@@ -54,6 +63,7 @@ function take(n: number, j: unknown) {
 
 async function call(method: "GET" | "POST", body?: unknown) {
   const n = ++asked;
+  const who = signedInAs();
   try {
     const r = await fetch(URL, {
       method,
@@ -63,7 +73,7 @@ async function call(method: "GET" | "POST", body?: unknown) {
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (r.status === 401) stopped = true;
+    if (r.status === 401 && signedInAs() === who) stopped = true;
     take(n, r.ok ? await r.json().catch(() => null) : null);
   } catch {
     /* no connection: the numbers stay as they were until the next ask */

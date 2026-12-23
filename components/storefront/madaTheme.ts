@@ -48,6 +48,7 @@ export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: strin
        the offer shows only the returns message */
     messages: [
       { text: bi(`Free shipping on orders over ${FREE_DELIVERY_AMOUNT}`, `شحن مجاني للطلبات فوق ${FREE_DELIVERY_AMOUNT}`), link: "perks", color: MADA_INK, textColor: "#ffffff" },
+      /* the days shown are the store's own (returnsPromise.ts), here and in the box below */
       { text: bi("Returns within 14 days", "إرجاع خلال ١٤ يوماً"), link: "perks", color: MADA_INK, textColor: "#ffffff" },
     ],
   };
@@ -195,7 +196,7 @@ export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: strin
     settings: {
       items: [
         { icon: "truck", title: bi("Fast shipping", "شحن سريع"), desc: bi("Irbid, Amman and Salt", "إربد وعمّان والسلط") },
-        { icon: "returns", title: bi("Free returns", "إرجاع مجاني"), desc: bi("Within 14 days", "خلال ١٤ يوماً") },
+        { icon: "returns", title: bi("Easy returns", "إرجاع سهل"), desc: bi("Within 14 days", "خلال ١٤ يوماً") },
         { icon: "shield", title: bi("Secure payment", "دفع آمن"), desc: bi("Or cash on delivery", "أو عند الاستلام") },
         { icon: "chat", title: bi("Customer care", "خدمة عملاء"), desc: bi("7 days a week", "٧ أيام") },
       ],

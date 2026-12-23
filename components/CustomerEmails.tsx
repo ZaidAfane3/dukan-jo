@@ -13,7 +13,7 @@ import { LockIcon, planLockWords } from "./PlanLock";
 import { LengthCounter } from "./LengthCounter";
 import { merchantCall, onServer } from "./merchantApi";
 import {
-  cleanNoticeText, NOTICE_DEFAULTS, NOTICE_MAX, NOTICE_ON_DEFAULT, NOTICE_STEPS, NOTICE_TOKENS, noticeStep, noticeTooLong,
+  cleanNoticeText, NOTICE_DEFAULTS, NOTICE_MAX, NOTICE_ON_DEFAULT, NOTICE_STEPS, NOTICE_TOKENS, NOTICE_WAY_DEFAULTS, noticeStep, noticeTooLong, noticeWordsFor,
   type NoticeLong, type NoticeStep, type NoticeText, type NoticeToken,
 } from "./orderNoticeRules";
 import { usePageTitle } from "./pageTitle";
@@ -546,6 +546,9 @@ const noticeCopy = {
       tokens: "Filled in for each order:",
       token: { name: "Customer's name", order: "Order number", store: "Store name" } as Record<NoticeToken, string>,
       frame: "Under your message the email adds the order's number and total, and a button to your store.",
+      other: "The starting words shown are for orders you deliver. An order picked up from the store, or with nothing to deliver, starts with these instead (what you write yourself goes to every order):",
+      pickup: "Picked up from the store",
+      none: "Nothing to deliver",
       reset: "Use the starting words",
       save: "Save",
       cancel: "Cancel",
@@ -575,6 +578,9 @@ const noticeCopy = {
       tokens: "تُملأ لكل طلب:",
       token: { name: "اسم العميل", order: "رقم الطلب", store: "اسم المتجر" } as Record<NoticeToken, string>,
       frame: "تحت رسالتك يضيف الإيميل رقم الطلب ومجموعه، وزرًّا إلى متجرك.",
+      other: "الكلمات المبدئية الظاهرة هي للطلبات التي توصّلها. أما الطلب الذي يُستلم من المتجر أو لا يحتاج توصيلًا، فتُرسل له هذه بدلًا منها (وما تكتبه أنت يصل لكل الطلبات):",
+      pickup: "استلام من المتجر",
+      none: "لا يحتاج توصيلًا",
       reset: "استخدم الكلمات المبدئية",
       save: "حفظ",
       cancel: "إلغاء",
@@ -734,9 +740,13 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
   const boxes = useRef<Record<string, HTMLInputElement | HTMLTextAreaElement | null>>({});
   const isLong = (l: "ar" | "en", f: "subject" | "body") => long.some((x) => x.lang === l && x.field === f);
   const sending = saving.state === "loading";
+  /* on its way, or saved and about to close: nothing changes, or it would be lost */
+  const held = sending || saving.state === "success";
   const leave = useLeaveGuard(!tour && saving.state !== "success" && JSON.stringify(text) !== JSON.stringify(notice.text), sending);
   const close = () => leave(onClose);
 
+  /* as they would be kept, so the counter says the same length as the limit (noticeTooLong) */
+  const kept = cleanNoticeText(text);
   const set = (l: "ar" | "en", f: "subject" | "body", v: string) => {
     setText((t) => ({ ...t, [l]: { ...t[l], [f]: v } }));
     setLong((x) => x.filter((y) => !(y.lang === l && y.field === f)));
@@ -761,6 +771,7 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
   };
 
   const save = async () => {
+    if (held) return;
     const t = cleanNoticeText(text);
     const over = noticeTooLong(t);
     setLong(over);
@@ -796,7 +807,7 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
           setLong([]);
           saving.reset();
         }}
-        disabled={tour}
+        disabled={tour || held}
         className={`ms-auto px-2 text-sm font-semibold text-primary hover:underline max-sm:ms-0 ${demoOff}`}
       >
         {e.reset}
@@ -811,7 +822,7 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-semibold">{e.tokens}</span>
           {(Object.keys(NOTICE_TOKENS) as NoticeToken[]).map((k) => (
-            <button key={k} type="button" disabled={tour} onClick={() => addWord(k)} className={`rounded-full border border-dk-line bg-white px-3 py-1 text-[12.5px] transition hover:border-primary ${demoOff}`}>
+            <button key={k} type="button" disabled={tour || held} onClick={() => addWord(k)} className={`rounded-full border border-dk-line bg-white px-3 py-1 text-[12.5px] transition hover:border-primary ${demoOff}`}>
               {e.token[k]}
             </button>
           ))}
@@ -829,13 +840,14 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
                   placeholder={NOTICE_DEFAULTS[notice.step][l].subject}
                   maxLength={NOTICE_MAX.subject * 2}
                   disabled={tour}
+                  readOnly={held}
                   onChange={(x) => set(l, "subject", x.target.value)}
                   onSelect={(x) => note(l, "subject", x.currentTarget)}
                   onFocus={(x) => note(l, "subject", x.currentTarget)}
                   aria-invalid={isLong(l, "subject")}
                   className={`${field} h-11 ${isLong(l, "subject") ? bad : ""}`}
                 />
-                {isLong(l, "subject") ? <p className="mt-1 text-xs text-rose-600">{e.long(NOTICE_MAX.subject)}</p> : <LengthCounter value={text[l].subject} max={NOTICE_MAX.subject} lang={lang} hideMessage />}
+                {isLong(l, "subject") ? <p className="mt-1 text-xs text-rose-600">{e.long(NOTICE_MAX.subject)}</p> : <LengthCounter value={text[l].subject} count={kept[l].subject.length} max={NOTICE_MAX.subject} lang={lang} hideMessage />}
               </div>
               <div>
                 <label htmlFor={`notice-${l}-body`} className="mb-1.5 block text-xs font-semibold text-muted">{e.body}</label>
@@ -847,17 +859,35 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
                   placeholder={NOTICE_DEFAULTS[notice.step][l].body}
                   maxLength={NOTICE_MAX.body * 2}
                   disabled={tour}
+                  readOnly={held}
                   onChange={(x) => set(l, "body", x.target.value)}
                   onSelect={(x) => note(l, "body", x.currentTarget)}
                   onFocus={(x) => note(l, "body", x.currentTarget)}
                   aria-invalid={isLong(l, "body")}
                   className={`${field} h-auto resize-y py-3 leading-relaxed ${isLong(l, "body") ? bad : ""}`}
                 />
-                {isLong(l, "body") ? <p className="mt-1 text-xs text-rose-600">{e.long(NOTICE_MAX.body)}</p> : <LengthCounter value={text[l].body} max={NOTICE_MAX.body} lang={lang} hideMessage />}
+                {isLong(l, "body") ? <p className="mt-1 text-xs text-rose-600">{e.long(NOTICE_MAX.body)}</p> : <LengthCounter value={text[l].body} count={kept[l].body.length} max={NOTICE_MAX.body} lang={lang} hideMessage />}
               </div>
             </fieldset>
           ))}
         </div>
+        {/* the starting words an order nobody delivers gets for this step, while a box is still left to them */}
+        {NOTICE_WAY_DEFAULTS.pickup[notice.step] && langs.some((l) => !kept[l].subject || !kept[l].body) && (
+          <div className="space-y-2 rounded-xl bg-soft px-4 py-3 text-xs text-muted">
+            <p>{e.other}</p>
+            {(["pickup", "none"] as const).map((way) =>
+              langs.map((l) => {
+                const w = noticeWordsFor(notice.step, kept, l, way);
+                return (
+                  <div key={`${way}-${l}`}>
+                    <p className="font-semibold">{e[way]}{langs.length > 1 ? ` (${e[l]})` : ""}</p>
+                    <p dir={l === "ar" ? "rtl" : "ltr"} lang={l} className="whitespace-pre-line">{w.subject}{"\n"}{w.body}</p>
+                  </div>
+                );
+              }),
+            )}
+          </div>
+        )}
         <p className="text-xs text-muted">{e.frame}</p>
         {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
       </div>

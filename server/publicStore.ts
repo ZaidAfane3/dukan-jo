@@ -21,6 +21,7 @@ import { storeOnlyLang } from "@/components/storeEnglish";
 import { mainWordsOnly } from "@/components/productWords";
 import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
 import { shownRatings } from "./storeRatings";
+import { returnDaysOf } from "@/components/returnsPromise";
 import { cleanCategoryList, publicCategoryList } from "@/components/storefront/categories";
 
 /* A store as anyone sees it at its address (app/[slug] and GET /api/public/store/<slug>). The shop is found by its link
@@ -172,11 +173,13 @@ export async function publicStore(slug: string, read?: StoreRows | null): Promis
     /* asked only for an open store that delivers with its own courier: approved for that courier (its phone) */
     (phone) => courierApproved(pool, shop.account_id, phone),
   );
+  /* the days its customers can ask for a return in, null when they can't: what its pages promise. A failure promises none */
+  const returnDays = shaped.status === "open" ? await storeReturns(shop.account_id).then(returnDaysOf).catch((e) => (console.error("[returns]", shop.account_id, e), null)) : null;
   /* a policy with «استخدم السياسة التلقائية» on shows Diwan's template as it is now, and with the formatting switched
      off in Diwan every page shows its plain text (platformSettings.ts pagesForShow) */
   if (shaped.status === "open" && shaped.pages) {
     const s = await readSettings(["store_legal_templates", "info_pages"]);
-    shaped.pages = pagesForShow(shaped.pages as Parameters<typeof pagesForShow>[0], s.store_legal_templates, s.info_pages);
+    shaped.pages = pagesForShow(shaped.pages as Parameters<typeof pagesForShow>[0], s.store_legal_templates, s.info_pages, returnDays);
   }
   /* the ratings its customers allowed on its page (its reviews block shows them): a failure here never stops the store */
   if (shaped.status === "open") {
@@ -184,7 +187,10 @@ export async function publicStore(slug: string, read?: StoreRows | null): Promis
     if (ratings.length) shaped.ratings = ratings;
     /* it takes no new orders for now (server/freeStart.ts): said on the store and in its cart; never why */
     if (await planOf(shop.account_id).then(ordersPaused).catch((e) => (console.error("[free start]", shop.account_id, e), false))) shaped.ordersPaused = true;
-    if (await storeReturns(shop.account_id).then((r) => r.on && r.ask).catch((e) => (console.error("[returns]", shop.account_id, e), false))) shaped.returns = true;
+    if (returnDays) {
+      shaped.returns = true;
+      shaped.returnDays = returnDays;
+    }
   }
   return shaped;
 }
@@ -199,6 +205,9 @@ export async function returnsWhilePaused(read: StoreRows): Promise<PublicStoreOp
   if (isObj(maint) && maint.ready === true) return null;
   const s = await storeLoadingLook({ shop: { ...shop, paused: false }, data });
   if (s.status !== "open") return null;
+  /* its policy says the days it takes returns for, as while it is open */
+  const [days, t] = await Promise.all([storeReturns(shop.account_id).then(returnDaysOf).catch((e) => (console.error("[returns]", shop.account_id, e), null)), readSettings(["store_legal_templates", "info_pages"])]);
+  const pages = s.pages?.filter((p) => legalOf(p as Parameters<typeof legalOf>[0]) === "returns");
   const look = (d: unknown) => (isObj(d) ? { theme: d.theme, identity: d.identity } : null);
   const { name, description, color, slug, logo } = s.setup;
   return {
@@ -207,7 +216,7 @@ export async function returnsWhilePaused(read: StoreRows): Promise<PublicStoreOp
     design: look(s.design),
     template: look(s.template),
     products: [],
-    pages: s.pages && s.pages.filter((p) => legalOf(p as Parameters<typeof legalOf>[0]) === "returns"),
+    pages: pages ? pagesForShow(pages as Parameters<typeof pagesForShow>[0], t.store_legal_templates, t.info_pages, days) : s.pages,
     freeDelivery: { on: false, min: 0 },
     ...(s.onlyLang ? { onlyLang: s.onlyLang } : {}),
   };

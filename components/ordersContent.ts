@@ -1,4 +1,7 @@
 import type { Lang } from "./content";
+import { arCount, arFew } from "./arCount";
+import { feeOpenWords } from "./feeOpen";
+import { jordanDaysAgo } from "./jordanTime";
 
 /* Copy for the Orders and Invoice customization pages, and the words printed on the A4 invoice. */
 
@@ -368,9 +371,9 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     noStock: "لا يكفي المخزون المتبقي لهذا الطلب: {items}. أضف مخزونًا من صفحة المنتجات ثم حاول مرة أخرى.",
     notBack: "أُلغي الطلب، لكن بعض القطع لم تعد إلى المخزون لأن مقاسها لم يعد موجودًا: {items}. عدّل المخزون من صفحة المنتجات.",
     newOrderWait: "انتظر حتى يكتمل تحميل طلبات متجرك.",
-    storeShown: "يظهر {n} من {total} طلبًا من صفحة متجرك",
-    storeShownStatus: "يظهر {n} من {total} طلبًا من صفحة متجرك: {status}",
-    storeShownFound: "يظهر {n} من {total} طلبًا مطابقًا من صفحة متجرك",
+    storeShown: "يظهر {n} من أصل {total} من طلبات صفحة متجرك",
+    storeShownStatus: "يظهر {n} من أصل {total} من طلبات صفحة متجرك: {status}",
+    storeShownFound: "يظهر {n} من أصل {total} من الطلبات المطابقة من صفحة متجرك",
     loadMore: "عرض المزيد",
     loadingMore: "جارٍ التحميل…",
     moreFailed: "تعذّر تحميل المزيد. حاول مجددًا.",
@@ -429,13 +432,13 @@ const boardEn = {
   noSkipMove: "Move it to «{status}» first",
   archivedOne: "Order #{n} moved to the archive",
   archivedOneHint: "Find it in «Archive» at the top",
-  archivedMany: "{x} orders moved to the archive",
+  archivedMany: (n: number) => `${n} orders moved to the archive`,
   archivedManyHint: "Find them in «Archive» at the top",
   archivedSome: "{x} of {n} orders moved to the archive",
   archivedSomeHint: "The rest didn't move and are still selected. Try them again.",
   archiveFirst: "Move it to Delivered first",
   selectedOne: "1 order selected",
-  selectedMany: "{x} orders selected",
+  selectedMany: (n: number) => `${n} orders selected`,
   selectedRegion: "Selected orders",
   nextStage: "Move to the next stage",
   toArchive: "Move to the archive",
@@ -487,7 +490,7 @@ const boardEn = {
   delivery: "Delivery",
   noCharge: "No charge",
   free: "Free",
-  feeByStore: "Confirmed by the store",
+  feeByStore: feeOpenWords.en.byStore,
   total: "Total",
   method: "Method",
   pickup: "Pickup",
@@ -576,13 +579,13 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     noSkipMove: "انقله إلى «{status}» أولًا",
     archivedOne: "نُقل الطلب #{n} إلى الأرشيف",
     archivedOneHint: "تجده في «الأرشيف» أعلى الصفحة",
-    archivedMany: "نُقلت {x} طلبات إلى الأرشيف",
+    archivedMany: (n: number) => `${arFew(n) ? "نُقلت" : "نُقل"} ${arCount(n, { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" })} إلى الأرشيف`,
     archivedManyHint: "تجدها في «الأرشيف» أعلى الصفحة",
-    archivedSome: "نُقل {x} من {n} طلب إلى الأرشيف",
+    archivedSome: "نُقل {x} من أصل {n} من الطلبات إلى الأرشيف",
     archivedSomeHint: "الباقي لم يُنقل وما زال محددًا. حاول نقله مرة أخرى.",
     archiveFirst: "انقل الطلب إلى «تم التوصيل» أولًا",
     selectedOne: "طلب واحد محدد",
-    selectedMany: "{x} طلبات محددة",
+    selectedMany: (n: number) => arCount(n, { one: "طلب واحد محدد", two: "طلبان محددان", few: "طلبات محددة", many: "طلبًا محددًا" }),
     selectedRegion: "الطلبات المحددة",
     nextStage: "نقل إلى المرحلة التالية",
     toArchive: "نقل إلى الأرشيف",
@@ -601,7 +604,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     payment: "طريقة الدفع",
     pieces: "عدد القطع",
     pieceChoices: ["قطعة واحدة", "قطعتان", "3 قطع أو أكثر"],
-    showing: "يظهر {x} من {y} طلبًا",
+    showing: "يظهر {x} من أصل {y} من الطلبات",
     allShown: "كل الطلبات ظاهرة",
     done: "تم",
     all: "الكل",
@@ -633,7 +636,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     delivery: "التوصيل",
     noCharge: "بدون رسوم",
     free: "مجاني",
-    feeByStore: "يؤكدها المتجر",
+    feeByStore: feeOpenWords.ar.byStore,
     total: "الإجمالي",
     method: "الطريقة",
     pickup: "الاستلام",
@@ -653,7 +656,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     backToOrders: "العودة إلى الطلبات",
     archiveSetTitle: "نقل الطلبات المسلَّمة إلى الأرشيف",
     archiveSetText: "تختار متى تختفي من اللوحة. تستطيع دائمًا سحب أي طلب مسلَّم إلى «الأرشيف» بنفسك.",
-    archiveWhen: (h: number) => (h === 0 ? "يدويًا فقط" : ({ 48: "بعد يومين", 72: "بعد 3 أيام", 168: "بعد أسبوع", 336: "بعد أسبوعين", 720: "بعد شهر" } as Record<number, string>)[h] ?? `بعد ${h} ساعة`),
+    archiveWhen: (h: number) => (h === 0 ? "يدويًا فقط" : ({ 48: "بعد يومين", 72: "بعد 3 أيام", 168: "بعد أسبوع", 336: "بعد أسبوعين", 720: "بعد شهر" } as Record<number, string>)[h] ?? `بعد ${arCount(h, { one: "ساعة", two: "ساعتين", few: "ساعات", many: "ساعة" })}`),
     archiveSaved: "حُفظ الاختيار",
     archiveSavedOff: "تبقى الطلبات المسلَّمة حتى تنقلها بنفسك",
     savedRule: (when: string) => `تنتقل الطلبات المسلَّمة إلى الأرشيف ${when}`,
@@ -662,7 +665,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     archiveEmpty: "لا طلبات في الأرشيف بعد",
     archiveEmptyWait: (when: string) => `اسحب طلبًا من «تم التوصيل» إلى «الأرشيف»، أو انتظر ${when} بعد توصيله.`,
     archiveEmptyManual: "اسحب طلبًا من «تم التوصيل» إلى «الأرشيف» متى انتهيت منه.",
-    deliveredAgo: (days: number) => (days >= 2 ? `سُلِّم قبل ${days} أيام` : "سُلِّم قبل قليل"),
+    deliveredAgo: (days: number) => (days >= 2 ? `سُلِّم قبل ${arCount(days, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" })}` : "سُلِّم قبل قليل"),
     backBtn: "إعادة إلى اللوحة",
     ruleAuto: (when: string) => `تنتقل الطلبات المسلَّمة إلى الأرشيف ${when} من توصيلها، أو اسحبها إليه. وتنتقل الطلبات الملغاة والمسترجعة إليه فورًا.`,
     ruleManual: "لا تنتقل الطلبات المسلَّمة وحدها؛ اسحبها إلى «الأرشيف» متى انتهيت منها. وتنتقل الطلبات الملغاة والمسترجعة إليه فورًا.",
@@ -694,7 +697,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
 
 /** How many pieces, as the cards say it: 1 item / 2 items; قطعة واحدة، قطعتان، 3 قطع، 11 قطعة */
 export const piecesText = (n: number, lang: Lang) =>
-  lang === "ar" ? (n === 1 ? "قطعة واحدة" : n === 2 ? "قطعتان" : n <= 10 ? `${n} قطع` : `${n} قطعة`) : `${n} ${n === 1 ? "item" : "items"}`;
+  lang === "ar" ? arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" }) : `${n} ${n === 1 ? "item" : "items"}`;
 
 /** How long ago, as the cards say it: «قبل دقيقة»، «قبل 6 د»، «قبل ساعة»، «قبل ساعتين»، «أمس», "6 min ago", "2 h ago" */
 export function agoText(t: number, lang: Lang, now = Date.now()): string {
@@ -703,10 +706,11 @@ export function agoText(t: number, lang: Lang, now = Date.now()): string {
   if (m < 1) return ar ? "الآن" : "Just now";
   if (m < 60) return ar ? (m === 1 ? "قبل دقيقة" : `قبل ${m} د`) : `${m} min ago`;
   const h = Math.floor(m / 60);
-  if (h < 24) return ar ? (h === 1 ? "قبل ساعة" : h === 2 ? "قبل ساعتين" : h <= 10 ? `قبل ${h} ساعات` : `قبل ${h} ساعة`) : `${h} h ago`;
-  const d = Math.floor(h / 24);
+  if (h < 24) return ar ? `قبل ${arCount(h, { one: "ساعة", two: "ساعتين", few: "ساعات", many: "ساعة" })}` : `${h} h ago`;
+  /* the days by the calendar in Jordan: 26 hours can be two days ago, and "Yesterday" is only yesterday */
+  const d = Math.max(1, jordanDaysAgo(t, now));
   if (d === 1) return ar ? "أمس" : "Yesterday";
-  return ar ? (d === 2 ? "قبل يومين" : d <= 10 ? `قبل ${d} أيام` : `قبل ${d} يومًا`) : `${d} days ago`;
+  return ar ? `قبل ${arCount(d, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" })}` : `${d} days ago`;
 }
 
 type Row = { key: keyof InvoiceSettings; label: string; hint?: string };
@@ -1174,6 +1178,12 @@ export const invoicePageCopy = {
     ar: "فُتحت هذه الصفحة مرات كثيرة. حاول مرة أخرى بعد دقائق.",
     en: "This page was opened too many times. Try again in a few minutes.",
   },
+  /* the server couldn't look just now: the link may be fine */
+  failed: {
+    ar: "تعذّر فتح الفاتورة الآن. حاول مجددًا بعد قليل.",
+    en: "We couldn't open the invoice right now. Try again in a moment.",
+  },
+  again: { ar: "حاول مجددًا", en: "Try again" },
   /* the store's name and a way to reach it, under "expired" and "gone" */
   store: { ar: "المتجر", en: "Store" },
   contact: { ar: "تواصل مع المتجر", en: "Contact the store" },

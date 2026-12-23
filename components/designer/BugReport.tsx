@@ -357,8 +357,9 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                             type="button"
                             role="radio"
                             aria-checked={on}
+                            disabled={busy}
                             onClick={() => { setKind(k); setError(false); textRef.current?.focus(); }}
-                            className={`flex items-start gap-2.5 rounded-xl border p-3 text-start transition ${on ? "border-primary bg-primary/10 ring-1 ring-primary" : "border-fg/15 hover:bg-soft"}`}
+                            className={`flex items-start gap-2.5 rounded-xl border p-3 text-start transition disabled:cursor-not-allowed ${on ? "border-primary bg-primary/10 ring-1 ring-primary" : "border-fg/15 hover:bg-soft"}`}
                           >
                             <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full ${k === "bug" ? "bg-rose-500/10 text-rose-600" : "bg-lavender-wash text-primary"}`}>{k === "bug" ? bugIcon : ideaIcon}</span>
                             <span className="min-w-0">
@@ -373,7 +374,8 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                   <p className="text-xs leading-relaxed text-muted">{w.intro[kind]}</p>
                   <div>
                     <label htmlFor="bug-what" className="mb-2 block text-sm font-semibold">{w.what[kind]}<span className="ms-1 text-rose-600">*</span></label>
-                    <textarea id="bug-what" ref={textRef} value={text} onChange={(e) => { setText(e.target.value); if (error) setError(false); }} placeholder={w.whatPh[kind]} rows={5} maxLength={1000} aria-required aria-invalid={error} className={`w-full resize-none rounded-xl border bg-card px-4 py-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25 ${error ? "border-rose-500" : "border-control"}`} />
+                    {/* locked while it is on its way: words written then would be neither sent nor kept */}
+                    <textarea id="bug-what" ref={textRef} readOnly={busy} value={text} onChange={(e) => { setText(e.target.value); if (error) setError(false); }} placeholder={w.whatPh[kind]} rows={5} maxLength={1000} aria-required aria-invalid={error} className={`w-full resize-none rounded-xl border bg-card px-4 py-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25 ${error ? "border-rose-500" : "border-control"}`} />
                     {error && <p className="mt-1.5 text-xs text-rose-600">{w.tooShort[kind]}</p>}
                   </div>
                   <div>
@@ -401,7 +403,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                           <span key={i} className="relative aspect-[4/3] overflow-hidden rounded-xl ring-1 ring-fg/15">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={p} alt="" className="h-full w-full object-cover" />
-                            <button type="button" onClick={() => setPics((list) => list.filter((_, j) => j !== i))} aria-label={w.remove} title={w.remove} className="absolute end-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white transition hover:bg-rose-600">
+                            <button type="button" disabled={busy} onClick={() => setPics((list) => list.filter((_, j) => j !== i))} aria-label={w.remove} title={w.remove} className="absolute end-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white transition enabled:hover:bg-rose-600 disabled:opacity-40">
                               <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
                             </button>
                           </span>

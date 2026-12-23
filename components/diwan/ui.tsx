@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { dateLocale } from "../content";
-import { jordanDayNumber, jordanParts, jordanText } from "../jordanTime";
+import { jordanDaysAgo, jordanParts, jordanText } from "../jordanTime";
 import { usePrefs } from "../Prefs";
 import { DkIcon, type DkIconName } from "../dash/Icon";
 import { EmptyState } from "../dash/EmptyState";
@@ -176,7 +176,7 @@ export function useFmt() {
       if (!v) return "-";
       const now = Date.now();
       const at = new Date(v).getTime();
-      const ago = jordanDayNumber(now) - jordanDayNumber(at);
+      const ago = jordanDaysAgo(at, now);
       if (ago <= 0) return lang === "ar" ? "اليوم" : "Today";
       if (ago === 1) return lang === "ar" ? "أمس" : "Yesterday";
       return jordanText(v, loc, { day: "numeric", month: "short", year: jordanParts(at).y === jordanParts(now).y ? undefined : "numeric" });
@@ -187,9 +187,9 @@ export function useFmt() {
       if (!v) return "-";
       const s = (Date.now() - new Date(v).getTime()) / 1000;
       const rtf = new Intl.RelativeTimeFormat(loc, { numeric: "auto" });
-      if (s < 3600) return rtf.format(-Math.max(1, Math.round(s / 60)), "minute");
-      if (s < 86400) return rtf.format(-Math.round(s / 3600), "hour");
-      return rtf.format(-Math.round(s / 86400), "day");
+      if (s < 3600) return rtf.format(-Math.max(1, Math.floor(s / 60)), "minute");
+      if (s < 86400) return rtf.format(-Math.floor(s / 3600), "hour");
+      return rtf.format(-Math.max(1, jordanDaysAgo(new Date(v).getTime())), "day");
     },
   };
 }

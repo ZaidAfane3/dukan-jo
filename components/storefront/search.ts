@@ -1,47 +1,26 @@
 import type { Lang } from "../content";
-import { categoriesOf } from "./categories";
+import { foldText, searchWords } from "../foldText";
+import { categoriesOf, categorySearchNames, type CategoryItem } from "./categories";
 import type { StoreProduct } from "./useStoreData";
 
 /* The store's search: what a customer types is compared with each product's name, its categories, and the words the
    merchant wrote about it (description, notes line, brand), all folded the same way, so case, accents, Arabic hamza
    forms, taa marbuta, alef maqsura, tashkeel and tatweel never stop a match. Every word typed must be found. */
 
-/** A text folded for comparing: lower case, no accents or tashkeel, one form of each Arabic letter, Western digits, single spaces */
-export function foldText(s: string): string {
-  return s
-    .normalize("NFKD")
-    /* Latin accents, and the hamza and madda marks NFKD splits off أ إ آ ؤ ئ */
-    .replace(/[̀-ͯ]/g, "")
-    /* tashkeel, Quranic marks, the dagger alef, tatweel, and invisible direction marks */
-    .replace(/[ؐ-ًؚ-ٰٟۖ-ۭـ؜​-‏⁦-⁩]/g, "")
-    .replace(/[آأإٱ-ٳ]/g, "ا")
-    .replace(/ة/g, "ه")
-    .replace(/ى/g, "ي")
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/** The words of a search, folded. "العطر" also finds "عطر" (the article is dropped from a word of 4 letters or more). */
-export function searchWords(query: string): string[] {
-  return foldText(query)
-    .split(" ")
-    .filter(Boolean)
-    .map((w) => (w.length >= 4 && w.startsWith("ال") ? w.slice(2) : w));
-}
+export { foldText, searchWords };
 
 type Entry = { p: StoreProduct; name: string; cats: string; catList: string[]; rest: string };
 
-/** The products folded once, so each key typed only compares (rebuilt when the products change) */
-export function searchIndex(products: StoreProduct[]): Entry[] {
+/** The products folded once, so each key typed only compares (rebuilt when the products change).
+    `list`: his categories list, so a category is found by either of its names */
+export function searchIndex(products: StoreProduct[], list: CategoryItem[] = []): Entry[] {
+  const cats = (p: StoreProduct) => categorySearchNames(categoriesOf(p), list);
   return products.map((p) => ({
     p,
     /* and its name in the store's other language: found by either, whichever is shown */
     name: foldText(Array.from(new Set([p.name, p.mainName, p.nameAr, p.nameEn].filter(Boolean))).join(" ")),
-    cats: foldText(categoriesOf(p).join(" ")),
-    catList: categoriesOf(p).map(foldText),
+    cats: foldText(cats(p).join(" ")),
+    catList: cats(p).map(foldText),
     rest: foldText([p.description, p.notes, p.brand].filter(Boolean).join(" ")),
   }));
 }

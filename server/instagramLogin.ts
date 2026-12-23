@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { SITE_HOST } from "@/components/siteAddress";
-import { cleanToken } from "./instagram";
+import { cleanToken, passing } from "./instagram";
 
 /* «اربط حسابك على إنستغرام» / "Connect with Instagram" (owner, 16 Dec 2026): the merchant signs in to Meta and picks his
    Instagram account there, so he never pastes a token (app/api/instagram/connect and /callback; the only way to connect,
@@ -123,11 +123,11 @@ async function tokenCall(u: URL, step: string, hide: string[]): Promise<{ token:
     const exp = Number(j?.expires_in);
     return { token, expiresIn: Number.isFinite(exp) && exp > 0 ? exp : 0 };
   }
-  const e = (j?.error ?? {}) as { code?: unknown; type?: unknown; error_subcode?: unknown; message?: unknown; fbtrace_id?: unknown };
+  const e = (j?.error ?? {}) as { code?: unknown; type?: unknown; error_subcode?: unknown; message?: unknown; fbtrace_id?: unknown; is_transient?: unknown };
   const code = Number(e.code);
   logFail(step, `HTTP ${r.status}, code ${String(e.code ?? "-")}, subcode ${String(e.error_subcode ?? "-")}, type ${String(e.type ?? "-")}, trace ${String(e.fbtrace_id ?? "-")}: ${typeof e.message === "string" ? e.message : r.ok ? "(no token in the answer)" : "(no message)"}`, hide);
   if ([4, 17, 32, 613].includes(code) || r.status === 429) return "limit";
-  if (r.status >= 500 || (!r.ok && !j)) return "down";
+  if (code !== 190 && (passing(r.status, code, e.is_transient) || (!r.ok && !j))) return "down";
   return "token";
 }
 

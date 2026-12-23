@@ -22,7 +22,7 @@ import { merchantMoney } from "./moneyText";
 import { ordersCopy, type StatusKey } from "./ordersContent";
 import { useCategoryItems } from "./productFields";
 import type { Product } from "./records";
-import { AnimatedNumber, Change, changeOf, InfoTip, Money, pctDecimals, type HelpInfo } from "./reportBits";
+import { AnimatedNumber, Change, changeOf, InfoTip, Money, pctDecimals, pointed, type HelpInfo } from "./reportBits";
 import { promotionName, SECTION_TOP, summaryFigures, type Row, type Way } from "./sectionNumbers";
 import { reportsCopy } from "./reportsContent";
 import { ReportsActivity, type ActivityData } from "./ReportsActivity";
@@ -122,8 +122,9 @@ function List({ rows, empty, max = 6 }: { rows: { label: string; value: number; 
     a day's value */
 function Spark({ values, days, show, label, lang }: { values: number[]; days: number[]; show: (v: number) => string; label: string; lang: Lang }) {
   const gradient = useId();
-  const [hover, setHover] = useState<number | null>(null);
+  const [said, setHover] = useState<number | null>(null);
   const n = values.length;
+  const hover = pointed(said, n);
   const max = Math.max(...values, 0);
   const W = 300;
   const H = 90;

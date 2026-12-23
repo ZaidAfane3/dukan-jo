@@ -327,6 +327,7 @@ export function HeardAbout() {
                 id="heard-about-note"
                 autoFocus
                 value={note}
+                readOnly={!!sending}
                 maxLength={LIMITS.heardNote}
                 placeholder={w.otherHint}
                 onChange={(e) => setNote(e.target.value)}

@@ -42,6 +42,8 @@ html[lang="ar"] .ob-accent { font-style: normal; font-size: 1.12em; }
 .ob-tip { position: absolute; top: calc(100% + 10px); inset-inline-start: 0; width: 300px; padding: 12px 14px; border-radius: 14px; background: var(--o-ink); color: #fff; font-size: 12.5px; line-height: 1.7; font-weight: 400; opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity 0.2s, transform 0.2s; z-index: 30; box-shadow: 0 12px 30px rgb(var(--dark) / 0.18); }
 .ob-tip b { display: block; margin-bottom: 2px; font-weight: 600; }
 .ob-help:hover .ob-tip, .ob-help:focus-within .ob-tip { opacity: 1; transform: none; }
+/* a phone: under the title, from edge to edge of it, never past the screen */
+@media (max-width: 620px) { .ob-head h1 { position: relative; } .ob-help { position: static; } .ob-tip { inset-inline: 0; width: auto; } }
 
 /* ---------- buttons (PARITY: use the dark <Button> from the shared branch) ---------- */
 .ob-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13px; white-space: nowrap; transition: transform 0.2s var(--o-ease), scale 0.16s var(--o-ease), filter 0.12s, background 0.25s, color 0.25s, box-shadow 0.25s, border-color 0.25s; }
@@ -69,6 +71,8 @@ html[lang="ar"] .ob-accent { font-style: normal; font-size: 1.12em; }
 /* ---------- the board ---------- */
 .ob-reveal { animation: obRise 0.7s var(--o-ease) both; }
 .ob-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; padding-bottom: 6px; }
+/* a narrow screen: the stages keep a width their cards can be read in and slide sideways, the next one peeking in */
+@media (max-width: 900px) { .ob-board { grid-template-columns: repeat(4, minmax(min(250px, 74vw), 1fr)); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; } .ob-board > .ob-col { scroll-snap-align: start; } }
 /* moving an order card never selects the page text (owner, 8 Dec) */
 .ob-board, .ob-board * { -webkit-user-select: none; user-select: none; }
 .ob-col { position: relative; background: var(--o-soft); border-radius: var(--o-r); padding: 12px; min-height: 0; height: var(--board-h, max(240px, calc(100vh - 470px))); overflow-y: auto; overscroll-behavior: contain; outline: 2px dashed transparent; outline-offset: -6px; transition: background 0.25s, outline-color 0.25s, opacity 0.25s, filter 0.25s, box-shadow 0.25s; }

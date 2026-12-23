@@ -7,14 +7,18 @@ import { ARCHIVE_HOURS } from "@/components/orderArchive";
 import { boardCopy } from "@/components/ordersContent";
 import { RETURN_DAYS_MAX } from "@/components/returnRules";
 import { latin } from "@/components/digits";
+import { typedCount, typedMoney } from "@/components/records";
 import Link from "next/link";
 import { cleanPlans, FEATURE_NAMES, FIXED_FEATURES, PLAN_IDS, PLAN_NAMES, type FixedFeature, type PlanId, type PlanNumber, type PlansSetting } from "@/components/plans";
 import { askConfirm, Dialog } from "@/components/diwan/dialogs";
 import { MethodBadge, Select } from "@/components/diwan/shopBits";
+import { arCount } from "@/components/arCount";
 import { Badge, Btn, SaveBtn, card, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
 import { useSaveState, type SaveState } from "@/components/StatefulButton";
 import { SettingsSkeleton } from "@/components/diwan/skeletons";
 import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
+import { NotSaved, saveFail, type SaveFail } from "@/components/diwan/saveFail";
+import { useLeaveCheck } from "@/components/leaveGuard";
 import MediaTakedown from "@/components/diwan/MediaTakedown";
 
 /* Platform settings (owners): the ways to pay, how merchants reach Bastah support, the policy templates (the text of every automated policy; locked: see LegalTemplates), the info pages editor's switches and the
@@ -117,7 +121,7 @@ function useSaver<K extends SettingKey>(key: K, e: Entry<K>) {
   const t = useT();
   const [value, setValue] = useState<PlatformSettings[K]>(e.value);
   const [info, setInfo] = useState({ updatedAt: e.updatedAt, by: e.by });
-  const [state, setState] = useState<"idle" | "busy" | "saved" | "bad" | "all-off" | "changed">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "saved" | SaveFail | "all-off" | "changed">("idle");
   /* the saved value this card started from, sent with a save (`was`): the server refuses it when another was saved since */
   const was = useRef(e.value);
   const [newer, setNewer] = useState<{ value: PlatformSettings[K]; updatedAt: string | null; by: string | null } | null>(null);
@@ -144,6 +148,8 @@ function useSaver<K extends SettingKey>(key: K, e: Entry<K>) {
     else setValue(v);
     setFill({ value: v, after });
   };
+  /* leaving the page asks while the card holds something not saved */
+  useLeaveCheck(() => !same(shown.current, was.current) || [...boxes.current].some((typed) => typed()), state === "busy");
   /* the page loaded the settings again: nothing changes unless this one did, and what is typed is never replaced */
   useEffect(() => {
     if (same(e.value, was.current)) return;
@@ -191,7 +197,7 @@ function useSaver<K extends SettingKey>(key: K, e: Entry<K>) {
         title: t("Leave stores with no way to pay?", "ترك متاجر بلا طريقة دفع؟"),
         body: t(
           `${n === 1 ? "1 published store" : `${n} published stores`} would have no way to pay left, so customers couldn't complete an order there. Their merchants will be told in their notifications.`,
-          `${n === 1 ? "سيبقى متجر منشور واحد" : n === 2 ? "سيبقى متجران منشوران" : `سيبقى ${n} متاجر منشورة`} بلا طريقة دفع، فلن يستطيع العملاء إتمام أي طلب. سيُبلَّغ التجار في إشعاراتهم.`,
+          `سيبقى ${arCount(n, { one: "متجر منشور واحد", two: "متجران منشوران", few: "متاجر منشورة", many: "متجرًا منشورًا" })} بلا طريقة دفع، فلن يستطيع العملاء إتمام أي طلب. سيُبلَّغ التجار في إشعاراتهم.`,
         ),
         confirm: t("Save anyway", "احفظ على أي حال"),
         danger: true,
@@ -206,7 +212,7 @@ function useSaver<K extends SettingKey>(key: K, e: Entry<K>) {
       setTimeout(() => setState((x) => (x === "saved" ? "idle" : x)), 2500);
     } else {
       if (r.status === 409 && r.data?.result === "changed") refused(r.data);
-      else setState(r.status === 400 && r.data?.result === "all-off" ? "all-off" : "bad");
+      else setState(r.status === 400 && r.data?.result === "all-off" ? "all-off" : saveFail(r));
       button.finish(false);
     }
   };
@@ -256,7 +262,7 @@ function Section({ title, sub, info, state, button, unsaved, onSave, onLoad, chi
       <div className="mt-4 space-y-3">{children}</div>
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <SaveBtn onClick={onSave} state={button}>{t("Save", "حفظ")}</SaveBtn>
-        {state === "bad" && <span className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
+        <NotSaved state={state} />
         {unsaved && <span role="status" className="text-sm font-semibold text-amber-800">{t("What you typed during the save isn't saved yet.", "ما كتبته أثناء الحفظ لم يُحفظ بعد.")}</span>}
         {state === "changed" && <ChangedMeanwhile onLoad={onLoad} />}
         {state === "all-off" && <span role="alert" className="text-sm text-red-600">{t("Not saved: keep at least one way to pay on.", "لم يُحفظ: أبقِ طريقة دفع واحدة على الأقل مفعّلة.")}</span>}
@@ -686,12 +692,11 @@ function PlansCard({ e }: { e: Entry<"plans"> }) {
                     <input
                       dir="ltr"
                       type="text"
-                      inputMode="decimal"
-                      maxLength={9}
+                      inputMode={r.k === "price" ? "decimal" : "numeric"}
                       className={`${field} w-full`}
                       aria-label={`${name(p)}: ${t(r.en, r.ar)}`}
                       value={v.plans[p][r.k]}
-                      onChange={(x) => setV((o) => ({ ...o, plans: { ...o.plans, [p]: { ...o.plans[p], [r.k]: latin(x.target.value) } } }))}
+                      onChange={(x) => setV((o) => ({ ...o, plans: { ...o.plans, [p]: { ...o.plans[p], [r.k]: r.k === "price" ? typedMoney(x.target.value) : typedCount(x.target.value).slice(0, 9) } } }))}
                     />
                   </td>
                 ))}
@@ -868,12 +873,11 @@ function SalesTaxCard({ e }: { e: Entry<"sales_tax"> }) {
             dir="ltr"
             type="text"
             inputMode="decimal"
-            maxLength={6}
             className={`${field} w-32`}
             value={typed.standard}
             aria-invalid={standardBad}
             aria-describedby={standardBad ? "sales-tax-standard-bad" : undefined}
-            onChange={(x) => setTyped((o) => ({ ...o, standard: latin(x.target.value) }))}
+            onChange={(x) => setTyped((o) => ({ ...o, standard: typedMoney(x.target.value, 2) }))}
           />
           {standardBad && <p id="sales-tax-standard-bad" className="mt-1 text-xs text-red-600">{t("One of the rates above.", "إحدى النسب أعلاه.")}</p>}
         </div>
@@ -1764,7 +1768,7 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
   const [unlocked, setUnlocked] = useState(false);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<LockProblem | null>(null);
-  const [state, setState] = useState<"idle" | "busy" | "saved" | "bad">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "saved" | SaveFail>("idle");
   /* "Save and lock" shows the save reaching the server (StatefulButton.tsx); the pages lock once it says so */
   const button = useSaveState();
   const info = s.info;
@@ -1816,7 +1820,7 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
       s.refused(r.data);
       return setState("idle");
     }
-    setState(r.status === 403 ? "idle" : "bad");
+    setState(r.status === 403 ? "idle" : saveFail(r));
     if (r.status === 403) {
       /* the unlock ran out, or this staff member may not change them: locked again, the changes are not kept */
       setUnlocked(false);
@@ -1929,7 +1933,7 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
             <Btn kind="ghost" onClick={() => setUnlocked(false)} disabled={state === "busy" || button.state === "success"}>{t("Lock without saving", "قفل دون حفظ")}</Btn>
           </>
         )}
-        {state === "bad" && <span role="alert" className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
+        <NotSaved state={state} />
         {s.state === "changed" && <ChangedMeanwhile onLoad={s.load} />}
         <span className="ms-auto text-xs text-muted">
           {info.updatedAt ? t(`Changed ${f.dateTime(info.updatedAt)}${info.by ? ` by ${info.by}` : ""}`, `عُدّل ${f.dateTime(info.updatedAt)}${info.by ? ` بواسطة ${info.by}` : ""}`) : t("Never changed: the starting value", "لم يُعدّل: القيمة الأولى")}

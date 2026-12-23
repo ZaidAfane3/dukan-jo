@@ -10,19 +10,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { OrderPath } from "./OrderPath";
 import { BOARD_STAGES, STATUS_PILL, agoText, boardCopy, invoiceWords, orderStatusName, ordersCopy, piecesText, type StatusKey } from "./ordersContent";
-import { jordanMobile, jordanNumber } from "./phone";
-import { latin } from "./digits";
-import { KNOWN_CITIES, ORDER_LIMITS, colourName, inLang, isCity, lineMost, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
-import type { Order, OrderItem, Product } from "./records";
+import { jordanMobile, jordanNumber, typedPhone } from "./phone";
+import { latin, plainAmount } from "./digits";
+import { KNOWN_CITIES, ORDER_LIMITS, colourName, inLang, isCity, lineMost, pickedIn, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
+import { typedMoney, type Order, type OrderItem, type Product } from "./records";
 import { lineFacts } from "./reportFacts";
 import type { SalesTax } from "./diwan/platformSettings";
 import type { StoreOrderRow } from "./useStoreOrders";
+import { feeIsOpen, feeOpenWords } from "./feeOpen";
 import { useChanged, useLeaveGuard } from "./leaveGuard";
 import { merchantMoney, roundFils } from "./moneyText";
 import { fromFils, toFils } from "./storeNumbers";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { CopyButton } from "./CopyButton";
 import { PaymentMark } from "./PaymentMethodIcon";
+import { visibleLength } from "./safe";
 import { maskEmail } from "./safeEmail";
 import { ToastHost, toast as showToast } from "./dash/Toast";
 
@@ -84,6 +86,9 @@ export const piecesOf = (x: Pick<Order, "items">) => Math.max(1, (x.items ?? [])
 /** Where the order goes, as the card's last line says it: the city in his language, or the pickup */
 export const placeOf = (x: Row, lang: Lang) =>
   x.fulfil === "pickup" ? boardCopy[lang].ways.pickup : x.city ? inLang(x.city, KNOWN_CITIES, lang) : "";
+
+/** The same place as a filter keeps it: never a translated word, so a choice still holds after the language changes */
+export const placeKey = (x: Row) => (x.fulfil !== "pickup" && x.city ? inLang(x.city, KNOWN_CITIES, "en") : "");
 
 /** The stage one step on (null once delivered, or for a cancelled or refunded order) */
 export const nextStage = (s: StatusKey): StatusKey | null => {
@@ -328,8 +333,9 @@ export function Drawer({ label, onClose, children }: { label: string; onClose: (
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus() ?? ref.current?.querySelector<HTMLElement>("button")?.focus();
     const onKey = (e: KeyboardEvent) => {
-      /* a box opened over the panel (the confirm box, the invoice, «راسل العميل»'s form: .ob-over) closes first */
-      if (e.key === "Escape" && !document.querySelector(".ob-dlg, .invoice-print, .ob-over")) live.current();
+      /* a box opened over the panel (the confirm box, the invoice, «راسل العميل»'s form: .ob-over) closes first, and so
+         does a dropdown's list (dash/Select.tsx marks its Escape with preventDefault) */
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".ob-dlg, .invoice-print, .ob-over")) live.current();
     };
     document.addEventListener("keydown", onKey);
     return () => {
@@ -382,7 +388,7 @@ export function OrderPanel({
   const pickup = row.fulfil === "pickup";
   const way = pickup ? "pickup" : row.shipBy === "dukkan" || row.shipBy === "own" ? row.shipBy : row.ship ? "dukkan" : null;
   const fee = row.delivery;
-  const feeOpen = row.delivery === 0 && row.feeOpen === true;
+  const feeOpen = feeIsOpen({ feeOpen: row.feeOpen, delivery: row.delivery, ships: !pickup });
   const feeText = pickup ? b.noCharge : fee === undefined ? null : fee > 0 ? <Money n={fee} lang={lang} /> : feeOpen ? b.feeByStore : <span className="ob-free">{b.free}</span>;
   const place = [row.city && inLang(row.city, KNOWN_CITIES, lang), row.address].filter(Boolean).join(lang === "ar" ? "، " : ", ");
   const methodText = way && <>{b.ways[way]}{way === "own" && row.speedName && <> · <bdi>{row.speedName[lang]}</bdi></>}</>;
@@ -487,7 +493,7 @@ export function OrderPanel({
             </div>
           )}
           <div className="ob-row ob-tot">
-            <b>{b.total}</b>
+            <b>{feeOpen ? feeOpenWords[lang].totalBefore : b.total}</b>
             <b><Money n={row.total} lang={lang} /></b>
           </div>
           {(row.pay || payState || payAction) && (
@@ -589,7 +595,7 @@ export type ManualOrder = Pick<Order, "customer" | "phone" | "total" | "items" |
    fils (2.125 stays 2.125, never cut to 2 decimals), a typed fee of up to 999 with up to 3 decimals (as cleanMoney /
    typedMoney(…, 3)), and the total added up in whole fils. */
 export const manualFeeText = (fee: number | null): string => (fee === null || !Number.isFinite(fee) ? "" : String(roundFils(fee)));
-export const manualFeeOk = (text: string): boolean => /^\d{1,3}(\.\d{1,3})?$/.test(latin(text).trim());
+export const manualFeeOk = (text: string): boolean => /^\d{1,3}(\.\d{1,3})?$/.test(plainAmount(text));
 export const manualTotal = (lines: readonly { price: number; qty: number }[], fee: number): number =>
   fromFils(lines.reduce((n, x) => n + toFils(x.price) * x.qty, 0) + toFils(fee));
 
@@ -640,7 +646,9 @@ export function ManualOrderPanel({
   const [phone, setPhone] = useState("");
   const [way, setWay] = useState<Way>(startWay);
   const cities = ownList.en.length ? ownList : KNOWN_CITIES;
-  const [city, setCity] = useState(() => cities[lang][0] ?? "");
+  const [cityPicked, setCity] = useState(() => cities[lang][0] ?? "");
+  /* what the list shows is what is kept: the city picked, in the page's language now; one no longer his: the first */
+  const city = pickedIn(cityPicked, cities, lang) || (cities[lang][0] ?? "");
   const [fee, setFee] = useState(() => manualFeeText(startFee));
   const [address, setAddress] = useState("");
   const [pay, setPay] = useState<"cliq" | "cash">("cliq");
@@ -654,18 +662,18 @@ export function ManualOrderPanel({
     return p ? [{ p, l, price: unitPrice(p) as number }] : [];
   });
   const subtotal = manualTotal(priced.map((x) => ({ price: x.price, qty: x.l.qty })), 0);
-  const feeNow = way === "pickup" ? 0 : roundFils(Number(latin(fee).trim()) || 0);
+  const feeNow = way === "pickup" ? 0 : roundFils(Number(plainAmount(fee)) || 0);
   const total = manualTotal(priced.map((x) => ({ price: x.price, qty: x.l.qty })), feeNow);
   const cityList = cities[lang];
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const next: typeof err = {};
-    if (name.trim().length < 2) next.name = o.errName;
+    if (visibleLength(name) < 2) next.name = o.errName;
     const mobile = jordanMobile(`0${latin(phone).replace(/\D/g, "")}`) || jordanMobile(phone);
     if (!mobile) next.phone = b.errPhone;
     if (way !== "pickup") {
-      if (address.trim().length < 4) next.address = o.errAddress;
+      if (visibleLength(address) < 4) next.address = o.errAddress;
       if (!manualFeeOk(fee)) next.fee = b.errFee;
     }
     if (!priced.length) next.products = b.errProducts;
@@ -706,7 +714,7 @@ export function ManualOrderPanel({
           <div className="text-xs text-[var(--o-muted)]">{b.manualSub}</div>
         </div>
         <span className="flex-1" />
-        <button type="button" className="ob-x" onClick={onClose} aria-label={b.close}>{xIcon}</button>
+        <button type="button" className="ob-x" onClick={close} aria-label={b.close}>{xIcon}</button>
       </header>
       <form id="mo-form" className="body ob-mo" noValidate onSubmit={submit}>
         <div className="ob-mo-g" role="group" aria-labelledby="mo-g1">
@@ -717,7 +725,7 @@ export function ManualOrderPanel({
           <label className="f" htmlFor="mo-phone">{o.phone}</label>
           <div className="ob-mo-ph">
             <span dir="ltr">+962</span>
-            <input id="mo-phone" className="ob-field" dir="ltr" inputMode="tel" maxLength={12} placeholder="7X XXX XXXX" value={phone} onChange={(e) => setPhone(latin(e.target.value).replace(/[^\d ]/g, ""))} {...inv("phone")} />
+            <input id="mo-phone" className="ob-field" dir="ltr" inputMode="tel" maxLength={24} placeholder="7X XXX XXXX" value={phone} onChange={(e) => setPhone(typedPhone(e.target.value))} {...inv("phone")} />
           </div>
           {errLine("phone")}
         </div>
@@ -742,6 +750,8 @@ export function ManualOrderPanel({
                       setLines((ls) => ls.map((x, i) => (i === k ? { id: Number(e.target.value), qty: 1, size: np ? firstSize(np) : undefined } : x)));
                     }}
                   >
+                    {/* taken off his products meanwhile: not in the order, and never shown as another product */}
+                    {!p && <option value={l.id} disabled>-</option>}
                     {sellable.map((x) => {
                       const out = stockOf(x, firstSize(x)) <= 0;
                       return (
@@ -820,7 +830,7 @@ export function ManualOrderPanel({
                 </div>
                 <div>
                   <label className="f" htmlFor="mo-fee">{b.feeLabel}</label>
-                  <input id="mo-fee" className="ob-field" dir="ltr" inputMode="decimal" maxLength={7} value={fee} onChange={(e) => setFee(latin(e.target.value).replace(/[^\d.]/g, ""))} {...inv("fee")} />
+                  <input id="mo-fee" className="ob-field" dir="ltr" inputMode="decimal" value={fee} onChange={(e) => setFee(typedMoney(e.target.value))} {...inv("fee")} />
                   {errLine("fee")}
                 </div>
               </div>
@@ -858,7 +868,7 @@ export function ManualOrderPanel({
         </div>
       </form>
       <footer>
-        <button type="button" className="ob-btn ob-btn--ghost" onClick={onClose}>{o.cancel}</button>
+        <button type="button" className="ob-btn ob-btn--ghost" onClick={close}>{o.cancel}</button>
         <button type="submit" form="mo-form" className="ob-btn ob-btn--ink">{o.create}</button>
       </footer>
     </Drawer>

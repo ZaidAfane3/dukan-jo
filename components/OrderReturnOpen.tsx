@@ -14,6 +14,7 @@ import { RETURN_NOTE_MAX, RETURN_REASONS, returnUsed, type ReturnReason, type Re
 import { RETURN_REASON_WORDS, returnsCopy } from "./returnsContent";
 import { RET_ICON } from "./returnIcons";
 import { useLeaveGuard } from "./leaveGuard";
+import { useSaveHold } from "./saveHold";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import type { LineColour } from "./safeOrder";
@@ -50,6 +51,8 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
   };
   /* what he picked and wrote is not lost by a stray press; nothing closes it while it is being sent */
   const sending = save.state === "loading";
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold(sending || save.state === "success");
   const leave = useLeaveGuard(open && save.state !== "success" && (reason !== "damaged" || note.trim() !== "" || Object.values(pick).some((q) => q > 0)), sending);
   const close = () => leave(() => setOpen(false));
   const lines = got && got !== "failed" ? got.lines.filter((l) => l.left > 0) : [];
@@ -58,6 +61,7 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
   /* its one return was had already (returnRules.ts returnUsed) */
   const used = !!got && got !== "failed" && !busy && returnUsed(got.returns ?? [], "merchant");
   const send = async () => {
+    if (sending || save.state === "success") return;
     setError("");
     save.start();
     const r = await fetch("/api/returns", {
@@ -108,7 +112,7 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
               ) : busy || used || !lines.length ? (
                 <p className="text-sm">{busy ? c.openBusy : used ? c.openUsed : c.openNone} <Link href="/orders/returns" className="font-semibold text-primary underline">{c.see}</Link></p>
               ) : (
-                <div className="grid gap-4">
+                <div ref={hold} className="grid gap-4">
                   <p className="text-sm text-muted">{c.openHint}</p>
                   <ul className="grid gap-2">
                     {lines.map((l) => {

@@ -10,12 +10,14 @@ const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
     Arabic and Persian digits as Latin ones, invisible marks removed, trimmed. */
 export const cleanPhone = (value: string) => latin(value).replace(INVISIBLE, "").trim();
 
-/** A number without its spaces, dashes, brackets, country code (+962, 00962 or 962) and leading 0. Letters stay, so they fail the checks below. */
+/** A number without its spaces, dashes, brackets, country code (+962, 00962 or 962) and leading 0, also the 0 kept after the
+    code ("+962 079…", "+962 (0)79…"). Letters stay, so they fail the checks below. */
 function localDigits(value: string): string {
   let d = cleanPhone(value).replace(/[\s\-()]/g, "");
   if (d.startsWith("+962")) d = d.slice(4);
   else if (d.startsWith("00962")) d = d.slice(5);
-  else if (d.startsWith("962") && (d.length === 11 || d.length === 12)) d = d.slice(3);
+  /* without a sign: only when a whole number follows (no local number is this long) */
+  else if (/^9620?(7\d{8}|[2356]\d{7})$/.test(d)) d = d.slice(3);
   if (d.startsWith("0")) d = d.slice(1);
   return d;
 }
@@ -62,9 +64,10 @@ export function anyPhone(value: string): string | null {
 /** What a free phone field (with or without +962) keeps while he types: Latin digits, spaces and one leading plus. */
 export const typedAnyPhone = (value: string) => latin(value).replace(/[^\d+ ]/g, "").replace(/(?!^)\+/g, "").slice(0, 20);
 
-/** What a +962 phone field keeps while he types: Latin digits and spaces, no leading 0, at most 16 characters.
-    A pasted "+962 7…" or "00962 7…" keeps its 962, which jordanMobile then removes. */
-export const typedPhone = (value: string) => latin(value).replace(/[^\d\s]/g, "").replace(/^[\s0]+/, "").slice(0, 16);
+/** What a +962 phone field keeps while he types: Latin digits and spaces, no leading 0, at most 20 characters
+    (a whole "962 0 79 123 4567" with room for its spaces). A pasted "+962 7…" or "00962 7…" keeps its 962, which
+    jordanMobile then removes. */
+export const typedPhone = (value: string) => latin(value).replace(/[^\d\s]/g, "").replace(/^[\s0]+/, "").slice(0, 20);
 
 /** The message shown when the number is not a Jordan mobile. */
 export const phoneError = {

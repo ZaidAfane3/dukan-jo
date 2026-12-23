@@ -10,15 +10,16 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CategoryPicker, Lbl, XIcon } from "./productFields";
+import { categoryOver, CategoryPicker, Lbl, loadCategoryList, XIcon } from "./productFields";
 import { leaveAsking, useLeaveGuard } from "./leaveGuard";
+import { useSaveHold } from "./saveHold";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { StockChoice } from "./StockChoice";
 import { RudeNote } from "./RudeNote";
 import { merchantMoney } from "./moneyText";
 import { productsCopy } from "./productsContent";
 import { cleanLine, visibleLength } from "./safe";
-import { unsurePrice } from "./instagramCaption";
+import { doubtfulPrice, unsurePrice } from "./instagramCaption";
 import { cleanProduct, money, parseList, PRODUCT_MAX, typedCount, typedMoney, type Product } from "./records";
 import type { DraftItem } from "./instagramDraft";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
@@ -41,6 +42,8 @@ const words = {
     /* "2,500 دينار" may be 2.5 or 2500 dinars: no price is taken, he checks it (instagramCaption.ts unsurePrice) */
     checkPrice: "تحقق من السعر",
     unsureHint: (a: string, small: string, big: string) => `مكتوب في المنشور ${a}، وقد يعني ${small} دينار أو ${big} دينار. اكتب السعر الصحيح.`,
+    /* another number stands where the price is, or two prices are written (instagramCaption.ts doubtfulPrice) */
+    doubtHint: "في المنشور أكثر من رقم، أو رقم قد لا يكون السعر. اكتب السعر الصحيح.",
     failed: "لم يُستورد، بقي في المسودة",
   },
   en: {
@@ -58,6 +61,7 @@ const words = {
     noPriceHint: "Without a price the product is imported hidden and waits for your price.",
     checkPrice: "Check the price",
     unsureHint: (a: string, small: string, big: string) => `The post says ${a}, which may mean ${small} JD or ${big} JD. Type the right price.`,
+    doubtHint: "The post has more than one number, or one that may not be the price. Type the right price.",
     failed: "Not imported, still in your draft",
   },
 };
@@ -147,7 +151,7 @@ export function ReviewCard({ lang, item, index, state, busy, onOpen, onRemove }:
             <PriceLine lang={lang} price={item.price} sale={item.sale} />
             <span>{item.unlimited ? p.unlimitedShort : <><span dir="ltr">{Number(item.quantity) || 0}</span> {p.piece}</>}</span>
           </span>
-          {money(item.price) === null && unsurePrice(item.description) && <span className="ig-unsure">{w.checkPrice}</span>}
+          {money(item.price) === null && doubtfulPrice(item.description) && <span className="ig-unsure">{w.checkPrice}</span>}
           {state === "fail" && <span className="ig-failed">{w.failed}</span>}
         </span>
       </button>
@@ -187,9 +191,11 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
   const [f, setF] = useState<DraftItem | null>(item);
   const [errors, setErrors] = useState<Errors>({});
   const saving = useSaveState();
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
   /* his products (for the categories they use), read once as the editor opens */
   const [products, setProducts] = useState<Product[]>([]);
-  const typedCat = useRef("");
+  const [typedCat, setTypedCat] = useState("");
   const w = words[lang];
   const p = productsCopy[lang];
 
@@ -198,7 +204,7 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
     setF(item);
     setErrors({});
     saving.reset();
-    typedCat.current = "";
+    setTypedCat("");
     try {
       setProducts(parseList(localStorage.getItem("seen-products"), cleanProduct));
     } catch {
@@ -228,7 +234,11 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
 
   /* the post's price may be dinars or fils ("2,500 دينار"): the price hint says both, so he types the right one */
   const unsure = unsurePrice((item ?? f)?.description ?? "");
-  const dirty = !!item && !!f && JSON.stringify({ ...f, edited: false }) !== JSON.stringify({ ...item, edited: false });
+  const doubtful = doubtfulPrice((item ?? f)?.description ?? "");
+  /* a category typed but not added with its button still counts, as in the Products page */
+  const typed = cleanLine(typedCat, 30);
+  const categories = f && typed && !f.categories.includes(typed) && f.categories.length < PRODUCT_MAX.categories ? [...f.categories, typed] : f?.categories ?? [];
+  const dirty = !!item && !!f && JSON.stringify({ ...f, categories, edited: false }) !== JSON.stringify({ ...item, edited: false });
   const leave = useLeaveGuard(dirty && saving.state !== "success", saving.state === "loading");
   const tryClose = () => leave(onClose);
 
@@ -245,6 +255,8 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
     }
     if (!f.unlimited && f.quantity.trim() === "") next.quantity = p.errQuantity;
     setErrors(next);
+    /* a category typed with no room for it: the picker says so under its box, and nothing typed is lost */
+    if (categoryOver(f.categories, typedCat, loadCategoryList(products))) return document.getElementById("p-category")?.focus();
     const first = (["name", "images", "price", "sale", "quantity"] as const).find((k) => next[k]);
     if (first) {
       const el = document.getElementById(first === "images" ? "ig-pics" : first === "quantity" ? "ig-qty" : `ig-${first}`);
@@ -252,9 +264,6 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
       setTimeout(() => el?.focus({ preventScroll: true }), 300);
       return;
     }
-    /* a category typed but not added with its button still counts, as in the Products page */
-    const typed = cleanLine(typedCat.current, 30);
-    const categories = typed && !f.categories.includes(typed) && f.categories.length < PRODUCT_MAX.categories ? [...f.categories, typed] : f.categories;
     const done = { ...f, categories, name: cleanLine(f.name, PRODUCT_MAX.name), edited: true };
     saving.start();
     const ok = onSave(done);
@@ -306,7 +315,7 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
           <button type="button" onClick={tryClose} aria-label={p.cancel} title={p.cancel} className="pp-ib"><XIcon /></button>
         </div>
 
-        <form className="ig-sbody" noValidate onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <form ref={hold} className="ig-sbody" noValidate onSubmit={(e) => { e.preventDefault(); save(); }}>
           {/* the pictures: the main one big, the rest under it to pick, order and remove; the post's others to add back */}
           <div className="ig-gal">
             <div className="ig-main">
@@ -360,15 +369,15 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
               <div className="pp-f">
                 <Lbl id="ig-price">{p.price}</Lbl>
                 <span className="pp-suf" dir="ltr">
-                  <input id="ig-price" aria-invalid={!!errors.price} dir="ltr" inputMode="decimal" value={f.price} onChange={(e) => { set("price", typedMoney(e.target.value)); if (errors.price || errors.sale) setErrors((x) => ({ ...x, price: undefined, sale: undefined })); }} maxLength={10} className={`pp-field ${errors.price ? "bad" : ""}`} />
+                  <input id="ig-price" aria-invalid={!!errors.price} dir="ltr" inputMode="decimal" value={f.price} onChange={(e) => { set("price", typedMoney(e.target.value)); if (errors.price || errors.sale) setErrors((x) => ({ ...x, price: undefined, sale: undefined })); }} className={`pp-field ${errors.price ? "bad" : ""}`} />
                   <i>{p.currency}</i>
                 </span>
-                {errors.price ? <p role="alert" className="pp-err">{errors.price}</p> : f.price.trim() === "" && <p className="pp-hint">{unsure ? w.unsureHint(unsure, String(Number(unsure.replace(",", "."))), unsure.replace(",", "")) : w.noPriceHint}</p>}
+                {errors.price ? <p role="alert" className="pp-err">{errors.price}</p> : f.price.trim() === "" && <p className="pp-hint">{unsure ? w.unsureHint(unsure, String(Number(unsure.replace(",", "."))), unsure.replace(",", "")) : doubtful ? w.doubtHint : w.noPriceHint}</p>}
               </div>
               <div className="pp-f">
                 <Lbl id="ig-sale">{p.sale}</Lbl>
                 <span className="pp-suf" dir="ltr">
-                  <input id="ig-sale" aria-invalid={!!errors.sale} dir="ltr" inputMode="decimal" value={f.sale} onChange={(e) => { set("sale", typedMoney(e.target.value)); if (errors.sale) setErrors((x) => ({ ...x, sale: undefined })); }} maxLength={10} className={`pp-field ${errors.sale ? "bad" : ""}`} />
+                  <input id="ig-sale" aria-invalid={!!errors.sale} dir="ltr" inputMode="decimal" value={f.sale} onChange={(e) => { set("sale", typedMoney(e.target.value)); if (errors.sale) setErrors((x) => ({ ...x, sale: undefined })); }} className={`pp-field ${errors.sale ? "bad" : ""}`} />
                   <i>{p.currency}</i>
                 </span>
                 {errors.sale ? <p role="alert" className="pp-err">{errors.sale}</p> : <p className="pp-hint">{p.saleHint}</p>}
@@ -392,7 +401,7 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
             </div>
             <div className="pp-f">
               <span className="pp-lb">{p.category} <span className="pp-opt">{p.optional}</span></span>
-              <CategoryPicker lang={lang} value={f.categories} products={products} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
+              <CategoryPicker lang={lang} value={f.categories} products={products} words={p} onChange={(v) => set("categories", v)} onTyped={setTypedCat} />
               <RudeNote lang={lang} text={f.categories.join(" ")} />
             </div>
             <div className="pp-f">

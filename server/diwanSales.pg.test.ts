@@ -257,6 +257,27 @@ describe.skipIf(!ok)("Diwan's sales and Bastah Ship beside the merchant's figure
     expect(await news()).toBe(0);
   }, 60_000);
 
+  it("Bastah Ship: a mark never goes over another staff member's, and the merchant hears of a failed one once", async () => {
+    const [s, st] = [await store(), await staff()];
+    const { markShipOrder } = await import("./shipOrders");
+    const me = (await pool.query(`SELECT * FROM staff WHERE id = $1`, [st.id])).rows[0] as import("./staff").Staff;
+    const o = await place(s);
+    await setTo(s, o, "shipping");
+    const mark = (body: Record<string, unknown>) => markShipOrder(req("/", "POST", {}, st.cookie), me, o.id, body);
+    const now = async () => (await pool.query(`SELECT ship_state, status FROM store_orders WHERE id = $1`, [o.id])).rows[0];
+    const bells = async () => (await pool.query(`SELECT count(*)::int AS n FROM notifications WHERE account_id = $1 AND kind = 'shipFailed'`, [s.id])).rows[0].n;
+    const failed = { state: "failed", note: "Nobody home", was: "waiting" };
+    expect([await mark(failed), await mark(failed)]).toEqual(["ok", "ok"]);
+    expect(await bells()).toBe(1);
+    expect(await mark({ state: "failed", note: "Wrong address", was: "failed" })).toBe("ok");
+    expect(await bells()).toBe(2);
+    expect(await mark({ state: "delivered", was: "failed" })).toBe("ok");
+    /* a list still open from before it was delivered */
+    for (const state of ["failed", "waiting"]) expect(await mark({ state, note: "Nobody home", was: state === "failed" ? "waiting" : "failed" })).toBe("changed");
+    expect(await now()).toEqual({ ship_state: "delivered", status: "delivered" });
+    expect(await bells()).toBe(2);
+  }, 60_000);
+
   it("random orders, moves, payments, returns and days: Diwan and the merchant always say the same", async () => {
     const seed = Number(process.env.DIWAN_SEED) || 20261223;
     const r = rng(seed);

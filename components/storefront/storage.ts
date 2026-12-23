@@ -184,11 +184,26 @@ export function keepTemplateCopy(config: StorefrontConfig | null) {
   else clearTemplate();
 }
 
+/* A picture or background still inside the design goes to the server first (components/media.ts picturesOutOf). A
+   background only this browser has can't be saved by its name: every store would start with a page that shows nothing. */
+async function putStaffDesign(url: string, config: StorefrontConfig, was: string | undefined): Promise<StaffSave> {
+  let sent: StorefrontConfig;
+  try {
+    const { picturesOutOf } = await import("../media");
+    sent = JSON.parse(await picturesOutOf(KEY, JSON.stringify(config))) as StorefrontConfig;
+    const media = sent.pageBackground?.media ?? "";
+    if (media.startsWith("bg-") && (await (await import("./mediaStore")).getMedia(media))) return { ok: false };
+  } catch {
+    return { ok: false };
+  }
+  return sendStaffDesign(url, "PUT", { config: sent, was });
+}
+
 /** Saves the starter template on the server (Bastah staff only: the route checks the Diwan session) */
-export const sendTemplate = (config: StorefrontConfig, was: string | undefined) => sendStaffDesign("/api/diwan/settings/template", "PUT", { config, was });
+export const sendTemplate = (config: StorefrontConfig, was: string | undefined) => putStaffDesign("/api/diwan/settings/template", config, was);
 
 /** Saves the design of a theme made in Diwan (/design?catalog=<id>; Bastah staff only, checked by the route) */
-export const sendThemeDesign = (id: string, config: StorefrontConfig, was: string | undefined) => sendStaffDesign(`/api/diwan/themes/${encodeURIComponent(id)}/design`, "PUT", { config, was });
+export const sendThemeDesign = (id: string, config: StorefrontConfig, was: string | undefined) => putStaffDesign(`/api/diwan/themes/${encodeURIComponent(id)}/design`, config, was);
 
 /** New stores start from the original design again (staff only, like sendTemplate) */
 export const dropServerTemplate = (was: string | undefined) => sendStaffDesign("/api/diwan/settings/template", "DELETE", { was });

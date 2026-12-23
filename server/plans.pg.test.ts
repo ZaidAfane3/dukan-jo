@@ -270,6 +270,18 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     expect((await putMedia(pool, s.id, "product", await pic())).ok).toBe(true);
   });
 
+  it("pictures: what may be sent in a day is its own answer, not a full space, and ends with the day", async () => {
+    await setPlans({ plans: { ...PLANS_DEFAULT.plans, basic: { ...PLANS_DEFAULT.plans.basic, pictureMb: 1000 } } });
+    const s = await store("basic");
+    const { putMedia } = await import("./media");
+    const pic = () => sharp(randomBytes(20 * 20 * 3), { raw: { width: 20, height: 20, channels: 3 } }).png().toBuffer();
+    expect((await putMedia(pool, s.id, "product", await pic())).ok).toBe(true);
+    await pool.query(`UPDATE media SET bytes = 250000000 WHERE account_id = $1`, [s.id]);
+    expect(await putMedia(pool, s.id, "product", await pic())).toMatchObject({ ok: false, problem: "day" });
+    await pool.query(`UPDATE media SET created_at = now() - interval '25 hours' WHERE account_id = $1`, [s.id]);
+    expect((await putMedia(pool, s.id, "product", await pic())).ok).toBe(true);
+  });
+
   const campaign = async (id: string) =>
     String(
       (
@@ -363,6 +375,25 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     expect(await paused()).toBe(false);
     await pool.query(`UPDATE shops SET free_used_at = now() - interval '3 days', free_used_of = 5 WHERE account_id = $1`, [s.id]);
     expect(await paused()).toBe(true);
+  });
+
+  it("automatic cart reminders on a plan without them: refused to turn on, but ones on already can be changed and turned off", async () => {
+    const { saveCartAuto } = await import("./storeCarts");
+    const set = { on: true, first: 1, second: 24, third: 0, items: true, message: false, text: { ar: "", en: "" }, coupon: "" };
+    const row = async (id: string) => (await pool.query(`SELECT enabled, first_hours, second_hours, show_items, on_since FROM store_cart_auto WHERE account_id = $1`, [id])).rows[0];
+    const s = await store("basic");
+    const refused = { status: 403, body: { result: "plan", feature: "cartReminders" } };
+    expect(await saveCartAuto(s.id, set)).toMatchObject(refused);
+    expect(await row(s.id)).toBe(undefined);
+    /* on since he had a bigger plan */
+    await pool.query(`INSERT INTO store_cart_auto (account_id, enabled, first_hours, second_hours, on_since) VALUES ($1, true, 1, 48, now() - interval '5 days')`, [s.id]);
+    const before = await row(s.id);
+    expect((await saveCartAuto(s.id, { ...set, items: false })).status).toBe(200);
+    /* the second step his plan lacks stays as it was, and the clock does not start again */
+    expect(await row(s.id)).toEqual({ ...before, show_items: false });
+    expect((await saveCartAuto(s.id, { ...set, on: false })).status).toBe(200);
+    expect((await row(s.id)).enabled).toBe(false);
+    expect(await saveCartAuto(s.id, set)).toMatchObject(refused);
   });
 
   it("the sweep sends a reminder on Growth, not on Basic and not while orders are paused", async () => {

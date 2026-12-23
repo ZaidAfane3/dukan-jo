@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FileDrop } from "./FileDrop";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { brandName, content, dateLocale, type Lang } from "./content";
+import { searchMatches } from "./foldText";
 import { jordanDayKey, jordanText } from "./jordanTime";
 import { DashboardBar } from "./DashboardBar";
 import { pushNotification, refreshServerNotifications, serverMode } from "./notifications";
@@ -156,6 +157,7 @@ const draftWords = {
     savedNoPictures: "Draft saved without its pictures: they did not fit in this browser's storage.",
     full: `You have ${DRAFTS_MAX} drafts. Delete one to save another.`,
     failed: "The draft could not be saved in this browser.",
+    picturesLoading: "Pictures are still loading. Save again in a moment.",
     leaveAsk: "Leave this ticket?",
     leaveBody: "You wrote something that is not sent yet. Save it as a draft to finish it later.",
     discard: "Discard",
@@ -179,6 +181,7 @@ const draftWords = {
     savedNoPictures: "حُفظت المسودة دون صورها: لم تتّسع لها مساحة التخزين في هذا المتصفح.",
     full: `لديك ${DRAFTS_MAX} مسودات. احذف واحدة لتحفظ غيرها.`,
     failed: "تعذّر حفظ المسودة في هذا المتصفح.",
+    picturesLoading: "ما زالت الصور قيد التحميل. احفظ مرة أخرى بعد لحظة.",
     leaveAsk: "مغادرة هذه التذكرة؟",
     leaveBody: "كتبتَ شيئاً لم يُرسل بعد. احفظه كمسودة لتكمله لاحقاً.",
     discard: "تجاهل",
@@ -387,6 +390,8 @@ export function Support() {
     /* a refused file is said, never dropped without a word */
     if (read.problem) setPictureNote(read.problem);
     setPictures((p) => [...p, ...read.urls].slice(0, TICKET_PICTURES));
+    /* "Pictures are still loading" is no longer true */
+    setDraftError((e) => (e === dw.picturesLoading ? "" : e));
   };
 
   /* ---------------- drafts ---------------- */
@@ -434,6 +439,11 @@ export function Support() {
   /** "Save as draft": kept as a saved draft (in place of the one being continued), and the form closes. False when it
       could not be kept (the form stays open and says why). */
   const saveAsDraft = (): boolean => {
+    /* pictures still being read would be left out of it */
+    if (reading > 0) {
+      setDraftError(dw.picturesLoading);
+      return false;
+    }
     const id = savedId.current ?? newDraftId();
     const r = putDraft({ id, ...words, at: Date.now(), auto: false });
     if (r === "full" || r === "error") {
@@ -1039,10 +1049,8 @@ function HelpArticles() {
   const pages = st.kind === "ok" ? st.data : null;
   const shown = useMemo(() => {
     if (!pages) return [];
-    const needle = q.trim().toLowerCase();
-    if (!needle) return pages;
     /* the title in either language, so a merchant reading Arabic still finds a page by its English name */
-    return pages.filter((p) => `${p.titleEn} ${p.titleAr}`.toLowerCase().includes(needle));
+    return pages.filter((p) => searchMatches([p.titleEn, p.titleAr], q));
   }, [pages, q]);
 
   if (st.kind === "loading")

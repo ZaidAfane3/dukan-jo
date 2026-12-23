@@ -124,6 +124,14 @@ export function loadCategoryList(products: Product[]): CategoryItem[] {
   return out;
 }
 
+/** Whether a category typed in the box has no room on this product: it has the most it may, and this isn't one of them */
+export function categoryOver(value: string[], typed: string, list: CategoryItem[]): boolean {
+  const v = cleanLine(typed, NEW_CATEGORY_MAX);
+  if (!v || value.length < PRODUCT_MAX.categories) return false;
+  const c = categoryItemOf(v, list);
+  return !(c ? value.some((x) => !!categoryItemOf(x, [c])) : value.includes(v));
+}
+
 /** The categories of a product: his categories as chips to pick (as many as he wants; a picked one is tinted with ✓), a
     box to make a new one, and × only on the ones no product uses, not picked here and named only by his list (not made
     in the categories window, in no discount or store design: listOnlyCategories), so deleting one loses nothing; any
@@ -159,6 +167,13 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
     [],
   );
   const input = useRef<HTMLInputElement>(null);
+  /* he picked one more than a product may have: said until he unpicks one */
+  const [asked, setAsked] = useState(false);
+  const full = value.length >= PRODUCT_MAX.categories;
+  useEffect(() => {
+    if (!full) setAsked(false);
+  }, [full]);
+  const over = full && (asked || categoryOver(value, typed, list));
   /* a change to his list is made on the list as saved NOW, read again at that moment, never on a copy this form holds: a
      rename, delete or new category made meanwhile in another tab stays (the list shown follows: useCategoryItems) */
   const keep = (change: (now: CategoryItem[]) => CategoryItem[]) => saveCategoryList(change(loadCategoryList(products)));
@@ -168,6 +183,11 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
     /* nothing typed: the box gets the keyboard, as in the mock-up */
     if (!v) return input.current?.focus();
     const now = loadCategoryList(products);
+    /* no room for it: what he typed stays in the box, nothing is made, and the line under it says why */
+    if (categoryOver(value, v, now)) {
+      setAsked(true);
+      return input.current?.focus();
+    }
     let c = categoryItemOf(v, now);
     if (!c && now.length < CATEGORY_LIST_MAX) {
       const made = categoryOfName(v, newCategoryId());
@@ -202,7 +222,11 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
       },
     });
   };
-  const toggle = (c: CategoryItem) => onChange(isOn(c) ? value.filter((v) => !categoryItemOf(v, [c])) : value.length < PRODUCT_MAX.categories ? [...value, categoryKey(c)] : value);
+  const toggle = (c: CategoryItem) => {
+    if (isOn(c)) return onChange(value.filter((v) => !categoryItemOf(v, [c])));
+    if (full) return setAsked(true);
+    onChange([...value, categoryKey(c)]);
+  };
   /* his list and every category this product has: one picked here always shows, ticked, so it can be unticked, even when
      it is no longer in the list (removed in another tab or another product's form, or the browser's list was cleared) */
   const chips = [...list, ...value.filter((v) => !categoryItemOf(v, list)).map((v) => categoryOfName(v, `v:${v}`))];
@@ -242,9 +266,12 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
           maxLength={NEW_CATEGORY_MAX}
           dir="auto"
           className="pp-field"
+          aria-invalid={over}
+          aria-describedby={over ? "p-category-full" : undefined}
         />
         <button type="button" onClick={add} className="pp-btn pp-btn--ghost pp-btn--sm">{words.catAdd}</button>
       </div>
+      {over && <p id="p-category-full" role="alert" className="pp-err">{productsCopy[lang].catFull(PRODUCT_MAX.categories)}</p>}
     </div>
   );
 }

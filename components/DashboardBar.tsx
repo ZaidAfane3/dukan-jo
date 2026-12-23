@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ContactReplyDialog, contactLinkProblem } from "./CustomerMail";
 import { brandName, content, dateLocale } from "./content";
+import { jordanDaysAgo } from "./jordanTime";
 import { DocumentRejected } from "./DocumentRejected";
 import { MerchantPopup } from "./MerchantPopup";
 import { StoreOpenedGreeting } from "./StoreOpenedPopup";
@@ -438,7 +439,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
     if (minutes < 60) return rtf.format(-minutes, "minute");
     const hours = Math.floor(minutes / 60);
     if (hours < 24) return rtf.format(-hours, "hour");
-    return rtf.format(-Math.floor(hours / 24), "day");
+    return rtf.format(-Math.max(1, jordanDaysAgo(ts)), "day");
   };
 
   return (

@@ -5,14 +5,14 @@ import { useCallback, useEffect, useRef } from "react";
 /* The one leave guard of the dashboard: a form with changes that are not saved never loses them without a word.
    - A form calls useLeaveGuard(dirty, busy) and closes through the `leave` it gets back: Cancel, Escape, a press outside
      and its own Back ask first when something changed, and do it at once when nothing did.
-   - LeaveAsk.tsx, drawn once by DashboardBar, draws the question and watches the ways out of the page: a menu link, the
-     browser's Back, a reload and closing the tab.
+   - LeaveAsk.tsx, drawn once by DashboardBar, draws the question; leaveWatch.ts watches the ways out of the page: a menu
+     link, the browser's Back, a reload and closing the tab. Diwan has the same with its own box (diwan/useUnsaved.tsx).
    - What moves to another page from code (the search, the bell, the account menu, log out) goes through leaveFirst().
    `busy`: a message on its way. Nothing closes it meanwhile, so its answer is always seen.
    The page editor and a new support ticket have a question of their own ("Save as draft"): useOwnLeave puts it in this
    one's place. */
 
-export type LeaveForm = { dirty: () => boolean; busy: () => boolean; own?: (then: () => void) => void };
+export type LeaveForm = { dirty: () => boolean; busy: () => boolean; own?: (then: () => void) => void; /* which form, on a page with several open */ place?: string };
 
 const forms = new Set<LeaveForm>();
 const heard = new Set<() => void>();
@@ -51,10 +51,11 @@ export function addLeaveForm(form: LeaveForm) {
   };
 }
 
-/** Does `then`, asking first when a form has changes that are not saved. `only`: that form is closing, not the page. */
-export function leaveFirst(then: () => void, only?: LeaveForm) {
+/** Does `then`, asking first when a form has changes that are not saved. `only`: that form (or the ones it picks) is
+    closing, not the page. */
+export function leaveFirst(then: () => void, only?: LeaveForm | ((f: LeaveForm) => boolean)) {
   if (!only) exits++;
-  const list = only ? [only] : [...forms];
+  const list = typeof only === "function" ? [...forms].filter(only) : only ? [only] : [...forms];
   if (list.some((f) => f.busy())) return;
   const held = list.filter((f) => f.dirty());
   if (!held.length || (!only && leaveReleased())) return then();
@@ -85,6 +86,15 @@ export function useLeaveGuard(dirty: boolean, busy = false) {
   useEffect(() => addLeaveForm(form.current), []);
   useEffect(tell, [dirty, busy]);
   return useCallback((then: () => void) => leaveFirst(then, form.current), []);
+}
+
+/** The same for a form whose parts keep what is typed by themselves: `dirty` is asked when it matters, never read ahead */
+export function useLeaveCheck(dirty: () => boolean, busy = false, place?: string) {
+  const now = useRef({ dirty, busy });
+  now.current = { dirty, busy };
+  useEffect(() => addLeaveForm({ dirty: () => now.current.dirty(), busy: () => now.current.busy, place }), [place]);
+  /* after every effect of this draw, so the parts have what was typed */
+  useEffect(() => queueMicrotask(tell));
 }
 
 /** True once `values` differ from what they were when the form opened */

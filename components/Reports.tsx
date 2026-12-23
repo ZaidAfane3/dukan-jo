@@ -45,7 +45,7 @@ import {
 import { jordanDayKey, jordanDayStart, jordanParts, JORDAN_TZ } from "./jordanTime";
 import { useStoreOrders, type StoreOrders } from "./useStoreOrders";
 import { usePageTitle } from "./pageTitle";
-import { AnimatedNumber, Change, changeOf, changeTone, InfoTip, Money, mulberry32, pctDecimals, RefreshButton, type HelpInfo } from "./reportBits";
+import { AnimatedNumber, Change, changeOf, changeTone, InfoTip, Money, mulberry32, pctDecimals, pointed, RefreshButton, type HelpInfo } from "./reportBits";
 import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
 import { reportsCopy } from "./reportsContent";
@@ -69,9 +69,9 @@ export { AnimatedNumber, Money, mulberry32, pctDecimals, RefreshButton };
    it looks, and each refresh button then draws a fresh set.
    ==================================================================== */
 
-type Figures = { sales: number; discounts: number; cogs: number; shipping: number; taxes: number; fees: number };
+type Figures = { sales: number; discounts: number; cogs: number; shipping: number };
 
-const ZERO: Figures = { sales: 0, discounts: 0, cogs: 0, shipping: 0, taxes: 0, fees: 0 };
+const ZERO: Figures = { sales: 0, discounts: 0, cogs: 0, shipping: 0 };
 const RANGE_SCALE = [1, 3.6, 2.4];
 
 /** Amounts with fils (two decimals), so sample figures never look round */
@@ -85,14 +85,13 @@ function sampleFigures(range: number, seed: number): Figures {
     discounts: r2(sales * (0.04 + rnd() * 0.05)),
     cogs: r2(sales * (0.36 + rnd() * 0.1)),
     shipping: r2(sales * (0.05 + rnd() * 0.03)),
-    taxes: r2(sales * (0.04 + rnd() * 0.03)),
-    fees: r2(sales * (0.02 + rnd() * 0.01)),
   };
 }
 
 function derive(f: Figures) {
   const net = f.sales - f.discounts;
-  const costs = f.cogs + f.shipping + f.taxes + f.fees;
+  /* the same costs as a real store's (its "?" names them): Bastah counts no taxes or payment fees */
+  const costs = f.cogs + f.shipping;
   return { net, costs, profit: net - costs };
 }
 
@@ -297,7 +296,7 @@ function GenericReport({
                     <p className={`dk-kpi dk-kpi-lg text-4xl ${tone}`}><span dir="ltr"><AnimatedNumber value={d.value} decimals={pctDecimals(d.value)} />%</span></p>
                   </div>
                   <div className="mt-4 h-3 overflow-hidden rounded-full bg-fg/10" role="progressbar" aria-valuenow={d.value} aria-valuemin={0} aria-valuemax={100}>
-                    <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${Math.min(d.value * 4, 100)}%` }} />
+                    <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${Math.min(d.value, 100)}%` }} />
                   </div>
                   <ul className="mt-5 space-y-3 text-sm">
                     {[w.items?.[0], w.items?.[1]].map((label, i) => (
@@ -432,7 +431,7 @@ const real = {
     returning: { title: "نسبة العملاء العائدين", desc: "نسبة عملاء الفترة الذين اشتروا أكثر من مرة خلالها.", formula: ["نسبة العائدين", "=", "العملاء العائدون", "÷", "كل العملاء", "×", "100"] },
     returningItems: ["العملاء العائدون", "كل العملاء"],
     top: { title: "العملاء الأكثر طلبًا", desc: "أكثر عملائك ولاءً خلال الفترة، مرتّبين حسب عدد الطلبات." },
-    ordersN: (n: number) => (n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : n <= 10 ? `${n} طلبات` : `${n} طلبًا`),
+    ordersN: (n: number) => arCount(n, { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" }),
     noContact: "طلبات بلا هاتف أو بريد: {n}. لم تُحسب ضمن العملاء.",
     methods: { title: "طرق الدفع المستخدمة", desc: "كيف دُفعت طلبات الفترة أو ستُدفع عند الاستلام، بعدد الطلبات والمبلغ. المستلَم يُحسب يوم البيع (النقد: عند التسليم؛ البطاقة أو كليك: حين تؤكد استلام الدفعة؛ الطلب الذي أضفته: بعد مرحلة «جديد»)، وما زال للتحصيل يوم الطلب. لا تُحسب الطلبات التي أُلغيت قبل أن تصير مبيعة ولا الطلبات التجريبية؛ والطلب الذي استرجعته أو ألغيته بعد بيعه يبقى في يوم بيعه، ويظهر استرجاعه في المرتجعات يوم الاسترجاع." },
     pays: { card: "بطاقة", cliq: "كليك", cash: "نقدًا عند الاستلام", none: "غير مسجّلة (أُضيفت يدويًا)" },
@@ -695,7 +694,7 @@ function VisitorsReport({ productNames }: { productNames: Map<number, string> })
     ? (s?.hours ?? []).map((h) => ({ label: hourName(h.at), visitors: h.visitors, views: h.views }))
     : (s?.days ?? []).map((d) => ({ label: dayName(d.day), visitors: d.visitors, views: d.views }));
   const peak = Math.max(...bars.map((b) => b.visitors), 1);
-  const shown = bars[hover ?? bars.length - 1];
+  const shown = bars[pointed(hover, bars.length) ?? bars.length - 1];
 
   /* products he deleted since are left out */
   const products = (s?.products ?? []).flatMap((p) => {
@@ -1022,7 +1021,7 @@ type PickedDays = { cur: { day: number; sales: number }[]; prev: { day: number; 
 function DailySales({ orders, now, lang, picked }: { orders: CountedOrder[]; now: Date; lang: "ar" | "en"; picked?: PickedDays | null }) {
   const w = reportsCopy[lang];
   const gradient = useId();
-  const [hover, setHover] = useState<number | null>(null);
+  const [said, setHover] = useState<number | null>(null);
   /* this Jordan month's net sales day by day, and last month's (any day of it: its 15th) */
   const today = jordanParts(now.getTime());
   const thisMonth = picked ? picked.cur.map((d) => d.sales) : salesSeries(orders, now, "daily").sales;
@@ -1031,6 +1030,7 @@ function DailySales({ orders, now, lang, picked }: { orders: CountedOrder[]; now
   const prevName = picked ? picked.prevName : w.lastMonth;
   /* this month's line stops at today (a picked period's days end where its figures do) */
   const shown = picked ? thisMonth : thisMonth.slice(0, today.d);
+  const hover = pointed(said, shown.length);
   const n = Math.max(thisMonth.length, lastMonth.length);
   const max = Math.max(...shown, ...lastMonth, 0);
   const W = 600;
@@ -1093,9 +1093,12 @@ function DailySales({ orders, now, lang, picked }: { orders: CountedOrder[]; now
                 <span>
                   {curName}: {money(shown[hover])}
                 </span>
-                <span>
-                  {prevName}: {money(lastMonth[hover] ?? 0)}
-                </span>
+                {/* a shorter month before has no such day (31 December beside November): no made-up 0.00 */}
+                {hover < lastMonth.length && (
+                  <span>
+                    {prevName}: {money(lastMonth[hover])}
+                  </span>
+                )}
               </div>
             </>
           )}
@@ -1762,8 +1765,8 @@ function OldSummary({ lang, orders, products, span, prev, period, at }: { lang: 
 
 type WidgetId = string;
 
-/** /reports: the Reports page. The older section reports (/reports?section=…, the home page's abandoned carts link) keep
-    the page that was here before, until the owner decides about them (decisions-later.md, Reports A45–A50). The platform
+/** /reports: the Reports page. The older section reports (/reports?section=…, which nothing links to any more)
+    keep the page that was here before, until the owner decides whether to delete them (decisions-later.md). The platform
     tour shows the new page too, with the made-up store's orders (owner, 18 Dec 2026: "why is Reports the old one"). */
 export function Reports() {
   const { lang } = usePrefs();
@@ -1880,10 +1883,8 @@ function SectionReports() {
     { help: "netSales", label: r.rows[2], value: net, tone: "text-success", slot: 7 },
     { help: "cogs", label: r.rows[3], value: figures.cogs, tone: COST_TONE, slot: 8 },
     { help: "shipping", label: r.rows[4], value: figures.shipping, tone: COST_TONE, slot: 9 },
-    { help: "taxes", label: r.rows[5], value: figures.taxes, tone: COST_TONE, slot: 10 },
-    { help: "fees", label: r.rows[6], value: figures.fees, tone: COST_TONE, slot: 11 },
-    { help: "totalCosts", label: r.rows[7], value: costs, tone: COST_TONE, slot: 12 },
-    { help: "netProfit", label: r.rows[8], value: profit, tone: "text-success", slot: 13 },
+    { help: "totalCosts", label: r.rows[5], value: costs, tone: COST_TONE, slot: 12 },
+    { help: "netProfit", label: r.rows[6], value: profit, tone: "text-success", slot: 13 },
   ];
 
   const ab = abandonedFigures(range, seed, sample);
@@ -1962,7 +1963,7 @@ function SectionReports() {
               <p className="dk-kpi dk-kpi-lg text-4xl text-success"><span dir="ltr"><AnimatedNumber value={ab.rate} decimals={pctDecimals(ab.rate)} />%</span></p>
             </div>
             <div className="mt-4 h-3 overflow-hidden rounded-full bg-fg/10" role="progressbar" aria-valuenow={ab.rate} aria-valuemin={0} aria-valuemax={100}>
-              <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${Math.min(ab.rate * 4, 100)}%` }} />
+              <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${Math.min(ab.rate, 100)}%` }} />
             </div>
             <ul className="mt-5 space-y-3 text-sm">
               {[

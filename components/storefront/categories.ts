@@ -268,6 +268,11 @@ export function categoryItemOf(name: string, list: CategoryItem[]): CategoryItem
   return list.find((c) => fold(c.ar) === k || fold(c.en) === k) ?? null;
 }
 
+/** The words a product's categories are searched by: each as saved, with both names of its category in his list (a product
+    keeps one name; the page may show the other) */
+export const categorySearchNames = (names: string[], list: CategoryItem[]): string[] =>
+  Array.from(new Set(names.flatMap((n) => { const c = categoryItemOf(n, list); return c ? [n, c.ar, c.en] : [n]; }).filter(Boolean)));
+
 /** A category's name in a language: its own name there, else the one name he wrote */
 export const categoryLabel = (c: CategoryItem, lang: Lang) => c[lang] || c[lang === "ar" ? "en" : "ar"];
 

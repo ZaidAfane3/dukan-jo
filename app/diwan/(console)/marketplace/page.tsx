@@ -3,7 +3,12 @@
 import { useState } from "react";
 import { askText } from "@/components/diwan/dialogs";
 import { Accent, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { typedMoney } from "@/components/records";
+import { useSaveHold } from "@/components/saveHold";
+import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
+import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useSaveState } from "@/components/StatefulButton";
+import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import { MarketplaceSkeleton } from "@/components/diwan/skeletons";
 
 /* The theme and app marketplace: outside developers, what they sent in and where each item is on its way to the store
@@ -73,6 +78,7 @@ function Items({ data, reload }: { data: Data; reload: () => void }) {
   const f = useFmt();
   const w = useWords();
   const [form, setForm] = useState<Item | "new" | null>(null);
+  const askUnsaved = useAskUnsaved("item");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -89,7 +95,7 @@ function Items({ data, reload }: { data: Data; reload: () => void }) {
     if (note === null) return;
     setBusy(it.id);
     setErr("");
-    const r = await send(`/api/diwan/marketplace/items/${it.id}`, "PATCH", { status: to, note });
+    const r = await send(`/api/diwan/marketplace/items/${it.id}`, "PATCH", { status: to, note, from: it.status });
     setBusy(null);
     if (r.ok) reload();
     else setErr(r.data?.result === "step" ? t("Someone moved this item meanwhile. The list is updated.", "نقل شخص آخر هذا العنصر في الأثناء. تم تحديث القائمة.") : t("That didn't work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
@@ -102,7 +108,7 @@ function Items({ data, reload }: { data: Data; reload: () => void }) {
         <h2 className="text-lg font-bold">{t("Items sent in", "العناصر المُرسلة")}</h2>
         {form === null && <Btn onClick={() => setForm("new")}>{t("Add an item", "إضافة عنصر")}</Btn>}
       </div>
-      {form !== null && <ItemForm item={form === "new" ? null : form} devs={data.developers} onDone={() => { setForm(null); reload(); }} />}
+      {form !== null && <ItemForm key={form === "new" ? "new" : form.id} item={form === "new" ? null : form} devs={data.developers} onDone={() => { setForm(null); reload(); }} />}
       {err && <p role="alert" className="mb-3 text-sm text-red-600">{err}</p>}
       <DataTable
         /* the mock-up's three columns first, «المطور / العمل / الحالة» (html:1336); price, the reviewer's note and the
@@ -129,7 +135,7 @@ function Items({ data, reload }: { data: Data; reload: () => void }) {
                 {NEXT[it.status].map((to) => (
                   <Btn key={to} kind={to === "rejected" || to === "removed" ? "ghost" : "primary"} className="dk-btn--sm" disabled={busy === it.id} onClick={() => move(it, to)}>{w.move(to)}</Btn>
                 ))}
-                <Btn kind="ghost" className="dk-btn--sm" onClick={() => setForm(it)}>{t("Edit", "تعديل")}</Btn>
+                <Btn kind="ghost" className="dk-btn--sm" onClick={() => askUnsaved(() => setForm(it))}>{t("Edit", "تعديل")}</Btn>
               </div>
             </td>
           </tr>
@@ -139,32 +145,48 @@ function Items({ data, reload }: { data: Data; reload: () => void }) {
   );
 }
 
+/* the words an item's or a developer's form holds, as saved: sent with a save (`was`), so it never goes over one another
+   staff member saved meanwhile */
+type ItemWords = Pick<Item, "name" | "description" | "price" | "version" | "developerId">;
+const itemWords = ({ name, description, price, version, developerId }: ItemWords): ItemWords => ({ name, description, price, version, developerId });
+type DevWords = Pick<Dev, "name" | "email" | "company" | "status" | "sharePct">;
+const devWords = ({ name, email, company, status, sharePct }: DevWords): DevWords => ({ name, email, company, status, sharePct });
+
 function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDone: () => void }) {
   const t = useT();
   const [v, setV] = useState({
     kind: item?.kind ?? "theme", key: item?.key ?? "", name: item?.name ?? "", description: item?.description ?? "",
     price: String(item?.price ?? 0), version: item?.version ?? "1.0", developerId: item?.developerId ?? "",
   });
+  const [was, setWas] = useState(item && itemWords(item));
+  const [newer, setNewer] = useState<ItemWords | null>(null);
   const [, setBusy] = useState(false);
   const [err, setErr] = useState("");
   /* Save shows the save reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
   const saving = useSaveState();
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
+  useUnsaved(v, was, saving.state === "loading" || saving.state === "success", "item");
+  const askUnsaved = useAskUnsaved("item");
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving.state === "success") return;
     setBusy(true);
     saving.start();
     setErr("");
+    setNewer(null);
     const body = { ...v, price: Number(v.price), developerId: v.developerId || null };
-    const r = item ? await send(`/api/diwan/marketplace/items/${item.id}`, "PATCH", body) : await send("/api/diwan/marketplace/items", "POST", body);
+    const r = item ? await send(`/api/diwan/marketplace/items/${item.id}`, "PATCH", { ...body, was }) : await send("/api/diwan/marketplace/items", "POST", body);
     setBusy(false);
     saving.finish(r.ok);
     if (r.ok) saving.afterSaved(onDone);
+    else if (r.data?.result === "changed") setNewer(r.data.now);
+    else if (r.data?.result !== "invalid" && r.data?.result !== "taken") setErr(saveFailWords(t, saveFail(r)));
     else setErr(r.data?.result === "taken" ? t("An item with this key already exists.", "يوجد عنصر بهذا المفتاح.") : t("Check the key (small English letters, numbers and -), the name, the price and the version.", "تحقق من المفتاح (حروف إنجليزية صغيرة وأرقام و -) والاسم والسعر والإصدار."));
   };
   const label = "mb-1.5 block text-sm font-medium";
   return (
-    <form onSubmit={submit} className={`${card} mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3`}>
+    <form ref={hold} onSubmit={submit} className={`${card} mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3`}>
       <div>
         <label htmlFor="it-kind" className={label}>{t("Kind", "النوع")}</label>
         <select id="it-kind" className={field} disabled={!!item} value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value as "theme" | "app" })}>
@@ -189,7 +211,7 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
       </div>
       <div>
         <label htmlFor="it-price" className={label}>{t("Price (JOD)", "السعر (د.أ)")}</label>
-        <input id="it-price" type="number" min={0} step="0.001" className={field} value={v.price} onChange={(e) => setV({ ...v, price: e.target.value })} />
+        <input id="it-price" inputMode="decimal" dir="ltr" className={field} value={v.price} onChange={(e) => setV({ ...v, price: typedMoney(e.target.value) })} />
       </div>
       <div>
         <label htmlFor="it-ver" className={label}>{t("Version", "الإصدار")}</label>
@@ -200,9 +222,14 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
         <input id="it-desc" className={field} maxLength={600} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
       </div>
       {err && <p role="alert" className="text-sm text-red-600 sm:col-span-2 lg:col-span-3">{err}</p>}
+      {newer && (
+        <p className="sm:col-span-2 lg:col-span-3">
+          <ChangedMeanwhile onLoad={() => (setV({ ...v, ...newer, price: String(newer.price), developerId: newer.developerId ?? "" }), setWas(itemWords(newer)), setNewer(null))} />
+        </p>
+      )}
       <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
         <SaveBtn type="submit" state={saving.state}>{t("Save", "حفظ")}</SaveBtn>
-        <Btn type="button" kind="ghost" onClick={onDone}>{t("Cancel", "إلغاء")}</Btn>
+        <Btn type="button" kind="ghost" onClick={() => askUnsaved(onDone)}>{t("Cancel", "إلغاء")}</Btn>
       </div>
     </form>
   );
@@ -215,13 +242,14 @@ function Developers({ devs, reload }: { devs: Dev[]; reload: () => void }) {
   const f = useFmt();
   const w = useWords();
   const [form, setForm] = useState<Dev | "new" | null>(null);
+  const askUnsaved = useAskUnsaved("developer");
   return (
     <section>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <h2 className="text-lg font-bold">{t("Developers", "المطورون")}</h2>
         {form === null && <Btn onClick={() => setForm("new")}>{t("Add a developer", "إضافة مطور")}</Btn>}
       </div>
-      {form !== null && <DevForm dev={form === "new" ? null : form} onDone={() => { setForm(null); reload(); }} />}
+      {form !== null && <DevForm key={form === "new" ? "new" : form.id} dev={form === "new" ? null : form} onDone={() => { setForm(null); reload(); }} />}
       <DataTable
         head={[t("Developer", "المطور"), t("Status", "الحالة"), t("Their share", "حصته"), t("Items", "العناصر"), t("Added", "أُضيف"), ""]}
         empty={devs.length ? false : t("No developers yet.", "لا يوجد مطورون بعد.")}
@@ -236,7 +264,7 @@ function Developers({ devs, reload }: { devs: Dev[]; reload: () => void }) {
             <td className={td}>{f.num(d.sharePct)}%</td>
             <td className={td}>{f.num(d.items)}</td>
             <td className={td}>{f.date(d.createdAt)}</td>
-            <td className={`${td} text-end`}><Btn kind="ghost" className="dk-btn--sm" onClick={() => setForm(d)}>{t("Edit", "تعديل")}</Btn></td>
+            <td className={`${td} text-end`}><Btn kind="ghost" className="dk-btn--sm" onClick={() => askUnsaved(() => setForm(d))}>{t("Edit", "تعديل")}</Btn></td>
           </tr>
         ))}
       </DataTable>
@@ -248,26 +276,35 @@ function DevForm({ dev, onDone }: { dev: Dev | null; onDone: () => void }) {
   const t = useT();
   const w = useWords();
   const [v, setV] = useState({ name: dev?.name ?? "", email: dev?.email ?? "", company: dev?.company ?? "", status: dev?.status ?? "waiting", sharePct: String(dev?.sharePct ?? 70) });
+  const [was, setWas] = useState(dev && devWords(dev));
+  const [newer, setNewer] = useState<DevWords | null>(null);
   const [, setBusy] = useState(false);
   const [err, setErr] = useState("");
   /* Save shows the save reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
   const saving = useSaveState();
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
+  useUnsaved(v, was, saving.state === "loading" || saving.state === "success", "developer");
+  const askUnsaved = useAskUnsaved("developer");
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving.state === "success") return;
     setBusy(true);
     saving.start();
     setErr("");
+    setNewer(null);
     const body = { ...v, sharePct: Number(v.sharePct) };
-    const r = dev ? await send(`/api/diwan/marketplace/developers/${dev.id}`, "PATCH", body) : await send("/api/diwan/marketplace/developers", "POST", body);
+    const r = dev ? await send(`/api/diwan/marketplace/developers/${dev.id}`, "PATCH", { ...body, was }) : await send("/api/diwan/marketplace/developers", "POST", body);
     setBusy(false);
     saving.finish(r.ok);
     if (r.ok) saving.afterSaved(onDone);
+    else if (r.data?.result === "changed") setNewer(r.data.now);
+    else if (r.data?.result !== "invalid" && r.data?.result !== "taken") setErr(saveFailWords(t, saveFail(r)));
     else setErr(r.data?.result === "taken" ? t("A developer with this email already exists.", "يوجد مطور بهذا البريد.") : t("Check the name, the email and the share (0 to 100).", "تحقق من الاسم والبريد والحصة (من 0 إلى 100)."));
   };
   const label = "mb-1.5 block text-sm font-medium";
   return (
-    <form onSubmit={submit} className={`${card} mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5`}>
+    <form ref={hold} onSubmit={submit} className={`${card} mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5`}>
       <div>
         <label htmlFor="dv-name" className={label}>{t("Name", "الاسم")}</label>
         <input id="dv-name" className={field} required maxLength={80} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
@@ -288,12 +325,17 @@ function DevForm({ dev, onDone }: { dev: Dev | null; onDone: () => void }) {
       </div>
       <div>
         <label htmlFor="dv-share" className={label}>{t("Their share of sales (%)", "حصته من المبيعات (%)")}</label>
-        <input id="dv-share" type="number" min={0} max={100} step="0.01" className={field} value={v.sharePct} onChange={(e) => setV({ ...v, sharePct: e.target.value })} />
+        <input id="dv-share" inputMode="decimal" dir="ltr" className={field} value={v.sharePct} onChange={(e) => setV({ ...v, sharePct: typedMoney(e.target.value, 2) })} />
       </div>
       {err && <p role="alert" className="text-sm text-red-600 sm:col-span-2 lg:col-span-5">{err}</p>}
+      {newer && (
+        <p className="sm:col-span-2 lg:col-span-5">
+          <ChangedMeanwhile onLoad={() => (setV({ ...newer, sharePct: String(newer.sharePct) }), setWas(devWords(newer)), setNewer(null))} />
+        </p>
+      )}
       <div className="flex gap-2 sm:col-span-2 lg:col-span-5">
         <SaveBtn type="submit" state={saving.state}>{t("Save", "حفظ")}</SaveBtn>
-        <Btn type="button" kind="ghost" onClick={onDone}>{t("Cancel", "إلغاء")}</Btn>
+        <Btn type="button" kind="ghost" onClick={() => askUnsaved(onDone)}>{t("Cancel", "إلغاء")}</Btn>
       </div>
     </form>
   );

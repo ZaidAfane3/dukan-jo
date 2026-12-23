@@ -77,9 +77,12 @@ const waiting = new Map<number, Set<() => void>>();
    promise kept in `sending`, so an undo waits for every one of them: a try still on its way when Undo is clicked can
    never save the record after the undo took it back. */
 async function sendDeletion(rec: OrderDeletion): Promise<void> {
+  const who = signedInAs();
   for (let tries = 0; ; tries++) {
     /* undone meanwhile (unlogDeletion): nothing to send again */
     if (tries > 0 && !loadDeletions().some((d) => d.orderId === rec.orderId)) return;
+    /* another account signed in meanwhile: its order with this number is not this one */
+    if (signedInAs() !== who) return;
     const r = await merchantCall("/api/order-deletions", "POST", { orderId: rec.orderId, orderNo: rec.orderNo, reason: rec.reason });
     if (!((r === null || r.status >= 500) && tries < 2)) return;
     await pause(rec.orderId, 5_000 * (tries + 1));
@@ -122,10 +125,11 @@ export function unlogDeletion(orderId: number): void {
 
 /* Asks the server to take a deletion's record back; tried again a little later (twice at most) when the server could
    not be reached, unless the order was deleted again meanwhile (that record is a new one, and stays). */
-async function takeBack(orderId: number, tries = 0): Promise<void> {
+async function takeBack(orderId: number, tries = 0, who = signedInAs()): Promise<void> {
+  if (signedInAs() !== who) return;
   if (tries > 0 && loadDeletions().some((d) => d.orderId === orderId)) return;
   const r = await merchantCall(`/api/order-deletions?orderId=${orderId}`, "DELETE");
-  if ((r === null || r.status >= 500) && tries < 2) setTimeout(() => void takeBack(orderId, tries + 1), 5_000 * (tries + 1));
+  if ((r === null || r.status >= 500) && tries < 2) setTimeout(() => void takeBack(orderId, tries + 1, who), 5_000 * (tries + 1));
 }
 
 /** The facts of the orders he keeps himself, read from their status history on the server (GET /api/orders?hand=1,

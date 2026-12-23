@@ -9,6 +9,7 @@ import type { CountedOrder } from "./storeNumbers";
 import { timeoutSignal } from "./timeoutSignal";
 import type { OrderFacts } from "./orderFacts";
 import { STORE_ORDERS_PAGES } from "./orderCut";
+import { allBackOf, markHandRefunded } from "./handRefunds";
 
 export { handFactsOf, localRows, serverRows, tourFacts, withHandFacts, type Ship, type StoreOrderRow } from "./storeOrderRows";
 import { handFactsOf, localRows, serverRows, type StoreOrderRow } from "./storeOrderRows";
@@ -101,6 +102,8 @@ export function useStoreOrders(): StoreOrders {
     try {
       const got = await fetchStoreOrders(req.signal);
       if (live.current !== req) return;
+      /* an order he added himself that a return refunded, its answer lost on the way: counted as refunded from now */
+      if (markHandRefunded(allBackOf(got.hand))) setLocal(readLocal());
       setServer(got.rows);
       setHandFacts(got.hand);
       setCutBefore(got.cutBefore);

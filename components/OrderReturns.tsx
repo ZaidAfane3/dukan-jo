@@ -17,7 +17,9 @@ import { Select } from "./dash/Select";
 import { Switch } from "./dash/Switch";
 import { demoActive } from "./demoSandbox";
 import { readTourReturns, saveTourReturns } from "./demoData";
-import { latin } from "./digits";
+import { plainAmount } from "./digits";
+import { searchMatches } from "./foldText";
+import { markHandRefunded } from "./handRefunds";
 import { JORDAN_TZ } from "./jordanTime";
 import { merchantMoney } from "./moneyText";
 import { serverMode } from "./notifications";
@@ -26,15 +28,18 @@ import { useOrderFilter } from "./OrderFilter";
 import { ordersCopy } from "./ordersContent";
 import { usePageTitle } from "./pageTitle";
 import { usePrefs } from "./Prefs";
-import { cleanOrder, parseList } from "./records";
+import { orderMatches, typedMoney } from "./records";
 import { RET_ICON } from "./returnIcons";
 import { RETURN_EXCEPT_MAX, RETURN_NOTE_MAX, RETURN_REASONS, RETURN_STATES, type ReturnPay, type ReturnState, type StoreReturns } from "./returnRules";
 import { daysWords, RETURN_REASON_WORDS, RETURN_STATE_WORDS, returnsCopy } from "./returnsContent";
+import { visibleLength } from "./safe";
 import { colourName, productId } from "./safeOrder";
 import { Skeleton } from "./Skeleton";
 import { useLeaveGuard } from "./leaveGuard";
+import { useSaveHold } from "./saveHold";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
+import { returnSettingsNow } from "./storeReturnsNow";
 import { tourReturnStep } from "./tourReturns";
 import type { MerchantReturn } from "@/server/returns";
 import "./orders.css";
@@ -48,6 +53,8 @@ type Card = Row & { ret: MerchantReturn };
 const STEP_AT: Record<ReturnState, number> = { requested: 0, accepted: 1, received: 2, refunded: 3, refused: 0, closed: 0 };
 const cardOf = (r: MerchantReturn): Card =>
   ({ id: r.number, customer: r.customer, phone: r.phone, city: r.city, pay: r.paid, status: "delivered", channel: r.source === "store" ? 1 : 0, created: r.created, total: r.amount ?? r.offer, items: r.lines.map((l) => ({ name: l.name, qty: l.q, price: l.price, image: l.image, id: l.id })), ret: r }) as unknown as Card;
+/* an order he added himself that a return refunded, its answer lost on the way: put right in his list */
+const putRight = (list: MerchantReturn[]) => markHandRefunded(list.flatMap((r) => (r.full && r.source === "hand" ? [r.number] : [])));
 const jod = (n: number, lang: Lang) => `${merchantMoney(n)} ${lang === "ar" ? "د.أ" : "JOD"}`;
 
 export function RetPill({ state, lang }: { state: ReturnState; lang: Lang }) {
@@ -93,6 +100,7 @@ export function OrderReturns() {
     const r = await fetch("/api/returns", { credentials: "same-origin", cache: "no-store" }).catch(() => null);
     const j = r?.ok ? ((await r.json().catch(() => null)) as { settings?: Settings; list?: MerchantReturn[]; total?: number; next?: string | null } | null) : null;
     if (!j?.settings || !Array.isArray(j.list)) return setState((s) => (s === "ready" ? s : "failed"));
+    putRight(j.list);
     setSettings(j.settings);
     setList(j.list);
     setTotal(j.total ?? j.list.length);
@@ -107,6 +115,7 @@ export function OrderReturns() {
     const j = r?.ok ? ((await r.json().catch(() => null)) as { list?: MerchantReturn[]; next?: string | null } | null) : null;
     const got = j?.list;
     if (!Array.isArray(got)) return setMore("failed");
+    putRight(got);
     /* one finished since the first page can come again: shown once */
     setList((l) => [...l, ...got.filter((x) => !l.some((y) => y.id === x.id))]);
     setNext(j?.next ?? null);
@@ -123,8 +132,8 @@ export function OrderReturns() {
       { key: "reason", title: c.reason, choices: RETURN_REASONS.filter((s) => used.has(s)).map((s) => [s, RETURN_REASON_WORDS[s][lang]]), of: (x) => (x as Card).ret.reason },
     ],
   });
-  const text = latin(q).trim().toLowerCase().replace(/^#/, "");
-  const shown = cards.filter((x) => filter.match(x) && (!text || [String(x.id), x.customer, x.phone, phoneShown(x.phone), ...(x.items ?? []).map((i) => i.name)].some((v) => v.toLowerCase().includes(text))));
+  const text = q.trim();
+  const shown = cards.filter((x) => filter.match(x) && (orderMatches(x, text) || searchMatches((x.items ?? []).map((i) => i.name), text)));
   /* a search or the filter looks in every request: the pages not loaded yet are brought one after another */
   const looking = !!text || filter.n > 0;
   useEffect(() => {
@@ -236,17 +245,6 @@ export function OrderReturns() {
 export type StepBody = { step: "accept" } | { step: "refuse"; reason: string } | { step: "receive"; stock: boolean[] } | { step: "refund"; amount: number; pay: ReturnPay };
 export type StepAnswer = { result?: string; ret?: MerchantReturn; full?: boolean; notBack?: { name: string; qty: number; size?: string }[] };
 
-/* an order he added himself lives in this browser's list: every piece back, it shows as refunded there too (its refund is
-   already written: server/returns.ts) */
-function markHandRefunded(number: number) {
-  try {
-    const list = parseList(localStorage.getItem("seen-orders"), cleanOrder);
-    localStorage.setItem("seen-orders", JSON.stringify(list.map((x) => (x.id === number && x.channel !== 1 ? { ...x, status: "refunded" } : x))));
-  } catch {
-    /* no room: the list on the server still has it, and he can set it himself */
-  }
-}
-
 function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: MerchantReturn; lang: Lang; onClose: () => void; onChange: (r: MerchantReturn) => void; reload: () => Promise<void>; toast: (title: string, sub?: string, warn?: boolean) => void }) {
   const c = returnsCopy[lang];
   const save = useSaveState();
@@ -262,6 +260,9 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
   const offered = useRef(amount);
   const typed = r.status === "received" ? amount !== offered.current : r.status === "accepted" && stock.some((x) => !x);
   const done = save.state === "success" || no.state === "success";
+  /* on its way, or done and about to move on: nothing changes, or it would be lost */
+  const held = done || save.state === "loading" || no.state === "loading";
+  const hold = useSaveHold(held);
   const leave = useLeaveGuard(r.status !== "refused" && r.status !== "closed" && !done && (why.trim() !== "" || typed), save.state === "loading" || no.state === "loading");
   const close = () => leave(onClose);
   const at = STEP_AT[r.status];
@@ -288,6 +289,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
       const next = j.ret;
       by.afterSaved(() => {
         by.reset();
+        setRefusing(false);
         onChange(next);
         offered.current = String(next.offer);
         setAmount(offered.current);
@@ -299,7 +301,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
     if (x === "changed" || x === "none") void reload();
   };
   const money = (() => {
-    const t = latin(amount).trim().replace(",", ".");
+    const t = plainAmount(amount);
     return /^\d{1,7}(\.\d{1,3})?$/.test(t) ? Number(t) : null;
   })();
   const names = (list: { name: string; qty: number; size?: string }[]) => list.map((x) => `${x.name}${x.size ? ` (${x.size})` : ""} ×${x.qty}`).join(lang === "ar" ? "، " : ", ");
@@ -316,7 +318,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
         <RetPill state={r.status} lang={lang} />
         <button type="button" className="ob-x" onClick={close} aria-label={c.close} data-autofocus>{xIcon}</button>
       </header>
-      <div className="body">
+      <div ref={hold} className="body">
         {/* why, first: in the customer's own choice and words */}
         <div className="ob-soft flex items-center gap-3 p-3.5">
           <span className="ob-me" aria-hidden>{[...r.customer.trim()][0] ?? "؟"}</span>
@@ -373,7 +375,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
             <p>{c.moneyHint}</p>
             <label htmlFor="ret-amount">{c.amount}</label>
             <span className="ret-amount">
-              <input id="ret-amount" dir="ltr" inputMode="decimal" className="ob-field" value={amount} aria-invalid={money === null || money > r.most} aria-describedby="ret-amount-h" onChange={(e) => setAmount(e.target.value)} />
+              <input id="ret-amount" dir="ltr" inputMode="decimal" className="ob-field" value={amount} aria-invalid={money === null || money > r.most} aria-describedby="ret-amount-h" onChange={(e) => setAmount(typedMoney(e.target.value))} />
               <span>{lang === "ar" ? "د.أ" : "JOD"}</span>
             </span>
             <small id="ret-amount-h">{money === null ? c.amountBad : money > r.most ? c.amountMost(jod(r.most, lang)) : c.amountHint(jod(r.offer, lang))}</small>
@@ -421,13 +423,13 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
         <footer className="!block">
           <label className="block">
             <span className="mb-1.5 block text-sm font-semibold">{r.source === "hand" ? c.refuseWhyHand : c.refuseWhy}</span>
-            <textarea autoFocus dir="auto" className="ob-field ret-area" rows={2} maxLength={RETURN_NOTE_MAX} placeholder={c.refuseHint} value={why} onChange={(e) => setWhy(e.target.value)} />
+            <textarea autoFocus dir="auto" className="ob-field ret-area" rows={2} maxLength={RETURN_NOTE_MAX} placeholder={c.refuseHint} value={why} readOnly={held} onChange={(e) => setWhy(e.target.value)} />
           </label>
           <div className="mt-3 flex justify-end gap-2">
-            <button type="button" className="ob-btn ob-btn--ghost" onClick={() => setRefusing(false)}>{c.cancel}</button>
+            <button type="button" className="ob-btn ob-btn--ghost" disabled={held} onClick={() => setRefusing(false)}>{c.cancel}</button>
             <StatefulButton
-              type="button" className="ob-btn ob-btn--ink" state={no.state} loadingText={c.refusing} successText={c.refused} disabled={why.trim().length < 2}
-              onClick={() => void send({ step: "refuse", reason: why }, no, () => { no.afterSaved(() => setRefusing(false)); toast(c.refused, r.mail ? c.told : c.toldNot); })}
+              type="button" className="ob-btn ob-btn--ink" state={no.state} loadingText={c.refusing} successText={c.refused} disabled={visibleLength(why) < 2}
+              onClick={() => void send({ step: "refuse", reason: why }, no, () => toast(c.refused, r.mail ? c.told : c.toldNot))}
             >
               {c.refuseTitle}
             </StatefulButton>
@@ -436,7 +438,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
       ) : (
         (r.status === "requested" || r.status === "accepted" || r.status === "received") && (
           <footer>
-            {r.status !== "received" && <button type="button" className="ob-btn ob-btn--ghost" onClick={() => setRefusing(true)}>{c.refuse}</button>}
+            {r.status !== "received" && <button type="button" className="ob-btn ob-btn--ghost" disabled={held} onClick={() => setRefusing(true)}>{c.refuse}</button>}
             {r.status === "requested" && (
               <StatefulButton type="button" className="ob-btn ob-btn--ink" state={save.state} loadingText={c.accepting} successText={c.accepted} onClick={() => void send({ step: "accept" }, save, () => toast(c.accepted, r.mail ? c.told : c.toldNot))}>
                 {c.accept}
@@ -456,7 +458,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
                 onClick={() =>
                   money !== null &&
                   void send({ step: "refund", amount: money, pay }, save, (j) => {
-                    if (j.full && r.source === "hand") markHandRefunded(r.number);
+                    if (j.full && r.source === "hand") markHandRefunded([r.number]);
                     toast(c.gaveDone, j.full ? c.gaveFull : demoActive() ? undefined : c.gavePart);
                   })
                 }
@@ -473,7 +475,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
 
 /* ---------------- the settings ---------------- */
 
-type Product = { id: number; name: string; image?: string };
+type Product = { id: number; name: string; names: string[]; image?: string };
 /* his products as this browser has them (the same list the Products page shows) */
 function readProducts(): Product[] {
   try {
@@ -482,7 +484,7 @@ function readProducts(): Product[] {
       const id = productId(p?.id);
       if (id === null || p.deletedAt || typeof p.name !== "string") return [];
       const image = Array.isArray(p.images) ? p.images.find((x) => typeof x === "string") : p.image;
-      return [{ id, name: p.name, ...(typeof image === "string" ? { image } : {}) }];
+      return [{ id, name: p.name, names: [p.name, p.nameAr, p.nameEn].filter((x): x is string => typeof x === "string"), ...(typeof image === "string" ? { image } : {}) }];
     });
   } catch {
     return [];
@@ -499,10 +501,9 @@ function ReturnSettings({ lang, settings, onSaved, onClose }: { lang: Lang; sett
   const save = useSaveState();
   const days = Array.from(new Set([...DAY_CHOICES, s.days])).sort((a, b) => a - b);
   const out = new Set(s.except);
-  const text = q.trim().toLowerCase();
   /* the ones left out first, then the rest as he has them */
   const [first] = useState(() => new Set(settings.except));
-  const shown = products.filter((p) => !text || p.name.toLowerCase().includes(text)).sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)));
+  const shown = products.filter((p) => searchMatches(p.names, q)).sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)));
   const toggle = (id: number) => setS((x) => ({ ...x, except: x.except.includes(id) ? x.except.filter((n) => n !== id) : [...x.except, id] }));
   const send = async () => {
     if (s.except.length > RETURN_EXCEPT_MAX) return setError(c.exceptMax(RETURN_EXCEPT_MAX));
@@ -518,11 +519,14 @@ function ReturnSettings({ lang, settings, onSaved, onClose }: { lang: Lang; sett
     }
     save.finish(!!next);
     if (!next) return setError(c.saveFailed);
+    returnSettingsNow(next);
     onSaved(next);
     save.afterSaved(onClose);
   };
   const row = "flex items-center justify-between gap-4";
   const sending = save.state === "loading";
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold(sending || save.state === "success");
   const key = (x: StoreReturns) => JSON.stringify([x.ask, x.days, x.digital, [...x.except].sort((a, b) => a - b)]);
   const leave = useLeaveGuard(save.state !== "success" && key(s) !== key(settings), sending);
   const close = () => leave(onClose);
@@ -538,7 +542,7 @@ function ReturnSettings({ lang, settings, onSaved, onClose }: { lang: Lang; sett
           </>
         }
       >
-        <div className="grid gap-5">
+        <div ref={hold} className="grid gap-5">
           <div className={row}>
             <span><b id="ret-ask" className="block text-sm">{c.ask}</b><small className="text-xs text-muted">{c.askHint}</small></span>
             <Switch checked={s.ask} onCheckedChange={(ask) => setS({ ...s, ask })} aria-labelledby="ret-ask" />

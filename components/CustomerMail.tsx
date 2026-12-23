@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { Lang } from "./content";
+import { arCount } from "./arCount";
 import { CONTACT_REPLIES_MAX, CUSTOMER_MAIL_LIMITS } from "./customerMailRules";
 import { DashModal } from "./DashModal";
 import { toast } from "./dash/Toast";
@@ -78,7 +79,7 @@ const words = {
     cancel: "إلغاء",
     close: "إغلاق",
     sentToast: "تم إرسال الرسالة",
-    replied: (n: number) => (n === 1 ? "رددت على هذه الرسالة مرة واحدة." : n === 2 ? "رددت على هذه الرسالة مرتين." : `رددت على هذه الرسالة ${n} مرات.`),
+    replied: (n: number) => `رددت على هذه الرسالة ${arCount(n, { one: "مرة واحدة", two: "مرتين", few: "مرات", many: "مرة" })}.`,
     repliedEnough: `لهذه الرسالة ${CONTACT_REPLIES_MAX} ردود، وهو أقصى عدد لها.`,
     noAddress: "وصلت هذه الرسالة قبل أن تصبح الردود عبر بسطة، فلا يمكن الرد عليها من هنا.",
     tour: "هذه تجربة: لا يُرسل شيء.",
@@ -154,10 +155,12 @@ export function OrderMessageDialog({ lang, orderId, number, email, tour, onClose
   const { saving, problem, setProblem, send } = useSend(lang);
   /* on its way: the box stays until the answer, so what became of the message is always seen */
   const sending = saving.state === "loading";
+  /* sent and about to close: nothing more is typed either, or it would be lost */
+  const held = sending || saving.state === "success";
   const leave = useLeaveGuard(!tour && saving.state !== "success" && !!(subject.trim() || message.trim()), sending);
   const close = () => leave(onClose);
   const go = () => {
-    if (tour || sending) return;
+    if (tour || held) return;
     if (!subject.trim() || !message.trim()) return setProblem(w.errors.invalidSubject);
     void send(`/api/orders/${encodeURIComponent(orderId)}/email`, { subject, message }, () => {}, onClose);
   };
@@ -180,11 +183,11 @@ export function OrderMessageDialog({ lang, orderId, number, email, tour, onClose
         </p>
         <div>
           <label htmlFor="order-message-subject" className={label}>{w.subject}</label>
-          <input id="order-message-subject" data-autofocus value={subject} readOnly={sending} maxLength={CUSTOMER_MAIL_LIMITS.subject} onChange={(e) => (setSubject(e.target.value), saving.reset())} dir="auto" className={`${field} h-11`} />
+          <input id="order-message-subject" data-autofocus value={subject} readOnly={held} maxLength={CUSTOMER_MAIL_LIMITS.subject} onChange={(e) => (setSubject(e.target.value), saving.reset())} dir="auto" className={`${field} h-11`} />
         </div>
         <div>
           <label htmlFor="order-message-body" className={label}>{w.message}</label>
-          <textarea id="order-message-body" value={message} readOnly={sending} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setMessage(e.target.value), saving.reset())} rows={6} dir="auto" className={`${field} py-3`} />
+          <textarea id="order-message-body" value={message} readOnly={held} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setMessage(e.target.value), saving.reset())} rows={6} dir="auto" className={`${field} py-3`} />
         </div>
         {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
       </div>
@@ -203,10 +206,12 @@ export function ContactReplyDialog({ lang, noticeId, name, contact, message, can
   const full = replied >= CONTACT_REPLIES_MAX;
   const off = tour || !canReply || full;
   const sending = saving.state === "loading";
+  /* sent and about to close: nothing more is typed either, or it would be lost */
+  const held = sending || saving.state === "success";
   const leave = useLeaveGuard(!off && saving.state !== "success" && !!reply.trim(), sending);
   const close = () => leave(onClose);
   const go = () => {
-    if (off || sending) return;
+    if (off || held) return;
     if (!reply.trim()) return setProblem(w.errors.invalid);
     void send(`/api/notifications/${encodeURIComponent(noticeId)}/reply`, { message: reply }, (d) => onReplied(Number(d.replied) || replied + 1), onClose);
   };
@@ -248,7 +253,7 @@ export function ContactReplyDialog({ lang, noticeId, name, contact, message, can
             {replied > 0 && <p className="text-sm font-semibold text-success">{w.replied(replied)}</p>}
             <div>
               <label htmlFor="contact-reply-body" className={label}>{w.yourReply}</label>
-              <textarea id="contact-reply-body" data-autofocus value={reply} readOnly={sending} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setReply(e.target.value), saving.reset())} rows={6} dir="auto" className={`${field} py-3`} />
+              <textarea id="contact-reply-body" data-autofocus value={reply} readOnly={held} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setReply(e.target.value), saving.reset())} rows={6} dir="auto" className={`${field} py-3`} />
             </div>
             {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
           </>

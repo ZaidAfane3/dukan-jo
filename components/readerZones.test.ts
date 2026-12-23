@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanBirthday } from "@/server/shoppers";
 import { dateLocale } from "./content";
+import { agoText } from "./ordersContent";
 import { todayD } from "./dash/DatePicker";
 import { useFmt } from "./diwan/ui";
 import { fallbackName } from "./instagramCaption";
@@ -40,6 +41,23 @@ describe.each(["UTC", "Asia/Amman", "America/Los_Angeles", "Asia/Tokyo"])("a rea
       expect(jordanText(new Date(ms).toISOString(), dateLocale("en"), FULL)).toBe(day);
     }
     expect(jordanText(midnight, dateLocale("en"), { hour: "2-digit", minute: "2-digit" })).toBe("00:00");
+  });
+
+  it("counts the days ago by Jordan's calendar, never by 24 hours", () => {
+    /* 22 Dec 23:00 seen on 24 Dec at 01:00: 26 hours, two days ago; 23 Dec 00:10 seen at 23:50 the next day: yesterday */
+    const late = jordan("2026-12-22T23:00:00");
+    const early = jordan("2026-12-23T00:10:00");
+    expect(agoText(late, "en", jordan("2026-12-24T01:00:00"))).toBe("2 days ago");
+    expect(agoText(late, "ar", jordan("2026-12-24T01:00:00"))).toBe("قبل يومين");
+    expect(agoText(late, "en", jordan("2026-12-23T23:30:00"))).toBe("Yesterday");
+    expect(agoText(early, "en", jordan("2026-12-24T23:50:00"))).toBe("Yesterday");
+    expect(agoText(early, "ar", jordan("2026-12-24T23:50:00"))).toBe("أمس");
+    expect(agoText(late, "en", jordan("2026-12-23T01:00:00"))).toBe("2 h ago");
+    const Ago = () => createElement("i", null, useFmt().ago(new Date(early).toISOString()));
+    at(jordan("2026-12-24T23:50:00"));
+    expect(renderToStaticMarkup(createElement(Ago))).toBe("<i>yesterday</i>");
+    at(jordan("2026-12-23T00:10:59"));
+    expect(renderToStaticMarkup(createElement(Ago))).toBe("<i>1 minute ago</i>");
   });
 
   it("Diwan's dates", () => {

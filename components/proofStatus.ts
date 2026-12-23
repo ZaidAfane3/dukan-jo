@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { onAccountChange } from "./accountChange";
 import { merchantCall, onServer } from "./merchantApi";
 import { loadSetup } from "./setup";
 import { proofStateOf, type ProofLike, type ProofState } from "./sellWhy";
@@ -16,13 +17,20 @@ type Snap = { read: boolean; docs: ProofDoc[] };
 let snap: Snap = { read: false, docs: [] };
 const listeners = new Set<() => void>();
 let asking: Promise<void> | null = null;
+/* another account: the proofs of the one before go, and an answer still on its way for it is not used */
+onAccountChange(() => {
+  snap = { read: false, docs: [] };
+  asking = null;
+  listeners.forEach((f) => f());
+});
 
 /** Reads his courier proofs from the server again (nothing in the tour or signed out) */
 export function refreshProofs(): Promise<void> {
   if (!onServer()) return Promise.resolve();
   if (asking) return asking;
-  asking = merchantCall("/api/documents", "GET")
+  const mine: Promise<void> = merchantCall("/api/documents", "GET")
     .then((r) => {
+      if (asking !== mine) return;
       /* not answered: what was read before stays */
       if (!r || r.status !== 200 || !Array.isArray(r.data.documents)) return;
       const docs = (r.data.documents as Record<string, unknown>[])
@@ -37,9 +45,10 @@ export function refreshProofs(): Promise<void> {
       listeners.forEach((f) => f());
     })
     .finally(() => {
-      asking = null;
+      if (asking === mine) asking = null;
     });
-  return asking;
+  asking = mine;
+  return mine;
 }
 
 let tick = 0;

@@ -19,6 +19,32 @@ export function basketParts(key: string): { id: string; size?: string; colour?: 
   return { id, ...(size ? { size } : {}), ...(colour ? { colour } : {}) };
 }
 
+/** The basket once an order is in: only what was ordered goes, by amount too, so anything added while the order was being
+    sent stays. A line the order holds without its colour or size (the server no longer sells it by one) is taken from
+    that product's own entries. The same object when nothing goes. */
+export function withoutOrdered(basket: Record<string, number>, ordered: readonly { id: number; qty: number; size?: string; colour?: string | { id: string } }[]): Record<string, number> {
+  const next = { ...basket };
+  let changed = false;
+  for (const it of ordered) {
+    const colour = typeof it.colour === "string" ? it.colour : it.colour?.id;
+    const own = basketKey(it.id, it.size, colour);
+    const keys = own in next ? [own] : Object.keys(next).filter((k) => {
+      const p = basketParts(k);
+      return p.id === String(it.id) && (!it.size || p.size === it.size) && (!colour || p.colour === colour);
+    });
+    let left = it.qty;
+    for (const k of keys) {
+      const take = Math.min(left, next[k]);
+      if (take <= 0) continue;
+      left -= take;
+      changed = true;
+      if (next[k] > take) next[k] -= take;
+      else delete next[k];
+    }
+  }
+  return changed ? next : basket;
+}
+
 /** How many of a product (of one size, of one colour) the store has: the colour's own stock (of that size) for a product
     in colours, the size's for a product in sizes, else the product's */
 export function lineStock(p: StoreProduct, size?: string | null, colour?: string | null): number {

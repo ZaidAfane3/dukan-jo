@@ -101,6 +101,9 @@ const words = {
     saved: "I saved them",
     left: (n: number) => (n === 1 ? "1 recovery code left." : `${n} recovery codes left.`),
     alreadyOn: "2-step sign-in is already on (turned on from another tab or device).",
+    codesLost: "2-step sign-in is on, but we couldn't show your recovery codes. Turn it off and on again to get new ones.",
+    wrongRecovery: "That recovery code isn't right, or it was already used.",
+    retry: "Try again",
   },
   ar: {
     title: "التحقق بخطوتين",
@@ -173,6 +176,9 @@ const words = {
       : n <= 10 ? `بقيت لديك ${n} رموز للاسترداد.`
       : `بقي لديك ${n} رمزًا للاسترداد.`,
     alreadyOn: "التحقق بخطوتين مفعّل بالفعل (فُعّل من علامة تبويب أو جهاز آخر).",
+    codesLost: "التحقق بخطوتين مفعّل، لكن تعذّر عرض رموز الاسترداد. أوقفه ثم فعّله من جديد لتحصل على رموز جديدة.",
+    wrongRecovery: "رمز الاسترداد غير صحيح، أو سبق استخدامه.",
+    retry: "حاول مجددًا",
   },
 };
 
@@ -225,12 +231,22 @@ export function RecoveryInput({ value, onChange, id, label }: { value: string; o
   );
 }
 
+type Answer = { status: number; data: Record<string, unknown> } | null;
+/** What the section shows for the server's answer to "is it on?": hidden only for someone signed out; any other failure
+    says so, with "Try again" */
+export const twoStepShown = (r: Answer): "on" | "off" | "hidden" | "failed" => (r?.status === 200 ? (r.data.on ? "on" : "off") : r?.status === 401 ? "hidden" : "failed");
+/** Whether a press on "Turn on" may have worked without its answer (and its recovery codes) reaching this page. `was`:
+    so for an earlier press; a refusal that comes from checking the form shows it is still off ("unavailable" too). */
+export const turnOnUnsure = (r: Answer, was: boolean): boolean => !r || (r.status >= 500 && r.data.result !== "unavailable") || (was && (r.status >= 500 || r.status === 429 || r.status === 401));
+/** The words for a wrong code when turning it off or on */
+export const wrongCodeWord = (recovery: boolean, phone: boolean): "wrongRecovery" | "wrongCodePhone" | "wrongCode" => (recovery ? "wrongRecovery" : phone ? "wrongCodePhone" : "wrongCode");
+
 /** The settings page section. email: the account's address, named when a code is sent to it. */
 export function TwoStepSettings({ email }: { email?: string }) {
   const { lang } = usePrefs();
   const w = words[lang];
   const router = useRouter();
-  const [state, setState] = useState<"hidden" | "loading" | "off" | "on">("loading");
+  const [state, setState] = useState<"hidden" | "loading" | "failed" | "off" | "on">("loading");
   /* the form that is open: turning it on (the password; by phone first the number and its code), or off (a code and
      the password) */
   const [step, setStep] = useState<"on" | "off" | null>(null);
@@ -249,6 +265,8 @@ export function TwoStepSettings({ email }: { email?: string }) {
   const [offInstead, setOffInstead] = useState(false);
   const [offAsked, setOffAsked] = useState(false);
   const [codes, setCodes] = useState<string[] | null>(null);
+  /* a press on "Turn on" got no answer: it may be on, with recovery codes nobody saw (turnOnUnsure) */
+  const unsure = useRef(false);
   const [left, setLeft] = useState<number | null>(null);
   /* the phone can be chosen now (the server's answer), the account's own mobile to start the number with, how it is
      on ("email" / "phone"), and the way picked to turn it on */
@@ -288,21 +306,25 @@ export function TwoStepSettings({ email }: { email?: string }) {
   const phoneOn = state === "on" && method === "phone";
   const turningOnByPhone = step === "on" && by === "phone";
 
+  const load = async () => {
+    setBusy(true);
+    const r = await merchantCall("/api/auth/totp/setup", "GET");
+    setBusy(false);
+    setState(twoStepShown(r));
+    if (r?.status !== 200) return;
+    if (typeof r.data.recoveryLeft === "number") setLeft(r.data.recoveryLeft);
+    setPhoneOk(r.data.phone === true);
+    if (typeof r.data.mobile === "string") setMobile(r.data.mobile);
+    if (r.data.method === "phone" || r.data.method === "email") setMethod(r.data.method);
+  };
   useEffect(() => {
     if (!onServer()) return setState("hidden");
-    void merchantCall("/api/auth/totp/setup", "GET").then((r) => {
-      setState(r?.status === 200 ? (r.data.on ? "on" : "off") : "hidden");
-      if (r?.status !== 200) return;
-      if (typeof r.data.recoveryLeft === "number") setLeft(r.data.recoveryLeft);
-      setPhoneOk(r.data.phone === true);
-      if (typeof r.data.mobile === "string") setMobile(r.data.mobile);
-      if (r.data.method === "phone" || r.data.method === "email") setMethod(r.data.method);
-    });
+    void load();
   }, []);
 
-  const fail = (result: unknown, phone = false) =>
+  const fail = (result: unknown, phone = false, recovery = false) =>
     setError(
-      result === "wrong" || result === "wrong-code" ? (phone ? w.wrongCodePhone : w.wrongCode)
+      result === "wrong" || result === "wrong-code" ? w[wrongCodeWord(recovery, phone)]
       : result === "expired" ? w.expired
       : result === "too-many" ? w.tooMany
       : result === "locked" ? w.locked
@@ -321,6 +343,33 @@ export function TwoStepSettings({ email }: { email?: string }) {
     setError("");
     setByRecovery(false);
     setNumberTo("");
+  };
+  /* it is off: the code sent to turn it off is over, so turning it off again later asks for a new one at once */
+  const nowOff = () => {
+    reset();
+    setUntil(0);
+    setOffSent(false);
+    setOffInstead(false);
+    setOffAsked(false);
+    setLeft(null);
+    setState("off");
+  };
+  /* it was on already: from another tab or device, or by this page's own press whose answer was lost with its recovery
+     codes (they are kept only scrambled, so they can't be shown again) */
+  const foundOn = () => {
+    const lost = unsure.current;
+    unsure.current = false;
+    reset();
+    setMethod(by);
+    setLeft(null);
+    setState("on");
+    setNote(lost ? w.codesLost : w.alreadyOn);
+    /* how it is really on, and how many codes are left (not said about codes nobody saw) */
+    void merchantCall("/api/auth/totp/setup", "GET").then((r) => {
+      if (r?.status !== 200 || !r.data.on) return;
+      if (r.data.method === "phone" || r.data.method === "email") setMethod(r.data.method);
+      if (!lost && typeof r.data.recoveryLeft === "number") setLeft(r.data.recoveryLeft);
+    });
   };
 
   /* turning it on: by email only the password is asked (the form opens with the cursor in it); by phone first the
@@ -347,11 +396,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
     setNote("");
     const r = await merchantCall("/api/auth/totp/setup", "POST", { method: "phone", phone: number, send: true, lang });
     setBusy(false);
-    if (r?.data.result === "already-on") {
-      reset();
-      setState("on");
-      return setNote(w.alreadyOn);
-    }
+    if (r?.data.result === "already-on") return foundOn();
     if (r?.data.result === "slow-down") startPhoneWait();
     if (r?.status !== 200) return fail(r?.data.result, true);
     startPhoneWait();
@@ -381,10 +426,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
     const r = await merchantCall("/api/auth/totp/disable", "POST", { send: true, lang, ...(byEmail ? { by: "email" } : {}) });
     setBusy(false);
     /* already off (in another tab) */
-    if (r?.status === 200 && r.data.on === false) {
-      reset();
-      return setState("off");
-    }
+    if (r?.status === 200 && r.data.on === false) return nowOff();
     /* the email asked for could not go: the code already sent (to the phone) still works, so nothing else changes */
     if (byEmail && r?.status !== 200) {
       if (r?.data.result === "slow-down") startWait();
@@ -414,21 +456,33 @@ export function TwoStepSettings({ email }: { email?: string }) {
      TwoStepPrompt.tsx) also opens the form to turn it on, with the cursor in the password, so one press there goes
      straight into it; #two-step-start-phone the same with the phone picked (its number first) */
   const ready = state === "on" || state === "off";
+  const failed = state === "failed";
   useEffect(() => {
     const hash = window.location.hash;
     const start = hash === "#two-step-start" || hash === "#two-step-start-phone";
-    if (!ready || (hash !== "#two-step" && !start)) return;
+    if ((!ready && !failed) || (hash !== "#two-step" && !start)) return;
     const el = document.getElementById("two-step");
     el?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     const focusFirst = () => el?.querySelector<HTMLElement>("input, button, select")?.focus({ preventScroll: true });
+    /* it could not be read: the form opens after a "Try again" that works */
     if (!start || state !== "off") return void focusFirst();
     /* started once: a reload or the browser's back does not start it again */
     history.replaceState(history.state, "", `${window.location.pathname}${window.location.search}#two-step`);
     openOn(hash === "#two-step-start-phone" && phoneOk ? "phone" : "email");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready]);
+  }, [ready, failed]);
 
   if (state === "hidden" || state === "loading") return null;
+  if (state === "failed")
+    return (
+      <section id="two-step" className={`${card} scroll-mt-24`}>
+        <h2 className="text-xl font-bold">{w.title}</h2>
+        <p role="alert" className="mt-2 text-sm text-rose-600">{w.server}</p>
+        <button type="button" disabled={busy} onClick={() => void load()} className={`${ghost} mt-4 disabled:cursor-not-allowed disabled:opacity-50`}>
+          {w.retry}
+        </button>
+      </section>
+    );
 
   const finish = async () => {
     setBusy(true);
@@ -442,26 +496,24 @@ export function TwoStepSettings({ email }: { email?: string }) {
         : await merchantCall("/api/auth/totp/disable", "POST", { code, password });
     setBusy(false);
     /* turned on meanwhile from another tab or device: nothing to do here */
-    if (step === "on" && r?.data.result === "already-on") {
-      reset();
-      setState("on");
-      return setNote(w.alreadyOn);
-    }
+    if (step === "on" && r?.data.result === "already-on") return foundOn();
+    if (step === "on") unsure.current = turnOnUnsure(r, unsure.current);
     if (r?.status !== 200) {
       if (r?.data.result !== "wrong-password") setCode("");
       /* turning it off: by where the code really went (by email when WhatsApp failed or he asked, offInstead) */
-      return fail(r?.data.result, step === "on" ? by === "phone" : offByPhone);
+      return fail(r?.data.result, step === "on" ? by === "phone" : offByPhone, step === "off" && byRecovery);
     }
     const turnedOn = step === "on";
-    if (turnedOn) setMethod(r.data.method === "phone" ? "phone" : "email");
-    reset();
-    setState(turnedOn ? "on" : "off");
+    if (turnedOn) {
+      setMethod(r.data.method === "phone" ? "phone" : "email");
+      reset();
+      setState("on");
+    } else nowOff();
     setNote(turnedOn ? w.nowOn : w.nowOff);
     if (turnedOn && Array.isArray(r.data.recoveryCodes)) {
       setCodes(r.data.recoveryCodes);
       setLeft(r.data.recoveryCodes.length);
     }
-    if (!turnedOn) setLeft(null);
   };
 
   /* the codes are saved: back to the page the ask after signing in was answered from (the setup steps, say), if any */

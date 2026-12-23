@@ -21,7 +21,7 @@ import { REASON_WORDS, type ReportReason } from "@/components/storeReports";
 import type { Bi } from "@/components/storefront/config";
 import { domainForPeople, type DomainError, type DomainState } from "@/components/customDomain";
 import { findTheme } from "@/components/themes";
-import { latin } from "@/components/digits";
+import { typedMoney } from "@/components/records";
 import { jordanDayNumber, jordanText } from "@/components/jordanTime";
 import { extendPaidUntil, isPlanId, PLAN_IDS, PLAN_NAMES, type FreeStart, type MerchantPlan, type PlanId } from "@/components/plans";
 import { dateLocale } from "@/components/content";
@@ -199,8 +199,9 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 <StoreNo n={sh.store_number} className="block text-[12px] text-dk-muted" />
               </div>
               <span className="flex flex-wrap items-center gap-1.5">
-                {/* its free start ended with no plan: the store is open, but takes no new orders */}
-                {d.plan?.free?.paused && <Badge tone="red">{t("Orders paused", "الطلبات متوقفة")}</Badge>}
+                {/* its free start ended with no plan, or its plan's days after the paid date did: the store is open, but takes
+                    no new orders */}
+                {(d.plan?.free?.paused || d.plan?.renewal?.state === "paused") && <Badge tone="red">{t("Orders paused", "الطلبات متوقفة")}</Badge>}
                 <StatusBadge status={sh.status} />
               </span>
             </header>
@@ -646,7 +647,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 all={[{ href: `/diwan/merchant-log?shop=${id}`, label: t("See all", "عرض الكل") }]}
                 empty={t("Nothing logged yet.", "لا يوجد شيء مسجّل بعد.")}
               >
-                {d.merchantLog.rows.map((r) => (
+                {d.merchantLog.rows.slice(0, 5).map((r) => (
                   <Item key={r.id} lead={<span className="font-medium"><MerchantLineText row={r} t={t} lang={lang} /></span>} sub={f.dateTime(r.at)} />
                 ))}
               </Part>
@@ -659,7 +660,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                   all={[{ href: `/diwan/activity?shop=${id}`, label: t("See all", "عرض الكل") }]}
                   empty={t("Nothing logged yet.", "لا يوجد نشاط مسجّل بعد.")}
                 >
-                  {d.activity.rows.map((r) => (
+                  {d.activity.rows.slice(0, 5).map((r) => (
                     <Item key={r.id} lead={<span className="font-medium"><ActivityText row={r} /></span>} sub={[f.dateTime(r.at), r.staffName ?? "", r.reason ?? ""].filter(Boolean).join(" · ")} />
                   ))}
                 </Part>
@@ -693,6 +694,7 @@ function History({ merchant, staff }: { merchant: MerchantLine[]; staff: Activit
     })),
   ]
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+    /* the server sends the newest 8 of each (HISTORY in its route), so none between them is missing */
     .slice(0, 8);
   const when = (v: string) => {
     const d = new Date(v);
@@ -1138,7 +1140,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="block text-sm">
             <span className="mb-1 block font-medium">{t("Amount (JOD) *", "المبلغ (د.أ) *")}</span>
-            <input inputMode="decimal" dir="ltr" value={pay.amount} onChange={(e) => P("amount")(latin(e.target.value).replace(/[^\d.]/g, ""))} className={field} />
+            <input inputMode="decimal" dir="ltr" value={pay.amount} onChange={(e) => P("amount")(typedMoney(e.target.value))} className={field} />
           </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium">{t("Method *", "الطريقة *")}</span>

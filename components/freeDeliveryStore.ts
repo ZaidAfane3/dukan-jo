@@ -7,6 +7,7 @@
 
 import { cleanCoupon, money, parseList, type Coupon } from "./records";
 import { freeDeliveryShown, legacyFreeDelivery } from "./discounts";
+import { staffStorePage } from "./staffStore";
 import type { DiscountFeatures } from "./diwan/platformSettings";
 
 export type FreeDelivery = { on: boolean; min: number };
@@ -26,8 +27,10 @@ export function savedFreeDelivery(): { on: boolean; min: number; moved: boolean 
   }
 }
 
-/** The store's discounts as saved in this browser, with the old free delivery offer when it still counts */
+/** The store's discounts as saved in this browser, with the old free delivery offer when it still counts (none on
+    Bastah's own designs: staffStore.ts) */
 export function loadDiscounts(): Coupon[] {
+  if (staffStorePage()) return [];
   try {
     const list = parseList(localStorage.getItem("seen-coupons"), cleanCoupon);
     const fd = legacyFreeDelivery(JSON.parse(localStorage.getItem(FD_KEY) ?? "null"));

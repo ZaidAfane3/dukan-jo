@@ -1,4 +1,4 @@
-import { answer, readJson, tooManyFor, readJsonOr, unreadable } from "@/server/auth";
+import { answer, readJson, startRunning, tooManyFor, readJsonOr, unreadable } from "@/server/auth";
 import { seal, sealBytes } from "@/server/crypto";
 import { db } from "@/server/db";
 import { ACCOUNT_BYTES, ACTIVE, BODY_MAX, checkUpload, documentName, documentsRoute, MERCHANT_KINDS, merchantDocument, partnerKind, partnerName, PER_ACCOUNT, PER_PARTNER, REJECTED_SHOWN, type MerchantKind } from "@/server/documents";
@@ -34,16 +34,49 @@ export const GET = documentsRoute(async (_req, me) => {
   return answer({ result: "ok", documents: rows.map(merchantDocument), limits: { perPartner: PER_PARTNER, perAccount: PER_ACCOUNT } });
 });
 
+/* What an account keeps in play, of every kind and of the kind $2, and the next number of that kind. The counts are of
+   what the merchant still keeps in play: a rejected file never counts (server/documents.ts ACTIVE), so he can send again
+   however many times he was rejected. The bytes also count a removed file whose bytes are still stored (the few minutes
+   it can be restored in, until purgeRemovedFiles clears data and file_key) unless it was rejected, so removing and
+   sending again can't store more than the limit; the next number counts removed and rejected ones too, so it is never
+   reused. */
+const COUNTS = `SELECT count(*) FILTER (WHERE ${ACTIVE})::int AS all_n,
+              count(*) FILTER (WHERE kind = $2 AND ${ACTIVE})::int AS kind_n,
+              COALESCE(sum(bytes) FILTER (WHERE status <> 'rejected' AND (removed_at IS NULL OR data IS NOT NULL OR file_key IS NOT NULL)), 0)::bigint AS used,
+              COALESCE(max(seq) FILTER (WHERE kind = $2), 0)::int + 1 AS next_seq
+         FROM documents WHERE account_id = $1`;
+/** The limit a new file of `size` bytes would pass, if any. The merchant has one delivery partner at a time, so the
+    account's courier proofs are that partner's proofs. */
+const overLimit = (n: Record<string, unknown>, size: number): "too-many" | "too-big" | null =>
+  Number(n.kind_n) >= PER_PARTNER || Number(n.all_n) >= PER_ACCOUNT ? "too-many" : Number(n.used) + size > ACCOUNT_BYTES ? "too-big" : null;
+
+/* files of one account on their way at the same moment, at most (the page sends them one after the other): each is held in
+   memory whole */
+const AT_ONCE = 2;
+
 /** Sends one file: { kind: "courier_proof", data (base64), type (the browser's type, may be ""), name (the file's name),
     partner (who delivers), partnerKind (0 company, 1 person), partnerPhone (their phone as the page has it) } */
 export const POST = documentsRoute(async (req, me) => {
   if (tooManyFor(`document:${me.id}`, 30, 10)) return answer({ result: "too-many-tries" }, 429);
-  const read = await readJsonOr(req, BODY_MAX);
-  if (!("body" in read)) return unreadable(read.why);
-  const body = read.body;
+  const done = startRunning(`document:${me.id}`, AT_ONCE);
+  if (!done) return answer({ result: "too-many-tries" }, 429);
+  try {
+    const read = await readJsonOr(req, BODY_MAX);
+    return "body" in read ? await sendFile(read.body, me.id) : unreadable(read.why);
+  } finally {
+    done();
+  }
+});
+
+async function sendFile(body: Record<string, unknown>, meId: string) {
+  const me = { id: meId };
   const kind = MERCHANT_KINDS.includes(body.kind as MerchantKind) ? (body.kind as MerchantKind) : null;
+  if (!kind) return answer({ result: "invalid" }, 400);
+  /* a full list is said before the file is read through (counted again below, under the account's lock) */
+  const full = overLimit((await (await db()).query(COUNTS, [me.id, kind])).rows[0], 0);
+  if (full) return answer({ result: full }, 409);
   const file = checkUpload(body.data, body.type);
-  if (!kind || !file) return answer({ result: "invalid" }, 400);
+  if (!file) return answer({ result: "invalid" }, 400);
   const name = documentName(body.name);
   const partner = partnerName(body.partner);
   const pKind = partnerKind(body.partnerKind);
@@ -69,23 +102,9 @@ export const POST = documentsRoute(async (req, me) => {
       const saved = ownCourierPhone((r.rows[0]?.value ?? null) as string | null);
       phone = savedMobile(typeof body.partnerPhone === "string" ? body.partnerPhone : "") || saved;
     }
-    /* the counts are of what the merchant still keeps in play: a rejected file never counts (server/documents.ts
-       ACTIVE), so he can send again however many times he was rejected. The bytes also count a removed file whose bytes
-       are still stored (the few minutes it can be restored in, until purgeRemovedFiles clears data and file_key) unless
-       it was rejected, so removing and sending again can't store more than the limit; the next number counts removed
-       and rejected ones too, so it is never reused */
-    const { rows } = await c.query(
-      `SELECT count(*) FILTER (WHERE ${ACTIVE})::int AS all_n,
-              count(*) FILTER (WHERE kind = $2 AND ${ACTIVE})::int AS kind_n,
-              COALESCE(sum(bytes) FILTER (WHERE status <> 'rejected' AND (removed_at IS NULL OR data IS NOT NULL OR file_key IS NOT NULL)), 0)::bigint AS used,
-              COALESCE(max(seq) FILTER (WHERE kind = $2), 0)::int + 1 AS next_seq
-         FROM documents WHERE account_id = $1`,
-      [me.id, kind],
-    );
-    const n = rows[0];
-    /* the merchant has one delivery partner at a time, so the account's courier proofs are that partner's proofs */
-    if (n.kind_n >= PER_PARTNER || n.all_n >= PER_ACCOUNT) return "too-many" as const;
-    if (Number(n.used) + file.size > ACCOUNT_BYTES) return "too-big" as const;
+    const n = (await c.query(COUNTS, [me.id, kind])).rows[0];
+    const over = overLimit(n, file.size);
+    if (over) return over;
     /* the platform's own ceiling, shared by every account's files (server/media.ts storageFull) */
     if (await storageFull(c, file.size)) return "storage-full" as const;
     const ins = await c.query(
@@ -100,7 +119,7 @@ export const POST = documentsRoute(async (req, me) => {
   if (saved === "storage-full") return answer({ result: saved }, 503);
   /* the row came back from a transaction client, whose answers are opened like the pool's (server/db.ts) */
   return answer({ result: "ok", document: merchantDocument(saved) });
-});
+}
 
 /** The partner was renamed or changed: { partner, partnerKind }. Only the proofs still waiting for a check follow it; a
     proof staff already approved or rejected keeps the partner it was checked for. */

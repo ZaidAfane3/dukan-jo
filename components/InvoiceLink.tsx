@@ -42,12 +42,12 @@ export function InvoiceLink({ settings, data, marks, store }: {
 }
 
 /** Why the page opens no invoice: a wrong link, invoice emails switched off in Diwan, an expired link, an order cancelled
-    or deleted, or too many opens in a short while */
-export type GoneWhy = "missing" | "off" | "expired" | "gone" | "slow";
+    or deleted, too many opens in a short while, or the server couldn't look just now ("failed": "Try again") */
+export type GoneWhy = "missing" | "off" | "expired" | "gone" | "slow" | "failed";
 
 /** What the page says when its link opens no invoice, in Arabic and English (the link doesn't say which the customer
     reads). For an expired link or an order no longer there: the store's name (to its page) and a way to reach it.
-    data-invoice-state tells middleware.ts which status the page is sent with (410, 404 or 429). */
+    data-invoice-state tells middleware.ts which status the page is sent with (410, 404, 429 or 503). */
 export function InvoiceGone({ why, store }: { why: GoneWhy; store?: { name: string; url: string; contact: string } }) {
   const w = invoicePageCopy[why];
   const c = invoicePageCopy;
@@ -56,6 +56,13 @@ export function InvoiceGone({ why, store }: { why: GoneWhy; store?: { name: stri
       <div className="grid max-w-[460px] gap-3 rounded-[18px] border border-fg/10 bg-card px-6 py-6 text-center">
         <p dir="rtl" lang="ar" className="text-[15px] font-semibold leading-[1.7]">{w.ar}</p>
         <p dir="ltr" lang="en" className="text-[14px] leading-[1.6] text-muted">{w.en}</p>
+        {why === "failed" && (
+          <button type="button" onClick={() => window.location.reload()} className="mt-1 inline-flex min-h-11 items-center justify-self-center rounded-full bg-btn-ink px-5 text-[13px] font-semibold text-white transition hover:bg-btn-ink-hover">
+            <span lang="ar">{c.again.ar}</span>
+            <span className="mx-1.5 opacity-50">·</span>
+            <span lang="en">{c.again.en}</span>
+          </button>
+        )}
         {store && (
           <div className="mt-1 grid justify-items-center gap-2 border-t border-fg/10 pt-4">
             <p className="text-[14px]">

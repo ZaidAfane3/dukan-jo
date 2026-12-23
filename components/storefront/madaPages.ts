@@ -29,8 +29,8 @@ export function madaPages(): InfoPage[] {
       "returns",
       bi("Exchanges", "الاستبدال"),
       bi(
-        "Free exchange within 14 days of receiving your order, as long as the piece is unworn and has its tags.\nContact us with your order number and we collect the piece and send you the new size or another piece.",
-        "استبدال مجاني خلال ١٤ يومًا من استلام طلبك، بشرط أن تكون القطعة غير ملبوسة وعليها بطاقتها.\nتواصل معنا برقم الطلب ونستلم القطعة ونرسل لك المقاس الجديد أو قطعة أخرى.",
+        "You can exchange a piece as long as it is unworn and has its tags.\nContact us with your order number and we collect the piece and send you the new size or another piece.",
+        "يمكنك استبدال القطعة بشرط أن تكون غير ملبوسة وعليها بطاقتها.\nتواصل معنا برقم الطلب ونستلم القطعة ونرسل لك المقاس الجديد أو قطعة أخرى.",
       ),
     ),
     page(

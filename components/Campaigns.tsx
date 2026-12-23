@@ -8,6 +8,7 @@ import {
   type CampaignChannel, type CampaignContent, type CampaignField, type CampaignProblem, type CampaignWho, type UnsubReason,
 } from "./campaignRules";
 import { brandName, dateLocale, type Lang } from "./content";
+import { arCount } from "./arCount";
 import { DashboardBar } from "./DashboardBar";
 import { DashModal as Modal } from "./DashModal";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
@@ -18,6 +19,7 @@ import { usePrefs } from "./Prefs";
 import { cleanLines } from "./safe";
 import { useLeaveGuard } from "./leaveGuard";
 import { accountHeader } from "./serverSync";
+import { useSaveHold } from "./saveHold";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { CAMPAIGN_LIMIT_DEFAULTS } from "./diwan/platformSettings";
 import { noteNoConnection } from "./connection";
@@ -193,6 +195,7 @@ const copy = {
       "no-sender": "Email isn't set up on this server yet, so nothing can be sent. Your draft is saved.",
       "mobile-soon": "Sending by SMS or WhatsApp is coming soon. Your draft is saved.",
       "not-draft": "This campaign has already started.",
+      changed: "This draft was changed in another tab, so nothing was saved or sent from here. It's shown here as it is now: check it first.",
       suspended: "Your store is suspended, so nothing can be sent.",
       plan: "Campaigns aren't in your plan. Your draft is saved.",
       "orders-paused": "New orders in your store are paused, so customers couldn't buy anything now. Nothing was sent and your draft is saved. Choose or renew your plan, then send it.",
@@ -205,6 +208,8 @@ const copy = {
       error: "Something went wrong. Try again.",
     } as Record<string, string>,
     seePlan: "See your plan",
+    /* the draft was saved in another tab while he typed here: his to choose */
+    newer: { text: "Not saved: this draft was changed in another tab since you opened it. What you typed is still here.", load: "Load the newer version", mine: "Save mine instead" },
     tooSoon: (g: number, at: string) => `You can send one campaign every ${enDays(g)}. You can send this one from ${at}; it's saved as a draft.`,
     details: {
       title: "Campaign details",
@@ -286,7 +291,7 @@ const copy = {
       bodyPh: "اكتب رسالتك هنا…",
       mobileBodyPh: "اكتب رسالة قصيرة…",
       bodyHint: "نص عادي: كل سطر يصبح فقرة.",
-      sms: (c: number, p: number) => `${c === 1 ? "حرف واحد" : c === 2 ? "حرفان" : c % 100 >= 3 && c % 100 <= 10 ? `${c} أحرف` : `${c} حرفًا`} ·${p === 1 ? "رسالة نصية واحدة" : p === 2 ? "رسالتان نصيتان" : `${p} رسائل نصية`}`,
+      sms: (c: number, p: number) => `${c === 1 ? "حرف واحد" : c === 2 ? "حرفان" : c % 100 >= 3 && c % 100 <= 10 ? `${c} أحرف` : `${c} حرفًا`} · ${p === 1 ? "رسالة نصية واحدة" : p === 2 ? "رسالتان نصيتان" : `${p} رسائل نصية`}`,
       addButton: "إضافة زر رابط",
       addLink: "إضافة رابط",
       buttonLabel: "نص الزر",
@@ -306,7 +311,7 @@ const copy = {
       anyTime: "أي وقت",
       dayN: (d: number) => (d === 365 ? "12 شهرًا" : `${d} يومًا`),
       minOrders: "على الأقل",
-      orders: (n: number) => (n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : `${n} طلبات`),
+      orders: (n: number) => arCount(n, { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" }),
       ordersNote: "تصفية الطلبات تُبقي فقط العملاء الذين طلبوا (الطلبات الملغاة والمستردة لا تُحسب).",
       willEmail: (n: number) => `سيتم الإرسال إلى ~${arCustomers(n)} (لديهم بريد إلكتروني)`,
       willMobile: (n: number) => `سيتم الإرسال إلى ~${arCustomers(n)} (لديهم رقم جوال)`,
@@ -341,6 +346,7 @@ const copy = {
       "no-sender": "إرسال البريد غير مفعّل على هذا الخادم بعد، فلا يمكن إرسال شيء. مسودتك محفوظة.",
       "mobile-soon": "الإرسال عبر الرسائل النصية أو واتساب قريبًا. مسودتك محفوظة.",
       "not-draft": "بدأ إرسال هذه الحملة بالفعل.",
+      changed: "تغيّرت هذه المسودة في نافذة أخرى، فلم يُحفظ أو يُرسل شيء من هنا. تظهر هنا كما هي الآن: راجعها أولًا.",
       suspended: "متجرك موقوف، فلا يمكن إرسال شيء.",
       plan: "الحملات ليست ضمن باقتك. مسودتك محفوظة.",
       "orders-paused": "الطلبات الجديدة في متجرك متوقفة مؤقتًا، فلن يستطيع عملاؤك الشراء الآن. لم يُرسل شيء ومسودتك محفوظة. اختر باقة أو جدّد باقتك، ثم أرسلها.",
@@ -353,6 +359,7 @@ const copy = {
       error: "حدث خطأ. حاول مجددًا.",
     } as Record<string, string>,
     seePlan: "شاهد باقتك",
+    newer: { text: "لم تُحفظ: تغيّرت هذه المسودة في نافذة أخرى منذ أن فتحتها. ما كتبته ما زال هنا.", load: "تحميل النسخة الأحدث", mine: "حفظ ما كتبته بدلًا منها" },
     tooSoon: (g: number, at: string) => `يمكنك إرسال حملة واحدة كل ${arDays(g)}. يمكنك إرسال هذه الحملة من ${at}، وهي محفوظة كمسودة.`,
     details: {
       title: "تفاصيل الحملة",
@@ -420,7 +427,7 @@ async function call(path: string, method: "GET" | "POST" | "PUT" | "DELETE", bod
 /* a campaign that would go over his plan's emails of the month: refused whole, with the numbers */
 const planLimitText = (lang: Lang, asked: number, left: number, limit: number) =>
   lang === "ar"
-    ? `ترسل هذه الحملة ${asked.toLocaleString("en")} رسالة، وبقي لك ${left.toLocaleString("en")} من ${limit.toLocaleString("en")} هذا الشهر. قلّل العملاء، أو انتظر الشهر القادم، أو اطلب الترقية. مسودتك محفوظة.`
+    ? `عدد رسائل هذه الحملة ${asked.toLocaleString("en")}، وبقي لك ${left.toLocaleString("en")} من ${limit.toLocaleString("en")} هذا الشهر. قلّل العملاء، أو انتظر الشهر القادم، أو اطلب الترقية. مسودتك محفوظة.`
     : `This campaign would send ${asked.toLocaleString("en")} emails and you have ${left.toLocaleString("en")} of ${limit.toLocaleString("en")} left this month. Pick fewer customers, wait for next month or ask to upgrade. Your draft is saved.`;
 const monthText = (lang: Lang, m: { limit: number; used: number }) =>
   lang === "ar" ? `هذا الشهر: أُرسلت ${m.used.toLocaleString("en")} من ${m.limit.toLocaleString("en")} رسالة في باقتك.` : `This month: ${m.used.toLocaleString("en")} of ${m.limit.toLocaleString("en")} emails in your plan sent.`;
@@ -1020,6 +1027,8 @@ const stateOf = (d: Full | null): FormState =>
   d
     ? { channel: d.channel, subject: d.subject, heading: d.heading, body: d.body, buttonLabel: d.buttonLabel, buttonUrl: d.buttonUrl, audience: d.channel === "mobile" ? { ...cleanAudience(d.audience), who: EVERYONE.who } : cleanAudience(d.audience) }
     : { channel: "email", subject: "", heading: "", body: "", buttonLabel: "", buttonUrl: "", audience: EVERYONE };
+/* a draft's words and audience, as the server compares them (server/campaigns.ts wordsOf) */
+const wordsOf = ({ channel, subject, heading, body, buttonLabel, buttonUrl, audience }: Full) => ({ channel, subject, heading, body, buttonLabel, buttonUrl, audience });
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
 
 function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: {
@@ -1032,17 +1041,24 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
   const [id, setId] = useState<string | null>(draft?.id ?? null);
   const key = useRef(newKey());
   const saved = useRef(opened.current);
+  /* the draft as the server last gave it here: a save is refused when another tab saved it since. `tried`: the words of the
+     last save sent, whose answer may have been lost: a draft holding them is this form's own save, not another tab's */
+  const kept = useRef(draft);
+  const tried = useRef("");
   const [buttonOpen, setButtonOpen] = useState(!!(draft?.buttonLabel || draft?.buttonUrl));
   const [filtersOpen, setFiltersOpen] = useState(!!draft && JSON.stringify(cleanAudience(draft.audience, draft.channel)) !== JSON.stringify(cleanAudience(EVERYONE, draft.channel)));
   const [errors, setErrors] = useState<Partial<Record<CampaignField | "empty", string>>>({});
   const [busy, setBusy] = useState<null | "save" | "send" | "test" | "start">(null);
   /* "Save as draft" shows the draft reaching the server (StatefulButton.tsx); the editor closes once it says "Saved" */
   const draftSave = useSaveState();
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold<HTMLFormElement>(!!busy || draftSave.state === "success");
   const alive = useRef(true);
   useEffect(() => () => void (alive.current = false), []);
   /* plan: what stopped it is his plan, so a link to it follows the words */
-  const [message, setMessage] = useState<{ tone: "bad" | "good"; text: string; plan?: boolean } | null>(null);
-  const [step, setStep] = useState<{ confirm: number } | null>(null);
+  const [message, setMessage] = useState<{ tone: "bad" | "good"; text: string; plan?: boolean; newer?: Full } | null>(null);
+  /* the question before sending: how many get it, and the draft as saved, which is what it shows and what is sent */
+  const [step, setStep] = useState<{ confirm: number; draft: Full } | null>(null);
   const [count, setCount] = useState<{ n: number | null; state: "counting" | "ok" | "failed" }>({ n: null, state: "counting" });
   const home = storeHome(info.slug || "your-store");
   const content = useMemo(() => cleanContent({ ...s }), [s]);
@@ -1104,27 +1120,53 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
         const el = document.getElementById(fieldIds[first]);
         el?.scrollIntoView({ behavior: "smooth", block: "center" });
         el?.focus({ preventScroll: true });
-      }, 0);
+        /* a moment later: after a refused save the form lets go of its fields first (saveHold.ts) */
+      }, 60);
     }
     return problems.length > 0;
   };
 
-  /* saves the form as a draft (new, or the one it is); its id, or null when it was refused */
-  const save = async (): Promise<string | null> => {
+  /* the form takes the draft as another tab saved it, so what is saved or sent next is what he sees */
+  const load = (d: Full, text = c.why.changed) => {
+    const now = stateOf(d);
+    setS(now);
+    saved.current = JSON.stringify(now);
+    kept.current = d;
+    setErrors({});
+    if (now.buttonLabel || now.buttonUrl) setButtonOpen(true);
+    if (JSON.stringify(cleanAudience(d.audience, d.channel)) !== JSON.stringify(cleanAudience(EVERYONE, d.channel))) setFiltersOpen(true);
+    setMessage(text ? { tone: "bad", text } : null);
+  };
+
+  /* saves the form as a draft (new, or the one it is); the draft as saved, or null when it was refused */
+  const save = async (): Promise<Full | null> => {
     const body = { ...s, key: key.current };
-    const r = id ? await call(`/api/campaigns/${encodeURIComponent(id)}`, "PUT", body) : await call("/api/campaigns", "POST", body);
+    const put = () => call(`/api/campaigns/${encodeURIComponent(String(id))}`, "PUT", { ...body, ...(kept.current ? { was: wordsOf(kept.current) } : {}) });
+    const before = tried.current;
+    tried.current = JSON.stringify({ ...content, audience: aud });
+    let r = id ? await put() : await call("/api/campaigns", "POST", body);
+    if (r?.data.result === "changed" && r.data.campaign && JSON.stringify(wordsOf(r.data.campaign as Full)) === before) {
+      kept.current = r.data.campaign as Full;
+      r = await put();
+    }
     if (r?.status === 200 && r.data.campaign?.id) {
       const nid = String(r.data.campaign.id);
       setId(nid);
+      kept.current = r.data.campaign as Full;
       key.current = newKey();
       saved.current = JSON.stringify(s);
       onSaved(nid);
-      return nid;
+      return r.data.campaign as Full;
     }
     if (r?.status === 400 && Array.isArray(r.data.problems)) show(r.data.problems as CampaignProblem[]);
     else if (id && r?.data.result === "not-draft") {
       /* it started meanwhile (another tab): its row in the list is read again so it shows that */
       setMessage({ tone: "bad", text: f.started });
+      onSaved(id);
+    } else if (id && r?.data.result === "changed" && r.data.campaign) {
+      /* something typed here: it stays until he chooses; nothing typed: the newer one at once */
+      if (dirty) setMessage({ tone: "bad", text: c.newer.text, newer: r.data.campaign as Full });
+      else load(r.data.campaign as Full);
       onSaved(id);
     } else setMessage({ tone: "bad", text: whyOf(c, lang, r) });
     return null;
@@ -1140,7 +1182,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
     const ok = await save();
     setBusy(null);
     draftSave.finish(!!ok);
-    if (ok) setTimeout(() => alive.current && onDone(ok), SAVED_CLOSE_MS);
+    if (ok) setTimeout(() => alive.current && onDone(ok.id), SAVED_CLOSE_MS);
   };
 
   const onSend = async () => {
@@ -1148,25 +1190,30 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
     if (show(campaignProblems(content, info.slug, true))) return;
     setBusy("send");
     setMessage(null);
-    const nid = await save();
-    if (!nid) return setBusy(null);
-    const r = await countOf(s.channel, aud);
+    const kept = await save();
+    if (!kept) return setBusy(null);
+    const r = await countOf(kept.channel, kept.audience);
     setBusy(null);
     if (r?.status !== 200 || typeof r.data.count !== "number") return setMessage({ tone: "bad", text: whyOf(c, lang, r) });
     if (r.data.count === 0) return setMessage({ tone: "bad", text: c.why["no-recipients"] });
     setCount({ n: r.data.count, state: "ok" });
-    setStep({ confirm: r.data.count });
+    setStep({ confirm: r.data.count, draft: kept });
   };
 
   const onStart = async () => {
-    if (!id || busy) return;
+    if (!id || !step || busy) return;
     setBusy("start");
-    const r = await call(`/api/campaigns/${encodeURIComponent(id)}/send`, "POST", {});
+    const r = await call(`/api/campaigns/${encodeURIComponent(id)}/send`, "POST", { was: wordsOf(step.draft) });
     setBusy(null);
     if (r?.status === 200) return onDone(id);
     setStep(null);
     /* it started already (a second tab, a lost answer): the list shows it */
     if (r?.data.result === "not-draft") return onDone(id);
+    /* another tab saved this draft meanwhile (what was here is saved, so nothing typed is lost) */
+    if (r?.data.result === "changed" && r.data.campaign) {
+      load(r.data.campaign as Full);
+      return onSaved(id);
+    }
     if (r?.status === 400 && Array.isArray(r.data.problems)) show(r.data.problems as CampaignProblem[]);
     else setMessage({ tone: "bad", text: whyOf(c, lang, r), plan: r?.data.result === "orders-paused" });
   };
@@ -1221,11 +1268,11 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
         <div className="space-y-3" role="alert">
           <p className="text-base font-bold">{f.confirmTitle}</p>
           <p className="text-sm leading-relaxed text-muted">{f.confirmBody(step.confirm)}</p>
-          <p className="rounded-xl bg-soft px-4 py-3 text-sm font-semibold" dir="auto">{s.subject}</p>
+          <p className="rounded-xl bg-soft px-4 py-3 text-sm font-semibold" dir="auto">{step.draft.subject}</p>
           <p className="text-xs text-muted">{f.limit(info.gapDays, info.nextAt ? dateOf(info.nextAt, lang) : "")}{info.month && ` ${monthText(lang, info.month)}`}</p>
         </div>
       ) : (
-        <form noValidate onSubmit={(e) => e.preventDefault()} className="space-y-5">
+        <form ref={hold} noValidate onSubmit={(e) => e.preventDefault()} className="space-y-5">
           <fieldset>
             <legend className={label}>{f.type}</legend>
             <div className="grid grid-cols-2 gap-3">
@@ -1353,6 +1400,13 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
             <p role={message.tone === "bad" ? "alert" : "status"} className={`rounded-xl px-4 py-3 text-sm ${message.tone === "bad" ? "bg-rose-500/10 text-rose-700" : "bg-success-tint text-success"}`}>
               {message.text}
               {message.plan && <> <Link href="/settings#plan" className="font-semibold text-primary hover:underline">{c.seePlan}</Link></>}
+              {message.newer && (
+                <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                  <button type="button" onClick={() => load(message.newer!, "")} className="font-semibold underline">{c.newer.load}</button>
+                  {/* he saw it was changed and wants his: saved over that one, and only that one */}
+                  <button type="button" onClick={() => { kept.current = message.newer!; setMessage(null); void onSave(); }} className="font-semibold underline">{c.newer.mine}</button>
+                </span>
+              )}
             </p>
           )}
         </form>

@@ -38,22 +38,24 @@ import { CardPreview } from "./CardPeek";
 import { KIND_ICONS } from "./kindIcons";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { categoryOfLink, designLinksTo, productOfLink } from "./storefront/categoryLinks";
-import { categoryRenames, matchCategory, renamedCategory, shownCategory, storeCategories, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
+import { categoryRenames, categorySearchNames, matchCategory, renamedCategory, shownCategory, storeCategories, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { readCategoryList } from "./storefront/useStoreData";
 import { foldText, searchWords } from "./storefront/search";
 import { loadConfig } from "./storefront/storage";
 import { PRODUCT_KINDS, colourHex, colourWord, kindHasSizes, kindShips, sizeName, sizeTwice, unitPrice, type ProductKind } from "./safeOrder";
 import type { Lang } from "./content";
+import { arCount } from "./arCount";
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
 import { useLeaveGuard } from "./leaveGuard";
-import { pullOnlineKeys, sendNow } from "./serverSync";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { pullOnlineKeys } from "./serverSync";
+import { StatefulButton } from "./StatefulButton";
+import { useSendSave } from "./useSendSave";
 import { merchantMoney } from "./moneyText";
 import { publicSettings, usePublicSettings, useSettingsHeard } from "./platformPublic";
 import { InstagramImport, InstagramLinked } from "./InstagramImport";
-import { amountText, CategoryPicker, IC, Ico, Lbl, useCategoryItems, XIcon } from "./productFields";
+import { amountText, categoryOver, CategoryPicker, IC, Ico, Lbl, loadCategoryList, useCategoryItems, XIcon } from "./productFields";
 import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
 import { MissingChip, MissingNote, missingCopy } from "./MissingWords";
 import { missingWords, otherLang, unusedWords, wordKey, type WordField } from "./productWords";
@@ -431,7 +433,7 @@ export function Products() {
   const [askShown, askOn] = useLinger(ask);
   /* «التصنيفات»: his categories list in its window (ProductCategories.tsx), and its Save */
   const [catsOpen, setCatsOpen] = useState(false);
-  const catSaving = useSaveState();
+  const catSaving = useSendSave();
   /* his store in both languages (its English on): each category gets an Arabic and an English name */
   const englishFeature = usePublicSettings().store_english.on;
   /* the languages his store is in (storeEnglish.ts): the categories window and the colours ask names in those only */
@@ -539,13 +541,15 @@ export function Products() {
   const [opening, setOpening] = useState(0);
   /* Save shows the product reaching the server (StatefulButton.tsx); once the server kept it the editor shows "Saved" a
      moment and closes, back to the list (owner, 15 Dec); a save that failed stays open with its "Try again" */
-  const saving = useSaveState();
+  const saving = useSendSave();
   /* which opening of the editor photos were picked in: a photo that finishes after another product (or a new one) was
      opened is dropped, not added to whichever product is open then */
   const photoRound = useRef(0);
   const [broken, setBroken] = useState<string[]>([]);
   /* a new category typed in the box but not added with its button yet */
-  const typedCat = useRef("");
+  const [typedCat, setTypedCat] = useState("");
+  /* the same as last saved: its box keeps the words after a save */
+  const [cleanCat, setCleanCat] = useState("");
   /* the photo being cropped, in the «قصّ الصورة» pop-up */
   const [cropAt, setCropAt] = useState<number | null>(null);
   const [cropShown, cropOn] = useLinger(cropAt);
@@ -557,7 +561,10 @@ export function Products() {
   /* The editor as it was when opened or last saved, to know if there are unsaved changes */
   const [clean, setClean] = useState("");
   const snapshot = (d: Draft, imgs: string[], f: { x: number; y: number }) => JSON.stringify([d, imgs, f]);
-  const dirty = editing !== null && snapshot(draft, photos, focus) !== clean;
+  /* a new category typed but not added yet is a change too: Save keeps it */
+  /* pictures still on their way are changes too: leaving would lose them */
+  const sending = uploading > 0 || (kindHasSizes(draft.kind) && chartBusy) || colourBusy > 0;
+  const dirty = editing !== null && (saving.refused || sending || snapshot(draft, photos, focus) !== clean || cleanLine(typedCat, NEW_CATEGORY_MAX) !== cleanCat);
   /* for the close after "Saved": a change typed during that moment keeps the editor open */
   const dirtyNow = useRef(false);
   useEffect(() => {
@@ -636,7 +643,7 @@ export function Products() {
 
   /* Each product's words folded once (the store's own search folding: hamza forms, ة/ه, ى/ي, tashkeel and tatweel never
      stop a match): its name, categories, brand, and its colours and sizes in both languages */
-  const folded = useMemo(() => new Map(items.map((x) => [x.id, foldText([x.name, x.nameAr, x.nameEn, ...x.categories, x.brand, x.sku ?? "", ...Object.values(x.skus ?? {}), ...(x.colours ?? []).flatMap((c) => [c.ar, c.en]), ...(x.sizes ?? []).map((z) => z.name)].filter(Boolean).join(" "))])), [items]);
+  const folded = useMemo(() => new Map(items.map((x) => [x.id, foldText([x.name, x.nameAr, x.nameEn, ...categorySearchNames(x.categories, catNames), x.brand, x.sku ?? "", ...Object.values(x.skus ?? {}), ...(x.colours ?? []).flatMap((c) => [c.ar, c.en]), ...(x.sizes ?? []).map((z) => z.name)].filter(Boolean).join(" "))])), [items, catNames]);
 
   const shown = useMemo(() => {
     /* every word typed must be found, as in the store's search */
@@ -719,7 +726,8 @@ export function Products() {
     setPhotoBad(false);
     setBroken([]);
     saving.reset();
-    typedCat.current = "";
+    setTypedCat("");
+    setCleanCat("");
   };
 
   /* his plan's number of products (components/plans.ts): at it, a new or restored product has no room. Said on a card over
@@ -758,7 +766,8 @@ export function Products() {
     setPhotoBad(false);
     setBroken([]);
     saving.reset();
-    typedCat.current = "";
+    setTypedCat("");
+    setCleanCat("");
     /* the name gets the keyboard, without the page jumping */
     requestAnimationFrame(() => document.getElementById("p-name")?.focus({ preventScroll: true }));
   };
@@ -784,7 +793,8 @@ export function Products() {
         formRef.current?.requestSubmit();
         return;
       }
-      if (e.key !== "Escape") return;
+      /* (one a colour's swatch box already used closes only that box: ColoursEditor.tsx) */
+      if (e.key !== "Escape" || e.defaultPrevented) return;
       if (cropAt !== null) return closeCrop();
       if (ask) return setAsk(null);
       if (filterOpen) return setFilterOpen(false);
@@ -882,8 +892,18 @@ export function Products() {
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (saving.state === "loading") return;
+    /* a category typed with no room for it: the picker says so under its box, and nothing typed is lost */
+    if (categoryOver(draft.categories, typedCat, loadCategoryList(itemsNow.current))) {
+      folds.set("category", false);
+      setTimeout(() => {
+        const el = document.getElementById("p-category");
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        setTimeout(() => el?.focus({ preventScroll: true }), 350);
+      }, 60);
+      return;
+    }
     if (typeof editing === "number") {
-      const categories = productCategories({ categories: [...draft.categories, cleanLine(typedCat.current, NEW_CATEGORY_MAX)] });
+      const categories = productCategories({ categories: [...draft.categories, cleanLine(typedCat, NEW_CATEGORY_MAX)] });
       const after = itemsNow.current.map((x) => (x.id === editing ? { ...x, categories, category: categories[0] ?? "", hidden: draft.hidden } : x));
       const note = linksLost(itemsNow.current, after, lang);
       if (note) return setAsk({ msg: p.linksAsk, yes: p.saveAnyway, danger: false, then: () => saveNow(), note });
@@ -984,7 +1004,7 @@ export function Products() {
       vatBp: taxed ? vatToSave(draft.vat, { touched: vatTouched.current, heard: settingsHeard, stored: opened.current?.vatBp }) : opened.current?.vatBp,
       /* a new category typed but not added with its button still counts; only spaces is no category */
       ...(() => {
-        const categories = productCategories({ categories: [...draft.categories, cleanLine(typedCat.current, NEW_CATEGORY_MAX)] });
+        const categories = productCategories({ categories: [...draft.categories, cleanLine(typedCat, NEW_CATEGORY_MAX)] });
         return { categories, category: categories[0] ?? "" };
       })(),
       brand: cleanLine(draft.brand, PRODUCT_MAX.brand),
@@ -1060,6 +1080,7 @@ export function Products() {
         : { ...draft, quantity: String(saved.quantity) };
     if (after !== draft) setDraft(after);
     setClean(snapshot(after, photos, focus));
+    setCleanCat(cleanLine(typedCat, NEW_CATEGORY_MAX));
     /* saved: its row flashes and comes into view; a filter it no longer fits goes back to all */
     if (saved && filter !== "all" && !test(filter)(saved)) {
       setFilter("all");
@@ -1068,7 +1089,7 @@ export function Products() {
     setFlash(savedId);
     /* kept by the server: "Saved" shows a moment, then the editor closes (unless another product was opened or he
        changed something meanwhile) */
-    void saving.run(async () => (await sendNow()) === "ok").then((ok) => {
+    void saving.send().then((ok) => {
       if (ok) saving.afterSaved(() => setEditing((e) => (e === savedId && !dirtyNow.current ? null : e)));
     });
   };
@@ -1088,7 +1109,7 @@ export function Products() {
         itemsNow.current = now;
         setItems(now);
       }
-      void catSaving.run(async () => (await sendNow()) === "ok").then((ok) => {
+      void catSaving.send().then((ok) => {
         if (ok) catSaving.afterSaved(() => setCatsOpen(false));
       });
     };
@@ -1258,7 +1279,7 @@ export function Products() {
           <div className="flex flex-wrap items-center gap-2">
             {/* «استيراد من إنستغرام»: his posts as hidden products, in one go (Diwan's switch instagram_import hides it) */}
             {/* his categories list: add, rename, delete (the editor closes first: a product open keeps no old name) */}
-            <button type="button" onClick={() => leave(() => { setEditing(null); setCatsOpen(true); })} className="pp-btn pp-btn--ghost">{categoriesButtonWords(lang)}</button>
+            <button type="button" onClick={() => leave(() => { setEditing(null); catSaving.reset(); setCatsOpen(true); })} className="pp-btn pp-btn--ghost">{categoriesButtonWords(lang)}</button>
             {plan && !plan.features.instagram ? (
               <>
               <Link href={askPlanHref("instagram", plan.from.instagram)} className="pp-btn pp-btn--ghost" title={planLockWords[lang].title("instagram", plan.from.instagram)}>
@@ -1281,7 +1302,7 @@ export function Products() {
           <div ref={planNote} tabIndex={-1} role="status" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[18px] border border-dk-line bg-card p-4 outline-none">
             <LockIcon size={26} />
             <p className="min-w-0 flex-1 basis-[220px] text-[13px] leading-relaxed">
-              <b className="font-semibold tabular-nums">{lang === "ar" ? `${inStore} من ${plan.limits.products} منتج في باقتك.` : `${inStore} of ${plan.limits.products} products in your plan.`}</b>{" "}
+              <b className="font-semibold tabular-nums">{lang === "ar" ? `${inStore} من ${arCount(plan.limits.products, { one: "منتج واحد", two: "منتجين", few: "منتجات", many: "منتجًا" })} في باقتك.` : `${inStore} of ${plan.limits.products} products in your plan.`}</b>{" "}
               <span className="text-muted">{lang === "ar" ? "كل ما لديك يبقى ويُباع كالمعتاد. لإضافة المزيد، احذف منتجًا لا تحتاجه أو اطلب الترقية." : "Everything you have stays and keeps selling. To add more, delete one you don't need or ask to upgrade."}</span>
             </p>
             {plan.more.products && (
@@ -1582,7 +1603,7 @@ export function Products() {
                       <div className="pp-f">
                         <Lbl id="p-price" required>{p.price}</Lbl>
                         <span className="pp-suf" dir="ltr">
-                          <input id="p-price" aria-invalid={!!errors.price} dir="ltr" inputMode="decimal" value={draft.price} onChange={(e) => { set("price", digits(e.target.value)); if (errors.price || errors.sale) setErrors((x) => ({ ...x, price: undefined, sale: undefined })); }} maxLength={10} className={`pp-field ${errors.price ? "bad" : ""}`} />
+                          <input id="p-price" aria-invalid={!!errors.price} dir="ltr" inputMode="decimal" value={draft.price} onChange={(e) => { set("price", digits(e.target.value)); if (errors.price || errors.sale) setErrors((x) => ({ ...x, price: undefined, sale: undefined })); }} className={`pp-field ${errors.price ? "bad" : ""}`} />
                           <i>{p.currency}</i>
                         </span>
                         {errors.price && <p role="alert" className="pp-err">{errors.price}</p>}
@@ -1592,7 +1613,7 @@ export function Products() {
                       <div className="pp-f">
                         <Lbl id="p-sale">{p.sale}</Lbl>
                         <span className="pp-suf" dir="ltr">
-                          <input id="p-sale" aria-invalid={!!errors.sale} dir="ltr" inputMode="decimal" value={draft.sale} onChange={(e) => { set("sale", digits(e.target.value)); if (errors.sale) setErrors((x) => ({ ...x, sale: undefined })); }} maxLength={10} className={`pp-field ${errors.sale ? "bad" : ""}`} />
+                          <input id="p-sale" aria-invalid={!!errors.sale} dir="ltr" inputMode="decimal" value={draft.sale} onChange={(e) => { set("sale", digits(e.target.value)); if (errors.sale) setErrors((x) => ({ ...x, sale: undefined })); }} className={`pp-field ${errors.sale ? "bad" : ""}`} />
                           <i>{p.currency}</i>
                         </span>
                         <p className="pp-hint">{p.saleHint}</p>
@@ -1601,7 +1622,7 @@ export function Products() {
                       <div className="pp-f">
                         <Lbl id="p-cost">{p.cost}</Lbl>
                         <span className="pp-suf" dir="ltr">
-                          <input id="p-cost" aria-invalid={!!errors.cost} dir="ltr" inputMode="decimal" value={draft.cost} onChange={(e) => { set("cost", digits(e.target.value)); if (errors.cost) setErrors((x) => ({ ...x, cost: undefined })); }} maxLength={10} className={`pp-field ${errors.cost ? "bad" : ""}`} />
+                          <input id="p-cost" aria-invalid={!!errors.cost} dir="ltr" inputMode="decimal" value={draft.cost} onChange={(e) => { set("cost", digits(e.target.value)); if (errors.cost) setErrors((x) => ({ ...x, cost: undefined })); }} className={`pp-field ${errors.cost ? "bad" : ""}`} />
                           <i>{p.currency}</i>
                         </span>
                         <p className="pp-hint">{p.costHint}</p>
@@ -1631,7 +1652,7 @@ export function Products() {
 
                   <Sec k="category" folds={folds} title={<>{p.category} <span className="pp-opt">{p.optional}</span></>}>
                     <p className="pp-hint">{p.catHint}</p>
-                    <CategoryPicker key={opening} forgetUnsaved lang={lang} value={draft.categories} products={items} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
+                    <CategoryPicker key={opening} forgetUnsaved lang={lang} value={draft.categories} products={items} words={p} onChange={(v) => set("categories", v)} onTyped={setTypedCat} />
                     <RudeNote lang={lang} text={draft.categories.join(" ")} />
                     <div className="pp-f">
                       <Lbl id="p-brand">{p.brand}</Lbl>
@@ -1697,7 +1718,7 @@ export function Products() {
 
                   {/* the store's product card, filled with what he types */}
                   <Sec k="preview" folds={folds} title={<>{p.peekAsk}</>}>
-                    <CardPreview lang={lang} values={{ name: draft.name, notes: draft.notes, badge: draft.badge, category: draft.categories[0] ?? cleanLine(typedCat.current, NEW_CATEGORY_MAX), price: draft.price, sale: draft.sale, photo: cropAt === 0 && photoLive ? photoLive : photos[0], focus, id: typeof editing === "number" ? editing : undefined }} />
+                    <CardPreview lang={lang} values={{ name: draft.name, notes: draft.notes, badge: draft.badge, category: draft.categories[0] ?? cleanLine(typedCat, NEW_CATEGORY_MAX), price: draft.price, sale: draft.sale, photo: cropAt === 0 && photoLive ? photoLive : photos[0], focus, id: typeof editing === "number" ? editing : undefined }} />
                   </Sec>
 
                   {/* clothing and shoes: each size with its own quantity; the other kinds say why there are no sizes */}
@@ -1844,7 +1865,7 @@ export function Products() {
           </section>
         </div>
         )}
-        {catsOpen && <ProductCategories lang={lang} languages={catsLangs} products={items} state={catSaving.state} onClose={() => setCatsOpen(false)} onSave={saveCategories} />}
+        {catsOpen && <ProductCategories lang={lang} languages={catsLangs} products={items} state={catSaving.state} refused={catSaving.refused} asking={!!ask} onClose={() => setCatsOpen(false)} onSave={saveCategories} />}
       </main>
 
       {/* the box that asks first: fades and scales in (the mock-up's own, never the browser's window) */}

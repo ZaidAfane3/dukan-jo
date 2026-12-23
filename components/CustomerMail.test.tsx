@@ -28,6 +28,10 @@ describe.each(["order", "reply"] as const)("the %s box", (k) => {
     expect(button(html, 'aria-label="Close"')).toContain("disabled=\"\"");
     expect(html).toMatch(/<textarea[^>]*readOnly=""/i);
   });
+  it("sent, about to close: the words still can't change", () => {
+    now.state = "success";
+    expect(renderToStaticMarkup(boxes[k]())).toMatch(/<textarea[^>]*readOnly=""/i);
+  });
   it("not sent: it can be closed again", () => {
     now.state = "error";
     expect(button(renderToStaticMarkup(boxes[k]()), "Cancel")).not.toContain("disabled=\"\"");

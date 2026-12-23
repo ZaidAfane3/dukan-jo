@@ -2,12 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceText, type Audience, type AudienceForm, type ShopNames } from "@/components/diwan/AudiencePicker";
+import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import { HomeSketch, MockDashboard, PageSketch, PreviewPanel, type Look } from "@/components/diwan/MerchantPreview";
 import { THEME_CATALOG } from "@/components/diwan/themeCatalog";
 import { RunTabs, StartAgain, type RunView } from "@/components/diwan/pastRuns";
 import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { useSaveHold } from "@/components/saveHold";
 import { useSaveState } from "@/components/StatefulButton";
 import { PopupsSkeleton } from "@/components/diwan/skeletons";
+import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { content } from "@/components/content";
 import { latin } from "@/components/digits";
 import { menuEntries } from "@/components/DashboardBar";
@@ -17,7 +21,7 @@ import {
   type BiList, type PopupPlacement, type SlotDef, type SlotValues, type TemplateId,
 } from "@/components/popupTemplateRules";
 import { PopupTemplate, popupPicture } from "@/components/popupTemplates";
-import { checkImage, uploadProblemFor } from "@/components/safe";
+import { checkImage, cutText, uploadProblemFor } from "@/components/safe";
 import { PictureDrop } from "@/components/FileDrop";
 import { pictureWaitWords } from "@/components/designer/image";
 import type { ListingRow } from "@/components/themeListing";
@@ -47,7 +51,10 @@ type Body = { template: TemplateId; slots: SlotValues; placement: PopupPlacement
 type Form = {
   id: string | null; template: TemplateId; slots: SlotValues; placement: PopupPlacement;
   audience: AudienceForm; startsAt: string; endsAt: string; priority: string;
+  /* the pop-up as it was when the form was filled from it, sent with the save (null: a new one) */
+  was: Body | null;
 };
+const wordsOf = (r: Row): Body => ({ template: r.template, slots: r.slots, placement: r.placement, audience: r.audience, startsAt: r.startsAt, endsAt: r.endsAt, priority: r.priority });
 
 const toLocal = (iso: string | null) => {
   if (!iso) return "";
@@ -56,7 +63,7 @@ const toLocal = (iso: string | null) => {
 };
 const blank = (): Form => ({
   id: null, template: "card", slots: { ...POPUP_TEMPLATE_RULES.card.start }, placement: "home",
-  audience: blankAudience(), startsAt: toLocal(new Date().toISOString()), endsAt: "", priority: "0",
+  audience: blankAudience(), startsAt: toLocal(new Date().toISOString()), endsAt: "", priority: "0", was: null,
 });
 const SHOWN_TONE: Record<Shown, Tone> = { draft: "grey", scheduled: "blue", showing: "green", expired: "amber", ended: "grey" };
 
@@ -79,6 +86,8 @@ export default function PopupsPage() {
   const [form, setForm] = useState<Form | null>(null);
   /* one more each time a pop-up is opened to edit: a new editor, so a picture still being read never lands in the next one */
   const [opened, setOpened] = useState(0);
+  useUnsaved(form, opened);
+  const askUnsaved = useAskUnsaved();
   const staff = useStaff();
   const js = useJustSaved<Data, Row>(s.data);
   const reloadBoth = () => {
@@ -119,7 +128,7 @@ export default function PopupsPage() {
     setOpened((n) => n + 1);
     setForm({
       id: r.id, template: r.template in POPUP_TEMPLATE_RULES ? r.template : "card", slots: r.slots ?? {}, placement: r.placement,
-      audience: audienceForm(r.audience, shops), startsAt: toLocal(r.startsAt), endsAt: toLocal(r.endsAt), priority: String(r.priority),
+      audience: audienceForm(r.audience, shops), startsAt: toLocal(r.startsAt), endsAt: toLocal(r.endsAt), priority: String(r.priority), was: wordsOf(r),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -127,7 +136,7 @@ export default function PopupsPage() {
      current list, where the new draft will be. */
   const copy = (r: Row, shops: ShopNames) => {
     edit(r, shops);
-    setForm((f) => f && { ...f, id: null, startsAt: toLocal(new Date().toISOString()), endsAt: "" });
+    setForm((f) => f && { ...f, id: null, startsAt: toLocal(new Date().toISOString()), endsAt: "", was: null });
     setView("now");
   };
 
@@ -153,7 +162,7 @@ export default function PopupsPage() {
             const d = { ...raw, shops: js.names(raw.shops) };
             return (
               <>
-                {form && <Editor key={opened} form={form} setForm={setForm} onSaved={(id, b, row) => saved(d, id, b, row)} />}
+                {form && <Editor key={opened} form={form} setForm={setForm} onLoad={(r) => edit(r, d.shops)} onSaved={(id, b, row) => saved(d, id, b, row)} />}
                 <div className="relative">
                   <SavedNote note={form ? null : js.note} />
                   <div className="space-y-3">
@@ -163,7 +172,7 @@ export default function PopupsPage() {
                         sub={t("Make one to tell merchants about an offer or something new. Ended ones are under Past.", "أنشئ واحدة لتخبر التجار بعرض أو بشيء جديد. المنتهية في «السابقة».")}
                       />
                     )}
-                    {js.rows(d.popups).map((r) => <PopupRow key={r.id} r={r} shops={d.shops} ring={js.ring(r.id)} onEdit={() => edit(r, d.shops)} reload={reloadBoth} />)}
+                    {js.rows(d.popups).map((r) => <PopupRow key={r.id} r={r} shops={d.shops} ring={js.ring(r.id)} onEdit={() => askUnsaved(() => edit(r, d.shops))} reload={reloadBoth} />)}
                   </div>
                 </div>
               </>
@@ -178,7 +187,7 @@ export default function PopupsPage() {
               <>
                 <div className="space-y-3">
                   {d.rows.length === 0 && <Empty title={t("No past pop-ups yet.", "لا توجد نوافذ سابقة بعد.")} />}
-                  {d.rows.map((r) => <PopupRow key={r.id} r={r} shops={shops} past onCopy={() => copy(r, shops)} reload={reloadBoth} />)}
+                  {d.rows.map((r) => <PopupRow key={r.id} r={r} shops={shops} past onCopy={() => askUnsaved(() => copy(r, shops))} reload={reloadBoth} />)}
                 </div>
                 <LoadMore s={past} />
               </>
@@ -307,7 +316,8 @@ function PopupRow({ r, shops, past, ring = "", onEdit, onCopy, reload }: { r: Ro
   );
 }
 
-/** The themes a theme gift can give: the code's, and the theme store's live ones (with the store's prices) */
+/** The themes a theme gift can give: the code's, and the theme store's live ones (with the store's prices); and the store's
+    whole answer, for the name of a chosen one that is no longer live */
 function useThemeChoices() {
   const [rows, setRows] = useState<ListingRow[]>([]);
   useEffect(() => {
@@ -323,16 +333,19 @@ function useThemeChoices() {
   const byId = new Map(rows.map((r) => [r.id, r]));
   const code = THEME_CATALOG.map((th) => ({ id: th.id, name: byId.get(th.id)?.name ?? th.name, price: byId.get(th.id)?.price ?? th.price }));
   const made = rows.filter((r) => r.source === "design" && r.status === "live").map((r) => ({ id: r.id, name: r.name ?? { en: r.id, ar: r.id }, price: r.price }));
-  return [...code, ...made];
+  return { themes: [...code, ...made], byId };
 }
 
 function ThemeSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
   const t = useT();
   const f = useFmt();
-  const themes = useThemeChoices();
+  const { themes, byId } = useThemeChoices();
+  /* the gift's theme taken out of the store since: still the one chosen, so it is shown, never the first of the list */
+  const gone = value && !themes.some((th) => th.id === value) ? { name: byId.get(value)?.name ?? { en: value, ar: value }, hidden: byId.get(value)?.status === "hidden" } : null;
   return (
     <select id={id} className={field} value={value} onChange={(e) => onChange(e.target.value)}>
       {!value && <option value="">{t("Choose a theme…", "اختر تصميمًا…")}</option>}
+      {gone && <option value={value}>{t(gone.name.en, gone.name.ar)}{gone.hidden ? ` · ${t("hidden from the theme store", "مخفي من متجر الثيمات")}` : ""}</option>}
       {themes.map((th) => (
         <option key={th.id} value={th.id}>{t(th.name.en, th.name.ar)} · {th.price > 0 ? f.jod(th.price) : t("free", "مجاني")}</option>
       ))}
@@ -354,7 +367,8 @@ function SlotField({ def, value, onChange, onLang, onBusy }: { /* a picture bein
     const v = (value && typeof value === "object" ? value : { en: list ? [] : "", ar: list ? [] : "" }) as { en: string | string[]; ar: string | string[] };
     const shown = (l: "en" | "ar") => (Array.isArray(v[l]) ? (v[l] as string[]).join("\n") : String(v[l] ?? ""));
     const put = (l: "en" | "ar", s: string) => {
-      const items = list ? s.split("\n").slice(0, def.maxItems ?? 10) : s;
+      /* each line held to what the server keeps of it (server/popups.ts), as the other boxes are by their maxLength */
+      const items = list ? s.split("\n").slice(0, def.maxItems ?? 10).map((x) => cutText(x, def.max ?? 120)) : s;
       onChange({ ...v, [l]: items } as SlotValues[string]);
     };
     const box = (l: "en" | "ar") => {
@@ -454,12 +468,18 @@ function SlotField({ def, value, onChange, onLang, onBusy }: { /* a picture bein
   );
 }
 
-function Editor({ form, setForm, onSaved }: { form: Form; setForm: React.Dispatch<React.SetStateAction<Form | null>>; onSaved: (id: string | null, body: Body, row: Row | null) => void }) {
+function Editor({ form, setForm, onLoad, onSaved }: { form: Form; setForm: React.Dispatch<React.SetStateAction<Form | null>>; /* fills the form from the pop-up as it is saved now */ onLoad: (r: Row) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void }) {
   const t = useT();
   const [, setBusy] = useState(false);
   /* Save shows the save reaching the server (StatefulButton.tsx); the editor closes once it says "Saved" */
   const saving = useSaveState();
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
   const once = useCreateOnce();
+  useUnsaved(null, 0, saving.state === "loading" || saving.state === "success");
+  const askUnsaved = useAskUnsaved();
+  /* another staff member saved this pop-up since the form was filled */
+  const [newer, setNewer] = useState<Row | null>(null);
   const [err, setErr] = useState("");
   /* a message about the form goes as soon as the form is changed: it may be fixed now, and Publish checks again */
   useEffect(() => setErr(""), [form]);
@@ -525,12 +545,13 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: React.Dispatc
     if (saving.state === "success" || !once.begin()) return;
     setBusy(true);
     saving.start();
-    const r = form.id ? await send(`/api/diwan/popups/${form.id}`, "PATCH", body) : await send("/api/diwan/popups", "POST", { ...body, requestKey: once.key(body) });
+    const r = form.id ? await send(`/api/diwan/popups/${form.id}`, "PATCH", { ...body, was: form.was }) : await send("/api/diwan/popups", "POST", { ...body, requestKey: once.key(body) });
     setBusy(false);
     once.end();
     if (r.ok && !form.id) once.made();
     saving.finish(r.ok);
-    if (!r.ok) return setErr(r.data?.field ? messageFor(r.data.field) : t("It was not saved. Try again.", "لم يُحفظ. حاول مرة أخرى."));
+    if (r.data?.result === "changed" && r.data.row) return setNewer(r.data.row as Row);
+    if (!r.ok) return setErr(r.data?.field ? messageFor(r.data.field) : saveFailWords(t, saveFail(r)));
     /* an edit keeps its id; a new one has the id the server answered with */
     const id = form.id ?? (r.data?.id ? String(r.data.id) : null);
     saving.afterSaved(() => onSaved(id, body, (r.data?.row as Row | undefined) ?? null));
@@ -545,7 +566,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: React.Dispatc
   const label = "mb-1 block text-sm font-semibold";
 
   return (
-    <form onSubmit={save} className={`${card} mb-6`}>
+    <form ref={hold} onSubmit={save} className={`${card} mb-6`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-bold">{form.id ? t("Edit pop-up", "تعديل النافذة") : t("New pop-up", "نافذة جديدة")}</h2>
         {!form.id && <p className="text-xs text-muted">{t("It is saved as a draft: nobody sees it until you release it.", "تُحفظ كمسودة: لا يراها أحد حتى تنشرها.")}</p>}
@@ -614,9 +635,10 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: React.Dispatc
           <p className="-mt-2 text-xs text-muted">{t("A store sees one pop-up at a time: the highest priority first, then the newest. The next one waits for its next page.", "يرى المتجر نافذة واحدة في كل مرة: الأعلى أولوية أولًا، ثم الأحدث. التالية تنتظر الصفحة التالية.")}</p>
 
           {err && <p role="alert" className="text-sm font-semibold text-red-600">{err}</p>}
+          {newer && <p><ChangedMeanwhile onLoad={() => onLoad(newer)} /></p>}
           <div className="flex flex-wrap gap-2">
             <SaveBtn type="submit" state={saving.state}>{form.id ? t("Save changes", "حفظ التعديلات") : t("Save as draft", "حفظ كمسودة")}</SaveBtn>
-            <Btn kind="ghost" type="button" onClick={() => setForm(null)}>{t("Cancel", "إلغاء")}</Btn>
+            <Btn kind="ghost" type="button" onClick={() => askUnsaved(() => setForm(null))}>{t("Cancel", "إلغاء")}</Btn>
           </div>
         </div>
 

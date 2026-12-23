@@ -6,7 +6,7 @@ import { dateLocale, type Lang } from "./content";
 import { dkBtn } from "./dash/Button";
 import { Skeleton } from "./Skeleton";
 import { askPlanHref, PLAN_NAMES, type MerchantPlan, type PlanAsk } from "./plans";
-import { usePlan } from "./planClient";
+import { refreshPlan, usePlan, usePlanFailed } from "./planClient";
 import { onServer } from "./merchantApi";
 import { useDemo } from "./demoSandbox";
 
@@ -47,6 +47,8 @@ const words = {
     of: (a: string, b: string) => `${a} of ${b}`,
     freeTitle: "Your free orders are used",
     lateTitle: "Time to renew your plan",
+    failed: "Your plan couldn't be loaded. Check your connection and try again.",
+    retry: "Try again",
   },
   ar: {
     title: "باقتك",
@@ -79,6 +81,8 @@ const words = {
     of: (a: string, b: string) => `${a} من ${b}`,
     freeTitle: "استخدمت طلباتك المجانية",
     lateTitle: "حان وقت تجديد باقتك",
+    failed: "تعذّر تحميل باقتك. تحقق من اتصالك وحاول مجددًا.",
+    retry: "حاول مجددًا",
   },
 };
 
@@ -146,6 +150,8 @@ function mainAsk(p: MerchantPlan, w: (typeof words)["en"]): { label: string; hre
 export function PlanCard({ lang, className }: { lang: Lang; className: string }) {
   const w = words[lang];
   const p = usePlan(true);
+  const failed = usePlanFailed();
+  const [retrying, setRetrying] = useState(false);
   const demo = useDemo();
   /* without an account there is no plan to show */
   const [shown, setShown] = useState(false);
@@ -161,7 +167,14 @@ export function PlanCard({ lang, className }: { lang: Lang; className: string })
         {PLAN_ICON}
         {w.title}
       </h2>
-      {!p ? (
+      {!p && failed ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <span className="text-muted">{w.failed}</span>
+          <button type="button" disabled={retrying} onClick={() => (setRetrying(true), void refreshPlan().finally(() => setRetrying(false)))} className={dkBtn("ghost")}>
+            {w.retry}
+          </button>
+        </div>
+      ) : !p ? (
         <Skeleton className="h-28 w-full rounded-[14px]" />
       ) : (
         <div className="grid gap-5">

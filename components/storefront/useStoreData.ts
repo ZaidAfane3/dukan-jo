@@ -11,6 +11,8 @@ import { salesRanks, type PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import { pageOpensIn } from "./pageLanguage";
 import { useProofs } from "../proofStatus";
+import type { ReturnDays } from "../returnsPromise";
+import { useReturnDays } from "../storeReturnsNow";
 import type { SectionConfig } from "./config";
 import { checkoutShipMode, COLOUR_MAX, isUnlimited, money, productColours, productId, productShips, productSizes, salePrice, sellableStock, withColourTotals, type ColourStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
 import { cleanLine, cleanLines, safeStoredImage } from "../safe";
@@ -21,6 +23,7 @@ import { myOnlyLang } from "./storeLanguageNow";
 import { shownMobile } from "../phone";
 import { cleanCategoryList, storeCategories, withCategoryNames, withOtherCategory, type CategoryItem } from "./categories";
 import { cleanRatings, type ShownRating } from "./ratingRules";
+import { staffStorePage } from "../staffStore";
 
 /* What the storefront shows comes from what the merchant has saved in this browser,
    so a product added in the dashboard appears in the store by itself. A new store has
@@ -125,6 +128,8 @@ export type StoreData = {
   /* The public store: its customers' ratings they allowed on its page (ratingRules.ts). Left out in his own preview, which
      asks the server for them itself (ratings.ts useShownRatings) */
   ratings?: ShownRating[];
+  /* The days it takes returns for, null when its customers can't ask, left out while not known (returnsPromise.ts) */
+  returnDays?: ReturnDays;
   isDemo: boolean;
 };
 
@@ -175,6 +180,8 @@ function savedList(key: string): Record<string, unknown>[] {
 }
 
 function read<T>(key: string): T | null {
+  /* Bastah's own design (the starter template, a Diwan theme): nothing of the merchant signed in here is in it */
+  if (staffStorePage()) return null;
   try {
     const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as T) : null;
@@ -251,7 +258,8 @@ export { categoriesOf, inCategory, matchCategory } from "./categories";
    `shownIn`: the language his store is shown in, for its pages (their words and which open: pageLanguage.ts), when it is
    not `lang` (the designer's panels, drawn in the dashboard's language: a store in one language is shown in that one;
    StoreShownIn). Exported for its tests. */
-export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"], shownIn: Lang = lang): StoreData {
+export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"], shownIn: Lang = lang, /* his own preview: his return days now (storeReturnsNow.ts) */ ownDays?: ReturnDays): StoreData {
+  const returnDays: ReturnDays = visitor ? (visitor.returns ? visitor.returnDays : null) : ownDays;
   const setup = visitor ? visitor.setup : read<{ name?: string; description?: string; descriptionEn?: string; color?: string; phone?: string; whatsapp?: string; slug?: string; logo?: string; pickup?: unknown }>("seen-setup");
   /* Only products with a real id, each id once (a damaged list must not break the store or sell twice) */
   const seen = new Set<number>();
@@ -281,9 +289,9 @@ export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStore
      Diwan's template, plain text where Diwan switched the formatting off (platformSettings.ts pagesForShow) */
   const own = (): ShowPage[] => {
     const ps = publicSettings();
-    return pagesForShow(loadPages() as ShowPage[], ps.store_legal_templates, ps.info_pages);
+    return pagesForShow(loadPages() as ShowPage[], ps.store_legal_templates, ps.info_pages, returnDays);
   };
-  const everyPage = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : own()) as ShowPage[]).filter((p) => pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300);
+  const everyPage = ((visitor ? visitor.pages ?? (legal ? pagesForShow(starterLegalPages(legal), legal, { ...publicSettings().info_pages, auto: true }, returnDays) : starterPages()) : own()) as ShowPage[]).filter((p) => pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300);
   const allPages = everyPage.filter((p) => p.published);
   /* A page's title and text in the language shown only: his page with no title in this language has no link in the footer,
      and an emptied text shows nothing, never the other language's words (owner, 17 Dec 2026). A policy Bastah writes for
@@ -307,6 +315,7 @@ export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStore
   const shownPages = pageList.filter((pg, i) => pageShows(pg) && !notHere(allPages[i]));
 
   return {
+    ...(returnDays !== undefined ? { returnDays } : {}),
     name: setup?.name?.trim() || defaultStoreName(lang),
     /* the description of the language shown: an English store without an English description shows none */
     description: (lang === "en" ? setup?.descriptionEn : setup?.description)?.trim() || "",
@@ -368,6 +377,8 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
   const legal = visitor && !visitor.pages ? platform.store_legal_templates : undefined;
   /* Diwan's product colours switch: his own preview is built again when it changes (build reads it) */
   const coloursOn = platform.product_colours?.on !== false;
+  /* his return settings, for what his own preview promises */
+  const returnDays = useReturnDays(!visitor);
   /* The public store has its data at once, from what the server sent: the server draws the store's products in the
      page's first HTML, and the browser's first drawing is the same, so a visitor sees the products before the page's
      code has even run. Everywhere else it is read from this browser's storage once the page is in the browser. */
@@ -383,12 +394,12 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
       return;
     }
     built.current = null;
-    setData(buildStoreData(lang, sample, null, undefined, shownIn));
+    setData(buildStoreData(lang, sample, null, undefined, shownIn, returnDays));
     /* Other tabs (the dashboard) can change the data while the storefront is open. */
-    const onStorage = () => setData(buildStoreData(lang, sample, null, undefined, shownIn));
+    const onStorage = () => setData(buildStoreData(lang, sample, null, undefined, shownIn, returnDays));
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [lang, sample, visitor, legal, coloursOn, shownIn]);
+  }, [lang, sample, visitor, legal, coloursOn, shownIn, returnDays]);
   /* His own courier is offered on the live store only once Bastah approved its proof (server/publicStore.ts): his own
      preview (the designer, the dashboard's view of the store) goes by the same rule, so it never promises a delivery
      the live store hides. Until the server answered, it shows what is saved. */

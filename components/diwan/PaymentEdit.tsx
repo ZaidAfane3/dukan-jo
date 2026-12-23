@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { latin } from "@/components/digits";
+import { typedMoney } from "@/components/records";
 import { Dialog } from "./dialogs";
 import { OwnPasswordField, passwordAgainWords } from "./passwordAgain";
 import { MethodSelect, methodText, todayJo } from "./shopBits";
 import { area, Btn, field, SaveBtn, send, useFmt, useT } from "./ui";
+import { useSaveHold } from "../saveHold";
 import { useSaveState } from "../StatefulButton";
 
 /* Correcting a payment staff marked as received, when it was recorded wrong (testing D-5): its amount, date, method,
@@ -49,9 +50,11 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const amountOk = /^\d{1,7}([.,]\d{1,3})?$/.test(v.amount) && Number(v.amount.replace(",", ".")) > 0;
+  const amountOk = /^\d{1,7}(\.\d{1,3})?$/.test(v.amount) && Number(v.amount) > 0;
   /* Save shows the correction reaching the server (StatefulButton.tsx); the dialog closes once it says "Saved" */
   const saving = useSaveState();
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold(saving.state === "loading" || saving.state === "success");
   const submit = async () => {
     if (saving.state === "success") return;
     setErr("");
@@ -122,11 +125,11 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
       ) : !p ? (
         <p className="text-sm text-muted">{t("Loading…", "جارٍ التحميل…")}</p>
       ) : (
-        <div className="space-y-3">
+        <div ref={hold} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block">
               <span className={label}>{t("Amount (JOD) *", "المبلغ (د.أ) *")}</span>
-              <input inputMode="decimal" dir="ltr" value={v.amount} onChange={(e) => V("amount")(latin(e.target.value).replace(/[^\d.,]/g, ""))} className={field} data-autofocus />
+              <input inputMode="decimal" dir="ltr" value={v.amount} onChange={(e) => V("amount")(typedMoney(e.target.value))} className={field} data-autofocus />
             </label>
             <div>
               <span className={label}>{t("Method *", "الطريقة *")}</span>

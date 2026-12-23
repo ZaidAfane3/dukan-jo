@@ -7,6 +7,7 @@ import { nextProductId } from "./productIds";
 import { cleanProduct, money, parseList, productProblems, type Product } from "./records";
 import { kindHasSizes, kindShips, type OwnSpeed, type ProductKind, type SizeStock } from "./safeOrder";
 import { demoActive } from "./demoSandbox";
+import { staffStorePage } from "./staffStore";
 
 export type SavedSetup = {
   name: string;
@@ -63,6 +64,7 @@ export const defaultStoreName = (lang: "en" | "ar") => (lang === "ar" ? "متج�
 
 /* The phone number he registered with (without +962), kept for this browser session by the sign-up page. */
 export function accountPhone(): string {
+  if (staffStorePage()) return "";
   try {
     const raw = sessionStorage.getItem("seen-account-profile");
     const fromProfile = raw ? cleanProfile(JSON.parse(raw)).phone : "";
@@ -121,6 +123,8 @@ function keepProductStep() {
 }
 
 export function loadSetup(): SavedSetup | null {
+  /* Bastah's own design (the starter template, a Diwan theme): never the setup of the merchant signed in here */
+  if (staffStorePage()) return null;
   const s = readSetup();
   return s ? withProductStep(s) : null;
 }
@@ -212,6 +216,17 @@ export function syncSetupProduct(p: SetupProduct, id?: number, opened?: SetupPro
   } catch {
     return null;
   }
+}
+
+/** The step's Save. It remembers the product it last wrote, so pressing Save again (a second press, or "Try again" after
+    a failed send) updates that same product, against what was written then, instead of adding another one */
+export function setupProductSaver(opened: (SetupProduct & { id?: number }) | null) {
+  let last = opened;
+  return (p: SetupProduct): number | undefined => {
+    const id = syncSetupProduct(p, last?.id, last ?? undefined);
+    if (id) last = { ...p, id };
+    return last?.id;
+  };
 }
 
 export function saveSetup(setup: SavedSetup) {

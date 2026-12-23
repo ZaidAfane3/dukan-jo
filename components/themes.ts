@@ -1,6 +1,7 @@
+import { onAccountChange } from "./accountChange";
 import type { Lang } from "./content";
 import { demoSeed } from "./demoData";
-import { demoActive, isOwnCopy } from "./demoSandbox";
+import { demoActive, isOwnCopy, signedInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { accountHeader, lostSession } from "./serverSync";
 import { FREE_THEME_IDS } from "./platformDefaults";
@@ -312,7 +313,9 @@ export type OwnedTheme = { id: string; at: number; paid: number };
    touches the theme it came from. `from` is the id of a theme he owns or a free one, so a copy of a bought theme is
    no new purchase: the server still sees the bought theme (server/shops.ts themeOf), and ownsLook still asks seen-themes.owned.
    The one exception is the draft kept when the store goes back to the free theme from a paid one it never bought
-   (leaveUnboughtTheme): it keeps that theme as `from`, so it can't go on the store until he buys it (unboughtBase). */
+   (leaveUnboughtTheme): it keeps that theme as `from`, so it can't go on the store until he buys it (unboughtBase).
+   `from` stays in what is saved whatever this page knows: a theme made in Diwan is known only once the theme store's list
+   is here. Whether that theme is gone is worked out when it is asked (fromOf). */
 export type CustomTheme = { id: string; name: string; at: number; look: ThemeLook; from?: string; copyOf?: string };
 /* names: the names he gave to Bastah's and bought themes in My themes (his saved designs keep theirs in `custom`) */
 export type ThemeState = { owned: OwnedTheme[]; custom: CustomTheme[]; active: string; names?: Record<string, string> };
@@ -322,7 +325,10 @@ export type ThemeState = { owned: OwnedTheme[]; custom: CustomTheme[]; active: s
     bought theme does not count. */
 export const MAX_SAVED = 10;
 /** A theme he made himself (a saved design or a copy): it counts toward MAX_SAVED and can be deleted */
-export const isOwnMade = (c: CustomTheme) => !c.from || typeof c.copyOf === "string";
+export const isOwnMade = (c: CustomTheme) => !fromOf(c) || typeof c.copyOf === "string";
+/** The theme a copy was made from; undefined for a design he saved, and for a copy of a theme removed from Bastah (said
+    only once the theme store's list is known): that copy counts as a design he saved himself, so it can be deleted */
+const fromOf = (c: CustomTheme): string | undefined => (c.from && (findTheme(c.from) || !catalogKnown()) ? c.from : undefined);
 /** The longest theme name */
 export const NAME_MAX = 40;
 
@@ -332,8 +338,7 @@ export function loadThemeState(): ThemeState {
     const s = raw ? (JSON.parse(raw) as Partial<ThemeState>) : {};
     /* A saved look is a design like any other: it is checked before it is shown or put on the store (see safeDesign.ts) */
     const custom = (Array.isArray(s.custom) ? s.custom : []).filter((c) => c && typeof c.id === "string" && c.look && typeof c.look === "object").map((c) => ({ ...c, name: String(c.name ?? "").slice(0, NAME_MAX), copyOf: typeof c.copyOf === "string" ? c.copyOf.slice(0, NAME_MAX) : undefined, look: { ...c.look, ...sanitizeDesign(c.look) } as ThemeLook }))
-      /* a copy of a theme that no longer exists (one removed from Bastah) is kept as a design he saved himself: it can be deleted */
-      .map(({ from, ...c }) => (from && findTheme(from) ? { ...c, from } : c));
+      .map(({ from, ...c }) => (typeof from === "string" && from ? { ...c, from } : c));
     const names = Object.fromEntries(Object.entries(s.names && typeof s.names === "object" ? s.names : {}).filter(([, v]) => typeof v === "string" && v.trim()).map(([k, v]) => [k, v.trim().slice(0, 40)]));
     return { owned: Array.isArray(s.owned) ? s.owned : [], custom, active: typeof s.active === "string" ? s.active : "", names };
   } catch {
@@ -354,7 +359,8 @@ function saveThemeState(s: ThemeState): boolean {
    merchant who bought that theme. Saad's own copies (/saad) have everything. */
 /** The theme a design is: the theme itself, or for his copy of a bought theme or a design built over one, that theme */
 export function baseTheme(id: string): string {
-  return loadThemeState().custom.find((c) => c.id === id)?.from ?? id;
+  const c = loadThemeState().custom.find((x) => x.id === id);
+  return (c && fromOf(c)) ?? id;
 }
 export const ownsLook = (themeId: string) => isOwnCopy() || isFreeTheme(themeId) || findTheme(themeId)?.inStore === false || loadThemeState().owned.some((o) => o.id === themeId);
 
@@ -369,12 +375,16 @@ export const withoutUnboughtLooks = (c: StorefrontConfig): StorefrontConfig => s
    changes: from the server's lists (/api/themes/access) once they are here, else from what this browser knows (the theme
    store's prices and the themes he holds). Trying a paid theme in the designer's preview is always allowed. */
 let access: { paid: Set<string>; bought: Set<string> } | null = null;
+/* another account bought other themes */
+onAccountChange(() => (access = null));
 
 /** Asks the server which themes need a purchase and which ones this store bought. False when it could not be asked
     (signed out, the platform tour, no connection): the pages then go on what this browser knows. */
 export async function refreshThemeAccess(): Promise<boolean> {
   if (!onServer()) return false;
+  const who = signedInAs();
   const r = await merchantCall("/api/themes/access", "GET");
+  if (signedInAs() !== who) return false;
   if (!r || r.status !== 200 || !Array.isArray(r.data.paid) || !Array.isArray(r.data.bought)) return false;
   access = { paid: new Set(r.data.paid.filter((x: unknown) => typeof x === "string")), bought: new Set(r.data.bought.filter((x: unknown) => typeof x === "string")) };
   return true;
@@ -675,6 +685,8 @@ export function renameTheme(id: string, name: string): ThemeState {
   const s = loadThemeState();
   const v = name.trim().slice(0, NAME_MAX);
   const mine = s.custom.some((c) => c.id === id);
+  /* one of his own deleted meanwhile in another tab: there is nothing to name */
+  if (!mine && !findTheme(id)) return s;
   const names = { ...s.names };
   if (!mine) {
     if (v) names[id] = v;
@@ -697,7 +709,7 @@ export function savedThemeInfo(c: CustomTheme): ThemeInfo {
     features: [],
     look: c.look,
     custom: true,
-    from: c.from,
+    from: fromOf(c),
     copyOf: c.copyOf,
     build: (_lang, _o) => composeDesign(loadConfig(), c.look),
   };

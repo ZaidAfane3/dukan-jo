@@ -56,6 +56,8 @@ export type PublicStoreOpen = {
   ordersPaused?: true;
   /* its customers may ask for a return here (server/returns.ts): its return policy page offers it. Left out: no. */
   returns?: true;
+  /* the days it takes them for: what its pages promise (components/returnsPromise.ts) */
+  returnDays?: number;
 };
 
 /** What a store's address shows: the store, its "back soon" page, a store that is not open yet, or one Bastah suspended */

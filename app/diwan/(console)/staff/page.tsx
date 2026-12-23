@@ -8,6 +8,7 @@ import { ChangeEmailDialog } from "@/components/diwan/StaffEmail";
 import { PasswordField, ShowPasswordOnce, usePasswordProblem } from "@/components/diwan/StaffPassword";
 import { passwordWords, STAFF_PASSWORD_MIN } from "@/components/diwan/staffRules";
 import { Accent, Empty, Badge, Btn, SaveBtn, card, cardHov, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
+import { useSaveHold } from "@/components/saveHold";
 import { useSaveState } from "@/components/StatefulButton";
 import { StaffSkeleton } from "@/components/diwan/skeletons";
 
@@ -327,6 +328,8 @@ function FixEmailDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: { da
   const [err, setErr] = useState("");
   /* Save shows the save reaching the server (StatefulButton.tsx); the dialog closes once it says "Saved" */
   const saving = useSaveState();
+  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
+  const hold = useSaveHold(saving.state === "loading" || saving.state === "success");
   const submit = async () => {
     if (saving.state === "success") return;
     setErr("");
@@ -359,10 +362,12 @@ function FixEmailDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: { da
         </>
       }
     >
+      <div ref={hold}>
       <label htmlFor="st-fix-email" className="mb-1.5 block text-sm font-medium">{t("The right email", "البريد الصحيح")}</label>
       <input id="st-fix-email" type="email" dir="ltr" className={field} required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} data-autofocus />
       <div className="mt-4">
         <OwnPasswordField t={t} value={myPassword} onChange={setMyPassword} />
+      </div>
       </div>
       {err && <p role="alert" className="mt-2 text-sm text-red-600">{err}</p>}
     </Dialog>

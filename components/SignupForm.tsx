@@ -211,6 +211,15 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
     if (key in errors) setErrors((x) => ({ ...x, [key]: undefined }));
   };
 
+  /* he goes to the other tab: what was wrong with the form he leaves is not said under this one. (A message set together
+     with a tab change, as after the code page, uses setTab and stays.) */
+  const changeTab = (to: Tab) => {
+    if (to === tab) return;
+    setTab(to);
+    setErrors({});
+    setFormErr(null);
+  };
+
   /* the form was sent on this page: a waiting sign-up found as the page opens no longer takes its place */
   const sentForm = useRef(false);
 
@@ -279,6 +288,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
     e.preventDefault();
     if (busy || !ready) return;
     sentForm.current = true;
+    setFormErr(null);
     let valid = loginValid;
     if (tab === "create") {
       const found = check();
@@ -295,7 +305,6 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
     const phone = savedMobile(form.phone);
     if (valid && tab === "create") {
       setBusy(true);
-      setFormErr(null);
       let r: Awaited<ReturnType<typeof createAccount>> | "cancel" = await createAccount({ email, name, phone, password: form.password, lang });
       if (r === "code") {
         r = await askCode("signup", email);
@@ -549,7 +558,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
                 key={id}
                 role="tab"
                 aria-selected={tab === id}
-                onClick={() => setTab(id)}
+                onClick={() => changeTab(id)}
                 className={`relative h-12 text-sm font-semibold transition-colors ${tab === id ? "text-fg" : "text-muted hover:text-fg"}`}
               >
                 {c.tabs[id]}
@@ -626,7 +635,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
             {tab === "login" && (
               <p className="text-center text-xs text-muted">
                 {lang === "ar" ? "ليس لديك حساب؟" : "Don't have an account?"}{" "}
-                <button type="button" onClick={() => setTab("create")} className="font-semibold text-primary underline-offset-2 hover:underline">
+                <button type="button" onClick={() => changeTab("create")} className="font-semibold text-primary underline-offset-2 hover:underline">
                   {lang === "ar" ? "أنشئ حسابًا" : "Create one"}
                 </button>
               </p>

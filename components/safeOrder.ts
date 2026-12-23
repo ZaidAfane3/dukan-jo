@@ -100,7 +100,7 @@ export function storeDelivery(
 
 /** With his own courier: his own options his free delivery covers, as saved (shipping.free): ids of his options only,
     each once. Not saved: Diwan's default (freeKeys). */
-export const savedFreeOwn = (v: unknown, options: readonly OwnSpeed[]): string[] | undefined => (Array.isArray(v) ? options.map((o) => o.id).filter((id) => v.includes(id)) : undefined);
+export const savedFreeOwn = (v: unknown, options: readonly Pick<OwnSpeed, "id">[]): string[] | undefined => (Array.isArray(v) ? options.map((o) => o.id).filter((id) => v.includes(id)) : undefined);
 
 /** The speeds a store's free delivery covers besides standard (standard always is), the same on the page (Cart.tsx, the
     Delivery page) and on the server (server/storeOrders.ts). Bastah Ship: none, a free delivery order always goes at the
@@ -232,6 +232,10 @@ export function inLang(v: string, list: { en: readonly string[]; ar: readonly st
   const i = list.en.includes(v) ? list.en.indexOf(v) : list.ar.indexOf(v);
   return i < 0 ? v : list[lang][i] ?? v;
 }
+
+/** What a picker of that list shows and what is sent, in the language of the page: "" (its prompt) for a value the list no
+    longer has. A native select given a value that is not one of its options shows its first one instead. */
+export const pickedIn = (v: string, list: { en: readonly string[]; ar: readonly string[] }, lang: "en" | "ar"): string => (isCity(v, list) ? inLang(v, list, lang) : "");
 
 export const PAYMENTS = ["cliq", "cash", "card"] as const;
 export type Payment = (typeof PAYMENTS)[number];

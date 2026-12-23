@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
+import { arCount } from "../arCount";
 import { ProductImage } from "./parts";
 import type { StoreProduct } from "./useStoreData";
 
@@ -54,7 +55,7 @@ function ItemPic({ x, sizes, className }: { x: MegaItem; sizes: string; classNam
 
 const words = {
   en: { products: (n: number) => (n === 1 ? "1 product" : `${n} products`) },
-  ar: { products: (n: number) => (n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : n >= 3 && n <= 10 ? `${n} منتجات` : `${n} منتج`) },
+  ar: { products: (n: number) => arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" }) },
 };
 
 const chevron = (open: boolean) => (
@@ -92,9 +93,12 @@ export function MegaMenu({ title, items, cards = [], viewAll, open, onOpen, onCl
   const btn = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /* only while it is still the one open: the mouse may have gone on to the dropdown beside it, which onClose would shut */
+  const openNow = useRef(open);
+  openNow.current = open;
   const later = () => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(onClose, 180);
+    timer.current = setTimeout(() => openNow.current && onClose(), 180);
   };
   const now = () => clearTimeout(timer.current);
   /* opened by the mouse resting on it: the click that naturally follows keeps it open (menu test #19); a click on a

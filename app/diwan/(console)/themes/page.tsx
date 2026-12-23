@@ -1,18 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { askConfirm } from "@/components/diwan/dialogs";
 import { Accent, Empty, area, Badge, Btn, SaveBtn, chip, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
+import { useAskUnsaved } from "@/components/diwan/useUnsaved";
+import { useLeaveGuard } from "@/components/leaveGuard";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
 import { ThemesSkeleton } from "@/components/diwan/skeletons";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
 import { ThemePreview } from "@/components/ThemePreview";
 import { latin } from "@/components/digits";
+import { typedMoney } from "@/components/records";
+import { visibleLength } from "@/components/safe";
 import { defaultConfig } from "@/components/storefront/config";
 import { designFrom } from "@/components/storefront/storage";
 import { defaultTheme, designTheme, madaTheme, themeAddress, themes, withListing, type ThemeInfo } from "@/components/themes";
-import { LISTING_LIMITS, NEXT_STATUS, themeIdOk, type Bi, type ListingRow, type ThemeStatus } from "@/components/themeListing";
+import { LISTING_LIMITS, listingProblem, listingProblemText, NEXT_STATUS, themeIdOk, type Bi, type ListingRow, type ThemeStatus } from "@/components/themeListing";
 
 /* The theme store, run by Bastah's staff. Every theme merchants can buy is listed here (components/themeListing.ts):
    - Bastah's code themes (Misk, Lamma): their look is in the code; here staff show or hide them, set the price, the order,
@@ -228,7 +233,8 @@ function Modal({ label, onClose, children, wide = true }: { label: string; onClo
       document.body.style.overflow = before;
     };
   }, [onClose]);
-  return (
+  /* on the page's root: the entrance animation around it would keep the dark behind it to the content only */
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={label} className={`flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-card shadow-2xl ring-1 ring-fg/10 ${wide ? "max-w-6xl" : "max-w-lg"}`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-3 border-b border-fg/10 px-5 py-3">
@@ -239,7 +245,8 @@ function Modal({ label, onClose, children, wide = true }: { label: string; onClo
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -263,6 +270,10 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const next = NEXT_STATUS[row.source][row.status];
+  /* Details stays open behind the Release tab, so what is typed there is kept; closing the window asks about it */
+  const askUnsaved = useAskUnsaved();
+  /* the theme's "last changed" before and after a step made here: Details saves against the new one */
+  const [moved, setMoved] = useState<{ was: string; now: string } | null>(null);
 
   const move = async (to: ThemeStatus) => {
     setBusy(true);
@@ -271,6 +282,7 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
     setBusy(false);
     setAsking(null);
     if (r.ok) {
+      if (typeof r.data?.updatedAt === "string") setMoved({ was: String(r.data.was ?? ""), now: r.data.updatedAt });
       setMsg({ ok: true, text: t(`Now: ${w.status(to)}`, `الآن: ${w.status(to)}`) });
       reload();
     } else setMsg({ ok: false, text: r.data?.result === "not-ready" ? w.missing(r.data.missing) : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا.") });
@@ -287,7 +299,7 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
   };
 
   return (
-    <Modal label={t(th.name.en, th.name.ar)} onClose={onClose}>
+    <Modal label={t(th.name.en, th.name.ar)} onClose={() => askUnsaved(onClose)}>
       <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[1fr_24rem] lg:overflow-hidden">
         <div className="min-h-0 p-4 lg:overflow-y-auto">
           <ThemePreview theme={th} height="min(70vh, 640px)" scroll sample />
@@ -306,7 +318,7 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
               </button>
             ))}
           </div>
-          {tab === "release" ? (
+          {tab === "release" && (
             <div className="space-y-5 p-5">
               <div className="grid grid-cols-3 gap-2">
                 <Num label={t("Stores using it", "متاجر تستخدمه")} value={f.num(n.stores)} />
@@ -364,9 +376,10 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
                 </button>
               )}
             </div>
-          ) : (
-            <DetailsForm key={row.id} row={row} code={row.source === "code" ? themes.find((x) => x.id === row.id) ?? null : null} reload={reload} />
           )}
+          <div hidden={tab !== "details"}>
+            <DetailsForm key={row.id} row={row} code={row.source === "code" ? themes.find((x) => x.id === row.id) ?? null : null} reload={reload} moved={moved} />
+          </div>
         </div>
       </div>
     </Modal>
@@ -383,8 +396,16 @@ function listOf(v: { en: string; ar: string }): Bi[] {
   return Array.from({ length: Math.max(en.length, ar.length) }, (_, i) => ({ en: (en[i] ?? "").trim(), ar: (ar[i] ?? "").trim() })).filter((x) => x.en || x.ar);
 }
 
-function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo | null; reload: () => void }) {
+/* what the form shows for a theme */
+const valuesOf = (r: ListingRow) => ({
+  name: biText(r.name), tagline: biText(r.tagline), about: biText(r.about), features: linesOf(r.features), tags: linesOf(r.tags),
+  price: String(r.price), sort: String(r.sort), featured: r.featured,
+  demo: { name: biText(r.demo?.name), about: biText(r.demo?.about), color: r.demo?.color ?? "#1f0433" },
+});
+
+function DetailsForm({ row, code, reload, moved }: { row: ListingRow; code: ThemeInfo | null; reload: () => void; moved: { was: string; now: string } | null }) {
   const t = useT();
+  const w = useWords();
   const [name, setName] = useState(biText(row.name));
   const [tagline, setTagline] = useState(biText(row.tagline));
   const [about, setAbout] = useState(biText(row.about));
@@ -397,6 +418,10 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
   /* the theme's "last changed" this form was filled from: the server refuses the save when another staff member saved
      it since (app/api/diwan/themes/[id] PATCH, "changed"), instead of this form putting back what they changed */
   const [version, setVersion] = useState(row.updatedAt ?? "");
+  /* what is saved, as the form shows it: anything else is a change not saved yet */
+  const [base, setBase] = useState(() => JSON.stringify(valuesOf(row)));
+  const typed = JSON.stringify({ name, tagline, about, features, tags, price, sort, featured, demo });
+  const dirty = typed !== base;
   const fill = (r: ListingRow) => {
     setName(biText(r.name));
     setTagline(biText(r.tagline));
@@ -408,8 +433,20 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
     setFeatured(r.featured);
     setDemo({ name: biText(r.demo?.name), about: biText(r.demo?.about), color: r.demo?.color ?? "#1f0433" });
     setVersion(r.updatedAt ?? "");
+    setBase(JSON.stringify(valuesOf(r)));
   };
-  const [, setBusy] = useState(false);
+  /* a step made on the Release tab changed nothing here */
+  useEffect(() => {
+    if (moved) setVersion((v) => (v === moved.was ? moved.now : v));
+  }, [moved]);
+  /* a newer copy arrived (another staff member's save) and nothing is typed here: the form shows it */
+  useEffect(() => {
+    if (!dirty && (row.updatedAt ?? "") > version) fill(row);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [row.updatedAt]);
+  /* the fields wait while a save runs, so what is saved is what they show */
+  const [busy, setBusy] = useState(false);
+  useLeaveGuard(dirty, busy);
   /* Save shows the save reaching the server (StatefulButton.tsx): its "Saved" is the confirmation; the line beside it says
      why when it was not kept */
   const saving = useSaveState();
@@ -420,38 +457,43 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+    const words = { name, tagline, about, features: listOf(features), tags: listOf(tags), demo: row.source === "design" ? demo : undefined };
+    const over = listingProblem(words);
+    if (over) return setMsg({ ok: false, text: listingProblemText(over, t("en", "ar") as "en" | "ar") });
     setBusy(true);
     saving.start();
     setMsg(null);
-    const r = await send(`/api/diwan/themes/${row.id}`, "PATCH", {
-      name, tagline, about, features: listOf(features), tags: listOf(tags), price, sort: Number(sort), featured,
-      demo: row.source === "design" ? demo : undefined,
-      updatedAt: version,
-    });
+    const r = await send(`/api/diwan/themes/${row.id}`, "PATCH", { ...words, price, sort: Number(sort), featured, updatedAt: version });
     setBusy(false);
     saving.finish(r.ok);
     if (r.ok) {
       if (typeof r.data?.updatedAt === "string") setVersion(r.data.updatedAt);
+      setBase(typed);
       reload();
     } else if (r.data?.result === "changed" && r.data?.row) {
       /* someone else saved first: the form now shows the theme as it is, and nothing of this one was saved */
       fill(r.data.row as ListingRow);
       reload();
       setMsg({ ok: false, text: t("Another staff member changed this theme meanwhile. The form now shows it as it is; check it and save again.", "عدّل عضو آخر هذا الثيم في هذه الأثناء. يعرض النموذج الآن قيمه الحالية؛ راجعها واحفظ مجددًا.") });
+    } else if (r.data?.result === "not-ready") {
+      /* it is in the store: it can't be saved without what merchants see there */
+      setMsg({ ok: false, text: w.missing(r.data.missing) });
     } else {
       const fieldName = r.data?.field;
-      setMsg({ ok: false, text: fieldName === "price" ? t(`The price must be 0 to ${LISTING_LIMITS.maxPrice} JOD.`, `يجب أن يكون السعر بين 0 و${LISTING_LIMITS.maxPrice} د.أ.`) : fieldName === "name" ? t("A theme made here needs a name.", "الثيم المصنوع هنا يحتاج اسمًا.") : fieldName === "sort" ? t("The place must be a whole number.", "يجب أن يكون الترتيب رقمًا صحيحًا.") : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا.") });
+      setMsg({ ok: false, text: r.data?.why === "long" || r.data?.why === "many" ? listingProblemText(r.data, t("en", "ar") as "en" | "ar") : fieldName === "price" ? t(`The price must be 0 to ${LISTING_LIMITS.maxPrice} JOD.`, `يجب أن يكون السعر بين 0 و${LISTING_LIMITS.maxPrice} د.أ.`) : fieldName === "name" ? t("A theme made here needs a name.", "الثيم المصنوع هنا يحتاج اسمًا.") : fieldName === "sort" ? t("The place must be a whole number.", "يجب أن يكون الترتيب رقمًا صحيحًا.") : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا.") });
     }
   };
 
-  const Pair = ({ label, v, set, max, ml = false, phv }: { label: string; v: { en: string; ar: string }; set: (x: { en: string; ar: string }) => void; max: number; ml?: boolean; phv?: { en: string; ar: string } }) => (
+  /* no maxLength: a browser cuts a pasted text at it without a word; Save says what is too long (listingProblem) */
+  const Pair = ({ label, v, set, ml = false, phv }: { label: string; v: { en: string; ar: string }; set: (x: { en: string; ar: string }) => void; ml?: boolean; phv?: { en: string; ar: string } }) => (
     <fieldset className="space-y-1.5">
       <legend className="mb-1 text-sm font-semibold">{label}</legend>
       {(["en", "ar"] as const).map((l) =>
         ml ? (
-          <textarea key={l} dir={l === "ar" ? "rtl" : "ltr"} lang={l} rows={3} maxLength={max * (ml ? 12 : 1)} className={area} aria-label={`${label} (${l === "ar" ? "العربية" : "English"})`} placeholder={phv?.[l] || (l === "ar" ? "بالعربية" : "In English")} value={v[l]} onChange={(e) => set({ ...v, [l]: e.target.value })} />
+          <textarea key={l} dir={l === "ar" ? "rtl" : "ltr"} lang={l} rows={3} className={area} aria-label={`${label} (${l === "ar" ? "العربية" : "English"})`} placeholder={phv?.[l] || (l === "ar" ? "بالعربية" : "In English")} value={v[l]} onChange={(e) => set({ ...v, [l]: e.target.value })} />
         ) : (
-          <input key={l} dir={l === "ar" ? "rtl" : "ltr"} lang={l} maxLength={max} className={field} aria-label={`${label} (${l === "ar" ? "العربية" : "English"})`} placeholder={phv?.[l] || (l === "ar" ? "بالعربية" : "In English")} value={v[l]} onChange={(e) => set({ ...v, [l]: e.target.value })} />
+          <input key={l} dir={l === "ar" ? "rtl" : "ltr"} lang={l} className={field} aria-label={`${label} (${l === "ar" ? "العربية" : "English"})`} placeholder={phv?.[l] || (l === "ar" ? "بالعربية" : "In English")} value={v[l]} onChange={(e) => set({ ...v, [l]: e.target.value })} />
         ),
       )}
     </fieldset>
@@ -459,16 +501,17 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
 
   return (
     <form onSubmit={save} className="space-y-4 p-5">
+      <fieldset disabled={busy} className="min-w-0 space-y-4">
       {code && <p className="rounded-xl bg-soft px-3 py-2 text-xs text-muted">{t("A theme in Bastah's code: an empty box keeps the code's own words (shown grey).", "ثيم في كود بسطة: الخانة الفارغة تُبقي كلمات الكود (تظهر باهتة).")}</p>}
-      {Pair({ label: t("Name", "الاسم"), v: name, set: setName, max: LISTING_LIMITS.name, phv: code ? { en: ph(code.name, "en"), ar: ph(code.name, "ar") } : undefined })}
-      {Pair({ label: t("Short line", "سطر قصير"), v: tagline, set: setTagline, max: LISTING_LIMITS.tagline, phv: code ? { en: ph(code.tagline, "en"), ar: ph(code.tagline, "ar") } : undefined })}
-      {Pair({ label: t("About it", "عنه"), v: about, set: setAbout, max: LISTING_LIMITS.about, ml: true, phv: code ? { en: ph(code.about, "en"), ar: ph(code.about, "ar") } : undefined })}
-      {Pair({ label: t("What it has (one a line, English and Arabic lines in the same order)", "ما يحتويه (سطر لكل ميزة، بنفس الترتيب بالعربية والإنجليزية)"), v: features, set: setFeatures, max: LISTING_LIMITS.feature, ml: true, phv: code ? { en: phList(code.features, "en"), ar: phList(code.features, "ar") } : undefined })}
-      {Pair({ label: t("Tags (one a line)", "الوسوم (سطر لكل وسم)"), v: tags, set: setTags, max: LISTING_LIMITS.tag, ml: true, phv: code ? { en: phList(code.tags, "en"), ar: phList(code.tags, "ar") } : undefined })}
+      {Pair({ label: t("Name", "الاسم"), v: name, set: setName, phv: code ? { en: ph(code.name, "en"), ar: ph(code.name, "ar") } : undefined })}
+      {Pair({ label: t("Short line", "سطر قصير"), v: tagline, set: setTagline, phv: code ? { en: ph(code.tagline, "en"), ar: ph(code.tagline, "ar") } : undefined })}
+      {Pair({ label: t("About it", "عنه"), v: about, set: setAbout, ml: true, phv: code ? { en: ph(code.about, "en"), ar: ph(code.about, "ar") } : undefined })}
+      {Pair({ label: t(`What it has (one a line, up to ${LISTING_LIMITS.features}, English and Arabic lines in the same order)`, `ما يحتويه (سطر لكل ميزة، ${LISTING_LIMITS.features} كحد أقصى، بنفس الترتيب بالعربية والإنجليزية)`), v: features, set: setFeatures, ml: true, phv: code ? { en: phList(code.features, "en"), ar: phList(code.features, "ar") } : undefined })}
+      {Pair({ label: t(`Tags (one a line, up to ${LISTING_LIMITS.tags})`, `الوسوم (سطر لكل وسم، ${LISTING_LIMITS.tags} كحد أقصى)`), v: tags, set: setTags, ml: true, phv: code ? { en: phList(code.tags, "en"), ar: phList(code.tags, "ar") } : undefined })}
       <div className="grid grid-cols-2 gap-3">
         <label className="space-y-1 text-sm font-semibold">
           <span>{t("Price (JOD, 0 is free)", "السعر (د.أ، 0 مجاني)")}</span>
-          <input inputMode="decimal" dir="ltr" className={field} value={price} onChange={(e) => setPrice(latin(e.target.value))} />
+          <input inputMode="decimal" dir="ltr" className={field} value={price} onChange={(e) => setPrice(typedMoney(e.target.value))} />
         </label>
         <label className="space-y-1 text-sm font-semibold">
           <span>{t("Place in the store", "الترتيب في المتجر")}</span>
@@ -483,8 +526,8 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
       {row.source === "design" && (
         <fieldset className="space-y-3 rounded-xl bg-soft p-3">
           <legend className="text-sm font-bold">{t("Its sample store", "متجره التجريبي")}</legend>
-          {Pair({ label: t("Store name", "اسم المتجر"), v: demo.name, set: (x) => setDemo({ ...demo, name: x }), max: LISTING_LIMITS.name })}
-          {Pair({ label: t("What it sells", "ماذا يبيع"), v: demo.about, set: (x) => setDemo({ ...demo, about: x }), max: LISTING_LIMITS.tagline })}
+          {Pair({ label: t("Store name", "اسم المتجر"), v: demo.name, set: (x) => setDemo({ ...demo, name: x }) })}
+          {Pair({ label: t("What it sells", "ماذا يبيع"), v: demo.about, set: (x) => setDemo({ ...demo, about: x }) })}
           <label className="flex items-center gap-2 text-sm font-semibold">
             <input type="color" className="h-9 w-12 cursor-pointer rounded-lg border border-control bg-card" value={demo.color} onChange={(e) => setDemo({ ...demo, color: e.target.value })} />
             {t("Its colour", "لونه")}
@@ -492,6 +535,7 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
           <p className="text-xs text-muted">{t("Its pictures and texts are in its design (the designer).", "صوره ونصوصه في تصميمه (المصمّم).")}</p>
         </fieldset>
       )}
+      </fieldset>
       <div className="flex items-center gap-3">
         <SaveBtn type="submit" state={saving.state}>{t("Save", "حفظ")}</SaveBtn>
         {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-success" : "text-red-600"}`}>{msg.text}</p>}
@@ -546,19 +590,27 @@ function NewTheme({ from, taken, onClose, onMade }: { from: ThemeInfo[]; taken: 
   const [start, setStart] = useState("starter");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const close = useCallback(onClose, [onClose]);
+  const leave = useLeaveGuard(!!(name.en.trim() || name.ar.trim()), busy);
+  const close = () => leave(onClose);
   const choices = useMemo(() => [{ id: "starter", label: t("The starter design (Platform settings)", "التصميم الأساسي (إعدادات المنصة)") }, { id: "original", label: t("Bastah's original design", "تصميم بسطة الأصلي") }, ...[madaTheme, ...from].map((x) => ({ id: `theme:${x.id}`, label: t(`A copy of ${x.name.en}`, `نسخة من ${x.name.ar}`) }))], [from, t]);
 
   const make = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr("");
-    if (name.en.trim().length < 2 || name.ar.trim().length < 2) return setErr(t("Give it a name in English and Arabic.", "أعطه اسمًا بالعربية والإنجليزية."));
+    if (visibleLength(name.en) < 2 || visibleLength(name.ar) < 2) return setErr(t("Give it a name in English and Arabic.", "أعطه اسمًا بالعربية والإنجليزية."));
+    const over = listingProblem({ name });
+    if (over) return setErr(listingProblemText(over, t("en", "ar") as "en" | "ar"));
     const code = themeIdFor(name.en, taken);
     setBusy(true);
     let design: unknown = defaultConfig;
     if (start === "starter") {
       const j = await fetch("/api/platform/template", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      design = j?.template ? designFrom(j.template) : defaultConfig;
+      /* template null: Bastah uses its original design. No answer is not that: nothing is made from the wrong design */
+      if (!j || !("template" in j)) {
+        setBusy(false);
+        return setErr(t("The starter design could not be loaded, so no theme was made. Try again.", "تعذّر تحميل التصميم الأساسي، فلم يُنشأ أي ثيم. حاول مجددًا."));
+      }
+      design = j.template ? designFrom(j.template) : defaultConfig;
     } else if (start.startsWith("theme:")) {
       const src = [madaTheme, ...from].find((x) => x.id === start.slice(6));
       if (src) design = src.build("en", { samples: true });
@@ -573,10 +625,10 @@ function NewTheme({ from, taken, onClose, onMade }: { from: ThemeInfo[]; taken: 
     <Modal label={t("New theme", "ثيم جديد")} onClose={close} wide={false}>
       <form onSubmit={make} className="space-y-4 overflow-y-auto p-5">
         <p className="text-sm text-muted">{t("It starts hidden: only staff see it. Then change its look in the designer, write its details, and put it in the store.", "يبدأ مخفيًا يراه الفريق فقط. بعدها غيّر شكله في المصمّم، واكتب تفاصيله، ثم انشره في المتجر.")}</p>
-        <fieldset className="space-y-1.5">
+        <fieldset disabled={busy} className="space-y-1.5">
           <legend className="mb-1 text-sm font-semibold">{t("Name", "الاسم")}</legend>
-          <input dir="ltr" lang="en" maxLength={LISTING_LIMITS.name} className={field} placeholder="In English" aria-label={t("Name in English", "الاسم بالإنجليزية")} value={name.en} onChange={(e) => setName({ ...name, en: e.target.value })} autoFocus />
-          <input dir="rtl" lang="ar" maxLength={LISTING_LIMITS.name} className={field} placeholder="بالعربية" aria-label={t("Name in Arabic", "الاسم بالعربية")} value={name.ar} onChange={(e) => setName({ ...name, ar: e.target.value })} />
+          <input dir="ltr" lang="en" className={field} placeholder="In English" aria-label={t("Name in English", "الاسم بالإنجليزية")} value={name.en} onChange={(e) => setName({ ...name, en: e.target.value })} autoFocus />
+          <input dir="rtl" lang="ar" className={field} placeholder="بالعربية" aria-label={t("Name in Arabic", "الاسم بالعربية")} value={name.ar} onChange={(e) => setName({ ...name, ar: e.target.value })} />
         </fieldset>
         <label className="block space-y-1 text-sm font-semibold">
           <span>{t("Start from", "ابدأ من")}</span>

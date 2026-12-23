@@ -203,7 +203,7 @@ export type TextStyle = { align?: "right" | "center" | "left"; bold?: boolean; i
 /* Where a picture sits inside its frame: moved by x and y (percent of the frame) and zoomed. Set by dragging the picture in the designer. */
 export type PicPos = { x: number; y: number; zoom: number };
 
-/* moves: the words and pictures he slid sideways in the designer, by their place in the section ("h:0" its first title,
+/* moves: the words and pictures he slid sideways in the designer, by their item and place in it ("img@kabc:0", moveKeys.ts) or, outside a list and in older designs, by their place in the section ("h:0" its first title,
    "p:1" its second line of text, "img:0" its first picture, "btn:0" its first button, "box:0" its first picture made of several pieces, "card:1" the second card of such a group), as a share of the section's width
    (-100 to 100), so they keep their place on a phone and on a computer. Moved up or down too: { x, y } with x that share of the width and
    y in pixels (-600 to 600, + is down). A bare number (saved before he could move up and down) is { x: that, y: 0 }. */
@@ -622,7 +622,7 @@ export type StorefrontConfig = {
   sections: SectionConfig[];
   /* A picture, GIF or looping video behind the whole page. The file itself is kept in the browser's
      media storage under `media`. `veil` is how much of the page color covers it, so text stays readable. */
-  pageBackground: { kind: "none" | "image" | "video"; media: string; name: string; size: number; veil: number; /* the part of the picture or video that stays in view */ pos?: PicPos };
+  pageBackground: { kind: "none" | "image" | "video"; media: string; name: string; size: number; veil: number; /* while the page shows its color ("none") and the file stays attached: what the file is */ was?: "image" | "video"; /* the part of the picture or video that stays in view */ pos?: PicPos };
   /* A thin bar above the header with a short message */
   announcement: { show: boolean; messages: AnnouncementMessage[]; motion: "fade" | "ticker"; seconds: number; /* how fast the ticker slides (none: normal) */ speed?: "slow" | "normal" | "fast";
     /* arrows: ‹ › buttons at the ends of the message, so a visitor can go to the next or the last one (one at a time, 2 messages or more).
@@ -881,6 +881,13 @@ export const newPerk = (): Perk => ({ icon: "chat", title: { en: "Here to help",
     a block he later switches off or shows at one size only */
 export const newBanner = (): Banner => ({ image: "", title: { en: "New collection", ar: "مجموعة جديدة" }, text: { en: "Discover what is new in our store.", ar: "اكتشف الجديد في متجرنا." }, button: { en: "Shop now", ar: "تسوّق الآن" }, link: "" });
 
+/** The pictures of a color card, each with its own place in its frame: the main one first (kept while it is empty), then the
+    extra ones that have a picture. An extra one left empty takes only itself out, never the next one's place. */
+export const bannerPics = (b: Pick<Banner, "image" | "pos" | "images" | "imagesPos">): { src: string; pos?: PicPos }[] => [
+  { src: b.image, pos: b.pos },
+  ...(b.images ?? []).map((src, k) => ({ src, pos: b.imagesPos?.[k] ?? undefined })).filter((x) => !!x.src),
+];
+
 /** The words and colors new colored buttons take in turn ("New", "Best sellers", "Offers", "Gifts") */
 const CHIP_SAMPLES: { label: Bi; color: string }[] = [
   { label: { en: "New", ar: "جديد" }, color: "#ff8fb1" },
@@ -903,6 +910,10 @@ export function newBanners(id: string): SectionConfig {
     },
   };
 }
+
+/** The usual size of the sections' titles: his, or the title style's own */
+export const sectionTitleSizeOf = (theme: Pick<StorefrontConfig["theme"], "sectionTitleSize" | "titleStyle">): number =>
+  theme.sectionTitleSize ?? (theme.titleStyle === "light" ? 34 : theme.titleStyle === "pop" || theme.titleStyle === "ornament" ? 44 : 24);
 
 /* The expressive fonts a banner title can use. "default" is the titles font of the store. */
 export const displayFamily: Record<DisplayFont, string> = {
@@ -1001,6 +1012,14 @@ export function newNewsletter(id: string): SectionConfig {
 /** One row of «صفوف تُفتح وتُغلق» / "Rows that open and close": its heading and the text it opens to */
 export type FaqRow = { q: Bi; a: Bi };
 export const FAQ_ROWS_MAX = 30;
+/* The most a list holds, one number for the designer's control and for what is kept of a saved design (safeDesign.ts):
+   products picked for a row (Featured, Pinned), products and categories of a product grid or of one of its tabs, products
+   kept for the cover's cards (hidden ones included), and the blocks of a page */
+export const ROW_PICKS_MAX = 48;
+export const GRID_PICKS_MAX = 100;
+export const GRID_CATEGORIES_MAX = 30;
+export const HERO_PICKS_MAX = 24;
+export const SECTIONS_MAX = 60;
 /* A new block of rows that open and close: no title, one row whose heading he writes over and whose text is empty (an
    empty row is not shown to customers, and the designer says so), so nothing it says is promised before he writes it */
 export function newFaq(id: string): SectionConfig {
