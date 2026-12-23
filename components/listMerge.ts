@@ -26,8 +26,6 @@ export const LIST_KEYS = new Set([
   "seen-orders",
   "seen-coupons",
   "seen-pages",
-  "seen-reminders",
-  "seen-repurchase",
   "seen-categories",
   "seen-orders-deleted",
   "seen-subscribers",

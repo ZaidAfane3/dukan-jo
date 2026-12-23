@@ -11,6 +11,7 @@ const kind = vi.hoisted(() => ({ slot: {} as Record<string, unknown>, job: null 
 vi.mock("./memory", async (real) => ({ ...(await real<object>()), useKind: () => kind.slot, onItsWay: () => kind.job, kindNow: () => kind.now }));
 vi.mock("../Prefs", () => ({ usePrefs: () => ({ lang: "en" }) }));
 vi.mock("../demoSandbox", async (real) => ({ ...(await real<object>()), useDemo: () => false }));
+vi.mock("../DashboardBar", () => ({ DashboardBar: () => null }));
 vi.mock("../ReadyToSell", async (real) => ({ ...(await real<object>()), useSellReady: () => ({ read: true, missing: [], why: {} }), setupComesFirst: () => false }));
 /* a component called by hand keeps its state here, and its effects run at once */
 const hand = vi.hoisted(() => ({ on: false, at: 0, cells: [] as unknown[] }));
@@ -29,6 +30,7 @@ vi.mock("react", async (real) => {
 });
 const { StoreQrCard } = await import("../StoreQrCard");
 const { StoreStatus } = await import("../StoreStatus");
+const { Reminders } = await import("../Reminders");
 const { KindFailed } = await import("./words");
 
 const failed = renderToStaticMarkup(createElement(KindFailed, { lang: "en" })).replace(/<[^>]*>/g, "");
@@ -88,6 +90,28 @@ describe("the account menu's switch", () => {
     kind.job = null;
     kind.slot = { ...slot(null), value: { on: closed, ready: false } };
     expect(draw()).toMatch(new RegExp(says, "i"));
+  });
+});
+
+describe("the reminders", () => {
+  const one = { id: 1, name: "Buy again soon", amount: 1, unit: 1, channel: 0, discount: 0, active: true };
+  const draw = (state: string, shown: object[] = []) => {
+    kind.slot = { state, value: shown, shown, going: null };
+    return renderToStaticMarkup(createElement(Reminders, { kind: "repurchase" }));
+  };
+  const none = "No reminders yet";
+
+  it("read: his list, or that there is none", () => {
+    expect(draw("ready", [one])).toContain(one.name);
+    expect(draw("ready", [one])).not.toContain(none);
+    expect(draw("ready")).toContain(none);
+  });
+
+  it.each(["loading", "failed"])("%s: never said to be empty", (state) => {
+    const html = draw(state);
+    expect(html).not.toContain(none);
+    expect(html.includes("skeleton")).toBe(state === "loading");
+    expect(html.replace(/<[^>]*>/g, "").includes(failed)).toBe(state === "failed");
   });
 });
 

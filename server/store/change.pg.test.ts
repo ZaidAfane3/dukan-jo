@@ -304,7 +304,7 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
     expect((await kinds(s, "invoice")).values.invoice).toMatchObject({ customTitle: "A", thanksText: "B" });
     /* several in one request are one change; the old save counts too */
     expect((await post(s, "goal", { do: [one("goal", { amount: 1 }, { amount: 2 }), one("qr", { color: "ink" }, { color: "brand" })] })).body).toEqual({ result: "ok", rev: 5, values: { goal: { amount: 2 }, qr: { logo: true, color: "brand" } } });
-    expect((await put(s, { set: { "seen-freedelivery": '{"on":false}' } })).status).toBe(200);
+    expect((await put(s, { set: { "seen-example": '{"on":false}' } })).status).toBe(200);
     expect(await rev(s)).toBe(6);
     /* not done, or nothing to do: no number */
     expect((await change(s, "goal", { amount: 1 }, { amount: 3 })).status).toBe(409);
@@ -473,18 +473,18 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
   });
 
   it("sent the old way with other keys is refused whole, and the others are kept when they go without it", async () => {
-    const s = await store({ "seen-setup": SELLS, "seen-storefront": {}, "seen-freedelivery": { on: false } });
+    const s = await store({ "seen-setup": SELLS, "seen-storefront": {}, "seen-example": { on: false } });
     await change(s, "goal", { amount: 0 }, { amount: 5 });
-    const other = { "seen-freedelivery": '{"on":true,"min":20}' };
+    const other = { "seen-example": '{"on":true,"min":20}' };
     /* a page from before: it hears 400, and sends its keys again one by one (components/serverSync.ts oneByOne) */
     for (const k of ["seen-goal", "seen-maintenance", "seen-invoice", "seen-store-qr"]) {
       expect(await put(s, { set: { ...other, [k]: "1" } })).toEqual({ status: 400, body: { result: "invalid" } });
       expect((await put(s, { set: other, remove: [k] })).status).toBe(400);
     }
-    expect(await kept(s, "seen-freedelivery")).toBe('{"on":false}');
+    expect(await kept(s, "seen-example")).toBe('{"on":false}');
     expect((await put(s, { set: { "seen-goal": "1" } })).status).toBe(400);
     expect((await put(s, { set: other })).status).toBe(200);
-    expect(JSON.parse(String(await kept(s, "seen-freedelivery")))).toMatchObject({ on: true, min: 20 });
+    expect(JSON.parse(String(await kept(s, "seen-example")))).toMatchObject({ on: true, min: 20 });
     expect(await kinds(s, "goal")).toEqual({ result: "ok", rev: 2, values: { goal: { amount: 5 } } });
   });
 });

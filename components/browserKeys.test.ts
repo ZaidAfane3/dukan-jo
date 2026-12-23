@@ -2,6 +2,7 @@
    are shared by the accounts of this browser like the dukkan- ones, never kept under "acct:<email>:" and never queued
    to be saved on the server (which would add store rows and the "Leave site?" question while one waits). */
 import { describe, expect, it, vi } from "vitest";
+import "./oldEngineKeys";
 
 const sent: string[] = [];
 vi.mock("./serverSync", async (orig) => ({ ...(await orig<typeof import("./serverSync")>()), queueSave: (k: string) => void sent.push(k), storageFull: () => {} }));
@@ -48,15 +49,15 @@ describe("browser-only keys while signed in", () => {
       expect(localStorage.getItem(k)).toBe('{"x":1}');
     }
     expect(sent).toEqual([]);
-    localStorage.setItem("seen-products", "[]");
-    expect(local.kept.has(`acct:${ME}:seen-products`)).toBe(true);
-    expect(sent).toEqual(["seen-products"]);
+    localStorage.setItem("seen-example-list", "[]");
+    expect(local.kept.has(`acct:${ME}:seen-example-list`)).toBe(true);
+    expect(sent).toEqual(["seen-example-list"]);
   });
 
   it("the server's refusal and the browser's sharing go by the same rule", () => {
     expect(browserOnlyKey("bastah-platform")).toBe(true);
     expect(browserOnlyKey("dukkan-outbox:a@x.com")).toBe(true);
     expect(browserOnlyKey("saad-copy")).toBe(true);
-    expect(browserOnlyKey("seen-products")).toBe(false);
+    expect(browserOnlyKey("seen-example-list")).toBe(false);
   });
 });

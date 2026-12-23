@@ -1,6 +1,7 @@
 /* The "not saved" note goes once the same data is saved, whatever it was refused for, and stays while it is not, also
    when something else saves (23 Dec 2026). Before, it stayed on the screen after his next save went through. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "./oldEngineKeys";
 
 class FakeStorage {
   kept = new Map<string, string>();
@@ -79,7 +80,7 @@ describe("the note of a save the server refused", () => {
     expect(await save("seen-setup", { ...live, pickup: false, shipping: own }, notReady("seen-setup", live))).toBe("refused");
     expect(JSON.parse(localStorage.getItem("seen-setup")!)).toEqual(live);
     await save("seen-setup", { ...live, name: "New name" });
-    await save("seen-products", [{ id: 1, name: "A" }]);
+    await save("seen-example-list", [{ id: 1, name: "A" }]);
     expect(gone).toEqual([]);
     expect(await save("seen-setup", { ...live, name: "New name", shipping: own })).toBe("ok");
     expect(said).toEqual(["not-ready"]);
@@ -118,21 +119,21 @@ describe("the note of a save the server refused", () => {
   it("too big, or not valid: goes with the next save of it the server keeps", async () => {
     for (const [status, why] of [[413, "too-big"], [400, "invalid"]] as const) {
       gone.length = 0;
-      await save("seen-pages", [{ id: 1, t: why }], { status, body: { result: "x" } });
-      await save("seen-coupons", [{ id: 1, t: why }]);
+      await save("seen-example-list", [{ id: 1, t: why }], { status, body: { result: "x" } });
+      await save("seen-example", [{ id: 1, t: why }]);
       expect(gone).toEqual([]);
-      await save("seen-pages", [{ id: 1, t: "short" + why }]);
+      await save("seen-example-list", [{ id: 1, t: "short" + why }]);
       expect(gone).toEqual([why]);
     }
   });
 
   it("this browser was full: goes once the change is kept, not with an older one still on its way", async () => {
     answer = () => ok;
-    put("seen-pages", [{ id: 1, t: "older" }]);
-    storageFull("seen-pages");
+    put("seen-example-list", [{ id: 1, t: "older" }]);
+    storageFull("seen-example-list");
     await sendNow();
     expect(gone).toEqual([]);
-    await save("seen-pages", [{ id: 1, t: "newer" }]);
+    await save("seen-example-list", [{ id: 1, t: "newer" }]);
     expect(gone).toEqual(["too-big"]);
   });
 

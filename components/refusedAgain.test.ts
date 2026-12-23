@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "./oldEngineKeys";
 
 class FakeStorage {
   kept = new Map<string, string>();
@@ -75,9 +76,9 @@ describe("Save again after the server refused it", () => {
     localStorage.setItem("seen-themes", "B");
     expect(await sendNow()).toBe("refused");
     status = 200;
-    localStorage.setItem("seen-freedelivery", "5");
+    localStorage.setItem("seen-example", "5");
     expect(await sendNow()).toBe("ok");
-    expect(sent).toEqual([{ "seen-themes": "B" }, { "seen-freedelivery": "5" }]);
+    expect(sent).toEqual([{ "seen-themes": "B" }, { "seen-example": "5" }]);
   });
   it("a page that writes it again when it hears of the refusal never loops", async () => {
     const again = () => localStorage.setItem("seen-themes", "C");

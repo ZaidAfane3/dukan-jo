@@ -2,6 +2,7 @@
    somewhere else. And saveNow answers its callers true or false as before, whatever the reason. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Change } from "./store/apply";
+import "./oldEngineKeys";
 
 class FakeStorage {
   kept = new Map<string, string>();
@@ -27,7 +28,7 @@ const win = Object.assign(new EventTarget(), { localStorage: local, sessionStora
 Object.assign(globalThis, { Storage: FakeStorage, StorageEvent: FakeStorageEvent, localStorage: local, sessionStorage: win.sessionStorage, window: win, document: Object.assign(new EventTarget(), { visibilityState: "visible" }) });
 
 /* the server's store: open or closed, with the number of its last change, and one value of the whole-copy save */
-const KEY = "seen-freedelivery";
+const KEY = "seen-example";
 let server = { on: true, rev: 1 };
 let theirs = "";
 let sent: Change[] = [];

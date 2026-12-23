@@ -1,6 +1,7 @@
 /* A store link another store took in the same second (app/api/store PUT "refused" slug-taken beside a save it kept): the
    browser takes the setup back without it and says so in the words of a link refused before the save. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "./oldEngineKeys";
 
 class FakeStorage {
   kept = new Map<string, string>();
@@ -83,7 +84,7 @@ describe("a link lost to another store in the same second", () => {
     await sendNow();
     said.length = 0;
     kept = setup("");
-    localStorage.setItem("seen-products", "[]");
+    localStorage.setItem("seen-example-list", "[]");
     await sendNow();
     expect(sent.at(-1)).not.toHaveProperty("seen-setup");
     expect(said).toEqual(["slug-taken"]);

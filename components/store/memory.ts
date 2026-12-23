@@ -395,9 +395,9 @@ async function save(key: string, kind: ListKind, typed: Op | null, rest: (had: I
 }
 const pick = (v: object, fields: readonly string[]) => Object.fromEntries(fields.map((f) => [f, (v as Record<string, unknown>)[f] ?? undefined]));
 
-/** Adds an item. `id`: its form's tempId(), the same for each Save of that form. */
-export function addItem<K extends ListKind>(kind: K, id: string, value: Partial<Lists[K]>, o: SendOptions<K> = {}): Promise<Outcome> {
-  const op: Op = { op: "add", kind, id, value };
+/** Adds an item, in front or as the `last`. `id`: its form's tempId(), the same for each Save of that form. */
+export function addItem<K extends ListKind>(kind: K, id: string, value: Partial<Lists[K]>, { last, ...o }: SendOptions<K> & { last?: true } = {}): Promise<Outcome> {
+  const op: Op = { op: "add", kind, id, value, ...(last ? { last } : {}) };
   const rest = (had: Item, lost: Op): Op | null => {
     const fields = [...Object.keys(lost.op === "add" ? (lost.value as object) : (lost.set as object)), ...Object.keys(value)];
     const diff = itemDiff(kind, had as Lists[K], { ...had, ...pick(value, fields) } as Lists[K]);

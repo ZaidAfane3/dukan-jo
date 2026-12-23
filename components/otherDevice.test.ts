@@ -53,7 +53,7 @@ beforeEach(() => {
   calls = [];
   local = new FakeStorage();
   local.setItem("bastah-account", EMAIL);
-  local.setItem(OUTBOX, JSON.stringify({ "seen-products": 1 }));
+  local.setItem(OUTBOX, JSON.stringify({ "seen-example-list": 1 }));
   me = [401, { result: "other-device" }];
   vi.stubGlobal("fetch", async (path: string, o?: { method?: string }) => {
     calls.push(`${o?.method ?? "GET"} ${path}`);
@@ -68,7 +68,7 @@ describe("signed in on another device", () => {
     expect(went).toEqual([`/signup?tab=login&next=${encodeURIComponent("/orders?tab=new")}`]);
     expect(t.note()).toBe(t.accounts.SIGNED_OUT_OTHER_DEVICE);
     expect(local.getItem("bastah-account")).toBeNull();
-    expect(local.getItem(OUTBOX)).toBe(JSON.stringify({ "seen-products": 1 }));
+    expect(local.getItem(OUTBOX)).toBe(JSON.stringify({ "seen-example-list": 1 }));
     expect(calls.filter((c) => !c.startsWith("GET"))).toEqual([]);
   });
 

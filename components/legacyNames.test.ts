@@ -97,14 +97,14 @@ describe("a merchant signed in before the rename (only the old session cookie)",
 
 describe("the browser's saved keys", () => {
   const before = {
-    "dukkan-outbox:a@b.co": '{"seen-products":1}',
+    "dukkan-outbox:a@b.co": '{"seen-example-list":1}',
     "dukkan-ticket-drafts:a@b.co": '["half a ticket"]',
     "dukkan-account": "a@b.co",
     "acct:a@b.co:seen-products": "[]",
     "seen-lang": "en",
   };
   const after = {
-    "bastah-outbox:a@b.co": '{"seen-products":1}',
+    "bastah-outbox:a@b.co": '{"seen-example-list":1}',
     "bastah-ticket-drafts:a@b.co": '["half a ticket"]',
     "bastah-account": "a@b.co",
     "acct:a@b.co:seen-products": "[]",

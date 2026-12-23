@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Kind, Kinds } from "@/components/store/kinds";
+import "@/components/oldEngineKeys";
 
 const ok = (() => {
   try {
@@ -37,6 +38,11 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
   let slow = 0;
   /* what a save, or a change on its own, meets before the server: a status, no connection, or nothing */
   let put: null | (() => Response | "down" | "lost" | Promise<null> | null) = null;
+  /* the first answer lost, the same sent again answered */
+  const lostOnce = () => {
+    let first = true;
+    return () => (first ? ((first = false), "lost" as const) : null);
+  };
   let win: EventTarget & { location: { reloads: number } };
   let said: string[] = [];
   let note = false;
@@ -128,6 +134,7 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     vi.resetModules();
     const sandbox = await import("@/components/demoSandbox");
     sandbox.installAccounts();
+    await import("@/components/oldEngineKeys");
     const sync = await import("@/components/serverSync");
     const accounts = await import("@/components/accounts");
     const memory = await import("@/components/store/memory");
@@ -168,8 +175,8 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
 
   it("a change saved while the store arrives stays, a key nobody touched takes the server's, and it loads again once", async () => {
     const p = (id: number, name: string) => ({ id, name, price: 5, quantity: 3, kind: "standard", created: id });
-    const s = await signedIn({ "seen-setup": setupOf(), "seen-freedelivery": '{"on":false}', "seen-ig-draft": '{"v":1}', "seen-products": [p(1, "A")], "seen-gone": "1", "seen-tab": "1" });
-    await otherDevice({ "seen-ig-draft": '{"v":2}' });
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-example": '{"on":false}', "seen-other": '{"v":1}', "seen-products": [p(1, "A")], "seen-gone": "1", "seen-tab": "1" });
+    await otherDevice({ "seen-other": '{"v":2}' });
     slow = 1_500;
     const t = await open("reload");
     const load = t.syncOnOpen();
@@ -180,16 +187,16 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     /* another tab of this browser, whose save is its own */
     local.set(`acct:${s.a.email}:seen-tab`, "2");
     expect(await t.sendNow()).toBe("ok");
-    const before = localStorage.getItem("seen-freedelivery")!;
-    localStorage.setItem("seen-freedelivery", '{"on":true}');
-    expect(await t.saveNowWhy("seen-freedelivery", before)).toBe("ok");
+    const before = localStorage.getItem("seen-example")!;
+    localStorage.setItem("seen-example", '{"on":true}');
+    expect(await t.saveNowWhy("seen-example", before)).toBe("ok");
     await load;
     expect(JSON.parse(s.here("seen-setup")!).name).toBe("New");
-    expect(s.here("seen-freedelivery")).toBe('{"on":true}');
+    expect(s.here("seen-example")).toBe('{"on":true}');
     expect(JSON.parse(s.here("seen-products")!)).toHaveLength(2);
     expect(s.here("seen-gone")).toBeNull();
     expect(s.here("seen-tab")).toBe("2");
-    expect(s.here("seen-ig-draft")).toBe('{"v":2}');
+    expect(s.here("seen-other")).toBe('{"v":2}');
     expect(reloads()).toBe(1);
     slow = 0;
     const next = await open("reload");
@@ -206,12 +213,12 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
 
   it("a goal changed while the values are read stays, and what another device changed comes in", async () => {
     const s = await signedIn({ "seen-setup": setupOf(), "seen-goal": "100" });
-    await s.memory.reload();
+    await s.memory.ready("goal", "qr");
     await otherChange("qr", { color: "ink" }, { color: "brand" });
     slow = 800;
     const read = s.memory.reload();
     await sleep(200);
-    expect(await s.memory.change("goal", { amount: 100 }, { amount: 250 })).toEqual({ result: "ok" });
+    expect(await s.memory.change("goal", { amount: 100 }, { amount: 250 })).toEqual({ result: "ok", data: {} });
     expect(s.memory.kindNow("goal")).toEqual({ amount: 250 });
     await read;
     expect(s.memory.kindNow("goal")).toEqual({ amount: 250 });
@@ -292,17 +299,17 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
   }, 30_000);
 
   it("a key saved on its own with nothing waiting under it is undone, not sent later", async () => {
-    const s = await signedIn({ "seen-freedelivery": '{"on":false}' });
+    const s = await signedIn({ "seen-example": '{"on":false}' });
     put = () => "down";
-    localStorage.setItem("seen-freedelivery", '{"on":true}');
-    expect(await s.saveNowWhy("seen-freedelivery", '{"on":false}')).toBe("offline");
-    expect(s.here("seen-freedelivery")).toBe('{"on":false}');
+    localStorage.setItem("seen-example", '{"on":true}');
+    expect(await s.saveNowWhy("seen-example", '{"on":false}')).toBe("offline");
+    expect(s.here("seen-example")).toBe('{"on":false}');
     expect(s.waitingKeys().size).toBe(0);
   }, 30_000);
 
   it("a pause that did not reach the server: the store is shown open, and is never closed later by itself", async () => {
     const s = await signedIn({ "seen-setup": setupOf(), "seen-maintenance": pause(false) });
-    await s.memory.reload();
+    await s.memory.ready("pause");
     put = () => "down";
     const now = s.memory.kindNow("pause")!;
     expect(await s.memory.change("pause", now, { ...now, on: true })).toEqual({ result: "offline" });
@@ -313,7 +320,7 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     const t = await open();
     await t.syncOnOpen();
     expect(await t.sendAllWaiting()).toBe(true);
-    await t.memory.reload();
+    await t.memory.ready("pause");
     expect([await saved("pause"), t.memory.kindNow("pause")]).toEqual([{ on: false, ready: false }, { on: false, ready: false }]);
   }, 30_000);
 
@@ -321,7 +328,7 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     const orders = Array.from({ length: 300 }, (_, i) => ({ id: 1001 + i, customer: "N".repeat(900), created: i + 1, status: "pending", items: [], total: 1 }));
     const pages = [{ id: 1, title: "x".repeat(60_000) }];
     room = 200_000;
-    const s = await signedIn({ "seen-orders": orders, "seen-coupons": [], "seen-freedelivery": '{"on":false}', "seen-big": "b".repeat(60_000), "seen-setup": setupOf() });
+    const s = await signedIn({ "seen-orders": orders, "seen-example": '{"on":false}', "seen-big": "b".repeat(60_000), "seen-setup": setupOf() });
     expect(s.here("seen-orders")).toBeNull();
     expect(s.here("seen-big")).toHaveLength(60_000);
     expect(s.noRoomKeys()).toEqual(["seen-orders"]);
@@ -342,9 +349,9 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect(JSON.parse((await server("seen-orders"))!)).toHaveLength(300);
     /* what fits still works */
     await sleep(1_100);
-    localStorage.setItem("seen-freedelivery", '{"on":true}');
+    localStorage.setItem("seen-example", '{"on":true}');
     expect(await t.sendNow()).toBe("ok");
-    expect(await server("seen-freedelivery")).toBe('{"on":true}');
+    expect(await server("seen-example")).toBe('{"on":true}');
     /* a browser with room */
     room = Infinity;
     const u = await open("reload");
@@ -358,18 +365,18 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect(JSON.parse((await server("seen-orders"))!)).toHaveLength(300);
     /* a new list too big never pushes out one that was here */
     room = [...local].reduce((t, [k, x]) => t + k.length + x.length, 0) + 5_000;
-    await otherDevice({ "seen-pages": JSON.stringify(pages) });
+    await otherDevice({ "seen-example-list": JSON.stringify(pages) });
     const w = await open("reload");
     await w.syncOnOpen();
     expect(s.here("seen-orders")).not.toBeNull();
-    expect(w.noRoomKeys()).toEqual(["seen-pages"]);
+    expect(w.noRoomKeys()).toEqual(["seen-example-list"]);
   }, 60_000);
 
   const bigOrders = (count: number) => Array.from({ length: count }, (_, i) => ({ id: 1001 + i, customer: "N".repeat(900), created: i + 1, status: "pending", items: [], total: 1 }));
   /* what this browser keeps now, and `more` */
   const roomFor = (more: number) => (room = [...local].reduce((t, [k, x]) => t + k.length + x.length, 0) + more);
   const count = async (k: string) => (JSON.parse((await server(k)) ?? "[]") as unknown[]).length;
-  const coupon = (i: number) => ({ id: `c${i}`, code: `CODE${i}`, created: i, used: 0 });
+  const row = (i: number) => ({ id: `c${i}`, code: `CODE${i}`, created: i, used: 0 });
 
   it("no room: another tab touching the list while the store loads never clears its mark, nor saves over the server's", async () => {
     room = 200_000;
@@ -387,39 +394,39 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
   }, 60_000);
 
   it("a list made by a page that never saw the server's is merged with it, never put over it", async () => {
-    const s = await signedIn({ "seen-coupons": [], "seen-setup": setupOf() });
-    await otherDevice({ "seen-coupons": JSON.stringify([1, 2, 3].map(coupon)) });
+    const s = await signedIn({ "seen-example-list": [], "seen-setup": setupOf() });
+    await otherDevice({ "seen-example-list": JSON.stringify([1, 2, 3].map(row)) });
     local.delete(`bastah-base:${s.a.email}`);
     const t = await open();
     await t.syncOnOpen();
-    localStorage.setItem("seen-coupons", JSON.stringify([coupon(9)]));
+    localStorage.setItem("seen-example-list", JSON.stringify([row(9)]));
     await t.sendNow();
     await t.sendAllWaiting();
-    expect(JSON.parse((await server("seen-coupons"))!).map((c: { code: string }) => c.code).sort()).toEqual(["CODE1", "CODE2", "CODE3", "CODE9"]);
-    expect(JSON.parse(s.here("seen-coupons")!)).toHaveLength(4);
+    expect(JSON.parse((await server("seen-example-list"))!).map((c: { code: string }) => c.code).sort()).toEqual(["CODE1", "CODE2", "CODE3", "CODE9"]);
+    expect(JSON.parse(s.here("seen-example-list")!)).toHaveLength(4);
     /* it has seen them now: deleting them all is kept, and so is a new one after */
-    localStorage.setItem("seen-coupons", "[]");
+    localStorage.setItem("seen-example-list", "[]");
     expect(await t.sendNow()).toBe("ok");
-    expect(await count("seen-coupons")).toBe(0);
-    localStorage.setItem("seen-coupons", JSON.stringify([coupon(5)]));
+    expect(await count("seen-example-list")).toBe(0);
+    localStorage.setItem("seen-example-list", JSON.stringify([row(5)]));
     expect(await t.sendNow()).toBe("ok");
-    expect(await count("seen-coupons")).toBe(1);
+    expect(await count("seen-example-list")).toBe(1);
     /* and removing the whole key */
-    localStorage.removeItem("seen-coupons");
+    localStorage.removeItem("seen-example-list");
     expect(await t.sendNow()).toBe("ok");
-    expect(await server("seen-coupons")).toBeNull();
+    expect(await server("seen-example-list")).toBeNull();
   }, 60_000);
 
   it("a removal by a page that never saw the server's list keeps it, and brings it back here", async () => {
-    const s = await signedIn({ "seen-coupons": [], "seen-setup": setupOf() });
-    await otherDevice({ "seen-coupons": JSON.stringify([1, 2].map(coupon)) });
+    const s = await signedIn({ "seen-example-list": [], "seen-setup": setupOf() });
+    await otherDevice({ "seen-example-list": JSON.stringify([1, 2].map(row)) });
     local.delete(`bastah-base:${s.a.email}`);
     const t = await open();
     await t.syncOnOpen();
-    localStorage.removeItem("seen-coupons");
+    localStorage.removeItem("seen-example-list");
     await t.sendNow();
-    expect(await count("seen-coupons")).toBe(2);
-    expect(JSON.parse(s.here("seen-coupons")!)).toHaveLength(2);
+    expect(await count("seen-example-list")).toBe(2);
+    expect(JSON.parse(s.here("seen-example-list")!)).toHaveLength(2);
   }, 60_000);
 
   it("a merged list with no room here leaves the server's whole and is marked", async () => {
@@ -437,48 +444,48 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
 
   it("a new store's first lists are saved as they are", async () => {
     const s = await signedIn({});
-    localStorage.setItem("seen-coupons", JSON.stringify([coupon(1)]));
+    localStorage.setItem("seen-example-list", JSON.stringify([row(1)]));
     localStorage.setItem("seen-orders", JSON.stringify(bigOrders(1)));
     expect(await s.sendNow()).toBe("ok");
-    expect(await count("seen-coupons")).toBe(1);
+    expect(await count("seen-example-list")).toBe(1);
     expect(await count("seen-orders")).toBe(1);
     expect(said).toEqual([]);
   }, 60_000);
 
   it("the server merges a list from an open page of the version before, which names none it never saw", async () => {
-    const s = await signedIn({ "seen-coupons": [1, 2, 3].map(coupon) });
+    const s = await signedIn({ "seen-example-list": [1, 2, 3].map(row) });
     const send = (body: object, h: Record<string, string>) => route.PUT(req("/api/store", "PUT", JSON.stringify(body), h));
-    const r = await send({ set: { "seen-coupons": JSON.stringify([coupon(9)]) }, remove: [] }, { "x-dukkan-client": "1", "x-dukkan-account": encodeURIComponent(s.a.email) });
-    expect(JSON.parse(((await r.json()) as { rewritten: Record<string, string> }).rewritten["seen-coupons"])).toHaveLength(4);
-    expect(await count("seen-coupons")).toBe(4);
+    const r = await send({ set: { "seen-example-list": JSON.stringify([row(9)]) }, remove: [] }, { "x-dukkan-client": "1", "x-dukkan-account": encodeURIComponent(s.a.email) });
+    expect(JSON.parse(((await r.json()) as { rewritten: Record<string, string> }).rewritten["seen-example-list"])).toHaveLength(4);
+    expect(await count("seen-example-list")).toBe(4);
   }, 60_000);
 
   it("the account's new email keeps the versions and the outbox in a nearly full browser", async () => {
-    const s = await signedIn({ "seen-coupons": Array.from({ length: 300 }, (_, i) => coupon(i)), "seen-setup": setupOf() });
+    const s = await signedIn({ "seen-example-list": Array.from({ length: 300 }, (_, i) => row(i)), "seen-setup": setupOf() });
     put = () => "down";
-    localStorage.setItem("seen-freedelivery", '{"on":true}');
+    localStorage.setItem("seen-example", '{"on":true}');
     await s.sendNow();
     local.set(`bastah-ticket-drafts:${s.a.email}`, "draft");
     roomFor(40);
     const to = `a-much-longer-name-${s.a.email}`;
     s.renameAccount(s.a.email, to);
     const bases = JSON.parse(local.get(`bastah-base:${to}`)!) as Record<string, { v: string }>;
-    expect(bases["seen-coupons"].v).toBeTruthy();
-    expect(local.get(`bastah-outbox:${to}`)).toContain("seen-freedelivery");
+    expect(bases["seen-example-list"].v).toBeTruthy();
+    expect(local.get(`bastah-outbox:${to}`)).toContain("seen-example");
     expect(local.get(`bastah-ticket-drafts:${to}`)).toBe("draft");
     expect([...local.keys()].filter((k) => k.startsWith("bastah-") && k.endsWith(`:${s.a.email}`) && !k.includes(to))).toEqual([]);
   }, 60_000);
 
   it("a full browser says it was not saved at every press, and the link is not shown as done; the switch needs no room here", async () => {
-    const s = await signedIn({ "seen-setup": setupOf(), "seen-maintenance": pause(true), "seen-freedelivery": '{"on":false}' });
-    await s.memory.reload();
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-maintenance": pause(true), "seen-example": '{"on":false}' });
+    await s.memory.ready("pause");
     roomFor(5);
     const { canUndo, offerUndo, undoShowing } = await import("@/components/undo");
     const { saveSetup } = await import("@/components/setup");
     const { openStore, undoStatus } = await import("@/components/StoreStatus");
     for (let i = 1; i <= 3; i++) {
       const offered = offerUndo({ scope: "x", label: () => "Saved", undo: () => true });
-      expect(() => localStorage.setItem("seen-freedelivery", JSON.stringify({ on: true, x: "y".repeat(100) }))).toThrow();
+      expect(() => localStorage.setItem("seen-example", JSON.stringify({ on: true, x: "y".repeat(100) }))).toThrow();
       expect([undoShowing(offered), undoShowing(offerUndo({ scope: "x", label: () => "Saved", undo: () => true })), canUndo()]).toEqual([false, false, false]);
       expect(await s.sendNow()).toBe("refused");
       expect(said).toEqual(Array(i).fill("too-big"));
@@ -491,7 +498,7 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect(await s.saveNowWhy("seen-setup", before)).toBe("refused");
     expect(JSON.parse((await server("seen-setup"))!).slug).toBe("");
     roomFor(0);
-    expect(await openStore()).toEqual({ result: "ok" });
+    expect(await openStore()).toEqual({ result: "ok", data: {} });
     expect((await saved("pause")).on).toBe(false);
     expect(await undoStatus(false)).toBe(true);
     expect((await saved("pause")).on).toBe(true);
@@ -499,7 +506,7 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
 
   it("a link or a switch the server kept though its answer was lost is saved", async () => {
     const s = await signedIn({ "seen-setup": setupOf(), "seen-maintenance": pause(false) });
-    await s.memory.reload();
+    await s.memory.ready("pause");
     const { undoStatus } = await import("@/components/StoreStatus");
     put = () => "lost";
     const before = localStorage.getItem("seen-setup")!;
@@ -508,6 +515,7 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect(await s.saveNowWhy("seen-setup", before)).toBe("ok");
     expect(s.here("seen-setup")).toBe(linked);
     expect(s.waitingKeys().size).toBe(0);
+    put = lostOnce();
     expect(await undoStatus(false)).toBe(true);
     expect([(await saved("pause")).on, s.memory.kindNow("pause")!.on]).toEqual([true, true]);
     /* with an earlier change still waiting under it */
@@ -523,7 +531,7 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
   }, 60_000);
 
   it("the last product id and order number only go up, here and on the server", async () => {
-    const s = await signedIn({ "seen-products": [], "seen-coupons": [], "seen-product-last-id": "3", "seen-order-last-number": "1003" });
+    const s = await signedIn({ "seen-products": [], "seen-example-list": [], "seen-product-last-id": "3", "seen-order-last-number": "1003" });
     await otherDevice({ "seen-product-last-id": "6", "seen-order-last-number": "1009" });
     await s.pullOnlineKeys();
     expect(s.here("seen-product-last-id")).toBe("6");
@@ -536,13 +544,13 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect([await server("seen-product-last-id"), await server("seen-order-last-number")]).toEqual(["6", "1009"]);
   }, 60_000);
 
-  it.each(["here", "reload"] as const)("the first discount, undone after its answer was lost, ends deleted (%s)", async (how) => {
+  it.each(["here", "reload"] as const)("the first item of a list, undone after its answer was lost, ends deleted (%s)", async (how) => {
     let s = { ...(await signedIn({ "seen-setup": setupOf() })) };
     put = () => "lost";
-    localStorage.setItem("seen-coupons", JSON.stringify([coupon(1)]));
+    localStorage.setItem("seen-example-list", JSON.stringify([row(1)]));
     expect(await s.sendNow()).toBe("waiting");
     put = how === "reload" ? () => "down" : null;
-    localStorage.removeItem("seen-coupons");
+    localStorage.removeItem("seen-example-list");
     if (how === "reload") {
       await s.sendNow();
       put = null;
@@ -551,68 +559,68 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
       expect(await t.sendAllWaiting()).toBe(true);
       s = { ...s, ...t };
     } else expect(await s.sendNow()).toBe("ok");
-    expect(await server("seen-coupons")).toBeNull();
-    expect(s.here("seen-coupons")).toBeNull();
+    expect(await server("seen-example-list")).toBeNull();
+    expect(s.here("seen-example-list")).toBeNull();
     expect(said).toEqual([]);
   }, 60_000);
 
   it("deleted while down, after an add whose answer was lost: gone after a reload, another device's stays", async () => {
-    const s = await signedIn({ "seen-setup": setupOf(), "seen-coupons": [coupon(9)] });
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-example-list": [row(9)] });
     put = () => "lost";
-    localStorage.setItem("seen-coupons", JSON.stringify([coupon(1), coupon(9)]));
+    localStorage.setItem("seen-example-list", JSON.stringify([row(1), row(9)]));
     await s.sendNow();
     put = () => "down";
-    localStorage.setItem("seen-coupons", JSON.stringify([coupon(9)]));
+    localStorage.setItem("seen-example-list", JSON.stringify([row(9)]));
     await s.sendNow();
     put = null;
-    await otherDevice({ "seen-coupons": JSON.stringify([coupon(1), coupon(9), coupon(7)]) });
+    await otherDevice({ "seen-example-list": JSON.stringify([row(1), row(9), row(7)]) });
     const t = await open("reload");
     await t.syncOnOpen();
     expect(await t.sendAllWaiting()).toBe(true);
-    expect(JSON.parse((await server("seen-coupons"))!).map((c: { id: string }) => c.id).sort()).toEqual(["c7", "c9"]);
-    expect(JSON.parse(s.here("seen-coupons")!)).toHaveLength(2);
+    expect(JSON.parse((await server("seen-example-list"))!).map((c: { id: string }) => c.id).sort()).toEqual(["c7", "c9"]);
+    expect(JSON.parse(s.here("seen-example-list")!)).toHaveLength(2);
     /* the whole list undone the same way: what the other device added stays, here too */
     const u = await signedIn({ "seen-setup": setupOf() });
     put = () => "lost";
-    localStorage.setItem("seen-coupons", JSON.stringify([coupon(1)]));
+    localStorage.setItem("seen-example-list", JSON.stringify([row(1)]));
     await u.sendNow();
     put = null;
-    await otherDevice({ "seen-coupons": JSON.stringify([coupon(1), coupon(7)]) });
-    localStorage.removeItem("seen-coupons");
+    await otherDevice({ "seen-example-list": JSON.stringify([row(1), row(7)]) });
+    localStorage.removeItem("seen-example-list");
     expect(await u.sendNow()).toBe("ok");
-    expect(JSON.parse((await server("seen-coupons"))!).map((c: { id: string }) => c.id)).toEqual(["c7"]);
-    expect(JSON.parse(u.here("seen-coupons")!)).toHaveLength(1);
+    expect(JSON.parse((await server("seen-example-list"))!).map((c: { id: string }) => c.id)).toEqual(["c7"]);
+    expect(JSON.parse(u.here("seen-example-list")!)).toHaveLength(1);
   }, 60_000);
 
   it("a Save pressed after a lost answer says it saved, once the server has it", async () => {
-    const s = await signedIn({ "seen-setup": setupOf(), "seen-coupons": [coupon(1)], "seen-freedelivery": '{"on":false}' });
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-example-list": [row(1)], "seen-example": '{"on":false}' });
     put = () => "lost";
-    localStorage.setItem("seen-coupons", JSON.stringify([{ ...coupon(1), code: "TWO" }]));
+    localStorage.setItem("seen-example-list", JSON.stringify([{ ...row(1), code: "TWO" }]));
     expect(await s.sendNow()).toBe("waiting");
     await s.flushSaves();
     put = null;
-    const three = JSON.stringify([{ ...coupon(1), code: "THREE" }]);
-    localStorage.setItem("seen-coupons", three);
+    const three = JSON.stringify([{ ...row(1), code: "THREE" }]);
+    localStorage.setItem("seen-example-list", three);
     expect(await s.sendNow()).toBe("ok");
-    expect(await server("seen-coupons")).toBe(three);
+    expect(await server("seen-example-list")).toBe(three);
     expect(note).toBe(false);
     /* the page writes its list just after the press, with the note of the outage still there */
     put = () => "down";
-    localStorage.setItem("seen-coupons", "[]");
+    localStorage.setItem("seen-example-list", "[]");
     await s.sendNow();
     put = null;
     const press = s.sendNow();
-    localStorage.setItem("seen-coupons", three);
+    localStorage.setItem("seen-example-list", three);
     expect(await press).toBe("ok");
-    expect(await server("seen-coupons")).toBe(three);
+    expect(await server("seen-example-list")).toBe(three);
     /* a save sent as the tab was hidden, then lost: never "saved" */
     put = () => sleep(300).then(() => { throw new Error("offline"); });
-    localStorage.setItem("seen-freedelivery", '{"on":true}');
+    localStorage.setItem("seen-example", '{"on":true}');
     void s.flushSaves({ quick: true });
     expect(await s.sendNow()).toBe("waiting");
   }, 60_000);
 
-  it.each(["seen-freedelivery", "seen-design-draft", "seen-ig-draft", "seen-setup"])("%s: a change left waiting never goes over a newer one of another device, and says so", async (k) => {
+  it.each(["seen-example", "seen-design-draft", "seen-setup"])("%s: a change left waiting never goes over a newer one of another device, and says so", async (k) => {
     const v = (x: string) => (k === "seen-setup" ? setupOf({ name: x }) : JSON.stringify({ on: true, x }));
     for (const how of ["other", "own", "gone", "old", "open"] as const) {
       const s = await signedIn({ "seen-setup": setupOf(), [k]: v("first") });
@@ -652,7 +660,7 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     };
     const s = await signedIn({ "seen-setup": setupOf() });
     const { KINDS } = await import("@/components/store/kinds");
-    await s.memory.reload();
+    await s.memory.ready(kind);
     await change(s, first);
     put = () => "down";
     expect(await change(s, mine)).toEqual({ result: "offline" });
@@ -665,12 +673,20 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     const t = await open();
     await t.syncOnOpen();
     expect(await t.sendAllWaiting()).toBe(true);
-    await t.memory.reload();
+    await t.memory.ready(kind);
     expect([await saved(kind), t.memory.kindNow(kind)]).toMatchObject([newer, newer]);
     /* his own, with the answer lost, and changed again since */
+    put = lostOnce();
+    expect(await change(t, mine)).toEqual({ result: "ok", data: {} });
+    expect(await change(t, first)).toEqual({ result: "ok", data: {} });
+    /* lost both times: said as no connection, and the next one first hears what the server kept */
     put = () => "lost";
-    expect(await change(t, mine)).toEqual({ result: "ok" });
-    expect(await change(t, mine2)).toEqual({ result: "ok" });
+    expect(await change(t, mine)).toEqual({ result: "offline" });
+    expect(await saved(kind)).toMatchObject(mine);
+    put = null;
+    expect(await change(t, mine2)).toEqual({ result: "changed" });
+    expect(t.memory.kindNow(kind)).toMatchObject(mine);
+    expect(await change(t, mine2)).toEqual({ result: "ok", data: {} });
     expect([await saved(kind), t.memory.kindNow(kind)]).toMatchObject([mine2, mine2]);
     expect(s.here(KINDS[kind].key)).toBeNull();
     expect(said).toEqual([]);

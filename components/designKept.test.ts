@@ -2,6 +2,7 @@
    background met by a limit, a damaged file or a server that can't be asked never takes the store's own away; and a
    picture the server no longer has is said. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "./oldEngineKeys";
 
 class FakeStorage {
   [k: string]: unknown;
@@ -93,7 +94,7 @@ const last = (k: string) => puts.findLast((s) => k in s)?.[k];
 
 beforeEach(() => {
   sync.dropSaves();
-  for (const k of [D, DRAFT, "seen-themes", "seen-pages", "seen-freedelivery"]) localStorage.removeItem(k);
+  for (const k of [D, DRAFT, "seen-themes", "seen-pages", "seen-example"]) localStorage.removeItem(k);
   sync.dropSaves();
   puts.length = said.length = 0;
   live = {};
@@ -117,9 +118,9 @@ describe("a new background", () => {
     const mine = design(bg(chosen()));
     localStorage.setItem(D, mine);
     localStorage.setItem("seen-themes", `{"active":"x"}`);
-    localStorage.setItem("seen-freedelivery", "{}");
+    localStorage.setItem("seen-example", "{}");
     expect(await sync.sendNow()).toBe("waiting");
-    expect(puts.map((s) => Object.keys(s))).toEqual([["seen-freedelivery"]]);
+    expect(puts.map((s) => Object.keys(s))).toEqual([["seen-example"]]);
     expect(localStorage.getItem(D)).toBe(mine);
     expect([...sync.waitingKeys()].sort()).toEqual([D, "seen-themes"]);
     asked = true;

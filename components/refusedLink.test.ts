@@ -3,6 +3,7 @@
    is called saved before the server has it, and it always ends. Also the "not saved yet" note after a quick save, and
    one key at fault never taking the others of its request with it. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "./oldEngineKeys";
 
 class FakeStorage {
   kept = new Map<string, string>();
@@ -77,11 +78,11 @@ let designKept = 0;
 win.addEventListener(DESIGN_KEPT, () => designKept++);
 win.addEventListener(SAVE_REFUSED, (e) => said.push((e as CustomEvent<string>).detail));
 win.addEventListener(SAVE_WAITING, (e) => (note = (e as CustomEvent<boolean>).detail));
-const three = ["seen-freedelivery", "seen-setup", "seen-storefront"];
+const three = ["seen-example", "seen-setup", "seen-storefront"];
 const saveDesign = (slug: string, design = '{"d":1}') => {
   localStorage.setItem("seen-setup", setup(slug));
   localStorage.setItem("seen-storefront", design);
-  localStorage.setItem("seen-freedelivery", '{"on":true}');
+  localStorage.setItem("seen-example", '{"on":true}');
 };
 
 beforeEach(async () => {
@@ -98,14 +99,14 @@ beforeEach(async () => {
 
 describe("a refused store link with a design beside it", () => {
   for (const had of ["", "old"])
-    it(`keeps the design and the free delivery, sent together with ${had || "no"} link`, async () => {
+    it(`keeps the design and another setting, sent together with ${had || "no"} link`, async () => {
       if (had) db.set("seen-setup", setup(had));
       bad.add("lost");
       saveDesign("lost");
       expect(await sendNow()).toBe("refused");
       expect(sent).toEqual([three, three]);
       expect(db.get("seen-storefront")).toBe('{"d":1}');
-      expect(db.get("seen-freedelivery")).toBe('{"on":true}');
+      expect(db.get("seen-example")).toBe('{"on":true}');
       expect(designKept).toBe(1);
       expect(db.get("seen-setup")).toBe(setup(had));
       expect(localStorage.getItem("seen-setup")).toBe(setup(had));
@@ -171,18 +172,18 @@ describe("a refused store link with a design beside it", () => {
 });
 
 describe("one key at fault in a request", () => {
-  it("a design too big does not take the setup and the free delivery with it", async () => {
+  it("a design too big does not take the setup and another setting with it", async () => {
     big = "seen-storefront";
     saveDesign("mine");
     expect(await sendNow()).toBe("refused");
-    expect([...db.keys()].sort()).toEqual(["seen-freedelivery", "seen-setup"]);
+    expect([...db.keys()].sort()).toEqual(["seen-example", "seen-setup"]);
     expect(designKept).toBe(0);
     expect(said).toEqual(["design-too-big"]);
   });
   it("a refusal with no words of its own is still said", async () => {
     const f = globalThis.fetch;
     vi.stubGlobal("fetch", async () => reply(403, { result: "forbidden" }));
-    localStorage.setItem("seen-ig-draft", "7");
+    localStorage.setItem("seen-example", "7");
     expect(await sendNow()).toBe("refused");
     vi.stubGlobal("fetch", f);
     expect(said).toEqual(["invalid"]);
@@ -193,7 +194,7 @@ describe("one key at fault in a request", () => {
 describe("the note that changes are not saved yet", () => {
   it("goes when the quick save of a hidden tab took the last one, not before", async () => {
     putDown = true;
-    localStorage.setItem("seen-ig-draft", "8");
+    localStorage.setItem("seen-example", "8");
     expect(await sendNow()).toBe("waiting");
     expect(note).toBe(true);
     putDown = false;
@@ -210,11 +211,11 @@ describe("the note that changes are not saved yet", () => {
   });
   it("goes when one key sent on its own was the last one", async () => {
     putDown = true;
-    localStorage.setItem("seen-freedelivery", '{"on":true}');
+    localStorage.setItem("seen-example", '{"on":true}');
     await sendNow();
     expect(note).toBe(true);
     putDown = false;
-    expect(await saveNow("seen-freedelivery", "")).toBe(true);
+    expect(await saveNow("seen-example", "")).toBe(true);
     expect(note).toBe(false);
   });
 });

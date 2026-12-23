@@ -3,20 +3,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { spanText } from "./arCount";
 import { brandName, content, type Lang } from "./content";
-import { dropUndos, listUndo, offerUndo } from "./undo";
+import { dropUndos, offerUndo } from "./undo";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { searchMatches } from "./foldText";
-import { REMINDER_MAX, cleanReminder, parseList, typedCount, type Reminder } from "./records";
+import { REMINDER_MAX, typedCount, type Reminder } from "./records";
 import { cleanLine, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { usePageTitle } from "./pageTitle";
 import { EmptyState } from "./dash/EmptyState";
-import { storageEventIs } from "./demoSandbox";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
+import { Skeleton } from "./Skeleton";
+import { toast } from "./dash/Toast";
+import type { Outcome } from "./store/backend";
+import { addItem, removeItem, restoreItem, setItem, undone, useKind } from "./store/memory";
+import { tempId } from "./store/ops";
+import { KindFailed, notKept } from "./store/words";
 
-
-const KEYS = { abandoned: "seen-reminders", repurchase: "seen-repurchase" };
+const LISTS = { abandoned: "reminders", repurchase: "repurchase" } as const;
 const field =
   "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 
@@ -173,27 +177,17 @@ const repurchase = {
   },
 };
 
-/* What is saved is checked again when it is read: storage can hold old, broken or hand-changed reminders */
-function load(key: string): Reminder[] {
-  try {
-    return parseList(localStorage.getItem(key), cleanReminder);
-  } catch {
-    return [];
-  }
-}
-
 /* how long a reminder waits: "1 hour", "3 days"; «ساعة واحدة», «يومان», «3 أيام», «30 يومًا» */
 export const waitText = (n: number, unit: number, ar: boolean): string =>
   spanText(n, unit === 0 ? "hour" : "day", ar ? "ar" : "en", { subject: true, alone: true });
 
 export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurchase" }) {
   const { lang } = usePrefs();
-  const KEY = KEYS[kind];
+  const which = LISTS[kind];
   const c = kind === "repurchase" ? { ...copy[lang], ...repurchase[lang] } : copy[lang];
   const m = content[lang].marketing;
 
-  const [list, setList] = useState<Reminder[]>([]);
-  const [ready, setReady] = useState(false);
+  const { state, shown: list } = useKind(which);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [confirm, setConfirm] = useState<number | null>(null);
@@ -211,64 +205,25 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
   const tbodyRef = useRef<HTMLTableSectionElement>(null);
   /* the delete question's "Cancel": it takes the focus when the question opens, as in the mock-up, so Enter never deletes */
   const askNoRef = useRef<HTMLButtonElement>(null);
-  /* the list as it is now, for an undo (it checks nothing changed since) */
-  const listNow = useRef<Reminder[]>([]);
-  /* the list as read from storage: not saved back (only a change he makes is), so opening the page on a device with an
-     older copy never sends that copy over a newer one */
-  const loadedList = useRef<Reminder[] | null>(null);
+  /* the form's own mark: pressed again it adds the same one */
+  const [formId, setFormId] = useState(tempId);
+  /* its undos go when the page closes */
+  const here = useRef(true);
   useEffect(() => {
-    listNow.current = list;
-  }, [list]);
-  /* only this page can put its list back: its undos go when it closes */
-  useEffect(() => () => dropUndos(KEY), [KEY]);
-  /** A change to the reminders, saved like any edit (below), with an Undo at the bottom that puts back exactly the
-      reminders it changed, unless one of them changed again since */
-  const change = (next: Reminder[], label: (l: Lang) => string) => {
-    const before = listNow.current;
-    listNow.current = next;
-    setList(next);
-    offerUndo({
-      scope: KEY,
-      label,
-      undo: listUndo({
-        before,
-        after: next,
-        key: (x) => x.id,
-        now: () => listNow.current,
-        put: (l) => {
-          listNow.current = l;
-          setList(l);
-          setConfirm(null);
-        },
-      }),
-    });
+    here.current = true;
+    return () => {
+      here.current = false;
+      dropUndos(which);
+    };
+  }, [which]);
+
+  /** What became of a change: not kept, he is told why; kept, an Undo at the bottom that sends the other way */
+  const said = (o: Outcome, label: (l: Lang) => string, undo: () => Promise<Outcome>) => {
+    if (o.result !== "ok") toast({ key: which, title: notKept[lang][o.result], tone: "bad" });
+    else if (here.current) offerUndo({ scope: which, label, undo: () => (setConfirm(null), undo().then((x) => undone(x))) });
   };
 
   usePageTitle(`${brandName(lang)} | ${c.title}`);
-
-  useEffect(() => {
-    const read = () => {
-      const l = load(KEY);
-      loadedList.current = l;
-      setList(l);
-    };
-    read();
-    setReady(true);
-    /* His save was merged with another device's reminders (serverSync.ts mergeStale), or another tab changed them: take
-       that list, so this page never writes its older one back over it */
-    const onStorage = (e: StorageEvent) => storageEventIs(e, KEY) && read();
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [KEY]);
-
-  useEffect(() => {
-    if (!ready || list === loadedList.current) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify(list));
-    } catch {
-      /* storage unavailable */
-    }
-  }, [list, ready, KEY]);
 
   useEffect(() => {
     if (!creating) return;
@@ -310,7 +265,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
 
   /* typing in a box clears its own mistake, as in Settings */
   const fixed = (k: keyof typeof errors) => setErrors((x) => (x[k] ? { ...x, [k]: undefined } : x));
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next: typeof errors = {};
     const amt = Number(amount);
@@ -321,10 +276,12 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
     setErrors(next);
     if (Object.keys(next).length) return;
 
-    const l = listNow.current;
-    const id = l.reduce((mx, r) => Math.max(mx, r.id), 0) + 1;
     const made = cleanLine(name, REMINDER_MAX.name);
-    change([...l, { id, name: made, amount: Math.floor(amt), unit, channel, discount: Math.floor(disc), active: true }], (x) => copy[x].undoAdded(made));
+    const r = await addItem(which, formId, { name: made, amount: Math.floor(amt), unit, channel, discount: Math.floor(disc), active: true }, { last: true });
+    const item = r.result === "ok" ? r.items?.[which]?.[0]?.value : null;
+    said(r, (x) => copy[x].undoAdded(made), () => (item ? removeItem(which, item.id, item) : Promise.resolve({ result: "changed" })));
+    if (r.result !== "ok") return;
+    setFormId(tempId());
     setName("");
     setAmount("1");
     setUnit(0);
@@ -332,16 +289,19 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
     setDiscount("0");
     setCreating(false);
     setQuery("");
-    flashRow(id, true);
+    if (item) flashRow(item.id, true);
   };
-  const toggle = (r: Reminder) => {
-    change(listNow.current.map((x) => (x.id === r.id ? { ...x, active: !x.active } : x)), (x) => (r.active ? copy[x].undoPaused : copy[x].undoResumed)(r.name));
+  /* shown at once, before the answer */
+  const putActive = (was: Reminder, next: Reminder) => setItem(which, was, next, { show: (l) => l.map((x) => (x.id === next.id ? { ...x, active: next.active } : x)) });
+  const toggle = async (r: Reminder) => {
+    const next = { ...r, active: !r.active };
     setConfirm(null);
     flashRow(r.id);
+    said(await putActive(r, next), (x) => (r.active ? copy[x].undoPaused : copy[x].undoResumed)(r.name), () => putActive(next, r));
   };
-  const remove = (r: Reminder) => {
-    change(listNow.current.filter((x) => x.id !== r.id), (x) => copy[x].undoDeleted(r.name));
+  const remove = async (r: Reminder) => {
     setConfirm(null);
+    said(await removeItem(which, r.id), (x) => copy[x].undoDeleted(r.name), () => restoreItem(which, r.id));
   };
 
   /* Nothing sends these reminders yet (owner's decision, 23 Nov 2026): the "New reminder" button stays greyed with a
@@ -414,7 +374,11 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
           </label>
           )}
 
-          {list.length === 0 ? (
+          {state === "loading" ? (
+            <Skeleton className="h-[260px] !rounded-[18px]" />
+          ) : state === "failed" ? (
+            <KindFailed lang={lang} kinds={[which]} />
+          ) : list.length === 0 ? (
             /* nothing saved yet: the page's icon, a line on what reminders do, and the (coming soon) button */
             <EmptyState icon={<Icon2 name={kind === "repurchase" ? "back" : "bell"} size={48} />} title={c.emptyTitle} hint={c.emptyHint} action={newButton} />
           ) : shown.length === 0 ? (

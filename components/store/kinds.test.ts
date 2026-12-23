@@ -14,6 +14,7 @@ import { ONLINE_KEYS as SERVER_ONLINE_KEYS } from "@/server/storeOrders";
 import { VERSIONED } from "@/server/store/rules/lists";
 import { applyChange, onTop, readChange, type Change } from "./apply";
 import { KIND_KEYS, KIND_NAMES, keyOf, KINDS, LISTS, ONE, readKind, SOON, type Kind, type ListKind, type Row } from "./kinds";
+import "@/components/oldEngineKeys";
 
 /* a save let through its first checks asks the database: no test here has one */
 vi.mock("@/server/db", async (real) => ({ ...(await real<object>()), db: async () => { throw new Error("asked the database"); } }));
@@ -30,9 +31,9 @@ describe.each(ALL.filter((k) => !SOON.includes(k)))("%s", (kind) => {
     const no = { status: 400, body: { result: "invalid" } };
     const text = textOf(kind, readKind(kind, null));
     expect(await saveStore({ id: "1" }, { set: { [key]: text } }, true)).toEqual(no);
-    expect(await saveStore({ id: "1" }, { set: { "seen-freedelivery": "{}", [key]: text } }, true)).toEqual(no);
+    expect(await saveStore({ id: "1" }, { set: { "seen-example": "{}", [key]: text } }, true)).toEqual(no);
     expect(await saveStore({ id: "1" }, { remove: [key] }, true)).toEqual(no);
-    expect(await saveStore({ id: "1" }, { set: { "seen-freedelivery": "{}" }, remove: [key] }, false)).toEqual(no);
+    expect(await saveStore({ id: "1" }, { set: { "seen-example": "{}" }, remove: [key] }, false)).toEqual(no);
   });
 
   it("is in none of the old engine's lists", () => {
@@ -49,13 +50,13 @@ describe.each(ALL.filter((k) => !SOON.includes(k)))("%s", (kind) => {
 });
 
 it("a key that is no kind still goes through that save", async () => {
-  await expect(saveStore({ id: "1" }, { set: { "seen-freedelivery": "{}" } }, true)).rejects.toThrow("asked the database");
+  await expect(saveStore({ id: "1" }, { set: { "seen-example": "{}" } }, true)).rejects.toThrow("asked the database");
   expect(new Set(ALL.map(keyOf)).size).toBe(ALL.length);
 });
 
-it.each([...SOON])("%s, still saved the old way, goes through that save too", async (kind) => {
-  expect(KIND_KEYS).not.toContain(keyOf(kind));
-  await expect(saveStore({ id: "1" }, { set: { [keyOf(kind)]: "[]" } }, true)).rejects.toThrow("asked the database");
+it("a kind still saved the old way goes through that save too", async () => {
+  expect(KIND_KEYS).toEqual(ALL.filter((k) => !SOON.includes(k)).map(keyOf));
+  for (const kind of SOON) await expect(saveStore({ id: "1" }, { set: { [keyOf(kind)]: "[]" } }, true), kind).rejects.toThrow("asked the database");
 });
 
 describe("read twice gives the same", () => {
