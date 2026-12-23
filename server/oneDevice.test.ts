@@ -45,8 +45,8 @@ describe("one device at a time", () => {
   });
 
   it("merchant routes say why he is signed out", () => {
-    /* the visitor's own answers: a guest's import, and the 2-step code of a sign-in that is not finished */
-    const own: Record<string, number> = { "app/api/instagram/guard.ts": 1 };
+    /* a guest's import, and signedOut itself */
+    const own: Record<string, number> = { "app/api/instagram/guard.ts": 1, "server/auth.ts": 1 };
     for (const f of files.filter((x) => /\bcurrentAccount\(/.test(text(x)))) {
       const plain = text(f).match(/answer\(\{ result: "(none|signed-out)"[^)]*\}, 401\)/g)?.length ?? 0;
       expect(plain, f).toBe(own[f] ?? 0);

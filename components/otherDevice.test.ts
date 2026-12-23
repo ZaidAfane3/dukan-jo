@@ -44,6 +44,7 @@ async function tab(at = "/orders?tab=new", session = new FakeStorage()) {
   vi.stubGlobal("sessionStorage", session);
   vi.stubGlobal("navigator", { cookieEnabled: false });
   vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible", cookie: "", documentElement: { lang: "en" } }));
+  (await import("./demoSandbox")).installAccounts();
   const accounts = await import("./accounts");
   return { win, session, accounts, note: () => session.getItem(accounts.SIGNED_OUT_NOTE) };
 }
@@ -64,7 +65,7 @@ describe("signed in on another device", () => {
   it("a page opened: sign in, back to the same page, with the reason; unsent changes stay and nothing is sent", async () => {
     const t = await tab();
     await t.accounts.syncOnOpen();
-    expect(went).toEqual([`/signup?mode=login&next=${encodeURIComponent("/orders?tab=new")}`]);
+    expect(went).toEqual([`/signup?tab=login&next=${encodeURIComponent("/orders?tab=new")}`]);
     expect(t.note()).toBe(t.accounts.SIGNED_OUT_OTHER_DEVICE);
     expect(local.getItem("bastah-account")).toBeNull();
     expect(local.getItem(OUTBOX)).toBe(JSON.stringify({ "seen-products": 1 }));

@@ -38,7 +38,7 @@ const params = <T extends Record<string, string>>(p: T) => ({ params: Promise.re
 
 describe("a merchant's routes", () => {
   it("signed out: 401, nothing read", async () => {
-    expect(await result(await orders.GET(request("/api/orders")))).toEqual({ status: 401, body: { result: "signed-out" } });
+    expect(await result(await orders.GET(request("/api/orders")))).toEqual({ status: 401, body: { result: "none" } });
   });
 
   it("a made-up or too long session cookie: still signed out", async () => {
