@@ -3,7 +3,7 @@
      LOCAL_PG=1 DATABASE_URL=postgres://.../bastah_change_test npx vitest run server/store/change.pg.test.ts */
 import { NextRequest, NextResponse } from "next/server";
 import pg from "pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { REQUEST_KEY } from "@/components/sendChange";
 
 /* the emails the server would send, once a test switches them on */
@@ -486,5 +486,236 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
     expect((await put(s, { set: other })).status).toBe(200);
     expect(JSON.parse(String(await kept(s, "seen-example")))).toMatchObject({ on: true, min: 20 });
     expect(await kinds(s, "goal")).toEqual({ result: "ok", rev: 2, values: { goal: { amount: 5 } } });
+  });
+
+  /* ---------------- a list ---------------- */
+
+  const id = (k: number) => `n${String(k).padStart(8, "0")}`;
+  const row = (k: number, name = `R${k}`) => ({ id: k, name, amount: 1, unit: 0, channel: 0, discount: 0, active: true });
+  const onRow = (s: Store, k: number | string, op: object, headers?: Record<string, string>) => raw(s, `reminders/${encodeURIComponent(k)}`, [{ kind: "reminders", id: String(k), ...op }], headers);
+  const { id: _, ...typed } = row(0, "New");
+  const rows = async (s: Store) => JSON.parse((await kept(s, "seen-reminders")) ?? "[]") as (ReturnType<typeof row> & { removed?: number })[];
+  const three = () => store({ "seen-reminders": [row(1), row(2), row(3)] });
+
+  it("of a list: each op sent twice is done once, and each answer goes on from the version before it", async () => {
+    const s = await three();
+    const steps: [number | string, object, { id: string; at: number; value: object | null }[]][] = [
+      [id(1), { op: "add", value: typed, last: true }, [{ id: "4", at: 3, value: { ...typed, id: 4 } }]],
+      [2, { op: "set", was: { name: "R2" }, set: { name: "Two" } }, [{ id: "2", at: 1, value: row(2, "Two") }]],
+      [2, { op: "remove" }, [{ id: "2", at: -1, value: null }]],
+      [2, { op: "restore" }, [{ id: "2", at: 1, value: row(2, "Two") }]],
+    ];
+    let at = (await raw(s, "of=reminders")).body.versions.reminders as string;
+    for (const [i, [k, op, items]] of steps.entries()) {
+      /* a list that numbers its items knows one sent again by its request only */
+      const key = op === steps[0][1] ? { [REQUEST_KEY]: "change-test-list-add" } : undefined;
+      const first = await onRow(s, k, op, key);
+      expect(first, JSON.stringify(op)).toMatchObject({ status: 200, body: { result: "ok", rev: i + 1, versions: { reminders: { from: at } } } });
+      /* (an id made by a page is answered with the one the list gave) */
+      if (op === steps[0][1]) expect(first.body.items.reminders.map((x: { value: object }) => x.value)).toEqual([items[0].value]);
+      else expect(first.body.items.reminders).toEqual(items);
+      const { to } = first.body.versions.reminders as { to: string };
+      expect(to).not.toBe(at);
+      const twice = await onRow(s, k, op, key);
+      if (key) expect(twice).toEqual(first);
+      else expect(twice.body, JSON.stringify(op)).toMatchObject({ result: "ok", rev: i + 1, versions: { reminders: { from: to, to } } });
+      at = to;
+    }
+    expect((await raw(s, "of=reminders")).body).toMatchObject({ rev: 4, versions: { reminders: at }, values: { reminders: [row(1), row(2, "Two"), row(3), { ...typed, id: 4 }] } });
+  });
+
+  it("of a list: a removed one is kept for a day, never read, and then gone", async () => {
+    const s = await three();
+    await onRow(s, 2, { op: "remove" });
+    expect((await rows(s)).map((x) => [x.id, typeof x.removed])).toEqual([[1, "undefined"], [2, "number"], [3, "undefined"]]);
+    expect((await raw(s, "of=reminders")).body.values.reminders).toEqual([row(1), row(3)]);
+    await pool.query(`UPDATE store_data SET value = $2 WHERE account_id = $1 AND key = 'seen-reminders'`, [s.id, JSON.stringify((await rows(s)).map((x) => (x.removed ? { ...x, removed: x.removed - 25 * 3_600_000 } : x)))]);
+    await onRow(s, 1, { op: "set", was: { active: true }, set: { active: false } });
+    expect(await onRow(s, 2, { op: "restore" })).toMatchObject({ status: 409, body: { result: "changed", items: { reminders: [{ id: "2", at: -1, value: null }] } } });
+    expect((await rows(s)).map((x) => x.id)).toEqual([1, 3]);
+  });
+
+  it("of a list: changed elsewhere since is not done, and the answer has the item as it is", async () => {
+    const s = await three();
+    await onRow(s, 2, { op: "set", was: { name: "R2" }, set: { name: "Theirs" } });
+    const no = await onRow(s, 2, { op: "set", was: { name: "R2" }, set: { name: "Mine" } });
+    expect(no).toMatchObject({ status: 409, body: { result: "changed", kind: "reminders", id: "2", rev: 1, items: { reminders: [{ id: "2", at: 1, value: row(2, "Theirs") }] } } });
+    expect(no.body.versions.reminders.to).toBe((await raw(s, "of=reminders")).body.versions.reminders);
+    expect((await onRow(s, 2, { op: "set", was: { discount: 0 }, set: { discount: 5 } })).status).toBe(200);
+    expect(await onRow(s, 9, { op: "set", was: { name: "R9" }, set: { name: "Mine" } })).toMatchObject({ status: 409, body: { result: "changed", items: { reminders: [{ id: "9", at: -1, value: null }] } } });
+  });
+
+  it("of a list whose answer got lost, before it was kept or after: made once", async () => {
+    for (const how of ["before", "after"] as const) {
+      const s = await three();
+      const key = { [REQUEST_KEY]: `change-test-list-${how}` };
+      if (how === "before") fail = /^COMMIT/;
+      else lose = /^COMMIT/;
+      await onRow(s, id(1), { op: "add", value: typed }, key).catch(() => null);
+      expect(await rows(s), how).toHaveLength(how === "before" ? 3 : 4);
+      expect(await onRow(s, id(1), { op: "add", value: typed }, key), how).toMatchObject({ status: 200, body: { rev: 1 } });
+      expect((await rows(s)).map((x) => x.id), how).toEqual([4, 1, 2, 3]);
+    }
+  });
+
+  it("of a value and a list together is done whole or not at all", async () => {
+    const s = await three();
+    const both = (name: string) => [one("goal", { amount: 0 }, { amount: 7 }), { op: "set", kind: "reminders", id: "2", was: { name }, set: { name: "Two" } }];
+    expect(await raw(s, "goal/main", both("other"))).toMatchObject({ status: 409, body: { result: "changed", kind: "reminders", rev: 0 } });
+    expect([await kept(s, "seen-goal"), (await rows(s))[1].name]).toEqual([null, "R2"]);
+    expect(await raw(s, "goal/main", both("R2"))).toMatchObject({ status: 200, body: { rev: 1, values: { goal: { amount: 7 } }, items: { reminders: [{ id: "2", at: 1 }] } } });
+    expect([await kept(s, "seen-goal"), (await rows(s))[1].name]).toEqual(["7", "Two"]);
+  });
+
+  it("names its item in its address, written any way an address is", async () => {
+    const s = await three();
+    const off = [{ op: "set", kind: "reminders", id: "2", was: { active: true }, set: { active: false } }];
+    expect((await raw(s, "reminders/%32", off)).status).toBe(200);
+    for (const at of ["reminders/3", "reminders/%E0%A4%A", "repurchase/2", "reminders/%252"]) expect(await raw(s, at, off), at).toEqual({ status: 400, body: { result: "invalid" } });
+  });
+
+  it("never holds picture data, however deep; a list's body may be longer than a value's", async () => {
+    const s = await three();
+    const data = "data:image/png;base64,AAAA";
+    const deep = { op: "add", value: { ...typed, name: { a: [{ b: { c: [data] } }] } } };
+    expect(await onRow(s, id(1), deep)).toEqual({ status: 400, body: { result: "picture" } });
+    expect(await raw(s, "invoice/main", [one("invoice", { watermarkImage: "" }, { watermarkImage: data })])).toEqual({ status: 400, body: { result: "picture" } });
+    const long = (n: number) => onRow(s, id(1), { op: "add", value: { ...typed, name: "x".repeat(n) } });
+    expect([(await long(300_000)).status, (await long(2_100_000)).status]).toEqual([400, 413]);
+    expect(await rows(s)).toHaveLength(3);
+  });
+
+  it("what the page has already is not sent again", async () => {
+    const s = await three();
+    const { versions } = (await raw(s, "of=goal,reminders")).body;
+    expect(versions.goal).toBe("");
+    const have = (v: Record<string, string>) => Object.entries(v).map(([k, x]) => `${k}:${encodeURIComponent(x)}`).join(",");
+    expect((await raw(s, `of=goal,reminders&have=${have(versions)}`)).body).toEqual({ result: "ok", rev: 0, values: {}, versions, same: ["goal", "reminders"] });
+    await onRow(s, 2, { op: "remove" });
+    const after = (await raw(s, `of=goal,reminders&have=${have(versions)}`)).body;
+    expect([after.same, after.values.reminders.length, after.rev]).toEqual([["goal"], 2, 1]);
+  });
+
+  /* ---------------- a kind's own rules on the server (SERVER) ---------------- */
+
+  describe("a kind's own rules", () => {
+    type Rules = import("./change").KindServer;
+    const rules = async (kind: "goal" | "reminders", r: Rules) => {
+      const { SERVER } = await import("./change");
+      Object.assign(SERVER, { [kind]: r });
+    };
+    afterEach(async () => {
+      const { SERVER } = await import("./change");
+      for (const k of ["goal", "reminders"]) Reflect.deleteProperty(SERVER, k);
+    });
+    const goal = (s: Store, amount: number, headers?: Record<string, string>) => raw(s, "goal/main", [one("goal", { amount: 0 }, { amount })], headers);
+
+    it("are asked in their order, and a refusal of any keeps nothing", async () => {
+      const s = await store();
+      const seen: string[] = [];
+      let no = "";
+      const step = (name: string) => async () => (seen.push(name), no === name ? { status: 409 as const, body: { result: name } } : null);
+      await rules("goal", {
+        ahead: async () => (seen.push("ahead"), {}),
+        check: step("check"),
+        rule: step("rule"),
+        kept: async (t) => {
+          seen.push("kept");
+          t.later(async () => void seen.push("later"));
+          t.say({ told: 1 });
+          if (no === "kept") throw new Error("forced");
+        },
+      });
+      for (no of ["check", "rule"]) {
+        seen.length = 0;
+        expect(await goal(s, 5)).toEqual({ status: 409, body: { result: no } });
+        expect(seen).toEqual(no === "check" ? ["ahead", "check"] : ["ahead", "check", "rule"]);
+      }
+      no = "kept";
+      await goal(s, 5).catch(() => null);
+      expect([await kept(s, "seen-goal"), await rev(s), seen.at(-1)]).toEqual([null, 0, "kept"]);
+      no = "";
+      seen.length = 0;
+      expect((await goal(s, 5)).body.data).toEqual({ told: 1 });
+      expect(seen).toEqual(["ahead", "check", "rule", "kept", "later"]);
+      /* there already: nothing is written, so nothing is told */
+      seen.length = 0;
+      await goal(s, 5);
+      expect(seen).toEqual(["ahead", "check", "rule"]);
+    });
+
+    it("may put an item right, or refuse it, beside the others", async () => {
+      const s = await three();
+      const { itemRule } = await import("./change");
+      await rules("reminders", { rule: itemRule("reminders", async (_, { before, next, others }) => (others.some((x) => x.name === next.name) ? { no: { status: 409, body: { result: "taken" } } } : { ...next, discount: before ? 1 : 2 })) });
+      expect(await onRow(s, 2, { op: "set", was: { name: "R2" }, set: { name: "R3" } })).toEqual({ status: 409, body: { result: "taken" } });
+      expect((await onRow(s, 2, { op: "set", was: { name: "R2" }, set: { name: "Two" } })).body.items.reminders).toEqual([{ id: "2", at: 1, value: { ...row(2, "Two"), discount: 1 } }]);
+      await onRow(s, id(1), { op: "add", value: typed });
+      await onRow(s, 3, { op: "remove" });
+      expect((await rows(s)).map((x) => [x.id, x.discount])).toEqual([[4, 2], [1, 0], [2, 1], [3, 0]]);
+    });
+
+    it("may ask for something after a refusal too", async () => {
+      const s = await store();
+      const ran: string[] = [];
+      await rules("goal", { rule: async (t) => (t.later(async () => void ran.push("always"), true), t.later(async () => void ran.push("done")), { status: 409, body: { result: "no" } }) });
+      expect((await goal(s, 5)).status).toBe(409);
+      expect(ran).toEqual(["always"]);
+    });
+
+    it("say more than an answer may hold: the items are left out, and still too long nothing is kept", async () => {
+      const s = await three();
+      let long = 59_800;
+      await rules("reminders", { rule: async (t) => (t.say({ long: "x".repeat(long) }), null) });
+      const key = { [REQUEST_KEY]: "change-test-long-1" };
+      const off = { op: "set", was: { active: true }, set: { active: false } };
+      const r = await onRow(s, 2, off, key);
+      expect([r.status, r.body.items, r.body.data.long.length, typeof r.body.versions.reminders.to]).toEqual([200, undefined, long, "string"]);
+      expect((await onRow(s, 2, off, key)).body).toEqual(r.body);
+      long = 60_000;
+      const was = await kept(s, "seen-reminders");
+      await onRow(s, 3, off).then((x) => expect(x.status).toBeGreaterThanOrEqual(500), () => null);
+      expect([await kept(s, "seen-reminders"), await rev(s)]).toEqual([was, 1]);
+    });
+  });
+
+  it("holds one connection, and asks for no other while it has it", async () => {
+    const s = await store({ "seen-setup": SELLS, "seen-storefront": {}, "seen-reminders": [row(1)] });
+    const connect = pool.connect.bind(pool) as (...a: unknown[]) => unknown;
+    let [held, most, taken, beside] = [0, 0, 0, 0];
+    const spy = vi.spyOn(pool, "connect").mockImplementation(((...a: unknown[]) => {
+      if (held) beside++;
+      /* (pool.query takes one this way, for one query) */
+      if (a.length) return connect(...a);
+      most = Math.max(most, ++held);
+      taken++;
+      return (connect() as Promise<pg.PoolClient>).then((c) => {
+        const release = c.release.bind(c);
+        c.release = (...x) => {
+          held--;
+          c.release = release;
+          release(...x);
+        };
+        return c;
+      });
+    }) as never);
+    try {
+      for (const go of [
+        () => raw(s, "goal/main", [one("goal", { amount: 0 }, { amount: 1 }), one("qr", { logo: false }, { logo: true })]),
+        () => change(s, "invoice", { stampOn: false, thanksText: "" }, { stampOn: true, thanksText: "x" }),
+        () => change(s, "pause", { on: false }, { on: true }),
+        () => change(s, "pause", { on: true }, { on: false }),
+        () => onRow(s, 1, { op: "remove" }),
+      ]) {
+        taken = 0;
+        expect((await go()).status).toBe(200);
+        /* the clearing of unused pictures goes on after the answer, with one of its own */
+        await vi.waitFor(() => expect(held).toBe(0));
+        expect(taken).toBeGreaterThan(0);
+      }
+      expect([most, beside]).toEqual([1, 0]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
