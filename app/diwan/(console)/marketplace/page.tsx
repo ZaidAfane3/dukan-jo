@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { useMakeOnce, useSaid, useSending } from "@/components/useSending";
 import { askText } from "@/components/diwan/dialogs";
-import { Accent, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useCreateOnce, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { typedMoney } from "@/components/records";
-import { useSaveHold } from "@/components/saveHold";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
-import { useSaveState } from "@/components/StatefulButton";
 import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import { MarketplaceSkeleton } from "@/components/diwan/skeletons";
+import { STAFF_TEXT, EMAIL_MAX } from "@/components/limits";
 
 /* The theme and app marketplace: outside developers, what they sent in and where each item is on its way to the store
    (sent → checking → approved or rejected → live → removed). There is no developer portal yet, so staff enter the
@@ -122,7 +122,7 @@ function Items({ data, reload }: { data: Data; reload: () => void }) {
             <td className={td}>
               <p className="font-semibold">{it.kind === "theme" ? t(`“${it.name}” theme`, `ثيم «${it.name}»`) : t(`“${it.name}” app`, `تطبيق «${it.name}»`)} <span className="text-xs font-normal text-muted">v{it.version}</span></p>
               <p className="text-xs text-muted"><code dir="ltr">{it.key}</code></p>
-              {it.description && <p className="mt-1 max-w-sm text-xs text-muted">{it.description}</p>}
+              {it.description && <p dir="auto" className="mt-1 max-w-sm text-xs text-muted ltr:text-left rtl:text-right">{it.description}</p>}
             </td>
             <td className={td}>
               <Badge tone={itemTone[it.status]}>{w.item(it.status)}</Badge>
@@ -160,28 +160,25 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
   });
   const [was, setWas] = useState(item && itemWords(item));
   const [newer, setNewer] = useState<ItemWords | null>(null);
-  const [, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  /* Save shows the save reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
-  const saving = useSaveState();
-  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
-  const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
-  useUnsaved(v, was, saving.state === "loading" || saving.state === "success", "item");
+  const [err, setErr] = useSaid(v);
+  /* the form closes once Save says "Saved" */
+  const saving = useSending();
+  const makeOnce = useMakeOnce();
+  useUnsaved(v, was, saving.busy, "item");
   const askUnsaved = useAskUnsaved("item");
-  const once = useCreateOnce();
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving.state === "success" || !once.begin()) return;
-    setBusy(true);
-    saving.start();
+    if (saving.busy) return;
     setErr("");
     setNewer(null);
     const body = { ...v, price: Number(v.price), developerId: v.developerId || null };
-    const r = item ? await send(`/api/diwan/marketplace/items/${item.id}`, "PATCH", { ...body, was }) : await send("/api/diwan/marketplace/items", "POST", { ...body, requestKey: once.key(body) });
-    once.end();
-    if (r.ok) once.made();
-    setBusy(false);
-    saving.finish(r.ok);
+    /* (an item's kind and key never change after: with another one it is another item) */
+    const r = await saving.send(() =>
+      item
+        ? send(`/api/diwan/marketplace/items/${item.id}`, "PATCH", { ...body, was })
+        : makeOnce("/api/diwan/marketplace/items", body, send, (made, first) => (first.kind === body.kind && first.key === body.key ? send(`/api/diwan/marketplace/items/${made.id}`, "PATCH", body) : send("/api/diwan/marketplace/items", "POST", body))),
+    );
+    if (!r) return;
     if (r.ok) saving.afterSaved(onDone);
     else if (r.data?.result === "changed") setNewer(r.data.now);
     else if (r.data?.result !== "invalid" && r.data?.result !== "taken") setErr(saveFailWords(t, saveFail(r)));
@@ -189,7 +186,7 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
   };
   const label = "mb-1.5 block text-sm font-medium";
   return (
-    <form ref={hold} onSubmit={submit} className={`${card} mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3`}>
+    <form ref={saving.hold} onSubmit={submit} className={`${card} mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3`}>
       <div>
         <label htmlFor="it-kind" className={label}>{t("Kind", "النوع")}</label>
         <select id="it-kind" className={field} disabled={!!item} value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value as "theme" | "app" })}>
@@ -199,11 +196,11 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
       </div>
       <div>
         <label htmlFor="it-key" className={label}>{t("Key", "المفتاح")}</label>
-        <input id="it-key" dir="ltr" className={field} required disabled={!!item} maxLength={40} placeholder="my-theme" value={v.key} onChange={(e) => setV({ ...v, key: e.target.value.toLowerCase() })} />
+        <input id="it-key" dir="ltr" className={field} required disabled={!!item} maxLength={STAFF_TEXT.itemKey} placeholder="my-theme" value={v.key} onChange={(e) => setV({ ...v, key: e.target.value.toLowerCase() })} />
       </div>
       <div>
         <label htmlFor="it-name" className={label}>{t("Name", "الاسم")}</label>
-        <input id="it-name" className={field} required maxLength={80} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
+        <input id="it-name" className={field} required maxLength={STAFF_TEXT.itemName} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
       </div>
       <div>
         <label htmlFor="it-dev" className={label}>{t("Developer", "المطور")}</label>
@@ -218,11 +215,11 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
       </div>
       <div>
         <label htmlFor="it-ver" className={label}>{t("Version", "الإصدار")}</label>
-        <input id="it-ver" dir="ltr" className={field} maxLength={20} value={v.version} onChange={(e) => setV({ ...v, version: e.target.value })} />
+        <input id="it-ver" dir="ltr" className={field} maxLength={STAFF_TEXT.itemVersion} value={v.version} onChange={(e) => setV({ ...v, version: e.target.value })} />
       </div>
       <div className="sm:col-span-2 lg:col-span-3">
         <label htmlFor="it-desc" className={label}>{t("Description", "الوصف")}</label>
-        <input id="it-desc" className={field} maxLength={600} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
+        <input id="it-desc" className={field} maxLength={STAFF_TEXT.itemText} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
       </div>
       {err && <p role="alert" className="text-sm text-red-600 sm:col-span-2 lg:col-span-3">{err}</p>}
       {newer && (
@@ -281,28 +278,21 @@ function DevForm({ dev, onDone }: { dev: Dev | null; onDone: () => void }) {
   const [v, setV] = useState({ name: dev?.name ?? "", email: dev?.email ?? "", company: dev?.company ?? "", status: dev?.status ?? "waiting", sharePct: String(dev?.sharePct ?? 70) });
   const [was, setWas] = useState(dev && devWords(dev));
   const [newer, setNewer] = useState<DevWords | null>(null);
-  const [, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  /* Save shows the save reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
-  const saving = useSaveState();
-  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
-  const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
-  useUnsaved(v, was, saving.state === "loading" || saving.state === "success", "developer");
+  const [err, setErr] = useSaid(v);
+  /* the form closes once Save says "Saved" */
+  const saving = useSending();
+  const makeOnce = useMakeOnce();
+  useUnsaved(v, was, saving.busy, "developer");
   const askUnsaved = useAskUnsaved("developer");
-  const once = useCreateOnce();
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving.state === "success" || !once.begin()) return;
-    setBusy(true);
-    saving.start();
+    if (saving.busy) return;
     setErr("");
     setNewer(null);
     const body = { ...v, sharePct: Number(v.sharePct) };
-    const r = dev ? await send(`/api/diwan/marketplace/developers/${dev.id}`, "PATCH", { ...body, was }) : await send("/api/diwan/marketplace/developers", "POST", { ...body, requestKey: once.key(body) });
-    once.end();
-    if (r.ok) once.made();
-    setBusy(false);
-    saving.finish(r.ok);
+    const change = (id: string, was?: DevWords | null) => send(`/api/diwan/marketplace/developers/${id}`, "PATCH", { ...body, was: was ?? undefined });
+    const r = await saving.send(() => (dev ? change(dev.id, was) : makeOnce("/api/diwan/marketplace/developers", body, send, (made) => change(made.id))));
+    if (!r) return;
     if (r.ok) saving.afterSaved(onDone);
     else if (r.data?.result === "changed") setNewer(r.data.now);
     else if (r.data?.result !== "invalid" && r.data?.result !== "taken") setErr(saveFailWords(t, saveFail(r)));
@@ -310,18 +300,18 @@ function DevForm({ dev, onDone }: { dev: Dev | null; onDone: () => void }) {
   };
   const label = "mb-1.5 block text-sm font-medium";
   return (
-    <form ref={hold} onSubmit={submit} className={`${card} mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5`}>
+    <form ref={saving.hold} onSubmit={submit} className={`${card} mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5`}>
       <div>
         <label htmlFor="dv-name" className={label}>{t("Name", "الاسم")}</label>
-        <input id="dv-name" className={field} required maxLength={80} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
+        <input id="dv-name" className={field} required maxLength={STAFF_TEXT.developerName} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
       </div>
       <div>
         <label htmlFor="dv-email" className={label}>{t("Email", "البريد الإلكتروني")}</label>
-        <input id="dv-email" type="email" dir="ltr" className={field} required maxLength={254} value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />
+        <input id="dv-email" type="email" dir="ltr" className={field} required maxLength={EMAIL_MAX} value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />
       </div>
       <div>
         <label htmlFor="dv-co" className={label}>{t("Company", "الشركة")}</label>
-        <input id="dv-co" className={field} maxLength={80} value={v.company} onChange={(e) => setV({ ...v, company: e.target.value })} />
+        <input id="dv-co" className={field} maxLength={STAFF_TEXT.company} value={v.company} onChange={(e) => setV({ ...v, company: e.target.value })} />
       </div>
       <div>
         <label htmlFor="dv-status" className={label}>{t("Status", "الحالة")}</label>

@@ -1,19 +1,19 @@
 "use client";
 
 import { ShopAndOwner, ShopLink, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
+import { useSaid, useSending } from "@/components/useSending";
 import { useEffect, useState } from "react";
-import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, send, useCreateOnce, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
 import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useAskUnsaved } from "@/components/diwan/useUnsaved";
 import { useLeaveCheck, useLeaveGuard } from "@/components/leaveGuard";
-import { useSaveHold } from "@/components/saveHold";
-import { useSaveState } from "@/components/StatefulButton";
 import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import { ComplaintsSkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
 import { REASON_WORDS, REPORT_LIMITS, REPORT_REASONS, type ReportReason } from "@/components/storeReports";
 import { storeAddress } from "@/components/siteAddress";
+import { STAFF_TEXT, EMAIL_MAX } from "@/components/limits";
 
 /* Store reports: what customers sent with "Report this store" in a store's footer, and what staff found themselves.
    Staff check each one (New → Following up → Closed) and keep notes the reporter and the shop never see. Suspending a
@@ -237,8 +237,7 @@ function ReportForm({ row, statusName, onClose, onDone }: { row: Row; statusName
   /* what the form was filled from (sent with a save), and what another staff member saved meanwhile */
   const [was, setWas] = useState({ status: row.status, notes: row.notes });
   const [newer, setNewer] = useState<{ status: Status; notes: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const [err, setErr] = useSaid([status, notes]);
   const fill = (x: { status: Status; notes: string }) => {
     setStatus(x.status);
     setNotes(x.notes);
@@ -250,23 +249,18 @@ function ReportForm({ row, statusName, onClose, onDone }: { row: Row; statusName
     if ((status === was.status && notes === was.notes) || (status === row.status && notes === row.notes)) fill(row);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [row.status, row.notes]);
-  /* Save shows the save reaching the server (StatefulButton.tsx); the row closes once it says "Saved" */
-  const saving = useSaveState();
-  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
-  const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
+  /* the row closes once Save says "Saved" */
+  const saving = useSending();
   const changed = status !== was.status || notes !== was.notes;
-  useLeaveCheck(() => changed, saving.state === "loading" || saving.state === "success", "report");
+  useLeaveCheck(() => changed, saving.busy, "report");
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving.state === "success") return;
-    setBusy(true);
-    saving.start();
+    if (saving.busy) return;
     setErr("");
     setNewer(null);
-    const r = await send(`/api/diwan/complaints/${row.id}`, "PATCH", { status, notes, was });
-    setBusy(false);
-    saving.finish(r.ok);
+    const r = await saving.send(() => send(`/api/diwan/complaints/${row.id}`, "PATCH", { status, notes, was }));
+    if (!r) return;
     if (r.ok) {
       /* as the server kept it (tidied); words typed since the press stay */
       const kept = r.data.now as { status: Status; notes: string };
@@ -274,11 +268,11 @@ function ReportForm({ row, statusName, onClose, onDone }: { row: Row; statusName
       setNotes((cur) => (cur === notes ? kept.notes : cur));
       saving.afterSaved(onDone);
     } else if (r.data?.result === "changed") setNewer(r.data.now);
-    else setErr(t("That didn't work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
+    else setErr(saveFailWords(t, saveFail(r)));
   };
 
   return (
-    <form ref={hold} onSubmit={save} className="rounded-xl border border-dk-line bg-white p-3">
+    <form ref={saving.hold} onSubmit={save} className="rounded-xl border border-dk-line bg-white p-3">
       <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
         <div>
           <label htmlFor={`rs-${row.id}`} className="mb-1.5 block text-sm font-medium">{t("Status", "الحالة")}</label>
@@ -292,14 +286,14 @@ function ReportForm({ row, statusName, onClose, onDone }: { row: Row; statusName
         </div>
         <div>
           <label htmlFor={`rn-${row.id}`} className="mb-1.5 block text-sm font-medium">{t("Staff notes (only Bastah sees these)", "ملاحظات الفريق (لا يراها إلا بسطة)")}</label>
-          <textarea id={`rn-${row.id}`} dir="auto" className={area} rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <textarea id={`rn-${row.id}`} dir="auto" className={area} rows={2} maxLength={STAFF_TEXT.complaintNotes} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
       </div>
       {err && <p role="alert" className="mt-2 text-sm text-red-600">{err}</p>}
       {newer && <p className="mt-2"><ChangedMeanwhile onLoad={() => fill(newer)} /></p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <SaveBtn type="submit" state={saving.state} disabled={!changed && saving.state === "idle"}>{t("Save", "حفظ")}</SaveBtn>
-        <Btn type="button" kind="ghost" onClick={onClose} disabled={busy}>{t("Close", "إغلاق")}</Btn>
+        <Btn type="button" kind="ghost" onClick={onClose} disabled={saving.busy}>{t("Close", "إغلاق")}</Btn>
       </div>
     </form>
   );
@@ -311,23 +305,17 @@ function AddReport({ onDone }: { onDone: (added: boolean) => void }) {
   const [shop, setShop] = useState("");
   const [reason, setReason] = useState<ReportReason>("scam");
   const [body, setBody] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-
-  /* made once: a retry after a lost answer gets the first one's answer (server/onceKey.ts) */
-  const once = useCreateOnce();
+  const [err, setErr] = useSaid([shop, reason, body]);
+  const adding = useSending();
+  const busy = adding.busy;
   const leave = useLeaveGuard(!!(shop.trim() || body.trim()) || reason !== "scam", busy);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (body.trim().length < REPORT_LIMITS.min) return setErr(t(`Write at least ${REPORT_LIMITS.min} characters.`, `اكتب ${REPORT_LIMITS.min} أحرف على الأقل.`));
-    if (!once.begin()) return;
-    setBusy(true);
     setErr("");
-    const sent = { shop: shop.trim(), reason, body };
-    const r = await send("/api/diwan/complaints", "POST", { ...sent, requestKey: once.key(sent) });
-    once.end();
-    setBusy(false);
+    const r = await adding.send(() => send("/api/diwan/complaints", "POST", { shop: shop.trim(), reason, body }));
+    if (!r) return;
     if (r.ok) onDone(true);
     else
       setErr(
@@ -339,11 +327,11 @@ function AddReport({ onDone }: { onDone: (added: boolean) => void }) {
   const label = "mb-1.5 block text-sm font-medium";
 
   return (
-    <form onSubmit={submit} className={`${card} mb-4 space-y-4`}>
+    <form ref={adding.hold} onSubmit={submit} className={`${card} mb-4 space-y-4`}>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="ar-shop" className={label}>{t("Store (number, owner's email or store link)", "المتجر (الرقم أو بريد صاحبه أو رابطه)")}</label>
-          <input id="ar-shop" dir="ltr" className={field} required maxLength={254} value={shop} onChange={(e) => setShop(e.target.value)} autoComplete="off" />
+          <input id="ar-shop" dir="ltr" className={field} required maxLength={EMAIL_MAX} value={shop} onChange={(e) => setShop(e.target.value)} autoComplete="off" />
         </div>
         <div>
           <label htmlFor="ar-reason" className={label}>{t("Reason", "السبب")}</label>

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
-import { merchantCall, onServer } from "./merchantApi";
+import { merchantCall, onServer, type Said } from "./merchantApi";
+import { whyRefused } from "./whyRefused";
 import { NOTIFY_CHANNELS, NOTIFY_EVENTS, OLD_LOCAL_KEY, fromOldLocal, fullNotifyPrefs, defaultNotifyPrefs, notifyLive, type NotifyChannel, type NotifyEvent, type NotifyPrefs } from "./notifyPrefs";
 import { usePrefs } from "./Prefs";
 import { bounceIfSuspended } from "./suspended";
@@ -145,6 +146,8 @@ export function NotificationPrefs() {
   const [phase, setPhase] = useState<Phase>("loading");
   const [prefs, setPrefsState] = useState<NotifyPrefs>(defaultNotifyPrefs);
   const [status, setStatus] = useState<Status>(null);
+  /* the answer that did not keep the last switch: it says why */
+  const [refused, setRefused] = useState<Said>(null);
   const [attempt, setAttempt] = useState(0);
   const server = useRef(false);
   /* the switches as shown, for the saves queued behind each other */
@@ -235,6 +238,7 @@ export function NotificationPrefs() {
       if (r?.status === 401) void bounceIfSuspended();
       /* refused or offline: this switch goes back, unless he has flipped it again since */
       setPrefs((p) => (p[event][ch] === !was ? { ...p, [event]: { ...p[event], [ch]: was } } : p));
+      setRefused(r);
       show("failed");
     });
   };
@@ -251,7 +255,7 @@ export function NotificationPrefs() {
         <section className="overflow-hidden rounded-[28px] border border-fg/10 bg-card animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both]">
           <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-4 sm:px-[22px] sm:py-5">
             <p className="text-[13px] text-muted">{c.hint}</p>
-            {status === "failed" && <p role="alert" className="text-sm font-semibold text-rose-600">{c.failed}</p>}
+            {status === "failed" && <p role="alert" className="text-sm font-semibold text-rose-600">{whyRefused(lang, refused) || c.failed}</p>}
           </div>
 
           <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5 border-t border-fg/10 bg-soft px-3.5 py-[11px] text-[12.5px] font-semibold text-muted sm:gap-2 sm:px-[22px]">

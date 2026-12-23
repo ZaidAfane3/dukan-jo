@@ -1,9 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import { storeHome } from "@/components/campaignRules";
-import { dateLocale, type Lang } from "@/components/content";
+import { type Lang } from "@/components/content";
 import { pagesForShow } from "@/components/diwan/platformSettings";
 import { feeIsOpen } from "@/components/feeOpen";
-import { CASH_WORDS } from "@/components/customerOrderWords";
+import { payWord } from "@/components/orderWords";
 import { noticeWay } from "@/components/orderNoticeRules";
 import { BOARD_STAGES, INVOICE_KEY, invoiceWords, type InvoiceSettings } from "@/components/ordersContent";
 import { cleanInvoice, taxNumber } from "@/components/records";
@@ -12,7 +12,7 @@ import { cleanSetup } from "@/components/safeAccount";
 import { safePicture, sanitizePages } from "@/components/safeDesign";
 import { colourName, inLang, KNOWN_CITIES, lineColour } from "@/components/safeOrder";
 import { latin } from "@/components/digits";
-import { JORDAN_TZ } from "@/components/jordanTime";
+import { dateText } from "@/components/jordanTime";
 import { sheetVat, vatOrderOfRow } from "@/components/sheetVat";
 import { invoiceCarrier } from "@/components/invoiceCarrier";
 import { jordanNumber } from "@/components/phone";
@@ -32,6 +32,8 @@ import { orderForEmail } from "./orderEmailData";
 import { storeReturns } from "./returns";
 import { readSetting, readSettings } from "./settings";
 import { returnDaysOf } from "@/components/returnsPromise";
+import { savedValue, savedValues } from "./store/values";
+import { langOr } from "@/components/langs";
 
 /* The store's invoice, emailed to its customer (owner, 14 Dec 2026: «متى تُرسل الفاتورة» now sends it).
 
@@ -100,8 +102,7 @@ export function readInvoiceToken(t: unknown): { accountId: string; orderId: stri
 
 /** The store's saved invoice settings, cleaned (none saved: the starting ones) */
 async function invoiceSettingsOf(accountId: string): Promise<InvoiceSettings> {
-  const { rows } = await (await db()).query(`SELECT value FROM store_data WHERE account_id = $1 AND key = $2`, [accountId, INVOICE_KEY]);
-  return cleanInvoice(parse(rows[0]?.value));
+  return cleanInvoice(parse(await savedValue(await db(), accountId, INVOICE_KEY)));
 }
 
 /** Emails the customer his invoice if this new status is the one the store sends it at (see the top of this file).
@@ -135,7 +136,7 @@ async function sendInvoiceEmail(accountId: string, orderId: string, status: stri
   if (!claimed.rows.length) return back();
   const unclaim = () => pool.query(`DELETE FROM store_invoice_emails_sent WHERE order_id = $1`, [orderId]).catch(() => {});
 
-  const lang = o.lang === "en" ? "en" : "ar";
+  const lang = langOr(o.lang);
   const w = invoiceEmail(lang, o);
   const email = {
     to,
@@ -240,8 +241,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   const { rows: shops } = await pool.query(`SELECT slug, name, status FROM shops WHERE account_id = $1`, [who.accountId]);
   const shop = shops[0];
   if (!shop || shop.status === "suspended") return { why: "missing" };
-  const { rows: saved } = await pool.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [who.accountId, [INVOICE_KEY, "seen-setup", "seen-storefront", "seen-pages"]]);
-  const data = new Map<string, string>(saved.map((r) => [String(r.key), String(r.value)]));
+  const data = await savedValues(pool, who.accountId, [INVOICE_KEY, "seen-setup", "seen-storefront", "seen-pages"]);
   const setup = cleanSetup(parse(data.get("seen-setup")));
   const slug = text(shop.slug);
   const storeName = setup?.name || text(shop.name) || slug;
@@ -259,7 +259,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   if (!o || o.status === "cancelled") return { why: "gone", store: named() };
 
   const settings = cleanInvoice(parse(data.get(INVOICE_KEY)));
-  const L: Lang = settings.invoiceLang === "en" ? "en" : "ar";
+  const L: Lang = langOr(settings.invoiceLang);
   const w = invoiceWords[L];
 
   /* the logo the store shows (its designer's choice; "auto" is the setup's logo), as server/publicStore.ts reads it */
@@ -315,13 +315,13 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
     data: shownSheet(settings, {
       invoiceNo: text(o.number),
       orderNo: text(o.number),
-      date: created.toLocaleString(dateLocale(L), { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: JORDAN_TZ }),
+      date: dateText(created, L, "dayTime"),
       customer: text(o.customer_name).trim(),
       /* the city, then only the start of the street (the merchant's own invoice has the whole address) */
       customerAddress: pickup ? w.pickup : [city ? inLang(city, KNOWN_CITIES, L) : "", streetStart(text(o.address))].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
       carrier,
       ...(o.ship_by === "none" && !Number(o.delivery_fee) ? { noShip: true as const } : {}),
-      method: pay === "cash" ? CASH_WORDS[o.ship_by === "none" ? "none" : pickup ? "pickup" : "delivery"][L] : pay === "cliq" || pay === "card" ? w[pay] : undefined,
+      method: pay === "cash" || pay === "cliq" || pay === "card" ? payWord(pay, o.ship_by === "none" ? "none" : pickup ? "pickup" : "delivery", L) : undefined,
       pay: pay === "cash" || pay === "cliq" || pay === "card" ? pay : undefined,
       items,
       subtotal: Number(o.subtotal) || 0,

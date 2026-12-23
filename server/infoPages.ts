@@ -2,6 +2,7 @@ import { cleanRichBi } from "@/components/safeDesign";
 import type { InfoPagesSwitches } from "@/components/diwan/platformSettings";
 import type { PoolClient } from "pg";
 import { open } from "./crypto";
+import { savedValue } from "./store/values";
 
 /* A save of the store's info pages ("seen-pages", app/api/store) as the server keeps it. The browser's copy is never
    trusted: each page's formatted text is cleaned again by the same rules the store reads it with
@@ -26,9 +27,9 @@ const LEGAL = ["returns", "terms", "privacy"];
 async function storedPages(c: PoolClient, accountId: string | number): Promise<Map<number, Record<string, unknown>>> {
   const out = new Map<number, Record<string, unknown>>();
   /* a failed read is not swallowed: it would leave the save's transaction unusable */
-  const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-pages' FOR UPDATE`, [accountId]);
+  const saved = await savedValue(c, accountId, "seen-pages", "hold");
   try {
-    const list = rows[0] ? JSON.parse(open(rows[0].value as string)) : [];
+    const list = saved !== null ? JSON.parse(open(saved)) : [];
     if (Array.isArray(list)) for (const p of list) if (isObj(p) && typeof p.id === "number") out.set(p.id, p);
   } catch {
     /* unreadable: nothing switched off is kept from it */

@@ -1,10 +1,12 @@
-import { storeToday } from "@/components/records";
 import { allows, freeStart, isPlanId, merchantPlan, planNow, PLAN_IDS, planWith, renewalOf, reportsFrom, type MerchantPlan, type PlanFeature, type PlanId, type PlanNumbers, type PlansSetting, type StorePlanRow } from "@/components/plans";
 import { inBin } from "@/components/safeOrder";
 import { noteFreeUsed } from "./freeStart";
 import { db } from "./db";
 import { readSetting, type Reader } from "./settings";
-import { REAL_STORE_ORDER } from "./shops";
+import { storeToday } from "@/components/jordanTime";
+import { savedValue } from "./store/values";
+import { JORDAN_TODAY, jordanStart } from "./jordanSql";
+import { REAL_STORE_ORDER } from "./orderSql";
 
 /* The plan each store is on (components/plans.ts), read where the server adds, sends or shows something a plan decides.
    A caller holding a connection (a transaction, a lock) passes it as `q`: never a second one from the pool then
@@ -53,8 +55,6 @@ export function activePlanSql(s: PlansSetting, shop: string): string {
   const own = `COALESCE(${shop}.plan, '${s.fallback}')`;
   return s.overdue === "basic" ? `CASE WHEN ${shop}.plan_paid_until < ${JORDAN_TODAY} THEN 'basic' ELSE ${own} END` : own;
 }
-/** Today in Jordan, in SQL */
-export const JORDAN_TODAY = `(now() AT TIME ZONE 'Asia/Amman')::date`;
 
 /** The most automatic reminders a cart gets by its store's plan, as SQL over a shops row */
 export const planRemindersSql = (s: PlansSetting, shop: string): string =>
@@ -152,7 +152,7 @@ export async function campaignEmailsUsed(accountId: string, q: Reader): Promise<
   const { rows } = await q.query(
     `SELECT COALESCE(sum(CASE WHEN status = 'sending' THEN recipients ELSE sent END), 0)::int AS used
        FROM store_campaigns WHERE account_id = $1 AND channel = 'email'
-        AND started_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Amman') AT TIME ZONE 'Asia/Amman'`,
+        AND started_at >= ${jordanStart("month")}`,
     [accountId],
   );
   return Number(rows[0]?.used) || 0;
@@ -176,13 +176,13 @@ export async function planForMerchant(accountId: string): Promise<MerchantPlan> 
   await noteFreeUsed(accountId).catch((e) => console.error("[free start]", accountId, e));
   const p = await planOf(accountId);
   const [products, media, emails, orders] = await Promise.all([
-    pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]),
+    savedValue(pool, accountId, "seen-products"),
     pool.query(`SELECT COALESCE(sum(bytes), 0)::bigint AS total FROM media WHERE account_id = $1`, [accountId]),
     campaignEmailsUsed(accountId, pool),
     p.given ? 0 : customerOrders(accountId, pool),
   ]);
   return merchantPlan(p.setting, p.row, storeToday(), orders, {
-    products: productsIn((products.rows[0]?.value as string | undefined) ?? null),
+    products: productsIn(products),
     pictureBytes: Number(media.rows[0]?.total) || 0,
     campaignEmails: emails,
   });

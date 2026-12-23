@@ -1,4 +1,4 @@
-import { answer, currentAccount, otherAccount, readJsonOr, tooManyFor, unreadable } from "@/server/auth";
+import { answer, currentAccount, readJsonOr, tooManyFor, unreadable } from "@/server/auth";
 import { cartAutoOf, saveCartAuto } from "@/server/storeCarts";
 import { merchantRoute } from "@/server/tickets";
 
@@ -17,7 +17,6 @@ const MAX_BODY = 8_000;
 export const GET = merchantRoute(async (_req, me) => answer({ result: "ok", ...(await cartAutoOf(me.id)) }));
 
 export const PUT = merchantRoute(async (req, me) => {
-  if (otherAccount(req, me)) return answer({ result: "other-account" }, 409);
   /* a store Bastah suspended changes nothing, like its other saves */
   if ((await currentAccount(req))?.suspended) return answer({ result: "suspended" }, 423);
   if (tooManyFor(`cart-auto:${me.id}`, 60, 10)) return answer({ result: "slow-down" }, 429);

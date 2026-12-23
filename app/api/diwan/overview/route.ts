@@ -1,8 +1,10 @@
 import { answer } from "@/server/auth";
 import { open } from "@/server/crypto";
 import { db } from "@/server/db";
-import { prepareShops, SALE_MOVES_SQL, STATUS_SQL } from "@/server/shops";
+import { prepareShops, STATUS_SQL } from "@/server/shops";
 import { staffRoute } from "@/server/staff";
+import { jordanMoment, jordanClock } from "@/server/jordanSql";
+import { SALE_MOVES_SQL } from "@/server/orderSql";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +25,7 @@ export const GET = staffRoute("shops.read", async (req) => {
   const unit = days ? "day" : "month";
   const steps = days ?? 12;
   /* the first bar's day or month, in Jordan's time */
-  const first = `(date_trunc('${unit}', now() AT TIME ZONE 'Asia/Amman') - ($1::int - 1) * interval '1 ${unit}')`;
+  const first = `(date_trunc('${unit}', ${jordanClock("now()")}) - ($1::int - 1) * interval '1 ${unit}')`;
   const [shops, waiting, newest, sales, tickets, note] = await Promise.all([
     pool.query(`
       SELECT count(*)::int AS total,
@@ -55,10 +57,10 @@ export const GET = staffRoute("shops.read", async (req) => {
        of the bars: the same calendar days (or months, for All: the last 12), not a rolling "now minus N days" */
     pool.query(
       `WITH b AS (
-         SELECT generate_series(${first}, date_trunc('${unit}', now() AT TIME ZONE 'Asia/Amman'), interval '1 ${unit}') AS at),
+         SELECT generate_series(${first}, date_trunc('${unit}', ${jordanClock("now()")}), interval '1 ${unit}') AS at),
        m AS (
-         SELECT date_trunc('${unit}', x.at AT TIME ZONE 'Asia/Amman') AS at, sum(x.amount) AS amount
-           FROM ${SALE_MOVES_SQL(`(${first} AT TIME ZONE 'Asia/Amman')`)} x GROUP BY 1)
+         SELECT date_trunc('${unit}', ${jordanClock("x.at")}) AS at, sum(x.amount) AS amount
+           FROM ${SALE_MOVES_SQL(jordanMoment(first))} x GROUP BY 1)
        SELECT to_char(b.at, 'YYYY-MM-DD') AS at, COALESCE(m.amount, 0)::numeric(14, 3) AS total, COALESCE(sum(m.amount) OVER (), 0)::numeric(14, 3) AS sum
          FROM b LEFT JOIN m ON m.at = b.at ORDER BY b.at`,
       [steps],

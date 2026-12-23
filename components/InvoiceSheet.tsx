@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { dateLocale, type Lang } from "./content";
+import { type Lang } from "./content";
 import { defaultInvoice, INVOICE_KEY, invoiceCopy, invoiceWords, type InvoiceSettings, type Pos } from "./ordersContent";
 import { feeIsOpen, feeOpenWords } from "./feeOpen";
-import { CASH_WORDS } from "./customerOrderWords";
+import { payWord } from "./orderWords";
 import { noticeWay } from "./orderNoticeRules";
 import { cleanInvoice, cleanProduct, parseList, type Order } from "./records";
 import { colourName, KNOWN_CITIES, inLang } from "./safeOrder";
@@ -14,11 +14,10 @@ import { loadSetup } from "./setup";
 import { LogoMark, resolveLogo } from "./storefront/parts";
 import { loadConfig } from "./storefront/storage";
 import type { LogoConfig } from "./storefront/config";
-import { merchantMoney } from "./moneyText";
 import { rateText } from "./moneyText";
 import { invoiceTax, sheetVat } from "./sheetVat";
 import { invoiceCarrier } from "./invoiceCarrier";
-import { JORDAN_TZ } from "./jordanTime";
+import { dateText } from "./jordanTime";
 import { qrMatrix, qrPath } from "./qr";
 import { storeUrl } from "./siteAddress";
 import { PaymentMark } from "./PaymentMethodIcon";
@@ -27,6 +26,8 @@ import { publicSettings, usePublicSettings } from "./platformPublic";
 import { pagesForShow } from "./diwan/platformSettings";
 import { returnsText } from "./returnsPromise";
 import { returnDaysNow, returnDaysSure, useReturnDaysSure } from "./storeReturnsNow";
+import { Jod } from "./Jod";
+import { langOr } from "./langs";
 
 /* The A4 invoice, the merchant's only invoice (owner, 13 Dec 2026: the printer receipt is gone). One sheet, drawn two
    ways: on «تخصيص الفواتير» (components/Invoices.tsx) with sample data, so every setting shows at once, and from an
@@ -174,12 +175,12 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
     invoiceNo: String(o.id),
     orderNo: String(o.id),
     /* Jordan time, whatever the browser's time zone (R25), as the customer's invoice link and the reports date it */
-    date: new Date(o.created).toLocaleString(dateLocale(L), { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: JORDAN_TZ }),
+    date: dateText(o.created, L, "dayTime"),
     customer: o.customer,
     customerAddress: pickup ? w.pickup : [o.address, o.city ? inLang(o.city, KNOWN_CITIES, L) : ""].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
     carrier,
     ...(o.shipBy === "none" && !delivery ? { noShip: true as const } : {}),
-    method: o.pay === "cash" ? CASH_WORDS[o.shipBy === "none" ? "none" : pickup ? "pickup" : "delivery"][L] : o.pay ? w[o.pay] : undefined,
+    method: o.pay ? payWord(o.pay, o.shipBy === "none" ? "none" : pickup ? "pickup" : "delivery", L) : undefined,
     pay: o.pay,
     items,
     subtotal,
@@ -212,7 +213,7 @@ export type SheetStore = { name: string; logo: LogoConfig; color: string; url: s
     Diwan lets invoices carry them (`marks`: platform setting invoice_marks). `store`: the store's face when the page
     has it from elsewhere (the invoice page a customer opens from his email); without it, it is read from this browser. */
 export function InvoiceSheet({ s, data, marks = true, store: given, className = "" }: { s: InvoiceSettings; data: SheetData; marks?: boolean; store?: SheetStore; className?: string }) {
-  const L: Lang = s.invoiceLang === "en" ? "en" : "ar";
+  const L: Lang = langOr(s.invoiceLang);
   const w = invoiceWords[L];
   const rtl = L === "ar";
   /* the sales tax lines, the 0% line and the tax number, decided from the order (R33: sheetVat.ts invoiceTax), never
@@ -234,7 +235,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
   const logo = Math.round((22 + s.logoSize * 0.5) * 1.3);
   const main = { color: s.primaryColor, fontWeight: s.primaryBold ? 700 : 400 };
   const sub = { color: s.secondaryColor, fontWeight: s.secondaryBold ? 700 : 400 };
-  const money = (n: number) => `${merchantMoney(n)} ${w.cur}`;
+  const money = (n: number) => <Jod n={n} lang={s.invoiceLang} fixed curAs="span" />;
   const qr = s.qr && store?.url ? qrMatrix(store.url) : null;
   const thanks = s.thanksText.trim() || w.thanks;
   const h = "mb-[3px] underline decoration-1 underline-offset-[3px]";
@@ -347,7 +348,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                     <span key={i}>{i > 0 ? (rtl ? "، " : ", ") : " "}<bdi>{n}</bdi></span>
                   ))}
                 </span>
-                <span dir="ltr">− {money(data.discount)}</span>
+                <span>{money(-data.discount)}</span>
               </p>
             )}
             {/* the tax inside the prices at each rate its lines kept, the same amount the reports count; the 0% line only

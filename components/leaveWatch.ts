@@ -6,17 +6,19 @@ import { leaveFirst, leaveHeld, leaveReleased, onLeaveChange } from "./leaveGuar
 import { askOnBack, dropLeaveStep } from "./leaveStep";
 
 /* The watch on a page's exits while a form of it has changes that are not saved (leaveGuard.ts): a link, the browser's Back,
-   a reload and closing the tab. One for the dashboard (LeaveAsk.tsx) and one for Diwan (diwan/useUnsaved.tsx), each with
+   a reload and closing the tab. One for the dashboard and the store designer (LeaveAsk.tsx) and one for Diwan (diwan/useUnsaved.tsx), each with
    its own box for the question. */
 
 const never = () => false;
 
-/** `home`: the page Back opens when there is nothing before this one. `unasked`: the tab is being left on purpose. */
-export function useLeaveWatch(home: string, unasked: () => boolean = never) {
+/** `home`: the page Back opens when there is nothing before this one. `unasked`: the tab is being left on purpose.
+    `on`: false while the page watches its exits itself. */
+export function useLeaveWatch(home: string, unasked: () => boolean = never, on = true) {
   const router = useRouter();
   const held = useSyncExternalStore(onLeaveChange, leaveHeld, never);
   useEffect(() => {
     /* read again: `held` can still be the form of the page just left, going in this same moment */
+    if (!on) return;
     if (!held || !leaveHeld()) return dropLeaveStep();
     /* closing or reloading the tab: only the browser can ask. Not when the tab signs out or reloads itself on purpose. */
     const onUnload = (e: BeforeUnloadEvent) => {
@@ -43,5 +45,5 @@ export function useLeaveWatch(home: string, unasked: () => boolean = never) {
       document.removeEventListener("click", onClick, true);
       stopBack();
     };
-  }, [held, router, home, unasked]);
+  }, [held, router, home, unasked, on]);
 }

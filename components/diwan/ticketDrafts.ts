@@ -66,31 +66,16 @@ export function leftAfter(now: TicketDraft, sent: TicketDraft): TicketDraft {
    Kept here and not in the box: the staff member may open another ticket and come back before the answer, and the new box
    must know that this text is already being sent. */
 const sending = new Map<string, Promise<boolean>>();
-const keys = new Map<string, { what: string; key: string }>();
-const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
 
 /** The send of this ticket now on its way, if any */
 export const sendingNow = (ticket: number | string) => sending.get(String(ticket)) ?? null;
 
-/** Runs one send at a time for a ticket: null (and nothing is sent) while another is on its way. `run` gets the request's
-    key, the same for the same content until it was sent, so a retry after a lost answer is not saved twice
-    (server/onceKey.ts), and says whether it was sent. */
-export function sendOnce(ticket: number | string, what: unknown, run: (key: string) => Promise<boolean>): Promise<boolean> | null {
+/** Runs one send at a time for a ticket: null (and nothing is sent) while another is on its way. `run` says whether it was
+    sent. */
+export function sendOnce(ticket: number | string, run: () => Promise<boolean>): Promise<boolean> | null {
   const id = String(ticket);
   if (sending.has(id)) return null;
-  const text = JSON.stringify(what);
-  const had = keys.get(id);
-  const mine = had && had.what === text ? had : { what: text, key: newKey() };
-  keys.set(id, mine);
-  const p = (async () => {
-    try {
-      const ok = await run(mine.key);
-      if (ok && keys.get(id) === mine) keys.delete(id);
-      return ok;
-    } finally {
-      sending.delete(id);
-    }
-  })();
+  const p = run().finally(() => sending.delete(id));
   sending.set(id, p);
   return p;
 }
@@ -98,7 +83,6 @@ export function sendOnce(ticket: number | string, what: unknown, run: (key: stri
 /** Forgets every draft (signing out) */
 export function forgetTicketDrafts() {
   pictures = { who: "", of: new Map() };
-  keys.clear();
   try {
     sessionStorage.removeItem(KEY);
   } catch {

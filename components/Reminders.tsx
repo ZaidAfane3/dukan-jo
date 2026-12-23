@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { arCount } from "./arCount";
+import { spanText } from "./arCount";
 import { brandName, content, type Lang } from "./content";
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import { DashboardBar } from "./DashboardBar";
@@ -184,9 +184,7 @@ function load(key: string): Reminder[] {
 
 /* how long a reminder waits: "1 hour", "3 days"; «ساعة واحدة», «يومان», «3 أيام», «30 يومًا» */
 export const waitText = (n: number, unit: number, ar: boolean): string =>
-  ar
-    ? arCount(n, unit === 0 ? { one: "ساعة واحدة", two: "ساعتان", few: "ساعات", many: "ساعة" } : { one: "يوم واحد", two: "يومان", few: "أيام", many: "يومًا" })
-    : `${n} ${unit === 0 ? "hour" : "day"}${n === 1 ? "" : "s"}`;
+  spanText(n, unit === 0 ? "hour" : "day", ar ? "ar" : "en", { subject: true, alone: true });
 
 export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurchase" }) {
   const { lang } = usePrefs();
@@ -495,7 +493,7 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
             <div className="mt-5 space-y-5">
               <div>
                 <label htmlFor="r-name" className="mb-2 block text-sm font-semibold">{c.name}<RequiredMark /></label>
-                <input id="r-name" ref={nameRef} value={name} onChange={(e) => (setName(e.target.value), fixed("name"))} placeholder={c.namePh} maxLength={50} aria-required aria-invalid={!!errors.name} className={`${field} h-11`} />
+                <input id="r-name" ref={nameRef} value={name} onChange={(e) => (setName(e.target.value), fixed("name"))} placeholder={c.namePh} maxLength={REMINDER_MAX.name} aria-required aria-invalid={!!errors.name} className={`${field} h-11`} />
                 {errors.name && <p className="mt-1.5 text-xs text-rose-600">{errors.name}</p>}
               </div>
               <div>

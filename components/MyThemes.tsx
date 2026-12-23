@@ -6,8 +6,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
-import { brandName, dateLocale } from "./content";
-import { jordanText } from "./jordanTime";
+import { brandName } from "./content";
+import { dateText } from "./jordanTime";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { PreviewEye, PreviewWindow } from "./ThemePopup";
@@ -83,7 +83,7 @@ export function MyThemes() {
   /* the design is already kept as a theme from this box (its id and the name it was kept with): Save again (after "Try
      again") only sends it again, renaming it first when he changed the name since */
   const namingKept = useRef<{ id: string; title: string } | null>(null);
-  const leaveNaming = useLeaveGuard(naming !== null && (naming !== w.defaultName || namingSave.refused) && namingSave.state !== "success");
+  const leaveNaming = useLeaveGuard(naming !== null && (naming !== w.defaultName || namingSave.refused) && namingSave.state !== "success", namingSave.state === "loading");
   /* the theme shown in the preview window (the eye, or a click on its picture) */
   const [previewing, setPreviewing] = useState<ThemeInfo | null>(null);
   /* the theme whose name he is changing, and the name typed so far */
@@ -202,8 +202,8 @@ export function MyThemes() {
   const saveCurrent = () => {
     /* runs of spaces inside the name become one, as in the rename box */
     const title = isBlank(naming) ? w.defaultName : (naming ?? "").replace(/\s+/g, " ").trim();
-    /* already saved and about to close */
-    if (namingSave.state === "success") return;
+    /* on its way (Enter pressed again), or saved and about to close */
+    if (namingSave.state === "loading" || namingSave.state === "success") return;
     const kept = namingKept.current;
     if (kept) {
       /* a name changed after a failed send: the kept theme takes the new name before it is sent again */
@@ -229,10 +229,12 @@ export function MyThemes() {
         glow(made.id);
       }
     }
+    const mine = namingKept.current;
     void namingSave.send().then((ok) => {
       if (!ok) return;
       /* the toast with Undo already says it was saved (undoable above): no second message in the green bar */
-      setTimeout(() => setNaming(null), SAVED_CLOSE_MS);
+      /* closed and opened again meanwhile: the new box is not this save's to close */
+      setTimeout(() => namingKept.current === mine && setNaming(null), SAVED_CLOSE_MS);
     });
   };
 
@@ -411,7 +413,7 @@ export function MyThemes() {
                       </div>
                       {sub && <p className="mt-1.5 text-[13px] leading-[1.55] text-muted">{sub}</p>}
                       <p className="mt-1 text-xs text-muted">
-                        {kind === "default" ? w.defaultNote : `${kind === "bought" ? w.boughtOn : w.savedOn}: ${jordanText(at, dateLocale(lang), { day: "numeric", month: "long", year: "numeric" })}`}
+                        {kind === "default" ? w.defaultNote : `${kind === "bought" ? w.boughtOn : w.savedOn}: ${dateText(at, lang, "day")}`}
                       </p>
 
                       {ask ? (

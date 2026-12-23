@@ -52,15 +52,16 @@ import { SizesEditor, sortSizes, type SizeRow } from "./SizesEditor";
 import { PRODUCT_KINDS, kindHasSizes, kindShips, renamedSizes, sizeName, sizeTwice, type ProductKind, type SizeStock } from "./safeOrder";
 import { RudeNote } from "./RudeNote";
 import { usePageTitle } from "./pageTitle";
-import { amountTooBig, merchantMoney } from "./moneyText";
+import { amountTooBig, currencyWord } from "./moneyText";
 import { storageEventIs } from "./demoSandbox";
+import { Jod } from "./Jod";
 
 /* ====================================================================
    Types and constants
    ==================================================================== */
 
 const TOTAL_TASKS = 6;
-const MAX_DESCRIPTION = 200;
+const MAX_DESCRIPTION = ACCOUNT_LIMITS.description;
 /* Merchant colour choices, owner 16 Dec 2026: a fresh set with none of the old Dukkan orange, espresso browns or
    mint/teal. Bastah's Lavender first, then Dark, Cobalt, Raspberry, Sunflower, Emerald, Sky and Forest. Each one reads
    with white or Dark words (onColor in components/storefront/parts.tsx): the dark ones carry white (4.5:1 or more), the
@@ -394,6 +395,8 @@ function IdentityStep({ store, onSave }: StepProps) {
     if (!was) return;
     logoNow.current = null;
     setLogo(null);
+    setLogoProblem(null);
+    setLogoLimit(null);
     offerUndo({
       scope: "setup-logo",
       label: (l) => (l === "ar" ? "أُزيل الشعار" : "Logo removed"),
@@ -491,7 +494,7 @@ function IdentityStep({ store, onSave }: StepProps) {
             value={name}
             onChange={(e) => { setName(e.target.value); if (nameError) setNameError(""); }}
             placeholder={c.namePh}
-            maxLength={40}
+            maxLength={ACCOUNT_LIMITS.storeName}
             className={`${inputClass} h-12 ${nameError ? bad : ""}`}
           />
           {nameError && <FieldError id="ob-name-err">{nameError}</FieldError>}
@@ -1083,6 +1086,7 @@ function ProductStep({ store, onSave }: StepProps) {
     if (!was) return;
     imageNow.current = null;
     setImage(null);
+    setImageError("");
     offerUndo({
       scope: "setup-product",
       label: (l) => (l === "ar" ? "أُزيلت صورة المنتج" : "Product picture removed"),
@@ -1276,7 +1280,7 @@ function ProductStep({ store, onSave }: StepProps) {
               value={name}
               onChange={(e) => { setName(e.target.value); if (errors.name) setErrors((x) => ({ ...x, name: undefined })); }}
               placeholder={p.namePh}
-              maxLength={80}
+              maxLength={ACCOUNT_LIMITS.productName}
               className={`${inputClass} h-12 ${errors.name ? bad : ""}`}
             />
             {errors.name && <FieldError id="ob-product-name-err">{errors.name}</FieldError>}
@@ -1285,7 +1289,7 @@ function ProductStep({ store, onSave }: StepProps) {
           <div>
             <Label title={p.priceLabel} required htmlFor="ob-product-price" />
             <div className="relative">
-              <span className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-xs font-bold text-muted">{p.currency}</span>
+              <span className="pointer-events-none absolute end-4 top-1/2 -translate-y-1/2 text-xs font-bold text-muted">{currencyWord(lang)}</span>
               <input
                 id="ob-product-price"
                 required
@@ -1295,7 +1299,7 @@ function ProductStep({ store, onSave }: StepProps) {
                 onChange={(e) => { setPrice(typedMoney(e.target.value)); if (errors.price) setErrors((x) => ({ ...x, price: undefined })); }}
                 inputMode="decimal"
                 placeholder={p.pricePh}
-                className={`${inputClass} h-12 ps-14 ${errors.price ? bad : ""}`}
+                className={`${inputClass} h-12 pe-14 ${errors.price ? bad : ""}`}
               />
             </div>
             {errors.price && <FieldError id="ob-product-price-err">{errors.price}</FieldError>}
@@ -1405,7 +1409,7 @@ function ProductStep({ store, onSave }: StepProps) {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-lg font-bold">{shownName}</p>
                         <p className="mt-2 text-sm font-semibold">
-                          {priceNumber > 0 ? <span dir="ltr">{merchantMoney(priceNumber)} {p.currency}</span> : <span className="text-muted">-</span>}
+                          {priceNumber > 0 ? <Jod n={priceNumber} lang={lang} fixed curAs="span" /> : <span className="text-muted">-</span>}
                         </p>
                         {/* what he wrote about it, under "About this product" as the product page shows it (storefront/sections.tsx) */}
                         {description.trim() && (
@@ -1622,7 +1626,7 @@ function ShippingStep({ store, onSave }: StepProps) {
               value={address}
               onChange={(e) => { setAddress(e.target.value); if (errors.address) setErrors((x) => ({ ...x, address: undefined })); }}
               placeholder={s.addressPh}
-              maxLength={120}
+              maxLength={ACCOUNT_LIMITS.address}
               className={`${inputClass} h-12 ${errors.address ? bad : ""}`}
             />
             {errors.address && <FieldError id="ob-ship-address-err">{errors.address}</FieldError>}
@@ -1724,7 +1728,7 @@ function ShippingStep({ store, onSave }: StepProps) {
             value={name}
             onChange={(e) => { setName(e.target.value); if (errors.name) setErrors((x) => ({ ...x, name: undefined })); }}
             placeholder={s.namePhs[kind]}
-            maxLength={60}
+            maxLength={ACCOUNT_LIMITS.shipName}
             className={`${inputClass} h-12 ${errors.name ? bad : ""}`}
           />
           {errors.name && <FieldError id="ob-ship-name-err">{errors.name}</FieldError>}
@@ -1746,7 +1750,7 @@ function ShippingStep({ store, onSave }: StepProps) {
         <div>
           <Label title={feeWords[lang].label} hint={feeWords[lang].hint} required htmlFor="ob-ship-fee" />
           <div className="relative max-w-[14rem]">
-            <span className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-xs font-bold text-muted">{c.product.currency}</span>
+            <span className="pointer-events-none absolute end-4 top-1/2 -translate-y-1/2 text-xs font-bold text-muted">{currencyWord(lang)}</span>
             <input
               id="ob-ship-fee"
               dir="ltr"
@@ -1919,6 +1923,9 @@ export function Onboarding() {
      below has it */
   const stepSave = useSaveState();
   /* nothing typed in a step while it saves, or as it closes, is lost: its fields wait */
+  /* and no other task opens under it: its answer (a logo still going up) would save the closed task and say "Saved" on
+     the open one */
+  useLeaveGuard(false, stepSave.state === "loading");
   const stepBox = useSaveHold(stepSave.state === "loading" || stepSave.state === "success");
   const sendAfter = useRef<number | null>(null);
 

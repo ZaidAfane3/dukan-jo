@@ -9,6 +9,7 @@ import { countNum } from "./arCount";
 import { ammanFirst, inLang, KNOWN_CITIES } from "./safeOrder";
 import { boardCopy, ordersCopy, type StatusKey } from "./ordersContent";
 import { IC, PayMark, TwoTone, piecesOf, placeKey, type Row } from "./OrderBoard";
+import { PAY_WORDS } from "./orderWords";
 
 type Group = "status" | "time" | "city" | "prod" | "pay" | "pcs";
 type Choices = Record<Group, Set<string>> & Record<string, Set<string>>;
@@ -101,7 +102,7 @@ export function useOrderFilter(lang: "en" | "ar", rows: Row[], { archive = false
           : []),
         ["city", b.city, ammanFirst(names(rows.map(placeKey), (c) => inLang(c, KNOWN_CITIES, lang)), ([c]) => c)],
         ["prod", b.product, names(rows.flatMap((x) => (x.items ?? []).map((it) => it.name)))],
-        ["pay", b.payment, (["cliq", "cash", "card"] as const).map((k) => [k, o.payNames[k]])],
+        ["pay", b.payment, (["cliq", "cash", "card"] as const).map((k) => [k, PAY_WORDS[k][lang]])],
         ["pcs", b.pieces, b.pieceChoices.map((l, i) => [String(i + 1), l])],
       ] as [string, string, string[][]][]).map(([g, h, list]) => (
         <section key={g}>

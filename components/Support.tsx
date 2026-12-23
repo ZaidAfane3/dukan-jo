@@ -4,9 +4,9 @@ import { planTicket } from "./plans";
 import Link from "next/link";
 import { FileDrop } from "./FileDrop";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { brandName, content, dateLocale, type Lang } from "./content";
+import { brandName, content, type Lang } from "./content";
 import { searchMatches } from "./foldText";
-import { jordanDayKey, jordanText } from "./jordanTime";
+import { jordanDayKey, dateText } from "./jordanTime";
 import { DashboardBar } from "./DashboardBar";
 import { pushNotification, refreshServerNotifications, serverMode } from "./notifications";
 import { usePrefs } from "./Prefs";
@@ -15,10 +15,11 @@ import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required"
 import { ACCOUNT_LIMITS, cleanTickets, ticketKind, TICKET_MIN, TICKET_PICTURES, type Ticket } from "./safeAccount";
 import { pickPicture } from "./designer/image";
 import {
-  createTicket, fetchThread, fetchTickets, newAttempt, pictureUrl, replyTicket, sendable, setTicketOpen,
+  createTicket, fetchThread, fetchTickets, pictureUrl, replyTicket, sendable, setTicketOpen,
   type MerchantStatus, type Sent, type ServerTicket, type Thread,
 } from "./ticketsApi";
 import { usePageTitle } from "./pageTitle";
+import { whyRefused } from "./whyRefused";
 import { Skeleton } from "./Skeleton";
 import { draftOwner, dropDraft, HeldSendBar, heldWords, keepDraft, takeDraft, useHeldSend } from "./heldSend";
 import { pageText, useMerchant } from "./FromBastah";
@@ -37,6 +38,7 @@ import { Select } from "./dash/Select";
 import { DkIcon } from "./dash/Icon";
 import { toast } from "./dash/Toast";
 import { BastahLogo } from "./BastahLogo";
+import { SEARCH_BOX_MAX } from "./limits";
 
 /* Support tickets. Signed in (and not in the tour), tickets go to Bastah (app/api/tickets): the list comes from the
    server, a ticket opens as a conversation with Bastah's replies, and the merchant answers there. In the tour or signed
@@ -65,9 +67,8 @@ const FLASH_MS = 2600;
 /** «اليوم · 5:53 م» / "Today · 5:53 PM" for today, «11 ديسمبر · 6:33 م» for other days (mock-up mps.js:1482-1487,
     owner 10 Dec) */
 function ticketWhen(ts: number, lang: Lang) {
-  const loc = dateLocale(lang);
-  const time = jordanText(ts, loc, { hour: "numeric", minute: "2-digit" });
-  const day = jordanDayKey(ts) === jordanDayKey(Date.now()) ? content[lang].support.today : jordanText(ts, loc, { day: "numeric", month: "short" });
+  const time = dateText(ts, lang, "time");
+  const day = jordanDayKey(ts) === jordanDayKey(Date.now()) ? content[lang].support.today : dateText(ts, lang, "dayMonthShort");
   return `${day} · ${time}`;
 }
 
@@ -195,6 +196,12 @@ const draftWords = {
 /* the form's words as one value, to tell whether they changed since the draft was opened */
 type FormWords = { subject: string; category: number; message: string; pictures: string[] };
 const snap = (f: FormWords) => JSON.stringify([f.subject, f.category, f.message, f.pictures]);
+/* why a ticket or a reply was not sent (`failed`: the words when there is no better one: a close or reopen says "saved") */
+const failText = (lang: Lang, r: Sent<unknown>, failed = content[lang].support.server.sendFailed) => {
+  const sv = content[lang].support.server;
+  if (r.ok) return "";
+  return r.why === "too-many" ? sv.tooMany : r.why === "pictures-full" ? sv.picturesRoom : r.field === "pictures" ? sv.picturesBad : (r.said && whyRefused(lang, r.said)) || failed;
+};
 const EMPTY_FORM = snap({ subject: "", category: 0, message: "", pictures: [] });
 /* how long typing pauses before the words are kept by themselves (an auto draft) */
 const AUTOSAVE_MS = 800;
@@ -586,9 +593,6 @@ export function Support() {
     return () => document.removeEventListener("keydown", onKey);
   }, [deleteAsk]);
 
-  const failText = (r: Sent<unknown>) =>
-    r.ok ? "" : r.why === "too-many" ? sv.tooMany : r.why === "pictures-full" ? sv.picturesRoom : r.field === "pictures" ? sv.picturesBad : sv.sendFailed;
-
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next: typeof errors = {};
@@ -643,7 +647,7 @@ export function Support() {
         /* not sent: the form comes back with his words and says why (nothing left to bring back later) */
         dropHeld(owner);
         setCreating(true);
-        return setFormError(failText(r));
+        return setFormError(failText(lang, r));
       }
       id = `#${r.data.number}`;
       /* the new ticket is in the list at once (so nobody sends it twice while the list is fetched again), then the
@@ -702,7 +706,7 @@ export function Support() {
       setRemote((list) => list?.map((x) => (x.number === t.number ? { ...x, status: r.data.status, updated: Date.now() } : x)) ?? list);
       flashRow(t.number);
     }
-    else setRowError({ number: t.number, text: r.why === "too-many" ? sv.tooMany : sv.saveFailed });
+    else setRowError({ number: t.number, text: failText(lang, r, sv.saveFailed) });
   };
 
   const kindOfRemote = (t: ServerTicket) => (t.kind === "support" ? undefined : t.kind);
@@ -818,7 +822,7 @@ export function Support() {
                                   {kind && <span className={kindBadge(kind)}>{s.kinds[kind]}</span>}
                                   {t.unread && <span className={kindBadge("new")}>{sv.newReply}</span>}
                                 </p>
-                                <p className="mt-[3px] max-w-[420px] truncate text-xs text-dk-muted"><span dir="ltr">#{t.number}</span> · {t.preview}</p>
+                                <p className="mt-[3px] max-w-[420px] truncate text-xs text-dk-muted"><span dir="ltr">#{t.number}</span> · <bdi>{t.preview}</bdi></p>
                                 {!!t.pictures.length && (
                                   <div className="mt-2 flex flex-wrap gap-1.5" aria-label={`${t.pictures.length} ${s.picturesCount}`}>
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -848,7 +852,7 @@ export function Support() {
                                   <b className="font-display text-[13.5px] font-semibold">{t.subject}</b>
                                   {kind && <span className={kindBadge(kind)}>{s.kinds[kind]}</span>}
                                 </p>
-                                <p className="mt-[3px] max-w-[420px] truncate text-xs text-dk-muted"><span dir="ltr">{t.id}</span> · {t.message}</p>
+                                <p className="mt-[3px] max-w-[420px] truncate text-xs text-dk-muted"><span dir="ltr">{t.id}</span> · <bdi>{t.message}</bdi></p>
                                 {!!t.pictures?.length && (
                                   <div className="mt-2 flex flex-wrap gap-1.5" aria-label={`${t.pictures.length} ${s.picturesCount}`}>
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -913,7 +917,7 @@ export function Support() {
           {hasErrors(errors) && <RequiredNote text={requiredNote[lang]} show />}
           <div>
             <label htmlFor="t-subject" className={label}>{s.subject}<RequiredMark /></label>
-            <input id="t-subject" ref={subjectRef} value={subject} onChange={(e) => { setSubject(e.target.value); if (errors.subject) setErrors((x) => ({ ...x, subject: undefined })); }} placeholder={s.subjectPh} dir="auto" maxLength={80} autoComplete="off" aria-required aria-invalid={!!errors.subject} className={`${field} h-[46px] ${errors.subject ? "!border-dk-bad" : ""}`} />
+            <input id="t-subject" ref={subjectRef} value={subject} onChange={(e) => { setSubject(e.target.value); if (errors.subject) setErrors((x) => ({ ...x, subject: undefined })); }} placeholder={s.subjectPh} dir="auto" maxLength={ACCOUNT_LIMITS.subject} autoComplete="off" aria-required aria-invalid={!!errors.subject} className={`${field} h-[46px] ${errors.subject ? "!border-dk-bad" : ""}`} />
             {errors.subject && <p className="mt-1.5 text-xs text-dk-bad">{errors.subject}</p>}
           </div>
           <div>
@@ -923,7 +927,7 @@ export function Support() {
           </div>
           <div>
             <label htmlFor="t-message" className={label}>{s.message}<RequiredMark /></label>
-            <textarea id="t-message" value={message} onChange={(e) => { setMessage(e.target.value); if (errors.message) setErrors((x) => ({ ...x, message: undefined })); }} placeholder={s.messagePh} dir="auto" rows={5} maxLength={1000} aria-required aria-invalid={!!errors.message} className={`${field} min-h-[110px] resize-y py-3 leading-[1.7] ${errors.message ? "!border-dk-bad" : ""}`} />
+            <textarea id="t-message" value={message} onChange={(e) => { setMessage(e.target.value); if (errors.message) setErrors((x) => ({ ...x, message: undefined })); }} placeholder={s.messagePh} dir="auto" rows={5} maxLength={ACCOUNT_LIMITS.message} aria-required aria-invalid={!!errors.message} className={`${field} min-h-[110px] resize-y py-3 leading-[1.7] ${errors.message ? "!border-dk-bad" : ""}`} />
             {errors.message && <p className="mt-1.5 text-xs text-dk-bad">{errors.message}</p>}
           </div>
           <div>
@@ -1071,7 +1075,7 @@ function HelpArticles() {
         <label className="relative block w-full sm:w-72">
           <span className="sr-only">{w.search}</span>
           <span className="pointer-events-none absolute inset-y-0 start-3 grid place-items-center text-muted">{searchIcon}</span>
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={w.searchPh} dir="auto" maxLength={80} className={`${field} h-10 ps-9`} />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={w.searchPh} dir="auto" maxLength={SEARCH_BOX_MAX} className={`${field} h-10 ps-9`} />
         </label>
       </div>
       {shown.length ? (
@@ -1183,8 +1187,6 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
   /* his reply is held for a moment with an Undo, like a new ticket (heldSend.tsx); closing the conversation meanwhile
      sends it at once. Kept as a draft until it went, so one that could not be sent after it was closed comes back here. */
   const draft = `seen-reply-draft-${number}`;
-  /* the reply being written is one attempt (ticketsApi.ts replyTicket): sent again unchanged, the server keeps it once */
-  const attempt = useRef("");
   /* The draft is looked at once the conversation has loaded: a reply sent as the page reloaded (keepalive) may have
      reached Bastah after all, and its draft is then dropped rather than brought back to be sent twice. Only a message of
      his with the same words written since the draft was kept counts (an earlier "ok" is not this one). */
@@ -1199,26 +1201,23 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
     if (t?.messages.some((m) => m.from === "me" && m.body === words && m.at >= keptAt - 2 * 60_000)) return;
     setText(d.text.slice(0, ACCOUNT_LIMITS.message));
     if (Array.isArray(d.pictures)) setPics(d.pictures.filter((p): p is string => typeof p === "string" && p.startsWith("data:image/")).slice(0, TICKET_PICTURES));
-    if (typeof d.attempt === "string") attempt.current = d.attempt;
     setError(sv.sendFailed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, t, failed]);
   const deliver = async () => {
     /* the account it is sent as, taken now (the answer may come after a sign-out). While it goes up the box and the
        picture buttons are locked (busy), so what is cleared after is exactly what was sent. */
-    if (!attempt.current) attempt.current = newAttempt();
-    const owner = keepDraft(draft, { text, pictures: pics, attempt: attempt.current, at: Date.now() });
+    const owner = keepDraft(draft, { text, pictures: pics, at: Date.now() });
     setBusy(true);
     setError("");
-    const r = await replyTicket(number, cleanLines(text, ACCOUNT_LIMITS.message), pics, { leaving: held.leaving.current, attempt: attempt.current });
+    const r = await replyTicket(number, cleanLines(text, ACCOUNT_LIMITS.message), pics, { leaving: held.leaving.current });
     setBusy(false);
     if (!r.ok) {
       /* still open: the box keeps his words and says why; closed meanwhile: the draft brings them back next time */
       if (held.alive.current && !held.leaving.current) dropDraft(draft, owner);
-      return setError(r.why === "too-many" ? sv.tooMany : r.why === "pictures-full" ? sv.picturesRoom : r.field === "pictures" ? sv.picturesBad : sv.sendFailed);
+      return setError(failText(lang, r));
     }
     dropDraft(draft, owner);
-    attempt.current = "";
     setText("");
     setPics([]);
     setNote("");
@@ -1245,7 +1244,7 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
     setToggleError("");
     const r = await setTicketOpen(number, t.status === "closed");
     /* not saved: a message by the button, and the status shown stays the server's (loaded again, quietly) */
-    if (!r.ok) setToggleError(r.why === "too-many" ? sv.tooMany : sv.saveFailed);
+    if (!r.ok) setToggleError(failText(lang, r, sv.saveFailed));
     await load();
   };
 
@@ -1294,7 +1293,7 @@ function ThreadView({ number, open, onClose, onChanged }: { number: number; open
             <form onSubmit={send} className="grid gap-2.5">
               {t.status === "closed" && <p className="text-xs text-dk-muted">{sv.closedNote}</p>}
               <label htmlFor="t-reply" className="sr-only">{sv.replyLabel}</label>
-              <textarea id="t-reply" value={text} disabled={held.holding || busy} onChange={(e) => setText(e.target.value)} placeholder={sv.replyPh} dir="auto" maxLength={1000} className={`${field} h-[76px] min-h-[76px] resize-none py-3 leading-relaxed`} />
+              <textarea id="t-reply" value={text} disabled={held.holding || busy} onChange={(e) => (setText(e.target.value), setError(""))} placeholder={sv.replyPh} dir="auto" maxLength={ACCOUNT_LIMITS.message} className={`${field} h-[76px] min-h-[76px] resize-none py-3 leading-relaxed`} />
               {!!pics.length && (
                 <div className="grid grid-cols-[repeat(auto-fill,56px)] gap-2">
                   {pics.map((p, i) => (

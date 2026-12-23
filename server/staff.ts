@@ -3,6 +3,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { NextResponse, type NextRequest } from "next/server";
 import { answer, guarded, sameOrigin, secureCookies, tooManyFor, visitorIp } from "./auth";
 import { db } from "./db";
+import { onceByKey } from "./onceKey";
 import { cookieLang } from "./lang";
 import { releaseHeldProofs } from "./courierProof";
 
@@ -129,7 +130,7 @@ export const currentStaff = (req: NextRequest) =>
 /* ---------------- routes ---------------- */
 
 /** Wraps a Diwan API route: signed-in staff who passed the 2-step code, with the permission, and (for changes) from
-    Bastah's own pages. Database errors become a 503 like the other routes. */
+    Bastah's own pages, done once per request key (server/onceKey.ts). Database errors become a 503 like the other routes. */
 export function staffRoute(perm: Perm | null, fn: (req: NextRequest, staff: Staff, ctx: { params: Record<string, string> }) => Promise<NextResponse>) {
   /* Next 16 hands a route its URL parts as a promise; the routes inside get them already read */
   return async (req: NextRequest, ctx?: { params?: Promise<Record<string, string>> }) =>
@@ -142,7 +143,8 @@ export function staffRoute(perm: Perm | null, fn: (req: NextRequest, staff: Staf
       if (tooManyFor(`diwan:${s.id}`, 900, 10)) return answer({ result: "slow-down" }, 429);
       /* proofs whose merchant closed the page during the Undo countdown reach the Documents queue and its count */
       await releaseHeldProofs();
-      return fn(r, s, { params: (await ctx?.params) ?? {} });
+      const params = (await ctx?.params) ?? {};
+      return onceByKey(`staff:${s.id}`, r, () => fn(r, s, { params }));
     })(req);
 }
 

@@ -6,10 +6,11 @@ import type { VisitSource, VisitStats } from "./visitStats";
 import { FREE_DELIVERY_OFFER } from "./records";
 import { merchantPlan, PLANS_DEFAULT, type MerchantPlan } from "./plans";
 import { inBin } from "./safeOrder";
-import { jordanDayKey } from "./jordanTime";
+import { jordanDayKey, jordanHour, jordanParts } from "./jordanTime";
 import { cartRangeStart, ratePercent } from "./storeNumbers";
 import { returnAmount, type ReturnReason, type ReturnState, type StoreReturns } from "./returnRules";
 import type { MerchantReturn } from "@/server/returns";
+import { roundFils, keptMoney } from "./moneyText";
 
 /* Everything the platform tour shows: a made-up perfume store with made-up products, orders,
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
@@ -20,8 +21,6 @@ export const DEMO_SEED_VERSION = 26;
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const bi = (lang: Lang, en: string, ar: string) => (lang === "ar" ? ar : en);
-/* to the fils */
-const fils = (n: number) => Math.round(n * 1000) / 1000;
 
 /** A repeatable random series (the same tour every time, in both languages) */
 function series(seed: number) {
@@ -298,7 +297,7 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
       while (ids.size < count) ids.add(pickProduct(daysAgo));
       lines = [...ids].map((id) => lineOf(id, (id === 10 || id === 8) && rnd() < 0.3 ? 2 : 1));
     }
-    const sub = fils(lines.reduce((n, x) => n + x.price * x.qty, 0));
+    const sub = roundFils(lines.reduce((n, x) => n + x.price * x.qty, 0));
 
     /* how it reaches the customer: pickup only from the store's page */
     const ship = pl.ship ?? (channel === 1 && rnd() < 0.16 ? "pickup" : rnd() < 0.72 ? "dukkan" : "own");
@@ -311,15 +310,15 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     let names: string[] = [];
     let ids: string[] = [];
     let coupon: { code: string; discount: number } | undefined;
-    const weekday = new Date(pl.at).getDay();
+    const weekday = jordanParts(pl.at).wd;
     if (channel === 1 && !bought.has(who) && rnd() < 0.55) {
-      discount = fils(sub * 0.1);
+      discount = roundFils(sub * 0.1);
       names = [welcome];
       ids = ["c1"];
       coupon = { code: welcome, discount };
       used.c1++;
     } else if (channel === 1 && daysAgo < 45 && sub >= 40 && (weekday === 4 || weekday === 5 || weekday === 6) && rnd() < 0.85) {
-      discount = fils(sub * 0.1);
+      discount = roundFils(sub * 0.1);
       names = [L(...weekend)];
       ids = ["c4"];
       used.c4++;
@@ -330,7 +329,7 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
       coupon = { code: "GIFT5", discount };
       used.c3++;
     } else if (channel === 1 && daysAgo > 66 && daysAgo < 96 && rnd() < 0.4) {
-      discount = fils(sub * 0.15);
+      discount = roundFils(sub * 0.15);
       names = ["AUTUMN15"];
       ids = ["c6"];
       coupon = { code: "AUTUMN15", discount };
@@ -339,7 +338,7 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     bought.add(who);
 
     /* the delivery fee the customer paid: free over 25 JOD (the store's free delivery), Bastah Ship's next day 4 JOD */
-    const after = fils(sub - discount);
+    const after = roundFils(sub - discount);
     const delivery = pickup ? 0 : express ? 4 : after >= 25 ? 0 : ship === "own" ? 2.5 : 3;
 
     /* where it stands: the planned ones as planned; older ones delivered, a few cancelled or refunded */
@@ -355,7 +354,7 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
       customer: L(...people[who]),
       phone: phoneOf(who),
       ...(withEmail ? { email: maskEmail(`${mails[who]}@gmail.com`), emailKey: keyOf(who) } : {}),
-      total: fils(after + (channel === 1 ? delivery : 0)),
+      total: roundFils(after + (channel === 1 ? delivery : 0)),
       items: lines,
       status,
       pay,
@@ -422,7 +421,7 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
       const l = lineOf(id, qty);
       return { name: l.name, qty, image: l.image ?? "", price: l.price };
     });
-    return { id: `t${i + 1}`, name: L(...people[c.who]), city: L(...cities[homeOf[c.who]]), lines, total: fils(lines.reduce((n, x) => n + x.price * x.qty, 0)), at: now - c.h * HOUR, sent: c.sent, back: !!c.back };
+    return { id: `t${i + 1}`, name: L(...people[c.who]), city: L(...cities[homeOf[c.who]]), lines, total: roundFils(lines.reduce((n, x) => n + x.price * x.qty, 0)), at: now - c.h * HOUR, sent: c.sent, back: !!c.back };
   });
 
   /* ---------- the store's pages: its three policies (one written by the merchant, two following Bastah's template) and its own pages ---------- */
@@ -468,7 +467,7 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
   const nameOf = (id: number) => (products.find((x) => x.id === id) ?? products[0]).name;
   const lastDelivered = orderList.find((o) => o.status === "delivered" && o.shipBy === "dukkan");
   const notifications = [
-    note("n1", "orderPlaced", { number: String(newest.id), name: newest.customer, total: newest.total.toFixed(3), pay: "cash", fulfil: "delivery" }, 18),
+    note("n1", "orderPlaced", { number: String(newest.id), name: newest.customer, total: keptMoney(newest.total), pay: "cash", fulfil: "delivery" }, 18),
     note("n2", "lowStock", { id: "3", name: nameOf(3), left: "3" }, 140),
     note("n3", "reminderSent", { name: people[23][ar ? 1 : 0] }, 260),
     /* a message from the store's contact form: pressing it opens the reply form (sending is off in the tour) */
@@ -625,7 +624,7 @@ export function tourCartSums(range: number, now = Date.now()) {
     count: list.length,
     recovered: ratePercent(recoveredCarts, list.length),
     open: open.length,
-    openValue: fils(open.reduce((n, c) => n + c.total, 0)),
+    openValue: roundFils(open.reduce((n, c) => n + c.total, 0)),
     recoveredCarts,
     remindersSent: list.reduce((n, c) => n + c.sent, 0),
   };
@@ -645,7 +644,7 @@ export function tourVisitStats(nowMs = Date.now()): VisitStats {
   const counts = (visits: number) => ({ visitors: Math.round(visits * 0.78), visits, views: Math.round(visits * 3.1) });
   const hourShare = [1, 0.5, 0.3, 0.2, 0.2, 0.3, 0.6, 1, 1.6, 2.2, 2.8, 3, 3.2, 3.4, 3.2, 3.3, 3.6, 4.2, 5, 5.8, 6.2, 5.6, 4, 2.2];
   const shareSum = hourShare.reduce((a, b) => a + b, 0);
-  const hourNow = new Date(nowMs + 3 * HOUR).getUTCHours();
+  const hourNow = jordanHour(nowMs);
   const todaySoFar = Math.round(dayVisits(0) * (hourShare.slice(0, hourNow + 1).reduce((a, b) => a + b, 0) / shareSum));
   const sumDays = (from: number, to: number) => {
     let n = 0;
@@ -659,7 +658,7 @@ export function tourVisitStats(nowMs = Date.now()): VisitStats {
   const minutes = Array.from({ length: 12 }, () => Math.max(0, Math.round((lastHour / 12) * (0.4 + rm() * 1.2))));
   const hours = Array.from({ length: 24 }, (_, i) => {
     const at = Math.floor(nowMs / HOUR) * HOUR - (23 - i) * HOUR;
-    const h = new Date(at + 3 * HOUR).getUTCHours();
+    const h = jordanHour(at);
     const v = Math.round((dayVisits(at < today ? 1 : 0) * hourShare[h]) / shareSum);
     return { at, visitors: Math.round(v * 0.8), views: Math.round(v * 3.1) };
   });

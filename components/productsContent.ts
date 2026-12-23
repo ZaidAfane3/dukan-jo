@@ -2,7 +2,7 @@ import type { Lang } from "./content";
 import { arCount, arFew, arManyAt, countNum } from "./arCount";
 import type { ProductKind } from "./safeOrder";
 
-const arPieces = (n: number, shown?: string) => arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" }, shown);
+const arPieces = (n: number) => arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" });
 
 export type FilterKey =
   | "all"
@@ -45,7 +45,6 @@ type Copy = {
   newProduct: string;
   searchPh: string;
   filters: Record<FilterKey, string>;
-  currency: string;
   empty: string;
   emptyHint: string;
   noMatch: string;
@@ -234,7 +233,6 @@ export const productsCopy: Record<Lang, Copy> = {
       instagram: "From Instagram",
       deleted: "Deleted products",
     },
-    currency: "JOD",
     empty: "No products yet",
     emptyHint: "Add your first product and it will show up in your store.",
     noMatch: "No products match your search",
@@ -309,7 +307,7 @@ export const productsCopy: Record<Lang, Copy> = {
     quantity: "Available quantity",
     quantityHint: "The number of pieces you have in stock. It goes down by itself with every order from your store.",
     piece: "pcs",
-    pcs: (n) => (n === 1 ? "1 piece" : `${n.toLocaleString("en")} pcs`),
+    pcs: (n) => (n === 1 ? "1 piece" : `${countNum(n)} pcs`),
     pieces: (n) => (n === 1 ? "1 piece" : `${countNum(n)} pieces`),
     alerts: "Alerts",
     alertsSwitch: "Notifications for this product",
@@ -400,7 +398,6 @@ export const productsCopy: Record<Lang, Copy> = {
       instagram: "من إنستغرام",
       deleted: "منتجات محذوفة",
     },
-    currency: "د.أ",
     empty: "لا توجد منتجات بعد",
     emptyHint: "أضف أول منتج لك وسيظهر في متجرك.",
     noMatch: "لا توجد منتجات مطابقة لبحثك",
@@ -475,7 +472,7 @@ export const productsCopy: Record<Lang, Copy> = {
     quantity: "الكمية المتوفرة",
     quantityHint: "عدد القطع الموجودة لديك في المخزون. تنقص تلقائيًا مع كل طلب من متجرك.",
     piece: "قطعة",
-    pcs: (n) => arPieces(n, n.toLocaleString("en")),
+    pcs: (n) => arPieces(n),
     pieces: (n) => arPieces(n),
     alerts: "الإشعارات",
     alertsSwitch: "إشعارات هذا المنتج",

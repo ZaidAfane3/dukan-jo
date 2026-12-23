@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { sendChange } from "../sendChange";
 import { jordanMobile } from "../phone";
 import { visitorEmail } from "../safeOrder";
 
@@ -129,34 +130,24 @@ export function useServerCart(slug: string | undefined, lines: CartLine[], who: 
     const send = () => {
       window.clearTimeout(timer);
       if (pending.current === send) pending.current = null;
-      void fetch(`/api/public/store/${encodeURIComponent(slug)}/cart`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: fp,
-        /* a send started as the page goes away (see below) is finished by the browser after it has gone */
-        keepalive: true,
-      })
-        .then(async (r) => {
-          if (!r.ok) {
-            const j = (await r.json().catch(() => null)) as { result?: unknown } | null;
-            /* this key's cart was ended by an order elsewhere: a new key (unless one was taken meanwhile), sent again */
-            if (j?.result === "ended" && readKey(slug).key === k.key) {
-              sent.current = "";
-              /* the basket that order ended: kept as sent, nothing new opened for what he bought */
-              const wasBought = (j as { bought?: unknown }).bought === true && keep;
-              writeKey(slug, { key: freshKey(), kept: false, ...(wasBought ? { bought: what } : {}) });
-              if (!wasBought) setRound((n) => n + 1);
-            }
-            return;
+      /* a send started as the page goes away (see below) is finished by the browser after it has gone; offline: sent again
+         with the next change */
+      void sendChange(`/api/public/store/${encodeURIComponent(slug)}/cart`, "POST", body, { leaving: true, fresh: true }).then((r) => {
+        if (!r.ok) {
+          /* this key's cart was ended by an order elsewhere: a new key (unless one was taken meanwhile), sent again */
+          if (r.data?.result === "ended" && readKey(slug).key === k.key) {
+            sent.current = "";
+            /* the basket that order ended: kept as sent, nothing new opened for what he bought */
+            const wasBought = r.data.bought === true && keep;
+            writeKey(slug, { key: freshKey(), kept: false, ...(wasBought ? { bought: what } : {}) });
+            if (!wasBought) setRound((n) => n + 1);
           }
-          sent.current = fp;
-          /* the key may have changed meanwhile (an order was placed): only this key's record is updated */
-          if (readKey(slug).key === k.key) writeKey(slug, { ...readKey(slug), kept: keep });
-        })
-        .catch(() => {
-          /* offline: sent again with the next change */
-        });
+          return;
+        }
+        sent.current = fp;
+        /* the key may have changed meanwhile (an order was placed): only this key's record is updated */
+        if (readKey(slug).key === k.key) writeKey(slug, { ...readKey(slug), kept: keep });
+      });
     };
     pending.current = send;
     timer = window.setTimeout(send, WAIT_MS);

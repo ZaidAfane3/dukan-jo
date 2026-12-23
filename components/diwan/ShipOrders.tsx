@@ -1,5 +1,6 @@
 "use client";
 
+import { STAFF_TEXT } from "../limits";
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { askConfirm, Dialog } from "./dialogs";
@@ -12,6 +13,7 @@ import { inLang, KNOWN_CITIES } from "../safeOrder";
 import { useLeaveGuard } from "../leaveGuard";
 import { usePrefs } from "../Prefs";
 import { MethodBadge } from "./shopBits";
+import { merchantStatuses, SHIP_STATE_WORDS } from "../orderWords";
 
 /* Bastah Ship's orders: every customer order of a store that delivers with Bastah Ship, for Bastah's staff to pick up
    at the store and deliver. Staff mark each one delivered or not delivered (with the reason). Marking it delivered
@@ -40,21 +42,11 @@ type ShipOrder = {
 type Tab = "waiting" | "delivered" | "failed" | "cancelled" | "all";
 type Data = { result: "ok"; rows: ShipOrder[]; next: string | null; total: number; counts: Record<Tab, number> };
 
-/* the merchant's own words for their order's status, as their Orders page shows them (components/ordersContent.ts) */
-const MERCHANT_STATUS: Record<ShipOrder["status"], { en: string; ar: string }> = {
-  pending: { en: "Awaiting payment", ar: "بانتظار الدفع" },
-  processing: { en: "Processing", ar: "قيد التنفيذ" },
-  shipping: { en: "Out for delivery", ar: "جاري التوصيل" },
-  delivered: { en: "Delivered", ar: "تم التوصيل" },
-  cancelled: { en: "Cancelled", ar: "ملغي" },
-  refunded: { en: "Refunded", ar: "مسترجع" },
-};
-
 /* Bastah's delivery state as one word; an order the merchant cancelled or refunded before delivery is its own state */
 const STATE: Record<Tab, { en: string; ar: string; tone: Tone }> = {
-  waiting: { en: "To deliver", ar: "بانتظار التوصيل", tone: "amber" },
-  delivered: { en: "Delivered", ar: "تم التوصيل", tone: "green" },
-  failed: { en: "Not delivered", ar: "لم يُسلَّم", tone: "red" },
+  waiting: { ...SHIP_STATE_WORDS.waiting, tone: "amber" },
+  delivered: { ...SHIP_STATE_WORDS.delivered, tone: "green" },
+  failed: { ...SHIP_STATE_WORDS.failed, tone: "red" },
   cancelled: { en: "Cancelled by store", ar: "ألغاه المتجر", tone: "grey" },
   all: { en: "All", ar: "الكل", tone: "grey" },
 };
@@ -66,7 +58,7 @@ const REASONS = [
   { en: "Wrong address", ar: "العنوان غير صحيح" },
   { en: "Customer refused the order", ar: "العميل رفض الطلب" },
 ];
-const REASON_MAX = 300;
+const REASON_MAX = STAFF_TEXT.shipNote;
 
 const stopped = (o: ShipOrder) => o.status === "cancelled" || o.status === "refunded";
 /* what the badge says: cancelled only while Bastah hadn't marked it yet (a delivered or failed mark stays shown) */
@@ -297,6 +289,7 @@ const dash = <span className="text-muted">-</span>;
 
 /* everything a courier needs: where to pick up, where to drop off, what is in it, what to collect */
 function Details({ o }: { o: ShipOrder }) {
+  const { lang } = usePrefs();
   const t = useT();
   const f = useFmt();
   const box = "rounded-xl bg-soft/60 p-4 ring-1 ring-fg/[0.06]";
@@ -361,7 +354,7 @@ function Details({ o }: { o: ShipOrder }) {
       <section className={box}>
         <h3 className={head}>{t("Status", "الحالة")}</h3>
         <dl>
-          <Row label={t("The store's status", "حالة الطلب عند المتجر")}>{t(MERCHANT_STATUS[o.status].en, MERCHANT_STATUS[o.status].ar)}</Row>
+          <Row label={t("The store's status", "حالة الطلب عند المتجر")}>{merchantStatuses(lang)[o.status]}</Row>
           <Row label={t("Bastah delivery", "توصيل بسطة")}><Badge tone={STATE[stateOf(o)].tone}>{t(STATE[stateOf(o)].en, STATE[stateOf(o)].ar)}</Badge></Row>
           {o.ship.state !== "waiting" && (
             <Row label={t("Marked", "عُلِّم")}>

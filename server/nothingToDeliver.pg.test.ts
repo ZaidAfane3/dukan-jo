@@ -52,7 +52,7 @@ describe.skipIf(!ok)("an order with nothing to deliver", () => {
     }
   });
   it("a changed answer brings the server's Jordan time", async () => {
-    const { jordanWall } = await import("@/components/records");
+    const { jordanWall } = await import("@/components/jordanTime");
     const r = await place(1, { fulfil: "delivery" }, { expect: 7 });
     expect(r.body).toMatchObject({ result: "changed" });
     expect(Math.abs((r.body as unknown as { clock: number }).clock - jordanWall())).toBeLessThan(5_000);

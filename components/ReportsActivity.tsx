@@ -16,8 +16,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { reportsCopy } from "./reportsContent";
 import { firstSale, fromFils, isTestOrder, orderAt, orderSplit, type CountedOrder } from "./storeNumbers";
-import { dayNumberStart, jordanDayNumber, jordanParts } from "./jordanTime";
-import { merchantMoney } from "./moneyText";
+import { dayNumberStart, jordanDayNumber, jordanParts, dateText, monthName, weekdayName, keyOfDayNumber } from "./jordanTime";
+import { jodText, MERCHANT_MONEY } from "./moneyText";
 import { EmptyState } from "./dash/EmptyState";
 
 const DAY = 86_400_000;
@@ -181,7 +181,6 @@ type Cell = { c: number; r: number; v: number; day?: number; title: string };
 /* `start`: the view it opens on (Report sections' «أوقات الذروة» opens by hour); `help`: a «?» beside its title */
 export function ReportsActivity({ data, lang, campaignsHref, start = "calendar", help }: { data: ActivityData; lang: "ar" | "en"; campaignsHref: string; start?: Mode; help?: React.ReactNode }) {
   const w = reportsCopy[lang].heat;
-  const cur = reportsCopy[lang].currency;
   const rtl = lang === "ar";
   const [mode, setMode] = useState<Mode>(start);
   const [metric, setMetric] = useState<Metric>("orders");
@@ -224,11 +223,11 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
     setEntrance((n) => n + 1);
   };
 
-  const count = (n: number) => (metric === "sales" ? `${merchantMoney(n)} ${cur}` : w.count(n, metric));
-  const dateText = (day: number) => {
-    const d = new Date(day * DAY);
-    const wd = weekday(day);
-    return rtl ? `${w.days[wd]} ${d.getUTCDate()} ${w.months[d.getUTCMonth()]}` : `${w.daysShort[wd]}, ${w.months[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  const count = (n: number) => (metric === "sales" ? jodText(n, lang, MERCHANT_MONEY) : w.count(n, metric));
+  const dayTitle = (day: number) => {
+    const key = keyOfDayNumber(day);
+    const wd = weekdayName(weekday(day), lang, !rtl);
+    return rtl ? `${wd} ${dateText(key, lang, "dayMonth")}` : `${wd}, ${dateText(key, lang, "monthNameShort")} ${Number(key.slice(8))}`;
   };
 
   /* the grid for this width: label room, cell size, which cells, the shade of each value */
@@ -249,7 +248,7 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
     let first = 0;
     if (hours) {
       const mx = data.hours[metric];
-      for (let r = 0; r < 7; r++) for (let c = 0; c < 24; c++) cells.push({ c, r, v: metric === "visits" && !data.visitsKnown ? 0 : mx[ROW_WD[r]][c], title: `${w.days[ROW_WD[r]]} · ${w.hourLong(c)}` });
+      for (let r = 0; r < 7; r++) for (let c = 0; c < 24; c++) cells.push({ c, r, v: metric === "visits" && !data.visitsKnown ? 0 : mx[ROW_WD[r]][c], title: `${weekdayName(ROW_WD[r], lang)} · ${w.hourLong(c)}` });
     } else {
       const src = data.days[metric];
       const END = data.today;
@@ -259,7 +258,7 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
         for (let r = 0; r < 7; r++) {
           const day = first + c * 7 + r;
           if (day > END) continue;
-          cells.push({ c, r, v: src.get(day) ?? 0, day, title: dateText(day) });
+          cells.push({ c, r, v: src.get(day) ?? 0, day, title: dayTitle(day) });
         }
     }
     const nz = cells.filter((x) => x.v > 0).map((x) => x.v).sort((a, b) => a - b);
@@ -295,7 +294,7 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
     const perWd = [0, 0, 0, 0, 0, 0, 0];
     m.cells.forEach((x) => (perWd[weekday(x.day ?? 0)] += x.v));
     const bwd = perWd.indexOf(Math.max(...perWd));
-    return { main: `${count(m.total)} ${span} · ${w.busiestDay}${w.days[bwd]}`, side, win: null };
+    return { main: `${count(m.total)} ${span} · ${w.busiestDay}${weekdayName(bwd, lang)}`, side, win: null };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [M, lang]);
 
@@ -391,7 +390,7 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
         const mo = new Date((m.first + c * 7) * DAY).getUTCMonth();
         if (mo !== prev) {
           if ((prev !== -1 && c - lastC >= 3 && c <= m.cols - 2) || (prev === -1 && m.cols > 6)) {
-            labels.push(label(m.gx(c) + (rtl ? m.cell : 0), 11, w.months[mo], rtl ? "end" : "start", 11));
+            labels.push(label(m.gx(c) + (rtl ? m.cell : 0), 11, monthName(mo + 1, lang, true), rtl ? "end" : "start", 11));
             lastC = c;
           }
           prev = mo;
@@ -401,8 +400,8 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
     /* the rows' names on the start side */
     const lx = rtl ? m.width : 0;
     const anchor = rtl ? "end" : "start";
-    if (m.hours) for (let r = 0; r < 7; r++) { if (!m.narrow || r % 2 === 0) labels.push(label(lx, m.gy(r) + m.ch / 2, w.daysShort[ROW_WD[r]], anchor, 10.5, true)); }
-    else [1, 3, 5].forEach((r) => labels.push(label(lx, m.gy(r) + m.ch / 2, w.daysShort[(WEEK_START + r) % 7], anchor, 10.5, true)));
+    if (m.hours) for (let r = 0; r < 7; r++) { if (!m.narrow || r % 2 === 0) labels.push(label(lx, m.gy(r) + m.ch / 2, weekdayName(ROW_WD[r], lang, true), anchor, 10.5, true)); }
+    else [1, 3, 5].forEach((r) => labels.push(label(lx, m.gy(r) + m.ch / 2, weekdayName((WEEK_START + r) % 7, lang, true), anchor, 10.5, true)));
   }
 
   return (
@@ -508,7 +507,7 @@ export function ReportsActivity({ data, lang, campaignsHref, start = "calendar",
                   <span>
                     {w.bestTime}
                     <a href={campaignsHref}>
-                      {(rtl ? w.days : w.daysShort)[ROW_WD[summary.win.r]]} {w.hourRange(summary.win.c, summary.win.c + 2)}
+                      {weekdayName(ROW_WD[summary.win.r], lang, !rtl)} {w.hourRange(summary.win.c, summary.win.c + 2)}
                     </a>
                   </span>
                 </div>

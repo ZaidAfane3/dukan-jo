@@ -14,10 +14,11 @@ import { arCount } from "./arCount";
 import { categoryOver, CategoryPicker, Lbl, loadCategoryList, XIcon } from "./productFields";
 import { leaveAsking, useLeaveGuard } from "./leaveGuard";
 import { useSaveHold } from "./saveHold";
+import { useBoxErrors } from "./useSending";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { StockChoice } from "./StockChoice";
 import { RudeNote } from "./RudeNote";
-import { merchantMoney } from "./moneyText";
+import { merchantMoney, currencyWord } from "./moneyText";
 import { productsCopy } from "./productsContent";
 import { cleanLine, visibleLength } from "./safe";
 import { doubtfulPrice, unsurePrice } from "./instagramCaption";
@@ -25,6 +26,7 @@ import { cleanProduct, money, parseList, PRODUCT_MAX, typedCount, typedMoney, ty
 import type { DraftItem } from "./instagramDraft";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import type { Lang } from "./content";
+import { Jod } from "./Jod";
 
 const words = {
   ar: {
@@ -107,7 +109,7 @@ export function PriceLine({ lang, price, sale }: { lang: Lang; price: string; sa
   const shown = s !== null && s < a ? s : a;
   return (
     <span className="ig-money">
-      <span dir="ltr">{merchantMoney(shown)} <small>{p.currency}</small></span>
+      <Jod n={shown} lang={lang} fixed />
       {shown !== a && <s dir="ltr">{merchantMoney(a)}</s>}
     </span>
   );
@@ -190,7 +192,8 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
   const [shown, on] = useLinger(item);
   const sheet = useRef<HTMLDivElement>(null);
   const [f, setF] = useState<DraftItem | null>(item);
-  const [errors, setErrors] = useState<Errors>({});
+  /* a box's mistake goes when the box changes, or what its rule compares it with */
+  const [errors, setErrors] = useBoxErrors<Errors>({ name: f?.name, price: f?.price, sale: [f?.sale, f?.price], images: f?.order, quantity: [f?.quantity, f?.unlimited] });
   const saving = useSaveState();
   /* nothing typed while it saves, or as it closes, is lost: the fields wait */
   const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
@@ -333,7 +336,7 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
                     <PostPic src={f.urls[i]} />
                   </button>
                   {at === 0 && <span className="pp-main">{p.primary}</span>}
-                  <button type="button" className="pp-imx" onClick={() => { set("order", f.order.filter((x) => x !== i)); if (errors.images) setErrors((x) => ({ ...x, images: undefined })); }} aria-label={p.removeImage} title={p.removeImage}><XIcon /></button>
+                  <button type="button" className="pp-imx" onClick={() => { set("order", f.order.filter((x) => x !== i)); }} aria-label={p.removeImage} title={p.removeImage}><XIcon /></button>
                   {at > 0 && <button type="button" className="ig-mv prev" onClick={() => move(at, at - 1)} aria-label={w.earlier} title={w.earlier}><Arrow /></button>}
                   {at < f.order.length - 1 && <button type="button" className="ig-mv next" onClick={() => move(at, at + 1)} aria-label={w.later} title={w.later}><Arrow /></button>}
                 </div>
@@ -347,7 +350,7 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
                   {unused.map((i) => (
                     <div key={i} className="ig-th unused">
                       <PostPic src={f.urls[i]} />
-                      <button type="button" className="ig-add" onClick={() => { set("order", [...f.order, i]); setErrors((x) => ({ ...x, images: undefined })); }}>
+                      <button type="button" className="ig-add" onClick={() => { set("order", [...f.order, i]); }}>
                         <i aria-hidden>+</i>
                         {w.addBack}
                       </button>
@@ -362,24 +365,24 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
           <div className="ig-fields">
             <div className="pp-f">
               <Lbl id="ig-name" required>{p.name}</Lbl>
-              <input id="ig-name" aria-invalid={!!errors.name} value={f.name} onChange={(e) => { set("name", e.target.value); if (errors.name) setErrors((x) => ({ ...x, name: undefined })); }} placeholder={p.namePh} maxLength={PRODUCT_MAX.name} dir="auto" className={`pp-field ${errors.name ? "bad" : ""}`} />
+              <input id="ig-name" aria-invalid={!!errors.name} value={f.name} onChange={(e) => { set("name", e.target.value); }} placeholder={p.namePh} maxLength={PRODUCT_MAX.name} dir="auto" className={`pp-field ${errors.name ? "bad" : ""}`} />
               {errors.name && <p role="alert" className="pp-err">{errors.name}</p>}
               <RudeNote lang={lang} text={f.name} />
             </div>
             <div className="pp-2">
               <div className="pp-f">
                 <Lbl id="ig-price">{p.price}</Lbl>
-                <span className="pp-suf" dir="ltr">
-                  <input id="ig-price" aria-invalid={!!errors.price} dir="ltr" inputMode="decimal" value={f.price} onChange={(e) => { set("price", typedMoney(e.target.value)); if (errors.price || errors.sale) setErrors((x) => ({ ...x, price: undefined, sale: undefined })); }} className={`pp-field ${errors.price ? "bad" : ""}`} />
-                  <i>{p.currency}</i>
+                <span className="pp-suf">
+                  <input id="ig-price" aria-invalid={!!errors.price} dir="ltr" inputMode="decimal" value={f.price} onChange={(e) => { set("price", typedMoney(e.target.value)); }} className={`pp-field ${errors.price ? "bad" : ""}`} />
+                  <i>{currencyWord(lang)}</i>
                 </span>
                 {errors.price ? <p role="alert" className="pp-err">{errors.price}</p> : f.price.trim() === "" && <p className="pp-hint">{unsure ? w.unsureHint(unsure, String(Number(unsure.replace(",", "."))), unsure.replace(",", "")) : doubtful ? w.doubtHint : w.noPriceHint}</p>}
               </div>
               <div className="pp-f">
                 <Lbl id="ig-sale">{p.sale}</Lbl>
-                <span className="pp-suf" dir="ltr">
-                  <input id="ig-sale" aria-invalid={!!errors.sale} dir="ltr" inputMode="decimal" value={f.sale} onChange={(e) => { set("sale", typedMoney(e.target.value)); if (errors.sale) setErrors((x) => ({ ...x, sale: undefined })); }} className={`pp-field ${errors.sale ? "bad" : ""}`} />
-                  <i>{p.currency}</i>
+                <span className="pp-suf">
+                  <input id="ig-sale" aria-invalid={!!errors.sale} dir="ltr" inputMode="decimal" value={f.sale} onChange={(e) => { set("sale", typedMoney(e.target.value)); }} className={`pp-field ${errors.sale ? "bad" : ""}`} />
+                  <i>{currencyWord(lang)}</i>
                 </span>
                 {errors.sale ? <p role="alert" className="pp-err">{errors.sale}</p> : <p className="pp-hint">{p.saleHint}</p>}
               </div>
@@ -390,8 +393,8 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
                 lang={lang}
                 unlimited={f.unlimited}
                 quantity={f.quantity}
-                onUnlimited={(v) => { set("unlimited", v); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); if (!v) requestAnimationFrame(() => document.getElementById("ig-qty")?.focus()); }}
-                onQuantity={(v) => { set("quantity", typedCount(v)); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); }}
+                onUnlimited={(v) => { set("unlimited", v); if (!v) requestAnimationFrame(() => document.getElementById("ig-qty")?.focus()); }}
+                onQuantity={(v) => { set("quantity", typedCount(v)); }}
                 inputId="ig-qty"
                 inputClass={`pp-field ${errors.quantity ? "bad" : ""}`}
                 error={errors.quantity}

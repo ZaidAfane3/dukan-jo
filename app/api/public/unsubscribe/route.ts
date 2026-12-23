@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { answer, readJsonOr, sameOrigin, tooMany, tooManyFor } from "@/server/auth";
 import { readUnsubToken, unsubReasonGiven, unsubscribe } from "@/server/campaigns";
 import { isOneClick } from "@/server/oneClick";
+import { langOr } from "@/components/langs";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ const MAX_BODY = 1_000;
 
 export function GET(req: NextRequest) {
   const t = (req.nextUrl.searchParams.get("t") ?? "").slice(0, 200);
-  const l = req.nextUrl.searchParams.get("l") === "en" ? "en" : "ar";
+  const l = langOr(req.nextUrl.searchParams.get("l"));
   /* a relative address: the page on whatever address this request came to */
   return new Response(null, { status: 303, headers: { Location: `/unsubscribe?t=${encodeURIComponent(t)}&l=${l}`, "Cache-Control": "no-store" } });
 }

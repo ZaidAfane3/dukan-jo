@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { THEME_PAYS, type ThemePay } from "@/components/diwan/platformSettings";
 import { FREE_THEME_IDS } from "@/components/platformDefaults";
-import { answer, currentAccount, guarded, otherAccount, readJson, sameOrigin, tooMany } from "@/server/auth";
+import { answer, currentAccount, guarded, otherAccount, readJson, sameOrigin, signedOut, tooMany } from "@/server/auth";
 import { livePrice } from "@/server/catalog";
 import { db } from "@/server/db";
 import { readSettings } from "@/server/settings";
@@ -27,7 +27,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "theme-purchase", 60, 60)) return answer({ result: "slow-down" }, 429);
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
   if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
   const body = await readJson(req, 1_000);
   const themeId = body?.themeId;

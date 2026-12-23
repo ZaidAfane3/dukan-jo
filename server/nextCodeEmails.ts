@@ -1,7 +1,6 @@
 import type { Pool } from "pg";
 import { storeHome } from "@/components/campaignRules";
 import { fillNotice, noticeWay } from "@/components/orderNoticeRules";
-import { storeToday } from "@/components/records";
 import { reserveTry } from "./auth";
 import { shopOf } from "./campaigns";
 import { db } from "./db";
@@ -12,6 +11,8 @@ import { orderForEmail } from "./orderEmailData";
 import { ordersPaused, planOf } from "./plans";
 import { resendTurn } from "./resendPace";
 import { readSetting } from "./settings";
+import { storeToday } from "@/components/jordanTime";
+import { langOr } from "@/components/langs";
 
 /* The next-order code's own email (owner, 17 Dec 2026: "only after delivery, within an hour he receives it").
 
@@ -220,7 +221,7 @@ async function sendCodeEmail(pool: Q, c: { accountId: string; code: string; orde
     held.set(id, { back, at: now });
   }
 
-  const lang = o.lang === "en" ? "en" : "ar";
+  const lang = langOr(o.lang);
   const words = nextCodeEmail(lang, noticeWay(o) === "delivery");
   const first = text(o.name).trim().split(/\s+/)[0] || (lang === "ar" ? "عميلنا" : "there");
   const fill = (s: string) => fillNotice(s, { name: first, order: orderNo(o.number), store: shop.store });

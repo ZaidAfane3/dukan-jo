@@ -3,10 +3,10 @@
    storeNumbers collectInPeriod), never every open cash order of all time. Failed before the fix. */
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { demoSeed } from "./demoData";
-import { cleanOrder, parseList, storeToday } from "./records";
+import { cleanOrder, parseList } from "./records";
 import { localRows } from "./useStoreOrders";
 import { paymentsReport, toFils } from "./storeNumbers";
-import { dayNumberOfKey, dayNumberStart, keyOfDayNumber } from "./jordanTime";
+import { dayNumberOfKey, dayNumberStart, keyOfDayNumber, storeToday } from "./jordanTime";
 import { tourWallet } from "./Wallet";
 
 const seed = demoSeed("en") as { local: Record<string, string> };

@@ -52,8 +52,9 @@ import { Skeleton } from "./Skeleton";
 import { useLeaveGuard } from "./leaveGuard";
 import { pullOnlineKeys } from "./serverSync";
 import { StatefulButton } from "./StatefulButton";
+import { useBoxErrors } from "./useSending";
 import { useSendSave } from "./useSendSave";
-import { merchantMoney } from "./moneyText";
+import { merchantMoney, currencyWord } from "./moneyText";
 import { publicSettings, usePublicSettings, useSettingsHeard } from "./platformPublic";
 import { InstagramImport, InstagramLinked } from "./InstagramImport";
 import { amountText, categoryOver, CategoryPicker, IC, Ico, Lbl, loadCategoryList, useCategoryItems, XIcon } from "./productFields";
@@ -64,6 +65,7 @@ import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { applyCategoryChanges, categoriesAsk, categoriesButtonWords, discountsLosing, listsLosing, ProductCategories, productsWithCategories } from "./ProductCategories";
 import { EmptyState } from "./dash/EmptyState";
 import type { SalesTax } from "./diwan/platformSettings";
+import { Jod } from "./Jod";
 
 type Draft = {
   kind: ProductKind;
@@ -441,7 +443,6 @@ export function Products() {
   /* the merchant changed the VAT field since the form opened (until then the form follows Diwan's list as it arrives) */
   const vatTouched = useRef(false);
   const folds = useFolds();
-  const [errors, setErrors] = useState<{ name?: string; price?: string; sale?: string; cost?: string; images?: string; quantity?: string; sizes?: string; colours?: string }>({});
   const [picked, setPicked] = useState<number[]>([]);
   /* «تحديد»: the checkboxes and what can be done with the picked ones show only while it is on (owner, 23 Dec 2026) */
   const [selecting, setSelecting] = useState(false);
@@ -455,6 +456,8 @@ export function Products() {
   /* «التصنيفات»: his categories list in its window (ProductCategories.tsx), and its Save */
   const [catsOpen, setCatsOpen] = useState(false);
   const catSaving = useSendSave();
+  /* which opening of the window it is: the answer of a save from an earlier one closes nothing */
+  const catsTurn = useRef(0);
   /* his store in both languages (its English on): each category gets an Arabic and an English name */
   const englishFeature = usePublicSettings().store_english.on;
   /* the languages his store is in (storeEnglish.ts): the categories window and the colours ask names in those only */
@@ -593,6 +596,18 @@ export function Products() {
   /* a new category typed but not added yet is a change too: Save keeps it */
   /* pictures still on their way are changes too: leaving would lose them */
   const sending = uploading > 0 || cutBusy > 0 || (kindHasSizes(draft.kind) && chartBusy) || colourBusy > 0;
+  /* a box's mistake goes when the box changes (or what its rule compares it with), and "wait for the pictures" once they
+     are in */
+  const [errors, setErrors] = useBoxErrors<{ name?: string; price?: string; sale?: string; cost?: string; images?: string; quantity?: string; sizes?: string; colours?: string }>({
+    name: draft.name,
+    price: draft.price,
+    sale: [draft.sale, draft.price],
+    cost: draft.cost,
+    images: [photos, broken, uploading > 0 || cutBusy > 0],
+    quantity: [draft.quantity, draft.unlimited, kindHasSizes(draft.kind)],
+    sizes: [draft.sizes, chartBusy, kindHasSizes(draft.kind)],
+    colours: [draft.colourOn, draft.colours, colourBusy > 0],
+  });
   const dirty = editing !== null && (saving.refused || sending || snapshot(draft, photos, focus) !== clean || cleanLine(typedCat, NEW_CATEGORY_MAX) !== cleanCat);
   /* for the close after "Saved": a change typed during that moment keeps the editor open */
   const dirtyNow = useRef(false);
@@ -904,7 +919,6 @@ export function Products() {
     /* each one shows at once, blurred under the moving scan line, until it arrives */
     const mine = taken.map((f) => ({ key: ++pendingKey.current, url: URL.createObjectURL(f) }));
     setPending((cur) => [...cur, ...mine]);
-    if (mine.length) setErrors((x) => ({ ...x, images: undefined }));
     const made = await Promise.all(taken.map(onePhoto)).finally(() => {
       if (photoRound.current === round) setPending((cur) => cur.filter((x) => !mine.some((m) => m.key === x.key)));
       mine.forEach((m) => URL.revokeObjectURL(m.url));
@@ -927,7 +941,8 @@ export function Products() {
   /* a saved product that leaves a category (or is hidden now) the store design links to: he is told first */
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving.state === "loading") return;
+    /* (just saved and about to close, with nothing new typed: the second press of the same one) */
+    if (saving.state === "loading" || (saving.state === "success" && !dirty)) return;
     /* a category typed with no room for it: the picker says so under its box, and nothing typed is lost */
     if (categoryOver(draft.categories, typedCat, loadCategoryList(itemsNow.current))) {
       folds.set("category", false);
@@ -1156,8 +1171,10 @@ export function Products() {
         itemsNow.current = now;
         setItems(now);
       }
+      const turn = catsTurn.current;
+      const mine = () => turn === catsTurn.current;
       void catSaving.send().then((ok) => {
-        if (ok) catSaving.afterSaved(() => setCatsOpen(false));
+        if (ok && mine()) catSaving.afterSaved(() => mine() && setCatsOpen(false));
       });
     };
     /* a rename changes every place that names the category, so only a delete is said: the links, the product lists (a
@@ -1273,10 +1290,10 @@ export function Products() {
       <span className="pp-noprice">{p.noPrice}</span>
     ) : sale !== null ? (
       <>
-        <span className="pp-money" dir="ltr">{fmt(sale)} <small>{p.currency}</small></span> <s dir="ltr">{fmt(price)}</s>
+        <Jod num={fmt(sale)} lang={lang} className="pp-money" /> <s dir="ltr">{fmt(price)}</s>
       </>
     ) : (
-      <span className="pp-money" dir="ltr">{fmt(price)} <small>{p.currency}</small></span>
+      <Jod num={fmt(price)} lang={lang} className="pp-money" />
     );
 
   const sizedNow = kindHasSizes(draft.kind);
@@ -1326,7 +1343,7 @@ export function Products() {
           <div className="flex flex-wrap items-center gap-2">
             {/* «استيراد من إنستغرام»: his posts as hidden products, in one go (Diwan's switch instagram_import hides it) */}
             {/* his categories list: add, rename, delete (the editor closes first: a product open keeps no old name) */}
-            <button type="button" onClick={() => leave(() => { setEditing(null); catSaving.reset(); setCatsOpen(true); })} className="pp-btn pp-btn--ghost">{categoriesButtonWords(lang)}</button>
+            <button type="button" onClick={() => leave(() => { setEditing(null); catSaving.reset(); catsTurn.current++; setCatsOpen(true); })} className="pp-btn pp-btn--ghost">{categoriesButtonWords(lang)}</button>
             {plan && !plan.features.instagram ? (
               <>
               <Link href={askPlanHref("instagram", plan.from.instagram)} className="pp-btn pp-btn--ghost" title={planLockWords[lang].title("instagram", plan.from.instagram)}>
@@ -1486,7 +1503,7 @@ export function Products() {
                             {!!x.deletedAt && <span className="pp-tag bad">{p.deletedTag}</span>}
                           </span>
                           <span className="pp-rmeta">
-                            {x.categories.map((n) => shownCategory(n, catNames, lang)).join(lang === "ar" ? "، " : ", ") || p.otherCategory} ·{" "}
+                            <bdi>{x.categories.map((n) => shownCategory(n, catNames, lang)).join(lang === "ar" ? "، " : ", ") || p.otherCategory}</bdi> ·{" "}
                             {x.unlimited ? p.unlimitedShort : x.quantity <= 0 ? <b className="pp-out">{p.soldOut}</b> : <bdi>{p.pcs(x.quantity)}</bdi>}
                           </span>
                           {/* its colours: a small swatch of each (the merchant's own colours), six at most then +N */}
@@ -1559,7 +1576,6 @@ export function Products() {
                           onClick={() => {
                             if (coloursHeld) return;
                             setDraft((d) => ({ ...d, kind: k, shipping: !kindShips(k) ? false : !kindShips(d.kind) ? true : d.shipping, sizes: kindHasSizes(k) && kindHasSizes(d.kind) && k !== d.kind ? [] : d.sizes }));
-                            setErrors((x) => ({ ...x, sizes: kindHasSizes(k) ? x.sizes : undefined, quantity: kindHasSizes(k) ? undefined : x.quantity }));
                           }}
                         >
                           <Ico d={KIND_ICONS[k].line} tint={KIND_ICONS[k].tint} size={22} />
@@ -1574,7 +1590,7 @@ export function Products() {
                   <Sec k="basic" folds={folds} title={<>{p.basic}</>}>
                     <div className="pp-f">
                       <Lbl id="p-name" required>{p.name}</Lbl>
-                      <input id="p-name" aria-invalid={!!errors.name} value={draft.name} onChange={(e) => { set("name", e.target.value); if (errors.name) setErrors((x) => ({ ...x, name: undefined })); }} placeholder={p.namePh} maxLength={PRODUCT_MAX.name} dir="auto" className={`pp-field ${errors.name ? "bad" : ""}`} />
+                      <input id="p-name" aria-invalid={!!errors.name} value={draft.name} onChange={(e) => { set("name", e.target.value); }} placeholder={p.namePh} maxLength={PRODUCT_MAX.name} dir="auto" className={`pp-field ${errors.name ? "bad" : ""}`} />
                       {errors.name && <p role="alert" className="pp-err">{errors.name}</p>}
                       <RudeNote lang={lang} text={draft.name} />
                     </div>
@@ -1649,9 +1665,9 @@ export function Products() {
                     <div className="pp-3">
                       <div className="pp-f">
                         <Lbl id="p-price" required>{p.price}</Lbl>
-                        <span className="pp-suf" dir="ltr">
-                          <input id="p-price" aria-invalid={!!errors.price} dir="ltr" inputMode="decimal" value={draft.price} onChange={(e) => { set("price", digits(e.target.value)); if (errors.price || errors.sale) setErrors((x) => ({ ...x, price: undefined, sale: undefined })); }} className={`pp-field ${errors.price ? "bad" : ""}`} />
-                          <i>{p.currency}</i>
+                        <span className="pp-suf">
+                          <input id="p-price" aria-invalid={!!errors.price} dir="ltr" inputMode="decimal" value={draft.price} onChange={(e) => { set("price", digits(e.target.value)); }} className={`pp-field ${errors.price ? "bad" : ""}`} />
+                          <i>{currencyWord(lang)}</i>
                         </span>
                         {errors.price && <p role="alert" className="pp-err">{errors.price}</p>}
                         {/* Zero is allowed, but may be a slip */}
@@ -1659,18 +1675,18 @@ export function Products() {
                       </div>
                       <div className="pp-f">
                         <Lbl id="p-sale">{p.sale}</Lbl>
-                        <span className="pp-suf" dir="ltr">
-                          <input id="p-sale" aria-invalid={!!errors.sale} dir="ltr" inputMode="decimal" value={draft.sale} onChange={(e) => { set("sale", digits(e.target.value)); if (errors.sale) setErrors((x) => ({ ...x, sale: undefined })); }} className={`pp-field ${errors.sale ? "bad" : ""}`} />
-                          <i>{p.currency}</i>
+                        <span className="pp-suf">
+                          <input id="p-sale" aria-invalid={!!errors.sale} dir="ltr" inputMode="decimal" value={draft.sale} onChange={(e) => { set("sale", digits(e.target.value)); }} className={`pp-field ${errors.sale ? "bad" : ""}`} />
+                          <i>{currencyWord(lang)}</i>
                         </span>
                         <p className="pp-hint">{p.saleHint}</p>
                         {errors.sale && <p role="alert" className="pp-err">{errors.sale}</p>}
                       </div>
                       <div className="pp-f">
                         <Lbl id="p-cost">{p.cost}</Lbl>
-                        <span className="pp-suf" dir="ltr">
-                          <input id="p-cost" aria-invalid={!!errors.cost} dir="ltr" inputMode="decimal" value={draft.cost} onChange={(e) => { set("cost", digits(e.target.value)); if (errors.cost) setErrors((x) => ({ ...x, cost: undefined })); }} className={`pp-field ${errors.cost ? "bad" : ""}`} />
-                          <i>{p.currency}</i>
+                        <span className="pp-suf">
+                          <input id="p-cost" aria-invalid={!!errors.cost} dir="ltr" inputMode="decimal" value={draft.cost} onChange={(e) => { set("cost", digits(e.target.value)); }} className={`pp-field ${errors.cost ? "bad" : ""}`} />
+                          <i>{currencyWord(lang)}</i>
                         </span>
                         <p className="pp-hint">{p.costHint}</p>
                         {errors.cost && <p role="alert" className="pp-err">{errors.cost}</p>}
@@ -1790,7 +1806,7 @@ export function Products() {
                   <Sec id="p-sizes-card" k="sizes" folds={folds} title={<>{kw.sizes}</>}>
                     {sizedNow ? (
                       /* its own for each opening, like the colours: a size chart still uploading for the product before is dropped */
-                      <SizesEditor key={opening} bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" lockedQty={colourCells} lockedNote={coloursHeld ? heldSizesNote : undefined} lockedSizes={coloursHeld} onChange={(sizes) => { setDraft((d) => ({ ...d, sizes, colours: moveCells(d.colours, d.sizes, sizes), skus: moveSizeSkus(d.skus, d.sizes, sizes) })); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
+                      <SizesEditor key={opening} bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" lockedQty={colourCells} lockedNote={coloursHeld ? heldSizesNote : undefined} lockedSizes={coloursHeld} onChange={(sizes) => { setDraft((d) => ({ ...d, sizes, colours: moveCells(d.colours, d.sizes, sizes), skus: moveSizeSkus(d.skus, d.sizes, sizes) })); }} />
                     ) : (
                       <p className="pp-off">{kw.sizesOff(kw.names[draft.kind])}</p>
                     )}
@@ -1801,7 +1817,7 @@ export function Products() {
                       product_colours); a code or a service has none */}
                   {coloursFeature && kindShips(draft.kind) && (
                     <Sec id="p-colours-card" k="colours" folds={folds} title={<>{cw.title}</>}>
-                      <SwitchRow label={cw.on} hint={cw.onHint} on={draft.colourOn} onChange={(v) => { set("colourOn", v); if (errors.colours) setErrors((x) => ({ ...x, colours: undefined })); }} />
+                      <SwitchRow label={cw.on} hint={cw.onHint} on={draft.colourOn} onChange={(v) => { set("colourOn", v); }} />
                       {draft.colourOn && (
                         <>
                           <SwitchRow label={cw.pics} hint={cw.picsHint} on={draft.colourPics} onChange={(v) => set("colourPics", v)} />
@@ -1810,7 +1826,7 @@ export function Products() {
                             lang={lang}
                             languages={catsLangs}
                             colours={draft.colours}
-                            onChange={(v) => { set("colours", v); if (errors.colours) setErrors((x) => ({ ...x, colours: undefined })); }}
+                            onChange={(v) => { set("colours", v); }}
                             sizes={draft.sizes}
                             sized={sizedNow}
                             unlimited={!sizedNow && draft.unlimited}
@@ -1861,8 +1877,8 @@ export function Products() {
                           lang={lang}
                           unlimited={draft.unlimited}
                           quantity={draft.quantity}
-                          onUnlimited={(v) => { set("unlimited", v); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); if (!v) requestAnimationFrame(() => document.getElementById("p-qty")?.focus()); }}
-                          onQuantity={(v) => { set("quantity", whole(v)); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); }}
+                          onUnlimited={(v) => { set("unlimited", v); if (!v) requestAnimationFrame(() => document.getElementById("p-qty")?.focus()); }}
+                          onQuantity={(v) => { set("quantity", whole(v)); }}
                           inputId="p-qty"
                           inputClass={`pp-field ${errors.quantity ? "bad" : ""}`}
                           error={errors.quantity}
@@ -1886,7 +1902,7 @@ export function Products() {
                         <div>
                           <div className="pp-f">
                             <Lbl id="p-lowat">{p.lowAt}</Lbl>
-                            <span className="pp-suf" dir="ltr">
+                            <span className="pp-suf">
                               <input id="p-lowat" dir="ltr" inputMode="numeric" value={draft.lowAt} onChange={(e) => set("lowAt", whole(e.target.value).slice(0, 7))} className="pp-field" />
                               <i>{p.piece}</i>
                             </span>
@@ -1898,7 +1914,7 @@ export function Products() {
                         <div>
                           <div className="pp-f">
                             <Lbl id="p-restock">{p.restockMin}</Lbl>
-                            <span className="pp-suf" dir="ltr">
+                            <span className="pp-suf">
                               <input id="p-restock" dir="ltr" inputMode="numeric" value={draft.restockMin} onChange={(e) => set("restockMin", whole(e.target.value).slice(0, 7))} className="pp-field" />
                               <i>{p.piece}</i>
                             </span>

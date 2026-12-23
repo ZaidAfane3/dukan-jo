@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { sendChange } from "./sendChange";
 
 /* The page a return's emailed link opens (app/return, /return#r=<token>). The link names no store, so it still works
    after the store changes its address: the token (after the "#", so in no server's log) is sent in a request's body, the
@@ -20,18 +21,17 @@ type State = "wait" | "bad" | "slow" | "net";
 
 export function ReturnLink() {
   const [state, setState] = useState<State>("wait");
+  /* the link opened last: a slower answer about the one before it leads nowhere */
+  const asked = useRef(0);
   const go = useCallback(async () => {
+    const mine = ++asked.current;
     const token = new URLSearchParams(window.location.hash.slice(1)).get("r") ?? "";
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return setState("bad");
     setState("wait");
-    try {
-      const r = await fetch("/api/public/return", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", accept: "application/json" }, body: JSON.stringify({ token }) });
-      const j = (await r.json().catch(() => null)) as { result?: string; slug?: unknown } | null;
-      if (j?.result === "ok" && typeof j.slug === "string") return window.location.replace(`/${encodeURIComponent(j.slug)}?account=returns#r=${token}`);
-      setState(r.status === 404 ? "bad" : r.status === 429 ? "slow" : "net");
-    } catch {
-      setState("net");
-    }
+    const r = await sendChange("/api/public/return", "POST", { token }, { fresh: true });
+    if (mine !== asked.current) return;
+    if (r.data?.result === "ok" && typeof r.data.slug === "string") return window.location.replace(`/${encodeURIComponent(r.data.slug)}?account=returns#r=${token}`);
+    setState(r.status === 404 ? "bad" : r.status === 429 ? "slow" : "net");
   }, []);
   useEffect(() => {
     void go();

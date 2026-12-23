@@ -1,0 +1,88 @@
+/* Sending a change (sendChange.ts): a double press goes once, a retry after a lost answer is the same request, and a new
+   press after an answer is a new one. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./connection", () => ({ noteNoConnection: vi.fn() }));
+const kept = new Map<string, string>();
+vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+
+type Sent = { path: string; method: string; key: string | null; body: unknown };
+let sent: Sent[] = [];
+/* what each request gets, in order: a status, or "lost" (done, but its answer never came), or "cut" (cut off on the way) */
+let answers: (number | "lost" | "cut")[] = [];
+vi.stubGlobal("fetch", async (path: string, o: { method: string; headers: Record<string, string>; body?: string }) => {
+  sent.push({ path, method: o.method, key: o.headers["X-Request-Key"] ?? null, body: o.body && JSON.parse(o.body) });
+  const a = answers.shift() ?? 200;
+  await Promise.resolve();
+  if (a === "lost") throw new TypeError("Failed to fetch");
+  return new Response(a === "cut" ? '{"result":' : JSON.stringify({ result: "ok" }), { status: a === "cut" ? 200 : a });
+});
+let sendChange: typeof import("./sendChange").sendChange;
+const load = async () => {
+  vi.resetModules();
+  ({ sendChange } = await import("./sendChange"));
+};
+const keys = () => sent.map((x) => x.key);
+const later = () => vi.setSystemTime(Date.now() + 5_000);
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  kept.clear();
+  sent = [];
+  answers = [];
+  await load();
+});
+
+describe("sendChange", () => {
+  it("a double press goes once, both presses get the answer, also when the second comes just after it", async () => {
+    const [a, b] = await Promise.all([sendChange("/api/x", "POST", { n: 1 }), sendChange("/api/x", "POST", { n: 1 })]);
+    expect([a, b]).toEqual([{ ok: true, status: 200, data: { result: "ok" } }, a]);
+    await sendChange("/api/x", "POST", { n: 1 });
+    expect(sent).toHaveLength(1);
+    later();
+    await sendChange("/api/x", "POST", { n: 1 });
+    expect(sent).toHaveLength(2);
+    expect(keys()[1]).not.toBe(keys()[0]);
+  });
+
+  it("no answer, the server's own error or an answer cut off: the same change again has the same key, also after a reload", async () => {
+    answers = ["lost", 503, "cut"];
+    for (const status of [0, 503, 0]) expect((await sendChange("/api/x", "POST", { n: 1 })).status).toBe(status);
+    await load();
+    expect((await sendChange("/api/x", "POST", { n: 1 })).ok).toBe(true);
+    expect(sent).toHaveLength(4);
+    expect(new Set(keys()).size).toBe(1);
+    expect(keys()[0]).toMatch(/^[A-Za-z0-9_-]{8,80}$/);
+  });
+
+  it("a refused change, or other words, or another person: another key", async () => {
+    answers = [400, "lost", "lost"];
+    await sendChange("/api/x", "POST", { n: 1 });
+    await sendChange("/api/x", "POST", { n: 1 }, { who: "a@b.test" });
+    await sendChange("/api/x", "POST", { n: 2 }, { who: "a@b.test" });
+    await sendChange("/api/x", "POST", { n: 1 }, { who: "c@d.test" });
+    expect(new Set(keys()).size).toBe(4);
+  });
+
+  it("on (lost), off, on again: the last one is a new request, not the first one's answer", async () => {
+    answers = ["lost"];
+    for (const on of [true, false, true]) await sendChange("/api/x/1", "PATCH", { on });
+    expect(sent.map((x) => x.body)).toEqual([{ on: true }, { on: false }, { on: true }]);
+    expect(keys()[2]).not.toBe(keys()[0]);
+  });
+
+  it("words and passwords are never kept in the browser; a password typed again is the same request", async () => {
+    answers = ["lost"];
+    await sendChange("/api/x", "POST", { name: "Sara Khaled", myPassword: "Secret-1!" });
+    const first = kept.get("bastah-sending")!;
+    expect(first).not.toMatch(/Sara|Secret/);
+    await sendChange("/api/x", "POST", { name: "Sara Khaled", myPassword: "Secret-2!" });
+    expect(keys()[1]).toBe(keys()[0]);
+    expect(JSON.parse(kept.get("bastah-sending")!)).toEqual({});
+  });
+
+  it("something that counts by itself (`fresh`) goes each time, with no key", async () => {
+    await Promise.all([sendChange("/api/seen", "POST", {}, { fresh: true }), sendChange("/api/seen", "POST", {}, { fresh: true })]);
+    expect(keys()).toEqual([null, null]);
+  });
+});

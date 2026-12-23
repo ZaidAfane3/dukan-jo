@@ -286,6 +286,8 @@ export function useSaveState() {
   const closing = useRef<ReturnType<typeof setTimeout> | null>(null);
   /* connection.ts's count of requests that never reached the server, as it was when this save started */
   const missesAtStart = useRef<number | null>(null);
+  /* which save the button shows: one begun before a `reset` (another item opened) or a newer save no longer ends it */
+  const turn = useRef(0);
   const clear = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
@@ -299,6 +301,7 @@ export function useSaveState() {
   );
   const start = useCallback(() => {
     clear();
+    turn.current++;
     missesAtStart.current = connectionMisses();
     setState("loading");
   }, []);
@@ -312,16 +315,21 @@ export function useSaveState() {
   }, []);
   const reset = useCallback(() => {
     clear();
+    turn.current++;
+    /* opened again meanwhile: the last save's closing is not this one's */
+    if (closing.current) clearTimeout(closing.current);
+    closing.current = null;
     setState("idle");
   }, []);
   const run = useCallback(
     async (job: () => Promise<boolean>) => {
       start();
+      const mine = turn.current;
       let ok = false;
       try {
         ok = await job();
       } finally {
-        finish(ok);
+        if (turn.current === mine) finish(ok);
       }
       return ok;
     },

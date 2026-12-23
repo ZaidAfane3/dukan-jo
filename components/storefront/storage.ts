@@ -1,7 +1,7 @@
 import { sanitizeDesign, sanitizePages } from "../safeDesign";
+import { sendChange } from "../sendChange";
 import { publicSettings, shipCityLists } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
-import { noteNoConnection } from "../connection";
 import { loadSetup } from "../setup";
 import { ANNOUNCE_MESSAGES_MAX, BAR_LINKS_MAX, defaultConfig, relinkPages, type Bi, type PageRef, type SectionConfig, type StorefrontConfig } from "./config";
 import { keptPageChanges, withPageChanges } from "../pageChanges";
@@ -158,15 +158,10 @@ const staffDesign = (j: { design?: unknown; version?: unknown } | null): StaffDe
   version: typeof j?.version === "string" ? j.version : undefined,
 });
 async function sendStaffDesign(url: string, method: "PUT" | "DELETE", body: object): Promise<StaffSave> {
-  try {
-    const r = await fetch(url, { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const j = (await r.json().catch(() => null)) as { result?: string; design?: unknown; version?: unknown } | null;
-    if (r.ok) return { ok: true, version: typeof j?.version === "string" ? j.version : "" };
-    return r.status === 409 && j?.result === "changed" ? { ok: false, newer: staffDesign(j) } : { ok: false };
-  } catch {
-    noteNoConnection();
-    return { ok: false };
-  }
+  const r = await sendChange(url, method, body, { wait: 90_000 });
+  const j = r.data as { result?: string; design?: unknown; version?: unknown } | null;
+  if (r.ok) return { ok: true, version: typeof j?.version === "string" ? j.version : "" };
+  return r.status === 409 && j?.result === "changed" ? { ok: false, newer: staffDesign(j) } : { ok: false };
 }
 
 /** The starter template as the server has it now, for the designer (its copy in this browser follows). With no answer:

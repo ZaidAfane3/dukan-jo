@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { merchantCall } from "./merchantApi";
 import { onAccountChange } from "./accountChange";
 import { serverMode } from "./notifications";
 import { signedInAs } from "./demoSandbox";
-import { timeoutSignal } from "./timeoutSignal";
 
 /* The red numbers of the merchant dashboard (server/merchantBadges.ts says what counts): beside Orders, Abandoned carts
    and Customer notifications in the side menu, and the bell's (DashboardBar.tsx). Kept on the server per account, so his phone
@@ -64,20 +64,10 @@ function take(n: number, j: unknown) {
 async function call(method: "GET" | "POST", body?: unknown) {
   const n = ++asked;
   const who = signedInAs();
-  try {
-    const r = await fetch(URL, {
-      method,
-      credentials: "same-origin",
-      cache: "no-store",
-      signal: timeoutSignal(15_000),
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (r.status === 401 && signedInAs() === who) stopped = true;
-    take(n, r.ok ? await r.json().catch(() => null) : null);
-  } catch {
-    /* no connection: the numbers stay as they were until the next ask */
-  }
+  /* (no connection: the numbers stay as they were until the next ask) */
+  const r = await merchantCall(URL, method, body, { fresh: true });
+  if (r?.status === 401 && signedInAs() === who) stopped = true;
+  take(n, r?.status === 200 ? r.data : null);
 }
 
 /** Asks the server for the numbers (nothing in the tour, signed out, or while the page is hidden) */

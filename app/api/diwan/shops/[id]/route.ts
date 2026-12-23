@@ -3,7 +3,7 @@ import { aboutShopSql, describeActivity } from "@/server/activityDetail";
 import { db } from "@/server/db";
 import { MERCHANT_LOG_SELECT, merchantLines } from "@/server/merchantLogRead";
 import { notFound, shopId } from "@/server/shopActions";
-import { ORDERS_SQL, prepareShops, SALES_SQL, SHOP_KEYS, STATUS_SQL, STORE_ORDERS_SQL, STORE_PAGE_SQL, syncShopLocked } from "@/server/shops";
+import { ORDERS_SQL, prepareShops, SALES_SQL, SHOP_KEYS, STATUS_SQL, STORE_PAGE_SQL, syncShopLocked } from "@/server/shops";
 import { SHOWN_SQL } from "@/components/diwan/activityWords";
 import { can, staffRoute } from "@/server/staff";
 import { shopVisitors30 } from "@/server/storeVisits";
@@ -20,6 +20,9 @@ import { readyToSell, type SellNeed } from "@/components/safeOrder";
 import { readSetting } from "@/server/settings";
 import { freeStart } from "@/components/plans";
 import { planForMerchant, planOf } from "@/server/plans";
+import { lastSavedSql } from "@/server/store/read";
+import { savedValue } from "@/server/store/values";
+import { STORE_ORDERS_SQL } from "@/server/orderSql";
 
 export const dynamic = "force-dynamic";
 
@@ -107,7 +110,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
               so.n AS storefront_orders, so.test AS storefront_test,
               (${STATUS_SQL}) AS status,
               /* its saved data changed since its row was worked out (server/shops.ts SHOP_KEYS) */
-              COALESCE((SELECT max(d.updated_at) FROM store_data d WHERE d.account_id = s.account_id AND d.key = ANY('{${[...SHOP_KEYS].join(",")}}'::text[])) > s.updated_at, false) AS changed,
+              COALESCE(${lastSavedSql("s.account_id", SHOP_KEYS)} > s.updated_at, false) AS changed,
               /* the theme in use (themeInUse above): its row in the theme store's list, the store's purchase of it, and for
                  one deleted from the list the name the activity log kept */
               s.theme_id, ct.name AS theme_listed_name, ct.source AS theme_source, ct.price::float AS theme_list_price,
@@ -202,7 +205,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
     activityRaw && describeActivity(pool, activityRaw.rows).then((rows) => ({ rows, count: activityRaw.count })),
     /* visitors of its store at its link over the last 30 days: a count only (server/storeVisits.ts) */
     shop[0] ? shopVisitors30(pool, id) : 0,
-    shop[0] ? q(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`) : [],
+    shop[0] ? savedValue(pool, id, "seen-setup") : null,
     shop[0] ? Promise.all([sellPlatform(), courierApprovals(pool, id), proofChecks(pool, id)]).then(([p, approvals, proofs]) => ({ ...p, approvals, proofs })) : null,
     /* what the merchant did with the account and the store (server/merchantLog.ts): the newest lines and how many */
     Promise.all([
@@ -218,7 +221,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
   if (shop[0] && platform) {
     let setup = null;
     try {
-      setup = saved[0] ? cleanSetup(JSON.parse(saved[0].value)) : null;
+      setup = saved !== null ? cleanSetup(JSON.parse(saved)) : null;
     } catch {
       setup = null;
     }

@@ -37,6 +37,9 @@ describe("sending the form", () => {
       answers([status, body]);
       expect(await sendReturn("rose", { number: 1042 }, draft)).toEqual({ error });
     }
+    /* no answer at all: said as no connection, never thrown at the page */
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
+    expect(await sendReturn("rose", { number: 1042 }, draft)).toEqual({ error: "net" });
     answers([409, { result: "late" }], [429, {}]);
     expect(await sendReturn("rose", { number: 1042 }, draft)).toEqual({ error: "slow" });
   });

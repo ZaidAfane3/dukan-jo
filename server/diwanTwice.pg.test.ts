@@ -31,9 +31,10 @@ describe.skipIf(!ok)("an add in Diwan sent twice", () => {
   let one = "";
   let two = "";
   type Route = { POST: (r: NextRequest, c: { params: Promise<never> }) => Promise<Response> };
-  const post = async (route: unknown, body: object, cookie = one, params: object = {}) => {
+  /* `requestKey`: the key the page sends with it (components/sendChange.ts) */
+  const post = async (route: unknown, { requestKey, ...body }: { requestKey?: string } & Record<string, unknown>, cookie = one, params: object = {}) => {
     const r = await (route as Route).POST(
-      new NextRequest(`http://${HOST}/api/diwan/x`, { method: "POST", headers: { host: HOST, origin: `http://${HOST}`, cookie, "content-type": "application/json", "x-forwarded-for": `10.4.0.${++ipN % 250}` }, body: JSON.stringify(body) }),
+      new NextRequest(`http://${HOST}/api/diwan/x`, { method: "POST", headers: { host: HOST, origin: `http://${HOST}`, cookie, "content-type": "application/json", "x-forwarded-for": `10.4.0.${++ipN % 250}`, ...(requestKey ? { "x-request-key": requestKey } : {}) }, body: JSON.stringify(body) }),
       { params: Promise.resolve(params as never) },
     );
     return { status: r.status, body: await r.json() };

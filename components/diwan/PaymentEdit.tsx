@@ -1,14 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ChangedMeanwhile } from "./ChangedMeanwhile";
+import { saveFail, saveFailWords } from "./saveFail";
+import { useSaid, useSending } from "../useSending";
 import { typedMoney } from "@/components/records";
 import { Dialog } from "./dialogs";
 import { OwnPasswordField, passwordAgainWords } from "./passwordAgain";
-import { MethodSelect, methodText, todayJo } from "./shopBits";
+import { MethodSelect, methodText } from "./shopBits";
 import { area, Btn, field, SaveBtn, send, useFmt, useT } from "./ui";
 import { useLeaveGuard } from "../leaveGuard";
-import { useSaveHold } from "../saveHold";
-import { useSaveState } from "../StatefulButton";
+import { storeToday } from "../jordanTime";
+import { STAFF_TEXT } from "../limits";
 
 /* Correcting a payment staff marked as received, when it was recorded wrong (testing D-5): its amount, date, method,
    reference and note, with a reason and the staff member's own password (app/api/diwan/payments/[id]). The values before
@@ -33,8 +36,9 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
   const [history, setHistory] = useState<Step[]>([]);
   const [reason, setReason] = useState("");
   const [myPassword, setMyPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const [err, setErr] = useSaid([v, reason, myPassword]);
+  /* what another staff member saved since this one was opened */
+  const [newer, setNewer] = useState(false);
   const [loadErr, setLoadErr] = useState(false);
 
   const fill = (x: Payment) => {
@@ -54,37 +58,30 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
   }, [id]);
 
   const amountOk = /^\d{1,7}(\.\d{1,3})?$/.test(v.amount) && Number(v.amount) > 0;
-  /* Save shows the correction reaching the server (StatefulButton.tsx); the dialog closes once it says "Saved" */
-  const saving = useSaveState();
-  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
-  const hold = useSaveHold(saving.state === "loading" || saving.state === "success");
+  /* the dialog closes once Save says "Saved" */
+  const saving = useSending(id);
+  const busy = saving.state === "loading";
   /* asks before what is typed is lost (never about the password) */
-  const leave = useLeaveGuard(!!p && (!!reason.trim() || JSON.stringify(v) !== JSON.stringify(typedOf(p))), saving.state === "loading" || saving.state === "success");
+  const leave = useLeaveGuard(!!p && (!!reason.trim() || JSON.stringify(v) !== JSON.stringify(typedOf(p))), saving.busy);
   const close = () => leave(onClose);
   const submit = async () => {
-    if (saving.state === "success") return;
+    if (saving.busy) return;
     setErr("");
+    setNewer(false);
     if (!p) return;
     if (!amountOk || !v.paidOn) return setErr(t("Check the amount and the date.", "تحقق من المبلغ والتاريخ."));
     if (reason.trim().length < 5) return setErr(t("Write why it is corrected (at least 5 characters).", "اكتب سبب التصحيح (5 أحرف على الأقل)."));
     if (!myPassword) return setErr(t("Type your own password to confirm.", "اكتب كلمة مرورك للتأكيد."));
-    setBusy(true);
-    saving.start();
-    const r = await send(`/api/diwan/payments/${encodeURIComponent(id)}`, "PATCH", { ...v, version: p.version, reason, myPassword });
-    setBusy(false);
-    saving.finish(r.ok);
+    const r = await saving.send(() => send(`/api/diwan/payments/${encodeURIComponent(id)}`, "PATCH", { ...v, version: p.version, reason, myPassword }));
+    if (!r) return;
     if (r.ok) {
       setMyPassword("");
       saving.afterSaved(onSaved);
       return;
     }
     const res = r.data?.result;
-    if (res === "changed" && r.data?.payment) {
-      /* someone else saved first: the form now shows their values, and nothing of this one was saved */
-      fill(r.data.payment);
-      void load();
-      return setErr(t("Another staff member corrected this payment meanwhile. The form now shows it as it is; check it and save again.", "صحّح عضو آخر هذه الدفعة في هذه الأثناء. يعرض النموذج الآن قيمها الحالية؛ راجعها واحفظ مجددًا."));
-    }
+    /* someone else saved first: nothing of this one was saved, and what is typed stays until the newer values are asked for */
+    if (res === "changed") return setNewer(true);
     setErr(
       passwordAgainWords(t, r.data) ??
         (res === "same"
@@ -95,7 +92,7 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
               ? t("Check the fields.", "تحقق من الحقول.")
               : res === "not-found"
                 ? t("This payment was not found.", "لم يُعثر على هذه الدفعة.")
-                : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا.")),
+                : saveFailWords(t, saveFail(r))),
     );
   };
 
@@ -131,7 +128,7 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
       ) : !p ? (
         <p className="text-sm text-muted">{t("Loading…", "جارٍ التحميل…")}</p>
       ) : (
-        <div ref={hold} className="space-y-3">
+        <div ref={saving.hold} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block">
               <span className={label}>{t("Amount (JOD) *", "المبلغ (د.أ) *")}</span>
@@ -143,23 +140,24 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
             </div>
             <label className="block">
               <span className={label}>{t("Paid on *", "تاريخ الدفع *")}</span>
-              <input type="date" value={v.paidOn} max={todayJo()} onChange={(e) => V("paidOn")(e.target.value)} className={field} />
+              <input type="date" value={v.paidOn} max={storeToday()} onChange={(e) => V("paidOn")(e.target.value)} className={field} />
             </label>
             <label className="block">
               <span className={label}>{t("Reference", "المرجع")}</span>
-              <input maxLength={100} dir="ltr" value={v.reference} onChange={(e) => V("reference")(e.target.value)} className={field} />
+              <input maxLength={STAFF_TEXT.reference} dir="ltr" value={v.reference} onChange={(e) => V("reference")(e.target.value)} className={field} />
             </label>
           </div>
           <label className="block">
             <span className={label}>{t("Note", "ملاحظة")}</span>
-            <input maxLength={300} dir="auto" value={v.note} onChange={(e) => V("note")(e.target.value)} className={field} />
+            <input maxLength={STAFF_TEXT.payNote} dir="auto" value={v.note} onChange={(e) => V("note")(e.target.value)} className={field} />
           </label>
           <label className="block">
             <span className={label}>{t("Why it is corrected *", "سبب التصحيح *")}</span>
-            <textarea rows={2} maxLength={500} dir="auto" value={reason} onChange={(e) => (setReason(e.target.value), setErr(""))} className={area} />
+            <textarea rows={2} maxLength={STAFF_TEXT.reason} dir="auto" value={reason} onChange={(e) => (setReason(e.target.value), setErr(""))} className={area} />
           </label>
           <OwnPasswordField t={t} value={myPassword} onChange={(x) => (setMyPassword(x), setErr(""))} />
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+          {newer && <p><ChangedMeanwhile onLoad={() => (setNewer(false), void load())} /></p>}
           {history.length > 0 && (
             <section aria-label={t("History", "السجل")} className="border-t border-fg/10 pt-3">
               <h3 className="mb-2 text-sm font-semibold">{t("History", "السجل")}</h3>

@@ -28,11 +28,14 @@ import { sellCheck, sellWords, storeLiveNow } from "./ReadyToSell";
 import { useLeaveGuard } from "./leaveGuard";
 import { StatefulButton } from "./StatefulButton";
 import { useSendSave } from "./useSendSave";
-import { moneyText } from "./moneyText";
+import { moneyText, jodText, currencyWord } from "./moneyText";
 import { ScooterArt, StallArt, TickMark, VanArt, WarnMark } from "./deliveryOptionsArt";
 import "./deliveryOptions.css";
 import { MultiSelect } from "./dash/Select";
 import { useStoreLanguage } from "./storefront/storeLanguageNow";
+import { Jod } from "./Jod";
+import { PAY_WORDS } from "./orderWords";
+import { ANY_PHONE_MAX } from "./phone";
 
 /* The delivery options a merchant chose in setup. Until now there was no place to change them. With his own delivery
    partner he can also add or remove the partner's proof here, the same files as in the setup's shipping step: they go
@@ -162,6 +165,8 @@ export function Delivery() {
     if (filled) setKept(typed);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the form was filled or saved
   }, [filled]);
+  const changedNow = useRef(false);
+  changedNow.current = kept !== "" && typed !== kept;
   useLeaveGuard(kept !== "" && (typed !== kept || saving.refused));
 
   /* the form shows the saved delivery options (when the page opens, and after an undo) */
@@ -300,7 +305,9 @@ export function Delivery() {
         const cur = loadSetup() ?? base;
         if (!saveSetup({ ...cur, ...v })) return false;
         if (v.shipping?.mode === "own" && (v.shipping.name !== after.shipping?.name || v.shipping.kind !== after.shipping?.kind)) syncProofPartner(v.shipping.name, v.shipping.kind);
-        fill(loadSetup());
+        /* words typed since that save stay, still not saved */
+        if (changedNow.current) setSetup(loadSetup());
+        else fill(loadSetup());
         saving.reset();
       },
     });
@@ -333,11 +340,12 @@ export function Delivery() {
     el.classList.add("is-picked");
   }, [picked]);
   const pick = (v: Mode) => {
+    /* the red words were about the other way's boxes */
+    if (v !== mode) setErrors({});
+    setLiveBlock(false);
     setMode(v);
     setPicked((x) => ({ el: v, n: (x?.n ?? 0) + 1 }));
   };
-  /* Bastah Ship's price with its number set large: «<b>3</b> د.أ لكل طلب», "JOD <b>3</b> per order"; free: the word alone */
-  const priceNum = moneyText(platform.dukkan_ship.price);
 
   return (
     <div className="dash min-h-screen bg-page">
@@ -385,7 +393,7 @@ export function Delivery() {
                         "What merchants read"), in the page's language; the line and the points left out when empty */}
                     <span className="do-more">
                       <span className="do-price">
-                        {s.free ? <b>{s.price}</b> : lang === "ar" ? <><b>{priceNum}</b> د.أ {s.perOrder}</> : <>JOD <b>{priceNum}</b> {s.perOrder}</>}
+                        {s.free ? <b>{s.price}</b> : <><Jod n={platform.dukkan_ship.price} lang={lang} numAs="b" curAs="span" /> {s.perOrder}</>}
                       </span>
                       {seenNote && <span className="do-note">{seenNote}</span>}
                     </span>
@@ -418,7 +426,7 @@ export function Delivery() {
               </div>
               <div>
                 <label htmlFor="d-address" className="mb-2 block text-sm font-semibold">{s.addressLabel}<RequiredMark /></label>
-                <input id="d-address" aria-required aria-invalid={!!errors.address} value={address} onChange={(e) => { setAddress(e.target.value); setErrors((x) => ({ ...x, address: undefined })); }} placeholder={s.addressPh} maxLength={120} className={`${field} h-11 ${errors.address ? bad : ""}`} />
+                <input id="d-address" aria-required aria-invalid={!!errors.address} value={address} onChange={(e) => { setAddress(e.target.value); setErrors((x) => ({ ...x, address: undefined })); }} placeholder={s.addressPh} maxLength={ACCOUNT_LIMITS.address} className={`${field} h-11 ${errors.address ? bad : ""}`} />
                 {errors.address && <p className="mt-1.5 text-xs text-rose-600">{errors.address}</p>}
               </div>
               {/* his standing note for Bastah Ship's courier at pickup (owner, 16 Dec 2026): shown to Bastah Ship on each
@@ -451,12 +459,12 @@ export function Delivery() {
               </div>
               <div>
                 <label htmlFor="d-name" className="mb-2 block text-sm font-semibold">{s.nameLabels[kind]}<RequiredMark /></label>
-                <input id="d-name" aria-required aria-invalid={!!errors.name} value={name} onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })); }} placeholder={s.namePhs[kind]} maxLength={60} className={`${field} h-11 ${errors.name ? bad : ""}`} />
+                <input id="d-name" aria-required aria-invalid={!!errors.name} value={name} onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })); }} placeholder={s.namePhs[kind]} maxLength={ACCOUNT_LIMITS.shipName} className={`${field} h-11 ${errors.name ? bad : ""}`} />
                 {errors.name && <p className="mt-1.5 text-xs text-rose-600">{errors.name}</p>}
               </div>
               <div>
                 <label htmlFor="d-phone" className="mb-2 block text-sm font-semibold">{s.phoneLabels[kind]}<RequiredMark /></label>
-                <input id="d-phone" dir="ltr" inputMode="tel" aria-required aria-invalid={!!errors.phone} value={phone} onChange={(e) => { setPhone(typedAnyPhone(e.target.value)); setErrors((x) => ({ ...x, phone: undefined })); }} maxLength={20} placeholder="7X XXX XXXX" className={`${field} h-11 text-start ${errors.phone ? bad : ""}`} />
+                <input id="d-phone" dir="ltr" inputMode="tel" aria-required aria-invalid={!!errors.phone} value={phone} onChange={(e) => { setPhone(typedAnyPhone(e.target.value)); setErrors((x) => ({ ...x, phone: undefined })); }} maxLength={ANY_PHONE_MAX} placeholder="7X XXX XXXX" className={`${field} h-11 text-start ${errors.phone ? bad : ""}`} />
                 {errors.phone ? <p className="mt-1.5 text-xs text-rose-600">{errors.phone}</p> : <p className="mt-1.5 text-xs text-muted">{s.phoneHint}</p>}
               </div>
               <div>
@@ -535,7 +543,6 @@ export const payWords = {
   en: {
     title: "Ways to pay",
     sub: "Choose how customers can pay you at checkout.",
-    names: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" } as Record<Payment, string>,
     /* a way to pay Bastah has off for now: «قريبًا» (owner, 18 Dec 2026) */
     unavailable: "Coming soon",
     none: "Customers can't place orders until you turn on at least one way to pay.",
@@ -547,7 +554,6 @@ export const payWords = {
     title: "طرق الدفع",
     sub: "اختر كيف يدفع لك العملاء عند إتمام الطلب.",
     /* the name once, in the page's language, beside its mark (owner, 15 Dec: never «كليك CliQ» next to the CliQ logo) */
-    names: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" } as Record<Payment, string>,
     unavailable: "قريبًا",
     none: "لا يستطيع العملاء إتمام الطلب حتى تفعّل طريقة دفع واحدة على الأقل.",
     save: "حفظ",
@@ -574,7 +580,7 @@ export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; i
             <label key={p} className={`flex items-center justify-between gap-4 px-4 py-3 ${avail ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}>
               <span className="flex min-w-0 items-center gap-3">
                 <span className="min-w-0">
-                  <PaymentMark method={p} name={t.names[p]} size={22} className="text-sm font-semibold" />
+                  <PaymentMark method={p} name={PAY_WORDS[p][lang]} size={22} className="text-sm font-semibold" />
                   {!avail && <span className="mt-0.5 block text-xs text-muted">{t.unavailable}</span>}
                 </span>
               </span>
@@ -614,9 +620,8 @@ const speedWords = {
     sameLate: "«في نفس اليوم» يظهر للطلبات قبل {hour} بتوقيت الأردن، ويعود غدًا.",
   },
 };
-/* a speed's price as the merchant pages write it: three decimals ("4.000"), the currency apart */
-const fils = (n: number) => n.toFixed(3);
-const priceLine = (n: number, lang: Lang) => (lang === "ar" ? `${fils(n)} د.أ` : `JOD ${fils(n)}`);
+/* a speed's price, always with its three decimals, "4.000 JOD" */
+const priceLine = (n: number, lang: Lang) => jodText(n, lang, { fils: true });
 
 /** With Bastah Ship: «سرعات التوصيل», one card per speed with its name (words only, no picture: owner, 22 Dec 2026), time, cities and price. Only to read: every
     speed Bastah's team has on is offered to his customers, he can't switch one off (owner, 22 Dec 2026; the checkout and
@@ -648,8 +653,8 @@ export function SpeedList({ lang, platform }: { lang: Lang; platform: Pick<Publi
                 </span>
               </span>
               <span className="grid justify-items-end text-[21px] font-bold leading-none tabular-nums text-primary">
-                <bdi>{fils(lv ? lv.price : ship.price)}</bdi>
-                <small className="mt-1 text-[11px] font-semibold text-muted">{lang === "ar" ? "د.أ" : "JOD"}</small>
+                <bdi>{moneyText(lv ? lv.price : ship.price, { fils: true })}</bdi>
+                <small className="mt-1 text-[11px] font-semibold text-muted">{currencyWord(lang)}</small>
               </span>
             </li>
           );

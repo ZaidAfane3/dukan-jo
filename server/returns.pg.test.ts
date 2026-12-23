@@ -382,7 +382,8 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     const s = await store();
     const [o, o2] = [await order(s), await order(s)];
     await through(s, o, [{ i: 0, q: 1 }], [true], 7);
-    const { STORE_ORDERS_SQL, syncShop } = await import("./shops");
+    const { STORE_ORDERS_SQL } = await import("./orderSql");
+    const { syncShop } = await import("./shops");
     const sales = async () => Number((await pool.query(`SELECT so.sales FROM shops s LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true WHERE s.account_id = $1`, [s.id])).rows[0].sales);
     expect(await sales()).toBe(63);
     await through(s, o2, [{ i: 0, q: 3 }, { i: 1, q: 1 }], [true, true], 30);
@@ -672,7 +673,7 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     await pool.query(`UPDATE store_orders SET created_at = $2, delivered_at = $2, first_delivered_at = $2 WHERE id = $1`, [o.id, last]);
     await pool.query(`UPDATE order_status_history SET changed_at = $2 WHERE store_order_id = $1`, [o.id, last]);
     const { closedMonths, storeInputs } = await import("./closedMonths");
-    const { storeToday } = await import("@/components/records");
+    const { storeToday } = await import("@/components/jordanTime");
     const month = storeToday(last).slice(0, 7) as never;
     const before = JSON.stringify((await closedMonths(s.id, [month])).get(month));
     expect(before?.length ?? 0).toBeGreaterThan(100);

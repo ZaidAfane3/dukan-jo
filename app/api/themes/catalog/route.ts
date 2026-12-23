@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { accountBusy, answer, currentAccount, guarded } from "@/server/auth";
+import { accountBusy, answer, currentAccount, guarded, signedOut } from "@/server/auth";
 import { readListings } from "@/server/catalog";
 import { currentStaff } from "@/server/staff";
 
@@ -17,7 +17,7 @@ export const GET = guarded(async (req: NextRequest) => {
   const staff = await currentStaff(req);
   if (!staff?.verified) {
     const a = await currentAccount(req);
-    if (!a) return answer({ result: "none" }, 401);
+    if (!a) return signedOut(req);
     if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
   }
   const themes = await readListings(`WHERE status = 'live' OR (status = 'hidden' AND released_at IS NOT NULL)`, [], true);

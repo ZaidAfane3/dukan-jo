@@ -1,7 +1,8 @@
 import type { NextRequest } from "next/server";
+import { onceByKey } from "@/server/onceKey";
 import { latin } from "@/components/digits";
 import { savedMobile } from "@/components/phone";
-import { accountBusy, answer, checkPassword, currentAccount, guarded, readJson, sameOrigin, tooMany, tooManyFor } from "@/server/auth";
+import { accountBusy, answer, checkPassword, currentAccount, guarded, readJson, sameOrigin, signedOut, tooMany, tooManyFor, otherAccount } from "@/server/auth";
 import { phoneKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { emailOn } from "@/server/email";
@@ -36,7 +37,7 @@ export const dynamic = "force-dynamic";
 
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
   if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
   const available = emailOn() || process.env.NODE_ENV === "development";
   const phone = await phoneMethodOn();
@@ -50,7 +51,13 @@ const sendAnswer = (sent: string) => answer({ result: sent === "failed" ? "send-
 export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
+  if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
+  /* (its recovery codes are shown once: asked again after a lost answer it gives them, never "already on") */
+  return onceByKey(`account:${a.id}`, req, () => turnOn(req, a));
+});
+
+async function turnOn(req: NextRequest, a: { id: string; email: string; totpOn: boolean }) {
   if (a.totpOn) return answer({ result: "already-on" }, 409);
   const body = await readJson(req, 500);
   const method = body?.method ?? "email";
@@ -106,4 +113,4 @@ export const POST = guarded(async (req: NextRequest) => {
   logMerchant(a.id, "twostep.on", { method: "email" });
   await notify(a.id, "twoStepOn", { method: "email" });
   return answer({ result: "ok", on: true, method: "email", recoveryCodes: codes });
-});
+}

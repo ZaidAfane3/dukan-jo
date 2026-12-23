@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useMakeOnce } from "@/components/useSending";
+import { sendChange } from "@/components/sendChange";
 import { askConfirm, tell } from "@/components/diwan/dialogs";
 import { AnnouncementsSkeleton, DailyLineSkeleton } from "@/components/diwan/skeletons";
 import { arCount } from "@/components/arCount";
-import { Accent, Empty, area, Badge, Btn, DataTable, SaveBtn, card, field, Loaded, LoadMore, PageHead, refusedWords, send, useApi, useCreateOnce, useFmt, useMore, useT, type ArForms, type Tone, chip } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, DataTable, SaveBtn, card, field, Loaded, LoadMore, PageHead, refusedWords, send, useApi, useFmt, useMore, useT, type ArForms, type Tone, chip } from "@/components/diwan/ui";
 import { useSaveHold } from "@/components/saveHold";
 import { useLeaveCheck } from "@/components/leaveGuard";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
@@ -67,18 +69,8 @@ const bodyOf = (f: Form) => {
 /* how many merchants an audience reaches now (a question, not a change: asked without send(), which tells the sidebar
    that something changed) */
 async function countOf(audience: MerchantAudience): Promise<Reach | null> {
-  try {
-    const r = await fetch("/api/diwan/merchant-campaigns/count", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ audience }),
-    });
-    const j = r.ok ? await r.json() : null;
-    return j ? { count: Number(j.count) || 0, off: Number(j.off) || 0, paused: Number(j.paused) || 0 } : null;
-  } catch {
-    return null;
-  }
+  const { ok, data: j } = await sendChange("/api/diwan/merchant-campaigns/count", "POST", { audience }, { fresh: true });
+  return ok && j ? { count: Number(j.count) || 0, off: Number(j.off) || 0, paused: Number(j.paused) || 0 } : null;
 }
 
 const STATUS: Record<Status, { en: string; ar: string; tone: Tone }> = {
@@ -339,7 +331,8 @@ function Editor({ form, setForm, onDone, onSaved, onGone }: { form: Form; setFor
   const t = useT();
   const f = useFmt();
   const w = useAudienceWords();
-  const once = useCreateOnce();
+  const makeOnce = useMakeOnce(form.n);
+  const going = useRef(false);
   const [busy, setBusy] = useState<"" | "save" | "test" | "send">("");
   useUnsaved(null, 0, busy !== "");
   const askUnsaved = useAskUnsaved();
@@ -404,10 +397,11 @@ function Editor({ form, setForm, onDone, onSaved, onGone }: { form: Form; setFor
     (r.data?.result === "slow-down" ? t("Too many tests for now. Try again later.", "تجارب كثيرة الآن. حاول لاحقًا.") : null) ??
     fallback;
 
-  /* saves the draft (a new one is made once, useCreateOnce); the draft as saved, or null when it wasn't */
+  /* saves the draft (a new one is made once, useMakeOnce); the draft as saved, or null when it wasn't */
   const save = async (): Promise<Campaign | null> => {
     const body = bodyOf(form);
-    const r = form.id ? await send(`/api/diwan/merchant-campaigns/${form.id}`, "PUT", { ...body, was: form.was }) : await send("/api/diwan/merchant-campaigns", "POST", { ...body, requestKey: once.key(body) });
+    const change = (id: string, was: Was | undefined) => send(`/api/diwan/merchant-campaigns/${id}`, "PUT", { ...body, was });
+    const r = form.id ? await change(form.id, form.was) : await makeOnce("/api/diwan/merchant-campaigns", body, send, (made) => change(made.campaign.id, wordsOf(made.campaign)));
     if (!r.ok) {
       if (r.data?.result === "changed" && r.data.campaign) setNewer(r.data.campaign);
       else if (r.status === 404 && form.id) {
@@ -417,7 +411,6 @@ function Editor({ form, setForm, onDone, onSaved, onGone }: { form: Form; setFor
       } else setErr(why(r, saveFailWords(t, saveFail(r))));
       return null;
     }
-    once.made();
     const c: Campaign = r.data.campaign;
     /* onto the form as it is now: words typed since the press stay; another draft opened since is left alone */
     setForm((cur) => (cur && cur.n === form.n ? { ...cur, id: c.id, was: wordsOf(c) } : cur));
@@ -426,7 +419,8 @@ function Editor({ form, setForm, onDone, onSaved, onGone }: { form: Form; setFor
   };
 
   const run = async (what: "save" | "test" | "send", fn: () => Promise<void>) => {
-    if (busy || !once.begin()) return;
+    if (going.current) return;
+    going.current = true;
     setBusy(what);
     setErr("");
     setNote("");
@@ -436,7 +430,7 @@ function Editor({ form, setForm, onDone, onSaved, onGone }: { form: Form; setFor
     try {
       await fn();
     } finally {
-      once.end();
+      going.current = false;
       setBusy("");
     }
   };

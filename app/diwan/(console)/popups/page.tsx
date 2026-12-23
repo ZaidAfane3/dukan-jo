@@ -1,14 +1,14 @@
 "use client";
 
+import { STAFF_TEXT } from "@/components/limits";
 import { useEffect, useState } from "react";
+import { useMakeOnce, useSending } from "@/components/useSending";
 import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceText, type Audience, type AudienceForm, type ShopNames } from "@/components/diwan/AudiencePicker";
 import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import { HomeSketch, MockDashboard, PageSketch, PreviewPanel, type Look } from "@/components/diwan/MerchantPreview";
 import { THEME_CATALOG } from "@/components/diwan/themeCatalog";
 import { RunTabs, StartAgain, type RunView } from "@/components/diwan/pastRuns";
-import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
-import { useSaveHold } from "@/components/saveHold";
-import { useSaveState } from "@/components/StatefulButton";
+import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { PopupsSkeleton } from "@/components/diwan/skeletons";
 import { fromJordanBox, toJordanBox } from "@/components/jordanTime";
 import { WhenBox } from "@/components/diwan/WhenBox";
@@ -409,7 +409,7 @@ function SlotField({ def, value, onChange, onLang, onBusy }: { /* a picture bein
     return (
       <div>
         <label className={label} htmlFor={id}>{t(def.label.en, def.label.ar)}{star}</label>
-        <input id={id} dir="ltr" className={field} maxLength={300} placeholder="/themes  ·  https://…" value={one} onChange={(e) => onChange(e.target.value)} />
+        <input id={id} dir="ltr" className={field} maxLength={STAFF_TEXT.popupLink} placeholder="/themes  ·  https://…" value={one} onChange={(e) => onChange(e.target.value)} />
         <p className="mt-1 text-xs text-muted">{t("A Bastah page (like /themes) or an https address (opens in a new tab).", "صفحة في بسطة (مثل /themes) أو عنوان https (يفتح في تبويب جديد).")}</p>
       </div>
     );
@@ -469,13 +469,10 @@ function SlotField({ def, value, onChange, onLang, onBusy }: { /* a picture bein
 
 function Editor({ form, setForm, onLoad, onSaved, onGone }: { form: Form; setForm: React.Dispatch<React.SetStateAction<Form | null>>; /* fills the form from the pop-up as it is saved now */ onLoad: (r: Row) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void; onGone: () => void }) {
   const t = useT();
-  const [, setBusy] = useState(false);
-  /* Save shows the save reaching the server (StatefulButton.tsx); the editor closes once it says "Saved" */
-  const saving = useSaveState();
-  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
-  const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
-  const once = useCreateOnce();
-  useUnsaved(null, 0, saving.state === "loading" || saving.state === "success");
+  /* the editor closes once Save says "Saved" */
+  const saving = useSending();
+  const makeOnce = useMakeOnce();
+  useUnsaved(null, 0, saving.busy);
   const askUnsaved = useAskUnsaved();
   /* another staff member saved this pop-up since the form was filled */
   const [newer, setNewer] = useState<Row | null>(null);
@@ -543,16 +540,12 @@ function Editor({ form, setForm, onLoad, onSaved, onGone }: { form: Form; setFor
       endsAt: fromJordanBox(form.endsAt),
       priority: Number(form.priority || 0),
     };
-    /* a second click while it is being saved does nothing; a new one is made once (useCreateOnce) */
-    if (saving.state === "success" || !once.begin()) return;
+    /* a second click while it is being saved does nothing (a new one is made once: useMakeOnce) */
+    if (saving.busy) return;
     setGone(false);
-    setBusy(true);
-    saving.start();
-    const r = form.id ? await send(`/api/diwan/popups/${form.id}`, "PATCH", { ...body, was: form.was }) : await send("/api/diwan/popups", "POST", { ...body, requestKey: once.key(body) });
-    setBusy(false);
-    once.end();
-    if (r.ok && !form.id) once.made();
-    saving.finish(r.ok);
+    const change = (id: string, was: Body | null | undefined) => send(`/api/diwan/popups/${id}`, "PATCH", { ...body, was });
+    const r = await saving.send(() => (form.id ? change(form.id, form.was) : makeOnce("/api/diwan/popups", body, send, (made) => change(made.id, made.row ? wordsOf(made.row) : undefined))));
+    if (!r) return;
     if (r.data?.result === "changed" && r.data.row) return setNewer(r.data.row as Row);
     if (r.status === 404 && form.id) {
       setGone(true);
@@ -574,7 +567,7 @@ function Editor({ form, setForm, onLoad, onSaved, onGone }: { form: Form; setFor
   const label = "mb-1 block text-sm font-semibold";
 
   return (
-    <form ref={hold} onSubmit={save} className={`${card} mb-6`}>
+    <form ref={saving.hold} onSubmit={save} className={`${card} mb-6`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-bold">{form.id ? t("Edit pop-up", "تعديل النافذة") : t("New pop-up", "نافذة جديدة")}</h2>
         {!form.id && <p className="text-xs text-muted">{t("It is saved as a draft: nobody sees it until you release it.", "تُحفظ كمسودة: لا يراها أحد حتى تنشرها.")}</p>}

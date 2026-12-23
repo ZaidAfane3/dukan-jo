@@ -4,7 +4,6 @@ import { db } from "@/server/db";
 import { addMessage, checkPictures, inTransaction, merchantActivitySql, merchantRoute, merchantStatus, pictureRoom, pictureRoomAnswer } from "@/server/tickets";
 import { cleanLine, cleanLines, visibleLength } from "@/components/safe";
 import { ACCOUNT_LIMITS, TICKET_MIN } from "@/components/safeAccount";
-import { onceByKey } from "@/server/onceKey";
 import { logMerchant } from "@/server/merchantLog";
 import { ticketChanged } from "@/server/ticketEvents";
 import { planHas, planOf } from "@/server/plans";
@@ -65,27 +64,24 @@ export const POST = merchantRoute(async (req, me) => {
   const pictures = checkPictures(body.pictures);
   if (!pictures) return answer({ result: "bad", field: "pictures" }, 400);
 
-  /* sent twice (a double click, a retry after a lost answer) with the same key: one ticket (server/onceKey.ts) */
-  return onceByKey(`ticket:${me.id}`, body.requestKey, async () => {
-    const number = await inTransaction(async (c) => {
-      /* the account's room for ticket pictures (server/tickets.ts pictureRoom) */
-      const room = await pictureRoom(c, me.id, pictures);
-      if (room !== "ok") return room;
-      /* a store given a plan with priority support (Pro): marked High and first in Diwan's list (server/tickets.ts
-         SORTS). A store on the free start isn't, though it has Pro's features, or every new store would be */
-      const plan = await planOf(me.id, c);
-      const first = plan.given && planHas(plan, "priority");
-      const { rows } = await c.query(
-        `INSERT INTO tickets (account_id, kind, category, subject, where_text, priority, plan_priority) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, number`,
-        [me.id, kind, category, seal(subject), seal(where), first ? "high" : "normal", first],
-      );
-      await addMessage(c, String(rows[0].id), { author: "merchant", body: message, pictures });
-      return Number(rows[0].number);
-    });
-    if (typeof number === "string") return pictureRoomAnswer(number);
-    logMerchant(me.id, "ticket.opened", { number });
-    /* Diwan's red numbers count it at once (server/ticketEvents.ts) */
-    await ticketChanged(number, me.id, "merchant");
-    return answer({ result: "ok", number });
+  const number = await inTransaction(async (c) => {
+    /* the account's room for ticket pictures (server/tickets.ts pictureRoom) */
+    const room = await pictureRoom(c, me.id, pictures);
+    if (room !== "ok") return room;
+    /* a store given a plan with priority support (Pro): marked High and first in Diwan's list (server/tickets.ts
+       SORTS). A store on the free start isn't, though it has Pro's features, or every new store would be */
+    const plan = await planOf(me.id, c);
+    const first = plan.given && planHas(plan, "priority");
+    const { rows } = await c.query(
+      `INSERT INTO tickets (account_id, kind, category, subject, where_text, priority, plan_priority) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, number`,
+      [me.id, kind, category, seal(subject), seal(where), first ? "high" : "normal", first],
+    );
+    await addMessage(c, String(rows[0].id), { author: "merchant", body: message, pictures });
+    return Number(rows[0].number);
   });
+  if (typeof number === "string") return pictureRoomAnswer(number);
+  logMerchant(me.id, "ticket.opened", { number });
+  /* Diwan's red numbers count it at once (server/ticketEvents.ts) */
+  await ticketChanged(number, me.id, "merchant");
+  return answer({ result: "ok", number });
 });

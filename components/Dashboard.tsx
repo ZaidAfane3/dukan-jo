@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { brandName, content, dateLocale } from "./content";
+import { brandName, content } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { AnimatedNumber, pointed, RefreshButton } from "./reportBits";
 import { demoActive, storageEventIs } from "./demoSandbox";
 import { orderStatusName, ordersCopy, type StatusKey } from "./ordersContent";
-import { CASH_WORDS } from "./customerOrderWords";
+import { payWord } from "./orderWords";
 import { noticeWay, type NoticeWay } from "./orderNoticeRules";
 import { defaultStoreName, loadSetup } from "./setup";
 import { rowIcons } from "./setupIcons";
@@ -18,7 +18,7 @@ import { liveMissing, SellNeeds, setupComesFirst, useSellReady } from "./ReadyTo
 import { cleanOrder, MAX_MONEY, money, parseList, typedMoney } from "./records";
 import { Skeleton } from "./Skeleton";
 import { latestOrders, ordersReport, percentChange, previousSpan, rangeSpan, rateChange, reachedPercent, salesFigures, salesSeries, toFils } from "./storeNumbers";
-import { jordanDayStart, jordanParts, JORDAN_TZ } from "./jordanTime";
+import { jordanParts, dateText, monthName, storeTime } from "./jordanTime";
 import { useStoreOrders } from "./useStoreOrders";
 import { cutNote } from "./orderCut";
 import { AnnouncementBanner } from "./AnnouncementBanner";
@@ -35,14 +35,15 @@ import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { useLeaveGuard } from "./leaveGuard";
 import { lastNotReady } from "./serverSync";
 import { cleanWhy, type SellWhy } from "./sellWhy";
-import { SAVED_CLOSE_MS, StatefulButton } from "./StatefulButton";
+import { StatefulButton } from "./StatefulButton";
 import { useSendSave } from "./useSendSave";
 import { openStore } from "./StoreStatus";
 import { usePageTitle } from "./pageTitle";
-import { amountTooBig, MERCHANT_MONEY, merchantMoney, moneyDecimals } from "./moneyText";
+import { amountTooBig, MERCHANT_MONEY, merchantMoney, moneyDecimals, jodText, currencyWord } from "./moneyText";
 import { inLang, KNOWN_CITIES, type SellNeed } from "./safeOrder";
 import "./dashHome.css";
 import { EmptyState } from "./dash/EmptyState";
+import { Jod } from "./Jod";
 
 const TOTAL_TASKS = 6;
 
@@ -188,7 +189,7 @@ export function Dashboard() {
   const router = useRouter();
   const h = content[lang].home;
   const r = content[lang].reports;
-  const cur = r.currency;
+  const cur = currencyWord(lang);
   const w = words[lang];
   const tasks = content[lang].onboarding.tasks;
 
@@ -272,6 +273,8 @@ export function Dashboard() {
   const [goalOpen, setGoalOpen] = useState(false);
   /* "Save goal" shows the goal reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
   const goalSaving = useSendSave();
+  /* which opening of the form it is: the answer of a save from an earlier one closes nothing */
+  const goalTurn = useRef(0);
   const [goalText, setGoalText] = useState("");
   const [now, setNow] = useState<Date | null>(null);
   /* A signed-in store's visitors, from Bastah's server (read again every minute); the tour keeps its made-up ones */
@@ -368,8 +371,7 @@ export function Dashboard() {
   const refresh = useCallback((id: string) => {
     setBusy((b) => ({ ...b, [id]: true }));
     const finished = () => {
-      const t = new Date();
-      setUpdated((u) => ({ ...u, [id]: `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}` }));
+      setUpdated((u) => ({ ...u, [id]: storeTime() }));
       if (id === "summary") setReplay((n) => n + 1);
       setBusy((b) => ({ ...b, [id]: false }));
     };
@@ -412,7 +414,7 @@ export function Dashboard() {
     putGoal(v);
     offerUndo({
       scope: "home",
-      label: (l) => (l === "ar" ? `تغيّر هدف المبيعات الشهري إلى ${fmt(v)} د.أ` : `Monthly sales goal changed to ${fmt(v)} JOD`),
+      label: (l) => (l === "ar" ? `تغيّر هدف المبيعات الشهري إلى ${jodText(v, l, MERCHANT_MONEY)}` : `Monthly sales goal changed to ${jodText(v, l, MERCHANT_MONEY)}`),
       undo: () => {
         if (goalNow.current !== v) return false;
         putGoal(was);
@@ -422,6 +424,7 @@ export function Dashboard() {
   const openGoal = () => {
     setGoalText(goal > 0 ? String(goal) : "");
     goalSaving.reset();
+    goalTurn.current++;
     setGoalOpen(true);
   };
   const closeGoal = () => {
@@ -438,10 +441,9 @@ export function Dashboard() {
     /* the same goal again after it was refused: written again, so it is sent again */
     if (goalTyped === goalNow.current) putGoal(goalTyped);
     else keepGoal(goalTyped);
-    void goalSaving.send().then((ok) => {
-      if (!ok) return;
-      setTimeout(closeGoal, SAVED_CLOSE_MS);
-    });
+    const turn = goalTurn.current;
+    const mine = () => turn === goalTurn.current;
+    void goalSaving.send().then((ok) => ok && mine() && goalSaving.afterSaved(() => mine() && closeGoal()));
   };
 
   /* ---------- Chart data (all zero for a new store) ---------- */
@@ -452,13 +454,9 @@ export function Dashboard() {
   const year = jo.y;
   /* 0–11 */
   const month = jo.m - 1;
-  const locale = dateLocale(lang);
-  const monthYear = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: JORDAN_TZ }).format(today);
-  const monthLong = (m: number) => new Intl.DateTimeFormat(locale, { month: "long", timeZone: JORDAN_TZ }).format(new Date(jordanDayStart(year, m + 1, 15)));
+  const monthYear = dateText(today, lang, "month");
   /* today, as the mock-up's pill writes it: «الجمعة 4 ديسمبر» / "Friday 4 December" (no comma) */
-  const todayParts = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: JORDAN_TZ }).formatToParts(today);
-  const part = (t: string) => todayParts.find((p) => p.type === t)?.value ?? "";
-  const todayText = `${part("weekday")} ${part("day")} ${part("month")}`;
+  const todayText = `${dateText(today, lang, "weekday")} ${dateText(today, lang, "dayMonth")}`;
 
   const current = mode === "daily" ? jo.d - 1 : month;
   /* the store's numbers come from its own orders (storeNumbers.ts); the tour's made-up store's too */
@@ -490,7 +488,7 @@ export function Dashboard() {
     avg: rateChange(thisMonth.net, thisMonth.orders, lastMonth.net, lastMonth.orders),
   };
   const peak = Math.max(...sales, 1);
-  const tipLabel = (i: number) => (mode === "daily" ? `${i + 1} ${monthLong(month)}` : monthLong(i));
+  const tipLabel = (i: number) => (mode === "daily" ? `${i + 1} ${monthName(month + 1, lang)}` : monthName(i + 1, lang));
 
   /* the tooltip over the bar pointed at: centred on it, kept inside the chart */
   const showTip = (i: number, el: HTMLElement) => {
@@ -519,7 +517,6 @@ export function Dashboard() {
   const [titlePre, titlePost = ""] = h.setupTitle.split("{name}");
 
   const reveal = (delay: string) => ({ animationDelay: delay });
-  const pay = ordersCopy[lang].payNames;
 
   return (
     <div className="dash dh min-h-screen bg-page">
@@ -711,7 +708,7 @@ export function Dashboard() {
                       onMouseEnter={(e) => showTip(i, e.currentTarget)}
                       onFocus={(e) => showTip(i, e.currentTarget)}
                       onBlur={() => setTip(null)}
-                      aria-label={`${tipLabel(i)}: ${fmt(v)} ${cur}, ${ordersText(orders[i] ?? 0, lang === "ar")}`}
+                      aria-label={`${tipLabel(i)}: ${jodText(v, lang, MERCHANT_MONEY)}, ${ordersText(orders[i] ?? 0, lang === "ar")}`}
                       className={`${i === current ? "hi" : ""} ${v ? "" : "zero"} ${tip?.i === i ? "on" : ""}`}
                       style={{ height: `${v ? Math.max((v / peak) * 100, 6) : 4}%`, animationDelay: `${i * 0.025}s` }}
                     />
@@ -722,7 +719,7 @@ export function Dashboard() {
                 {tip && (
                   <>
                     <b>{tipLabel(tip.i)}</b>
-                    <span>{h.netSales}: <b dir="ltr">{fmt(sales[tip.i] ?? 0)} {cur}</b></span>
+                    <span>{h.netSales}: <b><Jod n={sales[tip.i] ?? 0} lang={lang} fixed curAs="span" /></b></span>
                     <span>{h.totalOrders}: <b>{countNum(orders[tip.i] ?? 0)}</b></span>
                   </>
                 )}
@@ -778,11 +775,11 @@ export function Dashboard() {
                         <p className="mt-1 text-sm font-semibold text-muted">{m.text}</p>
                       ) : (
                         <div className="flex flex-wrap items-center gap-x-1.5 whitespace-nowrap">
-                          {m.money && lang === "ar" && <small className="text-xs font-medium text-muted">{cur}</small>}
-                          <b dir="ltr" className="dk-kpi text-[22px] tabular-nums">
-                            <AnimatedNumber value={m.value} decimals={m.money ? moneyDecimals(m.value, MERCHANT_MONEY) : 0} />
-                          </b>
-                          {m.money && lang === "en" && <small className="text-xs font-medium text-muted">{cur}</small>}
+                          {m.money ? (
+                            <Jod num={<AnimatedNumber value={m.value} decimals={moneyDecimals(m.value, MERCHANT_MONEY)} />} lang={lang} className="flex items-center gap-x-1.5" numAs="b" numClass="dk-kpi text-[22px] tabular-nums" curClass="text-xs font-medium text-muted" />
+                          ) : (
+                            <b dir="ltr" className="dk-kpi text-[22px] tabular-nums"><AnimatedNumber value={m.value} /></b>
+                          )}
                           {options.changeBadges && <ChangeBadge d={m.d} up={h.up} down={h.down} />}
                         </div>
                       )}
@@ -799,7 +796,7 @@ export function Dashboard() {
                 <div>
                   <div className="flex flex-wrap items-baseline justify-between gap-2.5">
                     <h2 className="text-sm font-bold">{h.goalLabel}</h2>
-                    <span dir="ltr" className="text-xs text-muted"><span ref={grow.num}>{fmt(0)}</span> / {fmt(goal)} {cur}</span>
+                    <Jod num={<><span ref={grow.num}>{fmt(0)}</span> / {fmt(goal)}</>} lang={lang} curAs="span" className="text-xs text-muted" />
                   </div>
                   <div className="dh-meter mt-2.5" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={goalPercent} aria-label={h.goalLabel}>
                     <span ref={grow.bar} style={{ width: 0 }} />
@@ -886,7 +883,7 @@ export function Dashboard() {
                         </p>
                         <div key={`hour-${updated.hour ?? ""}`} className="dh-hour mt-3" role="img" aria-label={h.lastHourTitle}>
                           {steps.map((v, i) => (
-                            <span key={i} title={v.toLocaleString("en-US")}>
+                            <span key={i} title={countNum(v)}>
                               <em>{short(v)}</em>
                               <i style={{ height: `${Math.max((v / top) * 78, 6)}%`, animationDelay: `${i * 0.03}s` }} />
                             </span>
@@ -948,7 +945,7 @@ export function Dashboard() {
                   <p className="mb-2.5 mt-0.5 text-muted">{lang === "ar" ? arNoun(carts.sums?.open ?? 0, h.cartsToday) : (carts.sums?.open ?? 0) === 1 ? h.cartsToday.one : h.cartsToday.many}</p>
                   <div className="mb-3.5 flex items-baseline justify-between gap-2 border-t border-fg/10 py-2.5">
                     <span className="text-[13px] text-muted">{h.cartsWaiting}</span>
-                    <b dir="ltr" className="tabular-nums">{fmt(carts.sums?.openValue ?? 0)} {cur}</b>
+                    <b className="tabular-nums"><Jod n={carts.sums?.openValue ?? 0} lang={lang} fixed curAs="span" /></b>
                   </div>
                   {/* PARITY: the shared dark ink button once merged (dashHome.css .dh-ink until then) */}
                   <a href="/marketing/abandoned-carts" className="dh-ink inline-flex items-center rounded-full px-4 py-[9px] text-[13px] font-semibold transition hover:-translate-y-px">{h.cartsRemind}</a>
@@ -1002,12 +999,12 @@ export function Dashboard() {
                               {city && <div className="truncate text-[11.5px] text-muted">{city}</div>}
                             </td>
                             <td className="border-b border-fg/10 px-1.5 py-[11px]">
-                              {o.pay ? <PaymentMark method={o.pay} name={o.pay === "cash" ? CASH_WORDS[o.way][lang] : pay[o.pay]} short={ordersCopy[lang].cashShort} className="dk-way" /> : <span role="img" aria-label={w.noPay} title={w.noPay} className="text-muted">-</span>}
+                              {o.pay ? <PaymentMark method={o.pay} name={payWord(o.pay, o.way, lang)} short={ordersCopy[lang].cashShort} className="dk-way" /> : <span role="img" aria-label={w.noPay} title={w.noPay} className="text-muted">-</span>}
                             </td>
                             <td className="border-b border-fg/10 px-1.5 py-[11px]">
                               <span className={`dk-stage dh-st dh-st-${o.status}`}>{orderStatusName(o, lang)}</span>
                             </td>
-                            <td dir="ltr" className="whitespace-nowrap border-b border-fg/10 px-1.5 py-[11px] text-end rtl:text-start">{o.total} {cur}</td>
+                            <td className="whitespace-nowrap border-b border-fg/10 px-1.5 py-[11px] text-end"><Jod num={o.total} lang={lang} curAs="span" /></td>
                           </tr>
                         );
                       })}

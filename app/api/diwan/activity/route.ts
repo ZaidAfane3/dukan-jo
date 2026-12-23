@@ -5,6 +5,7 @@ import { answer } from "@/server/auth";
 import { aboutShopSql, describeActivity } from "@/server/activityDetail";
 import { db } from "@/server/db";
 import { staffRoute } from "@/server/staff";
+import { jordanMoment } from "@/server/jordanSql";
 
 export const dynamic = "force-dynamic";
 
@@ -38,8 +39,8 @@ export const GET = staffRoute("audit.read", async (req: NextRequest) => {
   const to = q.get("to") ?? "";
   if ((from && !realDay(from)) || (to && !realDay(to))) return answer({ result: "invalid" }, 400);
   /* days in Jordan time (Diwan's dates are Amman's), not the database's own time zone */
-  if (from) add("a.at >= ((?::date)::timestamp AT TIME ZONE 'Asia/Amman')", from);
-  if (to) add("a.at < ((?::date + 1)::timestamp AT TIME ZONE 'Asia/Amman')", to);
+  if (from) add(`a.at >= ${jordanMoment("?::date")}`, from);
+  if (to) add(`a.at < ${jordanMoment("?::date + 1")}`, to);
   /* one store's lines only: the store itself, its tickets, the reports about it and its documents (?shop=, its page's
      "See all") */
   const shop = q.get("shop") ?? "";

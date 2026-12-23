@@ -57,6 +57,8 @@ import { planLockWords } from "../PlanLock";
 import { load as loadInfoPages, type InfoPage } from "../InfoPages";
 import { bannerSurface, cardGround, dimOn, footerColors, footerNameSize, hex, inkOn, legibleOn, readsOn } from "../storefront/footerColors";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "../storefront/lightPage";
+import { langOr } from "../langs";
+import { ACCOUNT_LIMITS } from "../safeAccount";
 
 /* `description` the Arabic one, `descriptionEn` the English one (setup.ts SavedSetup): each language its own box */
 export type Identity = { name: string; description: string; descriptionEn: string; color: string; phone: string };
@@ -4773,8 +4775,8 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
       <StoreLanguagePicker lang={lang} cfg={cfg} setCfg={setCfg} />
       <label data-attn="name" className="block">
         <span className="mb-1.5 block text-sm font-semibold">{t.identity.name}</span>
-        <input value={draft.identity.name} onChange={(e) => setStore({ name: e.target.value })} maxLength={40} className={`${input} h-11`} />
-        <CharCount value={draft.identity.name} max={40} />
+        <input value={draft.identity.name} onChange={(e) => setStore({ name: e.target.value })} maxLength={ACCOUNT_LIMITS.storeName} className={`${input} h-11`} />
+        <CharCount value={draft.identity.name} max={ACCOUNT_LIMITS.storeName} />
         <RudeNote lang={lang} text={draft.identity.name} />
         {visibleLength(draft.identity.name) < 2 && <span className="mt-1 block text-xs font-semibold text-rose-600">{t.identity.errName}</span>}
       </label>
@@ -4830,8 +4832,8 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
       {/* one box per language, like the small line under the name: the English designer writes the English description and
           the Arabic one the Arabic, so writing one never replaces the other (setup.ts SavedSetup descriptionEn) */}
       <Part lang={lang} label={t.identity.description} preview={descNow} spot="footer:about">
-        <textarea value={descNow} onChange={(e) => setStore(lang === "en" ? { descriptionEn: e.target.value } : { description: e.target.value })} placeholder={t.identity.descriptionPh} rows={4} maxLength={200} className={`${input} resize-none py-3`} />
-        <CharCount value={descNow} max={200} />
+        <textarea value={descNow} onChange={(e) => setStore(lang === "en" ? { descriptionEn: e.target.value } : { description: e.target.value })} placeholder={t.identity.descriptionPh} rows={4} maxLength={ACCOUNT_LIMITS.description} className={`${input} resize-none py-3`} />
+        <CharCount value={descNow} max={ACCOUNT_LIMITS.description} />
         {descMissing && <MissingNote className="mt-2">{missingCopy[lang].description(descMissing)}{descMissing !== lang && ` ${t.identity.descriptionOther}`}</MissingNote>}
         <RudeNote lang={lang} text={descNow} />
       </Part>
@@ -5067,7 +5069,7 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
           {/* Diwan's switch off: every store is in both languages and this is only the button. A store language chosen while
               it was on follows it (on: both; off: the one it had, Arabic for both), so turning Diwan's switch on again keeps
               what he sees now */}
-          <Toggle on={cfg.header.showLanguage} onChange={(showLanguage) => setCfg((c) => ({ ...c, header: c.header.storeLanguage ? headerWithLanguage(c.header, showLanguage ? "both" : c.header.storeLanguage === "en" ? "en" : "ar") : { ...c.header, showLanguage } }))} label={w.langBtn} />
+          <Toggle on={cfg.header.showLanguage} onChange={(showLanguage) => setCfg((c) => ({ ...c, header: c.header.storeLanguage ? headerWithLanguage(c.header, showLanguage ? "both" : langOr(c.header.storeLanguage)) : { ...c.header, showLanguage } }))} label={w.langBtn} />
           <p className="mt-1 text-[11px] leading-relaxed text-muted">{cfg.header.showLanguage ? w.langOn : w.langOff}</p>
           {cfg.header.showLanguage && <p className="mt-1 text-[11px] leading-relaxed text-muted">{w.langWrite}</p>}
         </div>

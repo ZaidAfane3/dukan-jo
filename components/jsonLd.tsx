@@ -1,6 +1,7 @@
 import { isUnlimited, money, salePrice, sellableStock } from "./safeOrder";
 import { SITE_DEFAULTS } from "./siteContent";
 import { SITE_HOST } from "./siteAddress";
+import { keptMoney } from "./moneyText";
 
 /* Structured data (schema.org JSON-LD) that search engines and AI tools read from a page's server HTML:
    - the landing page: Bastah as an Organization, the app as a SoftwareApplication, and the FAQ section as an FAQPage
@@ -120,7 +121,7 @@ export function productJsonLd(store: { slug: string; name: string }, p: Record<s
         offers: {
           "@type": "Offer",
           url,
-          price: pays.toFixed(3),
+          price: keptMoney(pays),
           priceCurrency: "JOD",
           availability: inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
           seller: { "@type": "Organization", name: store.name || store.slug, url: storeUrl },

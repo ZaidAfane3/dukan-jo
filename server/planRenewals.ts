@@ -1,10 +1,10 @@
 import { isPlanId, renewalOf, renewalStep, type PlansSetting } from "@/components/plans";
-import { storeToday } from "@/components/records";
 import { db } from "./db";
 import { freePausedSql } from "./freeStart";
 import { queueNoticeEmail, type NotifyKind } from "./notify";
-import { JORDAN_TODAY } from "./plans";
+import { JORDAN_TODAY, jordanMoment } from "./jordanSql";
 import { readSetting } from "./settings";
+import { storeToday, jordanHour } from "@/components/jordanTime";
 
 /* A paid plan near and past its last paid day (owner, 22 Dec 2026; until Bastah has a payment gateway, staff record each
    payment in Diwan). The rules are in components/plans.ts renewalOf:
@@ -31,7 +31,7 @@ export const ordersPausedSql = (s: PlansSetting, shop: string): string => `(COAL
     start (in Jordan) of the first day after its paid plan's late days. Only numbers go into the text. */
 export const pausedSinceSql = (s: PlansSetting, shop: string): string =>
   `(CASE WHEN ${shop}.plan IS NULL THEN ${shop}.free_used_at + make_interval(hours => ${Number(s.chooseDays) * 24})
-         ELSE (${shop}.plan_paid_until + ${Number(s.graceDays) + 1})::timestamp AT TIME ZONE 'Asia/Amman' END)`;
+         ELSE ${jordanMoment(`${shop}.plan_paid_until + ${Number(s.graceDays) + 1}`)} END)`;
 
 /** Whether a shops row's plan ends within the warning days, its last paid day included */
 export const planEndingSql = (s: PlansSetting, shop: string): string =>
@@ -47,7 +47,7 @@ export async function sweepRenewals(now = new Date()): Promise<number> {
   const pool = await db();
   const s = await readSetting("plans", pool);
   const today = storeToday(now);
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "Asia/Amman" }).format(now));
+  const hour = jordanHour(now.getTime());
   const { rows } = await pool.query(
     `SELECT account_id, plan, plan_paid_until::text AS until, plan_told FROM shops
       WHERE plan IS NOT NULL AND status <> 'suspended' AND plan_paid_until <= $1::date + $2::int`,

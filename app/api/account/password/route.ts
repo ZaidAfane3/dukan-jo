@@ -2,21 +2,29 @@ import { readCookie } from "@/components/legacyNames";
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { passwordProblem } from "@/components/safe";
-import { answer, checkPassword, currentAccount, guarded, hashPassword, lockSignIns, readJson, sameOrigin, tooMany, tooManyFor } from "@/server/auth";
+import { answer, checkPassword, currentAccount, guarded, hashPassword, lockSignIns, otherAccount, readJson, sameOrigin, signedOut, tooMany, tooManyFor } from "@/server/auth";
 import { db } from "@/server/db";
 import { logMerchant } from "@/server/merchantLog";
 import { freshSignInCodes } from "@/server/emailVerify";
+import { onceByKey } from "@/server/onceKey";
 
 export const dynamic = "force-dynamic";
 
 /* Changes the merchant's password: { current, next }. The current password must match; the new one follows the same
    rule as signing up (passwordProblem). Every other session of the account ends (other browsers and devices must sign
-   in again with the new password); this one stays. Every unused forgotten-password code and reset link ends too. Answers "ok", "wrong" (current password), "invalid", "slow-down". */
+   in again with the new password); this one stays. Every unused forgotten-password code and reset link ends too. Answers "ok", "wrong" (current password), "invalid", "slow-down",
+   "other-account" (the page is another account's). Asked again after a lost answer it is "ok" again (onceKey.ts), never
+   "wrong" about the password it has just changed itself. */
 export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "account-password", 10, 15)) return answer({ result: "slow-down" }, 429);
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
+  if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
+  return onceByKey(`account:${a.id}`, req, () => change(req, a));
+});
+
+async function change(req: NextRequest, a: { id: string }) {
   /* every check of this account's password inside a session shares one count, from any address */
   if (tooManyFor(`account-password:${a.id}`, 10, 15)) return answer({ result: "slow-down" }, 429);
   const body = await readJson(req, 2_000);
@@ -44,7 +52,7 @@ export const POST = guarded(async (req: NextRequest) => {
     );
     if (set.rowCount !== 1) {
       await client.query("ROLLBACK");
-      return (await currentAccount(req)) ? answer({ result: "wrong" }, 400) : answer({ result: "none" }, 401);
+      return (await currentAccount(req)) ? answer({ result: "wrong" }, 400) : signedOut(req);
     }
     await client.query(`DELETE FROM sessions WHERE account_id = $1 AND token_hash <> $2`, [a.id, keep]);
     /* a forgotten-password code or reset link asked for before (by him, or by someone who knows his email or mobile) is
@@ -60,4 +68,4 @@ export const POST = guarded(async (req: NextRequest) => {
   logMerchant(a.id, "password.change");
   await freshSignInCodes(a.id).catch(() => {});
   return answer({ result: "ok" });
-});
+}

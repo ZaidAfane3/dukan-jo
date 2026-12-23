@@ -1,3 +1,4 @@
+import { STAFF_TEXT } from "@/components/limits";
 import { checkImageBytes, cleanLine, cleanLines, safeStoredImage, safeUrl } from "@/components/safe";
 import { POPUP_IMAGE_MAX } from "@/components/popupRules";
 import { CODE_THEME_IDS } from "@/components/themeListing";
@@ -43,7 +44,7 @@ const httpsOnly = (v: string): string | null => {
 /** Where the button goes: a page of Bastah itself (/...) or an https address. "" for none; null when it is neither. */
 export function cleanPopupLink(v: unknown): string | null {
   if (v === undefined || v === null || v === "") return "";
-  if (typeof v !== "string" || v.length > 300) return null;
+  if (typeof v !== "string" || v.length > STAFF_TEXT.popupLink) return null;
   const s = v.trim();
   if (s.startsWith("/")) return /^\/(?![/\\])[\w\-./?=&%#~+]*$/.test(s) && !s.includes("..") ? s : null;
   return httpsOnly(s);

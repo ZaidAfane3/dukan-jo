@@ -6,7 +6,6 @@ import { db } from "@/server/db";
 import { audit, IDLE_MIN, staffRoute } from "@/server/staff";
 import { tellOtherStaff } from "@/server/staffNotice";
 import { passwordAgain } from "@/server/staffConfirm";
-import { onceByKey } from "@/server/onceKey";
 
 export const dynamic = "force-dynamic";
 
@@ -42,24 +41,21 @@ export const POST = staffRoute("staff", async (req: NextRequest, me) => {
   if (problem) return answer({ result: "weak", problem }, 400);
   const refused = await passwordAgain(req, me, body?.myPassword, "staff.add");
   if (refused) return refused;
-  /* added once under the form's key: sent again after a lost answer, it says "ok" and not "taken" */
-  return onceByKey(`staff:${me.id}`, body?.requestKey, async () => {
-    const hash = await hashPassword(body!.password as string);
-    let id: string;
-    try {
-      const { rows } = await (await db()).query(
-        `INSERT INTO staff (email, email_hash, name, role, password_hash, must_change_password) VALUES ($1, $2, $3, 'owner', $4, true) RETURNING id`,
-        /* the name is kept as plain text: one that only looks encrypted is sealed, so it is never opened as someone's data */
-        [seal(who.email), emailKey(who.email), plainText(who.name), hash],
-      );
-      id = String(rows[0].id);
-    } catch (e) {
-      if ((e as { code?: string }).code === "23505") return answer({ result: "taken" }, 409);
-      throw e;
-    }
-    await audit(req, me.id, "staff.add", { type: "staff", id }, null, { email: who.email, name: who.name });
-    /* the other owners hear of it by email (never the temporary password) */
-    tellOtherStaff(me, "added", who);
-    return answer({ result: "ok", id });
-  });
+  const hash = await hashPassword(body!.password as string);
+  let id: string;
+  try {
+    const { rows } = await (await db()).query(
+      `INSERT INTO staff (email, email_hash, name, role, password_hash, must_change_password) VALUES ($1, $2, $3, 'owner', $4, true) RETURNING id`,
+      /* the name is kept as plain text: one that only looks encrypted is sealed, so it is never opened as someone's data */
+      [seal(who.email), emailKey(who.email), plainText(who.name), hash],
+    );
+    id = String(rows[0].id);
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") return answer({ result: "taken" }, 409);
+    throw e;
+  }
+  await audit(req, me.id, "staff.add", { type: "staff", id }, null, { email: who.email, name: who.name });
+  /* the other owners hear of it by email (never the temporary password) */
+  tellOtherStaff(me, "added", who);
+  return answer({ result: "ok", id });
 });

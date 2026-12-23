@@ -15,6 +15,7 @@
 import type { SalesTax } from "./diwan/platformSettings";
 import { latin } from "./digits";
 import { colourIdOf, inBin, isUnlimited, productColours, productSizes, sizeName } from "./safeOrder";
+import { roundFils } from "./moneyText";
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 
@@ -108,7 +109,7 @@ export type LineFacts = { cost?: number; vatBp?: number; sku?: string; off?: num
     product as saved. */
 export function lineFacts(p: Record<string, unknown> | null | undefined, line: { size?: unknown; colour?: unknown }, tax: SalesTax | null): LineFacts {
   if (!p) return {};
-  const cost = typeof p.cost === "number" && Number.isFinite(p.cost) && p.cost >= 0 ? Math.round(p.cost * 1000) / 1000 : null;
+  const cost = typeof p.cost === "number" && Number.isFinite(p.cost) && p.cost >= 0 ? roundFils(p.cost) : null;
   const sku = lineSku(p, line);
   return { ...(cost !== null ? { cost } : {}), ...(tax ? { vatBp: productVat(p, tax) } : {}), ...(sku ? { sku } : {}) };
 }
@@ -119,7 +120,7 @@ export function lineFactsOf(it: Record<string, unknown>): LineFacts {
   const vat = cleanVatBp(it.vatBp);
   const sku = cleanSku(it.sku);
   /* what its product discounts took off it at checkout (none: nothing, or an older order) */
-  const off = typeof it.off === "number" && Number.isFinite(it.off) && it.off > 0 ? Math.round(it.off * 1000) / 1000 : null;
+  const off = typeof it.off === "number" && Number.isFinite(it.off) && it.off > 0 ? roundFils(it.off) : null;
   return { ...(cost !== null ? { cost } : {}), ...(vat !== undefined ? { vatBp: vat } : {}), ...(sku ? { sku } : {}), ...(off !== null ? { off } : {}) };
 }
 
@@ -130,7 +131,7 @@ export function lineFactsOf(it: Record<string, unknown>): LineFacts {
     own delivery cost). null when nothing was waived: nothing delivered, pickup, not free, or no fee to waive (his own
     courier with no fee set: unknown). */
 export function waivedFee(o: { ships: boolean; fulfil: string; free: boolean; fee: number | null }): number | null {
-  return o.ships && o.fulfil === "delivery" && o.free && o.fee !== null && o.fee > 0 ? Math.round(o.fee * 1000) / 1000 : null;
+  return o.ships && o.fulfil === "delivery" && o.free && o.fee !== null && o.fee > 0 ? roundFils(o.fee) : null;
 }
 
 /* ---------------- stock ---------------- */
@@ -221,7 +222,7 @@ export function handOrderMoves(stored: unknown, incoming: unknown, statuses: rea
     seen.add(n);
     const from = was.has(n) ? (was.get(n) as string) : null;
     if (from === x.status) continue;
-    const total = typeof x.total === "number" && Number.isFinite(x.total) && x.total >= 0 ? Math.round(x.total * 1000) / 1000 : 0;
+    const total = typeof x.total === "number" && Number.isFinite(x.total) && x.total >= 0 ? roundFils(x.total) : 0;
     out.push({ orderNo: n, from, to: x.status, total });
   }
   return out;

@@ -9,6 +9,7 @@ import { codeEmail } from "./emailWords";
 import { cookieLang } from "./lang";
 import { isLong, LONG_LEFT, LONG_MINUTES, newLongCode, shownLong } from "./longCodes";
 import { sendWhatsAppCode, whatsappOn } from "./whatsapp";
+import { langOr } from "@/components/langs";
 
 /* 6-digit codes sent by email, for three things (while Bastah can send email, server/email.ts emailOn):
    - "signup": creating an account. Nothing is made until the code is typed (app/api/auth/signup/*): an address nobody
@@ -99,7 +100,7 @@ export function verifyLang(req: NextRequest, asked?: unknown): CodeLang {
   const saved = cookieLang(req);
   if (saved) return saved;
   const first = (req.headers.get("accept-language") ?? "").trim().slice(0, 2).toLowerCase();
-  return first === "en" ? "en" : "ar";
+  return langOr(first);
 }
 
 /** The words of each email (server/emailWords.ts codeEmail, with every other email's words) */

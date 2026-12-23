@@ -3,22 +3,24 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { brandName, content, type Lang } from "./content";
-import { arCount } from "./arCount";
+import { arCount, spanText } from "./arCount";
 import { DashboardBar } from "./DashboardBar";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { usePageTitle } from "./pageTitle";
 import { SITE_HOST } from "./siteAddress";
-import { storeToday } from "./records";
 import { usePrefs } from "./Prefs";
 import { usePlan } from "./planClient";
 import { PlanLock } from "./PlanLock";
 import { useLeaveGuard } from "./leaveGuard";
-import { accountHeader } from "./serverSync";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { StatefulButton } from "./StatefulButton";
+import { useSaid, useSending } from "./useSending";
+import { whyRefused } from "./whyRefused";
 import { CART_REMINDER_DEFAULTS } from "./diwan/platformSettings";
 import type { StoreLanguage } from "./storeEnglish";
 import { CART_AUTO_DEFAULT, CART_MESSAGE_MAX, cartSteps, cartTextTooLong, cleanCartText, FIRST_HOURS, fitCartAuto, laterHours, type CartAuto } from "./cartReminderRules";
+import { storeToday } from "./jordanTime";
+import { roundFils } from "./moneyText";
 
 /* Marketing > Automatic reminders (owner, 16 Dec 2026: «make it تذكيرات تلقائية, not one button that sends to all, so it
    limits spam; he chooses the time and what to include, and show him what the automatic reminder email looks like»).
@@ -105,10 +107,10 @@ const words = {
     second: "التذكير الثاني (بعد الأول)",
     third: "التذكير الثالث (بعد الثاني)",
     none: "بدون",
-    hours: (n: number) => (arCount(n, { one: "ساعة", two: "ساعتين", few: "ساعات", many: "ساعة" })),
-    days: (n: number) => (arCount(n, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" })),
+    hours: (n: number) => spanText(n, "hour", "ar"),
+    days: (n: number) => spanText(n, "day", "ar"),
     whenNote: (max: number, gap: number) =>
-      `تحصل السلة على ${arCount(max, { one: "تذكير واحد", two: "تذكيرين", few: "تذكيرات", many: "تذكيرًا" })} كحد أقصى، بين كل تذكيرين ${gap === 24 ? "يوم" : arCount(gap, { one: "ساعة", two: "ساعتان", few: "ساعات", many: "ساعة" })} على الأقل. وتتوقف حين يكمل العميل طلبه أو يفرغ سلته.`,
+      `تحصل السلة على ${arCount(max, { one: "تذكير واحد", two: "تذكيرين", few: "تذكيرات", many: "تذكيرًا" })} كحد أقصى، بين كل تذكيرين ${gap === 24 ? "يوم" : spanText(gap, "hour", "ar", { subject: true })} على الأقل. وتتوقف حين يكمل العميل طلبه أو يفرغ سلته.`,
     what: "ماذا تتضمن الرسالة",
     items: "منتجات السلة مع صورها وأسعارها",
     message: "رسالة قصيرة منك",
@@ -219,11 +221,11 @@ export function CartAutoReminders() {
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   /* the languages his store is in (server/storeEnglish.ts): the message is asked in those only */
   const [languages, setLanguages] = useState<StoreLanguage>("both");
-  const [problem, setProblem] = useState("");
+  const [problem, setProblem] = useSaid(v);
   /* his plan has no automatic reminders (the server says) */
   const [locked, setLocked] = useState(false);
   const plan = usePlan();
-  const saving = useSaveState();
+  const saving = useSending();
 
   const read = useCallback(async () => {
     setFailed(false);
@@ -276,8 +278,8 @@ export function CartAutoReminders() {
 
   const set = (patch: Partial<CartAuto>) => {
     setV((x) => ({ ...x, ...patch }));
-    setProblem("");
-    saving.reset();
+    /* a save on its way goes on: the next one waits for its answer */
+    if (saving.state !== "loading") saving.reset();
   };
   const later = laterHours(limits.gapHours);
   const long = cartTextTooLong(cleanCartText(v.text));
@@ -287,25 +289,24 @@ export function CartAutoReminders() {
 
   const save = async () => {
     if (!live || long.length) return;
-    saving.start();
     const sent = v;
-    const r = await merchantCall("/api/abandoned-carts/auto", "PUT", sent, accountHeader());
+    setProblem("");
+    const r = await saving.send(() => merchantCall("/api/abandoned-carts/auto", "PUT", sent), (x) => x?.status === 200 && !!x.data.settings);
+    if (r === undefined) return;
     if (r?.status === 200 && r.data.settings) {
       const s = r.data.settings as CartAuto;
       /* what he changed while it was saving stays (and the page shows it unsaved); otherwise the saved settings show */
       setV((cur) => (same(cur, sent) ? s : cur));
       setSaved(s);
-      saving.finish(true);
       return;
     }
-    saving.finish(false);
     if (r?.status === 400) return setProblem(t.problems[String(r.data.problem)] ?? t.saveFail);
     if (r?.status === 423) return setProblem(t.suspended);
     if (r?.status === 403 && r.data.result === "plan") {
       setLocked(true);
       return setProblem(t.problems.plan);
     }
-    setProblem(t.saveFail);
+    setProblem(whyRefused(lang, r) || t.saveFail);
   };
 
   const box = "rounded-[18px] border border-dk-line bg-card p-5";
@@ -548,7 +549,7 @@ function tourSample(): { store: string; slug: string; items: Record<string, unkn
   } catch {
     /* the email's own sample lines */
   }
-  const total = Math.round(items.reduce((n, it) => n + Number(it.qty) * Number(it.price), 0) * 1000) / 1000;
+  const total = roundFils(items.reduce((n, it) => n + Number(it.qty) * Number(it.price), 0));
   return { store, slug, items, total };
 }
 
@@ -640,7 +641,7 @@ function Preview({ t, lang, v, live, tour, languages, steps, code }: { t: Words;
           {/* the envelope: who it is from and its subject, as a mail app lists it */}
           <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-xl bg-dk-soft px-4 py-3 text-[13px]">
             <dt className="text-muted">{t.from}</dt>
-            <dd className="truncate font-semibold"><bdi>{mail?.from ?? ""}</bdi></dd>
+            <dd className="truncate font-semibold"><bdi className="cut-end">{mail?.from ?? ""}</bdi></dd>
             <dt className="text-muted">{t.subject}</dt>
             <dd className="truncate font-semibold" dir={plang === "ar" ? "rtl" : "ltr"}>{mail?.subject ?? ""}</dd>
           </dl>

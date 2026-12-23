@@ -22,6 +22,7 @@ import { StatefulButton } from "./StatefulButton";
 import { useSendSave } from "./useSendSave";
 import { useReturnDays } from "./storeReturnsNow";
 import { INVOICE_KEY, InvoiceSheet, loadInvoice, sampleSheet } from "./InvoiceSheet";
+import { INVOICE_MAX } from "./records";
 
 /* «تخصيص الفواتير»: the settings of the merchant's one invoice, the A4 invoice, with a live preview beside them. Built from
    the owner's mock-up of 13 Dec 2026 (redesign/wip/store-settings.js, item 29): the same boxes in the same order (the
@@ -329,7 +330,7 @@ export function Invoices() {
                   value={typed.title ? s.customTitle : s.customTitle || c.customPh}
                   onChange={(e) => { setTyped((t) => ({ ...t, title: true })); set("customTitle", e.target.value); }}
                   placeholder={c.customPh}
-                  maxLength={40}
+                  maxLength={INVOICE_MAX.title}
                   className={field}
                 />
               </div>
@@ -341,7 +342,7 @@ export function Invoices() {
               <div className={group}>
                 <Check checked={s.taxOn} onChange={(v) => set("taxOn", v)} text={c.taxNumber} sub={c.taxNumberHint} />
                 {s.taxOn && (
-                  <input dir="ltr" inputMode="numeric" value={s.taxNumber} onChange={(e) => set("taxNumber", taxNumber(e.target.value))} maxLength={15} placeholder="-" aria-label={c.taxNumber} className={`${field} mt-2 text-start`} />
+                  <input dir="ltr" inputMode="numeric" value={s.taxNumber} onChange={(e) => set("taxNumber", taxNumber(e.target.value))} maxLength={INVOICE_MAX.taxNumber} placeholder="-" aria-label={c.taxNumber} className={`${field} mt-2 text-start`} />
                 )}
               </div>
               <div className={group}>
@@ -351,7 +352,7 @@ export function Invoices() {
                 {s.thanks && (
                   <div className="mb-2 mt-0.5">
                     <label htmlFor="iv-thx" className={label}>{c.thanksText}</label>
-                    <input id="iv-thx" value={s.thanksText} onChange={(e) => set("thanksText", e.target.value.slice(0, 60))} maxLength={60} autoComplete="off" placeholder={thanksPh} className={field} />
+                    <input id="iv-thx" value={s.thanksText} onChange={(e) => set("thanksText", e.target.value.slice(0, INVOICE_MAX.thanks))} maxLength={INVOICE_MAX.thanks} autoComplete="off" placeholder={thanksPh} className={field} />
                     <small className="mt-1.5 flex justify-between gap-2.5 text-[11.5px] text-muted">
                       <span>{c.thanksHint}</span>
                       <span dir="ltr">{s.thanksText.length}/60</span>
@@ -394,7 +395,7 @@ export function Invoices() {
                   value={typed.store ? s.storeName : s.storeName || store}
                   onChange={(e) => { setTyped((t) => ({ ...t, store: true })); set("storeName", e.target.value); }}
                   placeholder={store || brandName(lang)}
-                  maxLength={50}
+                  maxLength={INVOICE_MAX.store}
                   className={field}
                 />
               </div>

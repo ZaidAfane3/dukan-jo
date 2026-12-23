@@ -2,7 +2,7 @@
    an order was placed is never shown as the time of its stage. */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { CASH_WORDS } from "./customerOrderWords";
+import { CASH_WORDS } from "./orderWords";
 import { PayMark, payLine, stageAt, type Row } from "./OrderBoard";
 import { OrderPath } from "./OrderPath";
 import { ordersCopy, placedAgo } from "./ordersContent";

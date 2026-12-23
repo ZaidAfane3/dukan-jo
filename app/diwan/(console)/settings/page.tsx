@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { sendChange } from "@/components/sendChange";
 import { DISCOUNT_FEATURES, LEGAL_PAGES, LIMITS, okLevels, okSupportEmail, wholeIn, okSupportNumber, PAY_METHODS, THEME_CHECKOUT_CHARGES, type Bi, type DiscountFeature, type PayMethod, type PlatformSettings, type SettingKey, type SupportContact } from "@/components/diwan/platformSettings";
 import { replyWithin, supportLinks } from "@/components/platformPublic";
 import { ARCHIVE_HOURS } from "@/components/orderArchive";
@@ -12,14 +13,16 @@ import Link from "next/link";
 import { cleanPlans, FEATURE_NAMES, FIXED_FEATURES, GRACE_DAYS_MAX, PLAN_IDS, PLAN_NAMES, type FixedFeature, type PlanId, type PlanNumber, type PlansSetting } from "@/components/plans";
 import { askConfirm, Dialog } from "@/components/diwan/dialogs";
 import { MethodBadge, Select } from "@/components/diwan/shopBits";
-import { arCount } from "@/components/arCount";
+import { arCount, countNum } from "@/components/arCount";
 import { Badge, Btn, SaveBtn, card, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
 import { useSaveState, type SaveState } from "@/components/StatefulButton";
 import { SettingsSkeleton } from "@/components/diwan/skeletons";
 import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
-import { NotSaved, saveFail, type SaveFail } from "@/components/diwan/saveFail";
+import { NotSaved, saveFail, saveFailWords, type SaveFail } from "@/components/diwan/saveFail";
 import { useLeaveCheck } from "@/components/leaveGuard";
 import MediaTakedown from "@/components/diwan/MediaTakedown";
+import { PAY_WORDS } from "@/components/orderWords";
+import { PASSWORD } from "@/components/safe";
 
 /* Platform settings (owners): the ways to pay, how merchants reach Bastah support, the policy templates (the text of every automated policy; locked: see LegalTemplates), the info pages editor's switches and the
    starter template (edited in the store designer). Each setting has its own form and its own Save, checked again by the
@@ -283,7 +286,6 @@ const NOTE_EXAMPLES: Partial<Record<PayMethod, Bi>> = {
   cod: { en: "e.g. Cash or card to the courier", ar: "مثال: نقدًا أو بالبطاقة للمندوب" },
 };
 
-const PAY_NAMES = { cod: ["Cash on delivery", "الدفع عند الاستلام"], cliq: ["CliQ", "كليك"], card: ["Card", "البطاقة"] } as const;
 
 /* How each way to pay is shown: its logo (cash has none, so a drawn note), and where Bastah offers it. A store's checkout
    (components/storefront/Cart.tsx) offers cash, CliQ and card; buying a theme (components/ThemeStore.tsx) offers card
@@ -340,7 +342,7 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
           /* the numbers only for the period shown: none while the new period loads */
           const u = stats.loading ? undefined : stats.data?.use[m];
           const look = PAY_LOOK[m];
-          const name = t(PAY_NAMES[m][0], PAY_NAMES[m][1]);
+          const name = ((w) => t(w.en, w.ar))(PAY_WORDS[m === "cod" ? "cash" : m]);
           return (
             <div key={m} className={`rounded-2xl p-4 ring-1 transition ${on ? "bg-card ring-primary/40" : "bg-soft/60 ring-fg/10"}`}>
               <div className="flex items-center gap-3">
@@ -603,7 +605,7 @@ function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
                 aria-describedby={bad ? `cart-rem-${r.k}-bad` : undefined}
                 onChange={(x) => setTyped((o) => ({ ...o, [r.k]: latin(x.target.value) }))}
               />
-              {bad && <p id={`cart-rem-${r.k}-bad`} className="mt-1 text-xs text-red-600">{t(`A whole number from ${range[r.k][0]} to ${range[r.k][1].toLocaleString("en")}.`, `عدد صحيح من ${range[r.k][0]} إلى ${range[r.k][1].toLocaleString("en")}.`)}</p>}
+              {bad && <p id={`cart-rem-${r.k}-bad`} className="mt-1 text-xs text-red-600">{t(`A whole number from ${range[r.k][0]} to ${countNum(range[r.k][1])}.`, `عدد صحيح من ${range[r.k][0]} إلى ${countNum(range[r.k][1])}.`)}</p>}
             </div>
           );
         })}
@@ -940,7 +942,7 @@ function CouponGuesses({ e }: { e: Entry<"coupon_guesses"> }) {
                 aria-describedby={bad ? `coupon-guess-${r.k}-bad` : undefined}
                 onChange={(x) => setTyped((o) => ({ ...o, [r.k]: latin(x.target.value) }))}
               />
-              {bad && <p id={`coupon-guess-${r.k}-bad`} className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${range[r.k].toLocaleString("en")}.`, `عدد صحيح من 1 إلى ${range[r.k].toLocaleString("en")}.`)}</p>}
+              {bad && <p id={`coupon-guess-${r.k}-bad`} className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${countNum(range[r.k])}.`, `عدد صحيح من 1 إلى ${countNum(range[r.k])}.`)}</p>}
             </div>
           );
         })}
@@ -1242,7 +1244,7 @@ function SmsDailyCap({ e }: { e: Entry<"sms_daily_cap"> }) {
           aria-describedby={ok ? undefined : "sms-per-day-bad"}
           onChange={(x) => setText(x.target.value)}
         />
-        {!ok && <p id="sms-per-day-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${LIMITS.smsPerDayMax.toLocaleString("en")}.`, `عدد صحيح من 1 إلى ${LIMITS.smsPerDayMax.toLocaleString("en")}.`)}</p>}
+        {!ok && <p id="sms-per-day-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${countNum(LIMITS.smsPerDayMax)}.`, `عدد صحيح من 1 إلى ${countNum(LIMITS.smsPerDayMax)}.`)}</p>}
         <p className="mt-1 text-xs text-muted">{t("A sample value, not decided yet.", "قيمة مبدئية، لم تُحسم بعد.")}</p>
       </div>
     </Section>
@@ -1303,7 +1305,7 @@ function InstagramImport({ e }: { e: Entry<"instagram_import"> }) {
           aria-describedby={n === null ? "instagram-max-posts-bad" : undefined}
           onChange={(x) => setPosts(latin(x.target.value))}
         />
-        {n === null && <p id="instagram-max-posts-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${LIMITS.instagramPostsMax.toLocaleString("en")}.`, `عدد صحيح من 1 إلى ${LIMITS.instagramPostsMax.toLocaleString("en")}.`)}</p>}
+        {n === null && <p id="instagram-max-posts-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${countNum(LIMITS.instagramPostsMax)}.`, `عدد صحيح من 1 إلى ${countNum(LIMITS.instagramPostsMax)}.`)}</p>}
         <p className="mt-1 text-xs text-muted">{t("The newest posts first. A sample value, not decided yet.", "الأحدث أولًا. قيمة مبدئية، لم تُحسم بعد.")}</p>
       </div>
     </Section>
@@ -1780,7 +1782,7 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
   /* leaving the page (or locking) forgets the unlock on the server too */
   useEffect(() => {
     if (!unlocked) return;
-    const lock = () => void fetch("/api/diwan/settings/unlock", { method: "DELETE", credentials: "same-origin", keepalive: true }).catch(() => {});
+    const lock = () => void sendChange("/api/diwan/settings/unlock", "DELETE", undefined, { fresh: true, leaving: true });
     window.addEventListener("pagehide", lock);
     /* the server's unlock lasts 10 minutes: the page locks itself at the same time */
     const timer = setTimeout(() => {
@@ -1971,11 +1973,11 @@ function UnlockDialog({ hasPassword, problemText, onClose, onUnlocked }: {
     if (!hasPassword || !password || busy) return;
     setBusy(true);
     setProblem(null);
-    const r = await send("/api/diwan/settings/unlock", "POST", { password }).catch(() => null);
+    const r = await send("/api/diwan/settings/unlock", "POST", { password }, { fresh: true });
     setBusy(false);
     setPassword("");
-    if (r?.ok) return onUnlocked();
-    const why = r?.data?.result;
+    if (r.ok) return onUnlocked();
+    const why = r.data?.result;
     setProblem((SERVER_PROBLEMS as readonly string[]).includes(why) ? (why as LockProblem) : "failed");
   };
   return (
@@ -2008,7 +2010,7 @@ function UnlockDialog({ hasPassword, problemText, onClose, onUnlocked }: {
             data-autofocus
             type="password"
             autoComplete="current-password"
-            maxLength={128}
+            maxLength={PASSWORD.max}
             dir="ltr"
             className={field}
             value={password}
@@ -2046,7 +2048,7 @@ function TemplateCard({ info, onChange }: { info: Data["template"]; onChange: ()
       setErr(
         r.data?.result === "changed"
           ? t("Not done: another staff member saved a newer starter template meanwhile.", "لم يتم ذلك: حفظ أحد أعضاء الفريق قالبًا أساسيًا أحدث في هذه الأثناء.")
-          : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."),
+          : saveFailWords(t, saveFail(r)),
       );
     onChange();
   };
@@ -2249,7 +2251,7 @@ function OrderNotices({ e }: { e: Entry<"order_notices"> }) {
           aria-describedby={ok ? undefined : "notices-per-day-bad"}
           onChange={(x) => setText(x.target.value)}
         />
-        {!ok && <p id="notices-per-day-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${LIMITS.noticesPerDayMax.toLocaleString("en")}.`, `عدد صحيح من 1 إلى ${LIMITS.noticesPerDayMax.toLocaleString("en")}.`)}</p>}
+        {!ok && <p id="notices-per-day-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${countNum(LIMITS.noticesPerDayMax)}.`, `عدد صحيح من 1 إلى ${countNum(LIMITS.noticesPerDayMax)}.`)}</p>}
         <p className="mt-1 text-xs text-muted">{t("A sample value: past it, that day's order emails of the store aren't sent.", "قيمة مبدئية: بعدها لا تُرسل رسائل الطلبات لذلك المتجر في ذلك اليوم.")}</p>
       </div>
     </Section>

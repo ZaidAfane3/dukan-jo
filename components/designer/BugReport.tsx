@@ -16,11 +16,13 @@ import { pushNotification, serverMode } from "../notifications";
 import { cleanLine, cleanLines, imageRules, uploadProblemFor, visibleLength } from "../safe";
 import { ACCOUNT_LIMITS, cleanTickets, TICKET_MIN, TICKET_PICTURES, type Ticket } from "../safeAccount";
 import { createTicket, sendable } from "../ticketsApi";
+import { whyRefused } from "../whyRefused";
 import { pickPicture } from "./image";
 
 /* what a picture may be: signed in, only what Bastah's server takes (safe.ts imageRules.ticket: JPEG, PNG, WebP, a moving
    one only as big as the server takes), so the picker never keeps a picture that would be refused later */
 const picRule = (server: boolean) => (server ? imageRules.ticket : imageRules.photo);
+import { useLeaveGuard } from "../leaveGuard";
 import { dropDraft, HeldSendBar, heldWords, keepDraft, takeDraft, useHeldSend } from "../heldSend";
 
 const KEY = "seen-tickets";
@@ -278,7 +280,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                 : "You've sent a lot of pictures to support this month. Send this without pictures, or with fewer."
               : r.field === "pictures"
                 ? w.badPics
-                : w.failed,
+                : (r.said && whyRefused(lang, r.said)) || w.failed,
         );
       }
       dropDraft(DRAFT_KEY, owner);
@@ -308,6 +310,8 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
     done(id);
   };
   const held = useHeldSend(deliver);
+  /* closing the tab keeps the report; leaving the designer would not (one on its way is kept by heldSend.tsx) */
+  useLeaveGuard(!held.holding && !busy && !sentId && (!!text.trim() || pics.length > 0));
 
   return (
     <>
@@ -375,7 +379,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                   <div>
                     <label htmlFor="bug-what" className="mb-2 block text-sm font-semibold">{w.what[kind]}<span className="ms-1 text-rose-600">*</span></label>
                     {/* locked while it is on its way: words written then would be neither sent nor kept */}
-                    <textarea id="bug-what" ref={textRef} readOnly={busy} value={text} onChange={(e) => { setText(e.target.value); if (error) setError(false); }} placeholder={w.whatPh[kind]} rows={5} maxLength={1000} aria-required aria-invalid={error} className={`w-full resize-none rounded-xl border bg-card px-4 py-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25 ${error ? "border-rose-500" : "border-control"}`} />
+                    <textarea id="bug-what" ref={textRef} readOnly={busy} value={text} onChange={(e) => { setText(e.target.value); if (error) setError(false); setSendError(""); }} placeholder={w.whatPh[kind]} rows={5} maxLength={ACCOUNT_LIMITS.message} aria-required aria-invalid={error} className={`w-full resize-none rounded-xl border bg-card px-4 py-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25 ${error ? "border-rose-500" : "border-control"}`} />
                     {error && <p className="mt-1.5 text-xs text-rose-600">{w.tooShort[kind]}</p>}
                   </div>
                   <div>

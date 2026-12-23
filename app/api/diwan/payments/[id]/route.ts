@@ -5,6 +5,9 @@ import { db } from "@/server/db";
 import { body, dayOf, jodOf, reasonOf, shopNameOf, textOf } from "@/server/shopActions";
 import { audit, staffRoute } from "@/server/staff";
 import { passwordAgain } from "@/server/staffConfirm";
+import { storeToday } from "@/components/jordanTime";
+import { STAFF_TEXT } from "@/components/limits";
+import { keptMoney } from "@/components/moneyText";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +32,7 @@ type Row = { id: string; account_id: string; amount: string; method: string; ref
 const COLUMNS = `id, account_id, amount::text AS amount, method, reference, paid_on::text AS paid_on, note, version`;
 const SELECT = `SELECT ${COLUMNS} FROM payments WHERE id = $1`;
 /* what is shown and kept of a payment (its amount always with 3 decimals, as the database gives it back) */
-const shown = (r: Row) => ({ id: String(r.id), amount: Number(r.amount).toFixed(3), method: r.method, reference: r.reference ?? "", paidOn: r.paid_on, note: r.note ?? "", version: r.version });
+const shown = (r: Row) => ({ id: String(r.id), amount: keptMoney(Number(r.amount)), method: r.method, reference: r.reference ?? "", paidOn: r.paid_on, note: r.note ?? "", version: r.version });
 
 export const GET = staffRoute("billing", async (_req, _staff, ctx) => {
   const id = idOf(ctx.params.id);
@@ -66,10 +69,10 @@ export const PATCH = staffRoute("billing", async (req: NextRequest, staff, ctx) 
   const method = typeof b?.method === "string" && METHODS.includes(b.method) ? b.method : null;
   const paidOn = dayOf(b?.paidOn);
   /* a payment of 0 isn't a payment (QA 31), and it can't be paid on a day still to come (Jordan's day), as when it is recorded */
-  const todayJo = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Amman" }).format(new Date());
-  if (!version || !amount || !(Number(amount) > 0) || !method || !paidOn || paidOn > todayJo) return answer({ result: "invalid" }, 400);
-  const reference = textOf(b?.reference, 100);
-  const note = textOf(b?.note, 300);
+  const today = storeToday();
+  if (!version || !amount || !(Number(amount) > 0) || !method || !paidOn || paidOn > today) return answer({ result: "invalid" }, 400);
+  const reference = textOf(b?.reference, STAFF_TEXT.reference);
+  const note = textOf(b?.note, STAFF_TEXT.payNote);
   const reason = reasonOf(b?.reason);
   if (!reason) return answer({ result: "reason-needed" }, 400);
   const refused = await passwordAgain(req, staff, b?.myPassword, "shop.payment_edit");
@@ -90,7 +93,7 @@ export const PATCH = staffRoute("billing", async (req: NextRequest, staff, ctx) 
       await c.query("ROLLBACK");
       return answer({ result: "changed", payment: before }, 409);
     }
-    const after = { amount: Number(amount).toFixed(3), method, reference, paidOn, note };
+    const after = { amount: keptMoney(Number(amount)), method, reference, paidOn, note };
     const same = (Object.keys(after) as (keyof typeof after)[]).every((k) => after[k] === before[k]);
     if (same) {
       await c.query("ROLLBACK");

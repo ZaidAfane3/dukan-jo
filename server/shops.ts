@@ -13,6 +13,10 @@ import { ownValue } from "@/components/ownValue";
 import { freeStart, isPlanId, PLANS_DEFAULT, type FreeStart, type PlanId, type PlansSetting } from "@/components/plans";
 import { freePausedSql, freeUsedSql } from "./freeStart";
 import { ordersPausedSql, planEndingSql } from "./planRenewals";
+import { markedValue, replaceValue, savedValues } from "./store/values";
+import { JORDAN_TODAY } from "./jordanSql";
+import { STORE_ORDERS_SQL } from "./orderSql";
+import { keptMoney } from "@/components/moneyText";
 
 /* The shops table: one row per merchant account, worked out on the server from what the merchant's pages sync to
    store_data. Diwan reads only this row (names, counts and totals), never the products, orders or customers
@@ -101,7 +105,7 @@ export function countShop(data: Map<string, string>, back: ReadonlyMap<number, B
   return {
     product_count: productCount,
     order_count: counted,
-    total_sales: sales.toFixed(3),
+    total_sales: keptMoney(sales),
     first_at: first == null ? null : new Date(first),
     first_product: firstProduct == null ? null : new Date(firstProduct),
     published: data.has("seen-storefront"),
@@ -133,8 +137,7 @@ export async function syncShop(
   const known = (k: string) => !!fresh && (fresh.set.has(k) || fresh.removed.has(k));
   const ask = Array.from(SHOP_KEYS).filter((k) => !known(k));
   /* the values come back opened by db() */
-  const { rows } = ask.length ? await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [accountId, ask]) : { rows: [] };
-  const data = new Map<string, string>(rows.map((r: { key: string; value: string }) => [r.key, r.value]));
+  const data = ask.length ? await savedValues(c, accountId, ask) : new Map<string, string>();
   if (fresh) for (const [k, v] of fresh.set) if (SHOP_KEYS.has(k)) data.set(k, v);
   let setup = null;
   try {
@@ -278,19 +281,18 @@ async function syncUnderLock(accountId: string | number, opts?: { log?: boolean 
    none was. */
 async function dropSetupSlug(c: Q, accountId: string | number, slug: string, had: string): Promise<string | null> {
   for (let i = 0; i < 3; i++) {
-    const { rows } = await c.query(`SELECT value, xmin::text AS x FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]);
-    if (!rows[0] || typeof rows[0].value !== "string") return null;
+    const saved = await markedValue(c, accountId, "seen-setup");
+    if (!saved) return null;
     let setup: unknown;
     try {
-      setup = JSON.parse(rows[0].value);
+      setup = JSON.parse(saved.value);
     } catch {
       return null;
     }
     /* compared as the shops row took it (cleanSetup) */
     if (!isObj(setup) || (cleanSetup(setup)?.slug ?? "").toLowerCase() !== slug.toLowerCase()) return null;
     const next = JSON.stringify({ ...setup, slug: had });
-    const done = await c.query(`UPDATE store_data SET value = $2, plain_len = $3, updated_at = now() WHERE account_id = $1 AND key = 'seen-setup' AND xmin::text = $4`, [accountId, seal(next), next.length, rows[0].x]);
-    if (done.rowCount) return next;
+    if (await replaceValue(c, accountId, "seen-setup", next, saved.mark)) return next;
   }
   return null;
 }
@@ -390,66 +392,6 @@ export function touchShop(accountId: string | number): void {
     merchant closed the store for a while), else open */
 export const STATUS_SQL = `CASE WHEN s.status = 'suspended' THEN 'suspended' WHEN s.paused AND s.published AND s.opened_at IS NULL THEN 'ready' WHEN s.paused THEN 'paused' ELSE 'open' END`;
 
-/** The orders customers placed on the store's page (store_orders) of the shop `s`, as a LATERAL subquery: counted the
-    way the merchant's Home counts them (components/storeNumbers.ts). Every one is a store order, so one paid by card or
-    CliQ is a test order (no payment is taken online yet: isTestOrder) and is not counted, until the merchant marks its
-    payment received (payment_status 'paid'): then it is an order, and a sale while not cancelled or refunded; a cash one
-    is an order whatever its status, and a sale once delivered (saleState), less what was given back of it through its
-    returns; one whose every piece came back keeps the rest (KEPT_SQL). n: its orders; test: the test orders left
-    out; sales: what the sales brought in. Only counts and a total leave the database, never the orders. */
-export const REAL_STORE_ORDER = (o = "o") => `(${o}.payment_method NOT IN ('card', 'cliq') OR ${o}.payment_status = 'paid')`;
-/** Whether a store order `o` with this status and payment is a sale (saleState): cash once delivered, card or CliQ once its
-    payment was marked received and while it is not cancelled or refunded ('': not made yet) */
-const SOLD_SQL = (status = "o.status", payment = "o.payment_status") =>
-  `COALESCE(CASE WHEN o.payment_method IN ('card', 'cliq') THEN ${payment} = 'paid' AND ${status} NOT IN ('', 'cancelled', 'refunded') ELSE ${status} = 'delivered' END, false)`;
-/** What was given back of a store order through its returns (order_refunds rows that name their lines) */
-export const PART_BACK_SQL = (o = "o") => `COALESCE((SELECT sum(r.amount) FROM order_refunds r WHERE r.store_order_id = ${o}.id AND r.lines IS NOT NULL AND r.undone_at IS NULL), 0)`;
-/** Every piece of a store order came back through returns */
-const ALL_BACK_SQL = (more = "") => `EXISTS (SELECT 1 FROM order_returns q WHERE q.account_id = o.account_id AND q.source = 'store' AND q.order_no = o.number AND q.full_return AND q.status = 'refunded' ${more})`;
-/** What the merchant keeps of a store order (keptOf, in SQL) */
-const KEPT_SQL = `(CASE WHEN ${SOLD_SQL()} OR ${ALL_BACK_SQL()} THEN GREATEST(o.total - ${PART_BACK_SQL()}, 0) ELSE 0 END)`;
-export const STORE_ORDERS_SQL = (s = "s") => `(SELECT count(*) FILTER (WHERE ${REAL_STORE_ORDER()})::int AS n,
-         count(*) FILTER (WHERE NOT ${REAL_STORE_ORDER()})::int AS test,
-         COALESCE(sum(${KEPT_SQL}), 0) AS sales
-    FROM store_orders o WHERE o.account_id = ${s}.account_id)`;
-
-/* a field's value: what its last change before the moment made it, else what its first change found, else what it is now */
-const WAS_SQL = (field: string, before: string, now: string) => `COALESCE(
-           (SELECT x.to_value FROM order_status_history x WHERE x.store_order_id = o.id AND x.field = ${field} AND ${before} ORDER BY x.id DESC LIMIT 1),
-           (SELECT COALESCE(x.from_value, '') FROM order_status_history x WHERE x.store_order_id = o.id AND x.field = ${field} ORDER BY x.id LIMIT 1), ${now})`;
-/** The store page's sales of every store as they happened since the moment `from` (an SQL expression): rows of `at` and
-    `amount`, on the days the merchant's own figures use (storeNumbers.ts saleEntries, backEntries; orderHistory.ts
-    factsOf). An order comes in on the day it became a sale and stays there; each later move out of a sale (a refund, a
-    cancel, a move back) takes off what is left of it on its own day, a move back in puts it back, and a return takes off
-    what it gave back on the day it was given. One whose every piece came back has nothing left to take off: the rest
-    stays. All of an order's rows together come to KEPT_SQL. Three parts, each read from an index on its own time:
-    1. the changes kept in order_status_history, with what the order's other field (its payment or its status) was then;
-    2. orders already a sale before their history began (or with none): on the day they were placed;
-    3. the returns, while the order was a sale.
-    OFFSET 0: each look back into the history runs once a row, not once for every place its answer is used. */
-export const SALE_MOVES_SQL = (from: string) => `(
-      SELECT h.changed_at AS at,
-             (CASE WHEN m.after THEN 1 ELSE -1 END) * GREATEST(o.total - COALESCE((SELECT sum(r.amount) FROM order_refunds r
-                WHERE r.store_order_id = o.id AND r.lines IS NOT NULL AND r.undone_at IS NULL AND r.refunded_at <= h.changed_at), 0), 0) AS amount
-        FROM order_status_history h JOIN store_orders o ON o.id = h.store_order_id
-        CROSS JOIN LATERAL (SELECT CASE WHEN o.payment_method NOT IN ('card', 'cliq') THEN ''
-               WHEN h.field = 'status' THEN ${WAS_SQL("'payment'", "x.id < h.id", "o.payment_status")}
-               ELSE ${WAS_SQL("'status'", "x.id < h.id", "o.status")} END AS v OFFSET 0) other
-        CROSS JOIN LATERAL (SELECT CASE WHEN h.field = 'status' THEN ${SOLD_SQL("h.from_value", "other.v")} ELSE ${SOLD_SQL("other.v", "h.from_value")} END AS before,
-                                   CASE WHEN h.field = 'status' THEN ${SOLD_SQL("h.to_value", "other.v")} ELSE ${SOLD_SQL("other.v", "h.to_value")} END AS after OFFSET 0) m
-       WHERE h.changed_at >= ${from} AND h.source = 'store' AND m.before <> m.after
-         /* only the changes that can make or end a sale are looked at closer (an order is made unpaid) */
-         AND CASE WHEN o.payment_method NOT IN ('card', 'cliq') THEN h.field = 'status' AND 'delivered' IN (h.to_value, h.from_value)
-                  ELSE h.field = 'payment' OR h.from_value IN ('cancelled', 'refunded') OR (h.from_value IS NOT NULL AND h.to_value IN ('cancelled', 'refunded')) END
-         AND NOT (h.field = 'status' AND h.to_value = 'refunded' AND ${ALL_BACK_SQL("AND q.refunded_at <= h.changed_at")})
-      UNION ALL
-      SELECT o.created_at, o.total FROM (SELECT o.id, o.created_at, o.total, o.status, o.payment_method, o.payment_status FROM store_orders o WHERE o.created_at >= ${from}
-           AND NOT EXISTS (SELECT 1 FROM order_status_history x WHERE x.store_order_id = o.id AND x.field = 'status' AND x.from_value IS NULL) OFFSET 0) o
-       WHERE ${SOLD_SQL(WAS_SQL("'status'", "false", "o.status"), WAS_SQL("'payment'", "false", "o.payment_status"))}
-      UNION ALL
-      SELECT r.refunded_at, -r.amount FROM order_refunds r JOIN store_orders o ON o.id = r.store_order_id
-       WHERE r.refunded_at >= ${from} AND r.lines IS NOT NULL AND r.undone_at IS NULL
-         AND ${SOLD_SQL(WAS_SQL("'status'", "x.changed_at < r.refunded_at", "o.status"), WAS_SQL("'payment'", "x.changed_at < r.refunded_at", "o.payment_status"))})`;
 /** A shop's orders and sales as the merchant's Home shows them: the shops row's (the orders kept in store_data) and its
     store page's (STORE_ORDERS_SQL, joined as `so`) together */
 export const ORDERS_SQL = `(s.order_count + so.n)`;
@@ -519,7 +461,7 @@ export function shopListSql(p: URLSearchParams, plans: PlansSetting = PLANS_DEFA
   else if (plan === "choosing") where.push(`s.plan IS NULL AND ${freeDone} AND NOT COALESCE(${freePausedSql(plans, "s")}, false)`);
   else if (plan === "paused") where.push(ordersPausedSql(plans, "s"));
   else if (plan === "ending") where.push(planEndingSql(plans, "s"));
-  else if (plan === "overdue") where.push(`s.plan IS NOT NULL AND s.plan_paid_until < (now() AT TIME ZONE 'Asia/Amman')::date`);
+  else if (plan === "overdue") where.push(`s.plan IS NOT NULL AND s.plan_paid_until < ${JORDAN_TODAY}`);
   else if (isPlanId(plan)) where.push(`s.plan = ${add(plan)}`);
   const sql = `FROM shops s JOIN accounts a ON a.id = s.account_id LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`;
   return { sql, params, order: ownValue(SORTS, p.get("sort")) ?? SORTS.newest };
@@ -531,7 +473,7 @@ export function shopListSql(p: URLSearchParams, plans: PlansSetting = PLANS_DEFA
     search still finds an owner by the full email or mobile typed (their fingerprints, shopListSql). */
 export const SHOP_LIST_COLUMNS = `s.account_id AS id, s.name, s.slug, s.store_number, a.name AS owner,
   (${STATUS_SQL}) AS status, s.setup_done, s.published, (s.opened_at IS NOT NULL) AS opened, s.paused, s.ship_mode, s.product_count, ${STORE_PAGE_SQL},
-  s.last_seen_at, s.created_at, s.plan, s.plan_paid_until::text AS plan_paid_until, s.free_used_at, s.free_used_of, COALESCE(s.plan_paid_until < (now() AT TIME ZONE 'Asia/Amman')::date, false) AS overdue,
+  s.last_seen_at, s.created_at, s.plan, s.plan_paid_until::text AS plan_paid_until, s.free_used_at, s.free_used_of, COALESCE(s.plan_paid_until < ${JORDAN_TODAY}, false) AS overdue,
   /* the theme the store uses, for the list's «الثيم» column (the redesign mock-up, html:1312): its id, and the theme
      store's name when it is a theme made in Diwan (Bastah's built-in ones are named by the page) */
   s.theme_id, (SELECT ct.name FROM catalog_themes ct WHERE ct.id = s.theme_id) AS theme_name`;

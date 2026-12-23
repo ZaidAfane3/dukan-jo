@@ -10,18 +10,18 @@
    report and the day it was made ("<name> 2026-12-13.csv"). */
 
 import { cleanLine } from "./safe";
-import { dateLocale } from "./content";
 import { merchantCall } from "./merchantApi";
 import type { Product } from "./records";
 import { reportsCopy } from "./reportsContent";
 import { cleanPeriod, periodSpans, RANGE_PERIODS, type Period } from "./storeNumbers";
-import { jordanDayKey, JORDAN_TZ } from "./jordanTime";
+import { jordanDayKey, dateText } from "./jordanTime";
 import { cutNote } from "./orderCut";
 import { buildFile, formatFile, pickedColumns, PROFIT_COLUMNS, REPORT_TYPES, STOCK_AT_END_COLUMNS, withoutProfitColumns, type FrozenFile, type ReportCart, type ReportOrder } from "./reportColumns";
 import { shownColumns } from "./reportPicker";
 import { browserSource, tourCarts } from "./tourClosedMonths";
 import { cleanFrozen, monthsStatus, periodFile, type MonthState } from "./closedMonths";
 import type { VisitStats } from "./visitStats";
+import { countNum } from "./arCount";
 
 export { REPORT_TYPES };
 export const REPORTS_KEY = "seen-reports";
@@ -147,7 +147,7 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
   /* the period's first Jordan day */
   const from = jordanDayKey(span.from);
   /* a moment as the file writes it, in Jordan time */
-  const when = (t: number) => new Date(t).toLocaleString(dateLocale(input.lang), { timeZone: JORDAN_TZ });
+  const when = (t: number) => dateText(t, input.lang, "stampSeconds");
   /* the period names the real days it covers (a fixed one is worked out again each time the file is made, so its days
      are the ones before this file was made, not before the report was saved), and the file says both when the report
      was saved and when this file was made (R19) */
@@ -171,7 +171,7 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
   if (r.range >= PICKED_RANGE) {
     const got = input.signedIn && !input.tour ? await serverFile(period, r.section, input.lang) : await periodFile(period, r.section, input.lang, input.now.getTime(), browserSource({ orders: input.orders, products: input.products, visits: input.visits, now: input.now.getTime(), tour: input.tour }));
     if (!got) return null;
-    const day = (t: number) => new Date(t).toLocaleDateString(dateLocale(input.lang), { timeZone: JORDAN_TZ, day: "numeric", month: "long", year: "numeric" });
+    const day = (t: number) => dateText(t, input.lang, "day");
     const state = monthsStatus(got.months, input.now.getTime(), words, day);
     if (state) meta.push([words.monthsLabel, state]);
     /* not every store order could be read for the months worked out now: the note, once */
@@ -195,7 +195,7 @@ export async function reportTable(r: SavedReport, input: ReportInputs): Promise<
     if (!got) return null;
     carts = got.carts;
     /* the safety cap was hit: a line above the table says so, never a silent cut (R6) */
-    if (got.cut) meta.push(input.lang === "ar" ? ["ملاحظة", `يعرض هذا الملف أحدث ${carts.length.toLocaleString("en-US")} سلة متروكة فقط`] : ["Note", `This file shows only the newest ${carts.length.toLocaleString("en-US")} abandoned carts`]);
+    if (got.cut) meta.push(input.lang === "ar" ? ["ملاحظة", `يعرض هذا الملف أحدث ${countNum(carts.length)} سلة متروكة فقط`] : ["Note", `This file shows only the newest ${countNum(carts.length)} abandoned carts`]);
   }
   /* the stock at the end of the period, when the Inventory file has a column that reads it (In stock, Status, Stock
      value, Stock at period end: reportColumns.ts STOCK_AT_END_COLUMNS, R35; the tour: as it is now) */

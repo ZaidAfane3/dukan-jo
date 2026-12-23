@@ -1,11 +1,12 @@
 "use client";
 
 import { KeyArrow, StoreMissingArt } from "../StoreMissingArt";
+import { sendChange } from "../sendChange";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
 import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, samplePageId, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
-import { copy, currency, icons, ProductImage, LogoMark, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
+import { copy, icons, ProductImage, LogoMark, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock, withoutOrdered, withSizesNow } from "./basketKeys";
 import { CategoryPage, emptyForCustomers, footerSignups, partEmptyAt, shopAt, partUnseen, gridPerRow, welcomeSignup, inLang, linkProps, ProductPage, renderSection, RETURN_WORDS, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
@@ -26,7 +27,7 @@ import { storeLinkLang } from "./pageLanguage";
 import { lostGoesHome } from "./partWay";
 import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, type StoreData, type StoreProduct } from "./useStoreData";
 import { isOther, menuCategories, nestCategories, sameCategory, type CategoryItem } from "./categories";
-import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
+import { cartQty, ORDER_LIMITS, productId, type Payment } from "../safeOrder";
 import { PaymentMark } from "../PaymentMethodIcon";
 import { CartPanel, freeAsSaved, freeMissText, LineChoice, picturedIn, type FreeShown, type LostLine, type StorePolicyLink } from "./Cart";
 import { footerColors, footerDim, footerNameSize, hex, legibleOn, readsOn } from "./footerColors";
@@ -49,6 +50,10 @@ import { basketStorageKey, readBasket, withRestored, writeBasket } from "./visit
 import { keepCartLink } from "./visitorCart";
 import { RichBody } from "../richText";
 import { pageIdOfParam, pageParam } from "../pageAddress";
+import { jordanParts } from "../jordanTime";
+import { jodText, roundFils } from "../moneyText";
+import { Jod } from "../Jod";
+import { PAY_WORDS } from "../orderWords";
 
 /* The store fills the whole browser (owner, 15 Dec): its page colour, header, footer and bands reach the edges, while its
    content keeps this comfortable column in the middle, the width the designer draws it at. The header and the footer
@@ -556,7 +561,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* every entry of the basket (each size of a product counts on its own) */
   const cartSum = cartLines.reduce((k, l) => ({ count: k.count + l.qty, total: k.total + l.qty * priceOf(l.p) }), { count: 0, total: 0 });
   /* the total kept to the fils, as the cart and the server work it out (the free delivery offer is tested on it) */
-  const cart = { count: cartSum.count, total: toFils(cartSum.total) };
+  const cart = { count: cartSum.count, total: roundFils(cartSum.total) };
   /* A page of the store (an info page) shown in place of the home page */
   const [ownPage, setPageId] = useState<number | null>(firstView?.page ?? null);
   /* In the designer the page shown is chosen by the designer (its page menu, or a button that leads to a page) */
@@ -776,7 +781,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   }, [settled, basketStore]);
   /* A reminder's link (?cart=<id>-<signature>, emailed by the store: server/storeCarts.ts): once the kept basket is in,
      the cart he left is added back to it (visitorBasket.ts withRestored) and the cart opens. The link leaves the
-     address at once, so a reload or a shared address doesn't bring it back again. Asked once per page. */
+     address once the server answered, so a reload or a shared address doesn't bring it back again; with no answer it stays, and a reload tries again. Asked once per page. */
   const [cartLink] = useState(() => {
     try {
       return typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get("cart") ?? "").slice(0, 80);
@@ -788,22 +793,18 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   useEffect(() => {
     if (!settled || !routed || !visitor || !cartLink || cartLinkUsed.current) return;
     cartLinkUsed.current = true;
-    try {
-      const u = new URL(window.location.href);
-      u.searchParams.delete("cart");
-      window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
-    } catch {
-      /* the address stays as it is */
-    }
-    void fetch(`/api/public/store/${encodeURIComponent(visitor.setup.slug)}/cart`, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ restore: cartLink }),
-    })
-      .then((r) => (r.ok ? (r.json() as Promise<{ result?: string; lines?: unknown }>) : null))
-      .then((j) => {
-        if (j?.result !== "ok") return;
+    void sendChange(`/api/public/store/${encodeURIComponent(visitor.setup.slug)}/cart`, "POST", { restore: cartLink }, { fresh: true })
+      .then((r) => {
+        if (r.status === 0 || r.status >= 500) return;
+        try {
+          const u = new URL(window.location.href);
+          u.searchParams.delete("cart");
+          window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+        } catch {
+          /* the address stays as it is */
+        }
+        const j = r.data as { result?: string; lines?: unknown } | null;
+        if (!r.ok || j?.result !== "ok") return;
         /* the link goes with this basket's saves: the server lets it take that reminded cart over (one cart per address) */
         keepCartLink(visitor.setup.slug, cartLink);
         const got = withRestored(qtyNow.current, j.lines, dataNow.current.products);
@@ -1168,7 +1169,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      why the order doesn't get it, or nothing, never "free" while delivery is charged. Until the cart says it: the
      offer's own amount. */
   const [cartFree, setCartFree] = useState<FreeShown | null>(null);
-  const free = useMemo(() => cartFree ?? freeAsSaved(fd, toFils(cart.total)), [cartFree, fd, cart.total]);
+  const free = useMemo(() => cartFree ?? freeAsSaved(fd, roundFils(cart.total)), [cartFree, fd, cart.total]);
   const ctx: Ctx = useMemo(
     () => ({ lang, compact, data: goods, config: look, shop, design, owner, visitor: !!visitor, signupTo, interactive, qty, free, setQty: addQty, buyNow: design ? undefined : buyNow, openPage: openPageS, openProduct: openProductS, openCategory: design ? undefined : openCategoryS, hrefs: hrefs ?? undefined, showSection: showSectionS, sells }),
     [lang, compact, goods, look, shop, design, owner, visitor, signupTo, interactive, qty, free, addQty, buyNow, openPageS, openProductS, openCategoryS, hrefs, showSectionS, sells],
@@ -1497,7 +1498,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               <div key={p.id} id={opt(i)} role="option" aria-selected={suggestAt === i} onClick={() => pickSuggest(p.id)} className={row(suggestAt === i)}>
                 <ProductImage p={p} className="h-10 w-10 shrink-0 overflow-hidden rounded-md" sizes="40px" />
                 <bdi className="min-w-0 flex-1 truncate font-semibold">{p.name}</bdi>
-                {p.price !== null && <span dir="ltr" className="shrink-0 text-xs font-bold opacity-75">{priceOf(p) === 0 ? freeWord(pl) : `${moneyIn(priceOf(p), pl)} ${currency(pl)}`}</span>}
+                {p.price !== null && <span className="shrink-0 text-xs font-bold opacity-75">{priceOf(p) === 0 ? freeWord(pl) : <Jod n={priceOf(p)} lang={pl} curAs="span" />}</span>}
               </div>
             ))}
             <div
@@ -1598,9 +1599,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                     )}
                   </span>
                   {!compact && config.nav.cartTotal !== false && (
-                    <span dir="ltr" className={settled ? undefined : "invisible"}>
-                      {moneyIn(cart.total, priceLang(config.theme.prices, lang))} <small className="font-semibold opacity-60">{currency(priceLang(config.theme.prices, lang))}</small>
-                    </span>
+                    <Jod n={cart.total} lang={priceLang(config.theme.prices, lang)} className={settled ? undefined : "invisible"} curClass="font-semibold opacity-60" />
                   )}
                 </button>
               )}
@@ -2071,7 +2070,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       )}
       {data.isDemo && design && <p className="px-4 py-2 text-center text-xs font-medium" style={{ background: "color-mix(in srgb, var(--sf-primary) 10%, white)" }}>{c.sample}</p>}
 
-      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total), priceLang(config.theme.prices, lang), free) : ""} freeAmount={sells.delivers && fd.on && free.from !== null ? freeDeliveryAmount(free.from, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total) <= 0} offerColor={primary} linkFor={(l, labels) => linkProps(l, ctx, labels)} linkShows={partShows} noReturns={sells.returns === null} returnDays={sells.returnDays} spotted={spotted("announcement")} />
+      <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, roundFils(cart.total), priceLang(config.theme.prices, lang), free) : ""} freeAmount={sells.delivers && fd.on && free.from !== null ? jodText(free.from, priceLang(config.theme.prices, lang), { within: lang }) : ""} basketEmpty={roundFils(cart.total) <= 0} offerColor={primary} linkFor={(l, labels) => linkProps(l, ctx, labels)} linkShows={partShows} noReturns={sells.returns === null} returnDays={sells.returnDays} spotted={spotted("announcement")} />
 
       {/* see-through over the cover (glassTop above): no bar, no line, white words with a soft shadow (the white buttons and
           the search box keep their own words, with no shadow); it takes no room, so the cover runs up under it */}
@@ -2449,20 +2448,16 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   );
 }
 
-/* The free delivery amount with its currency ("25 JOD" / "٢٥ د.أ"), as the bar's offer writes it */
-const freeDeliveryAmount = (from: number, prices: "en" | "ar") => `${moneyIn(from, prices)} ${currency(prices)}`;
-
 /* The "free delivery above ..." offer from the Marketing menu, worded for the customer's basket:
    the offer itself, how much is left to add, or that the order already gets it. */
 function freeDeliveryText(fd: FreeDelivery, lang: "en" | "ar", total: number, prices: "en" | "ar", { left, from, miss }: FreeShown): string {
   if (!fd.on) return "";
   const ar = lang === "ar";
-  const cur = currency(prices);
-  const money = (n: number) => moneyIn(n, prices);
-  if (total <= 0) return from === null ? "" : ar ? `توصيل مجاني للطلبات فوق ${freeDeliveryAmount(from, prices)}` : `Free delivery on orders above ${freeDeliveryAmount(from, prices)}`;
+  const money = (n: number) => jodText(n, prices, { within: lang });
+  if (total <= 0) return from === null ? "" : ar ? `توصيل مجاني للطلبات فوق ${money(from)}` : `Free delivery on orders above ${money(from)}`;
   /* no amount can be promised: why, when there is a reason to say */
   if (miss || left === null) return miss ? freeMissText(miss, lang) : "";
-  if (left > 0) return ar ? `أضف ${money(left)} ${cur} للحصول على توصيل مجاني` : `Add ${money(left)} ${cur} more for free delivery`;
+  if (left > 0) return ar ? `أضف ${money(left)} للحصول على توصيل مجاني` : `Add ${money(left)} more for free delivery`;
   return ar ? "طلبك يحصل على توصيل مجاني" : "Your order gets free delivery";
 }
 
@@ -2601,12 +2596,6 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
     </div>
   ), { onMouseEnter: () => setPaused(true), onMouseLeave: () => setPaused(false) });
 }
-
-/* the ways to pay as the footer's marks name them (the checkout's words, Cart.tsx) */
-const payWords: Record<"en" | "ar", Record<Payment, string>> = {
-  en: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" },
-  ar: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" },
-};
 
 /* Visa's blue (public/logos/visa.png), the lightest of the logos' letters */
 const VISA_BLUE = "#1434cb";
@@ -2989,7 +2978,7 @@ function Footer({ config, data, compact, lang, shop, design, logo, namePlace, on
      "Report this store" link beside it (ReportStore.tsx) that customers of a live store get. */
   const bottom = (
     <div className={`flex flex-wrap items-center justify-between gap-2 border-t text-xs ${simple ? "border-sf-text/10" : fc.dark ? "border-white/10" : "border-black/[0.06]"} ${compact ? "px-4 py-4" : "px-8 py-5"}`} style={{ color: dim(55) }}>
-      <span>© {new Date().getFullYear()} <bdi>{data.name}</bdi>. {c.rights}</span>
+      <span>© {jordanParts(Date.now()).y} <bdi>{data.name}</bdi>. {c.rights}</span>
       {(pays.length > 0 || langSwitch) && (
         <span className="flex flex-wrap items-center gap-2">
           {/* the marks of the ways to pay the store takes now: bare on a light footer; on a dark or coloured one each on a
@@ -2998,7 +2987,7 @@ function Footer({ config, data, compact, lang, shop, design, logo, namePlace, on
             <ul className={`flex flex-wrap items-center ${payTile ? "gap-1.5" : "gap-x-4 gap-y-1.5"}`} aria-label={lang === "ar" ? "طرق الدفع" : "Ways to pay"}>
               {pays.map((k) => (
                 <li key={k} className={`inline-flex h-8 items-center text-[11px] font-semibold ${payTile ? "rounded-md bg-white px-2 text-[#1f0433]" : ""}`}>
-                  <PaymentMark method={k} name={payWords[lang][k]} />
+                  <PaymentMark method={k} name={PAY_WORDS[k][lang]} />
                 </li>
               ))}
             </ul>

@@ -3,7 +3,7 @@ import { db } from "./db";
 import { emailNotice, queueNoticeEmail, sendQueuedNotices } from "./notify";
 import { sweepRenewals } from "./planRenewals";
 import { readSetting, type Reader } from "./settings";
-import { REAL_STORE_ORDER } from "./shops";
+import { REAL_STORE_ORDER } from "./orderSql";
 
 /* The free start of a store nobody gave a plan (owner, 22 Dec 2026; the rules in components/plans.ts freeStart):
 

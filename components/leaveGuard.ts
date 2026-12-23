@@ -12,7 +12,7 @@ import { useCallback, useEffect, useRef } from "react";
    The page editor and a new support ticket have a question of their own ("Save as draft"): useOwnLeave puts it in this
    one's place. */
 
-export type LeaveForm = { dirty: () => boolean; busy: () => boolean; own?: (then: () => void) => void; /* which form, on a page with several open */ place?: string };
+export type LeaveForm = { dirty: () => boolean; busy: () => boolean; own?: (then: () => void) => void; /* which form, on a page with several open */ place?: string; /* its own question, where "changes that are not saved" does not fit */ words?: { en: string; ar: string } };
 
 const forms = new Set<LeaveForm>();
 const heard = new Set<() => void>();
@@ -79,10 +79,10 @@ export function answerLeave(yes: boolean) {
 }
 
 /** `dirty`: what is typed differs from what was there when the form opened. Gives back `leave(then)` for its own exits. */
-export function useLeaveGuard(dirty: boolean, busy = false) {
+export function useLeaveGuard(dirty: boolean, busy = false, words?: LeaveForm["words"]) {
   const now = useRef({ dirty, busy });
   now.current = { dirty, busy };
-  const form = useRef<LeaveForm>({ dirty: () => now.current.dirty, busy: () => now.current.busy });
+  const form = useRef<LeaveForm>({ dirty: () => now.current.dirty, busy: () => now.current.busy, words });
   useEffect(() => addLeaveForm(form.current), []);
   useEffect(tell, [dirty, busy]);
   return useCallback((then: () => void) => leaveFirst(then, form.current), []);

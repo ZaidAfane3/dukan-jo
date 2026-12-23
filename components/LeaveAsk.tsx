@@ -9,22 +9,23 @@ import { usePrefs } from "./Prefs";
 import { leaveUnasked } from "./serverSync";
 
 /* The question of leaveGuard.ts, in the dashboard's own confirm box (the Products page's, products.css), and the watch on
-   the page's exits (leaveWatch.ts). Drawn once, by DashboardBar. */
+   the page's exits (leaveWatch.ts). Drawn once: by DashboardBar, and by the store designer, which has no bar. */
 
 const words = {
   en: { ask: "You have changes that are not saved. Leave without saving?", yes: "Yes", cancel: "Cancel" },
   ar: { ask: "لديك تعديلات لم تُحفظ. هل تريد الخروج دون حفظ؟", yes: "نعم", cancel: "إلغاء" },
 };
 
-export function LeaveAsk() {
+/** `watch`: off while the page asks about its exits by itself (the designer's own changes: its question covers all of it) */
+export function LeaveAsk({ home = "/dashboard", watch = true }: { home?: string; watch?: boolean }) {
   const ask = useSyncExternalStore(onLeaveChange, leaveAsking, () => null);
 
-  useLeaveWatch("/dashboard", leaveUnasked);
+  useLeaveWatch(home, leaveUnasked, watch);
 
-  return ask ? <AskBox key="ask" /> : null;
+  return ask ? <AskBox key="ask" text={ask.about.find((f) => f.words)?.words} /> : null;
 }
 
-function AskBox() {
+function AskBox({ text }: { text?: { en: string; ar: string } }) {
   const { lang } = usePrefs();
   const w = words[lang];
   const box = useRef<HTMLDivElement>(null);
@@ -58,7 +59,7 @@ function AskBox() {
   return createPortal(
     <div className={`pp-ov ${on ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && answerLeave(false)}>
       <div ref={box} role="alertdialog" aria-modal="true" aria-labelledby="leave-ask-t" className="pp-askb">
-        <p id="leave-ask-t">{w.ask}</p>
+        <p id="leave-ask-t">{text?.[lang] ?? w.ask}</p>
         <div className="pp-acts">
           <button type="button" onClick={() => answerLeave(false)} className="pp-btn pp-btn--ghost">{w.cancel}</button>
           <button ref={yes} type="button" onClick={() => answerLeave(true)} className="pp-btn pp-btn--ink">{w.yes}</button>

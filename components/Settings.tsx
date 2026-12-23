@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { brandName, content } from "./content";
 import { inLang } from "./safeOrder";
-import { storeToday } from "./records";
 import { DashboardBar } from "./DashboardBar";
 import { PlanCard } from "./PlanCard";
 import { FlagJO } from "./Flag";
@@ -15,7 +14,8 @@ import { cleanDate, cleanLine, emailOf, isBlank, passwordProblem, visibleLength 
 import { ACCOUNT_LIMITS, cleanProfile, DOB_MIN, dobError, passwordError, profileChanges, profileFollows, type Profile } from "./safeAccount";
 import { lineLength, nameTooLong } from "./LengthCounter";
 import { accountData, replaceAccountData, signedInAs, signInAs } from "./demoSandbox";
-import { merchantCall, onServer } from "./merchantApi";
+import { merchantCall, onServer, type Said } from "./merchantApi";
+import { whyRefused } from "./whyRefused";
 import { useLeaveGuard } from "./leaveGuard";
 import { addNoRoom, flushSaves, pauseSaves, renameAccount } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
@@ -23,11 +23,13 @@ import { TwoStepSettings } from "./TwoStepSettings";
 import { DatePicker } from "./dash/DatePicker";
 import { PageHead } from "./dash/PageHead";
 import { CloseAccount } from "./CloseAccount";
-import { EmailCodeStep } from "./EmailCodeStep";
+import { EmailCodeStep, type StepAnswer } from "./EmailCodeStep";
 import type { CodeAnswer } from "./accounts";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { StackToast } from "./dash/Toast";
+import { storeToday } from "./jordanTime";
+import { EMAIL_MAX } from "./limits";
 
 const PROFILE_KEY = "seen-account-profile";
 
@@ -186,6 +188,8 @@ const asCode = (r: { status: number; data: Record<string, unknown> } | null): Co
   if (r?.status === 200 && x === "ok") return "ok";
   return x === "wrong" || x === "expired" || x === "too-many" || x === "locked" || x === "slow-down" || x === "send-failed" || x === "taken" ? x : x === "none-pending" ? "gone" : "error";
 };
+/* what the box says: signed out, or another account in another tab, by its own name and not as "no answer" */
+const toStep = (a: CodeAnswer, r: Said): StepAnswer => (a === "error" && r && whyRefused("en", r) ? { refused: r } : a);
 
 function keepProfile(clean: Profile) {
   try {
@@ -332,6 +336,9 @@ export function Settings() {
   const [loadFailed, setLoadFailed] = useState(false);
   /* a save went through: a load still on its way is older than it */
   const savedOnce = useRef(false);
+  /* a password change whose answer never came (the passwords as sent): it may be done, so the next try asks about it
+     first, rather than have the old password refused as "not your current password" */
+  const unsurePw = useRef("");
   /* The profile as the fields show it: the 9 digits after the fixed +962 */
   const forFields = (x: Profile): Profile => ({ ...x, phone: shownMobile(x.phone) });
   /* the city is kept as it was saved, and only shown in the language of the page */
@@ -467,7 +474,7 @@ export function Settings() {
       try {
         /* a new password with a new email or mobile: those are checked first (the password, and that no other account has
            them), so a refused email never leaves the password changed behind it */
-        if (changing && identity) {
+        if (changing && identity && unsurePw.current !== JSON.stringify([current, next])) {
           const c = await merchantCall("/api/account", "PUT", { ...changes, password: idPw, check: true, lang });
           if (c?.data.result === "password-needed") return void showErrors({ [idField]: l.contactPwWrong });
           if (c?.data.result === "wrong-password") return void showErrors({ [idField]: l.wrongCurrent });
@@ -475,14 +482,15 @@ export function Settings() {
           if (c?.data.result === "taken-phone") return void showErrors({ phone: l.takenPhone });
           if (c?.data.result === "invalid") return void showErrors({ name: s.errors.name });
           if (c?.status === 429) return flash(l.slow, 5000);
-          if (c?.status !== 200) return flash(l.failed, 5000);
+          if (c?.status !== 200) return flash(whyRefused(lang, c) || l.failed, 5000);
         }
         if (changing) {
           const r = await merchantCall("/api/account/password", "POST", { current, next });
+          unsurePw.current = !r || r.status >= 500 ? JSON.stringify([current, next]) : "";
           if (r?.data.result === "wrong") return void showErrors({ current: l.wrongCurrent });
           if (r?.data.result === "invalid") return void showErrors({ next: s.errors.short });
           if (r?.status === 429) return flash(l.slow, 5000);
-          if (r?.status !== 200) return flash(l.failed, 5000);
+          if (r?.status !== 200) return flash(whyRefused(lang, r) || l.failed, 5000);
           /* changed: the fields are emptied now, so a problem with the profile below never sends it again */
           pwChanged = true;
           emptyPasswords();
@@ -502,7 +510,7 @@ export function Settings() {
           if (r?.data.result === "taken-phone") return void stop({ phone: l.takenPhone });
           if (r?.data.result === "invalid") return void stop({ name: s.errors.name });
           if (r?.status === 429) return stopNote(l.slow);
-          if (r?.status !== 200 || !r.data.profile) return stopNote(l.failed);
+          if (r?.status !== 200 || !r.data.profile) return stopNote(whyRefused(lang, r) || l.failed);
           clean = cleanProfile(r.data.profile);
           if (before && clean.email !== before) moveStoreTo(before, clean.email);
           /* a new email waits for its code: the account (and these fields) keep the old one until then. The box asking
@@ -565,13 +573,13 @@ export function Settings() {
 
   /* 2-step on: the code sent to the current email (or a recovery code) approves the change; the code to the new email
      comes next, in the same place */
-  const approveOldEmail = async (code: string): Promise<CodeAnswer> => {
+  const approveOldEmail = async (code: string): Promise<StepAnswer> => {
     /* with the new address it approves, so the code can't approve another one asked for meanwhile */
     const r = await merchantCall("/api/account/email", "POST", { oldCode: code, email: emailWait?.email, lang });
     const a = asCode(r);
     /* closed: nothing more for the box to say */
     if (endWait(a)) return "ok";
-    if (a !== "ok" || typeof r?.data.email !== "string") return a;
+    if (a !== "ok" || typeof r?.data.email !== "string") return toStep(a, r);
     const email = r.data.email;
     if (r.data.waiting === true) {
       setEmailWait({ step: "new", email, to: email, sent: r.data.sent === "sent" });
@@ -584,7 +592,7 @@ export function Settings() {
   };
 
   /* the code for the new email: the account moves to it, and so does this browser's copy of the store */
-  const confirmNewEmail = async (code: string): Promise<CodeAnswer> => {
+  const confirmNewEmail = async (code: string): Promise<StepAnswer> => {
     const before = signedInAs();
     if (before) await flushSaves();
     const resume = before ? pauseSaves() : () => {};
@@ -592,7 +600,7 @@ export function Settings() {
       const r = await merchantCall("/api/account/email", "POST", { code, lang });
       const a = asCode(r);
       if (endWait(a)) return "ok";
-      if (a !== "ok" || typeof r?.data.email !== "string") return a;
+      if (a !== "ok" || typeof r?.data.email !== "string") return toStep(a, r);
       const email = r.data.email;
       if (before && before !== email) moveStoreTo(before, email);
       const fresh = { ...loadProfile(), email };
@@ -605,6 +613,17 @@ export function Settings() {
     } finally {
       resume();
     }
+  };
+
+  /* "Keep my current email": the box closes at once, and comes back with the reason if the server did not hear it (the
+     change would still be waiting there) */
+  const keepOldEmail = async () => {
+    const was = emailWait;
+    setEmailWait(null);
+    const r = await merchantCall("/api/account/email", "POST", { cancel: true });
+    if (r?.status === 200) return;
+    setEmailWait((now) => now ?? was);
+    flash(whyRefused(lang, r) || l.failed, 5000);
   };
 
   /* the email-change box and the cards after the form */
@@ -668,7 +687,7 @@ export function Settings() {
                     </span>
                   </Field>
                   <Field label={s.account.email} error={err("email")} id="set-email" required>
-                    <input id="set-email" aria-invalid={!!errors.email} type="email" dir="ltr" maxLength={254} value={p.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" className={`${field} text-start ${errors.email ? bad : ""}`} />
+                    <input id="set-email" aria-invalid={!!errors.email} type="email" dir="ltr" maxLength={EMAIL_MAX} value={p.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" className={`${field} text-start ${errors.email ? bad : ""}`} />
                   </Field>
                 </div>
                 {/* his password for a new email or mobile: slides open on a purple tint only while either has changed */}
@@ -750,7 +769,7 @@ export function Settings() {
                   <PasswordInput id="set-current" value={current} onChange={(v) => { setCurrent(v); clearError("current"); }} placeholder={s.password.ph} autoComplete="current-password" invalid={!!errors.current} lang={lang} />
                 </Field>
                 <Field label={s.password.next} error={err("next")} id="set-next">
-                  <PasswordInput id="set-next" value={next} onChange={(v) => { setNext(v); clearError("next"); }} placeholder={s.password.ph} autoComplete="new-password" invalid={!!errors.next} lang={lang} />
+                  <PasswordInput id="set-next" value={next} onChange={(v) => { setNext(v); clearError("next", "confirm"); }} placeholder={s.password.ph} autoComplete="new-password" invalid={!!errors.next} lang={lang} />
                 </Field>
                 <Field label={s.password.confirm} error={err("confirm")} id="set-confirm">
                   <PasswordInput id="set-confirm" value={confirm} onChange={(v) => { setConfirm(v); clearError("confirm"); }} placeholder={s.password.ph} autoComplete="new-password" invalid={!!errors.confirm} lang={lang} />
@@ -789,13 +808,11 @@ export function Settings() {
                 backLabel={l.keepOld}
                 onSubmit={emailWait.step === "old" ? approveOldEmail : confirmNewEmail}
                 onResend={async () => {
-                  const a = asCode(await merchantCall("/api/account/email", "POST", { resend: true, lang }));
-                  return endWait(a) ? "ok" : a;
+                  const r = await merchantCall("/api/account/email", "POST", { resend: true, lang }, { fresh: true });
+                  const a = asCode(r);
+                  return endWait(a) ? "ok" : toStep(a, r);
                 }}
-                onBack={() => {
-                  void merchantCall("/api/account/email", "POST", { cancel: true });
-                  setEmailWait(null);
-                }}
+                onBack={() => void keepOldEmail()}
               />
               {emailWait.step === "old" && <p className="mt-4 text-xs text-muted">{l.approveWhy(emailWait.email)}</p>}
               {keptEmail && <p className={`${emailWait.step === "old" ? "mt-1" : "mt-4"} text-xs text-muted`}>{l.stillOld(keptEmail)}</p>}

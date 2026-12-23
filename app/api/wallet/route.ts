@@ -1,8 +1,7 @@
 import { answer } from "@/server/auth";
 import { documentsRoute } from "@/server/documents";
 import { walletOf } from "@/server/wallet";
-import { dayNumberOfKey } from "@/components/jordanTime";
-import { storeToday } from "@/components/records";
+import { dayNumberOfKey, storeToday } from "@/components/jordanTime";
 
 export const dynamic = "force-dynamic";
 

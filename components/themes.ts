@@ -2,8 +2,8 @@ import { onAccountChange } from "./accountChange";
 import type { Lang } from "./content";
 import { demoSeed } from "./demoData";
 import { demoActive, isOwnCopy, signedInAs } from "./demoSandbox";
-import { merchantCall, onServer } from "./merchantApi";
-import { accountHeader, lostSession } from "./serverSync";
+import { merchantCall, onServer, type Said } from "./merchantApi";
+import { lostSession } from "./serverSync";
 import { FREE_THEME_IDS } from "./platformDefaults";
 import { refreshPublicSettings } from "./platformPublic";
 import { THEME_PRICES } from "./themePrices";
@@ -462,12 +462,12 @@ export function draftThemeInUse(id: string | undefined): boolean {
 
 /** Adds the theme to the merchant's themes (prototype: no payment is taken). `method`: the way he chose to pay (one Diwan
     has on; the server checks it again). */
-export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: true; state: ThemeState } | { ok: false; why: "method-off" | "failed" | "gone" | "other-account" } | { ok: false; why: "price-changed"; price: number }> {
+export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: true; state: ThemeState } | { ok: false; why: "method-off" | "failed" | "gone" | "other-account"; /* the answer itself (whyRefused.ts) */ said: Said } | { ok: false; why: "price-changed"; price: number }> {
   /* a signed-in account asks Bastah first (/api/themes/purchase takes the price from the theme store's list on the server and
      checks the way to pay is still open); the theme is saved as theirs only when the server took it. It sends the price the
      checkout shows, so he is never charged one he did not see, and names the account the page is for. */
   if (onServer()) {
-    const r = await merchantCall("/api/themes/purchase", "POST", { themeId: t.id, method, price: t.price }, accountHeader());
+    const r = await merchantCall("/api/themes/purchase", "POST", { themeId: t.id, method, price: t.price });
     if (!r || r.status >= 300) {
       const result = r?.data?.result;
       /* the price changed since the page got the list (staff set it in Diwan): the checkout shows the new one */
@@ -476,13 +476,13 @@ export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: tru
          refused save does (serverSync.ts) */
       if (r?.status === 409 && result === "other-account") {
         lostSession();
-        return { ok: false, why: "other-account" };
+        return { ok: false, why: "other-account", said: r };
       }
       /* "invalid": staff took the theme out of the store (Diwan) since the page got the list */
       const why = result === "method-off" ? "method-off" : result === "invalid" ? "gone" : "failed";
       /* the way to pay was switched off since the page last asked: get the current ones so the checkout shows them */
       if (why === "method-off") void refreshPublicSettings(true);
-      return { ok: false, why };
+      return { ok: false, why, said: r };
     }
   }
   access?.bought.add(t.id);

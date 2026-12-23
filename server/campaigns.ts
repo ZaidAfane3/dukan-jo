@@ -23,6 +23,8 @@ import { promoKey, promoOffAmong, shopperReady } from "./shoppers";
 import { inTransaction } from "./tickets";
 import { campaignEmailsUsed, ordersPaused, planHas, planOf, planRefusal } from "./plans";
 import { planWithMore, type PlanId } from "@/components/plans";
+import { joinSaved } from "./store/read";
+import { langOr } from "@/components/langs";
 
 /* Marketing campaigns (Marketing > Campaigns; tables store_campaigns, store_campaign_recipients, store_unsubscribes in
    server/schema.ts; the rules of the texts and the audience in components/campaignRules.ts).
@@ -249,7 +251,7 @@ const parse = (v: unknown): unknown => {
 /* the store's link name, the name its customers know it by (as a cart reminder names it), its status and its logo */
 export async function shopOf(q: Q, accountId: string): Promise<Shop | null> {
   const { rows } = await q.query(
-    `SELECT s.slug, s.name, s.status, d.value AS setup FROM shops s LEFT JOIN store_data d ON d.account_id = s.account_id AND d.key = 'seen-setup' WHERE s.account_id = $1`,
+    `SELECT s.slug, s.name, s.status, d.value AS setup FROM shops s ${joinSaved("d", "s.account_id", "seen-setup")} WHERE s.account_id = $1`,
     [accountId],
   );
   const r = rows[0];
@@ -292,7 +294,7 @@ async function peopleOf(q: Q, accountId: string, channel: CampaignChannel): Prom
       if (!contact) continue;
       const p = of(contact);
       p.sub = true;
-      p.lang = s.lang === "en" ? "en" : "ar";
+      p.lang = langOr(s.lang);
     }
   }
   const out = await q.query(`SELECT contact_hash FROM store_unsubscribes WHERE account_id = $1 AND ${OUT}`, [accountId]);

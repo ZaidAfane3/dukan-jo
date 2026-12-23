@@ -9,7 +9,7 @@ import { LockIcon, PlanLock, planLockWords } from "./PlanLock";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EmptyState } from "./dash/EmptyState";
 import { GooeyMenu, Select } from "./dash/Select";
-import { brandName, content, type Content, type ReportWidget, dateLocale } from "./content";
+import { brandName, content, type Content, type ReportWidget } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { cleanProduct, parseList, type Product } from "./records";
@@ -42,11 +42,11 @@ import {
   type RangeKind,
   type Span,
 } from "./storeNumbers";
-import { jordanDayKey, jordanDayStart, jordanParts, JORDAN_TZ } from "./jordanTime";
+import { jordanDayKey, jordanDayStart, jordanParts, dateText } from "./jordanTime";
 import { useStoreOrders, type StoreOrders } from "./useStoreOrders";
 import { usePageTitle } from "./pageTitle";
 import { AnimatedNumber, Change, changeOf, changeTone, InfoTip, Money, mulberry32, pctDecimals, pointed, RefreshButton, type HelpInfo } from "./reportBits";
-import { merchantMoney } from "./moneyText";
+import { merchantMoney, jodText, MERCHANT_MONEY } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
 import { arNoun, viewsText, visitsText, countNum } from "./arCount";
 import { reportsCopy } from "./reportsContent";
@@ -59,6 +59,8 @@ import { ReportsPanels, TwoTone, type PanelKind } from "./ReportsPanels";
 import type { ReportInputs } from "./reportFiles";
 import { cutNote } from "./orderCut";
 import "./reports.css";
+import { Jod } from "./Jod";
+import { PAY_WORDS, PAY_UNKNOWN } from "./orderWords";
 
 /* the small pieces the home page and Abandoned carts share with Reports live in reportBits.tsx, so those pages load
    without the rest of this file */
@@ -285,7 +287,7 @@ function GenericReport({
                 <div className="flex flex-1 flex-col items-center justify-center gap-3">
                   <Delta value={change(seed, slot, sample)} lowerIsBetter={w.tone === "bad"} />
                   <p className={`dk-kpi dk-kpi-lg text-4xl ${tone}`}>
-                    {w.unit === "money" ? <Money value={d.value} currency={r.currency} /> : <span dir="ltr"><AnimatedNumber value={d.value} decimals={w.unit === "decimal" ? 1 : 0} /></span>}
+                    {w.unit === "money" ? <Money value={d.value} lang={lang} /> : <span dir="ltr"><AnimatedNumber value={d.value} decimals={w.unit === "decimal" ? 1 : 0} /></span>}
                   </p>
                 </div>
               )}
@@ -322,7 +324,7 @@ function GenericReport({
                             {PAY_ITEMS[w.id]?.[i] ? <PaymentMark method={PAY_ITEMS[w.id][i]} name={name} /> : <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right">{name}</span>}
                           </span>
                           <span dir="ltr" className="shrink-0 text-muted">
-                            {w.kind === "breakdown" ? (numbers[w.id] ? d.rows[i].toLocaleString("en-US") : `${shares[i]}%`) : w.kind === "ratelist" ? `${d.rows[i]}%` : d.rows[i]}
+                            {w.kind === "breakdown" ? (numbers[w.id] ? countNum(d.rows[i]) : `${shares[i]}%`) : w.kind === "ratelist" ? `${d.rows[i]}%` : d.rows[i]}
                           </span>
                         </div>
                         <div className="mt-2 h-2 overflow-hidden rounded-full bg-fg/10">
@@ -516,7 +518,7 @@ function Bars({ rows }: { rows: { label: string; value: number; shown?: string; 
                 <span className="flex min-w-0 items-center gap-2.5">
                   {row.pay ? <PaymentMark method={row.pay} name={row.label} /> : <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right">{row.label}</span>}
                 </span>
-                <span dir="ltr" className="shrink-0 text-muted">{row.shown ?? row.value.toLocaleString("en-US")}</span>
+                <span dir="ltr" className="shrink-0 text-muted">{row.shown ?? countNum(row.value)}</span>
               </div>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-fg/10">
                 <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${(row.value / max) * 100}%` }} />
@@ -689,8 +691,8 @@ function VisitorsReport({ productNames }: { productNames: Map<number, string> })
   const fading = `transition-opacity duration-300 ${busy ? "opacity-40" : ""}`;
 
   /* the chart: the last 24 hours by hour, or the last 30 days by day (Jordan time) */
-  const hourName = (t: number) => new Intl.DateTimeFormat(dateLocale(lang), { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Amman" }).format(new Date(t));
-  const dayName = (d: string) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
+  const hourName = (t: number) => dateText(t, lang, "time24");
+  const dayName = (d: string) => dateText(d, lang, "dayMonthShort");
   const bars = mode === "hours"
     ? (s?.hours ?? []).map((h) => ({ label: hourName(h.at), visitors: h.visitors, views: h.views }))
     : (s?.days ?? []).map((d) => ({ label: dayName(d.day), visitors: d.visitors, views: d.views }));
@@ -712,7 +714,7 @@ function VisitorsReport({ productNames }: { productNames: Map<number, string> })
         </h3>
         <div className="flex items-center gap-3">
           {loading && <span role="status" className="text-xs text-muted">{v.loading}</span>}
-          {at && <span dir="ltr" className="text-xs text-muted">{v.updated} {at.toLocaleTimeString(dateLocale(lang))}</span>}
+          {at && <span dir="ltr" className="text-xs text-muted">{v.updated} {dateText(at, lang, "timeSeconds")}</span>}
           <RefreshButton busy={busy} onClick={() => void refresh()} label={r.refresh} />
         </div>
       </div>
@@ -758,7 +760,7 @@ function VisitorsReport({ productNames }: { productNames: Map<number, string> })
         {shown && (
           <div className="mt-4 rounded-xl bg-soft px-4 py-3 text-xs" dir="auto">
             <p className="font-bold">{shown.label}</p>
-            <p className="mt-1 text-muted"><span className="font-semibold text-fg">{shown.visitors.toLocaleString("en-US")}</span> {v.visitors(shown.visitors)} · {v.views(shown.views)}</p>
+            <p className="mt-1 text-muted"><span className="font-semibold text-fg">{countNum(shown.visitors)}</span> {v.visitors(shown.visitors)} · {v.views(shown.views)}</p>
           </div>
         )}
         {loading && <Placeholder className="mt-4 h-36 w-full" />}
@@ -815,7 +817,6 @@ function CartsReport({ range }: { range: number }) {
   const { lang } = usePrefs();
   const w = real[lang];
   const r = content[lang].reports;
-  const cur = r.currency;
   const { sums, failed, reload } = useCartSums(range);
   const [busy, setBusy] = useState<Partial<Record<string, boolean>>>({});
   const refresh = (id: string) => {
@@ -862,7 +863,7 @@ function CartsReport({ range }: { range: number }) {
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
         {card("rab-count", r.help.abandoned, <Stat><span dir="ltr"><AnimatedNumber value={sums.count} /></span></Stat>)}
         {/* what is still in the carts no order has ended yet */}
-        {card("rab-lost", r.help.lostRevenue, <Stat tone="text-rose-500"><Money value={sums.openValue} currency={cur} /></Stat>)}
+        {card("rab-lost", r.help.lostRevenue, <Stat tone="text-rose-500"><Money value={sums.openValue} lang={lang} /></Stat>)}
         {card("rab-rate", r.help.recovery, <Rate value={sums.recovered} tone="text-success" labels={[r.abandoned.rows[0], r.abandoned.cards[0]]} a={sums.recoveredCarts} b={sums.count} />)}
         {card("rab-sent", w.cartsReminders, <Stat><span dir="ltr"><AnimatedNumber value={sums.remindersSent} /></span></Stat>)}
       </div>
@@ -875,9 +876,8 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
   const { lang } = usePrefs();
   const w = real[lang];
   const r = content[lang].reports;
-  const cur = r.currency;
   const grid = "grid gap-6 md:grid-cols-2 lg:grid-cols-3";
-  const money2 = (n: number) => `${merchantMoney(n)} ${cur}`;
+  const money2 = (n: number) => jodText(n, lang, MERCHANT_MONEY);
   const card = (id: string, info: HelpInfo, body: React.ReactNode, wide?: boolean) => (
     <RealCard key={id} id={id} info={info} busy={busy} refresh={refresh} wide={wide}>
       {body}
@@ -895,12 +895,12 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
     const fBefore = salesFigures(data.orders, data.products, prev);
     const st = ordersCopy[lang].statuses;
     /* each bar is a Jordan day's first moment, so its name is written in Jordan time */
-    const dayName = (t: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short", timeZone: JORDAN_TZ }).format(new Date(t));
+    const dayName = (t: number) => dateText(t, lang, "dayMonthShort");
     const peak = Math.max(...o.byDay.map((d) => d.orders), 1);
     return (
       <div className={grid}>
         {card("ro-all", w.orders, <Stat delta={percentChange(o.all, before.all)} note={o.test ? w.testPlaced.replace("{n}", countNum(o.test)) : undefined}><span dir="ltr"><AnimatedNumber value={o.all} /></span></Stat>)}
-        {card("ro-avg", w.average, <Stat delta={rateChange(f.net, f.orders, fBefore.net, fBefore.orders, 1)}><Money value={f.average} currency={cur} /></Stat>)}
+        {card("ro-avg", w.average, <Stat delta={rateChange(f.net, f.orders, fBefore.net, fBefore.orders, 1)}><Money value={f.average} lang={lang} /></Stat>)}
         {card("ro-cancel", w.cancel, <Rate value={o.cancelRate} tone="text-rose-500" labels={w.cancelItems} a={o.byStatus.cancelled} b={o.all} />)}
         {card("ro-status", w.byStatus, <Bars rows={STATUS_KEYS.map((k) => ({ label: st[k], value: o.byStatus[k] }))} />)}
         {card("ro-source", w.bySource, <Bars rows={[{ label: ordersCopy[lang].channels[1], value: o.online }, { label: ordersCopy[lang].channels[0], value: o.manual }]} />)}
@@ -1042,8 +1042,8 @@ function DailySales({ orders, now, lang, picked }: { orders: CountedOrder[]; now
   const line = (vals: number[]) => vals.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
   const p = line(shown);
   const p2 = line(lastMonth);
-  const money = (v: number) => `${merchantMoney(v)} ${w.currency}`;
-  const dayName = (i: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", timeZone: JORDAN_TZ }).format(new Date(picked ? (picked.cur[i]?.day ?? 0) : jordanDayStart(today.y, today.m, i + 1)));
+  const money = (v: number) => jodText(v, lang, MERCHANT_MONEY);
+  const dayName = (i: number) => dateText(picked ? (picked.cur[i]?.day ?? 0) : jordanDayStart(today.y, today.m, i + 1), lang, "dayMonth");
   const pick = (e: React.PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const i = Math.round(((e.clientX - box.left) / box.width) * (n - 1));
@@ -1143,7 +1143,7 @@ function Payments({ p, lang }: { p: PageFigures["pay"]; lang: "ar" | "en" }) {
         <div className="rp-ring" style={{ background: `conic-gradient(${ring})` }}>
           <div>
             <div>
-              <b>{total.toLocaleString("en-US")}</b>
+              <b>{countNum(total)}</b>
               {/* the noun its number takes: "1 order", «33 طلبًا» */}
               <small>{w.ordersUnit(total)}</small>
             </div>
@@ -1153,7 +1153,7 @@ function Payments({ p, lang }: { p: PageFigures["pay"]; lang: "ar" | "en" }) {
           {parts.map(({ k, color }, i) => (
             <div key={k}>
               <i style={{ background: color }} />
-              {k === "none" ? w.pays[k] : <PaymentMark method={k} name={w.pays[k]} short={ordersCopy[lang].cashShort} />}
+              {k === "none" ? PAY_UNKNOWN[lang] : <PaymentMark method={k} name={PAY_WORDS[k][lang]} short={ordersCopy[lang].cashShort} />}
               <b dir="ltr">{shares[i]}%</b>
             </div>
           ))}
@@ -1187,7 +1187,7 @@ function BestSellers({ figures, products, lang, wide }: { figures: PageFigures; 
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="rp-best-row">
                   <span dir="auto">{t.name}</span>
-                  <b>{t.qty.toLocaleString("en-US")}</b>
+                  <b>{countNum(t.qty)}</b>
                 </div>
                 <div className="rp-meter">
                   <span style={{ width: `${(t.qty / most) * 100}%`, animationDelay: `${i * 0.08}s` }} />
@@ -1368,7 +1368,7 @@ function useClosedFigures(
 }
 
 /* a closed month's closing moment as the status line writes it: day, month and year in Jordan time */
-const closedDay = (t: number, lang: "ar" | "en") => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", year: "numeric", timeZone: JORDAN_TZ }).format(new Date(t));
+const closedDay = (t: number, lang: "ar" | "en") => dateText(t, lang, "day");
 
 /* a card still waiting for the period's figures: its title over a grey block */
 function WaitCard({ title, className, style }: { title: string; className: string; style?: React.CSSProperties }) {
@@ -1523,15 +1523,15 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
   const kpis: { icon: keyof typeof ICON; label: string; node: React.ReactNode; money?: boolean; delta: number | null }[] = kf
     ? [
         { icon: "trend", label: w.kpis[0], node: merchantMoney(kf.sales.value), money: true, delta: kf.sales.delta },
-        { icon: "orders", label: w.kpis[1], node: kf.orders.value.toLocaleString("en-US"), delta: kf.orders.delta },
+        { icon: "orders", label: w.kpis[1], node: countNum(kf.orders.value), delta: kf.orders.delta },
         {
           icon: "eye",
           label: w.kpis[2],
           /* visits are counted only for a signed-in store; while they load, a grey block */
-          node: kf.visits ? kf.visits.value.toLocaleString("en-US") : visits.on && !visits.loaded ? <span className="rp-ph" /> : <span title={w.visitsOff}>-</span>,
+          node: kf.visits ? countNum(kf.visits.value) : visits.on && !visits.loaded ? <span className="rp-ph" /> : <span title={w.visitsOff}>-</span>,
           delta: kf.visits?.delta ?? null,
         },
-        { icon: "users", label: w.kpis[3], node: kf.customers.value.toLocaleString("en-US"), delta: kf.customers.delta },
+        { icon: "users", label: w.kpis[3], node: countNum(kf.customers.value), delta: kf.customers.delta },
       ]
     : (["trend", "orders", "eye", "users"] as const).map((icon, i) => ({ icon, label: w.kpis[i], node: null, delta: null }));
 
@@ -1678,8 +1678,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
                     ) : (
                       <b>
                         <span>
-                          {k.node}
-                          {k.money && <small> {w.currency}</small>}
+                          {k.money ? <Jod num={k.node} lang={lang} /> : k.node}
                         </span>
                         <Change value={k.delta} none={w.noCompare} />
                       </b>
@@ -1831,7 +1830,6 @@ function SectionReports() {
 
   const figures = sample ? sampleFigures(range, seed) : ZERO;
   const { net, costs, profit } = derive(figures);
-  const cur = r.currency;
 
   /* Each refresh button reloads its widget: it spins, then new numbers arrive (the tour draws new sample ones, a real
      store reads its orders and products again) */
@@ -1863,12 +1861,11 @@ function SectionReports() {
   const cutLine = cutNote(data.cutBefore, lang);
 
   /* the period's first and last Jordan days, written in Jordan time */
-  const formatDate = (d: Date) =>
-    new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short", year: "numeric", timeZone: JORDAN_TZ }).format(d);
+  const formatDate = (d: Date) => dateText(d, lang, "dayShort");
   const start = new Date(span.from);
   const end = new Date(span.to - 1);
   const rangeText = `${formatDate(start)} - ${formatDate(end)}`;
-  const timeText = updatedAt ? updatedAt.toLocaleTimeString(dateLocale(lang)) : "";
+  const timeText = updatedAt ? dateText(updatedAt, lang, "timeSeconds") : "";
 
   /* `delta` is the real store's change from the period before; the tour keeps its repeatable sample one (slot) */
   /* `value` null (a real store's profit when nothing sold has a cost price): no number, a hint instead; `info`: the real
@@ -1898,7 +1895,7 @@ function SectionReports() {
   const abTop = Math.max(...ab.top, 1);
   const abCards: { id: WidgetId; help: HelpKey; title: string; node: React.ReactNode; color: string; slot: number; badge?: boolean }[] = [
     { id: "ab1", help: "abandoned", title: r.abandoned.cards[0], node: <AnimatedNumber value={ab.count} />, color: "text-primary", slot: 21, badge: true },
-    { id: "ab2", help: "lostRevenue", title: r.abandoned.cards[1], node: <Money value={ab.lost} currency={cur} />, color: COST_TONE, slot: 22 },
+    { id: "ab2", help: "lostRevenue", title: r.abandoned.cards[1], node: <Money value={ab.lost} lang={lang} />, color: COST_TONE, slot: 22 },
     { id: "ab3", help: "recovery", title: r.abandoned.cards[2], node: <span dir="ltr"><AnimatedNumber value={ab.rate} decimals={pctDecimals(ab.rate)} />%</span>, color: "text-success", slot: 23 },
   ];
 
@@ -2101,7 +2098,7 @@ function SectionReports() {
                       ) : (
                         <>
                           <Delta value={card.delta !== undefined ? card.delta : change(seed, card.slot, sample)} lowerIsBetter={card.color === COST_TONE} />
-                          <p className={`text-6xl font-bold ${card.color}`}><Money value={card.value} currency={cur} /></p>
+                          <p className={`text-6xl font-bold ${card.color}`}><Money value={card.value} lang={lang} /></p>
                         </>
                       )}
                       {card.notes?.map((n) => <p key={n} dir="auto" className="max-w-xs text-center text-xs text-muted">{n}</p>)}
@@ -2134,7 +2131,7 @@ function SectionReports() {
                           ) : (
                             <>
                               <Delta value={row.delta !== undefined ? row.delta : change(seed, row.slot, sample)} lowerIsBetter={row.tone === COST_TONE} />
-                              <span className={`min-w-[6.5rem] text-end font-bold ${row.tone}`}><Money value={row.value} currency={cur} /></span>
+                              <span className={`min-w-[6.5rem] text-end font-bold ${row.tone}`}><Money value={row.value} lang={lang} /></span>
                             </>
                           )}
                         </span>

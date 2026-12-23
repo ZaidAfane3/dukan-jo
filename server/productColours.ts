@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { cleanColours } from "@/components/records";
 import { isUnlimited, productColours, productSizes, withColourTotals } from "@/components/safeOrder";
 import { readSetting } from "./settings";
+import { savedValue } from "./store/values";
 
 /* Product colours (owner, 16 Dec 2026; components/safeOrder.ts "colours"). A save of the products ("seen-products") is
    checked here before it is kept: each product's colours are cleaned (an id, a name, a swatch, at most 12, their own
@@ -13,7 +14,7 @@ import { readSetting } from "./settings";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
-const parse = (v: string | undefined): unknown => {
+const parse = (v: string | null | undefined): unknown => {
   try {
     return v ? JSON.parse(v) : null;
   } catch {
@@ -43,8 +44,7 @@ export async function keepProductColours(c: { query: PoolClient["query"] }, acco
   if (on && !value.includes('"colour')) return value;
   let stored = new Map<unknown, Obj>();
   if (!on) {
-    const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
-    const was = parse(rows[0]?.value as string | undefined);
+    const was = parse(await savedValue(c, accountId, "seen-products"));
     stored = new Map((Array.isArray(was) ? was : []).filter(isObj).map((p) => [p.id, p]));
   }
   let changed = false;

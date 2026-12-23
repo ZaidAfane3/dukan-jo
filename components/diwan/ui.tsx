@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { sendChange, type Answer } from "../sendChange";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { dateLocale } from "../content";
-import { jordanDaysAgo, jordanParts, jordanText } from "../jordanTime";
+import { jordanDaysAgo, jordanParts, dateText, agoLong } from "../jordanTime";
 import { usePrefs } from "../Prefs";
 import { DkIcon, type DkIconName } from "../dash/Icon";
 import { EmptyState } from "../dash/EmptyState";
@@ -13,11 +13,11 @@ import { ArchOutline, type IconName } from "./icons";
 import { moreRows, rowKey } from "./moreRows";
 import { navItemFor } from "./nav";
 import type { Role } from "./perms";
-import { noteNoConnection } from "../connection";
 import { timeoutSignal } from "../timeoutSignal";
-import { arManyAt } from "../undo";
 import { toSignIn } from "./signInAgain";
 import { StatefulButton, type StatefulButtonProps } from "../StatefulButton";
+import { countNum, arCount } from "../arCount";
+import { jodText } from "../moneyText";
 
 /* Diwan's shared building blocks, so every page looks and behaves the same. Every page reads live data from
    /api/diwan/... with useApi; there is no sample data anywhere in Diwan. Merchant text is always shown as plain text
@@ -74,53 +74,15 @@ export function useApi<T>(url: string | null): ApiState<T> {
   return { data, error, loading, reload: () => setN((x) => x + 1) };
 }
 
-/** Sends a change to a Diwan API route. Resolves to the JSON answer and whether it worked. It never throws: with no
-    connection it resolves to status 0 (like the sign-in form), so every page ends its "Saving…" and shows its message. */
-/** A form that makes something (an announcement, a pop-up, a page): `key()` is its request's key, the same for a repeat
-    of that request (a double click, a retry after a lost answer) and new once it was made (`made()`), so the server makes
-    it once (server/onceKey.ts); `begin()` is false while a save is already on its way (a second click does nothing), and
-    `end()` lets the next one go. */
-export function useCreateOnce() {
-  /* the key belongs to exactly what was sent: the same form sent again (its answer was lost) reuses it, so the server
-     makes it once; a form changed since gets a new key, so its changes are saved, never answered with the first save */
-  const key = useRef<{ what: string; key: string } | null>(null);
-  const busy = useRef(false);
-  return {
-    key: (sent?: unknown) => {
-      const what = JSON.stringify(sent ?? null);
-      if (!key.current || key.current.what !== what)
-        key.current = { what, key: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}` };
-      return key.current.key;
-    },
-    made: () => {
-      key.current = null;
-    },
-    begin: () => !busy.current && (busy.current = true),
-    end: () => {
-      busy.current = false;
-    },
-  };
-}
-
-export async function send(url: string, method: "POST" | "PUT" | "PATCH" | "DELETE", body?: unknown): Promise<{ ok: boolean; status: number; data: any }> {
-  let r: Response;
-  try {
-    r = await fetch(url, {
-      method,
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      /* a save with no answer in a minute ends like one with no connection (a theme's design can be a few MB to send) */
-      signal: timeoutSignal(60_000),
-    });
-  } catch {
-    noteNoConnection();
-    return { ok: false, status: 0, data: null };
-  }
+/** Sends a change to a Diwan API route (sendChange.ts: once, however often it is pressed or tried again). Resolves to the
+    JSON answer and whether it worked. It never throws: with no connection it resolves to status 0 (like the sign-in form),
+    so every page ends its "Saving…" and shows its message. (A theme's design can be a few MB: a minute to answer.) */
+export async function send(url: string, method: "POST" | "PUT" | "PATCH" | "DELETE", body?: unknown, o?: { fresh?: boolean }): Promise<Answer> {
+  const r = await sendChange(url, method, body, o);
   if (r.status === 401) toSignIn();
   /* a change was made: the sidebar's red numbers are asked again (components/diwan/badges.tsx) */
   if (r.ok) window.dispatchEvent(new Event(DIWAN_CHANGED));
-  return { ok: r.ok, status: r.status, data: await r.json().catch(() => null) };
+  return r;
 }
 
 /** The window event send() raises after every change that worked */
@@ -145,32 +107,16 @@ export type ArForms = { one: string; two: string; few: string; many: string };
 
 export function useFmt() {
   const { lang } = usePrefs();
-  /* the same dates as the rest of Bastah: يناير … ديسمبر, Western digits (components/content.ts) */
-  const loc = dateLocale(lang);
   return {
-    date: (v: string | number | null | undefined) => (v ? jordanText(v, loc, { day: "numeric", month: "short", year: "numeric" }) : "-"),
+    date: (v: string | number | null | undefined) => (v ? dateText(v, lang, "dayShort") : "-"),
     dateTime: (v: string | number | null | undefined) =>
-      v ? jordanText(v, loc, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "-",
-    /** An amount the way the store pages write one (components/storefront/parts.tsx money): each amount on its own, a
-        whole one without decimals ("22"), any other with at least two ("12.50", never "12.5"; fils kept: "4.125") */
-    jod: (v: number | string | null | undefined) => {
-      const n = Number(v ?? 0) || 0;
-      const whole = Math.round(n * 1000) % 1000 === 0;
-      return `${n.toLocaleString(loc, { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 3 })} ${lang === "ar" ? "د.أ" : "JOD"}`;
-    },
-    num: (v: number | string | null | undefined) => Number(v ?? 0).toLocaleString(loc),
+      v ? dateText(v, lang, "dayShortTime") : "-",
+    jod: (v: number | string | null | undefined) => jodText(Number(v ?? 0), lang),
+    num: (v: number | string | null | undefined) => countNum(Number(v ?? 0)),
     /** A counted noun in the page's language, the one way every Diwan count is written: English "1 store" / "2 stores";
-        Arabic by its own forms, 1 «متجر واحد», 2 «متجران», 3–10 «3 متاجر», 11 and more «11 متجرًا», 0 «0 متاجر» (the
-        rule of components/undo.ts arCount, with the number written as f.num writes it). A form can carry the words
+        Arabic by its own forms (components/arCount.ts arCount). A form can carry the words
         that go with it ("store matches" / "stores match", «متجر واحد مطابق» …). */
-    count: (n: number, en: readonly [one: string, many: string], ar: ArForms) => {
-      const num = Number(n).toLocaleString(loc);
-      if (lang !== "ar") return `${n === 1 ? "1" : num} ${n === 1 ? en[0] : en[1]}`;
-      if (n === 1) return ar.one;
-      if (n === 2) return ar.two;
-      const r = Math.abs(n) % 100;
-      return `${num} ${n === 0 || (r >= 3 && r <= 10) ? ar.few : arManyAt(n, ar.many)}`;
-    },
+    count: (n: number, en: readonly [one: string, many: string], ar: ArForms) => (lang === "ar" ? arCount(Number(n), ar) : `${countNum(Number(n))} ${Number(n) === 1 ? en[0] : en[1]}`),
     /** The day as the mock-up's short tables write it (html:1326): «اليوم» / «أمس» ("Today" / "Yesterday"), else the date */
     day: (v: string | number | null | undefined) => {
       if (!v) return "-";
@@ -179,18 +125,11 @@ export function useFmt() {
       const ago = jordanDaysAgo(at, now);
       if (ago <= 0) return lang === "ar" ? "اليوم" : "Today";
       if (ago === 1) return lang === "ar" ? "أمس" : "Yesterday";
-      return jordanText(v, loc, { day: "numeric", month: "short", year: jordanParts(at).y === jordanParts(now).y ? undefined : "numeric" });
+      return dateText(v, lang, jordanParts(at).y === jordanParts(now).y ? "dayMonthShort" : "dayShort");
     },
     /** The clock time only, «10:42» (the mock-up's logs, html:1339); `day` goes with it on lines older than today */
-    time: (v: string | number | null | undefined) => (v ? jordanText(v, loc, { hour: "2-digit", minute: "2-digit" }) : "-"),
-    ago: (v: string | number | null | undefined) => {
-      if (!v) return "-";
-      const s = (Date.now() - new Date(v).getTime()) / 1000;
-      const rtf = new Intl.RelativeTimeFormat(loc, { numeric: "auto" });
-      if (s < 3600) return rtf.format(-Math.max(1, Math.floor(s / 60)), "minute");
-      if (s < 86400) return rtf.format(-Math.floor(s / 3600), "hour");
-      return rtf.format(-Math.max(1, jordanDaysAgo(new Date(v).getTime())), "day");
-    },
+    time: (v: string | number | null | undefined) => (v ? dateText(v, lang, "time2") : "-"),
+    ago: (v: string | number | null | undefined) => (v ? agoLong(new Date(v).getTime(), lang) : "-"),
   };
 }
 

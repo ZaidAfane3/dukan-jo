@@ -2,6 +2,7 @@
 
 import { arCount } from "@/components/arCount";
 import { content } from "@/components/content";
+import { jodText } from "@/components/moneyText";
 
 /* The merchant log's lines in words (app/api/diwan/merchant-log, server/merchantLog.ts), in the staff member's
    language. Only what the server sent: what happened and, for some lines, from what to what. */
@@ -111,7 +112,7 @@ export function MerchantLineText({ row, t, lang }: { row: MerchantLine; t: T; la
       detail = fromTo(m.from ? delivery(m.from) : "", delivery(m.to));
       break;
     case "theme.bought":
-      detail = theme(m.theme) + (Number(m.price) > 0 ? t(` for ${str(m.price)} JOD`, ` بسعر ${str(m.price)} د.أ`) : t(" (free)", " (مجاني)"));
+      detail = theme(m.theme) + (Number(m.price) > 0 ? t(` for ${jodText(Number(m.price), "en")}`, ` بسعر ${jodText(Number(m.price), "ar")}`) : t(" (free)", " (مجاني)"));
       break;
     case "ticket.opened":
       detail = m.number ? `#${str(m.number)}` : "";

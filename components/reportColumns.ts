@@ -18,16 +18,17 @@
 
    No React and no browser APIs: the files and the tests read it the same way. */
 
-import { dateLocale } from "./content";
-import { merchantMoney, roundFils } from "./moneyText";
+import { merchantMoney, roundFils, currencyWord } from "./moneyText";
 import { cancelDate, deliveryWaived, lineCostAtSale, paidDate, partsOf, refundDate, STEP1_DATA, stepsOf } from "./orderFacts";
 import { orderStatusName, ordersCopy } from "./ordersContent";
 import type { Product } from "./records";
 import { inLang, KNOWN_CITIES } from "./safeOrder";
 import { profitIn, promotionName, promotionNames, summaryFigures, wayOf } from "./sectionNumbers";
 import { collectInPeriod, customerKey, customerTotals, divFils, freeDeliveryEntries, fromFils, inventoryReport, isSale, isTestOrder, orderAt, orderSplit, ordersReport, orderVat, paymentsReport, periodSpans, placedOrders, ratePercent, refundsIn, saleEntries, salesFigures, saleState, soldIn, toFils, type CountedOrder, type Period, type SalesFigures, type Span } from "./storeNumbers";
-import { dayNumberOfKey, dayNumberStart, jordanDayKey, jordanDayNumber, jordanDays, JORDAN_TZ, keyOfDayNumber } from "./jordanTime";
+import { dayNumberOfKey, dayNumberStart, jordanDayKey, jordanDayNumber, jordanDays, keyOfDayNumber, dateText } from "./jordanTime";
 import { VISITS_DAYS_KEPT, type VisitStats } from "./visitStats";
+import { PAY_WORDS, PAY_UNKNOWN, WAY_WORDS } from "./orderWords";
+import { textIn } from "./langs";
 
 export type Lang = "ar" | "en";
 
@@ -279,9 +280,7 @@ const col = <R,>(c: Column<R>) => c;
 /* an order he deleted (a cancelled one with a reason) is «محذوف» from the period it was deleted in */
 const statusName = (r: { o: CountedOrder; a: CountedOrder }, x: Ctx) =>
   orderStatusName({ status: r.a.status, deletedWhy: (r.o.archived ?? 0) < x.period.span.to ? r.o.deletedWhy : undefined }, x.lang);
-const PAY_NAMES = { cash: ["الدفع عند الاستلام", "Cash on delivery"], cliq: ["كليك", "CliQ"], card: ["بطاقة", "Card"], none: ["غير مسجّلة", "Not recorded"] } as const;
-const payName = (k: keyof typeof PAY_NAMES, x: Ctx) => x.t(PAY_NAMES[k][0], PAY_NAMES[k][1]);
-const WAY_NAMES = { dukkan: ["شحن بسطة", "Bastah Ship"], own: ["مندوبك الخاص", "Your own courier"], pickup: ["استلام من المتجر", "Pickup from the store"], nothing: ["لا شيء للتوصيل", "Nothing to deliver"], none: ["لم تُختر بعد", "Not chosen yet"] } as const;
+const payName = (k: keyof typeof PAY_WORDS | "none", x: Ctx) => (k === "none" ? PAY_UNKNOWN : PAY_WORDS[k])[x.lang];
 const LEVEL_NAMES: Record<string, readonly [string, string]> = { standard: ["عادي", "Standard"], express: ["سريع", "Express"], sameDay: ["في نفس اليوم", "Same day"] };
 const cityShown = (v: string, lang: Lang) => inLang(v, KNOWN_CITIES, lang);
 const pair = (x: Ctx, p: readonly [string, string]) => x.t(p[0], p[1]);
@@ -511,7 +510,7 @@ function channelText(o: ReportOrder, x: Ctx): string {
 function productsText(o: ReportOrder, x: Ctx): string {
   return (o.items ?? [])
     .map((l) => {
-      const opts = [l.size, l.colour ? (x.lang === "ar" ? l.colour.ar || l.colour.en : l.colour.en || l.colour.ar) : ""].filter(Boolean).join(x.lang === "ar" ? "، " : ", ");
+      const opts = [l.size, l.colour ? textIn(l.colour, x.lang) : ""].filter(Boolean).join(x.lang === "ar" ? "، " : ", ");
       return `${l.name}${opts ? ` (${opts})` : ""} × ${l.qty}`;
     })
     .join(" · ");
@@ -519,9 +518,9 @@ function productsText(o: ReportOrder, x: Ctx): string {
 
 function wayText(o: ReportOrder, x: Ctx): string {
   const way = wayOf(o);
-  const name = pair(x, WAY_NAMES[way]);
+  const name = WAY_WORDS[way][x.lang];
   const speed = way === "dukkan" ? LEVEL_NAMES[o.ship?.level ?? "standard"] : null;
-  const own = way === "own" && o.speedName ? (x.lang === "ar" ? o.speedName.ar || o.speedName.en : o.speedName.en || o.speedName.ar) : "";
+  const own = way === "own" && o.speedName ? textIn(o.speedName, x.lang) : "";
   return speed ? `${name} · ${pair(x, speed)}` : own ? `${name} · ${own}` : name;
 }
 
@@ -712,7 +711,7 @@ const PAYMENTS: FileDef<PayRow> = {
 export type StockRow = { p: Product | null; name: string; units: number };
 
 function stockText(p: Product, x: Ctx): string {
-  const name = (c: { ar: string; en: string }) => (x.lang === "ar" ? c.ar || c.en : c.en || c.ar);
+  const name = (c: { ar: string; en: string }) => textIn(c, x.lang);
   if (p.colours?.length)
     return p.colours
       /* a product with no limit sells its colours with no count (reportFacts.ts stockLeaves): never its colours' old numbers */
@@ -741,7 +740,7 @@ function stockRows(x: Ctx): StockRow[] {
 function skuText(p: Product, x: Ctx): string {
   const colourName = (id: string) => {
     const c = p.colours?.find((k) => k.id === id);
-    return c ? (x.lang === "ar" ? c.ar || c.en : c.en || c.ar) : id;
+    return c ? textIn(c, x.lang) : id;
   };
   const own = Object.entries(p.skus ?? {}).map(([k, v]) => `${k.startsWith("c:") ? colourName(k.slice(2)) : k.slice(2)}: ${v}`);
   return [p.sku ?? "", ...own].filter(Boolean).join(" · ");
@@ -1025,33 +1024,11 @@ export function money(n: number): string {
   return `${v < 0 && fils > 0 ? "-" : ""}${(fils - part) / 1000}.${dec}`;
 }
 
-/* one date formatter per language and way of writing, made once and reused for every cell (making one per cell took
-   most of a year's Order lines file, R20) */
-const FORMATS = {
-  day: { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" },
-  month: { timeZone: "UTC", month: "long", year: "numeric" },
-  date: { timeZone: JORDAN_TZ, day: "numeric", month: "short", year: "numeric" },
-  datetime: { timeZone: JORDAN_TZ, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
-} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
-const formatters = new Map<string, Intl.DateTimeFormat>();
-function formatter(lang: Lang, kind: keyof typeof FORMATS): Intl.DateTimeFormat {
-  const key = `${lang}:${kind}`;
-  let f = formatters.get(key);
-  if (!f) formatters.set(key, (f = new Intl.DateTimeFormat(dateLocale(lang), FORMATS[kind])));
-  return f;
-}
-
 /** A Jordan day as the files write it ("19 December 2026") */
-export function dayText(day: string, lang: Lang): string {
-  const [y, m, d] = day.split("-").map(Number);
-  return formatter(lang, "day").format(new Date(Date.UTC(y, m - 1, d)));
-}
+export const dayText = (day: string, lang: Lang): string => dateText(day, lang, "day");
 
 /** A month as the files write it ("December 2026") */
-export function monthText(month: string, lang: Lang): string {
-  const [y, m] = month.split("-").map(Number);
-  return formatter(lang, "month").format(new Date(Date.UTC(y, m - 1, 15)));
-}
+export const monthText = (month: string, lang: Lang): string => dateText(month, lang, "month");
 
 function cellText(kind: Kind, v: Raw, x: Ctx): string {
   if (v === null || v === undefined || v === "") return "";
@@ -1064,9 +1041,9 @@ function cellText(kind: Kind, v: Raw, x: Ctx): string {
     case "percent":
       return `${v}%`;
     case "date":
-      return formatter(x.lang, "date").format(new Date(v));
+      return dateText(v, x.lang, "dayShort");
     case "datetime":
-      return formatter(x.lang, "datetime").format(new Date(v));
+      return dateText(v, x.lang, "stamp");
     default:
       return String(v);
   }
@@ -1128,7 +1105,7 @@ export function buildRaw(section: number, period: Period, input: FileInput, give
   const def = FILES[section];
   const x = fileCtx(period, input);
   const cols = liveColumns(section);
-  const cur = x.t("د.أ", "JOD");
+  const cur = currencyWord(x.lang);
   const data = given ? given.rows : def.rows(x);
   const list = Array.isArray(data) ? data : [];
   const head = cols.map((c) => `${input.lang === "ar" ? c.ar : c.en}${c.more ? c.more(list, x) : ""}${c.kind === "money" ? ` (${cur})` : ""}`);
@@ -1163,7 +1140,7 @@ export function formatFile(f: FrozenFile, ids: readonly string[]): Built {
   const want = new Set(ids);
   const cols = liveColumns(f.section).filter((c) => want.has(c.id));
   const at = cols.map((c) => f.ids.indexOf(c.id));
-  const cur = t("د.أ", "JOD");
+  const cur = currencyWord(lang);
   const head = cols.map((c, i) => (at[i] >= 0 ? f.head[at[i]] : `${lang === "ar" ? c.ar : c.en}${c.kind === "money" ? ` (${cur})` : ""}`));
   if (f.note !== null) return { rows: [head, [f.note, ...head.slice(1).map(() => "")]], top: [], untracked: true };
   const cell = (row: readonly Raw[], i: number) => (at[i] >= 0 ? cellText(cols[i].kind, row[at[i]], x) : "");

@@ -12,7 +12,9 @@ import { signedInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { usePrefs } from "./Prefs";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { StatefulButton } from "./StatefulButton";
+import { useSending } from "./useSending";
+import { whyRefused } from "./whyRefused";
 
 /* «كيف سمعت عن بسطة؟» / "How did you hear about Bastah?" (owner, 15 Dec 2026): a small pop-up a new merchant gets once,
    the first time he is signed in, with a few big choices (one tap answers) and «تخطي» / "Skip". Answered or skipped, it
@@ -144,15 +146,17 @@ export function HeardAbout() {
   const w = words[lang];
   const [ask, setAsk] = useState<Ask | null>(null);
   /* the choice being sent (its buttons wait), "other" while his own words are open, and a save that failed */
-  const [sending, setSending] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [otherOpen, setOtherOpen] = useState(false);
   const [note, setNote] = useState("");
-  const [failed, setFailed] = useState(false);
-  const button = useSaveState();
+  const [failed, setFailed] = useState("");
   const box = useRef<HTMLDivElement>(null);
   /* whether this one holds the tab's pop-up place (read when the page goes away, after the state may have moved on) */
   const holds = useRef({ on: false });
   const pathname = usePathname();
+  /* one answer at a time: Esc or «تخطي» while an answer is on its way sends nothing more */
+  const form = useSending(pathname);
+  const sending = form.busy ? picked : null;
   const here = useRef(pathname);
   useEffect(() => {
     here.current = pathname;
@@ -218,20 +222,27 @@ export function HeardAbout() {
   };
 
   const answer = async (choice: string) => {
-    if (sending) return;
-    setSending(choice);
-    setFailed(false);
-    if (choice === "other") button.start();
-    const r = await merchantCall("/api/account/heard-about", "POST", { choice, ...(choice === "other" && note.trim() ? { note: note.trim() } : {}) });
-    setSending(null);
-    if (choice === "other") button.finish(r?.status === 200);
+    const from = here.current;
+    const r = await form.send(async () => {
+      setPicked(choice);
+      setFailed("");
+      const said = await merchantCall("/api/account/heard-about", "POST", { choice, ...(choice === "other" && note.trim() ? { note: note.trim() } : {}) });
+      /* he opened another page meanwhile: kept all the same, so it is not asked there. The place is freed only when this
+         one holds it there: another pop-up may have it by now */
+      if (said?.status === 200 && here.current !== from) {
+        if (holds.current.on) close(true);
+        else settle(true);
+      }
+      return said;
+    });
+    if (r === undefined) return;
     if (r?.status === 200) return close(true);
     /* Diwan switched it off meanwhile, or signed out: nothing more to ask in this tab */
     if (r && (r.status === 403 || r.status === 401)) return close(false);
     /* a skip the server could not keep (offline, busy, too many requests): it goes all the same, for this tab only, and
        is asked again at the next sign-in, so it never stays over the page. An answer stays open, to try again */
     if (choice === "skip") return close(false);
-    setFailed(true);
+    setFailed(whyRefused(lang, r) || w.failed);
   };
 
   /* while it is open: Esc is "Skip", Tab stays inside it, the page under it does not scroll, and the focus comes back */
@@ -330,12 +341,12 @@ export function HeardAbout() {
                 readOnly={!!sending}
                 maxLength={LIMITS.heardNote}
                 placeholder={w.otherHint}
-                onChange={(e) => setNote(e.target.value)}
+                onChange={(e) => (setNote(e.target.value), setFailed(""))}
                 className="h-11 min-w-0 flex-1 rounded-xl bg-page px-3 text-sm ring-1 ring-control placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary"
               />
               <StatefulButton
                 type="submit"
-                state={button.state}
+                state={picked === "other" ? form.state : "idle"}
                 className="h-11 shrink-0 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep"
               >
                 {w.send}
@@ -345,7 +356,7 @@ export function HeardAbout() {
         )}
         {failed && (
           <p role="alert" className="mt-3 text-sm text-red-600">
-            {w.failed}
+            {failed}
           </p>
         )}
         <button

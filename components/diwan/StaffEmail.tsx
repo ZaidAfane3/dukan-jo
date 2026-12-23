@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { saveFail, saveFailWords } from "./saveFail";
+import { useSaid } from "../useSending";
 import { codeDigits } from "@/components/digits";
 import { useLeaveGuard } from "@/components/leaveGuard";
 import { Dialog } from "./dialogs";
 import { OwnPasswordField, passwordAgainWords } from "./passwordAgain";
 import { Btn, field, send, useT } from "./ui";
+import { EMAIL_MAX } from "../limits";
 
 /* A staff member changes their own email (the Staff page, their own row). Their sign-in codes go to it, so the new one
    counts only once two codes are typed (app/api/diwan/account/email): first the one sent to the CURRENT address, which
@@ -22,7 +25,7 @@ export function ChangeEmailDialog({ current, onClose, onDone }: { current: strin
   const [myPassword, setMyPassword] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const [err, setErr] = useSaid([step, email, myPassword, code]);
   const [note, setNote] = useState("");
   const [wait, setWait] = useState(0);
 
@@ -32,7 +35,7 @@ export function ChangeEmailDialog({ current, onClose, onDone }: { current: strin
     return () => window.clearTimeout(id);
   }, [wait]);
 
-  const why = (data: any): string => {
+  const why = ({ status, data }: { status: number; data: any }): string => {
     const r = data?.result;
     /* "slow-down" can be about the password or about sending codes: said for both below */
     const again = r === "password" ? passwordAgainWords(t, data) : null;
@@ -46,19 +49,20 @@ export function ChangeEmailDialog({ current, onClose, onDone }: { current: strin
     if (r === "too-many") return t("Too many wrong tries for this code. Send a new code.", "محاولات خاطئة كثيرة لهذا الرمز. اطلب رمزًا جديدًا.");
     if (r === "locked") return t("Too many wrong codes. For your safety, wait an hour and try again.", "رموز خاطئة كثيرة. حفاظًا على الأمان، انتظر ساعة ثم حاول مرة أخرى.");
     if (r === "slow-down") return t("Too many tries lately. Wait a while and try again.", "محاولات كثيرة مؤخرًا. انتظر قليلًا ثم حاول مرة أخرى.");
-    return t("That didn't work. Try again.", "لم ينجح ذلك. حاول مجددًا.");
+    return saveFailWords(t, saveFail({ status, data }));
   };
 
   const submit = async () => {
+    if (busy) return;
     setErr("");
     setNote("");
     if (step === "email") {
       if (!email.trim()) return setErr(t("Type your new email.", "اكتب بريدك الجديد."));
       if (!myPassword) return setErr(t("Type your own password to confirm.", "اكتب كلمة مرورك للتأكيد."));
       setBusy(true);
-      const r = await send("/api/diwan/account/email", "POST", { newEmail: email, myPassword });
+      const r = await send("/api/diwan/account/email", "POST", { newEmail: email, myPassword }, { fresh: true });
       setBusy(false);
-      if (!r.ok) return setErr(why(r.data));
+      if (!r.ok) return setErr(why(r));
       setMyPassword("");
       setStep("old");
       setWait(RESEND_SECONDS);
@@ -70,38 +74,39 @@ export function ChangeEmailDialog({ current, onClose, onDone }: { current: strin
       setBusy(true);
       const r = await send("/api/diwan/account/email", "POST", { oldCode: six, email });
       setBusy(false);
-      if (!r.ok) return setErr(why(r.data));
+      if (!r.ok) return setErr(why(r));
       setCode("");
       setStep("code");
       setWait(RESEND_SECONDS);
       /* approved, but the code to the new address could not go out yet: "Send a new code" tries again */
-      if (r.data?.sent && r.data.sent !== "sent") setErr(why({ result: r.data.sent === "failed" ? "send-failed" : r.data.sent }));
+      if (r.data?.sent && r.data.sent !== "sent") setErr(why({ status: 200, data: { result: r.data.sent === "failed" ? "send-failed" : r.data.sent } }));
       return;
     }
     setBusy(true);
     const r = await send("/api/diwan/account/email", "POST", { code: six });
     setBusy(false);
     if (r.ok) onDone(String(r.data?.email ?? email));
-    else setErr(why(r.data));
+    else setErr(why(r));
   };
 
   const resend = async () => {
+    if (busy) return;
     setErr("");
     setNote("");
     setBusy(true);
-    const r = await send("/api/diwan/account/email", "POST", { resend: true });
+    const r = await send("/api/diwan/account/email", "POST", { resend: true }, { fresh: true });
     setBusy(false);
     setWait(RESEND_SECONDS);
     if (r.ok) {
       setCode("");
       setNote(t("We sent a new code. Use the code in the newest email.", "أرسلنا رمزًا جديدًا. استخدم الرمز الموجود في أحدث رسالة."));
-    } else setErr(why(r.data));
+    } else setErr(why(r));
   };
 
   /* closing before the codes are typed gives the change up: the email stays as it is */
   const leave = useLeaveGuard(!!email.trim(), busy);
   const close = () => leave(() => {
-    if (step !== "email") void send("/api/diwan/account/email", "POST", { cancel: true });
+    if (step !== "email") void send("/api/diwan/account/email", "POST", { cancel: true }, { fresh: true });
     onClose();
   });
 
@@ -142,7 +147,7 @@ export function ChangeEmailDialog({ current, onClose, onDone }: { current: strin
       {step === "email" ? (
         <>
           <label htmlFor="st-new-email" className="mb-1.5 block text-sm font-medium">{t("New email", "البريد الجديد")}</label>
-          <input id="st-new-email" type="email" dir="ltr" className={field} required maxLength={254} value={email} onChange={(e) => (setEmail(e.target.value), setErr(""))} data-autofocus />
+          <input id="st-new-email" type="email" dir="ltr" className={field} required maxLength={EMAIL_MAX} value={email} onChange={(e) => (setEmail(e.target.value), setErr(""))} data-autofocus />
           <div className="mt-4">
             <OwnPasswordField t={t} value={myPassword} onChange={(x) => (setMyPassword(x), setErr(""))} />
           </div>

@@ -4,13 +4,6 @@ import { STORE_PREFIX } from "./siteAddress";
 
 export type Lang = "en" | "ar";
 
-/**
- * Locale for every date and time on the site. Always the Gregorian calendar
- * (never Hijri) with Latin digits. "ar-EG" gives the month names يناير ... ديسمبر
- * (أكتوبر, نوفمبر), not the Levantine ones such as تشرين الأول.
- */
-export const dateLocale = (lang: Lang) => (lang === "ar" ? "ar-EG-u-ca-gregory-nu-latn" : "en-GB-u-ca-gregory");
-
 /** The brand is "Bastah" in English and "بسطة" in Arabic. */
 export const brandName = (lang: Lang) => (lang === "ar" ? "بسطة" : "Bastah");
 
@@ -89,7 +82,6 @@ export type Content = {
         kicker: string;
         heading: [string, string];
         today: string;
-        currency: string;
         /* the sample amounts that drop into the till, in the order of the drawing: CliQ, Apple Pay, card, cash */
         orders: { amount: number }[];
         caption: string;
@@ -150,7 +142,6 @@ export type Content = {
       namePh: string;
       priceLabel: string;
       pricePh: string;
-      currency: string;
       shippingLabel: string;
       needsShipping: string;
       noShipping: string;
@@ -266,7 +257,6 @@ export type Content = {
     sampleToggle: string;
     sampleNote: string;
     soon: string;
-    currency: string;
     abandoned: { cards: string[]; rows: string[]; empty: string };
     noData: string;
     widgets: Record<"orders" | "customers" | "visits" | "payments" | "inventory", ReportWidget[]>;
@@ -371,11 +361,10 @@ export type Content = {
       shopSuspended: string; shopReactivated: string;
       paymentReceived: string; methods: { bank: string; cliq: string; cash: string; card: string };
       supportViewed: string;
-      /* a customer placed an order on the public store; {how}: how it is paid (orderHow, after ", "), empty in older
+      /* a customer placed an order on the public store; {how}: how it is paid (orderWords.ts howPaid, after ", "), empty in older
          notices that don't say. Never "test order": a cash order is a real order the Orders page and the sales count
          (NOTIF-007); a card or CliQ one waits for the customer to pay the merchant */
       orderPlaced: string;
-      orderHow: { cash: string; pickup: string; none: string; card: string; cliq: string };
       /* Bastah Ship delivered one of his orders, or could not ({note}: why, with its separator) */
       shipDelivered: string;
       shipFailed: string;
@@ -530,18 +519,18 @@ export const content: Record<Lang, Content> = {
   en: {
     dashboard: {
       revenueLabel: "Revenue this month",
-      revenue: "JOD 48,339",
+      revenue: "48,339 JOD",
       storeLabel: "Your store",
       orders: [
-        { name: "Layla A.", total: "JOD 128", status: "Paid" },
-        { name: "Omar K.", total: "JOD 245", status: "Pending" },
-        { name: "Noor S.", total: "JOD 96", status: "Shipped" },
+        { name: "Layla A.", total: "128 JOD", status: "Paid" },
+        { name: "Omar K.", total: "245 JOD", status: "Pending" },
+        { name: "Noor S.", total: "96 JOD", status: "Shipped" },
       ],
       products: [
-        { name: "Daily Backpack", price: "JOD 34" },
-        { name: "Steel Bottle", price: "JOD 11" },
-        { name: "Utility Jacket", price: "JOD 62" },
-        { name: "Canvas Cap", price: "JOD 14" },
+        { name: "Daily Backpack", price: "34 JOD" },
+        { name: "Steel Bottle", price: "11 JOD" },
+        { name: "Utility Jacket", price: "62 JOD" },
+        { name: "Canvas Cap", price: "14 JOD" },
       ],
     },
     signup: {
@@ -598,7 +587,6 @@ export const content: Record<Lang, Content> = {
           kicker: "Payments",
           heading: ["Customers pay ", "their way"],
           today: "Sales today",
-          currency: "JOD",
           orders: [{ amount: 23 }, { amount: 61 }, { amount: 37 }, { amount: 20 }],
           caption: "CliQ, cards, Apple Pay and cash on delivery.",
         },
@@ -669,7 +657,6 @@ export const content: Record<Lang, Content> = {
         namePh: "Enter the product name",
         priceLabel: "Price",
         pricePh: "Enter the product price",
-        currency: "JOD",
         shippingLabel: "Shipping",
         needsShipping: "Requires shipping",
         noShipping: "No shipping needed",
@@ -800,7 +787,6 @@ export const content: Record<Lang, Content> = {
       sampleToggle: "Preview with sample data",
       sampleNote: "Sample data, not real sales",
       soon: "This report is coming soon in this prototype.",
-      currency: "JOD",
       abandoned: {
         cards: ["Abandoned carts", "Potential lost revenue", "Recovery rate", "Most products added to abandoned carts"],
         rows: ["Carts recovered", "Reminders sent"],
@@ -966,11 +952,10 @@ export const content: Record<Lang, Content> = {
         documentOther: "Your document “{name}”: {status}{note}",
         shopSuspended: "Your store was suspended{reason}",
         shopReactivated: "Your store is open again",
-        paymentReceived: "Bastah received your payment of {amount} JOD by {method}",
+        paymentReceived: "Bastah received your payment of {amount} by {method}",
         methods: { bank: "bank transfer", cliq: "CliQ", cash: "cash", card: "card" },
         supportViewed: "Bastah support opened your store to help you",
-        orderPlaced: "New order #{number} from {name}: {total} JOD{how}",
-        orderHow: { cash: "cash on delivery", pickup: "cash on pickup", none: "cash", card: "awaiting payment by card", cliq: "awaiting payment by CliQ" },
+        orderPlaced: "New order #{number} from {name}: {total}{how}",
         shipDelivered: "Bastah Ship delivered order #{number}",
         shipFailed: "Bastah Ship couldn't deliver order #{number}{note}",
         shipCityGone: "Bastah Ship no longer picks up from {city}. Choose another pickup city on Delivery options so your orders can be collected.",
@@ -1172,7 +1157,6 @@ export const content: Record<Lang, Content> = {
           kicker: "المدفوعات",
           heading: ["عملاؤك يدفعون ", "بطريقتهم"],
           today: "مبيعات اليوم",
-          currency: "د.أ",
           orders: [{ amount: 23 }, { amount: 61 }, { amount: 37 }, { amount: 20 }],
           caption: "كليك وبطاقات وApple Pay والدفع عند الاستلام.",
         },
@@ -1243,7 +1227,6 @@ export const content: Record<Lang, Content> = {
         namePh: "أدخل اسم المنتج",
         priceLabel: "السعر",
         pricePh: "أدخل سعر المنتج",
-        currency: "د.أ",
         shippingLabel: "الشحن",
         needsShipping: "يتطلب شحن",
         noShipping: "لا يتطلب شحن",
@@ -1372,7 +1355,6 @@ export const content: Record<Lang, Content> = {
       sampleToggle: "معاينة ببيانات تجريبية",
       sampleNote: "بيانات تجريبية وليست مبيعات حقيقية",
       soon: "هذا التقرير قادم قريبًا في هذا النموذج الأولي.",
-      currency: "د.أ",
       abandoned: {
         cards: ["عدد السلات المتروكة", "الدخل المحتمل فقدانه من السلات المتروكة", "نسبة الاسترداد", "أكثر المنتجات إضافة للسلات المتروكة"],
         rows: ["سلات تم استردادها", "تذكيرات تم إرسالها"],
@@ -1537,11 +1519,10 @@ export const content: Record<Lang, Content> = {
         documentOther: "مستندك «{name}»: {status}{note}",
         shopSuspended: "تم إيقاف متجرك{reason}",
         shopReactivated: "عاد متجرك للعمل",
-        paymentReceived: "استلمت بسطة دفعتك بقيمة {amount} د.أ عبر {method}",
+        paymentReceived: "استلمت بسطة دفعتك بقيمة {amount} عبر {method}",
         methods: { bank: "تحويل بنكي", cliq: "كليك", cash: "نقدًا", card: "بطاقة" },
         supportViewed: "فتح فريق دعم بسطة متجرك لمساعدتك",
-        orderPlaced: "طلب جديد رقم {number} من {name}: {total} د.أ{how}",
-        orderHow: { cash: "الدفع عند الاستلام", pickup: "الدفع نقدًا عند الاستلام من المتجر", none: "الدفع نقدًا", card: "بانتظار الدفع بالبطاقة", cliq: "بانتظار الدفع عبر كليك" },
+        orderPlaced: "طلب جديد رقم {number} من {name}: {total}{how}",
         shipDelivered: "سلّم شحن بسطة الطلب رقم {number}",
         shipFailed: "تعذّر على شحن بسطة تسليم الطلب رقم {number}{note}",
         shipCityGone: "لم يعد شحن بسطة يستلم الطلبات من {city}. اختر مدينة استلام أخرى في خيارات التوصيل ليتمكّن من استلام طلباتك.",

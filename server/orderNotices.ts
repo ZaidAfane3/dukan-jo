@@ -13,6 +13,7 @@ import { nextCodeComes } from "./nextOrderCodes";
 import { orderForEmail } from "./orderEmailData";
 import { returnLinkFor } from "./returns";
 import { readSetting } from "./settings";
+import { langOr } from "@/components/langs";
 
 /* The emails a store's customer gets after each step of his order (the steps, their starting words and the rules of
    the merchant's texts: components/orderNoticeRules.ts). The merchant chooses them on Marketing > Customer notifications
@@ -192,7 +193,7 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
   if (!took) return back();
   const unclaim = () => pool.query(`DELETE FROM store_order_notices_sent WHERE order_id = $1 AND step = $2`, [orderId, step]).catch(() => {});
 
-  const lang = o.lang === "en" ? "en" : "ar";
+  const lang = langOr(o.lang);
   const words = noticeWordsFor(step, saved?.text ?? null, lang, way);
   const first = text(o.name).trim().split(/\s+/)[0] || (lang === "ar" ? "عميلنا" : "there");
   /* the number kept left to right, so an Arabic sentence shows "#1042" and not "1042#" */

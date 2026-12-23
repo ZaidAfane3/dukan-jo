@@ -2,14 +2,15 @@ import type { NextRequest } from "next/server";
 import { isJordanMobile, savedMobile } from "@/components/phone";
 import { cleanDate, cleanLine, emailOf, visibleLength } from "@/components/safe";
 import { ACCOUNT_LIMITS, DOB_MIN } from "@/components/safeAccount";
-import { storeToday } from "@/components/records";
-import { accountBusy, answer, checkPassword, clearFailures, currentAccount, failedTooOften, guarded, noteFailure, readJson, sameOrigin, tooMany } from "@/server/auth";
+import { accountBusy, answer, checkPassword, clearFailures, currentAccount, failedTooOften, guarded, noteFailure, readJson, sameOrigin, signedOut, tooMany, otherAccount } from "@/server/auth";
 import { emailKey, NAME_KEYS_VERSION, nameKeys, phoneKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { emailOn } from "@/server/email";
 import { endCodes, pendingEmailChange, sendCodeEmail, verifyLang } from "@/server/emailVerify";
 import { logMerchant } from "@/server/merchantLog";
 import { emailTaken, newRef, oldRef, pendingOldStep, sendOldStep, sentState } from "./emailSteps";
+import { storeToday } from "@/components/jordanTime";
+import { PASSWORD } from "@/components/safe";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ const shape = (r: Record<string, string>) => ({ name: r.name, email: r.email, ph
 
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
   if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
   const { rows } = await (await db()).query(`SELECT ${PROFILE} FROM accounts WHERE id = $1`, [a.id]);
   return answer({ result: "ok", profile: shape(rows[0]) });
@@ -46,7 +47,8 @@ export const PUT = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "account-profile", 30, 15)) return answer({ result: "slow-down" }, 429);
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
+  if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
   const body = await readJson(req, 4_000);
   if (!body) return answer({ result: "invalid" }, 400);
   const sent = (k: string) => body[k] !== undefined;
@@ -65,7 +67,7 @@ export const PUT = guarded(async (req: NextRequest) => {
   /* a new email or mobile: the password again first (a few wrong tries, then a wait, like signing in) */
   const pool = await db();
   const cur = await pool.query(`SELECT email, email_hash, phone_hash, password_hash, name, dob, gender, city FROM accounts WHERE id = $1`, [a.id]);
-  if (!cur.rows[0]) return answer({ result: "none" }, 401);
+  if (!cur.rows[0]) return signedOut(req);
   const newEmail = sent("email") && cur.rows[0].email_hash !== emailKey(email);
   const newPhone = sent("phone") && cur.rows[0].phone_hash !== phoneKey(phone);
   if (newEmail || newPhone) {
@@ -75,7 +77,7 @@ export const PUT = guarded(async (req: NextRequest) => {
     if (typeof password !== "string" || !password) return answer({ result: "password-needed" }, 403);
     /* counted before the check (as signing in does), so tries sent all at once can't all get past the limit */
     noteFailure(who, 15);
-    if (password.length > 128 || !(await checkPassword(password, cur.rows[0].password_hash))) return answer({ result: "wrong-password" }, 403);
+    if (password.length > PASSWORD.max || !(await checkPassword(password, cur.rows[0].password_hash))) return answer({ result: "wrong-password" }, 403);
     clearFailures(who);
   }
 
@@ -103,7 +105,7 @@ export const PUT = guarded(async (req: NextRequest) => {
     const { rows } = set.length
       ? await pool.query(`UPDATE accounts SET ${set.map(([c], i) => `${c} = $${i + 2}`).join(", ")} WHERE id = $1 RETURNING ${PROFILE}`, [a.id, ...set.map(([, v]) => v)])
       : await pool.query(`SELECT ${PROFILE} FROM accounts WHERE id = $1`, [a.id]);
-    if (!rows[0]) return answer({ result: "none" }, 401);
+    if (!rows[0]) return signedOut(req);
     /* a password reset asked for at the old email or mobile no longer works: whoever still has that mailbox can't use it
        (for an email waiting for its code this happens when it takes effect: app/api/account/email) */
     if ((newEmail && !byCode) || newPhone) await pool.query(`UPDATE password_resets SET used_at = now() WHERE account_id = $1 AND used_at IS NULL`, [a.id]);

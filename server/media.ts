@@ -8,6 +8,8 @@ import { openBytes, seal, sealBytes } from "./crypto";
 import { kindOfMime, stripMetadata, stripPdf, videoLooksReal } from "./mediaBytes";
 import { planHas, planOf } from "./plans";
 import { pictureBytes } from "@/components/plans";
+import { everySavedValue, markedValue, replaceValue, savedValues } from "./store/values";
+import { whoSaved } from "./store/read";
 
 /* The pictures and videos of the merchants' stores: product photos, logos, the designer's pictures and the page
    background. Each file is kept once, under the account that sent it, and served to anyone at /media/<id>
@@ -439,16 +441,15 @@ export async function mediaGone(c: Query, accountId: string, set: [string, strin
   const here = new Set(all.rows.map((r) => r.id as string));
   const gone = named.map(([k, ids]) => [k, ids.filter((id) => !here.has(id))] as const).filter(([, ids]) => ids.length);
   if (!gone.length) return {};
-  const was = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [accountId, gone.map(([k]) => k)]);
-  const before = new Map<string, Set<string>>(was.rows.map((r) => [r.key as string, new Set(mediaIdsIn(String(r.value)))]));
+  const was = await savedValues(c, accountId, gone.map(([k]) => k));
+  const before = new Map<string, Set<string>>(Array.from(was, ([k, v]) => [k, new Set(mediaIdsIn(String(v)))]));
   return Object.fromEntries(gone.map(([k, ids]) => [k, ids.filter((id) => !before.get(k)?.has(id))] as const).filter(([, ids]) => ids.length));
 }
 
 async function sweepInTx(c: Query, accountId: string, hours: number): Promise<{ id: string; backend: string }[]> {
   /* every saved key, not only the picture keys: an address copied anywhere keeps its file */
-  const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1`, [accountId]);
   const used = new Set<string>();
-  for (const r of rows) if (typeof r.value === "string" && r.value.includes("/media/")) mediaIdsIn(r.value).forEach((id) => used.add(id));
+  for (const v of await everySavedValue(c, accountId)) if (typeof v === "string" && v.includes("/media/")) mediaIdsIn(v).forEach((id) => used.add(id));
   /* the orders customers placed keep the photo each product had then, long after the product changed it */
   const orders = await c.query(`SELECT items::text AS v FROM store_orders WHERE account_id = $1 AND items::text LIKE '%/media/%'`, [accountId]);
   for (const r of orders.rows) mediaIdsIn(String(r.v)).forEach((id) => used.add(id));
@@ -586,21 +587,15 @@ export async function moveOldPictures(pool: Pool): Promise<{ keys: number; chang
     const done = await pool.query(`SELECT 1 FROM start_seeds WHERE key = $1`, [MOVE_DONE]);
     if (done.rows.length) return null;
     /* only the keys' names first: the values are read (and opened) one at a time */
-    const { rows: list } = await pool.query(`SELECT account_id, key FROM store_data WHERE key = ANY($1::text[]) ORDER BY account_id, key`, [Object.keys(PICTURE_KEYS)]);
+    const list = await whoSaved(pool, Object.keys(PICTURE_KEYS));
     let changed = 0;
     for (let i = 0; i < list.length; i += 50) {
-      for (const { account_id, key } of list.slice(i, i + 50)) {
-        const id = String(account_id);
-        const cur = await pool.query(`SELECT value, updated_at::text AS stamp FROM store_data WHERE account_id = $1 AND key = $2`, [id, key]);
-        const row = cur.rows[0];
-        if (!row || typeof row.value !== "string") continue;
+      for (const { accountId: id, key } of list.slice(i, i + 50)) {
+        const row = await markedValue(pool, id, key);
+        if (!row) continue;
         const next = await movePicturesOut(pool, id, key, row.value);
         if (next === null) continue;
-        const up = await pool.query(
-          `UPDATE store_data SET value = $3, plain_len = $4, updated_at = now() WHERE account_id = $1 AND key = $2 AND updated_at::text = $5`,
-          [id, key, seal(next), next.length, row.stamp],
-        );
-        if (up.rowCount) changed++;
+        if (await replaceValue(pool, id, key, next, row.mark)) changed++;
       }
     }
     await pool.query(`INSERT INTO start_seeds (key) VALUES ($1) ON CONFLICT (key) DO NOTHING`, [MOVE_DONE]);

@@ -19,7 +19,7 @@ const client = {
     fake.asked.push({ sql, values });
     if (/FROM store_orders WHERE id = \$1 AND account_id = \$2 FOR UPDATE/.test(sql)) return { rows: fake.order ? [fake.order] : [] };
     if (/FROM store_orders WHERE id = \$1 AND ship_by = 'dukkan'/.test(sql)) return { rows: fake.order ? [fake.order] : [] };
-    if (/key = 'seen-products' FOR UPDATE/.test(sql)) return { rows: [{ value: fake.products }] };
+    if (/FROM store_data WHERE account_id = \$1 AND key = \$2 FOR UPDATE/.test(sql) && values[1] === "seen-products") return { rows: [{ value: fake.products }] };
     if (/^\s*UPDATE store_orders SET/.test(sql) && /RETURNING payment_status/.test(sql)) return { rows: [{ payment_status: fake.paidAfter }], rowCount: 1 };
     if (/SELECT key, value FROM store_data WHERE account_id = \$1 AND key = ANY/.test(sql)) {
       const keys = (values[1] as string[]) ?? [];

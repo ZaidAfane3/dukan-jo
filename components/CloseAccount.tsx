@@ -6,8 +6,8 @@ import { CLOSE_NOTE_MAX, CLOSE_REASONS } from "./closeReasons";
 import { DashModal } from "./DashModal";
 import { demoOff, demoOffText, useDemo } from "./demoSandbox";
 import { secondsText } from "./EmailCodeStep";
-import { merchantCall, onServer } from "./merchantApi";
-import { newAttempt } from "./ticketsApi";
+import { merchantCall, onServer, type Said } from "./merchantApi";
+import { whyRefused } from "./whyRefused";
 import { pushNotification } from "./notifications";
 import { usePrefs } from "./Prefs";
 import { useLeaveGuard } from "./leaveGuard";
@@ -120,8 +120,6 @@ export function CloseAccount({ email }: { email?: string }) {
   const [sendingCode, setSendingCode] = useState(false);
   const [info, setInfo] = useState("");
   const [error, setError] = useState("");
-  /* one key per request being written, so a double press or a retry after a lost answer makes one ticket */
-  const [attempt, setAttempt] = useState("");
   const saving = useSaveState();
   const busy = saving.state === "loading";
   /* nothing typed while it saves, or as it closes, is lost: the fields wait */
@@ -150,15 +148,17 @@ export function CloseAccount({ email }: { email?: string }) {
 
   if (!signedIn && !tour) return null;
 
-  const why = (result: unknown) =>
-    result === "wrong-code" ? w.wrongCode
+  const why = (r: Said) => {
+    const result = r?.data.result;
+    return result === "wrong-code" ? w.wrongCode
     : result === "expired" ? w.expired
     : result === "too-many" ? w.tooMany
     : result === "locked" ? w.locked
     : result === "slow-down" ? w.slow
     : result === "send-failed" ? w.sendFailed
     : result === "unavailable" ? w.unavailable
-    : w.server;
+    : whyRefused(lang, r) || w.server;
+  };
 
   /* the request was already open (another tab or device): the dialog closes and the page points to it */
   const alreadyOpen = (n: unknown) => {
@@ -172,13 +172,13 @@ export function CloseAccount({ email }: { email?: string }) {
     setSendingCode(true);
     setError("");
     setInfo("");
-    const r = await merchantCall("/api/account/close", "POST", { send: true, lang });
+    const r = await merchantCall("/api/account/close", "POST", { send: true, lang }, { fresh: true });
     setSendingCode(false);
     if (r?.data.result === "already-open") return alreadyOpen(r.data.number);
     if (r?.status !== 200) {
       if (r?.data.result === "slow-down") startWait();
       setCodeSent(false);
-      return setError(why(r?.data.result));
+      return setError(why(r));
     }
     startWait();
     setCodeSent(true);
@@ -192,7 +192,6 @@ export function CloseAccount({ email }: { email?: string }) {
     setCode("");
     setError("");
     setInfo("");
-    setAttempt(newAttempt());
     saving.reset();
     setAsking(true);
     if (wait) return;
@@ -206,7 +205,7 @@ export function CloseAccount({ email }: { email?: string }) {
     setError("");
     setInfo("");
     saving.start();
-    const r = await merchantCall("/api/account/close", "POST", { reason, note, code, lang, requestKey: attempt });
+    const r = await merchantCall("/api/account/close", "POST", { reason, note, code, lang });
     if (r?.data.result === "already-open") {
       saving.reset();
       return alreadyOpen(r.data.number);
@@ -214,9 +213,7 @@ export function CloseAccount({ email }: { email?: string }) {
     if (r?.status !== 200 || typeof r.data.number !== "number") {
       saving.finish(false);
       if (r?.data.result === "wrong-code" || r?.data.result === "expired" || r?.data.result === "too-many") setCode("");
-      /* a refused code: the next press is a new try, so it gets a new key */
-      setAttempt(newAttempt());
-      return setError(why(r?.data.result));
+      return setError(why(r));
     }
     const n = r.data.number;
     saving.finish(true);

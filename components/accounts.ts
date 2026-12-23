@@ -1,4 +1,5 @@
 import { timeoutSignal } from "./timeoutSignal";
+import { sendChange } from "./sendChange";
 import { accountData, demoActive, freezeAccount, replaceAccountData, signedInAs, signInAs, storedValue } from "./demoSandbox";
 import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, holdStore, leaveWithoutAsking, noteNoRoom, ONLINE_KEYS, pauseSaves, removedHere, renameAccount, resendOldPictures, resumeSaves, sayNoRoom, sendAllWaiting, setOnlineRev, stopSaves, takeLive, waitingKeys, watchChanges, whenSignedOut } from "./serverSync";
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
@@ -6,7 +7,7 @@ import { loadDrafts } from "./ticketDrafts";
 import { keepUnsavedWork, releaseTab, tabState } from "./oneTab";
 import { asSuspension, forgetSuspension, rememberSuspension, SUSPENDED_PATH } from "./suspended";
 import { isSitePage, pageAccess, signInAddress } from "./safe";
-import { sessionOver } from "./signedOut";
+import { OTHER_DEVICE_EVENT, sessionOver } from "./signedOut";
 import { endGuest, isGuest } from "./guest";
 import { undosDone } from "./undo";
 
@@ -70,20 +71,41 @@ function forgetProfile() {
   }
 }
 
-/** A call to the server: its answer, or null when it could not be reached */
+/** A call to the server: its answer, or null when it could not be reached. A change goes as every page's does
+    (sendChange.ts): pressed twice it is sent once. */
 async function call(path: string, method: "GET" | "POST", body?: unknown): Promise<{ status: number; reply: Reply } | null> {
+  if (method === "POST") {
+    const r = await sendChange(path, method, body, { wait: 15_000 });
+    return r.status ? { status: r.status, reply: (r.data ?? {}) as Reply } : null;
+  }
   try {
     const r = await fetch(path, {
-      method,
       credentials: "same-origin",
-      headers: body ? { "Content-Type": "application/json" } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
       signal: timeoutSignal(15_000),
     });
     return { status: r.status, reply: ((await r.json().catch(() => ({}))) ?? {}) as Reply };
   } catch {
     return null;
   }
+}
+
+/* A step of signing in or up whose answer got lost may have been done: its code is used then, or its account made, and the
+   same step again would hear "wrong code" or "taken" about itself. (Those routes keep no answers for a repeat, as
+   server/onceKey.ts does: an answer without its cookie would sign nobody in.) So a refusal after a lost answer first asks
+   who is signed in here. `lost`: that answer was lost; `account`: signed in as `email` now (null: anyone, for a step
+   whose own waiting sign-in already took the place of any other session). */
+const unanswered = new Set<string>();
+async function step(path: string, body: unknown, email: string | null): Promise<{ status: number; reply: Reply; lost: boolean } | null> {
+  const r = await call(path, "POST", body);
+  if (!r || r.status >= 500) {
+    unanswered.add(path);
+    return r && { ...r, lost: false };
+  }
+  const lost = unanswered.delete(path);
+  if (!lost || r.status < 300) return { ...r, lost };
+  const me = await call("/api/auth/me", "GET");
+  const mine = me?.status === 200 && me.reply.result === "ok" && !!me.reply.account && (email === null || me.reply.account.email.toLowerCase() === email.trim().toLowerCase());
+  return mine ? { ...me!, lost } : { ...r, lost };
 }
 
 /* This tab has the store as the server has it */
@@ -134,6 +156,8 @@ async function loadStore(keep: Set<string> = new Set()): Promise<boolean> {
 
 /* the sign-up's code is a long one, of letters and digits: many were asked for that email (server/longCodes.ts) */
 let signupLong = false;
+/* whose sign-up waits for its code */
+let signupEmail = "";
 export const signupCodeLong = () => signupLong;
 
 /** Signing up, step 1: sends the details. "code": a 6-digit code went to the email, and nothing is made until it is
@@ -143,8 +167,11 @@ export const signupCodeLong = () => signupLong;
     "locked": too many wrong codes from here this hour, so no code was sent (wait an hour);
     "error": the server could not be reached or refused it. */
 export async function createAccount(a: { email: string; name: string; phone: string; password: string; lang?: "ar" | "en" }): Promise<"ok" | "code" | "taken" | "taken-phone" | "slow-down" | "email-slow-down" | "send-failed" | "locked" | "error"> {
-  const r = await call("/api/auth/signup", "POST", a);
+  signupEmail = a.email;
+  const r = await step("/api/auth/signup", a, a.email);
   const result = r?.reply.result;
+  /* made by the try whose answer was lost (a server without email makes it at once): it is his, with this password */
+  if (result === "taken" && r?.lost && (await logIn(a.email, a.password, a.lang)) === "ok") return "ok";
   signupLong = r?.reply.long === true;
   if (result === "code" || result === "taken" || result === "taken-phone" || result === "slow-down" || result === "email-slow-down" || result === "send-failed" || result === "locked") return result;
   if (result !== "ok" || !r?.reply.account) return "error";
@@ -156,6 +183,7 @@ export async function createAccount(a: { email: string; name: string; phone: str
 function madeAccount(account: PublicAccount) {
   dropSaves({ keepOutbox: true });
   dropPendingLogOut();
+  dropOtherDevice();
   /* a real account now: no longer a guest (guest.ts) */
   endGuest();
   const before = signedInAs() ?? (profileEmail() || null);
@@ -186,7 +214,7 @@ export const madeProfile = () => lastMade;
 
 /** Signing up, step 2: the code from the email. "ok": the account is made and signed in. */
 export async function signupCode(code: string): Promise<CodeAnswer> {
-  const r = await call("/api/auth/signup/code", "POST", { code });
+  const r = await step("/api/auth/signup/code", { code }, signupEmail);
   if (r?.reply.result !== "ok" || !r.reply.account) return codeAnswer(r?.reply.result);
   lastMade = r.reply.account;
   madeAccount(r.reply.account);
@@ -198,7 +226,8 @@ export async function signupCode(code: string): Promise<CodeAnswer> {
 export async function signupWaiting(): Promise<string | null> {
   const r = await call("/api/auth/signup/code", "GET");
   signupLong = r?.reply.long === true;
-  return r?.status === 200 && r.reply.pending === true && typeof r.reply.email === "string" && r.reply.email ? r.reply.email : null;
+  if (r?.status !== 200 || r.reply.pending !== true || typeof r.reply.email !== "string" || !r.reply.email) return null;
+  return (signupEmail = r.reply.email);
 }
 
 /** A new sign-up code (the one before stops working) */
@@ -264,7 +293,7 @@ export async function logIn(id: string, password: string, lang?: "ar" | "en"): P
 /** The 6-digit code emailed for 2-step sign-in (or a recovery code), after logIn answered "code". "gone": more than 15
     minutes went by (sign in again); "too-many" / "locked" / "slow-down": too many wrong codes. */
 export async function logInCode(code: string): Promise<CodeAnswer> {
-  const r = await call("/api/auth/totp", "POST", { code });
+  const r = await step("/api/auth/totp", { code }, null);
   const result = r?.reply.result;
   if (result !== "ok" || !r?.reply.account) return codeAnswer(result);
   if (!(await signedIn(r.reply.account))) return "error";
@@ -275,6 +304,7 @@ export async function logInCode(code: string): Promise<CodeAnswer> {
 async function signedIn(a: PublicAccount): Promise<boolean> {
   forgetSuspension();
   dropPendingLogOut();
+  dropOtherDevice();
   /* a real account now: no longer a guest (guest.ts) */
   endGuest();
   /* this page's waiting changes were whoever was signed in before: forgotten here (their outbox is decided below) */
@@ -420,18 +450,56 @@ const dropPendingLogOut = () => {
 
 /** Set in sessionStorage when a tab was sent to sign in because its session ended: the sign-in page says so (SaveNotice.tsx) */
 export const SIGNED_OUT_NOTE = "bastah-signed-out";
-/* the note's value when the tab was signed out because the account was signed in on another device */
-export const SIGNED_OUT_ELSEWHERE = "elsewhere";
-const ACCOUNT_MARK = "bastah-account";
+/** The note's value when the account was signed in on another device (one device at a time: server/auth.ts makeSession):
+    the sign-in page is covered by the message that says so (OtherDeviceScreen.tsx) */
+export const SIGNED_OUT_OTHER_DEVICE = "other-device";
+/** The browser's mark of the signed-in account */
+export const ACCOUNT_MARK = "bastah-account";
+/* When this browser was signed out by another device: the first tab to hear of it signs the whole browser out, and the
+   others (and a tab opened later) say the same reason. Names nobody; a sign-in here drops it, and it counts for a day,
+   as the server's answer does. */
+const OTHER_DEVICE = "bastah-other-device";
+const noteOtherDevice = () => {
+  try {
+    localStorage.setItem(OTHER_DEVICE, String(Date.now()));
+  } catch {
+    /* storage blocked */
+  }
+};
+const dropOtherDevice = () => {
+  try {
+    localStorage.removeItem(OTHER_DEVICE);
+  } catch {
+    /* storage blocked */
+  }
+};
+const otherDeviceLately = () => {
+  try {
+    return Date.now() - Number(localStorage.getItem(OTHER_DEVICE) ?? 0) < 24 * 60 * 60_000;
+  } catch {
+    return false;
+  }
+};
+/* the note for the sign-in page this tab is about to open */
+function noteWhySignedOut() {
+  try {
+    sessionStorage.setItem(SIGNED_OUT_NOTE, otherDeviceLately() ? SIGNED_OUT_OTHER_DEVICE : "1");
+  } catch {
+    /* storage blocked */
+  }
+}
+const byOtherDevice = (r: { status: number; reply: Reply } | null) => r?.status === 401 && r.reply.result === "other-device";
 
 /* A page of the dashboard: the ones a signed-out tab must not stay on (the public website is not: safe.ts isSitePage) */
 const onDashboard = (path: string) => !isSitePage(path) && path !== SUSPENDED_PATH && !path.startsWith("/signup") && !path.startsWith("/demo") && !path.startsWith("/diwan");
 
 let leaving = false;
-/* elsewhere: the account was signed in on another device (one device at a time: server/auth.ts), said on the sign-in page */
-function leaveForSignIn(elsewhere = false) {
+/* otherDevice: the server said the account was signed in on another device */
+function leaveForSignIn(otherDevice = false) {
   if (leaving) return;
   leaving = true;
+  /* before the browser is signed out below, which its other tabs hear of at once */
+  if (otherDevice) noteOtherDevice();
   stopSaves();
   let mark: string | null = null;
   try {
@@ -468,11 +536,7 @@ function leaveForSignIn(elsewhere = false) {
   }
   const path = window.location.pathname;
   if (onDashboard(path)) {
-    try {
-      sessionStorage.setItem(SIGNED_OUT_NOTE, elsewhere ? SIGNED_OUT_ELSEWHERE : "1");
-    } catch {
-      /* storage blocked */
-    }
+    noteWhySignedOut();
     window.location.replace(signInPage());
   } else if (path === "/") window.location.reload();
 }
@@ -525,7 +589,7 @@ async function checkSession(lost = false) {
   }
   /* can't tell (offline, the server restarting): carry on, unless a save was just refused for it */
   if (!lost && (!me || (me.status !== 401 && me.status !== 200))) return;
-  leaveForSignIn(me?.status === 401 && (me.reply as { why?: unknown }).why === "elsewhere");
+  leaveForSignIn(byOtherDevice(me));
 }
 
 /* Another tab named a new email for the browser: someone else signed in there, or this same account took a new email
@@ -608,6 +672,8 @@ function watchSession() {
   setInterval(() => document.visibilityState === "visible" && recheck(), 60_000);
   /* a save or load answered "signed out" (serverSync.ts) */
   whenSignedOut(() => void checkSession(true));
+  /* any other change answered "other-device" (sendChange.ts): the page says so now, not at the next look */
+  window.addEventListener(OTHER_DEVICE_EVENT, () => void checkSession(true));
 }
 
 /* Once per tab, when a page opens with an account signed in: checks the session is still good and brings in what the
@@ -634,6 +700,7 @@ export async function syncOnOpen() {
        account", guest.ts) stays: his dashboard is a store kept in this browser only. */
     else if (onDashboard(window.location.pathname) && pageAccess(window.location.pathname, window.location.search) === "merchant" && !isGuest()) {
       leaving = true;
+      if (otherDeviceLately()) noteWhySignedOut();
       window.location.replace(signInPage());
     }
     return;
@@ -695,7 +762,7 @@ export async function syncOnOpen() {
     /* the session ran out or belongs to someone else: sign out here too, and on a dashboard page go sign in again
        rather than show an empty store. This page's unsent changes stay in the outbox for this account's next sign-in. */
     dropSaves({ keepOutbox: true });
-    leaveForSignIn();
+    leaveForSignIn(byOtherDevice(me));
     return;
   }
   /* a new tab: the settings page and setup need the profile (an open tab keeps the one it has) */

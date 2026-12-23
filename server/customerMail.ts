@@ -10,6 +10,7 @@ import { okKey } from "./onceKey";
 import { orderForEmail } from "./orderEmailData";
 import { readSetting } from "./settings";
 import { mailLangOf } from "./storeEnglish";
+import { langOr } from "@/components/langs";
 
 /* A merchant writing to one of his store's customers through Bastah (owner, 19 Dec 2026). The merchant sees his
    customers' emails masked ("sa***@gmail.com": components/safeEmail.ts), so his own mail app can't reach them, and must
@@ -148,7 +149,7 @@ export async function emailOrderCustomer(accountId: string, orderId: string, wor
   const was = heldFor(k);
   const back = was ? was.back : await takeDaily(accountId);
   if (!back) return { status: 429, body: { result: "daily-limit" } };
-  const lang = o.lang === "en" ? "en" : "ar";
+  const lang = langOr(o.lang);
   const f = customerMailFrame(lang, shop.store, { order: o.number });
   const d = await deliver(
     {
@@ -215,7 +216,7 @@ export async function replyToContact(accountId: string, noticeId: string, words:
 
 /* sends a reply whose place and count on the message are taken (`h`), and settles them */
 async function sendReply(h: Held, k: string | undefined, to: string, p: Record<string, unknown>, shop: { store: string; slug: string }, words: { message: string }): Promise<CustomerMailResult> {
-  const lang = p.lang === "en" ? "en" : "ar";
+  const lang = langOr(p.lang);
   const f = customerMailFrame(lang, shop.store);
   const d = await deliver(
     {

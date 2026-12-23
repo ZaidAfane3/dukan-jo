@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { cleanDeleteReason, deleteReasonOk } from "@/components/orderDeleteRule";
 import { cleanLine } from "@/components/safe";
-import { accountBusy, answer, currentAccount, guarded, readJson, sameOrigin, tooMany } from "@/server/auth";
+import { accountBusy, answer, currentAccount, guarded, readJson, sameOrigin, signedOut, tooMany, otherAccount } from "@/server/auth";
 import { plainText, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 
@@ -16,7 +16,8 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "order-deletions", 300, 60)) return answer({ result: "slow-down" }, 429);
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
+  if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
   const body = await readJson(req, 4_000);
   const orderId = Number(body?.orderId);
   const reason = cleanDeleteReason(body?.reason);
@@ -34,7 +35,7 @@ export const POST = guarded(async (req: NextRequest) => {
 /** The account's own deletions, newest first */
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
   if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
   const { rows } = await (await db()).query(
     `SELECT order_id, order_no, reason, deleted_by, deleted_at FROM order_deletions WHERE account_id = $1 ORDER BY deleted_at DESC LIMIT 500`,
@@ -53,7 +54,8 @@ export const DELETE = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "order-deletions", 300, 60)) return answer({ result: "slow-down" }, 429);
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
+  if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
   const orderId = Number(req.nextUrl.searchParams.get("orderId"));
   if (!Number.isSafeInteger(orderId) || orderId <= 0) return answer({ result: "invalid" }, 400);
   const { rowCount } = await (await db()).query(

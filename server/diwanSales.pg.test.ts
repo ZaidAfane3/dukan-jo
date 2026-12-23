@@ -6,10 +6,10 @@
      LOCAL_PG=1 DATABASE_URL=postgres://.../bastah_diwan_sales_test npx vitest run server/diwanSales.pg.test.ts */
 import { NextRequest, NextResponse } from "next/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { dayNumberStart, jordanDayNumber } from "@/components/jordanTime";
+import { dayNumberStart, jordanDayNumber, storeToday } from "@/components/jordanTime";
 import { cleanOrder } from "@/components/records";
 import { RETURNS_DEFAULT } from "@/components/returnRules";
-import { refundsIn, salesFigures, type CountedOrder, type Span } from "@/components/storeNumbers";
+import { isTestOrder, refundsIn, salesFigures, type CountedOrder, type Span } from "@/components/storeNumbers";
 import { handFactsOf, serverRows, withHandFacts } from "@/components/storeOrderRows";
 
 /* nothing is ever sent from here */
@@ -52,17 +52,17 @@ describe.skipIf(!ok)("Diwan's sales and Bastah Ship beside the merchant's figure
   type Hand = { id: number; status: string; [k: string]: unknown };
   type Shop = { id: string; slug: string; cookie: string; hand: Hand[] };
   type Order = { id: string; number: number; pay: string };
-  async function store(): Promise<Shop> {
+  async function store(oud = 10, coupons: unknown[] = []): Promise<Shop> {
     const k = ++n;
     const id = String((await pool.query(`INSERT INTO accounts (name, email, phone, password_hash) VALUES ('T', $1, $2, 'none') RETURNING id`, [`d${k}@example.test`, `+9625${k}`])).rows[0].id);
     const slug = `dsl-${k}`;
     await pool.query(`INSERT INTO shops (account_id, name, slug, setup_done, published, opened_at, plan) VALUES ($1, $2, $2, 9, true, now(), 'pro') ON CONFLICT (account_id) DO UPDATE SET name = $2, slug = $2, published = true, opened_at = now(), plan = 'pro'`, [id, slug]);
     const setup = { name: slug, slug, phone: "0791234567", done: [true, true, true, true, true, true], pickup: true, pickupAddress: { city: "Amman", address: "Street 1" }, pays: ["cash", "cliq", "card"], shipping: { mode: "seen", kind: 0, name: "", phone: "0791234567", city: "Amman", address: "Street 1" } };
     const products = [
-      { id: 1, name: "Oud", price: 10, quantity: 900, kind: "standard", cost: 4 },
+      { id: 1, name: "Oud", price: oud, quantity: 900, kind: "standard", cost: 4 },
       { id: 2, name: "Musk", price: 5.5, quantity: 900, kind: "standard", cost: 2 },
     ];
-    for (const [key, value] of [["seen-setup", setup], ["seen-products", products], ["seen-storefront", {}], ["seen-orders", []]] as const) await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, $2, $3)`, [id, key, JSON.stringify(value)]);
+    for (const [key, value] of [["seen-setup", setup], ["seen-products", products], ["seen-storefront", {}], ["seen-orders", []], ["seen-coupons", coupons]] as const) await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, $2, $3)`, [id, key, JSON.stringify(value)]);
     const res = NextResponse.json({});
     await (await import("./auth")).startSession(res, req("/"), id);
     return { id, slug, cookie: cookieOf(res), hand: [] };
@@ -127,12 +127,22 @@ describe.skipIf(!ok)("Diwan's sales and Bastah Ship beside the merchant's figure
     const hand = withHandFacts(s.hand.flatMap((o) => cleanOrder(o) ?? []) as CountedOrder[], handFactsOf(b.handFacts));
     const kept = (rows: CountedOrder[], span: Span) => fils(salesFigures(rows, [], span).charged) - fils(refundsIn(rows, span).amount);
     const ever = { from: 0, to: Date.now() + 86_400_000 };
-    return { page: kept(page, ever), hand: kept(hand, ever), day: (d: number) => kept(page, { from: dayNumberStart(d), to: dayNumberStart(d + 1) }) };
+    const real = page.filter((o) => !isTestOrder(o));
+    const counts = { orders: real.length, delivered: real.filter((o) => o.status === "delivered").length, wallet: fils(salesFigures(page, [], ever).charged) };
+    return { counts, page: kept(page, ever), hand: kept(hand, ever), day: (d: number) => kept(page, { from: dayNumberStart(d), to: dayNumberStart(d + 1) }) };
   }
   const shopPage = async (s: Shop, cookie: string) => {
     const { GET } = await import("@/app/api/diwan/shops/[id]/route");
     const b = await (await GET(req(`/api/diwan/shops/${s.id}`, "GET", undefined, cookie), { params: Promise.resolve({ id: s.id }) })).json();
     return { page: fils(b.shop.store_sales), hand: fils(b.shop.hand_sales), all: fils(b.shop.total_sales) };
+  };
+  /* the same orders counted by the queries: Diwan's and the plans' orders, the Bastah Card's, and the Wallet's sales */
+  const counts = async (s: Shop) => {
+    const { STORE_ORDERS_SQL } = await import("./orderSql");
+    const { deliveredCount, walletOf } = await import("./wallet");
+    const { rows } = await pool.query(`SELECT so.n FROM shops s LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true WHERE s.account_id = $1`, [s.id]);
+    const wallet = await walletOf(s.id, storeToday(new Date(Date.now() - 300 * 86_400_000)), storeToday());
+    return { orders: Number(rows[0].n), delivered: await deliveredCount(s.id), wallet: fils(wallet.period.sales) };
   };
   const overview = async (cookie: string, period: string) => {
     const { GET } = await import("@/app/api/diwan/overview/route");
@@ -283,10 +293,14 @@ describe.skipIf(!ok)("Diwan's sales and Bastah Ship beside the merchant's figure
     const r = rng(seed);
     const pick = <T,>(l: readonly T[]): T => l[Math.floor(r() * l.length)];
     const rounds = Number(process.env.DIWAN_ROUNDS) || 3;
+    const seen: Record<string, number> = {};
     for (let round = 0; round < rounds; round++) {
       const st = await staff();
       const before = [await overview(st.cookie, "30"), await overview(st.cookie, "all")];
-      const shops = [await store(), await store()];
+      /* the second store's prices end on odd fils, a discount takes a share off and a big order's delivery is free */
+      const comb = { prod: true, order: true, ship: true };
+      const base = { method: "auto", type: 0, limit: 0, used: 0, active: true, comb };
+      const shops = [await store(), await store(10.335, [{ ...base, id: "a", name: "A", dtype: "order", kind: "percent", value: 15, minOrder: 11 }, { ...base, id: "s", name: "S", dtype: "ship", kind: "percent", value: 100, minOrder: 25 }])];
       const orders = new Map(shops.map((s) => [s.id, [] as Order[]]));
       const log: string[] = [];
       for (let i = 0; i < 45; i++) {
@@ -333,6 +347,7 @@ describe.skipIf(!ok)("Diwan's sales and Bastah Ship beside the merchant's figure
         for (const y of shops) {
           const [m, d] = [await merchant(y), await shopPage(y, st.cookie)];
           expect({ page: d.page, hand: d.hand }, why).toEqual({ page: m.page, hand: m.hand });
+          expect(await counts(y), why).toEqual(m.counts);
           figures.push(m);
         }
         const today = jordanDayNumber(Date.now());
@@ -343,6 +358,10 @@ describe.skipIf(!ok)("Diwan's sales and Bastah Ship beside the merchant's figure
         const off = await pool.query(`SELECT number, status, ship_state FROM store_orders WHERE account_id = ANY($1::bigint[]) AND ship_by = 'dukkan' AND (status = 'delivered') <> (ship_state = 'delivered') AND status NOT IN ('cancelled', 'refunded')`, [shops.map((y) => y.id)]);
         expect(off.rows, why).toEqual([]);
       }
+      /* the round had every kind of sum in it */
+      const { rows } = await pool.query(`SELECT count(*) FILTER (WHERE discount > 0)::int AS cut, count(*) FILTER (WHERE delivery_waived > 0)::int AS free, count(*) FILTER (WHERE status = 'delivered')::int AS sold FROM store_orders WHERE account_id = $1`, [shops[1].id]);
+      for (const k of ["cut", "free", "sold"]) seen[k] = (seen[k] ?? 0) + rows[0][k];
     }
+    expect(Math.min(seen.cut, seen.free, seen.sold), JSON.stringify(seen)).toBeGreaterThan(0);
   }, 170_000);
 });

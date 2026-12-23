@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Unsubscribe } from "@/components/Unsubscribe";
 import { unsubInfo } from "@/server/campaigns";
+import { langOr } from "@/components/langs";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 export default async function UnsubscribePage({ searchParams }: Props) {
   const sp = await searchParams;
   const token = typeof sp.t === "string" ? sp.t.slice(0, 200) : "";
-  const lang = sp.l === "en" ? "en" : "ar";
+  const lang = langOr(sp.l);
   /* the server couldn't look ("failed") is not a bad link: the page keeps the link, and its own request says if it still
      fails, with "Try again" */
   const info = token ? await unsubInfo(token).catch((e) => (console.error("[unsubscribe page]", (e as Error)?.message ?? e), "failed" as const)) : null;

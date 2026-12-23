@@ -1,5 +1,5 @@
 import type { NextRequest, NextResponse } from "next/server";
-import { accountBusy, answer, currentAccount, guarded, otherAccount, readJsonOr, sameOrigin, tooManyFor, unreadable, type SessionAccount } from "@/server/auth";
+import { accountBusy, answer, currentAccount, guarded, otherAccount, readJsonOr, sameOrigin, signedOut, tooManyFor, unreadable, type SessionAccount } from "@/server/auth";
 import { readSetting } from "@/server/settings";
 import { planHas, planOf, planRefusal } from "@/server/plans";
 import { cleanDomain, recordName } from "@/components/customDomain";
@@ -30,7 +30,7 @@ export const dynamic = "force-dynamic";
 async function domainCall(req: NextRequest, limit: { name: string; max: number; minutes: number } | null, offOk = false): Promise<{ a: SessionAccount; on: boolean } | NextResponse> {
   if (req.method !== "GET" && !sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "signed-out" }, 401);
+  if (!a) return signedOut(req);
   if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
   if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
   if (limit && tooManyFor(`${limit.name}:${a.id}`, limit.max, limit.minutes)) return answer({ result: "slow-down" }, 429);

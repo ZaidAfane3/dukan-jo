@@ -1,7 +1,7 @@
 import type { QueryResultRow } from "pg";
 import { EMPTY_POLICIES_SINCE, starterLegalPages } from "@/components/diwan/platformSettings";
-import { seal } from "./crypto";
 import { readSetting } from "./settings";
+import { addValue, savedValue } from "./store/values";
 
 /* A live store's return, terms and privacy pages are its own: when it goes live (its first design save, app/api/store),
    or for a store already live from before this rule the first time it is served or saved, a store that has not saved
@@ -15,17 +15,12 @@ type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: Query
 /** Keeps the starting legal pages for this account when it has no saved pages: the saved value now (the copy just made,
     or the one it had), or null when it could not be read */
 export async function keepLegalPages(q: Query, accountId: string | number): Promise<string | null> {
-  const has = await q.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-pages'`, [accountId]);
-  if (has.rows.length) return has.rows[0].value as string;
+  const has = await savedValue(q, accountId, "seen-pages");
+  if (has !== null) return has;
   const value = await startingPages(q, accountId);
-  const ins = await q.query(
-    `INSERT INTO store_data (account_id, key, value, plain_len) VALUES ($1, 'seen-pages', $2, $3) ON CONFLICT (account_id, key) DO NOTHING`,
-    [accountId, seal(value), value.length],
-  );
-  if (ins.rowCount) return value;
+  if (await addValue(q, accountId, "seen-pages", value)) return value;
   /* saved by him at the same moment: his copy stays */
-  const again = await q.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-pages'`, [accountId]);
-  return (again.rows[0]?.value as string | undefined) ?? null;
+  return savedValue(q, accountId, "seen-pages");
 }
 
 /** The pages (as saved text) of a store that has not saved any of its own */

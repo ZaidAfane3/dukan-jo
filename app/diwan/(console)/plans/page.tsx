@@ -8,6 +8,7 @@ import { ShopAndOwner } from "@/components/diwan/shopBits";
 import { PlansSkeleton } from "@/components/diwan/skeletons";
 import { Accent, Badge, chip, DataTable, ListBar, Loaded, LoadMore, PageHead, td, useFmt, useMore, useT, type Tone } from "@/components/diwan/ui";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
+import { SEARCH_BOX_MAX } from "@/components/limits";
 
 /* The stores by plan (owner, 22 Dec 2026): on the free start, in their days to choose a plan, with their orders paused,
    on each plan, and near or past their paid-until date (server/freeStart.ts, server/planRenewals.ts, components/plans.ts). A row opens the store's page,
@@ -60,7 +61,7 @@ export default function PlansPage() {
         filters={
           <input
             type="search"
-            maxLength={100}
+            maxLength={SEARCH_BOX_MAX}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={t("Store or its number", "المتجر أو رقمه")}

@@ -31,12 +31,11 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSP
 import { arCount, arFew, countNum } from "./arCount";
 import { DashModal } from "./DashModal";
 import { StatefulButton, useSaveState } from "./StatefulButton";
-import { onServer } from "./merchantApi";
+import { merchantCall, onServer } from "./merchantApi";
+import { whyRefused } from "./whyRefused";
 import { demoActive, demoOffText } from "./demoSandbox";
 import { isGuest } from "./guest";
-import { accountHeader, pullOnlineKeys, takeServerCopy } from "./serverSync";
-import { noteNoConnection } from "./connection";
-import { timeoutSignal } from "./timeoutSignal";
+import { pullOnlineKeys, takeServerCopy } from "./serverSync";
 import { merchantMoney } from "./moneyText";
 import { productsCopy } from "./productsContent";
 import { Skeleton } from "./Skeleton";
@@ -50,6 +49,7 @@ import { EmptyState } from "./dash/EmptyState";
 import { InstagramHowTo } from "./InstagramHowTo";
 import { XIcon } from "./productFields";
 import { icons } from "./storefront/parts";
+import { Jod } from "./Jod";
 
 /* the posts sent in one import call: small enough that a call ends well within a minute, pictures and all */
 const IMPORT_BATCH = 5;
@@ -232,29 +232,17 @@ const copy = {
   },
 };
 
-/* one call to app/api/instagram: its status and answer, or null when the server could not be reached */
-async function call(path: string, method: "GET" | "PUT" | "POST" | "DELETE", body?: unknown): Promise<{ status: number; data: Record<string, any> } | null> {
-  try {
-    const r = await fetch(path, {
-      method,
-      credentials: "same-origin",
-      cache: "no-store",
-      signal: timeoutSignal(WAIT),
-      headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...accountHeader() },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: r.status, data: ((await r.json().catch(() => ({}))) ?? {}) as Record<string, any> };
-  } catch {
-    noteNoConnection();
-    return null;
-  }
-}
+/* one call to app/api/instagram (merchantApi.ts), which can take longer than Bastah's own */
+const call = (path: string, method: "GET" | "PUT" | "POST" | "DELETE", body?: unknown) => merchantCall(path, method, body, { wait: WAIT });
 /* ---------------- without an account ---------------- */
 
 /* "continue without an account" (the owner's preview), not the tour: the button follows Diwan's switch, nothing is linked */
 const guestMode = () => !onServer() && !demoActive() && isGuest();
 
 const problemOf = (r: { data: Record<string, any> } | null) => (r === null ? "offline" : typeof r.data.result === "string" ? r.data.result : "other");
+/* the page's own words for it, else the ones every change has (whyRefused.ts) */
+const errorWords = (lang: Lang, why: string) =>
+  copy[lang].errors[why] ?? (whyRefused(lang, { status: why === "signed-out" || why === "other-device" ? 401 : why === "suspended" ? 423 : 200, data: { result: why } }) || copy[lang].errors.other);
 const wait = (ms: number) => new Promise((go) => setTimeout(go, ms));
 const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 /* a list of posts as the server gave it, each checked to have the fields the page reads */
@@ -340,7 +328,7 @@ export function InstagramLinked({ lang }: { lang: Lang }) {
     <span className="flex flex-wrap items-center gap-x-2 text-sm">
       <span className="text-muted">{t.connectedAs} <bdi dir="ltr">@{username}</bdi></span>
       <button type="button" onClick={() => void disconnect()} disabled={busy} className="font-semibold text-rose-700 hover:underline disabled:opacity-50">{t.disconnect}</button>
-      {problem && <span role="alert" className="w-full text-xs text-rose-700">{t.errors[problem] ?? t.errors.other}</span>}
+      {problem && <span role="alert" className="w-full text-xs text-rose-700">{errorWords(lang, problem)}</span>}
     </span>
   );
 }
@@ -366,6 +354,8 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   const [summary, setSummary] = useState<Summary | null>(null);
   /* while posts are being imported the pop-up stays open: closing it would not stop the calls on their way */
   const busy = useRef(false);
+  /* the posts sent in a call with no answer: one "already imported" later is that call's own */
+  const unsure = useRef(new Set<string>());
 
   /* ---- the review and its draft ---- */
   /* the tour keeps no draft (nothing of it is the merchant's) */
@@ -554,8 +544,10 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
         break;
       }
       if (r?.status === 200 && r.data.result === "ok") {
-        const added = (r.data.added ?? []) as string[];
-        const skipped = (r.data.skipped ?? []) as string[];
+        const had = (r.data.skipped ?? []) as string[];
+        const added = [...((r.data.added ?? []) as string[]), ...had.filter((id) => unsure.current.has(id))];
+        const skipped = had.filter((id) => !unsure.current.has(id));
+        batch.forEach((id) => unsure.current.delete(id));
         const failed = (r.data.failed ?? []) as { id: string; why: Fail }[];
         s.added += added.length;
         s.skipped += skipped.length;
@@ -580,6 +572,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
         }
       } else {
         const why = problemOf(r);
+        if (!r || r.status >= 500) batch.forEach((id) => unsure.current.add(id));
         /* Instagram no longer takes the token, or Diwan switched the import off: the rest can't go either */
         s.failed += ids.length - i;
         s.stopped = why === "token" ? "expired" : why;
@@ -620,9 +613,8 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
     if (!busy.current) onClose();
   };
   const fmt = merchantMoney;
-  const cur = pc.currency;
   const picked = open.filter((p) => chosen.has(p.id)).length;
-  const errorLine = problem && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{t.errors[problem] ?? t.errors.other}</p>;
+  const errorLine = problem && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{errorWords(lang, problem)}</p>;
   const ghost = "inline-flex h-11 items-center rounded-full border border-fg/20 px-5 text-sm font-semibold transition hover:bg-soft disabled:opacity-50";
   const ink = "ig-cta";
   /* (while importing it stays, even once every card has flown into the products) */
@@ -799,7 +791,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
                               </span>
                               <span className="ig-meta">
                                 <b dir="auto">{p.name}</b>
-                                <small>{p.price === null ? t.noPrice : <span dir="ltr">{fmt(p.price)} {cur}</span>}</small>
+                                <small>{p.price === null ? t.noPrice : <Jod num={fmt(p.price)} lang={lang} curAs="span" />}</small>
                               </span>
                             </label>
                           </li>
@@ -895,7 +887,7 @@ function Done({ lang, s, onShowHidden }: { lang: Lang; s: Summary; onShowHidden:
       <h3>{t.doneHead(s.added)}</h3>
       <p>{t.summary(s)}</p>
       {s.why.map((w) => <p key={w}>{t.why[w]}</p>)}
-      {s.stopped && <p className="font-semibold text-rose-700">{t.errors[s.stopped] ?? t.errors.other}</p>}
+      {s.stopped && <p className="font-semibold text-rose-700">{errorWords(lang, s.stopped)}</p>}
       {s.left > 0 && <p className="font-semibold text-dk-brand-ink">{t.left(s.left)}</p>}
       {s.added > 0 && <p>{t.hiddenNote} <HiddenLink lang={lang} go={onShowHidden} /></p>}
     </div>

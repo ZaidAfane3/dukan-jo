@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { readSetting } from "./settings";
+import { savedValue } from "./store/values";
 
 /* The product editor's «الإشعارات» / "Alerts" section can be switched off in Diwan (platform setting product_alerts).
    While it is off the merchant's page hides it, and the server does not take alert values from a save either: each
@@ -13,7 +14,7 @@ export const ALERT_START = { lowAt: 3, lowBy: "whatsapp", restockMin: 15, restoc
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
-const parse = (v: string | undefined): unknown => {
+const parse = (v: string | null | undefined): unknown => {
   try {
     return v ? JSON.parse(v) : null;
   } catch {
@@ -29,8 +30,7 @@ export async function keepAlertsWhenOff(c: { query: PoolClient["query"] }, accou
   if ((await readSetting("product_alerts", c)).on) return value;
   const incoming = parse(value);
   if (!Array.isArray(incoming)) return value;
-  const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
-  const stored = parse(rows[0]?.value as string | undefined);
+  const stored = parse(await savedValue(c, accountId, "seen-products"));
   const before = new Map<unknown, Obj>((Array.isArray(stored) ? stored : []).filter(isObj).map((p) => [p.id, p]));
   const out = incoming.map((p) => {
     if (!isObj(p)) return p;

@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { dateLocale } from "../content";
-import { CASH_WORDS, isCustomerStatus, statusWord, type CustomerStatus } from "../customerOrderWords";
+import { sendChange, type SendOptions } from "../sendChange";
+import { useBoxErrors, useSaid, useSending } from "../useSending";
+import { isOrderStatus, statusWord, type OrderStatus, payWord } from "../orderWords";
 import { DatePicker } from "../dash/DatePicker";
 import { secondsText } from "../arCount";
 import { codeDigits } from "../digits";
 import { feeOpenWords } from "../feeOpen";
-import { jordanText } from "../jordanTime";
+import { dateText } from "../jordanTime";
 import { latestBirthday } from "../records";
 import { jordanMobile, phoneError, typedPhone } from "../phone";
 import { sessionOver } from "../signedOut";
@@ -16,11 +17,12 @@ import { PaymentMark } from "../PaymentMethodIcon";
 import { lineName } from "../productWords";
 import { colourName, inLang, KNOWN_CITIES } from "../safeOrder";
 import type { NoticeWay } from "../orderNoticeRules";
-import { currency, moneyIn } from "./parts";
 import { RATING_TEXT_MAX, ratingAfter, type RatingForm } from "./ratingRules";
 import { ReturnRequest, type ReturnPolicy } from "./ReturnRequest";
 import { useStoreTone } from "./storeTone";
 import { useWindowFocus } from "./useWindowFocus";
+import { Jod } from "../Jod";
+import { SHOPPER_NAME_MAX, EMAIL_MAX } from "../limits";
 
 /* A shopper's account on Bastah stores (owner, 16 Dec 2026; the server side: server/shoppers.ts, app/api/shopper/*).
    One account across every Bastah store, by his mobile: made by his first order, signed in with his mobile and a 6-digit
@@ -104,7 +106,6 @@ const W = {
     beforeDelivery: feeOpenWords.ar.totalBefore,
     grand: "الإجمالي",
     payWith: "طريقة الدفع",
-    payNames: { cliq: "كليك", card: "بطاقة" },
     paid: "مدفوع",
     awaiting: "بانتظار الدفع",
     deliverTo: "توصيل إلى {city}",
@@ -218,7 +219,6 @@ const W = {
     beforeDelivery: feeOpenWords.en.totalBefore,
     grand: "Total",
     payWith: "Payment",
-    payNames: { cliq: "CliQ", card: "Card" },
     paid: "Paid",
     awaiting: "Awaiting payment",
     deliverTo: "Delivery to {city}",
@@ -350,14 +350,15 @@ async function notThisAccount(account: unknown): Promise<boolean> {
   return true;
 }
 
-async function post(url: string, body: unknown): Promise<{ status: number; json: Record<string, unknown> | null }> {
-  const r = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", accept: "application/json" }, body: JSON.stringify(body) });
-  return { status: r.status, json: (await r.json().catch(() => null)) as Record<string, unknown> | null };
+/* `status` 0: no answer came */
+async function post(url: string, body: unknown, o?: SendOptions): Promise<{ status: number; json: Record<string, unknown> | null }> {
+  const r = await sendChange(url, "POST", body, o);
+  return { status: r.status, json: r.data as Record<string, unknown> | null };
 }
 /** Signs out, and answers whether he is: only the server ends his session (its cookie can't be read or removed here).
     An answer lost on the way, or refused: the server is asked whether he is still signed in. */
 export async function signOutNow(): Promise<boolean> {
-  const r = await post("/api/shopper/logout", {}).catch(() => null);
+  const r = await post("/api/shopper/logout", {}, /* each sign-out is one of its own */ { fresh: true });
   if (sessionOver(r)) setOut();
   else await refreshShopper();
   return me.status === "out";
@@ -512,7 +513,7 @@ export function AccountButton({ lang, className, style, word = false, onOpen, on
           className="absolute top-full z-50 mt-2 w-64 overflow-hidden bg-white py-2 text-[var(--sf-text)] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.22),0_2px_6px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.06]"
           style={{ [side]: 0, borderRadius: "min(var(--sf-r2), 16px)" } as CSSProperties}
         >
-          {who.name && <p className="truncate px-4 pb-2 pt-1 text-xs font-semibold opacity-60">{hello(w.hello, who.name)}</p>}
+          {who.name && <p className="flex whitespace-pre px-4 pb-2 pt-1 text-xs font-semibold opacity-60">{hello(w.hello, who.name)}</p>}
           {MENU.map((m) => (
             <MenuRow key={m.tab} icon={m.icon} text={tabWord(m.tab, w)} onClick={() => go(m.tab)} />
           ))}
@@ -561,7 +562,7 @@ type Order = {
   number: number;
   store: { name: string; slug: string };
   created: number;
-  status: CustomerStatus;
+  status: OrderStatus;
   items: { name: string; qty: number; price: number; size?: string; colour?: { ar: string; en: string }; image?: string }[];
   subtotal: number;
   discount: number;
@@ -585,9 +586,9 @@ type Rating = NonNullable<Order["rating"]>;
 /* the rating as the server saved it (null: none) and the order's status now, when the answer said it */
 type Rated = (r: Rating | null, status?: Order["status"]) => void;
 
-/* how it reaches him, for its status and payment words (components/customerOrderWords.ts) */
+/* how it reaches him, for its status and payment words (components/orderWords.ts) */
 const wayOf = (o: Order): NoticeWay => (o.noShip ? "none" : o.fulfil);
-const payNameOf = (o: Order, lang: Lang) => (o.pay === "cash" ? CASH_WORDS[wayOf(o)][lang] : W[lang].payNames[o.pay]);
+const payNameOf = (o: Order, lang: Lang) => payWord(o.pay, wayOf(o), lang);
 /* a line about an order no longer finished, with the finished status as this order names it */
 const doneIn = (line: string, o: Order, lang: Lang) => {
   const done = statusWord("delivered", wayOf(o), lang);
@@ -646,7 +647,7 @@ export function AccountView({ tab, lang, prices, compact, slug, policy, onTab, o
       ) : (
         <div className={compact ? "" : "grid grid-cols-[240px_minmax(0,1fr)] items-start gap-8"}>
           <nav aria-label={w.menu} className={compact ? `-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]` : `${card} sticky top-[calc(var(--sf-head,0px)+1.5rem)] p-2`} style={compact ? undefined : cardRadius}>
-            {!compact && who.name && <p className="truncate px-3 pb-2 pt-2 text-sm font-bold" style={{ fontFamily: "var(--sf-heading)" }}>{hello(w.hello, who.name)}</p>}
+            {!compact && who.name && <p className="flex whitespace-pre px-3 pb-2 pt-2 text-sm font-bold" style={{ fontFamily: "var(--sf-heading)" }}>{hello(w.hello, who.name)}</p>}
             {MENU.map((m) => {
               const on = m.tab === shown;
               return (
@@ -718,8 +719,11 @@ function SignIn({ lang, onDone, onClose }: { lang: Lang; onDone: () => void; onC
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  /* (the mobile and the code can't change while they are sent: what the page says next is about them) */
+  const form = useSending();
+  const [error, setError] = useSaid([step, phone, code]);
+  /* a code sent whose answer was lost */
+  const lost = useRef(false);
   const [wait, setWait] = useState(0);
   const codeBox = useRef<HTMLInputElement>(null);
   const phoneBox = useRef<HTMLInputElement>(null);
@@ -736,35 +740,27 @@ function SignIn({ lang, onDone, onClose }: { lang: Lang; onDone: () => void; onC
   const send = async () => {
     setError("");
     if (!jordanMobile(phone)) return setError(phoneError[lang]);
-    setBusy(true);
-    try {
-      const r = await post("/api/shopper/code", { phone, lang });
-      if (r.json?.result === "sent") {
-        setStep("code");
-        setCode("");
-        setWait(typeof r.json.resend === "number" ? r.json.resend : 60);
-      } else setError(why(r.status, r.json?.result));
-    } catch {
-      setError(w.net);
-    } finally {
-      setBusy(false);
-    }
+    const r = await form.send(() => post("/api/shopper/code", { phone, lang }));
+    if (!r) return;
+    if (r.json?.result !== "sent") return setError(why(r.status, r.json?.result));
+    form.reset();
+    setStep("code");
+    setCode("");
+    setWait(typeof r.json.resend === "number" ? r.json.resend : 60);
   };
   const check = async () => {
     setError("");
     if (!/^\d{6}$/.test(code)) return setError(w.codeShort);
-    setBusy(true);
-    try {
-      const r = await post("/api/shopper/verify", { phone, code });
-      if (r.json?.result === "ok") {
-        await refreshShopper();
-        onDone();
-      } else setError(r.json?.result === "wrong" || r.json?.result === "invalid" ? w.wrong : why(r.status, r.json?.result));
-    } catch {
-      setError(w.net);
-    } finally {
-      setBusy(false);
-    }
+    const r = await form.send(() => post("/api/shopper/verify", { phone, code }));
+    if (!r) return;
+    const ok = r.json?.result === "ok";
+    /* no answer, now or the time before: that try may have signed him in and used the code up, so "wrong" would not be
+       true. The server is asked who is signed in */
+    const unsure = r.status === 0 || r.status >= 500;
+    if (ok || unsure || lost.current) await refreshShopper();
+    if (ok || ((unsure || lost.current) && me.status === "in")) return onDone();
+    lost.current = unsure;
+    setError(r.json?.result === "wrong" || r.json?.result === "invalid" ? w.wrong : why(r.status, r.json?.result));
   };
   const shownPhone = `0${jordanMobile(phone)}`.replace(/^(\d{3})(\d{3})(\d{4})$/, "$1 $2 $3");
 
@@ -779,10 +775,11 @@ function SignIn({ lang, onDone, onClose }: { lang: Lang; onDone: () => void; onC
         <Heading>{step === "phone" ? w.signIn : w.codeTitle}</Heading>
         <p className="mb-6 text-sm leading-relaxed opacity-75">{w.together}</p>
         <form
+          ref={form.hold}
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            if (!busy) void (step === "phone" ? send() : check());
+            void (step === "phone" ? send() : check());
           }}
         >
           {step === "phone" ? (
@@ -798,7 +795,7 @@ function SignIn({ lang, onDone, onClose }: { lang: Lang; onDone: () => void; onC
                   autoComplete="tel-national"
                   placeholder="7X XXX XXXX"
                   value={phone}
-                  onChange={(e) => { setPhone(typedPhone(e.target.value)); setError(""); }}
+                  onChange={(e) => setPhone(typedPhone(e.target.value))}
                   aria-invalid={!!error || undefined}
                   aria-describedby="shopper-phone-hint"
                   className={field}
@@ -819,7 +816,7 @@ function SignIn({ lang, onDone, onClose }: { lang: Lang; onDone: () => void; onC
                 autoComplete="one-time-code"
                 placeholder="••••••"
                 value={code}
-                onChange={(e) => { setCode(codeDigits(e.target.value)); setError(""); }}
+                onChange={(e) => setCode(codeDigits(e.target.value))}
                 aria-invalid={!!error || undefined}
                 className={`${field} text-center text-xl font-bold tracking-[0.5em]`}
                 style={fieldRadius}
@@ -827,16 +824,16 @@ function SignIn({ lang, onDone, onClose }: { lang: Lang; onDone: () => void; onC
             </>
           )}
           {error && <p role="alert" className="mt-3 text-sm font-semibold" style={{ color: RED }}>{error}</p>}
-          <button type="submit" disabled={busy} className={`${primaryBtn} mt-6 w-full`} style={primaryStyle}>
-            {busy ? (step === "phone" ? w.sending : w.checking) : step === "phone" ? w.sendCode : w.confirm}
+          <button type="submit" disabled={form.busy} data-save-state="" className={`${primaryBtn} mt-6 w-full`} style={primaryStyle}>
+            {form.busy ? (step === "phone" ? w.sending : w.checking) : step === "phone" ? w.sendCode : w.confirm}
           </button>
         </form>
         {step === "code" ? (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
-            <button type="button" disabled={wait > 0 || busy} onClick={() => void send()} className="font-bold text-[var(--sf-primarytext,var(--sf-primary))] hover:underline disabled:font-medium disabled:text-sf-text/50 disabled:no-underline">
+            <button type="button" disabled={wait > 0 || form.busy} onClick={() => void send()} className="font-bold text-[var(--sf-primarytext,var(--sf-primary))] hover:underline disabled:font-medium disabled:text-sf-text/50 disabled:no-underline">
               {wait > 0 ? w.resendIn.replace("{s}", secondsText(wait, lang)) : w.resend}
             </button>
-            <button type="button" onClick={() => { setStep("phone"); setError(""); }} className="font-semibold opacity-70 hover:underline">{w.changeNumber}</button>
+            <button type="button" disabled={form.busy} onClick={() => setStep("phone")} className="font-semibold opacity-70 hover:underline">{w.changeNumber}</button>
           </div>
         ) : (
           <p className="mt-5 text-xs leading-relaxed opacity-60">{w.madeByOrder}</p>
@@ -849,19 +846,18 @@ function SignIn({ lang, onDone, onClose }: { lang: Lang; onDone: () => void; onC
 /* ---------------- his orders, in every Bastah store ---------------- */
 
 /* "Hello {name}" with the name isolated (<bdi>), so an Arabic name in an English store (or the other way) keeps the line's
-   own direction and alignment */
+   own direction and alignment. In a flex line: a long name is cut at its own end, never at its first letters */
 const hello = (line: string, name: string) => {
   const [a, b = ""] = line.split("{name}");
   return (
     <>
       {a}
-      <bdi>{name}</bdi>
+      <bdi className="cut-end">{name}</bdi>
       {b}
     </>
   );
 };
-/* the app's one way to write a date (components/content.ts dateLocale: يناير…ديسمبر, Latin digits) */
-const dateIn = (ms: number, lang: Lang) => jordanText(ms, dateLocale(lang), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const dateIn = (ms: number, lang: Lang) => dateText(ms, lang, "weekdayDay");
 
 function OrdersPage({ lang, prices, pending, compact }: { lang: Lang; prices: Lang; pending: boolean; compact: boolean }) {
   const w = W[lang];
@@ -886,9 +882,7 @@ function OrdersPage({ lang, prices, pending, compact }: { lang: Lang; prices: La
   }, [load]);
   const list = (orders ?? []).filter((o) => !pending || o.awaitingPayment);
   const money = (n: number) => (
-    <span dir="ltr" className="whitespace-nowrap">
-      {moneyIn(n, prices)} <small className="font-semibold opacity-60">{currency(prices)}</small>
-    </span>
+    <Jod n={n} lang={prices} className="whitespace-nowrap" curClass="font-semibold opacity-60" />
   );
   return (
     <section aria-labelledby="shopper-orders-h">
@@ -936,14 +930,14 @@ function OrdersPage({ lang, prices, pending, compact }: { lang: Lang; prices: La
                     aria-expanded={isOpen}
                     aria-controls={`order-${o.key}`}
                     onClick={() => setOpen(isOpen ? null : o.key)}
-                    className={`w-full px-5 py-4 text-start ${compact ? "flex flex-col gap-1.5" : "grid grid-cols-[1.1fr_1.3fr_1.3fr_1fr_1.6fr_24px] items-center gap-4"} text-sm`}
+                    className={`w-full px-5 py-4 text-start ${compact ? "flex flex-col gap-1.5" : /* beside the menu on a tablet the row has no room for its columns: stacked, as on a phone */ "flex flex-col gap-1.5 lg:grid lg:grid-cols-[1.1fr_1.3fr_1.3fr_1fr_1.6fr_24px] lg:items-center lg:gap-4"} text-sm`}
                   >
                     <span dir="ltr" className={`font-extrabold ${compact ? "" : "text-start"}`}>#{o.number}</span>
-                    <span className="truncate font-semibold"><bdi>{o.store.name}</bdi></span>
+                    <span className="truncate font-semibold"><bdi className="cut-end">{o.store.name}</bdi></span>
                     <StatusTag status={o.status} way={wayOf(o)} awaiting={o.awaitingPayment && !pending} lang={lang} />
                     <span className="font-semibold">{money(o.total)}</span>
                     <span className="opacity-75">{dateIn(o.created, lang)}</span>
-                    {!compact && <span className={`justify-self-end transition-transform ${isOpen ? "rotate-90" : ""}`}>{I.chevron}</span>}
+                    {!compact && <span className={`hidden justify-self-end transition-transform lg:block ${isOpen ? "rotate-90" : ""}`}>{I.chevron}</span>}
                   </button>
                   {pending && <HowToPay o={o} lang={lang} />}
                   {isOpen && <OrderDetails id={`order-${o.key}`} o={o} lang={lang} money={money} onRated={(rating, status) => setOrders((l) => l?.map((x) => (x.key === o.key ? { ...x, rating: rating ?? undefined, ...(status ? { status } : {}) } : x)) ?? l)} />}
@@ -1014,7 +1008,7 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
               <span aria-hidden className="h-12 w-12 shrink-0" style={{ background: TINT, borderRadius: "var(--sf-ri)" }} />
             )}
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold"><bdi>{lineName(it, lang)}</bdi></span>
+              <span className="block truncate font-semibold"><bdi className="cut-end">{lineName(it, lang)}</bdi></span>
               <span className="block text-xs opacity-65">
                 {w.qty}: {it.qty}
                 {it.size ? ` · ${w.size}: ${it.size}` : ""}
@@ -1027,7 +1021,7 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
       </ul>
       <div className="mt-3 space-y-1.5 border-t border-black/[0.06] pt-3">
         {row(w.subtotal, money(o.subtotal))}
-        {o.discount > 0 && row(w.discount, <span dir="ltr" className="whitespace-nowrap">−{money(o.discount)}</span>)}
+        {o.discount > 0 && row(w.discount, money(-o.discount))}
         {/* the same words as the checkout and the emailed receipt */}
         {o.fulfil === "delivery" && !o.noShip && row(w.delivery, o.delivery > 0 ? money(o.delivery) : o.feeOpen ? w.feeByStore : w.free)}
         {row(o.feeOpen ? w.beforeDelivery : w.grand, money(o.total), true)}
@@ -1056,7 +1050,7 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
           <p className="font-bold">
             {w.nextCode} <bdi dir="ltr" className="select-all">{o.nextCode.code}</bdi>
           </p>
-          <p className="mt-0.5 text-xs opacity-80">{w.nextCodeUntil.replace("{date}", new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-ca-gregory-nu-latn" : "en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${o.nextCode.ends}T00:00:00Z`)))}</p>
+          <p className="mt-0.5 text-xs opacity-80">{w.nextCodeUntil.replace("{date}", dateText(o.nextCode.ends, lang, "day"))}</p>
         </div>
       )}
       {/* rated once it was delivered: his rating stays his to hide or delete whatever the order's status now */}
@@ -1096,7 +1090,7 @@ function RateOrder({ o, lang, onRated }: { o: Order; lang: Lang; onRated: Rated 
      was saved, or nothing when he never rated it, and the form then closes). Answers whether what he sent is what was
      saved, and whether he changed the form since (`sent`: as it was then). */
   const settle = (json: Record<string, unknown> | null, sent: RatingForm): { kept: boolean; changed: boolean } => {
-    const st = isCustomerStatus(json?.status) ? json.status : undefined;
+    const st = isOrderStatus(json?.status) ? json.status : undefined;
     const r = json?.rating && typeof json.rating === "object" ? (json.rating as Record<string, unknown>) : null;
     const saved: Rating | null = r && typeof r.stars === "number" && typeof r.text === "string" ? { stars: r.stars, text: r.text, show: r.show === true } : null;
     onRated(saved, st);
@@ -1238,7 +1232,7 @@ function ProfilePage({ lang }: { lang: Lang }) {
   /* the form as it is now, for a save's answer: what he typed while it was saving stays */
   const pNow = useRef<Profile | null>(null);
   pNow.current = p;
-  const [errors, setErrors] = useState<string[]>([]);
+  const [errors, setErrors] = useBoxErrors<{ firstName?: string; email?: string; birthday?: string }>({ firstName: p?.firstName, email: p?.email, birthday: p?.birthday });
   const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const box = useRef<HTMLFormElement>(null);
   const tone = useStoreTone(box, !!p);
@@ -1252,7 +1246,6 @@ function ProfilePage({ lang }: { lang: Lang }) {
   if (!p) return <p role="status" className="py-10 text-center text-sm opacity-60">{w.loading}</p>;
   const edit = (k: keyof Profile, v: string) => {
     setP({ ...p, [k]: v });
-    setErrors((e) => e.filter((x) => x !== k));
     if (state !== "saving") setState("idle");
   };
   const save = async () => {
@@ -1264,12 +1257,14 @@ function ProfilePage({ lang }: { lang: Lang }) {
         /* a change typed while it was saving stays, and the button offers Save again; otherwise the saved values show */
         const changed = JSON.stringify(pNow.current) !== JSON.stringify(sent);
         if (r.json.profile && !changed) setP(r.json.profile as Profile);
-        setErrors([]);
+        setErrors({});
         setState(changed ? "idle" : "saved");
         void refreshShopper();
       } else if (r.status === 401) void refreshShopper(true);
       else if (r.json?.result === "invalid" && Array.isArray(r.json.fields)) {
-        setErrors(r.json.fields as string[]);
+        /* (a box he corrected while it was saving is not the one refused) */
+        const bad = (r.json.fields as (keyof Profile)[]).filter((k) => pNow.current?.[k] === sent[k]);
+        setErrors({ ...(bad.includes("firstName") ? { firstName: w.errFirst } : {}), ...(bad.includes("email") ? { email: w.errEmail } : {}), ...(bad.includes("birthday") ? { birthday: w.errBirthday } : {}) });
         setState("idle");
       } else {
         /* another shopper is signed in now: nothing was saved, and the page opens again as that person's */
@@ -1280,7 +1275,7 @@ function ProfilePage({ lang }: { lang: Lang }) {
       setState("failed");
     }
   };
-  const err = (k: string, text: string) => (errors.includes(k) ? <p role="alert" className="mt-1.5 text-xs font-semibold" style={{ color: RED }}>{text}</p> : null);
+  const err = (k: keyof typeof errors) => (errors[k] ? <p role="alert" className="mt-1.5 text-xs font-semibold" style={{ color: RED }}>{errors[k]}</p> : null);
   const label = "mb-2 block text-sm font-bold";
   return (
     <section aria-labelledby="shopper-profile-h">
@@ -1298,12 +1293,12 @@ function ProfilePage({ lang }: { lang: Lang }) {
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
             <label htmlFor="sh-first" className={label}>{w.firstName}</label>
-            <input id="sh-first" dir="auto" autoComplete="given-name" maxLength={40} value={p.firstName} onChange={(e) => edit("firstName", e.target.value)} aria-invalid={errors.includes("firstName") || undefined} className={field} style={fieldRadius} />
-            {err("firstName", w.errFirst)}
+            <input id="sh-first" dir="auto" autoComplete="given-name" maxLength={SHOPPER_NAME_MAX} value={p.firstName} onChange={(e) => edit("firstName", e.target.value)} aria-invalid={!!errors.firstName || undefined} className={field} style={fieldRadius} />
+            {err("firstName")}
           </div>
           <div>
             <label htmlFor="sh-last" className={label}>{w.lastName}</label>
-            <input id="sh-last" dir="auto" autoComplete="family-name" maxLength={40} value={p.lastName} onChange={(e) => edit("lastName", e.target.value)} className={field} style={fieldRadius} />
+            <input id="sh-last" dir="auto" autoComplete="family-name" maxLength={SHOPPER_NAME_MAX} value={p.lastName} onChange={(e) => edit("lastName", e.target.value)} className={field} style={fieldRadius} />
           </div>
         </div>
         <div>
@@ -1313,8 +1308,8 @@ function ProfilePage({ lang }: { lang: Lang }) {
         </div>
         <div>
           <label htmlFor="sh-email" className={label}>{w.email}</label>
-          <input id="sh-email" dir="ltr" type="email" inputMode="email" autoComplete="email" maxLength={254} placeholder="name@example.com" value={p.email} onChange={(e) => edit("email", e.target.value)} aria-invalid={errors.includes("email") || undefined} className={`${field} text-start`} style={fieldRadius} />
-          {err("email", w.errEmail)}
+          <input id="sh-email" dir="ltr" type="email" inputMode="email" autoComplete="email" maxLength={EMAIL_MAX} placeholder="name@example.com" value={p.email} onChange={(e) => edit("email", e.target.value)} aria-invalid={!!errors.email || undefined} className={`${field} text-start`} style={fieldRadius} />
+          {err("email")}
         </div>
         {/* the tone here too: the field's open / focus ring reads --primary */}
         <div style={tone}>
@@ -1327,11 +1322,11 @@ function ProfilePage({ lang }: { lang: Lang }) {
             lang={lang}
             min="1900-01-01"
             max={latestBirthday()}
-            aria-invalid={errors.includes("birthday") || undefined}
+            aria-invalid={!!errors.birthday || undefined}
             tone={tone}
             className="!h-12 !rounded-[var(--sf-ri)] !border-black/20 !text-[15px] !text-[var(--sf-text)] [font-family:inherit] focus-visible:!border-[var(--sf-primary)] focus-visible:!shadow-[0_0_0_3px_color-mix(in_srgb,var(--sf-primary)_30%,transparent)]"
           />
-          {err("birthday", w.errBirthday)}
+          {err("birthday")}
         </div>
         <fieldset>
           <legend className={label}>{w.gender}</legend>
@@ -1391,13 +1386,10 @@ function SettingsPage({ lang, onGone }: { lang: Lang; onGone: () => void }) {
       const r = await post("/api/shopper/promo", { account, on: want });
       if (r.json?.result !== "ok") {
         setP({ ...p, promo: !want });
-        setProblem(r.status === 401 ? "" : w.errSave);
+        setProblem(r.status === 401 ? "" : r.status === 0 ? w.net : w.errSave);
         if (r.status === 401) void refreshShopper(true);
         if (r.json?.result === "other-account") await refreshShopper();
       }
-    } catch {
-      setP({ ...p, promo: !want });
-      setProblem(w.net);
     } finally {
       setBusy(false);
     }
@@ -1424,9 +1416,7 @@ function SettingsPage({ lang, onGone }: { lang: Lang; onGone: () => void }) {
         setAsk(false);
         await refreshShopper();
       }
-      setProblem(w.errSave);
-    } catch {
-      setProblem(w.net);
+      setProblem(r.status === 0 ? w.net : w.errSave);
     } finally {
       setRemoving(false);
     }

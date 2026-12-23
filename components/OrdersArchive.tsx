@@ -7,9 +7,10 @@
    switch the archive off (platform setting order_archive): then the page says so and the server refuses every change. */
 
 import { useEffect, useMemo, useState } from "react";
+import { merchantCall } from "./merchantApi";
 import Link from "next/link";
-import { brandName, dateLocale } from "./content";
-import { JORDAN_TZ, jordanDaysAgo } from "./jordanTime";
+import { brandName } from "./content";
+import { jordanDaysAgo, dateText } from "./jordanTime";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
@@ -26,6 +27,7 @@ import { OrderInvoice } from "./InvoiceSheet";
 import { Skeleton } from "./Skeleton";
 import { ConfirmMove, IC, Money, OrderPanel, StagePill, Toasts, TwoTone, keyOf, piecesOf, placeOf, useToasts, type ConfirmAsk, type Row } from "./OrderBoard";
 import { PayReceived, orderNow, sendPaid } from "./OrderPaid";
+import { whyRefused } from "./whyRefused";
 import { shortText } from "./orderStock";
 import { pullOnlineKeys } from "./serverSync";
 import "./orders.css";
@@ -141,10 +143,9 @@ export function OrdersArchive() {
     void load(next).then((ok) => setRestFailed(!ok)).finally(() => setMore(false));
   }, [filtering, next, more, restFailed]);
   const list = searched.filter(filterBox.match);
-  const monthOf = new Intl.DateTimeFormat(dateLocale(lang), { month: "long", year: "numeric", timeZone: JORDAN_TZ });
   const byMonth = new Map<string, Row[]>();
   for (const x of list) {
-    const m = monthOf.format(x.created);
+    const m = dateText(x.created, lang, "month");
     byMonth.set(m, [...(byMonth.get(m) ?? []), x]);
   }
   const months = [...byMonth];
@@ -155,11 +156,11 @@ export function OrdersArchive() {
      now, so it does not leave again at once. */
   const putBack = async (row: Row) => {
     if (row.serverId) {
-      const r = await fetch("/api/orders/archive", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [row.serverId], archived: false }) }).catch(() => null);
-      if (!r?.ok) return toast(o.statusFailed, "", true);
+      const r = await merchantCall("/api/orders/archive", "POST", { ids: [row.serverId], archived: false });
+      if (r?.status !== 200) return toast(whyRefused(lang, r) || o.statusFailed, "", true);
       setRows((l) => l.filter((x) => x.serverId !== row.serverId));
       setFound((f) => f && { ...f, rows: f.rows.filter((x) => x.serverId !== row.serverId) });
-      const now = serverRows(((await r.json().catch(() => null)) as { stayed?: unknown } | null)?.stayed)[0];
+      const now = serverRows(r.data.stayed)[0];
       if (now) {
         if (selected === keyOf(row)) setSelected(null);
         return toast(b.backAlready.replace("{n}", String(row.id)).replace("{status}", o.statuses[now.status]), "", true);
@@ -194,7 +195,7 @@ export function OrdersArchive() {
   /* «تم استلام الدفع»: the customer of a delivered card or CliQ order paid after it left the board */
   const markPaid = async (row: Row) => {
     if (!row.serverId) return;
-    const r = await sendPaid(row.serverId);
+    const r = await sendPaid(row.serverId, lang);
     /* the order as it is now; one no longer in the archive leaves the list */
     const take = (to: (x: Row) => Row | null) => {
       const one = (x: Row) => (x.serverId === row.serverId ? to(x) ?? [] : x);
@@ -207,7 +208,7 @@ export function OrdersArchive() {
       return;
     }
     if (r.why === "no-stock") return toast(shortText(r.short, lang), "", true);
-    if (r.why === "failed") return toast(o.payFailed, "", true);
+    if (r.why === "failed") return toast(r.text, "", true);
     toast(o.statusChanged, "", true);
     const got = await orderNow(row);
     if (got) take(() => (got.archived ? got : null));

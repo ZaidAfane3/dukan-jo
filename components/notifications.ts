@@ -1,9 +1,12 @@
-import { arCount, countNum } from "./arCount";
+import { countNum, spanText, arForm } from "./arCount";
+import { merchantCall } from "./merchantApi";
 import { onAccountChange } from "./accountChange";
-import { content, dateLocale, type Lang } from "./content";
+import { content, type Lang } from "./content";
 import { demoActive, signedInAs } from "./demoSandbox";
 import { bounceIfSuspended } from "./suspended";
-import { merchantMoney } from "./moneyText";
+import { jodText, MERCHANT_MONEY } from "./moneyText";
+import { dateText } from "./jordanTime";
+import { howPaid } from "./orderWords";
 
 /* The bell's list. Two sources, shown as one list:
    - this browser session: pages add to it when something happens here (a task is finished, a coupon is created, ...).
@@ -175,15 +178,8 @@ export async function fetchContactNotice(id: string): Promise<AppNotification | 
 
 /* (in parts of up to 100 ids, what the server takes at once: "mark all as read" may hold more) */
 function markServer(body: { ids: string[] }) {
-  for (let i = 0; i < body.ids.length; i += 100)
-    fetch("/api/notifications/read", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ids: body.ids.slice(i, i + 100) }),
-    }).catch(() => {
-      /* offline: it shows as unread again on the next fetch */
-    });
+  /* (offline: it shows as unread again on the next fetch) */
+  for (let i = 0; i < body.ids.length; i += 100) void merchantCall("/api/notifications/read", "POST", { ids: body.ids.slice(i, i + 100) }, { fresh: true });
 }
 
 /* ---------------- the list ---------------- */
@@ -290,9 +286,7 @@ export function notificationLink(item: AppNotification): string | null {
     form (content.ts notifications.remindAllSent; in Arabic سلة واحدة, سلتين, 3 to 10 سلات, 11 and up سلة) */
 function remindAllText(n: number, lang: Lang): string {
   const w = content[lang].notifications.remindAllSent;
-  const rest = n % 100;
-  const t = n === 1 ? w.one : n === 2 ? w.two : rest >= 3 && rest <= 10 ? w.few : w.many;
-  return t.split("{n}").join(countNum(n));
+  return w[arForm(n)].split("{n}").join(countNum(n));
 }
 
 /** The text of a notification from the server, in the merchant's language (content.ts, notifications.server), and of
@@ -308,7 +302,7 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
   const note = p.note ? `${w.sep}${iso(p.note)}` : "";
   /* an amount the server sent ("14.475", or "22.000" in older notices) written as on the merchant's other pages ("14.475",
      "22.00") */
-  const amount = (v: string | undefined) => iso(v !== undefined && /^\d+(\.\d+)?$/.test(v) ? merchantMoney(Number(v)) : v ?? "");
+  const amount = (v: string | undefined) => iso(v !== undefined && /^\d+(\.\d+)?$/.test(v) ? jodText(Number(v), lang, MERCHANT_MONEY) : v ?? "");
   switch (item.kind) {
     case "remindAllSent":
       return remindAllText(Math.max(0, Math.floor(Number(p.n) || 0)), lang);
@@ -330,7 +324,7 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return w.supportViewed;
     case "orderPlaced": {
       /* how it is paid: cash on delivery (on pickup, or just cash with nothing to deliver), or waiting for a card or CliQ payment; nothing in older notices */
-      const how = p.pay === "cash" ? w.orderHow[p.fulfil === "pickup" || p.fulfil === "none" ? p.fulfil : "cash"] : p.pay === "card" || p.pay === "cliq" ? w.orderHow[p.pay] : "";
+      const how = howPaid(p.pay, p.fulfil, lang);
       return fill(w.orderPlaced, { total: amount(p.total), how: how ? `${lang === "ar" ? "، " : ", "}${how}` : "" });
     }
     case "shipDelivered":
@@ -356,7 +350,7 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return fill(w.contactMessage, { contact: p.subject ? `${w.sep}${iso(p.subject)}` : "" });
     case "freeUsed": {
       const days = Number(p.days) || 0;
-      return fill(w.freeUsed, { orders: p.orders ?? "", days: lang === "ar" ? arCount(days, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يومًا" }) : days === 1 ? "1 day" : `${days} days` });
+      return fill(w.freeUsed, { orders: p.orders ?? "", days: spanText(days, "day", lang, { subject: true, alone: true }) });
     }
     case "returnRequested":
       return fill(w.returnRequested);
@@ -364,7 +358,7 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return w.freePaused;
     case "planEnding":
     case "planLate": {
-      const day = (d: unknown) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
+      const day = (d: unknown) => dateText(String(d ?? ""), lang, "dayMonth");
       const stops = p.stops ? w.planStops.replace("{date}", day(p.stops)) : "";
       const days = Number(p.days) || 0;
       return (item.kind === "planLate" ? w.planLate : days === 0 ? w.planEndsToday : w.planEnding).replace("{date}", day(p.until)) + stops;
@@ -373,7 +367,7 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return w.planPaused;
     case "storeBusy":
       /* the limit as a number with its thousands comma ("1,000"); 1,000 in a notice that somehow has none */
-      return fill(w.storeBusy, { max: (Number(p.max) || 1000).toLocaleString("en-US") });
+      return fill(w.storeBusy, { max: countNum(Number(p.max) || 1000) });
     default:
       return "";
   }

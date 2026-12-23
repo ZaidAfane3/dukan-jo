@@ -10,7 +10,12 @@ import { secondsText } from "./EmailCodeStep";
 import { FlagJO } from "./Flag";
 import { merchantCall, onServer } from "./merchantApi";
 import { isJordanMobile, phoneError, shownMobile, typedPhone } from "./phone";
+import { useLeaveGuard } from "./leaveGuard";
 import { usePrefs } from "./Prefs";
+import { useSending } from "./useSending";
+import { whyRefused } from "./whyRefused";
+import { arCount } from "./arCount";
+import { PASSWORD } from "./safe";
 
 /* Optional 2-step sign-in for merchants: after the password, every sign-in asks for a 6-digit code sent to the account's
    email, or by WhatsApp to a phone he verified (owner, 15 Dec 2026; the phone only while the server says it can be
@@ -173,8 +178,7 @@ const words = {
       n === 0 ? "لم يبقَ لديك أي رمز استرداد."
       : n === 1 ? "بقي لديك رمز استرداد واحد."
       : n === 2 ? "بقي لديك رمزان للاسترداد."
-      : n <= 10 ? `بقيت لديك ${n} رموز للاسترداد.`
-      : `بقي لديك ${n} رمزًا للاسترداد.`,
+      : `${n <= 10 ? "بقيت" : "بقي"} لديك ${arCount(n, { one: "", two: "", few: "رموز", many: "رمزًا" })} للاسترداد.`,
     alreadyOn: "التحقق بخطوتين مفعّل بالفعل (فُعّل من علامة تبويب أو جهاز آخر).",
     codesLost: "التحقق بخطوتين مفعّل، لكن تعذّر عرض رموز الاسترداد. أوقفه ثم فعّله من جديد لتحصل على رموز جديدة.",
     wrongRecovery: "رمز الاسترداد غير صحيح، أو سبق استخدامه.",
@@ -235,6 +239,11 @@ type Answer = { status: number; data: Record<string, unknown> } | null;
 /** What the section shows for the server's answer to "is it on?": hidden only for someone signed out; any other failure
     says so, with "Try again" */
 export const twoStepShown = (r: Answer): "on" | "off" | "hidden" | "failed" => (r?.status === 200 ? (r.data.on ? "on" : "off") : r?.status === 401 ? "hidden" : "failed");
+const leaveCodes = {
+  en: "These recovery codes won't be shown again. Leave without saving them?",
+  ar: "لن تظهر رموز الاسترداد هذه مرة أخرى. هل تريد الخروج دون حفظها؟",
+};
+
 /** Whether a press on "Turn on" may have worked without its answer (and its recovery codes) reaching this page. `was`:
     so for an earlier press; a refusal that comes from checking the form shows it is still off ("unavailable" too). */
 export const turnOnUnsure = (r: Answer, was: boolean): boolean => !r || (r.status >= 500 && r.data.result !== "unavailable") || (was && (r.status >= 500 || r.status === 429 || r.status === 401));
@@ -254,7 +263,17 @@ export function TwoStepSettings({ email }: { email?: string }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
+  /* one request at a time; the open form holds still meanwhile (a wrong code is emptied when the answer comes) */
+  const form = useSending();
+  const { busy } = form;
+  const ask = async (job: () => Promise<Answer>): Promise<Answer | undefined> => {
+    const r = await form.send(job);
+    /* the section stays open: ready for the next press at once */
+    if (r !== undefined) form.reset();
+    return r;
+  };
+  /* turning it on answers with recovery codes shown once: nothing leaves the page before they are here */
+  const [turning, setTurning] = useState(false);
   const [byRecovery, setByRecovery] = useState(false);
   /* turning it off: whether the last code asked for really went (if not, the form still opens for a recovery code),
      and where it went as the server names it (the email, or the phone partly hidden). `offInstead`: the code went to the
@@ -265,6 +284,9 @@ export function TwoStepSettings({ email }: { email?: string }) {
   const [offInstead, setOffInstead] = useState(false);
   const [offAsked, setOffAsked] = useState(false);
   const [codes, setCodes] = useState<string[] | null>(null);
+  /* the codes on screen, until he copied them (or said he saved them): leaving asks, as they are never shown again */
+  const [copied, setCopied] = useState(false);
+  useLeaveGuard(!!codes && !copied, turning, leaveCodes);
   /* a press on "Turn on" got no answer: it may be on, with recovery codes nobody saw (turnOnUnsure) */
   const unsure = useRef(false);
   const [left, setLeft] = useState<number | null>(null);
@@ -307,9 +329,8 @@ export function TwoStepSettings({ email }: { email?: string }) {
   const turningOnByPhone = step === "on" && by === "phone";
 
   const load = async () => {
-    setBusy(true);
-    const r = await merchantCall("/api/auth/totp/setup", "GET");
-    setBusy(false);
+    const r = await ask(() => merchantCall("/api/auth/totp/setup", "GET"));
+    if (r === undefined) return;
     setState(twoStepShown(r));
     if (r?.status !== 200) return;
     if (typeof r.data.recoveryLeft === "number") setLeft(r.data.recoveryLeft);
@@ -322,7 +343,8 @@ export function TwoStepSettings({ email }: { email?: string }) {
     void load();
   }, []);
 
-  const fail = (result: unknown, phone = false, recovery = false) =>
+  const fail = (r: Answer, phone = false, recovery = false) => {
+    const result = r?.data.result;
     setError(
       result === "wrong" || result === "wrong-code" ? w[wrongCodeWord(recovery, phone)]
       : result === "expired" ? w.expired
@@ -333,8 +355,9 @@ export function TwoStepSettings({ email }: { email?: string }) {
       : result === "slow-down" ? w.slow
       : result === "send-failed" ? (phone ? w.sendFailedPhone : w.sendFailed)
       : result === "unavailable" ? (phone ? w.unavailablePhone : w.unavailable)
-      : w.server,
+      : whyRefused(lang, r) || w.server,
     );
+  };
 
   const reset = () => {
     setStep(null);
@@ -391,14 +414,13 @@ export function TwoStepSettings({ email }: { email?: string }) {
     if (busy) return;
     if (!isJordanMobile(number)) return setError(phoneError[lang]);
     if (phoneWait && (again || numberTo)) return;
-    setBusy(true);
     setError("");
     setNote("");
-    const r = await merchantCall("/api/auth/totp/setup", "POST", { method: "phone", phone: number, send: true, lang });
-    setBusy(false);
+    const r = await ask(() => merchantCall("/api/auth/totp/setup", "POST", { method: "phone", phone: number, send: true, lang }, { fresh: true }));
+    if (r === undefined) return;
     if (r?.data.result === "already-on") return foundOn();
     if (r?.data.result === "slow-down") startPhoneWait();
-    if (r?.status !== 200) return fail(r?.data.result, true);
+    if (r?.status !== 200) return fail(r, true);
     startPhoneWait();
     setNumberTo(typeof r.data.to === "string" ? r.data.to : number);
     setCode("");
@@ -420,17 +442,16 @@ export function TwoStepSettings({ email }: { email?: string }) {
     }
     if (again && wait && !toEmail) return;
     const byEmail = toEmail || (again && offAsked);
-    setBusy(true);
     setError("");
     setNote("");
-    const r = await merchantCall("/api/auth/totp/disable", "POST", { send: true, lang, ...(byEmail ? { by: "email" } : {}) });
-    setBusy(false);
+    const r = await ask(() => merchantCall("/api/auth/totp/disable", "POST", { send: true, lang, ...(byEmail ? { by: "email" } : {}) }, { fresh: true }));
+    if (r === undefined) return;
     /* already off (in another tab) */
     if (r?.status === 200 && r.data.on === false) return nowOff();
     /* the email asked for could not go: the code already sent (to the phone) still works, so nothing else changes */
     if (byEmail && r?.status !== 200) {
       if (r?.data.result === "slow-down") startWait();
-      return fail(r?.data.result);
+      return fail(r);
     }
     const instead = r?.status === 200 && (r.data.instead === true || byEmail);
     setOffInstead(instead);
@@ -444,7 +465,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
     if (r?.status !== 200) {
       setOffSent(false);
       setByRecovery(true);
-      return fail(r?.data.result, r?.data.by === "phone");
+      return fail(r, r?.data.by === "phone");
     }
     startWait();
     setOffSent(true);
@@ -485,23 +506,25 @@ export function TwoStepSettings({ email }: { email?: string }) {
     );
 
   const finish = async () => {
-    setBusy(true);
     setError("");
     setNote("");
-    const r =
+    setTurning(true);
+    const r = await ask(() =>
       step === "on"
         ? by === "phone"
-          ? await merchantCall("/api/auth/totp/setup", "POST", { method: "phone", phone: number, code, password, lang })
-          : await merchantCall("/api/auth/totp/setup", "POST", { password, method: "email", lang })
-        : await merchantCall("/api/auth/totp/disable", "POST", { code, password });
-    setBusy(false);
+          ? merchantCall("/api/auth/totp/setup", "POST", { method: "phone", phone: number, code, password, lang })
+          : merchantCall("/api/auth/totp/setup", "POST", { password, method: "email", lang })
+        : merchantCall("/api/auth/totp/disable", "POST", { code, password }),
+    );
+    if (r === undefined) return;
+    setTurning(false);
     /* turned on meanwhile from another tab or device: nothing to do here */
     if (step === "on" && r?.data.result === "already-on") return foundOn();
     if (step === "on") unsure.current = turnOnUnsure(r, unsure.current);
     if (r?.status !== 200) {
       if (r?.data.result !== "wrong-password") setCode("");
       /* turning it off: by where the code really went (by email when WhatsApp failed or he asked, offInstead) */
-      return fail(r?.data.result, step === "on" ? by === "phone" : offByPhone, step === "off" && byRecovery);
+      return fail(r, step === "on" ? by === "phone" : offByPhone, step === "off" && byRecovery);
     }
     const turnedOn = step === "on";
     if (turnedOn) {
@@ -512,6 +535,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
     setNote(turnedOn ? w.nowOn : w.nowOff);
     if (turnedOn && Array.isArray(r.data.recoveryCodes)) {
       setCodes(r.data.recoveryCodes);
+      setCopied(false);
       setLeft(r.data.recoveryCodes.length);
     }
   };
@@ -578,6 +602,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
       {/* turning it on by phone, first the number: a code goes to it */}
       {turningOnByPhone && !numberTo && (
         <form
+          ref={form.hold}
           className="mt-5 max-w-md space-y-4"
           noValidate
           onSubmit={(e) => {
@@ -617,6 +642,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
 
       {step && (!turningOnByPhone || numberTo) && (
         <form
+          ref={form.hold}
           className="mt-5 max-w-md space-y-4"
           noValidate
           onSubmit={(e) => {
@@ -649,7 +675,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
               )}
             </div>
           )}
-          <input ref={passwordBox} id="two-step-password" type="password" autoComplete="current-password" aria-label={w.password} placeholder={w.password} value={password} maxLength={128} onChange={(e) => (setPassword(e.target.value), setError(""))} className={field} />
+          <input ref={passwordBox} id="two-step-password" type="password" autoComplete="current-password" aria-label={w.password} placeholder={w.password} value={password} maxLength={PASSWORD.max} onChange={(e) => (setPassword(e.target.value), setError(""))} className={field} />
           <div className="flex flex-wrap gap-3">
             <button type="submit" disabled={busy || !ready6 || !password} className={primary}>
               {step === "on" ? w.confirm : w.turnOff}
@@ -698,7 +724,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
         <div className="mt-5 space-y-3 rounded-xl bg-soft p-4">
           <p className="text-sm font-semibold">{w.codesTitle}</p>
           <p className="text-sm text-muted">{phoneOn ? w.codesHintPhone : w.codesHint}</p>
-          <ul dir="ltr" className="grid select-all grid-cols-2 gap-2 font-mono text-sm sm:grid-cols-5">
+          <ul dir="ltr" onCopy={() => setCopied(true)} className="grid select-all grid-cols-2 gap-2 font-mono text-sm sm:grid-cols-5">
             {codes.map((c) => (
               <li key={c} className="rounded-lg bg-card px-2 py-1.5 text-center">
                 {c}
@@ -708,7 +734,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
           <div className="flex flex-wrap gap-3">
             {/* the big copy button (components/CopyButton.tsx), one code per line; when the browser refuses, the codes
                 can still be selected (the list is select-all) */}
-            <CopyButton value={codes.join("\n")} label={w.copyAll} copiedLabel={w.copied} frame={ghost} />
+            <CopyButton value={codes.join("\n")} onCopied={() => setCopied(true)} label={w.copyAll} copiedLabel={w.copied} frame={ghost} />
             <button type="button" onClick={savedCodes} className={primary}>
               {w.saved}
             </button>

@@ -540,6 +540,9 @@ label[data-demo-off]::after {
 /* A switch or an upload box hides its real input (sr-only, absolutely positioned). The input must live inside its label, or a scrolling panel
    leaves it far below the page: pressing the switch then scrolls the whole page down, and the page grows an empty screen. */
 label:has(> .sr-only) { position: relative; }
+/* The same for hidden words in a table's cells (a payment logo's name): placed on the page instead, they made the whole page
+   as wide as the table on a phone. :where, so a cell's own class still places it. */
+:where(table :has(> .sr-only)) { position: relative; }
 
 /* A store's whole page inside a window on the home page: it glides down to the end and back up, slowly and without ever stopping
    (each turn is one smooth curve, there is no rest at the ends).
@@ -1336,6 +1339,10 @@ button[data-save-state="offline"] {
 .dz-stall:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .dz-stall, .dz-awning { transition: none; } }
 
+/* A name inside a line cut with "…" (truncate), in the other language than the page's: cut at the name's own end, and kept
+   on the line's side. Without it an Arabic name on an English page lost its first letters instead. On the name's <bdi>. */
+.cut-end { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: -webkit-match-parent; text-align: match-parent; }
+
 /* A dashboard table that ends in an amount (the Wallet's payments, the latest orders, the Orders list) on a phone: every
    column fits, so the amount and its status show without sliding; a way to pay is its mark alone (its name is still read
    out), and a status may take two lines */
@@ -1343,6 +1350,7 @@ button[data-save-state="offline"] {
   .dk-money-tbl :is(th, td) { padding-inline: 2px !important; }
   .dk-money-tbl th { font-size: 11px !important; white-space: normal !important; }
   .dk-money-tbl td { font-size: 12.5px !important; overflow-wrap: anywhere; }
+  .dk-money-tbl td bdi { overflow-wrap: break-word; }
   .dk-money-tbl td:first-child { white-space: nowrap; }
   .dk-money-tbl :is(td:last-child, .dk-stage) { overflow-wrap: normal; white-space: normal !important; }
   .dk-money-tbl .dk-way > span ~ span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

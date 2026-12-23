@@ -5,6 +5,8 @@ import { VISIT_KINDS, VISIT_SOURCES, VISITS_DAYS_KEPT, type VisitCounts, type Vi
 import { visitorIp } from "./auth";
 import { blind } from "./crypto";
 import { db } from "./db";
+import { storeToday } from "@/components/jordanTime";
+import { JORDAN_TODAY, jordanMoment, jordanClock, jordanDate } from "./jordanSql";
 
 /* Visitors of the stores at their addresses (app/[slug]), counted for their merchants (GET /api/visits).
 
@@ -31,12 +33,10 @@ import { db } from "./db";
    separate job). The daily rows are kept for good. Because a key only lives one day, the visitors of 7 or 30 days are
    the days' visitors added up: someone who came on three days counts three times. */
 
-const TZ = "Asia/Amman";
 /* the start of today in Jordan, and of yesterday, as times */
-const YESTERDAY = `((date_trunc('day', now() AT TIME ZONE '${TZ}') - interval '1 day') AT TIME ZONE '${TZ}')`;
-const DAY_OF = (col: string) => `(${col} AT TIME ZONE '${TZ}')::date`;
+const YESTERDAY = jordanMoment(`${JORDAN_TODAY} - 1`);
 /* the hour of the day in Jordan, 0 to 23 */
-const HOUR_OF = (col: string) => `extract(hour FROM ${col} AT TIME ZONE '${TZ}')::int`;
+const HOUR_OF = (col: string) => `extract(hour FROM ${jordanClock(col)})::int`;
 /* how far back the Reports page's visits by day reach: a year and the year before it, to compare the two */
 const HISTORY_DAYS = VISITS_DAYS_KEPT;
 
@@ -66,14 +66,11 @@ export function isPrefetch(req: NextRequest): boolean {
 
 const clientIp = (req: NextRequest) => visitorIp(req);
 
-/** Today's date in Jordan (YYYY-MM-DD) */
-const joDate = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-
 /** The visitor key: the same for one browser on one network in one shop on one day, different on any other day or shop,
     and meaningless without the server's secret. The address and browser name it is made from are not kept. */
 export function visitorKey(req: NextRequest, accountId: string, now = new Date()): string {
   const ua = (req.headers.get("user-agent") ?? "").slice(0, 400);
-  return blind(`visit|${clientIp(req)}|${ua}|${accountId}|${joDate(now)}`).slice(0, 16);
+  return blind(`visit|${clientIp(req)}|${ua}|${accountId}|${storeToday(now)}`).slice(0, 16);
 }
 
 /* ---------------- where a visit came from ---------------- */
@@ -216,17 +213,17 @@ export async function rollUpVisits(pool: Pool): Promise<number> {
        SELECT d.account_id, d.day, d.visitors, d.visits, d.views,
               COALESCE((SELECT jsonb_object_agg(s.source, s.n)
                           FROM (SELECT source, count(*) AS n FROM store_visits v
-                                 WHERE v.account_id = d.account_id AND ${DAY_OF("v.at")} = d.day AND v.new_visit
+                                 WHERE v.account_id = d.account_id AND ${jordanDate("v.at")} = d.day AND v.new_visit
                                  GROUP BY source) s), '{}'::jsonb),
               COALESCE((SELECT jsonb_object_agg(p.product_id::text, p.n)
                           FROM (SELECT product_id, count(*) AS n FROM store_visits v
-                                 WHERE v.account_id = d.account_id AND ${DAY_OF("v.at")} = d.day AND v.product_id IS NOT NULL
+                                 WHERE v.account_id = d.account_id AND ${jordanDate("v.at")} = d.day AND v.product_id IS NOT NULL
                                  GROUP BY product_id ORDER BY count(*) DESC, product_id LIMIT ${TOP_PRODUCTS_PER_DAY}) p), '{}'::jsonb),
               COALESCE((SELECT jsonb_object_agg(h.hr::text, h.n)
                           FROM (SELECT ${HOUR_OF("v.at")} AS hr, count(*) AS n FROM store_visits v
-                                 WHERE v.account_id = d.account_id AND ${DAY_OF("v.at")} = d.day AND v.new_visit
+                                 WHERE v.account_id = d.account_id AND ${jordanDate("v.at")} = d.day AND v.new_visit
                                  GROUP BY 1) h), '{}'::jsonb)
-         FROM (SELECT account_id, ${DAY_OF("at")} AS day, count(DISTINCT visitor)::int AS visitors,
+         FROM (SELECT account_id, ${jordanDate("at")} AS day, count(DISTINCT visitor)::int AS visitors,
                       (count(*) FILTER (WHERE new_visit))::int AS visits, count(*)::int AS views
                  FROM store_visits WHERE at < ${YESTERDAY}
                 GROUP BY 1, 2) d
@@ -286,8 +283,8 @@ export async function monthVisitDays(accountId: string, from: string, to: string
     await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     const saved = await c.query(`SELECT day::text AS day, visitors, visits, views FROM store_visit_days WHERE account_id = $1 AND day >= $2::date AND day <= $3::date`, [accountId, from, to]);
     const raw = await c.query(
-      `SELECT ${DAY_OF("at")}::text AS day, count(DISTINCT visitor)::int AS visitors, (count(*) FILTER (WHERE new_visit))::int AS visits, count(*)::int AS views
-         FROM store_visits WHERE account_id = $1 AND ${DAY_OF("at")} >= $2::date AND ${DAY_OF("at")} <= $3::date GROUP BY 1`,
+      `SELECT ${jordanDate("at")}::text AS day, count(DISTINCT visitor)::int AS visitors, (count(*) FILTER (WHERE new_visit))::int AS visits, count(*)::int AS views
+         FROM store_visits WHERE account_id = $1 AND ${jordanDate("at")} >= $2::date AND ${jordanDate("at")} <= $3::date GROUP BY 1`,
       [accountId, from, to],
     );
     await c.query("COMMIT");
@@ -316,7 +313,7 @@ async function readVisitStats(accountId: string): Promise<VisitStats> {
     for (const run of [
       /* today and the 1st of the month in Jordan, and the hour now */
       () => q(
-        `SELECT ${DAY_OF("now()")}::text AS today, date_trunc('month', now() AT TIME ZONE '${TZ}')::date::text AS month,
+        `SELECT ${JORDAN_TODAY}::text AS today, date_trunc('month', ${JORDAN_TODAY})::date::text AS month,
                 (extract(epoch FROM date_trunc('hour', now())) * 1000)::bigint AS hour`,
       ),
       () => q(
@@ -335,36 +332,36 @@ async function readVisitStats(accountId: string): Promise<VisitStats> {
         [accountId],
       ),
       () => q(
-        `SELECT ${DAY_OF("at")}::text AS day, count(DISTINCT visitor)::int AS visitors,
+        `SELECT ${jordanDate("at")}::text AS day, count(DISTINCT visitor)::int AS visitors,
                 (count(*) FILTER (WHERE new_visit))::int AS visits, count(*)::int AS views
            FROM store_visits WHERE account_id = $1 GROUP BY 1`,
         [accountId],
       ),
       () => q(
-        `SELECT ${DAY_OF("at")}::text AS day, source, count(*)::int AS n FROM store_visits
+        `SELECT ${jordanDate("at")}::text AS day, source, count(*)::int AS n FROM store_visits
           WHERE account_id = $1 AND new_visit GROUP BY 1, 2`,
         [accountId],
       ),
       () => q(
-        `SELECT ${DAY_OF("at")}::text AS day, product_id, count(*)::int AS n FROM store_visits
+        `SELECT ${jordanDate("at")}::text AS day, product_id, count(*)::int AS n FROM store_visits
           WHERE account_id = $1 AND product_id IS NOT NULL GROUP BY 1, 2`,
         [accountId],
       ),
       () => q(
         `SELECT day::text AS day, visitors, visits, views, sources, products FROM store_visit_days
           WHERE account_id = $1
-            AND day >= LEAST(${DAY_OF("now()")} - 29, date_trunc('month', now() AT TIME ZONE '${TZ}')::date)`,
+            AND day >= LEAST(${JORDAN_TODAY} - 29, date_trunc('month', ${JORDAN_TODAY})::date)`,
         [accountId],
       ),
       /* Reports: the visits of each day further back (two years, to compare a year with the one before), with the hours
          they started, and the same hours for the days still raw */
       () => q(
         `SELECT day::text AS day, visits, hours FROM store_visit_days
-          WHERE account_id = $1 AND day > ${DAY_OF("now()")} - ${HISTORY_DAYS} AND visits > 0`,
+          WHERE account_id = $1 AND day > ${JORDAN_TODAY} - ${HISTORY_DAYS} AND visits > 0`,
         [accountId],
       ),
       () => q(
-        `SELECT ${DAY_OF("at")}::text AS day, ${HOUR_OF("at")} AS h, count(*)::int AS n FROM store_visits
+        `SELECT ${jordanDate("at")}::text AS day, ${HOUR_OF("at")} AS h, count(*)::int AS n FROM store_visits
           WHERE account_id = $1 AND new_visit GROUP BY 1, 2`,
         [accountId],
       ),
@@ -456,10 +453,10 @@ async function readVisitStats(accountId: string): Promise<VisitStats> {
 /** Diwan: a shop's visitors over the last 30 days (the days' visitors added up) */
 export async function shopVisitors30(pool: Pool, accountId: string): Promise<number> {
   const { rows } = await pool.query(
-    `SELECT (SELECT COALESCE(sum(visitors), 0) FROM store_visit_days d WHERE d.account_id = $1 AND d.day > ${DAY_OF("now()")} - 30
-               AND NOT EXISTS (SELECT 1 FROM store_visits v WHERE v.account_id = $1 AND ${DAY_OF("v.at")} = d.day))
+    `SELECT (SELECT COALESCE(sum(visitors), 0) FROM store_visit_days d WHERE d.account_id = $1 AND d.day > ${JORDAN_TODAY} - 30
+               AND NOT EXISTS (SELECT 1 FROM store_visits v WHERE v.account_id = $1 AND ${jordanDate("v.at")} = d.day))
           + (SELECT COALESCE(sum(n), 0) FROM (SELECT count(DISTINCT visitor) AS n FROM store_visits
-               WHERE account_id = $1 AND ${DAY_OF("at")} > ${DAY_OF("now()")} - 30 GROUP BY ${DAY_OF("at")}) r) AS n`,
+               WHERE account_id = $1 AND ${jordanDate("at")} > ${JORDAN_TODAY} - 30 GROUP BY ${jordanDate("at")}) r) AS n`,
     [accountId],
   );
   return Number(rows[0]?.n ?? 0);

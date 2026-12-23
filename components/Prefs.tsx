@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { sendChange } from "./sendChange";
 import { flushSync } from "react-dom";
 
 import type { Lang } from "./content";
@@ -105,7 +106,7 @@ function langCookie(l: Lang) {
 /* A switch is saved on the signed-in account and Diwan staff member right away (app/api/prefs/lang); nobody signed in:
    nothing is saved, and the cookie is read at the next sign-in */
 function saveLang(l: Lang) {
-  fetch("/api/prefs/lang", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang: l }), keepalive: true }).catch(() => {});
+  void sendChange("/api/prefs/lang", "POST", { lang: l }, { fresh: true, leaving: true });
 }
 
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;

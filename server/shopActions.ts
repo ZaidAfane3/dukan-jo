@@ -3,6 +3,7 @@ import { answer, readJson } from "./auth";
 import { db } from "./db";
 import { plainAmount } from "@/components/digits";
 import { cutText } from "@/components/safe";
+import { STAFF_TEXT } from "@/components/limits";
 
 /* Shared by the shop action routes in app/api/diwan/shops/[id]/. */
 
@@ -27,10 +28,10 @@ export async function shopNameOf(id: string, q?: { query: (sql: string, params?:
 /** A JSON body, at most 4 KB */
 export const body = (req: NextRequest) => readJson(req, 4_000);
 
-/** A reason staff typed: trimmed, one line, 5 to 500 characters, or null */
-export function reasonOf(v: unknown, min = 5): string | null {
+/** A reason staff typed: trimmed, one line, STAFF_TEXT.reasonMin to STAFF_TEXT.reason characters, or null */
+export function reasonOf(v: unknown, min: number = STAFF_TEXT.reasonMin): string | null {
   if (typeof v !== "string") return null;
-  const s = cutText(v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim(), 500);
+  const s = cutText(v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim(), STAFF_TEXT.reason);
   return s.length >= min ? s : null;
 }
 

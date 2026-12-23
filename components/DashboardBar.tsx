@@ -8,8 +8,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ContactReplyDialog, contactLinkProblem } from "./CustomerMail";
-import { brandName, content, dateLocale } from "./content";
-import { jordanDaysAgo } from "./jordanTime";
+import { brandName, content } from "./content";
+import { agoLong } from "./jordanTime";
 import { DocumentRejected } from "./DocumentRejected";
 import { MerchantPopup } from "./MerchantPopup";
 import { StoreOpenedGreeting } from "./StoreOpenedPopup";
@@ -287,7 +287,6 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
   const { lang } = usePrefs();
   const tour = useDemo();
   const n = content[lang].notifications;
-  const locale = dateLocale(lang);
 
   const [list, setList] = useState<AppNotification[]>([]);
   const [open, setOpen] = useState(false);
@@ -433,14 +432,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
     return t;
   };
 
-  const ago = (ts: number) => {
-    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-    const minutes = Math.max(1, Math.floor((Date.now() - ts) / 60000));
-    if (minutes < 60) return rtf.format(-minutes, "minute");
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return rtf.format(-hours, "hour");
-    return rtf.format(-Math.max(1, jordanDaysAgo(ts)), "day");
-  };
+  const ago = (ts: number) => agoLong(ts, lang);
 
   return (
     /* relative only from the sm size up: on a phone the panel is placed against the whole header bar instead (the

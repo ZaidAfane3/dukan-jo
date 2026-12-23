@@ -4,9 +4,9 @@ import { REPORT_LIMITS, REPORT_REASONS, type ReportReason } from "@/components/s
 import { answer, readJson } from "@/server/auth";
 import { emailKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
-import { onceByKey } from "@/server/onceKey";
 import { audit, staffRoute } from "@/server/staff";
 import { readStoreNumber } from "@/server/storeNumber";
+import { EMAIL_MAX } from "@/components/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
    (customer / staff), and shop (one store's account id). Newest first, 100 at a time: "Load more" asks for the reports
    after the last one shown (?before=, its id), so a report sent meanwhile never shows one twice; `next` is the id to ask
    with, or null at the end. The counts per status are for the tabs.
-   POST adds a report found by staff: { shop (the shop's number, its owner's email or its store link), reason, body, requestKey }, once per key
+   POST adds a report found by staff: { shop (the shop's number, its owner's email or its store link), reason, body }
    (server/onceKey.ts). */
 
 const STATUSES = ["new", "checking", "closed"];
@@ -86,7 +86,7 @@ export const GET = staffRoute("complaints", async (req: NextRequest) => {
 
 export const POST = staffRoute("complaints", async (req: NextRequest, me) => {
   const body = await readJson(req, 6_000);
-  const shop = cleanLine(body?.shop ?? "", 254).toLowerCase();
+  const shop = cleanLine(body?.shop ?? "", EMAIL_MAX).toLowerCase();
   const reason = REPORT_REASONS.includes(body?.reason as ReportReason) ? (body!.reason as ReportReason) : null;
   const text = cleanLines(body?.body, REPORT_LIMITS.body);
   if (!shop || !reason || visibleLength(text) < REPORT_LIMITS.min) return answer({ result: "invalid" }, 400);
@@ -111,12 +111,10 @@ export const POST = staffRoute("complaints", async (req: NextRequest, me) => {
         : await pool.query(`SELECT account_id AS id FROM shops WHERE lower(slug) = $1`, [shop]);
   const accountId = found.rows[0]?.id;
   if (!accountId) return answer({ result: "no-shop" }, 404);
-  return onceByKey(`complaint:${me.id}`, body?.requestKey, async () => {
-    const { rows } = await pool.query(
-      `INSERT INTO store_reports (account_id, reporter_kind, reporter_contact, reason, body, handled_by) VALUES ($1, 'staff', $2, $3, $4, $5) RETURNING id`,
-      [accountId, seal(me.email), reason, seal(text), me.id],
-    );
-    await audit(req, me.id, "complaint.add", { type: "store_report", id: rows[0].id }, null, { shop: String(accountId), reason });
-    return answer({ result: "ok", id: String(rows[0].id) });
-  });
+  const { rows } = await pool.query(
+    `INSERT INTO store_reports (account_id, reporter_kind, reporter_contact, reason, body, handled_by) VALUES ($1, 'staff', $2, $3, $4, $5) RETURNING id`,
+    [accountId, seal(me.email), reason, seal(text), me.id],
+  );
+  await audit(req, me.id, "complaint.add", { type: "store_report", id: rows[0].id }, null, { shop: String(accountId), reason });
+  return answer({ result: "ok", id: String(rows[0].id) });
 });

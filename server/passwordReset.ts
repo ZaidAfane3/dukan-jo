@@ -10,7 +10,9 @@ import { isLong, LONG_LEFT, LONG_MINUTES, newLongCode, shownLong } from "./longC
 import { canSendCode, phoneCodesByEmail, sendCode, type CodeChannel, type CodeLang } from "./sendCode";
 import { logMerchant } from "./merchantLog";
 import { freshSignInCodes } from "./emailVerify";
-import { cookieLang, langOf } from "./lang";
+import { cookieLang } from "./lang";
+import { langOf, langOr } from "@/components/langs";
+import { EMAIL_MAX } from "@/components/limits";
 
 /* A forgotten password, by a one-time code (app/api/auth/reset/...). The merchant types the email or mobile of his
    account, gets a 6-digit code there (server/sendCode.ts), types it, and picks a new password.
@@ -54,7 +56,7 @@ export type Contact = { channel: CodeChannel; saved: string; key: string };
 /** What was typed, as an email (lower case) or a Jordan mobile in its saved form (+9627XXXXXXXX), with its fingerprint;
     null when it is neither */
 export function contactOf(v: unknown): Contact | null {
-  if (typeof v !== "string" || v.length > 254) return null;
+  if (typeof v !== "string" || v.length > EMAIL_MAX) return null;
   const mobile = savedMobile(v);
   if (mobile) return { channel: "phone", saved: mobile, key: phoneKey(mobile) as string };
   const email = emailOf(v);
@@ -141,7 +143,7 @@ export async function requestCode(req: NextRequest, c: Contact, asked: CodeLang 
   /* in the person's own language: what the page showed when it was asked for, else this browser's chosen language, else
      the language the account last used Bastah in, else the browser's own language, else Arabic */
   const first = (req.headers.get("accept-language") ?? "").trim().slice(0, 2).toLowerCase();
-  const lang: CodeLang = asked ?? cookieLang(req) ?? langOf(a.lang) ?? (first === "en" ? "en" : "ar");
+  const lang: CodeLang = asked ?? cookieLang(req) ?? langOf(a.lang) ?? (langOr(first));
   void sendCode(byEmail ? "email" : c.channel, to, long ? shownLong(code) : code, lang, long ? LONG_MINUTES : CODE_MINUTES).catch((e) => {
     if (long) {
       if (notSent.size > 1_000) notSent.clear();

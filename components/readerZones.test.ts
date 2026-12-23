@@ -2,13 +2,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanBirthday } from "@/server/shoppers";
-import { dateLocale } from "./content";
-import { agoText } from "./ordersContent";
 import { todayD } from "./dash/DatePicker";
 import { useFmt } from "./diwan/ui";
 import { fallbackName } from "./instagramCaption";
-import { fromJordanBox, jordanDayStart, jordanText, toJordanBox, yearEnd, yearsBefore } from "./jordanTime";
-import { latestBirthday, storeToday } from "./records";
+import { fromJordanBox, jordanDayStart, dateText, toJordanBox, yearEnd, yearsBefore, storeToday, agoText } from "./jordanTime";
+import { latestBirthday } from "./records";
 import { cartRangeStart } from "./storeNumbers";
 
 vi.mock("./Prefs", async (real) => ({ ...(await real<typeof import("./Prefs")>()), usePrefs: () => ({ lang: "en" }) }));
@@ -16,7 +14,6 @@ vi.mock("./Prefs", async (real) => ({ ...(await real<typeof import("./Prefs")>()
 /* Every date a page writes or picks is Jordan's, wherever its reader is: the same cases with the process in four zones */
 
 const jordan = (s: string) => Date.parse(`${s}+03:00`);
-const FULL = { day: "numeric", month: "short", year: "numeric" } as const;
 const own = process.env.TZ;
 
 describe.each(["UTC", "Asia/Amman", "America/Los_Angeles", "Asia/Tokyo"])("a reader in %s", (zone) => {
@@ -34,13 +31,13 @@ describe.each(["UTC", "Asia/Amman", "America/Los_Angeles", "Asia/Tokyo"])("a rea
   });
 
   it("a day on its own is that day, a moment is Jordan's", () => {
-    expect(jordanText("2026-12-31", dateLocale("en"), FULL)).toBe("31 Dec 2026");
+    expect(dateText("2026-12-31", "en", "dayShort")).toBe("31 Dec 2026");
     const midnight = jordan("2026-12-24T00:00:00");
     for (const [ms, day] of [[midnight - 1, "23 Dec 2026"], [midnight, "24 Dec 2026"], [midnight + 1, "24 Dec 2026"]] as const) {
-      expect(jordanText(ms, dateLocale("en"), FULL)).toBe(day);
-      expect(jordanText(new Date(ms).toISOString(), dateLocale("en"), FULL)).toBe(day);
+      expect(dateText(ms, "en", "dayShort")).toBe(day);
+      expect(dateText(new Date(ms).toISOString(), "en", "dayShort")).toBe(day);
     }
-    expect(jordanText(midnight, dateLocale("en"), { hour: "2-digit", minute: "2-digit" })).toBe("00:00");
+    expect(dateText(midnight, "en", "time2")).toBe("00:00");
   });
 
   it("counts the days ago by Jordan's calendar, never by 24 hours", () => {

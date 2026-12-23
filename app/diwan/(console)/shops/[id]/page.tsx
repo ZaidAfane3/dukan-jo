@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useRef, useState, use } from "react";
 import { ActivityText, type ActivityRow } from "@/components/diwan/ActivityLine";
 import { MerchantLineText, type MerchantLine } from "@/components/diwan/merchantLogWords";
@@ -9,7 +10,7 @@ import { askShopContacts, ContactCell, ContactDialog, type ContactInfo } from "@
 import { ShopNotes } from "@/components/diwan/ShopNotes";
 import { DkIcon } from "@/components/dash/Icon";
 import { ticketHref } from "@/components/diwan/TicketChat";
-import { MethodBadge, MethodSelect, Select, STATUS_LOOK, StatusBadge, StatusIcon, storeLink, storeLinkHref, StoreNo, todayJo, type ShopStatus } from "@/components/diwan/shopBits";
+import { MethodBadge, MethodSelect, Select, STATUS_LOOK, StatusBadge, StatusIcon, storeLink, storeLinkHref, StoreNo, type ShopStatus } from "@/components/diwan/shopBits";
 import { PRIORITY, STATUS as TICKET_STATUS, KIND, type TKind, type TPriority, type TStatus } from "@/components/diwan/ticketWords";
 import { area, Badge, Btn, card, Empty, field, Loaded, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
@@ -23,11 +24,12 @@ import type { Bi } from "@/components/storefront/config";
 import { domainForPeople, type DomainError, type DomainState } from "@/components/customDomain";
 import { findTheme } from "@/components/themes";
 import { typedMoney } from "@/components/records";
-import { jordanDayNumber, jordanText } from "@/components/jordanTime";
+import { storeToday, dateText, jordanDaysAgo } from "@/components/jordanTime";
 import { extendPaidUntil, isPlanId, PLAN_IDS, PLAN_NAMES, type FreeStart, type MerchantPlan, type PlanId } from "@/components/plans";
-import { dateLocale } from "@/components/content";
 import { RETURN_STATE_WORDS } from "@/components/returnsContent";
 import type { ReturnState } from "@/components/returnRules";
+import { spanText } from "@/components/arCount";
+import { STAFF_TEXT } from "@/components/limits";
 
 type Shop = {
   id: string;
@@ -560,7 +562,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                       lead={
                         <Link href={ticketHref(r.kind, r.number)} className="font-semibold hover:text-primary hover:underline">
                           <span dir="ltr" className="text-primary">#{r.number}</span>{" "}
-                          {r.subject}
+                          <bdi>{r.subject}</bdi>
                         </Link>
                       }
                       sub={[
@@ -701,9 +703,8 @@ function History({ merchant, staff }: { merchant: MerchantLine[]; staff: Activit
     /* the server sends the newest 8 of each (HISTORY in its route), so none between them is missing */
     .slice(0, 8);
   const when = (v: string) => {
-    const d = new Date(v);
-    const ago = jordanDayNumber(Date.now()) - jordanDayNumber(d.getTime());
-    if (ago === 0) return jordanText(v, dateLocale(lang), { hour: "2-digit", minute: "2-digit", hour12: false });
+    const ago = jordanDaysAgo(new Date(v).getTime());
+    if (ago === 0) return dateText(v, lang, "time24");
     if (ago === 1) return t("Yesterday", "أمس");
     return f.date(v);
   };
@@ -916,7 +917,7 @@ function Line({ k, v, ltr }: { k: string; v: React.ReactNode; ltr?: boolean }) {
     <div className="flex items-start justify-between gap-4">
       <dt className="shrink-0 text-muted">{k}</dt>
       <dd className="min-w-0 break-words text-end font-medium" dir={ltr ? "ltr" : undefined}>
-        {v || "-"}
+        {typeof v === "string" && v ? <bdi>{v}</bdi> : v || "-"}
       </dd>
     </div>
   );
@@ -956,8 +957,9 @@ function Part({ title, count, note, all, empty, wide, children }: { title: strin
 
 function Item({ lead, sub, children }: { lead: React.ReactNode; sub?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <li className="flex items-start gap-3 px-5 py-3 text-sm">
-      <div className="min-w-0 flex-1">
+    <li className="flex flex-wrap items-start gap-x-3 gap-y-2 px-5 py-3 text-sm">
+      {/* on a phone what is beside it goes under it, when the words would have no room */}
+      <div className="min-w-[10rem] flex-1">
         <div className="break-words">{lead}</div>
         {sub && <p className="mt-0.5 break-words text-xs text-muted">{sub}</p>}
       </div>
@@ -975,7 +977,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
   const base = `/api/diwan/shops/${sh.id}`;
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
-  const [pay, setPay] = useState({ amount: "", method: "cliq", reference: "", paidOn: todayJo() });
+  const [pay, setPay] = useState({ amount: "", method: "cliq", reference: "", paidOn: storeToday() });
   /* how many months a payment adds to "paid until" (0: none) and the plan it is for ("" while none is picked) */
   const [months, setMonths] = useState("1");
   const [payPlan, setPayPlan] = useState<string>(sh.plan ?? "");
@@ -1025,7 +1027,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
     sending.current = false;
     setBusy(false);
     if (r.data?.result === "same-payment") setTwinTold(JSON.stringify(pay));
-    if (!r.ok) return setError(passwordAgainWords(t, r.data) ?? errors[r.data?.about === "plan" ? "key-used-plan" : r.data?.result] ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
+    if (!r.ok) return setError(passwordAgainWords(t, r.data) ?? errors[r.data?.about === "plan" ? "key-used-plan" : r.data?.result] ?? saveFailWords(t, saveFail(r)));
     setMyPassword("");
     /* the next payment marked from this form is a new one */
     setPayKey(newKey());
@@ -1040,7 +1042,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
         {required && " *"}
       </span>
       {/* dir="auto": a reason written in Arabic runs right to left from its first letter */}
-      <textarea rows={2} maxLength={500} dir="auto" value={reason} onChange={(e) => setReason(e.target.value)} className={area} />
+      <textarea rows={2} maxLength={STAFF_TEXT.reason} dir="auto" value={reason} onChange={(e) => setReason(e.target.value)} className={area} />
     </label>
   );
 
@@ -1133,15 +1135,15 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
             <input type="date" value={until} min="2020-01-01" max="2100-12-31" disabled={!planTo} onChange={(e) => setUntil(e.target.value)} className={`${field} disabled:opacity-50`} />
           </label>
         </div>
-        <input maxLength={300} dir="auto" placeholder={t("Note (optional)", "ملاحظة (اختياري)")} value={note} onChange={(e) => setNote(e.target.value)} className={field} />
+        <input maxLength={STAFF_TEXT.payNote} dir="auto" placeholder={t("Note (optional)", "ملاحظة (اختياري)")} value={note} onChange={(e) => setNote(e.target.value)} className={field} />
       </>
     );
     submit = () => go(`${base}/plan`, { plan: planTo || null, paidUntil: until || null, note, was });
   } else if (panel === "paid") {
     /* "paid until" after this payment: shown, and sent with it (the server saves this date or nothing) */
-    const paidTo = extendPaidUntil(opened.paidUntil, Number(months), todayJo(), opened.day);
+    const paidTo = extendPaidUntil(opened.paidUntil, Number(months), storeToday(), opened.day);
     title = t("Mark a payment as received", "تسجيل دفعة مستلمة");
-    ok = /^\d{1,7}(\.\d{1,3})?$/.test(pay.amount) && Number(pay.amount) > 0 && !!pay.paidOn && pay.paidOn <= todayJo() && (months === "0" || isPlanId(payPlan));
+    ok = /^\d{1,7}(\.\d{1,3})?$/.test(pay.amount) && Number(pay.amount) > 0 && !!pay.paidOn && pay.paidOn <= storeToday() && (months === "0" || isPlanId(payPlan));
     const P = (k: keyof typeof pay) => (v: string) => setPay((x) => ({ ...x, [k]: v }));
     body = (
       <>
@@ -1165,11 +1167,11 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
           </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium">{t("Paid on *", "تاريخ الدفع *")}</span>
-            <input type="date" value={pay.paidOn} max={todayJo()} onChange={(e) => P("paidOn")(e.target.value)} className={field} />
+            <input type="date" value={pay.paidOn} max={storeToday()} onChange={(e) => P("paidOn")(e.target.value)} className={field} />
           </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium">{t("Reference", "المرجع")}</span>
-            <input maxLength={100} dir="ltr" value={pay.reference} onChange={(e) => P("reference")(e.target.value)} className={field} />
+            <input maxLength={STAFF_TEXT.reference} dir="ltr" value={pay.reference} onChange={(e) => P("reference")(e.target.value)} className={field} />
           </label>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -1182,7 +1184,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
               className="w-full"
               options={[
                 { value: "0", label: t("Nothing on the plan", "لا شيء من الباقة") },
-                ...[1, 2, 3, 6, 12].map((n) => ({ value: String(n), label: t(n === 1 ? "1 month" : `${n} months`, n === 1 ? "شهر" : n === 2 ? "شهرين" : n <= 10 ? `${n} أشهر` : `${n} شهرًا`) })),
+                ...[1, 2, 3, 6, 12].map((n) => ({ value: String(n), label: t(spanText(n, "month", "en"), spanText(n, "month", "ar")) })),
               ]}
             />
           </label>
@@ -1204,7 +1206,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
             {t("Paid until after this payment:", "مدفوعة حتى، بعد هذه الدفعة:")} <b className="text-fg">{f.date(paidTo)}</b>
           </p>
         )}
-        <input maxLength={300} dir="auto" placeholder={t("Note (optional)", "ملاحظة (اختياري)")} value={note} onChange={(e) => setNote(e.target.value)} className={field} />
+        <input maxLength={STAFF_TEXT.payNote} dir="auto" placeholder={t("Note (optional)", "ملاحظة (اختياري)")} value={note} onChange={(e) => setNote(e.target.value)} className={field} />
       </>
     );
     /* with months, it also moves "paid until" on (components/plans.ts extendPaidUntil, worked out again on the server) */

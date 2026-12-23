@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { lettersText } from "./arCount";
+import { langOr } from "./langs";
 
 /* Bastah's own note under a field the browser finds wrong (an email without "@", a required field left empty, a text
    too short...), instead of the browser's grey bubble ("Please include an '@' in the email address"). One place for every
@@ -88,7 +89,7 @@ export function FieldCheck() {
       window.setTimeout(() => (shownThisTurn = false), 0);
       hide();
 
-      const lang = document.documentElement.lang === "en" ? "en" : "ar";
+      const lang = langOr(document.documentElement.lang);
       const rtl = document.documentElement.dir === "rtl";
       const r = el.getBoundingClientRect();
       tip = document.createElement("div");

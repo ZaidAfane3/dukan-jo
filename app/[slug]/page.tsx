@@ -18,6 +18,7 @@ import { pagesOpenIn } from "@/components/storefront/pageLanguage";
 import { shareMeta } from "@/components/shareMeta";
 import { safeStoredImage } from "@/components/safe";
 import { pageIdOfParam, pageParam } from "@/components/pageAddress";
+import { langOr } from "@/components/langs";
 
 /* Every store lives at Bastah's address followed by its link name (components/siteAddress.ts): this page is that
    address. The platform's own pages are folders next to this one and always win over it, and no store may take one of
@@ -114,7 +115,7 @@ function firstView(store: { products: Record<string, unknown>[]; categories?: un
 async function visitorLang(q: Record<string, string | string[] | undefined>): Promise<"en" | "ar"> {
   const asked = Array.isArray(q.lang) ? q.lang[0] : q.lang;
   if (asked === "en" || asked === "ar") return asked;
-  return (await cookies()).get(LANG_COOKIE)?.value === "en" ? "en" : "ar";
+  return langOr((await cookies()).get(LANG_COOKIE)?.value);
 }
 
 /* app/layout.tsx hides the page of a visitor who reads English until the page's code has put English on it (so the
@@ -139,13 +140,15 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const params = await props.params;
   /* a link name no shop has: the page below says so (middleware.ts gives it the 404) */
   const store = await load(params.slug);
-  /* the first drawing is Arabic (the site's first language); the page then puts the visitor's language in the tab */
-  if (!store) return { title: (await moved(params.slug)) ? "انتقل هذا المتجر · بسطة" : "المتجر غير موجود · بسطة", robots: { index: false, follow: false } };
+  /* in the visitor's language from the start: a not-found page's title is put in the tab again after the page's own
+     (StoreNotice.tsx), so an Arabic one stayed over an English page */
+  const said = async (en: string, ar: string) => ((await visitorLang(await props.searchParams)) === "en" ? `${en} · Bastah` : `${ar} · بسطة`);
+  if (!store) return { title: (await moved(params.slug)) ? await said("This store has moved", "انتقل هذا المتجر") : await said("This store doesn't exist", "المتجر غير موجود"), robots: { index: false, follow: false } };
   if (store.status !== "open") {
     const name = store.status === "unavailable" ? "" : store.name;
     /* a store that can't be visited now is kept out of search engines; a suspended one gives no name, so its tab says
-       what happened (in Arabic first, then the visitor's language: components/StoreNotice.tsx Notice) */
-    return { title: name || (store.status === "unavailable" ? "هذا المتجر غير متاح · بسطة" : "بسطة"), robots: { index: false, follow: false } };
+       what happened (components/StoreNotice.tsx Notice) */
+    return { title: name || (store.status === "unavailable" ? await said("This store is unavailable", "هذا المتجر غير متاح") : "بسطة"), robots: { index: false, follow: false } };
   }
   /* the category's name as the page draws it: the "Other" group is named in the visitor's language */
   const lang = store.onlyLang ?? (await visitorLang(await props.searchParams));

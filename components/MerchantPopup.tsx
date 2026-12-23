@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { merchantCall } from "./merchantApi";
 import { useEffect, useRef, useState } from "react";
 import { refreshCatalog } from "./catalog";
 import { isStaffPage } from "./diwan/nav";
@@ -22,7 +23,7 @@ import { applyTheme, findTheme, ownsLook, type ThemeInfo } from "./themes";
    does not hold it back). Signed in only; never in the platform tour, never on staff pages. */
 
 const tell = (id: string, action: "seen" | "clicked") =>
-  fetch(`/api/popups/${id}`, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }).catch(() => null);
+  void merchantCall(`/api/popups/${id}`, "POST", { action }, { leaving: true, fresh: true });
 
 /** One pop-up open in the whole tab, whatever page draws the bar: Bastah's pop-ups here, the rejected-document one
     (DocumentRejected.tsx) and the 2-step sign-in one after signing in (TwoStepPrompt.tsx, which takes it first) take
@@ -172,6 +173,8 @@ export function MerchantPopup() {
       return close();
     }
     const theme = await giftTheme(valueOf(popup.slots, "theme"));
+    /* pressed twice, or closed while the theme store's list was on its way: done once, or not at all */
+    if (!holds.current.on) return;
     if (a === "preview") return theme && setPreviewing(theme);
     /* "use": a theme he has (a free one, or one he bought) goes on his store; one he does not own opens in the theme store */
     void tell(popup.id, "clicked");

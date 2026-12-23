@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Select, statusOptions, storeLink, todayJo } from "@/components/diwan/shopBits";
+import { Select, statusOptions, storeLink } from "@/components/diwan/shopBits";
 import { Accent, Btn, card, chip, downloadCsv, Empty, field, Loaded, PageHead, send, LoadMore, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { tell } from "@/components/diwan/dialogs";
 import { cutNote } from "@/components/diwan/exportCut";
@@ -13,6 +13,8 @@ import { askOwnPassword, passwordAgainWords } from "@/components/diwan/passwordA
 import { ShopsSkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
 import { oneOf, typedText, useListScroll, useListState } from "@/components/diwan/useListState";
+import { storeToday } from "@/components/jordanTime";
+import { SEARCH_BOX_MAX } from "@/components/limits";
 
 type Row = {
   id: string;
@@ -107,7 +109,7 @@ export default function ShopsPage() {
       if (r.status !== 401) await tell({ title: t("Not exported", "لم يتم التصدير"), body: passwordAgainWords(t, j, { exporting: true }) ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا.") });
       return;
     }
-    downloadCsv(`bastah-stores-${todayJo()}.csv`, [
+    downloadCsv(`bastah-stores-${storeToday()}.csv`, [
       ["id", "store number", "store", "link", "owner", "email", "phone", "status", "plan", "paid until", "setup", "published", "bastah ship", "products", "store page orders", "store page sales JOD", "orders added by merchant", "sales added by merchant JOD", "last seen", "signed up"],
       ...(j.rows as Row[]).map((r) => [
         r.id,
@@ -186,7 +188,7 @@ export default function ShopsPage() {
             type="search"
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            maxLength={100}
+            maxLength={SEARCH_BOX_MAX}
             placeholder={t("Store name, link or number, owner's name, or the full email or mobile", "اسم المتجر أو رابطه أو رقمه، اسم المالك، أو البريد أو الجوال كاملًا")}
             aria-label={t("Search stores", "البحث في المتاجر")}
             className={field}

@@ -4,6 +4,7 @@ import { db } from "@/server/db";
 import { fallbackName, productFromCaption } from "@/components/instagramCaption";
 import { IgError, importedOf, listPosts, readLink, rememberPosts, renewToken } from "@/server/instagram";
 import { igCall } from "../guard";
+import { langOr } from "@/components/langs";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export const dynamic = "force-dynamic";
 export const GET = guarded(async (req: NextRequest) => {
   const g = await igCall(req, { name: "ig-list", max: 15, minutes: 15 });
   if (!("a" in g)) return g;
-  const lang = req.nextUrl.searchParams.get("lang") === "en" ? "en" : "ar";
+  const lang = langOr(req.nextUrl.searchParams.get("lang"));
   const pool = await db();
   const link = await readLink(pool, g.a.id);
   if (!link) return answer({ result: "not-connected" }, 409);

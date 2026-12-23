@@ -1,8 +1,11 @@
 import { randomInt } from "node:crypto";
 import { nextCodeTerms, nextCouponOn } from "@/components/discounts";
-import { cleanCoupon, parseList, storeToday, type Coupon } from "@/components/records";
+import { cleanCoupon, parseList, type Coupon } from "@/components/records";
 import type { DiscountFeatures } from "@/components/diwan/platformSettings";
 import { readSettings } from "./settings";
+import { storeToday } from "@/components/jordanTime";
+import { savedOfStores } from "./store/read";
+import { REAL_STORE_ORDER } from "./orderSql";
 
 /* Next-order coupons (owner, decision #37, 17 Dec 2026; made on delivery: owner, 17 Dec 2026 later). The merchant makes
    one on the Discounts page («كوبون الطلب القادم»): a code prefix, what it takes off, and its days. The prefix itself is
@@ -44,7 +47,7 @@ export type NextCode = { code: string; couponId: string; orderNumber: number; ph
     by card or CliQ (cash is paid at delivery). The one rule for making a code (giveNextCode), taking one at checkout
     (findNextCode), the email giving it (nextCodeOfOrder) and his account (server/shoppers.ts), all through usableNextCode: an unpaid order never
     hands out a working discount. The code stops while the order is anything else. */
-export const liveOrderSql = (o: string) => `(${o}.status = 'delivered' AND (${o}.payment_method = 'cash' OR ${o}.payment_status = 'paid'))`;
+export const liveOrderSql = (o: string) => `(${o}.status = 'delivered' AND ${REAL_STORE_ORDER(o)})`;
 
 /* letters and digits that can't be mistaken for each other (no 0/O, 1/I) */
 const CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -106,8 +109,7 @@ export async function nextCodeRules(q: Q, accountIds: string[]): Promise<{ lists
   const ids = [...new Set(accountIds)];
   const lists = new Map<string, Coupon[]>(ids.map((id) => [id, []]));
   if (ids.length) {
-    const { rows } = await q.query(`SELECT account_id, value FROM store_data WHERE account_id = ANY($1::bigint[]) AND key = 'seen-coupons'`, [ids]);
-    for (const r of rows) lists.set(String(r.account_id), parseList((r.value as string | undefined) ?? null, cleanCoupon));
+    for (const r of await savedOfStores(q, ids, "seen-coupons")) lists.set(r.accountId, parseList(r.value ?? null, cleanCoupon));
   }
   /* through the caller's connection (r3 PR #47: a read through the pool while it holds one, server/settings.ts Reader) */
   const { discount_features } = await readSettings(["discount_features"] as const, q);

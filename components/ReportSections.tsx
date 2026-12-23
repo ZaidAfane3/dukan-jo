@@ -16,9 +16,8 @@ import { usePlan } from "./planClient";
 import { PlanLock } from "./PlanLock";
 import Link from "next/link";
 import { useId, useState } from "react";
-import { dateLocale } from "./content";
 import { EmptyState } from "./dash/EmptyState";
-import { merchantMoney } from "./moneyText";
+import { jodText, MERCHANT_MONEY } from "./moneyText";
 import { ordersCopy, type StatusKey } from "./ordersContent";
 import { useCategoryItems } from "./productFields";
 import type { Product } from "./records";
@@ -30,7 +29,9 @@ import { useCartSums } from "./storeCartsSummary";
 import { shownCategory } from "./storefront/categories";
 import { divFils, fromFils, rateChange, ratePercent, sharesOf, toFils } from "./storeNumbers";
 import type { PageFigures } from "./closedMonths";
-import { JORDAN_TZ } from "./jordanTime";
+import { dateText } from "./jordanTime";
+import { countNum } from "./arCount";
+import { WAY_WORDS } from "./orderWords";
 
 export type SectionTab = "summary" | "sales" | "orders";
 export const SECTION_TABS: readonly SectionTab[] = ["summary", "sales", "orders"];
@@ -87,7 +88,7 @@ function RateBlock({ value, labels, a, b, tone }: { value: number; labels: strin
         {[a, b].map((n, i) => (
           <li key={labels[i]}>
             <span>{labels[i]}</span>
-            <b dir="ltr">{n.toLocaleString("en-US")}</b>
+            <b dir="ltr">{countNum(n)}</b>
           </li>
         ))}
       </ul>
@@ -132,7 +133,7 @@ function Spark({ values, days, show, label, lang }: { values: number[]; days: nu
   const y = (v: number) => H - (max > 0 ? (v / max) * H * 0.9 : 0);
   const line = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
   /* each point is a Jordan day's first moment, so its name is written in Jordan time */
-  const dayName = (t: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short", timeZone: JORDAN_TZ }).format(new Date(t));
+  const dayName = (t: number) => dateText(t, lang, "dayMonthShort");
   const pick = (e: React.PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     setHover(Math.max(0, Math.min(n - 1, Math.round(((e.clientX - box.left) / box.width) * (n - 1)))));
@@ -213,8 +214,7 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
   const w = reportsCopy[lang];
   const s = w.sec;
   const plan = usePlan();
-  const cur = w.currency;
-  const money = (n: number) => `${merchantMoney(n)} ${cur}`;
+  const money = (n: number) => jodText(n, lang, MERCHANT_MONEY);
   const cats = useCategoryItems(products);
 
   /* the Summary's money, every sales row by the day the order became a sale so they add up, refunds on their own day
@@ -272,12 +272,12 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
       <div key="summary" className="rp-sec rp-reveal">
         <Card info={s.gross} size={6} side={badge(f.gross, fp.gross)}>
           <Big>
-            <Money value={f.gross} currency={cur} />
+            <Money value={f.gross} lang={lang} />
           </Big>
         </Card>
         <Card info={s.net} size={6} side={badge(f.net, fp.net)}>
           <Big>
-            <Money value={f.net} currency={cur} />
+            <Money value={f.net} lang={lang} />
           </Big>
         </Card>
         {noProfit && plan && (
@@ -285,12 +285,12 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
         )}
         {!noProfit && <Card info={s.costs} size={6} side={badge(totalCosts, before.costs, true)}>
           <Big tone="bad">
-            <Money value={totalCosts} currency={cur} />
+            <Money value={totalCosts} lang={lang} />
           </Big>
         </Card>}
         {!noProfit && <Card info={s.profit} size={6} side={badge(netProfit, before.profit)}>
           <Big tone="good" note={profitNote ? <small className="rp-note">{profitNote}</small> : undefined}>
-            <Money value={netProfit} currency={cur} />
+            <Money value={netProfit} lang={lang} />
           </Big>
         </Card>}
         <Card info={s.summary} size={12}>
@@ -312,7 +312,7 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
                   <span className="rp-sum-val">
                     {badge(r.value, r.before, r.tone === "bad")}
                     <b className={r.tone ?? (r.aside ? "aside" : "")}>
-                      <Money value={r.value} currency={cur} />
+                      <Money value={r.value} lang={lang} />
                     </b>
                   </span>
                 )}
@@ -334,7 +334,7 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
       <div key="sales" className="rp-sec rp-reveal">
         <Card info={s.sales} size={4} side={badge(f.net, fp.net)}>
           <Big>
-            <Money value={f.net} currency={cur} />
+            <Money value={f.net} lang={lang} />
           </Big>
           <Spark values={x.days.map((v) => v.sales)} days={days} show={money} label={s.sales.title} lang={lang} />
         </Card>
@@ -346,7 +346,7 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
         </Card>
         <Card info={s.average} size={4} side={rateBadge(f.net, f.orders, fp.net, fp.orders)}>
           <Big>
-            <Money value={f.average} currency={cur} />
+            <Money value={f.average} lang={lang} />
           </Big>
           {/* each day's average sold order, by the one rule (storeNumbers.ts divFils: half a fils up) */}
           <Spark values={x.days.map((v) => (v.sold ? fromFils(divFils(toFils(v.sales), v.sold)) : 0))} days={days} show={money} label={s.average.title} lang={lang} />
@@ -389,7 +389,7 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
   /* a list of counts with each one's share: together they are every order, so the shares add up to 100 */
   const countRows = (rows: { label: string; v: number }[]) => {
     const shares = sharesOf(rows.map((r) => r.v));
-    return rows.map(({ label, v }, i) => ({ label, value: v, shown: `${v.toLocaleString("en-US")} · ${shares[i]}%` }));
+    return rows.map(({ label, v }, i) => ({ label, value: v, shown: `${countNum(v)} · ${shares[i]}%` }));
   };
   return (
     <div key="orders" className="rp-sec rp-reveal">
@@ -423,10 +423,10 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
         <List rows={countRows(x.ordersByChannel.map((r) => ({ label: channelName(r.key), v: r.orders })))} empty={s.noData} />
       </Card>
       <Card info={s.ways} size={4}>
-        <List rows={countRows(WAYS.map((k) => ({ label: s.wayNames[k], v: x.ways[k] })))} empty={s.noData} />
+        <List rows={countRows(WAYS.map((k) => ({ label: WAY_WORDS[k][lang], v: x.ways[k] })))} empty={s.noData} />
       </Card>
       <Card info={s.pending} size={4}>
-        <List rows={WAITING.map((k) => ({ label: st[k], value: o.byStatus[k], shown: o.byStatus[k].toLocaleString("en-US") }))} empty={s.noData} />
+        <List rows={WAITING.map((k) => ({ label: st[k], value: o.byStatus[k], shown: countNum(o.byStatus[k]) }))} empty={s.noData} />
       </Card>
     </div>
   );

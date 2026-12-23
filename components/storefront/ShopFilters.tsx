@@ -5,9 +5,10 @@ import type { Lang } from "../content";
 import { plainAmount } from "../digits";
 import { typedMoney } from "../records";
 import { categoryPageOf, choicesOf, filterProducts, NOTHING_PICKED, pickedCount, sortProducts, SORT_KEYS, type CategoryPageConfig, type Choice, type FilterKey, type Picked, type SortKey } from "./filters";
-import { currency, icons } from "./parts";
+import { icons } from "./parts";
 import { productCount } from "./search";
 import type { StoreProduct } from "./useStoreData";
+import { currencyWord } from "../moneyText";
 
 /* The shopper's filters and sorting above (and, on a wide screen, beside) the products of a category page or of the
    search results (filters.ts holds the rules). The merchant decides in the designer whether they show and which filters
@@ -155,7 +156,7 @@ export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, ke
             <input aria-label={`${t.titles.price} ${t.from}`} inputMode="decimal" value={minText} onChange={(e) => setMinText(typedMoney(e.target.value))} placeholder={`${t.from} ${priceHint(ch.price!).from}`} className={box} />
             <span aria-hidden className="opacity-50">-</span>
             <input aria-label={`${t.titles.price} ${t.to}`} inputMode="decimal" value={maxText} onChange={(e) => setMaxText(typedMoney(e.target.value))} placeholder={`${t.to} ${priceHint(ch.price!).to}`} className={box} />
-            <span className="shrink-0 text-xs font-bold opacity-60">{currency(priceLanguage ?? lang)}</span>
+            <span className="shrink-0 text-xs font-bold opacity-60">{currencyWord(priceLanguage ?? lang)}</span>
           </div>
         </fieldset>
       );

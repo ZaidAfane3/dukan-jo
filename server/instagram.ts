@@ -1,4 +1,4 @@
-import type { Pool, PoolClient } from "pg";
+import type { Pool } from "pg";
 import { stockMoves } from "@/components/reportFacts";
 import { noteStockMoves } from "./reportData";
 import { fallbackName, productFromCaption } from "@/components/instagramCaption";
@@ -11,6 +11,7 @@ import { keepMediaInUse, putMedia, type MediaProblem } from "./media";
 import { syncShopLocked } from "./shops";
 import { shopLock } from "./storeOrders";
 import { planOf, productsIn } from "./plans";
+import { putValue, savedSize, savedValue, savedValues, saveLock } from "./store/values";
 
 /* «استيراد من إنستغرام» / "Import from Instagram" (owner, 15 Dec 2026). A merchant connects his Instagram
    business or creator account with Meta's sign-in (app/api/instagram/connect and /callback, server/instagramLogin.ts),
@@ -464,8 +465,8 @@ export async function importPosts(
      "plan" now (counted again under the store's lock below) */
   const fresh = ids.filter((id) => !done.has(id));
   if (!fresh.length) return result;
-  const stored = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
-  const space = Math.max(0, (await planOf(accountId, pool)).limits.products - productsIn((stored.rows[0]?.value as string | undefined) ?? null));
+  const stored = await savedValue(pool, accountId, "seen-products");
+  const space = Math.max(0, (await planOf(accountId, pool)).limits.products - productsIn(stored));
   for (const id of fresh.slice(space)) result.failed.push({ id, why: "plan" });
   if (!space) return result;
   /* each post with only the pictures he kept, in his order (read again from Instagram when the list he picked from is
@@ -500,7 +501,7 @@ export async function importPosts(
   try {
     await c.query("BEGIN");
     await shopLock(c, accountId);
-    await c.query(`SELECT pg_advisory_xact_lock(71004, ($1::bigint % 2147483647)::int)`, [accountId]);
+    await saveLock(c, accountId);
     /* another tab importing the same posts went first: those are skipped now */
     const already = await importedOf(c, accountId, ready.map((r) => r.post.id));
     let adding = ready.filter((r) => {
@@ -509,9 +510,8 @@ export async function importPosts(
       return false;
     });
     if (adding.length) {
-      const { rows } = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[]) FOR UPDATE`, [accountId, ["seen-products", "seen-product-last-id"]]);
-      const saved = new Map<string, string>(rows.map((r) => [r.key as string, r.value as string]));
-      const ord = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-orders'`, [accountId]);
+      const saved = await savedValues(c, accountId, ["seen-products", "seen-product-last-id"], "hold");
+      const ord = await savedValue(c, accountId, "seen-orders");
       let list: unknown[] = [];
       try {
         const parsed = JSON.parse(saved.get("seen-products") ?? "[]");
@@ -530,7 +530,7 @@ export async function importPosts(
       }
       /* a product's id is never given twice (components/productIds.ts): above every product, every id an order names
          and the highest id given before */
-      let last = Math.max(0, Number(saved.get("seen-product-last-id")) || 0, highestId(list), highestOrderedId(ord.rows[0]?.value));
+      let last = Math.max(0, Number(saved.get("seen-product-last-id")) || 0, highestId(list), highestOrderedId(ord));
       added = adding.map((r) => {
         last += 1;
         return { post: r.post, product: productOf(last, r.post, r.images, o, o.edits?.get(r.post.id)) };
@@ -541,12 +541,11 @@ export async function importPosts(
         for (const r of adding) result.failed.push({ id: r.post.id, why: "too-big" });
         return result;
       }
-      await writeKey(c, accountId, "seen-products", value);
+      await putValue(c, accountId, "seen-products", value);
       /* the new products' stock, in the stock history (server/reportData.ts) */
       await noteStockMoves(c, accountId, stockMoves(list, [...added.map((a) => a.product), ...list], new Set(added.map((a) => a.product.id))), "import");
-      await writeKey(c, accountId, "seen-product-last-id", String(last));
-      const total = await c.query(`SELECT COALESCE(SUM(length(key) + COALESCE(plain_len, length(value))), 0)::bigint AS total FROM store_data WHERE account_id = $1`, [accountId]);
-      if (Number(total.rows[0].total) > MAX_TOTAL) {
+      await putValue(c, accountId, "seen-product-last-id", String(last));
+      if ((await savedSize(c, accountId)) > MAX_TOTAL) {
         await c.query("ROLLBACK");
         for (const r of adding) result.failed.push({ id: r.post.id, why: "too-big" });
         return result;
@@ -606,15 +605,6 @@ async function postsToImport(listKey: string, token: string, ids: string[], left
     }
   }
   return todo;
-}
-
-/* saves one key the way PUT /api/store does: sealed, with its plain length for the size limit */
-async function writeKey(c: PoolClient, accountId: string, key: string, value: string) {
-  await c.query(
-    `INSERT INTO store_data (account_id, key, value, plain_len) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (account_id, key) DO UPDATE SET value = EXCLUDED.value, plain_len = EXCLUDED.plain_len, updated_at = now()`,
-    [accountId, key, seal(value), value.length],
-  );
 }
 
 const idOf = (x: unknown) => {

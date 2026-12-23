@@ -1,5 +1,6 @@
 "use client";
 
+import { STAFF_TEXT } from "@/components/limits";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LEVEL_NAMES, LIMITS, shipCityOf, SHIP_LEVELS, type Bi, type BastahShip, type FastLevel, type ShipLevels, type ShipSpeed } from "@/components/diwan/platformSettings";
@@ -17,7 +18,8 @@ import { ShipOrders } from "@/components/diwan/ShipOrders";
 import { typedText, useListScroll, useListState } from "@/components/diwan/useListState";
 import { latin } from "@/components/digits";
 import { typedMoney } from "@/components/records";
-import { jordanText } from "@/components/jordanTime";
+import { dateText } from "@/components/jordanTime";
+import { currencyWord, moneyText } from "@/components/moneyText";
 
 /* Bastah Ship, Bastah's own delivery. Two tabs, kept in the address (?tab=settings) so a reload or a shared link opens
    the same one: Orders (the first), the customer orders of stores that deliver with it, for staff to pick up, deliver
@@ -257,7 +259,7 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
               </span>
               <span className="text-muted">{h.by ?? t("Someone removed", "عضو محذوف")}</span>
               <span className="text-muted">{f.dateTime(h.at)}</span>
-              {h.reason && <span className="w-full text-xs text-muted">{t("Reason: ", "السبب: ")}{h.reason}</span>}
+              {h.reason && <span className="w-full text-xs text-muted">{t("Reason: ", "السبب: ")}<bdi>{h.reason}</bdi></span>}
             </li>
           ))}
         </ul>
@@ -306,13 +308,13 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
               aria-invalid={!ok}
               aria-describedby="ship-price-help"
             />
-            <span className="text-sm font-semibold text-muted">{t("JOD", "د.أ")}</span>
+            <span className="text-sm font-semibold text-muted">{t(currencyWord("en"), currencyWord("ar"))}</span>
           </div>
           <p id="ship-price-help" className={`mt-1 text-xs ${ok ? "text-muted" : "text-red-600"}`}>
             {t(`From 0 to ${LIMITS.shipPrice} JOD, up to 3 decimals. 0 is free delivery.`, `من 0 إلى ${LIMITS.shipPrice} د.أ، حتى 3 خانات عشرية. 0 يعني توصيلًا مجانيًا.`)}
           </p>
           <label htmlFor="ship-reason" className="mb-1 mt-4 block text-sm font-medium">{t("Reason (optional, kept in the staff log)", "السبب (اختياري، يُحفظ في سجل الفريق)")}</label>
-          <textarea id="ship-reason" dir="auto" rows={2} maxLength={300} className={area} value={reason} readOnly={held} onChange={(x) => setReason(x.target.value)} />
+          <textarea id="ship-reason" dir="auto" rows={2} maxLength={STAFF_TEXT.shipNote} className={area} value={reason} readOnly={held} onChange={(x) => setReason(x.target.value)} />
           {ok && !same && (
             <p className="mt-4 rounded-xl bg-primary/10 px-3 py-2 text-sm ring-1 ring-primary/25">
               {t(`New orders will be charged ${f.jod(n)} for delivery; orders already placed keep their price.`, `ستُحتسب ${f.jod(n)} للتوصيل على الطلبات الجديدة؛ والطلبات السابقة تبقى بسعرها.`)}
@@ -526,7 +528,7 @@ function Words({ d, onSaved }: { d: Data; onSaved: () => void }) {
    is Bastah Ship's own price (the card above edits it too, with its history) */
 type SpeedDraft = Omit<ShipSpeed, "price"> & { price: string };
 type LevelsDraft = { on: boolean; standard: { time: Bi; price: string }; express: SpeedDraft; sameDay: SpeedDraft & { cutoff: number } };
-const fils = (n: number) => n.toFixed(3);
+const fils = (n: number) => moneyText(n, { fils: true });
 const draftOf = (l: ShipLevels, price: number): LevelsDraft => ({
   on: l.on,
   standard: { time: { ...l.standard.time }, price: fils(price) },
@@ -612,7 +614,7 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
     void s.save({ ...(priced ? { price } : {}), levels: levelsOf(draft) }, { ...(priced ? { price: wasPrice } : {}), levels: levelsOf(base.current) }, (v) => {
       base.current = draftOf(v.levels, v.price);
       setDraft((cur) => keepNewer(cur, sent, draftOf(v.levels, v.price)));
-      setLogged(jordanText(Date.now(), "en-GB", { hour: "2-digit", minute: "2-digit" }));
+      setLogged(dateText(Date.now(), "en", "time24"));
       /* PARITY: use toast (the mock-up's corner toast «تم الحفظ» · «سرعات التوصيل» / "Saved" · "Delivery speeds") */
     });
   };

@@ -1,6 +1,7 @@
 import { arCount, countNum, lettersText } from "./arCount";
 import { plainAmount } from "./digits";
 import { cleanLine, cleanLines, visibleLength } from "./safe";
+import { roundFils } from "./moneyText";
 
 /* The theme store's list, as Bastah's staff run it from Diwan (/diwan/themes). Shared by the server (which checks
    everything sent to it with these rules) and the pages (which show the same limits).
@@ -130,7 +131,7 @@ export const cleanColor = (v: unknown) => (typeof v === "string" && /^#[0-9a-fA-
 export function cleanPrice(v: unknown): number | null {
   const n = typeof v === "number" ? v : typeof v === "string" && /^(?=.*\d)\d*\.?\d*$/.test(plainAmount(v)) ? Number(plainAmount(v)) : NaN;
   if (!Number.isFinite(n) || n < 0 || n > LISTING_LIMITS.maxPrice) return null;
-  return Math.round(n * 1000) / 1000;
+  return roundFils(n);
 }
 
 /** What still stops a design theme from going live (nothing for a code theme: its words are in the code) */

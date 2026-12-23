@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { sendChange, type Answer } from "@/components/sendChange";
 import { usePageTitle } from "@/components/pageTitle";
 import { LangSwitch } from "@/components/Prefs";
 import { PAPER } from "@/components/diwan/Shell";
@@ -8,6 +9,8 @@ import { passwordWords, STAFF_PASSWORD_MIN } from "@/components/diwan/staffRules
 import { nextPage } from "@/components/diwan/signInAgain";
 import { Btn, field, useT } from "@/components/diwan/ui";
 import { codeDigits } from "@/components/digits";
+import { EMAIL_MAX } from "@/components/limits";
+import { STAFF_NAME_MAX } from "@/components/diwan/staffRules";
 
 /* The staff sign-in: email and password, then the 6-digit code Diwan emails to the member's address on file
    (server/staffSignin.ts), with "Send a new code" (a minute between codes). A temporary password given by an owner is
@@ -20,16 +23,7 @@ import { codeDigits } from "@/components/digits";
 type Step = "password" | "code" | "setup";
 /* a minute between two codes, as the server waits (server/emailVerify.ts RESEND_SECONDS) */
 const RESEND_SECONDS = 60;
-type Reply = { status: number; data: Record<string, any> | null };
-
-async function post(url: string, body: unknown): Promise<Reply> {
-  try {
-    const r = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    return { status: r.status, data: await r.json().catch(() => null) };
-  } catch {
-    return { status: 0, data: null };
-  }
-}
+const post = (url: string, body: unknown) => sendChange(url, "POST", body);
 
 /* Diwan's field, a little taller for a sign-in; 16px text on phones so the page does not zoom in on a tap */
 const input = `${field} h-11 text-base sm:text-sm`;
@@ -78,7 +72,7 @@ export function LoginForm() {
       : why === "slow-down" ? t("Too many codes were sent to your email lately. Try again later.", "أُرسلت رموز كثيرة إلى بريدك مؤخرًا. حاول مرة أخرى لاحقًا.")
         : t("We couldn't send the code to your email. Try again later.", "تعذّر إرسال الرمز إلى بريدك. حاول مرة أخرى لاحقًا.");
 
-  const common = (r: Reply) => {
+  const common = (r: Answer) => {
     if (r.status === 0 || r.status >= 500) return t("Diwan can't be reached right now. Try again in a moment.", "تعذر الوصول إلى الديوان الآن. حاول بعد قليل.");
     if (r.status === 429) return t("Too many tries. Wait 15 minutes and try again.", "محاولات كثيرة. انتظر 15 دقيقة ثم حاول مجددًا.");
     if (r.status === 403 && r.data?.result === "forbidden") return t("Open this page from Bastah's own address.", "افتح هذه الصفحة من عنوان بسطة نفسه.");
@@ -290,7 +284,7 @@ export function LoginForm() {
             <form onSubmit={signIn} className="mt-6 space-y-5">
               <div>
                 <label htmlFor="dw-email" className={label}>{t("Email", "البريد الإلكتروني")}</label>
-                <input id="dw-email" type="email" dir="ltr" autoComplete="username" className={input} required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+                <input id="dw-email" type="email" dir="ltr" autoComplete="username" className={input} required maxLength={EMAIL_MAX} value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
               </div>
               <div>
                 <label htmlFor="dw-password" className={label}>{t("Password", "كلمة المرور")}</label>
@@ -334,11 +328,11 @@ export function LoginForm() {
               </div>
               <div>
                 <label htmlFor="dw-sname" className={label}>{t("Your name", "اسمك")}</label>
-                <input id="dw-sname" className={input} required maxLength={60} value={setup.name} onChange={(e) => setSetup({ ...setup, name: e.target.value })} />
+                <input id="dw-sname" className={input} required maxLength={STAFF_NAME_MAX} value={setup.name} onChange={(e) => setSetup({ ...setup, name: e.target.value })} />
               </div>
               <div>
                 <label htmlFor="dw-semail" className={label}>{t("Email", "البريد الإلكتروني")}</label>
-                <input id="dw-semail" type="email" dir="ltr" autoComplete="username" className={input} required maxLength={254} value={setup.email} onChange={(e) => setSetup({ ...setup, email: e.target.value })} />
+                <input id="dw-semail" type="email" dir="ltr" autoComplete="username" className={input} required maxLength={EMAIL_MAX} value={setup.email} onChange={(e) => setSetup({ ...setup, email: e.target.value })} />
               </div>
               <div>
                 <label htmlFor="dw-spass" className={label}>{t("Password", "كلمة المرور")}</label>

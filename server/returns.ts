@@ -28,7 +28,10 @@ import { orderForEmail } from "./orderEmailData";
 import { handAllBackSql, notePartRefund, noteStockMoves } from "./reportData";
 import { readSetting } from "./settings";
 import { syncShopLocked } from "./shops";
-import { changeStatusIn, inTransaction, merchantRow, returnedOf, shopLock, writeKey, type StockLine } from "./storeOrders";
+import { changeStatusIn, inTransaction, merchantRow, returnedOf, shopLock, type StockLine } from "./storeOrders";
+import { changeValue, savedValue } from "./store/values";
+import { roundFils } from "@/components/moneyText";
+import { langOr } from "@/components/langs";
 
 /* Return requests («طلبات الإرجاع»; the rules both sides share: components/returnRules.ts; the tables: server/schema.ts
    order_returns, order_return_photos, order_return_links, store_returns).
@@ -141,8 +144,7 @@ async function findOrder(c: Q, accountId: string, source: Source, orderNo: numbe
       parts: await partsOfOrder(c, accountId, source, orderNo),
     };
   }
-  const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-orders'`, [accountId]);
-  const list = parse(rows[0]?.value);
+  const list = parse(await savedValue(c, accountId, "seen-orders"));
   const x = (Array.isArray(list) ? list : []).find((o) => isObj(o) && Number(o.id) === orderNo && o.channel !== 1) as Record<string, unknown> | undefined;
   const order = x ? cleanOrder(x) : null;
   if (!order) return null;
@@ -151,8 +153,7 @@ async function findOrder(c: Q, accountId: string, source: Source, orderNo: numbe
 
 /* what each product is now (its kind), for the ones that can't be returned */
 async function kindsOf(c: Q, accountId: string): Promise<Map<number, unknown>> {
-  const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
-  const list = parse(rows[0]?.value);
+  const list = parse(await savedValue(c, accountId, "seen-products"));
   return new Map((Array.isArray(list) ? list : []).flatMap((p) => (isObj(p) && productId(p.id) !== null ? [[productId(p.id) as number, p.kind] as const] : [])));
 }
 
@@ -592,13 +593,12 @@ export async function receiveReturn(accountId: string, id: string, stock: unknow
         }
       }
       if (back.length) {
-        const saved = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products' FOR UPDATE`, [accountId]);
-        const products = parse(saved.rows[0]?.value);
+        const products = parse(await savedValue(c, accountId, "seen-products", "hold"));
         if (Array.isArray(products)) {
           notBack = stockNotBack(products, back).map((x) => ({ name: x.name, qty: x.took, ...(x.size ? { size: x.size } : {}), ...(x.colour ? { colour: { ar: x.colour.ar, en: x.colour.en } } : {}) }));
           const after = takeStock(products, back, { online: true });
           const ids = new Set(back.map((x) => productId(x.id)).filter((n): n is number => n !== null));
-          await writeKey(c, accountId, "seen-products", JSON.stringify(after));
+          await changeValue(c, accountId, "seen-products", JSON.stringify(after));
           await noteStockMoves(c, accountId, stockMoves(products, after, ids), "refund", { orderNo: o.orderNo, storeOrderId: o.storeOrderId });
           moved = true;
         }
@@ -613,7 +613,7 @@ export async function receiveReturn(accountId: string, id: string, stock: unknow
 /** «أعدت المبلغ»: he gave `amount` (JOD) back by `pay` himself */
 export async function refundReturn(accountId: string, id: string, body: Record<string, unknown>): Promise<StepResult> {
   const pay = returnPay(body.pay);
-  const amount = typeof body.amount === "number" && Number.isFinite(body.amount) && body.amount >= 0 ? Math.round(body.amount * 1000) / 1000 : null;
+  const amount = typeof body.amount === "number" && Number.isFinite(body.amount) && body.amount >= 0 ? roundFils(body.amount) : null;
   if (!pay || amount === null) return { result: "invalid" };
   const done = await step(accountId, id, ["received"], async (c, r, o) => {
     if (o.delivered === null) return { result: "not-delivered" };
@@ -660,7 +660,7 @@ async function returnMail(accountId: string, id: string, kind: ReturnMail["kind"
   if (!o?.email) return;
   const back = reserveTry(`return-mail:${accountId}`, RETURN_MAILS_A_DAY, 24 * 60);
   if (!back) return void console.warn(`[returns] store ${accountId} reached its ${RETURN_MAILS_A_DAY} return emails for the day`);
-  const lang = o.lang === "en" ? "en" : "ar";
+  const lang = langOr(o.lang);
   const lines = cleanReturnLines(r.lines) ?? [];
   const w = returnEmail(lang, { kind, order: o, lines, reason: r.refuse_reason ? plainText(String(r.refuse_reason)) : "", amount: r.amount == null ? null : Number(r.amount), pay: returnPay(r.pay) });
   try {

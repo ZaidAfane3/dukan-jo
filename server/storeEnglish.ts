@@ -1,5 +1,6 @@
 import { storeDesignLanguage, type StoreLanguage } from "@/components/storeEnglish";
 import { readSetting } from "./settings";
+import { savedDesigns } from "./store/read";
 
 type Queryable = { query: (text: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
 
@@ -13,12 +14,12 @@ export async function storeLangOf(c: Queryable, accountId: string): Promise<Stor
      while one is held can wait for good once every connection is held so (r3 PR #47, server/settings.ts Reader) */
   const { on } = await readSetting("store_english", c);
   if (!on) return "both";
-  const { rows } = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key IN ('seen-storefront', 'seen-design-draft')`, [accountId]);
+  const saved = await savedDesigns(c, accountId);
   const value = (key: string): unknown => {
-    const row = rows.find((r) => r.key === key);
-    if (!row || typeof row.value !== "string") return undefined;
+    const text = saved.get(key);
+    if (typeof text !== "string") return undefined;
     try {
-      return JSON.parse(row.value) as unknown;
+      return JSON.parse(text) as unknown;
     } catch {
       return null;
     }

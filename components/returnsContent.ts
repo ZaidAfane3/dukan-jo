@@ -1,6 +1,6 @@
 /* The words of return requests («طلبات الإرجاع»), Arabic and English: the merchant's page (OrderReturns.tsx), the store's
    return page (storefront/ReturnRequest.tsx) and Diwan's store page. The emails' words: server/emailWords.ts returnEmail. */
-import { arCount, countNum } from "./arCount";
+import { arCount, countNum, spanText } from "./arCount";
 import type { ReturnReason, ReturnState } from "./returnRules";
 
 type L2 = { ar: string; en: string };
@@ -34,7 +34,7 @@ export const RETURN_STATE_CUSTOMER: Record<ReturnState, L2> = {
 };
 
 export const daysWords = (n: number, lang: "ar" | "en"): string =>
-  lang === "ar" ? arCount(n, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يومًا" }) : n === 1 ? "1 day" : `${n} days`;
+  spanText(n, "day", lang, { subject: true, alone: true });
 
 const en = {
   title: "Return requests",
@@ -107,7 +107,7 @@ const en = {
   changed: "This request changed in the meantime. It now shows its latest state.",
   notDelivered: "The order isn't Delivered any more, so its return can't go on.",
   saveFailed: "It couldn't be saved. Check your connection and try again.",
-  exceptMax: (n: number) => `Up to ${n.toLocaleString("en-US")} products can be left out.`,
+  exceptMax: (n: number) => `Up to ${countNum(n)} products can be left out.`,
   close: "Close",
   cancel: "Cancel",
   /* the settings */
@@ -210,7 +210,7 @@ const ar: typeof en = {
   changed: "تغيّر هذا الطلب في هذه الأثناء. تظهر الآن آخر حالة له.",
   notDelivered: "لم يعد الطلب «تم التوصيل»، فلا يمكن إكمال إرجاعه.",
   saveFailed: "تعذّر الحفظ. تأكد من اتصالك وحاول مرة أخرى.",
-  exceptMax: (n) => `يمكن استثناء حتى ${n.toLocaleString("en-US")} منتج.`,
+  exceptMax: (n) => `يمكن استثناء حتى ${countNum(n)} منتج.`,
   close: "إغلاق",
   cancel: "إلغاء",
   ask: "يستطيع العملاء طلب الإرجاع",

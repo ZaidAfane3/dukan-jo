@@ -1,18 +1,19 @@
 import type { QueryResultRow } from "pg";
 import { levelOf, type WalletData, type WalletPay } from "@/components/bastahCard";
 import { SETTING_DEFAULTS, type CardSettings } from "@/components/diwan/platformSettings";
-import { storeToday } from "@/components/records";
 import { cleanSetup } from "@/components/safeAccount";
 import { orderPays, savedPays, type Payment } from "@/components/safeOrder";
 import { factsOf, storePayment, type HistoryRow } from "@/components/orderHistory";
 import { orderAt, type CountedOrder } from "@/components/storeNumbers";
 import { walletPeriod, walletRow } from "@/components/walletRows";
-import { dayNumberOfKey, dayNumberStart } from "@/components/jordanTime";
+import { dayNumberOfKey, dayNumberStart, storeToday } from "@/components/jordanTime";
 import { markedAt } from "@/components/closedMonths";
 import { bookOf } from "./closedMarks";
 import { db } from "./db";
 import { readSettings } from "./settings";
 import { giveStoreNumber, storeNumberText } from "./storeNumber";
+import { savedValue } from "./store/values";
+import { REAL_STORE_ORDER } from "./orderSql";
 
 /* The merchant's Wallet and his Bastah Card, worked out from the store's own orders (the card's rules:
    components/bastahCard.ts).
@@ -25,8 +26,6 @@ import { giveStoreNumber, storeNumberText } from "./storeNumber";
 export type Q = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> };
 const pool = async (q?: Q): Promise<Q> => q ?? ((await db()) as unknown as Q);
 
-/** An order that counts: not a card or CliQ order nobody marked paid (a test order) */
-export const COUNTED = `NOT (o.payment_method IN ('card', 'cliq') AND o.payment_status <> 'paid')`;
 /** The delivered orders each Bastah Card needs: Diwan's, the same for every store (owner, 14 Dec 2026: "no specific
     store will get its own specific number") */
 export async function cardSettings(q?: Q): Promise<CardSettings> {
@@ -37,7 +36,7 @@ export async function cardSettings(q?: Q): Promise<CardSettings> {
 
 /** How many delivered orders a store has (its card's count) */
 export async function deliveredCount(accountId: string | number, q?: Q): Promise<number> {
-  const { rows } = await (await pool(q)).query(`SELECT count(*)::int AS n FROM store_orders o WHERE o.account_id = $1 AND o.status = 'delivered' AND ${COUNTED}`, [accountId]);
+  const { rows } = await (await pool(q)).query(`SELECT count(*)::int AS n FROM store_orders o WHERE o.account_id = $1 AND o.status = 'delivered' AND ${REAL_STORE_ORDER()}`, [accountId]);
   return Number(rows[0]?.n ?? 0);
 }
 
@@ -103,7 +102,7 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
   const [{ payment_methods }, shop, setupRow, card, every] = await Promise.all([
     readSettings(["payment_methods"] as const),
     c.query(`SELECT COALESCE(NULLIF(name, ''), slug, '') AS name, store_number FROM shops WHERE account_id = $1`, [accountId]),
-    c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]),
+    savedValue(c, accountId, "seen-setup"),
     cardOf(accountId, c, s),
     walletOrders(accountId, c),
   ]);
@@ -136,7 +135,7 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
   const rows = picks.map((p) => walletRow(p, names.get(p.o.id) ?? "", parts.get(p.o.id)));
 
   /* his ways to pay now: what Bastah has on and he chose */
-  const setup = cleanSetup(parseJson(setupRow.rows[0]?.value));
+  const setup = cleanSetup(parseJson(setupRow));
   const bastahOn = (["cliq", "cash", "card"] as const).filter((p) => (payment_methods as unknown as Record<string, { on: boolean }>)[p === "cash" ? "cod" : p]?.on);
   const pays = orderPays(bastahOn as Payment[], setup?.pays) as WalletPay[];
 

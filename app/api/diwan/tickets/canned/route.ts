@@ -5,6 +5,7 @@ import { cleanLine, cleanLines } from "@/components/safe";
 import { plainParams } from "@/server/crypto";
 import { sameValue } from "@/server/sameSetting";
 import { inTransaction } from "@/server/tickets";
+import { STAFF_TEXT } from "@/components/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export const PUT = staffRoute("tickets", async (req, staff) => {
   if (!body || !Array.isArray(body.replies) || body.replies.length > 50) return answer({ result: "bad" }, 400);
   const replies: Canned[] = [];
   for (const r of body.replies as Record<string, unknown>[]) {
-    const c = { title: cleanLine(r?.title, 80), body_en: cleanLines(r?.body_en, 3000), body_ar: cleanLines(r?.body_ar, 3000) };
+    const c = { title: cleanLine(r?.title, STAFF_TEXT.cannedTitle), body_en: cleanLines(r?.body_en, STAFF_TEXT.cannedBody), body_ar: cleanLines(r?.body_ar, STAFF_TEXT.cannedBody) };
     if (!c.title || (!c.body_en && !c.body_ar)) return answer({ result: "bad" }, 400);
     replies.push(c);
   }

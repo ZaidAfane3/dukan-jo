@@ -51,24 +51,21 @@ describe("a ticket's draft", () => {
     expect(leftAfter({ text: "Another", note: true, pics: [] }, sent)).toEqual({ text: "Another", note: true, pics: [] });
   });
 
-  it("one send at a time per ticket; a retry of the same words has the same key, a new message a new one", async () => {
-    const used: string[] = [];
+  it("one send at a time per ticket; a refused or broken one lets the next one go", async () => {
+    let runs = 0;
     let end = (_ok: boolean) => {};
-    const run = (key: string) => (used.push(key), new Promise<boolean>((r) => (end = r)));
-    const first = sendOnce(7, { body: "Hi" }, run);
-    expect(sendOnce(7, { body: "Hi" }, run)).toBeNull();
+    const run = () => (runs++, new Promise<boolean>((r) => (end = r)));
+    const first = sendOnce(7, run);
+    expect(sendOnce(7, run)).toBeNull();
     expect(sendingNow("7")).not.toBeNull();
     end(false);
     expect(await first).toBe(false);
     expect(sendingNow(7)).toBeNull();
-    for (const [body, ok] of [["Hi", true], ["Hi", false], ["Hi there", true]] as const) {
-      const p = sendOnce(7, { body }, run);
-      end(ok);
-      await p;
-    }
-    expect(used[1]).toBe(used[0]);
-    expect(new Set(used).size).toBe(3);
-    const broken = sendOnce(8, "x", async () => Promise.reject(new Error("no")));
+    const next = sendOnce(7, run);
+    end(true);
+    expect(await next).toBe(true);
+    expect(runs).toBe(2);
+    const broken = sendOnce(8, async () => Promise.reject(new Error("no")));
     await expect(broken).rejects.toThrow("no");
     expect(sendingNow(8)).toBeNull();
   });

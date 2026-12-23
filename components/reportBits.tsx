@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef } from "react";
 import { MERCHANT_MONEY, moneyDecimals } from "./moneyText";
 import { percentChange } from "./storeNumbers";
+import { Jod } from "./Jod";
+import { countNum } from "./arCount";
 
 /* Small pieces the home page (Dashboard.tsx), Abandoned carts and Reports share. They live here, not in Reports.tsx, so
    the pages that only need a counting number or a refresh button don't load the whole Reports page with them. */
@@ -35,7 +37,7 @@ export function AnimatedNumber({ value, decimals = 0 }: { value: number; decimal
   const ref = useRef<HTMLSpanElement>(null);
   /* the number on screen now, so a new value counts on from there */
   const shown = useRef(0);
-  const show = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const show = (n: number) => countNum(n, decimals);
   useEffect(() => {
     const from = shown.current;
     let raf = 0;
@@ -56,13 +58,8 @@ export function AnimatedNumber({ value, decimals = 0 }: { value: number; decimal
   return <span ref={ref}>{show(0)}</span>;
 }
 
-export function Money({ value, currency }: { value: number; currency: string }) {
-  return (
-    <span dir="ltr" className="inline-flex items-baseline gap-1.5">
-      <AnimatedNumber value={value} decimals={moneyDecimals(value, MERCHANT_MONEY)} />
-      <small className="text-[0.45em] font-bold opacity-70">{currency}</small>
-    </span>
-  );
+export function Money({ value, lang }: { value: number; lang: "ar" | "en" }) {
+  return <Jod num={<AnimatedNumber value={value} decimals={moneyDecimals(value, MERCHANT_MONEY)} />} lang={lang} className="inline-flex items-baseline gap-1.5" curClass="text-[0.45em] font-bold opacity-70" />;
 }
 
 /** Refresh icon: spins while the widget reloads. `title`: its tooltip when it says more than its name (the home page's

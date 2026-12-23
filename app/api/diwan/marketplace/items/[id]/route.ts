@@ -7,6 +7,7 @@ import { audit, staffRoute } from "@/server/staff";
 import { inTransaction } from "@/server/tickets";
 import { cleanItemFields, NEXT, type ItemStatus } from "../../shape";
 import { plainParams } from "@/server/crypto";
+import { STAFF_TEXT } from "@/components/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export const PATCH = staffRoute("marketplace", async (req: NextRequest, me, { pa
     const to = body.status as ItemStatus;
     if (body.from !== undefined && body.from !== was.status) return answer({ result: "step" }, 409);
     if (!(NEXT[was.status as ItemStatus] ?? []).includes(to)) return answer({ result: "step" }, 409);
-    const note = cleanLine(body.note ?? "", 600);
+    const note = cleanLine(body.note ?? "", STAFF_TEXT.itemText);
     /* only moves on when nobody moved it meanwhile */
     const { rowCount } = await pool.query(
       `UPDATE marketplace_items SET status = $2, note = $3, reviewed_by = $4, updated_at = now() WHERE id = $1 AND status = $5`,

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { shaped, typedText, useListScroll, useListState } from "@/components/diwan/useListState";
-import { MethodBadge, MethodSelect, ShopAndOwner, ShopOnly, todayJo, useUrlParam } from "@/components/diwan/shopBits";
+import { MethodBadge, MethodSelect, ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { Btn, card, DataTable, downloadCsv, field, Loaded, LoadMore, PageHead, send, td, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { tell } from "@/components/diwan/dialogs";
 import { cutNote } from "@/components/diwan/exportCut";
@@ -13,6 +13,8 @@ import { FilterBar } from "@/components/diwan/Filters";
 import type { Bi } from "@/components/storefront/config";
 import { findTheme } from "@/components/themes";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
+import { storeToday } from "@/components/jordanTime";
+import { SEARCH_BOX_MAX } from "@/components/limits";
 
 type Pay = {
   /* a payment staff marked as received, or a theme bought in the theme store */
@@ -163,7 +165,7 @@ export default function PaymentsPage() {
     }
   };
   const saveCsv = (rows: Pay[]) =>
-    downloadCsv(`bastah-payments-${todayJo()}.csv`, [
+    downloadCsv(`bastah-payments-${storeToday()}.csv`, [
       ["kind", "id", "store id", "store number", "store", "owner", "email", "paid on", "amount JOD", "listed price JOD (not charged)", "method", "what for", "theme", "reference", "marked by", "note"],
       ...rows.map((r) => [
         r.kind !== "theme" ? "marked payment" : notCharged(r) ? "theme chosen (not charged)" : "theme purchase",
@@ -223,7 +225,7 @@ export default function PaymentsPage() {
         search={
           <input
             type="search"
-            maxLength={100}
+            maxLength={SEARCH_BOX_MAX}
             value={q}
             onChange={(e) => (setQ(e.target.value))}
             placeholder={t("Store or its number, reference, or the full email or mobile", "المتجر أو رقمه، المرجع، أو البريد أو الهاتف كاملًا")}

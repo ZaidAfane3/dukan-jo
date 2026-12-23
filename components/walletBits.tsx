@@ -82,7 +82,7 @@ export type WalletToastMsg = { title: string; sub: string; bad?: boolean };
 /** The toast, in the shared toast stack (components/dash/Toast.tsx): its live region stays on the page, so a screen
     reader hears each new message; a new message comes in as a new toast */
 export function WalletToast({ msg }: { msg: WalletToastMsg | null }) {
-  return msg ? <StackToast tone={msg.bad ? "bad" : "good"} title={msg.title} sub={<span dir="auto">{msg.sub}</span>} version={toastNumber(msg)} /> : <ToastHost />;
+  return msg ? <StackToast tone={msg.bad ? "bad" : "good"} title={msg.title} sub={msg.sub ? <span dir="auto">{msg.sub}</span> : undefined} version={toastNumber(msg)} /> : <ToastHost />;
 }
 /* each message the page says is its own toast, even with the same words as one before (a switch flipped back and forth) */
 const toastNumbers = new WeakMap<WalletToastMsg, number>();

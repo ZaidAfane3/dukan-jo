@@ -1,7 +1,8 @@
 import type { Lang } from "./content";
-import { arCount, arFew, countNum } from "./arCount";
+import { arCount, arFew, countNum, spanText } from "./arCount";
 import { feeOpenWords } from "./feeOpen";
-import { jordanDaysAgo } from "./jordanTime";
+import { agoText } from "./jordanTime";
+import { WAY_WORDS, merchantStatuses } from "./orderWords";
 
 /* Copy for the Orders and Invoice customization pages, and the words printed on the A4 invoice. */
 
@@ -33,7 +34,6 @@ type OrdersCopy = {
   searchPh: string;
   all: string;
   statuses: Record<StatusKey, string>;
-  currency: string;
   listEmpty: string;
   listEmptyHint: string;
   noMatch: string;
@@ -147,7 +147,6 @@ type OrdersCopy = {
   retry: string;
   note: string;
   deliveryNote: string;
-  payNames: { cliq: string; cash: string; card: string };
   /* cash on delivery in one word, beside its banknote where the room is small (an order's card, the home page's list, the
      reports' ring) */
   cashShort: string;
@@ -181,15 +180,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     newOrder: "Manual order",
     searchPh: "Search by order number, customer name or phone",
     all: "All orders",
-    statuses: {
-      pending: "New",
-      processing: "Preparing",
-      shipping: "Out for delivery",
-      delivered: "Delivered",
-      cancelled: "Cancelled",
-      refunded: "Refunded",
-    },
-    currency: "JOD",
+    statuses: merchantStatuses("en"),
     listEmpty: "No orders yet",
     listEmptyHint: "Orders from your store show up here. You can also add an order yourself.",
     noMatch: "No orders match your search",
@@ -277,7 +268,6 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     note: "Customer note",
     /* the customer's note for the courier, typed at checkout (a delivered order only) */
     deliveryNote: "Delivery notes",
-    payNames: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" },
     cashShort: "Cash",
     cancelledPay: "Cancelled, not paid",
     refundedPay: "Refunded to the customer",
@@ -307,15 +297,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     newOrder: "طلب يدوي",
     searchPh: "ابحث برقم الطلب، اسم العميل، أو رقم الجوال",
     all: "كل الطلبات",
-    statuses: {
-      pending: "جديد",
-      processing: "قيد التجهيز",
-      shipping: "خرج للتوصيل",
-      delivered: "تم التوصيل",
-      cancelled: "ملغي",
-      refunded: "مسترجع",
-    },
-    currency: "د.أ",
+    statuses: merchantStatuses("ar"),
     listEmpty: "لا توجد طلبات بعد",
     listEmptyHint: "ستظهر هنا طلبات متجرك، ويمكنك أيضًا إضافة طلب بنفسك.",
     noMatch: "لا توجد طلبات مطابقة لبحثك",
@@ -402,7 +384,6 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     retry: "حاول مرة أخرى",
     note: "ملاحظة العميل",
     deliveryNote: "ملاحظات التوصيل",
-    payNames: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" },
     cashShort: "نقدًا",
     cancelledPay: "ملغي، لم يُدفع",
     refundedPay: "أُعيد المبلغ للعميل",
@@ -525,7 +506,7 @@ const boardEn = {
   coupon: "Coupon",
   payState: "Payment status",
   unpaid: "Not paid yet",
-  ways: { dukkan: "Bastah shipping", own: "Store delivery", pickup: "Pickup from the store" },
+  ways: { dukkan: WAY_WORDS.dukkan.en, own: "Store delivery", pickup: "Pickup from the store" },
   journey: "Order journey",
   stepDone: "Done",
   invoice: "Invoice",
@@ -674,7 +655,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     coupon: "كود الخصم",
     payState: "حالة الدفع",
     unpaid: "غير مدفوع بعد",
-    ways: { dukkan: "شحن بسطة", own: "توصيل المتجر", pickup: "استلام من المتجر" },
+    ways: { dukkan: WAY_WORDS.dukkan.ar, own: "توصيل المتجر", pickup: "استلام من المتجر" },
     journey: "مسار الطلب",
     stepDone: "تم",
     invoice: "الفاتورة",
@@ -694,7 +675,7 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     chipEmpty: "لا طلبات هنا",
     archiveEmptyWait: (when: string) => `اسحب طلبًا من «تم التوصيل» إلى «الأرشيف»، أو انتظر ${when} بعد توصيله.`,
     archiveEmptyManual: "اسحب طلبًا من «تم التوصيل» إلى «الأرشيف» متى انتهيت منه.",
-    deliveredAgo: (days: number) => (days >= 2 ? `سُلِّم قبل ${arCount(days, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" })}` : "سُلِّم قبل قليل"),
+    deliveredAgo: (days: number) => (days >= 2 ? `سُلِّم قبل ${spanText(days, "day", "ar")}` : "سُلِّم قبل قليل"),
     backBtn: "إعادة إلى اللوحة",
     ruleAuto: (when: string) => `تنتقل الطلبات المسلَّمة إلى الأرشيف ${when} من توصيلها، أو اسحبها إليه. وتنتقل الطلبات الملغاة والمسترجعة إليه فورًا.`,
     ruleManual: "لا تنتقل الطلبات المسلَّمة وحدها؛ اسحبها إلى «الأرشيف» متى انتهيت منها. وتنتقل الطلبات الملغاة والمسترجعة إليه فورًا.",
@@ -727,20 +708,6 @@ export const boardCopy: Record<Lang, BoardCopy> = {
 /** How many pieces, as the cards say it: 1 item / 2 items; قطعة واحدة، قطعتان، 3 قطع، 11 قطعة */
 export const piecesText = (n: number, lang: Lang) =>
   lang === "ar" ? arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" }) : `${countNum(n)} ${n === 1 ? "item" : "items"}`;
-
-/** How long ago, as the cards say it: «قبل دقيقة»، «قبل 6 د»، «قبل ساعة»، «قبل ساعتين»، «أمس», "6 min ago", "2 h ago" */
-export function agoText(t: number, lang: Lang, now = Date.now()): string {
-  const m = Math.max(0, Math.floor((now - t) / 60_000));
-  const ar = lang === "ar";
-  if (m < 1) return ar ? "الآن" : "Just now";
-  if (m < 60) return ar ? (m === 1 ? "قبل دقيقة" : `قبل ${m} د`) : `${m} min ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return ar ? `قبل ${arCount(h, { one: "ساعة", two: "ساعتين", few: "ساعات", many: "ساعة" })}` : `${h} h ago`;
-  /* the days by the calendar in Jordan: 26 hours can be two days ago, and "Yesterday" is only yesterday */
-  const d = Math.max(1, jordanDaysAgo(t, now));
-  if (d === 1) return ar ? "أمس" : "Yesterday";
-  return ar ? `قبل ${arCount(d, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" })}` : `${d} days ago`;
-}
 
 /** When the order was placed, named as such, so it is never read as the time of its stage: "Placed 6 h ago", «أُنشئ الطلب قبل 6 ساعات» */
 export function placedAgo(t: number, lang: Lang, now = Date.now()): string {
@@ -1108,14 +1075,10 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     carrier1: "Bastah Ship",
     storeAddress: "Store address",
     kg: "kg",
-    cur: "JOD",
     sampleDate: "Dec 4, 2026 · 10:42 AM",
     thanks: "Thank you for shopping with us",
     scan: "Scan to shop again",
     /* an order's own invoice: the ways to pay, picking it up, and a coupon's discount (not on the sample) */
-    cash: "Cash on delivery",
-    cliq: "CliQ",
-    card: "Card",
     pickup: "Pickup from the store",
     ownCourier: "The store's courier",
     discount: "Discount",
@@ -1163,13 +1126,9 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     carrier1: "شحن بسطة",
     storeAddress: "عنوان المتجر",
     kg: "كجم",
-    cur: "د.أ",
     sampleDate: "4 ديسمبر 2026 · 10:42 ص",
     thanks: "شكراً لتسوقك معنا",
     scan: "امسح للتسوق مرة أخرى",
-    cash: "الدفع عند الاستلام",
-    cliq: "كليك",
-    card: "بطاقة",
     pickup: "استلام من المتجر",
     ownCourier: "مندوب المتجر",
     discount: "الخصم",

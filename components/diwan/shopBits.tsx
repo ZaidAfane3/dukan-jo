@@ -9,6 +9,7 @@ import { storeAddress, storeUrl } from "../siteAddress";
 import { Select as Dropdown } from "../dash/Select";
 import { PaymentMark } from "../PaymentMethodIcon";
 import { THEME_CATALOG } from "./themeCatalog";
+import { PAY_WORDS, PAY_UNKNOWN } from "../orderWords";
 
 /* Small pieces the shop pages share (Overview, Shops, a shop, Payments). */
 
@@ -102,8 +103,8 @@ export const MARK_METHODS = ["bank", "cliq", "cash", "card"] as const;
 /* A theme bought before the checkout recorded the way to pay has no method, so it reads "Not recorded" */
 export const methodText = (t: (en: string, ar: string) => string, m: string | null) =>
   !m
-    ? t("Not recorded", "غير مسجّلة")
-    : ({ bank: t("Bank transfer", "حوالة بنكية"), cliq: t("CliQ", "كليك"), cash: t("Cash", "نقدًا"), cod: t("Cash on delivery", "الدفع عند الاستلام"), card: t("Card", "بطاقة") })[m] ?? m;
+    ? t(PAY_UNKNOWN.en, PAY_UNKNOWN.ar)
+    : ({ bank: t("Bank transfer", "حوالة بنكية"), cliq: t(PAY_WORDS.cliq.en, PAY_WORDS.cliq.ar), cash: t("Cash", "نقدًا"), cod: t(PAY_WORDS.cash.en, PAY_WORDS.cash.ar), card: t(PAY_WORDS.card.en, PAY_WORDS.card.ar) })[m] ?? m;
 
 /** How a payment was made, everywhere in Diwan: its logo (PaymentMethodIcon.tsx); cash and a bank transfer, which have
     none, by their drawing and words; words alone when it wasn't recorded */
@@ -138,8 +139,6 @@ export const storeLink = (slug: string | null | undefined) => (slug ? storeAddre
 /** The link that opens a shop's store for its visitors (app/[slug]); "" when it has no store link yet */
 export const storeLinkHref = (slug: string | null | undefined) => (slug ? storeUrl(slug) : "");
 
-/** Today in Jordan, yyyy-mm-dd */
-export const todayJo = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Amman" }).format(new Date());
 
 /** A select box styled like the other fields */
 export function Select({
@@ -175,10 +174,10 @@ export function Select({
     plain text for the others (the Marketing role), whose role would only be refused there. */
 export function ShopLink({ id, children, className = "font-semibold text-primary hover:underline" }: { id: string | number | null | undefined; children: React.ReactNode; className?: string }) {
   const staff = useStaff();
-  if (!id || !staff || !can(staff, "shops.read")) return <span className="font-semibold">{children}</span>;
+  if (!id || !staff || !can(staff, "shops.read")) return <bdi className="font-semibold">{children}</bdi>;
   return (
     <Link href={`/diwan/shops/${id}`} className={className} onClick={(e) => e.stopPropagation()}>
-      {children}
+      <bdi>{children}</bdi>
     </Link>
   );
 }

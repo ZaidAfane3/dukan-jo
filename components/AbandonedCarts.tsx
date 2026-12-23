@@ -1,7 +1,7 @@
 "use client";
 
 import "./carts.css";
-import { arCount, arManyAt, countNum } from "./arCount";
+import { arCount, arManyAt, countNum, spanText, arForm } from "./arCount";
 import "./cartsFrames.css";
 import "./cartsList.css";
 import Link from "next/link";
@@ -9,7 +9,7 @@ import { demoActive } from "./demoSandbox";
 import { readTourCarts, type TourCart } from "./demoData";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { brandName, content } from "./content";
-import { jordanDaysAgo } from "./jordanTime";
+import { hoursAgoText } from "./jordanTime";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { cleanOrder, parseList } from "./records";
@@ -25,6 +25,7 @@ import { cartRangeStart, wholePercent } from "./storeNumbers";
 import { EmptyState } from "./dash/EmptyState";
 import { ArtLeft, ArtReminded, ArtReturned, Arrow, Cog, Tick } from "./cartsFramesArt";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
+import { Jod } from "./Jod";
 
 /* Marketing > Abandoned carts, as the owner's mock-up of 8 Dec 2026 draws it (redesign/wip/carts-redesign.js), with the
    owner's top card of 16 Dec 2026 ("three frames", components/cartsFrames.css): the money waiting in carts on a Dark side,
@@ -69,7 +70,7 @@ type Filter = "all" | Stage;
 const stageOf = (c: Cart): Stage => (c.recovered ? "is-returned" : c.reminders > 0 ? "is-reminded" : "is-left");
 /* which counted form a number takes, as Arabic counts (components/notifications.ts remindAllText): 1, 2, 3 to 10, and
    11 and up (by the last two digits: 103 is "few"). English uses "one" for 1 and the same words for the rest */
-type Form = "one" | "two" | "few" | "many";
+type Form = ReturnType<typeof arForm>;
 
 /* the page's words, the mock-up's own in both languages */
 const words = {
@@ -91,7 +92,6 @@ const words = {
     ],
     /* the numbers in those lines, in their counted form */
     nReminders: { one: "1 reminder", two: "{n} reminders", few: "{n} reminders", many: "{n} reminders" },
-    nHours: { one: "1 hour", two: "{n} hours", few: "{n} hours", many: "{n} hours" },
     sub: "Customers who added products and didn't finish. A reminder at the right time brings many of them back.",
     period: "Period",
     waiting: "Sales waiting in carts",
@@ -162,7 +162,6 @@ const words = {
       "السلة التي لا تتغير 30 يومًا تُحذف.",
     ],
     nReminders: { one: "تذكير واحد", two: "تذكيران", few: "{n} تذكيرات", many: "{n} تذكيرًا" },
-    nHours: { one: "ساعة", two: "ساعتان", few: "{n} ساعات", many: "{n} ساعة" },
     sub: "عملاء أضافوا منتجات ولم يكملوا الطلب. تذكير في الوقت المناسب يعيد كثيرًا منهم.",
     period: "الفترة",
     waiting: "مبيعات تنتظر في السلات",
@@ -289,12 +288,8 @@ function TT({ d, tint, size = 20, fill }: { d: string; tint: string; size?: numb
     fils ("14.475", never "14.48", as the Abandoned carts file writes it), thousands with commas, Latin digits */
 export const money = (n: number) => merchantMoney(Number(n) || 0);
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => { const x = v[k] ?? ""; return typeof x === "number" ? countNum(x) : x; });
-const formOf = (n: number): Form => {
-  const rest = n % 100;
-  return n === 1 ? "one" : n === 2 ? "two" : rest >= 3 && rest <= 10 ? "few" : "many";
-};
 /** A count in its counted form (the page's words), {n} filled with it, and any other {name} from `v` */
-const counted = (w: Record<Form, string>, n: number, v: Record<string, string | number> = {}) => fill(w[formOf(n)], { n, ...v });
+const counted = (w: Record<Form, string>, n: number, v: Record<string, string | number> = {}) => fill(w[arForm(n)], { n: countNum(n), ...v });
 const calm = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* «?» beside the title: opens the list of limits under it; Esc or a press outside closes it */
@@ -342,9 +337,8 @@ function LimitsHelp({ label, lines }: { label: string; lines: readonly string[] 
    whose count is 0). The entrance (is-waiting, then is-playing for 4.9 s) plays the first time the card is on screen and
    again each time `replay` changes (a new period's numbers are in); with less motion asked for, nothing moves. The
    owner's script did it with classList; here the same classes are React state, so a render never wipes them. */
-function HeroFrames({ lang, cur, top, rate, line, status, statusOn, autoLabel, replay }: {
+function HeroFrames({ lang, top, rate, line, status, statusOn, autoLabel, replay }: {
   lang: "ar" | "en";
-  cur: string;
   top: Stats;
   rate: number;
   /* the line under the amount (the carts left and how many never got a reminder), when there are carts */
@@ -408,20 +402,7 @@ function HeroFrames({ lang, cur, top, rate, line, status, statusOn, autoLabel, r
     <section ref={ref} className={cls} dir={ar ? "rtl" : "ltr"} lang={lang} aria-label={t.road}>
       <div className="af-side">
         <p className="af-label">{t.waiting}</p>
-        {/* the amount and its currency, kept left to right (Arabic: «د.أ 386.50» at the line's start; English: "386.50 JOD") */}
-        <p className="af-amount" dir="ltr">
-          {ar ? (
-            <>
-              <span>{cur}</span>
-              <b>{money(top.openValue)}</b>
-            </>
-          ) : (
-            <>
-              <b>{money(top.openValue)}</b>
-              <span>{cur}</span>
-            </>
-          )}
-        </p>
+        <Jod num={money(top.openValue)} lang={lang} className="af-amount" numAs="b" curAs="span" />
         <p className="af-none">{t.leftNone}</p>
         {n[0] > 0 && line && <p className="af-line">{line}</p>}
         <p className={`af-status${statusOn ? "" : " af-status-off"}`}>
@@ -462,13 +443,12 @@ function HeroFrames({ lang, cur, top, rate, line, status, statusOn, autoLabel, r
    plays the first time the list is on screen and again each time the filter changes; with less motion asked for,
    nothing moves. The owner's clPlay/clWatch did it with classList; here the same classes are React state. No reminder
    button and no arrow: reminders are automatic only (owner, 16 Dec 2026), and a cart has no page of its own. */
-function CartsList({ lang, carts, counts, cur, ago, pieces, hoursOf, footer }: {
+function CartsList({ lang, carts, counts, ago, pieces, hoursOf, footer }: {
   lang: "ar" | "en";
   /* the carts loaded so far (the first page, and any "Show more" added) */
   carts: Cart[];
   /* the period's carts at each stage, and all of them */
   counts: Record<Filter, number>;
-  cur: string;
   ago: (hours: number) => string;
   pieces: (n: number) => string;
   hoursOf: (c: Cart) => number;
@@ -580,9 +560,7 @@ function CartsList({ lang, carts, counts, cur, ago, pieces, hoursOf, footer }: {
                   )}
                   <span className="cl-count">{pieces(c.items)}</span>
                 </div>
-                <span className="cl-amount" dir="ltr">
-                  <b>{money(c.total)}</b> {cur}
-                </span>
+                <Jod num={money(c.total)} lang={lang} className="cl-amount" numAs="b" curAs="span" />
                 <span className="cl-time">{ago(hoursOf(c))}</span>
                 <div className="cl-journey">
                   <span className="cl-steps">
@@ -610,7 +588,6 @@ export function AbandonedCarts() {
   const r = content[lang].reports;
   const t = words[lang];
   const ar = lang === "ar";
-  const cur = ar ? "د.أ" : "JOD";
   /* Diwan's switch and limits for reminders (an older copy without the limits: the starting ones) */
   const rem = { ...CART_REMINDER_DEFAULTS, ...usePublicSettings().cart_reminders };
 
@@ -789,19 +766,12 @@ export function AbandonedCarts() {
   const on = tour || (autoOn && rem.on);
 
   /* how long ago a cart was left, as the mock-up says it */
-  const ago = (h: number) => {
-    if (h < 24) {
-      const n = Math.max(1, Math.floor(h));
-      return ar ? (n <= 1 ? "قبل ساعة" : n === 2 ? "قبل ساعتين" : `قبل ${n}${formOf(n) === "few" ? " ساعات" : " ساعة"}`) : n <= 1 ? "1 hour ago" : `${n} hours ago`;
-    }
-    const d = Math.max(1, jordanDaysAgo(now - h * 3_600_000, now));
-    return ar ? (d === 1 ? "أمس" : `قبل ${arCount(d, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" })}`) : d === 1 ? "Yesterday" : `${d} days ago`;
-  };
+  const ago = (h: number) => hoursAgoText(now - h * 3_600_000, lang, now);
   const pieces = (n: number) => (ar ? arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" }) : `${countNum(n)} ${n === 1 ? "product" : "products"}`);
   /* the «?» lines, with Diwan's numbers */
   /* (Arabic says «100 تذكير», «101 تذكير», not «تذكيرًا», after a whole hundred) */
   const reminders = (n: number) => (ar && (n === 0 || n >= 100) && n % 100 <= 2 ? `${countNum(n)} ${arManyAt(n, "تذكيرًا")}` : counted(t.nReminders, n));
-  const limits = t.limits.map((l) => fill(l, { max: reminders(rem.max), gap: counted(t.nHours, rem.gapHours), store: reminders(rem.storeDay), address: reminders(rem.addressDay) }));
+  const limits = t.limits.map((l) => fill(l, { max: reminders(rem.max), gap: spanText(rem.gapHours, "hour", lang, { subject: true }), store: reminders(rem.storeDay), address: reminders(rem.addressDay) }));
 
   const firstLoad = !tour && (!live || (loading && carts === null));
   const leftLine = top.open ? (top.notReminded ? counted(t.leftSome, top.open, { k: counted(t.leftK, top.notReminded) }) : counted(t.leftAll, top.open)) : "";
@@ -854,7 +824,7 @@ export function AbandonedCarts() {
           <>
             {/* the money waiting in carts, and the road a cart takes (the owner's three frames); not while the period's
                 carts could not be read (its sums are not known: the box under it says so and offers to try again) */}
-            {(tour || !failed) && <HeroFrames lang={lang} cur={cur} top={top} rate={rate} line={leftLine} status={status} statusOn={statusOn} autoLabel={t.auto} replay={replay} />}
+            {(tour || !failed) && <HeroFrames lang={lang} top={top} rate={rate} line={leftLine} status={status} statusOn={statusOn} autoLabel={t.auto} replay={replay} />}
 
             {/* the carts: none at all (and the list did come), the app's one empty state on its own, exactly as before;
                 else the owner's list (CartsList), the filter and one row per cart, with "Show more" under it */}
@@ -872,7 +842,6 @@ export function AbandonedCarts() {
                 lang={lang}
                 carts={all}
                 counts={counts}
-                cur={cur}
                 ago={ago}
                 pieces={pieces}
                 hoursOf={hoursOf}

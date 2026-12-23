@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { demoOffText, useDemo } from "./demoSandbox";
@@ -12,7 +12,8 @@ import { SETUP_STEPS } from "./safeOrder";
 import { pushNotification } from "./notifications";
 import { useLeaveGuard } from "./leaveGuard";
 import { SAVE_REFUSED, saveNow, sendNow } from "./serverSync";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { StatefulButton } from "./StatefulButton";
+import { useSending } from "./useSending";
 import { merchantCall, onServer } from "./merchantApi";
 import { STORE_PREFIX } from "./siteAddress";
 import { dropUndos, offerUndo } from "./undo";
@@ -210,30 +211,23 @@ export function StoreLink() {
                   : { ok: false, text: c.failed };
   const canSave = changed && status.ok === true && !tour;
 
-  /* a save on its way: a second press (Enter, then Save) waits for it */
-  const busy = useRef(false);
   /* Save (and "change it" after the warning) show the link reaching the server (StatefulButton.tsx) */
-  const saving = useSaveState();
+  const saving = useSending();
   useLeaveGuard(ready && !tour && changed);
   const saveSlug = async (confirmed = false) => {
-    if (busy.current || saving.state === "success" || !canSave) return;
-    busy.current = true;
-    try {
-      await trySaveSlug(confirmed);
-    } finally {
-      busy.current = false;
-    }
-  };
-  const trySaveSlug = async (confirmed = false) => {
+    if (saving.state === "loading" || !canSave) return;
     const v = draft;
-    const was = slug;
-    const server = onServer();
     /* a live store's link people already have: he is told what changing it does, and confirms first */
-    if (server && slug && storeIsLive() && !(confirmed && confirming === v)) {
+    if (onServer() && slug && storeIsLive() && !(confirmed && confirming === v)) {
       setConfirming(v);
       return;
     }
-    saving.start();
+    await saving.send(() => keepSlug(v), Boolean);
+  };
+  /* true once the link is kept */
+  const keepSlug = async (v: string): Promise<boolean> => {
+    const was = slug;
+    const server = onServer();
     setConfirming("");
     /* no setup kept yet (he came here before opening the setup): an empty one, as the setup page starts it (its colour is
        a saved store colour, the default offered to a new store: Lavender, Onboarding EMPTY_STORE) */
@@ -247,10 +241,7 @@ export function StoreLink() {
       before = null;
     }
     /* no room to keep it here: nothing was sent, and the page says why (serverSync.ts storageFull) */
-    if (!saveSetup({ ...s, slug: v, done: s.done.map((d, i) => (i === LINK_STEP ? true : d)) })) {
-      saving.finish(false);
-      return;
-    }
+    if (!saveSetup({ ...s, slug: v, done: s.done.map((d, i) => (i === LINK_STEP ? true : d)) })) return false;
     /* on Bastah's server: sent at once, and "updated" only once the server kept it. Not kept (another store took it
        meanwhile, a reserved name, no connection): this browser has the server's setup back (saveNow), the page keeps
        the link it had and says why, so no refused link is left in his saved setup to refuse his later saves (testing S-3) */
@@ -260,19 +251,13 @@ export function StoreLink() {
       window.addEventListener(SAVE_REFUSED, hear);
       const kept = await saveNow(SETUP_KEY, before).finally(() => window.removeEventListener(SAVE_REFUSED, hear));
       if (!kept) {
-        saving.finish(false);
         const back = loadSetup();
         setSlug(back?.slug ?? was);
         setLost(!!back && !back.slug && back.done[LINK_STEP] === true);
         setSaveError(refusedWhy === "slug-taken" ? `${c.taken} ${c.cant}` : refusedWhy === "slug-reserved" ? `${reservedSlugError[lang]} ${c.cant}` : c.failed);
-        return;
+        return false;
       }
-    } else if ((await sendNow()) !== "ok") {
-      /* kept in this browser, not on the server yet (it goes on its own: SaveNotice.tsx says so) */
-      saving.finish(false);
-      return;
-    }
-    saving.finish(true);
+    } else if ((await sendNow()) !== "ok") return false; /* kept in this browser, not on the server yet (it goes on its own: SaveNotice.tsx says so) */
     setSlug(v);
     setLost(false);
     setSaveError("");
@@ -282,7 +267,7 @@ export function StoreLink() {
     /* PARITY: use <Toast> — the mock-up says «تم الحفظ» / "Saved" with the new address in a toast (html:1571); until the
        shared toasts land, the undo note below is the page's sign that it was saved */
     /* an Undo gives the store its link before back, unless the link changed again since or another store took the old one */
-    if (!was || was === v) return;
+    if (!was || was === v) return true;
     offerUndo({
       scope: "store-link",
       label: (l) => undoLink[l](v),
@@ -301,6 +286,7 @@ export function StoreLink() {
         return true;
       },
     });
+    return true;
   };
 
   return (
@@ -351,6 +337,8 @@ export function StoreLink() {
                     <input
                       value={draft}
                       disabled={tour}
+                      /* an answer about this link never lands on another typed meanwhile */
+                      readOnly={saving.state === "loading"}
                       title={tour ? demoOffText(lang) : undefined}
                       onChange={(e) => {
                         setDraft(typed(e.target.value));

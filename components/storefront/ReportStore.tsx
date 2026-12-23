@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { sendChange } from "../sendChange";
+import { useBoxErrors, useSending } from "../useSending";
 import { REASON_WORDS, REPORT_LIMITS, REPORT_REASONS, reportContact, type ReportReason } from "../storeReports";
 import { visibleLength } from "../safe";
 import { useWindowFocus } from "./useWindowFocus";
@@ -57,49 +59,43 @@ export function ReportStore({ slug, lang }: { slug: string; lang: "en" | "ar" })
   const [reason, setReason] = useState<ReportReason>("scam");
   const [body, setBody] = useState("");
   const [contact, setContact] = useState("");
-  const [state, setState] = useState<"form" | "sending" | "done">("form");
-  const [error, setError] = useState("");
-  const [contactErr, setContactErr] = useState(false);
+  const [done, setDone] = useState(false);
+  const form = useSending();
+  const [errs, setErrs] = useBoxErrors<{ body?: string; contact?: string }>({ body, contact });
 
   const box = useRef<HTMLDivElement>(null);
-  useWindowFocus(open, box, () => { if (state !== "sending") setOpen(false); });
+  const close = () => { if (!form.busy || done) setOpen(false); };
+  useWindowFocus(open, box, close);
 
+  /* closed before it was sent: what he wrote is still there when he opens it again */
   const start = () => {
-    setReason("scam");
-    setBody("");
-    setContact("");
-    setContactErr(false);
-    setError("");
-    setState("form");
+    if (done) {
+      setReason("scam");
+      setBody("");
+      setContact("");
+      setDone(false);
+    }
+    setErrs({});
     setOpen(true);
   };
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (state === "sending") return;
-    if (visibleLength(body) < REPORT_LIMITS.min) return setError(w.detailsShort);
+    if (visibleLength(body) < REPORT_LIMITS.min) return setErrs({ body: w.detailsShort });
     if (reportContact(contact) === null) {
-      setContactErr(true);
+      setErrs({ contact: w.contactBad });
       document.getElementById("report-contact")?.focus();
       return;
     }
-    setState("sending");
-    setError("");
-    try {
-      const r = await fetch("/api/store-reports", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug, reason, body, contact }),
-      });
-      if (r.ok) return setState("done");
-      const j = (await r.json().catch(() => ({}))) as { field?: string };
-      if (r.status === 400 && j.field === "contact") setContactErr(true);
-      else setError(r.status === 429 ? w.slow : r.status === 400 ? w.detailsShort : w.failed);
-    } catch {
-      setError(w.failed);
+    setErrs({});
+    const r = await form.send(() => sendChange("/api/store-reports", "POST", { slug, reason, body, contact }));
+    if (!r) return;
+    if (r.ok) {
+      form.reset();
+      return setDone(true);
     }
-    setState("form");
+    if (r.status === 400 && r.data?.field === "contact") setErrs({ contact: w.contactBad });
+    else setErrs({ body: r.status === 429 ? w.slow : r.status === 400 ? w.detailsShort : w.failed });
   };
 
   const input = "w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm text-neutral-900 outline-none focus:border-neutral-900 focus:ring-2 focus:ring-neutral-900/15";
@@ -110,15 +106,15 @@ export function ReportStore({ slug, lang }: { slug: string; lang: "en" | "ar" })
         {w.link}
       </button>
       {open && (
-        <div className="fixed inset-0 z-[80] grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && state !== "sending" && setOpen(false)}>
+        <div className="fixed inset-0 z-[80] grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
           <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={w.title} dir={lang === "ar" ? "rtl" : "ltr"} className="my-8 outline-none w-full max-w-md rounded-2xl bg-white p-6 text-start text-sm text-neutral-900 shadow-2xl">
-            {state === "done" ? (
+            {done ? (
               <div className="text-center">
                 <p role="status" className="text-base font-bold">{w.thanks}</p>
                 <button type="button" onClick={() => setOpen(false)} className="mt-5 h-11 rounded-lg bg-neutral-900 px-6 font-semibold text-white hover:bg-neutral-700">{w.close}</button>
               </div>
             ) : (
-              <form onSubmit={send} noValidate>
+              <form ref={form.hold} onSubmit={send} noValidate>
                 <h2 className="text-lg font-bold">{w.title}</h2>
                 <p className="mt-1 text-neutral-600">{w.intro}</p>
                 <fieldset className="mt-5">
@@ -133,14 +129,14 @@ export function ReportStore({ slug, lang }: { slug: string; lang: "en" | "ar" })
                   </div>
                 </fieldset>
                 <label htmlFor="report-body" className="mb-2 mt-5 block font-semibold">{w.details}</label>
-                <textarea id="report-body" value={body} onChange={(e) => { setBody(e.target.value); setError(""); }} maxLength={REPORT_LIMITS.body} rows={4} placeholder={w.detailsPh} aria-invalid={!!error} className={`${input} py-2`} />
+                <textarea id="report-body" value={body} onChange={(e) => setBody(e.target.value)} maxLength={REPORT_LIMITS.body} rows={4} placeholder={w.detailsPh} aria-invalid={!!errs.body} className={`${input} py-2`} />
                 <label htmlFor="report-contact" className="mb-2 mt-4 block font-semibold">{w.contact}</label>
-                <input id="report-contact" value={contact} onChange={(e) => { setContact(e.target.value); setContactErr(false); }} maxLength={REPORT_LIMITS.contact} dir="ltr" autoComplete="email" aria-invalid={contactErr} aria-describedby="report-contact-hint" className={`${input} h-11 text-start`} />
-                <p id="report-contact-hint" className={`mt-1 text-xs ${contactErr ? "font-semibold text-rose-600" : "text-neutral-500"}`}>{contactErr ? w.contactBad : w.contactHint}</p>
-                {error && <p role="alert" className="mt-4 text-sm font-semibold text-rose-600">{error}</p>}
+                <input id="report-contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={REPORT_LIMITS.contact} dir="ltr" autoComplete="email" aria-invalid={!!errs.contact} aria-describedby="report-contact-hint" className={`${input} h-11 text-start`} />
+                <p id="report-contact-hint" className={`mt-1 text-xs ${errs.contact ? "font-semibold text-rose-600" : "text-neutral-500"}`}>{errs.contact || w.contactHint}</p>
+                {errs.body && <p role="alert" className="mt-4 text-sm font-semibold text-rose-600">{errs.body}</p>}
                 <div className="mt-6 flex gap-3">
-                  <button type="submit" disabled={state === "sending"} className="h-11 flex-1 rounded-lg bg-neutral-900 font-semibold text-white hover:bg-neutral-700 disabled:opacity-60">{state === "sending" ? w.sending : w.send}</button>
-                  <button type="button" disabled={state === "sending"} onClick={() => setOpen(false)} className="h-11 rounded-lg border border-neutral-300 px-5 font-semibold hover:bg-neutral-100">{w.cancel}</button>
+                  <button type="submit" disabled={form.busy} data-save-state="" className="h-11 flex-1 rounded-lg bg-neutral-900 font-semibold text-white hover:bg-neutral-700 disabled:opacity-60">{form.busy ? w.sending : w.send}</button>
+                  <button type="button" disabled={form.busy} onClick={close} className="h-11 rounded-lg border border-neutral-300 px-5 font-semibold hover:bg-neutral-100">{w.cancel}</button>
                 </div>
               </form>
             )}

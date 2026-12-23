@@ -3,9 +3,9 @@
    visitor's browser shows them (components/storefront/visitorStore.ts) and never reads or writes the visitor's own
    storage for them. Plain types only, so the server and the browser share them. */
 
-import { jordanWall } from "./records";
 import { soldOnline, type OwnSpeed } from "./safeOrder";
 import type { ShownRating } from "./storefront/ratingRules";
+import { jordanWall } from "./jordanTime";
 
 /** The parts of the store's setup a visitor sees: its name, words, colour, logo, contact numbers it shows, and how it
     delivers. Never the courier's phone, the pickup address, the setup steps or anything about the account. */

@@ -12,20 +12,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePlan } from "./planClient";
 import { cleanLine } from "./safe";
-import { dateLocale } from "./content";
 import { leaveFirst, useChanged, useLeaveGuard } from "./leaveGuard";
 import { reportsCopy } from "./reportsContent";
 import { downloadCsv, OFFERED_RANGES, PICKED_RANGE, printReport, readReports, reportFileName, reportPeriod, reportTable, REPORTS_KEY, withReport, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
 import { columnsOf, pickedColumns, TYPE_ORDER } from "./reportColumns";
 import { ColumnPicker, ColumnSummary } from "./ReportColumnPicker";
 import { hiddenColumns, inTypeOrder, pickedOnly, quickColumns, shownColumns } from "./reportPicker";
-import { JORDAN_TZ, jordanParts } from "./jordanTime";
+import { jordanParts, dateText } from "./jordanTime";
 import type { Period } from "./storeNumbers";
 import { EmptyState } from "./dash/EmptyState";
 import { Select } from "./dash/Select";
 import { ToastHost, toast as showToast } from "./dash/Toast";
 import { storageEventIs } from "./demoSandbox";
 import "./reportPanel.css";
+
+/* the longest name a saved report may have */
+const REPORT_NAME_MAX = 60;
 
 /* The panels' icons, drawn like every Bastah icon: a Dark outline over one pale Lavender tint shape (reports.css .rp-tt) */
 const FILE_D = "M14 2H8C5.79086 2 4 3.79086 4 6V18C4 20.2091 5.79086 22 8 22H16C18.2091 22 20 20.2091 20 18V8L14 2ZM14 2V5C14 6.65685 15.3431 8 17 8H20M8 13H12M8 17H16";
@@ -254,7 +256,7 @@ function Drawer({ label, onClose, closeLabel, bare, children }: { label: string;
 /** The day a saved report was made, as the Manage list shows it: the Jordan day (the file's own "Created" line), whatever
     time zone the browser is set to */
 export const savedReportDay = (t: number, lang: "ar" | "en") =>
-  new Date(t).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "short", year: "numeric", timeZone: JORDAN_TZ });
+  dateText(t, lang, "dayShort");
 
 function Manage({ list, lang, noProfit, making, onDownload, onDelete, onEdit, onCreate }: { list: SavedReport[]; lang: "ar" | "en"; noProfit: boolean; making: ReadonlySet<number>; onDownload: (r: SavedReport) => void; onDelete: (r: SavedReport) => void; onEdit: (r: SavedReport) => void; onCreate: () => void }) {
   const w = reportsCopy[lang].files;
@@ -406,7 +408,7 @@ function CreateForm({ lang, noProfit, initial, onCancel, onCreate, firstAt }: { 
   useEffect(() => () => window.clearTimeout(playTimer.current), []);
   const submit = (e?: React.FormEvent) => {
     e?.preventDefault();
-    const clean = cleanLine(name.replace(/\s+/g, " "), 60);
+    const clean = cleanLine(name.replace(/\s+/g, " "), REPORT_NAME_MAX);
     if (clean.length < 2) {
       setBad(true);
       input.current?.focus();
@@ -453,7 +455,7 @@ function CreateForm({ lang, noProfit, initial, onCancel, onCreate, firstAt }: { 
                 className={`rp-input${bad ? " bad" : ""}`}
                 type="text"
                 value={name}
-                maxLength={60}
+                maxLength={REPORT_NAME_MAX}
                 placeholder={w.placeholder}
                 aria-invalid={bad}
                 aria-describedby={bad ? "rp-name-err" : undefined}

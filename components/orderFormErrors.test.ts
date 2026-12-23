@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { undoShortText } from "./orderStock";
 import { archiveNote, boardCopy, ordersCopy } from "./ordersContent";
 import { offerUndo, runUndo, useUndo } from "./undo";
+import { whyRefused } from "./whyRefused";
 
 /* the undo's state read as a page reads it, with no page */
 vi.mock("react", async (real) => ({ ...(await real<typeof import("react")>()), useSyncExternalStore: (_: unknown, now: () => unknown) => now() }));
@@ -20,17 +21,46 @@ describe("an error said on Save", () => {
     expect(panel).not.toContain("setErr(");
   });
   it.each([
-    ["CustomerMail.tsx", ["setSubject(e.target.value)", "setMessage(e.target.value)", "setReply(e.target.value)"], /setProblem\(""\)/],
-    ["OrderReturns.tsx", ["setAmount(typedMoney(e.target.value))", "setWhy(e.target.value)"], /setError\(""\)/],
     ["Reminders.tsx", ["setName(e.target.value)", "setAmount(typedCount(", "setDiscount(typedCount("], /fixed\("(name|amount|discount)"\)/],
     ["Support.tsx", ["setSubject(e.target.value)", "setMessage(e.target.value)"], /setErrors\(/],
-    ["storefront/ReturnRequest.tsx", ["setNumber(digits(e.target.value))", "{ setReason(r)"], /setError\(""\)/],
-    ["storefront/ShopperAccount.tsx", ["setPhone(typedPhone(e.target.value))", "setCode(codeDigits(e.target.value))"], /setError\(""\)/],
+    ["storefront/ReturnRequest.tsx", ["{ setReason(r)", "setPhotos((l) => l.filter("], /setError\(""\)/],
     ["diwan/PaymentEdit.tsx", ["setReason(e.target.value)", "setMyPassword(x)"], /setErr\(""\)/],
     ["diwan/StaffEmail.tsx", ["setEmail(e.target.value)", "setMyPassword(x)", "setCode(codeDigits(e.target.value))"], /setErr\(""\)/],
   ] as [string, string[], RegExp][])("%s: typing clears it", (f, boxes, clears) => {
     const lines = src(f).split("\n");
     for (const box of boxes) expect(lines.find((l) => l.includes(box)), box).toMatch(clears);
+  });
+});
+
+describe("an error of a form that says it through useSending.ts", () => {
+  it.each([
+    ["CustomerMail.tsx", ["useSaid(typed)", "useSend(lang, orderId, [subject, message])", "useSend(lang, noticeId, reply)"]],
+    ["OrderReturns.tsx", ["useSaid([why, stock, amount, pay])", "useSaid(s)"]],
+    ["OrderReturnOpen.tsx", ["useSaid([pick, reason, note])"]],
+    ["CustomerEmails.tsx", ["useSaid(text)"]],
+    ["storefront/ReturnRequest.tsx", ["useSaid([step, number, code, long])"]],
+    ["storefront/ShopperAccount.tsx", ["useSaid([step, phone, code])", "useBoxErrors<"]],
+    ["storefront/ReportStore.tsx", ["useBoxErrors<"]],
+    ["CartAutoReminders.tsx", ["useSaid(v)"]],
+    ["Products.tsx", ["useBoxErrors<"]],
+    ["InstagramReview.tsx", ["useBoxErrors<"]],
+    ["DiscountsPage.tsx", ["useBoxErrors<"]],
+  ] as [string, string[]][])("%s: goes with what it is about, with no clearing of its own", (f, uses) => {
+    const s = src(f);
+    for (const u of uses) expect(s, u).toContain(u);
+    expect(s).not.toMatch(/setErr(ors)?\(\((x|e)\) =>/);
+  });
+});
+
+describe("why a change was refused", () => {
+  it("says the real reason in both languages, and nothing when the page has its own", () => {
+    for (const l of ["en", "ar"] as const) {
+      const said = [null, { status: 401, data: {} }, { status: 429, data: {} }, { status: 423, data: {} }, { status: 409, data: { result: "other-account" } }].map((r) => whyRefused(l, r));
+      expect(new Set(said).size).toBe(5);
+      for (const w of said) expect(w).toMatch(/^[^\u2013\u2014]+\.$/);
+      expect(whyRefused(l, { status: 409, data: { result: "changed" } })).toBe("");
+      expect(whyRefused(l, { status: 500, data: {} })).toBe("");
+    }
   });
 });
 

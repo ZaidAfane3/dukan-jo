@@ -6,7 +6,7 @@ import { tooMany } from "@/server/auth";
 import { publicStore } from "@/server/publicStore";
 import { money, salePrice } from "@/components/safeOrder";
 import { productInLang } from "@/components/productWords";
-import { moneyText } from "@/components/moneyText";
+import { moneyText, currencyWord } from "@/components/moneyText";
 import { SITE_HOST } from "@/components/siteAddress";
 import { BASTAH_B, BASTAH_B_IN_ICON } from "@/components/bastahLogoArt";
 
@@ -164,7 +164,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
             {price !== null && (
               <div style={{ display: "flex", flexDirection: en ? "row" : "row-reverse", gap: 14, alignItems: "baseline", fontSize: 54, color: "#dcc6ff" }}>
                 <span>{moneyText(price)}</span>
-                <span style={{ fontSize: 36 }}>{en ? "JOD" : "دينار"}</span>
+                <span style={{ fontSize: 36 }}>{en ? currencyWord("en") : "دينار"}</span>
               </div>
             )}
             <div style={{ display: "flex", marginTop: 14 }}>

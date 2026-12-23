@@ -1,7 +1,7 @@
 import type { PoolClient, QueryResultRow } from "pg";
 import { STATUS_KEYS, type StatusKey } from "@/components/ordersContent";
 import { SHIP_LEVELS, type Bi, type ShipLevel } from "@/components/diwan/platformSettings";
-import { checkCoupon, cleanCoupon, cleanInvoice, cleanProductWords, countCouponUse, taxNumber as cleanTaxNumber, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, storeToday, type Coupon, type CouponRefusal } from "@/components/records";
+import { checkCoupon, cleanCoupon, cleanInvoice, cleanProductWords, countCouponUse, taxNumber as cleanTaxNumber, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, type Coupon, type CouponRefusal } from "@/components/records";
 import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, LEGACY_FD_ID, legacyFreeDelivery, priceDiscounts, runningNextCoupon, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
 import { cleanLine, cutText, safeStoredImage, shownName, SLUG_RULE } from "@/components/safe";
 import { storeClock } from "@/components/publicStore";
@@ -9,10 +9,44 @@ import { latin } from "@/components/digits";
 import { cleanCategoryList } from "@/components/storefront/categories";
 import { cleanSetup } from "@/components/safeAccount";
 import { maskEmail } from "@/components/safeEmail";
-import { roundFils } from "@/components/moneyText";
+import { roundFils, keptMoney } from "@/components/moneyText";
 import {
-  checkCheckout, checkoutShipMode, freeCovers, freeKeys, ownSpeeds, shipSpeeds, speedKey, type SpeedOffer, holdsStockAfter, isUnlimited, kindHasSizes, lineColour, productColours, tookColoursOf, type LineColour, LIMITED_STOCK_MAX, mergeSoldOnline, newSizeTwice, orderPays, productKind, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
-  type CheckoutField, type Payment, type PricedLine, type Sellable,
+  checkCheckout,
+  checkoutShipMode,
+  freeCovers,
+  freeKeys,
+  ownSpeeds,
+  shipSpeeds,
+  speedKey,
+  type SpeedOffer,
+  holdsStockAfter,
+  isUnlimited,
+  kindHasSizes,
+  lineColour,
+  productColours,
+  tookColoursOf,
+  type LineColour,
+  LIMITED_STOCK_MAX,
+  mergeSoldOnline,
+  newSizeTwice,
+  orderPays,
+  productKind,
+  storeDelivery,
+  ORDER_LIMITS,
+  priceCart,
+  productId,
+  productShips,
+  productSizes,
+  salePrice,
+  sellableStock,
+  stockNotBack,
+  stockTaken,
+  takeStock,
+  money,
+  type CheckoutField,
+  type Payment,
+  type PricedLine,
+  type Sellable,
   inBin,
 } from "@/components/safeOrder";
 import { highestOrderNumber, lastOrderNumber, ORDER_NUMBER_KEY, ORDER_NUMBER_START } from "@/components/orderNumbers";
@@ -37,6 +71,9 @@ import type { MarkBook } from "@/components/closedMonths";
 import type { OrderFacts } from "@/components/orderFacts";
 import { ordersPaused, planHas, planOf } from "./plans";
 import { freeUsedNotice, noteFreeUsed, type FreeNotice } from "./freeStart";
+import { storeToday } from "@/components/jordanTime";
+import { changeValue, putValue, savedValue, savedValues } from "./store/values";
+import { isPaid } from "@/components/storeNumbers";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
    store_orders so they reach the merchant (GET /api/orders) wherever he signs in.
@@ -71,7 +108,7 @@ export const shopLock = (q: { query: PoolClient["query"] }, accountId: string | 
 export const ONLINE_KEYS = ["seen-products", "seen-coupons"] as const;
 export type OnlineKey = (typeof ONLINE_KEYS)[number];
 
-const parse = (v: string | undefined): unknown => {
+const parse = (v: string | null | undefined): unknown => {
   if (v == null) return null;
   try {
     return JSON.parse(v);
@@ -362,8 +399,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     /* the discounts always: automatic ones apply with no code typed */
     /* (the invoice settings: whether the store is registered for sales tax, for its lines' VAT) */
     const keys = ["seen-setup", "seen-products", "seen-freedelivery", "seen-orders", ORDER_NUMBER_KEY, "seen-coupons", "seen-categories", INVOICE_KEY];
-    const saved = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[]) FOR UPDATE`, [id, keys]);
-    const data = new Map<string, string>(saved.rows.map((r: { key: string; value: string }) => [r.key, r.value]));
+    const data = await savedValues(c, id, keys, "hold");
 
     /* the customer's details, checked with the same rules as the cart: a Jordan mobile or an email (the mobile always for a
        delivered order, and for every order while Diwan has email-only checkout off: email_checkout), a city the store
@@ -485,7 +521,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     /* the fee a free delivery discount waived (owner, 19 Dec 2026: the merchant pays the courier for it, his only own
        delivery cost): only for a delivered order with a fee to waive (none set by his own courier: unknown, not kept) */
     const waived = waivedFee({ ships, fulfil: v.fulfil, free: freeByCoupon, fee });
-    const total = toFils(priced.subtotal - discount + delivery);
+    const total = roundFils(priced.subtotal - discount + delivery);
     if (total > ORDER_LIMITS.total) return { status: 409, body: { result: "too-big" } };
     /* the customer was shown another total (a price or the delivery changed since the page opened): he looks again */
     const expect = typeof body.expect === "number" && Number.isFinite(body.expect) ? body.expect : null;
@@ -570,14 +606,10 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const usedIds = applied.map((a) => a.id).filter((x) => x !== LEGACY_FD_ID);
     if (usedIds.length) {
       const list = parse(data.get("seen-coupons"));
-      if (Array.isArray(list)) await writeKey(c, id, "seen-coupons", JSON.stringify(countDiscountUses(list, usedIds, { online: true })));
+      if (Array.isArray(list)) await changeValue(c, id, "seen-coupons", JSON.stringify(countDiscountUses(list, usedIds, { online: true })));
     }
 
-    await c.query(
-      `INSERT INTO store_data (account_id, key, value, plain_len) VALUES ($1, $2, $3, $4)
-       ON CONFLICT (account_id, key) DO UPDATE SET value = EXCLUDED.value, plain_len = EXCLUDED.plain_len, updated_at = now()`,
-      [id, ORDER_NUMBER_KEY, seal(String(number)), String(number).length],
-    );
+    await putValue(c, id, ORDER_NUMBER_KEY, String(number));
 
     /* next-order codes (server/nextOrderCodes.ts): the one this order used is spent (this order's own code is made once
        it is delivered, from nextFrom kept with it above) */
@@ -597,11 +629,11 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        cash order is a real order, cash on delivery or on pickup, or just cash with nothing to deliver, "none"; a card or CliQ one waits for its payment), never "test":
        payment_status 'test' above only means nothing was taken online (NOTIF-007) */
     const how = { pay: v.pay, fulfil: ships ? fulfil : "none" };
-    await notify(id, "orderPlaced", { number, total: total.toFixed(3), name: v.customer, ...how }, c);
+    await notify(id, "orderPlaced", { number, total: keptMoney(total), name: v.customer, ...how }, c);
     /* the order that used the last of his free ones: its time is saved and he is told, only if the order is kept */
     const freeUsed = await noteFreeUsed(id, c);
     if (freeUsed.length) after.free = () => freeUsedNotice(freeUsed);
-    after.notice = () => emailNotice(id, "orderPlaced", { number, total: total.toFixed(3), ...how });
+    after.notice = () => emailNotice(id, "orderPlaced", { number, total: keptMoney(total), ...how });
     /* and the customer's «وصلنا طلبك» email, when he gave his email (server/orderNotices.ts: Diwan's and the merchant's
        switches for it, once per order) */
     const orderId = inserted.rows[0]?.id;
@@ -615,11 +647,6 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     after.free?.();
   }
   return placed;
-}
-
-/* saves one key of the shop's data the way PUT /api/store does: sealed, with its plain length for the size limit */
-export async function writeKey(c: PoolClient, accountId: string, key: string, value: string) {
-  await c.query(`UPDATE store_data SET value = $3, plain_len = $4, updated_at = now() WHERE account_id = $1 AND key = $2`, [accountId, key, seal(value), value.length]);
 }
 
 /** Why a code is refused, as a customer may be told: a code that does not exist, is paused, not started, ended or
@@ -642,8 +669,7 @@ export async function checkStoreCoupon(slug: unknown, code: unknown): Promise<{ 
   const shop = await findShop(pool, slug);
   if (!shop) return { status: 404, body: { result: "none" } };
   if (!isOpen(shop)) return { status: 409, body: { result: "closed" } };
-  const { rows } = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-coupons'`, [shop.account_id]);
-  const coupons = parseList((rows[0]?.value as string | undefined) ?? null, cleanCoupon);
+  const coupons = parseList(await savedValue(pool, shop.account_id, "seen-coupons"), cleanCoupon);
   const { discount_features } = await readSettings(["discount_features"] as const);
   let cp = checkCoupon(code, coupons, Number.MAX_SAFE_INTEGER);
   /* not one of the store's own codes: a code made for a customer's next order (server/nextOrderCodes.ts usableNextCode,
@@ -764,7 +790,7 @@ export function merchantRow(r: QueryResultRow): MerchantStoreOrder {
     created: new Date(r.created_at).getTime(),
     /* worked out from the status and the way to pay, so a cash order delivered before 'paid' was kept reads paid too */
     /* a card or CliQ order is paid once he marked its payment received (confirmStoreOrderPayment) */
-    payment: (r.payment_method === "cash" ? r.status === "delivered" : r.payment_status === "paid") ? "paid" : r.payment_status === "unpaid" ? "unpaid" : "test",
+    payment: isPaid(r.payment_method, r.status, r.payment_status) ? "paid" : r.payment_status === "unpaid" ? "unpaid" : "test",
     ...(r.ship_by === "dukkan"
       ? { ship: { state: (SHIP_STATES.includes(r.ship_state) ? r.ship_state : "waiting") as ShipState, ...(r.ship_state === "failed" && r.ship_note ? { note: String(r.ship_note) } : {}), ...(r.ship_at ? { at: new Date(r.ship_at).getTime() } : {}), level: levelOf(r.ship_level) } }
       : {}),
@@ -1071,15 +1097,14 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
     return qty > 0 ? [{ at, id: it.id, name: String(it.name ?? ""), qty, took, ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(colour ? { colour } : {}), ...(from ? { tookColours: from } : {}) }] : [];
   });
   const told = (it: { name: string; qty: number; size?: string; colour?: LineColour; gone?: true }): StockLine => ({ name: it.name, qty: it.qty, ...(it.gone ? { gone: true } : {}), ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: { ar: it.colour.ar, en: it.colour.en } } : {}) });
-  const saved = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products' FOR UPDATE`, [accountId]);
-  const products = parse(saved.rows[0]?.value as string | undefined);
+  const products = parse(await savedValue(c, accountId, "seen-products", "hold"));
   if (!Array.isArray(products) || !lines.length) return { ok: true, items: null, notBack: [], alerts: [] };
   if (take) {
     /* a new take records anew what each colour gives (none kept from an earlier take) */
     const taken = stockTaken(products, lines.map(({ tookColours: _was, ...it }) => it));
     if (strict && taken.short.length) return { ok: false, short: taken.short.map(told) };
     const after = takeStock(products, taken.lines.map((it) => ({ ...it, qty: it.took })), { online: true });
-    await writeKey(c, accountId, "seen-products", JSON.stringify(after));
+    await changeValue(c, accountId, "seen-products", JSON.stringify(after));
     if (history) await noteStockMoves(c, accountId, stockMoves(products, after, idsOf(lines)), stockReasonFor(true, history.status), history);
     /* a product this order took down to its low-stock number or to none: the merchant's bell, kept only with the order */
     const alerts = stockCrossings(products, after, lines.map((it) => it.id));
@@ -1098,7 +1123,7 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
   /* given back with a quantity below zero (safeOrder takeStock): exactly what each line took */
   const notBack = stockNotBack(products, lines).map((it) => told({ ...it, qty: it.took }));
   const back = takeStock(products, lines.map((it) => ({ ...it, qty: -it.took })), { online: true });
-  await writeKey(c, accountId, "seen-products", JSON.stringify(back));
+  await changeValue(c, accountId, "seen-products", JSON.stringify(back));
   if (history) await noteStockMoves(c, accountId, stockMoves(products, back, idsOf(lines)), stockReasonFor(false, history.status), history);
   return { ok: true, items: null, notBack, alerts: [] };
 }
@@ -1168,10 +1193,9 @@ export async function changeStatusIn(c: PoolClient, accountId: string, serverId:
        the order kept (by its id), or the coupon code of an order from before discounts were kept */
     const ids = Array.isArray(o.discounts) ? o.discounts.flatMap((d) => (d && typeof d === "object" && typeof (d as { id?: unknown }).id === "string" && (d as { id: string }).id !== LEGACY_FD_ID ? [(d as { id: string }).id] : [])) : null;
     if ((ids ? ids.length > 0 : !!o.coupon) && holdsStock(o.status) !== holdsStock(status)) {
-      const kept = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-coupons' FOR UPDATE`, [accountId]);
-      const list = parse(kept.rows[0]?.value as string | undefined);
+      const list = parse(await savedValue(c, accountId, "seen-coupons", "hold"));
       const by = holdsStock(status) ? 1 : -1;
-      if (Array.isArray(list)) await writeKey(c, accountId, "seen-coupons", JSON.stringify(ids ? countDiscountUses(list, ids, { online: true, by }) : countCouponUse(list, o.coupon ?? "", { online: true, by })));
+      if (Array.isArray(list)) await changeValue(c, accountId, "seen-coupons", JSON.stringify(ids ? countDiscountUses(list, ids, { online: true, by }) : countCouponUse(list, o.coupon ?? "", { online: true, by })));
     }
     /* the next-order code it used goes with it too (server/nextOrderCodes.ts): given back or spent again (the code it came
        with works only while it is delivered, read from the order itself) */
@@ -1249,8 +1273,7 @@ export async function onlineRev(q: { query: PoolClient["query"] }, accountId: st
 export async function sizesNamedTwice(c: { query: PoolClient["query"] }, accountId: string, value: string): Promise<boolean> {
   const incoming = parse(value);
   if (!Array.isArray(incoming)) return false;
-  const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
-  const stored = parse(rows[0]?.value as string | undefined);
+  const stored = parse(await savedValue(c, accountId, "seen-products"));
   return newSizeTwice(incoming, Array.isArray(stored) ? stored : []);
 }
 
@@ -1267,8 +1290,7 @@ export async function bigStockUnlimited(c: { query: PoolClient["query"] }, accou
   if (!Array.isArray(incoming)) return value;
   const big = (p: Record<string, unknown>) => !kindHasSizes(productKind(p.kind)) && !productColours(p).length && !isUnlimited(p) && Number(p.quantity) > LIMITED_STOCK_MAX;
   if (!incoming.some((p) => isObj(p) && big(p))) return value;
-  const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
-  const stored = parse(rows[0]?.value as string | undefined);
+  const stored = parse(await savedValue(c, accountId, "seen-products"));
   const bigBefore = new Set((Array.isArray(stored) ? stored : []).filter((p): p is Record<string, unknown> => isObj(p) && big(p)).map((p) => p.id));
   let turned = false;
   const out = incoming.map((p) => {
@@ -1294,8 +1316,7 @@ export async function renumberHandOrders(c: { query: PoolClient["query"] }, acco
     const id = isObj(x) ? x.id : undefined;
     return typeof id === "number" && Number.isSafeInteger(id) && id > 0 && id < 1e9 ? id : null;
   };
-  const { rows } = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [accountId, ["seen-orders", ORDER_NUMBER_KEY]]);
-  const saved = new Map<string, string>(rows.map((r) => [r.key as string, r.value as string]));
+  const saved = await savedValues(c, accountId, ["seen-orders", ORDER_NUMBER_KEY]);
   const stored = parse(saved.get("seen-orders"));
   const known = new Set((Array.isArray(stored) ? stored : []).map(numberOf).filter((n): n is number => n !== null));
   const fresh = Array.from(new Set(incoming.map(numberOf).filter((n): n is number => n !== null && !known.has(n))));
@@ -1321,8 +1342,7 @@ export async function renumberHandOrders(c: { query: PoolClient["query"] }, acco
 export async function mergeOnlineSales(c: { query: PoolClient["query"] }, accountId: string, key: OnlineKey, value: string): Promise<string> {
   const incoming = parse(value);
   if (!Array.isArray(incoming)) return value;
-  const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = $2 FOR UPDATE`, [accountId, key]);
-  const stored = parse(rows[0]?.value as string | undefined);
+  const stored = parse(await savedValue(c, accountId, key, "hold"));
   if (!Array.isArray(stored)) return value;
   const merged = key === "seen-products" ? mergeSoldOnline(incoming, stored) : mergeUsedOnline(incoming, stored);
   const out = JSON.stringify(merged);

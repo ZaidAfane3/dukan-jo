@@ -1,9 +1,10 @@
 "use client";
 
-import { colourName, orderPays, storeDelivery, toFils, UNLIMITED_STOCK, visitorEmail } from "../safeOrder";
+import { colourName, orderPays, storeDelivery, UNLIMITED_STOCK, visitorEmail } from "../safeOrder";
+import { sendChange } from "../sendChange";
+import { useSending } from "../useSending";
 import { returnsLine, returnsTitle, returnsWords, type ReturnDays } from "../returnsPromise";
 import { ANY_PHONE_MAX, anyPhone } from "../phone";
-import { timeoutSignal } from "../timeoutSignal";
 import type { FreeDelivery } from "../freeDeliveryStore";
 import { cloneElement, createContext, Fragment, isValidElement, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -12,7 +13,7 @@ import { freeAsSaved, freeMissText, suggestFor, type FreeShown } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
 import { coverUnderHeader, displayFamily, drawnAt, drawnWhere, headingFamily, heroTitleFamily, shopTarget, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
-import { basketMost, copy, currency, fillColors, freeWord, icons, isGradient, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
+import { basketMost, copy, fillColors, freeWord, icons, isGradient, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { fitTitle } from "./titleFit";
 import { categoriesOf, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
@@ -37,6 +38,9 @@ import { byItem, isWordsKey, itemName, itemNames, MOVE_ALL, pieceAt, pieceKey } 
 import { cardSizes, gridSizes, pictureProps, PIC_SIZES } from "../picture";
 import { shipCityLists, storePays, type StorePay } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
+import { currencyWord, roundFils } from "../moneyText";
+import { Jod } from "../Jod";
+import { CONTACT_LIMITS } from "../limits";
 
 /* Set only inside the store designer: clicking a part of the store selects it for editing. */
 export type Design = { selected: string | null; select: (id: string, field?: string) => void; /* clicking a product's picture opens its picture editor */ selectProduct?: (p: StoreProduct) => void; /* sliding a section's words or a picture sideways (null: back to its place) */ moveBit?: (sectionId: string, key: string, at: SectionMove | null) => void; /* a picture moved, stretched or turned inside its frame (null: as it was) */ editPic?: (sectionId: string, key: string, at: PicEdit | null) => void; /* dragging a colored button in the page moves it to another place in its row */ reorderChips?: (sectionId: string, from: number, to: number) => void; /* a button that leads to a page of the store shows that page in the preview (null: back to the home page) */ openPage?: (id: number | null) => void; /* a product whose page must open (the cart's suggestion in sizes or colours, added with no choice yet): the preview shows its page, as the live store does */ openProduct?: (id: number) => void; /* the preview with sample products (only offered while the store has none; never saved) */ sampleProducts?: (on: boolean) => void };
@@ -100,6 +104,10 @@ export function sellsOf(platform: Pick<PublicSettings, "payment_methods" | "dukk
 }
 
 /* A small line in an elegant Latin italic (taglines such as "The Emerald Edit") */
+/* Columns of one width that never cut a word in two: when a column would be narrower than its longest word, the last ones
+   go to the next line (repeat(n, minmax(0, 1fr)) broke "Availability" in the middle on a phone). */
+const EVEN_COLUMNS = "flex flex-wrap [&>*]:min-w-min [&>*]:max-w-full [&>*]:flex-1";
+
 const latinItalic: React.CSSProperties = { fontFamily: "var(--font-elegant-latin), var(--font-elegant-ar), Georgia, serif", fontStyle: "italic", fontWeight: 400 };
 /* The thin ring of the store color around round pictures */
 const ringColor = "color-mix(in srgb, var(--sf-primary) 40%, transparent)";
@@ -146,8 +154,8 @@ const dinarAs = (cur: string) => (_: string, before: string) => `${before}${/[0-
 const writtenPrice = (text: string, ctx: Ctx) => {
   const ar = priceLang(ctx.config.theme.prices, ctx.lang) === "ar";
   return ar
-    ? text.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/٬/g, ",").replace(/٫/g, ".").replace(latinDinar, dinarAs(currency("ar"))).replace(arabicDinar, dinarAs(currency("ar")))
-    : text.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/٬/g, ",").replace(/٫/g, ".").replace(arabicDinar, dinarAs(currency("en"))).replace(latinDinar, dinarAs(currency("en")));
+    ? text.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/٬/g, ",").replace(/٫/g, ".").replace(latinDinar, dinarAs(currencyWord("ar"))).replace(arabicDinar, dinarAs(currencyWord("ar")))
+    : text.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/٬/g, ",").replace(/٫/g, ".").replace(arabicDinar, dinarAs(currencyWord("en"))).replace(latinDinar, dinarAs(currencyWord("en")));
 };
 /* It reads in its own direction, so "23 JOD" stays in that order on an Arabic page (and "٢٣ د.أ" on an English one) */
 const WrittenPrice = ({ text, ctx }: { text: string; ctx: Ctx }) => <bdi dir={priceLang(ctx.config.theme.prices, ctx.lang) === "ar" ? "rtl" : "ltr"}>{writtenPrice(text, ctx)}</bdi>;
@@ -508,12 +516,11 @@ function OldPrice({ p, ctx, size, on }: { p: StoreProduct; ctx: Ctx; size: numbe
   const px = Math.max(13, Math.round(size));
   return (
     <s
-      dir="ltr"
       data-old-price
       className="whitespace-nowrap font-medium tabular-nums"
       style={{ fontSize: px, color: dimOn(inkFor(ctx, on), on, 70), textDecorationThickness: px >= 20 ? 2 : 1.5, textDecorationColor: "color-mix(in srgb, currentColor 70%, transparent)" }}
     >
-      {moneyIn(p.price, pl)} <span style={{ fontSize: "0.8em" }}>{currency(pl)}</span>
+      <Jod n={p.price} lang={pl} curAs="span" curStyle={{ fontSize: "0.8em" }} />
     </s>
   );
 }
@@ -652,8 +659,9 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
       </div>
 
       <div className={`relative px-1.5 pb-1.5 ${centered ? "pt-4 text-center" : "pt-3"}`}>
-       <div className={`${row ? "flex items-start justify-between gap-3" : ""} ${plus ? (inBasket > 0 && !out ? "pe-[6.75rem]" : "pe-11") : ""}`}>
-        <div className="min-w-0">
+       {/* a big price goes under the name when beside it the name would have no room */}
+       <div className={`${row ? "flex flex-wrap items-start justify-between gap-x-3" : ""} ${plus ? (inBasket > 0 && !out ? "pe-[6.75rem]" : "pe-11") : ""}`}>
+        <div className={row ? "min-w-[45%] flex-1" : "min-w-0"}>
         {k.showBrand && p.brand?.trim() && <p className="line-clamp-1 text-[11px] font-bold uppercase tracking-wide text-sf-text/75"><bdi>{p.brand}</bdi></p>}
         {p.category && k.showCategory && <p className="text-xs text-sf-text/75">{p.category}</p>}
         {k.showName && (centered ? (
@@ -667,22 +675,17 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
         {atMost ? <p role="status" className="mt-0.5 text-xs font-semibold text-amber-600">{mostWords(p.quantity, ctx.lang)}</p> : low && <p className="mt-0.5 text-xs font-semibold text-amber-600">{ctx.lang === "ar" ? `بقي ${p.quantity} فقط` : `Only ${p.quantity} left`}</p>}
         </div>
         {k.showPrice && (
-          <p dir="ltr" className={`${row ? "mt-0.5 max-w-[60%] shrink-0 justify-end" : centered ? "mt-2 justify-center" : `${pop ? "mt-1 w-fit" : plus ? "mt-3 w-fit" : "mt-3"} rtl:justify-end`} flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-start`} style={{ ...priceInk(ctx, cardOn), ...(centered ? { fontFamily: "var(--sf-heading)" } : {}) }}>
+          <p className={`${row ? "mt-0.5 max-w-[60%] shrink-0 justify-end" : centered ? "mt-2 justify-center" : pop ? "mt-1 w-fit" : plus ? "mt-3 w-fit" : "mt-3"} flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-start`} style={{ ...priceInk(ctx, cardOn), ...(centered ? { fontFamily: "var(--sf-heading)" } : {}) }}>
             {p.price === null ? (
               <span className="text-sm text-sf-text/55">{ctx.lang === "ar" ? "بدون سعر" : "No price"}</span>
             ) : (
               <>
                 {/* the price and its currency stay together; the old price goes beside them, or under them when the card is narrow */}
-                <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-                  {priceOf(p) === 0 ? (
-                    <span className={centered ? "text-xl font-bold" : "text-base font-extrabold"} style={saleTint(ctx, p, cardOn)}>{freeWord(priceLang(ctx.config.theme.prices, ctx.lang))}</span>
-                  ) : (
-                    <>
-                      <span className={centered ? "text-xl font-bold" : "text-base font-extrabold"} style={saleTint(ctx, p, cardOn)}>{moneyIn(priceOf(p), priceLang(ctx.config.theme.prices, ctx.lang))}</span>
-                      <span className="text-[11px] font-semibold text-sf-text/70">{currency(priceLang(ctx.config.theme.prices, ctx.lang))}</span>
-                    </>
-                  )}
-                </span>
+                {priceOf(p) === 0 ? (
+                  <span className={`whitespace-nowrap ${centered ? "text-xl font-bold" : "text-base font-extrabold"}`} style={saleTint(ctx, p, cardOn)}>{freeWord(priceLang(ctx.config.theme.prices, ctx.lang))}</span>
+                ) : (
+                  <Jod n={priceOf(p)} lang={priceLang(ctx.config.theme.prices, ctx.lang)} className="inline-flex items-baseline gap-1.5 whitespace-nowrap" numAs="span" numClass={centered ? "text-xl font-bold" : "text-base font-extrabold"} numStyle={saleTint(ctx, p, cardOn)} curAs="span" curClass="text-[11px] font-semibold text-sf-text/70" />
+                )}
                 {k.showOldPrice && <OldPrice p={p} ctx={ctx} size={centered ? 16 : 14} on={cardOn} />}
               </>
             )}
@@ -1006,7 +1009,8 @@ function BackInStock({ p, size, colour = null, ctx, buttonClass }: { p: StorePro
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [bad, setBad] = useState(false);
-  const [sending, setSending] = useState(false);
+  /* (the email box is held while it goes: the answer is about what is in it) */
+  const form = useSending();
   const [done, setDone] = useState(false);
   const [note, setNote] = useState<"" | "error" | "slow" | "closed" | "back" | "gone" | "preview">("");
   const field = useRef<HTMLInputElement>(null);
@@ -1034,11 +1038,12 @@ function BackInStock({ p, size, colour = null, ctx, buttonClass }: { p: StorePro
   const id = `back-${p.id}`;
   return (
     <form
+      ref={form.hold}
       noValidate
       className="w-full"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        if (sending) return;
+        if (form.busy) return;
         const clean = visitorEmail(email);
         setBad(!clean);
         setNote("");
@@ -1050,23 +1055,12 @@ function BackInStock({ p, size, colour = null, ctx, buttonClass }: { p: StorePro
           setDone(true);
           return;
         }
-        setSending(true);
-        void fetch(`/api/public/store/${encodeURIComponent(to.slug)}/back-in-stock`, {
-          method: "POST",
-          credentials: "same-origin",
-          cache: "no-store",
-          signal: timeoutSignal(SIGNUP_TIMEOUT),
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: clean, lang: ctx.lang, product: p.id, ...(size ? { size } : {}), ...(colour ? { colour } : {}) }),
-        })
-          .then(async (r) => {
-            const j = (await r.json().catch(() => null)) as { result?: string } | null;
-            if (r.ok && j?.result === "ok") return setDone(true);
-            if (r.status === 400 && j?.result === "invalid") return setBad(true);
-            setNote(r.status === 429 ? "slow" : j?.result === "in-stock" ? "back" : j?.result === "gone" ? "gone" : r.status === 409 || r.status === 404 ? "closed" : "error");
-          })
-          .catch(() => setNote("error"))
-          .finally(() => setSending(false));
+        const r = await form.send(() => sendChange(`/api/public/store/${encodeURIComponent(to.slug)}/back-in-stock`, "POST", { email: clean, lang: ctx.lang, product: p.id, ...(size ? { size } : {}), ...(colour ? { colour } : {}) }, { wait: SIGNUP_TIMEOUT }));
+        if (!r) return;
+        const j = r.data as { result?: string } | null;
+        if (r.ok && j?.result === "ok") return setDone(true);
+        if (r.status === 400 && j?.result === "invalid") return setBad(true);
+        setNote(r.status === 429 ? "slow" : j?.result === "in-stock" ? "back" : j?.result === "gone" ? "gone" : r.status === 409 || r.status === 404 ? "closed" : "error");
       }}
     >
       <label htmlFor={id} className="mb-2 block text-sm font-bold">{w.label}</label>
@@ -1083,14 +1077,14 @@ function BackInStock({ p, size, colour = null, ctx, buttonClass }: { p: StorePro
             setBad(false);
             setNote("");
           }}
-          maxLength={120}
+          maxLength={CONTACT_LIMITS.email}
           aria-invalid={bad}
           placeholder="name@example.com"
           className="h-12 min-w-[12rem] flex-1 border-2 border-black/15 bg-white px-4 text-sm text-[#1c1a17] outline-none transition placeholder:text-[#1c1a17]/45 focus:border-[var(--sf-text)]"
           style={{ borderRadius: "min(var(--sf-r), 12px)" }}
         />
-        <button type="submit" disabled={sending} aria-busy={sending} className={`inline-flex shrink-0 items-center justify-center gap-2 transition disabled:cursor-wait disabled:opacity-70 ${buttonClass}`}>
-          {sending ? w.sending : w.send}
+        <button type="submit" disabled={form.busy} aria-busy={form.busy} data-save-state="" className={`inline-flex shrink-0 items-center justify-center gap-2 transition disabled:cursor-wait disabled:opacity-70 ${buttonClass}`}>
+          {form.busy ? w.sending : w.send}
         </button>
       </div>
       {bad && <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">{w.bad}</p>}
@@ -1188,7 +1182,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const now = priceOf(p);
   const off = salePercent(p.price, p.sale);
   const saved = p.sale !== null && p.price ? p.price - p.sale : 0;
-  const amount = (n: number) => <bdi dir="ltr">{moneyIn(n, pl)} {currency(pl)}</bdi>;
+  const amount = (n: number) => <Jod n={n} lang={pl} curAs="span" />;
   /* suggestions: the same category first, then featured products, then the rest */
   const others = suggestFor(ctx.data.products, [p], 4);
 
@@ -1202,7 +1196,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const long = about.length > 360 || about.split("\n").length > 6;
   /* the free delivery offer follows what is already in the basket */
   /* (kept to the fils, as the cart and the server test it) */
-  const basket = toFils(Object.entries(ctx.qty).reduce((t, [key, n]) => {
+  const basket = roundFils(Object.entries(ctx.qty).reduce((t, [key, n]) => {
     const x = ctx.data.products.find((y) => String(y.id) === basketParts(key).id);
     return t + (x ? n * priceOf(x) : 0);
   }, 0));
@@ -1212,8 +1206,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   if (fd?.on && ctx.sells.delivers && !p.noShip) {
     /* (no amount that gets it: why, or nothing: components/discounts.ts moreForFree) */
     const { left, from, miss } = ctx.free ?? freeAsSaved(fd, basket);
-    /* the amount in the order the top bar says it: «40 د.أ» read right to left, "40 JOD" left to right */
-    const said = (n: number) => <bdi>{moneyIn(n, pl)} {currency(pl)}</bdi>;
+    const said = (n: number) => <Jod n={n} lang={pl} curAs="span" />;
     const offer = from === null ? undefined : <>{w.freeFrom} {said(from)}</>;
     if (basket <= 0) {
       if (offer) perks.push({ icon: icons.truck, t: offer });
@@ -1264,17 +1257,20 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const pageBg = hex(ctx.config.theme.background);
   const accentHex = hex(ctx.config.theme.accent || ctx.config.theme.primary || ctx.data.color);
   const priceOn = pop && pageBg && accentHex ? mix(accentHex, pageBg, 0.2) : ctx.config.theme.background;
+  const priceStyle = { ...saleTint(ctx, p, ctx.config.theme.background), ...(luxe ? { fontFamily: "var(--sf-heading)" } : {}) };
   const price = p.price === null ? (
     <p className="text-base font-semibold text-sf-text/72">{w.noPrice}</p>
   ) : (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${luxe ? "justify-center" : ""}`}>
       <span
-        dir="ltr"
         className={`inline-flex items-baseline gap-1.5 ${pop ? "rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] px-4 py-2 shadow-[3px_3px_0_var(--sf-text)]" : ""}`}
         style={{ ...priceInk(ctx, priceOn), ...(pop ? { background: tint("--sf-accent", 20) } : {}) }}
       >
-        <span className={s.price} style={{ ...saleTint(ctx, p, ctx.config.theme.background), ...(luxe ? { fontFamily: "var(--sf-heading)" } : {}) }}>{now === 0 ? freeWord(pl) : moneyIn(now, pl)}</span>
-        {now !== 0 && <span className={`text-sm font-semibold ${pop ? "text-[var(--sf-text)]" : "opacity-70"}`}>{currency(pl)}</span>}
+        {now === 0 ? (
+          <span className={s.price} style={priceStyle}>{freeWord(pl)}</span>
+        ) : (
+          <Jod n={now} lang={pl} className="inline-flex items-baseline gap-1.5" numAs="span" numClass={s.price} numStyle={priceStyle} curAs="span" curClass={`text-sm font-semibold ${pop ? "text-[var(--sf-text)]" : "opacity-70"}`} />
+        )}
       </span>
       <OldPrice p={p} ctx={ctx} size={s.old} on={ctx.config.theme.background} />
       {off > 0 && <span dir="ltr" className={s.off}>-{off}%</span>}
@@ -1505,9 +1501,9 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   );
 
   const detailRows = (
-    <dl className={luxe ? "grid gap-4 text-center" : "divide-y divide-sf-text/10 text-sm"} style={luxe ? { gridTemplateColumns: `repeat(${details.length}, minmax(0, 1fr))` } : undefined}>
+    <dl className={luxe ? `${EVEN_COLUMNS} gap-4 text-center` : "divide-y divide-sf-text/10 text-sm"}>
       {details.map(([k, v]) => (
-        <div key={k} className={luxe ? "min-w-0" : "flex items-baseline justify-between gap-4 py-2.5 first:pt-0 last:pb-0"}>
+        <div key={k} className={luxe ? "" : "flex items-baseline justify-between gap-4 py-2.5 first:pt-0 last:pb-0"}>
           <dt className={luxe ? "text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--sf-accenttext,var(--sf-accent))] rtl:tracking-normal rtl:text-xs" : "shrink-0 text-sf-text/70"}>{k}</dt>
           <dd className={`min-w-0 font-semibold [overflow-wrap:anywhere] ${luxe ? "mt-1 text-sm" : "text-end"}`}>{v}</dd>
         </div>
@@ -2518,7 +2514,7 @@ function Perks({ s, ctx }: { s: Extract<SectionConfig, { type: "perks" }>["setti
   const lay = s.align === "center" ? "flex-col justify-center text-center gap-2.5 py-5" : end ? "flex-row-reverse text-end gap-3.5 py-4" : "gap-3.5 py-4";
   return (
     <section className={ctx.compact ? "px-4 pt-4" : "px-8 pt-6"}>
-      <div className={`grid gap-3 ${ctx.compact ? "" : ""}`} style={ctx.compact ? undefined : { gridTemplateColumns: `repeat(${Math.min(items.length, 4)}, minmax(0, 1fr))` }}>
+      <div className={`gap-3 ${ctx.compact ? "grid" : items.length > 4 ? "grid grid-cols-4" : EVEN_COLUMNS}`}>
         {items.map((p, i) => {
           const inner = (
             <>
@@ -2867,7 +2863,8 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                             key={k}
                             className="shrink-0 overflow-hidden"
                             style={{
-                              width: many ? (ctx.compact ? "5.5rem" : "11rem") : "100%",
+                              /* on a phone the group takes half of the card at most, however many pictures it has: the words keep the rest */
+                              width: many ? (ctx.compact ? `min(5.5rem, calc((50cqi + ${(items.length - 1) * 1.25}rem) / ${items.length}))` : "11rem") : "100%",
                               aspectRatio: "3/4",
                               border: `2px solid ${ink}`,
                               borderRadius: k === 0 && shape === "arch" ? "999px 999px var(--sf-ri) var(--sf-ri)" : "var(--sf-ri)",
@@ -3793,8 +3790,9 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   const [email, setEmail] = useState("");
   const [bad, setBad] = useState(false);
   const [done, setDone] = useState(false);
-  /* on its way to the server (the public store) */
-  const [sending, setSending] = useState(false);
+  /* on its way to the server (the public store): the email box is held meanwhile, and an answer that comes after he left
+     this page is dropped (it takes him nowhere) */
+  const form = useSending();
   /* a line under the field: why it did not go through, that the address is already on the list (or had stopped the
      store's emails: only the unsubscribe page brings them back), or (the preview) that nothing was kept */
   const [note, setNote] = useState<"" | "error" | "slow" | "closed" | "already" | "preview">("");
@@ -3857,15 +3855,16 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
           </div>
         ) : (
           <form
+            ref={form.hold}
             noValidate
             className="flex w-full max-w-md flex-wrap items-center gap-2"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (ctx.design) {
                 if (s.after === "popup") setPop(true);
                 return;
               }
-              if (!ctx.interactive || sending) return;
+              if (!ctx.interactive || form.busy) return;
               const clean = visitorEmail(email);
               setBad(!clean);
               setNote("");
@@ -3894,24 +3893,14 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
                 finish();
                 return;
               }
-              setSending(true);
-              void fetch(`/api/public/store/${encodeURIComponent(to.slug)}/newsletter`, {
-                method: "POST",
-                credentials: "same-origin",
-                cache: "no-store",
-                signal: timeoutSignal(SIGNUP_TIMEOUT),
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email: clean, lang: l, ...(to.page !== null ? { page: to.page } : {}), ...(to.product ? { product: true } : {}) }),
-              })
-                .then(async (r) => {
-                  const j = (await r.json().catch(() => null)) as { result?: string } | null;
-                  if (r.ok && j?.result === "ok") return finish();
-                  if (r.ok && j?.result === "already") return setNote("already");
-                  if (r.status === 400 && j?.result === "invalid") return setBad(true);
-                  setNote(r.status === 429 ? "slow" : r.status === 409 || r.status === 404 ? "closed" : "error");
-                })
-                .catch(() => setNote("error"))
-                .finally(() => setSending(false));
+              const r = await form.send(() => sendChange(`/api/public/store/${encodeURIComponent(to.slug)}/newsletter`, "POST", { email: clean, lang: l, ...(to.page !== null ? { page: to.page } : {}), ...(to.product ? { product: true } : {}) }, { wait: SIGNUP_TIMEOUT }));
+              if (!r) return;
+              form.reset();
+              const j = r.data as { result?: string } | null;
+              if (r.ok && j?.result === "ok") return finish();
+              if (r.ok && j?.result === "already") return setNote("already");
+              if (r.status === 400 && j?.result === "invalid") return setBad(true);
+              setNote(r.status === 429 ? "slow" : r.status === 409 || r.status === 404 ? "closed" : "error");
             }}
           >
             <input
@@ -3923,15 +3912,15 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
                 setBad(false);
                 if (note !== "preview") setNote("");
               }}
-              maxLength={120}
+              maxLength={CONTACT_LIMITS.email}
               aria-invalid={bad}
               placeholder={pick(s.placeholder) || signupWords[l].placeholder}
               aria-label={pick(s.placeholder) || signupWords[l].placeholder}
               className="h-12 min-w-0 flex-1 rounded-full bg-white px-5 text-sm text-[#1c1a17] outline-none placeholder:text-[#1c1a17]/50"
             />
             {/* the button text is dark or white, whichever reads on his button color (a gradient is judged by its first color) */}
-            <button type="submit" disabled={sending} aria-busy={sending} className="h-12 shrink-0 rounded-full px-6 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70 disabled:hover:translate-y-0" style={{ background: s.buttonColor, color: textOn(s.buttonColor) }}>
-              {sending ? signupWords[l].sending : <Say>{pick(s.button) || signupWords[l].button}</Say>}
+            <button type="submit" disabled={form.busy} aria-busy={form.busy} data-save-state="" className="h-12 shrink-0 rounded-full px-6 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70 disabled:hover:translate-y-0" style={{ background: s.buttonColor, color: textOn(s.buttonColor) }}>
+              {form.busy ? signupWords[l].sending : <Say>{pick(s.button) || signupWords[l].button}</Say>}
             </button>
             {bad && <p role="alert" className="w-full text-xs font-semibold">{l === "ar" ? "اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com" : "Enter a valid email, like name@example.com"}</p>}
             {note && note !== "preview" && note !== "already" && <p role="alert" className="w-full text-xs font-semibold">{signupWords[l][note]}</p>}
@@ -4073,7 +4062,6 @@ function VideoBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
    In the merchant's preview and the tour it answers as it would and sends nothing. */
 
 /* the most a message may be (characters); the server keeps the same */
-export const CONTACT_MESSAGE_MAX = 1500;
 
 const contactWords = {
   en: {
@@ -4107,9 +4095,12 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
   /* a field no person sees or fills: a script that fills every field is answered as if sent, and nothing goes */
   const [trap, setTrap] = useState("");
   const opened = useRef(0);
+  /* how long this message took to write, the same when it is sent again after a lost answer (one message, not two) */
+  const took = useRef(0);
   useEffect(() => { opened.current = Date.now(); }, []);
   const [errs, setErrs] = useState<Partial<Record<"name" | "way" | "email" | "phone" | "message", string>>>({});
-  const [sending, setSending] = useState(false);
+  /* (nothing in the form changes while it goes) */
+  const sending = useSending();
   const [note, setNote] = useState<"" | "error" | "slow" | "closed" | "preview">("");
   const [done, setDone] = useState(false);
   const field = "w-full rounded-[min(var(--sf-r),12px)] border border-sf-text/25 bg-[var(--sf-bg)] px-4 text-sm text-[var(--sf-text)] outline-none transition placeholder:text-sf-text/45 focus:border-[var(--sf-text)] focus:ring-2 focus:ring-sf-text/15";
@@ -4119,11 +4110,11 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
     setErrs((e) => ({ ...e, [k]: undefined, ...(k === "email" || k === "phone" ? { way: undefined } : {}) }));
     if (note !== "preview") setNote("");
   };
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     /* the designer's preview answers as the store does (its checks, then the thank-you with "preview only"): nothing is sent,
        it has no store address to send to (signupTo) */
-    if ((!ctx.design && !ctx.interactive) || sending) return;
+    if ((!ctx.design && !ctx.interactive) || sending.busy) return;
     const email = form.email.trim() ? visitorEmail(form.email) : "";
     /* read, checked and sent the one way the server reads it (components/phone.ts anyPhone): Arabic digits «٠٧٩…» as Latin
        ones and a pasted number's invisible direction marks dropped, as at checkout; null: not a phone number */
@@ -4139,33 +4130,24 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
     setNote("");
     if (Object.keys(bad).length) return;
     const to = ctx.signupTo;
-    /* sent: the form empties, unless he went on writing while it was going (his words stay for another message) */
-    const finish = () => { setDone(true); setForm((f) => (f === form ? { name: "", email: "", phone: "", message: "" } : f)); };
+    /* sent: the form empties */
+    const finish = () => { took.current = 0; setDone(true); setForm({ name: "", email: "", phone: "", message: "" }); };
     if (!to) {
       setNote("preview");
       finish();
       return;
     }
-    setSending(true);
-    void fetch(`/api/public/store/${encodeURIComponent(to.slug)}/contact`, {
-      method: "POST",
-      credentials: "same-origin",
-      cache: "no-store",
-      signal: timeoutSignal(SIGNUP_TIMEOUT),
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: form.name.trim(), email, phone: phone ?? "", message: form.message.trim(), lang: l, website: trap, took: Date.now() - opened.current, ...(to.page !== null ? { page: to.page } : {}) }),
-    })
-      .then(async (r) => {
-        const j = (await r.json().catch(() => null)) as { result?: string; fields?: string[] } | null;
-        if (r.ok && j?.result === "ok") return finish();
-        if (r.status === 400 && j?.result === "invalid") {
-          const f = j.fields ?? [];
-          return setErrs({ ...(f.includes("name") ? { name: w.needName } : {}), ...(f.includes("email") ? { email: w.badEmail } : {}), ...(f.includes("phone") ? { phone: w.badPhone } : {}), ...(f.includes("way") ? { email: w.needEmail } : {}), ...(f.includes("message") ? { message: w.needMessage } : {}) });
-        }
-        setNote(r.status === 429 ? "slow" : r.status === 409 || r.status === 404 ? "closed" : "error");
-      })
-      .catch(() => setNote("error"))
-      .finally(() => setSending(false));
+    took.current ||= Date.now() - opened.current;
+    const r = await sending.send(() => sendChange(`/api/public/store/${encodeURIComponent(to.slug)}/contact`, "POST", { name: form.name.trim(), email, phone: phone ?? "", message: form.message.trim(), lang: l, website: trap, took: took.current, ...(to.page !== null ? { page: to.page } : {}) }, { wait: SIGNUP_TIMEOUT }));
+    if (!r) return;
+    sending.reset();
+    const j = r.data as { result?: string; fields?: string[] } | null;
+    if (r.ok && j?.result === "ok") return finish();
+    if (r.status === 400 && j?.result === "invalid") {
+      const f = j.fields ?? [];
+      return setErrs({ ...(f.includes("name") ? { name: w.needName } : {}), ...(f.includes("email") ? { email: w.badEmail } : {}), ...(f.includes("phone") ? { phone: w.badPhone } : {}), ...(f.includes("way") ? { email: w.needEmail } : {}), ...(f.includes("message") ? { message: w.needMessage } : {}) });
+    }
+    setNote(r.status === 429 ? "slow" : r.status === 409 || r.status === 404 ? "closed" : "error");
   };
   const title = own(s.title, w.title);
   const text = own(s.text, w.text);
@@ -4188,20 +4170,20 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
             <button type="button" onClick={() => { setDone(false); setNote(""); opened.current = Date.now(); }} className="mt-4 text-sm font-semibold underline underline-offset-4 hover:opacity-70">{w.another}</button>
           </div>
         ) : (
-          <form noValidate onSubmit={submit} className="mt-6 grid gap-4">
+          <form ref={sending.hold} noValidate onSubmit={(e) => void submit(e)} className="mt-6 grid gap-4">
             {/* the trap: out of sight and out of the tab order; people never fill it */}
             <div aria-hidden className="sr-only">
               <label>Website<input tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} name="website" /></label>
             </div>
             <div>
               <label className={label} htmlFor={`${id}-name`}>{w.name}</label>
-              <input id={`${id}-name`} value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={80} autoComplete="name" aria-invalid={!!errs.name} className={`${field} h-12`} />
+              <input id={`${id}-name`} value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={CONTACT_LIMITS.name} autoComplete="name" aria-invalid={!!errs.name} className={`${field} h-12`} />
               {err(errs.name)}
             </div>
             <div className={`grid gap-4 ${askPhone && !ctx.compact ? "grid-cols-2" : ""}`}>
               <div>
                 <label className={label} htmlFor={`${id}-email`}>{w.email}</label>
-                <input id={`${id}-email`} type="email" dir="ltr" value={form.email} onChange={(e) => set("email", e.target.value)} maxLength={120} autoComplete="email" aria-invalid={!!errs.email || !!errs.way} className={`${field} h-12 rtl:text-right`} />
+                <input id={`${id}-email`} type="email" dir="ltr" value={form.email} onChange={(e) => set("email", e.target.value)} maxLength={CONTACT_LIMITS.email} autoComplete="email" aria-invalid={!!errs.email || !!errs.way} className={`${field} h-12 rtl:text-right`} />
                 {err(errs.email)}
               </div>
               {askPhone && (
@@ -4215,12 +4197,12 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
             {err(errs.way)}
             <div>
               <label className={label} htmlFor={`${id}-message`}>{w.message}</label>
-              <textarea id={`${id}-message`} value={form.message} onChange={(e) => set("message", e.target.value)} maxLength={CONTACT_MESSAGE_MAX} rows={5} aria-invalid={!!errs.message} className={`${field} resize-y py-3`} />
+              <textarea id={`${id}-message`} value={form.message} onChange={(e) => set("message", e.target.value)} maxLength={CONTACT_LIMITS.message} rows={5} aria-invalid={!!errs.message} className={`${field} resize-y py-3`} />
               {err(errs.message)}
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <button type="submit" disabled={sending} aria-busy={sending} className="inline-flex h-12 min-w-[9rem] items-center justify-center rounded-[var(--sf-pill)] bg-[var(--sf-primary)] px-8 text-sm font-bold text-[var(--sf-on)] transition hover:opacity-90 disabled:cursor-wait disabled:opacity-70">
-                {sending ? w.sending : <Say>{own(s.button, w.button)}</Say>}
+              <button type="submit" disabled={sending.busy} aria-busy={sending.busy} data-save-state="" className="inline-flex h-12 min-w-[9rem] items-center justify-center rounded-[var(--sf-pill)] bg-[var(--sf-primary)] px-8 text-sm font-bold text-[var(--sf-on)] transition hover:opacity-90 disabled:cursor-wait disabled:opacity-70">
+                {sending.busy ? w.sending : <Say>{own(s.button, w.button)}</Say>}
               </button>
               {note && note !== "preview" && <p role="alert" className="text-xs font-semibold text-rose-600">{w[note]}</p>}
             </div>

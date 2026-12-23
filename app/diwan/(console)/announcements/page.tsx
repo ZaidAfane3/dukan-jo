@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useMakeOnce } from "@/components/useSending";
 import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceText, type Audience, type AudienceForm, type ShopNames } from "@/components/diwan/AudiencePicker";
 import { askConfirm, tell } from "@/components/diwan/dialogs";
 import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
@@ -9,14 +10,15 @@ import { AnnouncementCard } from "@/components/AnnouncementBanner";
 import { content } from "@/components/content";
 import { RunTabs, StartAgain, type RunView } from "@/components/diwan/pastRuns";
 import { DkIcon } from "@/components/dash/Icon";
-import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, refusedWords, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, refusedWords, SavedNote, send, useApi, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveHold } from "@/components/saveHold";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
-import { fromJordanBox, toJordanBox } from "@/components/jordanTime";
+import { fromJordanBox, toJordanBox, agoOf } from "@/components/jordanTime";
 import { WhenBox } from "@/components/diwan/WhenBox";
 import { DeletedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useSaveState } from "@/components/StatefulButton";
 import { AnnouncementsSkeleton } from "@/components/diwan/skeletons";
+import { STAFF_TEXT } from "@/components/limits";
 
 /* Announcements to merchants: written in English and Arabic, for everyone, or chosen shops, shown in the
    merchants' bell (and as a banner on their home page when asked) between a start and an optional end. "Read by" counts
@@ -287,13 +289,14 @@ function Editor({ form, setForm, onSaved, onGone, onLoad }: {
 }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
+  const going = useRef(false);
   /* Save shows the save reaching the server (StatefulButton.tsx); the editor empties once it says "Saved". «نشر» and
      «حفظ كمسودة» each have their own, so only the one pressed turns */
   const saving = useSaveState();
   const drafting = useSaveState();
   /* nothing typed while it saves, or as it closes, is lost: the fields wait */
   const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success" || drafting.state === "loading" || drafting.state === "success");
-  const once = useCreateOnce();
+  const makeOnce = useMakeOnce(form.n);
   useUnsaved(null, 0, busy || saving.state === "success" || drafting.state === "success");
   const askUnsaved = useAskUnsaved();
   const [err, setErr] = useState("");
@@ -321,8 +324,9 @@ function Editor({ form, setForm, onSaved, onGone, onLoad }: {
   const save = async (e: React.FormEvent | null, draft = false) => {
     e?.preventDefault();
     const st = draft ? drafting : saving;
-    /* a second click while it is being saved does nothing; a new one is made once (useCreateOnce) */
-    if (saving.state === "success" || drafting.state === "success" || busy || !once.begin()) return;
+    /* a second click while it is being saved does nothing (a new one is made once: useMakeOnce) */
+    if (saving.state === "success" || drafting.state === "success" || going.current) return;
+    going.current = true;
     setErr("");
     setNewer(null);
     setGone(false);
@@ -334,10 +338,10 @@ function Editor({ form, setForm, onSaved, onGone, onLoad }: {
     };
     setBusy(true);
     st.start();
-    const r = form.id ? await send(`/api/diwan/announcements/${form.id}`, "PUT", { ...body, was: form.was }) : await send("/api/diwan/announcements", "POST", { ...body, requestKey: once.key(body) });
+    const change = (id: string, was: Was | undefined) => send(`/api/diwan/announcements/${id}`, "PUT", { ...body, was });
+    const r = form.id ? await change(form.id, form.was) : await makeOnce("/api/diwan/announcements", body, send, (made) => change(made.id, made.row ? wordsOf(made.row) : undefined));
     setBusy(false);
-    once.end();
-    if (r.ok && !form.id) once.made();
+    going.current = false;
     st.finish(r.ok);
     if (!r.ok) {
       if (r.data?.result === "changed" && r.data.row) return setNewer(r.data.row);
@@ -366,7 +370,7 @@ function Editor({ form, setForm, onSaved, onGone, onLoad }: {
   const L = look.lang;
   const title = (L === "ar" ? form.titleAr : form.titleEn) || (L === "ar" ? "العنوان هنا" : "Your title");
   const text = L === "ar" ? form.bodyAr : form.bodyEn;
-  const bellItems = [{ id: "preview", kind: "announcement" as const, read: false, text: title, body: text, when: new Intl.RelativeTimeFormat(L, { numeric: "auto" }).format(-1, "minute") }];
+  const bellItems = [{ id: "preview", kind: "announcement" as const, read: false, text: title, body: text, when: agoOf(1, "minute", L) }];
   const tab = content[L].home.summaryTab;
   const banner = form.banner ? <AnnouncementCard lang={L} title={title} body={text} /> : null;
   const toLang = (l: "en" | "ar") => () => setLook({ ...look, lang: l });
@@ -385,15 +389,15 @@ function Editor({ form, setForm, onSaved, onGone, onLoad }: {
           <div className="grid gap-4">
             <div dir="ltr" lang="en" className={t("", "order-2")}>
               <label className={label} htmlFor="ten">Title (English) *</label>
-              <input id="ten" className={field} maxLength={120} value={form.titleEn} onChange={(e) => set("titleEn", e.target.value)} onFocus={toLang("en")} />
+              <input id="ten" className={field} maxLength={STAFF_TEXT.announceTitle} value={form.titleEn} onChange={(e) => set("titleEn", e.target.value)} onFocus={toLang("en")} />
               <label className={`${label} mt-3`} htmlFor="ben">Text (English) *</label>
-              <textarea id="ben" className={area} rows={4} maxLength={2000} value={form.bodyEn} onChange={(e) => set("bodyEn", e.target.value)} onFocus={toLang("en")} />
+              <textarea id="ben" className={area} rows={4} maxLength={STAFF_TEXT.announceBody} value={form.bodyEn} onChange={(e) => set("bodyEn", e.target.value)} onFocus={toLang("en")} />
             </div>
             <div dir="rtl" lang="ar">
               <label className={label} htmlFor="tar">العنوان (بالعربية) *</label>
-              <input id="tar" className={field} maxLength={120} value={form.titleAr} onChange={(e) => set("titleAr", e.target.value)} onFocus={toLang("ar")} />
+              <input id="tar" className={field} maxLength={STAFF_TEXT.announceTitle} value={form.titleAr} onChange={(e) => set("titleAr", e.target.value)} onFocus={toLang("ar")} />
               <label className={`${label} mt-3`} htmlFor="bar">النص (بالعربية) *</label>
-              <textarea id="bar" className={area} rows={4} maxLength={2000} value={form.bodyAr} onChange={(e) => set("bodyAr", e.target.value)} onFocus={toLang("ar")} />
+              <textarea id="bar" className={area} rows={4} maxLength={STAFF_TEXT.announceBody} value={form.bodyAr} onChange={(e) => set("bodyAr", e.target.value)} onFocus={toLang("ar")} />
             </div>
           </div>
 

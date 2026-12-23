@@ -9,6 +9,8 @@ import { can, roleName } from "./perms";
 import { methodText } from "./shopBits";
 import { PRIORITY, STATUS, type TPriority, type TStatus } from "./ticketWords";
 import { useFmt, useStaff, useT } from "./ui";
+import { jodText } from "../moneyText";
+import { SHIP_STATE_WORDS } from "../orderWords";
 
 /* One activity-log line in full words: what was done, to which ticket (a link to it), and what changed from what to
    what ("Changed ticket #1001 priority: Normal → High", "Assigned ticket #1001 to Sara", "Rejected Proof of delivery
@@ -101,13 +103,6 @@ const FIELD: Record<string, [string, string]> = {
   shipState: ["delivery", "التوصيل"],
 };
 
-/* Bastah Ship's delivery states, in the same words as Diwan's Bastah Ship page (components/diwan/ShipOrders.tsx) */
-const SHIP_STATE: Record<string, [string, string]> = {
-  waiting: ["To deliver", "بانتظار التوصيل"],
-  delivered: ["Delivered", "تم التوصيل"],
-  failed: ["Not delivered", "لم يُسلَّم"],
-};
-
 /* statuses of the other things Diwan changes (store reports, documents, pop-ups, pages, themes, developers' work) */
 const OTHER_STATUS: Record<string, [string, string]> = {
   checking: ["Checking", "قيد التحقق"],
@@ -138,13 +133,14 @@ function valueWords(t: T, action: string, field: string, v: string | null): stri
   if (field === "reason" && REASON_WORDS[v as ReportReason]) return t(REASON_WORDS[v as ReportReason].en, REASON_WORDS[v as ReportReason].ar);
   if (field === "active") return v === "true" ? t("has access", "له دخول") : t("no access", "بلا دخول");
   if (field === "featured") return v === "true" ? t("yes", "نعم") : t("no", "لا");
-  if (field === "shipState" && SHIP_STATE[v]) return t(SHIP_STATE[v][0], SHIP_STATE[v][1]);
+  if (field === "shipState" && v in SHIP_STATE_WORDS) {
+    const w = SHIP_STATE_WORDS[v as keyof typeof SHIP_STATE_WORDS];
+    return t(w.en, w.ar);
+  }
   if (action === "shop.payment_edit" && field === "method") return methodText(t, v);
   if (action === "shop.payment_edit" && field === "amount") {
-    /* written as Diwan writes an amount (ui.tsx f.jod): "30", "12.50", "4.125", not the stored "30.000" */
     const n = Number(v);
-    const x = !Number.isFinite(n) ? String(v) : Math.round(n * 1000) % 1000 === 0 ? String(Math.round(n)) : n.toFixed(3).replace(/0$/, "");
-    return t(`${x} JOD`, `${x} د.أ`);
+    return Number.isFinite(n) ? t(jodText(n, "en"), jodText(n, "ar")) : String(v);
   }
   if (field === "plan" && isPlanId(v)) return t(PLAN_NAMES[v].en, PLAN_NAMES[v].ar);
   if (field === "status") {

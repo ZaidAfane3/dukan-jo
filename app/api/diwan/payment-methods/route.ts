@@ -2,9 +2,9 @@ import type { NextRequest } from "next/server";
 import { PAY_METHODS, type PayMethod } from "@/components/diwan/platformSettings";
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
-import { PART_BACK_SQL, REAL_STORE_ORDER } from "@/server/shops";
 import { staffRoute } from "@/server/staff";
 import { roundFils } from "@/components/moneyText";
+import { REAL_STORE_ORDER, PART_BACK_SQL } from "@/server/orderSql";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,6 @@ export const dynamic = "force-dynamic";
 
 type Use = { orders: number; ordersTotal: number; testOrders: number; stores: number; themes: number; themesTotal: number; buyers: number };
 const ORDER_PAY: Record<string, PayMethod> = { cash: "cod", cliq: "cliq", card: "card" };
-const round = roundFils;
 
 export const GET = staffRoute("settings", async (req: NextRequest) => {
   const days = Number(req.nextUrl.searchParams.get("days"));
@@ -47,7 +46,7 @@ export const GET = staffRoute("settings", async (req: NextRequest) => {
     if (!m || !use[m]) continue;
     use[m].orders = r.n;
     use[m].testOrders = r.test;
-    use[m].ordersTotal = round(r.total);
+    use[m].ordersTotal = roundFils(r.total);
     use[m].stores = r.stores;
   }
 
@@ -60,7 +59,7 @@ export const GET = staffRoute("settings", async (req: NextRequest) => {
     const m = r.method as PayMethod;
     if (!use[m]) continue;
     use[m].themes = r.n;
-    use[m].themesTotal = round(r.total);
+    use[m].themesTotal = roundFils(r.total);
     use[m].buyers = r.buyers;
   }
   return answer({ result: "ok", use });

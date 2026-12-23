@@ -5,7 +5,7 @@ import { feeIsOpen } from "@/components/feeOpen";
 import { jordanMobile, savedMobile } from "@/components/phone";
 import { cleanLine, cleanLines, safeStoredImage } from "@/components/safe";
 import { lineNames } from "@/components/productWords";
-import { latestBirthday, storeToday } from "@/components/records";
+import { latestBirthday } from "@/components/records";
 import { RATING_TEXT_MAX } from "@/components/storefront/ratingRules";
 import { cleanSetup } from "@/components/safeAccount";
 import { visitorEmail } from "@/components/safeOrder";
@@ -14,6 +14,10 @@ import { blind, seal } from "./crypto";
 import { db } from "./db";
 import { liveOrderSql, nextCodeCols, nextCodeRow, nextCodeRules, usableNextCode } from "./nextOrderCodes";
 import { SHOPPER_SCHEMA } from "./shopperSchema";
+import { storeToday } from "@/components/jordanTime";
+import { joinSaved } from "./store/read";
+import { SHOPPER_NAME_MAX } from "@/components/limits";
+import { isPaid } from "@/components/storeNumbers";
 
 /* Shoppers' accounts on Bastah stores (owner, 16 Dec 2026). The tables: server/shopperSchema.ts. The pages: the store's
    account icon and «حسابي» pages (components/storefront/ShopperAccount.tsx), through app/api/shopper/*.
@@ -272,7 +276,6 @@ export async function shopperProfile(id: string): Promise<ShopperProfile | null>
   };
 }
 
-export const NAME_MAX = 40;
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** A birthday he may give: a real day, after 1900 and at least 10 years ago (or "" for none) */
 export function cleanBirthday(v: unknown): string | null {
@@ -288,8 +291,8 @@ export function cleanBirthday(v: unknown): string | null {
 /** Saves «حسابي»: his first and last name, email, birthday and gender (his mobile is his sign-in: never changed here).
     Answers the fields that were refused. */
 export async function saveShopperProfile(id: string, body: Record<string, unknown>): Promise<{ ok: true } | { ok: false; fields: string[] }> {
-  const firstName = cleanLine(body.firstName, NAME_MAX);
-  const lastName = cleanLine(body.lastName, NAME_MAX);
+  const firstName = cleanLine(body.firstName, SHOPPER_NAME_MAX);
+  const lastName = cleanLine(body.lastName, SHOPPER_NAME_MAX);
   const emailIn = typeof body.email === "string" ? body.email.trim() : "";
   const email = emailIn ? visitorEmail(emailIn) : "";
   const birthday = cleanBirthday(body.birthday);
@@ -494,7 +497,7 @@ export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[
             ${nextCodeCols("n")}, COALESCE(${liveOrderSql("o")}, false) AS live
        FROM store_orders o
        JOIN shops s ON s.account_id = o.account_id
-       LEFT JOIN store_data d ON d.account_id = o.account_id AND d.key = 'seen-setup'
+       ${joinSaved("d", "o.account_id", "seen-setup")}
        LEFT JOIN store_ratings r ON r.order_id = o.id
        LEFT JOIN store_next_codes n ON n.account_id = o.account_id AND n.order_number = o.number
       WHERE o.shopper_hash = $1
@@ -516,7 +519,7 @@ export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[
     const slug = String(r.slug ?? "");
     const status = (STATUSES.has(String(r.status)) ? String(r.status) : "pending") as ShopperOrder["status"];
     const pay = (r.payment_method === "cash" || r.payment_method === "card" ? r.payment_method : "cliq") as ShopperOrder["pay"];
-    const paid = pay === "cash" ? status === "delivered" : r.payment_status === "paid";
+    const paid = isPaid(pay, status, r.payment_status);
     return {
       key: `${slug}-${num(r.number)}`,
       number: num(r.number),

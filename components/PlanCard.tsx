@@ -2,14 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
-import { arCount, countNum } from "./arCount";
-import { dateLocale, type Lang } from "./content";
+import { arCount, countNum, spanText } from "./arCount";
+import { type Lang } from "./content";
 import { dkBtn } from "./dash/Button";
 import { Skeleton } from "./Skeleton";
 import { askPlanHref, PLAN_NAMES, type MerchantPlan, type PlanAsk } from "./plans";
 import { refreshPlan, usePlan, usePlanFailed } from "./planClient";
 import { onServer } from "./merchantApi";
 import { useDemo } from "./demoSandbox";
+import { dateText } from "./jordanTime";
+import { jodText } from "./moneyText";
+import { Jod } from "./Jod";
 
 /* «باقتك» / "Your plan" (owner, 22 Dec 2026): in Settings, his plan, its price, how long it is paid and what he used of
    its limits; on the free start, how many of his free orders are used. Nothing is paid here: Bastah has no online
@@ -19,7 +22,7 @@ import { useDemo } from "./demoSandbox";
 const words = {
   en: {
     title: "Your plan",
-    month: "JOD / month",
+    month: "/ month",
     since: "Since",
     until: "Paid until",
     noDate: "No date set yet",
@@ -31,9 +34,9 @@ const words = {
     lateBasic: "Your plan's paid time has ended, so the Basic plan's limits count until you renew. Nothing you made is deleted, and your customers can keep ordering.",
     free: "Free start",
     freeUsed: (n: number, of: number) => `${countNum(n)} of ${countNum(of)} free ${of === 1 ? "order" : "orders"} used`,
-    freeLine: (price: string) => `Your first orders are free. After that, plans start from ${price} JOD a month.`,
-    freeDone: (price: string, until: string) => `Choose a plan by ${until}, from ${price} JOD a month. Your store keeps selling until then; after that, new orders pause.`,
-    freePaused: (price: string) => `Your customers still see your store, but they can't place new orders. Choose a plan, from ${price} JOD a month, and orders start again. Your orders, products, design and reports stay open to you.`,
+    freeLine: (price: string) => `Your first orders are free. After that, plans start from ${price} a month.`,
+    freeDone: (price: string, until: string) => `Choose a plan by ${until}, from ${price} a month. Your store keeps selling until then; after that, new orders pause.`,
+    freePaused: (price: string) => `Your customers still see your store, but they can't place new orders. Choose a plan, from ${price} a month, and orders start again. Your orders, products, design and reports stay open to you.`,
     pausedTitle: "New orders are paused",
     products: "Products",
     pictures: "Pictures",
@@ -53,7 +56,7 @@ const words = {
   },
   ar: {
     title: "باقتك",
-    month: "د.أ / شهريًا",
+    month: "/ شهريًا",
     since: "منذ",
     until: "مدفوعة حتى",
     noDate: "لم يُحدد تاريخ بعد",
@@ -61,13 +64,13 @@ const words = {
     ending: (stops: string | null) => `جدّدها ليبقى متجرك يستقبل الطلبات.${stops ? ` إن لم تُجدَّد، تتوقف الطلبات الجديدة مؤقتًا يوم ${stops}.` : ""}`,
     lateStops: (stops: string) => `ما زال متجرك يستقبل الطلبات، لكن الجديدة تتوقف مؤقتًا يوم ${stops} إن لم تُجدَّد.`,
     paused: "ما زال عملاؤك يرون متجرك، لكن لا يمكنهم إرسال طلبات جديدة. جدّد باقتك لتعود الطلبات. تبقى طلباتك ومنتجاتك وتصميمك وتقاريرك مفتوحة لك.",
-    endingTitle: (left: number) => (left === 0 ? "تنتهي باقتك اليوم" : left === 1 ? "تنتهي باقتك غدًا" : left === 2 ? "تنتهي باقتك بعد يومين" : `تنتهي باقتك بعد ${arCount(left, { one: "", two: "", few: "أيام", many: "يومًا" })}`),
+    endingTitle: (left: number) => (left === 0 ? "تنتهي باقتك اليوم" : left === 1 ? "تنتهي باقتك غدًا" : `تنتهي باقتك بعد ${spanText(left, "day", "ar")}`),
     lateBasic: "انتهت المدة المدفوعة من باقتك، فتسري حدود الباقة الأساسية حتى تجدّدها. لا يُحذف شيء مما أنشأته، ويستطيع عملاؤك الطلب كالمعتاد.",
     free: "البداية المجانية",
     freeUsed: (n: number, of: number) => `استخدمت ${countNum(n)} من ${arCount(of, { one: "طلب مجاني واحد", two: "طلبين مجانيين", few: "طلبات مجانية", many: "طلبًا مجانيًا" })}`,
-    freeLine: (price: string) => `أول طلباتك مجانية. بعدها تبدأ الباقات من ${price} د.أ في الشهر.`,
-    freeDone: (price: string, until: string) => `اختر باقة قبل ${until}، من ${price} د.أ في الشهر. يبيع متجرك كالمعتاد حتى ذلك الحين، ثم تتوقف الطلبات الجديدة مؤقتًا.`,
-    freePaused: (price: string) => `ما زال عملاؤك يرون متجرك، لكن لا يمكنهم إرسال طلبات جديدة. اختر باقة، من ${price} د.أ في الشهر، لتعود الطلبات. تبقى طلباتك ومنتجاتك وتصميمك وتقاريرك متاحة لك.`,
+    freeLine: (price: string) => `أول طلباتك مجانية. بعدها تبدأ الباقات من ${price} في الشهر.`,
+    freeDone: (price: string, until: string) => `اختر باقة قبل ${until}، من ${price} في الشهر. يبيع متجرك كالمعتاد حتى ذلك الحين، ثم تتوقف الطلبات الجديدة مؤقتًا.`,
+    freePaused: (price: string) => `ما زال عملاؤك يرون متجرك، لكن لا يمكنهم إرسال طلبات جديدة. اختر باقة، من ${price} في الشهر، لتعود الطلبات. تبقى طلباتك ومنتجاتك وتصميمك وتقاريرك متاحة لك.`,
     pausedTitle: "الطلبات الجديدة متوقفة مؤقتًا",
     products: "المنتجات",
     pictures: "الصور",
@@ -90,28 +93,25 @@ const words = {
 /* the free start's line: the days left (their end in Jordan time), or that new orders are paused */
 const freeText = (w: (typeof words)["en"], free: NonNullable<MerchantPlan["free"]>, from: number, lang: Lang) =>
   free.paused
-    ? w.freePaused(price(from))
+    ? w.freePaused(jodText(from, lang))
     : free.done && free.endsAt
-      ? w.freeDone(price(from), new Intl.DateTimeFormat(dateLocale(lang), { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "Asia/Amman" }).format(new Date(free.endsAt)))
-      : w.freeLine(price(from));
+      ? w.freeDone(jodText(from, lang), dateText(free.endsAt, lang, "weekdayDayMonthTime"))
+      : w.freeLine(jodText(from, lang));
 
 /* his plan ends soon, or ended: a title and what happens next */
 function renewText(w: (typeof words)["en"], p: MerchantPlan, lang: Lang): { title: string; text: string } | null {
   const r = p.renewal;
   if (!r) return null;
-  const stops = r.stopsOn && new Intl.DateTimeFormat(dateLocale(lang), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${r.stopsOn}T00:00:00Z`));
+  const stops = r.stopsOn && dateText(r.stopsOn, lang, "weekdayDayMonth");
   if (r.state === "paused") return { title: w.pausedTitle, text: w.paused };
   if (r.state === "ending") return { title: w.endingTitle(r.left), text: w.ending(stops) };
   return { title: w.lateTitle, text: stops ? w.lateStops(stops) : p.active !== p.plan ? w.lateBasic : w.late };
 }
 
-const num = (n: number) => n.toLocaleString("en-US");
 /** A size in MB, or GB from a thousand up (1 MB is a million bytes, as components/mediaRules.ts counts) */
 export const roomText = (bytes: number): string =>
   /* kept left to right inside an Arabic line, so "3 GB" never reads "GB 3" */
-  `\u2066${bytes >= 1_000_000_000 ? `${num(Math.round(bytes / 100_000_000) / 10)} GB` : `${num(bytes > 0 && bytes < 1_000_000 ? 1 : Math.round(bytes / 1_000_000))} MB`}\u2069`;
-/* a price as it is written: 9.99, 20 */
-const price = (n: number) => String(n);
+  `\u2066${bytes >= 1_000_000_000 ? `${countNum(Math.round(bytes / 100_000_000) / 10)} GB` : `${countNum(bytes > 0 && bytes < 1_000_000 ? 1 : Math.round(bytes / 1_000_000))} MB`}\u2069`;
 
 function Usage({ label, used, limit, text, note }: { label: string; used: number; limit: number; text: string; note?: string }) {
   const id = useId();
@@ -158,7 +158,7 @@ export function PlanCard({ lang, className }: { lang: Lang; className: string })
   const [shown, setShown] = useState(false);
   useEffect(() => setShown(demo || onServer()), [demo]);
   if (!shown) return null;
-  const date = (d: string) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
+  const date = (d: string) => dateText(d, lang, "day");
   const ask = p ? mainAsk(p, w) : null;
   const renew = p ? renewText(w, p, lang) : null;
   const noteOf = (used: number, limit: number) => (used > limit ? w.over : used === limit ? w.full : undefined);
@@ -186,7 +186,7 @@ export function PlanCard({ lang, className }: { lang: Lang; className: string })
                 <p className="mt-1 text-sm font-semibold tabular-nums">{w.freeUsed(p.free.used, p.free.total)}</p>
               ) : (
                 <p className="mt-1 text-sm text-muted">
-                  <span className="font-semibold tabular-nums text-fg">{price(p.price)}</span> {w.month}
+                  <Jod n={p.price} lang={lang} curAs="span" numAs="span" numClass="font-semibold tabular-nums text-fg" /> {w.month}
                 </p>
               )}
             </div>
@@ -221,13 +221,13 @@ export function PlanCard({ lang, className }: { lang: Lang; className: string })
             )
           )}
           <div className="grid gap-4">
-            <Usage label={w.products} used={p.used.products} limit={p.limits.products} text={w.of(num(p.used.products), num(p.limits.products))} note={noteOf(p.used.products, p.limits.products)} />
+            <Usage label={w.products} used={p.used.products} limit={p.limits.products} text={w.of(countNum(p.used.products), countNum(p.limits.products))} note={noteOf(p.used.products, p.limits.products)} />
             <Usage label={w.pictures} used={p.used.pictureBytes} limit={p.pictureBytes} text={w.of(roomText(p.used.pictureBytes), roomText(p.pictureBytes))} note={noteOf(p.used.pictureBytes, p.pictureBytes)} />
             <Usage
               label={w.emails}
               used={p.used.campaignEmails}
               limit={p.limits.campaignEmails}
-              text={p.limits.campaignEmails ? w.of(num(p.used.campaignEmails), num(p.limits.campaignEmails)) : w.noEmails}
+              text={p.limits.campaignEmails ? w.of(countNum(p.used.campaignEmails), countNum(p.limits.campaignEmails)) : w.noEmails}
               note={p.limits.campaignEmails && p.used.campaignEmails >= p.limits.campaignEmails ? w.full : undefined}
             />
           </div>

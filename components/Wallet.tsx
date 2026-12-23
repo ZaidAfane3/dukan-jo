@@ -3,18 +3,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
-import { brandName, dateLocale } from "./content";
+import { brandName } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { merchantCall, onServer } from "./merchantApi";
 import { loadSetup, saveSetup, type SavedSetup } from "./setup";
 import { PAYMENTS } from "./safeOrder";
 import { storePays, usePublicSettings } from "./platformPublic";
 import { sendNow } from "./serverSync";
-import { cleanOrder, parseList, storeToday } from "./records";
+import { useSending } from "./useSending";
+import { cleanOrder, parseList } from "./records";
 import { demoActive } from "./demoSandbox";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { arCount } from "./arCount";
-import { dayNumberOfKey, dayNumberStart, jordanDaysAgo, yearEnd } from "./jordanTime";
+import { dayNumberOfKey, dayNumberStart, yearEnd, storeToday, dateText, dayRangeText, agoText } from "./jordanTime";
 import { firstSale, fromFils, orderAt, sharesOf, toFils } from "./storeNumbers";
 import { noPaymentsText, rowsCutText, walletPeriod, walletRow, type WalletTab as Tab } from "./walletRows";
 import { partsOf } from "./orderFacts";
@@ -30,6 +31,8 @@ import { levelOf, deliveredText, ordersText, thresholdsOf, type WalletData, type
 import { growIn, Icon, Line, money, reduced, shrinkOut, TICK, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
 import "./wallet.css";
 import { EmptyState } from "./dash/EmptyState";
+import { Jod } from "./Jod";
+import { PAY_WORDS } from "./orderWords";
 
 /* The merchant's Wallet («المحفظة»): his store's money, as the owner approved it on 12 Dec 2026 (the mock-up
    redesign/wip/payments.js, its words word for word). Customers pay him directly; Bastah never holds their money. His
@@ -54,9 +57,9 @@ function words(lang: Lang) {
     t,
     method: (k: MethodKey) =>
       ({
-        cash: { name: t("الدفع عند الاستلام", "Cash on delivery"), how: t("يدفع العميل نقدًا عند وصول الطلب.", "Customers pay cash when the order arrives.") },
-        cliq: { name: t("كليك", "CliQ"), how: t("يحوّل العميل المبلغ عبر كليك.", "The customer transfers the amount with CliQ.") },
-        card: { name: t("بطاقة", "Card"), how: t("Visa وMastercard على صفحة الدفع.", "Visa and Mastercard at checkout.") },
+        cash: { name: PAY_WORDS.cash[lang], how: t("يدفع العميل نقدًا عند وصول الطلب.", "Customers pay cash when the order arrives.") },
+        cliq: { name: PAY_WORDS.cliq[lang], how: t("يحوّل العميل المبلغ عبر كليك.", "The customer transfers the amount with CliQ.") },
+        card: { name: PAY_WORDS.card[lang], how: t("Visa وMastercard على صفحة الدفع.", "Visa and Mastercard at checkout.") },
         applepay: { name: "Apple Pay", how: t("يدفع العميل من جوال آيفون بلمسة.", "Customers pay from their iPhone with one touch.") },
       })[k],
     level: (i: number) =>
@@ -66,8 +69,7 @@ function words(lang: Lang) {
         { sh: t("ذهبي", "Gold"), adj: t("الذهبية", "Gold"), card: t("البطاقة الذهبية", "the Gold card"), Card: t("البطاقة الذهبية", "The Gold card") },
         { sh: t("ملكي", "Royal"), adj: t("الملكية", "Royal"), card: t("البطاقة الملكية", "the Royal card"), Card: t("البطاقة الملكية", "The Royal card") },
       ][i],
-    jod: t("د.أ", "JOD"),
-  };
+    };
 }
 type W = ReturnType<typeof words>;
 
@@ -273,7 +275,6 @@ export function Wallet() {
   const w = useMemo(() => words(lang), [lang]);
   const t = w.t;
   usePageTitle(`${brandName(lang)} | ${t("المحفظة", "Wallet")}`);
-  const loc = dateLocale(lang);
 
   const [today, setToday] = useState(() => storeToday());
   const [per, setPer] = useState<Per>("month");
@@ -314,32 +315,18 @@ export function Wallet() {
 
   /* the period's name, in the title and in the figures' labels */
   /* the mock-up's names: «السبت 12 ديسمبر 2026» (no comma after the day), a picked day "Dec 12, 2026", a range in one
-     month «1 – 5 ديسمبر 2026» / "Dec 1 – 5, 2026" */
-  const part = (iso: string, o: Intl.DateTimeFormatOptions) => dayDate(iso).toLocaleDateString(loc, { ...o, timeZone: "UTC" });
-  const dayN = (iso: string) => String(dayDate(iso).getUTCDate());
-  const monthName = (iso: string) => part(iso, { month: lang === "ar" ? "long" : "short" });
-  const yearN = (iso: string) => String(dayDate(iso).getUTCFullYear());
-  const longDay = (iso: string) => (lang === "ar" ? `${dayN(iso)} ${monthName(iso)} ${yearN(iso)}` : `${monthName(iso)} ${dayN(iso)}, ${yearN(iso)}`);
-  const sameMonth = p.from.slice(0, 7) === p.to.slice(0, 7);
+     month «1 - 5 ديسمبر 2026» / "Dec 1 - 5, 2026" */
   const periodName =
     p.kind === "month"
-      ? part(p.from, { month: "long", year: "numeric" })
+      ? dateText(p.from, lang, "month")
       : p.kind === "day"
-        ? lang === "ar"
-          ? `${part(p.from, { weekday: "long" })} ${longDay(p.from)}`
-          : `${part(p.from, { weekday: "long" })} ${dayN(p.from)} ${part(p.from, { month: "long" })} ${yearN(p.from)}`
-        : p.kind === "date"
-          ? longDay(p.from)
-          : sameMonth
-            ? lang === "ar"
-              ? `${dayN(p.from)} - ${dayN(p.to)} ${monthName(p.to)} ${yearN(p.to)}`
-              : `${monthName(p.from)} ${dayN(p.from)} - ${dayN(p.to)}, ${yearN(p.to)}`
-            : `${longDay(p.from)} - ${longDay(p.to)}`;
+        ? `${dateText(p.from, lang, "weekday")} ${dateText(p.from, lang, "day")}`
+        : dayRangeText(p.from, p.to, lang);
   const title =
     lang === "ar"
       ? `المبيعات ${p.kind === "month" ? "لشهر " : p.kind === "range" ? "للفترة " : "ليوم "}${periodName}`
       : `Sales for ${periodName}`;
-  const when = p.kind === "day" ? t("اليوم", "today") : p.kind === "month" ? t("هذا الشهر", "this month") : p.kind === "date" ? `${t("في ", "on ")}${longDay(p.from)}` : t("في هذه الفترة", "in this period");
+  const when = p.kind === "day" ? t("اليوم", "today") : p.kind === "month" ? t("هذا الشهر", "this month") : p.kind === "date" ? `${t("في ", "on ")}${dayRangeText(p.from, p.from, lang)}` : t("في هذه الفترة", "in this period");
 
   const d = data;
   /* a link to the ways to pay (#wl-methods: the "a way to pay was switched off" notice, the not-ready-to-sell lists):
@@ -375,20 +362,26 @@ export function Wallet() {
      can't be switched off (the mock-up's words). Card and Apple Pay are coming soon,
      so only cash and CliQ have a switch. */
   const platform = usePublicSettings();
-  const flipping = useRef(false);
+  const flipping = useSending();
   const flip = async (k: "cash" | "cliq") => {
-    if (!d || flipping.current || !onServer()) return;
+    if (!d || flipping.state === "loading" || !onServer()) return;
     const on = d.pays.includes(k);
     const name = w.method(k).name;
     if (on && d.pays.filter((p) => p === "cash" || p === "cliq").length <= 1)
       return say({ title: t("اترك طريقة دفع واحدة على الأقل", "Keep at least one payment method on"), sub: t("وإلا لن يستطيع عملاؤك الدفع.", "Otherwise your customers can't pay."), bad: true });
-    flipping.current = true;
+    await flipping.send(() => keepFlip(k, on, name), Boolean);
+    /* ready for the other switch at once */
+    flipping.reset();
+  };
+  /* false when the change was not kept */
+  const keepFlip = async (k: "cash" | "cliq", on: boolean, name: string): Promise<boolean> => {
+    if (!d) return false;
     const cur = loadSetup();
     const base: SavedSetup = cur ?? { name: "", description: "", color: "#ae72ff", phone: "", slug: "", done: Array.from({ length: 6 }, () => false), product: null, shipping: null };
     const chosen = base.pays ?? storePays(platform);
     if (!saveSetup({ ...base, pays: PAYMENTS.filter((p) => (p === k ? !on : chosen.includes(p))) })) {
-      flipping.current = false;
-      return say({ title: t("لم يُحفظ التغيير", "The change wasn't saved"), sub: t("مساحة التخزين في هذا المتصفح ممتلئة.", "This browser's storage is full."), bad: true });
+      say({ title: t("لم يُحفظ التغيير", "The change wasn't saved"), sub: t("مساحة التخزين في هذا المتصفح ممتلئة.", "This browser's storage is full."), bad: true });
+      return false;
     }
     const was = d.pays;
     setData((x) => (x ? { ...x, pays: on ? x.pays.filter((p) => p !== k) : PAYMENTS.filter((p) => p === k || x.pays.includes(p)) } : x));
@@ -398,16 +391,16 @@ export function Wallet() {
         : { title: `${t("فُعّلت ", "Turned on: ")}${name}`, sub: t("تظهر لعملائك عند الدفع.", "Customers see it at checkout.") },
     );
     const sent = await sendNow({ linkAside: true });
-    flipping.current = false;
-    if (sent === "refused") {
-      /* the server kept the old ways to pay: put them back here too */
-      const now = loadSetup() ?? base;
-      const rest: SavedSetup = { ...now };
-      delete rest.pays;
-      saveSetup(base.pays ? { ...rest, pays: base.pays } : rest);
-      setData((x) => (x ? { ...x, pays: was } : x));
-      say({ title: t("لم يُحفظ التغيير", "The change wasn't saved"), sub: t("وإلا لن يستطيع عملاؤك الدفع.", "Otherwise your customers can't pay."), bad: true });
-    }
+    if (sent !== "refused") return true;
+    /* the server kept the old ways to pay: put them back here too */
+    const now = loadSetup() ?? base;
+    const rest: SavedSetup = { ...now };
+    delete rest.pays;
+    saveSetup(base.pays ? { ...rest, pays: base.pays } : rest);
+    setData((x) => (x ? { ...x, pays: was } : x));
+    /* (turning one off is refused because none would be left; turning one on for another reason, which SaveNotice.tsx says) */
+    say({ title: t("لم يُحفظ التغيير", "The change wasn't saved"), sub: on ? t("وإلا لن يستطيع عملاؤك الدفع.", "Otherwise your customers can't pay.") : "", bad: true });
+    return false;
   };
 
   return (
@@ -489,7 +482,7 @@ export function Wallet() {
               </div>
             </section>
 
-            <Methods w={w} d={d} flip={flip} />
+            <Methods w={w} d={d} lang={lang} flip={flip} />
 
             <Payments w={w} d={d} kind={p.kind} lang={lang} tab={tab} setTab={setTab} />
           </>
@@ -629,16 +622,8 @@ const SalesIcon = () => (
     <path d="M12 6.300v11.400M15 9.200c-.4-1-1.500-1.600-3-1.600-1.700 0-3 .8-3 2.200 0 1.500 1.400 1.900 3 2.200s3 .8 3 2.300c0 1.400-1.300 2.200-3 2.200-1.500 0-2.700-.6-3.100-1.700" />
   </svg>
 );
-function Amount({ w, v }: { w: W; v: number; lang: Lang }) {
-  const num = <b dir="ltr">{money(v)}</b>;
-  const cur = <small className="cur">{w.jod}</small>;
-  /* the currency first in both languages, as the mock-up writes it («د.أ 2,459.92» / "JOD 2,459.92") */
-  return (
-    <div className="wl-amt">
-      {cur}
-      {num}
-    </div>
-  );
+function Amount({ v, lang }: { v: number; lang: Lang }) {
+  return <div><Jod n={v} lang={lang} fixed className="wl-amt" numAs="b" curClass="cur" /></div>;
 }
 function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
   const t = w.t;
@@ -652,7 +637,7 @@ function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
           </span>
           <span>{`${t("مبيعاتك ", "Your sales ")}${when}`}</span>
         </p>
-        <Amount w={w} v={d.period.sales} lang={lang} />
+        <Amount v={d.period.sales} lang={lang} />
         <p className="wl-fn">{t("ما دفعه لك عملاؤك مباشرة", "What your customers paid you directly")}</p>
       </div>
       <div className="wl-fig">
@@ -662,7 +647,7 @@ function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
           </span>
           <span>{t("يُحصَّل عند التوصيل", "Collected on delivery")}</span>
         </p>
-        <Amount w={w} v={d.period.cashToCollect} lang={lang} />
+        <Amount v={d.period.cashToCollect} lang={lang} />
         <p className="wl-fn">{t("طلبات نقدية لم تصل بعد", "Cash orders not delivered yet")}</p>
       </div>
     </div>
@@ -670,7 +655,7 @@ function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
 }
 
 /* ---------- the ways to pay ---------- */
-function Methods({ w, d, flip }: { w: W; d: WalletData; flip: (k: "cash" | "cliq") => void }) {
+function Methods({ w, d, lang, flip }: { w: W; d: WalletData; lang: Lang; flip: (k: "cash" | "cliq") => void }) {
   const platform = usePublicSettings();
   const t = w.t;
   /* the way's logo, or the banknote with its words */
@@ -735,11 +720,7 @@ function Methods({ w, d, flip }: { w: W; d: WalletData; flip: (k: "cash" | "cliq
               <p>{m.how}</p>
               <div className="wl-foot">
                 <div className="wl-mv">
-                  <span className="wl-num">
-                    {`${w.jod} `}
-                    <span dir="ltr">{money(amount)}</span>
-
-                  </span>
+                  <Jod n={amount} lang={lang} fixed className="wl-num" curAs="span" numAs="span" />
                   <span dir="ltr">{share}%</span>
                 </div>
                 <i className="wl-bar">
@@ -755,23 +736,6 @@ function Methods({ w, d, flip }: { w: W; d: WalletData; flip: (k: "cash" | "cliq
 }
 
 /* ---------- the payments table ---------- */
-/* "how long ago", in the mock-up's short words: «قبل 3 د», «قبل ساعة», «قبل ساعتين», «أمس», «قبل يومين» /
-   "3 min ago", "1 h ago", "Yesterday", "2 days ago" */
-function ago(ms: number, now: number, lang: Lang) {
-  const ar = lang === "ar";
-  const s = Math.max(0, (now - ms) / 1000);
-  if (s < 3600) {
-    const m = Math.max(1, Math.floor(s / 60));
-    return ar ? `قبل ${m} د` : `${m} min ago`;
-  }
-  if (s < 86400) {
-    const h = Math.floor(s / 3600);
-    return ar ? (h === 1 ? "قبل ساعة" : h === 2 ? "قبل ساعتين" : `قبل ${h} ${h <= 10 ? "ساعات" : "ساعة"}`) : `${h} h ago`;
-  }
-  const d = Math.max(1, jordanDaysAgo(ms, now));
-  if (d === 1) return ar ? "أمس" : "Yesterday";
-  return ar ? `قبل ${arCount(d, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" })}` : `${d} days ago`;
-}
 function Payments({ w, d, kind, lang, tab, setTab }: { w: W; d: WalletData; kind: Period["kind"]; lang: Lang; tab: Tab; setTab: (t: Tab) => void }) {
   const t = w.t;
   /* the tabs: everything, and each way to pay */
@@ -780,11 +744,7 @@ function Payments({ w, d, kind, lang, tab, setTab }: { w: W; d: WalletData; kind
   /* the table keeps the period's newest orders (walletRows.ts ROWS_MAX) and says how many of this tab's it left out */
   const cut = rowsCutText(d, tab, lang);
   const cell = (v: number) => (
-    <span className="wl-num">
-      {`${w.jod} `}
-      <span dir="ltr">{money(v)}</span>
-
-    </span>
+    <Jod n={v} lang={lang} fixed className="wl-num" curAs="span" numAs="span" />
   );
   return (
     <section className="wl-panel wl-sec" aria-labelledby="wl-pays">
@@ -822,7 +782,7 @@ function Payments({ w, d, kind, lang, tab, setTab }: { w: W; d: WalletData; kind
                     </td>
                     <td>
                       <bdi>{r.customer}</bdi>
-                      <div className="small">{ago(r.at, d.now, lang)}</div>
+                      <div className="small">{agoText(r.at, lang, d.now)}</div>
                     </td>
                     <td className="muted">
                       <PaymentMark method={r.pay} name={w.method(r.pay).name} className="dk-way" />

@@ -44,10 +44,11 @@ export async function checkPassword(password: string, saved: string): Promise<bo
    database can't be used to sign in. A session lasts 60 days and is renewed while it is used.
    ONE DEVICE AT A TIME: a merchant's account is signed in on one browser only, like a bank's site. A full sign-in
    (the password, and the 2-step code when it is on) takes the place of every other session of the account
-   (onlyThisSession): the newest sign-in wins, so a merchant is never locked out by a device he no longer has. The
+   (makeSession): the newest sign-in wins, so a merchant is never locked out by a device he no longer has. The
    other device is signed out at its next request, its saves are refused (401) so it can't write an older copy over
-   newer work, and it is told why (sessionReplaced, /api/auth/me "elsewhere"). The tabs of one browser share the
-   session; among them only one works at a time (components/oneTab.ts). */
+   newer work, and it is told why (signedOut: "other-device"). The tabs of one browser share the session; among them
+   only one works at a time (components/oneTab.ts). Sessions are made in one place (makeSession), which keeps to this:
+   server/oneDevice.test.ts fails for another one. */
 const COOKIE = "bastah-session";
 const DAYS = 60;
 const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
@@ -87,15 +88,10 @@ export async function startSession(
       if (!rowCount) return void (made = false);
     }
     if (brought && brought.length <= 100) await c.query(`DELETE FROM sessions WHERE token_hash = $1`, [tokenHash(brought)]);
-    await c.query(
-      `INSERT INTO sessions (token_hash, account_id, expires_at, pending_totp) VALUES ($1, $2, now() + make_interval(mins => $3), $4)`,
-      [tokenHash(token), accountId, minutes, !!opts.pendingTotp],
-    );
-    /* a full sign-in is the account's only session from now on (a session still waiting for its code replaces nothing) */
-    if (!opts.pendingTotp) await onlyThisSession(c, accountId, tokenHash(token));
+    await makeSession(c, accountId, token, minutes, !!opts.pendingTotp);
   });
   if (!made) return null;
-  /* now and then, clear out the sessions that have run out, and those replaced more than a day ago */
+  /* now and then, clear out the sessions that have run out, and those replaced more than a day ago (signedOut) */
   if (Math.random() < 0.05) (await db()).query(`DELETE FROM sessions WHERE expires_at < now() OR replaced_at < now() - interval '1 day'`).catch(() => {});
   setCookie(req, res, COOKIE, token, cookieOptions(req, minutes * 60));
   /* what a code for this session is kept under (server/emailVerify.ts "l:" refs) */
@@ -126,19 +122,26 @@ export async function lockSignIns(c: PoolClient, accountId: string): Promise<voi
   await c.query(`SELECT pg_advisory_xact_lock(71005, ($1::bigint % 2147483647)::int)`, [accountId]);
 }
 
-/* Every other session of the account ends: it is kept for a day, marked, so its browser can be told that the account
-   was opened on another device (sessionReplaced), and counts as no session at all (sessionRow). Only ever called
-   inside underAccountLock. */
-async function onlyThisSession(c: PoolClient, accountId: string, keepHash: string): Promise<void> {
-  await c.query(`UPDATE sessions SET replaced_at = now() WHERE account_id = $1 AND token_hash <> $2 AND replaced_at IS NULL`, [accountId, keepHash]);
+/* The only place a merchant's session is made. A full sign-in ends every other session of the account: each is kept for
+   a day, marked, so its browser can be told that the account was opened on another device (signedOut), and counts as no
+   session at all (sessionRow). A session still waiting for its 2-step code ends nobody's. Only ever called inside
+   underAccountLock. */
+async function makeSession(c: PoolClient, accountId: string, token: string, minutes: number, pendingTotp: boolean): Promise<void> {
+  await c.query(
+    `INSERT INTO sessions (token_hash, account_id, expires_at, pending_totp) VALUES ($1, $2, now() + make_interval(mins => $3), $4)`,
+    [tokenHash(token), accountId, minutes, pendingTotp],
+  );
+  if (!pendingTotp) await c.query(`UPDATE sessions SET replaced_at = now() WHERE account_id = $1 AND token_hash <> $2 AND replaced_at IS NULL`, [accountId, tokenHash(token)]);
 }
 
-/** True when this browser's session ended because the account was signed in on another device since */
-export async function sessionReplaced(req: NextRequest): Promise<boolean> {
+/** The 401 of every merchant route when nobody is signed in: "other-device" when this browser was signed in and the
+    account was signed in on another device since (for a day), otherwise "none". Only the ended session's own token gets
+    "other-device": no cookie, a made-up one and one that only waited for its 2-step code are all "none". */
+export async function signedOut(req: NextRequest): Promise<NextResponse> {
   const token = readCookie(req.cookies, COOKIE);
-  if (!token || token.length > 100) return false;
-  const { rows } = await (await db()).query(`SELECT 1 FROM sessions WHERE token_hash = $1 AND replaced_at IS NOT NULL`, [tokenHash(token)]);
-  return rows.length > 0;
+  if (!token || token.length > 100) return answer({ result: "none" }, 401);
+  const { rows } = await (await db()).query(`SELECT 1 FROM sessions WHERE token_hash = $1 AND NOT pending_totp AND replaced_at > now() - interval '1 day'`, [tokenHash(token)]);
+  return answer({ result: rows.length ? "other-device" : "none" }, 401);
 }
 
 export async function endSession(res: NextResponse, req: NextRequest): Promise<void> {
@@ -251,13 +254,8 @@ export async function finishPendingSession(res: NextResponse, req: NextRequest, 
       if (!rows[0]) return;
       /* rolled back: the waiting session stays as it was */
       if (spend && !(await spend(c))) throw refused;
-      const accountId = String(rows[0].account_id);
-      await c.query(
-        `INSERT INTO sessions (token_hash, account_id, expires_at, pending_totp) VALUES ($1, $2, now() + make_interval(days => $3), false)`,
-        [tokenHash(token), accountId, DAYS],
-      );
       /* the sign-in is complete now: it is the account's only session (see ONE DEVICE AT A TIME) */
-      await onlyThisSession(c, accountId, tokenHash(token));
+      await makeSession(c, String(rows[0].account_id), token, DAYS * 1440, false);
       made = true;
     });
   } catch (e) {

@@ -10,6 +10,8 @@ import { cleanLine, cleanMoney, cleanParagraph, cleanText, MONEY_MAX, visibleLen
 import { lineNames, type LineNames } from "./productWords";
 import { roundFils } from "./moneyText";
 import { FAST_LEVELS, LEVEL_NAMES, type Bi, type DeliveryRules, type BastahShip, type ShipLevel } from "./diwan/platformSettings";
+import { jordanHour } from "./jordanTime";
+import { textIn } from "./langs";
 
 export const ORDER_LIMITS = {
   name: 80,
@@ -94,7 +96,7 @@ export function storeDelivery(
   if (!cities.en.length) return null;
   return {
     cities,
-    fee: mode === "own" ? (typeof own.fee === "number" && Number.isFinite(own.fee) ? toFils(own.fee) : null) : toFils(ship.price),
+    fee: mode === "own" ? (typeof own.fee === "number" && Number.isFinite(own.fee) ? roundFils(own.fee) : null) : roundFils(ship.price),
   };
 }
 
@@ -159,20 +161,13 @@ export const speedName = (o: SpeedOffer, lang: "en" | "ar"): string => (o.name ?
     feature on, at most Diwan's cap (rules.ownMax), in his order. The checkout shows these and the server accepts only
     these, each priced from his saved setup, never from the browser. */
 export function ownSpeeds(shipping: { options?: unknown } | null | undefined, fee: number | null, rules: DeliveryRules): SpeedOffer[] {
-  const out: SpeedOffer[] = [{ level: "standard", fee: fee === null ? 0 : toFils(fee), time: { en: "", ar: "" }, ...(fee === null ? { open: true } : {}) }];
+  const out: SpeedOffer[] = [{ level: "standard", fee: fee === null ? 0 : roundFils(fee), time: { en: "", ar: "" }, ...(fee === null ? { open: true } : {}) }];
   if (!rules.ownSpeeds) return out;
   for (const o of savedOwnSpeeds(shipping?.options).filter((x) => x.on).slice(0, rules.ownMax)) {
     /* drawn with the faster truck: they are his extra options, whatever he calls them */
-    out.push({ level: "express", key: o.id, name: o.name, fee: toFils(o.price), time: o.time });
+    out.push({ level: "express", key: o.id, name: o.name, fee: roundFils(o.price), time: o.time });
   }
   return out;
-}
-
-/** The hour it is now in Jordan (Asia/Amman, 0-23): same day delivery stops at its cut-off hour there, wherever the
-    server or the customer's phone is */
-export function jordanHour(now: number = Date.now()): number {
-  const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Amman", hour: "2-digit", hourCycle: "h23" }).format(new Date(now)));
-  return Number.isFinite(h) ? h % 24 : new Date(now).getUTCHours();
 }
 
 /** One delivery speed a customer can pick: which, its fee and the time it takes, as Diwan wrote it. A merchant's own
@@ -188,7 +183,7 @@ export type SpeedOffer = { level: ShipLevel; fee: number; time: Bi; key?: string
 /* (`anyHour`: leave the cut-off out, to tell whether only the hour keeps same day away) */
 export function shipSpeeds(ship: Pick<BastahShip, "price" | "cities" | "levels">, city: string, now: number = Date.now(), anyHour = false): SpeedOffer[] {
   const served = city ? ship.cities.find((c) => c.en === city || c.ar === city) : undefined;
-  const out: SpeedOffer[] = [{ level: "standard", fee: toFils(ship.price), time: ship.levels.standard.time }];
+  const out: SpeedOffer[] = [{ level: "standard", fee: roundFils(ship.price), time: ship.levels.standard.time }];
   /* Diwan switched the speed choice off as a whole: standard only */
   if (!ship.levels.on) return out;
   for (const k of FAST_LEVELS) {
@@ -197,7 +192,7 @@ export function shipSpeeds(ship: Pick<BastahShip, "price" | "cities" | "levels">
     const runs = l.cities === null ? ship.cities.length > 0 : city ? !!served && l.cities.includes(served.en) : l.cities.length > 0;
     if (!runs) continue;
     if (k === "sameDay" && !anyHour && jordanHour(now) >= ship.levels.sameDay.cutoff) continue;
-    out.push({ level: k, fee: toFils(l.price), time: l.time });
+    out.push({ level: k, fee: roundFils(l.price), time: l.time });
   }
   return out;
 }
@@ -313,13 +308,12 @@ export const liveMissing = (missing: SellNeed[]): SellNeed[] => missing.filter((
 
 /* ============================== catalog ============================== */
 
-/** Amounts in JOD are kept to the fils (3 decimals), half a fils going up: the one rule of moneyText.ts roundFils, so
-    the cart in the browser and the server's order pricing (priceCart, server/storeOrders.ts) round alike. */
-export const toFils = roundFils;
+/* Amounts in JOD are kept to the fils (3 decimals), half a fils going up: the one rule of moneyText.ts roundFils, so the
+   cart in the browser and the server's order pricing (priceCart, server/storeOrders.ts) round alike. */
 
 /** A price that can be charged: a finite amount from 0 up to the limit, otherwise null. */
 export function money(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= ORDER_LIMITS.price ? toFils(v) : null;
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= ORDER_LIMITS.price ? roundFils(v) : null;
 }
 
 /** How many the store has: a whole number of 0 or more. Anything else counts as none. */
@@ -511,7 +505,7 @@ export const colourHex = (v: unknown): string => (typeof v === "string" && /^#[0
 /** A colour's name as it is saved: one short line, or "" */
 export const colourWord = (v: unknown): string => cleanLine(v, COLOUR_MAX.name);
 /** A colour's name in a language, the other language's when that one was left empty */
-export const colourName = (c: { ar?: string; en?: string } | null | undefined, lang: "ar" | "en"): string => (c ? (lang === "ar" ? c.ar || c.en : c.en || c.ar) || "" : "");
+export const colourName = (c: { ar?: string; en?: string } | null | undefined, lang: "ar" | "en"): string => textIn(c, lang);
 
 /** The cell of a colour's size grid that a size is in: exactly that name, or else the same size (sizeKey), or else one still
     under a name it had before (`was`) */
@@ -719,7 +713,7 @@ export function priceCart(lines: { id: unknown; qty: unknown; size?: unknown; co
     if (qty !== q) changed = true;
     items.push({ id, name: cleanText(p.name, 120), ...lineNames(p), qty, price, ...(sized ? { size } : {}), ...(c ? { colour: { id: c.id, ar: c.ar, en: c.en, hex: c.hex } } : {}) });
   }
-  return { items, subtotal: toFils(items.reduce((s, it) => s + it.qty * it.price, 0)), changed };
+  return { items, subtotal: roundFils(items.reduce((s, it) => s + it.qty * it.price, 0)), changed };
 }
 
 /* ============================== checkout form ============================== */

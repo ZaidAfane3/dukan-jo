@@ -17,6 +17,10 @@ import { findShop, isOpen } from "./storeOrders";
 import { ordersPaused, planHas, planOf, planRefusal } from "./plans";
 import { langIn, mailLangOf, storeLangOf } from "./storeEnglish";
 import type { StoreLanguage } from "@/components/storeEnglish";
+import { savedValue } from "./store/values";
+import { joinSaved } from "./store/read";
+import { jordanStart } from "./jordanSql";
+import { langOr } from "@/components/langs";
 
 /* The emails visitors leave on a store (table store_signups, server/schema.ts), kept for the store's merchant only:
    - "newsletter": the store's newsletter block (POST /api/public/store/<link>/newsletter);
@@ -78,9 +82,9 @@ async function openShop(slug: unknown): Promise<{ id: string } | Extract<SignupR
 
 /* the store's saved products (its own list, as the merchant saved it, with the stock online orders took) */
 async function savedProducts(accountId: string): Promise<Record<string, unknown>[]> {
-  const { rows } = await (await db()).query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
+  const saved = await savedValue(await db(), accountId, "seen-products");
   try {
-    const list: unknown = JSON.parse((rows[0]?.value as string | undefined) ?? "[]");
+    const list: unknown = JSON.parse(saved ?? "[]");
     return Array.isArray(list) ? list.filter(isObj) : [];
   } catch {
     return [];
@@ -172,7 +176,7 @@ export type NewsletterStats = {
 export async function newsletterStats(accountId: string): Promise<NewsletterStats> {
   const { rows } = await (await db()).query(
     `SELECT count(*)::int AS total,
-            count(*) FILTER (WHERE created_at >= (date_trunc('month', now() AT TIME ZONE 'Asia/Amman') AT TIME ZONE 'Asia/Amman'))::int AS month,
+            count(*) FILTER (WHERE created_at >= ${jordanStart("month")})::int AS month,
             count(*) FILTER (WHERE created_at >= now() - interval '7 days')::int AS week,
             count(*) FILTER (WHERE lang = 'en')::int AS en,
             count(*) FILTER (WHERE source = 'page')::int AS page,
@@ -368,7 +372,7 @@ type ShopRow = { slug: string; name: string; status: string; paused: boolean; pu
 async function sellable(accountId: string, product: number, size: string): Promise<{ s: ShopRow; p: Record<string, unknown>; languages: StoreLanguage } | "none" | "closed" | "sold-out"> {
   const shop = await (await db()).query(
     `SELECT s.slug, s.name, s.status, s.paused, s.published, d.value AS setup FROM shops s
-       LEFT JOIN store_data d ON d.account_id = s.account_id AND d.key = 'seen-setup' WHERE s.account_id = $1`,
+       ${joinSaved("d", "s.account_id", "seen-setup")} WHERE s.account_id = $1`,
     [accountId],
   );
   const s = shop.rows[0] as ShopRow | undefined;
@@ -604,7 +608,7 @@ export async function notifyBackInStock(accountId: string, body: Record<string, 
         continue;
       }
       backs.set(String(r.id), () => (shopTry(), addressTry()));
-      go.push({ id: String(r.id), email, lang: r.lang === "en" ? "en" : "ar" });
+      go.push({ id: String(r.id), email, lang: langOr(r.lang) });
     }
     if (!picked.rows.length) {
       await c.query("ROLLBACK");
@@ -745,7 +749,7 @@ export async function sweepBackInStock(): Promise<boolean> {
       await giveBack(accountId, key);
       continue;
     }
-    const rows: Claimed[] = mine.rows.map((r) => ({ id: String(r.id), email: visitorEmail(r.email) ?? "", lang: r.lang === "en" ? "en" : "ar" }));
+    const rows: Claimed[] = mine.rows.map((r) => ({ id: String(r.id), email: visitorEmail(r.email) ?? "", lang: langOr(r.lang) }));
     const emails = emailsOf(ok, Number(b.product_id), String(b.size ?? ""), rows);
     /* each on its turn of the clock every bulk sender shares (server/resendPace.ts) */
     await resendTurn();

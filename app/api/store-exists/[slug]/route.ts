@@ -6,6 +6,8 @@ import { db } from "@/server/db";
 import { readSettings } from "@/server/settings";
 import { storeOnlyLang } from "@/components/storeEnglish";
 import { pageOpensIn } from "@/components/storefront/pageLanguage";
+import { joinSaved } from "@/server/store/read";
+import { langOr } from "@/components/langs";
 
 export const dynamic = "force-dynamic";
 
@@ -28,11 +30,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   const name = String((await ctx.params).slug ?? "").toLowerCase();
   if (!SLUG_RULE.test(name)) return NextResponse.json({ result: "none" }, { status: 404, headers });
   const asked = req.nextUrl.searchParams.get("page")?.slice(0, 200) ?? "";
-  const visitorLang = req.nextUrl.searchParams.get("lang") === "en" ? "en" : "ar";
+  const visitorLang = langOr(req.nextUrl.searchParams.get("lang"));
   try {
     const { rows } = await (await db()).query(
       asked
-        ? `SELECT s.status, s.published, s.paused, d.value AS pages, g.value AS design FROM shops s LEFT JOIN store_data d ON d.account_id = s.account_id AND d.key = 'seen-pages' AND s.status <> 'suspended' LEFT JOIN store_data g ON g.account_id = s.account_id AND g.key = 'seen-storefront' AND s.status <> 'suspended' WHERE lower(s.slug) = $1 LIMIT 1`
+        ? `SELECT s.status, s.published, s.paused, d.value AS pages, g.value AS design FROM shops s ${joinSaved("d", "s.account_id", "seen-pages")} AND s.status <> 'suspended' ${joinSaved("g", "s.account_id", "seen-storefront")} AND s.status <> 'suspended' WHERE lower(s.slug) = $1 LIMIT 1`
         : `SELECT status FROM shops WHERE lower(slug) = $1 LIMIT 1`,
       [name],
     );

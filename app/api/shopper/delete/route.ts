@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { onceByKey } from "@/server/onceKey";
 import { answer, guarded, readJsonOr, sameOrigin, tooMany, unreadable } from "@/server/auth";
 import { currentShopper, deleteShopper, endShopperSession, otherShopper } from "@/server/shoppers";
 
@@ -15,11 +16,15 @@ export const POST = guarded(async (req: NextRequest) => {
   const read = await readJsonOr(req, 200);
   if (!("body" in read)) return unreadable(read.why);
   if (read.body.confirm !== "delete") return answer({ result: "invalid" }, 400);
-  const me = await currentShopper(req);
-  if (!me) return answer({ result: "signed-out" }, 401);
-  if (otherShopper(me, read.body.account, true)) return answer({ result: "other-account" }, 409);
-  await deleteShopper(me);
-  const res = answer({ result: "ok" });
-  await endShopperSession(res, req);
-  return res;
+  const { account } = read.body;
+  /* (sent again after a lost answer it is still done: the account it was signed in to is gone) */
+  return onceByKey("visitor", req, async () => {
+    const me = await currentShopper(req);
+    if (!me) return answer({ result: "signed-out" }, 401);
+    if (otherShopper(me, account, true)) return answer({ result: "other-account" }, 409);
+    await deleteShopper(me);
+    const res = answer({ result: "ok" });
+    await endShopperSession(res, req);
+    return res;
+  });
 });

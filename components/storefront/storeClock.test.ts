@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { storeClock } from "../publicStore";
 import { priceDiscounts } from "../discounts";
-import { jordanWall, storeTime, storeToday, type Coupon } from "../records";
-import { jordanHour } from "../safeOrder";
+import { type Coupon } from "../records";
+import { storeToday, storeTime, jordanWall, jordanHour } from "../jordanTime";
 
 const at = (jordan: string) => Date.parse(`${jordan}+03:00`);
 const HOUR = 3_600_000;

@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
+import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { useSaid, useSending } from "@/components/useSending";
 import { createPortal } from "react-dom";
 import { askConfirm } from "@/components/diwan/dialogs";
-import { Accent, Empty, area, Badge, Btn, SaveBtn, chip, field, Loaded, PageHead, send, useApi, useCreateOnce, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, SaveBtn, chip, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { useAskUnsaved } from "@/components/diwan/useUnsaved";
 import { useLeaveGuard } from "@/components/leaveGuard";
@@ -285,7 +288,7 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
       if (typeof r.data?.updatedAt === "string") setMoved({ was: String(r.data.was ?? ""), now: r.data.updatedAt });
       setMsg({ ok: true, text: t(`Now: ${w.status(to)}`, `الآن: ${w.status(to)}`) });
       reload();
-    } else setMsg({ ok: false, text: r.data?.result === "not-ready" ? w.missing(r.data.missing) : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا.") });
+    } else setMsg({ ok: false, text: r.data?.result === "not-ready" ? w.missing(r.data.missing) : saveFailWords(t, saveFail(r)) });
   };
 
   const remove = async () => {
@@ -295,7 +298,7 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
     if (r.ok) {
       onClose();
       reload();
-    } else setMsg({ ok: false, text: t("Only a hidden theme nobody bought can be deleted. Hide it instead.", "يمكن حذف الثيم المخفي الذي لم يشترِه أحد فقط. أخفِه بدلًا من ذلك.") });
+    } else setMsg({ ok: false, text: r.data?.result !== "not-allowed" || r.status !== 409 ? saveFailWords(t, saveFail(r)) : t("Only a hidden theme nobody bought can be deleted. Hide it instead.", "يمكن حذف الثيم المخفي الذي لم يشترِه أحد فقط. أخفِه بدلًا من ذلك.") });
   };
 
   return (
@@ -451,6 +454,10 @@ function DetailsForm({ row, code, reload, moved }: { row: ListingRow; code: Them
      why when it was not kept */
   const saving = useSaveState();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  /* a message about the form goes when the form is changed */
+  useEffect(() => setMsg(null), [typed]);
+  /* what another staff member saved since this form was filled */
+  const [newer, setNewer] = useState<ListingRow | null>(null);
   /* on a code theme an empty box keeps the code's own words: they show greyed in it */
   const ph = (v: Bi | undefined, lang: "en" | "ar") => (code ? v?.[lang] ?? "" : "");
   const phList = (v: Bi[] | undefined, lang: "en" | "ar") => (code ? (v ?? []).map((x) => x[lang]).join("\n") : "");
@@ -464,6 +471,7 @@ function DetailsForm({ row, code, reload, moved }: { row: ListingRow; code: Them
     setBusy(true);
     saving.start();
     setMsg(null);
+    setNewer(null);
     const r = await send(`/api/diwan/themes/${row.id}`, "PATCH", { ...words, price, sort: Number(sort), featured, updatedAt: version });
     setBusy(false);
     saving.finish(r.ok);
@@ -472,16 +480,15 @@ function DetailsForm({ row, code, reload, moved }: { row: ListingRow; code: Them
       setBase(typed);
       reload();
     } else if (r.data?.result === "changed" && r.data?.row) {
-      /* someone else saved first: the form now shows the theme as it is, and nothing of this one was saved */
-      fill(r.data.row as ListingRow);
+      /* someone else saved first: nothing of this one was saved, and what is typed stays until the newer values are asked for */
+      setNewer(r.data.row as ListingRow);
       reload();
-      setMsg({ ok: false, text: t("Another staff member changed this theme meanwhile. The form now shows it as it is; check it and save again.", "عدّل عضو آخر هذا الثيم في هذه الأثناء. يعرض النموذج الآن قيمه الحالية؛ راجعها واحفظ مجددًا.") });
     } else if (r.data?.result === "not-ready") {
       /* it is in the store: it can't be saved without what merchants see there */
       setMsg({ ok: false, text: w.missing(r.data.missing) });
     } else {
       const fieldName = r.data?.field;
-      setMsg({ ok: false, text: r.data?.why === "long" || r.data?.why === "many" ? listingProblemText(r.data, t("en", "ar") as "en" | "ar") : fieldName === "price" ? t(`The price must be 0 to ${LISTING_LIMITS.maxPrice} JOD.`, `يجب أن يكون السعر بين 0 و${LISTING_LIMITS.maxPrice} د.أ.`) : fieldName === "name" ? t("A theme made here needs a name.", "الثيم المصنوع هنا يحتاج اسمًا.") : fieldName === "sort" ? t("The place must be a whole number.", "يجب أن يكون الترتيب رقمًا صحيحًا.") : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا.") });
+      setMsg({ ok: false, text: r.data?.why === "long" || r.data?.why === "many" ? listingProblemText(r.data, t("en", "ar") as "en" | "ar") : fieldName === "price" ? t(`The price must be 0 to ${LISTING_LIMITS.maxPrice} JOD.`, `يجب أن يكون السعر بين 0 و${LISTING_LIMITS.maxPrice} د.أ.`) : fieldName === "name" ? t("A theme made here needs a name.", "الثيم المصنوع هنا يحتاج اسمًا.") : fieldName === "sort" ? t("The place must be a whole number.", "يجب أن يكون الترتيب رقمًا صحيحًا.") : saveFailWords(t, saveFail(r)) });
     }
   };
 
@@ -538,6 +545,7 @@ function DetailsForm({ row, code, reload, moved }: { row: ListingRow; code: Them
       </fieldset>
       <div className="flex items-center gap-3">
         <SaveBtn type="submit" state={saving.state}>{t("Save", "حفظ")}</SaveBtn>
+        {newer && <p><ChangedMeanwhile onLoad={() => (fill(newer), setNewer(null))} /></p>}
         {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-success" : "text-red-600"}`}>{msg.text}</p>}
       </div>
     </form>
@@ -588,11 +596,14 @@ function NewTheme({ from, taken, onClose, onMade }: { from: ThemeInfo[]; taken: 
   const t = useT();
   const [name, setName] = useState({ en: "", ar: "" });
   const [start, setStart] = useState("starter");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const making = useSending();
+  const busy = making.busy;
+  const [err, setErr] = useSaid([name, start]);
   const leave = useLeaveGuard(!!(name.en.trim() || name.ar.trim()), busy);
   const close = () => leave(onClose);
-  const once = useCreateOnce();
+  /* what was sent and got no answer: the same choices send exactly that again (the list may have loaded since, with the
+     theme made then in it, and the id made here would be another) */
+  const tried = useRef({ choice: "", body: {} as { id: string; name: typeof name; design: unknown } });
   const choices = useMemo(() => [{ id: "starter", label: t("The starter design (Platform settings)", "التصميم الأساسي (إعدادات المنصة)") }, { id: "original", label: t("Bastah's original design", "تصميم بسطة الأصلي") }, ...[madaTheme, ...from].map((x) => ({ id: `theme:${x.id}`, label: t(`A copy of ${x.name.en}`, `نسخة من ${x.name.ar}`) }))], [from, t]);
 
   const make = async (e: React.FormEvent) => {
@@ -601,30 +612,30 @@ function NewTheme({ from, taken, onClose, onMade }: { from: ThemeInfo[]; taken: 
     if (visibleLength(name.en) < 2 || visibleLength(name.ar) < 2) return setErr(t("Give it a name in English and Arabic.", "أعطه اسمًا بالعربية والإنجليزية."));
     const over = listingProblem({ name });
     if (over) return setErr(listingProblemText(over, t("en", "ar") as "en" | "ar"));
-    const code = themeIdFor(name.en, taken);
-    setBusy(true);
+    const r = await making.send(makeIt, (x) => x !== "no-design" && x.ok);
+    if (!r) return;
+    /* no answer from the starter design: nothing is made from the wrong one */
+    if (r === "no-design") return setErr(t("The starter design could not be loaded, so no theme was made. Try again.", "تعذّر تحميل التصميم الأساسي، فلم يُنشأ أي ثيم. حاول مجددًا."));
+    if (r.ok) onMade(r.data?.id ?? tried.current.body.id);
+    else setErr(saveFailWords(t, saveFail(r)));
+  };
+  const makeIt = async () => {
+    const choice = JSON.stringify([name, start]);
+    if (tried.current.choice === choice) return send("/api/diwan/themes", "POST", tried.current.body);
     let design: unknown = defaultConfig;
     if (start === "starter") {
       const j = await fetch("/api/platform/template", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      /* template null: Bastah uses its original design. No answer is not that: nothing is made from the wrong design */
-      if (!j || !("template" in j)) {
-        setBusy(false);
-        return setErr(t("The starter design could not be loaded, so no theme was made. Try again.", "تعذّر تحميل التصميم الأساسي، فلم يُنشأ أي ثيم. حاول مجددًا."));
-      }
+      /* template null: Bastah uses its original design. No answer is not that */
+      if (!j || !("template" in j)) return "no-design" as const;
       design = j.template ? designFrom(j.template) : defaultConfig;
     } else if (start.startsWith("theme:")) {
       const src = [madaTheme, ...from].find((x) => x.id === start.slice(6));
       if (src) design = src.build("en", { samples: true });
     }
-    /* the key goes by what was chosen, not by the id: the list may have loaded again since a lost answer, with the theme
-       made then in it, and the id would be another */
-    const r = await send("/api/diwan/themes", "POST", { id: code, name, design, requestKey: once.key({ name, start }) });
-    setBusy(false);
-    if (r.ok) {
-      once.made();
-      onMade(r.data?.id ?? code);
-    }
-    else setErr(t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
+    const body = { id: themeIdFor(name.en, taken), name, design };
+    const r = await send("/api/diwan/themes", "POST", body);
+    tried.current = r.status === 0 || r.status >= 500 ? { choice, body } : { choice: "", body };
+    return r;
   };
 
   return (

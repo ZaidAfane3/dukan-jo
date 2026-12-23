@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { arCount, countNum, lettersText } from "./arCount";
-import { brandName, dateLocale, type Lang } from "./content";
+import { brandName, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { DashModal } from "./DashModal";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
@@ -21,11 +21,13 @@ import { usePageTitle } from "./pageTitle";
 import { colourName } from "./safeOrder";
 import { usePrefs } from "./Prefs";
 import { useLeaveGuard } from "./leaveGuard";
-import { accountHeader } from "./serverSync";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { StatefulButton } from "./StatefulButton";
+import { useSaid, useSending } from "./useSending";
+import { whyRefused } from "./whyRefused";
 import { EmptyState } from "./dash/EmptyState";
 import { useStoreLanguage } from "./storefront/storeLanguageNow";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
+import { dateText } from "./jordanTime";
 
 /* Marketing > Customer notifications (the mock-up's «إشعارات العملاء»). On top, the emails each customer gets after each
    step of his order (components/orderNoticeRules.ts, server/orderNotices.ts, GET/PUT /api/order-notices): one card per
@@ -165,7 +167,7 @@ const NO_STATS: Stats = { total: 0, thisMonth: 0, lastWeek: 0, byLang: { ar: 0, 
 const NO_BACK: BackStats = { waiting: 0, sending: 0, notified: 0, products: 0, groups: [] };
 
 const dateOf = (iso: string, lang: Lang) =>
-  new Intl.DateTimeFormat(dateLocale(lang), { year: "numeric", month: "short", day: "numeric", timeZone: "Asia/Amman" }).format(new Date(iso));
+  dateText(iso, lang, "dayShort");
 
 /* one row of the back-in-stock list: a product and the size asked for */
 const keyOf = (g: Pick<Group, "productId" | "size">) => `${g.productId}|${g.size}`;
@@ -239,7 +241,7 @@ export function CustomerEmails() {
     }
   }, [live, kind, read]);
 
-  const failText = (r: { status: number; data: Record<string, any> } | null) => c.fail[String(r?.data?.result ?? "")] ?? c.fail.other;
+  const failText = (r: { status: number; data: Record<string, any> } | null) => c.fail[String(r?.data?.result ?? "")] ?? (whyRefused(lang, r) || c.fail.other);
 
   /* while some emails are being sent, the numbers are read again now and then: the server finishes them by itself */
   const sendingNow = kind === "back_in_stock" && !!live && (back?.sending ?? 0) > 0;
@@ -283,7 +285,7 @@ export function CustomerEmails() {
 
   const th = "px-4 py-3 text-start text-xs font-bold text-muted";
   const td = "px-4 py-3.5 text-sm align-middle";
-  const num = (n: number) => n.toLocaleString(dateLocale(lang));
+  const num = (n: number) => countNum(n);
 
   const tiles = (list: [string, number][]) => (
     <dl className="grid gap-3 sm:grid-cols-3">
@@ -634,7 +636,7 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
     setProblem("");
     setFlipping(n.step);
     setList((l) => l && l.map((x) => (x.step === n.step ? { ...x, on } : x)));
-    const r = await merchantCall("/api/order-notices", "PUT", { step: n.step, on }, accountHeader());
+    const r = await merchantCall("/api/order-notices", "PUT", { step: n.step, on });
     setFlipping(null);
     if (r?.status === 200 && r.data.notice) return;
     /* not kept: back as it was, and why */
@@ -642,7 +644,7 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
     if (r?.status === 403 && r.data.result === "off") {
       setProblem(c.off);
       void read();
-    } else setProblem(c.flipFail(c.names[n.step]));
+    } else setProblem((r && whyRefused(lang, r)) || c.flipFail(c.names[n.step]));
   };
 
   if (live && failed && !list)
@@ -710,11 +712,7 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
           tour={!live}
           onClose={() => setEditing(null)}
           onSaved={(x) => setList((l) => l && l.map((y) => (y.step === x.step ? x : y)))}
-          onOff={() => {
-            setEditing(null);
-            setProblem(c.off);
-            void read();
-          }}
+          onOff={() => void read()}
         />
       )}
     </section>
@@ -734,16 +732,16 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
   const langs: ("ar" | "en")[] = storeLang === "both" ? ["ar", "en"] : [storeLang];
   const [text, setText] = useState<NoticeText>(notice.text);
   const [long, setLong] = useState<NoticeLong[]>([]);
-  const [problem, setProblem] = useState("");
-  const saving = useSaveState();
+  const [problem, setProblem] = useSaid(text);
+  const form = useSending(notice.step);
   /* the box a word goes into, and where its cursor was */
   const last = useRef<{ lang: "ar" | "en"; field: "subject" | "body"; at: number } | null>(null);
   const boxes = useRef<Record<string, HTMLInputElement | HTMLTextAreaElement | null>>({});
   const isLong = (l: "ar" | "en", f: "subject" | "body") => long.some((x) => x.lang === l && x.field === f);
-  const sending = saving.state === "loading";
+  const sending = form.state === "loading";
   /* on its way, or saved and about to close: nothing changes, or it would be lost */
-  const held = sending || saving.state === "success";
-  const leave = useLeaveGuard(!tour && saving.state !== "success" && JSON.stringify(text) !== JSON.stringify(notice.text), sending);
+  const held = form.busy;
+  const leave = useLeaveGuard(!tour && !form.saved && JSON.stringify(text) !== JSON.stringify(notice.text), sending);
   const close = () => leave(onClose);
 
   /* as they would be kept, so the counter says the same length as the limit (noticeTooLong) */
@@ -751,7 +749,7 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
   const set = (l: "ar" | "en", f: "subject" | "body", v: string) => {
     setText((t) => ({ ...t, [l]: { ...t[l], [f]: v } }));
     setLong((x) => x.filter((y) => !(y.lang === l && y.field === f)));
-    saving.reset();
+    form.reset();
   };
   const note = (l: "ar" | "en", f: "subject" | "body", el: HTMLInputElement | HTMLTextAreaElement) => {
     last.current = { lang: l, field: f, at: el.selectionStart ?? el.value.length };
@@ -778,26 +776,28 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
     setLong(over);
     setProblem("");
     if (over.length || tour) return;
-    saving.start();
-    const r = await merchantCall("/api/order-notices", "PUT", { step: notice.step, text: t }, accountHeader());
+    const r = await form.send(() => merchantCall("/api/order-notices", "PUT", { step: notice.step, text: t }), (x) => x?.status === 200 && !!x.data.notice);
+    if (r === undefined) return;
     if (r?.status === 200 && r.data.notice) {
       const saved: Notice = { step: notice.step, on: r.data.notice.on === true, text: cleanNoticeText(r.data.notice.text) };
       setText(saved.text);
       onSaved(saved);
-      saving.finish(true);
-      return saving.afterSaved(onClose);
+      return form.afterSaved(onClose);
     }
-    saving.finish(false);
-    if (r?.status === 403 && r.data.result === "off") return onOff();
+    /* Bastah's team switched this step off: his words stay here, the cards behind are read again */
+    if (r?.status === 403 && r.data.result === "off") {
+      setProblem(c.off);
+      return onOff();
+    }
     if (r?.status === 400 && Array.isArray(r.data.long)) return setLong(r.data.long as NoticeLong[]);
-    setProblem(e.fail);
+    setProblem(whyRefused(lang, r) || e.fail);
   };
 
   const field = "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
   const bad = "!border-rose-500 focus:!ring-rose-500/25";
   const footer = (
     <>
-      <StatefulButton type="button" onClick={() => void save()} state={saving.state} disabled={tour} title={tour ? demoOffText(lang) : undefined} className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep ${demoOff}`}>
+      <StatefulButton type="button" onClick={() => void save()} state={form.state} disabled={tour} title={tour ? demoOffText(lang) : undefined} className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep ${demoOff}`}>
         {e.save}
       </StatefulButton>
       <button type="button" onClick={close} disabled={sending} className="inline-flex h-11 items-center rounded-xl border border-fg/20 px-4 text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40">{e.cancel}</button>
@@ -806,7 +806,7 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
         onClick={() => {
           setText(EMPTY_TEXT);
           setLong([]);
-          saving.reset();
+          form.reset();
         }}
         disabled={tour || held}
         className={`ms-auto px-2 text-sm font-semibold text-primary hover:underline max-sm:ms-0 ${demoOff}`}

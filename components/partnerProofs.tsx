@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { content } from "./content";
-import { FILE_TIMEOUT, merchantCall, onServer } from "./merchantApi";
+import { FILE_TIMEOUT, merchantCall, onServer, type Said } from "./merchantApi";
+import { whyRefused } from "./whyRefused";
 import { checkImage, cleanFileName, imageRules, uploadProblemText } from "./safe";
 import { arCount, dropUndos, hideUndo, offerUndo, undoShowing } from "./undo";
 import { jordanMobile } from "./phone";
@@ -113,7 +114,7 @@ export function keepHeld(toastId: number, ids: string[], since: number) {
   const ask = async () => {
     if (!undoShowing(toastId)) return stop();
     if (Date.now() >= until) return close();
-    const r = await merchantCall("/api/documents/send", "POST", { ids, hold: true });
+    const r = await merchantCall("/api/documents/send", "POST", { ids, hold: true }, { fresh: true });
     if (!undoShowing(toastId)) return stop();
     if (r && r.status === 200 && Array.isArray(r.data.held) && r.data.held.length < ids.length) return close();
     const left = r && r.status === 200 ? Number(r.data.left) : NaN;
@@ -146,7 +147,9 @@ const toBase64 = (file: Blob) =>
 const notNow = (r: { status: number }) => r.status >= 500 || r.status === 429;
 
 /** What a refused upload or removal tells the merchant */
-function refusal(status: number, result: unknown, s: Words): string {
+function refusal(r: Said, s: Words, lang: "en" | "ar"): string {
+  const status = r?.status ?? 0;
+  const result = r?.data.result;
   if (result === "too-many") return s.proofMax;
   if (result === "too-big" && status === 409) return s.proofFull;
   if (status === 413) return s.proofTooBig;
@@ -154,7 +157,7 @@ function refusal(status: number, result: unknown, s: Words): string {
   /* too many tries is not a connection problem: saying "check your connection" would send the merchant the wrong way */
   if (status === 429) return s.proofSlow;
   if (result === "storage-full") return s.proofBusy;
-  return s.proofFailed;
+  return whyRefused(lang, r) || s.proofFailed;
 }
 
 /** Asks until it is answered once (`ask` gives null when it was not): again by itself, less often each time, only while
@@ -276,9 +279,9 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
         }
         since ||= Date.now();
         /* the type its bytes are, not the one its name gives (a PNG named .jpg is still a good PNG) */
-        const r = await merchantCall("/api/documents", "POST", { kind: "courier_proof", data, type: PROOF_MIME[check.kind] ?? "", name: file.name, partner: partner.name, partnerKind: partner.kind, partnerPhone: partner.phone ?? "" }, undefined, FILE_TIMEOUT);
+        const r = await merchantCall("/api/documents", "POST", { kind: "courier_proof", data, type: PROOF_MIME[check.kind] ?? "", name: file.name, partner: partner.name, partnerKind: partner.kind, partnerPhone: partner.phone ?? "" }, { wait: FILE_TIMEOUT });
         if (!r || r.status !== 200 || !r.data.document) {
-          message = r ? refusal(r.status, r.data.result, s) : s.proofFailed;
+          message = refusal(r, s, lang);
           /* a full list, too many tries or a full Bastah won't change on the next file */
           if (r && (r.data.result === "too-many" || r.status === 429 || r.status === 503)) break;
           continue;
@@ -346,10 +349,12 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
       const r = await merchantCall(`/api/documents/${id}`, "DELETE");
       /* already gone from the server counts as removed */
       if (!r || (r.status !== 200 && r.status !== 404)) {
-        setError(r ? refusal(r.status, r.data.result, s) : s.proofFailed);
+        setError(refusal(r, s, lang));
         return;
       }
     }
+    /* pressed twice: the first press took it out and offered the Undo */
+    if (!current.current.some((x) => x.id === f.id)) return;
     setError("");
     current.current = current.current.filter((x) => x.id !== f.id);
     setProofs((list) => list.filter((x) => x.id !== f.id));

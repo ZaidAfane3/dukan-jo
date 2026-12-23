@@ -9,7 +9,7 @@ import { BastahLogo } from "../BastahLogo";
 import { leaveFirst } from "../leaveGuard";
 import { usePrefs } from "../Prefs";
 import { getNotifications, markRead, notificationLink, notificationsComplete, onNotificationsChange, refreshServerNotifications } from "../notifications";
-import { merchantMoney } from "../moneyText";
+import { jodText, MERCHANT_MONEY } from "../moneyText";
 import { inLang, KNOWN_CITIES } from "../safeOrder";
 import { usePublicSettings } from "../platformPublic";
 import { choosePlace, mouseMoved, type Box, type Place } from "./toastPlace";
@@ -635,7 +635,7 @@ function useNewOrderPopup() {
         POPPED.add(n.id);
         const ar = langRef.current === "ar";
         const p = n.params;
-        const bits = [p.name, p.city && inLang(String(p.city), KNOWN_CITIES, ar ? "ar" : "en"), p.total ? `${merchantMoney(Number(p.total))} ${ar ? "د.أ" : "JOD"}` : ""].filter(Boolean);
+        const bits = [p.name, p.city && inLang(String(p.city), KNOWN_CITIES, ar ? "ar" : "en"), p.total ? jodText(Number(p.total), ar ? "ar" : "en", MERCHANT_MONEY) : ""].filter(Boolean);
         toast({
           order: true,
           ms: 5000,

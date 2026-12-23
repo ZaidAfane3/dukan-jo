@@ -41,6 +41,7 @@ import { staffStorePage } from "./staffStore";
 import { returnsBoth } from "./returnsPromise";
 import { returnDaysNow, useReturnDays } from "./storeReturnsNow";
 import { arCount } from "./undo";
+import { countNum } from "./arCount";
 
 type Bi = { en: string; ar: string };
 export type InfoPage = {
@@ -1051,10 +1052,9 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     slots.forEach((at, k) => (out[at] = next[k]));
     commit(out);
   };
-  /* the new order goes to the server now, and he is told it is kept (the shared toast stack) */
+  /* the new order goes to the server now, and he is told once it is kept there (the shared toast stack; not kept: SaveNotice.tsx) */
   const orderKept = () => {
-    void sendNow();
-    toast({ key: "pg-order", title: c.orderSaved });
+    void sendNow({ linkAside: true }).then((r) => r === "ok" && toast({ key: "pg-order", title: c.orderSaved }));
   };
   const moveMine = (i: number, by: -1 | 1) => {
     const j = i + by;
@@ -1746,7 +1746,7 @@ function Editor({
               <span id="pg-content-l" className="mb-1.5 flex items-center gap-1 text-[13px] font-semibold">
                 {c.contentL}
                 <span aria-hidden className="text-[#c0362c]">*</span>
-                <span dir="ltr" className="ms-auto text-xs font-medium text-muted">{`${len.toLocaleString("en-US")} / ${RICH_MAX.toLocaleString("en-US")}`}</span>
+                <span dir="ltr" className="ms-auto text-xs font-medium text-muted">{`${countNum(len)} / ${countNum(RICH_MAX)}`}</span>
               </span>
               <div className={`overflow-hidden rounded-[14px] border bg-white transition focus-within:border-fg focus-within:shadow-[0_0_0_3px_rgb(var(--dark)/.1)] ${errors.content ? "border-[#c0362c]" : "border-control"} ${lock ? "!bg-dk-cream" : ""}`}>
                 {rich && (

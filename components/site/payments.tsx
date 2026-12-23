@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Nav";
-import { merchantMoney } from "@/components/moneyText";
+import { jodText } from "@/components/moneyText";
 import { useSiteLang } from "@/components/useSiteContent";
 import { PageCta, PageFaq, PageHero } from "./parts";
 import { PAYMENTS } from "./paymentsContent";
@@ -176,7 +176,7 @@ export function PaymentsPage() {
   const p = PAYMENTS;
   const r = p.report;
   const total = r.rows.reduce((a, x) => a + x.amount, 0);
-  const amount = (n: number) => (lang === "ar" ? `${merchantMoney(n)} ${r.currency.ar}` : `${merchantMoney(n)} ${r.currency.en}`);
+  const amount = (n: number) => jodText(n, lang, { fixed: true });
   const logo = (k: Way) => {
     if (k === "cod") return CASH;
     const l = LOGO[k];

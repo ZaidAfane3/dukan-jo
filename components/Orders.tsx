@@ -1,9 +1,10 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { merchantCall } from "./merchantApi";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { countNum } from "./arCount";
-import { brandName, dateLocale } from "./content";
+import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { BOARD_STAGES, archiveNote, INVOICE_KEY, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey, orderStatusName } from "./ordersContent";
 import { usePrefs } from "./Prefs";
@@ -29,20 +30,20 @@ import { serverRows, type StoreOrderRow } from "./useStoreOrders";
 import { listStep } from "./storeOrderRows";
 import { changeLog, countMove, gone, moveHolds, placeMoved, restart, settle, upsert } from "./orderRows";
 import { STEP_OF_STATUS, noticeWay } from "./orderNoticeRules";
-import { timeoutSignal } from "./timeoutSignal";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
-import { JORDAN_TZ } from "./jordanTime";
+import { dateText } from "./jordanTime";
 import { Skeleton } from "./Skeleton";
 import { SpeedBadge } from "./ShipSpeed";
 import { EmptyState } from "./dash/EmptyState";
 import { OrderInvoice } from "./InvoiceSheet";
-import { merchantMoney } from "./moneyText";
+import { jodText, MERCHANT_MONEY } from "./moneyText";
 import { ArchiveTime } from "./ArchiveTime";
 import { useOrderFilter } from "./OrderFilter";
 import { archivedAtOnce, archiveInBatches, inArchive, type ArchiveSetting } from "./orderArchive";
-import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayMark, StagePill, Toasts, TwoTone, canMove, dialOf, keyOf, nextStage, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
+import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayMark, StagePill, Toasts, TwoTone, canMove, dialOf, keyOf, nextStage, placeOf, useToasts, type ConfirmAsk, type ManualOrder, Money } from "./OrderBoard";
 import { PayReceived, orderNow, sendPaid } from "./OrderPaid";
+import { whyRefused } from "./whyRefused";
 import { itemsText, shortText, undoShortText, stockLines, sumLines, type StockLine } from "./orderStock";
 import { dismissToast, toast as showToast } from "./dash/Toast";
 import "./orders.css";
@@ -192,7 +193,6 @@ export function Orders() {
   const { lang } = usePrefs();
   const o = ordersCopy[lang];
   const b = boardCopy[lang];
-  const locale = dateLocale(lang);
   const router = useRouter();
 
   const [orders, setOrders] = useState<Order[]>([]);
@@ -724,12 +724,8 @@ export function Orders() {
         return { n, total: Math.max(counted, n), more: view.next, words };
       })()
     : { n: boardLoaded, total: Math.max(serverTotal, boardLoaded), more: cursor, words: o.storeShown };
-  const dateOf =(t: number, time = false) => {
-    const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: JORDAN_TZ }).format(new Date(t));
-    if (!time) return day;
-    /* Date and time side by side, without the word "at" that some languages add between them */
-    return `${day} ${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: JORDAN_TZ }).format(new Date(t))}`;
-  };
+  /* Date and time side by side, without the word "at" that some languages add between them */
+  const dateOf = (t: number, time = false) => `${dateText(t, lang, "day")}${time ? ` ${dateText(t, lang, "time")}` : ""}`;
 
   /* «إنشاء الطلب» in the manual order panel: a new order kept like the others he adds himself, numbered after every
      number in use (his store's orders too) and every number given before (orderNumbers.ts). It starts as «جديد». */
@@ -738,7 +734,7 @@ export function Orders() {
     const id = nextOrderNumber(all);
     change([{ id, ...m, status: "pending", channel: 0, created: Date.now() }, ...ordersNow.current], (l) => undoWords[l].added(id), undefined, undefined, true);
     setCreating(false);
-    toast(`${b.created} #${id}`, `${m.customer} · ${merchantMoney(m.total)} ${lang === "ar" ? "د.أ" : "JOD"}`);
+    toast(`${b.created} #${id}`, `${m.customer} · ${jodText(m.total, lang, MERCHANT_MONEY)}`);
   };
 
   const statusLabel = (n: number, st: StatusKey) => (l: Lang) => undoWords[l].status(n, ordersCopy[l].statuses[st]);
@@ -876,24 +872,20 @@ export function Orders() {
         });
     };
     /* `moved`: the order took its stock or gave it back (confirming, cancelling...): the products are fetched again */
-    type Sent = { ok: true; notBack: StockLine[]; moved: boolean } | { ok: false; why: "offline" | "changed" | "no-stock" | "returned" | "return-open" | "failed"; short?: StockLine[] };
+    type Sent = { ok: true; notBack: StockLine[]; moved: boolean } | { ok: false; why: "offline" | "changed" | "no-stock" | "returned" | "return-open" | "failed"; short?: StockLine[]; text?: string };
     /* `from`: always the status the page showed, so the server changes it only while the order still has it (a change
        or an undo never overwrites a newer change made elsewhere) */
     const send = async (st: StatusKey, from: StatusKey): Promise<Sent> => {
-      let r: Response;
-      try {
-        r = await fetch(`/api/orders/${serverId}`, { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: st, from }), signal: timeoutSignal(30_000) });
-      } catch {
-        return { ok: false, why: "offline" };
-      }
-      const j = (await r.json().catch(() => null)) as { result?: unknown; notBack?: unknown; short?: unknown; moved?: unknown } | null;
-      if (r.ok) return { ok: true, notBack: stockLines(j?.notBack), moved: j?.moved === true };
-      if (r.status === 409 && j?.result === "no-stock") return { ok: false, why: "no-stock", short: stockLines(j.short) };
-      if (r.status === 409 && (j?.result === "changed" || j?.result === "returned" || j?.result === "return-open")) return { ok: false, why: j.result };
-      return { ok: false, why: "failed" };
+      const r = await merchantCall(`/api/orders/${serverId}`, "PATCH", { status: st, from }, { wait: 30_000 });
+      if (!r) return { ok: false, why: "offline", text: whyRefused(lang, r) };
+      const j = r.data;
+      if (r.status === 200) return { ok: true, notBack: stockLines(j.notBack), moved: j.moved === true };
+      if (r.status === 409 && j.result === "no-stock") return { ok: false, why: "no-stock", short: stockLines(j.short) };
+      if (r.status === 409 && (j.result === "changed" || j.result === "returned" || j.result === "return-open")) return { ok: false, why: j.result };
+      return { ok: false, why: "failed", text: whyRefused(lang, r) };
     };
     const refusal = (x: Extract<Sent, { ok: false }>) =>
-      x.why === "no-stock" ? shortText(x.short ?? [], lang) : x.why === "changed" ? o.statusChanged : x.why === "returned" ? o.statusReturned : x.why === "return-open" ? o.statusReturnOpen : o.statusFailed;
+      x.why === "no-stock" ? shortText(x.short ?? [], lang) : x.why === "changed" ? o.statusChanged : x.why === "returned" ? o.statusReturned : x.why === "return-open" ? o.statusReturnOpen : x.text || o.statusFailed;
     const seq = (changeSeq.current.get(serverId) ?? 0) + 1;
     changeSeq.current.set(serverId, seq);
     const latest = () => changeSeq.current.get(serverId) === seq;
@@ -931,7 +923,7 @@ export function Orders() {
     const key = keyOf(row);
     setNotice(null);
     changes.start([serverId]);
-    const r = await sendPaid(serverId);
+    const r = await sendPaid(serverId, lang);
     changes.end([serverId]);
     const take = (to: (x: Row) => Row) => {
       const one = (x: Row): Row => (x.serverId === serverId ? to(x) : x);
@@ -945,7 +937,7 @@ export function Orders() {
       return;
     }
     if (r.why === "no-stock") return setNotice({ key, text: shortText(r.short, lang) });
-    if (r.why === "failed") return setNotice({ key, text: o.payFailed });
+    if (r.why === "failed") return setNotice({ key, text: r.text });
     /* changed elsewhere (cancelled meanwhile, or gone): the order as the server has it now */
     setNotice({ key, text: o.statusChanged });
     const newer = changes.since(changes.now());
@@ -1203,10 +1195,14 @@ export function Orders() {
     mark(true, ids);
     /* the ones moved elsewhere meanwhile, as the server has them now */
     const stayed: Row[] = [];
+    let why = "";
     const left = await archiveInBatches(ids, async (part) => {
-      const r = await fetch("/api/orders/archive", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: part, archived: true }) });
-      if (!r.ok) return false;
-      stayed.push(...serverRows(((await r.json().catch(() => null)) as { stayed?: unknown } | null)?.stayed));
+      const r = await merchantCall("/api/orders/archive", "POST", { ids: part, archived: true });
+      if (r?.status !== 200) {
+        why = whyRefused(lang, r);
+        return false;
+      }
+      stayed.push(...serverRows(r.data.stayed));
       return true;
     });
     changes.end(ids);
@@ -1220,7 +1216,7 @@ export function Orders() {
       setServerCounts((c) => c && stayed.filter((x) => !newer(x.serverId)).reduce((n, x) => countMove(n, { status: "delivered", onBoard: true }, { status: x.status, onBoard: onBoard(x) }), c));
     }
     const said = archiveNote(lang, { total: rows.length, left: left.length, stayed: stayed.map((x) => x.id) });
-    toast(said.title, said.hint, true);
+    toast(said.title === o.statusFailed && why ? why : said.title, said.hint, true);
     const stay = new Set(left);
     return { left: rows.filter((x) => x.serverId && stay.has(x.serverId)), said: true };
   };
@@ -1655,7 +1651,7 @@ export function Orders() {
                         <td><PayMark pay={x.pay} way={noticeWay(x)} lang={lang} short className="dk-way" /></td>
                         <td><StagePill status={x.status} label={orderStatusName(x, lang)} className="dk-stage" /></td>
                         <td style={{ textAlign: "end" }}>
-                          <span dir="ltr" className="font-semibold">{merchantMoney(x.total)} {lang === "ar" ? "د.أ" : "JOD"}</span>
+                          <Money n={x.total} lang={lang} />
                         </td>
                       </tr>
                     ))}
@@ -1844,7 +1840,7 @@ export function Orders() {
         )}
         {/* a return the merchant opens for the customer (OrderReturnOpen.tsx): any delivered order with products */}
         {!tour && row.status === "delivered" && !!row.items?.length && (row.serverId || row.channel === 0) && platform.order_returns.on && (
-          <OrderReturnOpen lang={lang} source={row.serverId ? "store" : "hand"} number={row.id} onOpened={() => toast(returnsCopy[lang].opened, returnsCopy[lang].openedHint)} />
+          <OrderReturnOpen key={keyOf(row)} lang={lang} source={row.serverId ? "store" : "hand"} number={row.id} onOpened={() => toast(returnsCopy[lang].opened, returnsCopy[lang].openedHint)} />
         )}
         <div className="max-w-xs">
           <label htmlFor="o-status" className="mb-1.5 block text-xs font-semibold text-[var(--o-muted)]">{o.changeStatus}</label>

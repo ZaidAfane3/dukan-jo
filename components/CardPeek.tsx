@@ -10,6 +10,7 @@ import { loadConfig } from "./storefront/storage";
 import { lightPage } from "./storefront/lightPage";
 import { legibleOn } from "./storefront/footerColors";
 import { loadSetup } from "./setup";
+import { Jod } from "./Jod";
 
 /* The colours of his store (its design's, as StorefrontTheme sets them: --sf-primary, --sf-bg, --sf-text), so the card's
    picture without a photo is the one his store really draws (NoPhoto StoreToneContext), never another brand's colour.
@@ -48,9 +49,7 @@ export function CardPreview({ lang, values }: { lang: Lang; values: { name: stri
   const price = values.price.trim() === "" ? null : Number(values.price);
   const sale = values.sale.trim() === "" ? null : Number(values.sale);
   const amount = (n: number) => (
-    <span className="font-semibold">
-      {moneyText(n)} <small className="text-[10.5px] font-medium text-dk-muted">{p.currency}</small>
-    </span>
+    <Jod n={n} lang={lang} className="font-semibold" curClass="text-[10.5px] font-medium text-dk-muted" />
   );
   return (
     <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-[18px] rounded-[20px] bg-dk-soft p-4 max-sm:grid-cols-1 max-sm:justify-items-center">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { sendChange } from "./sendChange";
 import { merchantCall, onServer } from "./merchantApi";
 import { demoActive } from "./demoSandbox";
 import { tourVisitStats } from "./demoData";
@@ -68,7 +69,7 @@ export function sendVisit(slug: string, kind: VisitKind, productId?: number | nu
     const go = () => {
       const blob = new Blob([body], { type: "text/plain" });
       if (typeof navigator.sendBeacon === "function" && navigator.sendBeacon(url, blob)) return;
-      void fetch(url, { method: "POST", body, keepalive: true, credentials: "same-origin", headers: { "Content-Type": "text/plain" } }).catch(() => {});
+      void sendChange(url, "POST", blob, { fresh: true, leaving: true, headers: { "Content-Type": "text/plain" } });
     };
     if (document.readyState === "complete") window.setTimeout(go, 0);
     else window.addEventListener("load", () => window.setTimeout(go, 0), { once: true });

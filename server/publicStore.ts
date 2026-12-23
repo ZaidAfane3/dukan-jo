@@ -24,6 +24,7 @@ import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
 import { shownRatings } from "./storeRatings";
 import { returnDaysOf } from "@/components/returnsPromise";
 import { cleanCategoryList, publicCategoryList } from "@/components/storefront/categories";
+import { joinSavedKeys } from "./store/read";
 
 /* A store as anyone sees it at its address (app/[slug] and GET /api/public/store/<slug>). The shop is found by its link
    name in the shops table; its saved data (store_data, opened by db()) is read only for the few keys a storefront
@@ -109,7 +110,7 @@ export async function storeRows(slug: string): Promise<StoreRows | null> {
   const { rows } = await pool.query(
     `SELECT s.account_id, s.name, s.slug, s.color, s.status, s.paused, s.published, d.key, d.value
        FROM (SELECT account_id, name, slug, color, status, paused, published FROM shops WHERE lower(slug) = $1 LIMIT 1) s
-       LEFT JOIN store_data d ON d.account_id = s.account_id AND s.status <> 'suspended' AND d.key = ANY($2::text[])`,
+       ${joinSavedKeys("d", "s.account_id", "$2")} AND s.status <> 'suspended'`,
     [name, READ_KEYS],
   );
   const first = rows[0] as (ShopRow & { key: string | null; value: string | null }) | undefined;

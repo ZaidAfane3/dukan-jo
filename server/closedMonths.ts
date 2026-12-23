@@ -25,6 +25,7 @@ import { stockAt } from "./reportData";
 import type { Q } from "./wallet";
 import { monthVisitDays } from "./storeVisits";
 import { bookOf, markBook, readMarks } from "./closedMarks";
+import { savedValues } from "./store/values";
 
 /** A customer's key as a closed month keeps it: the server's keyed fingerprint (never the phone or email itself) */
 export const keepKey = (k: string): string => blind(`closed-month-customer:${k}`);
@@ -56,8 +57,7 @@ export async function storeInputs(accountId: string, c: Q, book?: MarkBook | nul
     if (!before) break;
     if (page === STORE_ORDERS_PAGES - 1) cut = true;
   }
-  const { rows } = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [accountId, ["seen-orders", "seen-products"]]);
-  const data = new Map(rows.map((r) => [String(r.key), r.value]));
+  const data = await savedValues(c, accountId, ["seen-orders", "seen-products"]);
   const own = cleanList(parse(data.get("seen-orders")), cleanOrder);
   const products = cleanList(parse(data.get("seen-products")), cleanProduct);
   let oldest = Infinity;

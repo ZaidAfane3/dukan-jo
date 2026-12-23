@@ -6,9 +6,11 @@
    either). `onSaved` gets the store's setting as the server saved it. */
 
 import { useState } from "react";
+import { merchantCall } from "./merchantApi";
 import { DashModal } from "./DashModal";
 import { boardCopy, ordersCopy } from "./ordersContent";
 import { serverMode } from "./notifications";
+import { whyRefused } from "./whyRefused";
 import { ARCHIVE_HOURS, type ArchiveSetting } from "./orderArchive";
 
 export function ArchiveTime({ lang, setting, onSaved, toast }: { lang: "en" | "ar"; setting: ArchiveSetting; onSaved: (s: ArchiveSetting) => void; toast: (title: string, sub?: string, warn?: boolean) => void }) {
@@ -24,10 +26,10 @@ export function ArchiveTime({ lang, setting, onSaved, toast }: { lang: "en" | "a
       return onSaved({ ...setting, hours });
     }
     setSaving(true);
-    const r = await fetch("/api/orders/archive", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hours }) }).catch(() => null);
-    const j = r?.ok ? ((await r.json().catch(() => null)) as ArchiveSetting | null) : null;
+    const r = await merchantCall("/api/orders/archive", "PUT", { hours });
+    const j = r?.status === 200 ? (r.data as Partial<ArchiveSetting>) : null;
     setSaving(false);
-    if (!j || typeof j.on !== "boolean" || typeof j.hours !== "number") return toast(ordersCopy[lang].statusFailed, "", true);
+    if (!j || typeof j.on !== "boolean" || typeof j.hours !== "number") return toast((!j && whyRefused(lang, r)) || ordersCopy[lang].statusFailed, "", true);
     setOpen(false);
     onSaved({ on: j.on, hours: j.hours });
     toast(b.archiveSaved, hours > 0 ? b.savedRule(when(hours)) : b.archiveSavedOff);

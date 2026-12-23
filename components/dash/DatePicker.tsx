@@ -17,16 +17,14 @@ import "./date-picker.css";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion, type Transition } from "framer-motion";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { jordanDayKey } from "../jordanTime";
+import { jordanDayKey, dayRangeText, monthName, weekdayName } from "../jordanTime";
 import { usePrefs } from "../Prefs";
+import { langOr } from "../langs";
 
 type Lang = "ar" | "en";
 
 /* ---------- words ---------- */
-const M_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-const M_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const D_AR = ["أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"]; /* from Sunday */
-const D_AR_FULL = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const D_AR = Array.from({ length: 7 }, (_, i) => weekdayName(i, "ar", true));
 const D_EN = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const WORDS = {
   ar: {
@@ -42,12 +40,10 @@ const WORDS = {
 };
 /* Saturday in Arabic (Jordan), Sunday in English */
 const weekStart = (lang: Lang) => (lang === "ar" ? 6 : 0);
-const monthName = (m: number, lang: Lang) => (lang === "ar" ? M_AR : M_EN)[m];
-const title = (d: Date, lang: Lang) => `${monthName(d.getMonth(), lang)} ${d.getFullYear()}`;
-const fmt = (d: Date, lang: Lang) =>
-  lang === "ar" ? `${d.getDate()} ${M_AR[d.getMonth()]} ${d.getFullYear()}` : new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(d);
+const title = (d: Date, lang: Lang) => `${monthName(d.getMonth() + 1, lang)} ${d.getFullYear()}`;
+const fmt = (d: Date, lang: Lang) => dayRangeText(iso(d), iso(d), lang);
 const fmtFull = (d: Date, lang: Lang) =>
-  lang === "ar" ? `${D_AR_FULL[d.getDay()]} ${fmt(d, lang)}` : new Intl.DateTimeFormat("en-US", { dateStyle: "full" }).format(d);
+  lang === "ar" ? `${weekdayName(d.getDay(), lang)} ${fmt(d, lang)}` : `${weekdayName(d.getDay(), lang)}, ${monthName(d.getMonth() + 1, lang)} ${d.getDate()}, ${d.getFullYear()}`;
 
 /* ---------- dates (always local days, written YYYY-MM-DD like the browser's date box) ---------- */
 const pad = (n: number) => (n < 10 ? "0" : "") + n;
@@ -708,7 +704,7 @@ export function DatePicker({
   "aria-label": ariaLabel, "aria-describedby": describedBy, "aria-invalid": invalid, tone,
 }: DatePickerProps) {
   const prefs = usePrefs();
-  const lang: Lang = langProp ?? (prefs.lang === "en" ? "en" : "ar");
+  const lang: Lang = langProp ?? (langOr(prefs.lang));
   const w = WORDS[lang];
   const mounted = useMounted();
   const field = useRef<HTMLButtonElement>(null);
@@ -807,7 +803,7 @@ export type DateRangePickerProps = {
 
 export function DateRangePicker({ start, end, onChange, min, max, names, ids, labels, disabled, lang: langProp, className = "", fieldClassName = "" }: DateRangePickerProps) {
   const prefs = usePrefs();
-  const lang: Lang = langProp ?? (prefs.lang === "en" ? "en" : "ar");
+  const lang: Lang = langProp ?? (langOr(prefs.lang));
   const w = WORDS[lang];
   const mounted = useMounted();
   const row = useRef<HTMLDivElement>(null);

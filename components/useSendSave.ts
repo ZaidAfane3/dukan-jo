@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { sendNow } from "./serverSync";
 import { useSaveState } from "./StatefulButton";
 
@@ -12,19 +12,28 @@ import { useSaveState } from "./StatefulButton";
 export function useSendSave() {
   const saving = useSaveState();
   const [refused, setRefused] = useState(false);
-  const { run, reset: calm, state } = saving;
+  const { start, finish, reset: calm, state } = saving;
+  /* the send this form waits for: `reset` (another item opened) lets go of it, so its answer is not shown on that one */
+  const going = useRef<object | null>(null);
   /* `answered`: done once the answer is in, before the button says it */
   const send = useCallback(
-    (answered?: (ok: boolean) => void) =>
-      run(async () => {
-        const r = await sendNow({ linkAside: true });
-        setRefused(r === "refused");
+    async (answered?: (ok: boolean) => void) => {
+      const mine = (going.current = {});
+      start();
+      let r: Awaited<ReturnType<typeof sendNow>> | null = null;
+      try {
+        r = await sendNow({ linkAside: true });
+        if (going.current === mine) setRefused(r === "refused");
         answered?.(r === "ok");
-        return r === "ok";
-      }),
-    [run],
+      } finally {
+        if (going.current === mine) finish(r === "ok");
+      }
+      return r === "ok";
+    },
+    [start, finish],
   );
   const reset = useCallback(() => {
+    going.current = null;
     setRefused(false);
     calm();
   }, [calm]);

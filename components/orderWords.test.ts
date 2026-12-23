@@ -2,9 +2,9 @@
    emailed receipt as on the pages */
 import { describe, expect, it } from "vitest";
 import { orderReceipt, type ReceiptOrder } from "@/server/emailWords";
-import { CASH_WORDS, statusWord, type CustomerStatus } from "./customerOrderWords";
+import { CASH_WORDS, statusWord, type OrderStatus } from "./orderWords";
 
-const ALL: CustomerStatus[] = ["pending", "processing", "shipping", "delivered", "cancelled", "refunded"];
+const ALL: OrderStatus[] = ["pending", "processing", "shipping", "delivered", "cancelled", "refunded"];
 describe("the customer's order words", () => {
   it("no delivery in a picked up order or one with nothing to deliver", () => {
     for (const way of ["pickup", "none"] as const) {

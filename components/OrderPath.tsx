@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BOARD_STAGES, agoText, boardCopy, ordersCopy, placedAgo } from "./ordersContent";
+import { BOARD_STAGES, boardCopy, ordersCopy, placedAgo } from "./ordersContent";
 import "./orderPath.css";
+import { agoText } from "./jordanTime";
 
 /* An order's journey and its delivery, in the merchant's order panel (components/OrderBoard.tsx OrderPanel), from the
    owner's design of 23 Dec 2026. For an order that is delivered to the customer and is on one of the four stages; a

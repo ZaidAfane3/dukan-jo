@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { answer, currentAccount, guarded, otherAccount, readBytes, sameOrigin, startRunning, tooManyFor } from "@/server/auth";
+import { answer, currentAccount, guarded, otherAccount, readBytes, sameOrigin, signedOut, startRunning, tooManyFor } from "@/server/auth";
 import { db } from "@/server/db";
 import { putMedia } from "@/server/media";
 import { isMediaKind, MEDIA_LIMITS, type MediaKind } from "@/components/mediaRules";
@@ -28,7 +28,7 @@ const BIG_MANY = 60;
 export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
   /* a tab still on the account signed in before must not store its pictures under this one */
   if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
   if (a.suspended) return answer({ result: "suspended" }, 423);

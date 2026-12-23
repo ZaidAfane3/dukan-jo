@@ -110,7 +110,7 @@ describe.skipIf(!ok)("sums made in SQL, on a local Postgres", () => {
       const want = keys.map((k) => sales.filter((s) => dayOf(s.at).startsWith(k)).reduce((a, s) => a + s.net, 0));
       expect(got).toEqual([...want, want.reduce((a, v) => a + v, 0)]);
     }
-    const { STORE_ORDERS_SQL } = await import("./shops");
+    const { STORE_ORDERS_SQL } = await import("./orderSql");
     const { rows } = await pool.query(`SELECT s.account_id::text AS id, so.sales FROM shops s LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true WHERE s.account_id = ANY($1::bigint[])`, [stores]);
     expect(Object.fromEntries(rows.map((x) => [x.id, fils(x.sales)]))).toEqual(Object.fromEntries(stores.map((id) => [id, sales.filter((s) => s.shop === id).reduce((a, s) => a + s.net, 0)])));
   }, 60_000);

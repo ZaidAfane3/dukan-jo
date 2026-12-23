@@ -8,7 +8,7 @@
 /* the Dark side: the money */
 .af-side { flex: 1 1 320px; max-width: 400px; box-sizing: border-box; background: #1F0433; color: #FFFFFF; padding: 36px; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
 .af-label { font-size: 14px; line-height: 22px; font-weight: 600; color: #D9C2FF; }
-.af-amount { display: flex; align-items: baseline; justify-content: flex-end; gap: 10px; }
+.af-amount { display: flex; align-items: baseline; gap: 10px; }
 .af-amount b { font-size: 56px; line-height: 62px; font-weight: 700; }
 .af-amount span { font-size: 20px; font-weight: 600; color: #B9A9CC; }
 .af-none { display: none; font-size: 26px; line-height: 38px; font-weight: 700; }
@@ -79,7 +79,6 @@
 /* the button is a link to the automatic reminders' settings */
 a.af-btn { text-decoration: none; }
 a.af-btn:hover { border-color: rgb(var(--card) / 0.6); }
-/* English reads left to right: the amount at the line's start ("386.50 JOD"), and the arrows point the story's way */
-.af[dir="ltr"] .af-amount { justify-content: flex-start; }
+/* English reads left to right: the arrows point the story's way */
 .af[dir="ltr"] .af-arrow { transform: scaleX(-1); }
 .af { margin-bottom: 16px; }

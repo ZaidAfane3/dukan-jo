@@ -71,15 +71,15 @@ describe.skipIf(!ok)("codes that wait, and replies sent twice, on a local Postgr
     const staffId = String((await pool.query(`INSERT INTO staff (email, name, role, password_hash) VALUES ($1, 'Staff', 'owner', 'none') RETURNING id`, [`cs${++n}@example.test`])).rows[0].id);
     let ip = 0;
     let cookie = "";
-    const req = (path: string, body: unknown) => new NextRequest(`http://${HOST}${path}`, { method: "POST", headers: { host: HOST, origin: `http://${HOST}`, cookie, "content-type": "application/json", "x-forwarded-for": `10.6.0.${++ip}` }, body: JSON.stringify(body) });
+    const req = (path: string, { requestKey, ...body }: { requestKey?: string } & Record<string, unknown>) => new NextRequest(`http://${HOST}${path}`, { method: "POST", headers: { host: HOST, origin: `http://${HOST}`, cookie, "content-type": "application/json", "x-forwarded-for": `10.6.0.${++ip}`, ...(requestKey ? { "x-request-key": requestKey } : {}) }, body: JSON.stringify(body) });
     const res = NextResponse.json({});
     await (await import("./staff")).startStaffSession(res, req("/", {}), staffId, "none", true);
     cookie = res.cookies.getAll().map((c) => `${c.name}=${c.value}`).join("; ");
     const number = String((await pool.query(`INSERT INTO tickets (account_id, subject) VALUES ($1, 'Help') RETURNING number`, [s.id])).rows[0].number);
     const { POST: reply } = await import("@/app/api/diwan/tickets/[number]/reply/route");
     const { POST: note } = await import("@/app/api/diwan/shops/[id]/notes/route");
-    const say = (body: object) => reply(req(`/api/diwan/tickets/${number}/reply`, { pictures: [], internal: false, ...body }), { params: Promise.resolve({ number }) } as never);
-    const write = (body: object) => note(req(`/api/diwan/shops/${s.id}/notes`, body), { params: Promise.resolve({ id: s.id }) } as never);
+    const say = (body: Record<string, unknown>) => reply(req(`/api/diwan/tickets/${number}/reply`, { pictures: [], internal: false, ...body }), { params: Promise.resolve({ number }) } as never);
+    const write = (body: Record<string, unknown>) => note(req(`/api/diwan/shops/${s.id}/notes`, body), { params: Promise.resolve({ id: s.id }) } as never);
     const count = async (sql: string) => Number((await pool.query(sql, [sql.includes("tickets") ? number : s.id])).rows[0].n);
     const messages = () => count(`SELECT count(*) AS n FROM ticket_messages m JOIN tickets t ON t.id = m.ticket_id WHERE t.number = $1`);
     const notes = () => count(`SELECT count(*) AS n FROM shop_notes WHERE account_id = $1`);

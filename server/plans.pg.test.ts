@@ -8,12 +8,12 @@ import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLANS_DEFAULT, type PlanId, type PlansSetting } from "@/components/plans";
 
-const mails = vi.hoisted(() => [] as { subject: string }[]);
+const mails = vi.hoisted(() => [] as { subject: string; to: string }[]);
 vi.mock("./email", async (real) => ({
   ...(await real<typeof import("./email")>()),
   emailOn: () => true,
-  sendEmail: async (e: { subject: string }) => void mails.push(e),
-  sendEmailSoon: (e: { subject: string }) => void mails.push(e),
+  sendEmail: async (e: { subject: string; to: string }) => void mails.push(e),
+  sendEmailSoon: (e: { subject: string; to: string }) => void mails.push(e),
   sendEmailBatch: async () => 200,
 }));
 
@@ -53,6 +53,7 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     const k = ++n;
     const { rows } = await pool.query(`INSERT INTO accounts (name, email, phone, password_hash) VALUES ('T', $1, $2, 'none') RETURNING id`, [`t${k}@example.test`, `+9627${k}`]);
     const id = String(rows[0].id);
+    const email = `t${k}@example.test`;
     const slug = `shop-${k}`;
     await pool.query(
       `INSERT INTO shops (account_id, name, slug, setup_done, published, plan) VALUES ($1, $2, $3, 9, true, $4)
@@ -62,7 +63,7 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     const setup = { name: slug, slug, pickup: true, pickupAddress: { city: "Amman", address: "Street 1" }, pays: { cash: true } };
     for (const [key, value] of [["seen-setup", setup], ["seen-products", list], ["seen-storefront", {}]] as const)
       await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, $2, $3)`, [id, key, JSON.stringify(value)]);
-    return { id, slug };
+    return { id, slug, email };
   }
   const signIn = async (id: string) => {
     const { startSession } = await import("./auth");
@@ -138,7 +139,7 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     /* and by email, once, on the sweep's queue */
     const { sendQueuedNotices } = await import("./notify");
     const { freePausedEmail } = await import("./emailWords");
-    const paused = () => mails.filter((m) => m.subject.includes(freePausedEmail("ar").subject)).length;
+    const paused = () => mails.filter((m) => m.to === s.email && m.subject.includes(freePausedEmail("ar").subject)).length;
     mails.length = 0;
     await sendQueuedNotices();
     await sendQueuedNotices();
@@ -156,7 +157,7 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     const { sendQueuedNotices } = await import("./notify");
     const { freePausedEmail, freeUsedEmail } = await import("./emailWords");
     const sweep = async () => (await sweepFreeStarts(), await sendQueuedNotices());
-    const sent = (subject: string) => mails.filter((m) => m.subject.includes(subject)).length;
+    const sent = (to: { email: string }, subject: string) => mails.filter((m) => m.to === to.email && m.subject.includes(subject)).length;
     const status = (id: string, v: string) => pool.query(`UPDATE shops SET status = $2 WHERE account_id = $1`, [id, v]);
     const pausedSubject = freePausedEmail("ar").subject;
     /* its days end while it is suspended */
@@ -168,11 +169,11 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     mails.length = 0;
     await sweep();
     await sweep();
-    expect([await bell(s.id), sent(pausedSubject)]).toEqual([["freeUsed"], 0]);
+    expect([await bell(s.id), sent(s, pausedSubject)]).toEqual([["freeUsed"], 0]);
     await status(s.id, "active");
     await sweep();
     await sweep();
-    expect([await bell(s.id), sent(pausedSubject)]).toEqual([["freeUsed", "freePaused"], 1]);
+    expect([await bell(s.id), sent(s, pausedSubject)]).toEqual([["freeUsed", "freePaused"], 1]);
     /* told before it was suspended: not told again */
     await status(s.id, "suspended");
     await sweep();
@@ -188,7 +189,7 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     await sweepFreeStarts();
     await status(mid.id, "suspended");
     await sendQueuedNotices();
-    expect(sent(pausedSubject)).toBe(0);
+    expect(sent(mid, pausedSubject)).toBe(0);
     /* an old store over the number, suspended: its days start when it opens again */
     const old = await store();
     for (let i = 0; i < 6; i++) await order(old.slug);
@@ -200,7 +201,7 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     mails.length = 0;
     await sweep();
     expect(await bell(old.id)).toEqual(["freeUsed"]);
-    expect(sent(freeUsedEmail("ar", { orders: 5, days: 3 }).subject)).toBe(1);
+    expect(sent(old, freeUsedEmail("ar", { orders: 5, days: 3 }).subject)).toBe(1);
     expect(Date.now() - (await free(old.id)).free_used_at.getTime()).toBeLessThan(60_000);
   });
 
@@ -482,7 +483,7 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     const period = encodeURIComponent(JSON.stringify({ kind: "month", year: 2025, month: 1 }));
     expect((await months.GET(req(`/api/closed-months?period=${period}&part=figures&lang=en`, "GET", undefined, cookie))).status).toBe(200);
     await pool.query(`UPDATE shops SET plan = 'basic' WHERE account_id = $1`, [s.id]);
-    const [year, month] = (await import("@/components/records")).storeToday().split("-").map(Number);
+    const [year, month] = (await import("@/components/jordanTime")).storeToday().split("-").map(Number);
     const now = encodeURIComponent(JSON.stringify({ kind: "month", year, month }));
     const file = await months.GET(req(`/api/closed-months?period=${now}&part=file&section=0&lang=en`, "GET", undefined, cookie));
     expect({ status: file.status, body: await file.json() }).toMatchObject({ status: 403, body: { feature: "reportFiles" } });

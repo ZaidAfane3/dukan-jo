@@ -3,15 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { dateLocale } from "@/components/content";
-import { jordanText } from "@/components/jordanTime";
+import { dateText, jordanHour } from "@/components/jordanTime";
 import { TextLink } from "@/components/dash/Button";
 import { FunnelBars, StoresTable, type Funnel, type NewStore } from "@/components/diwan/overviewBits";
 import { STATUS as TICKET_STATUS, type TStatus } from "@/components/diwan/ticketWords";
 import { Accent, Empty, Badge, card, Figures, Loaded, PageHead, Seg, useApi, useFmt, useStaff, useT } from "@/components/diwan/ui";
 import { HomeSkeleton } from "@/components/diwan/skeletons";
-import { merchantMoney } from "@/components/moneyText";
 import { usePrefs } from "@/components/Prefs";
+import { Jod } from "@/components/Jod";
 
 type Period = "7" | "30" | "all";
 type Overview = {
@@ -35,6 +34,7 @@ type Overview = {
    customers). */
 export default function OverviewPage() {
   const t = useT();
+  const { lang } = usePrefs();
   const f = useFmt();
   const router = useRouter();
   const [period, setPeriod] = useState<Period>("7");
@@ -113,9 +113,8 @@ export default function OverviewPage() {
                   <h2 className="text-[16px] font-semibold">{t("Sales across all stores", "مبيعات كل المتاجر")}</h2>
                   <span className="text-[12px] text-[rgb(var(--muted-on-dark))]">{periodWord}</span>
                 </div>
-                <b dir="ltr" className="font-display text-[40px] font-semibold text-white [unicode-bidi:isolate]">
-                  {merchantMoney(Number(d.sales.total))}{" "}
-                  <small className="text-[14px] text-[rgb(var(--muted-on-dark))]">{t("JOD", "د.أ")}</small>
+                <b className="font-display text-[40px] font-semibold text-white [unicode-bidi:isolate]">
+                  <Jod n={Number(d.sales.total)} lang={lang} fixed curClass="text-[14px] text-[rgb(var(--muted-on-dark))]" />
                 </b>
                 <SalesBars bars={d.sales.bars} unit={d.sales.unit} />
               </section>
@@ -137,9 +136,11 @@ export default function OverviewPage() {
                               <Link href={`/diwan/tickets/${x.number}`} onClick={(e) => e.stopPropagation()}>#{x.number}</Link>
                             </td>
                             <td className="w-full max-w-0 px-1.5 py-[11px]">
-                              <span dir="auto" className="block truncate">{x.subject}</span>
+                              <span dir="auto" className="block truncate ltr:text-left rtl:text-right">{x.subject}</span>
+                              {/* on a phone the status is under the subject: beside it, the subject had no room at all */}
+                              <span className="mt-1 block sm:hidden"><Badge tone={st.tone}>{t(st.en, st.ar)}</Badge></span>
                             </td>
-                            <td className="px-1.5 py-[11px]">
+                            <td className="px-1.5 py-[11px] max-sm:hidden">
                               <Badge tone={st.tone}>{t(st.en, st.ar)}</Badge>
                             </td>
                             <td className="whitespace-nowrap px-1.5 py-[11px] text-end text-dk-muted">{f.ago(x.updated_at)}</td>
@@ -183,7 +184,7 @@ function SalesBars({ bars, unit }: { bars: Overview["sales"]["bars"]; unit: "day
     <div className="mt-4 flex h-[110px] items-end gap-[5px]" dir="ltr" role="img" aria-label={t("Sales by day", "المبيعات حسب اليوم")}>
       {bars.map((b, i) => {
         const v = Number(b.total);
-        const day = jordanText(b.at, dateLocale(lang), unit === "day" ? { day: "numeric", month: "short" } : { month: "short", year: "numeric" });
+        const day = dateText(b.at, lang, unit === "day" ? "dayMonthShort" : "monthShort");
         return (
           <span
             key={b.at}
@@ -206,11 +207,11 @@ function Welcome({ tabs }: { tabs: React.ReactNode }) {
   /* the hour is read in the browser only (the server does not know the staff member's clock) */
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => setNow(new Date()), []);
-  const h = now?.getHours() ?? 9;
+  const h = now ? jordanHour(now.getTime()) : 9;
   const morning = h >= 5 && h < 12;
   const greet = morning ? t("Good morning, ", "صباح الخير، ") : h >= 12 && h < 17 ? t("Good afternoon, ", "مساء الخير، ") : t("Good evening, ", "مساء الخير، ");
   const first = (staff?.name ?? "").split(/\s+/)[0];
-  const today = now ? jordanText(now, dateLocale(lang), { weekday: "long", day: "numeric", month: "long" }) : " ";
+  const today = now ? dateText(now, lang, "weekdayDayMonth") : " ";
   return (
     <PageHead
       title={t("Overview", "نظرة عامة")}

@@ -1,11 +1,11 @@
 import { PLAN_STATES, planStateOf, renewalOf, type PlanId, type PlansSetting, type PlanState } from "@/components/plans";
-import { storeToday } from "@/components/records";
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
 import { pausedSinceSql } from "@/server/planRenewals";
 import { readSetting } from "@/server/settings";
 import { freeStartOf, prepareShops, SHOP_LIST_COLUMNS, shopListSql } from "@/server/shops";
 import { staffRoute } from "@/server/staff";
+import { storeToday } from "@/components/jordanTime";
 
 export const dynamic = "force-dynamic";
 

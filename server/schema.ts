@@ -540,7 +540,7 @@ export const DIWAN_SCHEMA = `
   ALTER TABLE accounts ADD COLUMN IF NOT EXISTS totp_secret TEXT;
   ALTER TABLE accounts ADD COLUMN IF NOT EXISTS totp_on BOOLEAN NOT NULL DEFAULT false;
   ALTER TABLE sessions ADD COLUMN IF NOT EXISTS pending_totp BOOLEAN NOT NULL DEFAULT false;
-  -- one device at a time (server/auth.ts onlyThisSession): when a newer sign-in took this session's place
+  -- one device at a time (server/auth.ts makeSession): when a newer sign-in took this session's place
   ALTER TABLE sessions ADD COLUMN IF NOT EXISTS replaced_at TIMESTAMPTZ;
   /* agent B: Diwan's shop list sorts and filters on these */
   CREATE INDEX IF NOT EXISTS shops_created ON shops (created_at DESC);
@@ -1880,6 +1880,17 @@ export const DIWAN_SCHEMA = `
      changes and refunds, and the refunds undone in the month): a change it did not see counts in a later month (markedAt), never in none and never in two. Only ids,
      nothing private, so not sealed. A new column only: no row is changed. */
   ALTER TABLE closed_months ADD COLUMN IF NOT EXISTS marks TEXT;
+
+  /* The answers of requests that made or sent something, for a day, so the same request sent again (its first answer was
+     lost) is answered and never done twice (server/onceKey.ts). id: a hash of who asked, what for and the request's key;
+     body: the answer, sealed (server/crypto.ts). */
+  CREATE TABLE IF NOT EXISTS request_answers (
+    id      TEXT PRIMARY KEY,
+    status  INTEGER NOT NULL,
+    body    TEXT NOT NULL,
+    made_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS request_answers_at ON request_answers (made_at);
 
   /* ---------- shoppers' accounts across Bastah stores (owner, 16 Dec 2026): server/shopperSchema.ts ---------- */
 ${SHOPPER_SCHEMA}

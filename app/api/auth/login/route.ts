@@ -9,6 +9,7 @@ import { verifyLang } from "@/server/emailVerify";
 import { sendTwoStepCode, twoStepDest } from "@/server/twoStep";
 import { touchShop } from "@/server/shops";
 import { logMerchant } from "@/server/merchantLog";
+import { PASSWORD } from "@/components/safe";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!formOk("login", body)) return answer({ result: "invalid" }, 400);
   const id = typeof body?.id === "string" ? body.id.trim().toLowerCase() : "";
   const password = body?.password;
-  if (!id || typeof password !== "string" || password.length > 128) return answer({ result: "invalid" }, 400);
+  if (!id || typeof password !== "string" || password.length > PASSWORD.max) return answer({ result: "invalid" }, 400);
 
   const pool = await db();
   /* the server's data key is missing or wrong: no account could be found, so this is not "wrong" (and not counted as a

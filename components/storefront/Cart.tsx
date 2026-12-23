@@ -1,10 +1,11 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { sendChange } from "../sendChange";
 import type { Lang } from "../content";
 import type { FreeDelivery } from "../freeDeliveryStore";
 import { feeOpenWords } from "../feeOpen";
-import { CASH_WORDS } from "../customerOrderWords";
+import { payWord } from "../orderWords";
 import type { NoticeWay } from "../orderNoticeRules";
 import { pushNotification } from "../notifications";
 import { payNote, refreshPublicSettings, shipCityLists, storePayKey, storePays, usePublicSettings } from "../platformPublic";
@@ -12,14 +13,14 @@ import { LEVEL_NAMES, SHIP_LEVELS, type LegalPage, type ShipLevel } from "../diw
 import { CountUp, hourWords, SpeedArt, SpeedChoice } from "../ShipSpeed";
 import { jordanMobile } from "../phone";
 import { lineName } from "../productWords";
-import { checkCheckout, isCity, pickedIn, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, priceCart, productColours, productSizes, sellableStock, colourName, toFils, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
+import { checkCheckout, isCity, pickedIn, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, priceCart, productColours, productSizes, sellableStock, colourName, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
 import { cleanCoupon, COUPON_CODE, discountType, type Coupon, type CouponRefusal } from "../records";
 import { appliedLabel, countDiscountUses, LEGACY_FD_ID, moreForFree, priceDiscounts, runningNextCoupon, sentDiscounts, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
 import { loadDiscounts } from "../freeDeliveryStore";
 import { phoneDigits } from "../records";
 import { nextOrderNumber } from "../orderNumbers";
 import type { CartPart, CartStyle } from "./config";
-import { basketMost, currency, freeWord, icons, moneyIn, mostWords, priceOf, ProductImage } from "./parts";
+import { basketMost, freeWord, icons, mostWords, priceOf, ProductImage } from "./parts";
 import { categoriesOf, type StoreProduct } from "./useStoreData";
 import { anyCategoryOf, type CategoryItem } from "./categories";
 import { lineStock } from "./basketKeys";
@@ -31,6 +32,7 @@ import { discountNow, heardClock, rightTime, useStoreClock } from "./storeClock"
 import { motion, useReducedMotion } from "framer-motion";
 import { hasPayLogo, PaymentMethodIcon } from "../PaymentMethodIcon";
 import { CopyGlyph, CopyStatus, useCopyFeedback } from "../CopyButton";
+import { jodText, roundFils } from "../moneyText";
 
 /* The customer's basket: what is in it, the free delivery progress and a few suggestions, then the checkout (who, where,
    how to pay) in the same place, and a thank-you. It has four looks a design picks (`look`, see the skins at the end). The order is saved with
@@ -108,13 +110,11 @@ const words = {
     freeCovers: "Free delivery covers {list} only.",
     sameLate: "«Same day» shows for orders before {hour} Jordan time, and is back tomorrow.",
     pay: "Payment",
-    payCliq: "CliQ",
     hintCliq: "Instant bank transfer",
     hintCash: "Pay in cash when you receive your order",
     hintCard: "The store will contact you about payment",
     /* paying by card is not here yet (owner, 15 Dec 2026): shown greyed out after the ways there are, never picked */
     cardSoon: "Card · coming soon",
-    payCard: "Card",
     cardNote: "No card details are asked and nothing is charged now. The store will contact you about payment.",
     /* PLACEHOLDER until merchants can add their own CliQ alias: shown when Diwan has no CliQ note */
     cliqDefault: "After you place the order, the store will send you its CliQ alias to pay.",
@@ -289,12 +289,10 @@ const words = {
     pay: "طريقة الدفع",
     /* each way to pay named once, in the page's language (owner, 15 Dec 2026: never «كليك CliQ»; CliQ's logo already
        says its name, so beside it only its hint shows) */
-    payCliq: "كليك",
     hintCliq: "تحويل بنكي فوري",
     hintCash: "ادفع نقدًا عند استلام الطلب",
     hintCard: "سيتواصل معك المتجر بخصوص الدفع",
     cardSoon: "بطاقة · قريبًا",
-    payCard: "بطاقة",
     cardNote: "لا تُطلب بيانات البطاقة ولا يُخصم أي مبلغ الآن. سيتواصل معك المتجر بخصوص الدفع.",
     cliqDefault: "بعد تأكيد الطلب سيرسل لك المتجر اسم كليك الخاص به للدفع.",
     ordersPaused: "الطلبات متوقفة مؤقتًا",
@@ -431,8 +429,6 @@ export function LineChoice({ p, size, colour, lang }: { p: StoreProduct; size?: 
     the basket has now). `name` "": a product the store no longer shows at all. */
 export type LostLine = { name: string; size?: string; /* the colour's names */ colour?: { ar: string; en: string }; qty: number };
 type Pay = "cliq" | "cash" | "card";
-/* the minus of an amount taken off, kept on the number's left in Arabic too (a left-to-right mark before it) */
-const MINUS = "\u200E−";
 
 function readList(key: string): Record<string, unknown>[] {
   try {
@@ -495,7 +491,7 @@ export type FreeMiss = "" | "comb" | "speed";
     discounts.ts moreForFree) */
 export type FreeShown = { left: number | null; from: number | null; miss: FreeMiss };
 /** Before the cart said it (and in the designer): the offer's own amount. `spent`: the basket after its discounts */
-export const freeAsSaved = (fd: FreeDelivery, spent: number): FreeShown => ({ left: fd.on ? toFils(Math.max(0, fd.min - spent)) : null, from: fd.on ? fd.min : null, miss: "" });
+export const freeAsSaved = (fd: FreeDelivery, spent: number): FreeShown => ({ left: fd.on ? roundFils(Math.max(0, fd.min - spent)) : null, from: fd.on ? fd.min : null, miss: "" });
 /** The store's bar and product page, said instead of "Your order gets free delivery" when the order reaches the amount
     but the cart charges delivery */
 export function freeMissText(miss: Exclude<FreeMiss, "">, lang: Lang): string {
@@ -748,12 +744,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
     /* each send that got no answer, the latest first: the first one that got in is the thank-you */
     const ask = (key: string) =>
-      fetch(`/api/public/store/${encodeURIComponent(orderTo)}/orders`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lookup: key }),
-      }).then((r) => (r.ok ? r.json() : null)) as Promise<{ result?: string; order?: PlacedAnswer } | null>;
+      sendChange(`/api/public/store/${encodeURIComponent(orderTo)}/orders`, "POST", { lookup: key }, { fresh: true }).then((r) => (r.ok ? (r.data as { result?: string; order?: PlacedAnswer } | null) : null));
     const lookUp = (from: Checkout, keys: string[], c: Record<string, unknown>) => {
       const pay0 = c.pay === "cliq" || c.pay === "cash" || c.pay === "card" ? c.pay : null;
       void (async () => {
@@ -1004,14 +995,14 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
 
   /* each amount on its own, as on the product cards (parts.tsx money): a whole one whole ("22"), any other with two
      decimals ("18.50"), whatever the amounts next to it */
-  const amount = (n: number) => `${moneyIn(n, priceLanguage)} ${currency(priceLanguage)}`;
+  const amount = (n: number) => jodText(n, priceLanguage, { within: lang });
   /* the discounts' names one after the other, with the page's own comma («، » in Arabic, ", " in English) */
   const namesShown = (list: Named[]) => list.map((a, i) => <span key={i}>{i > 0 && (lang === "ar" ? "، " : ", ")}{a.code ? <span dir="ltr" className="font-bold">{a.code}</span> : <bdi className="font-bold">{appliedLabel(a)}</bdi>}</span>);
   /* a product's price or line: one sold for nothing says so (freeWord) rather than "0 JOD"; totals stay amounts */
   const itemAmount = (n: number) => (n === 0 ? freeWord(priceLanguage) : amount(n));
   /* kept to the fils like the server's (safeOrder priceCart), so the coupon's minimum, its percent and the free delivery
      amount are tested on the same number on both sides (3 x 5.35 adds up to 16.049999… unrounded) */
-  const subtotal = toFils(lines.reduce((s, l) => s + l.qty * priceAt(l.p), 0));
+  const subtotal = roundFils(lines.reduce((s, l) => s + l.qty * priceAt(l.p), 0));
   /* the discounts: the merchant's own as saved in his browser, or on the public store the automatic ones it sent and the
      code the server accepted (components/discounts.ts works out which the cart gets, as the server does) */
   const autos = (): Coupon[] => autosFix ?? sentDiscounts(autoDiscounts);
@@ -1040,7 +1031,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const cp = code ? (dz.coupon ? { ok: true as const, coupon: dz.coupon } : { ok: false as const, why: dz.refusal ?? "unknown" }) : null;
   const discount = dz.discount;
   /* (the free delivery line counts what the products come to after the discounts, as the server does) */
-  const afterCoupon = toFils(subtotal - discount);
+  const afterCoupon = roundFils(subtotal - discount);
   const freeNow = dz.freeDelivery;
   /* whether a speed would be free if he picked it (its price on the speed choice): one free delivery covers, with the
      discounts worked out again at that speed's fee */
@@ -1081,7 +1072,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* (a speed free delivery does not cover gets none: discountInput leaves delivery out for it, as the server does)
      a delivery that is not free by a discount or pickup, with no fee set: the store confirms the fee */
   const feeOpen = feeAsk && !(!ships || freeNow || fulfil === "pickup");
-  const total = toFils(subtotal - discount + delivery);
+  const total = roundFils(subtotal - discount + delivery);
   /* in the basket, a store that also lets him pick up for free: no delivery fee is added before he chooses at checkout
      (designer notes: the cart added 3 JOD delivery though he may pick up); the total says it is before delivery */
   const wayLater = step === "cart" && fulfils.includes("pickup") && fulfils.includes("delivery") && fulfil === "delivery" && delivery > 0 && !feeOpen;
@@ -1124,8 +1115,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     const n = ++couponAsk.current;
     setCouponBusy(true);
     try {
-      const r = await fetch(`/api/public/store/${encodeURIComponent(orderTo ?? "")}/coupon`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: typed }) });
-      const j = (await r.json().catch(() => ({}))) as { result?: string; why?: CouponRefusal; coupon?: unknown };
+      const r = await sendChange(`/api/public/store/${encodeURIComponent(orderTo ?? "")}/coupon`, "POST", { code: typed }, { fresh: true });
+      const j = (r.data ?? {}) as { result?: string; why?: CouponRefusal; coupon?: unknown };
       if (n !== couponAsk.current) return;
       const c = j.result === "ok" && j.coupon && typeof j.coupon === "object" ? cleanCoupon(j.coupon as Record<string, unknown>) : null;
       if (c) {
@@ -1177,7 +1168,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       nextLater: got.nextLater === true,
       number: got.number,
       items,
-      subtotal: num(got.subtotal, toFils(items.reduce((n, it) => n + it.qty * it.price, 0))),
+      subtotal: num(got.subtotal, roundFils(items.reduce((n, it) => n + it.qty * it.price, 0))),
       discount: num(got.discount, discount),
       coupon: typeof got.coupon === "string" && got.coupon ? got.coupon : got.coupon === null ? null : cp?.ok ? cp.coupon.code : null,
       /* an older answer without them: the code it names (shown alone, as before) */
@@ -1472,7 +1463,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       if (!out.some((y) => speedKey(y) === speedKey(offer))) out.push(offer);
     }
     if (out.some((y) => speedKey(y) === "standard")) return out;
-    const std: SpeedOffer = ownDelivers ? ownSpeeds({}, offer?.fee ?? null, platform.dukkan_ship.rules)[0] : { level: "standard", fee: toFils(platform.dukkan_ship.price), time: platform.dukkan_ship.levels.standard.time };
+    const std: SpeedOffer = ownDelivers ? ownSpeeds({}, offer?.fee ?? null, platform.dukkan_ship.rules)[0] : { level: "standard", fee: roundFils(platform.dukkan_ship.price), time: platform.dukkan_ship.levels.standard.time };
     return [std, ...out];
   };
   /* the store's choices a refusal carried (server/storeOrders.ts), checked: cities as two lists of names or null, the ways to pay known ones only */
@@ -1542,7 +1533,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     }
     const off = used.discount;
     const fee = !ships || used.freeDelivery || checked.value.fulfil === "pickup" ? 0 : DELIVERY_FEE;
-    const sum = toFils(priced.subtotal - off + fee);
+    const sum = roundFils(priced.subtotal - off + fee);
     if (sum > ORDER_LIMITS.total) return setSendErr(w.errTooBig);
     placing.current = true;
     /* a next-order coupon running as it is placed: its thank-you says a code comes on delivery, the same rule as the
@@ -1553,7 +1544,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       /* nothing to deliver is never kept as a pickup, as on the server */
       ...(ships ? {} : { fulfil: "delivery" as const, shipBy: "none" as const }),
       total: sum,
-      delivery: toFils(fee),
+      delivery: roundFils(fee),
       /* the store confirms the fee (none set, not free): kept with the order, as on the server */
       feeOpen: feeAsk && fee === 0 && !(!ships || used.freeDelivery || checked.value.fulfil === "pickup"),
       /* a colour with its own pictures shows its first one */
@@ -1578,7 +1569,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       discount: off,
       coupon: used.coupon ? used.coupon.code : null,
       named: namedOf(used.applied),
-      delivery: toFils(fee),
+      delivery: roundFils(fee),
       fulfil: checked.value.fulfil,
       feeOpen: feeAsk && fee === 0 && !(!ships || used.freeDelivery || checked.value.fulfil === "pickup"),
       total: sum,
@@ -1706,7 +1697,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     <div className={s.sums}>
       <p className="flex justify-between gap-3"><span className="opacity-70">{w.subtotal}</span><span dir="auto">{amount(subtotal)}</span></p>
       {/* the discount, named: the code and the names of the automatic discounts that took something off */}
-      {discount > 0 && <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} {namesShown(namedOf(dz.applied))}</span><span dir={priceLanguage === "ar" ? "rtl" : "ltr"}>{MINUS}{amount(discount)}</span></p>}
+      {discount > 0 && <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} {namesShown(namedOf(dz.applied))}</span><span>{amount(-discount)}</span></p>}
       {/* no way to get the order: no delivery line (never a false "Free"); picked up: it says so */}
       {noDelivery || !ships ? null : wayLater ? (
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}</span><span className="text-end">{w.wayLater}</span></p>
@@ -1718,7 +1709,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}{fast && <> · <bdi>{speedName(fast, lang)}</bdi></>}</span><span dir="auto">{delivery === 0 ? w.free : <CountUp value={delivery} format={amount} />}</span></p>
       )}
       {shipCodeNote && <p role="status" className="text-xs font-semibold text-amber-700">{shipCodeNote}</p>}
-      <p className={s.totalRow}><span>{feeOpen || wayLater ? w.totalBeforeDelivery : w.total}</span><span dir="auto">{amount(wayLater ? toFils(total - delivery) : total)}</span></p>
+      <p className={s.totalRow}><span>{feeOpen || wayLater ? w.totalBeforeDelivery : w.total}</span><span dir="auto">{amount(wayLater ? roundFils(total - delivery) : total)}</span></p>
     </div>
   );
   const cta = (
@@ -1772,9 +1763,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     /* (free delivery: the amount that gets it with this code, or no amount when none does) */
     const left = t === "ship" && c.minOrder > 0 ? moreForFree(discountInput(orderTo ? [c, ...autos()] : couponList(), typed, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))), c.id) : 0;
     if (left) return w.minAmount.replace("{min}", amount(c.minOrder)).replace("{left}", amount(left));
-    const spent = t === "prod" ? toFils(mine.reduce((n, l) => n + l.qty * priceAt(l.p), 0)) : t === "ship" ? c.minOrder : subtotal;
+    const spent = t === "prod" ? roundFils(mine.reduce((n, l) => n + l.qty * priceAt(l.p), 0)) : t === "ship" ? c.minOrder : subtotal;
     const pieces = mine.reduce((n, l) => n + l.qty, 0);
-    if (c.minOrder > 0 && spent < c.minOrder) return (t === "prod" ? w.minProducts : w.minAmount).replace("{min}", amount(c.minOrder)).replace("{left}", amount(toFils(c.minOrder - spent)));
+    if (c.minOrder > 0 && spent < c.minOrder) return (t === "prod" ? w.minProducts : w.minAmount).replace("{min}", amount(c.minOrder)).replace("{left}", amount(roundFils(c.minOrder - spent)));
     const need = c.minQty ?? 0;
     if (need > 0 && pieces < need) return (t === "prod" ? w.minProductPieces : w.minPieces).replace("{n}", String(need)).replace("{left}", String(need - pieces));
     return "";
@@ -1884,11 +1875,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* a choice drawn as a card around a real radio (hidden, still reached by Tab and the arrows): the keyboard's focus
      shows as a ring in the store's colour */
   const focusRing = "has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--sf-primary)]";
-  /* cash is named by how the order reaches him, as on his account and in his emails (components/customerOrderWords.ts) */
+  /* cash is named by how the order reaches him, as on his account and in his emails (components/orderWords.ts) */
   const wayNow = (o: { ships: boolean; fulfil: Fulfil }): NoticeWay => (o.ships ? o.fulfil : "none");
   /* the line under cash, by how the order reaches him (the thank-you's own words when nothing is brought to him) */
   const cashHint = (way: NoticeWay) => (way === "none" ? w.cashNextNone : way === "pickup" ? w.cashNextPickup : w.hintCash);
-  const payName = (k: Pay, way: NoticeWay) => (k === "cliq" ? w.payCliq : k === "cash" ? CASH_WORDS[way][lang] : w.payCard);
+  const payName = (k: Pay, way: NoticeWay) => payWord(k, way, lang);
   /* what is being bought, a row for each size and colour: "Buy it now" and the luxe look's summary */
   const boughtRows = lines.map(({ p, qty, size, colour }) => (
     <li key={`${p.id}|${size ?? ""}|${colour ?? ""}`} className="flex items-center gap-2.5 text-sm">
@@ -2127,7 +2118,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           <div className="mt-3 space-y-1.5 border-t border-sf-text/10 pt-3 text-sm">
             <p className="flex justify-between gap-3"><span className="opacity-70">{w.subtotal}</span><span dir="auto">{amount(placedNow.subtotal)}</span></p>
             {placedNow.discount > 0 && (
-              <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} {namesShown(placedNow.named)}</span><span dir={priceLanguage === "ar" ? "rtl" : "ltr"}>{MINUS}{amount(placedNow.discount)}</span></p>
+              <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} {namesShown(placedNow.named)}</span><span>{amount(-placedNow.discount)}</span></p>
             )}
             {placedNow.fulfil === "delivery" && placedNow.ships && (placedNow.feeOpen ? (
               <p className="flex justify-between gap-3"><span className="opacity-70">{w.deliveryFee}</span><span>{w.feeByStore}</span></p>

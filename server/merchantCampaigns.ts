@@ -15,8 +15,10 @@ import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
 import { bastahCampaignFoot } from "./emailWords";
 import { readSetting, type Reader } from "./settings";
 import { changedMeanwhile, sameValue } from "./sameSetting";
-import { STORE_ORDERS_SQL } from "./shops";
 import { inTransaction } from "./tickets";
+import { jordanStart } from "./jordanSql";
+import { langOr } from "@/components/langs";
+import { STORE_ORDERS_SQL } from "./orderSql";
 
 /* Bastah's own campaigns to merchants (Diwan > Marketing > Campaigns to merchants; tables merchant_campaigns,
    merchant_campaign_recipients and accounts.marketing_off_at in server/schema.ts; the rules of the texts and the
@@ -343,7 +345,7 @@ function rowOf(r: Record<string, unknown>): MerchantCampaign {
 }
 
 /* the start of today in Jordan, where the daily allowance starts again */
-const TODAY = `(date_trunc('day', now() AT TIME ZONE 'Asia/Amman') AT TIME ZONE 'Asia/Amman')`;
+const TODAY = jordanStart("day");
 
 /** The campaigns: view "now" (drafts and those sending, newest first, all of them) or "past" (sent, failed, stopped,
     the last to start first, LIST_PAGE a page), with how many the team started today and whether email is set up */
@@ -565,7 +567,7 @@ export async function sendMerchantTest(me: { id: string; email: string }, body: 
   let lang: Lang | null = body.lang === "ar" || body.lang === "en" ? body.lang : null;
   if (!lang) {
     const { rows } = await (await db()).query(`SELECT lang FROM staff WHERE id = $1`, [me.id]).catch(() => ({ rows: [] as { lang?: string }[] }));
-    lang = rows[0]?.lang === "en" ? "en" : "ar";
+    lang = langOr(rows[0]?.lang);
   }
   const problems = merchantCampaignProblems(c, true, lang);
   if (problems.length) return { status: 400, body: { result: "invalid", problems } };
@@ -833,7 +835,7 @@ async function deliver(pool: Pool, s: MerchantCampaign, key: string, rows: Taken
   /* always in the same order: a batch sent again must be the very same request, or Resend refuses its key (409) */
   rows = [...rows].sort((a, b) => Number(a.account_id) - Number(b.account_id));
   const ids = rows.map((r) => r.account_id);
-  const emails = rows.map((r) => emailOf(s, String(r.email), r.account_id, r.lang === "en" ? "en" : "ar", false, s.opensCounted));
+  const emails = rows.map((r) => emailOf(s, String(r.email), r.account_id, langOr(r.lang), false, s.opensCounted));
   const { status, maybe } = await sendUnderKey(emails, key, again);
   const verdict = verdictOf(status, maybe);
   if (verdict === "sent") return (await settle(pool, s.id, ids, "sent"), "sent");

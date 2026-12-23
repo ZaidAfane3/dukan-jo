@@ -1,7 +1,7 @@
 /* Arabic counted nouns, for the pages and the server (no React, no browser APIs). */
 
-/** A count as every page writes it: "1,250" (Latin digits in both languages, with the thousands comma) */
-export const countNum = (n: number): string => n.toLocaleString("en-US");
+/** A count as every page writes it: "1,250" (Latin digits in both languages, with the thousands comma); `decimals`: always that many ("12.5") */
+export const countNum = (n: number, decimals?: number): string => n.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals ?? 3 });
 
 /** Arabic counted noun: 1 «منتج واحد», 2 «منتجان», 3–10 «3 منتجات», 11 and more «11 منتجًا», but 100, 101, 102, 200…
     «100 منتج» (after a hundred the noun is singular, without the ending ًا), and so is none: «0 منتج». `shown`: the
@@ -26,6 +26,22 @@ export const arManyAt = (n: number, many: string): string => {
     the singular, the others as in arCount */
 export const arNoun = (n: number, w: { one: string; few: string; many: string }): string =>
   !Number.isInteger(n) || n <= 2 ? w.one : arFew(n) ? w.few : arManyAt(n, w.many);
+
+/** Which of a sentence's four Arabic forms a count takes (the words written whole, with the number in them) */
+export const arForm = (n: number): "one" | "two" | "few" | "many" => (n === 1 ? "one" : n === 2 ? "two" : arFew(n) ? "few" : "many");
+
+const AR_SPANS = {
+  hour: { one: "ساعة", two: ["ساعتان", "ساعتين"], few: "ساعات", many: "ساعة", alone: "ساعة واحدة" },
+  day: { one: "يوم", two: ["يومان", "يومين"], few: "أيام", many: "يومًا", alone: "يوم واحد" },
+  month: { one: "شهر", two: ["شهران", "شهرين"], few: "أشهر", many: "شهرًا", alone: "شهر واحد" },
+} as const;
+/** A length of time: "1 hour", "3 days"; in Arabic after a word that governs it («قبل يومين», «كل 3 أيام»), or with
+    `subject` on its own («يومان»); `alone`: one says it is one («يوم واحد», not «يوم») */
+export function spanText(n: number, unit: keyof typeof AR_SPANS, lang: "ar" | "en", { subject = false, alone = false } = {}): string {
+  if (lang === "en") return en(n, unit, `${unit}s`);
+  const w = AR_SPANS[unit];
+  return arCount(n, { one: alone ? w.alone : w.one, two: w.two[subject ? 0 : 1], few: w.few, many: w.many });
+}
 
 /* counts more than one page shows, in both languages */
 const en = (n: number, one: string, many: string) => `${countNum(n)} ${n === 1 ? one : many}`;

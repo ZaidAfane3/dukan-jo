@@ -12,6 +12,7 @@ import { addMonths, CLOSED_CARTS_NOTE, monthOf, monthsOfPeriod, monthSpan, perio
 import type { VisitStats } from "@/components/visitStats";
 import { cleanPeriod } from "@/components/storeNumbers";
 import { REPORT_TYPES, withoutProfitColumns, type ReportCart } from "@/components/reportColumns";
+import { langOr } from "@/components/langs";
 
 export const dynamic = "force-dynamic";
 
@@ -86,7 +87,7 @@ export const GET = merchantRoute(async (req, me) => {
   if (part === "file") {
     if (!planHas(plan, "reportFiles")) return answer(planRefusal(plan, "reportFiles"), 403);
     const section = Number(sp.get("section"));
-    const lang = sp.get("lang") === "en" ? "en" : "ar";
+    const lang = langOr(sp.get("lang"));
     if (!Number.isInteger(section) || section < 0 || section >= REPORT_TYPES) return answer({ result: "invalid" }, 400);
     const got = await periodFile(period, section, lang, now, src);
     /* without «التكاليف والربح» in his plan, the file has none of those columns (components/reportColumns.ts) */

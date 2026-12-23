@@ -35,6 +35,9 @@ export type CountedOrder = Order & { payment?: "test" | "unpaid" | "paid" };
     - "expected": a store order still on its way (pending, being prepared, out for delivery: cash on
       delivery), or an order he added himself that is still pending */
 export type SaleState = "sale" | "expected" | "none";
+/** Whether a store page order is paid: cash once it is delivered, card or CliQ once the merchant marked it received */
+export const isPaid = (pay: unknown, status: unknown, payment: unknown): boolean => (pay === "cash" ? status === "delivered" : payment === "paid");
+
 /** A test order: placed on the store (or its preview) and paid by card or CliQ, which no payment takes yet, so nothing
     was charged, and he has not marked its payment received. Never a sale, never "expected", never in a money total;
     counted apart only ("test orders not counted"). */

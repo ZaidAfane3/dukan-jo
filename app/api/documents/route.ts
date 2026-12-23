@@ -6,6 +6,7 @@ import { storageFull } from "@/server/media";
 import { inTransaction } from "@/server/tickets";
 import { courierPhoneKey, HOLD_MINUTES, ownCourierPhone } from "@/server/courierProof";
 import { savedMobile } from "@/components/phone";
+import { savedValue, saveLock } from "@/server/store/values";
 
 export const dynamic = "force-dynamic";
 
@@ -109,7 +110,7 @@ async function sendFile(body: Record<string, unknown>, meId: string) {
     /* the account's save lock first (the order a store save takes it in: this lock, then the account row through its
        new keys), then one upload at a time per account, so two sent together can't both slip under a limit. NO KEY
        UPDATE: a save adding a key to store_data only needs to know the account exists, so it never waits on this. */
-    if (kind === "courier_proof") await c.query(`SELECT pg_advisory_xact_lock(71004, ($1::bigint % 2147483647)::int)`, [me.id]);
+    if (kind === "courier_proof") await saveLock(c, me.id);
     await c.query(`SELECT id FROM accounts WHERE id = $1 FOR NO KEY UPDATE`, [me.id]);
     /* a proof is held back (draft) only while the merchant can still take it out with the Undo toast: when the toast's
        countdown ends without an undo, his page sends it (./send) and it lands in Diwan's Documents queue as "waiting".
@@ -123,8 +124,7 @@ async function sendFile(body: Record<string, unknown>, meId: string) {
        save running now either finished before this read or sets the phone of this row after it. */
     let phone: string | null = null;
     if (kind === "courier_proof") {
-      const r = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [me.id]);
-      const saved = ownCourierPhone((r.rows[0]?.value ?? null) as string | null);
+      const saved = ownCourierPhone(await savedValue(c, me.id, "seen-setup"));
       phone = savedMobile(typeof body.partnerPhone === "string" ? body.partnerPhone : "") || saved;
     }
     const n = (await c.query(COUNTS, [me.id, kind])).rows[0];

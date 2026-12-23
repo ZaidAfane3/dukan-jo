@@ -12,6 +12,8 @@ import type { SalesTax } from "@/components/diwan/platformSettings";
 import { plainText } from "./crypto";
 import { markedAt, type MarkBook } from "@/components/closedMonths";
 import { bookOf } from "./closedMarks";
+import { savedValue, savedValues } from "./store/values";
+import { roundFils } from "@/components/moneyText";
 
 /* What the reports need, written when it happens (owner's report rebuild, step 1, 19 Dec 2026; the tables:
    server/schema.ts order_status_history, order_refunds, stock_history; the rules: components/reportFacts.ts). Each
@@ -47,7 +49,7 @@ export async function noteOrderChange(c: Q, o: OrderRef & { field?: "status" | "
 export async function notePartRefund(c: Q, o: OrderRef & { actor: Actor; amount: number; lines: PartLine[] }): Promise<string> {
   const { rows } = await c.query(
     `INSERT INTO order_refunds (account_id, order_no, store_order_id, source, amount, lines, actor) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-    [o.accountId, o.orderNo, o.storeOrderId ?? null, o.storeOrderId ? "store" : "hand", Math.round(o.amount * 1000) / 1000, JSON.stringify(o.lines), o.actor],
+    [o.accountId, o.orderNo, o.storeOrderId ?? null, o.storeOrderId ? "store" : "hand", roundFils(o.amount), JSON.stringify(o.lines), o.actor],
   );
   return String(rows[0].id);
 }
@@ -75,7 +77,7 @@ export async function noteStatusMove(c: Q, o: OrderRef & { from: string | null; 
     if (back.rows[0]?.all_back === true) return;
     await c.query(
       `INSERT INTO order_refunds (account_id, order_no, store_order_id, source, amount, actor) VALUES ($1, $2, $3, $4, $5, $6)`,
-      [o.accountId, o.orderNo, o.storeOrderId ?? null, o.storeOrderId ? "store" : "hand", Math.round(Math.max(0, o.total - Number(back.rows[0]?.n ?? 0)) * 1000) / 1000, o.actor],
+      [o.accountId, o.orderNo, o.storeOrderId ?? null, o.storeOrderId ? "store" : "hand", roundFils(Math.max(0, o.total - Number(back.rows[0]?.n ?? 0))), o.actor],
     );
   } else if (o.from === "refunded") {
     await c.query(
@@ -133,8 +135,7 @@ export async function noteMerchantSave(c: Q, accountId: string | number, set: re
   const products = set.find(([k]) => k === "seen-products");
   if (!orders && !products) return;
   const keys = [...(orders ? ["seen-orders"] : []), ...(products ? ["seen-products"] : [])];
-  const { rows } = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [accountId, keys]);
-  const stored = new Map<string, unknown>(rows.map((r: { key: string; value: string }) => [r.key, r.value]));
+  const stored = await savedValues(c, accountId, keys);
   if (orders) {
     for (const m of handOrderMoves(parse(stored.get("seen-orders")), parse(orders[1]), STATUS_KEYS)) {
       await noteStatusMove(c, { accountId, orderNo: m.orderNo, from: m.from, to: m.to, actor: "merchant", total: m.total });
@@ -176,7 +177,7 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
   const [hist, refunds, saved, marks, back] = await Promise.all([
     c.query(`SELECT id, order_no, store_order_id, source, field, from_value, to_value, changed_at FROM order_status_history WHERE ${which} ORDER BY id`, [accountId, ids]),
     c.query(`SELECT id, order_no, store_order_id, source, amount, lines, refunded_at, undone_at FROM order_refunds WHERE ${which} ORDER BY id`, [accountId, ids]),
-    hand ? c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-orders'`, [accountId]) : Promise.resolve({ rows: [] as { value: string }[] }),
+    hand ? savedValue(c, accountId, "seen-orders") : Promise.resolve(null),
     bookOf(accountId, c as never, book),
     hand ? c.query(`SELECT r.order_no FROM order_returns r WHERE r.account_id = $1 AND ${handAllBackSql("r")}`, [accountId]) : Promise.resolve({ rows: [] as { order_no: number }[] }),
   ]);
@@ -196,7 +197,7 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
   for (const r of refunds.rows) {
     const k = keyOf(r);
     const list = refundsBy.get(k) ?? [];
-    list.push({ amount: Math.round(Number(r.amount) * 1000) / 1000, at: at("r", r.id, r.refunded_at), undoneAt: r.undone_at ? at("u", r.id, r.undone_at) : null, ...(r.lines ? { lines: cleanPartLines(r.lines) ?? [] } : {}) });
+    list.push({ amount: roundFils(Number(r.amount)), at: at("r", r.id, r.refunded_at), undoneAt: r.undone_at ? at("u", r.id, r.undone_at) : null, ...(r.lines ? { lines: cleanPartLines(r.lines) ?? [] } : {}) });
     refundsBy.set(k, list);
   }
   for (const o of store) {
@@ -206,7 +207,7 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
     if (Object.keys(f).length) out.store.set(o.serverId, f);
   }
   if (!hand) return out;
-  const list = parse(saved.rows[0]?.value);
+  const list = parse(saved);
   for (const x of Array.isArray(list) ? list : []) {
     const o = x && typeof x === "object" ? cleanOrder(x as Record<string, unknown>) : null;
     if (!o || out.hand.has(o.id)) continue;
@@ -237,7 +238,7 @@ export async function stockAt(c: Q, accountId: string | number, at: number): Pro
         WHERE account_id = $1 AND changed_at >= $2 ORDER BY product_id, size, colour, id ASC`,
       [accountId, when],
     ),
-    c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]),
+    savedValue(c, accountId, "seen-products"),
   ]);
   /* a size by its name as it is kept now (safeOrder sizeName): a row from before names were cleaned is the same size */
   const key = (p: unknown, s: unknown, col: unknown) => `${Number(p)}|${sizeName(s)}|${String(col ?? "")}`;
@@ -246,7 +247,7 @@ export async function stockAt(c: Q, accountId: string | number, at: number): Pro
   before.rows.sort((a, b) => Number(a.id) - Number(b.id));
   const leaves = new Map<string, { productId: number; stock: number | null }>();
   /* now: every counted stock of his products */
-  const products = parse(saved.rows[0]?.value);
+  const products = parse(saved);
   const live = new Set<number>();
   for (const l of stockLeaves(products ?? []).values()) {
     leaves.set(key(l.productId, l.size, l.colour), { productId: l.productId, stock: l.stock });

@@ -203,7 +203,7 @@ export const NEEDS_WORDS = {
   ar: { tag: "يحتاج ترجمة", why: "غيّرت هذا النص بالإنجليزية. يبقى النص العربي بكلماته القديمة حتى تكتبه من جديد." },
 };
 
-const arCount = (n: number) => (n === 1 ? "نصًا واحدًا" : n === 2 ? "نصّين" : `${n} من النصوص`);
+const arTexts = (n: number) => (n === 1 ? "نصًا واحدًا" : n === 2 ? "نصّين" : `${n} من النصوص`);
 
 export const TRANSLATE_WORDS = {
   en: {
@@ -222,8 +222,8 @@ export const TRANSLATE_WORDS = {
     oneLang: "Your store is in Arabic only: the preview shows it as your customers see it, and the boxes here change its Arabic texts. To write English texts too, choose Arabic and English as the Store language in Store identity.",
   },
   ar: {
-    here: (n: number) => `متجرك بلغتين. عدّلت ${arCount(n)} بالعربية فقط، فالزوار الذين يتصفحون متجرك بالإنجليزية سيرون النص القديم.`,
-    there: (n: number) => `متجرك بلغتين. عدّلت ${arCount(n)} بالإنجليزية فقط، ف${n === 1 ? "اكتبه" : n === 2 ? "اكتبهما" : "اكتبها"} هنا بالعربية أيضًا ليراه الزوار بالعربية.`,
+    here: (n: number) => `متجرك بلغتين. عدّلت ${arTexts(n)} بالعربية فقط، فالزوار الذين يتصفحون متجرك بالإنجليزية سيرون النص القديم.`,
+    there: (n: number) => `متجرك بلغتين. عدّلت ${arTexts(n)} بالإنجليزية فقط، ف${n === 1 ? "اكتبه" : n === 2 ? "اكتبهما" : "اكتبها"} هنا بالعربية أيضًا ليراه الزوار بالعربية.`,
     go: "افتح النسخة الإنجليزية",
     ignore: "تجاهل",
     nowIn: "المصمّم الآن بالعربية لتكتب النصوص بها. لم يضِع شيء من تعديلاتك.",

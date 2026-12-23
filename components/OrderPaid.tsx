@@ -1,25 +1,26 @@
 "use client";
 
 import { useState } from "react";
+import { merchantCall } from "./merchantApi";
 import type { Lang } from "./content";
 import { canMarkPaid, type Row } from "./OrderBoard";
 import { ordersCopy } from "./ordersContent";
 import { stockLines, type StockLine } from "./orderStock";
 import { CONFIRMED_STATUSES } from "./safeOrder";
 import { serverRows } from "./useStoreOrders";
+import { whyRefused } from "./whyRefused";
 
 /* «تم استلام الدفع» / "Payment received" on a card or CliQ order from his public store, the same on the Orders page and
    in the archive: asked first, then the server marks it paid and takes its stock (POST /api/orders/<id>/paid). */
 
-export type PaidAnswer = { ok: true; moved: boolean } | { ok: false; why: "no-stock"; short: StockLine[] } | { ok: false; why: "changed" | "failed" };
+export type PaidAnswer = { ok: true; moved: boolean } | { ok: false; why: "no-stock"; short: StockLine[] } | { ok: false; why: "changed" } | { ok: false; why: "failed"; text: string };
 
-/** Asks the server to mark the order paid. "changed": cancelled meanwhile, or gone */
-export async function sendPaid(serverId: string): Promise<PaidAnswer> {
-  const r = await fetch(`/api/orders/${serverId}/paid`, { method: "POST", credentials: "same-origin" }).catch(() => null);
-  const j = r ? ((await r.json().catch(() => null)) as { result?: unknown; moved?: unknown; short?: unknown } | null) : null;
-  if (r?.ok) return { ok: true, moved: j?.moved === true };
-  if (r?.status === 409 && j?.result === "no-stock") return { ok: false, why: "no-stock", short: stockLines(j.short) };
-  return { ok: false, why: r?.status === 400 || r?.status === 404 ? "changed" : "failed" };
+/** Asks the server to mark the order paid. "changed": cancelled meanwhile, or gone; "failed": `text` says why */
+export async function sendPaid(serverId: string, lang: Lang): Promise<PaidAnswer> {
+  const r = await merchantCall(`/api/orders/${serverId}/paid`, "POST");
+  if (r?.status === 200) return { ok: true, moved: r.data.moved === true };
+  if (r?.status === 409 && r.data.result === "no-stock") return { ok: false, why: "no-stock", short: stockLines(r.data.short) };
+  return r?.status === 400 || r?.status === 404 ? { ok: false, why: "changed" } : { ok: false, why: "failed", text: whyRefused(lang, r) || ordersCopy[lang].payFailed };
 }
 
 /** The order as the server has it now; null when it did not come */

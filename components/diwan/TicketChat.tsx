@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { dateLocale } from "@/components/content";
 import { pickPicture } from "@/components/designer/image";
 import { imageRules, uploadProblemFor } from "@/components/safe";
 import { usePrefs } from "@/components/Prefs";
@@ -14,7 +13,7 @@ import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { ContactButton } from "@/components/diwan/Contact";
 import { ShopAndOwner } from "@/components/diwan/shopBits";
-import { jordanDayKey, jordanText } from "@/components/jordanTime";
+import { jordanDayKey, dateText } from "@/components/jordanTime";
 import { area, Badge, Btn, card, field, Loaded, LoadProblem, refusedWords, SaveBtn, send, useApi, useFmt, useStaff, useT } from "@/components/diwan/ui";
 import { StatefulButton, useSaveState } from "@/components/StatefulButton";
 import { ChatPaneSkeleton, ChatSkeleton } from "@/components/diwan/skeletons";
@@ -23,6 +22,7 @@ import { ticketPicture } from "@/components/diwan/TicketBits";
 import { leftAfter, readDraft, saveDraft, sendingNow, sendOnce, type TicketDraft } from "@/components/diwan/ticketDrafts";
 import { useTicketStream } from "@/components/ticketStream";
 import { CATEGORY, KIND, PRIORITY, PRIORITY_ORDER, STATUS, STATUS_ORDER, systemLine, type TKind, type TPriority, type TStatus } from "@/components/diwan/ticketWords";
+import { STAFF_TEXT } from "../limits";
 
 /* what a ticket's picture may be on the server (server/tickets.ts checkPictures): safe.ts imageRules.ticket */
 const TICKET_PICTURE_RULE = imageRules.ticket;
@@ -127,7 +127,7 @@ function TicketView({ first, embedded, onChanged }: { first: Data; embedded: boo
   const scroller = useRef<HTMLDivElement>(null);
   const { lang } = usePrefs();
   /* a message's time of day, in the page's language (its day is on the line above it) */
-  const time = (v: string) => jordanText(v, dateLocale(lang), { hour: "2-digit", minute: "2-digit" });
+  const time = (v: string) => dateText(v, lang, "time2");
 
   /* Status, priority and assignee show the new choice at once; the server's answer then confirms it (the ticket is
      loaded again) or puts it back with a message. */
@@ -443,7 +443,8 @@ function TicketView({ first, embedded, onChanged }: { first: Data; embedded: boo
           <span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] bg-dk-ink text-[13px] font-bold text-white">
             {initial(merchantName)}
           </span>
-          <div className="min-w-0 flex-1">
+          {/* on a phone the buttons go under the name when beside it they would leave it no room */}
+          <div className="min-w-[8rem] flex-1">
             <b dir="auto" className="block truncate">{merchantName}</b>
             <div className="truncate text-[12px] text-dk-muted">
               <span dir="ltr">#{tk.number}</span> · <bdi>{tk.subject}</bdi>
@@ -621,9 +622,9 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
     const sent: TicketDraft = { text, note, pics };
     const what = { body: text, internal: note, pictures: pics };
     let r: Awaited<ReturnType<typeof send>> = { ok: false, status: 0, data: null };
-    /* one at a time (Enter held down, or pressed again before the box is locked), and each saved once (its key) */
-    const going = sendOnce(number, what, async (requestKey) => {
-      r = await send(`/api/diwan/tickets/${number}/reply`, "POST", { ...what, requestKey });
+    /* one at a time (Enter held down, or pressed again before the box is locked) */
+    const going = sendOnce(number, async () => {
+      r = await send(`/api/diwan/tickets/${number}/reply`, "POST", what);
       const ok = r.ok && r.data?.result === "ok";
       /* only what was sent goes from the draft, also when another ticket is open by now */
       if (ok) saveDraft(who, number, leftAfter(shown.current ? inBox.current : readDraft(who, number), sent));
@@ -765,7 +766,7 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
               if (!e.repeat && !busy) e.currentTarget.form?.requestSubmit();
             }
           }}
-          maxLength={5000}
+          maxLength={STAFF_TEXT.ticketReply}
           aria-label={note ? t("Internal note", "ملاحظة داخلية") : t("Reply to merchant", "الرد على التاجر")}
           placeholder={note ? t("Write a note for the team…", "اكتب ملاحظة للفريق…") : t("Write a reply and press Send…", "اكتب رداً واضغط إرسال…")}
           className={`min-h-[38px] min-w-0 flex-1 resize-none border px-3.5 py-[8px] text-[14px] leading-[1.45] outline-none transition-[border-color,box-shadow,border-radius] placeholder:text-dk-muted focus:border-primary focus:shadow-[0_0_0_3px_rgb(var(--brand)/.2)] ${
@@ -834,11 +835,11 @@ function CannedEditor({ initial, onSaved }: { initial: Canned[]; onSaved: () => 
       {list.map((c, i) => (
         <div key={i} className="space-y-2 rounded-xl bg-card p-3 ring-1 ring-fg/10">
           <div className="flex gap-2">
-            <input className={field} value={c.title} maxLength={80} onChange={(e) => edit(i, "title", e.target.value)} placeholder={t("Title (for staff)", "العنوان (للفريق)")} />
+            <input className={field} value={c.title} maxLength={STAFF_TEXT.cannedTitle} onChange={(e) => edit(i, "title", e.target.value)} placeholder={t("Title (for staff)", "العنوان (للفريق)")} />
             <Btn kind="ghost" type="button" onClick={() => setList((l) => l.filter((_, j) => j !== i))}>{t("Remove", "حذف")}</Btn>
           </div>
-          <textarea className={area} rows={3} dir="ltr" value={c.body_en} maxLength={3000} onChange={(e) => edit(i, "body_en", e.target.value)} placeholder={t("Text in English", "النص بالإنجليزية")} />
-          <textarea className={area} rows={3} dir="rtl" value={c.body_ar} maxLength={3000} onChange={(e) => edit(i, "body_ar", e.target.value)} placeholder={t("Text in Arabic", "النص بالعربية")} />
+          <textarea className={area} rows={3} dir="ltr" value={c.body_en} maxLength={STAFF_TEXT.cannedBody} onChange={(e) => edit(i, "body_en", e.target.value)} placeholder={t("Text in English", "النص بالإنجليزية")} />
+          <textarea className={area} rows={3} dir="rtl" value={c.body_ar} maxLength={STAFF_TEXT.cannedBody} onChange={(e) => edit(i, "body_ar", e.target.value)} placeholder={t("Text in Arabic", "النص بالعربية")} />
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-2">

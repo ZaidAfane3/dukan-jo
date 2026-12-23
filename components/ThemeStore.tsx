@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { brandName, dateLocale } from "./content";
+import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { PreviewWindow } from "./ThemePopup";
@@ -20,15 +20,13 @@ import { DkIcon } from "./dash/Icon";
 import { EmptyState } from "./dash/EmptyState";
 import { usePageTitle } from "./pageTitle";
 import { PaymentMark } from "./PaymentMethodIcon";
+import { jodText } from "./moneyText";
+import { useLeaveGuard } from "./leaveGuard";
+import type { Said } from "./merchantApi";
+import { whyRefused } from "./whyRefused";
 
-/** A theme's price: JOD has 3 decimals (fils), so up to 3 decimals and no trailing zeros (12.345, 12.5, 12), in the dates'
-    locale (Western digits in Arabic too). As the mock-up writes it (themes-account.js TA.price): «39 د.أ» in Arabic,
-    "JOD 39" in English. A free theme says so. */
-export const priceText = (n: number, lang: "en" | "ar", free: string) => {
-  if (n === 0) return free;
-  const num = Number(n).toLocaleString(dateLocale(lang), { minimumFractionDigits: 0, maximumFractionDigits: 3 });
-  return lang === "ar" ? `${num} د.أ` : `JOD ${num}`;
-};
+/** A theme's price: "39 JOD" / «39 د.أ». A free theme says so. */
+export const priceText = (n: number, lang: "en" | "ar", free: string) => (n === 0 ? free : jodText(Number(n), lang));
 
 /* The theme checkout's ways to pay, each shown by its logo; only the ones Bastah's staff have on in Diwan (platform
    settings) are offered */
@@ -157,7 +155,7 @@ export function ThemeStore() {
         {withPrice && (
           <>
             {" · "}
-            <span dir="ltr" className="[unicode-bidi:isolate]">{priceText(t.price, lang, w.store.free)}</span>
+            <span dir="auto" className="[unicode-bidi:isolate]">{priceText(t.price, lang, w.store.free)}</span>
           </>
         )}
       </button>
@@ -249,7 +247,7 @@ export function ThemeStore() {
                               {free ? w.store.free : w.store.ownedShort}
                             </span>
                           ) : (
-                            <span dir="ltr" className="text-[14px] text-muted [unicode-bidi:isolate] sm:text-[16px]">{priceText(t.price, lang, w.store.free)}</span>
+                            <span dir="auto" className="text-[14px] text-muted [unicode-bidi:isolate] sm:text-[16px]">{priceText(t.price, lang, w.store.free)}</span>
                           )}
                           {isFeatured(t.id) && <span className="rounded-full border border-control px-2 py-0.5 text-[11.5px] font-semibold text-muted">{w.store.featured}</span>}
                         </div>
@@ -358,7 +356,7 @@ export function ThemeStore() {
                     <button type="button" onClick={() => { const t = previewing; setPreviewing(null); buy(t); }} className={`${buyBtn} h-12 px-[22px] text-sm`}>
                       <span aria-hidden className={shine} />
                       <BagIcon />
-                      {w.store.buy} · <span dir="ltr" className="[unicode-bidi:isolate]">{priceText(previewing.price, lang, w.store.free)}</span>
+                      {w.store.buy} · <span dir="auto" className="[unicode-bidi:isolate]">{priceText(previewing.price, lang, w.store.free)}</span>
                     </button>
                   )}
                 </div>
@@ -390,7 +388,7 @@ export function ThemeStore() {
               /* staff took it out of the store in Diwan since the page asked: the list is asked again so its card goes */
               if (r.why === "gone") await refreshCatalog(true);
               /* the browser is signed in to another account now: the tab is already leaving (themes.ts buyTheme) */
-              return r.why === "other-account" ? "failed" : r.why;
+              return r.why === "other-account" || r.why === "failed" ? { said: r.said } : r.why;
             }}
           />
         )}
@@ -580,7 +578,7 @@ function SidePanel({ children, onClose, label }: { children: React.ReactNode; on
   );
 }
 
-type Refusal = "method-off" | "failed" | "price-changed" | "gone";
+type Refusal = "method-off" | "price-changed" | "gone" | { said: Said };
 
 /* The checkout. Prototype: it asks for nothing and takes nothing; it only adds the theme to My themes. */
 function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () => void; onDone: (method: ThemePay | undefined) => Promise<Refusal | null> }) {
@@ -610,6 +608,8 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
     }, 1200);
   };
   const close = step === "paying" ? () => {} : onClose;
+  /* nothing leaves the page before the purchase has its answer */
+  useLeaveGuard(false, step === "paying");
 
   return (
     <SidePanel onClose={close} label={w.checkout.title}>
@@ -667,7 +667,7 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
                 {!offered.length && <p role="alert" className="text-sm text-[#c0362c]">{w.checkout.noMethod}</p>}
                 <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-labelledby="theme-pay-label">
                   {offered.map((m) => (
-                    <button key={m} type="button" role="radio" aria-checked={method === m} disabled={step === "paying"} onClick={() => setMethod(m)} className={`flex items-center gap-2.5 rounded-[18px] border bg-card p-3.5 text-start text-sm font-semibold transition duration-300 hover:bg-soft ${method === m ? "border-dk-ink shadow-[0_0_0_1px_rgb(var(--dark))]" : "border-dk-line"}`}>
+                    <button key={m} type="button" role="radio" aria-checked={method === m} disabled={step === "paying"} onClick={() => (setMethod(m), setRefused((x) => (x === "price-changed" ? x : null)))} className={`flex items-center gap-2.5 rounded-[18px] border bg-card p-3.5 text-start text-sm font-semibold transition duration-300 hover:bg-soft ${method === m ? "border-dk-ink shadow-[0_0_0_1px_rgb(var(--dark))]" : "border-dk-line"}`}>
                       <PaymentMark method={m} name={w.checkout.methods[m]} size={24} />
                       <span aria-hidden className={`ms-auto h-[18px] w-[18px] shrink-0 rounded-full transition-[border] duration-300 ${method === m ? "border-[6px] border-dk-ink" : "border-2 border-control"}`} />
                     </button>
@@ -677,11 +677,11 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
                 {method && payNote(platform, method, lang) && <p dir="auto" className="mt-2 text-xs text-muted">{payNote(platform, method, lang)}</p>}
               </>
             )}
-            {refused && <p role="alert" className="mt-3 text-sm text-[#c0362c]">{refused === "method-off" ? w.checkout.methodOff : refused === "price-changed" ? w.checkout.priceChanged : refused === "gone" ? w.checkout.gone : w.checkout.failed}</p>}
+            {refused && <p role="alert" className="mt-3 text-sm text-[#c0362c]">{refused === "method-off" ? w.checkout.methodOff : refused === "price-changed" ? w.checkout.priceChanged : refused === "gone" ? w.checkout.gone : whyRefused(lang, refused.said) || w.checkout.failed}</p>}
 
             <div className="mt-[22px] flex items-center justify-between border-t border-dashed border-dk-line pt-4">
               <span className="text-[13px] text-muted">{w.checkout.total}</span>
-              <b dir="ltr" className="text-lg font-bold">{priceText(theme.price, lang, w.store.free)}</b>
+              <b dir="auto" className="text-lg font-bold">{priceText(theme.price, lang, w.store.free)}</b>
             </div>
             {!free && <p className="mt-3 text-xs text-muted">{w.checkout.note}</p>}
           </div>
@@ -695,7 +695,7 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
               ) : free ? (
                 w.checkout.getFree
               ) : (
-                <>{w.checkout.pay} · <span dir="ltr" className="[unicode-bidi:isolate]">{priceText(theme.price, lang, w.store.free)}</span></>
+                <>{w.checkout.pay} · <span dir="auto" className="[unicode-bidi:isolate]">{priceText(theme.price, lang, w.store.free)}</span></>
               )}
             </button>
           </footer>

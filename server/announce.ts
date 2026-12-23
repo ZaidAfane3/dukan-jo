@@ -1,5 +1,6 @@
 import { cleanLine, cleanLines } from "@/components/safe";
-import { cleanAudience } from "./audience";
+import { cleanAudience, cleanWhen } from "./audience";
+import { STAFF_TEXT } from "@/components/limits";
 
 /* Announcements: who they are for, and how a merchant's bell finds them. Each announcement has one row in notifications
    (account_id NULL, kind 'announcement'), made with it; a merchant who reads or dismisses it gets a notification_reads row
@@ -42,18 +43,11 @@ export type AnnouncementInput = {
   audience: Audience; banner: boolean; startsAt: Date; endsAt: Date | null;
 };
 
-const date = (v: unknown): Date | null | undefined => {
-  if (v === null || v === undefined || v === "") return null;
-  if (typeof v !== "string" || v.length > 40) return undefined;
-  const d = new Date(v);
-  return Number.isNaN(d.getTime()) || d.getFullYear() < 2020 || d.getFullYear() > 2100 ? undefined : d;
-};
-
 /** Checks an announcement from Diwan's form. Gives it cleaned, or the name of the first wrong field. Chosen shops are
     checked against the database (unknown ones are refused). */
 export async function cleanAnnouncement(b: Record<string, unknown>, draft = false): Promise<AnnouncementInput | { bad: string }> {
-  const titleEn = cleanLine(b.titleEn, 120), titleAr = cleanLine(b.titleAr, 120);
-  const bodyEn = cleanLines(b.bodyEn, 2000), bodyAr = cleanLines(b.bodyAr, 2000);
+  const titleEn = cleanLine(b.titleEn, STAFF_TEXT.announceTitle), titleAr = cleanLine(b.titleAr, STAFF_TEXT.announceTitle);
+  const bodyEn = cleanLines(b.bodyEn, STAFF_TEXT.announceBody), bodyAr = cleanLines(b.bodyAr, STAFF_TEXT.announceBody);
   /* a draft is work in progress: it may miss a language or its text, but it needs a title in one of them so the list can
      name it. Publishing checks everything. */
   if (draft) {
@@ -64,8 +58,8 @@ export async function cleanAnnouncement(b: Record<string, unknown>, draft = fals
     if (!bodyEn) return { bad: "bodyEn" };
     if (!bodyAr) return { bad: "bodyAr" };
   }
-  const startsAt = date(b.startsAt);
-  const endsAt = date(b.endsAt);
+  const startsAt = cleanWhen(b.startsAt);
+  const endsAt = cleanWhen(b.endsAt);
   if (startsAt === undefined) return { bad: "startsAt" };
   if (endsAt === undefined) return { bad: "endsAt" };
   const start = startsAt ?? new Date();

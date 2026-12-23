@@ -1,4 +1,4 @@
-import { daysWords } from "./returnsContent";
+import { spanText } from "./arCount";
 
 /* What a store's pages promise about returns, in one place: every line Bastah itself wrote (the themes' boxes, bars and
    words strips, the automatic policy, the invoice's sample) says the days the store's return settings accept
@@ -14,7 +14,7 @@ export type ReturnDays = number | null | undefined;
 export const returnDaysOf = (s: { on: boolean; ask: boolean; days: number }): number | null => (s.on && s.ask ? s.days : null);
 
 /** "within 7 days" / «خلال 7 أيام» («خلال يومين» after the word) */
-export const withinDays = (n: number, lang: Lang): string => (lang === "ar" ? `خلال ${n === 2 ? "يومين" : daysWords(n, "ar")}` : `within ${daysWords(n, "en")}`);
+export const withinDays = (n: number, lang: Lang): string => (lang === "ar" ? `خلال ${spanText(n, "day", lang, { alone: true })}` : `within ${spanText(n, "day", lang)}`);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /* the words compared: digits as 0-9, every spelling of «يومًا» the same */

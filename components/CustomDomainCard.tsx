@@ -6,14 +6,14 @@ import { isPlanId } from "./plans";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyButton } from "./CopyButton";
 import { cleanDomain, DEFAULT_DOMAIN_IP, DEFAULT_DOMAIN_TARGET, domainForPeople, isRootDomain, recordName, type DomainInfo, type DomainProblem, type DomainState, type WwwState } from "./customDomain";
-import { dateLocale, type Lang } from "./content";
-import { jordanText } from "./jordanTime";
+import { type Lang } from "./content";
+import { dateText } from "./jordanTime";
 import { demoActive, demoOffText } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
+import { whyRefused } from "./whyRefused";
 import { usePublicSettings } from "./platformPublic";
 import { signInAddress } from "./safe";
 import { useLeaveGuard } from "./leaveGuard";
-import { accountHeader } from "./serverSync";
 import { Skeleton } from "./Skeleton";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 
@@ -235,10 +235,10 @@ export function CustomDomainCard({ lang }: { lang: Lang }) {
     setMode(demoActive() ? "tour" : onServer() ? "server" : "guest");
   }, []);
 
-  /* one call to app/api/shop/domain, with the account it is for (serverSync.ts accountHeader) */
+  /* one call to app/api/shop/domain */
   const call = useCallback(
     async (method: "GET" | "PUT" | "POST" | "DELETE", body?: unknown): Promise<Said> => {
-      const r = await merchantCall("/api/shop/domain", method, body, accountHeader());
+      const r = await merchantCall("/api/shop/domain", method, body);
       if (!r) return { error: c.failed };
       const d = r.data;
       if (r.status === 429) return { error: c.slow };
@@ -250,7 +250,7 @@ export function CustomDomainCard({ lang }: { lang: Lang }) {
         return { error: `${planLockWords[lang].title("ownDomain", isPlanId(d.plan) ? d.plan : null)}.` };
       }
       if (r.status === 400 && d.result === "invalid") return { error: c.why[d.why as DomainProblem] ?? c.why.shape };
-      if (r.status !== 200 && !(r.status === 404 && d.result === "none")) return { error: c.failed };
+      if (r.status !== 200 && !(r.status === 404 && d.result === "none")) return { error: whyRefused(lang, r) || c.failed };
       return {
         domain: (d.domain as DomainInfo | null) ?? null,
         target: typeof d.target === "string" ? d.target : DEFAULT_DOMAIN_TARGET,
@@ -392,7 +392,7 @@ export function CustomDomainCard({ lang }: { lang: Lang }) {
           { type: "CNAME", name: "www", value: target, ok: info.www === "found" },
         ]
       : [{ type: "CNAME", name: rec.name, value: target, ok: !!info.verifiedAt }];
-  const when = (iso: string) => jordanText(iso, dateLocale(lang), { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" });
+  const when = (iso: string) => dateText(iso, lang, "dayMonthShortTime");
   const detail = !info
     ? ""
     : info.status === "error"
@@ -589,7 +589,7 @@ export function CustomDomainCard({ lang }: { lang: Lang }) {
               <p id="domain-rm-text" className="mt-1 text-sm text-fg/80">{c.removeText}</p>
               <div className="mt-4 flex flex-wrap gap-3">
                 <StatefulButton type="button" autoFocus state={removing.state} onClick={() => void remove()} className="h-10 rounded-full bg-btn-ink px-5 text-[13px] font-semibold text-white transition enabled:hover:bg-btn-ink-hover">{c.removeYes}</StatefulButton>
-                <button type="button" disabled={removing.state === "loading"} onClick={() => setConfirming(false)} className="h-10 rounded-full border border-dk-line bg-white px-5 text-[13px] font-semibold transition enabled:hover:bg-dk-soft disabled:opacity-60">{c.cancel}</button>
+                <button type="button" disabled={removing.state === "loading"} onClick={() => (setConfirming(false), setSayError(""))} className="h-10 rounded-full border border-dk-line bg-white px-5 text-[13px] font-semibold transition enabled:hover:bg-dk-soft disabled:opacity-60">{c.cancel}</button>
               </div>
             </div>
           )}

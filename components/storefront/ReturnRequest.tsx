@@ -10,21 +10,22 @@
    then follows the request. All in the store's own colours, fonts and corners (--sf-*). */
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { sendChange } from "../sendChange";
+import { useSaid, useSending } from "../useSending";
 import { FileDrop } from "../FileDrop";
 import { pickPicture } from "../designer/image";
 import { codeDigits } from "../digits";
-import { dateLocale } from "../content";
 import { PaymentMark } from "../PaymentMethodIcon";
 import { longCode, LongCodeInput, longReady } from "../LongCode";
 import { imageRules } from "../safe";
 import { colourName } from "../safeOrder";
 import { lineName } from "../productWords";
-import { JORDAN_TZ } from "../jordanTime";
+import { dateText } from "../jordanTime";
 import { RETURN_NOTE_MAX, RETURN_PHOTOS, RETURN_REASONS, type ReturnReason, type ReturnState } from "../returnRules";
 import { daysWords, RETURN_REASON_WORDS, RETURN_STATE_CUSTOMER } from "../returnsContent";
 import type { CustomerOrder } from "@/server/returns";
-import { currency, moneyIn } from "./parts";
 import { useStoreTone } from "./storeTone";
+import { Jod } from "../Jod";
 
 type Lang = "ar" | "en";
 export type ReturnPolicy = { title: string; text: string } | null;
@@ -189,10 +190,10 @@ const stillThere = (picked: Draft["picked"], o: CustomerOrder): Draft["picked"] 
 /** The kept draft for the order just opened, or null: never another order's, nor another store's */
 export const draftFor = (d: Draft | null, slug: string, o: CustomerOrder): Draft | null => (d && d.slug === slug && d.number === o.number ? { ...d, picked: stillThere(d.picked, o) } : null);
 
-type Reply = { status: number; json: (Record<string, unknown> & { order?: CustomerOrder }) | null };
+type Reply = { /* 0: no answer came */ status: number; json: (Record<string, unknown> & { order?: CustomerOrder }) | null };
 async function ask(slug: string, what: string, body: unknown): Promise<Reply> {
-  const r = await fetch(`/api/public/store/${encodeURIComponent(slug)}/return${what}`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", accept: "application/json" }, body: JSON.stringify(body) });
-  return { status: r.status, json: (await r.json().catch(() => null)) as Reply["json"] };
+  const r = await sendChange(`/api/public/store/${encodeURIComponent(slug)}/return${what}`, "POST", body, /* only reads the order: always asked anew */ { fresh: what === "/open" });
+  return { status: r.status, json: r.data as Reply["json"] };
 }
 const digits = (v: string) => v.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "");
 
@@ -209,7 +210,7 @@ export async function sendReturn(slug: string, who: Key, d: Draft): Promise<{ or
     const now = await ask(slug, "/open", who);
     return now.json?.order ? { order: now.json.order } : now.status === 404 ? { lost: true } : { error: now.status === 429 ? "slow" : "net" };
   }
-  return { error: r.status === 429 ? "slow" : r.json?.result === "full" ? "full" : r.json?.result === "photos" ? "photoBad" : "failed" };
+  return { error: r.status === 0 ? "net" : r.status === 429 ? "slow" : r.json?.result === "full" ? "full" : r.json?.result === "photos" ? "photoBad" : "failed" };
 }
 /* what the address says after its "#" */
 function keyInAddress(): Key | null {
@@ -231,27 +232,27 @@ export function ReturnRequest({ slug, lang, prices, compact, policy, onClose }: 
   const [number, setNumber] = useState("");
   const [just, setJust] = useState(false);
 
+  /* the address opened last: a slower answer about the one before it never shows over it */
+  const opening = useRef(0);
   const open = async () => {
+    const mine = ++opening.current;
     const k = keyInAddress();
     if (!k) return setState("find");
     setState("loading");
-    try {
-      const r = await ask(slug, "/open", k);
-      if (r.json?.order) {
-        const o = r.json.order;
-        setKey(k);
-        setDraft((d) => draftFor(d, slug, o));
-        setOrder(o);
-        return setState("order");
-      }
-      if (r.status !== 404) return setState(r.status === 429 ? "slow" : "net");
-      /* not signed in (or not his): his number is already in the form, and a code opens it */
-      if ("number" in k) setNumber(String(k.number));
-      setEnded("token" in k ? "ended" : null);
-      setState("find");
-    } catch {
-      setState("net");
+    const r = await ask(slug, "/open", k);
+    if (mine !== opening.current) return;
+    if (r.json?.order) {
+      const o = r.json.order;
+      setKey(k);
+      setDraft((d) => draftFor(d, slug, o));
+      setOrder(o);
+      return setState("order");
     }
+    if (r.status !== 404) return setState(r.status === 429 ? "slow" : "net");
+    /* not signed in (or not his): his number is already in the form, and a code opens it */
+    if ("number" in k) setNumber(String(k.number));
+    setEnded("token" in k ? "ended" : null);
+    setState("find");
   };
   useEffect(() => {
     void open();
@@ -328,8 +329,9 @@ export function Find({ slug, lang, ended, number, setNumber, onFound }: { slug: 
   /* the code is one of letters and digits, sent when many were asked for (server/longCodes.ts). The answer never says
      so (it would tell whether the order exists): he says it, or pastes it. */
   const [long, setLong] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  /* (the number and the code can't change while they are sent: what the page says next is about them) */
+  const form = useSending();
+  const [error, setError] = useSaid([step, number, code, long]);
   const [wait, setWait] = useState(0);
   const codeBox = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -340,43 +342,34 @@ export function Find({ slug, lang, ended, number, setNumber, onFound }: { slug: 
   useEffect(() => {
     if (step === "code") codeBox.current?.focus({ preventScroll: true });
   }, [step, long]);
-  const run = async (fn: () => Promise<void>) => {
+  const send = async () => {
+    if (!Number(number)) return setError(w.numberBad);
     setError("");
-    setBusy(true);
-    try {
-      await fn();
-    } catch {
-      setError(w.net);
-    } finally {
-      setBusy(false);
-    }
+    const r = await form.send(() => ask(slug, "/code", { number, lang }));
+    if (!r) return;
+    if (r.json?.result !== "sent") return setError(r.status === 429 ? w.slow : w.net);
+    form.reset();
+    setStep("code");
+    setCode("");
+    setWait(typeof r.json.again === "number" ? r.json.again : 60);
   };
-  const send = () =>
-    !Number(number)
-      ? setError(w.numberBad)
-      : void run(async () => {
-          const r = await ask(slug, "/code", { number, lang });
-          if (r.json?.result !== "sent") return setError(r.status === 429 ? w.slow : w.net);
-          setStep("code");
-          setCode("");
-          setWait(typeof r.json.again === "number" ? r.json.again : 60);
-        });
-  const check = () =>
-    !(long ? longReady(code) : /^\d{6}$/.test(code))
-      ? setError(long ? w.longBad : w.codeBad)
-      : void run(async () => {
-          const r = await ask(slug, "/verify", { number, code });
-          if (r.json?.order && typeof r.json.token === "string") return onFound(r.json.token, r.json.order);
-          setError(r.status === 429 ? w.slow : r.status === 401 || r.status === 400 ? w.wrong : w.net);
-        });
+  const check = async () => {
+    if (!(long ? longReady(code) : /^\d{6}$/.test(code))) return setError(long ? w.longBad : w.codeBad);
+    setError("");
+    const r = await form.send(() => ask(slug, "/verify", { number, code }));
+    if (!r) return;
+    if (r.json?.order && typeof r.json.token === "string") return onFound(r.json.token, r.json.order);
+    setError(r.status === 429 ? w.slow : r.status === 401 || r.status === 400 ? w.wrong : w.net);
+  };
   return (
     <form
+      ref={form.hold}
       noValidate
       className={`${card} p-6 sm:p-8`}
       style={cardStyle}
       onSubmit={(e) => {
         e.preventDefault();
-        if (!busy) (step === "number" ? send : check)();
+        void (step === "number" ? send : check)();
       }}
     >
       {ended && step === "number" && <p role="status" className="mb-4 px-4 py-3 text-sm" style={{ background: TINT, ...ri }}>{w[ended]}</p>}
@@ -384,19 +377,18 @@ export function Find({ slug, lang, ended, number, setNumber, onFound }: { slug: 
         <>
           <p className="mb-5 text-sm leading-relaxed opacity-80">{w.find}</p>
           <label htmlFor="ret-number" className="mb-2 block text-sm font-bold">{w.number}</label>
-          <input id="ret-number" dir="ltr" inputMode="numeric" autoComplete="off" maxLength={10} placeholder="1042" value={number} onChange={(e) => { setNumber(digits(e.target.value)); setError(""); }} aria-invalid={!!error || undefined} className={field} style={ri} />
+          <input id="ret-number" dir="ltr" inputMode="numeric" autoComplete="off" maxLength={10} placeholder="1042" value={number} onChange={(e) => setNumber(digits(e.target.value))} aria-invalid={!!error || undefined} className={field} style={ri} />
         </>
       ) : (
         <>
           <p className="mb-5 text-sm leading-relaxed">{w.sent.replace("{n}", `\u2066#${number}\u2069`)}</p>
           <label htmlFor="ret-code" className="mb-2 block text-sm font-bold">{long ? w.codeLong : w.code}</label>
           {long ? (
-            <LongCodeInput ref={codeBox} id="ret-code" value={code} onChange={(v) => { setCode(v); setError(""); }} aria-invalid={!!error || undefined} className={`${field} text-lg font-bold`} style={ri} />
+            <LongCodeInput ref={codeBox} id="ret-code" value={code} onChange={setCode} aria-invalid={!!error || undefined} className={`${field} text-lg font-bold`} style={ri} />
           ) : (
           <input
             ref={codeBox} id="ret-code" dir="ltr" inputMode="numeric" autoComplete="one-time-code" placeholder="••••••" value={code}
             onChange={(e) => {
-              setError("");
               if (/[a-z]/i.test(e.target.value)) {
                 setLong(true);
                 setCode(longCode(e.target.value));
@@ -404,17 +396,17 @@ export function Find({ slug, lang, ended, number, setNumber, onFound }: { slug: 
             }} aria-invalid={!!error || undefined} className={`${field} text-center text-xl font-bold tracking-[0.5em]`} style={ri}
           />
           )}
-          <button type="button" onClick={() => { setLong(!long); setCode(""); setError(""); }} className={`${linkCls} mt-3 text-sm`}>{long ? w.toDigits : w.toLong}</button>
+          <button type="button" onClick={() => { setLong(!long); setCode(""); }} className={`${linkCls} mt-3 text-sm`}>{long ? w.toDigits : w.toLong}</button>
         </>
       )}
       {error && <p role="alert" className="mt-3 text-sm font-semibold" style={{ color: RED }}>{error}</p>}
-      <button type="submit" disabled={busy} className={`${primaryBtn} mt-6 w-full`} style={primaryStyle}>
-        {busy ? (step === "number" ? w.sending : w.checking) : step === "number" ? w.send : w.confirm}
+      <button type="submit" disabled={form.busy} data-save-state="" className={`${primaryBtn} mt-6 w-full`} style={primaryStyle}>
+        {form.busy ? (step === "number" ? w.sending : w.checking) : step === "number" ? w.send : w.confirm}
       </button>
       {step === "code" ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
-          <button type="button" disabled={wait > 0 || busy} onClick={send} className={linkCls}>{wait > 0 ? w.againIn.replace("{s}", String(wait)) : w.again}</button>
-          <button type="button" onClick={() => { setStep("number"); setError(""); }} className="font-semibold opacity-70 hover:underline">{w.other}</button>
+          <button type="button" disabled={wait > 0 || form.busy} onClick={() => void send()} className={linkCls}>{wait > 0 ? w.againIn.replace("{s}", String(wait)) : w.again}</button>
+          <button type="button" onClick={() => setStep("number")} className="font-semibold opacity-70 hover:underline">{w.other}</button>
         </div>
       ) : null}
       <p className="mt-5 text-xs leading-relaxed opacity-70">{w.noEmail}</p>
@@ -435,21 +427,18 @@ function Picture({ src, className = "h-16 w-16" }: { src?: string; className?: s
 
 export function OrderView({ slug, lang, prices, compact, order, who, policy, just, draft, onOrder, onLost }: { slug: string; lang: Lang; prices: Lang; compact: boolean; order: CustomerOrder; who: Key; policy: ReturnPolicy; just: boolean; /* what he had in the form before a new code opened this order again */ draft: Draft | null; onOrder: (o: CustomerOrder) => void; onLost: (d: Draft) => void }) {
   const w = W[lang];
-  const money = (n: number): ReactNode => <bdi>{moneyIn(n, prices)} {currency(prices)}</bdi>;
-  const day = (t: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", timeZone: JORDAN_TZ }).format(t);
+  const money = (n: number): ReactNode => <Jod n={n} lang={prices} curAs="span" />;
+  const day = (t: number) => dateText(t, lang, "dayMonth");
   const [picked, setPicked] = useState<Draft["picked"]>(draft?.picked ?? {});
   const [reason, setReason] = useState<ReturnReason | null>(draft?.reason ?? null);
   const [note, setNote] = useState(draft?.note ?? "");
   const [photos, setPhotos] = useState<string[]>(draft?.photos ?? []);
   const [reading, setReading] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const form = useRef<HTMLDivElement>(null);
-  const tone = useStoreTone(form, true);
+  /* (nothing in the form changes while it is sent: what the store got is what he sees) */
+  const form = useSending();
+  const tone = useStoreTone(form.hold, true);
   const chosen = Object.entries(picked).filter(([, q]) => q > 0);
-  /* the form as it is now, for an answer that comes later: what he wrote while it was being sent is kept too */
-  const mine = useRef<Draft | null>(null);
-  useEffect(() => void (mine.current = { slug, number: order.number, picked, reason, note, photos }));
 
   const add = async (files: File[]) => {
     setReading(true);
@@ -465,22 +454,16 @@ export function OrderView({ slug, lang, prices, compact, order, who, policy, jus
     if (!chosen.length) return setError(w.pick);
     if (!reason) return setError(w.pickWhy);
     setError("");
-    setBusy(true);
-    try {
-      const d: Draft = { slug, number: order.number, picked, reason, note, photos };
-      const r = await sendReturn(slug, who, d);
-      if ("lost" in r) return onLost(mine.current ?? d);
-      if ("error" in r) return setError(w[r.error]);
-      if (r.order.state === "ok") {
-        setPicked((p) => stillThere(p, r.order));
-        setError(w.changed);
-      }
-      onOrder(r.order);
-    } catch {
-      setError(w.net);
-    } finally {
-      setBusy(false);
+    const d: Draft = { slug, number: order.number, picked, reason, note, photos };
+    const r = await form.send(() => sendReturn(slug, who, d));
+    if (!r) return;
+    if ("lost" in r) return onLost(d);
+    if ("error" in r) return setError(w[r.error]);
+    if (r.order.state === "ok") {
+      setPicked((p) => stillThere(p, r.order));
+      setError(w.changed);
     }
+    onOrder(r.order);
   };
 
   const nameOf = (i: number) => {
@@ -512,7 +495,7 @@ export function OrderView({ slug, lang, prices, compact, order, who, policy, jus
               {r.lines.map((l) => (
                 <li key={l.i} className="flex min-w-0 max-w-full items-center gap-3 text-sm">
                   <Picture src={order.lines[l.i]?.image} className="h-14 w-14" />
-                  <span className="min-w-0"><b className="block truncate"><bdi>{nameOf(l.i)}</bdi></b><span dir="ltr" className="opacity-65">×{l.q}</span></span>
+                  <span className="min-w-0"><b className="block truncate"><bdi className="cut-end">{nameOf(l.i)}</bdi></b><span dir="ltr" className="opacity-65">×{l.q}</span></span>
                 </li>
               ))}
             </ul>
@@ -542,7 +525,7 @@ export function OrderView({ slug, lang, prices, compact, order, who, policy, jus
       )}
 
       {order.state === "ok" && (
-        <div ref={form} className={`${card} grid gap-7 ${compact ? "p-5" : "p-8"}`} style={{ ...cardStyle, ...tone }}>
+        <div ref={form.hold} className={`${card} grid gap-7 ${compact ? "p-5" : "p-8"}`} style={{ ...cardStyle, ...tone }}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-lg font-extrabold">{w.order.split("{n}")[0]}<bdi dir="ltr">#{order.number}</bdi></h2>
             {order.until && <p className="text-sm opacity-75">{w.until.replace("{d}", day(order.until - 1))}</p>}
@@ -609,7 +592,7 @@ export function OrderView({ slug, lang, prices, compact, order, who, policy, jus
                       <span key={i} className="relative block aspect-square overflow-hidden" style={ri}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={p} alt="" className="h-full w-full object-cover" />
-                        <button type="button" onClick={() => setPhotos((l) => l.filter((_, k) => k !== i))} aria-label={w.remove} className="absolute end-1 top-1 grid h-7 w-7 place-items-center rounded-full bg-black/70 text-sm text-white">×</button>
+                        <button type="button" onClick={() => { setPhotos((l) => l.filter((_, k) => k !== i)); setError(""); }} aria-label={w.remove} className="absolute end-1 top-1 grid h-7 w-7 place-items-center rounded-full bg-black/70 text-sm text-white">×</button>
                       </span>
                     ))
                   : undefined
@@ -630,7 +613,7 @@ export function OrderView({ slug, lang, prices, compact, order, who, policy, jus
 
           <div>
             {error && <p role="alert" className="mb-3 text-sm font-semibold" style={{ color: RED }}>{error}</p>}
-            <button type="button" disabled={busy || reading} onClick={() => void send()} className={`${primaryBtn} w-full`} style={primaryStyle}>{busy ? w.submitting : w.submit}</button>
+            <button type="button" disabled={form.busy || reading} data-save-state="" onClick={() => void send()} className={`${primaryBtn} w-full`} style={primaryStyle}>{form.busy ? w.submitting : w.submit}</button>
           </div>
         </div>
       )}

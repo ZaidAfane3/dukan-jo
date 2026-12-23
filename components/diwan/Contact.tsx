@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CopyGlyph, CopyStatus, CopyWords, copyWords, useCopyFeedback } from "../CopyButton";
 import { Dialog, tell } from "./dialogs";
 import { askOwnPassword, passwordAgainWords } from "./passwordAgain";
-import { Btn, send, useT } from "./ui";
+import { Btn, refusedWords, send, useT } from "./ui";
 
 /* A merchant's contact details stay out of sight on Diwan's cards: a "Contact" button opens them in a small pop-up that
    only lists them; clicking one copies it (no separate write, call, WhatsApp or copy buttons: the owner's call,
@@ -33,14 +33,14 @@ export async function askShopContacts(t: T, shopId: string, known: ContactInfo =
     confirm: t("Show", "إظهار"),
   });
   if (myPassword === null) return null;
-  const r = await send(`/api/diwan/shops/${encodeURIComponent(shopId)}/contacts`, "POST", { myPassword });
+  const r = await send(`/api/diwan/shops/${encodeURIComponent(shopId)}/contacts`, "POST", { myPassword }, { fresh: true });
   if (r.ok && r.data?.result === "ok") return { ...known, owner: known.owner || r.data.owner, email: r.data.email, phone: r.data.phone };
   if (r.status !== 401)
     await tell({
       title: t("Contacts not shown", "لم تظهر بيانات التواصل"),
       body:
         passwordAgainWords(t, r.data, { showing: true }) ??
-        (r.status === 404 ? t("This store was not found.", "لم يُعثر على هذا المتجر.") : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا.")),
+        (r.status === 404 ? t("This store was not found.", "لم يُعثر على هذا المتجر.") : (refusedWords(t, r) ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."))),
     });
   return null;
 }

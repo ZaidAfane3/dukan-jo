@@ -1,3 +1,4 @@
+import { PAY_WORDS } from "../orderWords";
 /* The activity log in plain words. Diwan's log keeps what staff changed and their sign-ins, never what they only looked
    at (but for a merchant's contacts shown, "shop.contacts", the one reading of private details that is logged): the old "opened a page" lines (any "….view") and the half-way "password right, waiting for the code" stay in the database,
    which allows no deleting, but are left out of every list (HIDDEN_ACTIONS, read by the routes). */
@@ -183,7 +184,7 @@ export const settingWords = (t: (en: string, ar: string) => string, key: string)
 /* The parts of each platform setting, as its card on the Settings page (or the Bastah Ship page) names them: a log line
    says which changed. Every part of every setting has its words here (server/activityDetail.test.ts checks it). */
 const SETTING_PART: Record<string, Record<string, [en: string, ar: string]>> = {
-  payment_methods: { cod: ["Cash on delivery", "الدفع عند الاستلام"], cliq: ["CliQ", "كليك"], card: ["Card", "بطاقة"] },
+  payment_methods: { cod: [PAY_WORDS.cash.en, PAY_WORDS.cash.ar], cliq: [PAY_WORDS.cliq.en, PAY_WORDS.cliq.ar], card: [PAY_WORDS.card.en, PAY_WORDS.card.ar] },
   dukkan_ship: {
     price: ["price", "السعر"], cities: ["cities", "المدن"], policy: ["short line", "السطر القصير"], features: ["features", "المزايا"],
     levels: ["delivery speeds", "سرعات التوصيل"], rules: ["free delivery and own courier options", "خيارات التوصيل المجاني والمندوب الخاص"], former: ["old city names", "أسماء المدن السابقة"],

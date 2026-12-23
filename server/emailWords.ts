@@ -1,18 +1,18 @@
-import { arCount, countNum } from "@/components/arCount";
+import { arCount, countNum, spanText } from "@/components/arCount";
 import { SITE_HOST } from "@/components/siteAddress";
-import { moneyText, roundFils } from "@/components/moneyText";
+import { roundFils, jodText } from "@/components/moneyText";
 import { cutText } from "@/components/safe";
 import { colourName, KNOWN_CITIES } from "@/components/safeOrder";
 import { lineName } from "@/components/productWords";
-import { dateLocale } from "@/components/content";
 import { feeIsOpen, feeOpenWords } from "@/components/feeOpen";
-import { CASH_WORDS } from "@/components/customerOrderWords";
+import { CASH_WORDS, howPaid } from "@/components/orderWords";
 import { isPlanId, planPhrase } from "@/components/plans";
 import { PRODUCT_MAX } from "@/components/records";
 import { storeHome } from "@/components/campaignRules";
 import type { CartAuto } from "@/components/cartReminderRules";
 import type { Email, EmailCart, EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./emailLayout";
 import { PAY_LOGOS } from "./emailLayout";
+import { dateText } from "@/components/jordanTime";
 
 /* Every email Bastah sends, in one place so the words can be read and changed together. Each function gives one
    email's { subject, heading, text, details?, button? } in one language. `text` is a paragraph per line. `details` are
@@ -65,10 +65,9 @@ const link = (path: string) => `https://${SITE_HOST}${path}`;
 /* "3 طلبات جديدة", "11 طلبًا جديدًا" (Arabic counts take another form from 11 on) */
 const arOrders = (n: number) => arCount(n, { one: "طلب جديد", two: "طلبان جديدان", few: "طلبات جديدة", many: "طلبًا جديدًا" });
 /* written as everywhere else (components/moneyText.ts): "22", "18.50", "14.475" */
-const jod = (total: string | number, lang: EmailLang) => `${moneyText(Number(total))} ${lang === "ar" ? "د.أ" : "JOD"}`;
-/* an amount taken off ("-3.75 د.أ"): the minus and the number kept together left to right (Unicode isolate marks), so an
-   Arabic line can't move the minus to the number's other end */
-const jodOff = (n: string | number, lang: EmailLang) => `\u2066-${moneyText(Number(n))}\u2069 ${lang === "ar" ? "د.أ" : "JOD"}`;
+const jod = (total: string | number, lang: EmailLang) => jodText(Number(total), lang);
+/* an amount taken off: "-3.75 د.أ" */
+const jodOff = (n: string | number, lang: EmailLang) => jodText(-Number(n), lang);
 /** An order's number as the emails write it, "#1042", kept left to right (Unicode isolate marks): in an Arabic line the
     "#" would otherwise land after the digits ("1042#"). Used in the merchant's notice texts too (server/orderNotices.ts). */
 export const orderNo = (n: number | string) => `\u2066#${n}\u2069`;
@@ -135,19 +134,6 @@ export const resetCodeEmail = (lang: EmailLang, minutes = 10): EmailWords =>
 
 /* ---------------- the merchant's notices (server/notify.ts) ---------------- */
 
-/* how a new order is paid, as its email says it: a cash order is a real order (cash on delivery, or on pickup), a card
-   or CliQ one waits for the customer to pay the merchant. Never "a test order": the Orders page, Diwan and the sales
-   count a cash order as a real one (NOTIF-007). The same words as the bell (components/content.ts orderHow). Empty
-   when it isn't known. */
-const orderHow = (lang: EmailLang, pay: string | undefined, fulfil: string | undefined) => {
-  const ar = lang === "ar";
-  if (pay === "cash" && fulfil === "none") return ar ? "الدفع نقدًا" : "cash";
-  if (pay === "cash") return fulfil === "pickup" ? (ar ? "الدفع نقدًا عند الاستلام من المتجر" : "cash on pickup") : ar ? "الدفع عند الاستلام" : "cash on delivery";
-  if (pay === "cliq") return ar ? "بانتظار الدفع عبر كليك" : "awaiting payment by CliQ";
-  if (pay === "card") return ar ? "بانتظار الدفع بالبطاقة" : "awaiting payment by card";
-  return "";
-};
-
 /** New orders on the store. `count` > 1: several came in within a few minutes, grouped into one email; `number`,
     `total`, `pay` and `fulfil` are then the newest one's. One order with the order itself at hand (`order`, read by
     server/notify.ts): "New order from Sara" with the whole order as a receipt (orderReceipt), so the merchant sees what
@@ -155,7 +141,7 @@ const orderHow = (lang: EmailLang, pay: string | undefined, fulfil: string | und
     it (the order could not be read), its number, total and payment only. */
 export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; total: string | number; count: number; pay?: string; fulfil?: string; order?: ReceiptOrder }): EmailWords {
   const many = p.count > 1;
-  const how = orderHow(lang, p.pay, p.fulfil);
+  const how = howPaid(p.pay, p.fulfil, lang);
   const button = { label: lang === "ar" ? "افتح الطلب" : "Open the order", url: link(`/orders?open=${p.number}`) };
   const o = !many ? p.order : undefined;
   /* the customer's first name only: the heading is a greeting, not his details */
@@ -281,7 +267,7 @@ export function orderReceipt(lang: EmailLang, o: ReceiptOrder, who: "customer" |
     ...(short
       ? []
       : [
-          ...(Number.isNaN(at.getTime()) ? [] : [{ label: ar ? "تاريخ الطلب" : "Order date", value: ammanTime(at, lang) }]),
+          ...(Number.isNaN(at.getTime()) ? [] : [{ label: ar ? "تاريخ الطلب" : "Order date", value: dateText(at, lang, "stamp") }]),
           ...(!ships ? [] : pickup ? [{ label: ar ? "الاستلام" : "Delivery", value: ar ? "من المتجر" : "Pickup from the store" }] : city ? [{ label: ar ? "التوصيل" : "Delivery", value: ar ? `إلى ${city}` : `To ${city}` }] : []),
         ]),
   ];
@@ -421,8 +407,6 @@ export const shopSuspendedEmail = (lang: EmailLang, p: { reason?: string }): Ema
 };
 
 /** The store is open again */
-/* "3 days" / «3 أيام», for the free start's words */
-const daysText = (lang: EmailLang, n: number) => (lang === "ar" ? arCount(n, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يومًا" }) : n === 1 ? "1 day" : `${n} days`);
 
 /** The store's last free order came (server/freeStart.ts): `days` to choose a plan */
 export const freeUsedEmail = (lang: EmailLang, p: { orders: number; days: number }): EmailWords => {
@@ -431,13 +415,13 @@ export const freeUsedEmail = (lang: EmailLang, p: { orders: number; days: number
     ? {
         subject: "استخدمت طلباتك المجانية: اختر باقة لمتجرك",
         heading: "استخدمت طلباتك المجانية",
-        text: `وصل متجرك إلى ${p.orders} من الطلبات المجانية. المدة لاختيار باقة: ${daysText("ar", p.days)}، ومتجرك يستقبل الطلبات كالمعتاد خلالها.\nإن لم تختر باقة حتى ذلك الحين تتوقف الطلبات الجديدة مؤقتًا. طلباتك ومنتجاتك وتصميمك تبقى لك.`,
+        text: `وصل متجرك إلى ${p.orders} من الطلبات المجانية. المدة لاختيار باقة: ${spanText(p.days, "day", "ar", { subject: true, alone: true })}، ومتجرك يستقبل الطلبات كالمعتاد خلالها.\nإن لم تختر باقة حتى ذلك الحين تتوقف الطلبات الجديدة مؤقتًا. طلباتك ومنتجاتك وتصميمك تبقى لك.`,
         button,
       }
     : {
         subject: "Your free orders are used: choose a plan for your store",
         heading: "Your free orders are used",
-        text: `Your store reached its ${p.orders} free orders. You have ${daysText("en", p.days)} to choose a plan, and your store keeps taking orders meanwhile.\nIf you haven't chosen one by then, new orders pause. Your orders, products and design stay yours.`,
+        text: `Your store reached its ${p.orders} free orders. You have ${spanText(p.days, "day", "en")} to choose a plan, and your store keeps taking orders meanwhile.\nIf you haven't chosen one by then, new orders pause. Your orders, products and design stay yours.`,
         button,
       };
 };
@@ -461,10 +445,7 @@ export const freePausedEmail = (lang: EmailLang): EmailWords => {
 };
 
 /* "18 January" / «18 يناير», for a plan's days (dates "2027-01-18") */
-const planDay = (lang: EmailLang, d: string) => {
-  const at = new Date(`${d}T00:00:00Z`);
-  return Number.isNaN(at.getTime()) ? d : new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long", timeZone: "UTC" }).format(at);
-};
+const planDay = (lang: EmailLang, d: string) => dateText(d, lang, "dayMonth");
 const planNamed = (lang: EmailLang, plan: string) => (isPlanId(plan) ? planPhrase(plan, lang) : lang === "ar" ? "باقتك" : "your plan");
 const renewButton = (lang: EmailLang, plan: string) => ({ label: lang === "ar" ? "جدّد باقتك" : "Renew your plan", url: link(`/support?plan=${isPlanId(plan) ? plan : "any"}&about=renew`) });
 
@@ -472,7 +453,7 @@ const renewButton = (lang: EmailLang, plan: string) => ({ label: lang === "ar" ?
 export const planEndingEmail = (lang: EmailLang, p: { plan: string; days: number; until: string; stops: string | null }): EmailWords => {
   const button = renewButton(lang, p.plan);
   if (lang === "ar") {
-    const when = p.days === 0 ? "اليوم" : p.days === 1 ? "غدًا" : `بعد ${p.days === 2 ? "يومين" : daysText("ar", p.days)}`;
+    const when = p.days === 0 ? "اليوم" : p.days === 1 ? "غدًا" : `بعد ${spanText(p.days, "day", "ar")}`;
     return {
       subject: `تنتهي باقتك ${when}: جدّدها`,
       heading: `تنتهي باقتك ${when}`,
@@ -480,7 +461,7 @@ export const planEndingEmail = (lang: EmailLang, p: { plan: string; days: number
       button,
     };
   }
-  const when = p.days === 0 ? "today" : p.days === 1 ? "tomorrow" : `in ${daysText("en", p.days)}`;
+  const when = p.days === 0 ? "today" : p.days === 1 ? "tomorrow" : `in ${spanText(p.days, "day", "en")}`;
   return {
     subject: `Your plan ends ${when}: renew it`,
     heading: `Your plan ends ${when}`,
@@ -609,17 +590,11 @@ export const twoStepOnEmail = (lang: EmailLang, phone = ""): EmailWords => {
 
 export type StaffChange = "added" | "deactivated" | "reactivated" | "passwordReset" | "twoStepReset" | "emailFixed";
 
-/* the time in Jordan, e.g. "20 Nov 2026, 14:05" (Latin digits in Arabic too, as Diwan shows them) */
-const ammanTime = (at: Date, lang: EmailLang) =>
-  new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-ca-gregory-nu-latn" : "en-GB", {
-    timeZone: "Asia/Amman", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
-  }).format(at);
-
 /** What changed on Diwan's staff, who did it and when. `target`: the member it was done to; `by`: who did it. */
 export function staffChangeEmail(lang: EmailLang, p: { change: StaffChange; target: string; by: string; at: Date }): EmailWords {
   const target = line(p.target, 120);
   const by = line(p.by, 120);
-  const when = ammanTime(p.at, lang);
+  const when = dateText(p.at, lang, "stamp");
   const button = { label: lang === "ar" ? "افتح سجل النشاط في ديوان" : "Open Diwan Activity", url: link("/diwan/activity") };
   if (lang === "ar") {
     const what: Record<StaffChange, [string, string]> = {
@@ -992,7 +967,7 @@ export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder)
     (server/nextOrderCodes.ts; owner, decision #37, made on delivery: 17 Dec 2026): the code and its last day (`ends`:
     YYYY-MM-DD) */
 export function nextCodeLine(lang: EmailLang, code: string, ends: string): string {
-  const day = new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-ca-gregory-nu-latn" : "en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${ends}T00:00:00Z`));
+  const day = dateText(ends, lang, "day");
   const c = line(code, 20);
   return lang === "ar" ? `كود خصم لطلبك القادم: ${c}\nصالح حتى ${day}، لك وحدك ولمرة واحدة.` : `A discount code for your next order: ${c}\nValid until ${day}, for you only, once.`;
 }

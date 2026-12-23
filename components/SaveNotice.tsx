@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { usePrefs } from "./Prefs";
-import { SIGNED_OUT_ELSEWHERE, SIGNED_OUT_NOTE } from "./accounts";
+import { SIGNED_OUT_NOTE } from "./accounts";
 import { onAccountChange } from "./accountChange";
 import { signedInAs } from "./demoSandbox";
 import { askPlanHref, type PlanAsk } from "./plans";
@@ -18,7 +18,7 @@ import { StackToast, ToastHost } from "./dash/Toast";
 /* Says so when the server refused to keep a change for good (serverSync.ts SAVE_REFUSED): the page already shows the
    change, so without this the merchant would think it was saved. A suspended store is sent to its own page, so only
    these are said here; each goes once what it is about is saved (notSaved.ts). Shown on every merchant page, the store designer too (mounted by DemoBoot). It also says, once,
-   that a tab was sent to sign in because its session ended (accounts.ts SIGNED_OUT_NOTE), and, until they have gone,
+   that a tab was sent to sign in because its session ended (accounts.ts SIGNED_OUT_NOTE; by another device: OtherDeviceScreen.tsx), and, until they have gone,
    that changes could not reach the server yet and wait in this browser (serverSync.ts SAVE_WAITING). Both are toasts in
    the shared stack (components/dash/Toast.tsx), which stay until closed; this also draws that stack on every merchant
    page (the store designer has no dashboard bar). */
@@ -42,7 +42,6 @@ export const words = {
     "slug-taken": "Your store link was not saved: another store already uses it. Choose another link.",
     "slug-reserved": "Your store link was not saved: this name is reserved. Choose another link.",
     "signed-out": "You were signed out. Sign in again to keep working.",
-    "signed-out-elsewhere": "You were signed out because you signed in on another device. Your account works on one device at a time. Sign in here to carry on: your unsaved changes are kept, and the other device will be signed out.",
     stale: "Couldn't save some changes. Reload to see the latest.",
     "design-stale": "Your design change was not saved: the store design was changed in another window or device after this page opened. The newest design is shown now, and your change is kept as a draft: open the store designer to see it.",
     "theme-not-bought": "This theme isn't bought yet. Buy it from the Theme store to use it.",
@@ -70,7 +69,6 @@ export const words = {
     "slug-taken": "لم يُحفظ رابط متجرك: متجر آخر يستخدمه. اختر رابطًا آخر.",
     "slug-reserved": "لم يُحفظ رابط متجرك: هذا الاسم محجوز. اختر رابطًا آخر.",
     "signed-out": "تم تسجيل خروجك. سجّل الدخول مجددًا لمتابعة العمل.",
-    "signed-out-elsewhere": "سُجّل خروجك لأنك دخلت من جهاز آخر. يعمل حسابك على جهاز واحد في كل مرة. سجّل الدخول هنا للمتابعة: تعديلاتك غير المحفوظة باقية، وسيُسجَّل خروج الجهاز الآخر.",
     stale: "تعذّر حفظ بعض التعديلات. أعد تحميل الصفحة لترى أحدث نسخة.",
     "design-stale": "لم يُحفظ تعديلك على التصميم: تغيّر تصميم المتجر من نافذة أو جهاز آخر بعد فتح هذه الصفحة. يظهر الآن أحدث تصميم، وتعديلك محفوظ كمسودة: افتح تصميم المتجر لتراه.",
     "theme-not-bought": "لم تشترِ هذا الثيم بعد. اشترِه من متجر الثيمات لتستخدمه.",
@@ -134,17 +132,17 @@ export function SaveNotice() {
   const pathname = usePathname() ?? "";
   useEffect(() => {
     if (pathname.startsWith("/signup")) return;
-    setWhy((w) => (w === "signed-out" || w === "signed-out-elsewhere" ? null : w));
+    setWhy((w) => (w === "signed-out" ? null : w));
   }, [pathname]);
   /* ...and it goes as soon as the account is signed in again, here or in another tab of this browser (the page may stay
      where it is: the bar must never outlive the sign-out it is about) */
-  const signedOutNote = why === "signed-out" || why === "signed-out-elsewhere";
+  const signedOutNote = why === "signed-out";
   useEffect(() => {
     if (!signedOutNote) return;
     /* signed in in this tab, or another tab of this browser just named an account (accounts.ts "bastah-account") */
     const look = (e?: Event) => {
       const named = e instanceof StorageEvent && e.key === "bastah-account" && !!e.newValue;
-      if (signedInAs() || named) setWhy((w) => (w === "signed-out" || w === "signed-out-elsewhere" ? null : w));
+      if (signedInAs() || named) setWhy((w) => (w === "signed-out" ? null : w));
     };
     window.addEventListener("storage", look);
     window.addEventListener("focus", look);
@@ -159,7 +157,7 @@ export function SaveNotice() {
       onAccountChange(() => {
         setHeld([]);
         forgetNotSaved();
-        setWhy((w) => (w === "signed-out" || w === "signed-out-elsewhere" ? w : null));
+        setWhy((w) => (w === "signed-out" ? w : null));
       }),
     [],
   );
@@ -167,10 +165,9 @@ export function SaveNotice() {
   useEffect(() => {
     /* this tab was sent to sign in because its session ended (accounts.ts): said once, here */
     try {
-      const note = sessionStorage.getItem(SIGNED_OUT_NOTE);
-      if (note === "1" || note === SIGNED_OUT_ELSEWHERE) {
+      if (sessionStorage.getItem(SIGNED_OUT_NOTE) === "1") {
         sessionStorage.removeItem(SIGNED_OUT_NOTE);
-        setWhy(note === SIGNED_OUT_ELSEWHERE ? "signed-out-elsewhere" : "signed-out");
+        setWhy("signed-out");
       }
     } catch {
       /* storage blocked */

@@ -6,6 +6,7 @@ import { usePageTitle } from "./pageTitle";
 import { invoicePageCopy, invoiceWords, type InvoiceSettings } from "./ordersContent";
 import { resolveLogo } from "./storefront/parts";
 import type { LogoConfig } from "./storefront/config";
+import { langOr } from "./langs";
 
 /* The invoice a store's customer opens from his invoice email (app/invoice; the link and the data: server/invoiceEmails.ts).
    The same A4 sheet the merchant prints from his order (components/InvoiceSheet.tsx), drawn with the store's saved invoice
@@ -20,7 +21,7 @@ export function InvoiceLink({ settings, data, marks, store }: {
   marks: boolean;
   store: { name: string; color: string; url: string; logo: LogoConfig | null; setupLogo: string };
 }) {
-  const L = settings.invoiceLang === "en" ? "en" : "ar";
+  const L = langOr(settings.invoiceLang);
   const c = invoicePageCopy[L];
   const title = settings.customTitle.trim() || invoiceWords[L].title;
   /* the tab in the invoice's language too (app/invoice sends it in both, before the invoice is known) */

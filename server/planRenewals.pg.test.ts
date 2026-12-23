@@ -5,7 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanPlans, PLANS_DEFAULT, renewalOf, type PlanId, type PlansSetting } from "@/components/plans";
-import { storeToday } from "@/components/records";
+import { storeToday } from "@/components/jordanTime";
 
 const mails = vi.hoisted(() => [] as { subject: string }[]);
 vi.mock("./email", async (real) => ({

@@ -2,12 +2,33 @@
    storage (old, broken or changed by hand), amounts and counts as typed, and dates in Jordan time. */
 import { describe, expect, it } from "vitest";
 import {
-  checkCoupon, cleanCoupon, cleanInvoice, cleanOrder, cleanProduct, cleanReminder, count, countCouponUse, couponDates, couponProblems, mergeUsedOnline, money,
-  nextOrderEnded, orderMatches, parseList, productCategories, productProblems, storeTime, storeToday, taxNumber, time, typedCount, typedMoney, type Coupon,
+  checkCoupon,
+  cleanCoupon,
+  cleanInvoice,
+  cleanOrder,
+  cleanProduct,
+  cleanReminder,
+  count,
+  countCouponUse,
+  couponDates,
+  couponProblems,
+  mergeUsedOnline,
+  money,
+  nextOrderEnded,
+  orderMatches,
+  parseList,
+  productCategories,
+  productProblems,
+  taxNumber,
+  time,
+  typedCount,
+  typedMoney,
+  type Coupon,
 } from "./records";
-import { inBin } from "./safeOrder";
+import { inBin, ORDER_LIMITS } from "./safeOrder";
 import { countShop } from "@/server/shops";
 import { productsIn, productsWithin } from "@/server/plans";
+import { storeToday, storeTime } from "./jordanTime";
 
 const TODAY = "2026-12-17";
 const coupon = (x: Partial<Coupon> = {}): Coupon => ({
@@ -80,12 +101,6 @@ describe("Jordan time", () => {
     expect(storeTime(t)).toBe("01:30");
     /* midnight is 00:00, never 24:00 */
     expect(storeTime(new Date("2026-12-16T21:00:00Z"))).toBe("00:00");
-  });
-
-  it("an unknown time zone falls back to UTC instead of crashing", () => {
-    const t = new Date("2026-12-16T22:30:00Z");
-    expect(storeToday(t, "Mars/Base")).toBe("2026-12-16");
-    expect(storeTime(t, "Mars/Base")).toBe("22:30");
   });
 
   it("couponDates: both days count, hours on the first and last day", () => {
@@ -188,7 +203,7 @@ describe("orders read back from storage", () => {
 
   it("cleanOrder: a missing name shows a dash; a very long one is cut", () => {
     expect(cleanOrder({ id: 1 })?.customer).toBe("-");
-    expect(cleanOrder({ id: 1, customer: "x".repeat(5000) })?.customer).toHaveLength(60);
+    expect(cleanOrder({ id: 1, customer: "x".repeat(5000) })?.customer).toHaveLength(ORDER_LIMITS.name);
   });
 
   it("orderMatches: a phone found however it is typed, empty search matches all", () => {

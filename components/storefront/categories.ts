@@ -1,6 +1,7 @@
 import type { Lang } from "../content";
 import { CATEGORY_LIST_MAX, cleanCategory } from "../records";
 import { cleanLine } from "../safe";
+import { textIn } from "../langs";
 
 /* A store's categories as its visitors see them: the names, the "Other" group and how an address or a link names one.
    No React and no browser APIs here, so the store's page on the server (app/[slug]/page.tsx: its first drawing, title
@@ -274,7 +275,7 @@ export const categorySearchNames = (names: string[], list: CategoryItem[]): stri
   Array.from(new Set(names.flatMap((n) => { const c = categoryItemOf(n, list); return c ? [n, c.ar, c.en] : [n]; }).filter(Boolean)));
 
 /** A category's name in a language: its own name there, else the one name he wrote */
-export const categoryLabel = (c: CategoryItem, lang: Lang) => c[lang] || c[lang === "ar" ? "en" : "ar"];
+export const categoryLabel = (c: CategoryItem, lang: Lang) => textIn(c, lang);
 
 /** What a category a product names is called in a language: its list name there (owner, 17 Dec 2026, decision #19: a
     shopper reads the categories in his language, and the one name he wrote only when he wrote just one), else as written */

@@ -7,6 +7,8 @@ import { notify } from "@/server/notify";
 import { documentId } from "@/server/documents";
 import { NEXT_COURIER, ownCourierPhone } from "@/server/courierProof";
 import { audit, staffRoute } from "@/server/staff";
+import { savedValue } from "@/server/store/values";
+import { STAFF_TEXT } from "@/components/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +26,7 @@ export const POST = staffRoute("documents", async (req: NextRequest, me, { param
   const publicId = documentId(params.id);
   const body = await readJson(req, 4_000);
   const status = body?.status;
-  const note = cleanLines(body?.note ?? "", 500);
+  const note = cleanLines(body?.note ?? "", STAFF_TEXT.documentNote);
   const from = body?.from;
   if (!publicId || (status !== "approved" && status !== "rejected")) return answer({ result: "invalid" }, 400);
   if (from !== undefined && from !== "waiting" && from !== "approved" && from !== "rejected") return answer({ result: "invalid" }, 400);
@@ -50,8 +52,7 @@ export const POST = staffRoute("documents", async (req: NextRequest, me, { param
   if (status === "approved" && b.kind === "courier_proof") {
     approvedPhone = (b.partner_phone as string | null) || null;
     if (!approvedPhone) {
-      const setup = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [b.account_id]);
-      approvedPhone = ownCourierPhone(setup.rows[0]?.value ?? null) || NEXT_COURIER;
+      approvedPhone = ownCourierPhone(await savedValue(pool, b.account_id, "seen-setup")) || NEXT_COURIER;
     }
   }
   const changed = await pool.query(

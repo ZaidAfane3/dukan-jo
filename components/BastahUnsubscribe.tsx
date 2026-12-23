@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { sendChange } from "./sendChange";
 import { BastahLogo } from "./BastahLogo";
 import { brandName } from "./content";
 import { usePageTitle } from "./pageTitle";
@@ -97,33 +98,25 @@ export function BastahUnsubscribe(props: { token: string; linkLang: "ar" | "en";
   const [problem, setProblem] = useState<{ what: "fail" | "slow" | "bad"; retry: Action } | null>(null);
   const [reason, setReason] = useState<UnsubReason | "">("");
   const [thanked, setThanked] = useState(false);
+  /* a reason on its way, and how many times the subscription changed: an answer from before an "Undo" thanks for nothing */
+  const [telling, setTelling] = useState(false);
+  const turn = useRef(0);
 
   const post = (body: Record<string, unknown>) =>
-    fetch("/api/public/dukkan-unsubscribe", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ t: token, ...body }),
-    });
+    sendChange("/api/public/dukkan-unsubscribe", "POST", { t: token, ...body });
 
   const send = async (action: Action) => {
+    turn.current++;
     setBusy(action);
     setProblem(null);
-    try {
-      const r = await post({ action });
-      if (r.status === 429) return setProblem({ what: "slow", retry: action });
-      if (r.status === 404) return setProblem({ what: "bad", retry: action });
-      if (!r.ok) throw new Error(String(r.status));
-      note(token, action === "on");
-      setState(action);
-      if (action === "on") {
-        setReason("");
-        setThanked(false);
-      }
-    } catch {
-      setProblem({ what: "fail", retry: action });
-    } finally {
-      setBusy(null);
+    const r = await post({ action });
+    setBusy(null);
+    if (!r.ok) return setProblem({ what: r.status === 429 ? "slow" : r.status === 404 ? "bad" : "fail", retry: action });
+    note(token, action === "on");
+    setState(action);
+    if (action === "on") {
+      setReason("");
+      setThanked(false);
     }
   };
 
@@ -141,8 +134,11 @@ export function BastahUnsubscribe(props: { token: string; linkLang: "ar" | "en";
     setReason(v);
     if (!v || thanked) return;
     /* the latest one is kept by the server; a failure here is not worth troubling the merchant with */
-    const r = await post({ action: "reason", reason: v }).catch(() => null);
-    if (r?.ok) setThanked(true);
+    const mine = turn.current;
+    setTelling(true);
+    const r = await post({ action: "reason", reason: v });
+    setTelling(false);
+    if (r.ok && mine === turn.current) setThanked(true);
   };
 
   const plain = "inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-fg/20 px-5 py-2 text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-60";
@@ -177,7 +173,7 @@ export function BastahUnsubscribe(props: { token: string; linkLang: "ar" | "en";
                   id="unsub-reason"
                   value={reason}
                   onChange={(e) => void pick(e.target.value as UnsubReason | "")}
-                  disabled={thanked}
+                  disabled={thanked || telling}
                   className="h-9 min-w-0 flex-1 rounded-lg border border-control bg-card px-2 text-sm text-fg outline-none focus:border-primary disabled:opacity-70"
                 >
                   <option value="">{w.reasonNone}</option>

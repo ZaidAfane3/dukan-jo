@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useLeaveGuard } from "../leaveGuard";
 import type { Lang } from "../content";
 import { editLocked } from "../demoSandbox";
 import { picFill } from "../storefront/parts";
@@ -357,13 +358,16 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none, lab
 
 /** Makes a page of the store: he picks a ready page to start from, then writes its title and text. `textLang`: the language
     his words are written in (translations.ts TextLang): the title box starts in it, is saved in it and checked in it. */
-export function NewPageDialog({ lang, textLang = lang, onClose, onCreated }: { lang: Lang; textLang?: Lang; onClose: () => void; onCreated: (id: number) => void }) {
+export function NewPageDialog({ lang, textLang = lang, onClose: closed, onCreated }: { lang: Lang; textLang?: Lang; onClose: () => void; onCreated: (id: number) => void }) {
   const w = words[lang];
   const tl = textLang;
   const other = tl === "ar" ? "en" : "ar";
   const [tpl, setTpl] = useState(pageTemplates[0]);
   const [title, setTitle] = useState(pageTemplates[0].title[tl]);
   const [error, setError] = useState("");
+  /* a title he typed is not lost by a press outside, Escape or leaving (leaveGuard.ts) */
+  const leave = useLeaveGuard(title !== tpl.title[tl]);
+  const onClose = useCallback(() => leave(closed), [leave, closed]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();

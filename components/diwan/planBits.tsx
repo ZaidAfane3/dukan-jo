@@ -1,6 +1,6 @@
 "use client";
 
-import { arFew, arManyAt, countNum } from "../arCount";
+import { spanText } from "../arCount";
 import { PLAN_NAMES, type FreeStart, type PlanId, type PlanState } from "../plans";
 import { Badge, useFmt, useT } from "./ui";
 
@@ -22,10 +22,8 @@ export function timeLeftText(t: T, iso: string | null): string {
   if (!iso) return t("Not started", "لم تبدأ");
   const hours = Math.max(1, Math.ceil((new Date(iso).getTime() - Date.now()) / 3_600_000));
   const n = hours >= 24 ? Math.floor(hours / 24) : hours;
-  const few = arFew(n);
-  return hours >= 24
-    ? t(n === 1 ? "1 day left" : `${countNum(n)} days left`, n === 1 ? "بقي يوم" : n === 2 ? "بقي يومان" : few ? `بقي ${countNum(n)} أيام` : `بقي ${countNum(n)} ${arManyAt(n, "يومًا")}`)
-    : t(n === 1 ? "1 hour left" : `${n} hours left`, n === 1 ? "بقيت ساعة" : n === 2 ? "بقيت ساعتان" : few ? `بقي ${n} ساعات` : `بقي ${n} ساعة`);
+  const unit = hours >= 24 ? "day" : "hour";
+  return t(`${spanText(n, unit, "en")} left`, `${unit === "hour" && n <= 2 ? "بقيت" : "بقي"} ${spanText(n, unit, "ar", { subject: true })}`);
 }
 
 /** A store's plan in a table's cell: its name and last paid day, or where it is on the free start */

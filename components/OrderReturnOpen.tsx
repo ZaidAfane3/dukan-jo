@@ -5,7 +5,8 @@
    (POST /api/returns) and followed on «طلبات الإرجاع» (OrderReturns.tsx). */
 
 import Link from "next/link";
-import { useState } from "react";
+import { merchantCall } from "./merchantApi";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DashModal } from "./DashModal";
 import { Select } from "./dash/Select";
@@ -14,8 +15,9 @@ import { RETURN_NOTE_MAX, RETURN_REASONS, returnUsed, type ReturnReason, type Re
 import { RETURN_REASON_WORDS, returnsCopy } from "./returnsContent";
 import { RET_ICON } from "./returnIcons";
 import { useLeaveGuard } from "./leaveGuard";
-import { useSaveHold } from "./saveHold";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { StatefulButton } from "./StatefulButton";
+import { useSaid, useSending } from "./useSending";
+import { whyRefused } from "./whyRefused";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import type { LineColour } from "./safeOrder";
 import { colourName } from "./safeOrder";
@@ -30,8 +32,10 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
   const [pick, setPick] = useState<Record<number, number>>({});
   const [reason, setReason] = useState<ReturnReason>("damaged");
   const [note, setNote] = useState("");
-  const [error, setError] = useState("");
-  const save = useSaveState();
+  const [error, setError] = useSaid([pick, reason, note]);
+  const form = useSending();
+  /* a send whose answer was lost: a return the order has now is the one it opened */
+  const lost = useRef(false);
 
   const load = () => {
     setGot(null);
@@ -45,15 +49,14 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
     setReason("damaged");
     setNote("");
     setError("");
-    save.reset();
+    form.reset();
+    lost.current = false;
     setOpen(true);
     load();
   };
   /* what he picked and wrote is not lost by a stray press; nothing closes it while it is being sent */
-  const sending = save.state === "loading";
-  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
-  const hold = useSaveHold(sending || save.state === "success");
-  const leave = useLeaveGuard(open && save.state !== "success" && (reason !== "damaged" || note.trim() !== "" || Object.values(pick).some((q) => q > 0)), sending);
+  const sending = form.state === "loading";
+  const leave = useLeaveGuard(open && !form.saved && (reason !== "damaged" || note.trim() !== "" || Object.values(pick).some((q) => q > 0)), sending);
   const close = () => leave(() => setOpen(false));
   const lines = got && got !== "failed" ? got.lines.filter((l) => l.left > 0) : [];
   const chosen = Object.entries(pick).filter(([, q]) => q > 0);
@@ -61,23 +64,27 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
   /* its one return was had already (returnRules.ts returnUsed) */
   const used = !!got && got !== "failed" && !busy && returnUsed(got.returns ?? [], "merchant");
   const send = async () => {
-    if (sending || save.state === "success") return;
+    if (form.busy) return;
     setError("");
-    save.start();
-    const r = await fetch("/api/returns", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ source, number, reason, note, lines: chosen.map(([i, q]) => ({ i: Number(i), q })) }),
-    }).catch(() => null);
-    save.finish(!!r?.ok);
-    if (r?.ok) {
+    const r = await form.send(() => merchantCall("/api/returns", "POST", { source, number, reason, note, lines: chosen.map(([i, q]) => ({ i: Number(i), q })) }));
+    if (r === undefined) return;
+    if (r?.status === 200) {
       onOpened();
-      save.afterSaved(() => setOpen(false));
+      form.afterSaved(() => setOpen(false));
       return;
     }
-    const j = r ? ((await r.json().catch(() => null)) as { result?: string } | null) : null;
-    setError(j?.result === "open" ? c.openBusy : j?.result === "many" ? c.openUsed : j?.result === "not-delivered" ? c.notDelivered : c.saveFailed);
+    const j = r?.data;
+    /* the first try did open it: the form shows the return as it is, with the way to it */
+    if (lost.current && (j?.result === "open" || j?.result === "many")) {
+      lost.current = false;
+      onOpened();
+      setPick({});
+      setReason("damaged");
+      setNote("");
+      return load();
+    }
+    if (!r || r.status >= 500) lost.current = true;
+    setError(j?.result === "open" ? c.openBusy : j?.result === "many" ? c.openUsed : j?.result === "not-delivered" ? c.notDelivered : whyRefused(lang, r) || c.saveFailed);
   };
 
   return (
@@ -97,7 +104,7 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
               locked={sending}
               footer={
                 <>
-                  <StatefulButton type="button" className="ob-btn ob-btn--ink" state={save.state} loadingText={c.receiving} successText={c.opened} disabled={!chosen.length || !!busy || used} onClick={() => void send()}>
+                  <StatefulButton type="button" className="ob-btn ob-btn--ink" state={form.state} loadingText={c.receiving} successText={c.opened} disabled={!chosen.length || !!busy || used} onClick={() => void send()}>
                     {c.openYes}
                   </StatefulButton>
                   <button type="button" className="ob-btn ob-btn--ghost" disabled={sending} onClick={close}>{c.cancel}</button>
@@ -112,7 +119,7 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
               ) : busy || used || !lines.length ? (
                 <p className="text-sm">{busy ? c.openBusy : used ? c.openUsed : c.openNone} <Link href="/orders/returns" className="font-semibold text-primary underline">{c.see}</Link></p>
               ) : (
-                <div ref={hold} className="grid gap-4">
+                <div ref={form.hold} className="grid gap-4">
                   <p className="text-sm text-muted">{c.openHint}</p>
                   <ul className="grid gap-2">
                     {lines.map((l) => {
@@ -122,7 +129,7 @@ export function OrderReturnOpen({ lang, source, number, onOpened }: { lang: "ar"
                         <li key={l.i} className={`ret-line${q ? " on" : ""}`}>
                           <ProductPhoto src={l.image} hue={noPhotoHue(l.i)} className="h-12 w-12 shrink-0 rounded-[12px]" />
                           <span className="min-w-0 flex-1">
-                            <b className="block truncate"><bdi>{l.name}</bdi></b>
+                            <b className="block truncate"><bdi className="cut-end">{l.name}</bdi></b>
                             <small>{[l.size, l.colour && colourName(l.colour, lang), c.of(q, l.left)].filter(Boolean).join(" · ")}</small>
                           </span>
                           <span className="ret-qty" role="group" aria-label={`${c.pieces}: ${l.name}`}>

@@ -122,7 +122,7 @@ export default function ActivityPage() {
                       {/* the store the line is about (the store itself, or its ticket, report, document or payment) */}
                       {r.shop && <ShopLink id={r.shop.id}>{r.shop.name}</ShopLink>}
                       {r.shop && r.reason && " · "}
-                      {r.reason && <span>{t("Reason: ", "السبب: ")}{r.reason}</span>}
+                      {r.reason && <span>{t("Reason: ", "السبب: ")}<bdi>{r.reason}</bdi></span>}
                     </>
                   ) : undefined,
               }))}

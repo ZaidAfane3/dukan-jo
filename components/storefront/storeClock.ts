@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { jordanWall, storeTime, storeToday } from "../records";
+import { storeToday, storeTime, jordanWall } from "../jordanTime";
 
 /* The Jordan date and time the cart prices timed discounts and same day delivery by: the server's, which decides. A
    phone's own can be wrong (its clock set by hand, or old time zone rules that still move Jordan an hour in winter), and

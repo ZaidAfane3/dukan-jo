@@ -7,7 +7,7 @@ import { cleanCoupon, couponDates, nextOrderEnded, parseList, type Coupon } from
 import { cleanText } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { maskEmail } from "@/components/safeEmail";
-import { colourIdOf, ORDER_LIMITS, priceCart, sizeName, toFils, visitorEmail } from "@/components/safeOrder";
+import { colourIdOf, ORDER_LIMITS, priceCart, sizeName, visitorEmail } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
 import { ratePercent } from "@/components/storeNumbers";
 import { blind, emailKey, plainDeep, seal } from "./crypto";
@@ -22,6 +22,10 @@ import { langIn, storeLangOf } from "./storeEnglish";
 import type { StoreLanguage } from "@/components/storeEnglish";
 import { ordersPaused, planHas, planOf, planRefusal, planRemindersSql } from "./plans";
 import { ordersPausedSql } from "./planRenewals";
+import { savedValue } from "./store/values";
+import { roundFils } from "@/components/moneyText";
+import { jordanStart, jordanMoment, jordanDate } from "./jordanSql";
+import { langOr } from "@/components/langs";
 
 /* Carts customers leave on a store (table store_carts, server/schema.ts), for Marketing > Abandoned carts.
 
@@ -71,7 +75,7 @@ const KEY = /^[A-Za-z0-9-]{16,64}$/;
 const LINK = /^(\d{1,18})-([0-9a-f]{32})$/;
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
-const parse = (v: string | undefined): unknown => {
+const parse = (v: string | null | undefined): unknown => {
   if (v == null) return null;
   try {
     return JSON.parse(v);
@@ -197,9 +201,9 @@ export async function saveStoreCart(
   if (!lines.length || (!email && !phone && !keepEmail && !keepPhone)) return drop();
 
   /* priced from the store's saved products, as an order is (server/storeOrders.ts): what it sells now, at its prices */
-  const saved = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [id]);
+  const saved = await savedValue(pool, id, "seen-products");
   /* (with Diwan's product colours off, every product as having none, as the order is priced) */
-  const { catalog, images } = catalogOf(parse(saved.rows[0]?.value as string | undefined), { colours: (await readSetting("product_colours")).on });
+  const { catalog, images } = catalogOf(parse(saved), { colours: (await readSetting("product_colours")).on });
   const priced = priceCart(lines as { id: unknown; qty: unknown; size?: unknown; colour?: unknown }[], catalog);
   if (!priced.items.length) return drop();
   /* worth more than one order can be: it can't be ordered as it is (the checkout says so), so no reminder of it either */
@@ -439,10 +443,9 @@ const ABANDONED = `(reminders > 0 OR abandoned_at IS NOT NULL OR (recovered_at I
     days before today, this month at 00:00 on its 1st. `range`: the SQL of the range's number; `now`: the SQL of now
     (a test gives a fixed moment). */
 export const cartsSince = (range: string, now = "now()") => {
-  const today = `date_trunc('day', ${now} AT TIME ZONE 'Asia/Amman')`;
-  return `CASE ${range} WHEN 0 THEN (${today} - interval '6 days') AT TIME ZONE 'Asia/Amman'
-               WHEN 1 THEN (${today} - interval '29 days') AT TIME ZONE 'Asia/Amman'
-               ELSE date_trunc('month', ${now} AT TIME ZONE 'Asia/Amman') AT TIME ZONE 'Asia/Amman' END`;
+  return `CASE ${range} WHEN 0 THEN ${jordanMoment(`${jordanDate(now)} - 6`)}
+               WHEN 1 THEN ${jordanMoment(`${jordanDate(now)} - 29`)}
+               ELSE ${jordanStart("month", now)} END`;
 };
 const SINCE = cartsSince("$2::int");
 
@@ -534,9 +537,9 @@ export async function listStoreCarts(
     next,
     count,
     recovered: ratePercent(Number(s.back) || 0, count),
-    average: toFils(Number(s.avg)),
+    average: roundFils(Number(s.avg)),
     open: Number(s.open) || 0,
-    openValue: toFils(Number(s.open_value)),
+    openValue: roundFils(Number(s.open_value)),
     recoveredCarts: Number(s.back) || 0,
     remindersSent: Number(s.sent) || 0,
     /* the carts reminded at least once, and the open ones never reminded */
@@ -606,8 +609,8 @@ export type ReminderCoupon = { id: string; code: string; name: string };
 /* a code anyone can type now: on, typed (not automatic), inside its dates, not used up, not a next-order coupon (those
    are given to one customer after his order), and allowed by Diwan's discount switches */
 async function usableCoupons(q: Q, accountId: string): Promise<Coupon[]> {
-  const [saved, features] = await Promise.all([q.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-coupons'`, [accountId]), readSetting("discount_features")]);
-  const list = parseList((saved.rows[0]?.value as string | undefined) ?? null, cleanCoupon);
+  const [saved, features] = await Promise.all([savedValue(q, accountId, "seen-coupons"), readSetting("discount_features")]);
+  const list = parseList(saved, cleanCoupon);
   return list.filter((c) => c.active && c.method !== "auto" && !!c.code && c.type !== 3 && couponDates(c) === "now" && !nextOrderEnded(c) && !(c.limit > 0 && c.used >= c.limit) && discountAllowed(c, features));
 }
 
@@ -673,8 +676,8 @@ async function storeOf(q: Q, accountId: string): Promise<{ slug: string; store: 
   const shop = await q.query(`SELECT slug, name, status, paused, published FROM shops WHERE account_id = $1`, [accountId]);
   const s = shop.rows[0] as { slug: string; name: string; status: string; paused: boolean; published: boolean } | undefined;
   if (!s) return null;
-  const setupRow = await q.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]);
-  const store = cleanSetup(parse(setupRow.rows[0]?.value as string | undefined))?.name || s.name || s.slug;
+  const setup = await savedValue(q, accountId, "seen-setup");
+  const store = cleanSetup(parse(setup))?.name || s.name || s.slug;
   return { slug: s.slug, store, open: isOpen(s) };
 }
 
@@ -684,7 +687,7 @@ async function storeOf(q: Q, accountId: string): Promise<{ slug: string; store: 
     relative, so the pictures load from this same server (the preview runs on a copy that has them). */
 export async function previewCartAuto(accountId: string, body: unknown): Promise<{ status: 200; body: { result: "ok"; subject: string; from: string; html: string } } | { status: 400; body: { result: "invalid"; problem: CartAutoProblem } } | { status: 404; body: { result: "none" } }> {
   const o = isObj(body) ? body : {};
-  const lang = o.lang === "en" ? "en" : "ar";
+  const lang = langOr(o.lang);
   const limits = await readSetting("cart_reminders");
   const c = checkCartAuto(o.settings, limits);
   if (!c.ok) return { status: 400, body: { result: "invalid", problem: c.problem } };
@@ -692,8 +695,8 @@ export async function previewCartAuto(accountId: string, body: unknown): Promise
   const shop = await storeOf(pool, accountId);
   if (!shop) return { status: 404, body: { result: "none" } };
   /* a sample cart: his first two products he sells now, at their prices, with their pictures */
-  const saved = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
-  const { catalog, images } = catalogOf(parse(saved.rows[0]?.value as string | undefined), { colours: false });
+  const saved = await savedValue(pool, accountId, "seen-products");
+  const { catalog, images } = catalogOf(parse(saved), { colours: false });
   const picked = catalog.slice(0, 2);
   const priced = priceCart(picked.map((p, i) => ({ id: p.id, qty: i + 1, ...(p.sizes?.length ? { size: p.sizes[0].name } : {}) })), catalog);
   const items: Record<string, unknown>[] = priced.items.length

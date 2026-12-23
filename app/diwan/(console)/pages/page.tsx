@@ -1,20 +1,18 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { jordanDaysAgo } from "@/components/jordanTime";
+import { useMakeOnce, useSending } from "@/components/useSending";
+import { jordanDaysAgo, agoOf } from "@/components/jordanTime";
 import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceText, type Audience, type AudienceForm, type ShopNames } from "@/components/diwan/AudiencePicker";
 import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import { MockDashboard, PreviewPanel, PreviewTabs, Screens, type Look } from "@/components/diwan/MerchantPreview";
 import { fromBastahWords, PageArticle, PageListCard } from "@/components/FromBastah";
-import { Accent, Empty, area, Badge, Btn, DataTable, SaveBtn, card, field, Loaded, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useStaff, useT, type Tone } from "@/components/diwan/ui";
-import { useSaveHold } from "@/components/saveHold";
-import { useSaveState } from "@/components/StatefulButton";
+import { Accent, Empty, area, Badge, Btn, DataTable, SaveBtn, card, field, Loaded, PageHead, reachOf, SavedNote, send, useApi, useFmt, useJustSaved, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { PagesSkeleton } from "@/components/diwan/skeletons";
 import { DeletedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { PAGE_LIMITS, PAGE_NEXT, PAGE_SLUG, type PageStatus } from "@/components/bastahPages";
 import { latin } from "@/components/digits";
-import { dateLocale } from "@/components/content";
 import { usePrefs } from "@/components/Prefs";
 
 /* Bastah's pages for merchants (guides, news, rules), read in the merchant dashboard at /from-bastah. Written here in
@@ -242,23 +240,19 @@ function useEdited() {
   return (v: string) => {
     const days = jordanDaysAgo(new Date(v).getTime());
     if (days < 2) return f.day(v);
-    const rtf = new Intl.RelativeTimeFormat(dateLocale(lang), { numeric: "auto" });
-    if (days < 7) return rtf.format(-days, "day");
-    if (days < 30) return rtf.format(-Math.floor(days / 7), "week");
-    if (days < 365) return rtf.format(-Math.floor(days / 30), "month");
-    return rtf.format(-Math.floor(days / 365), "year");
+    if (days < 7) return agoOf(days, "day", lang);
+    if (days < 30) return agoOf(Math.floor(days / 7), "week", lang);
+    if (days < 365) return agoOf(Math.floor(days / 30), "month", lang);
+    return agoOf(Math.floor(days / 365), "year", lang);
   };
 }
 
 function Editor({ form, setForm, onLoad, onSaved, onGone }: { form: Form; setForm: (f: Form | null) => void; /* fills the form from the page as it is saved now */ onLoad: (r: Row) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void; onGone: () => void }) {
   const t = useT();
-  const [, setBusy] = useState(false);
-  /* Save shows the save reaching the server (StatefulButton.tsx); the editor closes once it says "Saved" */
-  const saving = useSaveState();
-  /* nothing typed while it saves, or as it closes, is lost: the fields wait */
-  const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
-  const once = useCreateOnce();
-  useUnsaved(null, 0, saving.state === "loading" || saving.state === "success");
+  /* the editor closes once Save says "Saved" */
+  const saving = useSending();
+  const makeOnce = useMakeOnce();
+  useUnsaved(null, 0, saving.busy);
   const askUnsaved = useAskUnsaved();
   /* another staff member saved this page since the form was filled */
   const [newer, setNewer] = useState<Row | null>(null);
@@ -286,22 +280,18 @@ function Editor({ form, setForm, onLoad, onSaved, onGone }: { form: Form; setFor
     e.preventDefault();
     setErr("");
     if (!PAGE_SLUG.test(slug)) return setErr(fields.slug);
-    /* a second click while it is being saved does nothing; a new one is made once (useCreateOnce) */
-    if (saving.state === "success" || !once.begin()) return;
+    /* a second click while it is being saved does nothing (a new one is made once: useMakeOnce) */
+    if (saving.busy) return;
     const body: Body = {
       slug, titleEn: form.titleEn, titleAr: form.titleAr, summaryEn: form.summaryEn, summaryAr: form.summaryAr, bodyEn: form.bodyEn, bodyAr: form.bodyAr,
       inMenu: form.inMenu, sort: Number(form.sort || 100), audience: audienceBody(form.audience),
     };
     setNewer(null);
     setGone(false);
-    setBusy(true);
-    saving.start();
-    const r = form.id ? await send(`/api/diwan/pages/${form.id}`, "PATCH", { ...body, was: form.was }) : await send("/api/diwan/pages", "POST", { ...body, requestKey: once.key(body) });
-    setBusy(false);
-    once.end();
-    if (r.ok && !form.id) once.made();
+    const change = (id: string, was: Body | null | undefined) => send(`/api/diwan/pages/${id}`, "PATCH", { ...body, was });
+    const r = await saving.send(() => (form.id ? change(form.id, form.was) : makeOnce("/api/diwan/pages", body, send, (made) => change(made.id, made.row ? wordsOf(made.row) : undefined))));
+    if (!r) return;
     /* an edit keeps its id; a new one has the id the server answered with */
-    saving.finish(r.ok);
     if (r.ok) {
       const id = form.id ?? (r.data?.id ? String(r.data.id) : null);
       return saving.afterSaved(() => onSaved(id, body, (r.data?.row as Row | undefined) ?? null));
@@ -356,7 +346,7 @@ function Editor({ form, setForm, onLoad, onSaved, onGone }: { form: Form; setFor
   );
 
   return (
-    <form ref={hold} onSubmit={save} className={`${card} mb-6`}>
+    <form ref={saving.hold} onSubmit={save} className={`${card} mb-6`}>
       <h2 className="mb-4 text-lg font-bold">{form.id ? t("Edit page", "تعديل الصفحة") : t("New page", "صفحة جديدة")}</h2>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-5">

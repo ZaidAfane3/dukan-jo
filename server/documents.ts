@@ -2,8 +2,9 @@ import type { QueryResultRow } from "pg";
 import { NextResponse, type NextRequest } from "next/server";
 import { checkImageBytes, cleanFileName, cleanLine, imageRules, type FileKind } from "@/components/safe";
 import { ACCOUNT_LIMITS } from "@/components/safeAccount";
-import { accountBusy, answer, currentAccount, guarded, sameOrigin, type SessionAccount } from "./auth";
+import { accountBusy, answer, currentAccount, guarded, otherAccount, sameOrigin, signedOut, type SessionAccount } from "./auth";
 import { openBytes } from "./crypto";
+import { onceByKey } from "./onceKey";
 import { NEXT_COURIER } from "./courierProof";
 import { db } from "./db";
 import { stripMetadata, stripPdf } from "./mediaBytes";
@@ -147,8 +148,8 @@ async function purgeRemovedFiles(): Promise<void> {
 }
 
 /** Wraps a merchant documents route (the Wallet too). Signed in, within the merchant routes' ceiling, and for changes: from
-    Bastah's own pages and not a suspended store (the same refusals as saving the store, app/api/store). Database errors
-    become a 503. */
+    Bastah's own pages, for the account the page shows and not a suspended store (the same refusals as saving the store,
+    app/api/store), done once per request key (server/onceKey.ts). Database errors become a 503. */
 export function documentsRoute(fn: (req: NextRequest, me: SessionAccount, ctx: { params: Record<string, string> }) => Promise<NextResponse>) {
   /* Next 16 hands a route its URL parts as a promise; the routes inside get them already read */
   return async (req: NextRequest, ctx?: { params?: Promise<Record<string, string>> }) =>
@@ -156,10 +157,12 @@ export function documentsRoute(fn: (req: NextRequest, me: SessionAccount, ctx: {
       const change = r.method !== "GET" && r.method !== "HEAD";
       if (change && !sameOrigin(r)) return answer({ result: "forbidden" }, 403);
       const a = await currentAccount(r);
-      if (!a) return answer({ result: "signed-out" }, 401);
+      if (!a) return signedOut(r);
+      if (change && otherAccount(r, a)) return answer({ result: "other-account" }, 409);
       if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
       if (change && a.suspended) return answer({ result: "suspended" }, 423);
       await purgeRemovedFiles();
-      return fn(r, a, { params: (await ctx?.params) ?? {} });
+      const params = (await ctx?.params) ?? {};
+      return onceByKey(`acct:${a.id}`, r, () => fn(r, a, { params }));
     })(req);
 }

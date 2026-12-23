@@ -6,7 +6,7 @@ import { CopyButton } from "./CopyButton";
 import { DashModal } from "./DashModal";
 import { demoActive, signedInAs, storageEventIs } from "./demoSandbox";
 import { MAINTENANCE_KEY } from "./maintenance";
-import { onServer } from "./merchantApi";
+import { merchantCall, onServer } from "./merchantApi";
 import { pageIsCalm, popupSlot, popupSlotChanged } from "./MerchantPopup";
 import { usePrefs } from "./Prefs";
 import { storeLiveNow } from "./ReadyToSell";
@@ -107,18 +107,22 @@ export function StoreOpenedGreeting() {
         return;
       }
       busy = true;
-      const r = (await fetch("/api/shop/opened", { method: "POST", credentials: "same-origin" })
-        .then((x) => (x.ok ? x.json() : null))
-        .catch(() => null)) as { greet?: boolean; seen?: boolean } | null;
+      /* (it carries its key: asked again after a lost answer, the server gives the first one, so the greeting is not lost) */
+      const x = await merchantCall("/api/shop/opened", "POST");
+      const r = x?.status === 200 ? (x.data as { greet?: boolean; seen?: boolean }) : null;
       busy = false;
+      /* (another tab that asked at the same moment has it) */
+      const had = seenHere();
       if (r?.greet || r?.seen) markSeenHere();
-      if (r?.greet && live) {
+      if (r?.greet && live && !had) {
         setShown({ slug: s.slug, name: s.name, href: storeIsLive() ? storeUrl(s.slug) : "/store" });
         return;
       }
       if (again) {
         again = false;
-        void check();
+        /* (past the moment an equal ask joins the one just answered: sendChange.ts) */
+        window.clearTimeout(wait);
+        wait = window.setTimeout(() => void check(), 700);
       }
     };
     void check();

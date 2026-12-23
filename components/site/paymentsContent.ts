@@ -63,7 +63,6 @@ export const PAYMENTS = {
   report: {
     label: bi("Bastah payments", "مدفوعات بسطة"),
     sub: bi("Total this week", "المجموع هذا الأسبوع"),
-    currency: bi("JOD", "د.أ"),
     names: { visa: bi("Visa", "فيزا"), ap: bi("Apple Pay", "ابل باي"), cliq: bi("CliQ", "كليك"), cod: bi("Cash on delivery", "الدفع عند الاستلام") },
     rows: [
       { kind: "visa" as const, amount: 37 },

@@ -26,14 +26,14 @@ import { askPlanHref, type PlanId } from "./plans";
 import { LockIcon, planLockWords } from "./PlanLock";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { SEARCH_OPEN } from "./searchSources";
-import { brandName, dateLocale, type Lang } from "./content";
+import { brandName, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { DatePicker } from "./dash/DatePicker";
 import { pushNotification } from "./notifications";
 import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
 import { searchMatches } from "./foldText";
-import { CATEGORY_LIST_MAX, cleanCoupon, cleanCouponName, cleanProduct, COUPON_CODE, couponDates, discountType, MAX_MONEY, parseList, PICKS_MAX, storeTime, storeToday, typedCount, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
+import { CATEGORY_LIST_MAX, cleanCoupon, cleanCouponName, cleanProduct, COUPON_CODE, couponDates, discountType, MAX_MONEY, parseList, PICKS_MAX, typedCount, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
 import { combOf, discountAllowed, LEGACY_FD_ID, legacyCoupon, ALL_FEATURES } from "./discounts";
 import { FD_KEY, savedFreeDelivery } from "./freeDeliveryStore";
 import { discountWords, type DiscountWords } from "./discountsContent";
@@ -46,15 +46,21 @@ import { dropUndos, offerUndo, snapshot, storageUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { leaveFirst, useLeaveGuard } from "./leaveGuard";
 import { pullOnlineKeys } from "./serverSync";
-import { SAVED_CLOSE_MS, StatefulButton } from "./StatefulButton";
+import { StatefulButton } from "./StatefulButton";
 import { useSendSave } from "./useSendSave";
 import { useSaveHold } from "./saveHold";
+import { useBoxErrors } from "./useSending";
 import { jod, usePublicSettings } from "./platformPublic";
 import { EmptyState } from "./dash/EmptyState";
 import { StackToast } from "./dash/Toast";
 import type { DiscountFeature, DiscountFeatures } from "./diwan/platformSettings";
 import { storageEventIs } from "./demoSandbox";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
+import { storeToday, storeTime, dateText } from "./jordanTime";
+import { jodText, currencyWord, moneyText } from "./moneyText";
+import { countNum } from "./arCount";
+import { Jod } from "./Jod";
+import { COUPON_MAX } from "./records";
 
 const KEY = "seen-coupons";
 /* every key a change on this page writes, for its undo (storageUndo) */
@@ -362,24 +368,23 @@ export function validate(d: Draft, list: Coupon[], w: DiscountWords): Errors {
 
 /* ---------------- the summary's details («التفاصيل») ---------------- */
 
-/* a number as the mock-up writes it (en-US), to the fils (at most 3 decimals: the store charges 1.234, never "1.23") */
-const fmt = (v: string | number) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 3 });
-const dayText = (iso: string, lang: Lang) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${iso}T00:00:00`));
+const dayText = (iso: string, lang: Lang) => dateText(iso, lang, "dayShort");
 
 /* the lines under «التفاصيل», in the mock-up's order (details()); a list row shows the 2nd and 3rd */
 function details(d: Draft, w: DiscountWords, lang: Lang): string[] {
   const out: string[] = [];
-  const cur = w.cur;
+  /* an amount he typed, with its currency («…» until he does) */
+  const sum = (v: string) => (v ? jodText(Number(v), lang) : `… ${currencyWord(lang)}`);
   out.push(d.who === "new" ? w.whoNew : d.who === "back" ? w.whoBack : w.whoAll);
   if (d.type === "ship") out.push(d.cities === "all" ? w.forEvery : w.forN(d.cityPicks.length));
-  if ((d.type === "prod" || d.type === "order") && num(d.value) > 0) out.push(d.vKind === "pct" ? `${fmt(d.value)}% ${w.off}` : `${fmt(d.value)} ${cur} ${w.off}`);
+  if ((d.type === "prod" || d.type === "order") && num(d.value) > 0) out.push(d.vKind === "pct" ? `${countNum(Number(d.value))}% ${w.off}` : `${jodText(Number(d.value), lang)} ${w.off}`);
   if (d.type === "prod") out.push(d.applies === "cats" ? w.onCats(d.cats.length) : w.onProducts(d.picks.length));
   if (d.type === "bxgy") {
-    out.push(w.buysLine((d.buyBy === "qty" ? d.buyQty : d.buyAmt) || "…", d.buyBy === "amt", cur));
+    out.push(w.buysLine(d.buyBy === "qty" ? d.buyQty || "…" : sum(d.buyAmt), d.buyBy === "amt"));
     const n = d.getQty || "…";
-    out.push(d.getKind === "free" ? w.getsFree(n) : d.getKind === "pct" ? w.getsPct(n, d.getVal || "…") : w.getsEach(n, d.getVal || "…", cur));
+    out.push(d.getKind === "free" ? w.getsFree(n) : d.getKind === "pct" ? w.getsPct(n, d.getVal || "…") : w.getsEach(n, sum(d.getVal)));
   }
-  if (d.type !== "bxgy") out.push(d.min === "none" ? w.noMin : d.min === "amt" ? w.minLine(d.minAmt || "…", cur) : w.minItemsLine(d.minQty || "…"));
+  if (d.type !== "bxgy") out.push(d.min === "none" ? w.noMin : d.min === "amt" ? w.minLine(sum(d.minAmt)) : w.minItemsLine(d.minQty || "…"));
   out.push(d.limOn ? w.upTo(d.lim || "…") : w.noLimit);
   if (d.oneEach) out.push(w.once);
   out.push(d.comb.prod || d.comb.order || d.comb.ship ? w.combines : w.noCombine);
@@ -640,11 +645,13 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
     );
   const shown = rows.filter((c) => tab === "all" || statusOf(c) === tab);
   const tabs: Tab[] = ["all", "on", "sch", "exp", "off"];
-  const grid = "grid grid-cols-[minmax(0,1.6fr)_minmax(0,1.3fr)_minmax(0,.8fr)_minmax(0,.6fr)_60px] items-center gap-3";
+  /* on the smallest phones five columns do not fit (the status was written over the count): the type goes under the name */
+  const grid = "grid grid-cols-[minmax(0,1.6fr)_minmax(0,1.3fr)_minmax(0,.8fr)_minmax(0,.6fr)_60px] items-center gap-3 max-[380px]:grid-cols-[minmax(0,1fr)_3.75rem_2.25rem_38px] max-[380px]:gap-2";
+  const wide = "max-[380px]:hidden";
   return (
     <>
       <Head lang={lang} eyebrow={w.eyebrow} h1={w.h1} sub={w.sub} right={create} />
-      <section className={`rounded-[28px] ${tone.soft} px-5 py-[18px]`}>
+      <section className={`rounded-[28px] ${tone.soft} px-5 py-[18px] max-[380px]:px-2.5`}>
         <div className="mb-3">
           {/* PARITY: use Pill (the gliding pill under the chosen tab) */}
           <div role="tablist" className={`inline-flex flex-wrap gap-0.5 rounded-full ${tone.soft} p-[3px]`}>
@@ -658,7 +665,7 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
         <div className="rounded-[18px] bg-white px-4 py-1">
           <div className={`${grid} py-[13px] text-xs ${tone.muted}`}>
             <span>{w.cols[0]}</span>
-            <span>{w.cols[1]}</span>
+            <span className={wide}>{w.cols[1]}</span>
             <span>{w.cols[2]}</span>
             <span>{w.cols[3]}</span>
             <span />
@@ -687,9 +694,10 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
                 >
                   <span className="min-w-0">
                     <b className="block truncate text-sm font-semibold" dir={c.method === "auto" ? undefined : "ltr"}>{name}</b>
+                    <small className={`hidden text-[11.5px] max-[380px]:block ${tone.muted}`}>{kind} · {c.method === "auto" ? w.autoShort : w.codeShort}{blocked && ` · ${w.pausedByBastah}`}</small>
                     <small className={`block text-[11.5px] ${tone.muted}`}>{details(toDraft(c), w, lang).slice(1, 3).join(" · ")}</small>
                   </span>
-                  <span className="grid grid-cols-[auto_1fr] items-center gap-x-2.5 text-[13px]">
+                  <span className={`grid grid-cols-[auto_1fr] items-center gap-x-2.5 text-[13px] ${wide}`}>
                     <span className="row-span-2 inline-grid place-items-center">
                       <Icon name={t} size={22} />
                     </span>
@@ -810,6 +818,7 @@ function TypePicker({ w, types, next, nextPlan, onPick, onClose }: { w: Discount
 
 /* «اختر المنتجات»: his products with search; the ticked ones are kept with Done */
 function ProductsWindow({ w, products, chosen, onDone, onClose }: { w: DiscountWords; products: Product[]; chosen: number[]; onDone: (ids: number[]) => void; onClose: () => void }) {
+  const { lang } = usePrefs();
   const [sel, setSel] = useState<number[]>(chosen);
   const [q, setQ] = useState("");
   const search = useRef<HTMLInputElement>(null);
@@ -845,9 +854,9 @@ function ProductsWindow({ w, products, chosen, onDone, onClose }: { w: DiscountW
                   {p.hidden ? ` · ${w.hidden}` : ""}
                 </small>
               </span>
-              <span dir="ltr" className="whitespace-nowrap text-[13px] font-semibold">
-                {sale !== null && <s className={`me-1.5 font-normal ${tone.muted}`}>{fmt(p.price ?? 0)}</s>}
-                {fmt(sale ?? p.price ?? 0)} {w.cur}
+              <span className="whitespace-nowrap text-[13px] font-semibold">
+                {sale !== null && <s className={`me-1.5 font-normal ${tone.muted}`}>{moneyText(p.price ?? 0)}</s>}
+                <Jod n={sale ?? p.price ?? 0} lang={lang} curAs="span" />
               </span>
             </label>
           );
@@ -916,19 +925,20 @@ function Check({ on, onChange, label, hint, children }: { on: boolean; onChange:
     </>
   );
 }
-/* an amount in JOD, the unit box before the field (left to right, as the mock-up) */
+/* an amount in JOD, or a percent: the unit box after the number */
 function Money({ k, unit, ph = "0.00", max = 9 }: { k: "buyAmt" | "getVal" | "cap" | "minAmt" | "value"; unit?: string; ph?: string; max?: number }) {
   const { d, set, err, w } = useForm();
+  const { lang } = usePrefs();
   /* more than 3 decimals typed or pasted: 3 are kept (the fils) and he is told, never cut silently */
   const [cut, setCut] = useState(false);
   return (
     <>
-      <div dir="ltr" className="flex items-center">
-        <span className={`grid h-[42px] place-items-center rounded-s-xl border border-e-0 border-control bg-white px-3 text-[13px] font-semibold ${tone.muted}`}>{unit ?? w.cur}</span>
-        <input id={`dz-${k}`} inputMode="decimal" placeholder={ph} value={d[k]} onChange={(e) => {
+      <div className="flex items-center">
+        <input id={`dz-${k}`} dir="ltr" inputMode="decimal" placeholder={ph} value={d[k]} onChange={(e) => {
             setCut((typedMoney(e.target.value, 9).split(".")[1] ?? "").length > 3);
             set(k, typedMoney(e.target.value, 3).slice(0, max));
-          }} {...invOf(err, k)} className={`${field} h-[42px] rounded-s-none`} />
+          }} {...invOf(err, k)} className={`${field} h-[42px] rounded-e-none rtl:!rounded-l-none rtl:!rounded-r-xl rtl:text-right`} />
+        <span className={`grid h-[42px] place-items-center rounded-e-xl border border-s-0 border-control bg-white px-3 text-[13px] font-semibold ${tone.muted}`}>{unit ?? currencyWord(lang)}</span>
       </div>
       <Err k={k} />
       {cut && !err[k] && <Hint>{w.filsOnly}</Hint>}
@@ -1054,11 +1064,12 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
     });
     setFrom((x) => withRenamedCategories(x, "cats", r));
   }), []);
-  const [err, setErr] = useState<Errors>({});
+  /* a mistake goes when its box changes, or what its rule compares it with */
+  const [err, setErr] = useBoxErrors<Errors>({ ...d, code: [d.code, d.method], value: [d.value, d.vKind], getVal: [d.getVal, d.getKind], end: [d.end, d.endT, d.start, d.startT] });
   const [browsing, setBrowsing] = useState<"picks" | "buyPicks" | "getPicks" | null>(null);
   const [toast, setToast] = useState<{ title: string; sub: string } | null>(null);
+  /* an answer that comes once the form is gone closes nothing (set again on mount: React's development mode mounts twice) */
   const alive = useRef(true);
-  /* (set again on mount: React's development mode mounts twice, and a false left from the first would keep it open) */
   useEffect(() => {
     alive.current = true;
     return () => void (alive.current = false);
@@ -1069,11 +1080,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
     return () => window.clearTimeout(id);
   }, [toast]);
 
-  /* one field changed: its mistake goes away */
-  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
-    setD((x) => ({ ...x, [k]: v }));
-    if (err[k as string]) setErr((e) => ({ ...e, [k]: undefined }));
-  };
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const inv = (k: string) => invOf(err, k);
   /* a Bastah switch that is off hides its option, unless this discount already uses it (he can then take it out) */
   const shows = (k: DiscountFeature, uses: boolean) => features[k] !== false || uses;
@@ -1112,7 +1119,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
     /* from now on it edits this discount, so pressing Save again (after "Try again") never makes a second one */
     setD((x) => ({ ...x, id: c.id, base: c }));
     setFrom(d);
-    void saving.send().then((ok) => ok && setTimeout(() => alive.current && onClose(), SAVED_CLOSE_MS));
+    void saving.send().then((ok) => ok && alive.current && saving.afterSaved(onClose));
   };
 
   const ty = w.types[d.type];
@@ -1153,7 +1160,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
                   <label htmlFor="dz-code" className={`text-[12.5px] ${tone.muted}`}>{d.next ? w.prefix : w.code}</label>
                   <button type="button" onClick={() => set("code", randomCode())} className="text-[12.5px] font-semibold text-dk-brand-ink hover:underline">{w.generate}</button>
                 </div>
-                <input id="dz-code" dir="ltr" maxLength={20} autoComplete="off" spellCheck={false} placeholder="RAMADAN20" value={d.code} onChange={(e) => set("code", latin(e.target.value).toUpperCase().replace(/\s+/g, ""))} {...inv("code")} className={field} />
+                <input id="dz-code" dir="ltr" maxLength={COUPON_MAX.code} autoComplete="off" spellCheck={false} placeholder="RAMADAN20" value={d.code} onChange={(e) => set("code", latin(e.target.value).toUpperCase().replace(/\s+/g, ""))} {...inv("code")} className={field} />
                 <Err k="code" />
                 <Hint>{d.next ? w.nextNote : w.codeHint}</Hint>
                 {d.next && (
@@ -1167,7 +1174,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
             ) : (
               <>
                 <L htmlFor="dz-title">{w.title}</L>
-                <input id="dz-title" maxLength={40} value={d.title} onChange={(e) => set("title", e.target.value)} {...inv("title")} className={field} />
+                <input id="dz-title" maxLength={COUPON_MAX.name} value={d.title} onChange={(e) => set("title", e.target.value)} {...inv("title")} className={field} />
                 <Err k="title" />
                 <Hint>{w.titleHint}</Hint>
               </>
@@ -1180,7 +1187,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
               <div className="grid grid-cols-1 items-start gap-2.5 sm:grid-cols-2">
                 <Select<"pct" | "fix"> label={w.valueType} value={d.vKind} onChange={(v) => setD((x) => ({ ...x, vKind: v, value: "" }))} options={[["pct", w.pct], ["fix", w.fix]]} />
                 <div>
-                  <Money k="value" unit={d.vKind === "pct" ? "%" : w.cur} ph={d.vKind === "pct" ? "10" : "0.00"} max={7} />
+                  <Money k="value" unit={d.vKind === "pct" ? "%" : currencyWord(lang)} ph={d.vKind === "pct" ? "10" : "0.00"} max={7} />
                 </div>
               </div>
               {d.type === "prod" && (

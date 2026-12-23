@@ -1,3 +1,4 @@
+import { STAFF_TEXT } from "@/components/limits";
 import type { NextRequest } from "next/server";
 import { cleanLine, visibleLength } from "@/components/safe";
 import { seal } from "./crypto";
@@ -160,7 +161,6 @@ function shipRow(r: Record<string, any>): ShipOrder {
   };
 }
 
-export const SHIP_NOTE_MAX = 300;
 
 /** Marks one Bastah Ship order: "delivered" (the merchant's order becomes delivered too), "failed" (not delivered:
     `note` says why, 1 to 300 letters) or "waiting" (undoes a mark: a delivered order goes back to shipping). An order
@@ -171,7 +171,7 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
   if (!/^\d{1,18}$/.test(id)) return "none";
   const state = body.state;
   if (state !== "delivered" && state !== "failed" && state !== "waiting") return "invalid";
-  const note = state === "failed" ? cleanLine(typeof body.note === "string" ? body.note : "", SHIP_NOTE_MAX) : "";
+  const note = state === "failed" ? cleanLine(typeof body.note === "string" ? body.note : "", STAFF_TEXT.shipNote) : "";
   if (state === "failed" && visibleLength(note) < 1) return "invalid";
 
   const c = await (await db()).connect();

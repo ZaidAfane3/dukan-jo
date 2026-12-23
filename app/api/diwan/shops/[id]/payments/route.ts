@@ -6,6 +6,8 @@ import { emailNotice, notify } from "@/server/notify";
 import { body, dayOf, jodOf, notFound, shopId, shopNameOf, textOf } from "@/server/shopActions";
 import { audit, staffRoute } from "@/server/staff";
 import { passwordAgain } from "@/server/staffConfirm";
+import { storeToday } from "@/components/jordanTime";
+import { STAFF_TEXT } from "@/components/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -26,8 +28,8 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
   const method = typeof b?.method === "string" && METHODS.includes(b.method) ? b.method : null;
   const paidOn = dayOf(b?.paidOn);
   /* a payment of 0 isn't a payment (QA 31), and none is received on a day still to come (in Jordan) */
-  const todayJo = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Amman" }).format(new Date());
-  if (!amount || !(Number(amount) > 0) || !method || !paidOn || paidOn > todayJo) return answer({ result: "invalid" }, 400);
+  const today = storeToday();
+  if (!amount || !(Number(amount) > 0) || !method || !paidOn || paidOn > today) return answer({ result: "invalid" }, 400);
   /* the form's own key: the same press sent twice saves one payment */
   const key = typeof b?.key === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(b.key) ? b.key : null;
   /* 0: the payment moves nothing */
@@ -36,8 +38,8 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
   if (months === null || plan === undefined || (plan && !months)) return answer({ result: "invalid" }, 400);
   /* the plan and "paid until" the form showed */
   const was = b?.was && typeof b.was === "object" ? (b.was as Record<string, unknown>) : {};
-  const reference = textOf(b?.reference, 100);
-  const note = textOf(b?.note, 300);
+  const reference = textOf(b?.reference, STAFF_TEXT.reference);
+  const note = textOf(b?.note, STAFF_TEXT.payNote);
   const refused = await passwordAgain(req, staff, b?.myPassword, "shop.payment");
   if (refused) return refused;
 
@@ -85,7 +87,7 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
         return answer({ result: "no-plan" }, 409);
       }
       const day = s[0]?.plan_day == null ? null : Number(s[0].plan_day);
-      const after = { plan: next, paidUntil: extendPaidUntil(before.paidUntil, months, todayJo, day) };
+      const after = { plan: next, paidUntil: extendPaidUntil(before.paidUntil, months, today, day) };
       /* the form promised another date (the day changed at midnight, say): never saved as something he did not see */
       if (typeof b?.until === "string" && b.until !== after.paidUntil) {
         await c.query("ROLLBACK");
@@ -93,7 +95,7 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
       }
       await c.query(
         `UPDATE shops SET plan = $2, plan_paid_until = $3::date, plan_day = $5, plan_since = CASE WHEN plan IS DISTINCT FROM $2 THEN $4::date ELSE plan_since END WHERE account_id = $1`,
-        [id, after.plan, after.paidUntil, todayJo, planDayOf(before.paidUntil, todayJo, day)],
+        [id, after.plan, after.paidUntil, today, planDayOf(before.paidUntil, today, day)],
       );
       await audit(req, staff.id, "shop.plan", { type: "shop", id }, null, { before, after, payment: String(rows[0].id), store: await shopNameOf(id, c) }, c);
     }

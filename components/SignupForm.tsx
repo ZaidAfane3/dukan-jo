@@ -25,7 +25,9 @@ import { ForgotPassword } from "./ForgotPassword";
 import { usePageTitle } from "./pageTitle";
 import { LegalText } from "./LegalText";
 import { SignupPanel } from "./signup/SignupPanel";
+import { useSaveHold } from "./saveHold";
 import { LEGAL_WORDS } from "./legalContent";
+import { EMAIL_MAX } from "./limits";
 
 type Tab = "create" | "login";
 
@@ -193,6 +195,8 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
   const er = (k: keyof Errors) => errors[k]?.(lang);
   /* while the server answers, the button can't be pressed twice */
   const [busy, setBusy] = useState(false);
+  /* nor the other tab opened, a field changed or the guest way taken: the answer is about what was sent */
+  const hold = useSaveHold(busy);
   /* the emailed code's page, in place of the form: signing up (the account is made once the code is right), or signing
      in with 2-step on. It tells the form how it ended. */
   const [codeStep, setCodeStep] = useState<{ kind: "signup" | "login"; to: string; sent: boolean; locked?: boolean; done: (r: "ok" | "cancel") => void } | null>(null);
@@ -543,6 +547,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
             />
           ) : (
           <>
+          <div ref={hold} className="flex flex-col">
           {/* the page's own heading for readers and search engines; the tabs below already say it on screen */}
           <h1 className="sr-only">{c.tabs[tab]}</h1>
           {/* switching between Sign in and Create account glides (owner, 18 Dec 2026: "should have nice switching"): the
@@ -584,7 +589,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
                   <input id="s-name" maxLength={ACCOUNT_LIMITS.name * 2} value={form.name} onChange={set("name")} placeholder={c.fullNamePh} autoComplete="name" aria-required aria-invalid={!!errors.name} className={`${inputClass} ps-11 ${errors.name ? bad : ""}`} />
                 </Field>
                 <Field label={c.email} icon={icons.mail} error={er("email")}>
-                  <input id="s-email" type="email" maxLength={254} value={form.email} onChange={set("email")} placeholder={c.emailPh} autoComplete="email" aria-required aria-invalid={!!errors.email} className={`${inputClass} ps-11 ${errors.email ? bad : ""}`} />
+                  <input id="s-email" type="email" maxLength={EMAIL_MAX} value={form.email} onChange={set("email")} placeholder={c.emailPh} autoComplete="email" aria-required aria-invalid={!!errors.email} className={`${inputClass} ps-11 ${errors.email ? bad : ""}`} />
                 </Field>
                 <Field label={c.phone} error={er("phone")}>
                   <span dir="ltr" className={`flex h-12 items-center overflow-hidden rounded-xl border border-control bg-card text-sm transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 ${errors.phone ? "!border-rose-500 focus-within:!ring-rose-500/25" : ""}`}>
@@ -610,7 +615,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
             ) : (
               <>
                 <Field label={c.loginId} icon={icons.user} error={er("loginId")}>
-                  <input id="s-loginId" maxLength={254} value={form.loginId} onChange={set("loginId")} placeholder={c.loginIdPh} autoComplete="username" aria-required aria-invalid={!!errors.loginId} className={`${inputClass} ps-11 ${errors.loginId ? bad : ""}`} />
+                  <input id="s-loginId" maxLength={EMAIL_MAX} value={form.loginId} onChange={set("loginId")} placeholder={c.loginIdPh} autoComplete="username" aria-required aria-invalid={!!errors.loginId} className={`${inputClass} ps-11 ${errors.loginId ? bad : ""}`} />
                 </Field>
                 {passwordField}
                 <div>
@@ -703,6 +708,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
           >
             {c.guest}
           </button>
+          </div>
           {out.dialog}
           </>
           )}

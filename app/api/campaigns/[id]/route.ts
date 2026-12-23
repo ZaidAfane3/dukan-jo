@@ -1,4 +1,4 @@
-import { answer, otherAccount, readJsonOr, unreadable } from "@/server/auth";
+import { answer, readJsonOr, unreadable } from "@/server/auth";
 import { campaignOf, deleteDraft, saveDraft } from "@/server/campaigns";
 import { merchantRoute } from "@/server/tickets";
 
@@ -20,7 +20,6 @@ export const GET = merchantRoute(async (_req, me, ctx) => {
 });
 
 export const PUT = merchantRoute(async (req, me, ctx) => {
-  if (otherAccount(req, me)) return answer({ result: "other-account" }, 409);
   const read = await readJsonOr(req, MAX_BODY);
   if (!("body" in read)) return unreadable(read.why);
   const r = await saveDraft(me.id, String(ctx.params.id ?? ""), read.body);
@@ -28,7 +27,6 @@ export const PUT = merchantRoute(async (req, me, ctx) => {
 });
 
 export const DELETE = merchantRoute(async (req, me, ctx) => {
-  if (otherAccount(req, me)) return answer({ result: "other-account" }, 409);
   const r = await deleteDraft(me.id, String(ctx.params.id ?? ""));
   return r === "ok" ? answer({ result: "ok" }) : answer({ result: r }, r === "none" ? 404 : 409);
 });

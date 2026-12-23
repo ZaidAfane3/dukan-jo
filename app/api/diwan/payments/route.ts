@@ -9,6 +9,7 @@ import { foldLike, foldSql } from "@/server/foldSql";
 import { readStoreNumber } from "@/server/storeNumber";
 import { audit, staffRoute, type Staff } from "@/server/staff";
 import { passwordAgain } from "@/server/staffConfirm";
+import { jordanDate } from "@/server/jordanSql";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +60,7 @@ async function payments(req: NextRequest, staff: Staff, exporting: boolean) {
                st.name AS marked_by, pay.created_at, NULL::text AS theme_id, NULL::jsonb AS theme_name
           FROM payments pay LEFT JOIN staff st ON st.id = pay.marked_by
         UNION ALL
-        SELECT 'theme', tp.id, tp.account_id, tp.price, tp.method, '', (tp.paid_at AT TIME ZONE 'Asia/Amman')::date, '',
+        SELECT 'theme', tp.id, tp.account_id, tp.price, tp.method, '', ${jordanDate("tp.paid_at")}, '',
                NULL, tp.paid_at, tp.theme_id, ct.name
           FROM theme_purchases tp LEFT JOIN catalog_themes ct ON ct.id = tp.theme_id
          WHERE tp.price > 0

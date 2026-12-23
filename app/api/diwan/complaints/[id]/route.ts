@@ -5,6 +5,7 @@ import { seal } from "@/server/crypto";
 import { changedMeanwhile, sameValue } from "@/server/sameSetting";
 import { audit, staffRoute } from "@/server/staff";
 import { inTransaction } from "@/server/tickets";
+import { STAFF_TEXT } from "@/components/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export const PATCH = staffRoute("complaints", async (req: NextRequest, me, { par
   const id = params.id ?? "";
   const body = await readJson(req, 20_000);
   const status = body?.status;
-  const notes = cleanLines(body?.notes ?? "", 2_000);
+  const notes = cleanLines(body?.notes ?? "", STAFF_TEXT.complaintNotes);
   if (!/^\d{1,18}$/.test(id) || (status !== "new" && status !== "checking" && status !== "closed")) return answer({ result: "invalid" }, 400);
 
   const after = { status, notes };

@@ -7,7 +7,7 @@
 import { INVOICE_SEND_AT, STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./ordersContent";
 import { latin, plainAmount } from "./digits";
 import { foldText, searchMatches } from "./foldText";
-import { yearsBefore } from "./jordanTime";
+import { yearsBefore, storeToday, storeTime } from "./jordanTime";
 import { emailMatches, maskedEmail } from "./safeEmail";
 import { percentOf, roundFils } from "./moneyText";
 import { PLAN_NUMBER_MAX } from "./plans";
@@ -15,6 +15,7 @@ import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, M
 import { otherLang, wordKey, type ProductWords, type WordField } from "./productWords";
 import { cleanSku, cleanSkus, cleanVatBp, lineFactsOf } from "./reportFacts";
 import { COLOUR_MAX, inBin, isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, lineColour, productColours, productKind, productSizes, sizeName, soldOnline, tookColoursOf, visitorEmail, withColourTotals, type LineColour, type ProductKind, type SizeStock } from "./safeOrder";
+import { ORDER_LIMITS } from "./safeOrder";
 
 /* ============================== shared ============================== */
 
@@ -79,33 +80,8 @@ export function cleanList<T>(raw: unknown, clean: (x: Record<string, unknown>) =
   });
 }
 
-/** Today's date in the store's time zone (yyyy-mm-dd). Coupon dates are compared with this, on the server too. */
-export function storeToday(now = new Date(), timeZone = "Asia/Amman"): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-  } catch {
-    return now.toISOString().slice(0, 10);
-  }
-}
-
 /** The latest birthday a shopper may give: 10 years before today in Jordan (his page's calendar and the server) */
 export const latestBirthday = (today = storeToday()): string => yearsBefore(today, 10);
-
-/** The time of day in the store's time zone (HH:MM). A discount's start and end hours are compared with this. */
-export function storeTime(now = new Date(), timeZone = "Asia/Amman"): string {
-  try {
-    return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
-  } catch {
-    return now.toISOString().slice(11, 16);
-  }
-}
-
-/** The Jordan date and time of a moment as one number (ms, as if it were UTC): two of them are compared to know how far
-    off a phone's Jordan time is, whether its clock or its time zone rules are wrong */
-export function jordanWall(now = Date.now()): number {
-  const at = new Date(now);
-  return Date.parse(`${storeToday(at)}T${storeTime(at)}:00Z`) + (((now % 60_000) + 60_000) % 60_000);
-}
 
 /* ============================== products ============================== */
 
@@ -383,7 +359,7 @@ export type Order = {
   created: number;
 };
 
-export const ORDER_MAX = { customer: 60 };
+export const ORDER_MAX = { customer: ORDER_LIMITS.name };
 
 export function cleanOrder(x: Record<string, unknown>): Order | null {
   const id = recordId(x.id);
@@ -585,7 +561,7 @@ export const discountType = (c: Pick<Coupon, "dtype" | "kind">): DiscountType =>
 export const COUPON_CODE = /^[A-Z0-9]{3,20}$/;
 
 /** The limits of the coupon's text fields. */
-export const COUPON_MAX = { name: 50, description: 300 };
+export const COUPON_MAX = { name: 50, description: 300, code: 20 };
 
 /** A coupon's name as it is saved: "" when nothing visible is left (only spaces or invisible characters). */
 export const cleanCouponName = (v: unknown) => {
@@ -812,12 +788,14 @@ const POS = ["right", "center", "left"] as const;
    WebP) while it could not be sent yet (signed out, the tour, no connection: the next save sends it, components/media.ts
    picturesOutOf); anything else is no picture */
 const INVOICE_PICTURE_MAX = 3_000_000;
+/** The longest an invoice's own words and its tax number may be (Settings, Invoices) */
+export const INVOICE_MAX = { title: 40, store: 50, thanks: 60, taxNumber: 15 };
 const invoicePicture = (v: unknown): string =>
   typeof v === "string" && (isMediaUrl(v) || (v.length <= INVOICE_PICTURE_MAX && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v))) ? v : "";
 
 /** Invoice settings from storage: each field keeps its saved value only when it is the right kind, else the default. */
 /** A sales tax number: digits only (Arabic digits become Latin), at most 15. */
-export const taxNumber = (v: unknown): string => (typeof v === "string" ? latin(v).replace(/\D/g, "").slice(0, 15) : "");
+export const taxNumber = (v: unknown): string => (typeof v === "string" ? latin(v).replace(/\D/g, "").slice(0, INVOICE_MAX.taxNumber) : "");
 
 export function cleanInvoice(raw: unknown): InvoiceSettings {
   const x = record(raw) ?? {};
@@ -832,13 +810,13 @@ export function cleanInvoice(raw: unknown): InvoiceSettings {
   return {
     ...(out as InvoiceSettings),
     /* before 13 Dec 2026 a title was used only with titleMode "custom": a saved "default" keeps the default title */
-    customTitle: x.titleMode === "default" ? "" : cleanLine(x.customTitle, 40),
+    customTitle: x.titleMode === "default" ? "" : cleanLine(x.customTitle, INVOICE_MAX.title),
     invoiceLang: oneOf(x.invoiceLang, ["ar", "en"] as const, d.invoiceLang),
-    storeName: cleanLine(x.storeName, 50),
+    storeName: cleanLine(x.storeName, INVOICE_MAX.store),
     taxNumber: tax,
     /* a tax number saved before it had its own on/off (13 Dec 2026) was always shown: it stays on */
     taxOn: typeof x.taxOn === "boolean" ? x.taxOn : !!tax,
-    thanksText: cleanLine(x.thanksText, 60),
+    thanksText: cleanLine(x.thanksText, INVOICE_MAX.thanks),
     sendStatuses: [sendAt ?? "delivered"],
     logoSize: pct(x.logoSize, d.logoSize),
     logoPos: oneOf(x.logoPos, POS, d.logoPos),

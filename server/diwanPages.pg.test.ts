@@ -53,7 +53,7 @@ describe.skipIf(!ok)("Diwan's pages, pop-ups and a store's page", () => {
     const list = await import("@/app/api/diwan/pages/route");
     const one = await import("@/app/api/diwan/pages/[id]/route");
     const words = { slug: `p-${++n}`, titleEn: "T", titleAr: "ع", summaryEn: "", summaryAr: "", bodyEn: "Text", bodyAr: "نص", inMenu: false, sort: "100", audience: { all: true } };
-    const made = await read(await list.POST(req("/api/diwan/pages", "POST", { ...words, requestKey: `page-key-${n}-0000000` }), at("")));
+    const made = await read(await list.POST(req("/api/diwan/pages", "POST", { ...words }), at("")));
     expect(made.status).toBe(200);
     const { id } = made.body.row;
     const go = async (body: object) => read(await one.PATCH(req(`/api/diwan/pages/${id}`, "PATCH", body), at(id)));
@@ -79,7 +79,7 @@ describe.skipIf(!ok)("Diwan's pages, pop-ups and a store's page", () => {
     const list = await import("@/app/api/diwan/popups/route");
     const one = await import("@/app/api/diwan/popups/[id]/route");
     const words = { template: "card", placement: "home", slots: { title: { en: "T", ar: "ع" }, body: { en: "B", ar: "ن" } }, audience: { all: true }, startsAt: "2026-12-01T10:00:00.000Z", endsAt: "", priority: "0" };
-    const made = await read(await list.POST(req("/api/diwan/popups", "POST", { ...words, requestKey: `popup-key-${++n}-000000` }), at("")));
+    const made = await read(await list.POST(req("/api/diwan/popups", "POST", { ...words }), at("")));
     expect(made.status).toBe(200);
     const { id } = made.body.row;
     const go = async (body: object) => read(await one.PATCH(req(`/api/diwan/popups/${id}`, "PATCH", body), at(id)));

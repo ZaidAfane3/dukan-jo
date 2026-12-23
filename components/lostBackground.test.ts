@@ -62,7 +62,7 @@ it("a file gets 120 seconds, anything else 15", async () => {
   vi.stubGlobal("fetch", (_: string, o: { signal: AbortSignal }) => new Promise((_ok, no) => o.signal.addEventListener("abort", () => no(new Error("stopped")))));
   const ended: string[] = [];
   void merchantCall("/x", "POST", {}).then(() => ended.push("call"));
-  void merchantCall("/x", "POST", {}, undefined, FILE_TIMEOUT).then(() => ended.push("file"));
+  void merchantCall("/y", "POST", {}, { wait: FILE_TIMEOUT }).then(() => ended.push("file"));
   await vi.advanceTimersByTimeAsync(15_100);
   expect(ended).toEqual(["call"]);
   await vi.advanceTimersByTimeAsync(100_000);

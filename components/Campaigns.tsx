@@ -7,23 +7,23 @@ import {
   mobileText, ordersFiltered, PAUSE_DAYS, smsParts, storeHome, UNSUB_REASONS, type CampaignAudience,
   type CampaignChannel, type CampaignContent, type CampaignField, type CampaignProblem, type CampaignWho, type UnsubReason,
 } from "./campaignRules";
-import { brandName, dateLocale, type Lang } from "./content";
-import { arCount, countNum, lettersText } from "./arCount";
+import { brandName, type Lang } from "./content";
+import { arCount, countNum, lettersText, spanText } from "./arCount";
 import { DashboardBar } from "./DashboardBar";
 import { DashModal as Modal } from "./DashModal";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
 import { LengthCounter } from "./LengthCounter";
-import { onServer } from "./merchantApi";
+import { merchantCall, onServer } from "./merchantApi";
 import { usePageTitle } from "./pageTitle";
 import { usePrefs } from "./Prefs";
 import { cleanLines } from "./safe";
 import { useLeaveGuard } from "./leaveGuard";
-import { accountHeader } from "./serverSync";
 import { useSaveHold } from "./saveHold";
-import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
+import type { Answer } from "./sendChange";
+import { StatefulButton, useSaveState } from "./StatefulButton";
+import { useMakeOnce } from "./useSending";
+import { whyRefused } from "./whyRefused";
 import { CAMPAIGN_LIMIT_DEFAULTS } from "./diwan/platformSettings";
-import { noteNoConnection } from "./connection";
-import { timeoutSignal } from "./timeoutSignal";
 import { EmptyState } from "./dash/EmptyState";
 import { PLANS_DEFAULT } from "./plans";
 import { usePlan } from "./planClient";
@@ -31,6 +31,7 @@ import { PlanLock } from "./PlanLock";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
 import { cmFunnelPath, sharePct } from "./campaignFunnel";
 import "./campaignsList.css";
+import { dateText } from "./jordanTime";
 
 /* Marketing > Campaigns: the merchant writes one message and Bastah sends it to his own store's customers
    (server/campaigns.ts; GET/POST /api/campaigns, /api/campaigns/<id>, .../send, /api/campaigns/test,
@@ -73,10 +74,10 @@ type Stats = { total: number; drafts: number; sent: number; lastAt: string | nul
 type Info = { stats: Stats; gapDays: number; nextAt: string | null; emailOn: boolean; mobileOn: boolean; tracking: boolean; slug: string; month: { limit: number; used: number } | null };
 
 const arCustomers = (n: number) => (n === 0 ? "0 عملاء" : arCount(n, { one: "عميل واحد", two: "عميلان", few: "عملاء", many: "عميلًا" }));
-const enCustomers = (n: number) => (n === 1 ? "1 customer" : `${n.toLocaleString("en")} customers`);
+const enCustomers = (n: number) => (n === 1 ? "1 customer" : `${countNum(n)} customers`);
 /* "every 3 days", and its Arabic twin (1, 2, 3-10, 11+ days) */
 const enDays = (n: number) => (n === 1 ? "day" : `${n} days`);
-const arDays = (n: number) => arCount(n, { one: "يوم", two: "يومين", few: "أيام", many: "يومًا" });
+const arDays = (n: number) => spanText(n, "day", "ar");
 
 const copy = {
   en: {
@@ -403,39 +404,27 @@ const icons = {
 };
 
 const dateOf = (iso: string, lang: Lang) =>
-  new Intl.DateTimeFormat(dateLocale(lang), { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Amman" }).format(new Date(iso));
+  dateText(iso, lang, "stamp");
 
-/* one call to the campaigns' routes: its status and JSON, or null when the server could not be reached. Changes name the
-   account the page is signed in as (server/auth.ts otherAccount), so a tab left on another account can't act here. */
-async function call(path: string, method: "GET" | "POST" | "PUT" | "DELETE", body?: unknown, signal?: AbortSignal): Promise<{ status: number; data: Record<string, any> } | null> {
-  try {
-    const r = await fetch(path, {
-      method,
-      credentials: "same-origin",
-      cache: "no-store",
-      signal: timeoutSignal(20_000, signal),
-      headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(method === "GET" ? {} : accountHeader()) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: r.status, data: ((await r.json().catch(() => ({}))) ?? {}) as Record<string, any> };
-  } catch {
-    /* not reached (a call this page stopped itself does not count) */
-    if (!signal?.aborted) noteNoConnection();
-    return null;
-  }
-}
+/* one call to the campaigns' routes (merchantApi.ts), a campaign to many customers given a little longer to answer */
+const call = (path: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", body?: unknown, signal?: AbortSignal) => merchantCall(path, method, body, { wait: 20_000, signal });
+/* the same, as a form's own sending reads it (useSending.ts) */
+const sent = async (path: string, method: "POST" | "PUT" | "PATCH", body: unknown): Promise<Answer> => {
+  const r = await call(path, method, body);
+  return { ok: r?.status === 200, status: r?.status ?? 0, data: r?.data ?? null };
+};
 /* a campaign that would go over his plan's emails of the month: refused whole, with the numbers */
 const planLimitText = (lang: Lang, asked: number, left: number, limit: number) =>
   lang === "ar"
-    ? `عدد رسائل هذه الحملة ${asked.toLocaleString("en")}، وبقي لك ${left.toLocaleString("en")} من ${limit.toLocaleString("en")} هذا الشهر. قلّل العملاء، أو انتظر الشهر القادم، أو اطلب الترقية. مسودتك محفوظة.`
-    : `This campaign would send ${asked.toLocaleString("en")} emails and you have ${left.toLocaleString("en")} of ${limit.toLocaleString("en")} left this month. Pick fewer customers, wait for next month or ask to upgrade. Your draft is saved.`;
+    ? `عدد رسائل هذه الحملة ${countNum(asked)}، وبقي لك ${countNum(left)} من ${countNum(limit)} هذا الشهر. قلّل العملاء، أو انتظر الشهر القادم، أو اطلب الترقية. مسودتك محفوظة.`
+    : `This campaign would send ${countNum(asked)} emails and you have ${countNum(left)} of ${countNum(limit)} left this month. Pick fewer customers, wait for next month or ask to upgrade. Your draft is saved.`;
 const monthText = (lang: Lang, m: { limit: number; used: number }) =>
-  lang === "ar" ? `هذا الشهر: أُرسلت ${m.used.toLocaleString("en")} من ${m.limit.toLocaleString("en")} رسالة في باقتك.` : `This month: ${m.used.toLocaleString("en")} of ${m.limit.toLocaleString("en")} emails in your plan sent.`;
+  lang === "ar" ? `هذا الشهر: أُرسلت ${countNum(m.used)} من ${countNum(m.limit)} رسالة في باقتك.` : `This month: ${countNum(m.used)} of ${countNum(m.limit)} emails in your plan sent.`;
 const whyOf = (c: Copy, lang: Lang, r: { status: number; data: Record<string, any> } | null) =>
   !r ? c.why.offline
   : r.data.result === "too-soon" ? c.tooSoon(Number(r.data.gapDays) || 1, dateOf(String(r.data.nextAt), lang))
   : r.data.result === "plan-limit" ? planLimitText(lang, Number(r.data.asked) || 0, Number(r.data.left) || 0, Number(r.data.limit) || 0)
-  : c.why[String(r.data.result)] ?? c.why.error;
+  : c.why[String(r.data.result)] ?? (whyRefused(lang, r) || c.why.error);
 const infoOf = (d: Record<string, any>): Info => ({
   stats: d.stats,
   gapDays: Number(d.gapDays) || 1,
@@ -497,6 +486,8 @@ export function Campaigns() {
   const [form, setForm] = useState<{ draft: Full | null } | null>(null);
   const [viewing, setViewing] = useState<Full | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
+  /* the campaign asked for last: the answer about an earlier one opens nothing over it */
+  const asked = useRef(0);
   const [openFail, setOpenFail] = useState("");
   const reading = useRef(0);
   const shownRows = useRef(rows);
@@ -589,8 +580,8 @@ export function Campaigns() {
     setDeleting(id);
     setDelFailed(null);
     const r = await call(`/api/campaigns/${encodeURIComponent(id)}`, "DELETE");
-    setDeleting(null);
-    setAsking(null);
+    setDeleting((d) => (d === id ? null : d));
+    setAsking((a) => (a === id ? null : a));
     if (r?.status === 200 || r?.status === 404) {
       setRows((all) => all.filter((x) => x.id !== id));
       void refresh();
@@ -599,11 +590,12 @@ export function Campaigns() {
       setDelFailed({ id, text: c.delStarted });
       void readRow(id);
       void refresh();
-    } else setDelFailed({ id, text: r && c.why[String(r.data.result)] ? c.why[String(r.data.result)] : r ? c.delFail : c.why.offline });
+    } else setDelFailed({ id, text: r && c.why[String(r.data.result)] ? c.why[String(r.data.result)] : whyRefused(lang, r) || c.delFail });
   };
 
   /* a campaign's texts, for the form (a draft) or its details */
   const open = async (x: Row) => {
+    const n = ++asked.current;
     setOpenFail("");
     if (!live) {
       const full: Full = { ...x, heading: "", body: x.preview, buttonLabel: "", buttonUrl: "" };
@@ -611,11 +603,18 @@ export function Campaigns() {
     }
     setOpening(x.id);
     const r = await call(`/api/campaigns/${encodeURIComponent(x.id)}`, "GET");
+    if (n !== asked.current) return;
     setOpening(null);
     if (r?.status !== 200 || !r.data.campaign) return setOpenFail(whyOf(c, lang, r));
     const full = r.data.campaign as Full;
     if (full.status === "draft") setForm({ draft: full });
     else setViewing(full);
+  };
+
+  const create = () => {
+    asked.current++;
+    setOpening(null);
+    setForm({ draft: null });
   };
 
   const stats = info?.stats;
@@ -701,7 +700,7 @@ export function Campaigns() {
           {!(live !== null && !(live && (loading || failed)) && rows.length === 0) && (
           <button
             type="button"
-            onClick={() => setForm({ draft: null })}
+            onClick={create}
             disabled={!info}
             className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-btn-ink px-4 py-[9px] text-[13px] font-semibold text-white transition duration-200 ease-[cubic-bezier(.22,1,.36,1)] enabled:hover:-translate-y-px enabled:hover:bg-btn-ink-hover dk-press disabled:cursor-not-allowed disabled:opacity-50 max-sm:w-full max-sm:justify-center"
           >
@@ -769,7 +768,7 @@ export function Campaigns() {
                 <button type="button" onClick={() => void read()} className={`${btn} mt-3 h-10 border border-fg/20 hover:bg-soft`}>{c.retry}</button>
               </div>
             ) : rows.length === 0 ? (
-              <EmptyState icon={megaphoneBig} hint={c.empty} action={{ label: <>+ {c.create}</>, onClick: () => setForm({ draft: null }), disabled: !info }} />
+              <EmptyState icon={megaphoneBig} hint={c.empty} action={{ label: <>+ {c.create}</>, onClick: create, disabled: !info }} />
             ) : (
               <>
                 {rows.map((x, i) => (
@@ -840,7 +839,7 @@ export function Campaigns() {
 /* ---------------- who stopped his emails ---------------- */
 
 const calm = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const num = (n: number, lang: Lang) => n.toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en");
+const num = (n: number, lang: Lang) => countNum(n);
 
 /* how many unsubscribed and paused now (unsubscribing is one click since 19 Dec 2026 and the pause is no longer offered,
    but people who paused before still count), and how many times each reason was given, as bars: counts only, never an
@@ -1029,7 +1028,6 @@ const stateOf = (d: Full | null): FormState =>
     : { channel: "email", subject: "", heading: "", body: "", buttonLabel: "", buttonUrl: "", audience: EVERYONE };
 /* a draft's words and audience, as the server compares them (server/campaigns.ts wordsOf) */
 const wordsOf = ({ channel, subject, heading, body, buttonLabel, buttonUrl, audience }: Full) => ({ channel, subject, heading, body, buttonLabel, buttonUrl, audience });
-const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
 
 function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: {
   c: Copy; lang: Lang; info: Info; draft: Full | null; tour: boolean; onClose: () => void; onDone: (id?: string) => void; onSaved: (id: string) => void;
@@ -1037,14 +1035,16 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
   const f = c.form;
   const [s, setS] = useState<FormState>(() => stateOf(draft));
   const opened = useRef(JSON.stringify(stateOf(draft)));
-  /* the draft this form saves into (null: not saved yet) and the key that makes its first save happen once */
+  /* the draft this form saves into (null: not saved yet) */
   const [id, setId] = useState<string | null>(draft?.id ?? null);
-  const key = useRef(newKey());
+  const makeOnce = useMakeOnce();
   const saved = useRef(opened.current);
-  /* the draft as the server last gave it here: a save is refused when another tab saved it since. `tried`: the words of the
-     last save sent, whose answer may have been lost: a draft holding them is this form's own save, not another tab's */
+  /* the draft as the server last gave it here: a save is refused when another tab saved it since. `tried`: the words of
+     the saves sent since then whose answers were lost: a draft holding them is this form's own save, not another tab's */
   const kept = useRef(draft);
-  const tried = useRef("");
+  const tried = useRef<string[]>([]);
+  /* a "Send now" whose answer was lost: a campaign that started then is this form's own */
+  const startLost = useRef(false);
   const [buttonOpen, setButtonOpen] = useState(!!(draft?.buttonLabel || draft?.buttonUrl));
   const [filtersOpen, setFiltersOpen] = useState(!!draft && JSON.stringify(cleanAudience(draft.audience, draft.channel)) !== JSON.stringify(cleanAudience(EVERYONE, draft.channel)));
   const [errors, setErrors] = useState<Partial<Record<CampaignField | "empty", string>>>({});
@@ -1053,8 +1053,8 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
   const draftSave = useSaveState();
   /* nothing typed while it saves, or as it closes, is lost: the fields wait */
   const hold = useSaveHold<HTMLFormElement>(!!busy || draftSave.state === "success");
-  const alive = useRef(true);
-  useEffect(() => () => void (alive.current = false), []);
+  /* a draft just saved: the form is closing, nothing more is sent from it */
+  const closing = draftSave.state === "success";
   /* plan: what stopped it is his plan, so a link to it follows the words */
   const [message, setMessage] = useState<{ tone: "bad" | "good"; text: string; plan?: boolean; newer?: Full } | null>(null);
   /* the question before sending: how many get it, and the draft as saved, which is what it shows and what is sent */
@@ -1140,25 +1140,37 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
 
   /* saves the form as a draft (new, or the one it is); the draft as saved, or null when it was refused */
   const save = async (): Promise<Full | null> => {
-    const body = { ...s, key: key.current };
-    const put = () => call(`/api/campaigns/${encodeURIComponent(String(id))}`, "PUT", { ...body, ...(kept.current ? { was: wordsOf(kept.current) } : {}) });
-    const before = tried.current;
-    tried.current = JSON.stringify({ ...content, audience: aud });
-    let r = id ? await put() : await call("/api/campaigns", "POST", body);
-    if (r?.data.result === "changed" && r.data.campaign && JSON.stringify(wordsOf(r.data.campaign as Full)) === before) {
-      kept.current = r.data.campaign as Full;
-      r = await put();
-    }
+    const words = JSON.stringify({ ...content, audience: aud });
+    const send = (to: string) => sent(`/api/campaigns/${encodeURIComponent(to)}`, "PUT", { ...s, ...(kept.current ? { was: wordsOf(kept.current) } : {}) });
+    /* saves over the draft as it was last given here, or over this form's own save whose answer was lost */
+    const put = async (to: string): Promise<Answer> => {
+      const r = await send(to);
+      const own = r.data?.result === "changed" && r.data.campaign && tried.current.includes(JSON.stringify(wordsOf(r.data.campaign as Full)));
+      if (own) kept.current = r.data.campaign as Full;
+      const last = own ? await send(to) : r;
+      if (last.status === 0 || last.status >= 500) tried.current.push(words);
+      return last;
+    };
+    const a = id
+      ? await put(id)
+      : await makeOnce("/api/campaigns", { ...s }, sent, (made: { campaign: Full }) => {
+          /* the first save, whose answer was lost, made it: the words as they are now go to it */
+          kept.current = made.campaign;
+          setId(String(made.campaign.id));
+          return put(String(made.campaign.id));
+        });
+    const r = a.status ? { status: a.status, data: (a.data ?? {}) as Record<string, any> } : null;
     if (r?.status === 200 && r.data.campaign?.id) {
       const nid = String(r.data.campaign.id);
       setId(nid);
       kept.current = r.data.campaign as Full;
-      key.current = newKey();
+      tried.current = [];
       saved.current = JSON.stringify(s);
       onSaved(nid);
       return r.data.campaign as Full;
     }
     if (r?.status === 400 && Array.isArray(r.data.problems)) show(r.data.problems as CampaignProblem[]);
+    else if (id && r?.data.result === "not-draft" && startLost.current) onDone(id);
     else if (id && r?.data.result === "not-draft") {
       /* it started meanwhile (another tab): its row in the list is read again so it shows that */
       setMessage({ tone: "bad", text: f.started });
@@ -1173,7 +1185,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
   };
 
   const onSave = async () => {
-    if (tour || busy || draftSave.state === "success") return;
+    if (tour || busy || closing) return;
     /* an empty draft is not kept */
     if (!content.subject && !content.body) return setErrors({ empty: c.problems.empty });
     if (show(campaignProblems(content, info.slug, false))) return;
@@ -1182,11 +1194,11 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
     const ok = await save();
     setBusy(null);
     draftSave.finish(!!ok);
-    if (ok) setTimeout(() => alive.current && onDone(ok.id), SAVED_CLOSE_MS);
+    if (ok) draftSave.afterSaved(() => onDone(ok.id));
   };
 
   const onSend = async () => {
-    if (tour || busy || s.channel !== "email") return;
+    if (tour || busy || closing || s.channel !== "email") return;
     if (show(campaignProblems(content, info.slug, true))) return;
     setBusy("send");
     setMessage(null);
@@ -1206,6 +1218,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
     const r = await call(`/api/campaigns/${encodeURIComponent(id)}/send`, "POST", { was: wordsOf(step.draft) });
     setBusy(null);
     if (r?.status === 200) return onDone(id);
+    startLost.current = !r || r.status >= 500;
     setStep(null);
     /* it started already (a second tab, a lost answer): the list shows it */
     if (r?.data.result === "not-draft") return onDone(id);
@@ -1219,7 +1232,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
   };
 
   const onTest = async () => {
-    if (tour || busy || s.channel !== "email") return;
+    if (tour || busy || closing || s.channel !== "email") return;
     if (show(campaignProblems(content, info.slug, true))) return;
     setBusy("test");
     setMessage(null);
@@ -1247,7 +1260,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
     </>
   ) : (
     <>
-      <button type="button" onClick={() => void onSend()} disabled={tour || !!busy || s.channel !== "email" || !info.emailOn} title={off} className={`${btn} bg-ink text-onink hover:bg-deep ${demoOff}`}>
+      <button type="button" onClick={() => void onSend()} disabled={tour || !!busy || closing || s.channel !== "email" || !info.emailOn} title={off} className={`${btn} bg-ink text-onink hover:bg-deep ${demoOff}`}>
         {busy === "send" ? f.saving : f.send}
       </button>
       <StatefulButton type="button" onClick={() => void onSave()} state={draftSave.state} disabled={tour || (!!busy && busy !== "save")} title={off} className={`${btn} border border-fg/20 hover:bg-soft ${demoOff}`}>
@@ -1255,7 +1268,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
       </StatefulButton>
       <button type="button" onClick={tryClose} disabled={!!busy} className={`${btn} border border-fg/20 hover:bg-soft`}>{f.cancel}</button>
       {s.channel === "email" && (
-        <button type="button" onClick={() => void onTest()} disabled={tour || !!busy || !info.emailOn} title={off} className={`${btn} ms-auto px-2 text-primary hover:underline ${demoOff} max-sm:ms-0`}>
+        <button type="button" onClick={() => void onTest()} disabled={tour || !!busy || closing || !info.emailOn} title={off} className={`${btn} ms-auto px-2 text-primary hover:underline ${demoOff} max-sm:ms-0`}>
           {busy === "test" ? f.testing : f.test}
         </button>
       )}

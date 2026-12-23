@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { latin } from "@/components/digits";
-import { accountBusy, answer, currentAccount, guarded, readJson, sameOrigin, tooManyFor } from "@/server/auth";
+import { accountBusy, answer, currentAccount, guarded, readJson, sameOrigin, signedOut, tooManyFor, otherAccount } from "@/server/auth";
 import { emailKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { checkCodeFor, codeRouteBusy, endCodes, pendingEmailChange, sendCodeEmail, sendRefused, verifyLang } from "@/server/emailVerify";
@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic";
    - POST { cancel: true }: the change is given up; the account keeps its email: "ok". */
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
   if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
   const old = await pendingOldStep(a.id);
   if (old) return answer({ result: "ok", pending: old.email, step: "old", to: a.email, live: old.live });
@@ -39,7 +39,8 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (codeRouteBusy(req, "change")) return answer({ result: "slow-down" }, 429);
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
+  if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
   const body = await readJson(req, 1_000);
   if (!body) return answer({ result: "invalid" }, 400);
   const ref = newRef(a.id);

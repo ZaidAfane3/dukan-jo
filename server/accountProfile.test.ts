@@ -26,11 +26,11 @@ const { PUT } = await import("@/app/api/account/route");
 hashes.email_hash = emailKey(row.email) ?? "";
 hashes.phone_hash = phoneKey(row.phone) ?? "";
 
-const put = (body: unknown) =>
+const put = (body: unknown, more: Record<string, string> = {}) =>
   (PUT as unknown as (r: NextRequest) => Promise<Response>)(
     new NextRequest(`https://${SITE_HOST}/api/account`, {
       method: "PUT",
-      headers: { host: SITE_HOST, origin: `https://${SITE_HOST}`, cookie: "bastah-session=good", "cf-connecting-ip": "40.0.0.2", "content-type": "application/json" },
+      headers: { host: SITE_HOST, origin: `https://${SITE_HOST}`, cookie: "bastah-session=good", "cf-connecting-ip": "40.0.0.2", "content-type": "application/json", ...more },
       body: JSON.stringify(body),
     }),
   );
@@ -60,4 +60,9 @@ it("a wrong or empty name, email or mobile is still refused, and a new one still
   expect((await put({ email: "new@example.test" })).status).toBe(403);
   expect((await put({ phone: "+962791111111" })).status).toBe(403);
   expect(updates).toEqual([]);
+});
+it("a tab left on another account changes nothing of this one's", async () => {
+  expect((await put({ name: "Omar", city: "Irbid" }, { "x-dukkan-account": "omar@example.test" })).status).toBe(409);
+  expect(updates).toEqual([]);
+  expect((await put({ name: "Sara Omar" }, { "x-dukkan-account": row.email })).status).toBe(200);
 });

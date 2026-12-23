@@ -10,6 +10,7 @@
      or saved before files existed) is sent on its own first and the key goes to the server small. */
 
 import { onAccountChange } from "./accountChange";
+import { sendChange } from "./sendChange";
 import { checkImage, type FileKind, type UploadProblem } from "./safe";
 import { isMovablePicture, MEDIA_SIDE, mediaRule, PICTURE_KEYS, picturesIn, swapInSaved, type MediaKind, type PictureLimit } from "./mediaRules";
 import { onServer } from "./merchantApi";
@@ -112,13 +113,10 @@ async function encode(c: HTMLCanvasElement, type: "image/webp" | "image/png", qu
 /** Sends a file as it is. "offline" means it may work later (no connection, the server busy or restarting). */
 async function send(file: Blob, kind: MediaKind, quiet = false): Promise<Uploaded> {
   const staff = staffStorePage();
-  let r: Response;
-  try {
-    r = await fetch(`${staff ? "/api/diwan/media" : "/api/media"}?kind=${kind}`, { method: "POST", body: file, credentials: "same-origin", headers: { "Content-Type": file.type || "application/octet-stream", ...(staff ? {} : accountHeader()) } });
-  } catch {
-    return { problem: "offline" };
-  }
-  const reply = (await r.json().catch(() => null)) as { result?: string; url?: string } | null;
+  /* (a video on a slow connection takes minutes) */
+  const r = await sendChange(`${staff ? "/api/diwan/media" : "/api/media"}?kind=${kind}`, "POST", file, { wait: 10 * 60_000, headers: { "Content-Type": file.type || "application/octet-stream", ...(staff ? {} : accountHeader()) } });
+  if (!r.status) return { problem: "offline" };
+  const reply = r.data as { result?: string; url?: string } | null;
   if (r.ok && typeof reply?.url === "string") return { url: reply.url };
   /* the staff session ended: the merchant's tab messages below are not about it, and Save says it was not kept */
   if (staff && (r.status === 401 || r.status === 403)) return { problem: "refused" };

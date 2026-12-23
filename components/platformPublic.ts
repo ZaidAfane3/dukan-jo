@@ -1,9 +1,9 @@
 import { jordanNumber } from "./phone";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
-import { arCount } from "./undo";
 import { cleanSetting, PUBLIC_KEYS, SETTING_DEFAULTS, shipCityOf, THEME_PAYS, type Bi, type PayMethod, type PublicSettings, type ThemePay } from "./diwan/platformSettings";
-import { moneyText } from "./moneyText";
+import { jodText } from "./moneyText";
 import { ammanFirst } from "./safeOrder";
+import { spanText } from "./arCount";
 
 export { THEME_PAYS, type ThemePay };
 
@@ -141,8 +141,8 @@ export const noteFor = (note: Bi, lang: "en" | "ar"): string => note[lang] || no
 /** The note Diwan wrote beside a way to pay, in the page's language ("" when none) */
 export const payNote = (s: Pick<PublicSettings, "payment_methods">, m: PayMethod, lang: "en" | "ar" = "en"): string => noteFor(s.payment_methods[m].note, lang);
 
-/** A price in JOD as the shipping pages write it: "JOD 3" / "3 د.أ" */
-export const jod = (n: number, lang: "en" | "ar") => (lang === "ar" ? `${moneyText(n)} د.أ` : `JOD ${moneyText(n)}`);
+/** A price in JOD as the shipping pages write it: "3 JOD" / "3 د.أ" */
+export const jod = (n: number, lang: "en" | "ar") => jodText(n, lang);
 
 /** Bastah Ship in the page's language: its price, the pickup cities, the line under the price and its points. A price of 0
     reads "Free", the word the store's customers see at checkout, and `free` tells the page to leave out "per order". */
@@ -209,6 +209,6 @@ export function supportLinks(s: Pick<PublicSettings, "support_contact">) {
     "We usually reply within 2 hours." / «نردّ عادةً خلال ساعتين.» (1 «ساعة واحدة», 2 «ساعتين», 3–10 «ساعات»). Diwan's
     settings page previews it with the same words. */
 export function replyWithin(hours: number, lang: "en" | "ar"): string {
-  if (lang === "ar") return `نردّ عادةً خلال ${arCount(hours, { one: "ساعة واحدة", two: "ساعتين", few: "ساعات", many: "ساعة" })}.`;
-  return `We usually reply within ${hours} ${hours === 1 ? "hour" : "hours"}.`;
+  const span = spanText(hours, "hour", lang, { alone: true });
+  return lang === "ar" ? `نردّ عادةً خلال ${span}.` : `We usually reply within ${span}.`;
 }

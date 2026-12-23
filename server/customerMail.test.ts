@@ -6,6 +6,7 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SITE_HOST } from "@/components/siteAddress";
+import { open } from "./crypto";
 
 /* who is signed in: account "1" owns order 77 and contact-form message 9; account "2" has a store of its own and
    neither; null: signed out */
@@ -26,6 +27,7 @@ vi.mock("@/server/auth", async (orig) => {
   };
 });
 
+const answers = new Map<unknown, unknown>();
 const sent: Record<string, unknown>[] = [];
 /* a contact message's replies claimed and given back (UPDATE notifications) */
 let claimed = 0;
@@ -50,6 +52,9 @@ vi.mock("@/server/settings", () => ({ readSetting: async () => ({ perDay: 50 }) 
 vi.mock("@/server/db", () => ({
   db: async () => ({
     query: async (sql: string, values: unknown[] = []) => {
+      /* the answers kept under their keys (server/onceKey.ts) */
+      if (sql.startsWith("SELECT status, body FROM request_answers")) return { rows: answers.has(values[0]) ? [answers.get(values[0])] : [] };
+      if (sql.startsWith("INSERT INTO request_answers")) return answers.set(values[0], { status: values[1], body: open(String(values[2])) }), { rows: [] };
       if (sql.includes("FROM shops s")) return { rows: [{ slug: `store-${values[0]}`, name: `Store ${values[0]}`, status: "open", setup: null }] };
       if (sql.includes("FROM store_orders WHERE id = $1 AND account_id = $2"))
         return { rows: values[0] === "77" && values[1] === "1" ? [{ number: 1042, created_at: new Date(), items: [], subtotal: 10, discount: 0, delivery_fee: 0, total: 10, customer_name: "Sara", customer_email: "sara.k@gmail.com", lang: "en" }] : [] };
@@ -76,8 +81,9 @@ const bell = await import("@/app/api/notifications/route");
 const one = await import("@/app/api/notifications/[id]/route");
 
 const SITE = `https://${SITE_HOST}`;
-const post = (path: string, body: unknown) =>
-  new NextRequest(`${SITE}${path}`, { method: "POST", headers: { host: SITE_HOST, origin: SITE, "content-type": "application/json", "cf-connecting-ip": "40.0.0.1" }, body: JSON.stringify(body) });
+/* `key`: the key the page sends with it (components/sendChange.ts) */
+const post = (path: string, { key, ...body }: { key?: string } & Record<string, unknown>) =>
+  new NextRequest(`${SITE}${path}`, { method: "POST", headers: { host: SITE_HOST, origin: SITE, "content-type": "application/json", "cf-connecting-ip": "40.0.0.1", ...(key ? { "x-request-key": key } : {}) }, body: JSON.stringify(body) });
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 const result = async (r: Response) => ({ status: r.status, body: (await r.json()) as Record<string, unknown> });
 
@@ -92,7 +98,7 @@ beforeEach(() => {
 });
 
 describe("«راسل العميل»: POST /api/orders/<id>/email", () => {
-  const send = (id: string, body: unknown = { subject: "Your order", message: "It ships today." }) => orderMail.POST(post(`/api/orders/${id}/email`, body), params(id));
+  const send = (id: string, body: Record<string, unknown> = { subject: "Your order", message: "It ships today." }) => orderMail.POST(post(`/api/orders/${id}/email`, body), params(id));
 
   it("signed out: 401, nothing sent", async () => {
     expect((await send("77")).status).toBe(401);
@@ -156,7 +162,7 @@ describe("the bell never gives the merchant a visitor's full address", () => {
 describe("sent once: the page's key for the message", () => {
   const KEY = "3f2a9c1e-7b4d-4e1a-9c2b-5d6e7f8a9b0c";
   const body = { subject: "Your order", message: "It ships today.", key: KEY };
-  const send = (b: unknown = body) => orderMail.POST(post("/api/orders/77/email", b), params("77"));
+  const send = (b: Record<string, unknown> = body) => orderMail.POST(post("/api/orders/77/email", b), params("77"));
 
   it("Send pressed again with the same key after the answer got lost: the first answer, nothing sent again", async () => {
     me = { id: "1", email: "one@b.co", name: "One" };

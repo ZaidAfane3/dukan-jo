@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { useSaid, useSending } from "@/components/useSending";
 import { ContactButton } from "@/components/diwan/Contact";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
@@ -8,6 +10,7 @@ import { Accent, Empty, area, Badge, Btn, card, field, Loaded, LoadMore, PageHea
 import { DocumentsSkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
+import { STAFF_TEXT } from "@/components/limits";
 
 /* Documents: papers shops send for checking (courier proof, commercial registration). Staff approve
    or reject each one with a note; the merchant's bell is told (documentStatus) and the activity log keeps it. Live
@@ -228,8 +231,9 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
   const f = useFmt();
   const [next, setNext] = useState<"approved" | "rejected" | null>(null);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const sending = useSending(row.id);
+  const busy = sending.state === "loading";
+  const [err, setErr] = useSaid([next, note]);
   const ask = useAskUnsaved("document");
   useUnsaved(next && note.trim(), next, busy, "document");
   /* the answer just saved, shown at once until the list comes back with it (the reload can take a moment) */
@@ -243,11 +247,11 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
     e.preventDefault();
     if (!next) return;
     if (next === "rejected" && !note.trim()) return setErr(t("Say why: the merchant reads this note.", "اكتب السبب: يقرأ التاجر هذه الملاحظة."));
-    setBusy(true);
     /* from: the status this card shows, so a document someone else reviewed meanwhile isn't changed a second time */
-    const r = await send(`/api/diwan/documents/${row.id}`, "POST", { status: next, note, from: row.status });
-    setBusy(false);
+    const r = await sending.send(() => send(`/api/diwan/documents/${row.id}`, "POST", { status: next, note, from: row.status }));
+    if (!r) return;
     if (r.ok) {
+      sending.reset();
       setSaved({ status: next, note: note.trim() });
       setNext(null);
       onDone();
@@ -259,7 +263,7 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
       /* another staff member got there first: nothing was changed, and the list shows the document as it is now */
       setNext(null);
       onGone(t("Someone else already reviewed this document, so your change wasn't saved. The list is up to date now.", "راجع شخص آخر هذا المستند قبلك، فلم يُحفظ تغييرك. القائمة محدَّثة الآن."));
-    } else setErr(t("That didn't work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
+    } else setErr(saveFailWords(t, saveFail(r)));
   };
 
   return (
@@ -334,12 +338,12 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
 
       {/* a removed document has no file left to check: it stays only as a record */}
       {row.removedAt ? null : next ? (
-        <form onSubmit={save} className="mt-4 space-y-3 border-t border-dk-line pt-4">
+        <form ref={sending.hold} onSubmit={save} className="mt-4 space-y-3 border-t border-dk-line pt-4">
           <label htmlFor={`doc-note-${row.id}`} className="block text-sm font-medium">
             {next === "rejected" ? t("Why it is rejected (the merchant sees this)", "سبب الرفض (يراه التاجر)") : t("Note for the merchant (optional)", "ملاحظة للتاجر (اختيارية)")}
           </label>
           {/* dir="auto": a note written in Arabic runs right to left from its first letter */}
-          <textarea id={`doc-note-${row.id}`} className={area} rows={2} maxLength={500} dir="auto" value={note} onChange={(e) => setNote(e.target.value)} />
+          <textarea id={`doc-note-${row.id}`} className={area} rows={2} maxLength={STAFF_TEXT.documentNote} dir="auto" value={note} onChange={(e) => setNote(e.target.value)} />
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
           <div className="flex flex-wrap gap-2">
             <Btn type="submit" kind={next === "rejected" ? "danger" : "good"} disabled={busy}>
@@ -351,8 +355,8 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
       ) : (
         <div className="mt-4 flex flex-wrap gap-2 border-t border-dk-line pt-4">
           {/* approve is the mock-up's green pill, reject its pale-red one (html:94-97) */}
-          <Btn kind="good" onClick={() => { setNext("approved"); setNote(""); setErr(""); }}>{t("Approve", "قبول")}</Btn>
-          <Btn kind="danger" onClick={() => { setNext("rejected"); setNote(""); setErr(""); }}>{t("Reject", "رفض")}</Btn>
+          <Btn kind="good" onClick={() => { setNext("approved"); setNote(""); }}>{t("Approve", "قبول")}</Btn>
+          <Btn kind="danger" onClick={() => { setNext("rejected"); setNote(""); }}>{t("Reject", "رفض")}</Btn>
         </div>
       )}
     </div>

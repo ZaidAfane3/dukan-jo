@@ -19,8 +19,10 @@ describe.skipIf(!ok)("Diwan's daily lists", () => {
   let shop = "";
   const n = String(Date.now()).slice(-9);
   const at = { params: Promise.resolve({}) } as never;
-  const req = (p: string, body?: object) =>
-    new NextRequest(`http://${HOST}${p}`, { method: body ? "POST" : "GET", headers: { host: HOST, origin: `http://${HOST}`, "content-type": "application/json", cookie }, body: body && JSON.stringify(body) });
+  const req = (p: string, all?: { requestKey?: string } & Record<string, unknown>) => {
+    const { requestKey, ...body } = all ?? {};
+    return new NextRequest(`http://${HOST}${p}`, { method: all ? "POST" : "GET", headers: { host: HOST, origin: `http://${HOST}`, "content-type": "application/json", cookie, ...(requestKey ? { "x-request-key": requestKey } : {}) }, body: all && JSON.stringify(body) });
+  };
 
   beforeAll(async () => {
     pool = await (await import("./db")).db();

@@ -63,9 +63,11 @@ import { BACKGROUND_WAITS, DESIGN_CHANGED_ELSEWHERE, DESIGN_TOO_BIG, pictureSave
 import { SAVED_CLOSE_MS, StatefulButton } from "../StatefulButton";
 import { useSendSave } from "../useSendSave";
 import { usePageTitle } from "../pageTitle";
-import { releaseLeave } from "../leaveGuard";
+import { leaveAsking, leaveFirst, releaseLeave, useLeaveGuard } from "../leaveGuard";
+import { LeaveAsk } from "../LeaveAsk";
 import { askOnBack, dropLeaveStep, onLeaveStep } from "../leaveStep";
 import { staffStorePage } from "../staffStore";
+import { NAME_MAX } from "../themes";
 
 /* The design as text for "is anything changed?": keys in one order, and what draws the same as nothing (a value taken away, an
    empty group of settings, words left empty in both languages) left out, so a value changed and then put back by hand is no change */
@@ -674,6 +676,8 @@ export function Designer() {
      (after "Try again") only sends it again, renaming it first when he changed the name since (as My themes' namingKept) */
   const themeSave = useSendSave();
   const themeKept = useRef<{ id: string; title: string } | null>(null);
+  /* a name he typed there is not lost by closing the box, the menu or the page (leaveGuard.ts) */
+  const leaveName = useLeaveGuard(themeName !== null && themeName !== t.themeDefaultName && themeSave.state !== "success" && themeSave.state !== "loading");
   /* whether customers can see the store yet (it opens with its first save) */
   const [isOpen, setIsOpen] = useState(false);
   useEffect(() => setIsOpen(storeIsLive()), []);
@@ -1260,17 +1264,19 @@ export function Designer() {
   /* Menus close on an outside click or Escape. */
   useEffect(() => {
     if (!pagesMenu && !moreMenu) return;
-    const onDown = (e: MouseEvent) => {
-      if (!bar.current?.contains(e.target as Node)) {
-        setPagesMenu(false);
+    const close = () => {
+      if (leaveAsking()) return;
+      setPagesMenu(false);
+      leaveName(() => {
         setMoreMenu(false);
-      }
+        setThemeName(null);
+      });
+    };
+    const onDown = (e: MouseEvent) => {
+      if (!bar.current?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setPagesMenu(false);
-        setMoreMenu(false);
-      }
+      if (e.key === "Escape") close();
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -1278,7 +1284,7 @@ export function Designer() {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [pagesMenu, moreMenu]);
+  }, [pagesMenu, moreMenu, leaveName]);
 
   /* The panel and the preview share one idea of "what is being edited". */
   const setEditing = (id: string | null) => {
@@ -1934,7 +1940,7 @@ export function Designer() {
     if (back) back();
     else router.push(leaveTo.current);
   };
-  const tryExit = (to = home) => { goBack.current = null; leaveTo.current = to; if (dirty) setExiting(true); else if (staffSending.current.n) void staffSending.current.last.then((ok) => ok && leave()); else leave(); };
+  const tryExit = (to = home) => { goBack.current = null; leaveTo.current = to; if (dirty) setExiting(true); else if (staffSending.current.n) void staffSending.current.last.then((ok) => ok && leave()); else leaveFirst(leave); };
 
   /* The red frame and the red dot go away as soon as the field they point at is fixed */
   const problemNow = firstProblem(draft);
@@ -2039,10 +2045,10 @@ export function Designer() {
           <span className="rtl:-scale-x-100">{railIcons.back}</span>
         </button>
         <div className="order-last mt-1.5 flex w-full min-w-0 items-center gap-2 border-t border-fg/10 pt-1.5 lg:order-none lg:mt-0 lg:w-auto lg:flex-[1_1_0%] lg:gap-3 lg:border-t-0 lg:pt-0">
-        <span className="min-w-0 max-w-[12rem] truncate text-sm font-extrabold">{activeTheme || t.themeName}</span>
+        <span className="min-w-[4rem] max-w-[12rem] truncate text-sm font-extrabold">{activeTheme || t.themeName}</span>
         {templateMode ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-lavender-wash px-3 py-1 text-xs font-bold text-primary">
-            {catalogTheme ? `${t.catalogBadge}: ${catalogTheme.name}` : t.templateBadge}
+          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-lavender-wash px-3 py-1 text-xs font-bold text-primary">
+            <span className="truncate">{catalogTheme ? `${t.catalogBadge}: ${catalogTheme.name}` : t.templateBadge}</span>
           </span>
         ) : readOnly ? (
           <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-lavender-wash px-3 py-1 text-xs font-bold text-primary">
@@ -2339,7 +2345,7 @@ export function Designer() {
         {/* on a phone the menu hangs from the bar's end, not from its button: the line and Save after the button push it so
             far in that the menu ran off the screen */}
         <div className="sm:relative">
-          <button type="button" onClick={() => { setMoreMenu((o) => !o); setPagesMenu(false); setThemeName(null); }} aria-label={t.more} aria-expanded={moreMenu} className="grid h-9 w-9 place-items-center rounded-lg transition hover:bg-fg/10">
+          <button type="button" onClick={() => { setPagesMenu(false); leaveName(() => { setMoreMenu((o) => !o); setThemeName(null); }); }} aria-label={t.more} aria-expanded={moreMenu} className="grid h-9 w-9 place-items-center rounded-lg transition hover:bg-fg/10">
             {railIcons.more}
           </button>
           {moreMenu && (
@@ -2406,7 +2412,7 @@ export function Designer() {
                 <button type="button" disabled={readOnly} title={readOnly ? t.demoBlocked : undefined} onClick={() => { themeKept.current = null; themeSave.reset(); setThemeName(t.themeDefaultName); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{railIcons.bookmark}{t.saveAsTheme}</button>
               ) : (
                 <div className="rounded-xl bg-soft p-3">
-                  <input autoFocus value={themeName} readOnly={themeSave.state === "loading" || themeSave.state === "success"} onChange={(e) => setThemeName(e.target.value)} placeholder={t.themeNamePh} aria-label={t.themeNamePh} maxLength={40} className={`${input} h-10`} />
+                  <input autoFocus value={themeName} readOnly={themeSave.state === "loading" || themeSave.state === "success"} onChange={(e) => setThemeName(e.target.value)} placeholder={t.themeNamePh} aria-label={t.themeNamePh} maxLength={NAME_MAX} className={`${input} h-10`} />
                   <div className="mt-2 flex gap-2">
                     <StatefulButton
                       type="button"
@@ -2440,14 +2446,16 @@ export function Designer() {
                           if (saveDesignAsTheme(title, draft.config) !== "ok") return said("themeFail");
                           themeKept.current = { id: loadThemeState().custom.find((c) => !had.has(c.id))?.id ?? "", title };
                         }
-                        void themeSave.send().then((ok) => ok && setTimeout(() => said("theme"), SAVED_CLOSE_MS));
+                        const mine = themeKept.current;
+                        /* closed and opened again meanwhile: the new box is not this save's to close */
+                        void themeSave.send().then((ok) => ok && setTimeout(() => themeKept.current === mine && said("theme"), SAVED_CLOSE_MS));
                       }}
                       state={themeSave.state}
                       className="rounded-md bg-ink px-3 py-1.5 text-xs font-semibold text-onink"
                     >
                       {t.save}
                     </StatefulButton>
-                    <button type="button" onClick={() => setThemeName(null)} className="rounded-md border border-fg/20 px-3 py-1.5 text-xs font-semibold">{t.cancel}</button>
+                    <button type="button" disabled={themeSave.state === "loading"} onClick={() => leaveName(() => setThemeName(null))} className="rounded-md border border-fg/20 px-3 py-1.5 text-xs font-semibold disabled:opacity-50">{t.cancel}</button>
                   </div>
                 </div>
               )}
@@ -2553,7 +2561,8 @@ export function Designer() {
             >
               <span aria-hidden className="absolute inset-y-0 start-0 w-0.5 bg-primary opacity-0 transition group-hover:opacity-60 group-focus-visible:opacity-100 group-active:opacity-100" />
             </div>
-            <div ref={panelBox} className="min-h-0 flex-1 overflow-y-auto">
+            {/* on a phone the tour's floating bar is over the panel: its end can be scrolled clear of it */}
+            <div ref={panelBox} className="min-h-0 flex-1 overflow-y-auto max-lg:[html:has(.demo-pill)_&]:pb-28">
               {!pic && openedPage !== null && pagePanel && (
                 <>
                   {editing === null && <PageEditor lang={lang} textLang={textLang} id={openedPage} version={pagesVersion} links={linksTo(openedPage)} onBack={() => setOpenedPage(null)} onChanged={() => setPagesVersion((v) => v + 1)} onDelete={() => removePage(openedPage)} />}
@@ -2643,6 +2652,8 @@ export function Designer() {
         </div>
       </div>
 
+      {/* the question about a small form of the designer (a theme's name, a new page, a report): the design's own is below */}
+      <LeaveAsk home={home} watch={!dirty} />
       {/* the designer's notes (a block removed, with Undo) in the shared toast stack */}
       <ToastHost />
       {/* "Bug or idea?": a report or an idea with pictures, sent as a support ticket with its kind and where he was */}

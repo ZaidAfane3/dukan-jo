@@ -149,7 +149,7 @@ describe("the product page's line", () => {
         ctx={{ lang: "en", compact: false, interactive: true, qty: { 1: 1 }, free, setQty: () => {}, sells: { pays: ["cash"], delivers: true, returns: null } as unknown as Sells, shop: "products", data: { products: [product(5)], categories: [], catList: [], color: "#ae72ff", isDemo: false }, config: defaultConfig } as unknown as Ctx} />,
     );
   it("says the cart's amount, the reason, or nothing", () => {
-    expect(page({ left: 2, from: 20, miss: "" })).toMatch(/Add .*?2 JOD.*? more for free delivery/);
+    expect(page({ left: 2, from: 20, miss: "" }).replace(/<[^>]+>/g, "")).toMatch(/Add .*?2 JOD.*? more for free delivery/);
     expect(page({ left: null, from: null, miss: "comb" })).toContain("combine with your order");
     expect(page({ left: null, from: null, miss: "" }).toLowerCase()).not.toContain("free delivery");
   });

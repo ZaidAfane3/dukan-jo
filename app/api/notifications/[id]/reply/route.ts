@@ -1,7 +1,7 @@
-import { answer, currentAccount, otherAccount, readJsonOr, tooManyFor, unreadable } from "@/server/auth";
+import { answer, currentAccount, readJsonOr, tooManyFor, unreadable } from "@/server/auth";
 import { readCustomerMail, replyToContact } from "@/server/customerMail";
 import { logMerchant } from "@/server/merchantLog";
-import { onceByKey } from "@/server/onceKey";
+import { requestKey } from "@/server/onceKey";
 import { merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
@@ -17,19 +17,15 @@ export const dynamic = "force-dynamic";
    "too-big", 423 "suspended", 429 "slow-down" / "daily-limit", 503 "no-sender" (email not set up) / "failed" (refused, nothing sent) / "unsure" (may have been sent: send
    again with the same key). */
 export const POST = merchantRoute(async (req, me, ctx) => {
-  if (otherAccount(req, me)) return answer({ result: "other-account" }, 409);
   if ((await currentAccount(req))?.suspended) return answer({ result: "suspended" }, 423);
   if (tooManyFor(`customer-mail:${me.id}`, 10, 10)) return answer({ result: "slow-down" }, 429);
   const read = await readJsonOr(req, 12_000);
   if (!("body" in read)) return unreadable(read.why);
   const words = readCustomerMail(read.body, { subject: false });
   if ("fields" in words) return answer({ result: "invalid", fields: words.fields }, 400);
-  /* `key`: the page's key for this message: a repeat (Send pressed again after an answer that got lost) gets the first
-     answer and sends nothing more (server/onceKey.ts; Resend keeps the same key too: server/customerMail.ts) */
+  /* (Resend gets the request's key too: server/customerMail.ts) */
   const id = String(ctx.params.id ?? "");
-  return onceByKey(`customer-mail:contact:${me.id}:${id}`, read.body.key, async () => {
-    const r = await replyToContact(me.id, id, words, read.body.key);
-    if (r.status === 200) logMerchant(me.id, "customer.emailed", { via: "contact" });
-    return answer(r.body, r.status);
-  });
+  const r = await replyToContact(me.id, id, words, requestKey(req));
+  if (r.status === 200) logMerchant(me.id, "customer.emailed", { via: "contact" });
+  return answer(r.body, r.status);
 });

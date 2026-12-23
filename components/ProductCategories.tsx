@@ -27,6 +27,7 @@ import { loadCategoryList, newCategoryId, saveCategoryList, useCategoryItems, XI
 import { DRAFT_KEY as IMPORT_DRAFT_KEY } from "./instagramDraft";
 import { announceCategoryRenames } from "./categoryChanges";
 import { oneNameField, type StoreLanguage } from "./storeEnglish";
+import { langOr } from "./langs";
 export { oneNameField };
 
 const words = {
@@ -368,7 +369,7 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
      chosen once per row (oneNameField), and again only if the store's language changes while the window is open */
   const pins = useRef({ languages, map: new Map<string, "ar" | "en">() });
   if (pins.current.languages !== languages) pins.current = { languages, map: new Map() };
-  const oneField = (r: Row): "ar" | "en" => oneNameField(pins.current.map, languages === "en" ? "en" : "ar", r);
+  const oneField = (r: Row): "ar" | "en" => oneNameField(pins.current.map, langOr(languages), r);
   /* its main category while that one stays (deleted, or under another itself: none) */
   const mainOf = (r: Row) => {
     const m = r.main ? live.find((o) => o.id === r.main) : undefined;

@@ -3,11 +3,11 @@
    offer on the discount card, and in the files. */
 import { expect, it } from "vitest";
 import { demoSeed } from "./demoData";
-import { cleanOrder, cleanProduct, FREE_DELIVERY_OFFER, parseList, storeToday } from "./records";
+import { cleanOrder, cleanProduct, FREE_DELIVERY_OFFER, parseList } from "./records";
 import { localRows } from "./useStoreOrders";
 import { periodSpans, salesFigures, toFils } from "./storeNumbers";
 import { promotionName, sectionNumbers } from "./sectionNumbers";
-import { jordanDayKey } from "./jordanTime";
+import { jordanDayKey, storeToday } from "./jordanTime";
 
 const seed = demoSeed("en") as { local: Record<string, string> };
 const rows = localRows(parseList(seed.local["seen-orders"], cleanOrder), new Map(), true);

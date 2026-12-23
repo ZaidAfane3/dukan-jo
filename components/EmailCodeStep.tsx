@@ -3,7 +3,11 @@
 import { secondsText } from "./arCount";
 import { useEffect, useRef, useState } from "react";
 import type { CodeAnswer } from "./accounts";
+import type { Lang } from "./content";
+import type { Said } from "./merchantApi";
 import { usePrefs } from "./Prefs";
+import { useSaveHold } from "./saveHold";
+import { whyRefused } from "./whyRefused";
 import { LongCodeInput, longReady } from "./LongCode";
 import { CodeInput, codeField, RecoveryInput, recoveryReady } from "./TwoStepSettings";
 
@@ -139,13 +143,18 @@ export const codeProblem = (w: W, r: CodeAnswer | undefined): string =>
   : r === "gone" ? w.gone
   : w.noAnswer;
 
+/** What a code's check or a new code came to; `refused`: an answer about the merchant himself (signed out, another account
+    in another tab), said in whyRefused.ts's words */
+export type StepAnswer = CodeAnswer | { refused: Said };
+
 /* What the note under the box says, kept as what happened, not as words: it is put in words when drawn, so switching
    the page's language changes it too. `recovery`: said about a recovery code (a wrong one is not "the newest email").
    `byEmail`: about a code asked for by email ("Email me the code") that could not be sent: said with the email's words,
    while the page still talks about the WhatsApp message. */
-type Note = { ok: true; what: "sent" } | { ok: false; what: CodeAnswer | "short"; recovery?: boolean; byEmail?: boolean };
-const noteText = (w: W, n: Note): string =>
+type Note = { ok: true; what: "sent" } | { ok: false; what: StepAnswer | "short"; recovery?: boolean; byEmail?: boolean };
+const noteText = (w: W, n: Note, lang: Lang): string =>
   n.ok ? w.sent
+  : typeof n.what === "object" ? whyRefused(lang, n.what.refused) || w.noAnswer
   : n.what === "short" ? (n.recovery ? w.shortRecovery : w.short)
   : n.recovery && n.what === "wrong" ? w.wrongRecovery
   : codeProblem(w, n.what);
@@ -174,8 +183,8 @@ export function EmailCodeStep({
   to: string;
   /** false: the first code could not be sent */
   sent?: boolean;
-  onSubmit: (code: string) => Promise<CodeAnswer>;
-  onResend: () => Promise<CodeAnswer>;
+  onSubmit: (code: string) => Promise<StepAnswer>;
+  onResend: () => Promise<StepAnswer>;
   onBack: () => void;
   backLabel: string;
   /** a recovery code may be typed instead (2-step sign-in) */
@@ -216,6 +225,8 @@ export function EmailCodeStep({
   const [locked, setLocked] = useState(lockedAtStart);
   const stopped = locked && !byRecovery;
   const box = useRef<HTMLFieldSetElement>(null);
+  /* the code is not changed under its own check: a wrong one is emptied when the answer comes */
+  const hold = useSaveHold<HTMLFormElement>(busy !== null);
   const left = Math.max(0, Math.ceil((until - now) / 1000));
   useEffect(() => {
     if (!left || locked) return;
@@ -229,7 +240,7 @@ export function EmailCodeStep({
     setUntil(Date.now() + WAIT_SECONDS * 1000);
     setNow(Date.now());
   };
-  const problem = (what: CodeAnswer | "short"): Note => ({ ok: false, what, recovery: byRecovery });
+  const problem = (what: StepAnswer | "short"): Note => ({ ok: false, what, recovery: byRecovery });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -310,7 +321,7 @@ export function EmailCodeStep({
           )}
         </p>}
       </div>
-      <form onSubmit={submit} className="space-y-4" noValidate>
+      <form ref={hold} onSubmit={submit} className="space-y-4" noValidate>
         {/* a fieldset, so the box (whichever it is) can't be typed in while the emailed code is locked */}
         <fieldset ref={box} disabled={stopped} className={`m-0 min-w-0 border-0 p-0 disabled:opacity-50 ${compact ? "max-w-xs" : ""}`}>
           {byRecovery ? (
@@ -327,7 +338,7 @@ export function EmailCodeStep({
         {/* a long code: the line above already says all there is to say about a new one */}
         {note && !(long && note.ok) && (
           <p id="email-code-note" role={note.ok ? "status" : "alert"} className={`text-sm font-medium ${note.ok ? "text-success" : "text-rose-600"}`}>
-            {long && !note.ok && note.what === "short" ? w.shortLong : long && !note.ok && note.what === "wrong" ? w.wrongLong : noteText(!note.ok && note.byEmail ? words[lang] : w, note)}
+            {long && !note.ok && note.what === "short" ? w.shortLong : long && !note.ok && note.what === "wrong" ? w.wrongLong : noteText(!note.ok && note.byEmail ? words[lang] : w, note, lang)}
           </p>
         )}
         {/* a locked emailed code at 2-step sign-in: the way that still works is named under the message */}
@@ -350,7 +361,7 @@ export function EmailCodeStep({
           </button>
         )}
         {recovery && (
-          <button type="button" onClick={switchWay} className="font-semibold text-primary underline-offset-4 hover:underline">
+          <button type="button" onClick={switchWay} disabled={!!busy} className="font-semibold text-primary underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline">
             {byRecovery ? w.useEmail : w.useRecovery}
           </button>
         )}

@@ -9,9 +9,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { OrderPath } from "./OrderPath";
-import { CASH_WORDS } from "./customerOrderWords";
+import { CASH_WORDS, payWord } from "./orderWords";
 import { noticeWay, type NoticeWay } from "./orderNoticeRules";
-import { BOARD_STAGES, STATUS_PILL, agoText, boardCopy, invoiceWords, orderStatusName, ordersCopy, piecesText, placedAgo, type StatusKey } from "./ordersContent";
+import { BOARD_STAGES, STATUS_PILL, boardCopy, invoiceWords, orderStatusName, ordersCopy, piecesText, placedAgo, type StatusKey } from "./ordersContent";
 import { jordanMobile, jordanNumber, typedPhone } from "./phone";
 import { latin, plainAmount } from "./digits";
 import { KNOWN_CITIES, ORDER_LIMITS, colourName, inLang, isCity, lineMost, pickedIn, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
@@ -29,6 +29,10 @@ import { PaymentMark } from "./PaymentMethodIcon";
 import { visibleLength } from "./safe";
 import { maskEmail } from "./safeEmail";
 import { ToastHost, toast as showToast } from "./dash/Toast";
+import { agoText } from "./jordanTime";
+import { Jod } from "./Jod";
+import { ORDER_MAX } from "./records";
+import { ANY_PHONE_MAX } from "./phone";
 
 export type Row = StoreOrderRow;
 type Copy = (typeof ordersCopy)[Lang];
@@ -149,8 +153,7 @@ export const xIcon = (
     Nothing for an order with no way saved. */
 export function PayMark({ pay, way = "delivery", lang, cashWords, short = false, className }: { pay?: Order["pay"] | "apple"; way?: NoticeWay; lang: Lang; cashWords?: string; short?: boolean; className?: string }) {
   if (!pay) return null;
-  const names = ordersCopy[lang].payNames;
-  return <PaymentMark method={pay} name={pay === "apple" ? "Apple Pay" : pay === "cash" ? cashWords ?? CASH_WORDS[way][lang] : names[pay]} short={short ? ordersCopy[lang].cashShort : undefined} className={className} />;
+  return <PaymentMark method={pay} name={pay === "apple" ? "Apple Pay" : (pay === "cash" && cashWords) || payWord(pay, way, lang)} short={short ? ordersCopy[lang].cashShort : undefined} className={className} />;
 }
 
 /** A status's solid pill (the mock-up's stage colours) */
@@ -158,12 +161,8 @@ export function StagePill({ status, label, className = "" }: { status: StatusKey
   return <span className={`ob-pill ${status === "archive" ? "ob-arch-pill" : STATUS_PILL[status]} ${className}`}>{label}</span>;
 }
 
-/** Money with the currency, as the board writes it (64.00 د.أ / 64.00 JOD) */
-export const Money = ({ n, lang }: { n: number; lang: Lang }) => (
-  <span dir="ltr" className="whitespace-nowrap font-semibold">
-    {lang === "ar" ? `${merchantMoney(n)} د.أ` : `${merchantMoney(n)} JOD`}
-  </span>
-);
+/** Money with the currency, as the board writes it */
+export const Money = ({ n, lang }: { n: number; lang: Lang }) => <Jod n={n} lang={lang} fixed curAs="span" className="whitespace-nowrap font-semibold" />;
 
 /* ---------------- an order card (the board, the Archive page) ---------------- */
 
@@ -493,7 +492,7 @@ export function OrderPanel({
                   <span key={i}>{i > 0 ? (lang === "ar" ? "، " : ", ") : " "}<bdi>{n}</bdi></span>
                 ))}
               </span>
-              <span dir="ltr" className="whitespace-nowrap font-semibold">−{merchantMoney(row.discount)} {lang === "ar" ? "د.أ" : "JOD"}</span>
+              <Money n={-row.discount} lang={lang} />
             </div>
           )}
           {feeText !== null && (
@@ -739,12 +738,12 @@ export function ManualOrderPanel({
         <div className="ob-mo-g" role="group" aria-labelledby="mo-g1">
           <h3 id="mo-g1">{o.customer}</h3>
           <label className="f" htmlFor="mo-name">{b.name}</label>
-          <input id="mo-name" data-autofocus className="ob-field" autoComplete="off" maxLength={60} placeholder={o.namePh} value={name} onChange={(e) => setName(e.target.value)} {...inv("name")} />
+          <input id="mo-name" data-autofocus className="ob-field" autoComplete="off" maxLength={ORDER_MAX.customer} placeholder={o.namePh} value={name} onChange={(e) => setName(e.target.value)} {...inv("name")} />
           {errLine("name")}
           <label className="f" htmlFor="mo-phone">{o.phone}</label>
           <div className="ob-mo-ph">
             <span dir="ltr">+962</span>
-            <input id="mo-phone" className="ob-field" dir="ltr" inputMode="tel" maxLength={24} placeholder="7X XXX XXXX" value={phone} onChange={(e) => setPhone(typedPhone(e.target.value))} {...inv("phone")} />
+            <input id="mo-phone" className="ob-field" dir="ltr" inputMode="tel" maxLength={ANY_PHONE_MAX} placeholder="7X XXX XXXX" value={phone} onChange={(e) => setPhone(typedPhone(e.target.value))} {...inv("phone")} />
           </div>
           {errLine("phone")}
         </div>
@@ -854,7 +853,7 @@ export function ManualOrderPanel({
                 </div>
               </div>
               <label className="f" htmlFor="mo-address">{o.address}</label>
-              <input id="mo-address" className="ob-field" maxLength={120} placeholder={o.addressPh} value={address} onChange={(e) => setAddress(e.target.value)} {...inv("address")} />
+              <input id="mo-address" className="ob-field" maxLength={ORDER_LIMITS.address} placeholder={o.addressPh} value={address} onChange={(e) => setAddress(e.target.value)} {...inv("address")} />
               {errLine("address")}
             </>
           )}
@@ -877,7 +876,7 @@ export function ManualOrderPanel({
 
         <div className="ob-mo-g">
           <label className="ob-mo-lbl" htmlFor="mo-note">{b.note}</label>
-          <input id="mo-note" className="ob-field" maxLength={120} value={note} onChange={(e) => setNote(e.target.value)} />
+          <input id="mo-note" className="ob-field" maxLength={ORDER_LIMITS.note} value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
 
         <div className="ob-mo-sum" aria-live="polite">
