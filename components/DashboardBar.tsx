@@ -176,22 +176,24 @@ function ProofMark() {
 }
 
 /** One line of the bell's list, as the panel draws it */
-export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolean; text: string; body?: string; when: string; action?: string };
+export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolean; text: string; body?: string; when: string; action?: string; icon?: DkIconName };
 
 /* each notification shows what it is about with its own two-tone icon (owner, 9 Dec): an order
    bag, a cross for something refused, a wallet for money, a cart, a reply bubble, a truck, a tick, a coupon; Bastah's
    news has the megaphone */
 const KIND_ICON: Record<AppNotification["kind"], DkIconName> = {
   orderPlaced: "order", orderCreated: "order", lowStock: "products", outOfStock: "products", storeBusy: "alert", freeUsed: "alert", freePaused: "alert", planEnding: "alert", planLate: "alert", planPaused: "alert", returnRequested: "back", contactMessage: "reply",
-  documentStatus: "alert", shopSuspended: "alert", payOff: "alert", campaignStopped: "alert", twoStepOff: "alert", twoStepOn: "alert",
+  documentStatus: "alert", shopSuspended: "alert", payOff: "alert", campaignStopped: "alert", twoStepOff: "alert",
   paymentReceived: "pay",
   reminderSent: "cart", remindAllSent: "cart",
   ticketReplied: "reply", ticketStatus: "reply", ticketCreated: "reply", supportViewed: "reply",
   shipDelivered: "shipped", shipFailed: "shipped", shipCityGone: "shipped",
-  taskDone: "done", shopReactivated: "done",
+  taskDone: "done", shopReactivated: "done", twoStepOn: "done",
   couponCreated: "tag",
   announcement: "mega",
 };
+/** Its icon when the answer in it decides: a document that was approved is a tick, not the cross */
+export const answerIcon = (x: Pick<AppNotification, "kind" | "params">): DkIconName | undefined => (x.kind === "documentStatus" && x.params.status === "approved" ? "done" : undefined);
 
 /** The bell's open panel: its title, "mark all as read", the tabs on the gliding pill and the
     list, rows rising in one after another. Drawn by the bell, and by Diwan's preview of an announcement
@@ -231,7 +233,7 @@ export function BellPanel({
             <li key={item.id} className="dk-reveal" style={{ animationDelay: `${k * 0.03}s`, animationDuration: ".45s" }}>
               <button type="button" onClick={() => onPick(item.id)} className={`flex w-full items-start gap-3 px-5 py-3 text-start transition-colors duration-200 ${item.read ? "hover:bg-dk-hover" : "bg-[rgb(var(--brand)/0.06)] hover:bg-[rgb(var(--brand)/0.11)]"}`}>
                 <span className="relative mt-px grid shrink-0 place-items-center">
-                  <DkIcon name={KIND_ICON[item.kind] ?? "bell"} size={22} />
+                  <DkIcon name={item.icon ?? KIND_ICON[item.kind] ?? "bell"} size={22} />
                   {!item.read && <i aria-hidden className="absolute -bottom-[3px] -start-1 h-2.5 w-2.5 rounded-full bg-[rgb(var(--brand))] shadow-[0_0_0_2px_#fff]" />}
                 </span>
                 <span className="grid min-w-0 flex-1 gap-[3px]">
@@ -463,6 +465,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
           items={shown.map((item) => ({
             id: item.id,
             kind: item.kind,
+            icon: answerIcon(item),
             read: item.read,
             text: textOf(item),
             /* an announcement's words, or the message a visitor wrote from the store's contact form */
