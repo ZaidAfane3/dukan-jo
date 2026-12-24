@@ -5,17 +5,21 @@ import { Alexandria, Almarai, Amiri, Aref_Ruqaa, Baloo_Bhaijaan_2, Cairo, Cormor
 import { Boot } from "@/components/Boot";
 import { BuildTimeLogger } from "@/components/BuildTimeLogger";
 import { FieldCheck } from "@/components/FieldCheck";
+import { fontFiles } from "@/server/fontFiles";
 import { langAddressScript } from "@/components/langAddress";
 import { loadFailScript } from "@/components/loadFailScript";
+import { PageFont } from "@/components/PageFont";
 import { PrefsProvider } from "@/components/Prefs";
 import { PressFeel } from "@/components/PressFeel";
 import { SkeletonOverlay } from "@/components/Skeleton";
 import "./globals.css";
 
-/* Readex Pro covers both Arabic and Latin, and is open-licensed (SIL OFL). */
+/* Readex Pro covers both Arabic and Latin, and is open-licensed (SIL OFL). PageFont asks for it early: preload here would
+   ask for it on every store's page too, whatever the store's own font. */
 const sans = Readex_Pro({
   subsets: ["arabic", "latin"],
   variable: "--font-sans",
+  preload: false,
 });
 
 /* Fonts a merchant can choose for his store (all open-licensed). They are not loaded until a store uses them. */
@@ -74,7 +78,7 @@ export const metadata: Metadata = {
    Arabic. An older ?lang= is dropped first (components/langAddress.ts). */
 const initScript = `${langAddressScript};try{var d=document.documentElement,p=location.pathname,w=p==="/en"||p.indexOf("/en/")===0,q=/[?&]lang=(ar|en)/.exec(location.search),l=w?"en":q?q[1]:localStorage.getItem("seen-lang");if(l==="en"){d.lang="en";d.dir="ltr";if(!w){d.dataset.boot="1";var s=function(){delete d.dataset.boot};addEventListener("error",function(e){var x=e.target;if(x&&x.tagName==="SCRIPT")s()},true);addEventListener("load",function(){setTimeout(s,3000)})}}}catch(e){}`;
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
@@ -87,6 +91,7 @@ export default function RootLayout({
       <body className={`${sans.variable} ${elegantLatin.variable} ${elegantArabic.variable} ${cairo.variable} ${tajawal.variable} ${plex.variable} ${ruqaa.variable} ${lemonada.variable} ${baloo.variable} ${messiri.variable} ${almarai.variable} ${kufi.variable} ${lpBody.variable} ${lpCalli.variable} ${alexandria.variable}`}>
         <PrefsProvider>
           <BuildTimeLogger />
+          <PageFont files={await fontFiles()} />
           <Boot />
           <SkeletonOverlay />
           <FieldCheck />
