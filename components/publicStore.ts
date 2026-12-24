@@ -61,7 +61,7 @@ export type PublicStoreOpen = {
   returnDays?: number;
 };
 
-/** The server's Jordan date and time as it answers, in ms (records.ts jordanWall). Sent beside the store and with a
+/** The server's Jordan date and time as it answers, in ms (jordanTime.ts jordanWall). Sent beside the store and with a
     "changed" answer, never inside what a cache may keep, so a phone whose Jordan time is wrong still prices the timed
     discounts by the server's (components/storefront/storeClock.ts) */
 export const storeClock = (now = Date.now()): number => jordanWall(now);

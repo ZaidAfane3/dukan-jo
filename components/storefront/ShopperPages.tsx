@@ -903,6 +903,18 @@ function useProfile() {
   return { p, setP, account, failed, load };
 }
 
+/* his details before they are here: on their way, or not read (with "try again") */
+function NoProfile({ lang, failed, onRetry }: { lang: Lang; failed: boolean; onRetry: () => void }) {
+  const w = W[lang];
+  if (!failed) return <p role="status" className="py-10 text-center text-sm opacity-60">{w.loading}</p>;
+  return (
+    <div className={`${card} px-6 py-10 text-center`} style={cardRadius}>
+      <p className="text-sm font-semibold">{w.net}</p>
+      <button type="button" onClick={onRetry} className="mt-3 text-sm font-bold text-[var(--sf-primarytext,var(--sf-primary))] hover:underline">{w.retry}</button>
+    </div>
+  );
+}
+
 function ProfilePage({ lang }: { lang: Lang }) {
   const w = W[lang];
   const { p, setP, account, failed, load } = useProfile();
@@ -913,14 +925,7 @@ function ProfilePage({ lang }: { lang: Lang }) {
   const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const box = useRef<HTMLFormElement>(null);
   const tone = useStoreTone(box, !!p);
-  if (failed)
-    return (
-      <div className={`${card} px-6 py-10 text-center`} style={cardRadius}>
-        <p className="text-sm font-semibold">{w.net}</p>
-        <button type="button" onClick={() => void load()} className="mt-3 text-sm font-bold text-[var(--sf-primarytext,var(--sf-primary))] hover:underline">{w.retry}</button>
-      </div>
-    );
-  if (!p) return <p role="status" className="py-10 text-center text-sm opacity-60">{w.loading}</p>;
+  if (failed || !p) return <NoProfile lang={lang} failed={failed} onRetry={() => void load()} />;
   const edit = (k: keyof Profile, v: string) => {
     setP({ ...p, [k]: v });
     if (state !== "saving") setState("idle");
@@ -1046,14 +1051,7 @@ function SettingsPage({ lang, onGone }: { lang: Lang; onGone: () => void }) {
   const [ask, setAsk] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [problem, setProblem] = useState("");
-  if (failed)
-    return (
-      <div className={`${card} px-6 py-10 text-center`} style={cardRadius}>
-        <p className="text-sm font-semibold">{w.net}</p>
-        <button type="button" onClick={() => void load()} className="mt-3 text-sm font-bold text-[var(--sf-primarytext,var(--sf-primary))] hover:underline">{w.retry}</button>
-      </div>
-    );
-  if (!p) return <p role="status" className="py-10 text-center text-sm opacity-60">{w.loading}</p>;
+  if (failed || !p) return <NoProfile lang={lang} failed={failed} onRetry={() => void load()} />;
   const toggle = async () => {
     const want = !p.promo;
     setBusy(true);

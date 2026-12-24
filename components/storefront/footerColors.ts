@@ -5,7 +5,7 @@ import { fillColors, gradientOf, isGradient, onColor } from "./parts";
 
 const DEFAULT_PRIMARY = "#ae72ff";
 const SOFT_LIGHT = "#f4efe6";
-/* the dark words on a light or mid color: Dark, the same dark as onColor in parts.tsx (it was espresso, before that a teal-black) */
+/* the dark words on a light or mid color: Dark, the same dark as onColor in parts.tsx */
 const SOFT_DARK = "#1f0433";
 
 /** "#abc" / "#aabbcc" as "#aabbcc", anything else "" */

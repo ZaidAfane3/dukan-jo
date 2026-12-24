@@ -18,7 +18,7 @@ import { useReturnDays } from "../storeReturnsNow";
 import type { SectionConfig } from "./config";
 import { checkoutShipMode, COLOUR_MAX, isUnlimited, money, productColours, productId, productShips, productSizes, salePrice, sellableStock, withColourTotals, type ColourStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
 import { cleanLine, cleanLines, safeStoredImage } from "../safe";
-import { noPhotoHue, WARM_HUE } from "./NoPhoto";
+import { noPhotoHue, TONE_HUES } from "./NoPhoto";
 import { cleanProductWords, PRODUCT_MAX, productCategories } from "../records";
 import { lineNames, productInLang } from "../productWords";
 import { shownMobile } from "../phone";
@@ -139,23 +139,23 @@ type Bi = { en: string; ar: string };
 type ShowPage = { id: number; type: number; created: number; published: boolean; footer: boolean; title: Bi; content: Bi; rich?: RichBi; legal?: unknown; auto?: unknown; sections?: SectionConfig[]; address?: string; was?: string[] };
 
 const demo: { name: Bi; category: Bi; price: number; sale: number | null; featured: boolean; hue: number; qty?: number }[] = [
-  { name: { en: "Everyday backpack", ar: "حقيبة ظهر يومية" }, category: { en: "Bags", ar: "حقائب" }, price: 34, sale: null, featured: true, hue: WARM_HUE.orange },
-  { name: { en: "Steel water bottle", ar: "قارورة ماء معدنية" }, category: { en: "Home", ar: "المنزل" }, price: 11, sale: 8.5, featured: false, hue: WARM_HUE.espresso },
-  { name: { en: "Utility jacket", ar: "جاكيت عملي" }, category: { en: "Clothing", ar: "ملابس" }, price: 62, sale: null, featured: true, hue: WARM_HUE.peach },
-  { name: { en: "Canvas cap", ar: "كاب قماشي" }, category: { en: "Clothing", ar: "ملابس" }, price: 14, sale: 10, featured: false, hue: WARM_HUE.cream },
-  { name: { en: "Ceramic mug set", ar: "طقم أكواب خزفية" }, category: { en: "Home", ar: "المنزل" }, price: 27, sale: null, featured: true, hue: WARM_HUE.terracotta },
-  { name: { en: "Leather wallet", ar: "محفظة جلدية" }, category: { en: "Bags", ar: "حقائب" }, price: 39, sale: 31, featured: false, hue: WARM_HUE.caramel },
-  { name: { en: "Wireless earbuds", ar: "سماعات لاسلكية" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 58, sale: null, featured: true, hue: WARM_HUE.orange },
-  { name: { en: "Scented candle", ar: "شمعة عطرية" }, category: { en: "Home", ar: "المنزل" }, price: 16, sale: 12, featured: false, hue: WARM_HUE.cream, qty: 0 },
+  { name: { en: "Everyday backpack", ar: "حقيبة ظهر يومية" }, category: { en: "Bags", ar: "حقائب" }, price: 34, sale: null, featured: true, hue: TONE_HUES[0] },
+  { name: { en: "Steel water bottle", ar: "قارورة ماء معدنية" }, category: { en: "Home", ar: "المنزل" }, price: 11, sale: 8.5, featured: false, hue: TONE_HUES[3] },
+  { name: { en: "Utility jacket", ar: "جاكيت عملي" }, category: { en: "Clothing", ar: "ملابس" }, price: 62, sale: null, featured: true, hue: TONE_HUES[2] },
+  { name: { en: "Canvas cap", ar: "كاب قماشي" }, category: { en: "Clothing", ar: "ملابس" }, price: 14, sale: 10, featured: false, hue: TONE_HUES[1] },
+  { name: { en: "Ceramic mug set", ar: "طقم أكواب خزفية" }, category: { en: "Home", ar: "المنزل" }, price: 27, sale: null, featured: true, hue: TONE_HUES[5] },
+  { name: { en: "Leather wallet", ar: "محفظة جلدية" }, category: { en: "Bags", ar: "حقائب" }, price: 39, sale: 31, featured: false, hue: TONE_HUES[4] },
+  { name: { en: "Wireless earbuds", ar: "سماعات لاسلكية" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 58, sale: null, featured: true, hue: TONE_HUES[0] },
+  { name: { en: "Scented candle", ar: "شمعة عطرية" }, category: { en: "Home", ar: "المنزل" }, price: 16, sale: 12, featured: false, hue: TONE_HUES[1], qty: 0 },
   /* more, so every products block can be seen at the most it can hold (12 in the grid, 8 featured, 8 on sale) */
-  { name: { en: "Cotton tote bag", ar: "حقيبة قماش قطنية" }, category: { en: "Bags", ar: "حقائب" }, price: 12, sale: 9, featured: true, hue: WARM_HUE.peach },
-  { name: { en: "Desk lamp", ar: "مصباح مكتب" }, category: { en: "Home", ar: "المنزل" }, price: 29, sale: 24, featured: true, hue: WARM_HUE.espresso },
-  { name: { en: "Wool scarf", ar: "وشاح صوف" }, category: { en: "Clothing", ar: "ملابس" }, price: 21, sale: 17, featured: true, hue: WARM_HUE.terracotta },
-  { name: { en: "Phone stand", ar: "حامل هاتف" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 9, sale: null, featured: true, hue: WARM_HUE.caramel },
-  { name: { en: "Notebook set", ar: "طقم دفاتر" }, category: { en: "Stationery", ar: "قرطاسية" }, price: 8, sale: 6, featured: false, hue: WARM_HUE.orange },
-  { name: { en: "Glass vase", ar: "مزهرية زجاجية" }, category: { en: "Home", ar: "المنزل" }, price: 19, sale: null, featured: false, hue: WARM_HUE.peach },
-  { name: { en: "Running socks", ar: "جوارب رياضية" }, category: { en: "Clothing", ar: "ملابس" }, price: 6, sale: 4.5, featured: false, hue: WARM_HUE.cream },
-  { name: { en: "Portable charger", ar: "شاحن متنقل" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 25, sale: 20, featured: false, hue: WARM_HUE.espresso },
+  { name: { en: "Cotton tote bag", ar: "حقيبة قماش قطنية" }, category: { en: "Bags", ar: "حقائب" }, price: 12, sale: 9, featured: true, hue: TONE_HUES[2] },
+  { name: { en: "Desk lamp", ar: "مصباح مكتب" }, category: { en: "Home", ar: "المنزل" }, price: 29, sale: 24, featured: true, hue: TONE_HUES[3] },
+  { name: { en: "Wool scarf", ar: "وشاح صوف" }, category: { en: "Clothing", ar: "ملابس" }, price: 21, sale: 17, featured: true, hue: TONE_HUES[5] },
+  { name: { en: "Phone stand", ar: "حامل هاتف" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 9, sale: null, featured: true, hue: TONE_HUES[4] },
+  { name: { en: "Notebook set", ar: "طقم دفاتر" }, category: { en: "Stationery", ar: "قرطاسية" }, price: 8, sale: 6, featured: false, hue: TONE_HUES[0] },
+  { name: { en: "Glass vase", ar: "مزهرية زجاجية" }, category: { en: "Home", ar: "المنزل" }, price: 19, sale: null, featured: false, hue: TONE_HUES[2] },
+  { name: { en: "Running socks", ar: "جوارب رياضية" }, category: { en: "Clothing", ar: "ملابس" }, price: 6, sale: 4.5, featured: false, hue: TONE_HUES[1] },
+  { name: { en: "Portable charger", ar: "شاحن متنقل" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 25, sale: 20, featured: false, hue: TONE_HUES[3] },
 ];
 
 /** Whether a page has something to show in the language shown: its title, its text, or a block customers see there.

@@ -6,10 +6,10 @@ import { Notice } from "@/components/StoreNotice";
 import { usePrefs } from "@/components/Prefs";
 import { usePublicSettings } from "@/components/platformPublic";
 import type { PublicStore as Store, PublicStoreOpen } from "@/components/publicStore";
-import { safeStoredImage } from "@/components/safe";
 import { visitorDesign } from "@/components/storefront/storage";
 import { StorefrontTheme, type FirstView } from "@/components/storefront/StorefrontTheme";
 import { clockDiffers, heardClock } from "@/components/storefront/storeClock";
+import { useTabIcon } from "@/components/storefront/tabIcon";
 import { VisitorRefreshContext, VisitorStoreContext } from "@/components/storefront/visitorStore";
 
 /* the return page a paused store still opens: only for who asks for it (drawn by the server as before) */
@@ -56,22 +56,7 @@ function OpenStore({ store, view, phone, lang, skeleton = false, clock }: { stor
     if (!skeleton && clockDiffers(clock)) void refresh();
   }, [clock, skeleton, refresh]);
 
-  /* the store's own tab icon while it is open (only picture data or the site's own file, never another site's) */
-  const favicon = config.identity.favicon;
-  useEffect(() => {
-    const icon = safeStoredImage(favicon);
-    if (!icon) return;
-    const old = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]'));
-    old.forEach((l) => l.remove());
-    const link = document.createElement("link");
-    link.rel = "icon";
-    link.href = icon;
-    document.head.appendChild(link);
-    return () => {
-      link.remove();
-      old.forEach((l) => document.head.appendChild(l));
-    };
-  }, [favicon]);
+  useTabIcon(config.identity.favicon);
 
   return (
     <VisitorStoreContext.Provider value={live}>

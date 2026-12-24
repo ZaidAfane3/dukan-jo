@@ -14,7 +14,7 @@ import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
 import { coverUnderHeader, displayFamily, drawnAt, drawnWhere, headingFamily, heroTitleFamily, shopTarget, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, fillColors, freeWord, icons, isGradient, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
-import { WARM_HUE } from "./NoPhoto";
+import { TONE_HUES } from "./NoPhoto";
 import { fitTitle } from "./titleFit";
 import { categoriesOf, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { categoryOfLink, productOfLink } from "./categoryLinks";
@@ -1914,7 +1914,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   const real = chosen ? picked.slice(0, 3) : buyablePick(ctx.data.products, 3, enough);
   /* With no products yet, empty cards keep the banner from looking bare: three shades of the store's own colour (NoPhoto.tsx
      StoreToneContext; the hues only pick the shade) */
-  const tiles: StoreProduct[] = real.length || chosen ? real : ([WARM_HUE.orange, WARM_HUE.peach, WARM_HUE.cream] as number[]).map((hue, i) => ({ id: -i - 1, name: "", category: "", price: null, sale: null, featured: false, quantity: 0, hue }));
+  const tiles: StoreProduct[] = real.length || chosen ? real : [TONE_HUES[0], TONE_HUES[2], TONE_HUES[1]].map((hue, i) => ({ id: -i - 1, name: "", category: "", price: null, sale: null, featured: false, quantity: 0, hue }));
   const primary = ctx.config.theme.primary || ctx.data.color;
   const bgs = s.backgrounds?.length ? s.backgrounds : [{ kind: "color" as const, color: "", image: "" }];
   const [shown, setShown] = useState(0);
@@ -2806,7 +2806,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
           const shell = `relative isolate overflow-hidden rounded-[var(--sf-r)] [container-type:inline-size] ${sizeClass}`;
           /* no picture (or he removed his): the default Bastah look, in the store's own color, whatever theme is on */
           const plain = ctx.data.color || "#ae72ff";
-          /* it fades into the Lavender tint #dcc6ff (it was the pale orange #fbd9bf, before that mint); bannerSurface in footerColors.ts mirrors this */
+          /* it fades into the Lavender tint #dcc6ff; bannerSurface in footerColors.ts mirrors this */
           const bg = { background: b.image ? "#000" : `linear-gradient(135deg, ${plain}, color-mix(in srgb, ${plain} 60%, #dcc6ff))` };
           /* his own colors for the words, where they read on what the words sit on; one that vanishes there gives way to the usual color */
           const surface = bannerSurface(b, primary, ctx.data.color);
@@ -4276,8 +4276,8 @@ function SelFrame({ on, onSelect, name, children }: { on: boolean; onSelect: () 
   return (
     <div ref={wrap} className="group/sel relative cursor-pointer" onClick={onSelect}>
       {children}
-      {/* the "you are editing this" frame (Purple text) and name tag (Lavender, Dark words) are Bastah's purple (they were orange,
-          before that teal); only the owner sees them, in the designer, and the header, footer, picked words and move/resize handles use the same purple */}
+      {/* the "you are editing this" frame (Purple text) and name tag (Lavender, Dark words) are Bastah's purple;
+          only the owner sees them, in the designer, and the header, footer, picked words and move/resize handles use the same purple */}
       <span aria-hidden style={ringAt} className={`pointer-events-none absolute z-10 ${box ? "" : "inset-1"} rounded-[var(--sf-r)] ring-2 ring-primary transition ${on ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />
       <span aria-hidden style={tagAt} className={`pointer-events-none absolute ${box ? "" : "start-3 top-0"} z-20 -translate-y-1/2 rounded-md bg-ink px-2.5 py-1 text-[11px] font-bold text-onink shadow transition ${on ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`}>{name}</span>
     </div>

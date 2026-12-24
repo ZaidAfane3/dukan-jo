@@ -121,7 +121,7 @@ export function safeDesignLink(v: unknown): string | undefined {
   /* a product of the store ("product:12", storefront/categoryLinks.ts) */
   if (/^product:\d{1,12}$/i.test(t)) return t.toLowerCase();
   /* a category of the store ("cat:Women", storefront/categoryLinks.ts): its name as he wrote it, quotes too ("Women's":
-     category names keep them, safe.ts cleanCategory), as the store matches it against its categories. It is only ever
+     category names keep them, records.ts cleanCategory), as the store matches it against its categories. It is only ever
      text React escapes or an address built with URLSearchParams, never raw HTML or CSS; < > (which no category name
      has) still make it "" */
   if (/^cat:/i.test(t)) {

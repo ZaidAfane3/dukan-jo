@@ -146,7 +146,7 @@ export function anyCategoryOf(names: string[], picked: string[] | undefined, lis
 /* ---------------- renaming and deleting categories ----------------
    A category is kept by its words in many places (a product's categories, a discount's, the design's links "cat:<name>",
    a product block's and its tabs' categories, the names a dropdown or the side menu leaves out). When his categories
-   window renames or deletes one, every such place changes the same way (store/categories.ts, and ProductCategories.tsx renameInDesign). */
+   window renames or deletes one, every such place changes the same way (store/categories.ts; in the design: categoryLinks.ts designWithCategoryRenames). */
 
 /** What became of each name of the categories of `before` once the list is `after` (by its folded words): its new name
     (renamed), or null (deleted). Names that stay as they are are not in it. */

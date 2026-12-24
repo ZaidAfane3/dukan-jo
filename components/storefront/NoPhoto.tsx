@@ -9,21 +9,20 @@ import { legibleOn } from "./footerColors";
    a soft wash in the product's own color, two faint circles and a bag in the middle (a third of the box). It fills whatever
    box it is put in, so the size and the corners come from that box. The tile carries its own ground, so it reads the
    same on a light page and on a dark one, and the bag's color is checked against that ground.
-   On the merchant's pages it is Bastah's Lavender (owner's purple rebrand, 16 Dec 2026; the old warm orange tones are
-   gone); inside a store it takes the store's own colours (StoreToneContext below); a product's hue picks one of six
-   strengths, so the same product keeps the same shade everywhere. The flat look (the playful stores, Lamma's pop cards)
+   On the merchant's pages it is Bastah's Lavender; inside a store it takes the store's own colours (StoreToneContext
+   below); a product's hue picks one of six strengths, so the same product keeps the same shade everywhere. The flat look (the playful stores, Lamma's pop cards)
    keeps its colorful pastels. */
 
 /* Bastah's own colours for the wash on the merchant's pages: the store wash's three colours, set to the brand */
 const BASTAH_TONES = { "--sf-primary": "rgb(var(--lavender))", "--sf-bg": "rgb(var(--card))", "--sf-text": "rgb(var(--dark))" } as CSSProperties;
 
-/** A hue that gives each warm tone, for the sample products and the cover's empty cards */
-export const WARM_HUE = { orange: 25, cream: 90, peach: 150, espresso: 210, caramel: 270, terracotta: 330 } as const;
+/** One hue for each strength of the wash (STORE_WASH below, in its order), for the sample products and the cover's empty cards */
+export const TONE_HUES: readonly number[] = [25, 90, 150, 210, 270, 330];
 
 /** The color of a product's placeholder: the same one for the same product on every page (the store works it the same way) */
 export const noPhotoHue = (id?: number | string | null): number => {
   const n = Number(id);
-  return Number.isFinite(n) && n > 0 ? Math.round(n * 47) % 360 : WARM_HUE.orange;
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 47) % 360 : TONE_HUES[0];
 };
 
 /** hsl → "#rrggbb", so the readable-color check can compare the bag with its ground */
@@ -37,11 +36,11 @@ const hslHex = (h: number, s: number, l: number): string => {
   return `#${f(0)}${f(8)}${f(4)}`;
 };
 
-/* Inside a store (StorefrontTheme provides it), the placeholder takes the store's own colours instead of Bastah's warm tones:
+/* Inside a store (StorefrontTheme provides it), the placeholder takes the store's own colours instead of Bastah's:
    the store colour (--sf-primary) washed into its page colour (--sf-bg), a little stronger for each of the six tones, so the
    same product keeps the same shade and a store never shows another brand's colour in its cards. Stores are always light
    (lightPage.ts), so the wash is light and the bag (the store colour mixed into its text colour) reads on it. The merchant's
-   own pages (outside a store) keep the warm tones. */
+   own pages (outside a store) keep Bastah's. */
 export const StoreToneContext = createContext(false);
 const STORE_WASH = [
   [6, 20],
@@ -56,12 +55,12 @@ const mixInBg = (pct: number) => `color-mix(in srgb, var(--sf-primary) ${pct}%, 
     bag, so a photo that is still loading never looks like a product with no photo */
 const storeGround = (k: number) => `linear-gradient(145deg, ${mixInBg(STORE_WASH[k][0])}, ${mixInBg(STORE_WASH[k][1])})`;
 
-export function NoPhoto({ hue = WARM_HUE.orange, flat = false, className = "", style, children, loading = false }: { hue?: number; flat?: boolean; className?: string; style?: CSSProperties; children?: ReactNode; /* a photo is on its way: the ground only (inside a store), no bag */ loading?: boolean }) {
+export function NoPhoto({ hue = TONE_HUES[0], flat = false, className = "", style, children, loading = false }: { hue?: number; flat?: boolean; className?: string; style?: CSSProperties; children?: ReactNode; /* a photo is on its way: the ground only (inside a store), no bag */ loading?: boolean }) {
   const inStore = useContext(StoreToneContext);
   const h = ((Math.round(hue) % 360) + 360) % 360;
   /* the flat look keeps its pastels for a product with no photo; a photo still on its way is the store's wash in every look */
   /* outside a store (the merchant's own pages) it is the same wash in Bastah's colours: Lavender into white, the bag in
-     Dark mixed with Lavender (owner's purple rebrand, 16 Dec 2026: no orange left) */
+     Dark mixed with Lavender */
   const bastah = !inStore && !flat;
   if (bastah || (inStore && (!flat || loading))) {
     const k = Math.floor(h / 60) % STORE_WASH.length;

@@ -6,12 +6,12 @@ import { usePageTitle } from "@/components/pageTitle";
 import { usePrefs } from "@/components/Prefs";
 import { MadeUpStore } from "@/components/storefront/Cart";
 import { StorefrontTheme } from "@/components/storefront/StorefrontTheme";
+import { useTabIcon } from "@/components/storefront/tabIcon";
 import { defaultConfig, type StorefrontConfig } from "@/components/storefront/config";
 import { loadConfig, loadTemplate, refreshTemplate, storeIsLive, TEMPLATE_EVENT } from "@/components/storefront/storage";
 import { defaultStoreName } from "@/components/setup";
 import { useCatalog } from "@/components/catalog";
 import { designNow, findTheme, loadThemeState, onHisStore, previewProducts } from "@/components/themes";
-import { safeStoredImage } from "@/components/safe";
 import { sampleProducts, type StoreProduct } from "@/components/storefront/useStoreData";
 import { useKind } from "@/components/store/memory";
 import { KindFailed } from "@/components/store/words";
@@ -211,22 +211,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
     setReady(true);
   }, [lang, preview, catalog, templateRev, setup, known, design.value, draft.value, pages.value, themes.value]);
 
-  useEffect(() => {
-    /* only picture data or the site's own file: never a link to another site or a javascript: address */
-    const icon = safeStoredImage(config.identity.favicon);
-    if (!icon) return;
-    /* Use his icon instead of the platform's while this page is open */
-    const old = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]'));
-    old.forEach((l) => l.remove());
-    const link = document.createElement("link");
-    link.rel = "icon";
-    link.href = icon;
-    document.head.appendChild(link);
-    return () => {
-      link.remove();
-      old.forEach((l) => document.head.appendChild(l));
-    };
-  }, [config.identity.favicon]);
+  useTabIcon(config.identity.favicon);
 
   /* The loading screen, until his design is read in this browser: the store the address names, drawn from its design by the
      storefront's own code with its words and pictures held back (StorefrontTheme `skeleton`), when the server could tell

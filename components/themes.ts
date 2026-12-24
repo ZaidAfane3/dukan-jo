@@ -16,7 +16,7 @@ import { lammaPages } from "./storefront/lammaPages";
 import { lammaConfig, lammaProducts } from "./storefront/lammaTheme";
 import { madaPages } from "./storefront/madaPages";
 import { madaConfig, madaProducts } from "./storefront/madaTheme";
-import { categoryLook, footerColumns, withThemeLook, type CategoryLook, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
+import { categoryLook, footerColumns, withThemeLook, type DesignLook, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
 import { designFrom, loadConfig, loadDesignDraft, loadDesignDraftPages, loadTemplate, storeIsLive } from "./storefront/storage";
 import type { Outcome } from "./store/backend";
 import { designMine, type DesignOp, type ThemesValue } from "./store/design";
@@ -37,31 +37,14 @@ const bi = (en: string, ar: string): Bi => ({ en, ar });
 
 /* What a theme is made of: the look of a store (colors, fonts, menu, texture, sections, cards, the footer's colors and layout),
    not who the store is (logo, name, contact details, announcement bar). */
-export type ThemeLook = {
-  theme: StorefrontConfig["theme"];
-  nav: StorefrontConfig["nav"];
-  texture: StorefrontConfig["texture"];
-  sections: StorefrontConfig["sections"];
-  cards: StorefrontConfig["cards"];
-  /* The basket's look. A look saved before it was kept has none: the store keeps its own. */
-  cart?: StorefrontConfig["cart"];
-  /* The product page's look. A look saved before it was kept has none: the store keeps its own. */
-  productPage?: StorefrontConfig["productPage"];
-  /* The category page's look (its title and short rows, never the filters). A look saved before it was kept has none: the store keeps its own. */
-  categoryPage?: CategoryLook;
+export type ThemeLook = DesignLook & {
   /* style, columns, sizes, labels: the footer's layout. A look saved before they were kept has only the colors. */
   footer: { background: string; text: string } & Partial<Pick<Footer, "style" | "columns" | "sizes" | "labels">>;
-  /* The header's switches, how the store name is drawn and the order of the side menu. A look saved before they were kept
-     has none of them: the store keeps its own. */
-  header?: Partial<StorefrontConfig["header"]>;
-  identity?: Partial<Pick<StorefrontConfig["identity"], LookIdentity>>;
-  drawer?: { items: StorefrontConfig["drawer"]["items"] };
 };
 
 /* The parts of "who the store is" that are only a look: whether the logo shows, where the name sits, its font and its color.
    The logo itself, the tab icon and the line under the name are his. */
 const lookIdentity = ["showLogo", "align", "nameFont", "nameColor"] as const;
-type LookIdentity = (typeof lookIdentity)[number];
 
 /* Some switches of a design show what is his own, not a look: "Show the store logo" once he has a logo picture of his
    own, and the footer columns of his own details (isHisColumn in storefront/config.ts): the "Important links" column

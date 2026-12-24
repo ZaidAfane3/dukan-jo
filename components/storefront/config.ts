@@ -924,7 +924,7 @@ export const displayFamily: Record<DisplayFont, string> = {
 };
 
 /* A new words ribbon: a dark strip of short words about the store; starts with words that fit any kind of store, in Bastah's
-   Dark with Lavender tint words (it was near-black with gold) */
+   Dark with Lavender tint words */
 export function newRibbon(id: string): SectionConfig {
   return {
     id,
@@ -987,7 +987,8 @@ export function newChips(id: string, /* where every chip leads at first (a theme
   };
 }
 
-/* A new newsletter block: a dark block with a title, a line of text and an email field. Nothing is sent in this prototype. */
+/* A new newsletter block: a dark block with a title, a line of text and an email field. The sign-ups are kept
+   for the merchant (server/storeSignups.ts). */
 export function newNewsletter(id: string): SectionConfig {
   const bi = (en: string, ar: string): Bi => ({ en, ar });
   return {

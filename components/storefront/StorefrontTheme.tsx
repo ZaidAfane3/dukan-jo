@@ -137,8 +137,8 @@ function addressOf(v: View, pages: Paged = []): string {
 }
 
 /* In the designer: the open settings point at a part of the store that is empty or hidden. It gets a dashed place with what
-   will show there, so he sees where his change goes (customers never see it). Bastah's orange edge on the pale orange
-   tint, with espresso words (about 14:1 on the tint), like the designer's editing frame (it was teal). */
+   will show there, so he sees where his change goes (customers never see it). A Purple text edge on the
+   Lavender tint, with Dark words, like the designer's editing frame. */
 function SpotHole({ spot, text, className = "" }: { spot: string; text: string; className?: string }) {
   return (
     <span data-spot={spot} className={`inline-flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-lavender-tint px-3 py-1.5 text-xs font-bold text-fg ${className}`}>
@@ -1981,7 +1981,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
     </>
   );
   /* The round basket button of the Lamma-style header: the merchant's color, or Bastah's Lavender with a Dark bag when he
-     picked none (it used to be Lamma's mint in every theme; Lamma keeps its mint because its theme sets cartColor itself) */
+     picked none (Lamma has its mint because its theme sets cartColor itself) */
   const pillCartBg = config.nav.cartColor || "#ae72ff";
   const pillCart = h.showCart && (
     <button type="button" onClick={openCart} data-open-cart aria-label={`${c.cart}: ${cart.count}`} className={`relative grid ${tight ? "h-10 w-10 max-[374px]:h-9 max-[374px]:w-9" : "h-11 w-11"} shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]`} style={{ background: pillCartBg, ...surfaceInk(ctx, pillCartBg), ...(config.nav.cartColor ? {} : { color: "#1f0433" }) }}>
@@ -1992,7 +1992,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   const plain = `relative grid ${tight ? "h-10 w-10 max-[374px]:h-9 max-[374px]:w-9" : "h-11 w-11"} shrink-0 place-items-center rounded-full text-[var(--sf-text)] transition hover:bg-black/[0.05]`;
   /* (words for buttons only where they have the room: on a phone, in the name's own row, icons) */
   const textCart = config.nav.cartLook === "text" && (!compact || ownLine);
-  /* the Latin digits in both languages, like every number of the store (see moneyIn) */
+  /* the Latin digits in both languages, like every number of the store (moneyText.ts) */
   const digits = (n: number) => String(n);
   const wordBtn = "inline-flex min-h-[44px] items-center whitespace-nowrap text-sm font-light tracking-[0.04em] transition hover:opacity-70";
   /* the buttons' side of the row: the end, or the start when the name sits at the end (mirrored, the search nearest the middle) */
@@ -2391,7 +2391,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
             )}
             {config.drawer.items.filter(drawerShows).map((it) => {
               /* sub: a dropdown of the header, a group that opens in place (MegaMenu.tsx DrawerDropdown) */
-              /* page: the store page the row opens (a page shows once in the side menu, see sidePageListed) */
+              /* page: the store page the row opens (a page shows once in the side menu, see sideFirstTime) */
               const rows: { key: string | number; title: string; on: () => void; color?: string; page?: number; href?: string; /* a web address, an email or a phone: opened by the browser itself (a web address in a new tab) */ out?: { target?: string; rel?: string }; sub?: { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } }[] =
                 it.kind === "categories"
                   ? /* a main category with sub-categories opens in place to them, with a link to all of it (decision #18) */
