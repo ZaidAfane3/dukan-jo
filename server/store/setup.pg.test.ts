@@ -53,11 +53,6 @@ describe.skipIf(!ok)("the setup of a store on a local Postgres", () => {
   const link = (s: Store, was: string, slug: string, headers?: Record<string, string>) => post(s, "link", [linkOp(was, slug)], headers);
   const stepOp = (step: number) => ({ op: "step", kind: "setup", id: "main", step });
   const step = (s: Store, k: number, headers?: Record<string, string>) => post(s, "main", [stepOp(k)], headers);
-  const put = async (s: Store, values: Record<string, unknown>) => {
-    const { PUT } = await import("@/app/api/store/route");
-    const r = await PUT(req(s, "/api/store", "PUT", { set: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, JSON.stringify(v)])) }));
-    return { status: r.status, body: (await r.json()) as Body };
-  };
   /* a product of his own, as the Products page adds it */
   const addProduct = async (s: Store) => {
     const { POST } = await import("@/app/api/store/change/[kind]/[id]/route");
@@ -125,8 +120,6 @@ describe.skipIf(!ok)("the setup of a store on a local Postgres", () => {
       for (const [was, to] of [[{ done: SELLS.done }, { done: DONE }], [{ slug: "" }, { slug: "mine-now" }], [{ pickup: true }, { pickup: false }], [{ name: "Test", slug: "" }, { name: "X", slug: "y-y" }]]) expect(await change(s, was, to), JSON.stringify(to)).toEqual({ status: 400, body: { result: "invalid" } });
       await change(s, { delivery: { pickup: true, shipping: null } }, { delivery: { pickup: true, shipping: null, slug: "sneaked-in", done: DONE, name: "Hidden" } });
       expect(await saved(s)).toEqual(SELLS);
-      expect(await put(s, { "seen-setup": { ...SELLS, name: "Old way" }, "seen-example": { on: true } })).toEqual({ status: 400, body: { result: "invalid" } });
-      expect([(await saved(s)).name, await text(s, "seen-example")]).toEqual(["Test", null]);
     });
 
     it("with a picture inside is refused; a picture's address that is gone is kept and said", async () => {

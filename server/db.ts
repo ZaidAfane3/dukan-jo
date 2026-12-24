@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { isSealed, open, OPEN_DEPTH } from "./crypto";
 import { ENCRYPT_PLAN, encryptOldRows } from "./encryptData";
-import { cleanOldFiles, moveOldPictures } from "./media";
+import { cleanOldFiles } from "./media";
 import { repairOrderItems } from "./orderItemsRepair";
 import { DIWAN_SCHEMA } from "./schema";
 import { recordSavedThemes } from "./themeOwnership";
@@ -161,9 +161,8 @@ export async function db(): Promise<Pool> {
        is checked against the purchases before they are there. If it fails the site still starts, nothing about themes is
        held back meanwhile, and it runs again on the next start. */
     .then(() => recordSavedThemes(pool).then(() => undefined, (e) => console.error("[themes] recording saved themes", e)))
-    /* pictures saved inside the stores' data before files existed become files (server/media.ts). In the background:
-       requests don't wait for it, and a failure only means it runs again on the next start. */
-    .then(() => void moveOldPictures(pool).catch((e) => console.error("[media] moving old pictures", e)))
+    /* the hidden data of files kept before it was taken out on the way in (server/media.ts). In the background: requests
+       don't wait for it, and a failure only means it runs again on the next start. */
     .then(() => void cleanOldFiles(pool).catch((e) => console.error("[media] cleaning old files", e)))
     /* store orders whose lines an undone cancel kept unprotected get them sealed, once (server/orderItemsRepair.ts). In
        the background too: a failure only means it runs again on the next start. */

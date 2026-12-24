@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { isKind, keyOf, readKind, SOON, type Kind } from "@/components/store/kinds";
+import { isKind, keyOf, readKind, type Kind } from "@/components/store/kinds";
 import { answer, currentAccount, guarded, otherAccount, signedOut, tooManyFor } from "@/server/auth";
 import { db } from "@/server/db";
 import { FILL, savedAtRev } from "@/server/store/read";
@@ -17,7 +17,7 @@ export const GET = guarded(async (req: NextRequest) => {
   if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
   if (tooManyFor(`store-read:${a.id}`, 600, 10)) return answer({ result: "slow-down" }, 429);
   const list = (name: string) => (req.nextUrl.searchParams.get(name) ?? "").split(",");
-  const kinds = [...new Set(list("of"))].filter((k): k is Kind => isKind(k) && !SOON.includes(k));
+  const kinds = [...new Set(list("of"))].filter(isKind);
   if (!kinds.length) return answer({ result: "invalid" }, 400);
   const have = new Set(list("have"));
   const q = await db();

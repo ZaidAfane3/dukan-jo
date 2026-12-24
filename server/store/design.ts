@@ -1,16 +1,13 @@
 import { same } from "@/components/store/item";
 import { holdsBrowserFile, pagesRule, type DesignFacts } from "@/components/store/design";
-import { keyOf, KINDS, type OneKind } from "@/components/store/kinds";
-import type { Op, SellPlatform } from "@/components/store/ops";
+import type { Op } from "@/components/store/ops";
 import { startPages } from "@/server/infoPages";
 import { readSetting } from "@/server/settings";
-import { sellPlatform } from "@/server/storeOrders";
 import { valueVersion } from "@/server/storeVersion";
 import { knownThemes, themeOwner } from "@/server/themeOwnership";
 import type { KindServer, No, Tx } from "./change";
-import type { Entry, Save } from "./rules/context";
 import { designRight } from "./rules/design";
-import { liveRule } from "./rules/live";
+import { liveRule, sellAhead } from "./rules/live";
 import { keptPages } from "./rules/pages";
 
 /* THE DESIGN, ITS DRAFT, THE PAGES AND THE THEMES ON THE SERVER. What can be done to them is components/store/design.ts, the
@@ -40,26 +37,11 @@ async function check(t: Tx, op: Op): Promise<No | null> {
   return null;
 }
 
-/* Whether the store can sell with what his Save made of it: the design, the setup and the pause are asked about together,
-   and one of them held back refuses all of it (rules/live.ts) */
-async function sells(t: Tx): Promise<No | null> {
-  const set: Entry[] = [];
-  /* (the setup is a kind of its own step: components/store/kinds.ts) */
-  for (const kind of ["setup", "design", "pause"] as string[] as OneKind[]) {
-    const next = await t.held.value(kind);
-    if (!same(next, await t.was(kind))) set.push([keyOf(kind), (KINDS[kind].write as (v: unknown) => string)(next)]);
-  }
-  if (!set.length) return null;
-  const s: Save = { a: t.a, set, remove: [], sent: new Map(set.map((e) => [e[0], e])), base: {}, unseen: [], rewritten: {}, refused: {}, stale: {}, planHeld: {} };
-  await liveRule(s, t.client, t.ctx.facts.platform as SellPlatform);
-  const no = Object.values(s.refused).find((x) => x.result === "not-ready");
-  return no?.result === "not-ready" ? { status: 409, body: { result: "not-ready", missing: no.missing, why: no.why } } : null;
-}
-
 async function rule(t: Tx): Promise<No | null> {
   const ops = t.ops.filter((o) => !onlyWork(o));
   if (!ops.length) return null;
-  const no = ops.some((o) => o.kind === "design" && o.op === "publish") ? await sells(t) : null;
+  /* his Save may bring the setup and the pause with it: asked about together, and one of them held back refuses all of it */
+  const no = ops.some((o) => o.kind === "design" && o.op === "publish") ? await liveRule(t, ["setup", "design", "pause"]) : null;
   if (no) return no;
   if (ops.some((o) => o.kind !== "pages")) {
     const themes = await t.held.value("themes");
@@ -73,4 +55,4 @@ async function rule(t: Tx): Promise<No | null> {
 /** The draft, the pages and the themes (change.ts SERVER) */
 export const looksServer: KindServer = { check, rule };
 /** The design, with what a store needs to sell: it goes live with its first one */
-export const designServer: KindServer = { ...looksServer, ahead: async () => ({ platform: await sellPlatform() }) };
+export const designServer: KindServer = { ...looksServer, ahead: sellAhead };

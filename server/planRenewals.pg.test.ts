@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanPlans, PLANS_DEFAULT, renewalOf, type PlanId, type PlansSetting } from "@/components/plans";
 import { storeToday } from "@/components/jordanTime";
+import { changeAs } from "./store/changeAs";
 
 const mails = vi.hoisted(() => [] as { subject: string }[]);
 vi.mock("./email", async (real) => ({
@@ -201,9 +202,8 @@ describe.skipIf(!ok)("plan renewals on a local Postgres", () => {
     expect(await paused(s.slug)).toBe(true);
     /* what he adds himself still goes in */
     const cookie = await signIn(s.id);
-    const { POST: change } = await import("@/app/api/store/change/[kind]/[id]/route");
     const mine = { customer: "By hand", phone: "0791234567", way: "pickup", pay: "cash", lines: [{ id: 1, qty: 1 }] };
-    const res = await change(req("/api/store/change/orders/nbyhand0001", "POST", { do: [{ op: "add", kind: "orders", id: "nbyhand0001", value: mine, expect: 5 }] }, cookie));
+    const res = await changeAs(cookie, [{ op: "add", kind: "orders", id: "nbyhand0001", value: mine, expect: 5 }]);
     expect(res.status).toBe(200);
     expect((await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-orders'`, [s.id])).rows[0].value).toContain("By hand");
     /* Diwan records that he paid */

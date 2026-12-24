@@ -22,7 +22,7 @@ const LIMITS: Readonly<Record<string, { body?: number; rate?: readonly [string, 
   pages: { body: 1_500_000 },
 };
 /* one account's changes running at the same time, at most: each holds one of the server's few database connections while
-   it waits for the store's lock (app/api/store PUT, SAVES_AT_ONCE). A page sends one a kind at a time. */
+   it waits for the store's lock. A page sends one a kind at a time. */
 const AT_ONCE = 4;
 
 const decoded = (s: string) => {

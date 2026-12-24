@@ -50,9 +50,9 @@ export const setupRule = async (t: Tx): Promise<No | null> => (await linkRule(t)
     without pickup whose new courier has no approved proof): the courier proofs still waiting for a check that were for the
     courier saved until now, or for none, are for that courier now (server/courierProof.ts handOverProofs). Run once the
     change is answered, when its connection was given back. */
-export async function handOver(a: { id: string }, setup: Kinds["setup"], courierBefore: string | null): Promise<void> {
-  const ship = setup.delivery.shipping;
-  if (ship?.mode === "own" && courierPhoneKey(ship.phone)) await handOverProofs(await db(), a.id, ship.phone, courierBefore).catch((e) => console.error("[documents] hand over", a.id, e));
+export async function handOver(a: { id: string }, setup: Kinds["setup"], was: Kinds["setup"]): Promise<void> {
+  const [ship, before] = [setup, was].map((s) => (s.delivery.shipping?.mode === "own" ? s.delivery.shipping.phone : null));
+  if (ship && courierPhoneKey(ship)) await handOverProofs(await db(), a.id, ship, before).catch((e) => console.error("[documents] hand over", a.id, e));
 }
 
 /** The setup's product step is done once he has a product of his own, wherever he added it (owner, 16 Dec 2026), and stays

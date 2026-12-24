@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
                                     only those that match; with &before=<id> (its "next") the page of them older than that
                                     one, so "Load more" keeps the status and the search
    `total`: how many store orders the shop has; `counts`: how many in each status (newest page only); `rev`: the newest store order, so his browser can fetch the stock those
-   orders took (components/serverSync.ts).
+   orders took (components/Orders.tsx).
    &view=board or &view=archive (with any of the lists above but ?all=1 and ?number=): only the orders on the board, or
    only those in the archive (components/orderArchive.ts); `total` and `counts` count only those. The newest page also
    carries `archive`: the store's archive setting (Diwan's switch, the time he chose or Diwan's default), and with

@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
    in Diwan meanwhile (or the page still had the list from before, kept up to a minute), nothing is recorded and the answer
    is 409 "price-changed" with the price now, so the checkout shows it and he decides again. (A page from before this check
    sends no price and is not checked.)
-   The page names the account it is for (components/serverSync.ts accountHeader): when the browser's session is now another
+   The page names the account it is for (server/auth.ts ACCOUNT_HEADER): when the browser's session is now another
    account's (signed in from another tab), the purchase is refused with 409 "other-account" rather than recorded on it.
    Answers "ok", "invalid" (not a theme in the store), "price-changed", "method-off" (that way to pay is not open). */
 export const POST = guarded(async (req: NextRequest) => {

@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { cleanProduct, type Product } from "@/components/records";
 import { addOf, productDiff } from "@/components/store/products";
 import { PLANS_DEFAULT, type PlanId, type PlansSetting } from "@/components/plans";
+import { changeAs } from "./store/changeAs";
 
 const mails = vi.hoisted(() => [] as { subject: string; to: string }[]);
 vi.mock("./email", async (real) => ({
@@ -82,11 +83,6 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
   const free = async (id: string) => (await pool.query(`SELECT free_used_at, free_used_of, free_paused_told FROM shops WHERE account_id = $1`, [id])).rows[0];
   const bell = async (id: string) => (await pool.query(`SELECT kind FROM notifications WHERE account_id = $1 AND kind LIKE 'free%' ORDER BY id`, [id])).rows.map((r) => r.kind);
   const daysAgo = (id: string, d: number) => pool.query(`UPDATE shops SET free_used_at = free_used_at - make_interval(days => $2) WHERE account_id = $1`, [id, d]);
-  const save = async (cookie: string, set: Record<string, unknown>) => {
-    const { PUT } = await import("@/app/api/store/route");
-    const res = await PUT(req("/api/store", "PUT", { set: Object.fromEntries(Object.entries(set).map(([k, v]) => [k, JSON.stringify(v)])) }, cookie));
-    return { status: res.status, body: await res.json() };
-  };
   const stored = async (id: string, key: string) => JSON.parse((await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = $2`, [id, key])).rows[0].value);
   const live = (list: { deletedAt?: number }[]) => list.filter((p) => !p.deletedAt).length;
 
@@ -264,9 +260,8 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     const cookie = await signIn(s.id);
     for (let i = 0; i < 5; i++) await order(s.slug);
     await daysAgo(s.id, 3);
-    const { POST: change } = await import("@/app/api/store/change/[kind]/[id]/route");
     const hand = { customer: "By hand", phone: "0791234567", way: "pickup", pay: "cash", lines: [{ id: 1, qty: 1 }] };
-    const r = await change(req("/api/store/change/orders/nbyhand0001", "POST", { do: [{ op: "add", kind: "orders", id: "nbyhand0001", value: hand, expect: 5 }] }, cookie));
+    const r = await changeAs(cookie, [{ op: "add", kind: "orders", id: "nbyhand0001", value: hand, expect: 5 }]);
     expect(r.status).toBe(200);
     expect((await stored(s.id, "seen-orders")).length).toBe(1);
     expect((await pool.query(`SELECT count(*)::int AS n FROM store_orders WHERE account_id = $1`, [s.id])).rows[0].n).toBe(5);
@@ -278,11 +273,7 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     await setPlans({ plans: { ...PLANS_DEFAULT.plans, basic: { ...PLANS_DEFAULT.plans.basic, products: 3 } } });
     const s = await store("basic", products(2));
     const cookie = await signIn(s.id);
-    const { POST } = await import("@/app/api/store/change/[kind]/[id]/route");
-    const change = async (op: { id: string }) => {
-      const r = await POST(req(`/api/store/change/products/${op.id}`, "POST", { do: [{ kind: "products", ...op }] }, cookie));
-      return { status: r.status, body: await r.json() };
-    };
+    const change = (op: { id: string }) => changeAs(cookie, [{ kind: "products", ...op }]);
     const add = (name: string) => change({ op: "add", id: `n${name.padEnd(12, "0")}`, ...addOf(cleanProduct({ id: 1, name: `Oud ${name}`, price: 5, quantity: 1, kind: "standard", images: [`/media/${"a".repeat(24)}`] }) as Product) } as { id: string });
     const both = await Promise.all([add("a"), add("b")]);
     expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
