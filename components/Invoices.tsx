@@ -237,6 +237,7 @@ export function Invoices() {
   const save = async () => {
     /* nothing changed since the last save, or a picture is still on its way */
     if (!dirty || uploading) return;
+    say("");
     /* saved the way it is read back: cleaned, so what he sees is what was kept */
     const [typedNow, was, next] = [s, saved, cleanInvoice(s)];
     const r = await saving.send(() => saveChange("invoice", was, next), (x) => x.result === "ok");

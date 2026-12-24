@@ -546,8 +546,16 @@ export function Orders() {
   const dateOf = (t: number, time = false) => `${dateText(t, lang, "day")}${time ? ` ${dateText(t, lang, "time")}` : ""}`;
 
   /* «إنشاء الطلب» in the manual order panel: Bastah gives it its number, after every one ever given. It starts as «جديد». */
+  /* its last try had no answer: the order may be there all the same, so his orders are read again as the form closes */
+  const manualUnsure = useRef(false);
+  const closeManual = () => {
+    setCreating(false);
+    if (manualUnsure.current) void reloadKinds(["orders", "products"]);
+    manualUnsure.current = false;
+  };
   const createManual = async (form: ManualForm, id: string, total: number): Promise<Outcome> => {
     const r = await send([{ op: "add", kind: "orders", id, value: form, expect: total }]);
+    manualUnsure.current = r.result === "offline" || r.result === "failed";
     /* a product he saw is not as it was: the panel shows it as it is now */
     if (r.result === "changed") await reloadKinds(["products"]);
     if (r.result !== "ok") return r;
@@ -774,7 +782,12 @@ export function Orders() {
     const r = await send([{ op: "delete", kind: "orders", id: String(row.id), from: row.status, reason: cleanDeleteReason(reason) }], { wait: 30_000 });
     deleting.current = false;
     setDeleteChecking(false);
-    if (r.result !== "ok") return setDeleteFailed(r.result === "refused" && r.code === "sold" ? o.deleteSold : r.result === "changed" ? o.statusChanged : o.deleteCheckFailed);
+    if (r.result !== "ok") {
+      const sold = r.result === "refused" && r.code === "sold";
+      /* it was a sale once, which this page did not know: read again, so it is no longer offered to be deleted */
+      if (sold) void reloadKinds(["orders"]);
+      return setDeleteFailed(sold ? o.deleteSold : r.result === "changed" ? o.statusChanged : r.result === "refused" ? o.deleteCheckFailed : notKept[lang][r.result]);
+    }
     setSelected(null);
     setConfirmDelete(false);
     /* (before the Undo note, which stays in front) */
@@ -1576,7 +1589,7 @@ export function Orders() {
         </div>
       )}
 
-      {creating && manual && <ManualOrderPanel lang={lang} products={manual.products} cities={manual.cities} fee={manual.fee} way="own" onClose={() => setCreating(false)} onCreate={createManual} />}
+      {creating && manual && <ManualOrderPanel lang={lang} products={manual.products} cities={manual.cities} fee={manual.fee} way="own" onClose={closeManual} onCreate={createManual} />}
 
       <Toasts list={toasts} />
     </div>

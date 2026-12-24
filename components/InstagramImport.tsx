@@ -35,7 +35,7 @@ import { merchantCall, onServer } from "./merchantApi";
 import { whyRefused } from "./whyRefused";
 import { demoActive, demoOffText } from "./demoSandbox";
 import { isGuest } from "./guest";
-import { changedOutside, reload, send, useKind } from "./store/memory";
+import { changedOutside, kindNow, reload, send, useKind } from "./store/memory";
 import type { Op } from "./store/ops";
 import { notKept } from "./store/words";
 import { toast } from "./dash/Toast";
@@ -605,6 +605,16 @@ function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onSho
     const start = Date.now();
     const s: Summary = { added: 0, skipped: 0, failed: 0, why: [], stopped: null, left: 0, landed: [] };
     const done = new Set<string>();
+    const inList = () => new Set((kindNow("products") ?? []).flatMap((p) => p.instagram ?? []));
+    const before = inList();
+    /* made into products: out of the review, and in the end's picture */
+    const land = (added: string[]) => {
+      s.added += added.length;
+      for (const id of added) {
+        const x = byId.get(id);
+        if (x && s.landed.length < 5) s.landed.push(x.urls[x.order[0]] ?? "");
+      }
+    };
     const fly = reducedMotion() ? 0 : FLY_MS;
     setCards(Object.fromEntries(ids.map((id) => [id, "wait" as const])));
     setProgress({ done: 0, total: ids.length });
@@ -627,14 +637,10 @@ function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onSho
         const skipped = had.filter((id) => !unsure.current.has(id));
         batch.forEach((id) => unsure.current.delete(id));
         const failed = (r.data.failed ?? []) as { id: string; why: Fail }[];
-        s.added += added.length;
+        land(added);
         s.skipped += skipped.length;
         s.failed += failed.length;
         for (const f of failed) if (!s.why.includes(f.why)) s.why.push(f.why);
-        for (const id of added) {
-          const x = byId.get(id);
-          if (x && s.landed.length < 5) s.landed.push(x.urls[x.order[0]] ?? "");
-        }
         const gone = [...added, ...skipped];
         gone.forEach((id) => done.add(id));
         setCards((cur) => ({ ...cur, ...Object.fromEntries(gone.map((id) => [id, "done" as const])), ...Object.fromEntries(failed.map((f) => [f.id, "fail" as const])) }));
@@ -662,16 +668,28 @@ function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onSho
       setProgress({ done: Math.min(ids.length, i + batch.length), total: ids.length });
     }
     importing.finish(s.failed === 0);
-    /* the posts made into products are marked and no longer picked */
-    setPosts((cur) => markImported(cur, done));
-    setChosen((cur) => new Set([...cur].filter((id) => !done.has(id))));
     /* a call with no answer (cut off, no connection) may still have added its products on the server: fetched too */
     if (s.added || s.stopped === "offline") {
       /* the new products, and the setup, whose product step they may have finished */
       const kinds = ["products", "setup", "igDraft"] as const;
       changedOutside(kinds);
       await reload(kinds);
+      /* its products are there: they were added, though nothing said so */
+      const now = inList();
+      const made = ids.filter((id) => unsure.current.has(id) && now.has(id) && !before.has(id));
+      land(made);
+      s.failed -= made.length;
+      if (!s.failed) s.stopped = null;
+      for (const id of made) {
+        done.add(id);
+        unsure.current.delete(id);
+      }
+      kept.current = kept.current?.filter((x) => !made.includes(x.id)) ?? null;
+      if (made.length) updateItems((cur) => cur.filter((x) => !made.includes(x.id)), true);
     }
+    /* the posts made into products are marked and no longer picked */
+    setPosts((cur) => markImported(cur, done));
+    setChosen((cur) => new Set([...cur].filter((id) => !done.has(id))));
     await wait(fly);
     /* the connection stopped working on the way (expired or taken back), or the account was unlinked meanwhile (PR #41
        round 6): he connects again, his draft waiting */
