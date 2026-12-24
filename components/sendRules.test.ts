@@ -70,11 +70,9 @@ const ONCE_BY_ITSELF = [
   "POST shopper/promo",
   "PUT shop/domain",
   "DELETE shop/domain",
-  "DELETE order-deletions",
   "POST public/dukkan-unsubscribe",
   "POST public/unsubscribe",
   /* one row by a unique key in the database (the order, the theme and store, the shopper and order, the email and product, the basket's key) */
-  "POST order-deletions",
   "POST themes/purchase",
   "POST shopper/rating",
   "POST public/store/[slug]/back-in-stock",

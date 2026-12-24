@@ -10,6 +10,7 @@ import type { StepAnswer, StepBody } from "./OrderReturns";
 import { cleanOrder, parseList, type Order, type OrderItem } from "./records";
 import { piecesLeft, returnPart } from "./returnRules";
 import { stockNotBack, takeStock } from "./safeOrder";
+import { keyOf } from "./store/kinds";
 import { noteTourMove, readTourMoves } from "./tourMoves";
 import type { MerchantReturn } from "@/server/returns";
 
@@ -60,12 +61,12 @@ export function tourReturnStep(r: MerchantReturn, b: StepBody, now = Date.now())
   if (b.step === "accept") return save({ ...r, status: "accepted", answered: now });
   if (b.step === "refuse") return save({ ...r, status: "refused", answered: now, refuse: b.reason });
   try {
-    const orders = parseList(localStorage.getItem("seen-orders"), cleanOrder);
+    const orders = parseList(localStorage.getItem(keyOf("orders")), cleanOrder);
     const order = orders.find((x) => x.id === r.number);
     if (order?.status !== "delivered") return { result: "not-delivered" };
     const put = (next: Order) => {
       const after = orders.map((x) => (x === order ? next : x));
-      keep("seen-orders", after);
+      keep(keyOf("orders"), after);
       /* its discounts' uses go back with it, as with any refund */
       noteUses(orders, after);
     };

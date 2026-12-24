@@ -2,14 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { demoActive, storageEventIs } from "./demoSandbox";
+import { merchantCall } from "./merchantApi";
 import { serverMode } from "./notifications";
-import { SAVES_CONFIRMED } from "./serverSync";
-import { cleanOrder, cleanProduct, parseList, type Product } from "./records";
-import type { CountedOrder } from "./storeNumbers";
+import { cleanProduct, parseList, type Product } from "./records";
 import { timeoutSignal } from "./timeoutSignal";
 import type { OrderFacts } from "./orderFacts";
 import { STORE_ORDERS_PAGES } from "./orderCut";
-import { allBackOf, markHandRefunded } from "./handRefunds";
+import { reload as reloadKinds, useKind } from "./store/memory";
 
 export { handFactsOf, localRows, serverRows, tourFacts, withHandFacts, type Ship, type StoreOrderRow } from "./storeOrderRows";
 import { handFactsOf, localRows, serverRows, type StoreOrderRow } from "./storeOrderRows";
@@ -45,17 +44,25 @@ export async function fetchStoreOrders(signal: AbortSignal, get: typeof fetch = 
   return { rows, hand, cutBefore: Number.isFinite(oldest) ? oldest : null };
 }
 
-function readLocal(): { orders: CountedOrder[]; products: Product[] } {
+/** The facts of the orders he keeps himself, by their number, read from their status history on the server (GET
+    /api/orders?hand=1, server/reportData.ts orderFactsFor): whether one was ever a sale, which can't be deleted (R31,
+    orderDeleteRule.ts everSale). null when they could not be read (offline, or refused). */
+export async function handFactsNow(): Promise<Map<number, OrderFacts> | null> {
+  const r = await merchantCall("/api/orders?hand=1", "GET");
+  return r && r.status === 200 && r.data.result === "ok" ? handFactsOf(r.data.handFacts) : null;
+}
+
+function readProducts(): Product[] {
   try {
-    return { orders: parseList(localStorage.getItem("seen-orders"), cleanOrder), products: parseList(localStorage.getItem("seen-products"), cleanProduct) };
+    return parseList(localStorage.getItem("seen-products"), cleanProduct);
   } catch {
     /* storage blocked: nothing to count */
-    return { orders: [], products: [] };
+    return [];
   }
 }
 
 export type StoreOrders = {
-  /** His browser's orders and the store's orders together */
+  /** The orders he keeps himself and the store's orders together */
   orders: StoreOrderRow[];
   products: Product[];
   /** "loading" until the first answer (the server's, for a signed-in store), "failed" when that first answer did not
@@ -76,7 +83,8 @@ export type StoreOrders = {
     view, when he comes back to the tab, and when another tab changes them. Does nothing in the platform tour (its pages
     show their made-up numbers). */
 export function useStoreOrders(): StoreOrders {
-  const [local, setLocal] = useState<{ orders: CountedOrder[]; products: Product[] }>({ orders: [], products: [] });
+  const own = useKind("orders");
+  const [products, setProducts] = useState<Product[]>([]);
   const [server, setServer] = useState<StoreOrderRow[]>([]);
   const [handFacts, setHandFacts] = useState<Map<number, OrderFacts>>(() => new Map());
   const [state, setState] = useState<StoreOrders["state"]>("loading");
@@ -87,7 +95,7 @@ export function useStoreOrders(): StoreOrders {
   const loaded = useRef(false);
 
   const load = useCallback(async (fresh: boolean) => {
-    setLocal(readLocal());
+    setProducts(readProducts());
     /* the platform tour counts its made-up store's orders (kept in this browser), never the server's */
     if (demoActive() || !serverMode()) {
       loaded.current = true;
@@ -102,8 +110,6 @@ export function useStoreOrders(): StoreOrders {
     try {
       const got = await fetchStoreOrders(req.signal);
       if (live.current !== req) return;
-      /* an order he added himself that a return refunded, its answer lost on the way: counted as refunded from now */
-      if (markHandRefunded(allBackOf(got.hand))) setLocal(readLocal());
       setServer(got.rows);
       setHandFacts(got.hand);
       setCutBefore(got.cutBefore);
@@ -125,43 +131,34 @@ export function useStoreOrders(): StoreOrders {
     const inView = () => document.visibilityState === "visible" && void load(false);
     const timer = window.setInterval(inView, 60_000);
     document.addEventListener("visibilitychange", inView);
-    /* an order or product changed in another tab (a new order from his store preview, a cost price added) */
-    let later = 0;
-    const onStorage = (e: StorageEvent) => {
-      if (!storageEventIs(e, "seen-orders", "seen-products")) return;
-      setLocal(readLocal());
-      /* an order he keeps himself changed elsewhere: its facts (the server's, from its status history) are read again
-         once that tab has had time to save it; until then the numbers count what it is now (storeNumbers.ts saleEntries) */
-      if (storageEventIs(e, "seen-orders")) {
-        window.clearTimeout(later);
-        later = window.setTimeout(() => void load(true), 3_000);
-      }
-    };
-    /* this tab's change of his orders reached the server: read their facts again at once (finding: a hand order moved
-       past "New" was in no figure while its facts were behind) */
-    const onSaved = (e: Event) => {
-      const keys = (e as CustomEvent<string[]>).detail;
-      if (Array.isArray(keys) && keys.includes("seen-orders")) void load(true);
-    };
+    /* a product changed in another tab (a cost price added) */
+    const onStorage = (e: StorageEvent) => storageEventIs(e, "seen-products") && setProducts(readProducts());
     window.addEventListener("storage", onStorage);
-    window.addEventListener(SAVES_CONFIRMED, onSaved);
     return () => {
       window.clearInterval(timer);
-      window.clearTimeout(later);
       document.removeEventListener("visibilitychange", inView);
       window.removeEventListener("storage", onStorage);
-      window.removeEventListener(SAVES_CONFIRMED, onSaved);
       live.current?.abort();
       live.current = null;
     };
   }, [load]);
 
+  /* his own orders changed: their facts are read again at once, with the store's. Until then the numbers count what each
+     one is now (storeNumbers.ts saleEntries). */
+  const seen = useRef<unknown>(null);
+  useEffect(() => {
+    if (own.state !== "ready") return;
+    if (seen.current && seen.current !== own.value) void load(true);
+    seen.current = own.value;
+  }, [own.state, own.value, load]);
+
   const reload = useCallback(async () => {
     if (!loaded.current) setState("loading");
-    await load(true);
+    await Promise.all([load(true), reloadKinds(["orders"])]);
   }, [load]);
 
   /* the tour's orders dated by the status changes made in it (its status log, read with the orders it changed) */
-  const orders = useMemo<StoreOrderRow[]>(() => [...localRows(local.orders, handFacts, demoActive(), demoActive() ? readTourMoves() : []), ...server], [local.orders, handFacts, server]);
-  return { orders, products: local.products, state, at, reload, cutBefore };
+  const orders = useMemo<StoreOrderRow[]>(() => [...localRows(own.value, handFacts, demoActive(), demoActive() ? readTourMoves() : []), ...server], [own.value, handFacts, server]);
+  const both = [state, own.state];
+  return { orders, products, state: both.includes("failed") ? "failed" : both.includes("loading") ? "loading" : "ready", at, reload, cutBefore };
 }

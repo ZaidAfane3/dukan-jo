@@ -7,6 +7,7 @@ import { brandName } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { merchantCall, onServer } from "./merchantApi";
 import { loadSetup } from "./setup";
+import { keyOf } from "./store/kinds";
 import { change, kindNow, ready } from "./store/memory";
 import { notKept } from "./store/words";
 import { PAYMENTS } from "./safeOrder";
@@ -243,7 +244,7 @@ export function tourWallet(from: string, to: string, today: string): WalletData 
   /* dated by the changes and returns made in the tour, as its Reports are */
   let orders: ReturnType<typeof localRows>;
   try {
-    orders = localRows(parseList(localStorage.getItem("seen-orders"), cleanOrder).filter((o) => o.channel === 1), new Map(), true, readTourMoves());
+    orders = localRows(parseList(localStorage.getItem(keyOf("orders")), cleanOrder).filter((o) => o.channel === 1), new Map(), true, readTourMoves());
   } catch {
     return w;
   }

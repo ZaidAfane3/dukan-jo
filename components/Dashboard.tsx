@@ -15,7 +15,7 @@ import { rowIcons } from "./setupIcons";
 import { LaunchRibbon, RIBBON_CUT_MS } from "./LaunchRibbon";
 import { shipServes, usePublicSettings } from "./platformPublic";
 import { liveMissing, SellNeeds, setupComesFirst, useSellReady } from "./ReadyToSell";
-import { cleanOrder, MAX_MONEY, money, parseList, typedMoney } from "./records";
+import { MAX_MONEY, money, typedMoney } from "./records";
 import { Skeleton } from "./Skeleton";
 import { latestOrders, ordersReport, percentChange, previousSpan, rangeSpan, rateChange, reachedPercent, salesFigures, salesSeries, toFils } from "./storeNumbers";
 import { jordanParts, dateText, monthName, storeTime } from "./jordanTime";
@@ -30,7 +30,7 @@ import { arNoun, ordersText, viewsText, visitsText, countNum } from "./arCount";
 import { dropUndos, offerUndo } from "./undo";
 import { storeIsLive } from "./storefront/storage";
 import { PaymentMark } from "./PaymentMethodIcon";
-import { change as saveChange, kindNow, undone, useKind } from "./store/memory";
+import { change as saveChange, kindNow, reload, undone, useKind } from "./store/memory";
 import { KindFailed, notKept } from "./store/words";
 import { useLeaveGuard } from "./leaveGuard";
 import type { SellWhy } from "./sellWhy";
@@ -286,12 +286,10 @@ export function Dashboard() {
        through the same hooks as a real store's), so its figures agree with the Orders, Reports and carts pages */
     if (demoActive()) {
       setTour(true);
-      try {
-        const list = parseList(localStorage.getItem("seen-orders"), cleanOrder);
+      void reload(["orders"]).then(() => {
+        const list = [...(kindNow("orders") ?? [])];
         setTourOrders(list.sort((a, b) => b.created - a.created).slice(0, 5).map((x) => ({ n: x.id, name: x.customer, city: x.city ?? "", pay: x.pay, total: x.total, status: x.status, way: noticeWay(x), deletedWhy: x.deletedWhy })));
-      } catch {
-        /* the latest orders stay empty */
-      }
+      });
     }
     setNow(new Date());
   }, []);

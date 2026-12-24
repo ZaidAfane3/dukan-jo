@@ -32,7 +32,6 @@ import { latin } from "./digits";
 import { searchMatches } from "./foldText";
 import { CATEGORY_LIST_MAX, cleanCoupon, cleanCouponName, cleanProduct, COUPON_CODE, couponDates, discountType, MAX_MONEY, parseList, PICKS_MAX, typedCount, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
 import { combOf, discountAllowed, ALL_FEATURES } from "./discounts";
-import { freshUses } from "./freeDeliveryStore";
 import { discountWords, type DiscountWords } from "./discountsContent";
 import { KNOWN_CITIES, isUnlimited, salePrice, sellableStock } from "./safeOrder";
 import { safeStoredImage, visibleLength } from "./safe";
@@ -426,11 +425,7 @@ export function Discounts() {
     window.addEventListener("storage", onStorage);
     /* the uses as they are now: orders count them */
     void reload(["discounts"]);
-    const stop = freshUses();
-    return () => {
-      window.removeEventListener("storage", onStorage);
-      stop();
-    };
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
   /* only this page can put its discounts back: its undos go when it closes */
   const here = useRef(true);

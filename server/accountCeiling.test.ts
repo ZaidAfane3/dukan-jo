@@ -27,7 +27,6 @@ const account = await import("@/app/api/account/route");
 const accountEmail = await import("@/app/api/account/email/route");
 const twoStep = await import("@/app/api/auth/totp/setup/route");
 const prefs = await import("@/app/api/notification-prefs/route");
-const deletions = await import("@/app/api/order-deletions/route");
 const access = await import("@/app/api/themes/access/route");
 const catalog = await import("@/app/api/themes/catalog/route");
 const badges = await import("@/app/api/badges/route");
@@ -41,7 +40,7 @@ const use = (account: number, n: number) => {
   for (let i = 0; i < n; i++) accountBusy(String(account));
 };
 
-const READS = { documents, file, wallet, account, accountEmail, twoStep, prefs, deletions, access, catalog, badges };
+const READS = { documents, file, wallet, account, accountEmail, twoStep, prefs, access, catalog, badges };
 
 it.each(Object.entries(READS))("%s: over the ceiling answers 429 slow-down and reads nothing more", async (_name, route) => {
   id++;

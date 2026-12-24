@@ -1,9 +1,7 @@
-/* An order's number is never given twice. Orders come from three places: the ones he adds by hand (Orders.tsx), the
-   ones from his own store preview (storefront/Cart.tsx saveOrder) and the ones customers place on his public store
-   (server/storeOrders.ts placeStoreOrder). Each takes the next number after the highest one ever given, kept with the
-   store ("seen-" keys are saved with the account), so deleting the newest order never frees its number, and the record
-   of a deleted order (orderDeletions.ts, by number) can't be mistaken for a later one. The server raises it with every
-   store order and never lets a save lower it (app/api/store PUT), as productIds.ts does for product ids. */
+/* An order's number is never given twice. The orders he adds by hand, the ones placed in his own store preview
+   (components/store/ownOrders.ts nextNumber) and the ones customers place on his public store (server/storeOrders.ts
+   placeStoreOrder) each take the next number after the highest one ever given, kept with the store, so deleting the
+   newest order never frees its number, and the record of a deleted order (by number) can't be mistaken for a later one. */
 
 export const ORDER_NUMBER_KEY = "seen-order-last-number";
 
@@ -22,21 +20,3 @@ export const highestOrderNumber = (orders: unknown[]): number =>
     const id = x && typeof x === "object" ? (x as { id?: unknown }).id : undefined;
     return typeof id === "number" && Number.isSafeInteger(id) && id > 0 && id < 1e9 ? Math.max(m, id) : m;
   }, 0);
-
-/** The number for a new order: after every order in use (`inUse`, his store's orders too when the page has them) and
-    every number given before. Remembered, so it is never given again. */
-export function nextOrderNumber(inUse: unknown[]): number {
-  let last = 0;
-  try {
-    last = lastOrderNumber(localStorage.getItem(ORDER_NUMBER_KEY));
-  } catch {
-    /* storage blocked: the orders in use still keep it above every number in use */
-  }
-  const id = Math.max(ORDER_NUMBER_START, last, highestOrderNumber(inUse)) + 1;
-  try {
-    localStorage.setItem(ORDER_NUMBER_KEY, String(id));
-  } catch {
-    /* storage blocked */
-  }
-  return id;
-}

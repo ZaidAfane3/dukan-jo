@@ -10,7 +10,7 @@ import { factsOf, type HistoryRow, type RefundRow } from "./orderHistory";
 import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
 
 /* The orders and products the merchant's numbers are worked out from (the home page and Reports, storeNumbers.ts): the
-   orders kept in his browser ("seen-orders": added by hand, or from his own store preview) and, for a signed-in store,
+   orders he keeps himself ("seen-orders": added by hand, or from his own store preview) and, for a signed-in store,
    the orders customers placed on his public store, kept on Bastah's server (GET /api/orders, the same list the Orders
    page shows). Without the server's ones the home page and Reports showed 0 orders while the Orders page had them. */
 

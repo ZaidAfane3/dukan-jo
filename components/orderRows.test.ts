@@ -144,7 +144,7 @@ describe("the page uses them", () => {
     const f = page.slice(page.indexOf("const setOrderStatus = "), page.indexOf("const markPaid = "));
     expect(f).toContain("ordersNow.current.find((x) => x.id === asked.id)");
     expect(f.indexOf("return refuse(o.statusChanged)")).toBeGreaterThan(0);
-    expect(f.indexOf("return refuse(o.statusChanged)")).toBeLessThan(f.indexOf("moveLocalStock("));
+    expect(f.indexOf("return refuse(o.statusChanged)")).toBeLessThan(f.indexOf("await moveOwn("));
     expect(f.indexOf('if (holds.busy(key)) return ""')).toBeGreaterThan(0);
   });
 });

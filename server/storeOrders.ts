@@ -49,7 +49,7 @@ import {
   type Sellable,
   inBin,
 } from "@/components/safeOrder";
-import { highestOrderNumber, lastOrderNumber, ORDER_NUMBER_KEY, ORDER_NUMBER_START } from "@/components/orderNumbers";
+import { ORDER_NUMBER_KEY } from "@/components/orderNumbers";
 import { nextNumber } from "@/components/store/ownOrders";
 import { courierApproved } from "./courierProof";
 import { blind, open, plainDeep, plainText, seal } from "./crypto";
@@ -1301,40 +1301,6 @@ export async function bigStockUnlimited(c: { query: PoolClient["query"] }, accou
     return { ...p, unlimited: true, quantity: 0 };
   });
   return turned ? JSON.stringify(out) : value;
-}
-
-/** A merchant's save of his own orders ("seen-orders"): an order he added (by hand, or from his store preview) takes its
-    number in his browser, from the last number it knew (components/orderNumbers.ts). A customer's order placed on the
-    public store since then may already have that number, and the merchant would see two orders with one number. So an
-    order that is new in this save (the server's copy has no order with its number) and whose number a store order has
-    already taken gets the next free number here, after every number given (the last number, his orders and the store's
-    orders). Run under shopLock, inside the save's transaction, so a store order can't take the same number meanwhile.
-    Orders saved before are never renumbered. null: nothing to change; else the value to keep and the last number now
-    given (to raise ORDER_NUMBER_KEY with). */
-export async function renumberHandOrders(c: { query: PoolClient["query"] }, accountId: string, value: string): Promise<{ value: string; last: number } | null> {
-  const incoming = parse(value);
-  if (!Array.isArray(incoming)) return null;
-  const numberOf = (x: unknown): number | null => {
-    const id = isObj(x) ? x.id : undefined;
-    return typeof id === "number" && Number.isSafeInteger(id) && id > 0 && id < 1e9 ? id : null;
-  };
-  const saved = await savedValues(c, accountId, ["seen-orders", ORDER_NUMBER_KEY]);
-  const stored = parse(saved.get("seen-orders"));
-  const known = new Set((Array.isArray(stored) ? stored : []).map(numberOf).filter((n): n is number => n !== null));
-  const fresh = Array.from(new Set(incoming.map(numberOf).filter((n): n is number => n !== null && !known.has(n))));
-  if (!fresh.length) return null;
-  const taken = await c.query(`SELECT number FROM store_orders WHERE account_id = $1 AND number = ANY($2::int[])`, [accountId, fresh]);
-  const clash = new Set(taken.rows.map((r) => Number(r.number)));
-  if (!clash.size) return null;
-  const top = await c.query(`SELECT COALESCE(MAX(number), 0) AS n FROM store_orders WHERE account_id = $1`, [accountId]);
-  let last = Math.max(ORDER_NUMBER_START, lastOrderNumber(saved.get(ORDER_NUMBER_KEY)), highestOrderNumber(incoming), Array.isArray(stored) ? highestOrderNumber(stored) : 0, Number(top.rows[0].n));
-  const out = incoming.map((x) => {
-    const n = numberOf(x);
-    if (n === null || !clash.has(n)) return x;
-    last += 1;
-    return { ...(x as Record<string, unknown>), id: last };
-  });
-  return { value: JSON.stringify(out), last };
 }
 
 /** A merchant's save of his products: the online sales his copy has not seen yet are taken again from it, from the

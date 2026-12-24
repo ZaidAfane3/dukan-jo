@@ -20,7 +20,6 @@ import { demoActive } from "./demoSandbox";
 import { readTourReturns, saveTourReturns } from "./demoData";
 import { plainAmount } from "./digits";
 import { searchMatches } from "./foldText";
-import { markHandRefunded } from "./handRefunds";
 import { dateText } from "./jordanTime";
 import { jodText, currencyWord, MERCHANT_MONEY } from "./moneyText";
 import { serverMode } from "./notifications";
@@ -43,6 +42,7 @@ import { useSaveHold } from "./saveHold";
 import { whyRefused } from "./whyRefused";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { returnSettingsNow } from "./storeReturnsNow";
+import { changedOutside, reload as reloadKinds } from "./store/memory";
 import { tourReturnStep } from "./tourReturns";
 import type { MerchantReturn } from "@/server/returns";
 import "./orders.css";
@@ -56,8 +56,6 @@ type Card = Row & { ret: MerchantReturn };
 const STEP_AT: Record<ReturnState, number> = { requested: 0, accepted: 1, received: 2, refunded: 3, refused: 0, closed: 0 };
 const cardOf = (r: MerchantReturn): Card =>
   ({ id: r.number, customer: r.customer, phone: r.phone, city: r.city, pay: r.paid, status: "delivered", channel: r.source === "store" ? 1 : 0, created: r.created, total: r.amount ?? r.offer, items: r.lines.map((l) => ({ name: l.name, qty: l.q, price: l.price, image: l.image, id: l.id })), ret: r }) as unknown as Card;
-/* an order he added himself that a return refunded, its answer lost on the way: put right in his list */
-const putRight = (list: MerchantReturn[]) => markHandRefunded(list.flatMap((r) => (r.full && r.source === "hand" ? [r.number] : [])));
 const jod = (n: number, lang: Lang) => jodText(n, lang, MERCHANT_MONEY);
 
 export function RetPill({ state, lang }: { state: ReturnState; lang: Lang }) {
@@ -103,7 +101,6 @@ export function OrderReturns() {
     const r = await fetch("/api/returns", { credentials: "same-origin", cache: "no-store" }).catch(() => null);
     const j = r?.ok ? ((await r.json().catch(() => null)) as { settings?: Settings; list?: MerchantReturn[]; total?: number; next?: string | null } | null) : null;
     if (!j?.settings || !Array.isArray(j.list)) return setState((s) => (s === "ready" ? s : "failed"));
-    putRight(j.list);
     setSettings(j.settings);
     setList(j.list);
     setTotal(j.total ?? j.list.length);
@@ -118,7 +115,6 @@ export function OrderReturns() {
     const j = r?.ok ? ((await r.json().catch(() => null)) as { list?: MerchantReturn[]; next?: string | null } | null) : null;
     const got = j?.list;
     if (!Array.isArray(got)) return setMore("failed");
-    putRight(got);
     /* one finished since the first page can come again: shown once */
     setList((l) => [...l, ...got.filter((x) => !l.some((y) => y.id === x.id))]);
     setNext(j?.next ?? null);
@@ -282,6 +278,9 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
       async () => (demoActive() ? { status: 200, data: tourReturnStep(r, b) } : merchantCall(`/api/returns/${r.id}`, "POST", b)),
       (x) => x?.status === 200 && !!x.data.ret,
     );
+    /* the order is changed with its return: its page has it as it is now, also when the answer was lost on the way */
+    if (demoActive()) void reloadKinds(["orders", "products", "discounts"]);
+    else if (b.step === "refund" && r.source === "hand") changedOutside(["orders"]);
     if (res === undefined) return;
     const j = (res?.data as StepAnswer | undefined) ?? null;
     if (res?.status === 200 && j?.ret) {
@@ -461,7 +460,6 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
                 onClick={() =>
                   money !== null &&
                   void send({ step: "refund", amount: money, pay }, save, (j) => {
-                    if (j.full && r.source === "hand") markHandRefunded([r.number]);
                     toast(c.gaveDone, j.full ? c.gaveFull : demoActive() ? undefined : c.gavePart);
                   })
                 }

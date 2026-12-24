@@ -185,6 +185,68 @@ describe("a guest's store", () => {
   });
 });
 
+describe("the orders he keeps himself, with no server", () => {
+  const kept = { "seen-products": JSON.stringify([{ id: 1, name: "Oud", price: 10, quantity: 5, kind: "standard" }]), "seen-coupons": JSON.stringify([{ id: "c1", code: "TEN10", type: "percent", value: 10, active: true, used: 0 }]) };
+  const setup = { name: "S", slug: "s", phone: "0791234567", done: [true, true, true, true, true, true], pickup: true, pickupAddress: { city: "Amman", address: "Street 1" }, pays: ["cash"] };
+  /* (Bastah's own settings, the same for every store, may be asked for) */
+  afterEach(() => expect(new Set(fetched.splice(0)).difference(new Set(["/api/platform/settings"])).size).toBe(0));
+  const cart = { name: "Sara Ali", phone: "0791112223", email: "", fulfil: "pickup", city: "", address: "", note: "", deliveryNote: "", pay: "cash", lines: [{ id: 1, qty: 2, sample: { name: "Oud", price: 10, cats: [] } }] };
+  const stock = () => JSON.parse(localStorage.getItem("seen-products")!)[0].quantity as number;
+  const move = (id: number, from: string, to: string) => ({ op: "move" as const, kind: "orders" as const, id: String(id), moves: [{ id, from, to }] });
+  async function guest() {
+    const s = await browser({ kept: { ...kept, "seen-setup": JSON.stringify(setup) } });
+    s.useKind("orders");
+    await settle();
+    const { placeInPreview, tempId } = await import("../storefront/previewCheckout");
+    const place = (id: string, shown = 20, form: object = {}) => placeInPreview(id, { ...cart, ...form } as never, shown, {} as never);
+    return { s, place, tempId, now: () => (s.kindNow("orders") ?? []).map((o) => [o.id, o.status, !!o.archived, o.deletedWhy ?? ""]) };
+  }
+
+  it("one from his preview: priced from his products, once for one form, and its steps move the stock", async () => {
+    const { s, place, tempId, now } = await guest();
+    const id = tempId();
+    const r = await place(id);
+    expect(r).toMatchObject({ result: "ok", data: { placed: { number: 1001, total: 20, items: [{ name: "Oud", qty: 2, price: 10 }] } } });
+    await place(id);
+    expect(now()).toEqual([[1001, "pending", false, ""]]);
+    expect(stock()).toBe(5);
+    expect((await place(tempId(), 19)).result).toBe("changed");
+    expect(await place(tempId(), 60, { lines: [{ ...cart.lines[0], qty: 6 }] })).toMatchObject({ result: "refused", code: "lines" });
+    expect((await s.send([move(1001, "pending", "processing") as never])).result).toBe("ok");
+    expect([stock(), now()]).toEqual([3, [[1001, "processing", false, ""]]]);
+    expect((await s.send([move(1001, "pending", "cancelled") as never])).result).not.toBe("ok");
+    expect((await s.send([move(1001, "processing", "cancelled") as never])).result).toBe("ok");
+    expect(stock()).toBe(5);
+  });
+
+  it("a move shows at once, and goes back when it is refused", async () => {
+    const { s, place, tempId, now } = await guest();
+    await place(tempId());
+    localStorage.setItem("seen-products", JSON.stringify([{ id: 1, name: "Oud", price: 10, quantity: 1, kind: "standard" }]));
+    const { ownMove } = await import("./ownOrders");
+    const sent = s.send([move(1001, "pending", "processing") as never], { show: (l) => (l as never[]).map((o) => ownMove(o, "processing", Date.now()).next) as never });
+    expect(s.useKind("orders").shown.map((o) => o.status)).toEqual(["processing"]);
+    expect(await sent).toMatchObject({ result: "refused", code: "no-stock" });
+    expect([s.useKind("orders").shown.map((o) => o.status), now()]).toEqual([["pending"], [[1001, "pending", false, ""]]]);
+  });
+
+  it("deleted with its reason, then undone; a report made and deleted", async () => {
+    const { s, place, tempId, now } = await guest();
+    await place(tempId());
+    const gone = await s.send([{ op: "delete", kind: "orders", id: "1001", from: "pending", reason: "made by mistake" } as never]);
+    expect([gone.result, now()]).toEqual(["ok", [[1001, "cancelled", true, "made by mistake"]]]);
+    expect((await s.send([{ op: "undelete", kind: "orders", id: "1001" } as never])).result).toBe("ok");
+    expect(now()).toEqual([[1001, "pending", false, ""]]);
+    s.useKind("reports");
+    await settle();
+    const r = await s.addItem("reports", tempId(), { name: "Month", section: 7, range: 2, format: 0, columns: ["number"] } as never);
+    expect(r.result).toBe("ok");
+    expect(s.kindNow("reports")).toMatchObject([{ name: "Month" }]);
+    await s.removeItem("reports", s.kindNow("reports")![0].id as never);
+    expect(s.kindNow("reports")).toEqual([]);
+  });
+});
+
 describe("the tour", () => {
   it("shows its made-up store and changes it in this tab only", async () => {
     const s = await browser({ tour: true, kept: { "bastah-account": "a@x.com", "acct:a@x.com:seen-goal": "11", "seen-goal": "22" } });

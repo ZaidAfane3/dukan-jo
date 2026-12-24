@@ -1,7 +1,6 @@
 import type { PoolClient, QueryResultRow } from "pg";
-import { STATUS_KEYS } from "@/components/ordersContent";
 import { cleanInvoice } from "@/components/records";
-import { handOrderMoves, stockLeaves, stockMoves, taxRegistered, type StockMove } from "@/components/reportFacts";
+import { stockLeaves, stockMoves, taxRegistered, type StockMove } from "@/components/reportFacts";
 import { cleanOrder, type Order } from "@/components/records";
 import { sizeName } from "@/components/safeOrder";
 import { isRemoved, rowsOf } from "@/components/store/kinds";
@@ -13,7 +12,7 @@ import type { SalesTax } from "@/components/diwan/platformSettings";
 import { plainText } from "./crypto";
 import { markedAt, type MarkBook } from "@/components/closedMonths";
 import { bookOf } from "./closedMarks";
-import { savedValue, savedValues } from "./store/values";
+import { savedValue } from "./store/values";
 import { roundFils } from "@/components/moneyText";
 
 /* What the reports need, written when it happens (owner's report rebuild, step 1, 19 Dec 2026; the tables:
@@ -24,8 +23,7 @@ import { roundFils } from "@/components/moneyText";
    - server/storeOrders.ts placeStoreOrder (the order made: by the customer), setStoreOrderStatus (the merchant's Orders
      page), confirmStoreOrderPayment (his "Payment received");
    - server/shipOrders.ts markShipOrder (Bastah Ship's courier marks, from Diwan);
-   - app/api/store PUT (noteMerchantSave): his own orders (added by hand or from his store preview), whose status his
-     browser changes and saves with his list.
+   - server/store/ownOrders.ts: his own orders (added by hand or from his store preview), one change at a time.
    And every place that changes a counted stock: server/storeOrders.ts moveOrderStock (store orders taking or giving back
    their stock), the same save (his edits of his products, and what his own orders moved in his browser) and
    server/instagram.ts (products imported). */
@@ -127,25 +125,14 @@ const parse = (v: unknown): unknown => {
   }
 };
 
-/** A merchant's save (app/api/store PUT), inside its transaction and before it is written: the status changes of his own
-    orders and the stock changes of his products, found against what the server has now (read here, in the same
-    transaction, under the shop's lock the save already holds). `set`: the keys and values the save keeps, as it will
+/** A merchant's save (app/api/store PUT), inside its transaction and before it is written: the stock changes of his
+    products, found against what the server has now (read here, in the same transaction, under the shop's lock the save
+    already holds). `set`: the keys and values the save keeps, as it will
     write them. */
 export async function noteMerchantSave(c: Q, accountId: string | number, set: readonly (readonly [string, unknown])[]): Promise<void> {
-  const orders = set.find(([k]) => k === "seen-orders");
   const products = set.find(([k]) => k === "seen-products");
-  if (!orders && !products) return;
-  const keys = [...(orders ? ["seen-orders"] : []), ...(products ? ["seen-products"] : [])];
-  const stored = await savedValues(c, accountId, keys);
-  if (orders) {
-    for (const m of handOrderMoves(parse(stored.get("seen-orders")), parse(orders[1]), STATUS_KEYS)) {
-      await noteStatusMove(c, { accountId, orderNo: m.orderNo, from: m.from, to: m.to, actor: "merchant", total: m.total });
-    }
-  }
-  if (products) {
-    /* a first save of his products (nothing kept yet) counts every product as new */
-    await noteStockMoves(c, accountId, stockMoves(parse(stored.get("seen-products")) ?? [], parse(products[1]) ?? []), "edit");
-  }
+  /* a first save of his products (nothing kept yet) counts every product as new */
+  if (products) await noteStockMoves(c, accountId, stockMoves(parse(await savedValue(c, accountId, "seen-products")) ?? [], parse(products[1]) ?? []), "edit");
 }
 
 /** The store's sales tax rates for its order lines now: Diwan's rates when the store is registered for sales tax (its
@@ -155,12 +142,6 @@ export function storeTax(invoice: unknown, tax: SalesTax): SalesTax | null {
 }
 
 /* ---------------- reading it back ---------------- */
-
-/** SQL: the return `r` (order_returns) brought back the last piece of an order he added himself, and he has not changed
-    that order's status since. Such an order is refunded, but it lives in his browser's list, which learns it only from
-    the refund's answer: one lost on the way is put right from this (components/handRefunds.ts). */
-export const handAllBackSql = (r: string) =>
-  `(${r}.source = 'hand' AND ${r}.status = 'refunded' AND ${r}.full_return AND NOT EXISTS (SELECT 1 FROM order_status_history h WHERE h.account_id = ${r}.account_id AND h.order_no = ${r}.order_no AND h.source = 'hand' AND h.field = 'status' AND h.changed_at > ${r}.refunded_at))`;
 
 /* a row of order_status_history and one of order_refunds, as factsOf reads them. `at`: the moment each one counts at */
 const historyRow = (r: QueryResultRow, at: number): HistoryRow => ({ field: r.field === "payment" ? "payment" : "status", from: r.from_value == null ? null : String(r.from_value), to: String(r.to_value), at });
@@ -194,14 +175,12 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
   const ids = store.map((o) => o.serverId);
   /* this page's store orders, and with the first page his own orders too (server/schema.ts: by store_order_id, indexed) */
   const which = `account_id = $1 AND (${hand ? "source = 'hand' OR " : ""}(source = 'store' AND store_order_id = ANY($2::bigint[])))`;
-  const [hist, refunds, saved, marks, back] = await Promise.all([
+  const [hist, refunds, saved, marks] = await Promise.all([
     c.query(`SELECT id, order_no, store_order_id, source, field, from_value, to_value, changed_at FROM order_status_history WHERE ${which} ORDER BY id`, [accountId, ids]),
     c.query(`SELECT id, order_no, store_order_id, source, amount, lines, refunded_at, undone_at FROM order_refunds WHERE ${which} ORDER BY id`, [accountId, ids]),
     hand ? savedValue(c, accountId, "seen-orders") : Promise.resolve(null),
     bookOf(accountId, c as never, book),
-    hand ? c.query(`SELECT r.order_no FROM order_returns r WHERE r.account_id = $1 AND ${handAllBackSql("r")}`, [accountId]) : Promise.resolve({ rows: [] as { order_no: number }[] }),
   ]);
-  const allBack = new Set(back.rows.map((r) => Number(r.order_no)));
   /* each change at the moment the closed months' watermarks count it (components/closedMonths.ts markedAt): one a
      closed month did not see (written just before its end, committed after it closed) counts in a later month */
   const at = (kind: "h" | "r" | "u", id: unknown, v: unknown) => markedAt(marks, kind, Number(id), timeOf(v));
@@ -234,7 +213,6 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
     const k = `h:${o.id}`;
     if (!rowsBy.has(k) && !refundsBy.has(k)) continue;
     const f = factsOf(o as CountedOrder, rowsBy.get(k) ?? [], refundsBy.get(k) ?? [], false);
-    if (allBack.has(o.id)) f.allBack = true;
     if (Object.keys(f).length) out.hand.set(o.id, f);
   }
   return out;

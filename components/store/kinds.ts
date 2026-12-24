@@ -1,5 +1,6 @@
 import { MAINTENANCE_KEY, maintenanceText } from "../maintenance";
 import { INVOICE_KEY, type InvoiceSettings } from "../ordersContent";
+import { ORDER_NUMBER_KEY } from "../orderNumbers";
 import { cleanInvoice, cleanReminder, money, recordId, type Coupon, type Product, type Reminder } from "../records";
 import { cleanQrPrefs, STORE_QR_KEY, type StoreQrPrefs } from "../storeQr";
 import type { CategoryItem } from "../storefront/categories";
@@ -141,9 +142,10 @@ export const LISTS: { readonly [K in ListKind]: ListRule<Lists[K]> } = {
 
 /** Written here already, still saved the old way: the whole save (PUT /api/store) takes them, the two routes of the kinds
     refuse them */
-export const SOON: readonly Kind[] = ["design", "draft", "pages", "themes", "themeFilters", "products", "categories", "igDraft", "orders", "reports"];
-/** The server's own numbers: no kind, refused by the whole save, never sent to a page */
-export const SERVER_KEYS: readonly string[] = [];
+export const SOON: readonly Kind[] = ["design", "draft", "pages", "themes", "themeFilters", "products", "categories", "igDraft"];
+/** The server's own: no kind, refused by the whole save, never sent to a page. The last order number given; the record of the
+    orders deleted, which an older page kept and Bastah has in a table (server/store/ownOrders.ts). */
+export const SERVER_KEYS: readonly string[] = [ORDER_NUMBER_KEY, "seen-orders-deleted"];
 
 export const KIND_NAMES = Object.keys(KINDS) as OneKind[];
 const LIST_NAMES = Object.keys(LISTS) as ListKind[];

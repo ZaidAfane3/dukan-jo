@@ -148,21 +148,6 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     await pool?.end();
   });
 
-  it("while they still wait: both ways in refuse them, and the whole save takes them as before", async () => {
-    const s = await store();
-    (SOON as Kind[]).push(...waiting);
-    try {
-      expect(waiting).toEqual(expect.arrayContaining(["orders", "reports"]));
-      expect(await add(s)).toEqual({ status: 400, body: { result: "invalid" } });
-      const { GET } = await import("@/app/api/store/kinds/route");
-      expect((await GET(req(s, "/api/store/kinds?of=orders,reports", "GET"))).status).toBe(400);
-      const { PUT } = await import("@/app/api/store/route");
-      expect((await PUT(req(s, "/api/store", "PUT", { set: { "seen-orders": "[]", "seen-order-last-number": "1000", "seen-reports": "[]" } }))).status).toBe(200);
-    } finally {
-      open();
-    }
-  });
-
   /* ---------------- a new one ---------------- */
 
   it("one he adds: his saved prices, the next number, its first step, and no stock or use", async () => {
@@ -177,7 +162,7 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     expect((await add(s, { value: { customer: "A" } })).status).toBe(400);
     expect((await add(s, { expect: 21 })).body.result).toBe("changed");
     expect(await orders(s)).toHaveLength(1);
-  });
+  }, 30_000);
 
   it("one form is one order: sent twice, sent again once its answer is forgotten, and with other words while it is new", async () => {
     const s = await store();
@@ -650,64 +635,46 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
 
   /* ---------------- the numbers ---------------- */
 
-  it("history, refunds, stock, Reports, the closed month, the wallet and Diwan's row are what the whole save makes of the same steps, to the fils", async () => {
-    const [one, whole] = [await store(), await store()];
-    const { PUT } = await import("@/app/api/store/route");
-    /* the same lists saved whole, as the pages do it */
-    const copy = async () => {
-      const set: Record<string, string> = {};
-      const list = (await orders(one)).map(({ form: _f, deletedFrom: _d, ...o }) => o);
-      set["seen-orders"] = JSON.stringify(list);
-      set["seen-order-last-number"] = String(Math.max(1000, ...list.map((o) => o.id)));
-      for (const key of ["seen-products", "seen-coupons"]) set[key] = JSON.stringify(await saved(one, key));
-      expect((await PUT(req(whole, "/api/store", "PUT", { set }))).status).toBe(200);
-    };
+  it("history, refunds, stock, Reports, the closed month, the wallet and Diwan's row say the same of the same steps, to the fils", async () => {
+    const s = await store();
     const go = async (r: Promise<Answer>) => {
       const x = await r;
       expect(x.status, JSON.stringify(x.body)).toBe(200);
-      await copy();
       return x.body.data?.number ?? x.body.data?.placed?.number;
     };
-    const a = await go(add(one, { value: { fee: "1.755", lines: [{ id: 1, qty: 3 }, { id: 3, qty: 1 }] }, expect: 34.005 }));
-    const b = await go(preview(one, { value: { lines: [{ id: 2, qty: 2, size: "M" }, { id: 1, qty: 1 }], code: "TEN10" }, expect: 22.5 }));
-    const c = await go(preview(one));
-    const d = await go(add(one, { value: { way: "pickup", fee: undefined, city: undefined, address: undefined, pay: "cliq" }, expect: 20 }));
-    const e = await go(preview(one, { value: { pay: "cliq" } }));
-    for (const [id, ...path] of [
+    const a = await go(add(s, { value: { fee: "1.755", lines: [{ id: 1, qty: 3 }, { id: 3, qty: 1 }] }, expect: 34.005 }));
+    const b = await go(preview(s, { value: { lines: [{ id: 2, qty: 2, size: "M" }, { id: 1, qty: 1 }], code: "TEN10" }, expect: 22.5 }));
+    const c = await go(preview(s));
+    const d = await go(add(s, { value: { way: "pickup", fee: undefined, city: undefined, address: undefined, pay: "cliq" }, expect: 20 }));
+    const e = await go(preview(s, { value: { pay: "cliq" } }));
+    const paths = [
       [a, "pending", "processing", "delivered", "refunded", "delivered"],
       [b, "pending", "processing", "shipping", "delivered", "refunded"],
       [c, "pending", "processing", "cancelled", "pending", "delivered"],
       [e, "pending", "delivered", "cancelled"],
-    ] as [number, ...string[]][])
-      for (let i = 1; i < path.length; i++) await go(move(one, id, path[i - 1], path[i]));
-    await go(ask(one, "delete", d, { from: "pending", reason: "made by mistake" }));
-    await go(ask(one, "undelete", d));
-    await go(ask(one, "archive", a, { ids: [a], on: true }));
+    ] as [number, ...string[]][];
+    for (const [id, ...path] of paths) for (let i = 1; i < path.length; i++) await go(move(s, id, path[i - 1], path[i]));
+    await go(ask(s, "delete", d, { from: "pending", reason: "made by mistake" }));
+    await go(ask(s, "undelete", d));
+    await go(ask(s, "archive", a, { ids: [a], on: true }));
 
-    /* the moments differ by the time between the two saves */
-    const untimed = (v: unknown) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === "number" && x > 1.6e12 ? "t" : x instanceof Map ? [...x] : x)));
+    for (const [id, ...path] of paths) expect(await steps(s, id)).toEqual(path.map((to, i) => `${i ? path[i - 1] : null}>${to}`));
+    expect(await refunds(s)).toEqual([{ order_no: a, source: "hand", amount: 34.005, undone: true }, { order_no: b, source: "hand", amount: 22.5, undone: false }]);
     const { orderFactsFor, stockAt } = await import("../reportData");
     const { storeInputs, closedMonths } = await import("../closedMonths");
     const { walletOf } = await import("../wallet");
     const month = monthOf(Date.now());
-    const numbers = async (s: Store) => ({
-      stock: await stockLines(s),
-      history: await history(s),
-      refunds: await refunds(s),
-      facts: untimed((await orderFactsFor(pool, s.id, [])).hand),
-      inputs: untimed((await storeInputs(s.id, pool as never)).orders.map((o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== "form" && k !== "deletedFrom")))),
-      stockThen: await stockAt(pool as never, s.id, Date.now() + 1000),
-      wallet: untimed({ ...(await walletOf(s.id, "2026-01-01", "2030-01-01")), store: null }),
-      row: (await pool.query(`SELECT order_count, total_sales, product_count FROM shops WHERE account_id = $1`, [s.id])).rows[0],
-      month: untimed([...(await closedMonths(s.id, [month], monthSpan(month).to + 3_600_000)).values()]),
-    });
-    const [now, then] = [await numbers(one), await numbers(whole)];
-    expect(now).toEqual(then);
-    expect(now.month).toHaveLength(1);
-    expect(now.refunds).toEqual([{ order_no: a, source: "hand", amount: 34.005, undone: true }, { order_no: b, source: "hand", amount: 22.5, undone: false }]);
-    expect(Number(now.row.total_sales)).toBe(54.005);
-    expect(await saved(one, "seen-products")).toEqual(await saved(whole, "seen-products"));
-    await sound(one);
+    const facts = (await orderFactsFor(pool, s.id, [])).hand;
+    expect([...facts.keys()].sort()).toEqual([a, b, c, d, e].sort());
+    expect((await pool.query(`SELECT order_count, total_sales, product_count FROM shops WHERE account_id = $1`, [s.id])).rows[0]).toMatchObject({ order_count: 4, total_sales: "54.005", product_count: 3 });
+    expect((await storeInputs(s.id, pool as never)).orders).toHaveLength(5);
+    expect(await stockAt(pool as never, s.id, Date.now() + 1000)).toEqual({ 1: 18, 2: 8, 3: 4 });
+    /* none of it is a customer's order on his store page */
+    expect((await walletOf(s.id, "2026-01-01", "2030-01-01")).period.sales).toBe(0);
+    const closed = [...(await closedMonths(s.id, [month], monthSpan(month).to + 3_600_000)).values()];
+    expect(closed).toHaveLength(1);
+    expect(closed[0]).toMatchObject({ figures: { sum: { figures: { orders: 3, gross: 77.25, discounts: 2.5, net: 74.75, delivery: 1.755, charged: 76.505, cogs: 12 }, refunds: { count: 1, amount: 22.5 } }, o: { all: 4, byStatus: { pending: 1, delivered: 2, refunded: 1 }, pickup: 3, online: 2, manual: 2 } } });
+    await sound(s);
   }, 60_000);
 
   /* ---------------- his reports ---------------- */

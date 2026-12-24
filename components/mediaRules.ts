@@ -62,8 +62,6 @@ export const mediaIdsIn = (text: string): string[] => Array.from(text.matchAll(/
     picture data on purpose (a support ticket's pictures, seen-tickets, are sent to Bastah as data). */
 export const PICTURE_KEYS: Record<string, MediaKind> = {
   "seen-products": "product",
-  /* an order keeps a copy of each product's photo */
-  "seen-orders": "product",
   "seen-categories": "product",
   /* the logo and the first product of the setup */
   "seen-setup": "logo",

@@ -439,14 +439,12 @@ describe("the tour's status log: a change made after a month closed in the brows
     expect(F(after.dec.sum.figures.net)).toBe(30000);
   });
 
-  it("Undo takes the change back out of the log", async () => {
+  it("a change in the tour is in the log once", async () => {
     const o = { id: 12, ...base, status: "delivered", channel: 1, created: t("2026-11-09"), doneAt: t("2026-11-10") } as CountedOrder;
     vi.useFakeTimers();
     const m = await moves();
     vi.setSystemTime(t("2026-12-05"));
-    const noted = m.noteTourMove({ id: o.id, from: "delivered", to: "refunded", at: t("2026-12-05"), doneAt: o.doneAt });
+    m.noteTourMove({ id: o.id, from: "delivered", to: "refunded", at: t("2026-12-05"), doneAt: o.doneAt });
     expect(m.readTourMoves()).toHaveLength(1);
-    m.dropTourMove(noted);
-    expect(m.readTourMoves()).toEqual([]);
   });
 });

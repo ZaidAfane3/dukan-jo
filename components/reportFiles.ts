@@ -1,6 +1,5 @@
-/* The reports a merchant makes on the Reports page («إنشاء تقرير», components/Reports.tsx): kept in his store data
-   ("seen-reports", sent to the server with the rest of his store, so they are on his other devices too, while Diwan has
-   report files on: app/api/store), and turned into a file each time he downloads one: a real CSV (UTF-8 with a BOM, so
+/* The reports a merchant makes on the Reports page («إنشاء تقرير», components/Reports.tsx): kept with his store
+   (store/reports.ts, while Diwan has report files on), and turned into a file each time he downloads one: a real CSV (UTF-8 with a BOM, so
    Excel opens the Arabic right) or a clean report page opened in the print window, where "Save as PDF" makes the PDF.
 
    What is in a file, column by column, comes from one place (components/reportColumns.ts): the columns he ticked for the
@@ -21,37 +20,12 @@ import { browserSource, tourCarts } from "./tourClosedMonths";
 import { cleanFrozen, monthsStatus, periodFile, type MonthState } from "./closedMonths";
 import type { VisitStats } from "./visitStats";
 import { countNum } from "./arCount";
-import { cleanReport, PICKED_RANGE, reportList, type SavedReport } from "./store/reports";
+import { PICKED_RANGE, type SavedReport } from "./store/reports";
 
 export { OFFERED_RANGES, PICKED_RANGE, REPORT_RANGES, REPORT_TYPES, type SavedReport } from "./store/reports";
-export const REPORTS_KEY = reportList.key;
 
 /** The period a report covers: a fixed one (worked out again from the day the file is made), else the one kept */
 export const reportPeriod = (r: Pick<SavedReport, "range" | "period">): Period => (r.range < PICKED_RANGE ? RANGE_PERIODS[r.range] : r.period ?? RANGE_PERIODS[1]);
-
-/** The saved reports, newest first. Anything broken in storage is left out (an older version saved the same shape). */
-export function readReports(): SavedReport[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(REPORTS_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw.flatMap((x) => (x && typeof x === "object" ? (cleanReport(x as Record<string, unknown>) ?? []) : [])) : [];
-  } catch {
-    return [];
-  }
-}
-
-/** Keeps the list (newest first, at most 50). False when this browser's storage refused it. */
-export function writeReports(list: SavedReport[]): boolean {
-  try {
-    localStorage.setItem(REPORTS_KEY, JSON.stringify(list.slice(0, reportList.most)));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** The list with an edited report in its place; one deleted meanwhile in another tab comes back at the top, so the edit is
-    never lost */
-export const withReport = (list: SavedReport[], r: SavedReport): SavedReport[] => (list.some((x) => x.id === r.id) ? list.map((x) => (x.id === r.id ? r : x)) : [r, ...list]);
 
 /** "<report name> <YYYY-MM-DD>.<ext>" (owner, 10 Dec: clear download names, the report's name and the date), without
     characters a file name can't have */

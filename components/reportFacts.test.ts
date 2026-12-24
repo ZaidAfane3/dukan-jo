@@ -2,9 +2,8 @@
    sold, the waived delivery fee, the stock moves between two copies of the products and his own orders' status changes. */
 import { describe, expect, it } from "vitest";
 import { cleanOrder, cleanProduct } from "./records";
-import { STATUS_KEYS } from "./ordersContent";
 import { SALES_TAX_DEFAULTS } from "./diwan/platformSettings";
-import { cleanSku, handOrderMoves, handOrderTax, lineFacts, lineSku, productVat, stockLeaves, stockMoves, taxNumberAtSale, taxRegistered, typedSku, waivedFee } from "./reportFacts";
+import { cleanSku, handOrderTax, lineFacts, lineSku, productVat, stockLeaves, stockMoves, taxNumberAtSale, taxRegistered, typedSku, waivedFee } from "./reportFacts";
 
 const tax = SALES_TAX_DEFAULTS;
 
@@ -112,23 +111,6 @@ describe("stockMoves (every change of a counted stock)", () => {
   it("`only` reads just the products named", () => {
     expect(stockMoves([plain(10), shirt(1, 1)], [plain(9), shirt(0, 1)], new Set([1]))).toHaveLength(1);
     expect(stockLeaves([plain(1), shirt(1, 1)]).size).toBe(3);
-  });
-});
-
-describe("handOrderMoves (his own orders' status changes, from his saves)", () => {
-  const o = (id: number, status: string, total = 10) => ({ id, status, total, customer: "A" });
-
-  it("a new order, a changed status; the same status twice is nothing", () => {
-    expect(handOrderMoves([o(5, "pending")], [o(5, "processing"), o(6, "pending", 7.5)], STATUS_KEYS)).toEqual([
-      { orderNo: 5, from: "pending", to: "processing", total: 10 },
-      { orderNo: 6, from: null, to: "pending", total: 7.5 },
-    ]);
-    expect(handOrderMoves([o(5, "pending")], [o(5, "pending")], STATUS_KEYS)).toEqual([]);
-  });
-
-  it("a deleted order is no change; a status that is not one is not read", () => {
-    expect(handOrderMoves([o(5, "pending")], [], STATUS_KEYS)).toEqual([]);
-    expect(handOrderMoves([], [o(5, "lost")], STATUS_KEYS)).toEqual([]);
   });
 });
 

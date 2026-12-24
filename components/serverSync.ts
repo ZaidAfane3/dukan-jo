@@ -17,9 +17,9 @@
 
 import { accountData, accountFrozen, accountValue, replaceAccountData, replaceAccountValue, restoreAccountValue, signedInAs, storageEventKey } from "./demoSandbox";
 import { oldName } from "./legacyNames";
-import { lastOrderNumber, ORDER_NUMBER_KEY } from "./orderNumbers";
+import { lastOrderNumber } from "./orderNumbers";
 import { PRODUCT_LAST_ID } from "./productIds";
-import { fitList, LIST_KEYS, listMarks, marksOf, mergeList, textMark, VALUE_MAX, VERSION_KEYS, withItemsOf, type ListMarks, deletionsUndone } from "./listMerge";
+import { fitList, LIST_KEYS, listMarks, marksOf, mergeList, textMark, VALUE_MAX, VERSION_KEYS, withItemsOf, type ListMarks } from "./listMerge";
 import { bounceIfSuspended } from "./suspended";
 import type { BackgroundWait } from "./media";
 import { noteNoConnection } from "./connection";
@@ -76,7 +76,7 @@ export async function pullOnlineKeys(): Promise<void> {
   const before = Object.fromEntries(ONLINE_KEYS.map((k) => [k, accountValue(k)]));
   const changedSince = watchChanges();
   try {
-    const r = await fetch(`/api/store?keys=${[...ONLINE_KEYS, ORDER_NUMBER_KEY, PRODUCT_LAST_ID].join(",")}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
+    const r = await fetch(`/api/store?keys=${[...ONLINE_KEYS, PRODUCT_LAST_ID].join(",")}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
     if (r.status === 401 || r.status === 409) return lostSession();
     /* another tab signed this browser out or in as someone else meanwhile: the answer is not this tab's account's */
     if (!r.ok || halted) return;
@@ -94,14 +94,11 @@ export async function pullOnlineKeys(): Promise<void> {
         showAgain(k);
       }
     }
-    /* the last order number given: store orders raised it on the server, and this browser's next order (his own, or one
-       from his preview) goes on from the higher one (components/orderNumbers.ts). The same for the highest product id
-       (components/productIds.ts), which an Instagram import raises there. */
-    for (const k of [ORDER_NUMBER_KEY, PRODUCT_LAST_ID]) {
-      const num = j.data?.[k];
-      const mine = accountValue(k);
-      if (typeof num === "string" && lastOrderNumber(num) > lastOrderNumber(mine) && !pending.has(k) && !inOutbox(k) && !running) restoreAccountValue(k, num, mine);
-    }
+    /* the highest product id given (components/productIds.ts), which an Instagram import raises on the server: this
+       browser's next product goes on from the higher one */
+    const num = j.data?.[PRODUCT_LAST_ID];
+    const mine = accountValue(PRODUCT_LAST_ID);
+    if (typeof num === "string" && lastOrderNumber(num) > lastOrderNumber(mine) && !pending.has(PRODUCT_LAST_ID) && !inOutbox(PRODUCT_LAST_ID) && !running) restoreAccountValue(PRODUCT_LAST_ID, num, mine);
   } catch {
     /* offline: the next page load tries again */
   } finally {
@@ -117,10 +114,10 @@ export async function pullOnlineKeys(): Promise<void> {
 const showAgain = (k: string) => window.dispatchEvent(new StorageEvent("storage", { key: k }));
 
 /* The keys an open page can take from the server while it stays open: the products and coupons (every page showing
-   them reads them again on showAgain, as after pullOnlineKeys) and the two numbers read only when one is given (the
-   highest product id, components/productIds.ts; the last order number, components/orderNumbers.ts). An Instagram
+   them reads them again on showAgain, as after pullOnlineKeys) and the number read only when one is given (the
+   highest product id, components/productIds.ts). An Instagram
    import changes only these on the server (server/instagram.ts: the products and the highest product id). */
-const LIVE_KEYS = new Set<string>([...ONLINE_KEYS, PRODUCT_LAST_ID, ORDER_NUMBER_KEY]);
+const LIVE_KEYS = new Set<string>([...ONLINE_KEYS, PRODUCT_LAST_ID]);
 
 /** Takes the server's copy of the keys in `changed` (null: the server has none) into this browser while the page stays
     open, nothing sent back, and the pages showing them read them again: only when each of them is one an open page takes
@@ -973,9 +970,6 @@ function mergeStale(who: string | null, k: string, sent: string, theirs: Stale):
     /* the pages showing it read it again: the other device's items appear */
     if (next !== mine) showAgain(k);
     pending.set(k, next);
-    /* an order another device deleted and this one moved on is live: Bastah's record of its deletion goes */
-    const live = k === "seen-orders" ? deletionsUndone(theirs.value, next) : [];
-    if (live.length) void import("./orderDeletions").then((m) => live.forEach((id) => m.unlogDeletion(id)));
   } else {
     /* the page changed it meanwhile: that newer copy goes with the old version, comes back stale, and is merged then */
     pending.set(k, accountValue(k) ?? mine);
@@ -1377,9 +1371,6 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
       /* the server took again from the products or coupons what the store sold online since this copy: the pages
          showing them take the kept list, so their next save goes on from it */
       if (ONLINE_KEYS.includes(k)) showAgain(k);
-      /* his orders, where one he just added got another number (a store order took its number first: app/api/store):
-         the Orders page shows the kept list */
-      else if (k === "seen-orders") showAgain(k);
     }
     if (typeof sent[DESIGN_KEY] === "string" && !r.refused?.[DESIGN_KEY]) window.dispatchEvent(new Event(DESIGN_KEPT));
     for (const k of Object.keys(sent)) withPictureData.delete(k);

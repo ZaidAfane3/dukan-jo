@@ -59,9 +59,6 @@ export type OrderFacts = {
       payment. A closed period counts its orders as they stood at its end (storeNumbers.ts orderAt), never as they are
       now. Present only when its status history is known. */
   steps?: OrderStep[];
-  /** an order he added himself whose every piece came back with a return, its status not changed by him since: it is
-      refunded, whatever his browser's copy still says (components/handRefunds.ts) */
-  allBack?: true;
 };
 
 /** One state of an order in its history: from `at` on it was `status` (and, a store order, its payment was `payment`) */
@@ -192,6 +189,5 @@ export function cleanFacts(v: unknown): OrderFacts | undefined {
   }
   const w = x.waived as Record<string, unknown> | undefined;
   if (w && typeof w === "object" && good(w.fee) && w.fee > 0) out.waived = { fee: w.fee, exact: w.exact === true };
-  if (x.allBack === true) out.allBack = true;
   return Object.keys(out).length ? out : undefined;
 }

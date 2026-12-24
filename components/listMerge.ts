@@ -23,20 +23,16 @@
 /** The lists merged item by item; any other key is saved whole, the last save winning */
 export const LIST_KEYS = new Set([
   "seen-products",
-  "seen-orders",
   "seen-pages",
   "seen-categories",
-  "seen-orders-deleted",
   "seen-subscribers",
-  /* the reports he made (reportFiles.ts): one made on each device, both stay */
-  "seen-reports",
 ]);
 
 /** Keys that are not lists but carry a version too: a change of one left waiting in the browser's outbox names the version
     it was made from when it is sent later (the design: every save of it does, serverSync.ts request), and the server
     does not keep it when another device saved the key since (app/api/store "stale"; the browser then takes the server's
-    copy). Every key an account saves is a list, one of these, or one of the few that need neither: the two last numbers
-    given, which only go up (orderNumbers.ts, productIds.ts), and
+    copy). Every key an account saves is a list, one of these, or one of the few that need neither: the last product id
+    given, which only goes up (productIds.ts), and
     whether the theme store's filters are folded (ThemeStore.tsx), a view of the page where the last one simply wins. */
 export const VERSION_KEYS = new Set([
   "seen-storefront",
@@ -59,13 +55,6 @@ const BIN_KEYS = new Set(["seen-products"]);
 const COUNTED_FIELDS: Record<string, readonly string[]> = {
   "seen-products": ["quantity", "sizes", "colours", "soldOnline"],
 };
-/* An order's place: its status with the archive's marks and the reason it was deleted, merged as one. Mixed, an order
-   deleted on one device and moved on another would be a live order marked «Deleted». The side that changed one of
-   `lead` (his own move, delete or put back) gives them all; a change of the marks alone (into the archive) never beats
-   it; both or neither changed one: this side's. */
-const STATE_FIELDS: Record<string, { all: readonly string[]; lead: readonly string[] }> = {
-  "seen-orders": { all: ["status", "archived", "deletedWhy", "doneAt", "boardAt"], lead: ["status", "deletedWhy"] },
-};
 const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 /* the counted fields that split an item's stock (its sizes, its colours): see byField */
 const SPLIT_FIELDS = new Set(["sizes", "colours"]);
@@ -73,7 +62,7 @@ const SPLIT_FIELDS = new Set(["sizes", "colours"]);
 /** id of a list item -> mark of the item, as the server had the list */
 export type ItemMarks = Record<string, number>;
 
-/** The marks of the items' fields, kept small (a list of products can hold hundreds, orders thousands, in the browser's
+/** The marks of the items' fields, kept small (a list of products can hold hundreds, in the browser's
     storage): the names of the fields once for the whole list (`n`), and per item id one text of 4 letters per field, in
     that order (`h`; "0000" for a field the item does not have, and those at the end left out) */
 export type FieldMarks = { n: string[]; h: Record<string, string>; k?: Record<string, Record<string, string>> };
@@ -272,9 +261,8 @@ function bothChanged(mine: unknown, theirs: unknown, bin: boolean): unknown {
    The fields come in this side's order, then the ones only the other side has. Putting it in the bin (or taking it
    out) is a change of "deletedAt" like any other, so a delete still carries the other side's edits.
    `counted`: the stock and its online count (COUNTED_FIELDS), taken all from one side: this side's when it changed any
-   of them (the server then takes again the sales its count is behind), the other side's otherwise.
-   `state`: an order's place (STATE_FIELDS), all from one side too. */
-function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>, base: string, at: Map<string, number>, counted: readonly string[] = [], keyedBase: Record<string, unknown> = {}, state?: { all: readonly string[]; lead: readonly string[] }): Record<string, unknown> {
+   of them (the server then takes again the sales its count is behind), the other side's otherwise. */
+function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>, base: string, at: Map<string, number>, counted: readonly string[] = [], keyedBase: Record<string, unknown> = {}): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const baseOf = (k: string) => {
     const i = at.get(k);
@@ -291,15 +279,13 @@ function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>,
     counted.some((k) => SPLIT_FIELDS.has(k) && markIn(theirs, k) !== baseOf(k)) &&
     !counted.some((k) => SPLIT_FIELDS.has(k) && markIn(mine, k) !== baseOf(k));
   const mineCounts = !splitOnlyTheirs && counted.some((k) => markIn(mine, k) !== baseOf(k));
-  const moved = (o: Record<string, unknown>, keys: readonly string[]) => keys.some((k) => markIn(o, k) !== baseOf(k));
-  const mineState = !!state && (moved(mine, state.lead) || (!moved(theirs, state.lead) && moved(mine, state.all)));
   const take = (k: string) => {
     const inMine = has(mine, k);
     const inTheirs = has(theirs, k);
     const mh = markIn(mine, k);
     const th = markIn(theirs, k);
     /* only theirs changed it: their value (or none, when they removed the field) */
-    if (counted.includes(k) ? !mineCounts : state?.all.includes(k) ? !mineState : mh !== th && mh === baseOf(k)) {
+    if (counted.includes(k) ? !mineCounts : mh !== th && mh === baseOf(k)) {
       if (inTheirs) out[k] = theirs[k];
     } else if (KEYED_FIELDS.has(k) && mh !== baseOf(k) && th !== baseOf(k) && isMap(mine[k]) && isMap(theirs[k])) {
       /* a product's codes, one per size (s:<size>) and colour (c:<id>), changed on both sides: code by code against the
@@ -331,15 +317,6 @@ function sameMaking(a: unknown, b: unknown): boolean {
   return typeof x?.created === "number" && x.created === y?.created;
 }
 
-/* One of his orders under two numbers: the server gave the one he just added another number (a store order took its own
-   first: server/storeOrders.ts renumberHandOrders) and its answer was lost, so this side still has the first. Made at the
-   same millisecond, from the same place, for the same customer and total: one order. (Changed here since: known by
-   what this browser sent, ListMarks `s`.) */
-function sameOrder(a: unknown, b: unknown): boolean {
-  if (!isRecord(a) || !isRecord(b)) return false;
-  return typeof a.created === "number" && a.created > 0 && (["created", "channel", "customer", "phone", "total"] as const).every((k) => a[k] === b[k]);
-}
-
 /* the biggest number id in the lists (worked out once, only when two new items share an id) */
 function topId(lists: Map<string, unknown>[]): number {
   let top = 0;
@@ -349,18 +326,6 @@ function topId(lists: Map<string, unknown>[]): number {
       if (typeof n === "number" && n > top) top = n;
     });
   return top;
-}
-
-/** The orders the other side's list had deleted (a reason on them) that are live in the merged one: this device moved
-    them on since, so the record of their deletion goes too (orderDeletions.ts unlogDeletion) */
-export function deletionsUndone(theirsText: string | null, mergedText: string): number[] {
-  if (!theirsText?.includes('"deletedWhy"')) return [];
-  const merged = byId(asList(mergedText) ?? []);
-  return (asList(theirsText) ?? []).flatMap((t) => {
-    if (!isRecord(t) || !t.deletedWhy || typeof t.id !== "number") return [];
-    const m = merged?.get(`i:${t.id}`);
-    return isRecord(m) && !m.deletedWhy ? [t.id] : [];
-  });
 }
 
 /** This device's list (`mine`) merged with the server's (`theirs`), both changed since `base`. The text to save, or null
@@ -381,7 +346,7 @@ export function mergeList(key: string, marks: ListMarks, mineText: string, their
     if (!fields || typeof fb !== "string" || !isRecord(m) || !isRecord(t)) return bothChanged(m, t, bin);
     at ??= new Map(fields.n.map((k, i) => [k, i]));
     const kb = isRecord(fields.k) ? fields.k[id] : undefined;
-    return byField(m, t, fb, at, COUNTED_FIELDS[key], isRecord(kb) ? kb : {}, STATE_FIELDS[key]);
+    return byField(m, t, fb, at, COUNTED_FIELDS[key], isRecord(kb) ? kb : {});
   };
   /* whether the other side's copy of an item differs from the base only in its counted fields (COUNTED_FIELDS): known
      only with the base's field marks of it, otherwise taken as an edit */
@@ -412,17 +377,6 @@ export function mergeList(key: string, marks: ListMarks, mineText: string, their
     if (typeof o.id === "string") return { ...o, id: `${o.id}-${Math.random().toString(36).slice(2, 7)}` };
     return null;
   };
-  /* their copy of an order this side just added, kept there under a number this side does not have (sameOrder) */
-  const joined = new Set<string>();
-  const renumbered = (m: unknown): unknown => {
-    if (key !== "seen-orders") return null;
-    for (const [id, t] of theirs) {
-      if (mine.has(id) || joined.has(id) || !(sameOrder(m, t) || (isRecord(m) && isRecord(t) && marks.s?.[`i:${m.id}`]?.includes(mark({ ...t, id: m.id }))))) continue;
-      joined.add(id);
-      return { ...(bothChanged(m, t, bin) as Record<string, unknown>), id: (t as Record<string, unknown>).id };
-    }
-    return null;
-  };
   for (const [id, m] of mine) {
     const b = base[id];
     if (theirs.has(id)) {
@@ -436,18 +390,18 @@ export function mergeList(key: string, marks: ListMarks, mineText: string, their
         if (mh === th || sameMaking(m, t)) out.push(bothChanged(m, t, bin));
         else {
           out.push(t);
-          const again = renumbered(m) ?? renamed(m);
+          const again = renamed(m);
           if (again) out.push(again);
         }
       } else if (mh === b) out.push(t);
       else if (th === b) out.push(m);
       else out.push(changedBoth(id, m, t));
-    } else if (b === undefined) out.push(renumbered(m) ?? m);
+    } else if (b === undefined) out.push(m);
     /* they deleted it: gone, unless this side changed it */
     else if (mark(m) !== b) out.push(bin ? withDeleted(m, now) : m);
   }
   for (const [id, t] of theirs) {
-    if (mine.has(id) || joined.has(id)) continue;
+    if (mine.has(id)) continue;
     const b = base[id];
     if (b === undefined) out.push(t);
     /* this side deleted it: gone, unless they changed it. A store sale changing only its counts is no

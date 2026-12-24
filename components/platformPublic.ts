@@ -117,6 +117,8 @@ export function useSupportContact(): PublicSettings["support_contact"] {
   return seed && !heard ? seed : live.support_contact;
 }
 
+/** The same, for code that is not a component */
+export const settingsHeard = (): boolean => answered;
 /** true once the server has answered with the settings since this page opened (by any request, a later one too) */
 export function useSettingsHeard(): boolean {
   return useSyncExternalStore(subscribe, () => answered, () => false);

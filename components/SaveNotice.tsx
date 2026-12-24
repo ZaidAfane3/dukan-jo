@@ -80,7 +80,6 @@ export const words = {
 /* "no-room": the parts of the store this browser has no room for, by name (the rest of its keys are not named) */
 const parts: Record<string, { en: string; ar: string }> = {
   "seen-products": { en: "products", ar: "المنتجات" },
-  "seen-orders": { en: "orders you added yourself", ar: "الطلبات التي أضفتها بنفسك" },
   "seen-pages": { en: "info pages", ar: "صفحات المعلومات" },
   "seen-storefront": { en: "store design", ar: "تصميم المتجر" },
   "seen-themes": { en: "themes", ar: "الثيمات" },

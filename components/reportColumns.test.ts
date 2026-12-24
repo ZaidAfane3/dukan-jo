@@ -11,6 +11,7 @@ vi.mock("./merchantApi", () => ({
 }));
 
 import type { Product } from "./records";
+import { cleanReport } from "./store/reports";
 import {
   addDays,
   buildFile,
@@ -27,7 +28,7 @@ import {
   type FileInput,
   type ReportOrder,
 } from "./reportColumns";
-import { readReports, reportCsv, reportTable, withReport, writeReports, REPORTS_KEY, type ReportInputs, type SavedReport } from "./reportFiles";
+import { reportCsv, reportTable, type ReportInputs, type SavedReport } from "./reportFiles";
 import { paymentsReport, RANGE_PERIODS, toFils } from "./storeNumbers";
 
 /* ---------- a sample store ---------- */
@@ -258,45 +259,23 @@ describe("each file type's columns and values for a sample store", () => {
 
 /* ---------- saved columns ---------- */
 
-function fakeStorage() {
-  const m = new Map<string, string>();
-  (globalThis as unknown as { localStorage: Storage }).localStorage = {
-    getItem: (k: string) => m.get(k) ?? null,
-    setItem: (k: string, v: string) => void m.set(k, v),
-    removeItem: (k: string) => void m.delete(k),
-    clear: () => m.clear(),
-    key: () => null,
-    length: 0,
-  } as Storage;
-}
-
 describe("the column choice is kept with the report", () => {
-  beforeEach(fakeStorage);
+  const read = (...list: Record<string, unknown>[]) => list.flatMap((x) => cleanReport(x) ?? []);
   it("saves and reads back the columns he ticked", () => {
     const r: SavedReport = { id: 1, name: "Month", section: 7, range: 2, format: 0, columns: ["number", "total", "paid"] };
-    writeReports([r]);
-    expect(readReports()).toEqual([r]);
-  });
-  it("an edit of a report deleted meanwhile in another tab brings it back; else it stays in its place", () => {
-    const [a, b]: SavedReport[] = [1, 2].map((id) => ({ id, name: `R${id}`, section: 0, range: 2, format: 0 }));
-    writeReports([b]);
-    writeReports(withReport(readReports(), { ...a, name: "Edited" }));
-    expect(readReports().map((r) => r.name)).toEqual(["Edited", "R2"]);
-    writeReports(withReport(readReports(), { ...b, name: "Second" }));
-    expect(readReports().map((r) => r.name)).toEqual(["Edited", "Second"]);
+    expect(read(r)).toEqual([r]);
   });
   it("a report saved with the last 7 or 30 days or a custom range (no longer offered) reads as this month", () => {
-    localStorage.setItem(REPORTS_KEY, JSON.stringify([
+    const got = read(
       { id: 1, name: "Week", section: 0, range: 0, format: 0 },
       { id: 2, name: "Thirty", section: 0, range: 1, format: 0 },
       { id: 3, name: "Custom", section: 0, range: 6, format: 0, period: { kind: "custom", from: "2026-11-01", to: "2026-11-09" } },
       { id: 4, name: "Nov", section: 0, range: 3, format: 0, period: { kind: "month", year: 2026, month: 11 } },
-    ]));
-    expect(readReports().map((r) => [r.range, r.period ?? null])).toEqual([[2, null], [2, null], [2, null], [3, { kind: "month", year: 2026, month: 11 }]]);
+    );
+    expect(got.map((r) => [r.range, r.period ?? null])).toEqual([[2, null], [2, null], [2, null], [3, { kind: "month", year: 2026, month: 11 }]]);
   });
   it("a report saved before the picker (no columns) keeps the columns its file had", () => {
-    localStorage.setItem(REPORTS_KEY, JSON.stringify([{ id: 2, name: "Old sales", section: 0, range: 1, format: 1 }, { id: 3, name: "Old stock", section: 6, range: 0, format: 0 }]));
-    const [a, b] = readReports();
+    const [a, b] = read({ id: 2, name: "Old sales", section: 0, range: 1, format: 1 }, { id: 3, name: "Old stock", section: 6, range: 0, format: 0 });
     expect(a.columns).toBeUndefined();
     expect(pickedColumns(a.section, a.columns)).toEqual(["day", "gross", "discounts", "net"]);
     expect(pickedColumns(b.section, b.columns)).toEqual(legacyColumns(6));
@@ -304,14 +283,12 @@ describe("the column choice is kept with the report", () => {
     expect(legacyColumns(2)).toEqual(["customer", "city", "orders", "spent"]);
   });
   it("broken saved columns are cleaned, and none left falls back", () => {
-    localStorage.setItem(REPORTS_KEY, JSON.stringify([{ id: 4, name: "Odd", section: 1, range: 0, format: 0, columns: ["<script>", 5, "day", "day"] }, { id: 5, name: "Odd2", section: 7, range: 0, format: 0, columns: ["zzz"] }]));
-    const [a, b] = readReports();
+    const [a, b] = read({ id: 4, name: "Odd", section: 1, range: 0, format: 0, columns: ["<script>", 5, "day", "day"] }, { id: 5, name: "Odd2", section: 7, range: 0, format: 0, columns: ["zzz"] });
     expect(a.columns).toEqual(["day"]);
     expect(pickedColumns(b.section, b.columns)).toEqual(defaultColumns(7));
   });
   it("type 7 (the last) is kept; a type past it is not", () => {
-    localStorage.setItem(REPORTS_KEY, JSON.stringify([{ id: 6, name: "Lines", section: 7, range: 2, format: 0 }, { id: 7, name: "Bad", section: 8, range: 0, format: 0, columns: ["number"] }]));
-    expect(readReports().map((r) => r.id)).toEqual([6]);
+    expect(read({ id: 6, name: "Lines", section: 7, range: 2, format: 0 }, { id: 7, name: "Bad", section: 8, range: 0, format: 0, columns: ["number"] }).map((r) => r.id)).toEqual([6]);
   });
 });
 

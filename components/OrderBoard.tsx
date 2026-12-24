@@ -16,8 +16,6 @@ import { jordanMobile, jordanNumber, typedPhone } from "./phone";
 import { latin, plainAmount } from "./digits";
 import { KNOWN_CITIES, ORDER_LIMITS, colourName, inLang, isCity, lineMost, pickedIn, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
 import { typedMoney, type Order, type OrderItem, type Product } from "./records";
-import { lineFacts } from "./reportFacts";
-import type { SalesTax } from "./diwan/platformSettings";
 import type { StoreOrderRow } from "./useStoreOrders";
 import { feeIsOpen, feeOpenWords } from "./feeOpen";
 import { useChanged, useLeaveGuard } from "./leaveGuard";
@@ -29,6 +27,12 @@ import { PaymentMark } from "./PaymentMethodIcon";
 import { visibleLength } from "./safe";
 import { maskEmail } from "./safeEmail";
 import { ToastHost, toast as showToast } from "./dash/Toast";
+import { StatefulButton } from "./StatefulButton";
+import { useSaid, useSending } from "./useSending";
+import type { Outcome } from "./store/backend";
+import { tempId } from "./store/item";
+import { canAdd, manualTotal, manualWrong, type ManualForm, type ManualWrong } from "./store/manualOrder";
+import { notKept } from "./store/words";
 import { agoText } from "./jordanTime";
 import { Jod } from "./Jod";
 import { ORDER_MAX } from "./records";
@@ -598,27 +602,18 @@ export function OrderPanel({
 
 /* no Bastah Ship here: he sends an order he adds by hand himself, so Bastah never ships it (owner, 22 Dec 2026) */
 type Way = "own" | "pickup";
-type ManualBox = "name" | "phone" | "address" | "fee" | "products";
-export type ManualOrder = Pick<Order, "customer" | "phone" | "total" | "items" | "fulfil" | "city" | "address" | "delivery" | "pay" | "note" | "shipBy" | "taxNumber">;
+type ManualBox = Exclude<ManualWrong, "total">;
 
-/* The manual order's delivery fee and total, to the fils (money has 3 decimals): the fee it starts from written to the
-   fils (2.125 stays 2.125, never cut to 2 decimals), a typed fee of up to 999 with up to 3 decimals (as cleanMoney /
-   typedMoney(…, 3)), and the total added up in whole fils. */
+/** The fee a manual order starts from, written to the fils (2.125 stays 2.125, never cut to 2 decimals) */
 export const manualFeeText = (fee: number | null): string => (fee === null || !Number.isFinite(fee) ? "" : String(roundFils(fee)));
-export const manualFeeOk = (text: string): boolean => /^\d{1,3}(\.\d{1,3})?$/.test(plainAmount(text));
-export const manualTotal = (lines: readonly { price: number; qty: number }[], fee: number): number =>
-  fromFils(lines.reduce((n, x) => n + toFils(x.price) * x.qty, 0) + toFils(fee));
 
 /** «طلب يدوي»: an order that came by phone or a message. The customer (name, mobile), the products from his own list
     (sold-out ones can't be picked; the quantity stops at the stock), the delivery (his own / pickup,
     with the city, the fee and the address), the way to pay (CliQ or cash on delivery; Apple Pay and card are
-    «قريبًا!»), a note, and the totals as he types. */
+    «قريبًا!»), a note, and the totals as he types. What is wrong with it and the order it makes: store/manualOrder.ts. */
 export function ManualOrderPanel({
   lang,
   products,
-  tax,
-  taxWaiting = false,
-  taxNumber = "",
   cities: ownList,
   fee: startFee,
   way: startWay,
@@ -627,24 +622,18 @@ export function ManualOrderPanel({
 }: {
   lang: Lang;
   products: Product[];
-  /* Diwan's sales tax rates when the store is registered for sales tax and the page heard them from the server (each
-     line keeps its product's rate: components/reportFacts.ts handOrderTax), else null */
-  tax: SalesTax | null;
-  /* registered, but Bastah's rates have not been heard yet: the lines keep no rate, and the panel says so */
-  taxWaiting?: boolean;
-  /* the store's tax number now ("" not registered: reportFacts.ts taxNumberAtSale), kept with the order (R33) */
-  taxNumber?: string;
   /* the cities his own delivery goes to (his checkout's own list; none set: every city) */
   cities: { en: readonly string[]; ar: readonly string[] };
   /* the delivery fee to start from: his courier's, when he set one */
   fee: number | null;
   way: Way;
   onClose: () => void;
-  onCreate: (o: ManualOrder) => void;
+  /* `id`: this form's own, so the same form sent again is the same order. `total`: as he sees it. */
+  onCreate: (o: ManualForm, id: string, total: number) => Promise<Outcome>;
 }) {
   const b = boardCopy[lang];
   const o = ordersCopy[lang];
-  const sellable = useMemo(() => products.filter((p) => !p.deletedAt && unitPrice(p) !== null), [products]);
+  const sellable = useMemo(() => products.filter(canAdd), [products]);
   const stockOf = (p: Product, size?: string) => lineMost(size ? productSizes(p).find((s) => s.name === size)?.quantity ?? 0 : sellableStock(p));
   const firstSize = (p: Product) => productSizes(p).find((s) => s.quantity > 0)?.name;
   const firstFree = (used: number[]) => sellable.find((p) => stockOf(p, firstSize(p)) > 0 && !used.includes(p.id)) ?? sellable.find((p) => stockOf(p, firstSize(p)) > 0);
@@ -665,7 +654,10 @@ export function ManualOrderPanel({
   const [note, setNote] = useState("");
   /* the boxes that were wrong when he pressed «إنشاء»: each shows what is wrong with it now, so it goes once put right */
   const [told, setTold] = useState<ManualBox[]>([]);
-  const leave = useLeaveGuard(useChanged([lines, name, phone, way, city, fee, address, pay, note]));
+  const form = useSending();
+  const [id] = useState(tempId);
+  const [why, setWhy] = useSaid([lines, name, phone, way, city, fee, address, pay, note]);
+  const leave = useLeaveGuard(useChanged([lines, name, phone, way, city, fee, address, pay, note]) && !form.saved, form.busy);
   const close = () => leave(onClose);
 
   const priced = lines.flatMap((l) => {
@@ -677,47 +669,29 @@ export function ManualOrderPanel({
   const total = manualTotal(priced.map((x) => ({ price: x.price, qty: x.l.qty })), feeNow);
   const cityList = cities[lang];
 
-  const mobile = jordanMobile(`0${latin(phone).replace(/\D/g, "")}`) || jordanMobile(phone);
-  const wrong = () => {
-    const next: Partial<Record<ManualBox, string>> = {};
-    if (visibleLength(name) < 2) next.name = o.errName;
-    if (!mobile) next.phone = b.errPhone;
-    if (way !== "pickup") {
-      if (visibleLength(address) < 4) next.address = o.errAddress;
-      if (!manualFeeOk(fee)) next.fee = b.errFee;
-    }
-    if (!priced.length) next.products = b.errProducts;
-    /* past what an order can be kept at (records.ts MAX_MONEY), its total would be lost */
-    else if (total > ORDER_LIMITS.total) next.products = b.errTooBig;
-    return next;
+  const typed: ManualForm = {
+    customer: name,
+    phone,
+    way,
+    pay,
+    lines: priced.map(({ l }) => ({ id: l.id, qty: l.qty, ...(l.size ? { size: l.size } : {}) })),
+    ...(way === "pickup" ? {} : { city, address, fee }),
+    ...(note.trim() ? { note } : {}),
   };
+  const words: Record<ManualWrong, string> = { name: o.errName, phone: b.errPhone, address: o.errAddress, fee: b.errFee, products: b.errProducts, total: b.errTooBig };
+  const wrong = () => Object.fromEntries(manualWrong(typed, products).map((k) => [k === "total" ? "products" : k, words[k]])) as Partial<Record<ManualBox, string>>;
   const now = told.length ? wrong() : {};
   const err: Partial<Record<ManualBox, string>> = Object.fromEntries(told.map((k) => [k, now[k]]));
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next = wrong();
     setTold(Object.keys(next) as ManualBox[]);
     const first = (["name", "phone", "fee", "address"] as const).find((k) => next[k]);
     if (first) return document.getElementById(`mo-${first}`)?.focus();
     if (next.products) return;
-    /* each line keeps its product's cost price, VAT rate and SKU as they are now (components/reportFacts.ts lineFacts) */
-    const items: OrderItem[] = priced.map(({ p, l, price }) => ({ id: p.id, name: p.name, qty: l.qty, price, ...(p.images?.[0] ? { image: p.images[0] } : {}), ...(l.size ? { size: l.size } : {}), ...lineFacts(p as unknown as Record<string, unknown>, l, tax) }));
-    const fulfil: Fulfil = way === "pickup" ? "pickup" : "delivery";
-    onCreate({
-      customer: name.trim(),
-      phone: `0${mobile}`,
-      total,
-      items,
-      fulfil,
-      shipBy: way,
-      ...(fulfil === "delivery" && isCity(city, cities) ? { city } : {}),
-      ...(fulfil === "delivery" ? { address: address.trim(), delivery: feeNow } : { delivery: 0 }),
-      pay,
-      ...(note.trim() ? { note: note.trim() } : {}),
-      /* the tax number as it is now, which its invoice prints for good (R33) */
-      taxNumber,
-    });
+    const r = await form.send(() => onCreate(typed, id, total), (x) => x.result === "ok");
+    if (r && r.result !== "ok") setWhy(notKept[lang][r.result]);
   };
   const inv = (k: ManualBox) => (err[k] ? { "aria-invalid": true as const, "aria-describedby": `mo-${k}-e` } : {});
   const errLine = (k: ManualBox) => err[k] && <small className="ob-mo-err" id={`mo-${k}-e`}>{err[k]}</small>;
@@ -734,7 +708,7 @@ export function ManualOrderPanel({
         <span className="flex-1" />
         <button type="button" className="ob-x" onClick={close} aria-label={b.close}>{xIcon}</button>
       </header>
-      <form id="mo-form" className="body ob-mo" noValidate onSubmit={submit}>
+      <form id="mo-form" ref={form.hold} className="body ob-mo" noValidate onSubmit={submit}>
         <div className="ob-mo-g" role="group" aria-labelledby="mo-g1">
           <h3 id="mo-g1">{o.customer}</h3>
           <label className="f" htmlFor="mo-name">{b.name}</label>
@@ -812,8 +786,6 @@ export function ManualOrderPanel({
             </button>
           )}
           {errLine("products")}
-          {/* Bastah's tax rates not heard yet: the lines are saved with no rate (never one from an old copy), and he is told */}
-          {taxWaiting && priced.length > 0 && <p className="ob-mo-note" role="status">{b.taxWaiting}</p>}
         </div>
 
         <div className="ob-mo-g" role="group" aria-labelledby="mo-g2">
@@ -884,10 +856,11 @@ export function ManualOrderPanel({
           <div className="ob-row"><span>{b.delivery}</span>{way === "pickup" ? <span>{b.noCharge}</span> : <Money n={feeNow} lang={lang} />}</div>
           <div className="ob-row ob-tot"><b>{b.total}</b><b><Money n={total} lang={lang} /></b></div>
         </div>
+        {why && <small role="alert" className="ob-mo-err">{why}</small>}
       </form>
       <footer>
         <button type="button" className="ob-btn ob-btn--ghost" onClick={close}>{o.cancel}</button>
-        <button type="submit" form="mo-form" className="ob-btn ob-btn--ink">{o.create}</button>
+        <StatefulButton type="submit" form="mo-form" state={form.state} className="ob-btn ob-btn--ink">{o.create}</StatefulButton>
       </footer>
     </Drawer>
   );

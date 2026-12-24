@@ -35,12 +35,11 @@ vi.mock("./Prefs", () => ({ usePrefs: () => ({ lang: "en" }) }));
 vi.mock("./DashboardBar", () => ({ DashboardBar: () => null }));
 
 const { installAccounts, signInAs } = await import("./demoSandbox");
-const { SAVES_CONFIRMED } = await import("./serverSync");
 const { loadDiscounts, noteUses, onDiscounts } = await import("./freeDeliveryStore");
 const { clearSlots } = await import("./store/now");
 const { Discounts } = await import("./DiscountsPage");
 const { discountWords } = await import("./discountsContent");
-const { undone } = await import("./store/memory");
+const { reload, undone } = await import("./store/memory");
 installAccounts();
 
 const KEY = "seen-coupons";
@@ -70,7 +69,7 @@ describe("a guest's own orders", () => {
 });
 
 describe("a signed-in store", () => {
-  it("has its uses counted by the server: nothing is written here, and they are read again once his orders are kept", async () => {
+  it("has its uses counted by the server: nothing is written here, and the page has them once they are read again", async () => {
     signInAs("a@x.com");
     noteUses([], [order(1001, "pending")]);
     await settle();
@@ -80,12 +79,8 @@ describe("a signed-in store", () => {
     await settle();
     expect(kinds()).toHaveLength(1);
     const was = loadDiscounts()[0].used;
-    window.dispatchEvent(new CustomEvent(SAVES_CONFIRMED, { detail: ["seen-products"] }));
-    await settle();
-    expect(kinds()).toHaveLength(1);
     const before = drawn;
-    window.dispatchEvent(new CustomEvent(SAVES_CONFIRMED, { detail: ["seen-orders"] }));
-    await settle();
+    await reload(["discounts"]);
     expect(kinds()).toHaveLength(2);
     expect(loadDiscounts()[0].used).toBeGreaterThan(was);
     expect(drawn).toBeGreaterThan(before);

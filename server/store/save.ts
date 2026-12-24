@@ -1,8 +1,5 @@
 import { browserOnlyKey } from "@/components/browserKeys";
-import { usesMoved } from "@/components/discounts";
-import { ORDER_NUMBER_KEY } from "@/components/orderNumbers";
 import { PRODUCT_LAST_ID } from "@/components/productIds";
-import { cleanOrder, parseList } from "@/components/records";
 import { KIND_KEYS, SERVER_KEYS } from "@/components/store/kinds";
 import { db } from "@/server/db";
 import { keepMediaInUse, mediaGone, sweepSoon } from "@/server/media";
@@ -16,15 +13,12 @@ import { MAX_VALUE, tooBig, touchedKeys, type Entry, type Outcome, type Refusal,
 import { backgroundVideoRule, lightDesignRule } from "./rules/design";
 import { askedOf, basesOf, staleRule, unseenOf, unseenRule, VERSIONED } from "./rules/lists";
 import { LIVE_KEYS, liveRule } from "./rules/live";
-import { ordersRule } from "./rules/orders";
 import { legalPagesRule, pagesRule } from "./rules/pages";
 import { picturesRule } from "./rules/pictures";
 import { productIdRule, productsRule } from "./rules/products";
-import { reportFilesRule } from "./rules/reports";
 import { productStep } from "./rules/setup";
 import { themesRule } from "./rules/themes";
-import { countUses } from "./uses";
-import { bumpRev, putValues, removeValues, savedSize, savedValue, saveLock } from "./values";
+import { bumpRev, putValues, removeValues, savedSize, saveLock } from "./values";
 
 /* A MERCHANT'S SAVE (PUT /api/store, which checks who is asking first): its rules, one file a kind in rules/, in the one
    order they run in. What each rule may count on is where it stands here: before the transaction (only what can't be
@@ -43,7 +37,7 @@ export const okKey = (k: string) =>
 
 /* the rows a store order locks (server/storeOrders.ts placeStoreOrder, under the store-order lock): a save writing one
    of them takes that lock first */
-const ORDER_ROW_KEYS = ["seen-products", "seen-orders", ORDER_NUMBER_KEY];
+const ORDER_ROW_KEYS = ["seen-products"];
 
 const bad: Refusal = { status: 400, body: { result: "invalid" } };
 
@@ -59,10 +53,9 @@ export async function saveStore(a: { id: string }, body: Record<string, unknown>
   if ([...sentSet.map(([k]) => k), ...(sentRemove as string[])].some((k) => KIND_KEYS.includes(k) || SERVER_KEYS.includes(k))) return bad;
   const set = sentSet as Entry[];
   const remove = sentRemove as string[];
-  await reportFilesRule({ a, set });
   const base = basesOf(body.base);
-  /* neither the last order number nor the last product id is ever removed: the next one would be one already given */
-  for (let i = remove.length - 1; i >= 0; i--) if (remove[i] === ORDER_NUMBER_KEY || remove[i] === PRODUCT_LAST_ID) remove.splice(i, 1);
+  /* the last product id is never removed: the next one would be one already given */
+  for (let i = remove.length - 1; i >= 0; i--) if (remove[i] === PRODUCT_LAST_ID) remove.splice(i, 1);
   const s: Save = { a, set, remove, sent: new Map(set.map((e) => [e[0], e])), base, unseen: unseenOf(set, base, namesVersions), rewritten: {}, refused: {}, stale: {}, planHeld: {} };
   const online = set.filter(([k]) => (ONLINE_KEYS as readonly string[]).includes(k));
 
@@ -86,10 +79,10 @@ export async function saveStore(a: { id: string }, body: Record<string, unknown>
     const asked = askedOf(s);
     /* a save of the products waits for an order being placed on the store, and takes again what the store
        sold online that the browser's copy has not seen. Any save that locks or writes a row a store order locks too
-       (the lists read FOR UPDATE below, the setup, design and pause, or one of the order's own keys) takes the same lock
+       (the lists read FOR UPDATE below, the setup, design and pause, or his products) takes the same lock
        first, before any row: a store order takes it and then those rows, so the two can never each hold what the other
        waits for (a deadlock that would fail one of them) */
-    if (online.length || s.sent.has("seen-orders") || s.sent.has(ORDER_NUMBER_KEY) || s.sent.has(PRODUCT_LAST_ID) || asked.length || s.unseen.length || touchesLive || touchedKeys(s).some((k) => ORDER_ROW_KEYS.includes(k))) await shopLock(client, a.id);
+    if (online.length || s.sent.has(PRODUCT_LAST_ID) || asked.length || s.unseen.length || touchesLive || touchedKeys(s).some((k) => ORDER_ROW_KEYS.includes(k))) await shopLock(client, a.id);
     /* one save of the account's lists, or of what decides whether the store is live (setup, design, pause; his first
        product finishes a step of the setup), at a time:
        a lock that exists before any row does, so a second device that also had no copy on the server ("") waits for
@@ -116,13 +109,9 @@ export async function saveStore(a: { id: string }, body: Record<string, unknown>
         const products = online.find(([k]) => k === "seen-products" && !Object.hasOwn(s.stale, k));
         if (products) await productStep(client, a, products[1], set);
       }
-      await ordersRule(s, client);
-      /* the uses his own orders count (his store preview's), as they are kept: one that is not kept counts none */
-      const orders = set.find(([k]) => k === "seen-orders");
-      if (orders) await countUses(client, a.id, usesMoved(parseList(await savedValue(client, a.id, orders[0], "hold"), cleanOrder), parseList(orders[1], cleanOrder)));
       await productIdRule(s, client);
-      /* the reports' history (server/reportData.ts): the status changes of his own orders and the stock changes of his
-         products in this save, against what the server has now, kept only with the save */
+      /* the reports' history (server/reportData.ts): the stock changes of his products in this save, against what the
+         server has now, kept only with the save */
       await noteMerchantSave(client, a.id, set);
       /* pictures this save names that the server cleared meanwhile: kept, and said (server/media.ts mediaGone) */
       gone = await mediaGone(client, a.id, set);

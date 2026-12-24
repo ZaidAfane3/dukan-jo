@@ -603,31 +603,21 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect((await list(s)).list.map((r: { number: number; mail: boolean }) => [r.number, r.mail])).toEqual([[5002, false], [none.number, false], [o.number, true]]);
   });
 
-  it("a hand order's last refund, its answer lost: the lists say it is refunded, until he changes its status himself", async () => {
+  it("a hand order's last refund makes it refunded with it, one of a part does not, and no second refund is written", async () => {
     const s = await store();
     const hand = (id: number, status: string) => ({ id, customer: "H", phone: "0790000000", status, channel: 0, pay: "cash", created: Date.now(), total: 20, items: [{ id: 1, name: "Oud", qty: 2, price: 10 }] });
     await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, 'seen-orders', $2)`, [s.id, JSON.stringify([hand(5003, "delivered"), hand(5004, "delivered")])]);
     const { askReturn } = await import("./returns");
-    const { GET } = await import("@/app/api/orders/route");
-    const facts = async (q: string) => (await (await GET(req(`/api/orders?${q}`, "GET", undefined, s.cookie))).json()).handFacts as Record<string, { allBack?: boolean }>;
     for (const [number, q] of [[5003, 2], [5004, 1]] as const) {
       const a = (await askReturn({ accountId: s.id, source: "hand", number }, { lines: [{ i: 0, q }], reason: "other" }, "merchant")) as { id: string };
       expect((await step(s, a.id, { step: "receive", stock: [true] })).status).toBe(200);
-      expect((await step(s, a.id, { step: "refund", amount: q * 10, pay: "cash" })).body.full).toBe(q === 2);
+      expect((await step(s, a.id, { step: "refund", amount: q * 10, pay: "cash" })).status).toBe(200);
+      /* its answer lost and sent again: nothing twice */
+      expect((await step(s, a.id, { step: "refund", amount: q * 10, pay: "cash" })).status).not.toBe(200);
     }
-    const full = async () => (await list(s)).list.map((r: { number: number; full?: boolean }) => [r.number, r.full === true]);
-    expect(await full()).toEqual([[5004, false], [5003, true]]);
-    for (const q of ["hand=1", "all=1"]) {
-      const f = await facts(q);
-      expect([f[5003]?.allBack, f[5004]?.allBack]).toEqual([true, undefined]);
-    }
-    /* put right and saved, then set back to delivered by him: his own choice from now on, and no second refund */
-    const { noteStatusMove } = await import("./reportData");
-    await noteStatusMove(pool as never, { accountId: s.id, orderNo: 5003, from: "delivered", to: "refunded", actor: "merchant", total: 20 });
-    expect(await full()).toEqual([[5004, false], [5003, false]]);
-    await noteStatusMove(pool as never, { accountId: s.id, orderNo: 5003, from: "refunded", to: "delivered", actor: "merchant", total: 20 });
-    expect(await full()).toEqual([[5004, false], [5003, false]]);
-    expect((await facts("hand=1"))[5003]?.allBack).toBeUndefined();
+    const { savedValue } = await import("./store/values");
+    const kept = JSON.parse((await savedValue(pool, s.id, "seen-orders"))!) as { id: number; status: string }[];
+    expect(kept.map((o) => [o.id, o.status])).toEqual([[5003, "refunded"], [5004, "delivered"]]);
     expect((await refunds(s)).map((r) => r.amount)).toEqual([20, 10]);
   });
 
