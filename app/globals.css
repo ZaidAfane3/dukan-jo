@@ -4641,6 +4641,9 @@ button[data-save-state="offline"] {
 [data-sf-cartcrumbs] button { opacity: 0.75; }
 [data-sf-cartcrumbs] button:hover { opacity: 1; text-decoration: underline; text-underline-offset: 4px; }
 [data-sf-cartwrap="page"] [data-sf-cartbox] [data-sf-cartcrumbs] + div { padding: 24px 16px 40px; }
+/* the order is placed: one column in the middle, and the page is no longer called the cart */
+[data-sf-cartwrap="page"] [data-sf-cartbox] [data-sf-cartcrumbs][data-step="done"] + div > div { max-width: 640px; margin-inline: auto; }
+[data-sf-cartwrap="page"] [data-sf-cartbox] [data-sf-cartcrumbs][data-step="done"] h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 [data-sf-cartwrap="page"] [data-sf-cartgrid] { max-width: 1240px; gap: 24px; }
 [data-sf-cartwrap="page"] [data-sf-cartmain] > div > ul { border: 1px solid color-mix(in srgb, var(--sf-text) 11%, transparent); border-radius: var(--sf-ri, 10px); padding: 20px; }
 [data-sf-cartwrap="page"] [data-sf-cartmain] > div > ul > li:last-child { padding-bottom: 0; }
@@ -5317,8 +5320,6 @@ button[data-save-state="offline"] {
 /* the cart page: the title, the names of the columns between two lines, a 112 picture, the row's parts in the middle of its
    height; no "Home / Cart" line over the box */
 [data-sf-fx~="safra"] [data-sf-cartcrumbs][data-step="cart"] { padding-top: 32px; }
-/* the thank-you after an order: a column in the middle, not boxes across the whole page */
-[data-sf-fx~="safra"] [data-sf-cartwrap="page"] [data-sf-cartcrumbs][data-step="done"] + div > div { max-width: 640px; margin-inline: auto; }
 [data-sf-fx~="safra"] [data-sf-cartcrumbs][data-step="cart"] p { display: none; }
 [data-sf-fx~="safra"] [data-sf-cartwrap="page"] [data-sf-cartgrid] { max-width: 945px; }
 [data-sf-fx~="safra"] [data-sf-cartgrid]::before { font-size: 34px; font-weight: 500; }
