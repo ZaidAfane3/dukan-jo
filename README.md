@@ -52,7 +52,7 @@ PostgreSQL.
   see (a refund, a cancel, one of his own orders saved late, or a change
   stamped just before midnight but saved after the closing) counts once, in a later month (`markedAt`). A month that
   ended but is not closed is worked out from its own days, stock at its end and the closed-carts line; a
-  month before the store opened says so («قبل افتتاح متجرك»). The tour keeps its status changes in its own storage
+  month before the store opened says so («قبل افتتاح متجرك»). The tour keeps its status changes in its own copy
   (`components/tourMoves.ts`) so its months follow the same rule. Report files and the Reports page cover this
   month (live, «الشهر الحالي · لم ينتهِ بعد») or any month, quarter or year: its closed months as saved («شهر مُقفل ·
   الأرقام محفوظة كما أُقفلت في …») added up, with the open month live when it is inside. A closed month's abandoned
@@ -138,7 +138,7 @@ Put them in `.env.local` for local work. The main ones:
 ```
 app/          Next.js App Router: website pages, dashboard, /design, /diwan, public stores ([slug]) and the API (app/api)
 components/   UI and shared logic: storefront/ (the store and its design JSON), designer/ (the store designer),
-              dash/ (dashboard parts), diwan/ (Diwan parts), site/ (website pages), the tour sandbox, the theme store
+              dash/ (dashboard parts), diwan/ (Diwan parts), site/ (website pages), store/ (reading and changing a store's data), the tour, the theme store
 server/       Server-side code: database schema, accounts and sessions, orders, media, emails, Diwan
 public/       Pictures, logos, theme pictures and the demo store's pictures
 scripts/      One-off tools run by hand: picture sizes, email pictures, email previews, after a database restore
@@ -186,13 +186,13 @@ A store in one language says them in its language the same way (what is kept in 
 names). The merchant's own pages (orders, invoices, reports) keep the main name. Products, info pages and the store's description
 say when a language is missing.
 
-**The tour (`/demo`)** uses a made-up perfume store, kept in the tab only (`components/demoSandbox.ts`, data in
-`components/demoData.ts`). The store designer opens in it but is view-only. Every dashboard feature shows sample data
+**The tour (`/demo`)** uses a made-up perfume store, with its own copy in the tab (`components/pageStorage.ts`, started by
+`components/demoSandbox.ts`, data in `components/demoData.ts`). The store designer opens in it but is view-only. Every dashboard feature shows sample data
 there: two years of orders (most in the last three months, so Reports can compare periods), new and returning
 customers, discounts, sizes and colours, brands, cost prices and SKUs, Bastah Ship / own courier / pickup, refunds, abandoned
 carts at every stage, cart reminders, customer notifications, pages, the bell, the Wallet.
 Its past months are closed in the browser with the same closing function (`components/tourClosedMonths.ts`, kept in
-the tab's storage).
+the same copy).
 A new dashboard feature gets its sample data in `demoData.ts` too (`components/demoData.test.ts` checks the basics).
 Nothing a visitor does in the tour is saved on the server.
 

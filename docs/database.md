@@ -44,7 +44,7 @@ docker compose up -d
 | Table | What it holds |
 | --- | --- |
 | `accounts` | Email (unique), name, mobile (unique, `+9627XXXXXXXX`), the password hash (scrypt, salted), created date. |
-| `sessions` | Sign-ins. The browser holds a random token in an http-only cookie (`bastah-session`; `dukkan-session` before the rename, still read, components/legacyNames.ts); the table keeps only its SHA-256. Lasts 60 days and is renewed while it is used. |
+| `sessions` | Sign-ins. The browser holds a random token in an http-only cookie (`bastah-session`); the table keeps only its SHA-256. Lasts 60 days and is renewed while it is used. |
 | `store_data` | Everything a store saves, one row per key (`seen-setup`, `seen-themes`, the store design, products, orders...). |
 
 ## How a store is saved
@@ -53,7 +53,8 @@ The server's copy is the store. A page asks for the values it shows (`components
 `GET /api/store/kinds?of=`) and keeps them in memory only. A change says what the merchant did, not the whole value:
 `POST /api/store/change/<kind>/<id>` does it on the store's own copy, all or none, in one transaction
 (`server/store/change.ts`), and answers with the values as they are now. The page says "saved" after that answer. A
-guest's store and the tour are kept in the browser, changed by the same rules (`components/store/backend.ts`).
+guest's store and the tour are kept in the browser (`components/pageStorage.ts`), changed by the same rules
+(`components/store/backend.ts`).
 
 ## API
 
@@ -68,10 +69,3 @@ guest's store and the tour are kept in the browser, changed by the same rules (`
 
 Requests that change something must come from the site itself (checked against the `Origin` header). Sign-up and
 log-in are rate-limited per visitor. Store data is capped at 3 MB per key and 20 MB per account.
-
-## Not done yet
-
-- Uploaded videos and large pictures are kept in the browser's IndexedDB (`components/storefront/mediaStore.ts`) and
-  are not on the server yet. They need file storage (S3 or Cloudflare R2, see `security-checklist.md`).
-- The settings page's profile and password forms don't change the account on the server yet.
-- There is no "forgot password" yet.
