@@ -556,7 +556,6 @@ const boardEn = {
   created: "Order created",
   noProducts: "Add products on the Products page first.",
   /* a store registered for sales tax whose page has not heard Bastah's tax rates yet (reportFacts.ts handOrderTax) */
-  taxWaiting: "Bastah's sales tax rates haven't loaded yet, so this order's products will be saved without a tax rate.",
 };
 export type BoardCopy = typeof boardEn;
 
@@ -701,7 +700,6 @@ export const boardCopy: Record<Lang, BoardCopy> = {
     note: "ملاحظة (اختياري)",
     created: "أُنشئ الطلب",
     noProducts: "أضف منتجات من صفحة المنتجات أولًا.",
-    taxWaiting: "لم تصل نسب ضريبة المبيعات من بسطة بعد، لذا ستُحفظ منتجات هذا الطلب دون نسبة ضريبة.",
   },
 };
 

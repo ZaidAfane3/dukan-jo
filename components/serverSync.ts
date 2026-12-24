@@ -17,8 +17,7 @@
 
 import { accountData, accountFrozen, accountValue, replaceAccountData, replaceAccountValue, restoreAccountValue, signedInAs, storageEventKey } from "./demoSandbox";
 import { oldName } from "./legacyNames";
-import { lastOrderNumber, ORDER_NUMBER_KEY } from "./orderNumbers";
-import { fitList, LIST_KEYS, listMarks, marksOf, mergeList, textMark, VALUE_MAX, VERSION_KEYS, withItemsOf, type ListMarks, deletionsUndone } from "./listMerge";
+import { fitList, LIST_KEYS, listMarks, marksOf, mergeList, textMark, VALUE_MAX, VERSION_KEYS, withItemsOf, type ListMarks } from "./listMerge";
 import { bounceIfSuspended } from "./suspended";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
@@ -26,50 +25,11 @@ import { changeNotKept } from "./undo";
 import { forgetNotSaved, noteGone, noteNotSaved, notePutBack, noteSaved, stamp } from "./notSaved";
 import { browserOnlyKey } from "./browserKeys";
 
-/* ---------------- the last order number ---------------- */
-
-/** Brings in the last order number given: store orders raise it on the server, and this browser's next order (his own, or
-    one from his preview) goes on from the higher one (components/orderNumbers.ts). Not while this browser's own waits to
-    go or is on its way. */
-export async function pullOrderNumber(): Promise<void> {
-  if (!signedInAs() || running || paused || !gate()) return;
-  try {
-    const r = await fetch(`/api/store?keys=${ORDER_NUMBER_KEY}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
-    if (r.status === 401 || r.status === 409) return lostSession();
-    /* another tab signed this browser out or in as someone else meanwhile: the answer is not this tab's account's */
-    if (!r.ok || halted) return;
-    const num = ((await r.json()) as { data?: Record<string, unknown> }).data?.[ORDER_NUMBER_KEY];
-    const mine = accountValue(ORDER_NUMBER_KEY);
-    if (typeof num === "string" && lastOrderNumber(num) > lastOrderNumber(mine) && !pending.has(ORDER_NUMBER_KEY) && !inOutbox(ORDER_NUMBER_KEY) && !running) restoreAccountValue(ORDER_NUMBER_KEY, num, mine);
-  } catch {
-    /* offline: the next check tries again */
-  }
-}
-
 /* The pages that show a key read it again: the same event a change made in another tab sends. Called once this browser
    holds the server's kept copy, so a page left open never saves its older one over it. Sent with no storageArea, it names
    the key as the pages do (demoSandbox.ts storageEventKey); another tab's change names it with the account in front, and
    every page hears both through storageEventIs. */
 const showAgain = (k: string) => window.dispatchEvent(new StorageEvent("storage", { key: k }));
-
-/* The key an open page can take from the server while it stays open: the last order number, read only when one is given
-   (components/orderNumbers.ts) */
-const LIVE_KEYS = new Set<string>([ORDER_NUMBER_KEY]);
-
-/** Takes the server's copy of the keys in `changed` (null: the server has none) into this browser while the page stays
-    open, nothing sent back: only when each of them is one an open page takes
-    live (LIVE_KEYS). False otherwise, or when one did not fit in this browser: the page has to load again to show the
-    rest (accounts.ts syncOnOpen). A key the
-    page changed meanwhile (no longer `was`) keeps that change, which goes with its own save. */
-export function takeLive(changed: Record<string, string | null>, was: Record<string, string | null | undefined>): boolean {
-  const keys = Object.keys(changed);
-  if (!keys.every((k) => LIVE_KEYS.has(k))) return false;
-  let all = true;
-  for (const k of keys) {
-    if (!restoreAccountValue(k, changed[k], was[k] ?? null) && accountValue(k) === (was[k] ?? null)) all = false;
-  }
-  return all;
-}
 
 /* ---------------- changed while the store was being asked for ----------------
    An answer of the server says how the store was when it was read, and a big one can take many seconds to arrive on a slow
@@ -872,9 +832,6 @@ function mergeStale(who: string | null, k: string, sent: string, theirs: Stale):
     /* the pages showing it read it again: the other device's items appear */
     if (next !== mine) showAgain(k);
     pending.set(k, next);
-    /* an order another device deleted and this one moved on is live: Bastah's record of its deletion goes */
-    const live = k === "seen-orders" ? deletionsUndone(theirs.value, next) : [];
-    if (live.length) void import("./orderDeletions").then((m) => live.forEach((id) => m.unlogDeletion(id)));
   } else {
     /* the page changed it meanwhile: that newer copy goes with the old version, comes back stale, and is merged then */
     pending.set(k, accountValue(k) ?? mine);
@@ -1060,9 +1017,6 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
        changed the key again since */
     for (const [k, v] of Object.entries(r.rewritten ?? {})) {
       if (typeof v !== "string" || typeof sent[k] !== "string" || !replaceAccountValue(k, v, sent[k])) continue;
-      /* his orders, where one he just added got another number (a store order took its number first: app/api/store):
-         the Orders page shows the kept list */
-      if (k === "seen-orders") showAgain(k);
     }
     for (const k of Object.keys(sent)) withPictureData.delete(k);
     /* saved, but naming pictures the server no longer has (app/api/store "gone"): customers would see an empty place, so he

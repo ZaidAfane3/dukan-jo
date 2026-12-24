@@ -29,7 +29,6 @@ import { SeenShipLogo, SeenShipMark } from "./SeenShip";
 import { loadSetup, type SavedSetup } from "./setup";
 import { setupProductNow, setupProductSaver } from "./setupProduct";
 import { leaveFirst, useChanged, useLeaveGuard } from "./leaveGuard";
-import { sendNow } from "./serverSync";
 import { useSaveHold } from "./saveHold";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { Tilt } from "./ui";

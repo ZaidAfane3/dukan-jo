@@ -25,6 +25,7 @@ const client = {
       const keys = (values[1] as string[]) ?? [];
       return { rows: keys.filter((k) => k in fake.stored).map((k) => ({ key: k, value: fake.stored[k] })) };
     }
+    if (/SELECT value FROM store_data WHERE account_id = \$1 AND key = \$2$/.test(sql)) return { rows: String(values[1]) in fake.stored ? [{ value: fake.stored[String(values[1])] }] : [] };
     if (/INSERT INTO store_rev/.test(sql)) return { rows: [{ rev: 1 }], rowCount: 1 };
     return { rows: [], rowCount: 0 };
   },
@@ -39,7 +40,7 @@ vi.mock("./stockAlerts", () => ({ noteStockAlerts: async () => {}, stockCrossing
 vi.mock("./nextOrderCodes", async (orig) => ({ ...(await orig<object>()), giveNextCode: async () => {}, nextCodesFollowOrder: async () => {} }));
 
 const { setStoreOrderStatus, confirmStoreOrderPayment } = await import("./storeOrders");
-const { noteMerchantSave, noteStatusMove, storeTax } = await import("./reportData");
+const { noteStatusMove, storeTax } = await import("./reportData");
 const { SALES_TAX_DEFAULTS } = await import("@/components/diwan/platformSettings");
 
 const inserts = (table: string) => fake.asked.filter((q: Asked) => new RegExp(`INSERT INTO ${table}\\b`).test(q.sql));
@@ -128,22 +129,11 @@ describe("store orders: every status change is kept, in its transaction", () => 
   });
 });
 
-describe("the merchant's own orders (his saves)", () => {
-  it("a new hand order, a status change and a refund, each by the merchant", async () => {
-    fake.stored["seen-orders"] = JSON.stringify([{ id: 2001, status: "pending", total: 20 }, { id: 2002, status: "delivered", total: 15.5 }]);
-    const set = [["seen-orders", JSON.stringify([{ id: 2001, status: "processing", total: 20 }, { id: 2002, status: "refunded", total: 15.5 }, { id: 2003, status: "pending", total: 9 }])]] as const;
-    await noteMerchantSave(client as never, "7", set);
-    expect(history()).toEqual([
-      { orderNo: 2001, store: null, source: "hand", field: "status", from: "pending", to: "processing", actor: "merchant" },
-      { orderNo: 2002, store: null, source: "hand", field: "status", from: "delivered", to: "refunded", actor: "merchant" },
-      { orderNo: 2003, store: null, source: "hand", field: "status", from: null, to: "pending", actor: "merchant" },
-    ]);
+describe("the merchant's own orders", () => {
+  it("a hand order refunded, by the merchant: its status and one refund of its total", async () => {
+    await noteStatusMove(client as never, { accountId: "7", orderNo: 2002, from: "delivered", to: "refunded", actor: "merchant", total: 15.5 });
+    expect(history()).toEqual([{ orderNo: 2002, store: null, source: "hand", field: "status", from: "delivered", to: "refunded", actor: "merchant" }]);
     expect(inserts("order_refunds").map((q) => q.values)).toEqual([["7", 2002, null, "hand", 15.5, "merchant"]]);
-  });
-
-  it("a save without orders reads and writes nothing", async () => {
-    await noteMerchantSave(client as never, "7", [["seen-setup", "{}"]]);
-    expect(fake.asked).toEqual([]);
   });
 
   it("no status change: no row", async () => {

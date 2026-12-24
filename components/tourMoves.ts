@@ -20,22 +20,12 @@ export function readTourMoves(): TourMove[] {
   }
 }
 
-/** Keeps one status change made in the tour (the Orders page); its own copy is what dropTourMove takes back on Undo */
-export function noteTourMove(m: TourMove): TourMove {
+/** Keeps one status change made in the tour (store/backend.ts, tourReturns.ts) */
+export function noteTourMove(m: TourMove): void {
   try {
     localStorage.setItem(MOVES, JSON.stringify([...readTourMoves(), m].slice(-MOVES_MAX)));
   } catch {
     /* storage full or blocked: the order is dated as it is now */
-  }
-  return m;
-}
-
-/** Takes back a change that was undone */
-export function dropTourMove(m: TourMove) {
-  try {
-    localStorage.setItem(MOVES, JSON.stringify(readTourMoves().filter((x) => !(x.id === m.id && x.at === m.at && x.to === m.to))));
-  } catch {
-    /* storage blocked */
   }
 }
 

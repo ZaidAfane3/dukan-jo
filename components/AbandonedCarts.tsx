@@ -12,7 +12,7 @@ import { brandName, content } from "./content";
 import { hoursAgoText } from "./jordanTime";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
-import { cleanOrder, parseList } from "./records";
+import { kindNow, reload } from "./store/memory";
 import { initialOf } from "./safe";
 import { usePageTitle } from "./pageTitle";
 import { merchantCall, onServer } from "./merchantApi";
@@ -629,12 +629,7 @@ export function AbandonedCarts() {
     if (demoActive()) {
       setTour(true);
       setTourCarts(readTourCarts());
-      try {
-        const orders = parseList(localStorage.getItem("seen-orders"), cleanOrder);
-        setTourNames(orders.map((o) => o.customer).slice(0, 9));
-      } catch {
-        /* the sample names stay */
-      }
+      void reload(["orders"]).then(() => setTourNames((kindNow("orders") ?? []).map((o) => o.customer).slice(0, 9)));
     } else setLive(onServer());
     return () => window.clearInterval(id);
   }, []);

@@ -18,8 +18,8 @@ import { REAL_STORE_ORDER } from "./orderSql";
 /* The merchant's Wallet and his Bastah Card, worked out from the store's own orders (the card's rules:
    components/bastahCard.ts).
 
-   What counts: the orders customers placed on the store (store_orders). An order the merchant added by hand lives only
-   in his own saved data (store_data "seen-orders"), which his browser writes, so it is not counted here. A card or CliQ
+   What counts: the orders customers placed on the store (store_orders). An order the merchant added by hand, or
+   from his own preview, is kept with his own data (store_data "seen-orders") and is not counted here. A card or CliQ
    order whose payment he has not marked received is a test order (components/storeNumbers.ts isTestOrder: nothing was
    charged) and is not counted either. */
 

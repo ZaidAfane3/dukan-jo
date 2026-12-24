@@ -5,9 +5,7 @@
    - each order line keeps what its product cost him, its sales tax rate (VAT) and its SKU as they were when the line
      was made (lineFacts), so a later change of the product never changes an old order;
    - the stock of every product, size and colour, flattened into "leaves" (stockLeaves), so any change between two saved
-     copies of the products is a list of moves (stockMoves) the stock history keeps;
-   - the status changes of the orders he keeps himself (handOrderMoves), found by comparing his saved list with the one he
-     sends.
+     copies of the products is a list of moves (stockMoves) the stock history keeps.
 
    Money is JOD to the fils. Prices are tax-included (owner, 19 Dec 2026): a line's VAT is worked out backwards from its
    price by whoever reads it, never added on top. */
@@ -194,36 +192,5 @@ export function stockMoves(before: unknown, after: unknown, only?: ReadonlySet<n
   for (const [k, was] of a)
     if (!b.has(k) && was.stock !== 0)
       out.push({ productId: was.productId, size: was.size, colour: was.colour, change: was.stock === null ? 0 : -was.stock, after: 0, added: false, ...(was.stock === null ? { fromUnlimited: true as const } : {}) });
-  return out;
-}
-
-/* ---------------- his own orders ---------------- */
-
-/** One status change of an order he keeps himself (added by hand, or from his store preview): `from` null when the order
-    is new in this save; `total` its total now (a refund keeps it) */
-export type HandMove = { orderNo: number; from: string | null; to: string; total: number };
-
-const orderNoOf = (x: Record<string, unknown>): number | null => (typeof x.id === "number" && Number.isSafeInteger(x.id) && x.id > 0 && x.id < 1e9 ? x.id : null);
-
-/** The status changes between his saved list of orders and the one he sends (`statuses`: the statuses an order can have;
-    anything else is not read). An order taken out of the list (deleted) is not a status change. */
-export function handOrderMoves(stored: unknown, incoming: unknown, statuses: readonly string[]): HandMove[] {
-  const was = new Map<number, string>();
-  for (const x of Array.isArray(stored) ? stored : []) {
-    const n = isObj(x) ? orderNoOf(x) : null;
-    if (n !== null && isObj(x) && typeof x.status === "string" && statuses.includes(x.status) && !was.has(n)) was.set(n, x.status);
-  }
-  const seen = new Set<number>();
-  const out: HandMove[] = [];
-  for (const x of Array.isArray(incoming) ? incoming : []) {
-    if (!isObj(x)) continue;
-    const n = orderNoOf(x);
-    if (n === null || seen.has(n) || typeof x.status !== "string" || !statuses.includes(x.status)) continue;
-    seen.add(n);
-    const from = was.has(n) ? (was.get(n) as string) : null;
-    if (from === x.status) continue;
-    const total = typeof x.total === "number" && Number.isFinite(x.total) && x.total >= 0 ? roundFils(x.total) : 0;
-    out.push({ orderNo: n, from, to: x.status, total });
-  }
   return out;
 }

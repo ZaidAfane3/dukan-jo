@@ -432,9 +432,10 @@ export async function keepMediaInUse(c: Query, accountId: string, values: string
 
 /** The pictures a save names that no longer exist and that its saved copy did not name (that was said then), by key:
     a file cleared while its page waited to be saved. Called inside the save's transaction, before its keys are written;
-    a sweep that is running is waited for. An order's copies of old photos are not looked at. */
+    a sweep that is running is waited for. An order's copies of
+    old photos are not looked at (PICTURE_KEYS has no orders). */
 export async function mediaGone(c: Query, accountId: string, set: [string, string][]): Promise<Record<string, string[]>> {
-  const named = set.flatMap(([k, v]) => ((PICTURE_KEYS[k] || k === "seen-design-draft") && k !== "seen-orders" && v.includes("/media/") ? [[k, Array.from(new Set(mediaIdsIn(v)))] as const] : []));
+  const named = set.flatMap(([k, v]) => ((PICTURE_KEYS[k] || k === "seen-design-draft") && v.includes("/media/") ? [[k, Array.from(new Set(mediaIdsIn(v)))] as const] : []));
   if (!named.length) return {};
   await sweepLock(c, accountId);
   const all = await c.query(`SELECT id FROM media WHERE id = ANY($1::text[])`, [named.flatMap(([, ids]) => ids)]);

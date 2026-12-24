@@ -2,7 +2,8 @@
    decimals), so the fee it starts from is written to the fils (never cut to 2 decimals), a fee typed with 3 decimals is
    accepted, and the total is added up in whole fils. */
 import { describe, expect, it } from "vitest";
-import { manualFeeOk, manualFeeText, manualTotal } from "./OrderBoard";
+import { manualFeeText } from "./OrderBoard";
+import { manualFeeOk, manualTotal } from "./store/manualOrder";
 
 describe("hand-added order: the delivery fee to the fils", () => {
   it("starts from the fee written to the fils, not rounded to 2 decimals", () => {

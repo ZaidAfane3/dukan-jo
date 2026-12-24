@@ -17,9 +17,8 @@ import { usePrefs } from "./Prefs";
 import { usePageTitle } from "./pageTitle";
 import { boardCopy, ordersCopy, piecesText, orderStatusName } from "./ordersContent";
 import { useOrderFilter } from "./OrderFilter";
-import { unlogDeletion } from "./orderDeletions";
 import { archiveHits, inArchive, type ArchiveSetting } from "./orderArchive";
-import { cleanOrder, orderMatches, parseList, type Order } from "./records";
+import { orderMatches, type Order } from "./records";
 import { serverMode } from "./notifications";
 import { serverRows } from "./useStoreOrders";
 import { usePublicSettings } from "./platformPublic";
@@ -32,19 +31,11 @@ import { shortText } from "./orderStock";
 import { changedOutside } from "./store/memory";
 import "./orders.css";
 import { EmptyState } from "./dash/EmptyState";
-import { storageEventIs } from "./demoSandbox";
+import { reload as reloadKinds, send, useKind } from "./store/memory";
+import { ownArchive } from "./store/ownOrders";
+import { notKept } from "./store/words";
 
-const KEY = "seen-orders";
 type Setting = ArchiveSetting & { chosen?: number | null };
-
-/* the orders he added himself (kept in this browser), checked again as they are read */
-function readLocal(): Order[] {
-  try {
-    return parseList(localStorage.getItem(KEY), cleanOrder);
-  } catch {
-    return [];
-  }
-}
 
 export function OrdersArchive() {
   const { lang } = usePrefs();
@@ -58,9 +49,13 @@ export function OrdersArchive() {
   const setting: Setting = server ?? platform.order_archive;
   const [rows, setRows] = useState<Row[]>([]);
   const [next, setNext] = useState<string | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [listState, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [more, setMore] = useState(false);
-  const [local, setLocal] = useState<Order[]>([]);
+  /* the orders he keeps himself */
+  const own = useKind("orders");
+  const local = own.shown;
+  const states = [listState, own.state];
+  const state = states.includes("failed") ? "failed" : states.includes("loading") ? "loading" : "ready";
   const [q, setQ] = useState("");
   /* the server's matches for the search among every archived store order (not only the pages loaded): the words they are
      for, the pages of them brought so far and where the next one starts; `failed`: the last page asked for did not come */
@@ -91,13 +86,7 @@ export function OrdersArchive() {
     setState("ready");
     return true;
   };
-  useEffect(() => {
-    setLocal(readLocal());
-    void load();
-    const onStorage = (e: StorageEvent) => storageEventIs(e, KEY) && setLocal(readLocal());
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  useEffect(() => void load(), []);
 
   /* a search while not every archived store order is loaded: the server finds them (a moment after the last key) */
   const part = !!next && serverMode();
@@ -167,14 +156,16 @@ export function OrdersArchive() {
       }
     } else {
       const now = Date.now();
-      const nextList = readLocal().map((x) => (x.id === row.id ? { ...x, archived: undefined, boardAt: now, deletedWhy: undefined } : x));
-      try {
-        localStorage.setItem(KEY, JSON.stringify(nextList));
-      } catch {
-        return toast(o.statusFailed, "", true);
+      const r = await send([{ op: "archive", kind: "orders", id: String(row.id), ids: [row.id], on: false }], {
+        show: (l) => (l as Order[]).map((x) => (x.id === row.id ? (ownArchive(x, false, setting, now) ?? x) : x)) as never,
+      });
+      if (r.result === "changed") {
+        /* put back already, or moved: said with where it is now */
+        const status = r.items?.orders?.[0]?.value?.status ?? row.status;
+        if (selected === keyOf(row)) setSelected(null);
+        return toast(b.backAlready.replace("{n}", String(row.id)).replace("{status}", o.statuses[status]), "", true);
       }
-      setLocal(nextList);
-      if (row.deletedWhy) unlogDeletion(row.id);
+      if (r.result !== "ok") return toast(r.result === "offline" ? notKept[lang].offline : o.statusFailed, "", true);
     }
     if (selected === keyOf(row)) setSelected(null);
     toast(b.backDone.replace("{n}", String(row.id)), row.status === "delivered" ? b.backDoneHint : b.backDoneHintIn(o.statuses[row.status]));
@@ -245,7 +236,13 @@ export function OrdersArchive() {
           {state === "failed" && (
             <p role="alert" className="mb-3 text-sm text-rose-600">
               {o.loadFailed}{" "}
-              <button type="button" onClick={() => { setState("loading"); void load(); }} className="font-semibold underline">{o.retry}</button>
+              <button type="button" onClick={() => {
+                if (listState === "failed") {
+                  setState("loading");
+                  void load();
+                }
+                if (own.state === "failed") void reloadKinds(["orders"]);
+              }} className="font-semibold underline">{o.retry}</button>
             </p>
           )}
 

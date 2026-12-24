@@ -27,7 +27,6 @@ import { arCount, countNum } from "./arCount";
 import { sameJson } from "./undo";
 import { useCategoryItems, XIcon } from "./productFields";
 import { tempId } from "./store/item";
-import { announceCategoryRenames } from "./categoryChanges";
 import { oneNameField, type StoreLanguage } from "./storeEnglish";
 import { langOr } from "./langs";
 export { oneNameField };

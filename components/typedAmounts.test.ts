@@ -7,7 +7,7 @@ import { cleanItemFields } from "@/app/api/diwan/marketplace/shape";
 import { jodOf } from "@/server/shopActions";
 import { plainAmount } from "./digits";
 import { cleanSetting } from "./diwan/platformSettings";
-import { manualFeeOk } from "./OrderBoard";
+import { manualFeeOk } from "./store/manualOrder";
 import { typedCount, typedMoney } from "./records";
 import { priceHint } from "./storefront/ShopFilters";
 

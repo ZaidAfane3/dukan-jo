@@ -75,7 +75,6 @@ export const words = {
 };
 /* "no-room": the parts of the store this browser has no room for, by name (the rest of its keys are not named) */
 const parts: Record<string, { en: string; ar: string }> = {
-  "seen-orders": { en: "orders you added yourself", ar: "الطلبات التي أضفتها بنفسك" },
 };
 export const noRoomParts = (lang: "en" | "ar", keys: readonly string[]): string => {
   const named = keys.flatMap((k) => (Object.hasOwn(parts, k) ? [parts[k][lang]] : []));

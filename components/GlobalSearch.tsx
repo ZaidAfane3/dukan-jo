@@ -8,7 +8,7 @@ import { foldText } from "./foldText";
 import { discountWords } from "./discountsContent";
 import { leaveFirst } from "./leaveGuard";
 import { usePrefs } from "./Prefs";
-import { cleanOrder, discountType, parseList, phoneDigits, productCategories, type Order } from "./records";
+import { discountType, phoneDigits, productCategories, type Order } from "./records";
 import { emailMatches } from "./safeEmail";
 import { findStoreOrder, loadStoreOrders, readInfoPages, SEARCH_OPEN, useStoreOrders } from "./searchSources";
 import { loadSetup } from "./setup";
@@ -95,15 +95,6 @@ const copy = {
 /* the one way every search compares words (foldText.ts) */
 const norm = foldText;
 
-/* Saved orders, cleaned the same way their own page cleans them (anything broken is left out) */
-function readOrders(): Record<string, unknown>[] {
-  try {
-    return parseList(localStorage.getItem("seen-orders"), cleanOrder) as unknown as Record<string, unknown>[];
-  } catch {
-    return [];
-  }
-}
-
 /** Every product he has with the text it is searched by, however many there are: only what the list shows is cut.
     `list`: his categories, so a product is found by either name of its category */
 export const productIndex = (products: Record<string, unknown>[], list: CategoryItem[] = []) =>
@@ -114,8 +105,6 @@ export const productIndex = (products: Record<string, unknown>[], list: Category
       return { id: String(p.id), name: String(p.name ?? ""), cats, hay: norm(`${p.name ?? ""}\n${p.nameAr ?? ""}\n${p.nameEn ?? ""}\n${categorySearchNames(cats, list).join("\n")}\n${p.brand ?? ""}`) };
     });
 
-type Local = { orders: Record<string, unknown>[] };
-const noLocal: Local = { orders: [] };
 
 function Spinner() {
   return (
@@ -134,13 +123,13 @@ export function GlobalSearch() {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [data, setData] = useState<Local>(noLocal);
   const store = useStoreOrders();
-  /* his discounts, products and categories, asked for once the search is used */
+  /* his discounts, products, categories and the orders he keeps himself, asked for once the search is used */
   const [used, setUsed] = useState(false);
   const { shown: discounts, state: discountsRead } = useKind("discounts", used);
   const { shown: his } = useKind("products", used);
   const { shown: cats } = useKind("categories", used);
+  const { shown: ownOrders } = useKind("orders", used);
   /* and his pages */
   const pagesKept = useKind("pages", used).value;
   const infoPages = useMemo(() => (used ? readInfoPages() : []), [used, pagesKept]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -151,21 +140,20 @@ export function GlobalSearch() {
      store's orders start loading now (not on the first key), and the list fetched is used again for the rest of the
      visit, refreshed in the background. */
   const refresh = () => {
-    setData({ orders: readOrders() });
     loadStoreOrders();
     setUsed(true);
-    void reload(["discounts", "products", "categories"]);
+    void reload(["discounts", "products", "categories", "orders"]);
   };
 
   /* Every record with the text it is searched by, worked out once per load and not on every key */
   const index = useMemo(() => {
-    /* the store's orders and those asked for by their number; an order kept in this browser with the same number opens
+    /* the store's orders and those asked for by their number; one of his own with the same number opens
        the store's one anyway (Orders.tsx), so it is shown once */
     const storeOrders = new Map<number, Order>();
     store.orders.forEach((o) => storeOrders.set(o.id, o));
     Object.values(store.numbers).forEach((o) => typeof o === "object" && storeOrders.set(o.id, o));
     const orders = [
-      ...data.orders.filter((o) => !storeOrders.has(Number(o.id))).map((o) => ({ o, store: false })),
+      ...ownOrders.filter((o) => !storeOrders.has(o.id)).map((o) => ({ o: o as unknown as Record<string, unknown>, store: false })),
       ...[...storeOrders.values()].map((o) => ({ o: o as unknown as Record<string, unknown>, store: true })),
     ]
       .slice(0, 1000)
@@ -183,7 +171,7 @@ export function GlobalSearch() {
     const coupons = discounts.map((x) => ({ x, hay: norm(`${x.code}\n${x.name}`) }));
     const pagesIndex = infoPages.map((p) => ({ p, title: norm(`${p.title.en}\n${p.title.ar}`), body: norm(`${p.content.en}\n${p.content.ar}`) }));
     return { orders, products, coupons, infoPages: pagesIndex };
-  }, [data, his, cats, discounts, infoPages, store.orders, store.numbers]);
+  }, [his, cats, discounts, ownOrders, infoPages, store.orders, store.numbers]);
 
   const t = norm(q);
   /* a number typed (with or without "#"): an order older than those fetched is asked for by it */

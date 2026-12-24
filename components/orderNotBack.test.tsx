@@ -30,7 +30,7 @@ describe("pieces that could not go back to stock", () => {
   it("every move says them too, and a deletion", () => {
     const s = src("Orders.tsx");
     expect(s.match(/= await setOrderStatus\([^)]*, stuck\)/g)).toHaveLength(3);
-    expect(s.match(/sayNotBack\((stuck|m\.notBack)/g)).toHaveLength(4);
+    expect(s.match(/sayNotBack\((stuck|stockLines\(r\.data\.notBack)/g)).toHaveLength(4);
   });
 });
 

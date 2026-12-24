@@ -1,7 +1,7 @@
 import { timeoutSignal } from "./timeoutSignal";
 import { sendChange } from "./sendChange";
 import { accountData, demoActive, freezeAccount, replaceAccountData, signedInAs, signInAs, storedValue } from "./demoSandbox";
-import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, holdStore, leaveWithoutAsking, noteNoRoom, pauseSaves, removedHere, renameAccount, resendOldPictures, resumeSaves, sayNoRoom, sendAllWaiting, stopSaves, takeLive, waitingKeys, watchChanges, whenSignedOut } from "./serverSync";
+import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, holdStore, leaveWithoutAsking, noteNoRoom, pauseSaves, removedHere, renameAccount, resendOldPictures, resumeSaves, sayNoRoom, sendAllWaiting, stopSaves, waitingKeys, watchChanges, whenSignedOut } from "./serverSync";
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
 import { loadDrafts } from "./ticketDrafts";
 import { keepUnsavedWork, releaseTab, tabState } from "./oneTab";
@@ -674,8 +674,7 @@ function watchSession() {
 }
 
 /* Once per tab, when a page opens with an account signed in: checks the session is still good and brings in what the
-   store has on the server, in case it was changed on another device. If anything differs, the page loads again with it,
-   unless only keys an open page takes live differ (serverSync.ts takeLive): those are taken without a reload. */
+   store has on the server, in case it was changed on another device. If anything differs, the page loads again with it. */
 let checked = false;
 export async function syncOnOpen() {
   /* Diwan's pages are staff pages: never a merchant's */
@@ -796,14 +795,6 @@ export async function syncOnOpen() {
     pictures();
   };
   if (same) return holdsAll();
-  /* only the last order number differs (a customer ordered meanwhile): taken while the page stays open. Loading the page
-     again for it threw away what the merchant had already done on it meanwhile. */
-  const changed = Object.fromEntries(
-    Array.from(new Set([...Object.keys(local), ...Object.keys(server)]))
-      .filter((k) => local[k] !== server[k])
-      .map((k) => [k, server[k] ?? null]),
-  );
-  if (takeLive(changed, local)) return holdsAll();
   holdStore(server, data, versions, kept);
   /* all that differs is what this browser has no room for: loading again would change nothing */
   const now = accountData();

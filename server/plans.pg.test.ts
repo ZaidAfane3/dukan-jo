@@ -264,8 +264,9 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     const cookie = await signIn(s.id);
     for (let i = 0; i < 5; i++) await order(s.slug);
     await daysAgo(s.id, 3);
-    const hand = { id: "h1", number: 5001, name: "By hand", items: [{ id: 1, name: "P1", qty: 1, price: 5 }], total: 5, status: 0, createdAt: Date.now() };
-    const r = await save(cookie, { "seen-orders": [hand] });
+    const { POST: change } = await import("@/app/api/store/change/[kind]/[id]/route");
+    const hand = { customer: "By hand", phone: "0791234567", way: "pickup", pay: "cash", lines: [{ id: 1, qty: 1 }] };
+    const r = await change(req("/api/store/change/orders/nbyhand0001", "POST", { do: [{ op: "add", kind: "orders", id: "nbyhand0001", value: hand, expect: 5 }] }, cookie));
     expect(r.status).toBe(200);
     expect((await stored(s.id, "seen-orders")).length).toBe(1);
     expect((await pool.query(`SELECT count(*)::int AS n FROM store_orders WHERE account_id = $1`, [s.id])).rows[0].n).toBe(5);

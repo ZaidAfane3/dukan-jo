@@ -238,42 +238,12 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
     expect((await ask(s, [op("remove", a, { was: { ...made, used: 1 } })])).status).toBe(200);
   });
 
-  it("orders of his store preview, kept with his own orders: each counts once, sent twice too, and gives it back", async () => {
-    const [a, b] = [id(), id()];
-    const s = await store([row(a, "AAA"), row(b, "BBB")]);
-    const mine = (number: number, more: object = {}) => ({ id: number, customer: "Sara", phone: "0791234567", total: 9, items: [{ id: 1, name: "Oud", qty: 1, price: 10 }], status: "pending", channel: 1, held: false, created: 1_798_000_000_000 + number, discounts: [{ id: a, code: "AAA" }], ...more });
-    const keep = (orders: object[], base?: string) => put(s, { set: { "seen-orders": JSON.stringify(orders) }, ...(base === undefined ? {} : { base: { "seen-orders": base } }) });
-    const uses = async () => (await list(s)).map((c) => c.used);
-    const first = await keep([mine(1001)], "");
-    expect([first.status, await uses()]).toEqual([200, [1, 0]]);
-    /* the same again, its answer lost */
-    await keep([mine(1001)], "");
-    expect(await uses()).toEqual([1, 0]);
-    /* a second tab, from the same start: both orders are kept, each counted */
-    const now = first.body.versions?.["seen-orders"] as string;
-    expect((await keep([mine(1002, { discounts: [b] }), mine(1001)], now)).status).toBe(200);
-    expect(await uses()).toEqual([1, 1]);
-    const { valueVersion } = await import("../storeVersion");
-    const { savedValue } = await import("./values");
-    const step = async (orders: object[]) => {
-      expect((await keep(orders, valueVersion((await savedValue(pool, s.id, "seen-orders")) ?? ""))).status).toBe(200);
-      return uses();
-    };
-    expect(await step([mine(1002, { discounts: [b] }), mine(1001, { status: "cancelled" })])).toEqual([0, 1]);
-    expect(await step([mine(1002, { discounts: [b] }), mine(1001)])).toEqual([1, 1]);
-    expect(await step([mine(1002, { discounts: [b], status: "refunded" }), mine(1001, { status: "delivered" })])).toEqual([1, 0]);
-    /* one kept as stale is not written, so it counts nothing */
-    const stale = await keep([mine(1003)], "another");
-    expect(stale.body.stale ?? stale.body.result).toBeTruthy();
-    expect(await uses()).toEqual([1, 0]);
-  });
-
   it("the old way in is shut: a save naming the discounts is refused whole, one without them goes through", async () => {
     const s = await store([row(id(), "AAA")]);
     const before = await saved(s);
-    for (const body of [{ set: { "seen-coupons": "[]", "seen-reports": "[]" } }, { remove: ["seen-coupons"] }]) expect(await put(s, body)).toEqual({ status: 400, body: { result: "invalid" } });
+    for (const body of [{ set: { "seen-coupons": "[]", "seen-example-list": "[]" } }, { remove: ["seen-coupons"] }]) expect(await put(s, body)).toEqual({ status: 400, body: { result: "invalid" } });
     expect(await saved(s)).toEqual(before);
-    expect((await put(s, { set: { "seen-reports": "[]" }, base: { "seen-reports": "" } })).status).toBe(200);
+    expect((await put(s, { set: { "seen-example-list": "[]" }, base: { "seen-example-list": "" } })).status).toBe(200);
   });
 
   it("a long Save whose answer was lost, then only its code changed: the new code is kept", async () => {

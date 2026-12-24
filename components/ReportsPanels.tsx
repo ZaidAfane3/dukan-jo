@@ -3,7 +3,7 @@
 /* «إدارة التقارير» and «إنشاء تقرير» on the Reports page (components/Reports.tsx), from the mock-up's
    wip/home-products-reports.js section 14: two side panels over the page, and the toasts they leave.
 
-   Creating a report keeps it in his list (reportFiles.ts, "seen-reports", on his other devices too) and makes its file
+   Creating a report keeps it in his list (store/reports.ts, on his other devices too) and makes its file
    at once: a real CSV download, or the print window on a clean report page where "Save as PDF" makes the PDF; then
    «إدارة التقارير» opens with it at the top of the list. «تنزيل» in
    the list makes the file again from the numbers as they are now; «حذف» takes it out of the list. Both panels are there
@@ -14,7 +14,7 @@ import { usePlan } from "./planClient";
 import { cleanLine } from "./safe";
 import { leaveFirst, useChanged, useLeaveGuard } from "./leaveGuard";
 import { reportsCopy } from "./reportsContent";
-import { downloadCsv, OFFERED_RANGES, PICKED_RANGE, printReport, readReports, reportFileName, reportPeriod, reportTable, REPORTS_KEY, withReport, writeReports, type ReportInputs, type SavedReport } from "./reportFiles";
+import { downloadCsv, OFFERED_RANGES, PICKED_RANGE, printReport, reportFileName, reportPeriod, reportTable, type ReportInputs, type SavedReport } from "./reportFiles";
 import { columnsOf, pickedColumns, TYPE_ORDER } from "./reportColumns";
 import { ColumnPicker, ColumnSummary } from "./ReportColumnPicker";
 import { hiddenColumns, inTypeOrder, pickedOnly, quickColumns, shownColumns } from "./reportPicker";
@@ -22,8 +22,14 @@ import { jordanParts, dateText } from "./jordanTime";
 import type { Period } from "./storeNumbers";
 import { EmptyState } from "./dash/EmptyState";
 import { Select } from "./dash/Select";
+import { Skeleton } from "./Skeleton";
 import { ToastHost, toast as showToast } from "./dash/Toast";
-import { storageEventIs } from "./demoSandbox";
+import type { Outcome } from "./store/backend";
+import { tempId } from "./store/item";
+import { addItem, removeItem, setItem, useKind } from "./store/memory";
+import { KindFailed, notKept } from "./store/words";
+import { StatefulButton } from "./StatefulButton";
+import { useSaid, useSending } from "./useSending";
 import "./reportPanel.css";
 
 /* the longest name a saved report may have */
@@ -65,7 +71,7 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
   /* his plan has no costs and profit: their columns are in no file, picker or count here (reportColumns.ts PROFIT_COLUMNS) */
   const plan = usePlan();
   const noProfit = !!plan && !plan.features.reportProfit;
-  const [list, setList] = useState<SavedReport[]>([]);
+  const { state, shown: list } = useKind("reports");
   /* the reports whose files are being made (their download buttons wait; one each, so another's press frees none) */
   const [making, setMaking] = useState<ReadonlySet<number>>(() => new Set());
   const startMaking = (id: number) => setMaking((m) => new Set(m).add(id));
@@ -77,14 +83,6 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
     });
   /* the report «تعديل» opened in the create panel (its type, period, format and columns), null for a new one */
   const [editing, setEditing] = useState<SavedReport | null>(null);
-
-  /* the list as kept now: read when a panel opens and when another tab (or the server's copy) changes it */
-  useEffect(() => {
-    setList(readReports());
-    const onStorage = (e: StorageEvent) => storageEventIs(e, REPORTS_KEY) && setList(readReports());
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [open]);
 
   /* the toasts they leave, in the shared stack (components/dash/Toast.tsx), for 3.6s */
   const toast = useCallback((title: string, line: string, bad?: boolean) => {
@@ -103,20 +101,29 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
     return true;
   };
 
-  const create = async (v: ReportChoice) => {
-    /* an edit keeps the report's id (its place in the list); no file is made, he downloads it when he wants */
+  /* `id`: the form's own. The outcome when it was not kept: the form says why and stays. */
+  const create = async (v: ReportChoice, id: string): Promise<Outcome> => {
+    /* an edit keeps the report's id (its place in the list); no file is made, he downloads it when he wants. One deleted
+       meanwhile comes back at the top, so the edit is never lost. */
     if (editing) {
-      const r: SavedReport = { ...editing, ...v };
-      writeReports(withReport(readReports(), r));
-      setList(readReports());
+      const was = await setItem("reports", editing, { ...editing, period: undefined, ...v });
+      const gone = was.result === "changed" && was.items?.reports?.some((x) => !x.value);
+      const kept = gone ? await addItem("reports", id, v) : was;
+      if (kept.result !== "ok") return kept;
       setEditing(null);
       setOpen("manage");
-      return toast(w.updated, r.name);
+      toast(w.updated, v.name);
+      return kept;
     }
-    const r: SavedReport = { id: Date.now(), ...v };
-    const next = [r, ...readReports()];
-    writeReports(next);
-    setList(readReports());
+    const kept = await addItem("reports", id, v);
+    if (kept.result !== "ok") return kept;
+    /* as it is kept: its id is the time it was made */
+    const r = kept.items?.reports?.find((x) => x.value)?.value;
+    if (r) void made(r);
+    else setOpen("manage");
+    return kept;
+  };
+  const made = async (r: SavedReport) => {
     /* he lands in «إدارة التقارير» with the new report at the top of his list (owner, 20 Dec 2026) */
     setOpen("manage");
     /* its row in the list waits while the file is made, like «تنزيل» (no second file from a press meanwhile) */
@@ -142,10 +149,9 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
     }
   };
 
-  const remove = (r: SavedReport) => {
-    writeReports(readReports().filter((x) => x.id !== r.id));
-    setList(readReports());
-    toast(w.deleted, r.name);
+  const remove = async (r: SavedReport) => {
+    const out = await removeItem("reports", r.id);
+    toast(out.result === "ok" ? w.deleted : notKept[lang][out.result], r.name, out.result !== "ok");
   };
 
   return (
@@ -162,6 +168,7 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
           {open === "manage" ? (
             <Manage
               list={list}
+              state={state}
               lang={lang}
               noProfit={noProfit}
               making={making}
@@ -258,7 +265,7 @@ function Drawer({ label, onClose, closeLabel, bare, children }: { label: string;
 export const savedReportDay = (t: number, lang: "ar" | "en") =>
   dateText(t, lang, "dayShort");
 
-function Manage({ list, lang, noProfit, making, onDownload, onDelete, onEdit, onCreate }: { list: SavedReport[]; lang: "ar" | "en"; noProfit: boolean; making: ReadonlySet<number>; onDownload: (r: SavedReport) => void; onDelete: (r: SavedReport) => void; onEdit: (r: SavedReport) => void; onCreate: () => void }) {
+function Manage({ list, state, lang, noProfit, making, onDownload, onDelete, onEdit, onCreate }: { list: SavedReport[]; state: "loading" | "ready" | "failed"; lang: "ar" | "en"; noProfit: boolean; making: ReadonlySet<number>; onDownload: (r: SavedReport) => void; onDelete: (r: SavedReport) => void; onEdit: (r: SavedReport) => void; onCreate: () => void }) {
   const w = reportsCopy[lang].files;
   const day = (t: number) => savedReportDay(t, lang);
   /* how many of the columns offered now the report has (a hidden step-1 column it keeps is not counted), as the create
@@ -271,7 +278,11 @@ function Manage({ list, lang, noProfit, making, onDownload, onDelete, onEdit, on
   return (
     <>
       <div className="body">
-        {list.length ? (
+        {state === "failed" ? (
+          <KindFailed lang={lang} kinds={["reports"]} />
+        ) : state === "loading" ? (
+          <Skeleton className="h-16 w-full" />
+        ) : list.length ? (
           <ul className="rp-rl">
             {list.map((r) => (
               <li key={r.id}>
@@ -348,10 +359,10 @@ const PDF = 1;
     the columns he ticked */
 type ReportChoice = { name: string; section: number; range: number; format: number; period?: Period; columns: string[] };
 
-function CreateForm({ lang, noProfit, initial, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; noProfit: boolean; initial: SavedReport | null; onCancel: () => void; onCreate: (v: ReportChoice) => void; firstAt: number | null }) {
+function CreateForm({ lang, noProfit, initial, onCancel, onCreate, firstAt }: { lang: "ar" | "en"; noProfit: boolean; initial: SavedReport | null; onCancel: () => void; onCreate: (v: ReportChoice, id: string) => Promise<Outcome>; firstAt: number | null }) {
   const w = reportsCopy[lang].files;
-  /* the starting values: the first type, this month, a CSV; editing: the report's own (readReports reads a period no
-     longer offered as this month) */
+  /* the starting values: the first type, this month, a CSV; editing: the report's own (a period no longer offered is
+     read as this month) */
   const [name, setName] = useState(initial?.name ?? "");
   const [section, setSection] = useState(initial?.section ?? 0);
   const [range, setRange] = useState(initial && OFFERED_RANGES.includes(initial.range) ? initial.range : OFFERED_RANGES[0]);
@@ -385,7 +396,10 @@ function CreateForm({ lang, noProfit, initial, onCancel, onCreate, firstAt }: { 
   /* the columns he had ticked for each type he left, so going back to it finds them as they were (owner, 22 Dec 2026) */
   const left = useRef<Record<number, string[]>>({});
   const [bad, setBad] = useState(false);
-  useLeaveGuard(useChanged([name, section, picked ?? range, format, columns]));
+  const form = useSending();
+  const [id] = useState(tempId);
+  const [why, setWhy] = useSaid([name, section, picked ?? range, format, columns]);
+  useLeaveGuard(useChanged([name, section, picked ?? range, format, columns]) && !form.saved, form.busy);
   const input = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLElement>(null);
   const playTimer = useRef<number | undefined>(undefined);
@@ -406,7 +420,7 @@ function CreateForm({ lang, noProfit, initial, onCancel, onCreate, firstAt }: { 
     playTimer.current = window.setTimeout(() => el.classList.remove("is-playing"), 1300);
   }, [format]);
   useEffect(() => () => window.clearTimeout(playTimer.current), []);
-  const submit = (e?: React.FormEvent) => {
+  const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const clean = cleanLine(name.replace(/\s+/g, " "), REPORT_NAME_MAX);
     if (clean.length < 2) {
@@ -420,7 +434,8 @@ function CreateForm({ lang, noProfit, initial, onCancel, onCreate, firstAt }: { 
     const ticked = inTypeOrder(section, initial && !mine ? columns : [...shown, ...(initial ? hidden : [])]);
     if (!pickedOnly(section, ticked).length) return showToast({ title: w.picker.needOne, tone: "bad", duration: 2400 });
     /* a fixed period keeps no `period` (an edit from a picked one to a fixed one drops it) */
-    onCreate({ name: clean, section, range, format, period: range >= PICKED_RANGE && picked ? picked : undefined, columns: ticked });
+    const r = await form.send(() => onCreate({ name: clean, section, range, format, ...(range >= PICKED_RANGE && picked ? { period: picked } : {}), columns: ticked }, id), (x) => x.result === "ok");
+    if (r && r.result !== "ok") setWhy(notKept[lang][r.result]);
   };
   const typed = name.trim();
   const meta = `${w.types[section]} · ${range >= PICKED_RANGE && picked ? reportsCopy[lang].periodName(picked) : w.ranges[range]}`;
@@ -585,9 +600,10 @@ function CreateForm({ lang, noProfit, initial, onCancel, onCreate, firstAt }: { 
           </div>
           {/* what the file will hold: always in view, just above «إنشاء تقرير» (owner, 20 Dec 2026) */}
           <ColumnSummary key={section} lang={lang} section={section} columns={shown} />
+          {why && <p className="rp-err" role="alert">{why}</p>}
         </div>
         <footer className="rp-foot">
-          <button className="rp-create" type="submit">{initial ? w.saveEdit : w.createTitle}</button>
+          <StatefulButton className="rp-create" type="submit" state={form.state}>{initial ? w.saveEdit : w.createTitle}</StatefulButton>
           <button className="rp-cancel" type="button" onClick={onCancel}>{w.cancel}</button>
         </footer>
       </form>

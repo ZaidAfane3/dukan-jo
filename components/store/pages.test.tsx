@@ -118,8 +118,13 @@ describe("the reminders", () => {
 /* pages too big to draw here */
 describe("the other pages", () => {
   const read = (f: string) => readFileSync(path.resolve(__dirname, "../..", f), "utf8");
-  it.each(["components/Dashboard.tsx", "components/Invoices.tsx", "components/InvoiceSheet.tsx", "components/Onboarding.tsx", "app/store/StorePreview.tsx"])("%s says when it could not be read", (f) => {
+  it.each(["components/Dashboard.tsx", "components/Invoices.tsx", "components/InvoiceSheet.tsx", "components/Onboarding.tsx", "app/store/StorePreview.tsx", "components/ReportsPanels.tsx"])("%s says when it could not be read", (f) => {
     expect(read(f)).toContain("<KindFailed ");
+  });
+  it("a visitor's checkout loads nothing that asks for the merchant's store", () => {
+    const code = read("components/storefront/Cart.tsx");
+    expect(code).toContain('await import("./previewCheckout")');
+    for (const [line] of code.matchAll(/^import .*(?:store\/|previewCheckout|serverSync).*$/gm)) expect(line).toMatch(/^import type /);
   });
   it("the designer says neither open nor closed before it knows", () => {
     expect(read("components/designer/Designer.tsx")).toMatch(/isOpen && pauseRead !== "ready" \? \([^)]*null\s*\) : isOpen && closed \?/);

@@ -17,19 +17,24 @@ const url = process.env.DATABASE_URL ?? "";
 const ok = process.env.LOCAL_PG === "1" && /@(127\.0\.0\.1|localhost)(:\d+)?\/\w*_test$/.test(url);
 const HOST = "localhost:3999";
 
-/* every query sent, and the next one whose words match fails, or is done with its answer lost */
+/* every query sent, and the next one whose words match fails, or is done with its answer lost. A COMMIT: only of a change
+   that kept its answer, never of a sweep that runs beside it. */
 const sent: string[] = [];
+const answered = new WeakSet<pg.Client>();
 let fail: RegExp | null = null;
 let lose: RegExp | null = null;
 const send = pg.Client.prototype.query as (...a: unknown[]) => unknown;
 (pg.Client.prototype as { query: unknown }).query = function (this: pg.Client, ...a: unknown[]) {
   const text = String(typeof a[0] === "string" ? a[0] : ((a[0] as { text?: string })?.text ?? ""));
   sent.push(text);
-  if (lose?.test(text)) {
+  if (/^BEGIN/.test(text)) answered.delete(this);
+  if (/INSERT INTO request_answers/.test(text)) answered.add(this);
+  const beside = /^COMMIT/.test(text) && !answered.has(this);
+  if (!beside && lose?.test(text)) {
     lose = null;
     return (send.apply(this, a) as Promise<unknown>).then(() => Promise.reject(new Error("lost")));
   }
-  if (!fail?.test(text)) return send.apply(this, a);
+  if (beside || !fail?.test(text)) return send.apply(this, a);
   fail = null;
   const done = a[a.length - 1];
   const e = new Error("forced");
@@ -148,21 +153,6 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     await pool?.end();
   });
 
-  it("while they still wait: both ways in refuse them, and the whole save takes them as before", async () => {
-    const s = await store();
-    (SOON as Kind[]).push(...waiting);
-    try {
-      expect(waiting).toEqual(expect.arrayContaining(["orders", "reports"]));
-      expect(await add(s)).toEqual({ status: 400, body: { result: "invalid" } });
-      const { GET } = await import("@/app/api/store/kinds/route");
-      expect((await GET(req(s, "/api/store/kinds?of=orders,reports", "GET"))).status).toBe(400);
-      const { PUT } = await import("@/app/api/store/route");
-      expect((await PUT(req(s, "/api/store", "PUT", { set: { "seen-orders": "[]", "seen-order-last-number": "1000", "seen-reports": "[]" } }))).status).toBe(200);
-    } finally {
-      open();
-    }
-  });
-
   /* ---------------- a new one ---------------- */
 
   it("one he adds: his saved prices, the next number, its first step, and no stock or use", async () => {
@@ -177,7 +167,7 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     expect((await add(s, { value: { customer: "A" } })).status).toBe(400);
     expect((await add(s, { expect: 21 })).body.result).toBe("changed");
     expect(await orders(s)).toHaveLength(1);
-  });
+  }, 30_000);
 
   it("one form is one order: sent twice, sent again once its answer is forgotten, and with other words while it is new", async () => {
     const s = await store();

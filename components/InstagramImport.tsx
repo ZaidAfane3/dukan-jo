@@ -40,7 +40,6 @@ import type { Op } from "./store/ops";
 import { notKept } from "./store/words";
 import { toast } from "./dash/Toast";
 import { merchantMoney } from "./moneyText";
-import { productsCopy } from "./productsContent";
 import { Skeleton } from "./Skeleton";
 import { CountUp } from "./ShipSpeed";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";

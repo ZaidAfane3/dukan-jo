@@ -25,11 +25,12 @@ import { checkMedia, storageFull } from "./media";
 import { kindOfMime, stripMetadata } from "./mediaBytes";
 import { emailNotice, notify } from "./notify";
 import { orderForEmail } from "./orderEmailData";
-import { handAllBackSql, notePartRefund, noteStockMoves } from "./reportData";
+import { notePartRefund, noteStockMoves } from "./reportData";
 import { readSetting } from "./settings";
 import { syncShopLocked } from "./shops";
 import { changeStatusIn, inTransaction, merchantRow, returnedOf, shopLock, type StatusWas, type StockLine } from "./storeOrders";
-import { bumpRev, changeValue, savedValue } from "./store/values";
+import { refundOwnOrder } from "./store/ownOrders";
+import { bumpRev, changeValue, savedValue, saveLock } from "./store/values";
 import { roundFils } from "@/components/moneyText";
 import { langOr } from "@/components/langs";
 
@@ -48,8 +49,8 @@ import { langOr } from "@/components/langs";
    - «أعدت المبلغ» (refundReturn) writes one refund row naming its lines (order_refunds.lines), which the home page, Reports,
      its files and the closed months count on its own day (components/storeNumbers.ts backEntries). With the order's last
      piece the order itself becomes refunded, in the same transaction, with nothing more taken off.
-   An order he added himself never took any stock (it has none to give back) and is kept in his browser's list: its page
-   marks it refunded there (\`full\` in the answer).
+   An order he added himself never took any stock (it has none to give back): with its last piece it becomes refunded in his
+   saved list, in the same transaction (store/ownOrders.ts refundOwnOrder).
    Bastah holds no money: he gives it back himself, by CliQ or in cash, and records it here.
 
    Diwan's switch (platform setting 'order_returns') off: every request is refused, nothing is deleted. */
@@ -406,9 +407,6 @@ export type MerchantReturn = {
   stock: boolean;
   /** the customer is emailed each step; false: the order has no email, so the merchant tells him himself */
   mail: boolean;
-  /** an order he added himself: its last piece came back with a return like this, and he has not changed its status
-      since, so it is refunded in his list too (server/reportData.ts handAllBackSql, components/handRefunds.ts) */
-  full?: boolean;
   /** a card or CliQ order whose payment he has not marked received: that comes first */
   unpaid?: boolean;
   created: number;
@@ -417,7 +415,7 @@ export type MerchantReturn = {
   refunded?: number;
 };
 
-const COLS = `r.id, r.order_no, r.source, r.opened_by, r.status, r.lines, r.reason, r.note, r.refuse_reason, r.amount, r.pay, r.created_at, r.answered_at, r.received_at, r.refunded_at, ${handAllBackSql("r")} AS hand_back`;
+const COLS = `r.id, r.order_no, r.source, r.opened_by, r.status, r.lines, r.reason, r.note, r.refuse_reason, r.amount, r.pay, r.created_at, r.answered_at, r.received_at, r.refunded_at`;
 
 function rowOf(r: Record<string, unknown>, o: Found, photos: string[]): MerchantReturn {
   const lines = cleanReturnLines(r.lines) ?? [];
@@ -449,7 +447,6 @@ function rowOf(r: Record<string, unknown>, o: Found, photos: string[]): Merchant
     ...(returnPay(r.pay) ? { pay: returnPay(r.pay) as ReturnPay } : {}),
     stock: o.source === "store",
     mail: o.mail,
-    ...(r.hand_back === true ? { full: true } : {}),
     ...(isOpenReturn(status) && saleState(o.order as CountedOrder) !== "sale" ? { unpaid: true } : {}),
     created: ms(r.created_at) ?? 0,
     ...at("answered", r.answered_at),
@@ -528,6 +525,8 @@ async function step(accountId: string, id: string, from: ReturnState[], run: (c:
   if (!from.includes("received") && !(await readSetting("order_returns")).on) return { result: "off" };
   const done = await inTransaction(undefined, async (c) => {
     await shopLock(c, accountId);
+    /* (an order he added himself is in his saved list: this lock too, before any row) */
+    await saveLock(c, accountId);
     const { rows } = await c.query(`SELECT id, order_no, source, status, lines FROM order_returns WHERE id = $1 AND account_id = $2 FOR UPDATE`, [id, accountId]);
     const r = rows[0] as Row | undefined;
     if (!r) return { result: "none" as const };
@@ -633,7 +632,7 @@ export async function refundReturn(accountId: string, id: string, body: Record<s
       const s = await changeStatusIn(c, accountId, o.storeOrderId, "refunded", { alerts: [], was, byReturn: true });
       if (s.result !== "ok") throw new Error(`the returned order could not become refunded (${s.result})`);
       if (was.uses || s.moved) await bumpRev(c, accountId);
-    }
+    } else if (full) await refundOwnOrder(c, accountId, o.orderNo);
     return { result: "ok", full };
   });
   if (done.result === "ok") {

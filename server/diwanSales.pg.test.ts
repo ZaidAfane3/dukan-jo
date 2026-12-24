@@ -100,11 +100,15 @@ describe.skipIf(!ok)("Diwan's sales and Bastah Ship beside the merchant's figure
     expect(await step(s, a.id, { step: "refund", amount: Math.round(offer * share * 1000) / 1000, pay: "cash" })).toBe(200);
     return true;
   }
-  /* his own orders, saved the way his browser saves them */
+  /* his own orders, written as his steps write them (server/store/ownOrders.ts): the list, each step's history and refund,
+     and the shop's row */
   async function saveHand(s: Shop) {
-    const { PUT } = await import("@/app/api/store/route");
-    const res = await PUT(req("/api/store", "PUT", { set: { "seen-orders": JSON.stringify(s.hand) } }, s.cookie));
-    expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
+    const { noteStatusMove } = await import("./reportData");
+    const { savedValue } = await import("./store/values");
+    const was = new Map((JSON.parse((await savedValue(pool, s.id, "seen-orders"))!) as Hand[]).map((o) => [o.id, o.status]));
+    await pool.query(`UPDATE store_data SET value = $2 WHERE account_id = $1 AND key = 'seen-orders'`, [s.id, JSON.stringify(s.hand)]);
+    for (const o of s.hand) await noteStatusMove(pool as never, { accountId: s.id, orderNo: o.id, from: was.get(o.id) ?? null, to: o.status, actor: "merchant", total: Number(o.total) });
+    await (await import("./shops")).syncShop(s.id);
   }
   /* everything the store has happened `days` earlier */
   async function earlier(s: Shop, days: number) {

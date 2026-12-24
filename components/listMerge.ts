@@ -19,35 +19,23 @@
 
 /** The lists merged item by item; any other key is saved whole, the last save winning */
 export const LIST_KEYS = new Set([
-  "seen-orders",
-  "seen-orders-deleted",
   "seen-subscribers",
-  /* the reports he made (reportFiles.ts): one made on each device, both stay */
-  "seen-reports",
 ]);
 
 /** Keys that are not lists but carry a version too: a change of one left waiting in the browser's outbox names the version
     it was made from when it is sent later (serverSync.ts request), and the server
     does not keep it when another device saved the key since (app/api/store "stale"; the browser then takes the server's
-    copy). None is left: every key saved this way is a list, or the last order number given, which only goes up
-    (orderNumbers.ts). */
+    copy). None is left: every key saved this way is a list, or a view of a page where the last one simply wins. */
 export const VERSION_KEYS = new Set<string>([
 ]);
 
 /** The most characters one saved key may hold once its pictures are files (app/api/store) */
 export const VALUE_MAX = 3_000_000;
 
-/* An order's place: its status with the archive's marks and the reason it was deleted, merged as one. Mixed, an order
-   deleted on one device and moved on another would be a live order marked «Deleted». The side that changed one of
-   `lead` (his own move, delete or put back) gives them all; a change of the marks alone (into the archive) never beats
-   it; both or neither changed one: this side's. */
-const STATE_FIELDS: Record<string, { all: readonly string[]; lead: readonly string[] }> = {
-  "seen-orders": { all: ["status", "archived", "deletedWhy", "doneAt", "boardAt"], lead: ["status", "deletedWhy"] },
-};
 /** id of a list item -> mark of the item, as the server had the list */
 export type ItemMarks = Record<string, number>;
 
-/** The marks of the items' fields, kept small (a list of products can hold hundreds, orders thousands, in the browser's
+/** The marks of the items' fields, kept small (a list of products can hold hundreds, in the browser's
     storage): the names of the fields once for the whole list (`n`), and per item id one text of 4 letters per field, in
     that order (`h`; "0000" for a field the item does not have, and those at the end left out) */
 export type FieldMarks = { n: string[]; h: Record<string, string> };
@@ -206,9 +194,8 @@ function isFieldMarks(f: unknown): f is FieldMarks {
 
 /* Both sides changed the item and the base has its fields' marks (`base`: the item's field marks, `at`: field name ->
    place): field by field, a field only one side changed takes that side's value, one both changed takes this side's.
-   The fields come in this side's order, then the ones only the other side has.
-   `state`: an order's place (STATE_FIELDS), all from one side. */
-function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>, base: string, at: Map<string, number>, state?: { all: readonly string[]; lead: readonly string[] }): Record<string, unknown> {
+   The fields come in this side's order, then the ones only the other side has. */
+function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>, base: string, at: Map<string, number>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const baseOf = (k: string) => {
     const i = at.get(k);
@@ -216,15 +203,13 @@ function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>,
   };
   const has = (o: Record<string, unknown>, k: string) => Object.prototype.hasOwnProperty.call(o, k);
   const markIn = (o: Record<string, unknown>, k: string) => (has(o, k) ? fieldMark(o[k]) : NO_FIELD);
-  const moved = (o: Record<string, unknown>, keys: readonly string[]) => keys.some((k) => markIn(o, k) !== baseOf(k));
-  const mineState = !!state && (moved(mine, state.lead) || (!moved(theirs, state.lead) && moved(mine, state.all)));
   const take = (k: string) => {
     const inMine = has(mine, k);
     const inTheirs = has(theirs, k);
     const mh = markIn(mine, k);
     const th = markIn(theirs, k);
     /* only theirs changed it: their value (or none, when they removed the field) */
-    if (state?.all.includes(k) ? !mineState : mh !== th && mh === baseOf(k)) {
+    if (mh !== th && mh === baseOf(k)) {
       if (inTheirs) out[k] = theirs[k];
     } else if (inMine) out[k] = mine[k];
   };
@@ -241,15 +226,6 @@ function sameMaking(a: unknown, b: unknown): boolean {
   return typeof x?.created === "number" && x.created === y?.created;
 }
 
-/* One of his orders under two numbers: the server gave the one he just added another number (a store order took its own
-   first: server/storeOrders.ts renumberHandOrders) and its answer was lost, so this side still has the first. Made at the
-   same millisecond, from the same place, for the same customer and total: one order. (Changed here since: known by
-   what this browser sent, ListMarks `s`.) */
-function sameOrder(a: unknown, b: unknown): boolean {
-  if (!isRecord(a) || !isRecord(b)) return false;
-  return typeof a.created === "number" && a.created > 0 && (["created", "channel", "customer", "phone", "total"] as const).every((k) => a[k] === b[k]);
-}
-
 /* the biggest number id in the lists (worked out once, only when two new items share an id) */
 function topId(lists: Map<string, unknown>[]): number {
   let top = 0;
@@ -259,18 +235,6 @@ function topId(lists: Map<string, unknown>[]): number {
       if (typeof n === "number" && n > top) top = n;
     });
   return top;
-}
-
-/** The orders the other side's list had deleted (a reason on them) that are live in the merged one: this device moved
-    them on since, so the record of their deletion goes too (orderDeletions.ts unlogDeletion) */
-export function deletionsUndone(theirsText: string | null, mergedText: string): number[] {
-  if (!theirsText?.includes('"deletedWhy"')) return [];
-  const merged = byId(asList(mergedText) ?? []);
-  return (asList(theirsText) ?? []).flatMap((t) => {
-    if (!isRecord(t) || !t.deletedWhy || typeof t.id !== "number") return [];
-    const m = merged?.get(`i:${t.id}`);
-    return isRecord(m) && !m.deletedWhy ? [t.id] : [];
-  });
 }
 
 /** This device's list (`mine`) merged with the server's (`theirs`), both changed since `base`. The text to save, or null
@@ -289,7 +253,7 @@ export function mergeList(key: string, marks: ListMarks, mineText: string, their
     const fb = fields?.h[id];
     if (!fields || typeof fb !== "string" || !isRecord(m) || !isRecord(t)) return m;
     at ??= new Map(fields.n.map((k, i) => [k, i]));
-    return byField(m, t, fb, at, STATE_FIELDS[key]);
+    return byField(m, t, fb, at);
   };
   const out: unknown[] = [];
   let top: number | null = null;
@@ -302,17 +266,6 @@ export function mergeList(key: string, marks: ListMarks, mineText: string, their
       return { ...o, id: top };
     }
     if (typeof o.id === "string") return { ...o, id: `${o.id}-${Math.random().toString(36).slice(2, 7)}` };
-    return null;
-  };
-  /* their copy of an order this side just added, kept there under a number this side does not have (sameOrder) */
-  const joined = new Set<string>();
-  const renumbered = (m: unknown): unknown => {
-    if (key !== "seen-orders") return null;
-    for (const [id, t] of theirs) {
-      if (mine.has(id) || joined.has(id) || !(sameOrder(m, t) || (isRecord(m) && isRecord(t) && marks.s?.[`i:${m.id}`]?.includes(mark({ ...t, id: m.id }))))) continue;
-      joined.add(id);
-      return { ...(m as Record<string, unknown>), id: (t as Record<string, unknown>).id };
-    }
     return null;
   };
   for (const [id, m] of mine) {
@@ -328,18 +281,18 @@ export function mergeList(key: string, marks: ListMarks, mineText: string, their
         if (mh === th || sameMaking(m, t)) out.push(m);
         else {
           out.push(t);
-          const again = renumbered(m) ?? renamed(m);
+          const again = renamed(m);
           if (again) out.push(again);
         }
       } else if (mh === b) out.push(t);
       else if (th === b) out.push(m);
       else out.push(changedBoth(id, m, t));
-    } else if (b === undefined) out.push(renumbered(m) ?? m);
+    } else if (b === undefined) out.push(m);
     /* they deleted it: gone, unless this side changed it */
     else if (mark(m) !== b) out.push(m);
   }
   for (const [id, t] of theirs) {
-    if (mine.has(id) || joined.has(id)) continue;
+    if (mine.has(id)) continue;
     const b = base[id];
     if (b === undefined) out.push(t);
     /* this side deleted it: gone, unless they changed it */

@@ -26,10 +26,8 @@ export const dynamic = "force-dynamic";
    from before, or a picture the browser could not send on its own) has each picture kept as a file first
    (server/media.ts) and replaced by its address. The answer then gives those keys as saved ("rewritten"), so the browser
    keeps the smaller copy too. The size limits below are checked after that, so they only count the merchant's words and
-   numbers. Too big after that: 413 "too-big" with the key, and nothing is written.
+   numbers. Too big after that: 413 "too-big" with the key, and nothing is written. */
 
-   The last order number given (components/orderNumbers.ts) is raised by store orders on the server: a save keeps the higher of the two
-   (the kept value comes back in "rewritten"). */
 
 const MAX_BODY = 8_000_000;
 /* one account's saves running at the same time, at most (PUT) */

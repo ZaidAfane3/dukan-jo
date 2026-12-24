@@ -223,21 +223,6 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect(reloads()).toBe(0);
   }, 30_000);
 
-  it("only the last order number changed meanwhile: taken live, and a change made here stays", async () => {
-    const s = await signedIn({ "seen-example-list": [row(1)], "seen-order-last-number": "1003" });
-    await otherDevice({ "seen-order-last-number": "1009" });
-    slow = 1_200;
-    const t = await open("reload");
-    const load = t.syncOnOpen();
-    await sleep(100);
-    localStorage.setItem("seen-example-list", JSON.stringify([row(1), row(2)]));
-    expect(await t.sendNow()).toBe("ok");
-    await load;
-    expect(JSON.parse(s.here("seen-example-list")!)).toHaveLength(2);
-    expect(s.here("seen-order-last-number")).toBe("1009");
-    expect(reloads()).toBe(0);
-  }, 30_000);
-
   it("a pause that did not reach the server: the store is shown open, and is never closed later by itself", async () => {
     const s = await signedIn({ "seen-setup": setupOf(), "seen-maintenance": pause(false) });
     await s.memory.ready("pause");
@@ -259,10 +244,10 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     const orders = Array.from({ length: 300 }, (_, i) => ({ id: 1001 + i, customer: "N".repeat(900), created: i + 1, status: "pending", items: [], total: 1 }));
     const pages = [{ id: 1, title: "x".repeat(60_000) }];
     room = 200_000;
-    const s = await signedIn({ "seen-orders": orders, "seen-example": '{"on":false}', "seen-big": "b".repeat(60_000), "seen-setup": setupOf() });
-    expect(s.here("seen-orders")).toBeNull();
+    const s = await signedIn({ "seen-example-list2": orders, "seen-example": '{"on":false}', "seen-big": "b".repeat(60_000), "seen-setup": setupOf() });
+    expect(s.here("seen-example-list2")).toBeNull();
     expect(s.here("seen-big")).toHaveLength(60_000);
-    expect(s.noRoomKeys()).toEqual(["seen-orders"]);
+    expect(s.noRoomKeys()).toEqual(["seen-example-list2"]);
     expect(said).toContain("no-room");
     /* every load after says it, and none loads again for ever */
     for (const nav of ["reload", "navigate"] as const) {
@@ -273,11 +258,11 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     }
     const t = await open();
     await t.syncOnOpen();
-    expect(() => localStorage.setItem("seen-orders", JSON.stringify([{ id: 9001 }]))).toThrow();
+    expect(() => localStorage.setItem("seen-example-list2", JSON.stringify([{ id: 9001 }]))).toThrow();
     expect(await t.sendNow()).toBe("refused");
-    localStorage.removeItem("seen-orders");
+    localStorage.removeItem("seen-example-list2");
     await t.sendNow();
-    expect(JSON.parse((await server("seen-orders"))!)).toHaveLength(300);
+    expect(JSON.parse((await server("seen-example-list2"))!)).toHaveLength(300);
     /* what fits still works */
     await sleep(1_100);
     localStorage.setItem("seen-example", '{"on":true}');
@@ -291,19 +276,19 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     const v = await open("reload");
     await v.syncOnOpen();
     expect(v.noRoomKeys()).toEqual([]);
-    localStorage.setItem("seen-orders", JSON.stringify([{ ...orders[0], status: "delivered" }, ...orders.slice(1)]));
+    localStorage.setItem("seen-example-list2", JSON.stringify([{ ...orders[0], status: "delivered" }, ...orders.slice(1)]));
     expect(await v.sendNow()).toBe("ok");
-    expect(JSON.parse((await server("seen-orders"))!)).toHaveLength(300);
+    expect(JSON.parse((await server("seen-example-list2"))!)).toHaveLength(300);
     /* a new list too big never pushes out one that was here */
     room = [...local].reduce((t, [k, x]) => t + k.length + x.length, 0) + 5_000;
     await otherDevice({ "seen-example-list": JSON.stringify(pages) });
     const w = await open("reload");
     await w.syncOnOpen();
-    expect(s.here("seen-orders")).not.toBeNull();
+    expect(s.here("seen-example-list2")).not.toBeNull();
     expect(w.noRoomKeys()).toEqual(["seen-example-list"]);
   }, 60_000);
 
-  const bigOrders = (count: number) => Array.from({ length: count }, (_, i) => ({ id: 1001 + i, customer: "N".repeat(900), created: i + 1, status: "pending", items: [], total: 1 }));
+  const bigRows = (count: number) => Array.from({ length: count }, (_, i) => ({ id: 1001 + i, customer: "N".repeat(900), created: i + 1, status: "pending", items: [], total: 1 }));
   /* what this browser keeps now, and `more` */
   const roomFor = (more: number) => (room = [...local].reduce((t, [k, x]) => t + k.length + x.length, 0) + more);
   const count = async (k: string) => (JSON.parse((await server(k)) ?? "[]") as unknown[]).length;
@@ -311,17 +296,17 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
 
   it("no room: another tab touching the list while the store loads never clears its mark, nor saves over the server's", async () => {
     room = 200_000;
-    const s = await signedIn({ "seen-orders": bigOrders(300), "seen-setup": setupOf() });
-    expect(s.noRoomKeys()).toEqual(["seen-orders"]);
+    const s = await signedIn({ "seen-example-list2": bigRows(300), "seen-setup": setupOf() });
+    expect(s.noRoomKeys()).toEqual(["seen-example-list2"]);
     slow = 300;
     const t = await open("reload");
     const load = t.syncOnOpen();
     await sleep(100);
-    win.dispatchEvent(new t.StorageEvent("storage", { key: `acct:${s.a.email}:seen-orders`, storageArea: (win as unknown as Window).localStorage }));
+    win.dispatchEvent(new t.StorageEvent("storage", { key: `acct:${s.a.email}:seen-example-list2`, storageArea: (win as unknown as Window).localStorage }));
     await load;
-    expect(t.noRoomKeys()).toEqual(["seen-orders"]);
-    expect(() => localStorage.setItem("seen-orders", JSON.stringify([{ id: 1, created: 9 }]))).toThrow();
-    expect(await count("seen-orders")).toBe(300);
+    expect(t.noRoomKeys()).toEqual(["seen-example-list2"]);
+    expect(() => localStorage.setItem("seen-example-list2", JSON.stringify([{ id: 1, created: 9 }]))).toThrow();
+    expect(await count("seen-example-list2")).toBe(300);
   }, 60_000);
 
   it("a list made by a page that never saw the server's is merged with it, never put over it", async () => {
@@ -362,24 +347,24 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
 
   it("a merged list with no room here leaves the server's whole and is marked", async () => {
     const s = await signedIn({ "seen-setup": setupOf() });
-    await otherDevice({ "seen-orders": JSON.stringify(bigOrders(300)) });
+    await otherDevice({ "seen-example-list2": JSON.stringify(bigRows(300)) });
     local.delete(`bastah-base:${s.a.email}`);
     const t = await open();
     await t.syncOnOpen();
     roomFor(50_000);
-    localStorage.setItem("seen-orders", JSON.stringify([{ ...bigOrders(1)[0], customer: "mine", created: 99_999 }]));
+    localStorage.setItem("seen-example-list2", JSON.stringify([{ ...bigRows(1)[0], customer: "mine", created: 99_999 }]));
     expect(await t.sendNow()).toBe("refused");
-    expect(await count("seen-orders")).toBe(300);
-    expect(t.noRoomKeys()).toEqual(["seen-orders"]);
+    expect(await count("seen-example-list2")).toBe(300);
+    expect(t.noRoomKeys()).toEqual(["seen-example-list2"]);
   }, 60_000);
 
   it("a new store's first lists are saved as they are", async () => {
     const s = await signedIn({});
     localStorage.setItem("seen-example-list", JSON.stringify([row(1)]));
-    localStorage.setItem("seen-orders", JSON.stringify(bigOrders(1)));
+    localStorage.setItem("seen-example-list2", JSON.stringify(bigRows(1)));
     expect(await s.sendNow()).toBe("ok");
     expect(await count("seen-example-list")).toBe(1);
-    expect(await count("seen-orders")).toBe(1);
+    expect(await count("seen-example-list2")).toBe(1);
     expect(said).toEqual([]);
   }, 60_000);
 
@@ -437,19 +422,6 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     put = lostOnce();
     expect(await undoStatus(false)).toBe(true);
     expect([(await saved("pause")).on, s.memory.kindNow("pause")!.on]).toEqual([true, true]);
-  }, 60_000);
-
-  it("the last order number only goes up, here and on the server", async () => {
-    const s = await signedIn({ "seen-order-last-number": "1003" });
-    await otherDevice({ "seen-order-last-number": "1009" });
-    await s.pullOrderNumber();
-    expect(s.here("seen-order-last-number")).toBe("1009");
-    localStorage.setItem("seen-order-last-number", "1004");
-    expect(await s.sendNow()).toBe("ok");
-    expect(s.here("seen-order-last-number")).toBe("1009");
-    localStorage.removeItem("seen-order-last-number");
-    expect(await s.sendNow()).toBe("ok");
-    expect(await server("seen-order-last-number")).toBe("1009");
   }, 60_000);
 
   it.each(["here", "reload"] as const)("the first item of a list, undone after its answer was lost, ends deleted (%s)", async (how) => {
@@ -600,47 +572,9 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect(said).toEqual([]);
   }, 60_000);
 
-  it.each(["on its way", "lost", "after"] as const)("an order made by hand gets another number while he edits it (%s): one order, with his edit", async (how) => {
-    const s = await signedIn({ "seen-setup": setupOf(), "seen-orders": [], "seen-order-last-number": "1000" });
-    await pool.query(`INSERT INTO store_orders (account_id, number, subtotal, total, customer_name, payment_method) VALUES ($1, 1001, 5, 5, 'x', 'cash')`, [s.a.id]);
-    const [o] = bigOrders(1);
-    const made = { ...o, id: 1001, created: 1_766_000_000_123 };
-    localStorage.setItem("seen-order-last-number", "1001");
-    const edit = () => {
-      const l = JSON.parse(localStorage.getItem("seen-orders")!) as { created: number }[];
-      localStorage.setItem("seen-orders", JSON.stringify(l.map((x) => (x.created === made.created ? { ...x, customer: "edited" } : x))));
-    };
-    if (how === "lost") put = () => "lost";
-    localStorage.setItem("seen-orders", JSON.stringify([made]));
-    if (how === "on its way") {
-      slow = 300;
-      const p = s.flushSaves();
-      await sleep(100);
-      edit();
-      await p;
-    } else {
-      await s.sendNow();
-      put = null;
-      edit();
-    }
-    expect(await s.sendNow()).toBe("ok");
-    for (const t of [await server("seen-orders"), s.here("seen-orders")]) expect(JSON.parse(t!).map((x: { id: number; customer: string }) => [x.id, x.customer])).toEqual([[1002, "edited"]]);
-  }, 60_000);
-
-  it("reports made on two devices are both kept", async () => {
-    const r = (id: number) => ({ id, name: `R${id}`, section: 0, range: 0, format: 0 });
-    const s = await signedIn({ "seen-setup": setupOf(), "seen-reports": [r(1)] });
-    await pool.query(`UPDATE store_data SET value = $2 WHERE account_id = $1 AND key = 'seen-reports'`, [s.a.id, JSON.stringify([r(2), r(1)])]);
-    localStorage.setItem("seen-reports", JSON.stringify([r(3), r(1)]));
-    await s.sendNow();
-    const kept = JSON.parse((await server("seen-reports"))!).map((x: { id: number }) => x.id).sort();
-    /* (a plan without report files keeps none of it: app/api/store) */
-    expect([[1, 2], [1, 2, 3]]).toContainEqual(kept);
-  }, 60_000);
-
   it("a list refused as too big gives back what made it grow, and later changes are saved", async () => {
     const p = (id: number, o: object = {}) => ({ id, name: `P${id}`, price: 5, quantity: 3, kind: "standard", created: id, ...o });
-    const s = await signedIn({ "seen-setup": setupOf(), "seen-orders": [], "seen-example-list": [1, 2, 3].map((i) => p(i, { notes: "t".repeat(900_000) })) });
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-example-list": [1, 2, 3].map((i) => p(i, { notes: "t".repeat(900_000) })) });
     const ns = await import("@/components/notSaved");
     const now = () => JSON.parse(localStorage.getItem("seen-example-list")!) as { id: number; price: number }[];
     localStorage.setItem("seen-example-list", JSON.stringify([p(4, { notes: "x".repeat(900_000) }), ...now().map((x) => (x.id === 2 ? { ...x, price: 7 } : x))]));
@@ -683,17 +617,17 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     };
     ["components", "app"].forEach(read);
     /* not the account's saved data: the page's own, one tab's, the tour's; and the ones listMerge.ts names */
-    const others = /^seen-(lang|theme|sidebar|signed-in|account-(profile|phone)|notifications|notif-prefs|tickets|(ticket|bug)-draft|bell-local|category-renames|design-view|closed-months|tour-.*|theme-filters-hidden|product-last-id|order-last-number)$/;
+    const others = /^seen-(lang|theme|sidebar|signed-in|account-(profile|phone)|notifications|notif-prefs|tickets|(ticket|bug)-draft|bell-local|category-renames|design-view|closed-months|tour-.*|theme-filters-hidden|product-last-id|order-last-number|orders-deleted)$/;
     expect([...used].filter((k) => !LIST_KEYS.has(k) && !VERSION_KEYS.has(k) && !KIND_KEYS.includes(k) && !others.test(k))).toEqual([]);
   });
 
   it("the words for it have no long dashes and name the lists", async () => {
     const { noRoomParts, words } = await import("@/components/SaveNotice");
     for (const lang of ["en", "ar"] as const) {
-      const text = `${words[lang]["no-room"]} ${noRoomParts(lang, ["seen-orders", "seen-xyz"])}`;
+      const text = `${words[lang]["no-room"]} ${noRoomParts(lang, ["seen-storefront", "seen-xyz"])}`;
       expect(text).not.toMatch(/[\u2013\u2014]/);
       expect(noRoomParts(lang, ["seen-xyz"])).toBe("");
     }
-    expect(noRoomParts("en", ["seen-orders"])).toBe("Not shown here: orders you added yourself.");
+    expect(noRoomParts("en", ["seen-storefront"])).toBe("Not shown here: store design.");
   });
 });

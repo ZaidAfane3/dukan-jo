@@ -13,15 +13,14 @@ import { LEVEL_NAMES, SHIP_LEVELS, type LegalPage, type ShipLevel } from "../diw
 import { CountUp, hourWords, SpeedArt, SpeedChoice } from "../ShipSpeed";
 import { jordanMobile } from "../phone";
 import { lineName } from "../productWords";
-import { checkCheckout, isCity, pickedIn, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, priceCart, productColours, productSizes, sellableStock, colourName, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
+import { checkCheckout, isCity, pickedIn, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, colourName, type CheckoutField, type CheckoutValue, type Fulfil, type PricedLine } from "../safeOrder";
 import { cleanCoupon, COUPON_CODE, discountType, type Coupon, type CouponRefusal } from "../records";
-import { appliedLabel, moreForFree, priceDiscounts, runningNextCoupon, sentDiscounts, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
-import { loadDiscounts, noteUses } from "../freeDeliveryStore";
-import { phoneDigits } from "../records";
-import { nextOrderNumber } from "../orderNumbers";
+import { appliedLabel, moreForFree, priceDiscounts, runningNextCoupon, sentDiscounts, type DiscountInput } from "../discounts";
+import { loadDiscounts } from "../freeDeliveryStore";
+import type { PlacedPreview } from "../store/previewOrder";
 import type { CartPart, CartStyle } from "./config";
 import { basketMost, freeWord, icons, mostWords, priceOf, ProductImage } from "./parts";
-import { categoriesOf, productsNow, type StoreProduct } from "./useStoreData";
+import { categoriesOf, type StoreProduct } from "./useStoreData";
 import { anyCategoryOf, type CategoryItem } from "./categories";
 import { lineStock } from "./basketKeys";
 import { attemptRefused, DETAILS, keepAttempt, keepNow, keptAttempt, onForgotten, orderAnswered, type Checkout } from "./checkoutAttempt";
@@ -430,55 +429,8 @@ export function LineChoice({ p, size, colour, lang }: { p: StoreProduct; size?: 
 export type LostLine = { name: string; size?: string; /* the colour's names */ colour?: { ar: string; en: string }; qty: number };
 type Pay = "cliq" | "cash" | "card";
 
-function readList(key: string): Record<string, unknown>[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(key) ?? "[]");
-    return Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object") : [];
-  } catch {
-    return [];
-  }
-}
-
-/** The catalog as it is right now: the stock and prices the merchant saved (maybe changed in another tab since the
-    page opened) win over the ones on screen. Sample products are not saved, so they keep theirs. */
-function currentCatalog(products: StoreProduct[]): Sellable[] {
-  const saved = new Map(productsNow().filter((p) => !p.deletedAt && !p.hidden).map((p) => [Number(p.id), p]));
-  return products.map((p) => {
-    const s = saved.get(p.id);
-    return s ? { ...p, name: p.mainName ?? p.name, price: typeof s.price === "number" ? s.price : null, sale: typeof s.sale === "number" ? s.sale : null, quantity: sellableStock(s), sizes: productSizes(s), ...(p.colours ? { colours: productColours(s) } : {}) } : p.mainName ? { ...p, name: p.mainName } : p;
-  });
-}
-
 /* The merchant's discounts, as this page knows them */
 const storeCoupons = (): Coupon[] => loadDiscounts();
-
-/* The preview's customer, from the orders saved in this browser with his mobile or email (the server does the same with
-   the store's orders: server/storeOrders.ts customerHistory) */
-function previewCustomer(phone: string, email: string): DiscountCustomer {
-  const ph = phoneDigits(phone);
-  const em = email.trim().toLowerCase();
-  const mine = readList("seen-orders").filter((o) => o.status !== "cancelled" && o.status !== "refunded" && ((ph && typeof o.phone === "string" && phoneDigits(o.phone) === ph) || (em && typeof o.email === "string" && o.email.toLowerCase() === em)));
-  const used = mine.flatMap((o) => (Array.isArray(o.discounts) ? o.discounts.flatMap((d: unknown) => (typeof d === "string" ? [d] : d && typeof d === "object" && typeof (d as { id?: unknown }).id === "string" ? [(d as { id: string }).id] : [])) : []));
-  return { orders: mine.length, used };
-}
-
-/* The order saved for the merchant: the same shape as the orders of the dashboard (components/Orders.tsx) */
-function saveOrder(o: { customer: string; phone: string; total: number; items: (PricedLine & { image?: string })[]; fulfil: Fulfil; city: string; address: string; note: string; pay: Pay; coupon?: { code: string; discount: number }; /* the discounts it got (the Discounts page) */ discounts?: AppliedDiscount[]; /* the delivery fee inside the total, for his reports */ delivery: number; /* the store confirms the fee */ feeOpen?: boolean; /* nothing to deliver */ shipBy?: "none" }): number | null {
-  try {
-    const list = readList("seen-orders");
-    /* the next number the store never gave (orderNumbers.ts), so it never meets another order's */
-    const id = nextOrderNumber(list);
-    /* no stock is taken yet, as for an order on the public store (server/storeOrders.ts): it is taken once he confirms it
-       on the Orders page (`held`, safeOrder holdsStockAfter), and each line then keeps what it took */
-    const next = [{ id, ...o, status: "pending", channel: 1, held: false, created: Date.now() }, ...list];
-    localStorage.setItem("seen-orders", JSON.stringify(next));
-    /* each discount it got counts one more use (its limit is checked against this) */
-    noteUses(list, next);
-    return id;
-  } catch {
-    return null;
-  }
-}
 
 /* An automatic discount taken off at checkout because it isn't for this customer, and why */
 type Gone = { name: string; why: "new" | "back" | "once" };
@@ -933,6 +885,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const changed = view.changed === true ? { why: "items" as const } : view.changed || null;
   /* one order per press, even when the button is pressed again before the page updates */
   const placing = useRef(false);
+  /* the preview's order of each checkout, until it is in: sent again (its answer was lost) it is the same order */
+  const previewIds = useRef<Partial<Record<Checkout, { run: number; id: string }>>>({});
   const panel = useRef<HTMLDivElement>(null);
 
   /* Escape closes it, and it opens on the basket again */
@@ -1494,6 +1448,96 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (errors[k as keyof typeof errors]) setErrors((e) => ({ ...e, [k]: undefined }));
   };
 
+  /* The merchant's own preview: priced from his saved products and discounts and kept with his orders, never from what is
+     on screen (store/previewOrder.ts). No stock is taken before he confirms it. */
+  const placePreviewOrder = async (to: CheckoutValue, payNow: Pay | null) => {
+    placing.current = true;
+    setSending(true);
+    /* (as in placeRemote: the answer belongs to the checkout that sent it) */
+    const mine = which;
+    const run = runs.current[mine];
+    const asked = await import("./previewCheckout").then(async (m) => {
+      const made = previewIds.current[mine];
+      const id = made?.run === run ? made.id : m.tempId();
+      previewIds.current[mine] = { run, id };
+      const form = {
+        ...sent,
+        contact,
+        fulfil,
+        pay: payNow ?? "",
+        ...(speed ? { speed: speedKey(speed) } : {}),
+        ...(code ? { code } : {}),
+        lines: lines.map((l) => {
+          const c = colourOfLine(l);
+          const image = c?.images?.[0] ?? l.p.image;
+          return {
+            id: l.p.id,
+            qty: l.qty,
+            ...(l.size ? { size: l.size } : {}),
+            ...(l.colour ? { colour: l.colour } : {}),
+            sample: m.sampleOf({ name: l.p.mainName ?? l.p.name, price: priceAt(l.p), ...(image ? { image } : {}), ...(c ? { colour: { id: c.id, ar: c.ar, en: c.en, hex: c.hex } } : {}), cats: l.p.catsSaved ?? categoriesOf(l.p) }),
+          };
+        }),
+      };
+      return m.placeInPreview(id, form, total, { to, categories: catList ?? [], terms: { cities, delivers: canDeliver, pickup, pays, fulfils, fulfil, speeds, speed, fee: DELIVERY_FEE, feeAsk, covered } });
+    }).catch(() => ({ result: "offline" }) as const);
+    placing.current = false;
+    setSending(false);
+    const live = mine === "basket" || (quickNow.current && runs.current.quick === run);
+    if (asked.result === "ok") {
+      previewIds.current[mine] = undefined;
+      const got = asked.data.placed as PlacedPreview;
+      const items = got.items.map((it) => ({ ...it, id: it.id ?? 0 }));
+      pushNotification("orderCreated", { id: String(got.number), name: to.customer, total: amount(got.total) });
+      /* the same thank-you as on the public store (this checkout starts again: its notes go) */
+      const placedNow: Placed = {
+        nextLater: got.nextLater,
+        number: got.number,
+        items,
+        subtotal: got.subtotal,
+        discount: got.discount,
+        coupon: got.coupon,
+        named: got.names.map((n) => (n === got.coupon ? { code: n, name: "" } : { code: "", name: n })),
+        delivery: got.delivery,
+        fulfil: got.fulfil ?? to.fulfil,
+        feeOpen: got.feeOpen,
+        total: got.total,
+        speed: fast ? fast.level : null,
+        speedName: fast ? speedName(fast, lang) : "",
+        speedTime: fast ? fast.time[lang] : "",
+        phone: to.phone ? `0${to.phone.slice(4)}` : "",
+        email: to.email,
+        pay: payNow,
+        ships: got.ships,
+      };
+      if (live) setView(mine, { step: "done", changed: false, lost: [], sendErr: "", placed: placedNow });
+      else setView("basket", { step: "done", placed: placedNow });
+      setDoneId(got.number);
+      settleBasketCode(mine, got.coupon);
+      if (live) onCleared(mine, lines.map((l) => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: priceAt(l.p), ...(l.size ? { size: l.size } : {}), ...((c) => (c ? { colour: { id: c.id, ar: c.ar, en: c.en, hex: c.hex } } : {}))(colourOfLine(l)) })));
+      return;
+    }
+    if (!live) return;
+    const why = asked.result === "refused" ? asked.code : undefined;
+    const said = asked.result === "refused" ? asked.said : undefined;
+    if (why === "lines") {
+      const fresh = new Map((Array.isArray(said?.items) ? (said.items as PricedLine[]) : []).map((it) => [lineId(it), it.qty]));
+      setLost(lostOf(fresh));
+      lines.forEach((l) => setQty(l.p, fresh.get(ofLine(l)) ?? 0, l.size, l.colour));
+      setChanged(true);
+      setStep("cart");
+    } else if (why === "coupon") {
+      const refusal = (said?.why ?? "unknown") as CouponRefusal;
+      if (mine === "quick") return dropQuickCode(refusal);
+      setCoupon("");
+      setCouponErr(refusal);
+      setStep("cart");
+    } else if (asked.result === "changed") {
+      setChanged({ why: "total" });
+      setStep("cart");
+    } else setSendErr(why === "too-big" ? w.errTooBig : why === "invalid" ? w.errCheck : asked.result === "offline" ? w.errNet : w.errSave);
+  };
+
   const place = () => {
     if (placing.current) return;
     /* a press never does nothing: whatever stops the order is said next to the button or under its field */
@@ -1521,81 +1565,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (!checked.ok) return setSendErr(bad.has("pay") ? w.errPay : bad.has("fulfil") ? w.noDelivery : w.errCheck);
     /* the public store: the server prices it and keeps it for the merchant (its stock is taken once it is confirmed) */
     if (orderTo) return void placeRemote(total);
-    /* The prices, the stock and the total come from the catalog, never from what is on screen */
-    const priced = priceCart(lines.map((l) => ({ id: l.p.id, qty: l.qty, size: l.size, colour: l.colour })), currentCatalog(products));
-    if (priced.changed || priced.items.length === 0) {
-      const fresh = new Map(priced.items.map((it) => [lineId(it), it.qty]));
-      setLost(lostOf(fresh));
-      lines.forEach((l) => setQty(l.p, fresh.get(ofLine(l)) ?? 0, l.size, l.colour));
-      setChanged(true);
-      setStep("cart");
-      return;
-    }
-    /* worth more than one order can be (safeOrder ORDER_LIMITS.total), as the server refuses it */
-    if (priced.subtotal > ORDER_LIMITS.total) return setSendErr(w.errTooBig);
-    /* The discounts are worked out again with the catalog's prices, the discounts as saved now (one may have been used
-       up) and this customer's earlier orders in this browser */
-    const used = priceDiscounts({ ...discountInput(storeCoupons(), code, priced.items), city: checked.value.city, delivery: ships && checked.value.fulfil === "delivery" && covered, customer: previewCustomer(checked.value.phone, checked.value.email) });
-    if (code && used.refusal) {
-      if (quick) return dropQuickCode(used.refusal);
-      setCoupon("");
-      setCouponErr(used.refusal);
-      setStep("cart");
-      return;
-    }
-    const off = used.discount;
-    const fee = !ships || used.freeDelivery || checked.value.fulfil === "pickup" ? 0 : DELIVERY_FEE;
-    const sum = roundFils(priced.subtotal - off + fee);
-    if (sum > ORDER_LIMITS.total) return setSendErr(w.errTooBig);
-    placing.current = true;
-    /* a next-order coupon running as it is placed: its thank-you says a code comes on delivery, the same rule as the
-       server (components/discounts.ts runningNextCoupon) */
-    const nextLater = runningNextCoupon(storeCoupons(), platform.discount_features, discountNow().today, discountNow().now) !== null;
-    const id = saveOrder({
-      ...checked.value,
-      /* nothing to deliver is never kept as a pickup, as on the server */
-      ...(ships ? {} : { fulfil: "delivery" as const, shipBy: "none" as const }),
-      total: sum,
-      delivery: roundFils(fee),
-      /* the store confirms the fee (none set, not free): kept with the order, as on the server */
-      feeOpen: feeAsk && fee === 0 && !(!ships || used.freeDelivery || checked.value.fulfil === "pickup"),
-      /* a colour with its own pictures shows its first one */
-      items: priced.items.map((it) => {
-        const l = lines.find((x) => ofLine(x) === lineId(it)) ?? lines.find((x) => x.p.id === it.id);
-        return { ...it, image: (l && colourOfLine(l)?.images?.[0]) || l?.p.image };
-      }),
-      ...(used.coupon ? { coupon: { code: used.coupon.code, discount: off } } : {}),
-      ...(used.applied.length ? { discounts: used.applied } : {}),
-    });
-    if (id === null) {
-      placing.current = false;
-      return setSendErr(w.errSave);
-    }
-    pushNotification("orderCreated", { id: String(id), name: checked.value.customer, total: amount(sum) });
-    /* the same thank-you as on the public store (this checkout starts again: its notes go) */
-    setView(which, { step: "done", changed: false, lost: [], sendErr: "", placed: {
-      nextLater,
-      number: id,
-      items: priced.items,
-      subtotal: priced.subtotal,
-      discount: off,
-      coupon: used.coupon ? used.coupon.code : null,
-      named: namedOf(used.applied),
-      delivery: roundFils(fee),
-      fulfil: checked.value.fulfil,
-      feeOpen: feeAsk && fee === 0 && !(!ships || used.freeDelivery || checked.value.fulfil === "pickup"),
-      total: sum,
-      speed: fast ? fast.level : null,
-      speedName: fast ? speedName(fast, lang) : "",
-      speedTime: fast ? fast.time[lang] : "",
-      phone: checked.value.phone ? `0${checked.value.phone.slice(4)}` : "",
-      email: checked.value.email,
-      pay,
-      ships,
-    } });
-    setDoneId(id);
-    settleBasketCode(which, used.coupon?.code);
-    onCleared(which, priced.items);
+    return void placePreviewOrder(checked.value, pay);
   };
   useEffect(() => {
     if (step !== "done") placing.current = false;

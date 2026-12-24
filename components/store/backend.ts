@@ -1,13 +1,14 @@
-import { signedInAs } from "../demoSandbox";
+import { demoActive, signedInAs } from "../demoSandbox";
 import type { MediaProblem } from "../media";
 import { PICTURE_KEYS, swapTexts } from "../mediaRules";
 import { merchantCall, onServer } from "../merchantApi";
+import { publicSettings, settingsHeard, storePays } from "../platformPublic";
 import type { SellNeed } from "../safeOrder";
 import { cleanWhy, type SellWhy } from "../sellWhy";
-import { publicSettings } from "../platformPublic";
 import { decides } from "../sendChange";
 import { lostSession } from "../serverSync";
 import { bounceIfSuspended } from "../suspended";
+import { noteTourMove } from "../tourMoves";
 import { isObject } from "./item";
 import { checkKind, EVERY_KIND, isKind, isList, itemOf, keyOf, readKind, type Kind, type Kinds, type ListKind, type Row } from "./kinds";
 import { holdOver, itemsOf, kindIn, runOps, savedNow, type Facts, type Items, type Op } from "./ops";
@@ -167,12 +168,21 @@ function writeHere(all: readonly { key: string; was: string | null; text: string
 }
 /* What Bastah has on, as this page knows it (ops.ts Facts) */
 async function factsHere(ops: readonly Op[]): Promise<Facts> {
-  const { product_alerts, product_colours, setup_auto_open } = publicSettings();
-  const switches = { alertsOff: !product_alerts.on, coloursOff: !product_colours.on };
-  if (!ops.some((o) => DESIGNS.includes(o.kind))) return switches;
+  const s = publicSettings();
+  const facts: Facts = {
+    files: true,
+    alertsOff: !s.product_alerts.on,
+    coloursOff: !s.product_colours.on,
+    archive: s.order_archive,
+    /* (the starting values may offer a rate Diwan no longer gives) */
+    ...(settingsHeard() ? { tax: s.sales_tax } : {}),
+    preview: { pays: storePays(s), ship: s.dukkan_ship, features: s.discount_features, emailOnly: s.email_checkout.on },
+    ...(demoActive() ? { hold: (await import("../tourReturns")).tourReturnHold } : {}),
+  };
+  if (!ops.some((o) => DESIGNS.includes(o.kind))) return facts;
   const [{ findTheme, notBought }, { lightPage }] = await Promise.all([import("../themes"), import("../storefront/lightPage")]);
   const { owned } = readKind("themes", textHere(keyOf("themes")));
-  return { ...switches, design: { known: (id) => !!findTheme(id), owns: (id) => !notBought(id, owned), right: lightPage, opens: setup_auto_open.on } };
+  return { ...facts, design: { known: (id) => !!findTheme(id), owns: (id) => !notBought(id, owned), right: lightPage, opens: s.setup_auto_open.on } };
 }
 const DESIGNS: readonly Kind[] = ["design", "draft", "pages", "themes"];
 /* a version here is the text itself */
@@ -196,6 +206,10 @@ const local: Backend = {
     if (ops.some((o) => o.kind === "products")) await setupAfterProducts(held);
     const written = await held.written();
     if (!writeHere(written)) return { outcome: { result: "refused" } };
+    /* the tour has no server to keep its orders' history: their moves are in its own log (a delete is none) */
+    if (demoActive() && ops.some((o) => o.kind === "orders" && o.op === "move"))
+      for (const { before, next } of held.touched("orders"))
+        if (before && next && before.status !== next.status) noteTourMove({ id: next.id, from: before.status, to: next.status, at: now, ...(before.doneAt ? { doneAt: before.doneAt } : {}) });
     const told = EVERY_KIND.filter((k) => ops.some((o) => o.kind === k) || written.some((w) => w.key === keyOf(k)));
     const said: Said = { rev: 0, now, versions: {}, values: {}, items: await itemsOf(held, ops) };
     for (const k of told) {
