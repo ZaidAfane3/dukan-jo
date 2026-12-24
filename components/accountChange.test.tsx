@@ -128,6 +128,22 @@ describe("another account on the same tab", () => {
     expect(bell.notificationsComplete()).toBe(true);
   });
 
+  it("a notice that names an order, a customer or a code is in the bell, never in the browser's storage", () => {
+    bell.pushNotification("taskDone", { task: "2" });
+    bell.pushNotification("orderCreated", { id: "41", name: "Lina", total: "12" });
+    bell.pushNotification("couponCreated", { code: "OUD10" });
+    const kinds = () => bell.getNotifications().map((n) => n.kind).sort();
+    expect(kinds()).toEqual(["couponCreated", "orderCreated", "taskDone"]);
+    bell.markAllRead();
+    expect(bell.getNotifications().every((n) => n.read)).toBe(true);
+    const kept = win.sessionStorage.getItem("seen-notifications");
+    expect(kept).toContain("taskDone");
+    expect(kept).not.toMatch(/Lina|OUD10|41/);
+    signInAs(B);
+    expect(kinds()).toEqual(["taskDone"]);
+    win.sessionStorage.removeItem("seen-notifications");
+  });
+
   it("the courier's proofs and the bought themes are B's own", async () => {
     answers["/api/documents"] = () => json({ documents: [{ id: "1", kind: "courier_proof", status: "approved", createdAt: "" }] });
     answers["/api/themes/access"] = () => json({ paid: ["zz-paid"], bought: [] });

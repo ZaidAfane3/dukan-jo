@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { sendChange, type SendOptions } from "../sendChange";
 import { useBoxErrors, useSaid, useSending } from "../useSending";
-import { isOrderStatus, statusWord, type OrderStatus, payWord } from "../orderWords";
+import { CLIQ_SENT, isOrderStatus, statusWord, type OrderStatus, payWord } from "../orderWords";
 import { DatePicker } from "../dash/DatePicker";
 import { secondsText } from "../arCount";
 import { codeDigits } from "../digits";
@@ -115,7 +115,6 @@ const W = {
     pickup: "استلام من المتجر",
     visit: "زيارة المتجر",
     howToPay: "طريقة الدفع",
-    cliqHow: "سيرسل لك المتجر اسم كليك الخاص به للدفع.",
     cardHow: "سيتواصل معك المتجر لإتمام الدفع بالبطاقة.",
     firstName: "الاسم الأول",
     lastName: "الاسم الأخير",
@@ -228,7 +227,6 @@ const W = {
     pickup: "Pickup from the store",
     visit: "Visit the store",
     howToPay: "How to pay",
-    cliqHow: "The store will send you its CliQ alias to pay.",
     cardHow: "The store will contact you to complete the card payment.",
     firstName: "First name",
     lastName: "Last name",
@@ -980,7 +978,7 @@ function HowToPay({ o, lang }: { o: Order; lang: Lang }) {
   const w = W[lang];
   const { pay } = o;
   const platform = usePublicSettings();
-  const note = payNote(platform, storePayKey(pay), lang) || (pay === "card" ? w.cardHow : w.cliqHow);
+  const note = payNote(platform, storePayKey(pay), lang) || (pay === "card" ? w.cardHow : CLIQ_SENT[lang]);
   return (
     <div className="mx-5 mb-4 flex items-start gap-3 px-4 py-3 text-sm" style={{ background: TINT, borderRadius: "var(--sf-ri)" }}>
       <span className="shrink-0 font-bold">{w.howToPay}: <PaymentMark method={pay} name={payNameOf(o, lang)} /></span>

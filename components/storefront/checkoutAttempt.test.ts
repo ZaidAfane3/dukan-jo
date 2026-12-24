@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { pickedIn } from "../safeOrder";
 import { withoutOrdered } from "./basketKeys";
-import { attemptRefused, keepAttempt, keepNow, keptAttempt, orderAnswered } from "./checkoutAttempt";
+import { attemptRefused, keepAttempt, keepNow, keptAttempt, orderAnswered, refusedChoice } from "./checkoutAttempt";
 
 const K1 = "11111111-1111-1111-1111-111111111111";
 const K2 = "22222222-2222-2222-2222-222222222222";
@@ -77,4 +77,9 @@ describe("a picker shows what is sent", () => {
     expect(pickedIn("Aqaba", list, "en")).toBe("");
     expect(pickedIn("", list, "ar")).toBe("");
   });
+});
+
+it("a refused choice: only the way to pay went, the delivery did, or nothing is left to pay with", () => {
+  const say = (fields: string[], pays: number) => refusedChoice(new Set(fields), pays);
+  expect([say(["pay"], 1), say(["pay"], 0), say(["city"], 1), say(["city", "pay"], 1), say(["fulfil", "pay"], 0), say(["name"], 1)]).toEqual(["errPay", "noPay", "optionsChanged", "optionsChanged", "noPay", null]);
 });

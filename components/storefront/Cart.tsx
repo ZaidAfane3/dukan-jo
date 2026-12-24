@@ -6,7 +6,7 @@ import { sendChange } from "../sendChange";
 import type { Lang } from "../content";
 import type { FreeDelivery } from "../freeDeliveryStore";
 import { feeOpenWords } from "../feeOpen";
-import { payWord } from "../orderWords";
+import { CLIQ_SENT, payWord } from "../orderWords";
 import type { NoticeWay } from "../orderNoticeRules";
 import { pushNotification } from "../notifications";
 import { payNote, refreshPublicSettings, shipCityLists, storePayKey, storePays, usePublicSettings } from "../platformPublic";
@@ -24,7 +24,7 @@ import { basketMost, freeWord, icons, mostWords, priceOf, ProductImage } from ".
 import { categoriesOf, type StoreProduct } from "./useStoreData";
 import { anyCategoryOf, type CategoryItem } from "./categories";
 import { lineStock } from "./basketKeys";
-import { attemptRefused, DETAILS, keepAttempt, keepNow, keptAttempt, onForgotten, orderAnswered, type Attempt, type Checkout, type SentKey } from "./checkoutAttempt";
+import { attemptRefused, DETAILS, keepAttempt, keepNow, keptAttempt, onForgotten, orderAnswered, refusedChoice, type Attempt, type Checkout, type SentKey } from "./checkoutAttempt";
 import { cartKey, cartLinkOf, useServerCart } from "./visitorCart";
 import { PIC_SIZES } from "../picture";
 import { useVisitorRefresh, useVisitorStore } from "./visitorStore";
@@ -1398,7 +1398,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       if (f.has("address")) next.address = w.errAddress;
       setErrors(next);
       const first = (["name", "phone", "email", "city", "address"] as const).find((k) => next[k]);
-      if (storeNow && (f.has("city") || f.has("pay") || f.has("fulfil"))) setSendErr(storeNow.pays.length || !f.has("pay") ? w.optionsChanged : w.noPay);
+      const choice = storeNow && refusedChoice(f, storeNow.pays.length);
+      if (choice) setSendErr(w[choice]);
       else if (f.has("pay")) setSendErr(pays.length ? w.errPay : w.noPay);
       else if (f.has("fulfil")) setSendErr(w.noDelivery);
       else if (f.has("lines")) {
@@ -2058,7 +2059,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   );
   /* the way he pays and what happens next with it: CliQ's line from Diwan (or the default), cash when it reaches him
      or when he collects it, a card that nothing was charged */
-  const payNext = (p: Pay, how: NoticeWay) => (p === "cash" ? payNote(platform, storePayKey(p), lang) || (how === "pickup" ? w.cashNextPickup : how === "none" ? w.cashNextNone : w.cashNext) : p === "card" ? payNote(platform, storePayKey(p), lang) || w.cardNext : cliqOr(p));
+  const payNext = (p: Pay, how: NoticeWay) => (p === "cash" ? payNote(platform, storePayKey(p), lang) || (how === "pickup" ? w.cashNextPickup : how === "none" ? w.cashNextNone : w.cashNext) : p === "card" ? payNote(platform, storePayKey(p), lang) || w.cardNext : payNote(platform, storePayKey(p), lang) || CLIQ_SENT[lang]);
   /* The thank-you (owner, 15 Dec 2026: rebuilt in the redesign's language, the public store and the merchant's preview
      alike): a tick that draws itself, the order number as a chip that copies, how the store will reach him, the way he
      pays with its next step, and the order under one summary, with a button back to the store in its own style */
@@ -2140,7 +2141,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       )}
       <button type="button" onClick={onClose} className={`${s.cta} mt-5`} style={s.ctaStyle}>{w.done}</button>
     </div>
-  ) : centered(check, doneWords?.title || w.doneTitle, w.doneText.replace("{id}", String(doneId)), w.done, pay === "cliq" ? cliqOr("cliq") : undefined);
+  ) : centered(check, doneWords?.title || w.doneTitle, w.doneText.replace("{id}", String(doneId)), w.done, pay === "cliq" ? payNext("cliq", "delivery") : undefined);
   const emptyView = centered(icons.bag, w.empty, w.emptyHint, w.keepShopping);
   /* every product he had sold out (or went) while he shopped, or since he left the page: said, never just "empty" */
   const soldOutView = (

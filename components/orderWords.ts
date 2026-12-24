@@ -25,6 +25,9 @@ export const PAY_WORDS: Record<"cash" | "cliq" | "card", Words> = {
 export const PAY_UNKNOWN: Words = { ar: "غير مسجّلة", en: "Not recorded" };
 export const payWord = (pay: keyof typeof PAY_WORDS, way: NoticeWay, lang: "ar" | "en"): string => (pay === "cash" ? CASH_WORDS[way] : PAY_WORDS[pay])[lang];
 
+/** What comes next once an order paid by CliQ is in, while Diwan wrote no line of its own (the thank-you, his account) */
+export const CLIQ_SENT: Words = { ar: "سيرسل لك المتجر اسم كليك الخاص به للدفع.", en: "The store will send you its CliQ alias to pay." };
+
 /** How a new order is paid, inside a sentence (the bell and its email): a cash order is a real order, a card or CliQ one
     waits for the customer to pay the merchant. Never "a test order" (NOTIF-007). "" when it isn't known. */
 export function howPaid(pay: string | undefined, fulfil: string | undefined, lang: "ar" | "en"): string {

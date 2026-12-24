@@ -95,6 +95,11 @@ export function forgetCheckouts(): void {
   open.forEach((f) => f());
 }
 
+/** What to tell him when a choice of his can't be had now (`fields`, as the server refused them), by the checkout's own
+    words. `pays`: how many ways to pay the store has now. Null: it was none of these. */
+export const refusedChoice = (fields: ReadonlySet<string>, pays: number): "noPay" | "optionsChanged" | "errPay" | null =>
+  fields.has("pay") && !pays ? "noPay" : fields.has("city") || fields.has("fulfil") ? "optionsChanged" : fields.has("pay") ? "errPay" : null;
+
 /** Whether the server said what became of an order. No answer, a server error (a gateway that gave up waiting) or a
     success whose body was cut off on the way: the order may be in, so its key is kept and sent with the next one. */
 export const orderAnswered = (status: number, body: unknown): boolean =>

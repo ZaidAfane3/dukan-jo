@@ -11,7 +11,8 @@ import { howPaid } from "./orderWords";
 
 /* The bell's list. Two sources, shown as one list:
    - this browser session: pages add to it when something happens here (a task is finished, a coupon is created, ...).
-     Kept in sessionStorage; nothing leaves the browser.
+     Kept in sessionStorage; nothing leaves the browser. What names an order, a customer or a code of a signed-in store is
+     kept in no storage at all (HERE_ONLY): it goes when the page loads again.
    - the server, when a merchant is signed in (never in the tour): what Bastah sent this shop (a ticket answered, a
      paper checked, a payment received, ... see server/notify.ts) and Bastah's announcements meant for it. Fetched
      from /api/notifications when the bell opens and every minute while the page is in view; read marks go back to the
@@ -75,13 +76,17 @@ export type AppNotification = {
 const KEY = "seen-notifications";
 const EVENT = "seen-notifications";
 
+const HERE_ONLY: readonly NotificationKind[] = ["orderCreated", "couponCreated"];
+let hereOnly: AppNotification[] = [];
+
 function localList(): AppNotification[] {
   try {
     const raw = pageTab.getItem(KEY);
     /* the old local welcome is now an announcement from Diwan: one saved before has no words any more, so it is left out */
-    return raw ? (JSON.parse(raw) as AppNotification[]).filter((n) => (n.kind as string) !== "welcome") : [];
+    const kept = raw ? (JSON.parse(raw) as AppNotification[]).filter((n) => (n.kind as string) !== "welcome") : [];
+    return hereOnly.length ? [...hereOnly, ...kept].sort((a, b) => b.ts - a.ts) : kept;
   } catch {
-    return [];
+    return hereOnly;
   }
 }
 
@@ -96,7 +101,7 @@ let loading: Promise<void> | null = null;
 let again: Promise<void> | null = null;
 /* another account: the list of the one before goes, and a request still on its way for it is not used */
 onAccountChange(() => {
-  serverList = [];
+  serverList = hereOnly = [];
   serverAnswered = false;
   loading = again = null;
   changed();
@@ -199,9 +204,12 @@ export function getNotifications(): AppNotification[] {
 /** The live announcements from the server that are not read yet (the dashboard shows those with a banner) */
 export const unreadAnnouncements = () => serverList.filter((n) => n.kind === "announcement" && !n.read);
 
-function save(list: AppNotification[]) {
+function save(all: AppNotification[]) {
+  const list = all.slice(0, 50);
+  const here = (n: AppNotification) => serverMode() && HERE_ONLY.includes(n.kind);
+  hereOnly = list.filter(here);
   try {
-    pageTab.setItem(KEY, JSON.stringify(list.slice(0, 50)));
+    pageTab.setItem(KEY, JSON.stringify(list.filter((n) => !here(n))));
   } catch {
     /* storage unavailable: notifications just won't persist */
   }

@@ -234,18 +234,18 @@ const customerHash = (accountId: string, kind: "phone" | "email", v: string) => 
 
 /** The customer's earlier orders at this store (not cancelled or refunded), found by his mobile or email: how many, and
     the discounts they used (ids; an order from before discounts were kept by id is matched by its coupon code). Orders
-    placed before customers were fingerprinted are opened and compared one by one. */
-async function customerHistory(c: PoolClient, accountId: string, phone: string, email: string, list: Coupon[]): Promise<DiscountCustomer> {
+    placed before customers were fingerprinted are opened and compared one by one. `but`: not this order (0: all of them). */
+async function customerHistory(c: PoolClient, accountId: string, phone: string, email: string, list: Coupon[], but: number): Promise<DiscountCustomer> {
   const ph = phone ? customerHash(accountId, "phone", phone) : "";
   const em = email ? customerHash(accountId, "email", email) : "";
-  const live = `status NOT IN ('cancelled', 'refunded')`;
+  const live = `status NOT IN ('cancelled', 'refunded') AND number <> $2`;
   const known = await c.query(
-    `SELECT discounts, coupon FROM store_orders WHERE account_id = $1 AND ${live} AND (customer_phone_hash = $2 OR customer_email_hash = $3)`,
-    [accountId, ph || null, em || null],
+    `SELECT discounts, coupon FROM store_orders WHERE account_id = $1 AND ${live} AND (customer_phone_hash = $3 OR customer_email_hash = $4)`,
+    [accountId, but, ph || null, em || null],
   );
   const older = await c.query(
     `SELECT customer_phone, customer_email, discounts, coupon FROM store_orders WHERE account_id = $1 AND ${live} AND customer_phone_hash IS NULL AND customer_email_hash IS NULL`,
-    [accountId],
+    [accountId, but],
   );
   /* (their mobile and email are sealed: opened here, on the server, only to compare) */
   const same = (a: unknown, b: string) => !!b && typeof a === "string" && (open(a) ?? "").trim().toLowerCase() === b.trim().toLowerCase();
@@ -263,7 +263,8 @@ const ATTEMPT = /^[A-Za-z0-9-]{16,64}$/;
 
 /** The keys of the checkout's earlier sends that got no answer (`previous`: one key, or a list of up to 5): a page
     reloaded while its order was on its way, or a send that timed out and was then changed a little (a typo in the
-    address) and sent again with a new key. Whichever of them got in is the answer, never a second order (testing C-1). */
+    address) and sent again with a new key. Whichever of them got in is the answer, never a second order (testing C-1),
+    with what he corrected written on it while it can be (placeStoreOrder putRight). */
 export const previousAttempts = (v: unknown, attempt: unknown): string[] =>
   [...new Set((Array.isArray(v) ? v : [v]).filter((k): k is string => typeof k === "string" && ATTEMPT.test(k) && k !== attempt))].slice(-5);
 
@@ -343,6 +344,10 @@ export async function inTransaction<T>(client: PoolClient | undefined, fn: (c: P
   }
 }
 
+/* what is ordered, to tell the same basket sent again from another one */
+const linesMark = (lines: unknown[]) =>
+  lines.flatMap((l) => (isObj(l) ? [[Number(l.id), l.size || "", isObj(l.colour) ? l.colour.id : l.colour || "", Number(l.qty)].join("|")] : [])).sort().join("\n");
+
 /** Places a customer's order on the store at `slug`. `body`: { lines: [{ id, qty, size }], customer: { name, phone,
     email, contact, city, address, note, fulfil, pay }, coupon?, expect?, attempt?, cart?, lang? } where `expect` is the total the customer was shown:
     when the store's prices or terms changed since, nothing is placed and the cart is answered again; `attempt` is the
@@ -366,20 +371,9 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
   /* the owner's email about the order: sent once the order is committed (on a caller's client, the caller's COMMIT
      comes later, so no email from here) */
   const after: { notice?: () => void; received?: () => void; free?: () => void } = {};
-  const placed = await inTransaction(client, async (c): Promise<PlaceResult> => {
-    const found = await findShop(c, slug);
-    if (!found) return { status: 404, body: { result: "none" } };
-    /* one order at a time per shop: the stock read below is the stock this order takes from */
-    await shopLock(c, found.account_id);
-    /* read again under the lock: the merchant may have paused the store or Bastah suspended it a moment ago */
-    const shop = await findShop(c, slug);
-    if (!shop) return { status: 404, body: { result: "none" } };
+  /* the order as it is sent now, new or (`was`) written over the one an earlier send placed */
+  const put = async (c: PoolClient, shop: Shop, was: PlacedOrder | null): Promise<PlaceResult> => {
     const id = shop.account_id;
-    /* this checkout's order is already in (its answer was lost): the same order again, whatever changed since */
-    for (const key of [attempt, ...previous]) {
-      const o = key ? await orderByAttempt(c, id, key) : null;
-      if (o) return { status: 200, body: { result: "ok", order: o } };
-    }
     if (!isOpen(shop)) return { status: 409, body: { result: "closed" } };
     /* his free orders and his days to choose a plan are over, and he has none: read here, under the lock, so a plan staff
        just gave him counts at once and two orders at the limit see the same answer */
@@ -481,7 +475,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       else nextRow = null;
     }
     const asks = discountList.some((d) => d.who || d.oneEach);
-    const history = asks ? await customerHistory(c, id, v.phone, v.email, discountList) : null;
+    const history = asks ? await customerHistory(c, id, v.phone, v.email, discountList, was?.number ?? 0) : null;
     const dz = priceDiscounts({
       list: discountList,
       code: couponCode.trim() || undefined,
@@ -520,7 +514,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        merchant never sees two orders with one number, and the last number is raised with it */
     const own = parse(data.get("seen-orders"));
     const last = await c.query(`SELECT COALESCE(MAX(number), 0) AS n FROM store_orders WHERE account_id = $1`, [id]);
-    const number = nextNumber(Array.isArray(own) ? own : [], parse(data.get(ORDER_NUMBER_KEY)), Number(last.rows[0].n));
+    const number = was?.number ?? nextNumber(Array.isArray(own) ? own : [], parse(data.get(ORDER_NUMBER_KEY)), Number(last.rows[0].n));
 
     /* no stock is taken yet: each line gets what it takes (`took`) when the order is confirmed (moveOrderStock) */
     /* a colour with its own picture shows it on the order; otherwise the product's first picture */
@@ -553,7 +547,14 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const running = runningNextCoupon(discountList, features);
     const nextFrom = running && planHas(plan, "nextOrder") ? running : null;
     const inserted = await c.query(
-      `INSERT INTO store_orders (account_id, number, items, subtotal, discount, delivery_fee, total, coupon, fulfil,
+      was
+        ? `UPDATE store_orders SET items = $3, subtotal = $4, discount = $5, delivery_fee = $6, total = $7, coupon = $8, fulfil = $9,
+                                   customer_name = $10, customer_phone = $11, customer_email = $12, city = $13, address = $14, notes = $15, payment_method = $16,
+                                   attempt_key = COALESCE(attempt_key, $17), ship_by = $18, status = $19, fee_open = $20,
+                                   lang = $21, discounts = $22, customer_phone_hash = $23, customer_email_hash = $24, ship_level = $25, ship_speed = $26, delivery_note = $27, next_coupon = $28,
+                                   delivery_waived = $29, tax_number = $30, updated_at = now()
+            WHERE account_id = $1 AND number = $2 RETURNING id`
+        : `INSERT INTO store_orders (account_id, number, items, subtotal, discount, delivery_fee, total, coupon, fulfil,
                                  customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key, ship_by, status, stock_taken, fee_open,
                                  lang, discounts, customer_phone_hash, customer_email_hash, ship_level, ship_speed, delivery_note, next_coupon,
                                  delivery_waived, tax_number)
@@ -587,13 +588,13 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       ],
     );
     /* the order is made: the first line of its status history (server/reportData.ts) */
-    await noteOrderChange(c, { accountId: id, orderNo: number, storeOrderId: inserted.rows[0]?.id, from: null, to: "pending", actor: "customer" });
+    if (!was) await noteOrderChange(c, { accountId: id, orderNo: number, storeOrderId: inserted.rows[0]?.id, from: null, to: "pending", actor: "customer" });
 
     /* each discount it got counts one more use, by its id, in this same transaction (an online use too, see above); the
        stock is taken only once the order is confirmed */
     const counted = await countUses(c, id, applied.length ? [{ ids: applied.map((a) => a.id), by: 1 }] : []);
 
-    await putValue(c, id, ORDER_NUMBER_KEY, String(number));
+    if (!was) await putValue(c, id, ORDER_NUMBER_KEY, String(number));
 
     /* next-order codes (server/nextOrderCodes.ts): the one this order used is spent (this order's own code is made once
        it is delivered, from nextFrom kept with it above) */
@@ -613,11 +614,13 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        cash order is a real order, cash on delivery or on pickup, or just cash with nothing to deliver, "none"; a card or CliQ one waits for its payment), never "test":
        payment_status 'test' above only means nothing was taken online (NOTIF-007) */
     const how = { pay: v.pay, fulfil: ships ? fulfil : "none" };
-    await notify(id, "orderPlaced", { number, total: keptMoney(total), name: v.customer, ...how }, c);
-    /* the order that used the last of his free ones: its time is saved and he is told, only if the order is kept */
-    const freeUsed = await noteFreeUsed(id, c);
-    if (freeUsed.length) after.free = () => freeUsedNotice(freeUsed);
-    after.notice = () => emailNotice(id, "orderPlaced", { number, total: keptMoney(total), ...how });
+    if (!was) {
+      await notify(id, "orderPlaced", { number, total: keptMoney(total), name: v.customer, ...how }, c);
+      /* the order that used the last of his free ones: its time is saved and he is told, only if the order is kept */
+      const freeUsed = await noteFreeUsed(id, c);
+      if (freeUsed.length) after.free = () => freeUsedNotice(freeUsed);
+      after.notice = () => emailNotice(id, "orderPlaced", { number, total: keptMoney(total), ...how });
+    }
     /* and the customer's «وصلنا طلبك» email, when he gave his email (server/orderNotices.ts: Diwan's and the merchant's
        switches for it, once per order) */
     const orderId = inserted.rows[0]?.id;
@@ -626,6 +629,38 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     if (counted) await bumpRev(c, id);
 
     return { status: 200, body: { result: "ok", order: { number, items: priced.items, subtotal: priced.subtotal, discount, delivery, total, coupon: couponUsed, ...(applied.length ? { discounts: applied } : {}), fulfil, pay: v.pay, feeOpen, ...(shipBy === "dukkan" && speed ? { speed: speed.level } : {}), ...(ownOption ? { speed: ownOption.id, speedName: ownOption.name } : {}), ...(nextFrom ? { nextLater: true } : {}) } } };
+  };
+
+  /* An earlier send of this checkout got in and its answer was lost, so he may have corrected something since (his address,
+     his mobile, the delivery speed): the same products, still waiting for the merchant, take what he sent now, priced as he
+     was shown. Its discounts' uses are given back first, as they are counted again. Null: it stays as it is (confirmed,
+     other products now, or what he sent now can't be placed). */
+  const putRight = async (c: PoolClient, shop: Shop, o: PlacedOrder): Promise<PlaceResult | null> => {
+    const id = shop.account_id;
+    const waiting = await c.query(`SELECT 1 FROM store_orders WHERE account_id = $1 AND number = $2 AND status = 'pending' AND payment_status = 'test' AND NOT stock_taken AND archived_at IS NULL FOR UPDATE`, [id, o.number]);
+    if (!waiting.rows.length || linesMark(o.items) !== linesMark(lines)) return null;
+    await c.query("SAVEPOINT put_right");
+    if (o.discounts?.length) await countUses(c, id, [{ ids: o.discounts.map((d) => d.id), by: -1 }]);
+    await nextCodesFollowOrder(c, id, o.number, o.coupon, false);
+    const r = await put(c, shop, o);
+    await c.query(r.status === 200 ? "RELEASE SAVEPOINT put_right" : "ROLLBACK TO SAVEPOINT put_right");
+    return r.status === 200 ? r : null;
+  };
+
+  const placed = await inTransaction(client, async (c): Promise<PlaceResult> => {
+    const found = await findShop(c, slug);
+    if (!found) return { status: 404, body: { result: "none" } };
+    /* one order at a time per shop: the stock it is checked against can't be taken meanwhile */
+    await shopLock(c, found.account_id);
+    /* read again under the lock: the merchant may have paused the store or Bastah suspended it a moment ago */
+    const shop = await findShop(c, slug);
+    if (!shop) return { status: 404, body: { result: "none" } };
+    /* this checkout's order is already in (its answer was lost): that order again, whatever changed since */
+    for (const key of [attempt, ...previous]) {
+      const o = key ? await orderByAttempt(c, shop.account_id, key) : null;
+      if (o) return (key !== attempt && (await putRight(c, shop, o))) || { status: 200, body: { result: "ok", order: o } };
+    }
+    return put(c, shop, null);
   });
   if (!client && placed.status === 200) {
     after.notice?.();

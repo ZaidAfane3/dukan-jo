@@ -28,8 +28,10 @@ describe.skipIf(!ok)("an order found again by its checkout's key", () => {
     for (const [key, value] of [["seen-setup", setup], ["seen-products", [{ id: 1, name: "Oud", price: 10, quantity: 9, kind: "standard" }]], ["seen-storefront", {}]] as const) await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, $2, $3)`, [id, key, JSON.stringify(value)]);
     return slug;
   }
-  const place = (slug: string, attempt: string, fulfil: "delivery" | "pickup", previous?: string[], qty = 1) =>
-    so.placeStoreOrder(slug, { lines: [{ id: 1, qty }], customer: { name: "Sara Test", phone: `079${1_000_000 + (++n % 8_999_999)}`, pay: "cash", fulfil, city: "Amman", address: "Street 5" }, lang: "en", attempt, ...(previous ? { previous } : {}) });
+  /* a delivery option of his own beside it */
+  const OPTION = { id: "o1", name: { en: "Fast", ar: "سريع" }, price: 5, time: { en: "", ar: "" }, on: true };
+  const place = (slug: string, attempt: string, fulfil: "delivery" | "pickup", previous?: string[], qty = 1, details: Record<string, unknown> = {}, more: Record<string, unknown> = {}) =>
+    so.placeStoreOrder(slug, { ...more, lines: [{ id: 1, qty }], customer: { name: "Sara Test", phone: `079${1_000_000 + (++n % 8_999_999)}`, pay: "cash", fulfil, city: "Amman", address: "Street 5", ...details }, lang: "en", attempt, ...(previous ? { previous } : {}) });
 
   beforeAll(async () => {
     pool = (await (await import("./db")).db()) as import("pg").Pool;
@@ -43,6 +45,41 @@ describe.skipIf(!ok)("an order found again by its checkout's key", () => {
     const placed = await place(slug, key, fulfil);
     expect(placed.body).toMatchObject({ result: "ok", order: { feeOpen: open, delivery: fulfil === "delivery" ? fee ?? 0 : 0 } });
     expect((await so.findStoreAttempt(slug, key)).body).toMatchObject({ result: "ok", order: { feeOpen: open, pay: "cash" } });
+  }, 30_000);
+
+  it("details corrected after an answer that was lost are written on that order: one order, one bell, its discount counted once", async () => {
+    const slug = await store(2);
+    const { open } = await import("./crypto");
+    const id = String((await pool.query(`SELECT account_id FROM shops WHERE slug = $1`, [slug])).rows[0].account_id);
+    await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, 'seen-coupons', $2)`, [id, JSON.stringify([{ id: "c1", code: "OUD1", type: 0, value: 10, method: "code", active: true, limit: 1, used: 0, oneEach: true, start: "", end: "", name: "" }])]);
+    const [k1, k2, k3, k4] = [1, 2, 3, 4].map((i) => `lookup-key-${++n}-send${i}`);
+    const first = await place(slug, k1, "delivery", undefined, 1, { phone: "0791111111" }, { coupon: "OUD1" });
+    expect(first.body).toMatchObject({ result: "ok", order: { coupon: "OUD1" } });
+    const total = (first.body as { order: { total: number } }).order.total;
+    const right = { address: "Street 7, gate 2", phone: "0792222222", city: "Irbid" };
+    const again = await place(slug, k2, "delivery", [k1], 1, right, { coupon: "OUD1", expect: total });
+    expect(again.body).toEqual(first.body);
+    const order = async () => (await pool.query(`SELECT o.* FROM store_orders o WHERE account_id = $1`, [id])).rows;
+    const [o, ...none] = await order();
+    expect([none, open(o.address), open(o.city), open(o.customer_phone), o.attempt_key, o.status]).toEqual([[], "Street 7, gate 2", "Irbid", "+962792222222", k1, "pending"]);
+    expect(JSON.parse((await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-coupons'`, [id])).rows[0].value)[0].used).toBe(1);
+    expect(Number((await pool.query(`SELECT count(*) FROM notifications WHERE account_id = $1 AND kind = 'orderPlaced'`, [id])).rows[0].count)).toBe(1);
+    /* what can't be placed changes nothing of it, and he still gets his order */
+    expect((await place(slug, k3, "delivery", [k1, k2], 1, { address: "" }, { coupon: "OUD1" })).body).toMatchObject({ result: "ok", order: { number: o.number } });
+    expect(open((await order())[0].address)).toBe("Street 7, gate 2");
+    /* confirmed: the merchant works on it as it is */
+    await pool.query(`UPDATE store_orders SET status = 'processing' WHERE account_id = $1`, [id]);
+    expect((await place(slug, k4, "delivery", [k1], 1, { address: "Street 9" }, { coupon: "OUD1" })).body).toMatchObject({ result: "ok", order: { number: o.number } });
+    expect((await order()).map((x) => open(x.address))).toEqual(["Street 7, gate 2"]);
+    expect(JSON.parse((await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-coupons'`, [id])).rows[0].value)[0].used).toBe(1);
+  }, 30_000);
+
+  it("another speed after a lost answer: the order has it, at its price", async () => {
+    const slug = await store(2);
+    await pool.query(`UPDATE store_data d SET value = jsonb_set(d.value::jsonb, '{shipping,options}', $2::jsonb)::text FROM shops s WHERE s.account_id = d.account_id AND s.slug = $1 AND d.key = 'seen-setup'`, [slug, JSON.stringify([OPTION])]);
+    const [k1, k2] = [`lookup-key-${++n}-first1`, `lookup-key-${++n}-second`];
+    expect((await place(slug, k1, "delivery")).body).toMatchObject({ order: { delivery: 2, total: 12 } });
+    expect((await place(slug, k2, "delivery", [k1], 1, { speed: OPTION.id }, { expect: 15 })).body).toMatchObject({ result: "ok", order: { delivery: 5, total: 15, speed: OPTION.id } });
   }, 30_000);
 
   it("an edited order sent after one whose answer was lost gets that order, never a second", async () => {
