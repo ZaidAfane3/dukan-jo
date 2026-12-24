@@ -1,46 +1,21 @@
-/* A kind has one way in (POST /api/store/change/<kind>/<id>): the whole-copy save refuses its key, and nothing of the old
-   engine still knows it. On a real Postgres too: server/store/change.pg.test.ts. */
+/* What a store keeps, kind by kind (kinds.ts), and one change of a value (apply.ts). On a real Postgres:
+   server/store/change.pg.test.ts. */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { demoSeed } from "@/components/demoData";
-import { LIST_KEYS, VERSION_KEYS } from "@/components/listMerge";
 import { INVOICE_KEY } from "@/components/ordersContent";
 import { MAINTENANCE_KEY } from "@/components/maintenance";
 import { STORE_QR_KEY } from "@/components/storeQr";
-import { VERSIONED } from "@/server/store/rules/lists";
 import { applyChange, onTop, readChange, type Change } from "./apply";
-import { KIND_KEYS, KIND_NAMES, keyOf, KINDS, LISTS, ONE, readKind, SERVER_KEYS, SOON, type Kind, type ListKind, type ListRule, type Lists, type Row } from "./kinds";
-import "@/components/oldEngineKeys";
-
-/* a save let through its first checks asks the database: no test here has one */
-vi.mock("@/server/db", async (real) => ({ ...(await real<object>()), db: async () => { throw new Error("asked the database"); } }));
-vi.mock("@/server/settings", async (real) => ({ ...(await real<object>()), readSetting: async () => { throw new Error("asked the database"); } }));
-const { saveStore } = await import("@/server/store/save");
+import { KIND_KEYS, KIND_NAMES, keyOf, KINDS, LISTS, ONE, readKind, SERVER_KEYS, type Kind, type ListKind, type ListRule, type Lists, type Row } from "./kinds";
 
 const LIST_NAMES = Object.keys(LISTS) as ListKind[];
 const ALL: Kind[] = [...KIND_NAMES, ...LIST_NAMES];
 const textOf = (kind: Kind, v: unknown) => (kind in LISTS ? JSON.stringify(v) : (KINDS[kind as keyof typeof KINDS].write as (v: unknown) => string)(v));
 
-describe.each(ALL.filter((k) => !SOON.includes(k)))("%s", (kind) => {
-  const key = keyOf(kind);
-
-  it("is refused by the whole-copy save, set or removed, alone or beside other keys", async () => {
-    const no = { status: 400, body: { result: "invalid" } };
-    const text = textOf(kind, readKind(kind, null));
-    expect(await saveStore({ id: "1" }, { set: { [key]: text } }, true)).toEqual(no);
-    expect(await saveStore({ id: "1" }, { set: { "seen-example": "{}", [key]: text } }, true)).toEqual(no);
-    expect(await saveStore({ id: "1" }, { remove: [key] }, true)).toEqual(no);
-    expect(await saveStore({ id: "1" }, { set: { "seen-example": "{}" }, remove: [key] }, false)).toEqual(no);
-  });
-
-  it("is in none of the old engine's lists", () => {
-    const lists: Record<string, Iterable<string>> = { LIST_KEYS, VERSION_KEYS };
-    for (const [name, list] of Object.entries(lists)) expect([...list], name).not.toContain(key);
-    expect(VERSIONED(key)).toBe(false);
-  });
-
+describe.each(ALL)("%s", (kind) => {
   it("is read back as it was written, and nothing or a broken text gives its defaults", () => {
     const v = readKind(kind, null);
     expect(readKind(kind, textOf(kind, v))).toEqual(v);
@@ -48,19 +23,10 @@ describe.each(ALL.filter((k) => !SOON.includes(k)))("%s", (kind) => {
   });
 });
 
-it("the server's own numbers are refused by the whole-copy save too", async () => {
-  for (const key of SERVER_KEYS) for (const body of [{ set: { [key]: "9" } }, { remove: [key] }]) expect(await saveStore({ id: "1" }, body, true)).toEqual({ status: 400, body: { result: "invalid" } });
+it("each kind has a key of its own, and none is one of the server's own numbers", () => {
+  expect(KIND_KEYS).toEqual(ALL.map(keyOf));
+  expect(new Set([...KIND_KEYS, ...SERVER_KEYS]).size).toBe(KIND_KEYS.length + SERVER_KEYS.length);
   expect(SERVER_KEYS).toContain("seen-product-last-id");
-});
-
-it("a key that is no kind still goes through that save", async () => {
-  await expect(saveStore({ id: "1" }, { set: { "seen-example": "{}" } }, true)).rejects.toThrow("asked the database");
-  expect(new Set(ALL.map(keyOf)).size).toBe(ALL.length);
-});
-
-it("a kind still saved the old way goes through that save too", async () => {
-  expect(KIND_KEYS).toEqual(ALL.filter((k) => !SOON.includes(k)).map(keyOf));
-  for (const kind of SOON) await expect(saveStore({ id: "1" }, { set: { [keyOf(kind)]: "[]" } }, true), kind).rejects.toThrow("asked the database");
 });
 
 describe("read twice gives the same", () => {

@@ -74,10 +74,6 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
   const list = async (s: Store): Promise<Body[]> => (await (await (await import("@/app/api/store/kinds/route")).GET(req(s, "/api/store/kinds?of=discounts", "GET"))).json()).values.discounts;
   const one = async (s: Store, rid: string) => (await list(s)).find((c) => c.id === rid);
   const rev = async (s: Store) => (await import("./values")).revNow(pool, s.id);
-  const put = async (s: Store, body: object) => {
-    const r = await (await import("@/app/api/store/route")).PUT(req(s, "/api/store", "PUT", JSON.stringify(body), { "x-dukkan-client": "1" }));
-    return { status: r.status, body: (await r.json()) as Body };
-  };
   const place = async (s: Store, coupon = "", phone = `079${1_000_000 + ((++n * 7919) % 8_999_999)}`) => (await import("../storeOrders")).placeStoreOrder(s.slug, { lines: [{ id: 1, qty: 1 }], coupon, customer: { name: "Sara Test", phone, fulfil: "pickup", pay: "cash" }, lang: "en" });
   const orderIds = async (s: Store) => (await pool.query(`SELECT id FROM store_orders WHERE account_id = $1 ORDER BY id`, [s.id])).rows.map((r) => String(r.id));
   const move = async (s: Store, oid: string, to: string) => (await import("../storeOrders")).setStoreOrderStatus(s.id, oid, to);
@@ -236,14 +232,6 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
     await place(s, "AAA");
     expect((await ask(s, [op("remove", a, { was: made })])).body).toMatchObject({ result: "changed", items: { discounts: [{ id: a, value: { used: 1 } }] } });
     expect((await ask(s, [op("remove", a, { was: { ...made, used: 1 } })])).status).toBe(200);
-  });
-
-  it("the old way in is shut: a save naming the discounts is refused whole, one without them goes through", async () => {
-    const s = await store([row(id(), "AAA")]);
-    const before = await saved(s);
-    for (const body of [{ set: { "seen-coupons": "[]", "seen-example-list": "[]" } }, { remove: ["seen-coupons"] }]) expect(await put(s, body)).toEqual({ status: 400, body: { result: "invalid" } });
-    expect(await saved(s)).toEqual(before);
-    expect((await put(s, { set: { "seen-example-list": "[]" }, base: { "seen-example-list": "" } })).status).toBe(200);
   });
 
   it("a long Save whose answer was lost, then only its code changed: the new code is kept", async () => {

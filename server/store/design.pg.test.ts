@@ -85,10 +85,6 @@ describe.skipIf(!ok)("the design, its draft, its pages and its themes on a local
     return { status: r.status, body: await r.json() };
   };
   const kinds = async (s: Store, of = "design,draft,pages,themes,pause") => (await (await (await import("@/app/api/store/kinds/route")).GET(req(s, `/api/store/kinds?of=${of}`, "GET"))).json()) as Body;
-  const put = async (s: Store, set: Record<string, unknown>) => {
-    const r = await (await import("@/app/api/store/route")).PUT(req(s, "/api/store", "PUT", { set: Object.fromEntries(Object.entries(set).map(([k, v]) => [k, JSON.stringify(v)])) }));
-    return { status: r.status, body: (await r.json()) as Body };
-  };
   const text = async (s: Store, key: string) => (await import("./values")).savedValue(pool, s.id, key);
   const kept = async (s: Store, key: string) => JSON.parse((await text(s, key)) ?? "null") as Body;
   const v = async (s: Store, key: "seen-storefront" | "seen-design-draft" | "seen-themes") => ((x) => (x === null ? "" : valueVersion(x)))(await text(s, key));
@@ -218,8 +214,9 @@ describe.skipIf(!ok)("the design, its draft, its pages and its themes on a local
     it("beside a delivery change that takes away the last way to sell, whichever comes first: never live with no way to sell", async () => {
       for (let i = 0; i < 4; i++) {
         const s = await store();
-        const setup = await kept(s, "seen-setup");
-        const [a] = await Promise.all([post(s, await publish(s)), put(s, { "seen-setup": { ...setup, pickup: false } })]);
+        const noPickup = { op: "set", kind: "setup", id: "main", was: { delivery: { pickup: true, shipping: null } }, set: { delivery: { pickup: false, shipping: null } } };
+        const [a, b] = await Promise.all([post(s, await publish(s)), post(s, noPickup)]);
+        expect(b.status).toBe(200);
         const now = await whole(s);
         /* closed until he opens it, which asks again whether it can sell */
         if (a.status === 200) expect(now.shop.paused).toBe(true);

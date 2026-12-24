@@ -4,6 +4,7 @@
      LOCAL_PG=1 DATABASE_URL=postgres://.../bastah_device_test npx vitest run server/oneDevice.pg.test.ts */
 import { NextRequest, NextResponse } from "next/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { changeAs } from "./store/changeAs";
 
 const url = process.env.DATABASE_URL ?? "";
 const ok = (() => {
@@ -74,8 +75,7 @@ describe.skipIf(!ok)("one device at a time", () => {
     route.me = (await import("@/app/api/auth/me/route")).GET as Route;
     route.logout = (await import("@/app/api/auth/logout/route")).POST as Route;
     route.password = (await import("@/app/api/account/password/route")).POST as Route;
-    route.storeGet = (await import("@/app/api/store/route")).GET as Route;
-    route.storePut = (await import("@/app/api/store/route")).PUT as Route;
+    route.kinds = (await import("@/app/api/store/kinds/route")).GET as Route;
     route.orders = (await import("@/app/api/orders/route")).GET as Route;
     route.documents = (await import("@/app/api/documents/route")).GET as Route;
     route.account = (await import("@/app/api/account/route")).GET as Route;
@@ -90,9 +90,9 @@ describe.skipIf(!ok)("one device at a time", () => {
     expect(await said(first)).toEqual(IN);
     const second = await logIn(m.email);
     expect(await said(second)).toEqual(IN);
-    for (const r of ["me", "storeGet", "orders", "documents", "account", "instagram", "domain"]) expect([r, await said(first, route[r])]).toEqual([r, ENDED]);
-    const save = await route.storePut(req({ set: { "seen-example": "{}" } }, first, "PUT"));
-    expect([save.status, ((await save.json()) as { result: string }).result]).toEqual(ENDED);
+    for (const r of ["me", "kinds", "orders", "documents", "account", "instagram", "domain"]) expect([r, await said(first, route[r])]).toEqual([r, ENDED]);
+    const change = await changeAs(first, [{ op: "set", kind: "goal", id: "main", was: { amount: 0 }, set: { amount: 5 } }]);
+    expect([change.status, change.body.result]).toEqual(ENDED);
     expect(await standing(m.id)).toBe(1);
     /* and back again on the first: the second is the one told */
     const again = await logIn(m.email, first);
