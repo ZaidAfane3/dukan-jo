@@ -9,46 +9,6 @@ import { dropLangParam, keepTabLang, tabLang } from "./langAddress";
 import { UP } from "./loadFailKeys";
 export type { Lang };
 
-/* The landing page's first words, kept as `t` for any page that still reads it. The landing page itself no longer reads
-   them from here: its words come from components/siteContent.ts (through useSiteContent.ts). */
-const en = {
-    solutions: "Solutions",
-    industries: "Industries",
-    resources: "Resources",
-    themes: "Themes",
-    login: "Log in",
-    start: "Start free",
-    h1a: "Commerce, made ",
-    h1b: "simple",
-    h1c: " and smart.",
-    sub: "Build your store in minutes and connect payments, shipping, inventory and marketing in one place. Your success shouldn't need complexity.",
-    cta1: "Create your store for free",
-    cta2: "Try the demo",
-    note: "Built for merchants in Jordan.",
-    industriesTitle: "Launch in any industry",
-};
-
-const ar: typeof en = {
-    solutions: "الحلول",
-    industries: "القطاعات",
-    resources: "الموارد",
-    themes: "الثيمات",
-    login: "تسجيل دخول",
-    start: "ابدأ مجانًا",
-    h1a: "التِّجارة، بشكلٍ ",
-    h1b: "بسيطٍ",
-    h1c: " وذكيٍّ.",
-    sub: "أنشئ متجرك الإلكتروني في دقائق، واربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد. نجاحك لا يحتاج إلى تعقيد.",
-    cta1: "أنشئ متجرك مجانًا",
-    cta2: "تجربة المنصة",
-    note: "مُصمّم للتجّار في الأردن.",
-    industriesTitle: "انطلق بتجارتك مهما كان قطاعك",
-};
-
-export type Copy = typeof en;
-
-export const dict: Record<Lang, Copy> = { en, ar };
-
 type Ctx = {
   lang: Lang;
   /** quiet: shows the page in a language without keeping it as the visitor's choice (no saving, no animation), for a
@@ -57,7 +17,6 @@ type Ctx = {
       at /en: its links to sign-up, the legal pages and the rest of the site then open in English, not the first visit's
       Arabic); a choice he made stays */
   setLang: (l: Lang, o?: { quiet?: boolean; firstChoice?: boolean }) => void;
-  t: Copy;
 };
 
 const PrefsContext = createContext<Ctx & { ready: boolean } | null>(null);
@@ -73,7 +32,7 @@ export function usePrefs(): Ctx {
   const pageLang = useContext(PageLangContext);
   if (!ctx) throw new Error("usePrefs must be used inside <PrefsProvider>");
   /* once ready, the visitor's language wins (it is the page's own language then, unless he switched on this page) */
-  if (pageLang && !ctx.ready) return { ...ctx, lang: pageLang, t: dict[pageLang] };
+  if (pageLang && !ctx.ready) return { ...ctx, lang: pageLang };
   return ctx;
 }
 
@@ -379,7 +338,7 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
   setLangRef.current = setLang;
 
   return (
-    <PrefsContext.Provider value={{ lang, setLang, t: dict[lang], ready }}>
+    <PrefsContext.Provider value={{ lang, setLang, ready }}>
       {children}
     </PrefsContext.Provider>
   );
