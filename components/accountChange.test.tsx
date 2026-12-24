@@ -41,7 +41,7 @@ const { installAccounts, signInAs } = await import("./demoSandbox");
 const { onAccountChange } = await import("./accountChange");
 const badges = await import("./merchantBadges");
 const bell = await import("./notifications");
-const { refreshProofs, useProofs } = await import("./proofStatus");
+const { askDocuments, documentsChanged, refreshProofs, useProofs } = await import("./proofStatus");
 const { notBought, refreshThemeAccess } = await import("./themes");
 const { sendNewPicture, uploadImage } = await import("./media");
 const { NOTE } = await import("./session");
@@ -154,6 +154,36 @@ describe("another account on the same tab", () => {
     signInAs(B);
     expect(renderToString(<Proofs />)).toContain("0");
     expect(notBought("zz-paid")).toBe(false);
+  });
+
+  it("his documents are asked for once as a page opens, again once one changed, and A's late answer is not B's", async () => {
+    let status = "waiting";
+    const of = () => json({ documents: [{ id: "1", kind: "courier_proof", status, createdAt: "" }] });
+    answers["/api/documents"] = of;
+    const asks = () => calls.filter((c) => c.url === "/api/documents").length;
+    /* the bar, the Delivery page's list and the rejected document's pop-up, a moment later */
+    await Promise.all([refreshProofs(), askDocuments()]);
+    expect((await askDocuments())?.[0].status).toBe("waiting");
+    expect(asks()).toBe(1);
+    status = "rejected";
+    documentsChanged();
+    expect((await askDocuments())?.[0].status).toBe("rejected");
+    expect(asks()).toBe(2);
+    /* no answer is not kept */
+    answers["/api/documents"] = () => json({}, 503);
+    documentsChanged();
+    expect(await askDocuments()).toBeNull();
+    answers["/api/documents"] = of;
+    expect(await askDocuments()).toHaveLength(1);
+    let late = (_: Response) => {};
+    answers["/api/documents"] = () => new Promise<Response>((r) => (late = r));
+    documentsChanged();
+    const old = refreshProofs();
+    await settle();
+    signInAs(B);
+    late(of());
+    await old;
+    expect(renderToString(<Proofs />)).toContain("0");
   });
 
   it("the same picture is sent again for B, never given A's address", async () => {

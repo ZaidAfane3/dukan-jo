@@ -1,7 +1,7 @@
 import type { QueryResultRow } from "pg";
 import { NextResponse, type NextRequest } from "next/server";
 import { imageSize, isComplete, MAX_PIXELS, MAX_SIDE, TICKET_PICTURE_BYTES } from "@/components/safe";
-import { accountBusy, answer, currentAccount, guarded, otherAccount, sameOrigin, signedOut, type SessionAccount } from "./auth";
+import { accountBusy, answer, currentAccount, guarded, isChange, otherAccount, sameOrigin, signedOut, type SessionAccount } from "./auth";
 import { lookupKeys, seal } from "./crypto";
 import { onceByKey, type Still } from "./onceKey";
 import { db } from "./db";
@@ -193,8 +193,6 @@ export async function inTransaction<T>(fn: (client: { query: (sql: string, param
 
 export type Merchant = { id: string; email: string; name: string };
 
-export const isChange = (r: NextRequest) => r.method !== "GET" && r.method !== "HEAD";
-
 /** The account a merchant's route works for, or the refusal: signed in, within the merchant routes' ceiling, and for
     changes: from Bastah's own pages, for the account the page shows (409 "other-account") */
 export async function merchantAsking(r: NextRequest): Promise<SessionAccount | NextResponse> {
@@ -203,7 +201,7 @@ export async function merchantAsking(r: NextRequest): Promise<SessionAccount | N
   const a = await currentAccount(r);
   if (!a) return signedOut(r);
   if (change && otherAccount(r, a)) return answer({ result: "other-account" }, 409);
-  if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
+  if (accountBusy(a.id, r)) return answer({ result: "slow-down" }, 429);
   return a;
 }
 

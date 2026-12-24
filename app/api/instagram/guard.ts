@@ -20,7 +20,7 @@ export async function igCall(
   const a = await currentAccount(req);
   if (!a) return signedOut(req);
   if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
-  if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
+  if (accountBusy(a.id, req)) return answer({ result: "slow-down" }, 429);
   if (limit && tooManyFor(`${limit.name}:${a.id}`, limit.max, limit.minutes)) return answer({ result: "slow-down" }, 429);
   const set = await readSetting("instagram_import");
   if (!set.on && !offOk && req.method !== "DELETE") return answer({ result: "off" }, 403);

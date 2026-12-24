@@ -451,10 +451,17 @@ export function tooManyFor(key: string, max: number, minutes: number): boolean {
   return used(w, now) > max;
 }
 
-/** The ceiling per account over the merchant's routes together, far above what the pages ask for: this call counts, and
-    true when it is over (answer 429 "slow-down"). Not for /api/auth/me: a page that can't learn who is signed in takes it
-    for signed out, and the session is read before the ceiling anyway. */
-export const accountBusy = (accountId: string): boolean => tooManyFor(`merchant:${accountId}`, 600, 10);
+/** Whether this call changes something, or only reads */
+export const isChange = (req: Pick<NextRequest, "method">) => req.method !== "GET" && req.method !== "HEAD";
+
+/** The ceilings per account over the merchant's routes together, far above what the pages ask for: this call counts, and
+    true when it is over (answer 429 "slow-down"). Reads and changes are counted apart: opening a page reads up to ten
+    things, so two people working in several tabs read thousands of times in 10 minutes, and that must neither shut his
+    pages nor hold back his next change. Not for /api/auth/me: a page that can't learn who is signed in takes it for signed
+    out, and the session is read before the ceiling anyway. */
+export const MERCHANT_CALLS = { reads: 3000, changes: 600, minutes: 10 };
+export const accountBusy = (accountId: string, req: Pick<NextRequest, "method">): boolean =>
+  isChange(req) ? tooManyFor(`merchant:${accountId}`, MERCHANT_CALLS.changes, MERCHANT_CALLS.minutes) : tooManyFor(`merchant-read:${accountId}`, MERCHANT_CALLS.reads, MERCHANT_CALLS.minutes);
 
 /** Whether `max` tries for this key in `minutes` are already used, without counting one: for limits that count only
     what went through (countTry), such as orders a store really got, so failed tries by a stranger can't use them up */

@@ -38,7 +38,7 @@ const shape = (r: Record<string, string>) => ({ name: r.name, email: r.email, ph
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return signedOut(req);
-  if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
+  if (accountBusy(a.id, req)) return answer({ result: "slow-down" }, 429);
   const { rows } = await (await db()).query(`SELECT ${PROFILE} FROM accounts WHERE id = $1`, [a.id]);
   return answer({ result: "ok", profile: shape(rows[0]) });
 });

@@ -38,7 +38,7 @@ export const dynamic = "force-dynamic";
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return signedOut(req);
-  if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
+  if (accountBusy(a.id, req)) return answer({ result: "slow-down" }, 429);
   const available = emailOn() || process.env.NODE_ENV === "development";
   const phone = await phoneMethodOn();
   const method = a.totpOn ? (await twoStepDest(a.id, a.email)).by : null;

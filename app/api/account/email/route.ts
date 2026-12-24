@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return signedOut(req);
-  if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
+  if (accountBusy(a.id, req)) return answer({ result: "slow-down" }, 429);
   const old = await pendingOldStep(a.id);
   if (old) return answer({ result: "ok", pending: old.email, step: "old", to: a.email, live: old.live });
   const pending = await pendingEmailChange(a.id);

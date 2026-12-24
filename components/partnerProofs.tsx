@@ -8,7 +8,7 @@ import { checkImage, cleanFileName, imageRules, uploadProblemText } from "./safe
 import { arCount, dropUndos, hideUndo, offerUndo, undoShowing } from "./undo";
 import { jordanMobile } from "./phone";
 import { HOLD_MAX_MINUTES } from "./proofHold";
-import { refreshProofs } from "./proofStatus";
+import { askDocuments, documentsChanged, refreshProofs } from "./proofStatus";
 
 /* Proof for the merchant's own delivery partner (the setup's shipping step and the Delivery page). For a signed-in
    merchant every file is sent to Bastah's server as soon as it is picked (app/api/documents), lands in Diwan's Documents
@@ -213,6 +213,8 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
   const [sends, setSends] = useState(false);
   /* pictures kept only in this browser: let go of them when the page closes, unless the page kept them (keep()) */
   const created = useRef<string[]>([]);
+  /* the list as the server gave it: the rest of the page has it already */
+  const asRead = useRef<ProofFile[] | null>(null);
   const kept = useRef<Set<string>>(new Set(initial.flatMap((f) => (f.url?.startsWith("blob:") ? [f.url] : []))));
 
   useEffect(() => {
@@ -220,6 +222,8 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
     return () => {
       /* its undos need its list and its pictures: they go first */
       dropUndos("proofs");
+      /* the next page asks for them again, whatever was changed here */
+      documentsChanged();
       urls.forEach((u) => !kept.current.has(u) && URL.revokeObjectURL(u));
     };
   }, []);
@@ -234,12 +238,9 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
     setSends(true);
     setReady(false);
     const list = askUntilRead(
-      async () => {
-        const r = await merchantCall("/api/documents", "GET");
-        return r && r.status === 200 && Array.isArray(r.data.documents) ? (r.data.documents as ServerDoc[]) : null;
-      },
+      async () => (await askDocuments()) as ServerDoc[] | null,
       (docs) => {
-        putList(docs.filter((d) => d.kind === "courier_proof").map(fromServer));
+        putList((asRead.current = docs.filter((d) => d.kind === "courier_proof").map(fromServer)));
         setUnread(false);
         setReady(true);
       },
@@ -382,7 +383,9 @@ export function usePartnerProofs(initial: ProofFile[], s: Words, lang: "en" | "a
 
   /* a file sent, removed or put back: the rest of the page (the top bar's proof mark, the live switch) reads them again */
   useEffect(() => {
-    if (sends && ready) void refreshProofs();
+    if (!sends || !ready || proofs === asRead.current) return;
+    documentsChanged();
+    void refreshProofs();
   }, [proofs, sends, ready]);
 
   /** The page saved the list it holds: its in-browser pictures must outlive this step */

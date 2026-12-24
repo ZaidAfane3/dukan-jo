@@ -23,7 +23,7 @@ const ROW = `SELECT prefs FROM notification_prefs WHERE account_id = $1`;
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return signedOut(req);
-  if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
+  if (accountBusy(a.id, req)) return answer({ result: "slow-down" }, 429);
   const { rows } = await (await db()).query(ROW, [a.id]);
   return answer({ result: "ok", prefs: fullNotifyPrefs(rows[0]?.prefs), saved: !!rows[0] });
 });

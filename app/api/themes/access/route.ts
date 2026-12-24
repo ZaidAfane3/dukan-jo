@@ -14,7 +14,7 @@ export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return signedOut(req);
   if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
-  if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
+  if (accountBusy(a.id, req)) return answer({ result: "slow-down" }, 429);
   const pool = await db();
   const [paid, bought] = await Promise.all([enforcedPaidThemes(pool), boughtThemes(pool, a.id)]);
   return answer({ result: "ok", paid: Array.from(paid), bought: Array.from(bought) });

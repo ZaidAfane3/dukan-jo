@@ -2,13 +2,13 @@ import type { QueryResultRow } from "pg";
 import { NextResponse, type NextRequest } from "next/server";
 import { checkImageBytes, cleanFileName, cleanLine, imageRules, type FileKind } from "@/components/safe";
 import { ACCOUNT_LIMITS } from "@/components/safeAccount";
-import { answer, guarded, type SessionAccount } from "./auth";
+import { answer, guarded, isChange, type SessionAccount } from "./auth";
 import { openBytes } from "./crypto";
 import { onceByKey, type Still } from "./onceKey";
 import { NEXT_COURIER } from "./courierProof";
 import { db } from "./db";
 import { stripMetadata, stripPdf } from "./mediaBytes";
-import { isChange, merchantAsking } from "./tickets";
+import { merchantAsking } from "./tickets";
 
 /* Papers a merchant sends for Bastah's staff to check (for now, proof for the merchant's own delivery partner). The
    merchant routes (app/api/documents) and Diwan's routes (app/api/diwan/documents) share what is here. A file is kept in

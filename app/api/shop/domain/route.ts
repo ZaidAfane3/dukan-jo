@@ -32,7 +32,7 @@ async function domainCall(req: NextRequest, limit: { name: string; max: number; 
   const a = await currentAccount(req);
   if (!a) return signedOut(req);
   if (otherAccount(req, a)) return answer({ result: "other-account" }, 409);
-  if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
+  if (accountBusy(a.id, req)) return answer({ result: "slow-down" }, 429);
   if (limit && tooManyFor(`${limit.name}:${a.id}`, limit.max, limit.minutes)) return answer({ result: "slow-down" }, 429);
   const { on } = await readSetting("custom_domains");
   if (!on && !offOk) return answer({ result: "off" }, 403);

@@ -18,7 +18,7 @@ export const GET = guarded(async (req: NextRequest) => {
   if (!staff?.verified) {
     const a = await currentAccount(req);
     if (!a) return signedOut(req);
-    if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
+    if (accountBusy(a.id, req)) return answer({ result: "slow-down" }, 429);
   }
   const themes = await readListings(`WHERE status = 'live' OR (status = 'hidden' AND released_at IS NOT NULL)`, [], true);
   /* only for whoever asked (it needs a sign-in), so never in a shared cache; his browser may keep it a minute, so the theme

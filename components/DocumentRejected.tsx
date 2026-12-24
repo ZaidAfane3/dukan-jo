@@ -8,6 +8,7 @@ import { PopStyle, usePopupKeys } from "./popupOver";
 import { onPopupSlot, popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { serverMode } from "./notifications";
 import { usePrefs } from "./Prefs";
+import { askDocuments, documentsChanged } from "./proofStatus";
 
 /* When Bastah's team rejects a document the merchant sent (Diwan: Documents), the merchant is told in a pop-up the next
    time a dashboard page opens: which document, the reason the team wrote, and what to do next (send a new one, or
@@ -71,9 +72,8 @@ export function DocumentRejected() {
     const timer = window.setTimeout(async () => {
       /* the 2-step one holds the place: told on a later page */
       if (popupSlot.open) return none();
-      const r = await merchantCall("/api/documents", "GET");
+      const list = ((await askDocuments()) ?? []) as Doc[];
       if (gone) return;
-      const list = (r?.status === 200 && Array.isArray(r.data.documents) ? r.data.documents : []) as Doc[];
       /* the newest rejection not read yet */
       const d = list.filter((x) => x.status === "rejected" && !x.rejectionSeen).pop();
       if (!d) return none();
@@ -109,6 +109,7 @@ export function DocumentRejected() {
   /* read: marked on the server, the tab's pop-up place is free again, and Bastah's pop-up waiting behind it shows now */
   const done = () => {
     if (doc) void merchantCall(`/api/documents/${doc.id}`, "POST", { action: "seen" });
+    documentsChanged();
     holds.current.on = false;
     popupSlot.doc = false;
     popupSlot.open = false;
