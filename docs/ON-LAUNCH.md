@@ -228,7 +228,7 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
 - [ ] **Build each one or change its words, in Arabic and English:** Visa and Apple Pay, the loyalty programme, instant
       digital delivery, serial number tracking, ad management, "within a day" (all in `components/siteContent.ts`) and
       "Expected by 6 PM" (`components/LiveCards.tsx`).
-- [ ] **Customer sign-in:** the FAQ says "mobile number or email" (`components/site/faqContent.ts`, `components/site/paymentsContent.ts`,
+- [ ] **Customer sign-in:** the FAQ says "mobile number or email" (`components/site/questions.ts`,
       `components/siteContent.ts`), but the code goes only to
       the mobile.
 - [ ] **Exporting coupons:** the Marketing page shows an "Export coupons" button (`components/site/marketingContent.ts`), but the
@@ -238,7 +238,7 @@ check the periods with a lawyer under Jordan's Personal Data Protection Law (202
 - [ ] **Perfume size on the card:** the Perfumes page says each card shows "notes and size" (`components/site/industriesContent.ts`).
       The notes show (the product's short description, once "Short line under the name" is switched on in the designer); the size does not.
 - [ ] **"Flat price per order" for Bastah Ship** («سعر ثابت لكل طلب»): each delivery speed has its own price since 22 Dec 2026
-      (`components/site/faqContent.ts`, `components/site/shippingContent.ts`, `components/site/industriesContent.ts`, `components/siteContent.ts`).
+      (`components/siteContent.ts` for the FAQ, `components/site/shippingContent.ts`, `components/site/industriesContent.ts`).
 
 ## Return requests (owner, 22 Dec 2026)
 - [ ] **Check the starting values** in Diwan > Settings > «طلبات الإرجاع»: customers can ask from every store, for 7 days
