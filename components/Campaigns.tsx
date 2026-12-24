@@ -111,12 +111,8 @@ const copy = {
     stoppedSuspended: "Stopped (store suspended)",
     channel: { email: "Email", mobile: "SMS / WhatsApp" } as Record<CampaignChannel, string>,
     noSubject: "(no subject)",
-    recipients: (n: number) => `To ${enCustomers(n)}`,
     /* the sent count in bold (the owner's card, 19 Dec 2026) */
     progress: (s: string, n: string): ReactNode => <><b>{s}</b> of {n} sent</>,
-    sentFailed: (s: number, f: number) => `${s} sent${f ? ` · ${f} failed` : ""}`,
-    created: (d: string) => `Created ${d}`,
-    started: (d: string) => `Started ${d}`,
     edit: "Edit",
     view: "View",
     del: "Delete",
@@ -263,11 +259,7 @@ const copy = {
     stoppedSuspended: "أُوقفت (المتجر موقوف)",
     channel: { email: "بريد إلكتروني", mobile: "رسالة نصية / واتساب" } as Record<CampaignChannel, string>,
     noSubject: "(بلا عنوان)",
-    recipients: (n: number) => `إلى ${arCustomers(n)}`,
     progress: (s: string, n: string): ReactNode => <>أُرسل <b>{s}</b> من {n}</>,
-    sentFailed: (s: number, f: number) => `أُرسل ${s}${f ? ` · فشل ${f}` : ""}`,
-    created: (d: string) => `أُنشئت ${d}`,
-    started: (d: string) => `بدأت ${d}`,
     edit: "تعديل",
     view: "عرض",
     del: "حذف",
@@ -397,12 +389,10 @@ const btn = "inline-flex h-11 items-center justify-center gap-2 rounded-xl px-4 
 
 const ico = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
 const icons = {
-  megaphone: <svg {...ico} className="h-6 w-6"><path d="M4 10v4l12 5V5L4 10ZM8 15l1 5h3l-1-4M19 9v6" /></svg>,
   email: <svg {...ico} className="h-5 w-5"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></svg>,
   mobile: <svg {...ico} className="h-5 w-5"><path d="M5 18.5V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 2.5Z" /><path d="M9 9h6M9 12h4" /></svg>,
   people: <svg {...ico} className="h-5 w-5"><circle cx="9" cy="8" r="3" /><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 14c2 .6 3 2.2 3 5" /></svg>,
   chevron: <svg {...ico} className="h-4 w-4 transition-transform"><path d="m6 9 6 6 6-6" /></svg>,
-  close: <svg {...ico} className="h-5 w-5"><path d="M6 6l12 12M18 6 6 18" /></svg>,
 };
 
 const dateOf = (iso: string, lang: Lang) =>
@@ -752,7 +742,7 @@ export function Campaigns() {
             ] as const).map((s, i) => (
               <div key={s.k} className={`cm-total cm-total-${s.k}`} style={{ "--i": i } as CSSProperties}>
                 <span className="cm-total-label">{s.label}</span>
-                <b className="cm-total-num">{shown && s.v !== undefined ? num(s.v, lang) : <span className="cm-ghost-num" />}</b>
+                <b className="cm-total-num">{shown && s.v !== undefined ? countNum(s.v) : <span className="cm-ghost-num" />}</b>
                 <span className="cm-total-sub">{s.sub}</span>
               </div>
             ))}
@@ -841,7 +831,6 @@ export function Campaigns() {
 /* ---------------- who stopped his emails ---------------- */
 
 const calm = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const num = (n: number, lang: Lang) => countNum(n);
 
 /* how many unsubscribed and paused now (unsubscribing is one click since 19 Dec 2026 and the pause is no longer offered,
    but people who paused before still count), and how many times each reason was given, as bars: counts only, never an
@@ -855,8 +844,8 @@ function LeftCard({ stats, c, lang }: { stats: Stats; c: Copy; lang: Lang }) {
       <h3 id="cp-left">{l.title}</h3>
       <div className="cm-stopped-body">
         <div className="cm-pair">
-          <div><b>{num(stats.unsubscribed, lang)}</b><span>{l.unsubscribed}</span></div>
-          <div><b>{num(stats.paused ?? 0, lang)}</b><span>{l.paused}</span></div>
+          <div><b>{countNum(stats.unsubscribed)}</b><span>{l.unsubscribed}</span></div>
+          <div><b>{countNum(stats.paused ?? 0)}</b><span>{l.paused}</span></div>
         </div>
         {most > 0 && (
           <div className="cm-reasons-box">
@@ -866,7 +855,7 @@ function LeftCard({ stats, c, lang }: { stats: Stats; c: Copy; lang: Lang }) {
                 <li key={x} className="cm-reason" style={{ "--p": `${Math.round((counts[i] / most) * 100)}%` } as CSSProperties}>
                   <span className="cm-reason-name">{l.reason[x]}</span>
                   <span className="cm-reason-bar"><span /></span>
-                  <b>{num(counts[i], lang)}</b>
+                  <b>{countNum(counts[i])}</b>
                 </li>
               ))}
             </ul>
@@ -923,7 +912,7 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
   const counted = x.status !== "sending" && x.status !== "draft" && x.opened !== null && x.sent > 0;
   const opened = counted ? sharePct(x.opened ?? 0, x.sent) : null;
   const clicked = counted ? sharePct(x.clicked ?? 0, x.sent) : null;
-  const to = x.status === "draft" ? "-" : num(x.recipients, lang);
+  const to = x.status === "draft" ? "-" : countNum(x.recipients);
   const steps: [string, string][] = [
     [to, c.nums.to],
     ...(tracking && x.status !== "sending"
@@ -958,7 +947,7 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
         {x.status === "sending" && (
           <>
             <div className="cm-progress" style={{ "--p": `${share.toFixed(1)}%` } as CSSProperties}><span /></div>
-            <p className="cm-progress-note">{c.progress(num(x.sent, lang), num(x.recipients, lang))}</p>
+            <p className="cm-progress-note">{c.progress(countNum(x.sent), countNum(x.recipients))}</p>
           </>
         )}
       </div>

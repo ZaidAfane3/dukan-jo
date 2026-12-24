@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sanitizeDesign } from "./safeDesign";
-import { designLanguage, draftLanguage, formLangs, storeDesignLanguage, headerWithLanguage, storeArabicOnly, storeLanguage, storeOnlyLang } from "./storeEnglish";
+import { designLanguage, draftLanguage, formLangs, storeDesignLanguage, headerWithLanguage, storeLanguage, storeOnlyLang } from "./storeEnglish";
 
 describe("store language (owner, 18 Dec 2026)", () => {
   it("reads a design from before the choice as it meant: the language button on is both, off or no design is Arabic", () => {
@@ -21,8 +21,7 @@ describe("store language (owner, 18 Dec 2026)", () => {
     expect(storeLanguage(en, false)).toBe("both");
     expect(storeOnlyLang(en, false)).toBeNull();
     expect(storeOnlyLang(en, true)).toBe("en");
-    expect(storeArabicOnly(en, true)).toBe(false);
-    expect(storeArabicOnly(null, true)).toBe(true);
+    expect(storeOnlyLang(null, true)).toBe("ar");
   });
 
   it("setting it keeps the language button in step", () => {

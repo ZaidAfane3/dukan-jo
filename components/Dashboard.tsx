@@ -360,7 +360,6 @@ export function Dashboard() {
   const today = data.at || now || new Date(2026, 0, 1);
   /* every day and month here is a Jordan one (jordanTime.ts), wherever his browser is */
   const jo = jordanParts(today.getTime());
-  const year = jo.y;
   /* 0–11 */
   const month = jo.m - 1;
   const monthYear = dateText(today, lang, "month");

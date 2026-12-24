@@ -6,7 +6,7 @@ import { latin } from "./digits";
 import { merchantMoney, moneyText, percentOf, roundFils } from "./moneyText";
 import { anyPhone, isJordanMobile, jordanMobile, jordanNumber, savedMobile, typedAnyPhone, typedPhone } from "./phone";
 import {
-  cleanCount, cleanDate, cleanEmail, cleanFileName, cleanHandle, cleanLine, cleanLines, cleanMoney, cleanText, dashboardNext, emailOf, hasArabic,
+  cleanCount, cleanDate, cleanEmail, cleanFileName, cleanLine, cleanLines, cleanMoney, cleanText, dashboardNext, emailOf, hasArabic,
   initialOf, isBlank, isNewSlug, isSlug, isWeakPassword, latinName, mayBeRude, normalizeHex, pageAccess, passwordProblem, safeColor, safeImage,
   safeStoredImage, safeUrl, slugProblem, typedSlug, visibleLength,
 } from "./safe";
@@ -22,7 +22,6 @@ describe("text cleaners", () => {
       expect(cleanEmail(v)).toBe("");
       expect(emailOf(v)).toBe("");
       expect(safeUrl(v)).toBe("");
-      expect(cleanHandle(v)).toBe("");
       expect(visibleLength(v)).toBe(0);
     }
   });

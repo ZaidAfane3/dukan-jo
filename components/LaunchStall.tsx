@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SETUP_STEPS } from "./safeOrder";
 import "./launchStall.css";
 
 /* The market stall on the sign-up page's launch path (signup/SignupPanel.tsx, the owner's spec of 16 Dec 2026): each of
@@ -34,7 +35,7 @@ const without = (set: Set<number>, steps: number[]) => {
 
 /** @param done the six steps, done or not, in the app's order */
 export function LaunchStall({ done }: { done: boolean[] }) {
-  const doneKey = Array.from({ length: 6 }, (_, i) => (done[i] ? "1" : "0")).join("");
+  const doneKey = Array.from({ length: SETUP_STEPS }, (_, i) => (done[i] ? "1" : "0")).join("");
   /* new steps not started yet (drawn grey, so a coloured part never vanishes and comes back), and the ones playing */
   const [waiting, setWaiting] = useState<Set<number>>(() => new Set());
   const [playing, setPlaying] = useState<Set<number>>(() => new Set());
@@ -57,7 +58,7 @@ export function LaunchStall({ done }: { done: boolean[] }) {
     const before = prev.current;
     prev.current = doneKey;
     if (before === null || before === doneKey) return;
-    const steps = [1, 2, 3, 4, 5, 6];
+    const steps = Array.from(doneKey, (_, i) => i + 1);
     /* a step no longer done (the path starts again) is grey at once */
     const gone = steps.filter((s) => doneKey[s - 1] === "0");
     setWaiting((w) => without(w, gone));

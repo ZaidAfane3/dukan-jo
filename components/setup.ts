@@ -1,13 +1,13 @@
 /* What he has filled in during setup, and the rest of his store's own settings, as the pages read them. It is one of the
    store's kinds (store/setup.ts): the server has it, and a page changes it through store/memory.ts. */
 
-import { hereValue, pageTab, setHereValues } from "./pageStorage";
+import { hereValue, pageTab } from "./pageStorage";
 import { cleanProfile, cleanSetup, savedPhone } from "./safeAccount";
 import type { OwnSpeed, ProductKind, SizeStock } from "./safeOrder";
 import { demoActive, signedInAs } from "./demoSandbox";
 import { staffStorePage } from "./staffStore";
 import { kindNow } from "./store/now";
-import { flatSetup, setupKind, withStep } from "./store/setup";
+import { flatSetup } from "./store/setup";
 
 export type SavedSetup = {
   name: string;
@@ -82,13 +82,6 @@ function readHere(): SavedSetup | null {
   } catch {
     return null;
   }
-}
-
-/* A step a guest finished outside the setup page is marked done in his own copy, as the server does for a merchant: his
-   first design (the design step). Like every setup step, once done it stays done. */
-export function stepDoneHere(step: number) {
-  if (demoActive() || signedInAs()) return;
-  setHereValues({ [KEY]: setupKind.write(withStep(setupKind.read(readHere()), step)) });
 }
 
 /** The setup as this page knows it. Null: not known yet, or there is none (a page that waits for it: useKind("setup")). */

@@ -403,11 +403,6 @@ export function safeUrl(s: unknown): string {
   }
 }
 
-/** A handle on a social network or messaging app: letters, digits, dots, dashes and underscores. */
-export function cleanHandle(s: unknown): string {
-  return typeof s === "string" ? s.trim().replace(/^@/, "").replace(/[^\w.-]/g, "").slice(0, 60) : "";
-}
-
 /* ============================== form fields ============================== */
 
 /* Characters that take no room on screen: zero-width space, word joiner, byte order mark, soft hyphen. The

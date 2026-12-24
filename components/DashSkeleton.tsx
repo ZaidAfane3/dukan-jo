@@ -1230,9 +1230,8 @@ const PAGES: Record<DashVariant, { body: () => React.JSX.Element; main: string; 
   form: { body: Form, main: `${WIDE} space-y-5` },
 };
 
-/** The loading screen of a dashboard page: the shared frame with the page's own body. `tabs` is no longer used (the top
-    bar draws a trail, not tabs); kept so older callers still build. */
-export function DashSkeleton({ variant }: { variant: DashVariant; tabs?: number }) {
+/** The loading screen of a dashboard page: the shared frame with the page's own body. */
+export function DashSkeleton({ variant }: { variant: DashVariant }) {
   const p = PAGES[variant];
   const Body = p.body;
   return (

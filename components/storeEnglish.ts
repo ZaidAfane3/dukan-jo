@@ -56,11 +56,6 @@ export function storeOnlyLang(design: unknown, featureOn: boolean): "ar" | "en" 
   return l === "both" ? null : l;
 }
 
-/** Whether a store is in Arabic only: Diwan's switch on (`featureOn`) and the design's language Arabic (or no design) */
-export function storeArabicOnly(design: unknown, featureOn: boolean): boolean {
-  return storeLanguage(design, featureOn) === "ar";
-}
-
 /** Which name the one box of a store in one language («لغة المتجر» Arabic or English) edits on a row (a category in
     ProductCategories.tsx, his own colour in ColoursEditor.tsx): the name it has in the store's language, or the other one
     when it has only that (an older one saved in both languages, or one added with letters of the other). Chosen once, the

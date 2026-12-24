@@ -47,7 +47,6 @@ const copy = {
     taken: "Another store has already connected this domain. If it's yours, contact Bastah support.",
     failed: "Couldn't reach Bastah. Check your connection and try again.",
     slow: "Too many tries. Wait a few minutes and try again.",
-    off: "Connecting a domain is turned off for now.",
     state: {
       pending: "Waiting for your domain",
       found: "Record found. Preparing the security certificate",
@@ -121,7 +120,6 @@ const copy = {
     taken: "ربط متجر آخر هذا النطاق من قبل. إن كان نطاقك، تواصل مع دعم بسطة.",
     failed: "تعذّر الوصول إلى بسطة. تحقّق من اتصالك وحاول مرة أخرى.",
     slow: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
-    off: "ربط النطاقات متوقف حاليًا.",
     state: {
       pending: "بانتظار ربط النطاق",
       found: "تم العثور على السجل. نجهّز شهادة الأمان",

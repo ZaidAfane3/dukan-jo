@@ -167,15 +167,21 @@ describe("a guest's store", () => {
 
   it("its setup: a field, the link and a finished step are changed as a merchant's are, and nothing is sent", async () => {
     const s = await browser({ guest: { "seen-setup": JSON.stringify({ name: "Olive", phone: "0791234567", pickup: true, pays: ["cash"] }) } });
-    const { linkOp, STEP, stepOp } = await import("./setup");
-    const { loadSetup, stepDoneHere } = await import("../setup");
+    const { linkOp, stepOp } = await import("./setup");
+    const { loadSetup } = await import("../setup");
     await s.ready("setup");
     const was = s.kindNow("setup")!;
     expect(await s.change("setup", was, { ...was, name: "Green", delivery: { pickup: false, shipping: null } }, { also: [stepOp(1)] })).toEqual({ result: "ok", data: {} });
     expect(await s.send([linkOp("", "green")])).toEqual({ result: "ok", data: {} });
-    /* the steps the server finishes for a merchant: the first product and the first design */
-    stepDoneHere(STEP.product);
-    stepDoneHere(STEP.design);
+    /* his first product and his first design finish their steps, as on the server */
+    const { addOf } = await import("./products");
+    const { tempId } = await import("../storefront/previewCheckout");
+    expect((await s.send([{ op: "add", kind: "products", id: tempId(), ...addOf({ id: 1, name: "Oud", price: 10, quantity: 5, kind: "standard" } as never) } as never])).result).toBe("ok");
+    const { defaultConfig } = await import("../storefront/config");
+    const { designFrom } = await import("../storefront/designFrom");
+    const { designMine } = await import("./design");
+    const op = { op: "publish" as const, kind: "design" as const, id: "main" as const, v: "", config: designFrom(defaultConfig) };
+    expect((await s.send([op], { mine: designMine(op) })).result).toBe("ok");
     await s.reload();
     expect(JSON.parse(guest.get("seen-setup")!)).toMatchObject({ name: "Green", slug: "green", pickup: false, shipping: null, pays: ["cash"], done: [true, false, true, true, false, true] });
     expect(loadSetup()).toMatchObject({ name: "Green", slug: "green", done: [true, false, true, true, false, true] });

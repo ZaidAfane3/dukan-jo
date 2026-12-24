@@ -15,7 +15,7 @@
    Arabic is never cut into letters (see `units`). */
 
 import { AnimatePresence, motion, useReducedMotion, type HTMLMotionProps, type Variants } from "framer-motion";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePrefs } from "./Prefs";
 import type { SaveState } from "./saveState";
 
