@@ -12,36 +12,43 @@ export type Checkout = "basket" | "quick";
 export type CheckoutNow = { note: string; deliveryNote: string; fulfil: string; contact: string; pay: string; speed: string };
 const NOW_KEYS = ["note", "deliveryNote", "fulfil", "contact", "pay", "speed"] as const;
 
-/** `key` and `fp`: the order on its way, its key and the order as sent (JSON); both "" once the server refused it.
-    `prev`: the keys of the sends before it that got no answer. `now`: his choices as they are now, not as sent. */
-export type KeptAttempt = { key: string; fp: string; prev: string[]; now: Partial<CheckoutNow> };
+/** The key of an order as it was sent. `of`: what a "Buy it now" is of (its product, size and colour), as one of another
+    product is another purchase; "" for the basket, which is one checkout however it changes. */
+export type SentKey = { key: string; of: string };
+/** An order on its way: `fp` is the order as sent (JSON) */
+export type Attempt = SentKey & { fp: string };
+/** `key` and `fp`: the order on its way; both "" once the server refused it. `prev`: the sends before it that got no
+    answer. `now`: his choices as they are now, not as sent. */
+export type KeptAttempt = Attempt & { prev: SentKey[]; now: Partial<CheckoutNow> };
 
 const ATTEMPTS = "bastah-checkout";
 /** Where a customer's details are kept for a store, in this browser (Cart.tsx keepDetails), before the store's link */
 export const DETAILS = "bastah-details:";
 const attemptStore = (slug: string, which: Checkout) => `${ATTEMPTS}${which === "quick" ? "-quick" : ""}:${slug.trim().toLowerCase()}`;
 const ATTEMPT_KEY = /^[A-Za-z0-9-]{16,64}$/;
+const isSent = (k: unknown): k is SentKey => !!k && ATTEMPT_KEY.test(String((k as SentKey).key)) && typeof (k as SentKey).of === "string";
 
 export function keptAttempt(slug: string, which: Checkout): KeptAttempt | null {
   try {
-    const v = JSON.parse(pageTab.getItem(attemptStore(slug, which)) ?? "null") as { key?: unknown; fp?: unknown; prev?: unknown; now?: unknown } | null;
+    const v = JSON.parse(pageTab.getItem(attemptStore(slug, which)) ?? "null") as { key?: unknown; of?: unknown; fp?: unknown; prev?: unknown; now?: unknown } | null;
     if (!v || typeof v !== "object") return null;
-    const prev = Array.isArray(v.prev) ? v.prev.filter((k): k is string => typeof k === "string" && ATTEMPT_KEY.test(k)).slice(-5) : [];
+    const prev = Array.isArray(v.prev) ? v.prev.filter(isSent).slice(-5) : [];
     const n = v.now && typeof v.now === "object" ? (v.now as Record<string, unknown>) : {};
     const now: Partial<CheckoutNow> = {};
     for (const k of NOW_KEYS) if (typeof n[k] === "string") now[k] = (n[k] as string).slice(0, 1000);
-    const waiting = typeof v.key === "string" && ATTEMPT_KEY.test(v.key) && typeof v.fp === "string";
-    return waiting ? { key: v.key as string, fp: v.fp as string, prev, now } : prev.length || Object.keys(now).length ? { key: "", fp: "", prev, now } : null;
+    const { fp } = v;
+    return isSent(v) && typeof fp === "string" ? { key: v.key, of: v.of, fp, prev, now } : prev.length || Object.keys(now).length ? { key: "", of: "", fp: "", prev, now } : null;
   } catch {
     return null;
   }
 }
 
-/** Kept as an order is sent; null: an order is in, nothing is left to remember */
-export function keepAttempt(slug: string, which: Checkout, v: { key: string; fp: string } | null, prev: string[] = []) {
+/** Kept as an order is sent; null: an order is in, nothing is left to remember but the sends of another "Buy it now" */
+export function keepAttempt(slug: string, which: Checkout, v: Attempt | null, prev: SentKey[] = []) {
   if (!slug) return;
   try {
-    if (v) pageTab.setItem(attemptStore(slug, which), JSON.stringify({ ...v, prev: prev.filter((k) => k !== v.key), now: keptAttempt(slug, which)?.now }));
+    if (v) pageTab.setItem(attemptStore(slug, which), JSON.stringify({ ...v, prev: prev.filter((k) => k.key !== v.key), now: keptAttempt(slug, which)?.now }));
+    else if (prev.length) pageTab.setItem(attemptStore(slug, which), JSON.stringify({ prev }));
     else pageTab.removeItem(attemptStore(slug, which));
   } catch {
     /* storage turned off: the key still holds until the page is left */
@@ -50,7 +57,7 @@ export function keepAttempt(slug: string, which: Checkout, v: { key: string; fp:
 
 /** The server refused the order (it is not in): the order as it was sent is forgotten, the keys that got no answer and
     his choices stay */
-export function attemptRefused(slug: string, which: Checkout, prev: string[]) {
+export function attemptRefused(slug: string, which: Checkout, prev: SentKey[]) {
   if (!slug) return;
   try {
     const now = keptAttempt(slug, which)?.now ?? {};

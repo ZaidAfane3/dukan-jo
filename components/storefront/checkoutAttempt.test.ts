@@ -5,6 +5,8 @@ import { attemptRefused, keepAttempt, keepNow, keptAttempt, orderAnswered } from
 
 const K1 = "11111111-1111-1111-1111-111111111111";
 const K2 = "22222222-2222-2222-2222-222222222222";
+/* a send that got no answer */
+const P1 = { key: K1, of: "" };
 const now = { note: "ring twice", deliveryNote: "", fulfil: "pickup", contact: "phone", pay: "cash", speed: "standard" };
 
 describe("the checkout remembered in the tab", () => {
@@ -14,29 +16,29 @@ describe("the checkout remembered in the tab", () => {
   });
 
   it("refused, edited, reloaded: the order as sent is gone, his newest choices are back", () => {
-    keepAttempt("shop", "basket", { key: K1, fp: "sent" });
+    keepAttempt("shop", "basket", { key: K1, of: "", fp: "sent" });
     keepNow("shop", "basket", { ...now, note: "old" });
     attemptRefused("shop", "basket", []);
     keepNow("shop", "basket", now);
-    expect(keptAttempt("shop", "basket")).toEqual({ key: "", fp: "", prev: [], now });
+    expect(keptAttempt("shop", "basket")).toEqual({ key: "", of: "", fp: "", prev: [], now });
   });
 
   it("no answer, edited, sent and refused: the key that got no answer still goes with the next send", () => {
-    keepAttempt("shop", "basket", { key: K1, fp: "a" });
+    keepAttempt("shop", "basket", { key: K1, of: "", fp: "a" });
     keepNow("shop", "basket", now);
-    keepAttempt("shop", "basket", { key: K2, fp: "b" }, [K1]);
-    expect(keptAttempt("shop", "basket")).toEqual({ key: K2, fp: "b", prev: [K1], now });
-    attemptRefused("shop", "basket", [K1]);
-    expect(keptAttempt("shop", "basket")).toMatchObject({ key: "", prev: [K1] });
+    keepAttempt("shop", "basket", { key: K2, of: "", fp: "b" }, [P1]);
+    expect(keptAttempt("shop", "basket")).toEqual({ key: K2, of: "", fp: "b", prev: [P1], now });
+    attemptRefused("shop", "basket", [P1]);
+    expect(keptAttempt("shop", "basket")).toMatchObject({ key: "", prev: [P1] });
   });
 
   it("an order that is in leaves nothing, and nothing is kept before the first press", () => {
     keepNow("shop", "basket", now);
     expect(keptAttempt("shop", "basket")).toBeNull();
-    keepAttempt("shop", "basket", { key: K1, fp: "a" });
+    keepAttempt("shop", "basket", { key: K1, of: "", fp: "a" });
     keepAttempt("shop", "basket", null);
     expect(keptAttempt("shop", "basket")).toBeNull();
-    keepAttempt("shop", "quick", { key: K1, fp: "a" });
+    keepAttempt("shop", "quick", { key: K1, of: "", fp: "a" });
     expect(keptAttempt("shop", "basket")).toBeNull();
     attemptRefused("shop", "quick", []);
     expect(keptAttempt("shop", "quick")).toBeNull();

@@ -24,7 +24,7 @@ import { basketMost, freeWord, icons, mostWords, priceOf, ProductImage } from ".
 import { categoriesOf, type StoreProduct } from "./useStoreData";
 import { anyCategoryOf, type CategoryItem } from "./categories";
 import { lineStock } from "./basketKeys";
-import { attemptRefused, DETAILS, keepAttempt, keepNow, keptAttempt, onForgotten, orderAnswered, type Checkout } from "./checkoutAttempt";
+import { attemptRefused, DETAILS, keepAttempt, keepNow, keptAttempt, onForgotten, orderAnswered, type Attempt, type Checkout, type SentKey } from "./checkoutAttempt";
 import { cartKey, cartLinkOf, useServerCart } from "./visitorCart";
 import { PIC_SIZES } from "../picture";
 import { useVisitorRefresh, useVisitorStore } from "./visitorStore";
@@ -688,32 +688,33 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      or the details since makes a new key, so the edited order is not answered with the first one. Kept in this tab's
      storage too while it waits, so a reload during the send cannot place a second order (keptAttempt). The basket's
      checkout and "Buy it now" each have their own (`attempt` and `previous` below, per Checkout), so a "Buy it now" that
-     got no answer never answers the basket's order, nor the other way round. */
-  const memory = useRef<Record<Checkout, { attempt: { key: string; fp: string } | null; previous: string[] }>>({ basket: { attempt: null, previous: [] }, quick: { attempt: null, previous: [] } });
+     got no answer never answers the basket's order, nor the other way round. A "Buy it now" of another product is another
+     purchase (`of`): the first one's keys are never sent with it, they are only asked about once it is in. */
+  const memory = useRef<Record<Checkout, { attempt: Attempt | null; previous: SentKey[] }>>({ basket: { attempt: null, previous: [] }, quick: { attempt: null, previous: [] } });
   /* the keys of the earlier sends of this checkout that got no answer: the order that was on its way when the page was
      reloaded, and a send that timed out (both tries) before he changed something small and pressed Place again. Sent
      along (`previous`) until an order is in, so if one of them got in it is the answer even when the order changed
      since (the stock or prices moved and the reloaded page cut it, an edit gives it a new key), never a second order. A send
      the server answered (refused, changed) is not kept: it is known not to be in (testing C-1). (`previous` in memory) */
   /* asked once the page opens: did it get in? Then the thank-you shows at once (lookedUp) instead of a cut basket */
-  const [lookedUp, setLookedUp] = useState<{ order: PlacedAnswer; phone: string; email: string; pay: Pay | null; which: Checkout } | null>(null);
+  const [lookedUp, setLookedUp] = useState<{ order: PlacedAnswer; phone: string; email: string; pay: Pay | null; which: Checkout; of: string } | null>(null);
+  const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+  /* each send that got no answer, the latest first: the first one that got in is the thank-you */
+  const lookUp = (from: Checkout, keys: readonly SentKey[], c: Record<string, unknown>) => {
+    const ask = (key: string) =>
+      sendChange(`/api/public/store/${encodeURIComponent(orderTo ?? "")}/orders`, "POST", { lookup: key }, { fresh: true }).then((r) => (r.ok ? (r.data as { result?: string; order?: PlacedAnswer } | null) : null));
+    const pay0 = c.pay === "cliq" || c.pay === "cash" || c.pay === "card" ? c.pay : null;
+    void (async () => {
+      for (const { key, of } of [...keys].reverse()) {
+        const j = await ask(key);
+        if (j?.result === "ok" && j.order && typeof j.order.number === "number") return setLookedUp({ order: j.order, phone: str(c.phone, 20), email: str(c.email, ORDER_LIMITS.email), pay: pay0, which: from, of });
+      }
+    })().catch(() => {
+      /* no answer: Place still sends `previous`, so the order is found then */
+    });
+  };
   useEffect(() => {
     if (!orderTo) return;
-    const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
-    /* each send that got no answer, the latest first: the first one that got in is the thank-you */
-    const ask = (key: string) =>
-      sendChange(`/api/public/store/${encodeURIComponent(orderTo)}/orders`, "POST", { lookup: key }, { fresh: true }).then((r) => (r.ok ? (r.data as { result?: string; order?: PlacedAnswer } | null) : null));
-    const lookUp = (from: Checkout, keys: string[], c: Record<string, unknown>) => {
-      const pay0 = c.pay === "cliq" || c.pay === "cash" || c.pay === "card" ? c.pay : null;
-      void (async () => {
-        for (const key of [...keys].reverse()) {
-          const j = await ask(key);
-          if (j?.result === "ok" && j.order && typeof j.order.number === "number") return setLookedUp({ order: j.order, phone: str(c.phone, 20), email: str(c.email, ORDER_LIMITS.email), pay: pay0, which: from });
-        }
-      })().catch(() => {
-        /* no answer: Place still sends `previous`, so the order is found then */
-      });
-    };
     const customerOf = (fp: string): Record<string, unknown> => {
       try {
         const o = JSON.parse(fp) as { customer?: unknown };
@@ -724,13 +725,15 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     };
     /* a "Buy it now" order on its way when the page was left: its keys go with the next "Buy it now" only, and if it got
        in its thank-you shows (the basket is left as it is) */
-    const q = keptAttempt(orderTo, "quick");
-    memory.current.quick = q ? { attempt: q.key ? { key: q.key, fp: q.fp } : null, previous: [...q.prev, ...(q.key ? [q.key] : [])] } : { attempt: null, previous: [] };
-    if (q?.key) lookUp("quick", memory.current.quick.previous, customerOf(q.fp));
     const kept = keptAttempt(orderTo, "basket");
-    memory.current.basket = kept ? { attempt: kept.key ? { key: kept.key, fp: kept.fp } : null, previous: [...kept.prev, ...(kept.key ? [kept.key] : [])] } : { attempt: null, previous: [] };
+    const q = keptAttempt(orderTo, "quick");
+    for (const [from, k] of [["basket", kept], ["quick", q]] as const) {
+      const attempt = k?.key ? { key: k.key, of: k.of, fp: k.fp } : null;
+      memory.current[from] = { attempt, previous: [...(k?.prev ?? []), ...(attempt ? [{ key: attempt.key, of: attempt.of }] : [])] };
+    }
     /* his details from his last visit to this store, in this browser (a reload no longer loses what he typed) */
     const d = keptDetails(orderTo);
+    if (memory.current.quick.previous.length) lookUp("quick", memory.current.quick.previous, { ...d, ...(q?.key ? customerOf(q.fp) : {}) });
     /* an order on its way when the page was left, or refused before it: his choices for it as he left them. The order as
        it was sent only fills what is not kept anywhere else, never over something he changed since */
     const was = kept?.key ? customerOf(kept.fp) : {};
@@ -1127,8 +1130,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* Only what the order holds leaves the basket, so what he added while it was being sent (or looked for) stays. `done`:
      the checkout the order came from: a "Buy it now" order never takes anything out of the basket, nor ends its cart on
      the server unless all of it is in the order. `live`: that checkout is still the one it was sent from (a "Buy it now" closed since, or a reloaded
-     page's, is not). `ordered`: the lines as sent, for an older answer that does not list them. */
-  function shownPlaced(got: PlacedAnswer, phoneIn: string, emailIn: string, payIn: Pay | null, done: Checkout = which, live = true, ordered: readonly PricedLine[] = []) {
+     page's, is not). `of`: what it was of (checkoutAttempt.ts SentKey). `ordered`: the lines as sent, for an older answer that does not list them. */
+  function shownPlaced(got: PlacedAnswer, phoneIn: string, emailIn: string, payIn: Pay | null, done: Checkout, of: string, live: boolean, ordered: readonly PricedLine[] = []) {
     const mobile = jordanMobile(phoneIn);
     const items = got.items ?? [];
     const num = (v: unknown, or: number) => (typeof v === "number" && Number.isFinite(v) ? v : or);
@@ -1165,8 +1168,10 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
        shows its thank-you the next time the cart opens, over the basket, whose own notes and lines stay as they are */
     const shownIn: Checkout = done === "quick" && !live ? "basket" : done;
     setView(shownIn, shownIn === done ? { placed: order, step: "done", sendErr: "", lost: [], changed: false } : { placed: order, step: "done" });
-    memory.current[done] = { attempt: null, previous: [] };
-    keepAttempt(orderTo ?? "", done, null);
+    /* (a "Buy it now" of another product stays: it is not known to be in) */
+    const m = memory.current[done];
+    memory.current[done] = { attempt: m.attempt?.of === of ? null : m.attempt, previous: m.previous.filter((k) => k.of !== of) };
+    keepAttempt(orderTo ?? "", done, memory.current[done].attempt, memory.current[done].previous);
     /* the order ended this basket's cart on the server: the next basket is a new one ("Buy it now" leaves the basket's) */
     if (done === "basket") serverCart.restart();
     setTermsFix(null);
@@ -1179,7 +1184,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   useEffect(() => {
     if (!lookedUp) return;
     setLookedUp(null);
-    shownPlaced(lookedUp.order, lookedUp.phone, lookedUp.email, lookedUp.pay, lookedUp.which, lookedUp.which === "basket");
+    shownPlaced(lookedUp.order, lookedUp.phone, lookedUp.email, lookedUp.pay, lookedUp.which, lookedUp.of, lookedUp.which === "basket");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookedUp]);
 
@@ -1203,10 +1208,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     const mine = which;
     const run = runs.current[mine];
     const m = memory.current[mine];
-    if (m.attempt?.fp !== fp) m.attempt = { key: checkoutKey(), fp };
+    const of = mine === "quick" ? lines.map(ofLine).join() : "";
+    if (m.attempt?.fp !== fp) m.attempt = { key: checkoutKey(), of, fp };
     const attempt = m.attempt;
-    const prev = m.previous.filter((k) => k !== attempt.key);
-    keepAttempt(orderTo ?? "", mine, attempt, prev);
+    const prev = m.previous.filter((k) => k.of === of && k.key !== attempt.key).map((k) => k.key);
+    keepAttempt(orderTo ?? "", mine, attempt, m.previous);
     if (mine === "basket") keepNow(orderTo ?? "", mine, choicesNow);
     /* one send, given up after a while; with no answer at all it is sent once more with the same key (if the first one
        got in, the server answers with that order, never a second one) */
@@ -1257,7 +1263,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     const m2 = memory.current[mine];
     /* (kept too when only the first try got no answer: it may still reach the server after the second was refused) */
     const answered = orderAnswered(status, j);
-    if ((!first || !answered) && !m2.previous.includes(attempt.key)) m2.previous = [...m2.previous, attempt.key].slice(-5);
+    if ((!first || !answered) && !m2.previous.some((k) => k.key === attempt.key)) m2.previous = [...m2.previous, { key: attempt.key, of }].slice(-5);
     /* refused: what was sent is not what he will send next, so a reload doesn't bring it back */
     if (answered && !(j.result === "ok" && j.order)) attemptRefused(orderTo ?? "", mine, m2.previous);
     /* the answer belongs to the checkout that sent it (the setters here write to its own view). A "Buy it now" closed
@@ -1265,7 +1271,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
        else of its answer, and it never comes back */
     const live = mine === "basket" || (quickNow.current && runs.current.quick === run);
     if (j.result === "ok" && j.order) {
-      shownPlaced(j.order, sent.phone, sent.email, pay, mine, live, lines.map((l) => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: priceAt(l.p), ...(l.size ? { size: l.size } : {}), ...(((c) => (c ? { colour: { id: c.id, ar: c.ar, en: c.en, hex: c.hex } } : {}))(colourOfLine(l))) })));
+      const others = m2.previous.filter((k) => k.of !== of);
+      shownPlaced(j.order, sent.phone, sent.email, pay, mine, of, live, lines.map((l) => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: priceAt(l.p), ...(l.size ? { size: l.size } : {}), ...(((c) => (c ? { colour: { id: c.id, ar: c.ar, en: c.en, hex: c.hex } } : {}))(colourOfLine(l))) })));
+      /* an earlier "Buy it now" of something else that got no answer: did it get in too? Its own thank-you waits in the
+         cart (never over this one's, waiting there because it was closed) */
+      if (live && others.length) lookUp(mine, others, { ...sent, pay });
       return;
     }
     if (!live) return;
