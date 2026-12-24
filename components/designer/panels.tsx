@@ -65,7 +65,7 @@ import { ACCOUNT_LIMITS } from "../safeAccount";
 export type Identity = { name: string; description: string; descriptionEn: string; color: string; phone: string };
 /* `pages`: the store's pages as he changed them in the designer, not saved yet (none: the saved pages, unchanged). Saved
    with the design by its Save button (Designer.tsx), never before. */
-/* theme: the theme the design was put on with, when that save was refused (serverSync.ts themesBack): in use once it is saved */
+/* theme: the theme the design was put on with, not saved yet: in use once it is */
 export type Draft = { config: StorefrontConfig; identity: Identity; pages?: InfoPage[]; theme?: string };
 export type Update = (fn: (d: Draft) => Draft) => void;
 export type Focus = { id: string; field?: string; n: number } | null;

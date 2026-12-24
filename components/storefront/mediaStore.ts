@@ -63,7 +63,6 @@ export function leftOverFiles(ids: string[], texts: string[], now: number): stri
 
 async function clearLeftOver() {
   const texts: string[] = [];
-  /* read by its entries: getItem gives only the signed-in account's own (demoSandbox.ts) */
   for (const s of [window.localStorage, window.sessionStorage]) for (const [, v] of Object.entries(s)) texts.push(String(v));
   const ids = (await run<IDBValidKey[]>("readonly", (s) => s.getAllKeys())).filter((k): k is string => typeof k === "string");
   for (const id of leftOverFiles(ids, texts, Date.now())) await deleteMedia(id);

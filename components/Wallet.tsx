@@ -13,6 +13,7 @@ import { notKept } from "./store/words";
 import { PAYMENTS } from "./safeOrder";
 import { storePays, usePublicSettings } from "./platformPublic";
 import { useSending } from "./useSending";
+import { hereValue } from "./pageStorage";
 import { cleanOrder, parseList } from "./records";
 import { demoActive } from "./demoSandbox";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
@@ -242,12 +243,7 @@ function emptyWallet(from: string, to: string, today: string): WalletData {
 export function tourWallet(from: string, to: string, today: string): WalletData {
   const w = emptyWallet(from, to, today);
   /* dated by the changes and returns made in the tour, as its Reports are */
-  let orders: ReturnType<typeof localRows>;
-  try {
-    orders = localRows(parseList(localStorage.getItem(keyOf("orders")), cleanOrder).filter((o) => o.channel === 1), new Map(), true, readTourMoves());
-  } catch {
-    return w;
-  }
+  const orders = localRows(parseList(hereValue(keyOf("orders")), cleanOrder).filter((o) => o.channel === 1), new Map(), true, readTourMoves());
   const now = Date.now();
   const dayOf = (t: number) => storeToday(new Date(t));
   const inPeriod = (t: number) => dayOf(t) >= from && dayOf(t) <= to;
@@ -360,7 +356,7 @@ export function Wallet() {
   }, []);
 
   /* a way to pay switched on or off right here, as on Delivery options (Ways to pay): saved in his setup (`pays`) and sent
-     to the server, which holds a live store to keep one way to pay (app/api/store PUT "not-ready"). The last one on
+     to the server, which holds a live store to keep one way to pay ("not-ready": safeOrder readyToSell). The last one on
      can't be switched off (the mock-up's words). Card and Apple Pay are coming soon,
      so only cash and CliQ have a switch. */
   const platform = usePublicSettings();

@@ -2,7 +2,6 @@
    somewhere else. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Change } from "./store/apply";
-import "./oldEngineKeys";
 
 class FakeStorage {
   kept = new Map<string, string>();
@@ -27,12 +26,10 @@ const local = new FakeStorage();
 const win = Object.assign(new EventTarget(), { localStorage: local, sessionStorage: new FakeStorage(), location: new URL("https://x.test/dashboard") });
 Object.assign(globalThis, { Storage: FakeStorage, StorageEvent: FakeStorageEvent, localStorage: local, sessionStorage: win.sessionStorage, window: win, document: Object.assign(new EventTarget(), { visibilityState: "visible" }) });
 
-/* the server's store: open or closed, with the number of its last change, and one value of the whole-copy save */
-const KEY = "seen-example";
+/* the server's store: open or closed, with the number of its last change */
 let server = { on: true, rev: 1 };
-let theirs = "";
 let sent: Change[] = [];
-let mode: "up" | "down" | "busy" | "refuse" | "stale" | "lost" = "up";
+let mode: "up" | "down" | "busy" | "refuse" | "lost" = "up";
 const reply = (status: number, body: object) => new Response(JSON.stringify(body), { status });
 /* `was`: open or closed before a change */
 const now = (was = server.on) => ({ result: "ok", rev: server.rev, versions: { pause: { from: `${was}`, to: `${server.on}` } }, values: { pause: { on: server.on, ready: false } } });
@@ -52,18 +49,10 @@ vi.stubGlobal("fetch", async (url: string, o?: { method?: string; body?: string 
     }
     return reply(200, now(was));
   }
-  if (!url.startsWith("/api/store?") && url !== "/api/store") throw new Error(`not asked for: ${url}`);
-  if (o?.method !== "PUT") return reply(200, { data: { [KEY]: theirs }, versions: { [KEY]: "v9" } });
-  if (mode === "busy") return reply(503, { result: "busy" });
-  if (mode === "refuse") return reply(409, { result: "not-ready", refused: { [KEY]: { result: "not-ready", value: theirs } } });
-  if (mode === "stale") return reply(200, { result: "ok", stale: { [KEY]: { v: "v9", value: theirs } } });
-  const b = JSON.parse(o.body ?? "{}") as { set: Record<string, string> };
-  if (b.set[KEY]) theirs = b.set[KEY];
-  return reply(200, { result: "ok", versions: { [KEY]: "v2" } });
+  throw new Error(`not asked for: ${url}`);
 });
 
 const { installAccounts, signInAs } = await import("./demoSandbox");
-const { dropSaves } = await import("./serverSync");
 const { undoStatus } = await import("./StoreStatus");
 const { change, kindNow, ready, reload } = await import("./store/memory");
 const { offerUndo, runUndo, undoShowing } = await import("./undo");

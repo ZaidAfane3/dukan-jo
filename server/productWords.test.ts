@@ -220,7 +220,7 @@ describe("an order", () => {
 describe("the tour's sample store", () => {
   it("has every product in both languages", () => {
     for (const l of ["ar", "en"] as const) {
-      const list = JSON.parse(demoSeed(l).local["seen-products"]) as Record<string, unknown>[];
+      const list = JSON.parse(demoSeed(l).values["seen-products"]) as Record<string, unknown>[];
       expect(list.length).toBeGreaterThan(5);
       expect(list.flatMap((p) => missingWords(p))).toEqual([]);
     }

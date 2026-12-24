@@ -1,6 +1,7 @@
 /* The session ends or changes while a tab stays open (accounts.ts), and what that tab may still save: signing in, or going
    on without an account, loads no page, so nothing left from the session before may hold the next change back. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { guestStore } from "./guestFixture";
 
 const ME = { email: "sara@example.test", name: "Sara", phone: "+962790001111" };
 const OMAR = { email: "omar@example.test", name: "Omar", phone: "+962790002222" };
@@ -22,8 +23,6 @@ class FakeStorage {
     this.kept.delete(k);
   }
 }
-const { key, getItem, setItem, removeItem } = FakeStorage.prototype;
-const plain = { key, getItem, setItem, removeItem };
 let local: FakeStorage;
 let session: string | null;
 let gone: boolean;
@@ -46,8 +45,6 @@ async function tab(path: string) {
   return { ...accounts, ...memory, ...sending };
 }
 beforeEach(() => {
-  /* each test is a browser of its own: without what the pages of the one before made of its storage (demoSandbox.ts) */
-  Object.assign(FakeStorage.prototype, plain);
   local = new FakeStorage();
   local.setItem("bastah-account", ME.email);
   [session, gone, changed, went] = [ME.email, false, [], []];
@@ -94,7 +91,7 @@ describe("after the session ended with the page still open", () => {
     await t.logOut();
     t.sendAgain();
     expect((await press(t)).result).toBe("ok");
-    expect([local.getItem("seen-goal"), changed]).toEqual(["5", []]);
+    expect([guestStore(() => local).get("seen-goal"), changed]).toEqual(["5", []]);
   });
 });
 
@@ -105,7 +102,7 @@ describe("logging out", () => {
     for (const next of [ME, OMAR]) {
       await t.logOut();
       expect(await press(t)).toEqual({ result: "refused" });
-      expect(local.getItem("seen-goal")).toBeNull();
+      expect(guestStore(() => local).get("seen-goal")).toBeNull();
       expect(await t.logIn(next.email, "x")).toBe("ok");
       expect((await press(t)).result).toBe("ok");
     }

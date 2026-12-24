@@ -1,7 +1,7 @@
 /* What he has filled in during setup, and the rest of his store's own settings, as the pages read them. It is one of the
    store's kinds (store/setup.ts): the server has it, and a page changes it through store/memory.ts. */
 
-import { pageTab } from "./pageStorage";
+import { hereValue, pageTab, setHereValues } from "./pageStorage";
 import { cleanProfile, cleanSetup, savedPhone } from "./safeAccount";
 import type { OwnSpeed, ProductKind, SizeStock } from "./safeOrder";
 import { demoActive, signedInAs } from "./demoSandbox";
@@ -75,8 +75,8 @@ export function accountPhone(): string {
 
 /* a guest's and the tour's: in this browser only */
 function readHere(): SavedSetup | null {
+  const raw = hereValue(KEY);
   try {
-    const raw = localStorage.getItem(KEY);
     /* anything can be written into this browser storage: a wrong or missing field becomes a safe empty one */
     return raw ? cleanSetup(JSON.parse(raw)) : null;
   } catch {
@@ -88,11 +88,7 @@ function readHere(): SavedSetup | null {
    first design (the design step). Like every setup step, once done it stays done. */
 export function stepDoneHere(step: number) {
   if (demoActive() || signedInAs()) return;
-  try {
-    localStorage.setItem(KEY, setupKind.write(withStep(setupKind.read(readHere()), step)));
-  } catch {
-    /* no room, or storage blocked */
-  }
+  setHereValues({ [KEY]: setupKind.write(withStep(setupKind.read(readHere()), step)) });
 }
 
 /** The setup as this page knows it. Null: not known yet, or there is none (a page that waits for it: useKind("setup")). */

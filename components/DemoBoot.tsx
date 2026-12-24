@@ -16,8 +16,7 @@ const words = {
   ar: { create: "أنشئ متجرك الخاص", end: "إنهاء التجربة" },
 };
 
-/* Switches the browser's storage to the tour's made-up copy (see demoSandbox.ts) before any page
-   reads its data, and shows a small bar while the tour is running. It sits first in the layout. */
+/* Gives the pages the tour's made-up store (see demoSandbox.ts) before any of them reads its data, and shows a small bar while the tour is running. It sits first in the layout. */
 /* In the tour every form can be opened and looked at, but never filled in or sent. Text fields are
    switched off (choices stay usable) and say "Fake demo" where they are empty, and a note sits on top of each form.
    It works on the page itself, so it covers every form without changing each page. */
@@ -118,8 +117,7 @@ function useTour() {
 const create = "rounded-lg bg-brand-light px-3.5 py-1.5 text-xs font-bold text-brand-dark transition hover:bg-brand-pale";
 const end = "rounded-lg border border-white/50 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-white/10";
 
-/* Switches the browser's storage to the tour's made-up copy (see demoSandbox.ts) before any page
-   reads its data. It sits first in the layout. On pages without a dashboard header it also shows
+/* Gives the pages the tour's made-up store (see demoSandbox.ts) before any of them reads its data. It sits first in the layout. On pages without a dashboard header it also shows
    a small floating bar. */
 /* Diwan and the starter template designer are staff pages, and a store at its address (app/[slug]) belongs to its
    visitors: none of them has the tour, the signed-in merchant's storage, or the session check that could send a visitor

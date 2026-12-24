@@ -1,30 +1,11 @@
 /* A rename or delete from his categories window reaches every page holding a copy in memory (categoryChanges.ts): the
    pages of this tab once, straight away, and the pages of another tab keeping the same store (another BroadcastChannel
-   here) once; never a tab keeping another store (another account, nobody signed in, the tour); and the pages hearing it
-   never write this browser's storage. */
+   here) once; never a tab keeping another store (another account, nobody signed in, the tour). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /* who this tab goes by (demoSandbox.ts): the tour, or the account signed in */
 const who = vi.hoisted(() => ({ tour: false, account: "a@x.com" as string | null }));
 vi.mock("./demoSandbox", () => ({ demoActive: () => who.tour, signedInAs: () => who.account }));
-
-/* a stand-in for the browser's storage, with the browser's Storage prototype (the pages write through it) */
-const kept = new Map<string, string>();
-class FakeStorage {
-  getItem(k: string) {
-    return kept.get(k) ?? null;
-  }
-  setItem(k: string, v: string) {
-    kept.set(k, String(v));
-  }
-  removeItem(k: string) {
-    kept.delete(k);
-  }
-  clear() {
-    kept.clear();
-  }
-}
-Object.assign(globalThis, { Storage: FakeStorage, localStorage: new FakeStorage() });
 
 const { announceCategoryRenames, onCategoryRenames, scopeNow, withRenamedCategories } = await import("./categoryChanges");
 const { designWithCategoryRenames } = await import("./storefront/categoryLinks");
@@ -36,7 +17,6 @@ const stops: (() => void)[] = [];
 beforeEach(() => {
   who.tour = false;
   who.account = "a@x.com";
-  kept.clear();
 });
 afterEach(() => {
   while (stops.length) stops.pop()?.();
@@ -108,23 +88,6 @@ describe("category renames for the copies in memory", () => {
     await wait();
     expect(there).toEqual([]);
     expect(heard.map((r) => [...r])).toEqual([[["عطور", "Perfumes"]]]);
-  });
-
-  it("a page hearing it never writes the browser's storage, here or from another tab; storage works again after", async () => {
-    kept.set("seen-ig-draft", "newer");
-    stops.push(onCategoryRenames(() => {
-      localStorage.setItem("seen-ig-draft", "older");
-      localStorage.removeItem("seen-ig-draft");
-      localStorage.clear();
-      expect(localStorage.getItem("seen-ig-draft")).toBe("newer");
-    }));
-    announceCategoryRenames(new Map([["women", "Ladies"]]));
-    const { other } = otherTab();
-    other.postMessage({ scope: "acct:a@x.com", renames: [["men", "Gents"]] });
-    await wait();
-    expect(kept.get("seen-ig-draft")).toBe("newer");
-    localStorage.setItem("seen-ig-draft", "saved by hand");
-    expect(kept.get("seen-ig-draft")).toBe("saved by hand");
   });
 
   it("an open form's copy and the copy it compares with both take the renames: no unsaved change from them alone; what he typed stays", () => {

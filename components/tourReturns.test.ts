@@ -2,6 +2,7 @@
    one (server/returns.ts). */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { demoSeed, readTourReturns, saveTourReturns } from "./demoData";
+import { guestStore } from "./guestFixture";
 import { cleanOrder, parseList, type Order } from "./records";
 import { summaryFigures } from "./sectionNumbers";
 import { localRows } from "./storeOrderRows";
@@ -12,7 +13,7 @@ import { storeToday } from "./jordanTime";
 
 let store: Map<string, string>;
 beforeEach(() => {
-  store = new Map(Object.entries(demoSeed("en").local));
+  store = new Map([["bastah-guest-store", JSON.stringify({ values: demoSeed("en").values })]]);
   vi.stubGlobal("localStorage", {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => void store.set(k, String(v)),
@@ -21,8 +22,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const stockOf = (id?: number) => (JSON.parse(store.get("seen-products") ?? "[]") as { id: number; stock: number }[]).find((p) => p.id === id)?.stock ?? NaN;
-const orderOf = (n: number) => parseList(store.get("seen-orders") ?? null, cleanOrder).find((o) => o.id === n) as Order;
+const stockOf = (id?: number) => (JSON.parse(guestStore().get("seen-products") ?? "[]") as { id: number; stock: number }[]).find((p) => p.id === id)?.stock ?? NaN;
+const orderOf = (n: number) => parseList(guestStore().get("seen-orders"), cleanOrder).find((o) => o.id === n) as Order;
 const tourSums = (n: number) => {
   const s = summaryFigures(localRows([orderOf(n)], new Map(), true, readTourMoves()), [], { from: 1, to: Date.now() + 86_400_000 });
   return { refunds: s.refunds.amount, after: s.afterRefunds };
@@ -62,7 +63,7 @@ it("some pieces back: the order stays delivered, and a switched-off piece does n
   const first = at("accepted");
   const o = orderOf(first.number);
   /* one more piece stays with the customer */
-  store.set("seen-orders", JSON.stringify(parseList(store.get("seen-orders") ?? null, cleanOrder).map((x) => (x.id === o.id ? { ...x, items: (x.items ?? []).map((it, i) => (i === 0 ? { ...it, qty: it.qty + 1 } : it)) } : x))));
+  store.set("seen-orders", JSON.stringify(parseList(guestStore().get("seen-orders"), cleanOrder).map((x) => (x.id === o.id ? { ...x, items: (x.items ?? []).map((it, i) => (i === 0 ? { ...it, qty: it.qty + 1 } : it)) } : x))));
   const id = first.lines[0].id as number;
   const had = stockOf(id);
   const got = tourReturnStep(first, { step: "receive", stock: [false] });

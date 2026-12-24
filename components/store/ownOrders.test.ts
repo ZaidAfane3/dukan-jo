@@ -362,7 +362,7 @@ describe("an order as it is saved", () => {
 
   it("read twice is the same, whatever is in it", () => {
     const ODD: unknown[] = [null, true, false, 0, -1, 3.7, 1e12, "", "abc", "  a \u00a0 b ", "12", "x".repeat(5000), "ض ".repeat(3000), [], ["a", "a", null, 5], [{}], {}, { id: 1 }, { status: "pending", held: 1, doneAt: NOW }, "data:image/png;base64,AAAA", "/media/1"];
-    const rows = [...(JSON.parse(demoSeed("ar").local["seen-orders"]) as Row[]), { ...ownDelete({ ...preview, form: "nabcdefgh1" }, "why it goes", NOW).next }];
+    const rows = [...(JSON.parse(demoSeed("ar").values["seen-orders"]) as Row[]), { ...ownDelete({ ...preview, form: "nabcdefgh1" }, "why it goes", NOW).next }];
     const fields = new Set([...rows.flatMap((r) => Object.keys(r)), "email", "city", "deletedWhy"]);
     for (const x of [...rows, ...rows.slice(-3).flatMap((r) => [...fields].flatMap((f) => ODD.map((v) => ({ ...r, [f]: v }))))]) {
       const once = cleanOwnOrder(x);

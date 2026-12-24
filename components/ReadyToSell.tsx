@@ -15,7 +15,7 @@ import { kindNow, useKind } from "./store/memory";
 import { flatSetup } from "./store/setup";
 
 /* Whether the store can sell, as every merchant page asks it: the shared rule (safeOrder readyToSell) on his saved
-   setup and what Diwan has on now. The server runs the same rule before a save opens the store (app/api/store PUT
+   setup and what Diwan has on now. The server runs the same rule before a save opens the store (server/store/rules/live.ts
    "not-ready"). Pages that open the store (the designer's first save, the profile menu's switch) show what is missing
    with SellNeeds; pages that change it (Delivery options) refuse a change that would leave a live store without it. */
 
@@ -126,7 +126,7 @@ function linesOf(lang: Lang, missing: SellNeed[], why?: SellWhy): { need: SellNe
   });
 }
 
-/** The red note's words when the server did not keep a save because the store can't sell (app/api/store PUT
+/** The red note's words when the server did not keep a save because the store can't sell (server/store/rules/live.ts
     "not-ready"): exactly what this store is missing, from its `missing` and `why`. null when they say nothing this page
     knows (an older server, or a code added later): the note keeps its general words then. */
 export function notSavedText(lang: Lang, missing: unknown, rawWhy: unknown): string | null {

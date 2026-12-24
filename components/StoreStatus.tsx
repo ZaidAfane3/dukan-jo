@@ -117,7 +117,7 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
   /* pausing asks first (below the switch) */
   const [asking, setAsking] = useState(false);
   /* a paused store opens again only when it is ready to sell (safeOrder readyToSell; the server holds the switch to the
-     same rule: app/api/store PUT "not-ready"). Pausing is always allowed. */
+     same rule: server/store/rules/live.ts "not-ready"). Pausing is always allowed. */
   const sell = useOpenNeeds();
   /* what became of a switch he pressed; already as he wants it, changed elsewhere, nothing went wrong */
   const say = (r: Outcome, on: boolean) => {
@@ -140,7 +140,7 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
   /* the setup is not finished and the store was never published (owner, 16 Dec 2026: "I didn't finish the steps, why am
      I able to see it"): it is not live and the switch can't make it live; the row says how many steps are left, with a
      link to them. The server holds the same rule: a store's first design save, which publishes it, is refused until
-     every step is done (app/api/store PUT "not-ready", safeOrder readyToSell "setup"). */
+     every step is done (server/store/rules/live.ts "not-ready", safeOrder readyToSell "setup"). */
   const setupFirst = sell.setupLeft > 0;
   const open = !m.on && !setupFirst;
   /* switched on but never published: visitors still can't see it */

@@ -1,13 +1,13 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { onAccountChange, onTourWritten } from "../accountChange";
 import type { Lang } from "../content";
-import { storageEventIs } from "../demoSandbox";
 import { onServer } from "../merchantApi";
+import { onHereChange } from "../pageStorage";
 import { leaveUnasked, maySend, stopped, tellNote } from "../session";
 import { changed, withFields } from "./apply";
 import { backend, type Done, type Outcome, type Read, type Said } from "./backend";
 import { same } from "./item";
-import { EVERY_KIND, isKind, isList, KIND_KEYS, KIND_NAMES, KINDS, LISTS, ONE, SOON, type ItemSet, type Kind, type Kinds, type ListKind, type ListRule, type Lists, type One, type OneKind } from "./kinds";
+import { EVERY_KIND, isKind, isList, KIND_NAMES, KINDS, LISTS, ONE, type ItemSet, type Kind, type Kinds, type ListKind, type ListRule, type Lists, type One, type OneKind } from "./kinds";
 import { clearSlots, kindNow, putSlot, slot, START, type Slot } from "./now";
 import { itemDiff, opRule, withItems, type Op } from "./ops";
 
@@ -106,7 +106,7 @@ function retryLater() {
 }
 
 /* the small ones go together: one asked for brings the others */
-const SMALL: readonly Kind[] = KIND_NAMES.filter((k) => !KINDS[k].asked && !SOON.includes(k));
+const SMALL: readonly Kind[] = KIND_NAMES.filter((k) => !KINDS[k].asked);
 const onWay = new Map<Kind, Promise<void>>();
 /* those asked for in this moment, before their one request goes */
 let together: { kinds: Set<Kind>; job: Promise<void> } | null = null;
@@ -200,8 +200,7 @@ function watch() {
     e.preventDefault();
     e.returnValue = "";
   });
-  /* a guest's store is this browser's own */
-  window.addEventListener("storage", (e) => !onServer() && storageEventIs(e, ...KIND_KEYS) && void again());
+  onHereChange(() => !onServer() && void again());
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && anyOpen() && void ask([...asked].filter((k) => Date.now() - (readAt.get(k) ?? 0) > FRESH_MS)));
 }
 

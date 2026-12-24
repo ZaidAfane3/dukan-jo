@@ -57,9 +57,9 @@ const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
 Object.assign(globalThis, { Storage: FakeStorage, localStorage: local, sessionStorage: win.sessionStorage, window: win, document: doc, BroadcastChannel: FakeChannel });
 
 const { holdOver, itemsOf, kindIn, OPS, readOp, runOps, savedNow, tempId } = await import("./ops");
-const { KIND_KEYS, KIND_NAMES, isList, keyOf, KINDS, LISTS, readKind, SOON } = await import("./kinds");
+const { KIND_KEYS, KIND_NAMES, isList, keyOf, KINDS, LISTS, readKind } = await import("./kinds");
 /* the ones a page asks for together */
-const SMALL = KIND_NAMES.filter((k) => !KINDS[k].asked && !SOON.includes(k));
+const SMALL = KIND_NAMES.filter((k) => !KINDS[k].asked);
 const { REQUEST_KEY } = await import("../sendChange");
 
 /* ---------------- the server ---------------- */

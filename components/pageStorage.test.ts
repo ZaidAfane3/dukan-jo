@@ -1,6 +1,5 @@
-/* What a page notes in the browser beside the store (pageStorage.ts): the tour has its own copy, and no page goes round it */
-import { readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
+/* What a page notes in the browser beside the store (pageStorage.ts): the tour has its own copy of it all, and what
+   is really the visitor's stays as it was. That no page goes round it: store/onlyHere.test.ts */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 class FakeStorage {
@@ -25,15 +24,13 @@ class FakeStorage {
   }
 }
 let real: { local: FakeStorage; tab: FakeStorage };
-const PROTO = Object.getOwnPropertyDescriptors(FakeStorage.prototype);
 beforeEach(() => {
-  /* the tour changes the browser's own storage: each test starts with it as it was */
-  Object.defineProperties(FakeStorage.prototype, PROTO);
   vi.resetModules();
   real = { local: new FakeStorage(), tab: new FakeStorage() };
   vi.stubGlobal("Storage", FakeStorage);
   vi.stubGlobal("localStorage", real.local);
   vi.stubGlobal("sessionStorage", real.tab);
+  vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }));
   vi.stubGlobal("window", Object.assign(new EventTarget(), { localStorage: real.local, sessionStorage: real.tab, location: { pathname: "/dashboard", search: "", hash: "" } }));
 });
 
@@ -64,13 +61,81 @@ describe("a page's notes", () => {
   });
 });
 
-/* A key read by one and written by the other would show the tour what is really his: none of these names is used with the
-   browser's storage itself */
-it("the notes that have a tour's copy are read and written only through pageStorage", () => {
-  const files = readdirSync(__dirname, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !/\.test\.|fixtures/i.test(f));
-  const direct = files.flatMap((f) =>
-    [...readFileSync(path.join(__dirname, f), "utf8").matchAll(/\b(?:local|session)Storage\.(?:get|set|remove)Item\(([^,)]+)/g)].map((m) => m[1].trim()),
-  );
-  expect(direct.length).toBeGreaterThan(0);
-  expect(direct.filter((k) => /account-(profile|phone)|SIGNED_OUT_NOTE|TWO_STEP|FOLDS|PROOF_SEEN|LOCAL_SEEN|VIEW_KEY|PANEL_KEY|detailsStore|couponStore|attemptStore|draftKey|PROFILE_KEY/.test(k))).toEqual([]);
+/** This page as the tab opens it, with what the browser and the tab hold already */
+async function opened(address = "/dashboard") {
+  vi.resetModules();
+  const at = new URL(address, "https://x.test");
+  Object.assign(window, { location: at, history: { replaceState: () => {} } });
+  const sandbox = await import("./demoSandbox");
+  sandbox.installDemoIfActive();
+  sandbox.installAccounts();
+  return { ...sandbox, ...(await import("./pageStorage")), memory: await import("./store/memory") };
+}
+const all = (s: FakeStorage) => Object.fromEntries(s.kept);
+
+describe("the tour", () => {
+  it("a merchant's browser is byte for byte the same after it, and nothing was sent", async () => {
+    const asked = vi.fn();
+    vi.stubGlobal("fetch", asked);
+    for (const [k, v] of [["bastah-account", "a@x.com"], ["bastah-unsent:a@x.com", "work"], ["bastah-ticket-drafts:a@x.com", "[]"], ["bastah-basket:x", "his"], ["bastah-guest-store", '{"values":{"seen-goal":"7"}}']]) real.local.setItem(k, v);
+    for (const [k, v] of [["seen-notifications", "[1]"], ["seen-account-profile", "{}"]]) real.tab.setItem(k, v);
+    const [local, tab] = [all(real.local), all(real.tab)];
+    (await opened()).startDemo("en");
+    const t = await opened();
+    expect(t.signedInAs()).toBeNull();
+    expect(await t.memory.ready("goal")).toBe(true);
+    const goal = t.memory.kindNow("goal")!;
+    expect((await t.memory.change("goal", goal, { amount: goal.amount + 1 })).result).toBe("ok");
+    for (const s of [t.pageLocal, t.pageTab]) for (const k of ["seen-notifications", "seen-account-profile", "bastah-basket:x"]) s.setItem(k, "tour");
+    t.pageTab.removeItem("seen-notifications");
+    expect(all(real.local)).toEqual(local);
+    t.endDemo("https://x.test/");
+    /* its page is still closing */
+    t.pageTab.setItem("seen-notifications", "late");
+    expect([all(real.local), all(real.tab)]).toEqual([local, tab]);
+    expect((await opened()).signedInAs()).toBe("a@x.com");
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("opened again it goes on as he left it; in another language, or from an older version, it is written again", async () => {
+    (await opened()).startDemo("en");
+    const goal = async () => (await opened()).hereValue("seen-goal");
+    const first = await goal();
+    expect((await opened()).setHereValues({ "seen-goal": "123" })).toBe(true);
+    expect(await goal()).toBe("123");
+    (await opened()).reseedDemo("ar");
+    expect(await goal()).toBe(first);
+    const { DEMO_SEED_VERSION } = await import("./demoData");
+    for (const old of [{ local: { "seen-goal": "9" }, session: {}, v: DEMO_SEED_VERSION - 1 }, { local: { "seen-goal": "9" }, session: {}, v: DEMO_SEED_VERSION }, "broken"]) {
+      real.tab.setItem("bastah-demo-data", JSON.stringify(old));
+      expect(await goal()).toBe(first);
+    }
+  });
+
+  it("a link to a new tab carries it as it is now, for five minutes; a code nobody left starts none", async () => {
+    (await opened()).startDemo("en");
+    const t = await opened();
+    t.setHereValues({ "seen-goal": "123" });
+    const to = t.carryTour("/store?now=1");
+    expect(to).toMatch(/^\/store\?now=1&tour=[a-z0-9]+$/);
+    const newTab = async (address: string) => {
+      real.tab = new FakeStorage();
+      vi.stubGlobal("sessionStorage", real.tab);
+      return (await opened(address)).hereValue("seen-goal");
+    };
+    expect(await newTab(to)).toBe("123");
+    expect(await newTab("/store?now=1&tour=abcdefgh12")).toBeNull();
+    vi.useFakeTimers({ now: Date.now() + 5 * 60_000 + 1 });
+    expect(await newTab(to)).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("another store's page opened in its tab keeps its visitor's basket in the browser itself", async () => {
+    (await opened()).startDemo("en");
+    vi.resetModules();
+    /* (DemoBoot.tsx starts no tour there) */
+    const { pageLocal } = await import("./pageStorage");
+    pageLocal.setItem("bastah-basket:x", "visitor");
+    expect(real.local.kept.get("bastah-basket:x")).toBe("visitor");
+  });
 });

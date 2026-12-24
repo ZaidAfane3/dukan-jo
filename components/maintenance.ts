@@ -5,7 +5,7 @@ import { cleanLines } from "./safe";
    useKind("pause") (store/memory.ts). */
 
 /* `ready`: closed since the setup ended and never opened yet (owner, 15 Dec 2026: finishing the setup leaves the store
-   closed until he opens it himself, unless Diwan's setup_auto_open is on; app/api/store PUT). The home page then says
+   closed until he opens it himself, unless Diwan's setup_auto_open is on; server/store/rules/live.ts). The home page then says
    it is ready, with «افتح متجرك», instead of "not live"; opening it drops the mark. */
 export type Maintenance = { on: boolean; ready?: boolean; message: { en: string; ar: string } };
 

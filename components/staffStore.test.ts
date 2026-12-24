@@ -1,6 +1,7 @@
 /* The starter template and Diwan's themes in the designer: nothing of the merchant signed in here is read or written. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadDiscounts, loadFreeDelivery } from "./freeDeliveryStore";
+import { guestStore } from "./guestFixture";
 import { load, loadSaved, savePages } from "./InfoPages";
 import { canSendPictures } from "./media";
 import { accountPhone, loadSetup } from "./setup";
@@ -13,12 +14,11 @@ import { buildStoreData, readProducts } from "./storefront/useStoreData";
 
 const page = { id: 7, type: 0, published: true, footer: true, title: { en: "About", ar: "من نحن" }, content: { en: "x", ar: "x" }, created: 1 };
 function at(address: string) {
-  const kept: Record<string, string> = {
-    "seen-setup": JSON.stringify({ name: "Lina Shop", description: "", color: "#112233", phone: "790000000", slug: "lina", done: [true] }),
-  };
+  const kept: Record<string, string> = {};
   const store = { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => void (kept[k] = v), removeItem: () => {} };
   const location = new URL(address, "https://bastah.test");
   vi.stubGlobal("localStorage", store);
+  guestStore().set("seen-setup", JSON.stringify({ name: "Lina Shop", description: "", color: "#112233", phone: "790000000", slug: "lina", done: [true] }));
   vi.stubGlobal("sessionStorage", { ...store, getItem: (k: string) => (k === "seen-account-phone" ? "791234567" : null) });
   vi.stubGlobal("window", { location, localStorage: store, setTimeout: () => 0, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true });
   return kept;

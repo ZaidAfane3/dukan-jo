@@ -1,13 +1,7 @@
 /* What a store keeps, kind by kind (kinds.ts), and one change of a value (apply.ts). On a real Postgres:
    server/store/change.pg.test.ts. */
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { demoSeed } from "@/components/demoData";
-import { INVOICE_KEY } from "@/components/ordersContent";
-import { MAINTENANCE_KEY } from "@/components/maintenance";
-import { STORE_QR_KEY } from "@/components/storeQr";
 import { applyChange, onTop, readChange, type Change } from "./apply";
 import { KIND_KEYS, KIND_NAMES, keyOf, KINDS, LISTS, ONE, readKind, SERVER_KEYS, type Kind, type ListKind, type ListRule, type Lists, type Row } from "./kinds";
 
@@ -32,7 +26,7 @@ it("each kind has a key of its own, and none is one of the server's own numbers"
 describe("read twice gives the same", () => {
   /* what a field may hold that is not one for it, or not as it is kept */
   const ODD: unknown[] = [null, true, false, 0, -1, 3.7, 1e12, "", "abc", "  a \u00a0 b ", "12", "x".repeat(5000), "ض ".repeat(3000), [], ["a", "a", null, 5], [{}], {}, { id: 1 }, "data:image/png;base64,AAAA", "/media/1", "#ABCDEF"];
-  const seeds = [demoSeed("ar").local, demoSeed("en").local];
+  const seeds = [demoSeed("ar").values, demoSeed("en").values];
   /* the tour has no import going on and no report he made, and its categories are the ones its products name */
   const POST = { id: "17900000000000001", urls: ["https://scontent.cdninstagram.com/a.jpg", "https://scontent.cdninstagram.com/b.jpg"], order: [1, 0], type: "CAROUSEL_ALBUM", name: "Oud", price: "12.50", sale: "", quantity: "5", unlimited: false, description: "Two\nlines", categories: ["Oud"], edited: true };
   const CATEGORIES = [{ id: "n:oud", ar: "عود", en: "Oud", made: true }, { id: "naaaaaaaaa", ar: "", en: "Musk", main: "n:oud" }];
@@ -65,29 +59,6 @@ describe("read twice gives the same", () => {
     expect(list.length).toBeGreaterThan(0);
     if (tidy) expect(tidy(list)).toEqual(list);
   });
-});
-
-it("no page keeps a kind in the browser itself", () => {
-  const root = path.resolve(__dirname, "../..");
-  /* backend.ts writes them for a guest and the tour, through KINDS[k].key */
-  const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "app", "components"], { cwd: root, encoding: "utf8" })
-    .split("\n")
-    .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$/.test(f) && f !== "components/store/backend.ts");
-  expect(files.length).toBeGreaterThan(300);
-  const consts: Record<string, string> = { MAINTENANCE_KEY, INVOICE_KEY, STORE_QR_KEY };
-  const names = [...KIND_KEYS.map((k) => `["'\`]${k}["'\`]`), ...Object.keys(consts).filter((c) => KIND_KEYS.includes(consts[c]))].join("|");
-  /* localStorage or the engine's own calls, with one of the names as the first thing given */
-  const uses = new RegExp(`\\b(getItem|setItem|removeItem|accountValue|restoreAccountValue|replaceAccountValue|queueSave|takeServerCopy)\\(\\s*(${names})`);
-  expect(uses.test('localStorage.setItem("seen-goal", x)') && uses.test("loadX(localStorage.getItem(INVOICE_KEY))")).toBe(true);
-  const found = files.filter((f) => {
-    try {
-      return uses.test(readFileSync(path.join(root, f), "utf8"));
-    } catch {
-      /* deleted, not committed yet */
-      return false;
-    }
-  });
-  expect(found, "read it with useKind() and change it with change() (components/store/memory.ts)").toEqual([]);
 });
 
 describe("one change (apply.ts)", () => {

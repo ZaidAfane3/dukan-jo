@@ -14,7 +14,7 @@ import { keepMediaInUse, putMedia, type MediaProblem } from "./media";
 import { syncShopLocked } from "./shops";
 import { shopLock } from "./storeOrders";
 import { planOf, productsIn } from "./plans";
-import { MAX_VALUE } from "./store/rules/context";
+import { MAX_VALUE } from "@/components/store/item";
 import { productStep } from "./store/rules/setup";
 import { bumpRev, MAX_TOTAL, putValue, savedSize, savedValue, savedValues, saveLock } from "./store/values";
 

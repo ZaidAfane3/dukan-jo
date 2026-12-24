@@ -1,6 +1,7 @@
 /* While a store is not live its design is the designer's draft: My themes saves and shows that one, not the starter
    design (review of PR #52, 23 Dec 2026) */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { guestStore } from "./guestFixture";
 
 const kept = new Map<string, string>();
 const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), clear: () => kept.clear(), key: () => null, length: 0 } as Storage;
@@ -20,7 +21,7 @@ const draft = own("/media/draft.png");
 const live = own("/media/live.png");
 /* put in the browser, and read again by the page */
 const put = async (k: string, v: object) => {
-  kept.set(k, JSON.stringify(v));
+  guestStore().set(k, JSON.stringify(v));
   await reload(["themes", "design", "draft", "pages", "setup"]);
 };
 const save = async (name: string) => {
@@ -45,7 +46,7 @@ describe("a design kept in My themes", () => {
     expect(titles(mine.look)).toEqual(["/media/draft.png"]);
     expect(await t.applyTheme(t.madaTheme, "en")).toMatchObject({ result: "ok" });
     expect(await t.applyTheme(t.savedThemeInfo(mine), "en")).toMatchObject({ result: "ok" });
-    expect(titles(JSON.parse(kept.get("seen-design-draft")!).kept.config)).toEqual(["/media/draft.png"]);
+    expect(titles(JSON.parse(guestStore().get("seen-design-draft")!).kept.config)).toEqual(["/media/draft.png"]);
   });
   it("a live store, and the tour: the store's design, whatever the draft holds", async () => {
     await put("seen-design-draft", { kept: { config: draft } });

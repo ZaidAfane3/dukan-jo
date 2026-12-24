@@ -240,14 +240,10 @@ export function markAllRead() {
   save(localList().map((n) => ({ ...n, read: true })));
 }
 
-/** Run a callback whenever the list changes (from this page or another tab). */
+/** Run a callback whenever the list changes. */
 export function onNotificationsChange(callback: () => void): () => void {
   window.addEventListener(EVENT, callback);
-  window.addEventListener("storage", callback);
-  return () => {
-    window.removeEventListener(EVENT, callback);
-    window.removeEventListener("storage", callback);
-  };
+  return () => window.removeEventListener(EVENT, callback);
 }
 
 /* ---------------- wording ---------------- */

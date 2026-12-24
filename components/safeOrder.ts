@@ -274,7 +274,7 @@ type SellSetup = {
     a way to get their orders: pickup on, or a delivery choice storeDelivery offers with at least one city (Bastah Ship:
     a city Ship serves in Diwan; his own courier: the courier's name and Jordan mobile as the Delivery page asks, and his
     cities; the fee may be left for the store to confirm). A store that is not ready can't be made live (the designer's
-    first save, the profile menu's open switch, app/api/store PUT "not-ready"); a live one is never taken offline by it,
+    first save, the profile menu's open switch, server/store/rules/live.ts "not-ready"); a live one is never taken offline by it,
     but he can't make a change that leaves it so. `platform`: what Diwan has on now (platformPublic storePays and
     shipCityLists on the pages; server/storeOrders.ts sellPlatform on the server). */
 /* `courierApproved`: whether Diwan approved his own courier's proof (server/courierProof.ts). Only the server knows; left
@@ -303,7 +303,7 @@ export function readyToSell(setup: SellSetup, platform: { pays: readonly Payment
     steps left don't stop it (only going live the first time needs them). A way for customers to get their orders always
     counts: a store with no delivery choice and no pickup is not ready, nothing delivers for it by default (owner, 16 Dec
     2026). The same rule keeps a live store selling (its pages, ReadyToSell) and lets a paused one open again
-    (app/api/store PUT). */
+    (server/store/rules/live.ts). */
 export const liveMissing = (missing: SellNeed[]): SellNeed[] => missing.filter((m) => m !== "setup");
 
 /* ============================== catalog ============================== */

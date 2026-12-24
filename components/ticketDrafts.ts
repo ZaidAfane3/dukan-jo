@@ -5,7 +5,7 @@ import { ACCOUNT_LIMITS, TICKET_PICTURES } from "./safeAccount";
 /* Support ticket drafts: a new ticket the merchant has started and not sent yet, kept so he can finish it later.
 
    Each account has its own drafts, never seen by another one: they are kept under the account's name
-   ("bastah-ticket-drafts:<email>", like serverSync.ts keeps "bastah-outbox:<email>") and only this account's key is
+   ("bastah-ticket-drafts:<email>") and only this account's key is
    ever read. Signed in, they stay in this browser (localStorage) until he sends or deletes them; signed out or in the
    tour, only for this tab (sessionStorage; in the tour that is the tour's own copy, see pageStorage.ts). They are not
    sent to Bastah: the "bastah-" keys are never part of the store's saved data.

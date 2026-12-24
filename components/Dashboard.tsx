@@ -467,7 +467,7 @@ export function Dashboard() {
 
         {/* The setup is done and the store is closed until he opens it himself (owner, 15 Dec 2026; Diwan's setup_auto_open
             off): said above the date, with «افتح متجرك», the same change as the account menu's switch (StoreStatus.tsx
-            openStore, checked by the server: app/api/store PUT). Opened, the congratulations pop-up shows once
+            openStore, checked by the server: server/store/rules/live.ts). Opened, the congratulations pop-up shows once
             (StoreOpenedPopup.tsx, from the dashboard's bar, wherever he opens it). What it still
             needs to sell is listed under the greeting (SellNeeds), and the button waits for it. */}
         {!tour && setupRead && ready && published && slug && (

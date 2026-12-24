@@ -227,7 +227,7 @@ export type PlatformSettings = {
   merchant_campaign_opens: { on: boolean };
   /* whether a store opens to customers by itself when its merchant finishes the setup (the designer's first save). Off
      (owner, 15 Dec 2026): it is saved closed, "ready", and opens only when he opens it himself (the home page's «افتح
-     متجرك», or the account menu's switch); app/api/store PUT keeps it closed on that save whatever the page sent. On: it
+     متجرك», or the account menu's switch); server/store/rules/live.ts keeps it closed on that save. On: it
      opens with that save, as it did before. */
   setup_auto_open: { on: boolean };
   /* whether a store's customer may give only an email at checkout, no phone (owner, 15 Dec 2026), for an order nobody
@@ -450,8 +450,7 @@ export const SETTING_DEFAULTS: PlatformSettings = {
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
    privacy policy, ids 1 to 3. Their "created" times are fixed, so the same starting page made in two places (a browser,
-   or the copy the server keeps for a store when it goes live: server/legalPages.ts) counts as one page when the lists are
-   merged (components/listMerge.ts sameMaking), not as two. */
+   or the copy the server keeps for a store when it goes live: server/legalPages.ts) is one page, not two. */
 const STARTER_MADE = Date.UTC(2026, 0, 1);
 export function starterLegalPages(t: StoreLegalTemplates) {
   const list = [

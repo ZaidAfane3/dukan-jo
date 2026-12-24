@@ -1,4 +1,5 @@
 import { signedInAs } from "./demoSandbox";
+import { keysIn } from "./pageStorage";
 import { UNSENT } from "./store/unsent";
 import { bounceIfSuspended } from "./suspended";
 
@@ -120,7 +121,7 @@ export function renameKept(from: string, to: string): boolean {
   const moved = NAMED.map((name) => moveKey(name + from, name + to));
   try {
     const ss = window.sessionStorage;
-    const keys = Array.from({ length: ss.length }, (_, i) => ss.key(i)).filter((k): k is string => !!k && k.endsWith(`:${from}`) && HELD_SENDS.some((p) => p.test(k)));
+    const keys = keysIn(ss).filter((k) => k.endsWith(`:${from}`) && HELD_SENDS.some((p) => p.test(k)));
     for (const k of keys) {
       const raw = ss.getItem(k);
       if (raw === null) continue;

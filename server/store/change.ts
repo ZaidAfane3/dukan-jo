@@ -1,7 +1,7 @@
 import type { NextResponse } from "next/server";
 import { EVERY_KIND, isList, KINDS, keyOf, type Kind, type Kinds, type ListKind, type Lists, type One, type OneKind, type Row } from "@/components/store/kinds";
 import { holdOver, itemsOf, kindIn, readOp, runOps, savedNow, type Ctx, type Facts, type Holding, type Not, type Op } from "@/components/store/ops";
-import { same } from "@/components/store/item";
+import { MAX_VALUE, same } from "@/components/store/item";
 import { MAINTENANCE_KEY } from "@/components/maintenance";
 import { db } from "@/server/db";
 import { keepMediaInUse, mediaGone, sweepSoon } from "@/server/media";
@@ -10,7 +10,7 @@ import { SHOP_KEYS, syncShopLocked, touchShop } from "@/server/shops";
 import { shopLock } from "@/server/storeOrders";
 import { valueVersion } from "@/server/storeVersion";
 import { designServer, looksServer } from "./design";
-import { MAX_VALUE, type Client } from "./rules/context";
+import type { Client } from "./rules/context";
 import { ordersServer } from "./ownOrders";
 import { discountRule } from "./rules/discounts";
 import { draftAhead, draftCheck } from "./rules/igDraft";

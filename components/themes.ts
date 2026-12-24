@@ -2,6 +2,7 @@ import { onAccountChange } from "./accountChange";
 import type { Lang } from "./content";
 import { demoSeed } from "./demoData";
 import { demoActive, isOwnCopy, signedInAs } from "./demoSandbox";
+import { setHereValues } from "./pageStorage";
 import { merchantCall, onServer, type Said } from "./merchantApi";
 import { lostSession, tellNote } from "./session";
 import { FREE_THEME_IDS } from "./platformDefaults";
@@ -299,7 +300,7 @@ export const isFreeTheme = (id: string | null | undefined) => freeThemes().some(
 export function previewProducts(lang: Lang, theme?: ThemeInfo | null): StoreProduct[] {
   if (theme?.sampleProducts) return theme.sampleProducts(lang);
   try {
-    const raw = JSON.parse(demoSeed(lang).local["seen-products"]) as Record<string, unknown>[];
+    const raw = JSON.parse(demoSeed(lang).values["seen-products"]) as Record<string, unknown>[];
     return raw.filter((p) => !p.hidden).map(toStoreProduct);
   } catch {
     return [];
@@ -466,11 +467,7 @@ export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: tru
     /* a guest's and the tour's themes are in this browser only, and nobody records a purchase there */
     if (!(await ready("themes"))) return { ok: false, why: "failed", said: null };
     const s = loadThemeState();
-    try {
-      if (!s.owned.some((o) => o.id === t.id)) localStorage.setItem(KINDS.themes.key, KINDS.themes.write({ ...s, owned: [...s.owned, { id: t.id, at: Date.now(), paid: t.price }] }));
-    } catch {
-      return { ok: false, why: "failed", said: null };
-    }
+    if (!s.owned.some((o) => o.id === t.id) && !setHereValues({ [KINDS.themes.key]: KINDS.themes.write({ ...s, owned: [...s.owned, { id: t.id, at: Date.now(), paid: t.price }] }) })) return { ok: false, why: "failed", said: null };
   }
   access?.bought.add(t.id);
   await Promise.all([reload(["themes"]), refreshThemeAccess()]);

@@ -2,6 +2,7 @@
    and Save pressed again ("Try again" after a failed send, a second press, the step closed and opened again) updates the
    same product, never adds another. In a guest's store (store/backend.ts local). */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { guestStore } from "./guestFixture";
 
 const kept = new Map<string, string>();
 let full = false;
@@ -26,7 +27,7 @@ class FakeStorage {
 
 const photo = "data:image/png;base64,iVBORw0KGgo=";
 const mug = { kind: "standard" as const, name: "Mug", price: "5", quantity: 4, image: photo, description: "" };
-const list = () => JSON.parse(kept.get("seen-products") ?? "[]") as { id: number; name: string; price: number; quantity: number }[];
+const list = () => JSON.parse(guestStore().get("seen-products") ?? "[]") as { id: number; name: string; price: number; quantity: number }[];
 
 /** The step just opened: the site's code read again, over what this browser keeps */
 async function step() {
@@ -94,7 +95,7 @@ describe("the setup's product step", () => {
     const s = await step();
     const save = s.save(null);
     await save(mug);
-    kept.set("seen-products", JSON.stringify(list().map((x) => ({ ...x, quantity: 1 }))));
+    guestStore().set("seen-products", JSON.stringify(list().map((x) => ({ ...x, quantity: 1 }))));
     await s.store.reload(["products"]);
     await save({ ...mug, name: "Cup" });
     expect(list().map((x) => [x.name, x.quantity])).toEqual([["Cup", 1]]);

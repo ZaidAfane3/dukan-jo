@@ -1,7 +1,7 @@
 /* What can be done to the saved values, the same on the server, in the tour and in a guest's browser: each list op, one
    thing after the other or none, and what is written in the end. */
 import { beforeEach, describe, expect, it } from "vitest";
-import { VALUE_MAX } from "../listMerge";
+import { MAX_VALUE } from "./item";
 import type { Reminder } from "../records";
 import { applySet, holdOver, itemDiff, itemOnTop, itemsOf, OPS, opRule, readOp, runOps, savedNow, tempId, withItems, type Op, type OpRule } from "./ops";
 import { LISTS, readKind, type Kind, type ListKind, type ListRule, type Lists, type Row } from "./kinds";
@@ -170,7 +170,7 @@ describe("a list", () => {
   });
 
   it("at the most a value may hold, the removed ones make room", async () => {
-    const long = "x".repeat(VALUE_MAX / 2 - 1000);
+    const long = "x".repeat(MAX_VALUE / 2 - 1000);
     await ask([set(A, { text: A }, { text: long }), set(B, { text: B }, { text: long })]);
     await ask([{ op: "remove", kind: N, id: B }]);
     expect(rows()).toHaveLength(3);
@@ -178,7 +178,7 @@ describe("a list", () => {
     expect(rows().map((r) => r.id)).toEqual([A, C]);
     /* nothing left to take out: as long as it is, for the one who writes to refuse */
     await ask([add("ndddddddd", { text: long })]);
-    expect(saved[NOTES].length).toBeGreaterThan(VALUE_MAX);
+    expect(saved[NOTES].length).toBeGreaterThan(MAX_VALUE);
   });
 
   it("the rows nobody touched are written back as they were, also one that can't be read", async () => {

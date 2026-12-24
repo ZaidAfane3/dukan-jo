@@ -2,14 +2,8 @@
    - every undo made before the change ends, in this tab and in another tab of the same store (an undo would put the old
      name back on a product or a discount): categoryChanges.ts + undo.ts dropAllUndos;
    - the categories window open meanwhile goes on from the list as it is now, keeping what he typed
-     (ProductCategories.tsx rebaseCategoryRows).
-   Round 12: signed in, the browser keeps each key with the account in front ("acct:<email>:seen-categories"), so another
-   tab's change names it so; every page hears it through demoSandbox.ts storageEventIs. These tests run signed in, with
-   the real account storage (installAccounts) and the keys as the browser really keeps them. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-/* nothing is sent to a server here */
-vi.mock("./serverSync", async (orig) => ({ ...(await orig<typeof import("./serverSync")>()), queueSave: () => {}, storageFull: () => {} }));
+     (ProductCategories.tsx rebaseCategoryRows). These tests run signed in. */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 class FakeStorage {
   kept = new Map<string, string>();
@@ -39,7 +33,7 @@ Object.assign(globalThis, { Storage: FakeStorage, localStorage: local, window: w
 const ME = "a@x.com";
 local.setItem("bastah-account", ME);
 
-const { installAccounts, signInAs, storageEventKey } = await import("./demoSandbox");
+const { installAccounts, signInAs } = await import("./demoSandbox");
 installAccounts();
 const { announceCategoryRenames, onCategoryRenames } = await import("./categoryChanges");
 const { canUndo, offerUndo } = await import("./undo");
@@ -48,8 +42,6 @@ type CategoryItem = import("./storefront/categories").CategoryItem;
 
 const wait = () => new Promise((ok) => setTimeout(ok, 50));
 const stops: (() => void)[] = [];
-/* another tab's change, as the browser tells this tab: the key as kept, with the storage it is in */
-const otherTab = (key: string | null) => Object.assign(new Event("storage"), { key, storageArea: local });
 beforeEach(() => {
   signInAs(ME);
   local.clear();
@@ -87,29 +79,6 @@ describe("undos end with a category change", () => {
     offerUndo({ scope: "products", label: () => "x", undo: () => true });
     announceCategoryRenames(new Map());
     expect(canUndo()).toBe(true);
-  });
-});
-
-describe("every page hears another tab's change by the key's own name (storageEventKey)", () => {
-  it("signed in: his account's keys by their names; another account's, the plain ones and cleared: none", () => {
-    expect(storageEventKey(otherTab(`acct:${ME}:seen-products`))).toBe("seen-products");
-    expect(storageEventKey(otherTab(`acct:${ME}:seen-setup`))).toBe("seen-setup");
-    expect(storageEventKey(otherTab("acct:b@x.com:seen-products"))).toBe(null);
-    expect(storageEventKey(otherTab("seen-products"))).toBe(null);
-    expect(storageEventKey(otherTab(null))).toBe(null);
-    /* the keys every account shares are kept with no account in front */
-    expect(storageEventKey(otherTab("bastah-account"))).toBe("bastah-account");
-  });
-
-  it("an event this tab sends itself (serverSync showAgain: no storage named) already uses the pages' names", () => {
-    expect(storageEventKey(Object.assign(new Event("storage"), { key: "seen-products" }))).toBe("seen-products");
-    expect(storageEventKey(new Event("storage"))).toBe(null);
-  });
-
-  it("nobody signed in: the plain keys; an account's keys are not this tab's", () => {
-    signInAs(null);
-    expect(storageEventKey(otherTab("seen-products"))).toBe("seen-products");
-    expect(storageEventKey(otherTab(`acct:${ME}:seen-products`))).toBe(null);
   });
 });
 

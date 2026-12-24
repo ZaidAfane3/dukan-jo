@@ -16,8 +16,7 @@ import { setupKind, type SetupValue } from "./setup";
 
 /* THE KINDS A STORE SAVES, the ones that go one change at a time (POST /api/store/change/<kind>/<id>): what each looks
    like, how it is read from the saved text and written back, and which of its fields a page may set. The server, the
-   tour and the pages all go by these lists. A kind here is never in the browser's own copy of the store nor in a whole
-   save (server/store/save.ts refuses its key): it has one way in. */
+   tour and the pages all go by these lists. */
 
 /** One value a store */
 export type One = {
@@ -141,10 +140,7 @@ export const LISTS: { readonly [K in ListKind]: ListRule<Lists[K]> } = {
   reports: reportList,
 };
 
-/** Written here already, still saved the old way: the whole save (PUT /api/store) takes them, the two routes of the kinds
-    refuse them */
-export const SOON: readonly Kind[] = [];
-/** The server's own: no kind, refused by the whole save, never sent to a page. The last order number and the last product id
+/** The server's own: no kind, never sent to a page. The last order number and the last product id
     given. */
 export const SERVER_KEYS: readonly string[] = [ORDER_NUMBER_KEY, PRODUCT_LAST_ID];
 
@@ -155,7 +151,7 @@ export const isList = (k: Kind): k is ListKind => Object.hasOwn(LISTS, k);
 export const keyOf = (k: Kind): string => (isList(k) ? LISTS[k].key : KINDS[k].key);
 export const EVERY_KIND: readonly Kind[] = [...KIND_NAMES, ...LIST_NAMES];
 /** The saved values that only go through here */
-export const KIND_KEYS: readonly string[] = EVERY_KIND.filter((k) => !SOON.includes(k)).map(keyOf);
+export const KIND_KEYS: readonly string[] = EVERY_KIND.map(keyOf);
 
 function parsed(text: string | null): unknown {
   try {

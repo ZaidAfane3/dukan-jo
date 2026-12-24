@@ -125,7 +125,7 @@ export function HeldSendBar({ text, undo, onUndo }: { text: string; undo: string
 }
 
 /* A draft is kept per account, under "<key>:<email>" ("" signed out or in the tour), and names the account that wrote it:
-   the tab's storage is not kept per account (only localStorage is, see demoSandbox.ts installAccounts), so another
+   the tab stays the same through a sign-in, so another
    account signed in on this tab never gets it, nor writes over it. The account is taken when the draft is kept: the
    browser may be signed out (or into another account) by the time the answer comes, so keepDraft gives it back for
    dropDraft. */

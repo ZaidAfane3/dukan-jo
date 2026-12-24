@@ -2,24 +2,23 @@
    (server/returns.ts receiveReturn, refundReturn): received, the pieces he left on go back into the tour's stock; paid
    back with nothing left with the customer, the order becomes refunded, so the tour's Orders, Wallet and Reports follow.
    A return's money is kept in the tour's log (tourMoves.ts), so its reports take it off as a real store's do. All of it
-   stays in the tour's storage (demoSandbox.ts). */
+   stays in the tour's copy (pageStorage.ts). */
 
 import { readTourReturns, saveTourReturns } from "./demoData";
 import { noteUses } from "./freeDeliveryStore";
 import type { StepAnswer, StepBody } from "./OrderReturns";
+import { hereValue, setHereValues } from "./pageStorage";
 import { cleanOrder, parseList, type Order, type OrderItem } from "./records";
 import { piecesLeft, returnPart } from "./returnRules";
 import { stockNotBack, takeStock } from "./safeOrder";
-import { keyOf } from "./store/kinds";
+import { keyOf, rowsOf } from "./store/kinds";
 import { reload } from "./store/memory";
 import { noteTourMove, readTourMoves } from "./tourMoves";
 import type { MerchantReturn } from "@/server/returns";
 
-const listOf = (key: string): unknown[] => {
-  const v: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
-  return Array.isArray(v) ? v : [];
+const keep = (key: string, v: unknown) => {
+  if (!setHereValues({ [key]: JSON.stringify(v) })) throw new Error("no room");
 };
-const keep = (key: string, v: unknown) => localStorage.setItem(key, JSON.stringify(v));
 
 /* the pieces that came back leave what the order holds, so a cancel later never gives them back again */
 function backToStock(order: Order, r: MerchantReturn, on: boolean[]): { items: OrderItem[]; notBack: { name: string; qty: number; size?: string }[] } {
@@ -33,9 +32,9 @@ function backToStock(order: Order, r: MerchantReturn, on: boolean[]): { items: O
     if (on[k] && give > 0) back.push({ ...it, took: give });
     items[l.i] = { ...it, took: took - give };
   });
-  const products = listOf("seen-products");
+  const products = rowsOf(hereValue(keyOf("products")));
   if (back.length) {
-    keep("seen-products", takeStock(products, back.map((x) => ({ ...x, qty: -x.took }))));
+    keep(keyOf("products"), takeStock(products, back.map((x) => ({ ...x, qty: -x.took }))));
     void reload(["products"]);
   }
   return { items, notBack: stockNotBack(products, back).map((x) => ({ name: x.name, qty: x.took, ...(x.size ? { size: x.size } : {}) })) };
@@ -65,7 +64,7 @@ export function tourReturnStep(r: MerchantReturn, b: StepBody, now = Date.now())
   if (b.step === "accept") return save({ ...r, status: "accepted", answered: now });
   if (b.step === "refuse") return save({ ...r, status: "refused", answered: now, refuse: b.reason });
   try {
-    const orders = parseList(localStorage.getItem(keyOf("orders")), cleanOrder);
+    const orders = parseList(hereValue(keyOf("orders")), cleanOrder);
     const order = orders.find((x) => x.id === r.number);
     if (order?.status !== "delivered") return { result: "not-delivered" };
     const put = (next: Order) => {
@@ -90,7 +89,7 @@ export function tourReturnStep(r: MerchantReturn, b: StepBody, now = Date.now())
     }
     return save({ ...r, status: "refunded", refunded: now, amount: b.amount, pay: b.pay }, { full });
   } catch {
-    /* the tour's storage can't be read or written */
+    /* the tour's copy can't be written */
     return {};
   }
 }

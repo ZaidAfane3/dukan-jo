@@ -16,7 +16,6 @@ const isRoute = (p: string) => /\/route\.tsx?$/.test(p);
 /* The files that may send a change themselves, and why */
 const OWN_DOOR: Record<string, string> = {
   "components/sendChange.ts": "the door itself",
-  "components/serverSync.ts": "the account's own saves: queued, numbered and merged there",
   "components/storefront/Cart.tsx": "placing an order: its keys are kept with the order in the database (attempt, previous)",
   "components/storeVisits.ts": "a visit counted with sendBeacon as the page goes",
 };

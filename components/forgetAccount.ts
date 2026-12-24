@@ -1,5 +1,5 @@
-import { storedKeys, storedValue, unstore } from "./demoSandbox";
 import { oldName } from "./legacyNames";
+import { keysIn } from "./pageStorage";
 import { UNSENT } from "./store/unsent";
 
 /* each name with its old "dukkan-" one beside it (legacyNames.ts): a key a tab on the old version wrote goes too */
@@ -43,6 +43,18 @@ const TAB_NAMED = withOld(["bastah-heard-checked:"]);
 /* the sends held for Undo (heldSend.tsx keepDraft): a new ticket, a bug report or idea, a reply on a ticket */
 const HELD = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
 
+type Area = "local" | "session";
+const areaOf = (a: Area) => (a === "local" ? window.localStorage : window.sessionStorage);
+function storedKeys(a: Area): string[] {
+  try {
+    return keysIn(areaOf(a));
+  } catch {
+    /* storage blocked: nothing kept */
+    return [];
+  }
+}
+const unstore = (a: Area, k: string) => areaOf(a).removeItem(k);
+
 /* the account's keys in localStorage, and its sends held for Undo in this tab */
 const ownKey = (k: string, email: string) => k.startsWith("acct:") || ((k.startsWith("bastah-") || k.startsWith("dukkan-")) && k.endsWith(`:${email}`));
 const heldDraft = (k: string, email: string) => HELD.some((p) => p.test(k)) && k.endsWith(`:${email}`);
@@ -65,14 +77,14 @@ const guestHeld = (k: string) => HELD.some((p) => p.test(k)) && k.endsWith(":");
 
 /** This tab's sends held for Undo kept for nobody, as they are now (for forgetHeldSince) */
 export function heldForNobody(): Map<string, string | null> {
-  return new Map(storedKeys("session").filter(guestHeld).map((k) => [k, storedValue("session", k)]));
+  return new Map(storedKeys("session").filter(guestHeld).map((k) => [k, areaOf("session").getItem(k)]));
 }
 
 /** After a log out: a send held for Undo when he logged out goes as its page closes, by then for nobody (heldSend.tsx
     keepDraft takes the account at that moment), and could not be sent without his session. Its words are his, not the
     signed-out tab's: removed, unless they were already there before (`before`, from heldForNobody). */
 export function forgetHeldSince(before: Map<string, string | null>) {
-  storedKeys("session").forEach((k) => guestHeld(k) && before.get(k) !== storedValue("session", k) && unstore("session", k));
+  storedKeys("session").forEach((k) => guestHeld(k) && before.get(k) !== areaOf("session").getItem(k) && unstore("session", k));
 }
 
 /** Removes what any account but `email` left in this browser (an account signing in or up here: the one before it was
@@ -80,7 +92,7 @@ export function forgetHeldSince(before: Map<string, string | null>) {
     the sign-in page, without a log out), this tab's notes of it go too (call this before keeping the new profile). */
 export function forgetOtherAccounts(email: string, before: string | null = null) {
   if (!email) return;
-  if (before && before !== email) TAB_NOTES.forEach((k) => unstore("session", k));
+  if (before && before !== email) storedKeys("session").forEach((k) => TAB_NOTES.includes(k) && unstore("session", k));
   storedKeys("local").forEach((k) => {
     const named = NAMED.find((p) => k.startsWith(p));
     const other = k.startsWith("acct:") || (!!named && k !== named + email);

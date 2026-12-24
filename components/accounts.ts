@@ -1,7 +1,7 @@
 import { pageTab } from "./pageStorage";
 import { timeoutSignal } from "./timeoutSignal";
 import { sendChange } from "./sendChange";
-import { demoActive, signedInAs, signInAs, storedValue } from "./demoSandbox";
+import { demoActive, signedInAs, signInAs } from "./demoSandbox";
 import { pauseSending, renameKept, sendAgain, stopSending, whenSignedOut } from "./session";
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
 import { loadDrafts } from "./ticketDrafts";
@@ -315,7 +315,7 @@ export async function logOut(): Promise<void> {
      forgotten too, unless the same account signed in again by then, in this tab or another (the browser's own mark) */
   setTimeout(() => {
     forgetHeldSince(held);
-    if (signedInAs() !== email && storedValue("local", ACCOUNT_MARK) !== email) forgetAccount(email, { keepUnsent: false });
+    if (signedInAs() !== email && browserAccount() !== email) forgetAccount(email, { keepUnsent: false });
   }, 4_000);
   /* at most 5 s: the browser has already forgotten the account, and a log out the server has not heard of yet is told
      later (endServerSession) */
@@ -370,6 +370,14 @@ export const SIGNED_OUT_NOTE = "bastah-signed-out";
 export const SIGNED_OUT_OTHER_DEVICE = "other-device";
 /** The browser's mark of the signed-in account */
 export const ACCOUNT_MARK = "bastah-account";
+/* The account the browser is signed in to now, whichever tab did it. Null: none, or storage blocked. */
+function browserAccount(): string | null {
+  try {
+    return localStorage.getItem(ACCOUNT_MARK);
+  } catch {
+    return null;
+  }
+}
 /* When this browser was signed out by another device: the first tab to hear of it signs the whole browser out, and the
    others (and a tab opened later) say the same reason. Names nobody; a sign-in here drops it, and it counts for a day,
    as the server's answer does. */
@@ -416,12 +424,7 @@ function leaveForSignIn(otherDevice = false) {
   /* before the browser is signed out below, which its other tabs hear of at once */
   if (otherDevice) noteOtherDevice();
   stopSending();
-  let mark: string | null = null;
-  try {
-    mark = localStorage.getItem(ACCOUNT_MARK);
-  } catch {
-    /* storage blocked */
-  }
+  const mark = browserAccount();
   /* the browser still names this account, or none (another tab of it signed out): it is signed out for every tab, and
      this browser keeps only what the account had not sent yet, for its next sign-in here (forgetAccount.ts). Another
      account's sign-in is left alone: that sign-in forgets this one (forgetOtherAccounts). */
@@ -524,14 +527,8 @@ async function followOrLeave(mine: string, now: string) {
     const idle = tabState() === "inactive";
     const me = myPhone || idle ? await call("/api/auth/me", "GET") : null;
     if (leaving || signedInAs() !== mine) return;
-    let still: string | null = null;
-    try {
-      still = localStorage.getItem(ACCOUNT_MARK);
-    } catch {
-      /* storage blocked */
-    }
     const account = me?.status === 200 ? me.reply.account : undefined;
-    if (still === now && account?.email === now && (myPhone ? digitsOf(account.phone) === myPhone : idle)) {
+    if (browserAccount() === now && account?.email === now && (myPhone ? digitsOf(account.phone) === myPhone : idle)) {
       signInAs(now, { renamed: true });
       renameKept(mine, now);
       /* this tab's profile names the new email too (the settings page and setup show it) */
@@ -562,12 +559,7 @@ function watchSession() {
   window.addEventListener("storage", (e) => {
     if (e.storageArea !== window.localStorage || (e.key !== ACCOUNT_MARK && e.key !== null)) return;
     const mine = signedInAs();
-    let now: string | null = null;
-    try {
-      now = localStorage.getItem(ACCOUNT_MARK);
-    } catch {
-      return;
-    }
+    const now = browserAccount();
     if (!mine || now === mine || leaving) return;
     /* signed out: nobody is named any more */
     if (!now) return leaveForSignIn();

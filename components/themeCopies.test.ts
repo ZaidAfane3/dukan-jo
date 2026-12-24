@@ -1,6 +1,7 @@
 /* A copy of a theme made in Diwan keeps its link to it: opened before the theme store's list is here, a save used to drop
    it for good, and the copy could be deleted (review of PR #52, 23 Dec 2026). */
 import { beforeEach, describe, expect, it } from "vitest";
+import { guestStore } from "./guestFixture";
 import type { ListingRow } from "./themeListing";
 
 const kept = new Map<string, string>();
@@ -9,13 +10,13 @@ Object.assign(globalThis, { localStorage: store, sessionStorage: store, document
 const t = await import("./themes");
 const { reload } = await import("./store/memory");
 const row = (id: string) => ({ id, source: "design", status: "live", price: 0, sort: 1, featured: false, name: { en: id, ar: id }, design: { sections: [] } }) as unknown as ListingRow;
-const saved = () => (JSON.parse(kept.get("seen-themes") ?? "") as { custom: { id: string; from?: string }[] }).custom;
+const saved = () => (JSON.parse(guestStore().get("seen-themes") ?? "") as { custom: { id: string; from?: string }[] }).custom;
 
 /* the first test runs before any list is given (setCatalog) */
 beforeEach(async () => {
   kept.clear();
   const look = t.lookOf(t.madaTheme.build("en", { samples: false }));
-  kept.set("seen-themes", JSON.stringify({ owned: [], active: "", custom: [{ id: "mine-1", name: "Mine", at: 1, look, from: "winter" }, { id: "mine-2", name: "Own", at: 2, look }] }));
+  guestStore().set("seen-themes", JSON.stringify({ owned: [], active: "", custom: [{ id: "mine-1", name: "Mine", at: 1, look, from: "winter" }, { id: "mine-2", name: "Own", at: 2, look }] }));
   await reload(["themes", "design", "draft", "pages", "setup"]);
 });
 

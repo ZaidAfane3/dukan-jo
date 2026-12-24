@@ -65,11 +65,7 @@ export function useReturnDays(on = true): number | null | undefined {
     /* changed in another tab */
     const again = () => void askReturnSettings();
     window.addEventListener("focus", again);
-    window.addEventListener("storage", tell);
-    return () => {
-      window.removeEventListener("focus", again);
-      window.removeEventListener("storage", tell);
-    };
+    return () => window.removeEventListener("focus", again);
   }, [on]);
   return days;
 }

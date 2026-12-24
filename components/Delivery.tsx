@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { brandName, content } from "./content";
 import { DashboardBar } from "./DashboardBar";
-import { pageLocal } from "./pageStorage";
+import { hereValue, pageLocal } from "./pageStorage";
 import { isJordanMobile, savedMobile, typedAnyPhone } from "./phone";
 import { cleanLine, cleanLines, isPickupAddress, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
@@ -223,7 +223,7 @@ function DeliveryForm({ now }: { now: Saved }) {
       } else if (demoActive()) {
         /* the tour store ships with Bastah Ship; its own courier is filled in too, for a visitor who switches to it */
         try {
-          const c = JSON.parse(localStorage.getItem(TOUR_COURIER_KEY) ?? "null") as TourCourier | null;
+          const c = JSON.parse(hereValue(TOUR_COURIER_KEY) ?? "null") as TourCourier | null;
           if (c) {
             setKind(c.kind);
             setName(c.name);

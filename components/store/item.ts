@@ -3,6 +3,9 @@ import type { ItemSet, ListRule, Row } from "./kinds";
 /* ONE ITEM OF A LIST, with nothing of the tables. A step's own file (its list's rule, its own ops) takes these from here
    and only types from kinds.ts, apply.ts and ops.ts: those three import the step's file, and would not be ready yet. */
 
+/** The longest one saved value may be, as text: 3 MB, its pictures being files */
+export const MAX_VALUE = 3_000_000;
+
 /** Two values that say the same, whatever the order of their parts (a missing part is the same as null) */
 export function same(a: unknown, b: unknown): boolean {
   if (a === b || (a ?? null) === (b ?? null)) return true;

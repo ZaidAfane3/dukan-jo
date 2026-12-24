@@ -64,7 +64,7 @@ export async function seed(load) {
   }
 
   /* ---------- stores ---------- */
-  const base = Object.fromEntries(["ar", "en"].map((l) => [l, demoSeed(l).local]));
+  const base = Object.fromEntries(["ar", "en"].map((l) => [l, demoSeed(l).values]));
   let n = 0;
   async function account(name) {
     const k = String(++n).padStart(4, "0");

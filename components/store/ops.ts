@@ -1,11 +1,10 @@
-import { VALUE_MAX } from "../listMerge";
 import type { readyToSell } from "../safeOrder";
 import { applyChange, readChange, type Change } from "./apply";
 import { categoryOps, productHolder } from "./categories";
 import { HOLDERS } from "./categoryNames";
 import { designOps, draftOps, pagesOps, themesOps, type DesignFacts } from "./design";
 import { draftHolder, draftOps as igDraftOps, type DraftFacts } from "./igDraft";
-import { applySet, groupsDiff, hasExactly, isObject, same, TEMP_ID, tempId, wholeGroups, withSet } from "./item";
+import { applySet, groupsDiff, hasExactly, isObject, MAX_VALUE, same, TEMP_ID, tempId, wholeGroups, withSet } from "./item";
 import { addOrder } from "./manualOrder";
 import { orderOps, type OrderFacts } from "./ownOrders";
 import { previewOrder } from "./previewOrder";
@@ -184,11 +183,11 @@ export async function runOps(held: Held, ops: readonly Op[], ctx: Ctx): Promise<
 
 const DAY = 24 * 60 * 60_000;
 /* A list as it is written: without the ones removed longer than they can come back, and without any removed one when
-   there is no room for them. Still too long (VALUE_MAX): the one who writes says so. */
+   there is no room for them. Still too long (MAX_VALUE): the one who writes says so. */
 function listText(kind: ListKind, rows: readonly Row[], now: number): string {
   const keep = LISTS[kind].keepMs ?? DAY;
   const text = JSON.stringify(rows.filter((r) => !isRemoved(r) || now - r.removed <= keep));
-  return text.length > VALUE_MAX ? JSON.stringify(rows.filter((r) => !isRemoved(r))) : text;
+  return text.length > MAX_VALUE ? JSON.stringify(rows.filter((r) => !isRemoved(r))) : text;
 }
 
 /** The items a request changed: `at`, the place among those shown (-1: it is not there); a null `value`: gone */

@@ -501,7 +501,7 @@ export type Coupon = {
   used: number;
   active: boolean;
   /* When it was made (ms), kept when it is edited: two copies of it with the same id are the same coupon saved twice,
-     not two (listMerge.ts sameMaking). Coupons made before it have none. */
+     not two. Coupons made before it have none. */
   created?: number;
 
   /* ---- The «الخصومات» / Discounts page (13 Dec 2026): coupons and the free delivery offer became one list of discounts.

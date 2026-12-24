@@ -1,6 +1,7 @@
 /* Shared test fixtures for the closed-months tests (closedMonths*.test.ts): store orders with the facts the server would
    send from their history, months closed in order, a source as app/api/closed-months builds it. Test-only. */
 import { vi } from "vitest";
+import { guestStore } from "./guestFixture";
 import { closeMonth, CLOSED_CARTS_NOTE, monthSpan, type ClosedMonthData, type MonthInput, type MonthKey, type MonthSource } from "./closedMonths";
 import { factsOf, storePayment, type HistoryRow, type RefundRow } from "./orderHistory";
 import { cleanFacts } from "./orderFacts";
@@ -13,11 +14,11 @@ export const F = (n: number) => Math.round(n * 1000);
 export const hk = (k: string) => k;
 export const WORDS = { closedMonth: (d: string) => `closed ${d}`, openMonth: "open", closedMonths: "all closed", someOpen: "some open", notClosed: "not closed", someNotClosed: "some not closed", beforeStore: "before", beforeOpen: "before, open" };
 
-/** A localStorage in memory (the tour's storage); returns its map to clear between tests */
-export function memoryStorage(): Map<string, string> {
+/** A localStorage in memory; returns the store kept in it, to read, put and clear between tests */
+export function memoryStorage() {
   const mem = new Map<string, string>();
   (globalThis as unknown as { localStorage: Storage }).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k), clear: () => mem.clear(), key: () => null, length: 0 } as Storage;
-  return mem;
+  return { ...guestStore(), clear: () => mem.clear() };
 }
 
 export type Mv = { at: number; field?: "status" | "payment"; to: string };
