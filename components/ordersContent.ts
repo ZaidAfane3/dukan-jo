@@ -1008,7 +1008,7 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
           { key: "summary", label: "إظهار ملخص الطلب في الفاتورة" },
           { key: "notes", label: "إظهار ملاحظة الطلب" },
           { key: "policy", label: "إظهار سياسة الاستبدال والاسترجاع" },
-          { key: "receiver", label: "إظهار بيانات المستلم عند استلام الطلب شخص آخر", hint: "ينطبق هذا الإعداد عند وجود مستلم مذكور في الطلب." },
+          { key: "receiver", label: "إظهار بيانات المستلم عندما يستلم الطلب شخص آخر", hint: "ينطبق هذا الإعداد عند وجود مستلم مذكور في الطلب." },
         ],
       },
       {
@@ -1097,7 +1097,7 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     carrier: "شركة التوصيل",
     weight: "الوزن الإجمالي",
     eta: "المدة المتوقعة للتسليم",
-    etaVal: "يومان عمل",
+    etaVal: "يوما عمل",
     product: "المنتج",
     qty: "الكمية",
     price: "السعر",

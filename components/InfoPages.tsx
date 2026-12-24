@@ -476,7 +476,7 @@ export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] =
     title: { en: "Shipping information", ar: "معلومات الشحن" },
     content: {
       en: "We deliver to Irbid, Amman and Salt. Orders are prepared within 1 to 2 working days, and delivery usually takes 1 to 3 days after that.\n\nYou will get a message when your order is on its way. Write your delivery prices and any free-delivery offer here.",
-      ar: "نوصّل إلى إربد وعمّان والسلط. نجهّز الطلبات خلال يوم إلى يومين عمل، ويستغرق التوصيل عادةً من يوم إلى 3 أيام بعد ذلك.\n\nستصلك رسالة عندما يكون طلبك في الطريق. اكتب هنا أسعار التوصيل وأي عرض توصيل مجاني.",
+      ar: "نوصّل إلى إربد وعمّان والسلط. نجهّز الطلبات خلال يوم أو يومَي عمل، ويستغرق التوصيل عادةً من يوم إلى 3 أيام بعد ذلك.\n\nستصلك رسالة عندما يكون طلبك في الطريق. اكتب هنا أسعار التوصيل وأي عرض توصيل مجاني.",
     },
   },
   {

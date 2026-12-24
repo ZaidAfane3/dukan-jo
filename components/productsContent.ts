@@ -392,7 +392,7 @@ export const productsCopy: Record<Lang, Copy> = {
       soldOut: "منتجات نفدت",
       forSale: "منتجات للبيع",
       uncategorized: "منتجات بلا تصنيف (تظهر تحت أخرى)",
-      shipping: "منتجات تتطلب شحن",
+      shipping: "منتجات تتطلب شحنًا",
       nearSoldOut: "منتجات قاربت على النفاد",
       noDescription: "منتجات بدون وصف",
       instagram: "من إنستغرام",
