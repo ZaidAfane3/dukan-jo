@@ -280,7 +280,7 @@ export function ConfirmMove({ ask, lang, onClose }: { ask: ConfirmAsk; lang: Lan
         <h3 id="ob-dlg-t">
           {ask.title} <bdi dir="ltr">#{ask.number}</bdi>
         </h3>
-        <p dir="auto">{ask.customer}</p>
+        <p><bdi>{ask.customer}</bdi></p>
         <div className="ft" aria-label={`${b.from} ${ask.from.label} ${b.to} ${ask.to.label}`}>
           <StagePill status={ask.from.status} label={ask.from.label} />
           <span className="ar" aria-hidden>
@@ -434,7 +434,7 @@ export function OrderPanel({
         <div className="ob-soft flex items-center gap-3 p-3.5">
           <span className="ob-me" aria-hidden>{[...row.customer.trim()][0] ?? "؟"}</span>
           <div className="min-w-0">
-            <b dir="auto" className="block truncate">{row.customer}</b>
+            <b className="block truncate"><bdi className="cut-end">{row.customer}</bdi></b>
             <div className="flex flex-wrap items-center gap-1 text-[12.5px] text-[var(--o-muted)]">
               {(pickup ? b.ways.pickup : row.city ? inLang(row.city, KNOWN_CITIES, lang) : "") && <span>{pickup ? b.ways.pickup : inLang(row.city ?? "", KNOWN_CITIES, lang)}</span>}
               {shown && (
@@ -462,8 +462,8 @@ export function OrderPanel({
         {items.map((it, n) => (
           <div key={n} className="mb-2.5 flex items-center gap-3 text-[13px]">
             <ProductPhoto src={it.image} hue={noPhotoHue(it.id)} className="h-11 w-11 shrink-0 rounded-[10px]" />
-            <span dir="auto" className="min-w-0 flex-1">
-              {it.name} <span dir="ltr">× {it.qty}</span>
+            <span className="min-w-0 flex-1">
+              <bdi>{it.name}</bdi> <span dir="ltr">× {it.qty}</span>
               {/* the colour chosen: its swatch (the merchant's own colour) and its name */}
               {it.colour && (
                 <span className="flex items-center gap-1.5 text-xs text-[var(--o-muted)]">

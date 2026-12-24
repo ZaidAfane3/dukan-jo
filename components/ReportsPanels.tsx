@@ -288,7 +288,7 @@ function Manage({ list, state, lang, noProfit, making, onDownload, onDelete, onE
               <li key={r.id}>
                 <span className="rp-fi">{r.format ? "PDF" : "CSV"}</span>
                 <span className="rp-rlm">
-                  <b dir="auto">{r.name}</b>
+                  <b><bdi className="cut-end">{r.name}</bdi></b>
                   <small>
                     {w.types[r.section]} · {r.range < PICKED_RANGE ? w.ranges[r.range] : reportsCopy[lang].periodName(reportPeriod(r))} · {columnsLine(r)} · {day(r.id)}
                   </small>

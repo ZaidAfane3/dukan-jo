@@ -906,7 +906,7 @@ export function Dashboard() {
                             </td>
                             <td className="max-w-[14rem] border-b border-fg/10 px-1.5 py-[11px]">
                               {/* the name keeps its own direction, so an Arabic name in English (and the other way) is cut at its end */}
-                              <bdi dir="auto" title={o.name} className="block truncate">{o.name}</bdi>
+                              <bdi title={o.name} className="cut-end">{o.name}</bdi>
                               {city && <div className="truncate text-[11.5px] text-muted">{city}</div>}
                             </td>
                             <td className="border-b border-fg/10 px-1.5 py-[11px]">

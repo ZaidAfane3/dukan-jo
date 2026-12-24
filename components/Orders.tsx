@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { countNum } from "./arCount";
 import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
+import { shipShown } from "./orderWords";
 import { BOARD_STAGES, archiveNote, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey, orderStatusName } from "./ordersContent";
 import { usePrefs } from "./Prefs";
 import { orderMatches, type Order } from "./records";
@@ -1633,7 +1634,7 @@ export function Orders() {
         {row.channel === 0 && row.source !== undefined && (
           <p className="text-xs text-[var(--o-muted)]">{o.channel}: {o.channels[0]} · {o.sources[row.source]}</p>
         )}
-        {row.ship && (
+        {row.ship && shipShown(row.status, row.ship.state) && (
           <div className={`rounded-xl px-4 py-3 ${row.ship.state === "delivered" ? "bg-success-tint" : row.ship.state === "failed" ? "bg-rose-500/10" : "ob-soft"}`}>
             <p className="flex flex-wrap items-center gap-2 text-xs text-muted">{o.shipTitle}<SpeedBadge level={row.ship.level} lang={lang} /></p>
             <p className={`mt-1 text-sm font-semibold ${row.ship.state === "delivered" ? "text-success" : row.ship.state === "failed" ? "text-rose-700" : ""}`}>

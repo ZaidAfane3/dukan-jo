@@ -445,7 +445,7 @@ function TicketView({ first, embedded, onChanged }: { first: Data; embedded: boo
           </span>
           {/* on a phone the buttons go under the name when beside it they would leave it no room */}
           <div className="min-w-[8rem] flex-1">
-            <b dir="auto" className="block truncate">{merchantName}</b>
+            <b dir="auto" className="cut-end">{merchantName}</b>
             <div className="truncate text-[12px] text-dk-muted">
               <span dir="ltr">#{tk.number}</span> · <bdi>{tk.subject}</bdi>
             </div>

@@ -266,6 +266,7 @@
 .rp-rlm small { color: var(--r-muted); font-size: 12px; }
 .rp-ri { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--r-line); background: var(--r-white); color: var(--r-ink-2); display: grid; place-items: center; flex: none; transition: background 0.2s, color 0.2s, border-color 0.2s; }
 .rp-ri:hover { background: var(--r-ink); color: #fff; border-color: var(--r-ink); }
+.rp-ri:hover .rp-tt { color: inherit; }
 .rp-ri:hover .tn { fill: transparent; }
 .rp-rdel:hover { background: var(--r-bad-tint); color: var(--r-bad); border-color: var(--r-bad); }
 .rp-ri:disabled { opacity: 0.5; cursor: wait; }

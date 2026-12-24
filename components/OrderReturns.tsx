@@ -202,7 +202,7 @@ export function OrderReturns() {
                       </span>
                       <span className="who">
                         <span className="min-w-0 flex-1">
-                          <b className="nm"><bdi>{x.customer}</bdi></b>
+                          <b className="nm"><bdi className="cut-end">{x.customer}</bdi></b>
                           <small>{RETURN_REASON_WORDS[x.ret.reason][lang]}</small>
                         </span>
                         <span className="pics" aria-hidden>
@@ -269,6 +269,9 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
   const leave = useLeaveGuard(r.status !== "refused" && r.status !== "closed" && !done && (why.trim() !== "" || typed), save.state === "loading" || no.state === "loading");
   const close = () => leave(onClose);
   const at = STEP_AT[r.status];
+  /* why a step failed: over its buttons, which stay in view (on a phone the end of the panel's body does not) */
+  const steps = refusing || r.status === "requested" || r.status === "accepted" || r.status === "received";
+  const said = error ? <p role="alert" className="w-full text-sm text-rose-600">{error}</p> : null;
   const ended = r.status === "refused" || r.status === "closed";
   const date = (t?: number) => (t ? dateText(t, lang, "dayMonthTime") : "");
   const times = [r.created, r.answered, r.received, r.refunded];
@@ -328,7 +331,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
           <span className="ob-me" aria-hidden>{[...r.customer.trim()][0] ?? "؟"}</span>
           <div className="min-w-0 flex-1">
             <b className="block truncate"><bdi className="cut-end">{r.customer}</bdi></b>
-            {r.phone && <bdi dir="ltr" className="block text-[12.5px] text-[var(--o-muted)]">{phoneShown(r.phone)}</bdi>}
+            {r.phone && <bdi dir="ltr" className="cut-end text-[12.5px] text-[var(--o-muted)]">{phoneShown(r.phone)}</bdi>}
           </div>
           <span className="ret-why">{RETURN_REASON_WORDS[r.reason][lang]}</span>
         </div>
@@ -421,7 +424,7 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
           </ul>
         )}
         <Link href={`/orders?open=${r.number}`} className="mt-4 inline-block text-sm font-semibold text-primary underline">{c.openOrder}</Link>
-        {error && <p role="alert" className="mt-3 text-sm text-rose-600">{error}</p>}
+        {!steps && said}
       </div>
       {refusing ? (
         <footer className="!block">
@@ -429,7 +432,8 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
             <span className="mb-1.5 block text-sm font-semibold">{r.source === "hand" ? c.refuseWhyHand : c.refuseWhy}</span>
             <textarea autoFocus dir="auto" className="ob-field ret-area" rows={2} maxLength={RETURN_NOTE_MAX} placeholder={c.refuseHint} value={why} readOnly={held} onChange={(e) => setWhy(e.target.value)} />
           </label>
-          <div className="mt-3 flex justify-end gap-2">
+          <div className="mt-3 flex flex-wrap justify-end gap-2">
+            {said}
             <button type="button" className="ob-btn ob-btn--ghost" disabled={held} onClick={() => setRefusing(false)}>{c.cancel}</button>
             <StatefulButton
               type="button" className="ob-btn ob-btn--ink" state={no.state} loadingText={c.refusing} successText={c.refused} disabled={visibleLength(why) < 2}
@@ -440,8 +444,9 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
           </div>
         </footer>
       ) : (
-        (r.status === "requested" || r.status === "accepted" || r.status === "received") && (
+        steps && (
           <footer>
+            {said}
             {r.status !== "received" && <button type="button" className="ob-btn ob-btn--ghost" disabled={held} onClick={() => setRefusing(true)}>{c.refuse}</button>}
             {r.status === "requested" && (
               <StatefulButton type="button" className="ob-btn ob-btn--ink" state={save.state} loadingText={c.accepting} successText={c.accepted} onClick={() => void send({ step: "accept" }, save, () => toast(c.accepted, r.mail ? c.told : c.toldNot))}>

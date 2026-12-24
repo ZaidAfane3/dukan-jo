@@ -57,6 +57,9 @@ export const SHIP_STATE_WORDS: Record<"waiting" | "delivered" | "failed", Words>
   failed: { ar: "لم يُسلَّم", en: "Not delivered" },
 };
 
+/** Whether an order still shows where Bastah Ship is with it: one cancelled or refunded waits for no delivery */
+export const shipShown = (status: OrderStatus, ship: keyof typeof SHIP_STATE_WORDS): boolean => ship !== "waiting" || (status !== "cancelled" && status !== "refunded");
+
 /* ---------- its status ---------- */
 
 const STATUS_WORDS: Record<OrderStatus, Words> = {

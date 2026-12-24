@@ -136,7 +136,7 @@ export default function OverviewPage() {
                               <Link href={`/diwan/tickets/${x.number}`} onClick={(e) => e.stopPropagation()}>#{x.number}</Link>
                             </td>
                             <td className="w-full max-w-0 px-1.5 py-[11px]">
-                              <span dir="auto" className="block truncate ltr:text-left rtl:text-right">{x.subject}</span>
+                              <span dir="auto" className="cut-end">{x.subject}</span>
                               {/* on a phone the status is under the subject: beside it, the subject had no room at all */}
                               <span className="mt-1 block sm:hidden"><Badge tone={st.tone}>{t(st.en, st.ar)}</Badge></span>
                             </td>

@@ -281,7 +281,7 @@ export function OrdersArchive() {
                       </div>
                       <div className="who">
                         <div className="min-w-0 flex-1">
-                          <b dir="auto" className="nm">{x.customer}</b>
+                          <b className="nm"><bdi className="cut-end">{x.customer}</bdi></b>
                           <small>{[placeOf(x, lang), piecesText(piecesOf(x), lang)].filter(Boolean).join(" · ")}</small>
                           {x.status === "delivered" && <small>{b.deliveredAgo(days(x))}</small>}
                         </div>

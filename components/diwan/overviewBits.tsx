@@ -45,7 +45,7 @@ export function StoresTable<R extends NewStore>({ rows, onOpen, more, empty }: {
           {rows.map((r) => (
             <tr key={r.id} onClick={() => onOpen(r.id)} className="cursor-pointer transition-colors hover:bg-dk-soft">
               <td className={`${td} max-w-[14rem]`}>
-                <Link href={`/diwan/shops/${r.id}`} onClick={(e) => e.stopPropagation()} title={r.name || undefined} dir="auto" className="block truncate font-bold">
+                <Link href={`/diwan/shops/${r.id}`} onClick={(e) => e.stopPropagation()} title={r.name || undefined} dir="auto" className="cut-end font-bold">
                   {r.name || t("(no name yet)", "(بلا اسم بعد)")}
                 </Link>
                 {r.slug && (

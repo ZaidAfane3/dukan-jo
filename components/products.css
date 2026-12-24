@@ -85,7 +85,9 @@
 .pp-fbtn > svg:last-child { transition: transform 0.3s var(--ease); }
 .pp-fw.open .pp-fbtn > svg:last-child { transform: rotate(180deg); }
 .pp-fc { font: 600 11px/1 var(--display); background: var(--soft); color: var(--muted); border-radius: 999px; padding: 4px 8px; direction: ltr; }
-.pp-fpop { position: absolute; z-index: 30; top: calc(100% + 6px); inset-inline-start: 0; width: min(330px, 86vw); background: var(--white); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 18px 40px -12px rgb(var(--dark) / 0.25); padding: 6px; display: grid; gap: 2px; opacity: 0; transform: translateY(-6px) scale(0.98); transform-origin: top; pointer-events: none; visibility: hidden; transition: opacity 0.22s var(--ease), transform 0.3s var(--ease), visibility 0s 0.3s; max-height: min(430px, 62vh); overflow: auto; }
+.pp-fpop { position: absolute; z-index: 30; top: calc(100% + 6px); inset-inline-start: 0; width: min(330px, 86vw); background: var(--white); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 18px 40px -12px rgb(var(--dark) / 0.25); padding: 6px; display: grid; gap: 2px; opacity: 0; transform: translateY(-6px) scale(0.98); transform-origin: top; pointer-events: none; visibility: hidden; max-height: min(430px, 62vh); overflow: auto; }
+/* closed, it takes no height once it has faded: the page was that much longer on a phone */
+.pp-fw:not(.open) .pp-fpop { max-height: 0; padding-block: 0; border-block-width: 0; transition: opacity 0.22s var(--ease), transform 0.3s var(--ease), visibility 0s 0.3s, max-height 0s 0.3s, padding 0s 0.3s, border-width 0s 0.3s; }
 .pp-fw.open .pp-fpop { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition: opacity 0.22s var(--ease), transform 0.3s var(--ease); }
 .pp-fpop button { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; font-size: 13px; text-align: start; color: var(--ink-2); transition: background 0.2s; }
 .pp-fpop button span:first-child { flex: 1; }

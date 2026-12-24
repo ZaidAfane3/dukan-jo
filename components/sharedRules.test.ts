@@ -69,6 +69,10 @@ describe("written once", () => {
     expect(found(/(cash|cod): ?["'][^"']*(Cash on|عند الاستلام).*cliq: ?["']/i, { "components/orderWords.ts": "its home", "components/storefront/sections.tsx": "the end of the sentence «ادفع ...», one way to pay only" })).toEqual([]);
   });
 
+  it("a name in the other language stays on its line's side (.cut-end), whatever its first letter", () => {
+    expect(found(/dir="auto"[^>]*className="(block truncate|nm)\b/)).toEqual([]);
+  });
+
   it("a query asks orderSql.ts whether an order counts or is a sale", () => {
     expect(found(/payment_method (NOT )?IN \('card', ?'cliq'\)|payment_status (<>|=) 'paid' (AND|OR)/, { "server/orderSql.ts": "its home" })).toEqual([]);
   });

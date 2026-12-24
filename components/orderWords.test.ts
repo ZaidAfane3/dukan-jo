@@ -2,7 +2,7 @@
    emailed receipt as on the pages */
 import { describe, expect, it } from "vitest";
 import { orderReceipt, type ReceiptOrder } from "@/server/emailWords";
-import { CASH_WORDS, statusWord, type OrderStatus } from "./orderWords";
+import { CASH_WORDS, shipShown, statusWord, type OrderStatus } from "./orderWords";
 
 const ALL: OrderStatus[] = ["pending", "processing", "shipping", "delivered", "cancelled", "refunded"];
 describe("the customer's order words", () => {
@@ -22,4 +22,10 @@ describe("the customer's order words", () => {
     const o = { number: 7, at: Date.UTC(2026, 11, 1), store: "S", items: [], subtotal: 5, delivery: 0, discount: 0, total: 5, pay: "cash", fulfil, shipBy, city: "" } as unknown as ReceiptOrder;
     for (const lang of ["ar", "en"] as const) expect(orderReceipt(lang, o, "customer").stamp?.value).toBe(CASH_WORDS[way][lang]);
   });
+});
+
+it("an order cancelled or refunded is never said to wait for Bastah Ship; what Bastah Ship did with it stays", () => {
+  const waits = (["pending", "processing", "shipping", "delivered", "cancelled", "refunded"] as const).filter((s) => shipShown(s, "waiting"));
+  expect(waits).toEqual(["pending", "processing", "shipping", "delivered"]);
+  expect([shipShown("cancelled", "failed"), shipShown("refunded", "delivered")]).toEqual([true, true]);
 });

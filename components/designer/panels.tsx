@@ -5725,7 +5725,7 @@ function Block({ id, title, icon: ico, preview, open, onToggle, children }: { id
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-soft text-primary">{ico}</span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-bold leading-snug text-black [overflow-wrap:anywhere]">{title}</span>
-          {preview && !open && <span dir="auto" className="block truncate text-xs text-muted">{preview}</span>}
+          {preview && !open && <span dir="auto" className="cut-end text-xs text-muted">{preview}</span>}
         </span>
         <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-md transition duration-300 ${open ? "rotate-180 text-primary" : "text-muted"}`}>{ic.chevron}</span>
       </button>
