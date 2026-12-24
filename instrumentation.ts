@@ -31,6 +31,9 @@ export async function register() {
        (server/freeStart.ts) */
     const { kickFreeStarts } = await import("./server/freeStart");
     setTimeout(kickFreeStarts, 20_000);
+    /* the sign-ins, codes and unfinished sign-ups that have ended are deleted, now and once a day (server/endedRows.ts) */
+    const { kickEndedRows } = await import("./server/endedRows");
+    setTimeout(kickEndedRows, 60_000);
     const { prepareShops } = await import("./server/shops");
     /* not awaited: the server takes requests meanwhile */
     void (async () => {

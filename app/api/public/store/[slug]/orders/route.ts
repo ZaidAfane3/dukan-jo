@@ -6,6 +6,7 @@ import { formProblems } from "@/server/forms";
 import { STORE_ORDERS_HOUR, storeBusy } from "@/server/storeBusy";
 import { findStoreAttempt, placeStoreOrder, previousAttempts, type PlaceResult } from "@/server/storeOrders";
 import { couponTry } from "@/server/couponGuesses";
+import { nameFromOwnOrder } from "@/server/shoppers";
 
 export const dynamic = "force-dynamic";
 
@@ -102,6 +103,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     let r: PlaceResult | null = null;
     try {
       r = await placeStoreOrder(p.slug, body);
+      if (r.status === 200) await nameFromOwnOrder(req, shop, r.body.order.number);
       return answer(r.body, r.status);
     } finally {
       if (r?.status !== 200) {

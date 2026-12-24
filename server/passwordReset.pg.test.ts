@@ -165,7 +165,7 @@ describe.skipIf(!ok)("a forgotten password", () => {
     for (let i = 0; i < 8; i++) {
       const m = await merchant(true);
       const code = "ABCD2345";
-      await pool.query(`UPDATE accounts SET totp_recovery = ARRAY[$2] WHERE id = $1`, [m.id, sha(code)]);
+      await pool.query(`UPDATE accounts SET totp_recovery = ARRAY[$2] WHERE id = $1`, [m.id, (await import("./recovery")).recoveryHash(m.id, code)]);
       const t = `waiting-${m.id}`;
       await pool.query(`INSERT INTO sessions (token_hash, account_id, expires_at, pending_totp) VALUES ($1, $2, now() + interval '5 minutes', true)`, [sha(t), m.id]);
       await token(m.id, m.contact.key, `token-${m.id}-long-enough`);

@@ -2,7 +2,6 @@
    had one is told why. It writes rows, so it runs only with LOCAL_PG=1 and a DATABASE_URL given in the environment
    (never read from .env.local) of a database on this computer whose name ends in _test:
      LOCAL_PG=1 DATABASE_URL=postgres://.../bastah_device_test npx vitest run server/oneDevice.pg.test.ts */
-import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -17,7 +16,6 @@ const ok = (() => {
 })();
 const HOST = "localhost:3999";
 const PASSWORD = "the right password";
-const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 type Route = (r: NextRequest, c?: unknown) => Promise<Response>;
 
 describe.skipIf(!ok)("one device at a time", () => {
@@ -62,7 +60,7 @@ describe.skipIf(!ok)("one device at a time", () => {
   async function waiting(id: string, code: string) {
     const res = NextResponse.json({});
     await auth.startSession(res, req({}), id, { minutes: 15, pendingTotp: true, passwordHash: hash });
-    await pool.query(`UPDATE accounts SET totp_recovery = array_append(COALESCE(totp_recovery, '{}'), $2) WHERE id = $1`, [id, sha(code)]);
+    await pool.query(`UPDATE accounts SET totp_recovery = array_append(COALESCE(totp_recovery, '{}'), $2) WHERE id = $1`, [id, (await import("./recovery")).recoveryHash(id, code)]);
     return cookieOf(res);
   }
 

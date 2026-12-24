@@ -4,7 +4,7 @@ import { changedMeanwhile, sameValue } from "@/server/sameSetting";
 import { audit, staffRoute } from "@/server/staff";
 import { inTransaction } from "@/server/tickets";
 import { cleanDeveloper } from "../../shape";
-import { plainParams } from "@/server/crypto";
+import { emailKey, seal } from "@/server/crypto";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +21,9 @@ export const PATCH = staffRoute("marketplace", async (req: NextRequest, me, { pa
       const { rows } = await c.query(`SELECT name, email, company, status, share_pct::float AS "sharePct" FROM developers WHERE id = $1 FOR UPDATE`, [id]);
       if (!rows[0]) return null;
       if (changedMeanwhile(body!.was, rows[0])) return { now: rows[0], saved: false };
-      await c.query(`UPDATE developers SET name = $2, email = $3, company = $4, status = $5, share_pct = $6 WHERE id = $1`, plainParams([
-        id, d.name, d.email, d.company, d.status, d.sharePct,
-      ]));
+      await c.query(`UPDATE developers SET name = $2, email = $3, company = $4, status = $5, share_pct = $6, email_hash = $7 WHERE id = $1`, [
+        id, seal(d.name), seal(d.email), seal(d.company), d.status, d.sharePct, emailKey(d.email),
+      ]);
       return { now: rows[0], saved: true };
     });
   } catch (e) {

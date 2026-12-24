@@ -64,7 +64,6 @@ export async function startSignin(res: NextResponse, req: NextRequest, staffId: 
     [tokenHash(token), staffId, passwordHash, WAIT_MINUTES],
   );
   if (!r.rowCount) return null;
-  if (Math.random() < 0.1) pool.query(`DELETE FROM staff_signins WHERE expires_at < now()`).catch(() => {});
   setCookie(req, res, WAIT_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: WAIT_PATH, maxAge: WAIT_MINUTES * 60 });
   return signinRef(tokenHash(token));
 }
@@ -219,7 +218,6 @@ export async function rememberDevice(res: NextResponse, req: NextRequest, staffI
        SELECT token_hash FROM staff_devices WHERE staff_id = $1 ORDER BY last_used_at DESC, created_at DESC OFFSET $2)`,
     [staffId, DEVICE_MAX],
   );
-  if (Math.random() < 0.1) pool.query(`DELETE FROM staff_devices WHERE expires_at < now()`).catch(() => {});
   setCookie(req, res, DEVICE_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: WAIT_PATH, maxAge: DEVICE_DAYS * 86400 });
 }
 
