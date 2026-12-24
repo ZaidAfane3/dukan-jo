@@ -15,7 +15,9 @@ describe("the unsaved question in Diwan", () => {
   it("every file with a text area has a guard", () => {
     const all = [...tsx("app/diwan"), ...tsx("components/diwan")].filter((f) => read(f).includes("<textarea"));
     expect(all.length).toBeGreaterThan(10);
-    expect(all.filter((f) => !GUARD.test(read(f)))).toEqual([]);
+    /* a settings card is guarded by its useSaver */
+    expect(read("app/diwan/(console)/settings/parts.tsx")).toMatch(GUARD);
+    expect(all.filter((f) => !GUARD.test(read(f)) && !/ from "\.\/parts"[^]*useSaver\(/.test(read(f)))).toEqual([]);
   });
 
   const forms: [string, string, string][] = [
