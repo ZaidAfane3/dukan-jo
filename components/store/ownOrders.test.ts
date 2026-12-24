@@ -168,10 +168,22 @@ describe("refused", () => {
     expect(await ask("delete", 1002, { from: "pending", reason: "a test", deletedFrom: {} })).toEqual(no);
     expect(await ask("archive", "many", { ids: Array.from({ length: 501 }, (_, i) => i + 1), on: true })).toEqual(no);
     expect(await ask("archive", 1002, { ids: [1002], on: 1 })).toEqual(no);
+    /* an order has one address: its number as it is written */
+    for (const id of ["01002", "+1002", "1002.0", " 1002", "1e3", "0", "many"]) {
+      expect(await ask("delete", id, { from: "pending", reason: "a test" }), id).toEqual(no);
+      expect(await ask("undelete", id, {}), id).toEqual(no);
+    }
     /* no plain change of the list */
     expect(await ask("set", 1002, { was: { status: "pending" }, set: { status: "delivered" } })).toEqual(no);
     expect(await ask("remove", 1002, {})).toEqual(no);
   });
+});
+
+it("two saved orders with one number: a change of the first leaves the other as it is", async () => {
+  const other = { ...added, id: 1002, customer: "Omar", total: 7 };
+  write([preview, other]);
+  await move(1002, "pending", "processing");
+  expect(orders()).toMatchObject([{ customer: "Ali", status: "processing" }, other]);
 });
 
 describe("many at once", () => {
@@ -203,7 +215,8 @@ describe("deleted, undone, put back", () => {
     expect(await undo(1002)).toEqual({});
     expect(order(1002)).toEqual(was);
     expect([pieces(), uses(), deleted.size]).toEqual([stockWas, usesWas, 0]);
-    expect(await undo(1002)).toEqual({});
+    /* not deleted any more: there is nothing to undo */
+    expect(await undo(1002)).toEqual({ no: "changed", id: "1002" });
     expect([order(1002), pieces(), uses()]).toEqual([was, stockWas, usesWas]);
     expect(history.at(-1)).toEqual(off === from ? (from === "refunded" || from === "cancelled" ? { no: 1002, from: "pending", to: from } : undefined) : { no: 1002, from: off, to: from });
   });
@@ -246,6 +259,9 @@ describe("deleted, undone, put back", () => {
     expect(await done(() => ask("archive", 1002, { ids: [1002], on: false }, ON))).toEqual({ data: {} });
     expect(order(1002)).toEqual({ ...preview, status: "cancelled", boardAt: NOW });
     expect(deleted.size).toBe(0);
+    /* the Undo still on another page can't bring it back to its stage, and says so */
+    expect(await undo(1002)).toEqual({ no: "changed", id: "1002" });
+    expect(order(1002).status).toBe("cancelled");
     await done(() => move(1002, "cancelled", "processing"));
     expect(order(1002)).toMatchObject({ status: "processing", held: true });
     expect(order(1002)).not.toHaveProperty("boardAt");
