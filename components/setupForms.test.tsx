@@ -1,5 +1,6 @@
-/* The forms that change the store's setup (Delivery, the Store link page, the setup's own steps): what was typed stays when
-   a change is not kept, and why is said; two presses send one change; an Undo sends the change back. This project tests
+/* The forms that change the store's setup (Delivery, the Store link page, the setup's own steps, the Wallet's switches):
+   what was typed stays when a change is not kept, and why is said; two presses send one change; an Undo sends the change
+   back. And what only reads the setup draws it again when it comes after the first draw. This project tests
    without a page, so a page is drawn here by a small stand-in for React (`draw`). */
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -88,7 +89,7 @@ const byId = (id: string) => draw().all.find((x) => x.type === "input" && x.prop
 const type = (id: string, value: string) => byId(id).onChange({ target: { value } });
 
 /* ---------------- the setup, as store/memory.ts has it ---------------- */
-const mem = vi.hoisted(() => ({ slot: {} as Record<string, unknown>, calls: [] as { kind?: string; ops: { op: string }[]; was?: object; now?: object }[], answer: null as unknown }));
+const mem = vi.hoisted(() => ({ slot: {} as Record<string, unknown>, calls: [] as { kind?: string; ops: { op: string }[]; was?: object; now?: object }[], answer: null as unknown, pause: { on: false, ready: false }, server: null as null | ((path: string) => object) }));
 type Answer = Outcome | (() => Outcome | Promise<Outcome>);
 const ok: Outcome = { result: "ok", data: {} };
 vi.mock("./store/memory", async (real) => {
@@ -101,8 +102,9 @@ vi.mock("./store/memory", async (real) => {
   const put = (value: object) => (mem.slot = { ...mem.slot, value, shown: value });
   return {
     ...(await real<object>()),
-    useKind: (k: string) => (k === "setup" ? mem.slot : { state: "ready", value: { on: false, ready: false }, going: null }),
-    kindNow: (k: string) => (k === "setup" && mem.slot.state === "ready" ? mem.slot.value : null),
+    useKind: (k: string) => (k === "setup" ? mem.slot : { state: "ready", value: mem.pause, going: null }),
+    kindNow: (k: string) => (k === "pause" ? mem.pause : k === "setup" && mem.slot.state === "ready" ? mem.slot.value : null),
+    ready: async () => mem.slot.state === "ready",
     change: (kind: string, was: Record<string, unknown>, now: Record<string, unknown>, o: { also?: { op: string }[] } = {}) => {
       const { changed } = appliers;
       const diff = changed(kind as "setup", was as never, now as never);
@@ -115,32 +117,43 @@ vi.mock("./store/memory", async (real) => {
     },
   };
 });
+vi.mock("./store/now", async (real) => ({ ...(await real<object>()), kindNow: (k: string) => (k === "pause" ? mem.pause : k === "setup" && mem.slot.state === "ready" ? mem.slot.value : null) }));
 const appliers = await import("./store/apply");
 vi.mock("./Prefs", () => ({ usePrefs: () => ({ lang: "en" }) }));
 vi.mock("./DashboardBar", () => ({ DashboardBar: () => null }));
 vi.mock("./StoreQrCard", () => ({ StoreQrCard: () => null }));
 vi.mock("./CustomDomainCard", () => ({ CustomDomainCard: () => null }));
 vi.mock("./FileDrop", () => ({ FileDrop: () => null, PictureDrop: () => null }));
+vi.mock("./walletBits", async (real) => ({ ...(await real<object>()), WalletToast: () => null }));
+vi.mock("./DashModal", () => ({ DashModal: (p: { title: string }) => p.title }));
 vi.mock("./StoreReadyCard", () => ({ StoreReadyCard: () => null }));
 vi.mock("./storefront/StorefrontTheme", () => ({ StorefrontTheme: () => null }));
 vi.mock("./ui", async (real) => ({ ...(await real<object>()), Tilt: (p: { children?: ReactNode }) => p.children }));
 vi.mock("./DashSkeleton", () => ({ DashSkeleton: () => "SKELETON" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => "/" }));
 vi.mock("next/link", () => ({ default: (p: { children?: ReactNode }) => createElement("a", {}, p.children) }));
-vi.mock("./demoSandbox", async (real) => ({ ...(await real<object>()), useDemo: () => false }));
+vi.mock("./demoSandbox", async (real) => ({ ...(await real<object>()), useDemo: () => false, signedInAs: () => (mem.server ? "a@x.com" : null) }));
+/* signed in while `mem.server` answers */
+vi.mock("./merchantApi", async (real) => ({ ...(await real<object>()), onServer: () => !!mem.server, merchantCall: async (path: string) => ({ status: 200, data: mem.server!(path) }) }));
 vi.mock("./StatefulButton", async (real) => ({ ...(await real<object>()), StatefulButton: ({ state, children, ...p }: { state: string; children?: ReactNode }) => createElement("button", { ...p, "data-state": state }, children) }));
 const undos = vi.hoisted(() => ({ last: null as null | { undo: () => unknown } }));
 vi.mock("./undo", async (real) => ({ ...(await real<object>()), offerUndo: (o: { undo: () => unknown }) => ((undos.last = o), "1") }));
 
 const store = new Map<string, string>();
 const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k), key: () => null, length: 0 };
-const win = Object.assign(new EventTarget(), { setTimeout, clearTimeout, localStorage: storage, sessionStorage: storage, location: new URL("https://x.test/onboarding"), matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) });
-Object.assign(globalThis, { window: win, localStorage: storage, sessionStorage: storage, document: Object.assign(new EventTarget(), { getElementById: () => null, title: "" }) });
+const win = Object.assign(new EventTarget(), { setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, localStorage: storage, sessionStorage: storage, location: new URL("https://x.test/onboarding"), matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) });
+Object.assign(globalThis, { HTMLElement: class {}, window: win, localStorage: storage, sessionStorage: storage, document: Object.assign(new EventTarget(), { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], body: { style: {} }, title: "" }) });
 vi.stubGlobal("requestAnimationFrame", (f: () => void) => setTimeout(f, 0));
 
 const { Delivery } = await import("./Delivery");
 const { StoreLink } = await import("./StoreLink");
 const { Onboarding } = await import("./Onboarding");
+const { Wallet } = await import("./Wallet");
+const { StoreOpenedGreeting } = await import("./StoreOpenedPopup");
+const { StorePreview } = await import("../app/store/StorePreview");
+const { useStoreData } = await import("./storefront/useStoreData");
+const { StorefrontTheme } = await import("./storefront/StorefrontTheme");
+const { SETTING_DEFAULTS } = await import("./diwan/platformSettings");
 const { readKind } = await import("./store/kinds");
 const { linkOp, stepOp } = await import("./store/setup");
 const { notKept } = await import("./store/words");
@@ -159,6 +172,8 @@ const setup = () => mem.slot.value as SetupValue;
 beforeEach(() => {
   mem.calls = [];
   mem.answer = ok;
+  mem.pause = { on: false, ready: false };
+  mem.server = null;
   undos.last = null;
   store.clear();
   win.location = new URL("https://x.test/onboarding");
@@ -317,5 +332,84 @@ describe("a step of the setup", () => {
     expect(byId("ob-name")).toBeTruthy();
     open(Onboarding);
     expect(draw().all.some((x) => x.props.id === "ob-name")).toBe(false);
+  });
+});
+
+describe("the Wallet's switches", () => {
+  const wallet = {
+    store: { name: "Olive", number: "" },
+    settings: SETTING_DEFAULTS.bastah_card,
+    level: { delivered: 0, index: 0 },
+    period: { from: "2026-12-01", to: "2026-12-31", today: "2026-12-24", sales: 0, byPay: { cash: 0, cliq: 0, card: 0 }, cashToCollect: 0 },
+    pays: ["cash"],
+    rows: [],
+    rowsCut: 0,
+    now: 0,
+  };
+  const on = () => draw().all.filter((x) => x.props.role === "switch").map((x) => x.props["aria-checked"]);
+  const press = async (n: number) => {
+    void (draw().all.filter((x) => x.props.role === "switch")[n].props.onClick as () => void)();
+    await settle();
+  };
+  const start = async () => {
+    mem.server = () => ({ wallet });
+    open(Wallet);
+    await settle();
+    expect(on()).toEqual([true, false]);
+  };
+
+  it("sends the ways to pay alone, once for two presses", async () => {
+    await start();
+    void press(1);
+    await press(1);
+    expect(mem.calls).toEqual([{ kind: "setup", ops: [], was: { pays: ["cash"] }, now: { pays: expect.arrayContaining(["cash", "cliq"]) } }]);
+    expect(on()).toEqual([true, true]);
+  });
+
+  it.each(NOT_KEPT)("%s: goes back, and why is said", async (_, answer, words) => {
+    await start();
+    mem.answer = () => {
+      if (answer.result === "changed") mem.slot = { ...mem.slot, value: { ...setup(), pays: ["cliq"] } };
+      return answer;
+    };
+    await press(1);
+    /* changed elsewhere: as it is there now */
+    expect(on()).toEqual(answer.result === "changed" ? [false, true] : [true, false]);
+    expect(draw().all.map((x) => x.props.msg as { sub?: string } | undefined).find(Boolean)?.sub).toBe(words);
+  });
+});
+
+describe("what only reads the setup, when it comes after the first draw", () => {
+  const live = { ...base, name: "Olive", done: [true, true, true, true, true, true] };
+  const late = async (page: () => ReactNode) => {
+    kept.clear();
+    mem.server = (path) => (path === "/api/shop/opened" ? { greet: true } : {});
+    store.set("seen-storefront", "{}");
+    mem.slot = { state: "loading", value: readKind("setup", null), going: null };
+    root = createElement(page as () => ReactElement);
+    draw();
+    await settle();
+    const before = draw();
+    mem.slot = { state: "ready", value: readKind("setup", JSON.stringify(live)), going: null };
+    draw();
+    await settle();
+    return { before, after: draw() };
+  };
+
+  it("the greeting of a store that is open", async () => {
+    const { before, after } = await late(StoreOpenedGreeting);
+    expect(before.text).toBe("");
+    expect(after.text).toContain("Congratulations! Your store is open");
+  });
+
+  it("his own store: waits for it, then its name and delivery", async () => {
+    const page = await late(() => createElement(StorePreview, {}));
+    expect(page.before.all.filter((x) => x.type === StorefrontTheme)).toEqual([]);
+    expect(page.after.all.filter((x) => x.type === StorefrontTheme)).toHaveLength(1);
+    expect(page.after.all.some((x) => x.props.title === "Olive")).toBe(true);
+    const inside = await late(() => createElement("i", { store: useStoreData("en") } as object));
+    const store = (x: Page) => x.all.find((y) => y.type === "i")!.props.store;
+    expect(store(inside.after)).toMatchObject({ name: "Olive", ownFee: 2, ownCities: ["Amman"], shipMode: "own" });
+    expect(store(inside.before)).not.toMatchObject({ ownFee: 2 });
   });
 });
