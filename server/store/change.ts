@@ -7,6 +7,7 @@ import { db } from "@/server/db";
 import { keepMediaInUse, mediaGone, sweepSoon } from "@/server/media";
 import type { InTx } from "@/server/onceKey";
 import { SHOP_KEYS, syncShopLocked, touchShop } from "@/server/shops";
+import { connectInLine } from "@/server/storeLine";
 import { shopLock } from "@/server/storeOrders";
 import { valueVersion } from "@/server/storeVersion";
 import { designServer, looksServer } from "./design";
@@ -147,7 +148,7 @@ export async function changeStore(a: { id: string; email: string }, at: { kind: 
   const jobs: { job: () => Promise<void>; always?: true }[] = [];
   let written: { key: string; was: string | null; text: string }[] = [];
   let r: No | { status: 200; body: Record<string, unknown> };
-  const client = await (await db()).connect();
+  const { c: client, free } = await connectInLine(a.id);
   try {
     await client.query("BEGIN");
     await shopLock(client, a.id);
@@ -242,7 +243,7 @@ export async function changeStore(a: { id: string; email: string }, at: { kind: 
     await client.query("ROLLBACK").catch(() => {});
     throw e;
   } finally {
-    client.release();
+    free();
   }
   /* kept already: a problem here only leaves Diwan behind until the next save (no page shows a store with no row) */
   const done = r.status === 200;

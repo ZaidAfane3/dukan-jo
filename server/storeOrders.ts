@@ -62,7 +62,8 @@ import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts"
 import { ARCHIVE_BATCH, ARCHIVE_HOURS, ARCHIVED_AT_ONCE, archivable, type ArchiveSetting } from "@/components/orderArchive";
 import { INVOICE_KEY } from "@/components/ordersContent";
 import { lineFacts, stockMoves, taxNumberAtSale, waivedFee, type LineFacts } from "@/components/reportFacts";
-import { noteOrderChange, noteStatusMove, noteStockMoves, orderFactsFor, stockReasonFor, storeTax } from "./reportData";
+import { connectInLine } from "./storeLine";
+import { noteOrderChange, noteStatusMove, noteStockMoves, msSql, orderFactsFor, stockReasonFor, storeTax } from "./reportData";
 import type { MarkBook } from "@/components/closedMonths";
 import type { OrderFacts } from "@/components/orderFacts";
 import { ordersPaused, planHas, planOf } from "./plans";
@@ -326,10 +327,11 @@ export async function findStoreAttempt(slug: unknown, key: unknown): Promise<{ s
   }
 }
 
-/** Runs fn in a transaction: on the client given (a caller's transaction, left open), else on a new one */
-export async function inTransaction<T>(client: PoolClient | undefined, fn: (c: PoolClient) => Promise<T>): Promise<T> {
+/** Runs fn in a transaction: on the client given (a caller's transaction, left open), else on a new one, waiting for it in
+    the line of the `store` whose lock fn takes (server/storeLine.ts: its link name or its account) */
+export async function inTransaction<T>(client: PoolClient | undefined, store: string, fn: (c: PoolClient) => Promise<T>): Promise<T> {
   if (client) return fn(client);
-  const c = await (await db()).connect();
+  const { c, free } = await connectInLine(store);
   try {
     await c.query("BEGIN");
     const out = await fn(c);
@@ -339,7 +341,7 @@ export async function inTransaction<T>(client: PoolClient | undefined, fn: (c: P
     await c.query("ROLLBACK").catch(() => {});
     throw e;
   } finally {
-    c.release();
+    free();
   }
 }
 
@@ -366,7 +368,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
   /* the owner's email about the order: sent once the order is committed (on a caller's client, the caller's COMMIT
      comes later, so no email from here) */
   const after: { notice?: () => void; received?: () => void; free?: () => void } = {};
-  const placed = await inTransaction(client, async (c): Promise<PlaceResult> => {
+  const placed = await inTransaction(client, `link:${String(slug).toLowerCase()}`, async (c): Promise<PlaceResult> => {
     const found = await findShop(c, slug);
     if (!found) return { status: 404, body: { result: "none" } };
     /* one order at a time per shop: the stock read below is the stock this order takes from */
@@ -865,7 +867,7 @@ export async function archiveStoreOrders(accountId: string, ids: unknown, archiv
   if (!list.every((x) => /^\d{1,18}$/.test(x))) return { result: "invalid" };
   const a = await storeArchive(accountId);
   if (!a.on) return { result: "off" };
-  const done = await inTransaction(undefined, async (c): Promise<{ moved: number; open: string[] } | null> => {
+  const done = await inTransaction(undefined, String(accountId), async (c): Promise<{ moved: number; open: string[] } | null> => {
     const { rows } = await c.query(`SELECT id, status FROM store_orders WHERE account_id = $1 AND id = ANY($2::bigint[]) FOR UPDATE`, [accountId, list]);
     if (rows.length !== list.length) return null;
     const ids = (can: boolean) => rows.filter((r: { status: string }) => archivable(r.status) === can).map((r: { id: unknown }) => String(r.id));
@@ -890,6 +892,12 @@ export async function setStoreArchiveHours(accountId: string, hours: number | nu
 const ROW = `id, number, created_at, status, items, subtotal, discount, discounts, delivery_fee, total, coupon, fulfil, customer_name, customer_phone,
              customer_email, customer_email_hash, city, address, notes, delivery_note, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed, delivery_waived, tax_number,
              board_at, CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END AS done_at`;
+/* what the closed months read of an order (server/closedMonths.ts storeInputs): only what a figure or a file is made of,
+   so an address, a note or a full email is never opened for a sum. An email only where the order kept no fingerprint of
+   it (an older one), and the times as numbers: a date is slow to make, and a store has thousands. */
+const SUM_ROW = `id, number, ${msSql("created_at")} AS created_at, status, items, discount, discounts, delivery_fee, total, coupon, fulfil, customer_name, customer_phone,
+             CASE WHEN customer_email_hash IS NULL THEN customer_email END AS customer_email, customer_email_hash, city, payment_method, payment_status, ship_by, ship_state, ship_level, ship_speed, delivery_waived,
+             ${msSql("CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END")} AS done_at`;
 
 /** How many store orders the Orders page asks for at a time */
 export const ORDERS_PAGE = 100;
@@ -919,19 +927,21 @@ export async function listStoreOrders(accountId: string, before: string | null =
     the order `before`, its server id), each with what its status history says (server/reportData.ts orderFactsFor: when
     it became a sale, was paid, cancelled or refunded, its refunds), and the same for the orders he keeps himself
     (`hand`, by their number). `next`: the id to ask for the page after, or null when there is none, so the pages read
-    every order and never cut one silently (owner, 20 Dec 2026, R26). */
+    every order and never cut one silently (owner, 20 Dec 2026, R26). `sums`: only what the closed months add up
+    (SUM_ROW). */
 export async function allStoreOrders(
   accountId: string,
   max = 10_000,
   q?: { query: PoolClient["query"] },
   before: string | null = null,
   book?: MarkBook | null,
+  sums = false,
 ): Promise<{ orders: MerchantStoreOrder[]; hand: Record<number, OrderFacts>; next: string | null }> {
   const pool = q ?? (await db());
-  const a = await storeArchive(accountId, pool);
+  const cols = sums ? SUM_ROW : rowCols(await storeArchive(accountId, pool));
   const older = before && /^\d{1,18}$/.test(before) ? before : null;
   const { rows } = await pool.query(
-    `SELECT ${rowCols(a)} FROM store_orders WHERE account_id = $1${older ? " AND id < $3" : ""} ORDER BY id DESC LIMIT $2`,
+    `SELECT ${cols} FROM store_orders WHERE account_id = $1${older ? " AND id < $3" : ""} ORDER BY id DESC LIMIT $2`,
     older ? [accountId, max + 1, older] : [accountId, max + 1],
   );
   const more = rows.length > max;
@@ -1135,7 +1145,7 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
   const alerts: StockAlert[] = [];
   /* the status the order had: a step's email goes to the customer only when the status really changed */
   const was: StatusWas = { status: "" };
-  const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
+  const done = await inTransaction(undefined, String(accountId), async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
     const r = await changeStatusIn(c, accountId, serverId, status as StatusKey, { from, alerts, was });
     /* his products or his discounts' uses changed: the number of it last, as every other change of the store waits for it */
@@ -1215,7 +1225,7 @@ export async function confirmStoreOrderPayment(accountId: string, serverId: stri
   if (!/^\d{1,18}$/.test(serverId)) return { result: "none" };
   const alerts: StockAlert[] = [];
   let freeUsed: FreeNotice[] = [];
-  const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
+  const done = await inTransaction(undefined, String(accountId), async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
     const cur = await c.query(`SELECT number, status, items, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
     const o = cur.rows[0] as { number: number; status: string; items: unknown; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;

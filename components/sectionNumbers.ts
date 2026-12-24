@@ -9,8 +9,9 @@
    JOD once at the end. */
 
 import { jordanDayNumber, jordanDays } from "./jordanTime";
+import { atOnce, mapSteps, STEP_ROWS, type Steps } from "./steps";
 import { FREE_DELIVERY_OFFER, type Order, type Product } from "./records";
-import { backEntries, customerTotals, freeDeliveryEntries, fromFils, isTestOrder, orderAt, orderCogs, orderSplit, orderVat, productFinder, refundsIn, saleEntries, salesDay, salesFigures, soldIn, toFils, wayOf, type CountedOrder, type SalesFigures, type Span, type Way } from "./storeNumbers";
+import { backEntries, customerTotalsSteps, freeDeliveryEntries, fromFils, orderCogs, orderSplit, orderVat, placedOrders, productFinder, type refundsIn, refundsInSteps, saleEntries, salesDay, salesFiguresSteps, soldIn, toFils, wayOf, type CountedOrder, type SalesFigures, type Span, type Way } from "./storeNumbers";
 
 const inSpan = (o: Pick<CountedOrder, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
 const inDays = (t: number, s: Span) => t > 0 && t >= s.from && t < s.to;
@@ -89,22 +90,25 @@ export const sortRows = (rows: Row[], by: "amount" | "orders" = "amount"): Row[]
 /** The options in their order (most amount first, then most units) */
 export const sortOptions = <T extends Row>(rows: T[]): T[] => rows.sort((a, b) => b.amount - a.amount || b.orders - a.orders);
 
-export function sectionNumbers(orders: CountedOrder[], products: Product[], span: Span): SectionNumbers {
+export function* sectionNumbersSteps(orders: CountedOrder[], products: Product[], span: Span): Steps<SectionNumbers> {
   const find = productFinder(products);
   /* placed in the period, as they stood at its end (storeNumbers.ts orderAt): a closed period never changes */
-  const placed = orders.filter((o) => inSpan(o, span)).map((o) => orderAt(o, span.to)).filter((o) => !isTestOrder(o));
+  const placed = yield* placedOrders(orders, span);
   /* sold in the period: the orders that became sales in it (storeNumbers.ts soldIn), whatever they are now */
-  const sold = orders.filter((o) => soldIn(o, span));
+  const sold = yield* mapSteps(orders, (o) => (soldIn(o, span) ? o : undefined));
 
   /* the Jordan days of the period (jordanTime.ts), however many */
   const dayList = jordanDays(span, Infinity);
   const index = new Map(dayList.map((d, i) => [d.day, i]));
   const days: SectionNumbers["days"] = dayList.map((d) => ({ day: d.from, sales: 0, sold: 0, orders: 0 }));
+  let n = 0;
   for (const o of placed) {
+    if (++n % STEP_ROWS === 0) yield;
     const i = index.get(jordanDayNumber(o.created));
     if (i !== undefined) days[i].orders += 1;
   }
   for (const o of sold) {
+    if (++n % STEP_ROWS === 0) yield;
     const i = index.get(jordanDayNumber(salesDay(o)));
     if (i === undefined) continue;
     days[i].sales += orderSplit(o).net;
@@ -122,6 +126,7 @@ export function sectionNumbers(orders: CountedOrder[], products: Product[], span
   let noCourier = 0;
 
   for (const o of placed) {
+    if (++n % STEP_ROWS === 0) yield;
     tally(ordersByChannel, channelOf(o), 0);
     const way = wayOf(o);
     ways[way] += 1;
@@ -129,6 +134,7 @@ export function sectionNumbers(orders: CountedOrder[], products: Product[], span
   }
 
   for (const o of sold) {
+    if (++n % STEP_ROWS === 0) yield;
     /* net sales, in whole fils (turned into JOD by `sorted`) */
     const net = orderSplit(o).net;
     tally(salesByChannel, channelOf(o), net);
@@ -160,7 +166,7 @@ export function sectionNumbers(orders: CountedOrder[], products: Product[], span
   }
 
   /* the customers who bought: as customersReport counts them (phone, else email; orders with neither belong to no one) */
-  const { people } = customerTotals(orders, span);
+  const { people } = yield* customerTotalsSteps(orders, span);
   let customerOrders = 0;
   for (const p of people.values()) customerOrders += p.orders;
 
@@ -181,6 +187,8 @@ export function sectionNumbers(orders: CountedOrder[], products: Product[], span
     customerOrders,
   };
 }
+/** The same, all at once */
+export const sectionNumbers = (orders: CountedOrder[], products: Product[], span: Span): SectionNumbers => atOnce(sectionNumbersSteps(orders, products, span));
 
 /** One order's profit entries, each on its own day, in whole fils (owner, 19 Dec 2026, the ONE profit identity:
     profit = net sales after refunds − total costs, where total costs are exactly the cost rows shown), or null when any
@@ -213,6 +221,8 @@ export function orderProfit(o: CountedOrder): number | null {
   return es === null ? null : es.reduce((n, e) => n + e.fils, 0);
 }
 
+type ProfitIn = { profit: number; costs: number; cogs: number; cogsBack: number; unknown: number; costed: number; unknownSold: number; withEntries: number; estimated: boolean };
+
 /** The profit of `span` and the figures that make it, in whole fils (owner, 20 Dec 2026, R13 + R23: ONE identity
     whatever costs are known):
       net sales after refunds − sales with unknown cost − total costs = profit, exactly, on every day and any period.
@@ -230,10 +240,10 @@ export function orderProfit(o: CountedOrder): number | null {
     - `estimated`: some of the free delivery inside `costs` and `profit` is an estimate (his own courier); the free
       delivery of an order whose cost is not known is in neither, so it never marks them (finding 6 of 20 Dec 2026).
     A period with none costed has a profit of 0. Any period is the sum of its days, and a closed one never changes. */
-export function profitIn(
+export function* profitInSteps(
   orders: CountedOrder[],
   span: Span,
-): { profit: number; costs: number; cogs: number; cogsBack: number; unknown: number; costed: number; unknownSold: number; withEntries: number; estimated: boolean } {
+): Steps<ProfitIn> {
   let profit = 0;
   let costs = 0;
   let cogs = 0;
@@ -243,7 +253,9 @@ export function profitIn(
   let costed = 0;
   let withEntries = 0;
   let estimated = false;
+  let n = 0;
   for (const o of orders) {
+    if (++n % STEP_ROWS === 0) yield;
     const s = orderSplit(o);
     const c = s.totalOnly ? null : orderCogs(o);
     const known = c !== null && c.complete;
@@ -286,25 +298,10 @@ export function profitIn(
   }
   return { profit, costs, cogs, cogsBack, unknown, costed, unknownSold, withEntries, estimated };
 }
+/** The same, all at once */
+export const profitIn = (orders: CountedOrder[], span: Span): ProfitIn => atOnce(profitInSteps(orders, span));
 
-/** The Summary's money (components/ReportSections.tsx, the older Reports view, the Sales file), the one identity
-    (owner, 19-20 Dec 2026): gross − discounts = net; net + delivery = total charged; net − refunds = net sales after
-    refunds; and net sales after refunds − sales with unknown cost − total costs = profit, to the fils, on every day and
-    any period (profitIn: total costs and profit cover only the orders whose every cost is known; the others' net sales
-    after refunds are `unknownCost`). The cost rows shown: cost of goods (those orders, less the goods coming back); free
-    delivery he paid for (`freeDelivery`: every order); the sales tax due (`vat`: every order, a store registered for
-    sales tax: the tax inside its sales less the tax given back with refunds; null when no order of the period kept a
-    rate). Every entry on its own day, so any period is the sum of its days and a closed one never changes.
-    `estimated`: some of the free delivery row is an estimate (his own courier); `costsEstimated`: some of the free
-    delivery inside total costs and profit is (profitIn: only the orders whose every cost is known);
-    `costedEntries`: the orders with every cost known that have anything in these days (0: no profit to show).
-    `asOf`: the moment the orders placed in `span` are read at for what is still on its way (salesFigures). */
-export function summaryFigures(
-  orders: CountedOrder[],
-  products: Product[],
-  span: Span,
-  opts: { asOf?: number } = {},
-): {
+type SummaryFigures = {
   figures: SalesFigures;
   cogs: number;
   cogsBack: number;
@@ -319,10 +316,29 @@ export function summaryFigures(
   costedEntries: number;
   refunds: ReturnType<typeof refundsIn>;
   afterRefunds: number;
-} {
-  const figures = salesFigures(orders, products, span, opts.asOf ?? span.to);
-  const refunds = refundsIn(orders, span);
-  const p = profitIn(orders, span);
+};
+
+/** The Summary's money (components/ReportSections.tsx, the older Reports view, the Sales file), the one identity
+    (owner, 19-20 Dec 2026): gross − discounts = net; net + delivery = total charged; net − refunds = net sales after
+    refunds; and net sales after refunds − sales with unknown cost − total costs = profit, to the fils, on every day and
+    any period (profitIn: total costs and profit cover only the orders whose every cost is known; the others' net sales
+    after refunds are `unknownCost`). The cost rows shown: cost of goods (those orders, less the goods coming back); free
+    delivery he paid for (`freeDelivery`: every order); the sales tax due (`vat`: every order, a store registered for
+    sales tax: the tax inside its sales less the tax given back with refunds; null when no order of the period kept a
+    rate). Every entry on its own day, so any period is the sum of its days and a closed one never changes.
+    `estimated`: some of the free delivery row is an estimate (his own courier); `costsEstimated`: some of the free
+    delivery inside total costs and profit is (profitIn: only the orders whose every cost is known);
+    `costedEntries`: the orders with every cost known that have anything in these days (0: no profit to show).
+    `asOf`: the moment the orders placed in `span` are read at for what is still on its way (salesFigures). */
+export function* summaryFiguresSteps(
+  orders: CountedOrder[],
+  products: Product[],
+  span: Span,
+  opts: { asOf?: number } = {},
+): Steps<SummaryFigures> {
+  const figures = yield* salesFiguresSteps(orders, products, span, opts.asOf ?? span.to);
+  const refunds = yield* refundsInSteps(orders, span);
+  const p = yield* profitInSteps(orders, span);
   const vat = figures.vat === null && !refunds.vat ? null : toFils(figures.vat ?? 0) - toFils(refunds.vat);
   return {
     figures,
@@ -341,3 +357,5 @@ export function summaryFigures(
     afterRefunds: fromFils(figures.fils.net - toFils(refunds.net)),
   };
 }
+/** The same, all at once */
+export const summaryFigures = (orders: CountedOrder[], products: Product[], span: Span, opts: { asOf?: number } = {}): SummaryFigures => atOnce(summaryFiguresSteps(orders, products, span, opts));

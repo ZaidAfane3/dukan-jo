@@ -345,7 +345,7 @@ export async function askReturn(k: { accountId: string; source: Source; number: 
   const pool = await db();
   if (photos.length && (await storageFull(pool as never, photos.reduce((n, p) => n + p.bytes.length, 0)))) return { result: "full" };
   let told: Record<string, string | number> = {};
-  const done = await inTransaction(undefined, async (c): Promise<AskResult> => {
+  const done = await inTransaction(undefined, k.accountId, async (c): Promise<AskResult> => {
     await shopLock(c, k.accountId);
     const o = await findOrder(c, k.accountId, k.source, k.number, true);
     if (!o) return { result: "none" };
@@ -523,7 +523,7 @@ async function step(accountId: string, id: string, from: ReturnState[], run: (c:
   if (!/^\d{1,18}$/.test(id)) return { result: "none" };
   /* switched off: nothing moves, but a return whose products are already back can still be finished (its order waits for it) */
   if (!from.includes("received") && !(await readSetting("order_returns")).on) return { result: "off" };
-  const done = await inTransaction(undefined, async (c) => {
+  const done = await inTransaction(undefined, accountId, async (c) => {
     await shopLock(c, accountId);
     /* (an order he added himself is in his saved list: this lock too, before any row) */
     await saveLock(c, accountId);

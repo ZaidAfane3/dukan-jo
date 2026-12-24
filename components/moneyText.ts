@@ -24,6 +24,10 @@ export const MERCHANT_MONEY: MoneyStyle = { fixed: true };
     (15 for amounts over a million fils), which drops that binary noise and nothing a real amount has, then rounded. */
 export function roundFils(n: number): number {
   if (!Number.isFinite(n)) return n;
+  /* already whole fils (nearly every amount the reports add up, tens of thousands at a time): the text below is slow, and
+     would give the same number back */
+  const near = Math.round(n * 1000);
+  if (near !== 0 && Math.abs(near) < 1e14 && near / 1000 === n) return n;
   const f = Math.abs(n) * 1000;
   const whole = Math.round(Number(f.toPrecision(f < 1e9 ? 12 : 15)));
   return whole === 0 ? 0 : (Math.sign(n) * whole) / 1000;

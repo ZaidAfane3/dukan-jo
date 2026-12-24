@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { answer } from "@/server/auth";
 import { merchantRoute } from "@/server/tickets";
 import { closedMonths, keepKey, storeInputs } from "@/server/closedMonths";
@@ -7,8 +8,10 @@ import { visitStats } from "@/server/storeVisits";
 import { listStoreCarts } from "@/server/storeCarts";
 import { db } from "@/server/db";
 import { planHas, planOf, planRefusal, reportsStart } from "@/server/plans";
+import { paced, pause } from "@/server/pause";
+import type { Want } from "@/server/closedMonthRows";
 import type { Q } from "@/server/wallet";
-import { addMonths, CLOSED_CARTS_NOTE, monthOf, monthsOfPeriod, monthSpan, periodFigures, periodFile, wholeMonths, withoutProfit, type ClosedMonthData, type MonthInput, type MonthKey, type MonthSource } from "@/components/closedMonths";
+import { addMonths, CLOSED_CARTS_NOTE, monthOf, monthsOfPeriod, monthSpan, periodFigures, periodFile, wholeMonths, withoutProfit, type ClosedMonthData, type MonthInput, type MonthKey, type MonthSource, type PageFigures } from "@/components/closedMonths";
 import type { VisitStats } from "@/components/visitStats";
 import { cleanPeriod } from "@/components/storeNumbers";
 import { REPORT_TYPES, withoutProfitColumns, type ReportCart } from "@/components/reportColumns";
@@ -45,6 +48,11 @@ export const GET = merchantRoute(async (req, me) => {
   const plan = await planOf(id);
   const oldest = reportsStart(plan);
   if (oldest && [...monthsOfPeriod(period, now)].sort()[0] < oldest) return answer(planRefusal(plan, "reportHistory"), 403);
+  const part = sp.get("part");
+  const section = Number(sp.get("section"));
+  const lang = langOr(sp.get("lang"));
+  /* only what is asked for is read of a saved month (server/closedMonthRows.ts) */
+  const want: Want = part === "file" ? { section, lang } : "figures";
   const c = (await db()) as unknown as Q;
   const cur = monthOf(now);
   /* the closed months read for this request (each read once; a month not closable yet is never in it) */
@@ -55,7 +63,7 @@ export const GET = merchantRoute(async (req, me) => {
     const first = [...months].sort()[0];
     const ask = Array.from(new Set([...months, ...(first ? [addMonths(first, -1)] : [])])).filter((m) => !tried.has(m));
     for (const m of ask) tried.add(m);
-    if (ask.length) for (const [m, d] of await closedMonths(id, ask, now, c)) known.set(m, d);
+    if (ask.length) for (const [m, d] of await closedMonths(id, ask, now, c, want)) known.set(m, d);
     return new Map(months.filter((m) => known.has(m)).map((m) => [m, known.get(m) as ClosedMonthData]));
   };
   /* the store's orders, products and visits now (every month worked out now reads the same ones) */
@@ -64,6 +72,7 @@ export const GET = merchantRoute(async (req, me) => {
   const src: MonthSource = {
     closed,
     hashKey: keepKey,
+    run: paced,
     /* a month worked out now from its OWN input (C1): the open month as it is now, with this month's carts; a month that
        ended but is not closed (its data could not be read whole, or it has not settled yet) with its stock at its end
        and the closed-carts line, never this month's */
@@ -79,22 +88,42 @@ export const GET = merchantRoute(async (req, me) => {
       return input;
     },
   };
-  const part = sp.get("part");
   if (part === "figures") {
     const got = await periodFigures(period, now, src);
-    return answer({ result: "ok", ...(planHas(plan, "reportProfit") ? got : { ...got, figures: withoutProfit(got.figures), prev: withoutProfit(got.prev) }) });
+    /* never the customers one by one: no page reads them, and a big store has thousands */
+    const page = (f: PageFigures) => ({ ...(planHas(plan, "reportProfit") ? f : withoutProfit(f)), people: [] });
+    return answer({ result: "ok", ...got, figures: page(got.figures), prev: page(got.prev) });
   }
   if (part === "file") {
     if (!planHas(plan, "reportFiles")) return answer(planRefusal(plan, "reportFiles"), 403);
-    const section = Number(sp.get("section"));
-    const lang = langOr(sp.get("lang"));
     if (!Number.isInteger(section) || section < 0 || section >= REPORT_TYPES) return answer({ result: "invalid" }, 400);
     const got = await periodFile(period, section, lang, now, src);
     /* without «التكاليف والربح» in his plan, the file has none of those columns (components/reportColumns.ts) */
-    return answer({ result: "ok", ...(planHas(plan, "reportProfit") ? got : { ...got, file: withoutProfitColumns(got.file) }) });
+    return fileAnswer(planHas(plan, "reportProfit") ? got : { ...got, file: withoutProfitColumns(got.file) });
   }
   return answer({ result: "invalid" }, 400);
 });
+
+/* { result, …, file }, its rows written a few at a time: a year of a big store's orders is several megabytes, and writing
+   it in one go keeps every other request waiting (server/pause.ts) */
+function fileAnswer({ file: { cells, ...file }, ...rest }: Awaited<ReturnType<typeof periodFile>>): NextResponse {
+  const text = new TextEncoder();
+  const ROWS = 500;
+  let at = 0;
+  const body = new ReadableStream<Uint8Array>({
+    start: (c) => c.enqueue(text.encode(`${JSON.stringify({ result: "ok", ...rest }).slice(0, -1)},"file":${JSON.stringify(file).slice(0, -1)},"cells":[`)),
+    pull: async (c) => {
+      await pause();
+      const rows = cells.slice(at, at + ROWS);
+      if (rows.length) c.enqueue(text.encode(`${at ? "," : ""}${JSON.stringify(rows).slice(1, -1)}`));
+      at += ROWS;
+      if (at < cells.length) return;
+      c.enqueue(text.encode("]}}"));
+      c.close();
+    },
+  });
+  return new NextResponse(body, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+}
 
 /* this month's abandoned carts (the server keeps this month's: server/storeCarts.ts range 2), as the files read them:
    never a contact or city */

@@ -12,16 +12,19 @@
    that are not closed yet are closed with it (back to the month the store was made in; earlier months are empty,
    "before your store opened", and not kept). */
 
-import { closeBefore, closeMonth, cleanClosed, closable, closedVisits, CLOSED_CARTS_NOTE, monthOf, monthSpan, addMonths, type ClosedMonthData, type MarkBook, type MonthInput, type MonthKey, type MonthMarks } from "@/components/closedMonths";
+import { closeBefore, closeMonthSteps, closable, closedVisits, CLOSED_CARTS_NOTE, monthOf, monthSpan, addMonths, type ClosedMonthData, type MarkBook, type MonthInput, type MonthKey, type MonthMarks } from "@/components/closedMonths";
 import { cleanOrder, cleanList, type Product } from "@/components/records";
-import { readKind } from "@/components/store/kinds";
+import { listSteps, rowsOf } from "@/components/store/kinds";
+import { mapSteps } from "@/components/steps";
 import { localRows, serverRows, handFactsOf, type StoreOrderRow } from "@/components/storeOrderRows";
 import { jordanDayKey } from "@/components/jordanTime";
 import type { ReportOrder } from "@/components/reportColumns";
-import { STORE_ORDERS_PAGES, ALL_ORDERS_PAGE } from "@/components/orderCut";
-import { blind, seal } from "./crypto";
+import { STORE_ORDERS_CAP } from "@/components/orderCut";
+import { blind } from "./crypto";
 import { db } from "./db";
 import { allStoreOrders } from "./storeOrders";
+import { packMonth, saveFiles, savedMonths, type Want } from "./closedMonthRows";
+import { paced, pause } from "./pause";
 import { stockAt } from "./reportData";
 import type { Q } from "./wallet";
 import { monthVisitDays } from "./storeVisits";
@@ -31,14 +34,18 @@ import { savedValues } from "./store/values";
 /** A customer's key as a closed month keeps it: the server's keyed fingerprint (never the phone or email itself) */
 export const keepKey = (k: string): string => blind(`closed-month-customer:${k}`);
 
-const parse = (v: unknown): unknown => {
-  if (typeof v !== "string") return null;
+/* a saved list as it was kept (none: empty) */
+const listIn = (text: string | undefined): unknown[] => {
   try {
-    return JSON.parse(v);
+    const v: unknown = JSON.parse(text ?? "[]");
+    return Array.isArray(v) ? v : [];
   } catch {
-    return null;
+    return [];
   }
 };
+
+/* how many store orders are read at a time */
+const SUM_PAGE = 200;
 
 /** What a store's months are worked out from, as its data is now. `cutBefore`: not every store order could be read
     (more than components/orderCut.ts allows): the moment the oldest one read was placed (the orders before it are
@@ -50,17 +57,24 @@ export async function storeInputs(accountId: string, c: Q, book?: MarkBook | nul
   let hand = new Map<number, ReturnType<typeof handFactsOf> extends Map<number, infer F> ? F : never>();
   let before: string | null = null;
   let cut = false;
-  for (let page = 0; page < STORE_ORDERS_PAGES; page++) {
-    const got = await allStoreOrders(accountId, ALL_ORDERS_PAGE, c as never, before, marks);
-    for (const o of serverRows(JSON.parse(JSON.stringify(got.orders)))) store.push(o);
-    if (page === 0) hand = handFactsOf(got.hand);
+  /* a few at a time, with a pause between: a store's thousands of orders are never opened in one go (server/pause.ts) */
+  for (let read = 0; ; ) {
+    const got = await allStoreOrders(accountId, SUM_PAGE, c as never, before, marks, true);
+    await pause();
+    for (const o of serverRows(got.orders)) store.push(o);
+    if (before === null) hand = handFactsOf(got.hand);
     before = got.next;
     if (!before) break;
-    if (page === STORE_ORDERS_PAGES - 1) cut = true;
+    read += SUM_PAGE;
+    if (read >= STORE_ORDERS_CAP) {
+      cut = true;
+      break;
+    }
+    await pause();
   }
   const data = await savedValues(c, accountId, ["seen-orders", "seen-products"]);
-  const own = cleanList(parse(data.get("seen-orders")), cleanOrder);
-  const products = readKind("products", data.get("seen-products") ?? null);
+  const own = await paced(mapSteps(listIn(data.get("seen-orders")), (x) => cleanList([x], cleanOrder)[0]));
+  const products = await paced(listSteps("products", rowsOf(data.get("seen-products") ?? null)));
   let oldest = Infinity;
   if (cut) for (const o of store) if (o.created > 0 && o.created < oldest) oldest = o.created;
   return { orders: [...store, ...localRows(own, hand, false)] as ReportOrder[], products, cutBefore: cut ? (Number.isFinite(oldest) ? oldest : Date.now()) : null };
@@ -82,18 +96,6 @@ async function monthInput(accountId: string, month: MonthKey, base: Awaited<Retu
   };
 }
 
-/** The months saved for a store, by month */
-async function savedMonths(accountId: string, months: readonly MonthKey[], c: Q): Promise<Map<MonthKey, ClosedMonthData>> {
-  const out = new Map<MonthKey, ClosedMonthData>();
-  if (!months.length) return out;
-  const { rows } = await c.query(`SELECT month, data FROM closed_months WHERE account_id = $1 AND month = ANY($2::text[])`, [accountId, months]);
-  for (const r of rows) {
-    const d = cleanClosed(parse(r.data));
-    if (d) out.set(String(r.month), d);
-  }
-  return out;
-}
-
 /* the month the store was made in (no month before it has anything to close); null: no such account */
 async function firstMonth(accountId: string, c: Q): Promise<MonthKey | null> {
   const { rows } = await c.query(`SELECT created_at FROM accounts WHERE id = $1`, [accountId]);
@@ -104,12 +106,12 @@ async function firstMonth(accountId: string, c: Q): Promise<MonthKey | null> {
    transaction) */
 const isPool = (q: unknown): q is { connect: () => Promise<Q & { release: () => void }> } => !!q && typeof (q as { connect?: unknown }).connect === "function" && "idleCount" in (q as object);
 
-/** `run` over one snapshot of the database (REPEATABLE READ): every read inside sees the same moment */
-async function inSnapshot<T>(q: Q, run: (c: Q) => Promise<T>): Promise<T> {
+/* `run` in one transaction on a connection of its own (a caller's own connection: in its transaction as it is) */
+async function inOwn<T>(q: Q, begin: string, run: (c: Q) => Promise<T>): Promise<T> {
   if (!isPool(q)) return run(q);
   const c = await q.connect();
   try {
-    await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    await c.query(begin);
     const out = await run(c);
     await c.query("COMMIT");
     return out;
@@ -120,6 +122,8 @@ async function inSnapshot<T>(q: Q, run: (c: Q) => Promise<T>): Promise<T> {
     c.release();
   }
 }
+/** `run` over one snapshot of the database (REPEATABLE READ): every read inside sees the same moment */
+const inSnapshot = <T>(q: Q, run: (c: Q) => Promise<T>): Promise<T> => inOwn(q, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", run);
 
 /* how long before a month's end a change may be stamped by the app (a time taken just before its transaction began)
    while its transaction began after the end: an open write transaction that began before end + this could hold a change
@@ -140,11 +144,15 @@ export async function writerOpenSince(c: Q, cut: number): Promise<boolean> {
   return rows.length > 0;
 }
 
+/* the stores whose months are being closed now */
+const closing = new Map<string, Promise<unknown>>();
+
 /** The closed months asked for (those that have ended and settled), closing every one not closed yet (and every ended
     month before it back to the store's first): the saved rows, read
     back. A row kept in a shape no longer read (cleanClosed) is worked out again and written over. A month before the store was made has nothing in it (closeBefore: "before your store opened", visits 0), never
-    kept. A month not closable yet is not in the answer (worked out live, from its own input). */
-export async function closedMonths(accountId: string, asked: readonly MonthKey[], now = Date.now(), q?: Q): Promise<Map<MonthKey, ClosedMonthData>> {
+    kept. A month not closable yet is not in the answer (worked out live, from its own input). `want`: the part of each
+    month that is read (closedMonthRows.ts), all of it when left out. */
+export async function closedMonths(accountId: string, asked: readonly MonthKey[], now = Date.now(), q?: Q, want?: Want): Promise<Map<MonthKey, ClosedMonthData>> {
   const c = q ?? ((await db()) as unknown as Q);
   const ended = Array.from(new Set(asked.filter((m) => closable(m, now)))).sort();
   const out = new Map<MonthKey, ClosedMonthData>();
@@ -159,70 +167,102 @@ export async function closedMonths(accountId: string, asked: readonly MonthKey[]
   const present = new Set(
     ((await c.query(`SELECT month FROM closed_months WHERE account_id = $1 AND month = ANY($2::text[])`, [accountId, chain])).rows as { month: string }[]).map((r) => r.month),
   );
-  const saved = await savedMonths(accountId, ended.filter((m) => present.has(m)), c);
+  const saved = await savedMonths(accountId, ended.filter((m) => present.has(m)), c, want);
   /* saved, but in a shape no longer read */
   const stale = new Set(ended.filter((m) => present.has(m) && !saved.has(m)));
   const missing = chain.filter((m) => !present.has(m) || stale.has(m));
   if (missing.length) {
-    /* every month's input read in ONE snapshot, with the marks of what it saw; nothing is saved from data that is not
-       whole (not every order read, or its visits not read): those months are served live (with the note) and closed on
-       a later request once they can be read */
-    let visits: Map<MonthKey, Parameters<typeof closedVisits>[1]> | null = new Map();
-    try {
-      const days = await monthVisitDays(accountId, `${missing[0]}-01`, lastDayOf(missing[missing.length - 1]));
-      for (const m of missing) visits.set(m, days.filter((d) => d.day.slice(0, 7) === m));
-    } catch {
-      visits = null;
+    /* one closing of a store's months at a time: a request that comes meanwhile waits for it, and reads what it saved
+       (a caller's own connection, a test's transaction, is its own) */
+    const other = isPool(c) ? closing.get(accountId) : undefined;
+    if (other) {
+      await other.catch(() => {});
+      return closedMonths(accountId, asked, now, q, want);
     }
-    /* checked BEFORE the snapshot is taken: a write transaction that began before the cut and is still open when the
-       snapshot is taken was open at this check too (only the store's server; a caller's own connection, a test's
-       transaction, is all it reads) */
-    const writer = visits !== null && isPool(c) && (await writerOpenSince(c, monthSpan(missing[missing.length - 1]).to + STAMP_LEAD_MS));
-    const read = visits && !writer
-      ? await inSnapshot(c, async (s) => {
-          const book = await markBook(accountId, s);
-          const base = await storeInputs(accountId, s, book);
-          if (base.cutBefore !== null) return null;
-          const list: { month: MonthKey; input: MonthInput; marks: MonthMarks }[] = [];
-          for (const m of missing) list.push({ month: m, input: await monthInput(accountId, m, base, (visits as Map<MonthKey, Parameters<typeof closedVisits>[1]>).get(m) ?? [], now, s), marks: await readMarks(accountId, m, s) });
-          return list;
-        })
-      : null;
-    if (read) {
-      for (const r of read) {
-        const m = r.month;
-        const data = closeMonth(m, r.input, { hashKey: keepKey });
-        if (stale.has(m)) {
-          /* written over unless another request just did. Its closing time and marks stay: the months closed after it
-             counted what it had not seen, so each change is still counted once */
-          let kept = (await savedMonths(accountId, [m], c)).get(m);
-          if (!kept) {
-            await c.query(`UPDATE closed_months SET data = $3, marks = COALESCE(marks, $4) WHERE account_id = $1 AND month = $2`, [accountId, m, seal(JSON.stringify(data)), JSON.stringify(r.marks)]);
-            kept = (await savedMonths(accountId, [m], c)).get(m);
-          }
-          saved.set(m, kept ?? data);
-          continue;
-        }
-        /* saved once: a request closing it at the same moment keeps the one saved first */
-        const ins = await c.query(
-          `INSERT INTO closed_months (account_id, month, closed_at, data, marks) VALUES ($1, $2, to_timestamp($3 / 1000.0), $4, $5) ON CONFLICT (account_id, month) DO NOTHING RETURNING month`,
-          [accountId, m, now, seal(JSON.stringify(data)), JSON.stringify(r.marks)],
-        );
-        /* read back: the row kept (ours, or the one saved first) */
-        saved.set(m, (await savedMonths(accountId, [m], c)).get(m) ?? data);
-        /* another request closed it first, from its own snapshot: the months after it are never closed from ours (its
-           marks may have moved a change ours counted); they are what that request saved, or closed on a later one */
-        if (!ins.rows.length) {
-          const rest = await savedMonths(accountId, ended.filter((x) => x > m), c);
-          for (const [k, d] of rest) saved.set(k, d);
-          break;
-        }
-      }
+    const work = closeMissing(accountId, { missing, stale, ended, saved, now, want }, c);
+    if (isPool(c)) closing.set(accountId, work);
+    try {
+      await work;
+    } finally {
+      if (closing.get(accountId) === work) closing.delete(accountId);
     }
   }
   for (const m of ended) {
+    if (m < first) await pause();
     const d = saved.get(m) ?? (m < first ? closeBefore(m) : null);
     if (d) out.set(m, d);
   }
   return out;
+}
+
+/* closes the `missing` months, one at a time with a pause between, and puts the asked ones (`ended`) in `saved` */
+async function closeMissing(
+  accountId: string,
+  x: { missing: MonthKey[]; stale: ReadonlySet<MonthKey>; ended: MonthKey[]; saved: Map<MonthKey, ClosedMonthData>; now: number; want?: Want },
+  c: Q,
+): Promise<void> {
+  const { missing, stale, ended, saved, now, want } = x;
+  /* every month's input read in ONE snapshot, with the marks of what it saw; nothing is saved from data that is not
+     whole (not every order read, or its visits not read): those months are served live (with the note) and closed on
+     a later request once they can be read */
+  let visits: Map<MonthKey, Parameters<typeof closedVisits>[1]> | null = new Map();
+  try {
+    const days = await monthVisitDays(accountId, `${missing[0]}-01`, lastDayOf(missing[missing.length - 1]));
+    for (const m of missing) visits.set(m, days.filter((d) => d.day.slice(0, 7) === m));
+  } catch {
+    visits = null;
+  }
+  /* checked BEFORE the snapshot is taken: a write transaction that began before the cut and is still open when the
+     snapshot is taken was open at this check too (only the store's server; a caller's own connection, a test's
+     transaction, is all it reads) */
+  const writer = visits !== null && isPool(c) && (await writerOpenSince(c, monthSpan(missing[missing.length - 1]).to + STAMP_LEAD_MS));
+  const read = visits && !writer
+    ? await inSnapshot(c, async (s) => {
+        const book = await markBook(accountId, s);
+        const base = await storeInputs(accountId, s, book);
+        if (base.cutBefore !== null) return null;
+        const list: { month: MonthKey; input: MonthInput; marks: MonthMarks }[] = [];
+        for (const m of missing) list.push({ month: m, input: await monthInput(accountId, m, base, (visits as Map<MonthKey, Parameters<typeof closedVisits>[1]>).get(m) ?? [], now, s), marks: await readMarks(accountId, m, s) });
+        return list;
+      })
+    : null;
+  if (read) {
+    for (const r of read) {
+      const m = r.month;
+      const data = await paced(closeMonthSteps(m, r.input, { hashKey: keepKey }));
+      const packed = await paced(packMonth(data));
+      if (stale.has(m)) {
+        /* written over unless another request just did. Its closing time and marks stay: the months closed after it
+           counted what it had not seen, so each change is still counted once */
+        let kept = (await savedMonths(accountId, [m], c)).get(m);
+        if (!kept) {
+          await inOwn(c, "BEGIN", async (s) => {
+            await s.query(`UPDATE closed_months SET data = $3, marks = COALESCE(marks, $4) WHERE account_id = $1 AND month = $2`, [accountId, m, packed.core, JSON.stringify(r.marks)]);
+            await saveFiles(s, accountId, m, packed.files);
+          });
+          kept = (await savedMonths(accountId, [m], c, want)).get(m);
+        }
+        saved.set(m, kept ?? data);
+        continue;
+      }
+      /* saved once: a request closing it at the same moment keeps the one saved first */
+      const ours = await inOwn(c, "BEGIN", async (s) => {
+        const ins = await s.query(
+          `INSERT INTO closed_months (account_id, month, closed_at, data, marks) VALUES ($1, $2, to_timestamp($3 / 1000.0), $4, $5) ON CONFLICT (account_id, month) DO NOTHING RETURNING month`,
+          [accountId, m, now, packed.core, JSON.stringify(r.marks)],
+        );
+        if (ins.rows.length) await saveFiles(s, accountId, m, packed.files);
+        return ins.rows.length > 0;
+      });
+      /* read back when it was asked for: the row kept (ours, or the one saved first) */
+      if (ended.includes(m)) saved.set(m, (await savedMonths(accountId, [m], c, want)).get(m) ?? data);
+      /* another request closed it first, from its own snapshot: the months after it are never closed from ours (its
+         marks may have moved a change ours counted); they are what that request saved, or closed on a later one */
+      if (!ours) {
+        const rest = await savedMonths(accountId, ended.filter((x) => x > m), c, want);
+        for (const [k, d] of rest) saved.set(k, d);
+        break;
+      }
+    }
+  }
 }

@@ -66,6 +66,7 @@ describe.skipIf(!URL_)("closed months on a local Postgres (rolled back)", () => 
           marks TEXT,
           UNIQUE (account_id, month)
         ) ON COMMIT DROP;
+        CREATE TEMP TABLE closed_month_files (account_id BIGINT NOT NULL, month TEXT NOT NULL, part TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (account_id, month, part)) ON COMMIT DROP;
         CREATE TEMP TABLE order_status_history (id BIGSERIAL PRIMARY KEY, account_id BIGINT) ON COMMIT DROP;
         CREATE TEMP TABLE order_refunds (id BIGSERIAL PRIMARY KEY, account_id BIGINT, undone_at TIMESTAMPTZ) ON COMMIT DROP;
       `);
@@ -123,6 +124,20 @@ describe.skipIf(!URL_)("closed months on a local Postgres (rolled back)", () => 
       const oct = (await closedMonths(A, ["2026-10"], now1, q)).get("2026-10");
       expect(oct?.figures.sum.figures.net).toBe(35);
 
+      /* its files are in rows of their own, sealed too; what is asked for is all that is read: none for the figures, one
+         for a file */
+      const files = await c.query(`SELECT part, data FROM closed_month_files WHERE account_id = $1 AND month = '2026-11' ORDER BY part`, [A]);
+      expect(files.rows.filter((r) => /^(ar|en):[0-7]$/.test(r.part))).toHaveLength(16);
+      expect(files.rows.every((r) => isSealed(r.data))).toBe(true);
+      let opened = 0;
+      const watched = { query: (sql: string, p?: unknown[]) => (/SELECT data FROM closed_month_files/.test(sql) && opened++, q.query(sql, p)) };
+      const figures = (await closedMonths(A, ["2026-11"], now1, watched, "figures")).get("2026-11");
+      expect(opened).toBe(0);
+      expect(JSON.stringify(figures?.figures)).toBe(JSON.stringify(nov?.figures));
+      const one = (await closedMonths(A, ["2026-11"], now1, watched, { section: 2, lang: "en" })).get("2026-11");
+      expect(opened).toBe(1);
+      expect(JSON.stringify(one?.files.en[2])).toBe(JSON.stringify(nov?.files.en[2]));
+
       /* later: November's order refunded, October's cancelled, an order he saved late (made 30 Nov, saved now):
          November and October never move */
       await setOwn([{ ...own[0], status: "cancelled" }, own[1], { ...own[2], status: "refunded" }, { id: 4, customer: "Lina", phone: "0793333333", total: 9, status: "delivered", channel: 0, pay: "cash", created: t("2026-11-30", "20:00") }]);
@@ -155,6 +170,15 @@ describe.skipIf(!URL_)("closed months on a local Postgres (rolled back)", () => 
         /* and read as saved from then on */
         expect(JSON.stringify((await closedMonths(A, ["2026-10"], t("2027-01-03"), q)).get("2026-10"))).toBe(JSON.stringify(redone));
       }
+      /* one saved before the files had rows of their own holds them itself: read as it was */
+      await c.query(`DELETE FROM closed_month_files WHERE account_id = $1 AND month = '2026-11'`, [A]);
+      await c.query(`UPDATE closed_months SET data = $2 WHERE account_id = $1 AND month = '2026-11'`, [A, JSON.stringify(nov)]);
+      expect(JSON.stringify((await closedMonths(A, ["2026-11"], t("2027-01-04"), q)).get("2026-11"))).toBe(JSON.stringify(nov));
+      /* one whose file is gone is worked out again, never given with a hole in it */
+      await c.query(`DELETE FROM closed_month_files WHERE account_id = $1 AND month = '2026-10' AND part = 'ar:3'`, [A]);
+      const mended = (await closedMonths(A, ["2026-10"], t("2027-01-05"), q)).get("2026-10");
+      expect(mended?.files.ar[3]).toBeTruthy();
+      expect(mended?.closedAt).toBe(t("2027-01-05"));
     } finally {
       await c.query("ROLLBACK").catch(() => {});
       await c.end();
