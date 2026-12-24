@@ -6,8 +6,9 @@ import { demoSeed } from "../demoData";
 import { STATUS_KEYS, type StatusKey } from "../ordersContent";
 import type { Order } from "../records";
 import { stockMoves } from "../reportFacts";
+import type { Outcome } from "./backend";
 import type { Row } from "./kinds";
-import { cleanOwnOrder, countUses, holdsStock, nextNumber, orderBooks, ownArchive, ownDelete, ownMove, ownUndelete, type OrderFacts, type OwnOrder } from "./ownOrders";
+import { cleanOwnOrder, countUses, holdsStock, nextNumber, notMoved, orderBooks, ownArchive, ownDelete, ownMove, ownUndelete, type OrderFacts, type OwnOrder } from "./ownOrders";
 import { ask, clear, discounts, move, NOW, order, orders, product, products, saved } from "./ownOrdersKit";
 
 vi.mock("@/server/db", () => ({ db: async () => ({}) }));
@@ -151,7 +152,7 @@ describe("refused", () => {
 
   it("too little stock, with what is short", async () => {
     saved["seen-products"] = JSON.stringify([product(1, { quantity: 1 })]);
-    expect(await untouched(() => move(1002, "pending", "processing"))).toEqual({ no: "no-stock", id: "1002", more: { short: [{ name: "P1", qty: 2 }] } });
+    expect(await untouched(() => move(1002, "pending", "processing"))).toEqual({ no: "no-stock", id: "1002", more: { short: { 1002: [{ name: "P1", qty: 2 }] } } });
   });
 
   it("a tour order whose products are on their way back", async () => {
@@ -191,10 +192,46 @@ describe("many at once", () => {
     saved["seen-products"] = JSON.stringify([product(1, { quantity: 5 })]);
     write([1, 2, 3, 4].map((n) => ({ ...preview, id: 1000 + n, ...(n === 2 ? { status: "cancelled" } : {}) })));
     const moves = [1001, 1002, 1003, 1004].map((id) => ({ id, from: "pending", to: "processing" }));
-    expect(await done(() => ask("move", "many", { moves }))).toEqual({ outcomes: { 1002: "changed", 1004: "no-stock" }, data: { short: [{ name: "P1", qty: 2 }] } });
+    expect(await done(() => ask("move", "many", { moves }))).toEqual({ outcomes: { 1002: "changed", 1004: "no-stock" }, data: { short: { 1004: [{ name: "P1", qty: 2 }] } } });
     expect(orders().map((o) => o.status)).toEqual(["processing", "cancelled", "processing", "pending"]);
     expect(pieces()).toBe(1);
     expect(history.map((h) => h.no)).toEqual([1001, 1003]);
+  });
+
+  it("none can go: each says its own reason and names its own products, whichever is first", async () => {
+    saved["seen-products"] = JSON.stringify([product(1, { quantity: 0 }), product(2, { quantity: 0 })]);
+    const line = (id: number, qty: number) => [{ id, name: `P${id}`, qty, price: 10 }];
+    write([{ ...preview, id: 1005, items: line(1, 2) }, { ...preview, id: 1006, items: line(2, 1) }, { ...preview, id: 1007, status: "cancelled" }]);
+    for (const ids of [[1005, 1006], [1005, 1007, 1006], [1007, 1005, 1006]]) {
+      const r = await ask("move", "many", { moves: ids.map((id) => ({ id, from: "pending", to: "processing" })) });
+      if (!("no" in r)) throw new Error("done");
+      /* one that was changed elsewhere speaks for them: the page has its newer stage then */
+      expect([r.no, r.id]).toEqual(ids.includes(1007) ? ["changed", "1007"] : ["no-stock", "1005"]);
+      const said = JSON.parse(JSON.stringify(r.more));
+      const outcome: Outcome = r.no === "changed" ? { result: "changed", said } : { result: "refused", code: r.no, said };
+      const whys = Object.fromEntries(ids.map((id) => [id, notMoved(outcome, id)]));
+      expect(whys[1005]).toEqual({ why: "no-stock", short: [{ name: "P1", qty: 2 }] });
+      expect(whys[1006]).toEqual({ why: "no-stock", short: [{ name: "P2", qty: 1 }] });
+      if (ids.includes(1007)) expect(whys[1007]).toEqual({ why: "changed", short: [] });
+    }
+  });
+
+  it("what the page reads of one order in an answer", () => {
+    const some: Outcome = { result: "ok", outcomes: { 1002: "no-stock" }, data: { short: { 1002: [{ name: "P1", qty: 2 }] } } };
+    expect([notMoved(some, 1001), notMoved(some, 1002)]).toEqual([null, { why: "no-stock", short: [{ name: "P1", qty: 2 }] }]);
+    expect(notMoved({ result: "refused", code: "return-open" }, 1001)).toEqual({ why: "return-open", short: [] });
+    expect(notMoved({ result: "changed" }, 1001)).toEqual({ why: "changed", short: [] });
+    expect(notMoved({ result: "offline" }, 1001)).toEqual({ why: "offline", short: [] });
+  });
+
+  it("many short of many products: every order names its own, and the answer stays short", async () => {
+    saved["seen-products"] = JSON.stringify(Array.from({ length: 30 }, (_, i) => product(i + 1, { quantity: 0 })));
+    const items = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, name: `P${i + 1}`, qty: 1, price: 1 }));
+    const ids = [1009, 1008, 1007, 1006, 1005];
+    write(ids.map((id) => ({ ...preview, id, items })));
+    const r = await ask("move", "many", { moves: ids.map((id) => ({ id, from: "pending", to: "processing" })) });
+    const short = ("no" in r ? r.more?.short : null) as Record<string, object[]>;
+    expect(ids.map((id) => short[id]?.length ?? 0)).toEqual([20, 20, 20, 14, 1]);
   });
 });
 

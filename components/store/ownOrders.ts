@@ -1,7 +1,7 @@
 import { ARCHIVE_BATCH, inArchive, type ArchiveSetting } from "../orderArchive";
 import { cleanDeleteReason, deleteReasonOk, everSale } from "../orderDeleteRule";
 import { highestOrderNumber, lastOrderNumber, ORDER_NUMBER_KEY, ORDER_NUMBER_START } from "../orderNumbers";
-import { sumLines, type StockLine } from "../orderStock";
+import { stockLines, sumLines, type StockLine } from "../orderStock";
 import { STATUS_KEYS, type InvoiceSettings, type StatusKey } from "../ordersContent";
 import { cleanOrder, countCouponUse, recordId, time, type Order } from "../records";
 import { countDiscountUses } from "../discounts";
@@ -10,6 +10,7 @@ import { cleanSetup } from "../safeAccount";
 import { holdsStockAfter } from "../safeOrder";
 import type { SavedSetup } from "../setup";
 import type { SalesTax } from "../diwan/platformSettings";
+import type { Outcome } from "./backend";
 import { hasExactly, isObject, TEMP_ID } from "./item";
 import type { ListRule, Row } from "./kinds";
 import { MANY, orderLines, orderStock, type OrderLine } from "./products";
@@ -201,11 +202,34 @@ export async function putOrder(held: OrderHeld, o: OwnOrder): Promise<void> {
 
 /* the most lines of each kind an answer names: it has to stay short enough to be kept with its change (server/store/change.ts) */
 const SAID_LINES = 75;
-/* some may be refused while the others are done; none done: the first one's reason */
-function answer(asked: number, refused: [id: number, why: string][], data: { short: StockLine[]; notBack: StockLine[] }): Did | Not {
-  const said = Object.fromEntries(Object.entries(data).flatMap(([k, lines]) => (lines.length ? [[k, sumLines(lines).slice(0, SAID_LINES)]] : [])));
-  if (refused.length === asked) return { no: refused[0][1], id: String(refused[0][0]), more: said };
-  return { ...(refused.length ? { outcomes: Object.fromEntries(refused) } : {}), data: said };
+/* and of one order: no message names more (orderStock.ts stockLines) */
+const SAID_OF_ONE = 20;
+type Refused = { id: number; why: string; short?: StockLine[] };
+/* some may be refused while the others are done, each with its own reason and the products it is short of (`short`, by
+   order number). None done: one that was changed elsewhere speaks first, as that answer brings his page up to date. */
+function answer(asked: number, refused: Refused[], notBack: StockLine[] = []): Did | Not {
+  const without = refused.filter((r) => r.short?.length);
+  const short: Record<string, StockLine[]> = {};
+  /* (one product at least of each) */
+  let room = Math.max(0, SAID_LINES - without.length);
+  for (const r of without) {
+    short[r.id] = sumLines(r.short ?? []).slice(0, Math.min(1 + room, SAID_OF_ONE));
+    room -= short[r.id].length - 1;
+  }
+  const said = { ...(without.length ? { short } : {}), ...(notBack.length ? { notBack: sumLines(notBack).slice(0, SAID_LINES) } : {}) };
+  const outcomes = Object.fromEntries(refused.map((r) => [r.id, r.why]));
+  if (refused.length < asked) return { ...(refused.length ? { outcomes } : {}), data: said };
+  const first = refused.find((r) => r.why === "changed") ?? refused[0];
+  return { no: first.why, id: String(first.id), more: { ...said, ...(asked > 1 ? { outcomes } : {}) } };
+}
+
+/** Why the order `id` of a move was not moved, as the answer says it, and the products it is short of; null: it was */
+export function notMoved(r: Outcome, id: number): { why?: string; short: StockLine[] } | null {
+  const said: Record<string, unknown> = r.result === "ok" ? { ...r.data, outcomes: r.outcomes } : ("said" in r && r.said) || {};
+  const own = (k: string): unknown => (isObject(said[k]) ? said[k][id] : undefined);
+  const why = own("outcomes");
+  if (r.result === "ok" && !why) return null;
+  return { why: typeof why === "string" ? why : r.result === "refused" ? r.code : r.result, short: stockLines(own("short")) };
 }
 
 /* an order's change written with its stock and its uses; too little stock: nothing is */
@@ -235,23 +259,21 @@ export const orderOps = {
       return numbersOk(String(v.id), v.moves.map((m: Row) => m.id), MOVE_BATCH) ? (v as MoveOp) : null;
     },
     async run(held: OrderHeld, op: MoveOp, { now, facts }: OrderCtx): Promise<Did | Not> {
-      const refused: [number, string][] = [];
-      const data = { short: [] as StockLine[], notBack: [] as StockLine[] };
+      const refused: Refused[] = [];
+      const notBack: StockLine[] = [];
       for (const { id, from, to } of op.moves) {
         const o = await findOrder(held, id);
         if (o?.status === to) continue;
         const why = o?.status !== from ? "changed" : facts.hold?.(o, to);
         if (!o || why) {
-          refused.push([id, why || "changed"]);
+          refused.push({ id, why: why || "changed" });
           continue;
         }
         const r = await change(held, o, ownMove(o, to, now), facts.coloursOff);
-        if ("short" in r) {
-          refused.push([id, "no-stock"]);
-          data.short.push(...r.short);
-        } else data.notBack.push(...r.notBack);
+        if ("short" in r) refused.push({ id, why: "no-stock", short: r.short });
+        else notBack.push(...r.notBack);
       }
-      return answer(op.moves.length, refused, data);
+      return answer(op.moves.length, refused, notBack);
     },
   },
   /** Never one that was a sale. The server asks its history too, before this. */
@@ -263,7 +285,7 @@ export const orderOps = {
       if (!o || o.status !== op.from) return { no: "changed" };
       if (everSale(o)) return { no: "sold" };
       const r = await change(held, o, ownDelete(o, cleanDeleteReason(op.reason), now), facts.coloursOff);
-      return answer(1, [], { short: [], notBack: "notBack" in r ? r.notBack : [] });
+      return answer(1, [], "notBack" in r ? r.notBack : []);
     },
   },
   /** The Undo of a delete, while it is still deleted and there is enough stock. Put back or moved since: "changed". */
@@ -283,14 +305,14 @@ export const orderOps = {
     async run(held: OrderHeld, op: ArchiveOp, { now, facts }: OrderCtx): Promise<Did | Not> {
       const setting = facts.archive ?? { on: false, hours: 0 };
       if (op.on && !setting.on) return { no: "off" };
-      const refused: [number, string][] = [];
+      const refused: Refused[] = [];
       for (const id of op.ids) {
         const o = await findOrder(held, id);
         const next = o && ownArchive(o, op.on, setting, now);
-        if (!next) refused.push([id, "changed"]);
+        if (!next) refused.push({ id, why: "changed" });
         else if (next !== o) await putOrder(held, next);
       }
-      return answer(op.ids.length, refused, { short: [], notBack: [] });
+      return answer(op.ids.length, refused);
     },
   },
 };

@@ -27,14 +27,15 @@ export type Said = { rev: number; now: number; versions: Partial<Record<Kind, { 
 /** What became of a change:
     - ok: kept. `gone`: it names pictures the server no longer has. `items`: the items it changed. `outcomes`: the ids of
       many that were not simply done;
-    - changed: the same thing was changed elsewhere since he saw it; nothing was kept, and the page has the newer value now;
+    - changed: the same thing was changed elsewhere since he saw it; nothing was kept, and the page has the newer value now.
+      `said`: of many, why each was not done;
     - refused: not kept. `code`: the server's word for why, `said`: what it says with it. `missing` and `why`: the store
       can't open yet, and what it needs. `picture`: why a picture in it could not be sent;
     - offline: there was no answer, twice. It may be done all the same;
     - failed: the server had an error of its own, twice, or could not say what became of it. It may be done all the same. */
 export type Outcome =
   | { result: "ok"; gone?: string[]; items?: Items; outcomes?: Record<string, string>; data: Record<string, unknown> }
-  | { result: "changed"; items?: Items }
+  | { result: "changed"; items?: Items; said?: Record<string, unknown> }
   | { result: "refused"; code?: string; said?: Record<string, unknown>; missing?: SellNeed[]; why?: SellWhy; picture?: Exclude<MediaProblem, "offline"> }
   | { result: "offline" | "failed" };
 /** `before`: an earlier press sent this same request, so this may be its answer, from then */
@@ -54,6 +55,8 @@ function itemsIn(v: unknown): Items {
 }
 /* said as { word: ids } */
 const outcomesIn = (v: unknown): Record<string, string> => Object.fromEntries(Object.entries(isObject(v) ? v : {}).flatMap(([word, ids]) => (Array.isArray(ids) ? ids : []).map((id) => [String(id), word])));
+/* what a "changed" says of each of many (ownOrders.ts answer) */
+const ofMany = (more?: Record<string, unknown>) => (isObject(more?.outcomes) ? { said: more } : {});
 const kindsIn = <T>(v: unknown, is: (x: unknown) => x is T): Partial<Record<Kind, T>> => Object.fromEntries(Object.entries(isObject(v) ? v : {}).filter((x): x is [string, T & {}] => isKind(x[0]) && is(x[1])));
 const isText = (x: unknown): x is string => typeof x === "string";
 const isStep = (x: unknown): x is { from: string; to: string } => isObject(x) && isText(x.from) && isText(x.to);
@@ -133,8 +136,8 @@ const server: Backend = {
     }
     if (r.status === 401 || d.result === "other-account") lostSession();
     if (r.status === 423) void bounceIfSuspended();
-    if (d.result === "changed") return { outcome: { result: "changed", ...withItems(said?.items) }, said };
     const { result, ...more } = d;
+    if (result === "changed") return { outcome: { result, ...withItems(said?.items), ...ofMany(more) }, said };
     return { outcome: { result: "refused", ...(isText(result) ? { code: result } : {}), ...(Object.keys(more).length ? { said: more } : {}), ...(result === "not-ready" ? needsOf(d) : null) } };
   },
 };
@@ -174,7 +177,7 @@ const local: Backend = {
       const op = ops.find((o) => o.id === did.id) ?? ops[0];
       const v = hereValue(keyOf(op.kind)) ?? "";
       const there = { values: {}, items: {}, ...(await savedNow(held, op, did.id ?? op.id)) };
-      return { outcome: { result: "changed", ...withItems(there.items) }, said: { rev: 0, now, versions: { [op.kind]: { from: v, to: v } }, ...there } };
+      return { outcome: { result: "changed", ...withItems(there.items), ...ofMany(did.more) }, said: { rev: 0, now, versions: { [op.kind]: { from: v, to: v } }, ...there } };
     }
     if (ops.some((o) => o.kind === "products")) await setupAfterProducts(held);
     const written = await held.written();

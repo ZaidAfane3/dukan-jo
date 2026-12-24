@@ -45,7 +45,7 @@ import { useDemo } from "./demoSandbox";
 import type { Outcome } from "./store/backend";
 import type { ManualForm } from "./store/manualOrder";
 import { changedOutside, reload as reloadKinds, send, undone, useKind } from "./store/memory";
-import { MOVE_BATCH, ownArchive, ownMove } from "./store/ownOrders";
+import { MOVE_BATCH, notMoved, ownArchive, ownMove } from "./store/ownOrders";
 import { MANY } from "./store/products";
 import { KindFailed, notKept } from "./store/words";
 import { createPortal } from "react-dom";
@@ -575,12 +575,13 @@ export function Orders() {
   /* each store order's latest status change: an older one that fails never puts its status back over a newer one */
   const changeSeq = useRef(new Map<string, number>());
   const off = (st: StatusKey) => st === "cancelled" || st === "refunded";
-  /* why a change of his own orders was not made. `code`: the word for one of many. */
-  const ownWhy = (r: Outcome, code?: string): string => {
-    if (r.result === "offline") return notKept[lang].offline;
-    const why = code ?? (r.result === "changed" ? "changed" : r.result === "refused" ? r.code : undefined);
-    if (why === "no-stock") return shortText(stockLines(r.result === "ok" ? r.data.short : r.result === "refused" ? r.said?.short : null), lang);
-    return why === "changed" ? o.statusChanged : why === "returned" ? o.statusReturned : why === "return-open" ? o.statusReturnOpen : o.statusFailed;
+  /* why the order `id` of his own was not moved, itself of the many moved with it; null: it was */
+  const ownWhy = (r: Outcome, id: number): string | null => {
+    const not = notMoved(r, id);
+    if (!not) return null;
+    const { why, short } = not;
+    if (why === "no-stock") return shortText(short, lang);
+    return why === "offline" ? notKept[lang].offline : why === "changed" ? o.statusChanged : why === "returned" ? o.statusReturned : why === "return-open" ? o.statusReturnOpen : o.statusFailed;
   };
   /* His own orders moved, all in one change (parts of MOVE_BATCH). An order from his store preview takes its stock once he
      confirms it and gives it back when he cancels it, in the same change (store/ownOrders.ts). Gives what setOrderStatus
@@ -608,8 +609,7 @@ export function Orders() {
       const notBack = r.result === "ok" ? stockLines(r.data.notBack) : [];
       stuck.push(...notBack);
       for (const { x } of part) {
-        const code = r.result === "ok" ? r.outcomes?.[x.id] : undefined;
-        const why = r.result === "ok" && !code ? null : ownWhy(r, code);
+        const why = ownWhy(r, x.id);
         holds.answered(keyOf(x), why === null);
         out.push({ x, why });
         if (why) setNotice({ key: keyOf(x), text: why });

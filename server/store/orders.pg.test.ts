@@ -298,11 +298,17 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     const s = await store();
     const [a, b] = [await numbered(preview(s, { value: { lines: [{ id: 1, qty: 15 }] }, expect: 150 })), await numbered(preview(s, { value: { lines: [{ id: 1, qty: 6 }], code: "TEN10" }, expect: 54 }))];
     const r = await ask(s, "move", "many", { moves: [{ id: a, from: "pending", to: "processing" }, { id: b, from: "pending", to: "processing" }] });
-    expect(r).toMatchObject({ status: 200, body: { data: { short: [{ name: "Oud" }] } } });
+    expect(r).toMatchObject({ status: 200, body: { data: { short: { [b]: [{ name: "Oud" }] } } } });
     expect(JSON.stringify(r.body.outcomes)).toContain("no-stock");
     expect([(await order(s, a)).status, (await order(s, b)).status, await stock(s)]).toEqual(["processing", "pending", 5]);
     const before = await everything(s);
-    expect(await move(s, b, "pending", "processing")).toMatchObject({ status: 409, body: { result: "no-stock", id: String(b), short: [{ name: "Oud" }] } });
+    expect(await move(s, b, "pending", "processing")).toMatchObject({ status: 409, body: { result: "no-stock", id: String(b), short: { [b]: [{ name: "Oud" }] } } });
+    expect(await ask(s, "move", "many", { moves: [{ id: b, from: "pending", to: "processing" }, { id: a, from: "pending", to: "processing" }] })).toMatchObject({ status: 200 });
+    /* none of many done: each its own reason, and the one changed elsewhere with its newer stage */
+    expect(await ask(s, "move", "many", { moves: [{ id: b, from: "pending", to: "processing" }, { id: a, from: "pending", to: "shipping" }] })).toMatchObject({
+      status: 409,
+      body: { result: "changed", id: String(a), outcomes: { [a]: "changed", [b]: "no-stock" }, short: { [b]: [{ name: "Oud" }] }, items: { orders: [{ id: String(a), value: { status: "processing" } }] } },
+    });
     expect(await everything(s)).toEqual(before);
     await sound(s);
   });
