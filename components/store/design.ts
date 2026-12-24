@@ -152,6 +152,9 @@ export type DesignOp =
       was put on with, in one. His first one is the setup's last step, and leaves the store closed until he opens it. */
   | { op: "publish"; kind: "design"; id: "main"; v: string; config: StorefrontConfig; identity?: { was: IdentityPart; set: IdentityPart }; pages?: PageChanges; theme?: string }
   | { op: "language"; kind: "design"; id: "main"; was: StoreLanguage; set: StoreLanguage }
+  /** the setup's WhatsApp, sent after the change of it: a live store shows the one in its footer. A draft takes it as the
+      designer opens it (designer/setupFill.ts). */
+  | { op: "whatsapp"; kind: "design"; id: "main" }
   /** the design of a store not live yet. `pages`, `theme`: saved for real, and in use. `trying`: a theme is only tried, so
       the one in use keeps its look. */
   | { op: "keep"; kind: "draft"; id: "kept"; v: string; body: DraftBody; pages?: PageChanges; theme?: string; trying?: true }
@@ -462,6 +465,15 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
         return { draft: draft.kept ? { ...draft, kept: body(draft.kept), work } : { ...draft, work, language: set } };
       },
     }),
+    whatsapp: rule<Of<"design", "whatsapp">>({
+      read: (v) => hasExactly(v, ["op", "kind", "id"]) && v.id === "main",
+      needs: () => ["design", "setup"],
+      run({ design: { config }, setup }) {
+        const whatsapp = setup.whatsapp ?? "";
+        if (!config || savedPhone(config.footer.whatsapp ?? "") === whatsapp) return {};
+        return { design: { config: { ...config, footer: { ...config.footer, whatsapp: whatsapp ? `+962 ${shownMobile(whatsapp)}` : "" } } } };
+      },
+    }),
   },
   draft: {
     keep: rule<Of<"draft", "keep">>({
@@ -735,7 +747,8 @@ export const pagesOps = opsOf("pages");
     server put right. Nothing when the page lacks a value the op goes by: it is read again. */
 export function designMine(op: DesignOp): (had: Partial<DesignValues>, r: { now: number; data: Row }) => Partial<DesignValues> {
   return (had, { now, data }) => {
-    if (data.fixed === null || !ruleOf(op as unknown as Row)?.needs(op as unknown as Row).every((k) => had[k])) return {};
+    /* that one goes by the setup as the change beside it left it */
+    if (op.op === "whatsapp" || data.fixed === null || !ruleOf(op as unknown as Row)?.needs(op as unknown as Row).every((k) => had[k])) return {};
     /* it was kept, so its themes are there and his; the one that `leave` takes off is not */
     const done = runDesignOp(had as DesignValues, op, { known: () => true, owns: () => op.op !== "leave", now, fixed: isObject(data.fixed) ? data.fixed : {} });
     if ("no" in done) return {};

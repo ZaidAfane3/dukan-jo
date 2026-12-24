@@ -583,6 +583,13 @@ describe.skipIf(!ok)("the design, its draft, its pages and its themes on a local
     });
   });
 
+  it("the setup's WhatsApp goes in a live store's footer, closed or open as it was", async () => {
+    const s = await live({ "seen-setup": { ...SETUP, whatsapp: "+962781234567" } });
+    await did(s, { op: "whatsapp", kind: "design", id: "main" });
+    expect((await kept(s, "seen-storefront")).footer.whatsapp).toBe("+962 781234567");
+    expect((await whole(s)).shop).toMatchObject({ published: true, paused: false });
+  });
+
   it("a kind whose pages still save the old way is refused here, asked for or changed", async () => {
     const { SOON } = await import("@/components/store/kinds");
     const s = await live();

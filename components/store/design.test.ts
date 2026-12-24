@@ -288,6 +288,26 @@ describe("the store's language", () => {
   });
 });
 
+it("the setup's WhatsApp goes in a live store's footer, and nowhere else", async () => {
+  const op: DesignOp = { op: "whatsapp", kind: "design", id: "main" };
+  draft({ config: DRAFT }, { config: WORK });
+  put("setup", { ...SETUP, whatsapp: "+962781234567" });
+  expect(await ask(op), "not live").toEqual({ wrote: [] });
+  live();
+  const had = all();
+  expect(await ask(op)).toEqual({ wrote: ["design"] });
+  expect(published().footer.whatsapp).toBe("+962 781234567");
+  expect(await ask(op), "sent again").toEqual({ wrote: [] });
+  /* the same number written another way is no difference */
+  put("design", { config: design("live", { wa: "0781234567" }) });
+  expect(await ask(op)).toEqual({ wrote: [] });
+  put("setup", { ...SETUP, whatsapp: "" });
+  expect(await ask(op)).toEqual({ wrote: ["design"] });
+  expect(published().footer.whatsapp).toBe("");
+  /* the page reads the design again: its setup may be from before */
+  expect(designMine(op)(had, { now: NOW, data: {} })).toEqual({});
+});
+
 describe("the draft", () => {
   const keep = (o: object = {}, body: object = {}) => ({ op: "keep", kind: "draft", id: "kept", v: v("draft"), body: { config: DRAFT, identity: shown, ...body }, ...o }) as DesignOp;
   const work = (body: object = {}, seen = v("draft")) => ({ op: "work", kind: "draft", id: "work", v: seen, body: { config: WORK, identity: shown, ...body } }) as DesignOp;
