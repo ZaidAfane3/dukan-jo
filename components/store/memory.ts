@@ -261,7 +261,9 @@ const rereading = new Map<Kind, Promise<void>>();
 function apply(said: Said, data: Record<string, unknown>, mine: SendOptions["mine"]) {
   const kinds = EVERY_KIND.filter((k) => said.versions[k] && newer(k, said.rev));
   const fits = kinds.filter((k) => slot(k).state === "ready" && slot(k).v === said.versions[k]?.from);
-  const his = mine?.(Object.fromEntries(fits.map((k) => [k, slot(k).value])), { now: said.now, data }) ?? {};
+  /* what it goes by too: the values here the answer does not name are as he sent it from */
+  const had = EVERY_KIND.filter((k) => fits.includes(k) || (slot(k).state === "ready" && !said.versions[k]));
+  const his = mine?.(Object.fromEntries(had.map((k) => [k, slot(k).value])), { now: said.now, data }) ?? {};
   const old: Kind[] = [];
   for (const k of kinds) {
     const to = said.versions[k]?.to ?? null;
