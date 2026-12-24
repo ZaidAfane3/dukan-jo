@@ -1,10 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { notificationLink, type AppNotification } from "./notifications";
-import { demoSeed, TOUR_CARTS_KEY, TOUR_RETURNS_KEY, type TourCart } from "./demoData";
+import { demoSeed, tourVisitStats, TOUR_CARTS_KEY, TOUR_RETURNS_KEY, type TourCart } from "./demoData";
 
 /* The platform tour shows every dashboard feature with sample data (owner, 18 Dec 2026): these check that the made-up
    store has what the pages need, in both languages. */
 const DAY = 86_400_000;
+
+it("the bars of the tour's last hour add up to its visitors, at any hour", () => {
+  for (let h = 0; h < 24; h++) {
+    const { lastHour, minutes } = tourVisitStats(Date.UTC(2026, 11, 24, h, 7));
+    expect(minutes).toHaveLength(12);
+    expect(Math.min(...minutes)).toBeGreaterThanOrEqual(0);
+    expect(minutes.reduce((a, b) => a + b, 0)).toBe(lastHour.visitors);
+  }
+});
 
 describe.each(["ar", "en"] as const)("demoSeed (%s)", (lang) => {
   const seed = demoSeed(lang);

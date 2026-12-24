@@ -74,8 +74,9 @@
 .pp-field.bad { border-color: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 14%, transparent); }
 .pp-search .pp-field { border-radius: 999px; padding-inline-start: 40px; height: 42px; background: var(--soft); border-color: transparent; }
 .pp-search .pp-field:focus { background: var(--white); }
-.pp-row2 { display: flex; gap: 8px; align-items: center; }
-.pp-fw { position: relative; flex: 1; min-width: 0; }
+.pp-row2 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* a filter that is on takes a line of its own: beside the others there was no room for its name */
+.pp-fw { position: relative; flex: 1 0 100%; min-width: 0; }
 .pp-fbtn { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px solid var(--line); background: var(--white); border-radius: 999px; padding: 8px 12px; font: 600 12.5px/1.2 var(--display); color: var(--ink); transition: border-color 0.25s var(--ease); }
 .pp-fw.is-all { flex: none; }
 .pp-fw.is-all .pp-fbtn { width: 38px; height: 38px; padding: 0; justify-content: center; }
@@ -140,7 +141,7 @@
 .pp-arch { display: grid; place-items: center; margin-bottom: 4px; }
 
 /* ---------- the editor ---------- */
-.pp-ed { display: grid; gap: 14px; min-width: 0; animation: pprise 0.5s 0.08s var(--ease) both; }
+.pp-ed { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; animation: pprise 0.5s 0.08s var(--ease) both; }
 /* on a wide screen the form scrolls inside its own column, next to the list, not the whole page */
 @media (min-width: 1100px) {
   /* its scrollbar (DashScrollbars.tsx, at the box's inline end) gets its own lane beside the cards, never over their edge */

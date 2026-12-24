@@ -648,7 +648,10 @@ export function tourVisitStats(nowMs = Date.now()): VisitStats {
   const monthDays = new Date(today).getUTCDate() - 1;
   const lastHour = Math.max(4, Math.round((dayVisits(0) * hourShare[hourNow]) / shareSum));
   const rm = series(Math.floor(nowMs / (5 * 60_000)));
-  const minutes = Array.from({ length: 12 }, () => Math.max(0, Math.round((lastHour / 12) * (0.4 + rm() * 1.2))));
+  /* the hour's visitors shared out over its twelve bars, so the bars add up to the number over them */
+  const shares = Array.from({ length: 12 }, () => 0.4 + rm() * 1.2);
+  const upTo = (i: number) => Math.round((counts(lastHour).visitors * shares.slice(0, i).reduce((a, b) => a + b, 0)) / shares.reduce((a, b) => a + b, 0));
+  const minutes = shares.map((_, i) => upTo(i + 1) - upTo(i));
   const hours = Array.from({ length: 24 }, (_, i) => {
     const at = Math.floor(nowMs / HOUR) * HOUR - (23 - i) * HOUR;
     const h = jordanHour(at);
