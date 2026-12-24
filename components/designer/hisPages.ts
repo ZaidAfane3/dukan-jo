@@ -1,4 +1,5 @@
-import { loadSaved as loadSavedPages, type InfoPage } from "../InfoPages";
+import type { InfoPage } from "../InfoPages";
+import { loadSaved as loadSavedPages } from "../infoPagesStore";
 import { keptPageChanges, pageChanges, withPageChanges, type PageChanges } from "../pageChanges";
 
 /* His pages in the draft are the saved pages with his changes on top. The saved pages they were made from are remembered

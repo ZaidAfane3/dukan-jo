@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadDiscounts, loadFreeDelivery } from "./freeDeliveryStore";
 import { guestStore } from "./guestFixture";
-import { load, loadSaved, savePages } from "./InfoPages";
+import { load, loadSaved, savePages } from "./infoPagesStore";
 import { canSendPictures } from "./media";
 import { accountPhone, loadSetup } from "./setup";
 import { cleanCoupon, cleanProduct, type Coupon, type Product } from "./records";

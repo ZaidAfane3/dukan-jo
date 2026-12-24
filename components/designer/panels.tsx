@@ -55,7 +55,8 @@ import { designLanguage, headerWithLanguage, STORE_LANGUAGE_WORDS, STORE_LANGUAG
 import { orderPays, savedPays } from "../safeOrder";
 import { usePlan } from "../planClient";
 import { planLockWords } from "../PlanLock";
-import { load as loadInfoPages, type InfoPage } from "../InfoPages";
+import type { InfoPage } from "../InfoPages";
+import { load as loadInfoPages } from "../infoPagesStore";
 import { bannerSurface, cardGround, dimOn, footerColors, footerNameSize, hex, inkOn, legibleOn, readsOn } from "../storefront/footerColors";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "../storefront/lightPage";
 import { langOr } from "../langs";

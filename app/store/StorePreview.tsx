@@ -23,7 +23,7 @@ import { demoActive } from "@/components/demoSandbox";
 import { usePublicSettings } from "@/components/platformPublic";
 import { storeOnlyLang } from "@/components/storeEnglish";
 import { DESIGN_NOW_CHANGED, designFromOpener, inDesignerFrame, type DesignNow } from "@/components/storefront/designNow";
-import { setDesignerPages } from "@/components/InfoPages";
+import { setDesignerPages } from "@/components/infoPagesStore";
 import { staffStorePage } from "@/components/staffStore";
 
 const banner = {

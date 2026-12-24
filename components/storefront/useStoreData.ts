@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { accountPhone, defaultStoreName, loadSetup } from "../setup";
-import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
+import { load as loadPages, pagesScope, starterPages } from "../infoPagesStore";
 import { publicSettings, usePublicSettings } from "../platformPublic";
 import { legalOf, pagesForShow, starterLegalPages, type LegalPage, type PublicSettings } from "../diwan/platformSettings";
 import { richEmpty, type RichBi, type RichDoc } from "../richDoc";
