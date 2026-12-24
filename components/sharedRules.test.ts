@@ -53,7 +53,7 @@ describe("written once", () => {
       found(/\* ?1_?000\) ?\/ ?1_?000/, {
         "components/moneyText.ts": "its home",
         "components/safeDesign.ts": "a picture's zoom and place",
-        "components/storefront/sections.tsx": "a sticker's scale",
+        "components/storefront/MoveTools.tsx": "a sticker's scale",
       }),
     ).toEqual([]);
     expect(found(/(total|price|amount|sales|fee|pays|sum)\w*\)?\.toFixed\(/i)).toEqual([]);
@@ -66,7 +66,7 @@ describe("written once", () => {
   it("order words come from orderWords.ts", () => {
     /* a list of status words made again: two of them given beside their keys on one line */
     expect(found(/\bprocessing: ?["[{(].*\bdelivered: ?["[{(]/, { "components/orderWords.ts": "its home", "components/orderNoticeRules.ts": "names steps, no words" })).toEqual([]);
-    expect(found(/(cash|cod): ?["'][^"']*(Cash on|عند الاستلام).*cliq: ?["']/i, { "components/orderWords.ts": "its home", "components/storefront/sections.tsx": "the end of the sentence «ادفع ...», one way to pay only" })).toEqual([]);
+    expect(found(/(cash|cod): ?["'][^"']*(Cash on|عند الاستلام).*cliq: ?["']/i, { "components/orderWords.ts": "its home", "components/storefront/promises.ts": "the end of the sentence «ادفع ...», one way to pay only" })).toEqual([]);
   });
 
   it("a name in the other language stays on its line's side (.cut-end), whatever its first letter", () => {

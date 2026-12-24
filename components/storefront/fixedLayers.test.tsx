@@ -24,12 +24,12 @@ describe("the store's root is never a size container", () => {
   });
   it("no size in the store asks the root for a container's width: only the banners, which are containers themselves", () => {
     expect(file("./StorefrontTheme.tsx")).not.toMatch(/\dcq[wihb]/);
-    const uses = file("./sections.tsx").split(/\r?\n/).filter((l) => /(\d|\})cq(w|i|h|b|min|max)\b/.test(l));
+    const uses = ["./sections.tsx", "./sectionBase.tsx", "./Hero.tsx", "./Banners.tsx"].map(file).join("\n").split(/\r?\n/).filter((l) => /(\d|\})cq(w|i|h|b|min|max)\b/.test(l));
     /* 50cqi: the group of pictures in a one-colour card takes half of that card on a phone; the card around it is the
        container (the next check) */
     const inCard = "min(5.5rem, calc((50cqi + ";
     for (const l of uses) if (!l.includes(inCard)) expect(l).toMatch(/177\.78cqh|56\.25cqw|const fitTitle/);
-    const code = file("./sections.tsx");
+    const code = file("./Banners.tsx");
     const card = code.slice(code.indexOf('if (b.variant === "card") {'), code.indexOf(inCard));
     expect(card).toMatch(/<div key=\{n\} data-item=\{itemOf\(b\)\} className=\{`[^`]*\[container-type:inline-size\]/);
   });
