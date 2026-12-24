@@ -345,7 +345,9 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
       await held.query("BEGIN");
       await (await import("@/server/storeOrders")).shopLock(held, s.id);
       for (const c of [["goal", { amount: 0 }, { amount: 1 }], ["qr", { logo: false }, { logo: true }], ["qr", { color: "ink" }, { color: "brand" }], ["invoice", { customTitle: "" }, { customTitle: "A" }]] as [string, object, object][]) all.push(change(s, ...c));
-      await vi.waitFor(async () => expect((await pool.query(`SELECT count(*)::int AS n FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND classid = 71002 AND NOT granted`)).rows[0].n).toBe(4), { timeout: 5000 });
+      await vi.waitFor(async () => expect((await pool.query(`SELECT count(*)::int AS n FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND classid = 71002 AND NOT granted`)).rows[0].n).toBe(2), { timeout: 5000 });
+      /* two hold a connection for the lock, the other two wait for theirs (server/storeLine.ts) */
+      await vi.waitFor(() => expect((globalThis as unknown as { __bastahStoreLines: Map<string, { waiting: unknown[] }> }).__bastahStoreLines.get(s.id)?.waiting).toHaveLength(2), { timeout: 5000 });
       expect(await change(s, "invoice", { thanksText: "" }, { thanksText: "B" }, key)).toEqual({ status: 429, body: { result: "slow-down" } });
       /* no other store waits for it */
       expect((await change(other, "goal", { amount: 0 }, { amount: 1 })).status).toBe(200);
