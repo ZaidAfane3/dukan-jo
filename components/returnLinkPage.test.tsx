@@ -45,4 +45,13 @@ describe("a paused store", () => {
     await page.allReady;
     expect(await new Response(page).text()).toContain("المتجر مغلق مؤقتًا");
   });
+  it("closed or not open yet, a store in one language says it in that language from the first drawing", () => {
+    const ARABIC = /[؀-ۿ]/;
+    for (const one of [{ ...paused, message: { en: "Back on Sunday", ar: "نعود الأحد" } }, { status: "soon" as const, name: "Rose shop" }]) {
+      expect(draw(<PublicStore store={{ ...one, onlyLang: "en" }} />).replace(/<[^>]*>/g, "")).not.toMatch(ARABIC);
+      expect(draw(<PublicStore store={{ ...one, onlyLang: "ar" }} />)).toMatch(ARABIC);
+      expect(draw(<PublicStore store={one} />)).toMatch(ARABIC);
+    }
+    expect(draw(<PublicStore store={{ ...paused, message: { en: "Back on Sunday", ar: "نعود الأحد" }, onlyLang: "en" }} />)).toContain("Back on Sunday");
+  });
 });

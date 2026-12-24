@@ -10,7 +10,7 @@ import {
   RETURN_NOTE_MAX, RETURN_PHOTOS, type ReturnLine, type ReturnPay, type ReturnReason, type ReturnsSetting, type ReturnState, type StoreReturns, returnUsed,
 } from "@/components/returnRules";
 import { cleanLine, cleanLines, NO_NAME, safeStoredImage, visibleLength } from "@/components/safe";
-import { lineColour, productId, stockNotBack, takeStock, tookColoursOf, type LineColour } from "@/components/safeOrder";
+import { lineColour, productId, soldKept, stockNotBack, takeStock, tookColoursOf, type LineColour } from "@/components/safeOrder";
 import { saleState, type CountedOrder } from "@/components/storeNumbers";
 import { stockMoves } from "@/components/reportFacts";
 import { SITE_HOST } from "@/components/siteAddress";
@@ -621,7 +621,7 @@ export async function receiveReturn(accountId: string, id: string, stock: unknow
     let moved = false;
     if (o.source === "store") {
       const items = o.raw.map((x) => (isObj(x) ? { ...x } : x));
-      const back: { id: unknown; name: string; qty: number; took: number; size?: string; colour?: LineColour; tookColours?: Record<string, number> }[] = [];
+      const back: { id: unknown; name: string; qty: number; took: number; sold: number; size?: string; colour?: LineColour; tookColours?: Record<string, number> }[] = [];
       for (const l of next) {
         const it = items[l.i];
         if (!isObj(it)) return { result: "invalid" };
@@ -633,10 +633,14 @@ export async function receiveReturn(accountId: string, id: string, stock: unknow
         const give = Math.min(l.q, took);
         const colour = lineColour(it.colour);
         const from = colour ? null : tookColoursOf(it.tookColours);
-        if (l.stock && give > 0)
-          back.push({ id: it.id, name: String(it.name ?? ""), qty: -give, took: give, ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(colour ? { colour } : {}), ...(from ? { tookColours: from } : {}) });
+        /* and what they counted as sold online (safeOrder soldOf: a product with no limit counts, with nothing taken) */
+        const sold = !o.stockTaken ? 0 : soldKept(it, had, took);
+        const unsold = Math.min(l.q, sold);
+        if (l.stock && (give > 0 || unsold > 0))
+          back.push({ id: it.id, name: String(it.name ?? ""), qty: -give, took: give, sold: -unsold, ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(colour ? { colour } : {}), ...(from ? { tookColours: from } : {}) });
         it.returned = was + l.q;
         it.took = took - give;
+        if (typeof it.sold === "number") it.sold = sold - unsold;
         /* a line with no colour: what each colour still holds of it, in the order takeStock gives them back */
         if (from) {
           let rest = give;

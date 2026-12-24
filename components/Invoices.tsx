@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
-import { INVOICE_SEND_AT, defaultInvoice, invoiceCopy, invoiceWords, ordersCopy, type InvoiceSettings, type Pos, type StatusKey } from "./ordersContent";
+import { INVOICE_SEND_AT, defaultInvoice, invoiceCopy, invoiceIn, invoiceWords, ordersCopy, type InvoiceSettings, type Pos, type StatusKey } from "./ordersContent";
 import { usePrefs } from "./Prefs";
 import { pickPicture } from "./designer/image";
 import { PictureDrop } from "./FileDrop";
@@ -24,6 +24,7 @@ import { KindFailed, notKept } from "./store/words";
 import { InvoiceShape } from "./DashSkeleton";
 import { useReturnDays } from "./storeReturnsNow";
 import { InvoiceSheet, sampleSheet } from "./InvoiceSheet";
+import { useStoreLanguage, useStoreLanguageWaits } from "./storefront/storeLanguageNow";
 import { INVOICE_MAX } from "./records";
 
 /* «تخصيص الفواتير»: the settings of the merchant's one invoice, the A4 invoice, with a live preview beside them. Built from
@@ -228,8 +229,11 @@ export function Invoices() {
   const returnDays = useReturnDays();
   /* and names his first products */
   const products = useKind("products").value;
+  /* as his customers get it: in the language he chose for it, else his store's */
+  const shown = invoiceIn(s, useStoreLanguage());
+  const waits = useStoreLanguageWaits() && !s.invoiceLang;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const sample = useMemo(() => (ready ? sampleSheet(s.invoiceLang) : null), [ready, s.invoiceLang, returnDays, setup, products]);
+  const sample = useMemo(() => (ready && !waits ? sampleSheet(shown.invoiceLang) : null), [ready, waits, shown.invoiceLang, returnDays, setup, products]);
 
   /* only this page can put its settings back: its undo goes when it closes */
   useEffect(() => () => dropUndos("invoices"), []);
@@ -284,7 +288,7 @@ export function Invoices() {
 
   const sendAt = s.sendStatuses[s.sendStatuses.length - 1] ?? "delivered";
   /* the invoice's own words, in its language, never the page's */
-  const { thanks: thanksPh, title: titlePh } = invoiceWords[s.invoiceLang];
+  const { thanks: thanksPh, title: titlePh } = invoiceWords[shown.invoiceLang];
 
   return (
     <div className="dash min-h-screen bg-page">
@@ -349,7 +353,7 @@ export function Invoices() {
               </div>
               <div>
                 <p className={label}>{c.language}</p>
-                <Seg label={c.language} value={s.invoiceLang} options={[["ar", c.langs[0]], ["en", c.langs[1]]]} onChange={(v) => set("invoiceLang", v)} />
+                <Seg label={c.language} value={shown.invoiceLang} options={[["ar", c.langs[0]], ["en", c.langs[1]]]} onChange={(v) => set("invoiceLang", v)} />
               </div>
               {/* off to start with; on opens its box (owner, 9 Dec) */}
               <div className={group}>
@@ -452,7 +456,7 @@ export function Invoices() {
             <h2 className="text-[16px] font-bold">{c.preview}</h2>
             <p className="text-[12px] text-muted">{c.sampleNote}</p>
             <div className="max-h-[calc(100vh-190px)] overflow-auto rounded-[18px] bg-[repeating-linear-gradient(135deg,transparent_0_10px,rgb(var(--fg)/0.06)_10px_11px)] p-4 [scrollbar-width:thin] max-[1100px]:max-h-none max-[620px]:p-2">
-              {sample && <InvoiceSheet s={s} data={sample} marks={marks} />}
+              {sample && <InvoiceSheet s={shown} data={sample} marks={marks} />}
             </div>
           </aside>
         </div>

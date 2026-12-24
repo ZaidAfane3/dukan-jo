@@ -1,4 +1,6 @@
 import type { Lang } from "./content";
+import { langOr } from "./langs";
+import type { StoreLanguage } from "./storeEnglish";
 
 /* The orders' statuses and what an invoice's settings are, apart from the dashboard's words (ordersContent.ts): the rules
    every page and the server share read only this */
@@ -9,7 +11,8 @@ export type StatusKey = (typeof STATUS_KEYS)[number];
 export type InvoiceSettings = {
   /* the invoice's title: empty is «فاتورة» / "Invoice" in the invoice's language */
   customTitle: string;
-  invoiceLang: Lang;
+  /* the language he chose for it; "" while he chose none: the store's (invoiceIn) */
+  invoiceLang: Lang | "";
   storeName: string;
   /* the seller's sales tax number, for stores registered for sales tax (digits only, may be empty); shown only with taxOn */
   taxOn: boolean;
@@ -49,6 +52,11 @@ export type InvoiceSettings = {
   stampPos: Pos;
 };
 
+/** The settings an invoice is drawn with: in the language he chose for it, else the store's one language, Arabic for a
+    store in both */
+export type ShownInvoice = InvoiceSettings & { invoiceLang: Lang };
+export const invoiceIn = (s: InvoiceSettings, store: StoreLanguage): ShownInvoice => ({ ...s, invoiceLang: s.invoiceLang || langOr(store) });
+
 /** Where the merchant's invoice settings are kept (synced to his account with his other store data, and read by the
     server for the invoice emails and their invoice page, server/invoiceEmails.ts) */
 export const INVOICE_KEY = "seen-invoice";
@@ -60,7 +68,7 @@ export const INVOICE_SEND_AT = ["processing", "shipping", "delivered"] as const 
 
 export const defaultInvoice: InvoiceSettings = {
   customTitle: "",
-  invoiceLang: "ar",
+  invoiceLang: "",
   storeName: "",
   taxOn: false,
   taxNumber: "",

@@ -7,7 +7,7 @@ import { WAY_WORDS, merchantStatuses } from "./orderWords";
 
 /* Copy for the Orders and Invoice customization pages, and the words printed on the A4 invoice. */
 
-export { STATUS_KEYS, INVOICE_KEY, INVOICE_SEND_AT, defaultInvoice, type InvoiceSettings, type Pos, type StatusKey } from "./orderKeys";
+export { STATUS_KEYS, INVOICE_KEY, INVOICE_SEND_AT, defaultInvoice, invoiceIn, type InvoiceSettings, type ShownInvoice, type Pos, type StatusKey } from "./orderKeys";
 
 /** The four stages of the order board, in order: an order moves one stage at a time (Orders.tsx). Cancelled and refunded
     are not on the board (owner decides, 13 Dec 2026: they stay as statuses, reached from the order panel). */

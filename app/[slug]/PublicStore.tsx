@@ -85,12 +85,13 @@ export function PublicStore({ store, view, phone, lang: firstLang, skeleton = fa
   /* a store in one language, Arabic or English (its «لغة المتجر» / "Store language": components/storeEnglish.ts), puts the
      page itself in it too (its language and direction), quietly: the visitor's own choice of language is kept for the
      rest of the site */
-  const onlyLang = store.status === "open" ? store.onlyLang : returns?.onlyLang;
+  const onlyLang = store.status === "unavailable" ? undefined : store.onlyLang;
+  const said = onlyLang ?? lang;
   useEffect(() => {
     if (onlyLang && lang !== onlyLang) setLang(onlyLang, { quiet: true });
   }, [onlyLang, lang, setLang]);
   if (store.status === "unavailable") return <Notice kind="unavailable" lang={lang} />;
-  if (store.status === "soon") return <Notice kind="soon" name={store.name} lang={lang} />;
+  if (store.status === "soon") return <Notice kind="soon" name={store.name} lang={said} />;
   if (store.status === "paused") {
     if (returns)
       return (
@@ -98,7 +99,7 @@ export function PublicStore({ store, view, phone, lang: firstLang, skeleton = fa
           <PausedReturns store={returns} />
         </Suspense>
       );
-    return <MaintenancePage lang={lang} name={store.name} message={store.message[lang]} />;
+    return <MaintenancePage lang={said} name={store.name} message={store.message[said]} />;
   }
   return <OpenStore store={store} view={view} phone={phone} lang={firstLang} skeleton={skeleton} clock={clock} />;
 }

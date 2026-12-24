@@ -742,4 +742,38 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect((await open()).returnDays).toBeUndefined();
     await setReturns();
   });
+
+  it("best selling counts a product with no limit, and a cancel or a return takes off what was counted", async () => {
+    const { setStoreOrderStatus } = await import("./storeOrders");
+    const s = await store();
+    /* the second product has no limit */
+    await pool.query(`UPDATE store_data SET value = replace(value, '"price":5,"quantity":20', '"price":5,"unlimited":true,"quantity":0') WHERE account_id = $1 AND key = 'seen-products'`, [s.id]);
+    const read = async () => JSON.parse((await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [s.id])).rows[0].value) as { quantity: number; soldOnline?: Record<string, number> }[];
+    const counted = async () => (await read()).map((p) => p.soldOnline?.[""] ?? 0);
+    const items = async (o: Placed) => (await pool.query(`SELECT items FROM store_orders WHERE id = $1`, [o.id])).rows[0].items as { took?: number; sold?: number }[];
+    const a = await order(s, [{ id: 2, qty: 4 }, { id: 1, qty: 2 }]);
+    expect(await counted()).toEqual([2, 4, 0]);
+    expect((await items(a)).map((x) => [x.took, x.sold])).toEqual([[0, 4], [2, undefined]]);
+    expect((await read())[1].quantity).toBe(0);
+
+    /* cancelled: exactly its own pieces off */
+    const b = await order(s, [{ id: 2, qty: 3 }], false);
+    expect(await setStoreOrderStatus(s.id, b.id, "processing")).toMatchObject({ result: "ok" });
+    expect(await counted()).toEqual([2, 7, 0]);
+    expect(await setStoreOrderStatus(s.id, b.id, "cancelled")).toMatchObject({ result: "ok" });
+    expect(await counted()).toEqual([2, 4, 0]);
+
+    /* one confirmed before this counted nothing for it, so its cancel takes nothing off */
+    const old = await order(s, [{ id: 2, qty: 2 }], false);
+    expect(await setStoreOrderStatus(s.id, old.id, "processing")).toMatchObject({ result: "ok" });
+    await pool.query(`UPDATE store_orders SET items = jsonb_set(items, '{0}', (items->0) - 'sold') WHERE id = $1`, [old.id]);
+    expect(await setStoreOrderStatus(s.id, old.id, "cancelled")).toMatchObject({ result: "ok" });
+    expect(await counted()).toEqual([2, 6, 0]);
+
+    /* one piece of each back to stock */
+    await through(s, a, [{ i: 0, q: 1 }, { i: 1, q: 1 }]);
+    expect(await counted()).toEqual([1, 5, 0]);
+    expect((await items(a)).map((x) => [x.took, x.sold])).toEqual([[0, 3], [1, undefined]]);
+    expect((await read())[1].quantity).toBe(0);
+  }, 60_000);
 });

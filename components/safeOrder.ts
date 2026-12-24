@@ -829,7 +829,7 @@ export function inboxKey(s: unknown): string {
     sizes has all its sizes again as its stock), a product with a stock leaves what was bought, and a product with no
     limit stays as it is. Every other part of each product is kept exactly as saved. The merchant's preview (Cart.tsx)
     and the server (server/storeOrders.ts) both take stock with this. */
-export function takeStock(list: unknown[], items: { id?: unknown; qty: number; size?: string; colour?: unknown; tookColours?: unknown }[], o: { online?: boolean } = {}): unknown[] {
+export function takeStock(list: unknown[], items: { id?: unknown; qty: number; /* the pieces sold, when not what leaves the stock (soldOf) */ sold?: number; size?: string; colour?: unknown; tookColours?: unknown }[], o: { online?: boolean } = {}): unknown[] {
   return list.map((raw) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
     const id = productId((raw as Record<string, unknown>).id);
@@ -845,7 +845,7 @@ export function takeStock(list: unknown[], items: { id?: unknown; qty: number; s
       const hasColours = productColours(p).length > 0;
       for (const x of mine) {
         const k = soldKeyOf(sizes.length ? sizeName(x.size) : "", hasColours ? colourIdOf(x.colour) : "");
-        const n = (sold[k] ?? 0) + x.qty;
+        const n = (sold[k] ?? 0) + (x.sold ?? x.qty);
         if (n > 0) sold[k] = n;
         else delete sold[k];
       }
@@ -1047,9 +1047,21 @@ export function stockNotBack<T extends { id?: unknown; size?: string; colour?: u
 }
 
 /* ============================== stock sold on the public store ==============================
-   Every product an order from the public store took stock from carries `soldOnline`, how many the store
+   Every product in a confirmed order from the public store carries `soldOnline`, how many the store
    sold online, per size ("" for a product without sizes). The server alone counts it: no change of a
    page sets it (store/products.ts). */
+
+/** How many pieces of an order's line count as sold online: what it took from the stock, but all it asks for when the
+    product has no limit (nothing leaves its stock then, `took` 0). Kept on the line as `sold` only when it is not
+    `took`, so a cancel or a return takes off exactly what was counted. */
+export function soldOf(list: unknown[], line: { id?: unknown; qty: number; took: number }): number {
+  const id = productId(line.id);
+  const p = list.find((x) => x && typeof x === "object" && productId((x as Record<string, unknown>).id) === id) as Record<string, unknown> | undefined;
+  return p && isUnlimited(p) && !productSizes(p).length ? line.qty : line.took;
+}
+/** What a kept line counted as sold, for `had` pieces it still has (an older line: what it took) */
+export const soldKept = (line: { sold?: unknown }, had: number, took: number): number =>
+  typeof line.sold === "number" && Number.isSafeInteger(line.sold) && line.sold >= 0 ? Math.min(line.sold, had) : took;
 
 /* how many keys a product's online-sales count keeps: every key a product can have at once (each of its sizes, or none,
    alone or with each of its colours: 31 x 13 = 403), and as many again for sizes and colours renamed or removed since

@@ -770,7 +770,7 @@ export function cleanInvoice(raw: unknown): InvoiceSettings {
     ...(out as InvoiceSettings),
     /* before 13 Dec 2026 a title was used only with titleMode "custom": a saved "default" keeps the default title */
     customTitle: x.titleMode === "default" ? "" : cleanLine(x.customTitle, INVOICE_MAX.title),
-    invoiceLang: oneOf(x.invoiceLang, ["ar", "en"] as const, d.invoiceLang),
+    invoiceLang: oneOf(x.invoiceLang, ["ar", "en", ""] as const, d.invoiceLang),
     storeName: cleanLine(x.storeName, INVOICE_MAX.store),
     taxNumber: tax,
     /* a tax number saved before it had its own on/off (13 Dec 2026) was always shown: it stays on */

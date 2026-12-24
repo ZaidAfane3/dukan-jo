@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { InvoiceSheet, type SheetData } from "./InvoiceSheet";
 import { usePageTitle } from "./pageTitle";
-import { invoicePageCopy, invoiceWords, type InvoiceSettings } from "./ordersContent";
+import { invoicePageCopy, invoiceWords, type ShownInvoice } from "./ordersContent";
 import { resolveLogo } from "./storefront/parts";
 import type { LogoConfig } from "./storefront/config";
 import { langOr } from "./langs";
@@ -16,7 +16,7 @@ import { langOr } from "./langs";
 const START_LOGO: LogoConfig = { kind: "auto", sample: "shop", image: "" };
 
 export function InvoiceLink({ settings, data, marks, store }: {
-  settings: InvoiceSettings;
+  settings: ShownInvoice;
   data: SheetData;
   marks: boolean;
   store: { name: string; color: string; url: string; logo: LogoConfig | null; setupLogo: string };

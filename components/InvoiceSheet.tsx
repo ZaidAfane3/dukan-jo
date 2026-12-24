@@ -5,7 +5,7 @@ import { kindNow, useKind } from "./store/memory";
 import { KindFailed } from "./store/words";
 import { createPortal } from "react-dom";
 import { type Lang } from "./content";
-import { invoiceCopy, invoiceWords, type InvoiceSettings, type Pos } from "./ordersContent";
+import { invoiceCopy, invoiceIn, invoiceWords, type Pos, type ShownInvoice } from "./ordersContent";
 import { feeIsOpen, feeOpenWords } from "./feeOpen";
 import { payWord } from "./orderWords";
 import { noticeWay } from "./orderNoticeRules";
@@ -15,6 +15,7 @@ import { initialOf } from "./safe";
 import { loadSetup } from "./setup";
 import { LogoMark, resolveLogo } from "./storefront/parts";
 import { loadConfig } from "./storefront/storage";
+import { useStoreLanguage, useStoreLanguageWaits } from "./storefront/storeLanguageNow";
 import type { LogoConfig } from "./storefront/config";
 import { moneyText, rateText } from "./moneyText";
 import { invoiceTax, sheetVat } from "./sheetVat";
@@ -196,7 +197,7 @@ export type SheetStore = { name: string; logo: LogoConfig; color: string; url: s
 /** The A4 invoice. The watermark and the stamp are the pictures saved with the settings (`s`), drawn while each is on and
     Diwan lets invoices carry them (`marks`: platform setting invoice_marks). `store`: the store's face when the page
     has it from elsewhere (the invoice page a customer opens from his email); without it, it is read from this browser. */
-export function InvoiceSheet({ s, data, marks = true, store: given, className = "" }: { s: InvoiceSettings; data: SheetData; marks?: boolean; store?: SheetStore; className?: string }) {
+export function InvoiceSheet({ s, data, marks = true, store: given, className = "" }: { s: ShownInvoice; data: SheetData; marks?: boolean; store?: SheetStore; className?: string }) {
   const L: Lang = langOr(s.invoiceLang);
   const w = invoiceWords[L];
   const rtl = L === "ar";
@@ -441,7 +442,9 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
   /* and the lines' descriptions from his products */
   const his = useKind("products");
   const ready = kind.state === "ready" && setup.state === "ready" && his.state !== "loading";
-  const s = kind.value;
+  /* in the store's language while he chose none for it, so it waits for that one */
+  const s = invoiceIn(kind.value, useStoreLanguage());
+  const waits = useStoreLanguageWaits() && !kind.value.invoiceLang;
   const printBtn = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element | null>(null);
   useEffect(() => {
@@ -452,8 +455,8 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
     };
   }, []);
   useEffect(() => {
-    if (ready) printBtn.current?.focus({ preventScroll: true });
-  }, [ready]);
+    if (ready && !waits) printBtn.current?.focus({ preventScroll: true });
+  }, [ready, waits]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -476,7 +479,7 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
     window.print();
   };
 
-  if (kind.state === "loading" || setup.state === "loading" || !on || typeof document === "undefined") return null;
+  if (kind.state === "loading" || setup.state === "loading" || waits || !on || typeof document === "undefined") return null;
   const label = `${c.orderInvoice}${order.id}`;
   return createPortal(
     <div

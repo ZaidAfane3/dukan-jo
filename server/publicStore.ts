@@ -19,6 +19,7 @@ import { keepLegalPages } from "./legalPages";
 import { legalOf, pagesForShow } from "@/components/diwan/platformSettings";
 import { themeInUse, themeOwner } from "./themeOwnership";
 import { storeOnlyLang } from "@/components/storeEnglish";
+import { storeLangOf } from "./storeEnglish";
 import { wordsInOnly } from "@/components/productWords";
 import { withoutMegaMenu } from "@/components/storefront/categoryLinks";
 import { shownRatings } from "./storeRatings";
@@ -38,8 +39,8 @@ import { isObj } from "@/components/isObj";
 
    - no shop with that link: null (the page answers "not found")
    - suspended by Bastah: only "unavailable", nothing about the store
-   - not published yet (its design was never saved): only its name, for a "not open yet" page
-   - paused by the merchant: its name, logo, colour and his "back soon" message
+   - not published yet (its design was never saved): only its name and its one language, for a "not open yet" page
+   - paused by the merchant: its name, logo, colour, one language and his "back soon" message
    - open: the store's public setup, design (with the free default theme in place of a paid theme it did not buy, and
      without the looks of one), visible products (with Diwan's «الأكثر مبيعًا» on, each one's place in the store's online
      sales, never how many sold), published pages (of a hidden block only its place: storefront/shownDesign.ts), free delivery offer and automatic discounts */
@@ -169,6 +170,11 @@ export async function publicStore(slug: string, read?: StoreRows | null): Promis
     /* asked only for an open store that delivers with its own courier: approved for that courier (its phone) */
     (phone) => courierApproved(pool, shop.account_id, phone),
   );
+  /* closed: its page is in the store's one language too (a store not live yet has it in its draft); a failure says none */
+  if (shaped.status === "paused" || shaped.status === "soon") {
+    const only = await storeLangOf(pool, String(shop.account_id)).catch((e) => (console.error("[store language]", shop.account_id, e), "both" as const));
+    return only === "both" ? shaped : { ...shaped, onlyLang: only };
+  }
   /* the days its customers can ask for a return in, null when they can't: what its pages promise. A failure promises none */
   const returnDays = shaped.status === "open" ? await storeReturns(shop.account_id).then(returnDaysOf).catch((e) => (console.error("[returns]", shop.account_id, e), null)) : null;
   /* a policy with «استخدم السياسة التلقائية» on shows Diwan's template as it is now, and with the formatting switched

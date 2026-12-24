@@ -129,4 +129,55 @@ describe.skipIf(!ok)("the language of a store's emails to its customers", () => 
       (language === "ar" ? inArabic : inEnglish)((await mailTo(to))[0]);
     }
   }, 60_000);
+
+  it("its closed page, before it opens and while it is paused, and the invoice a customer opens", async () => {
+    const { publicStore } = await import("./publicStore");
+    const { invoiceForLink, invoiceToken } = await import("./invoiceEmails");
+    const so = await import("./storeOrders");
+    for (const [language, only, invoice] of [["ar", "ar", "ar"], ["en", "en", "en"], ["both", undefined, "ar"]] as const) {
+      const s = await store(language);
+      const lang = async () => { const x = await publicStore(s.slug); return [x?.status, (x as { onlyLang?: string }).onlyLang]; };
+      const to = `inv-${s.slug}@people.test`;
+      expect((await so.placeStoreOrder(s.slug, { lines: [{ id: 1, qty: 1 }], customer: { name: "Sara Test", phone: "0791112225", pay: "cash", email: to, city: "Amman", address: "Street 1", fulfil: "delivery" }, lang: "en" })).status).toBe(200);
+      const order = String((await pool.query(`SELECT id FROM store_orders WHERE account_id = $1`, [s.id])).rows[0].id);
+      const drawnIn = async () => { const v = await invoiceForLink(invoiceToken(s.id, order)); return "settings" in v ? v.settings.invoiceLang : v.why; };
+      expect(await drawnIn()).toBe(invoice);
+      /* other settings saved, no language chosen: still the store's; one he chose stays */
+      await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, 'seen-invoice', $2)`, [s.id, JSON.stringify({ invoiceLang: "", thanks: true })]);
+      expect(await drawnIn()).toBe(invoice);
+      await pool.query(`UPDATE store_data SET value = $2 WHERE account_id = $1 AND key = 'seen-invoice'`, [s.id, JSON.stringify({ invoiceLang: "ar" })]);
+      expect(await drawnIn()).toBe("ar");
+
+      await pool.query(`UPDATE shops SET paused = true WHERE account_id = $1`, [s.id]);
+      expect(await lang()).toEqual(["paused", only]);
+      /* never live: its language is in the draft */
+      await pool.query(`UPDATE shops SET paused = false, published = false WHERE account_id = $1`, [s.id]);
+      await pool.query(`UPDATE store_data SET key = 'seen-design-draft', value = $2 WHERE account_id = $1 AND key = 'seen-storefront'`, [s.id, JSON.stringify({ language })]);
+      expect(await lang()).toEqual(["soon", only]);
+    }
+  }, 60_000);
+
+  it("a reminder lists only what the store still sells, at today's price, and none goes when nothing is left", async () => {
+    const { seal, emailKey } = await import("./crypto");
+    const { sweepCartReminders } = await import("./storeCarts");
+    const cart = async (items: object[]) => {
+      const s = await store("en");
+      const to = `sold-${s.slug}@people.test`;
+      await pool.query(`INSERT INTO store_cart_auto (account_id, enabled, first_hours, on_since) VALUES ($1, true, 1, now() - interval '9 days') ON CONFLICT (account_id) DO UPDATE SET enabled = true`, [s.id]);
+      await pool.query(`INSERT INTO store_carts (account_id, key_hash, email, email_hash, lang, items, subtotal, updated_at) VALUES ($1, $2, $3, $4, 'en', $5, 99, now() - interval '3 hours')`, [s.id, `s${s.id}`, seal(to), emailKey(to), JSON.stringify(items)]);
+      return { s, to };
+    };
+    const reminders = async (id: string) => (await pool.query(`SELECT reminders, reminded_at FROM store_carts WHERE account_id = $1`, [id])).rows[0];
+    /* the bag (10 today) and a cup that sold out; a cart of the cup and a deleted product */
+    const some = await cart([{ id: 1, name: "حقيبة", nameEn: "Bag", qty: 1, price: 7 }, { id: 2, name: "كوب", nameEn: "Cup", qty: 1, price: 5 }]);
+    const none = await cart([{ id: 2, name: "كوب", nameEn: "Cup", qty: 1, price: 5 }, { id: 9, name: "Gone", qty: 1, price: 3 }]);
+    await sweepCartReminders();
+    const { items, total } = ((await mailTo(some.to))[0] as unknown as { receipt: { items: { name: string; price?: string }[]; total: { value: string } } }).receipt;
+    expect(items.map((x) => x.name.replace(/[\u2068\u2069]/g, ""))).toEqual(["Bag"]);
+    expect([items[0].price, total.value]).toEqual([expect.stringMatching(/\b10\b/), expect.stringMatching(/\b10\b/)]);
+    expect(await reminders(some.s.id)).toMatchObject({ reminders: 1 });
+    expect(sent.some((m) => m.to === none.to)).toBe(false);
+    /* not counted: it still goes if the cup is back in time */
+    expect(await reminders(none.s.id)).toEqual({ reminders: 0, reminded_at: null });
+  }, 60_000);
 });

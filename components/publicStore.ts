@@ -69,8 +69,9 @@ export const storeClock = (now = Date.now()): number => jordanWall(now);
 /** What a store's address shows: the store, its "back soon" page, a store that is not open yet, or one Bastah suspended */
 export type PublicStore =
   | PublicStoreOpen
-  | { status: "paused"; name: string; logo: string; color: string; message: { en: string; ar: string } }
-  | { status: "soon"; name: string }
+  /* onlyLang: the store's one language, as an open store's (PublicStoreOpen); none for a store in both */
+  | { status: "paused"; name: string; logo: string; color: string; message: { en: string; ar: string }; onlyLang?: "ar" | "en" }
+  | { status: "soon"; name: string; onlyLang?: "ar" | "en" }
   | { status: "unavailable" };
 
 /** The parts of a saved product a visitor's storefront reads (useStoreData.ts toStoreProduct). Anything else saved with

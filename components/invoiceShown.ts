@@ -35,7 +35,7 @@ export function shownSheet(s: InvoiceSettings, data: SheetData): SheetData {
 }
 
 /** The invoice settings without the words and pictures that are switched off (`marks`: Diwan's invoice_marks) */
-export function shownInvoiceSettings(s: InvoiceSettings, marks: boolean): InvoiceSettings {
+export function shownInvoiceSettings<S extends InvoiceSettings>(s: S, marks: boolean): S {
   return {
     ...s,
     /* already in the order's facts (shownSheet) */

@@ -51,6 +51,13 @@ export function useStoreLanguage(): StoreLanguage {
   const draft = useKind("draft", !staff).value;
   return staff || !featureOn ? "both" : storeDesignLanguage(design ?? undefined, draft);
 }
+/** Whether they are still on their way: what is drawn in them waits, and goes on without them when they can't be read */
+export function useStoreLanguageWaits(): boolean {
+  const staff = useSyncExternalStore(nothing, staffStorePage, () => false);
+  const design = useKind("design", !staff).state;
+  const draft = useKind("draft", !staff).state;
+  return !staff && (design === "loading" || draft === "loading");
+}
 /** Whether his store's languages are known: a form that asks for his words waits for them */
 export function useStoreLanguageKnown(): boolean {
   const staff = useSyncExternalStore(nothing, staffStorePage, () => false);

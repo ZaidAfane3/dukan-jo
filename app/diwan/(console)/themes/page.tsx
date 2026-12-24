@@ -320,10 +320,10 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
   return (
     <Modal label={t(th.name.en, th.name.ar)} onClose={() => askUnsaved(onClose)}>
       <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[1fr_24rem] lg:overflow-hidden">
-        <div className="min-h-0 p-4 lg:overflow-y-auto">
+        <div className="p-4 lg:min-h-0 lg:overflow-y-auto">
           <ThemePreview theme={th} height="min(70vh, 640px)" scroll sample />
         </div>
-        <div className="min-h-0 border-t border-fg/10 lg:overflow-y-auto lg:border-s lg:border-t-0">
+        <div className="border-t border-fg/10 lg:min-h-0 lg:overflow-y-auto lg:border-s lg:border-t-0">
           <div className="flex flex-wrap items-center gap-1.5 px-5 pt-4">
             <Badge tone={statusTone[row.status]}>{w.status(row.status)}</Badge>
             <PriceBadge price={row.price} />
@@ -579,7 +579,7 @@ function FreePanel({ theme: th, nums: n, onClose }: { theme: ThemeInfo; nums: Nu
   return (
     <Modal label={t(th.name.en, th.name.ar)} onClose={onClose}>
       <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[1fr_20rem] lg:overflow-hidden">
-        <div className="min-h-0 p-4 lg:overflow-y-auto">
+        <div className="p-4 lg:min-h-0 lg:overflow-y-auto">
           <ThemePreview theme={th} height="min(70vh, 640px)" scroll sample />
         </div>
         <div className="space-y-5 border-t border-fg/10 p-5 lg:overflow-y-auto lg:border-s lg:border-t-0">

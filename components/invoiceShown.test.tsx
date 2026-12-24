@@ -29,6 +29,7 @@ vi.mock("@/server/db", () => ({
 import { invoiceForLink, invoiceToken, type InvoiceView } from "@/server/invoiceEmails";
 import { InvoiceSheet, type SheetData } from "./InvoiceSheet";
 import { shownInvoiceSettings, shownSheet } from "./invoiceShown";
+import { invoiceIn } from "./orderKeys";
 import { cleanInvoice } from "./records";
 
 const face = { name: "S", logo: { kind: "letter", sample: "shop", image: "" } as never, color: "#000000", url: "https://bastah.co/s" };
@@ -81,7 +82,7 @@ it("the sheet is drawn the same from the cut facts as from the whole ones, whate
 
 it("a name that mixes Arabic, Latin letters and numbers keeps its own order on an invoice of the other language", () => {
   const name = "متجر 5th Avenue";
-  const s = cleanInvoice({ invoiceLang: "en", contact: true, address: true, receiver: true, notes: true, policy: true, thanks: true, thanksText: name, customTitle: name });
+  const s = invoiceIn(cleanInvoice({ invoiceLang: "en", contact: true, address: true, receiver: true, notes: true, policy: true, thanks: true, thanksText: name, customTitle: name }), "ar");
   const data: SheetData = { invoiceNo: "5", orderNo: "5", date: "d", customer: name, customerAddress: name, receiver: name, carrier: name, storeAddress: name, note: name, deliveryNote: name, policy: name, items: [{ name, qty: 1, price: 1, desc: name }], subtotal: 1, delivery: 0, total: 1 };
   const html = renderToStaticMarkup(createElement(InvoiceSheet, { s, data, marks: false, store: { ...face, name } }));
   expect(html.split(name).length - 1).toBeGreaterThanOrEqual(12);

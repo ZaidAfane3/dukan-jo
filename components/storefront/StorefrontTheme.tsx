@@ -815,7 +815,13 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
         /* the link goes with this basket's saves: the server lets it take that reminded cart over (one cart per address) */
         keepCartLink(visitor.setup.slug, cartLink);
         const got = withRestored(qtyNow.current, j.lines, dataNow.current.products);
-        if (!got.back) return;
+        /* nothing of it is sold any more: the cart opens and says so (Cart.tsx soldOutView), never a store that says nothing */
+        if (!got.back) {
+          if (!Array.isArray(j.lines) || !j.lines.length) return;
+          setBasketLost((l) => [...l, { name: "", qty: 0 }]);
+          setCartOpen(true);
+          return;
+        }
         setQtyMap(got.qty);
         setCartOpen(true);
       })

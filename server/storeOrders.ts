@@ -35,6 +35,8 @@ import {
   salePrice,
   sellableStock,
   stockNotBack,
+  soldKept,
+  soldOf,
   stockTaken,
   takeStock,
   money,
@@ -1154,7 +1156,7 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
     const colour = lineColour(it.colour);
     /* a line with no colour: what each colour of its product gave (stockTaken), given back to each on a cancel */
     const from = colour ? null : tookColoursOf(it.tookColours);
-    return qty > 0 ? [{ at, id: it.id, name: String(it.name ?? ""), qty, took, ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(colour ? { colour } : {}), ...(from ? { tookColours: from } : {}) }] : [];
+    return qty > 0 ? [{ at, id: it.id, name: String(it.name ?? ""), qty, took, sold: soldKept(it, qty, took), ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(colour ? { colour } : {}), ...(from ? { tookColours: from } : {}) }] : [];
   });
   const told = (it: { name: string; qty: number; size?: string; colour?: LineColour; gone?: true }): StockLine => ({ name: it.name, qty: it.qty, ...(it.gone ? { gone: true } : {}), ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: { ar: it.colour.ar, en: it.colour.en } } : {}) });
   const products = parsed(await savedValue(c, accountId, "seen-products", "hold"));
@@ -1165,7 +1167,8 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
     /* a new take records anew what each colour gives (none kept from an earlier take) */
     const taken = stockTaken(live, lines.map(({ tookColours: _was, ...it }) => it));
     if (strict && taken.short.length) return { ok: false, short: taken.short.map(told) };
-    const after = takeStock(products, taken.lines.map((it) => ({ ...it, qty: it.took })), { online: true });
+    const sold = taken.lines.map((it) => soldOf(live, it));
+    const after = takeStock(products, taken.lines.map((it, i) => ({ ...it, qty: it.took, sold: sold[i] })), { online: true });
     await changeValue(c, accountId, "seen-products", JSON.stringify(after));
     if (history) await noteStockMoves(c, accountId, stockMoves(products, after, idsOf(lines)), stockReasonFor(true, history.status), history);
     /* a product this order took down to its low-stock number or to none: the merchant's bell, kept only with the order */
@@ -1173,10 +1176,11 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
     await noteStockAlerts(c, accountId, alerts);
     /* each line keeps what it took this time, for the next cancel */
     const next = items.map((it: unknown, at: number) => {
-      const t = taken.lines.find((x) => x.at === at);
+      const n = taken.lines.findIndex((x) => x.at === at);
+      const t = taken.lines[n];
       if (!t || !isObj(it)) return it;
-      const { tookColours: _was, ...line } = it;
-      return { ...line, took: t.took, ...(t.tookColours ? { tookColours: t.tookColours } : {}) };
+      const { tookColours: _was, sold: _sold, ...line } = it;
+      return { ...line, took: t.took, ...(sold[n] !== t.took ? { sold: sold[n] } : {}), ...(t.tookColours ? { tookColours: t.tookColours } : {}) };
     });
     /* the lines came back opened (db.ts), so they are made safe again before they are kept, as when the order was placed:
        a name typed as "e1:..." is sealed, and reads back exactly as typed (F06) */
@@ -1184,7 +1188,7 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
   }
   /* given back with a quantity below zero (safeOrder takeStock): exactly what each line took */
   const notBack = stockNotBack(live, lines).map((it) => told({ ...it, qty: it.took }));
-  const back = takeStock(products, lines.map((it) => ({ ...it, qty: -it.took })), { online: true });
+  const back = takeStock(products, lines.map((it) => ({ ...it, qty: -it.took, sold: -it.sold })), { online: true });
   await changeValue(c, accountId, "seen-products", JSON.stringify(back));
   if (history) await noteStockMoves(c, accountId, stockMoves(products, back, idsOf(lines)), stockReasonFor(false, history.status), history);
   return { ok: true, items: null, notBack, alerts: [] };

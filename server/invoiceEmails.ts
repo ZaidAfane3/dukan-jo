@@ -5,7 +5,7 @@ import { pagesForShow } from "@/components/diwan/platformSettings";
 import { feeIsOpen } from "@/components/feeOpen";
 import { payWord } from "@/components/orderWords";
 import { noticeWay } from "@/components/orderNoticeRules";
-import { BOARD_STAGES, INVOICE_KEY, invoiceWords, type InvoiceSettings } from "@/components/ordersContent";
+import { BOARD_STAGES, INVOICE_KEY, invoiceIn, invoiceWords, type InvoiceSettings, type ShownInvoice } from "@/components/ordersContent";
 import { cleanInvoice, taxNumber } from "@/components/records";
 import { safeStoredImage } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
@@ -34,6 +34,7 @@ import { orderMailLine } from "./orderMail";
 import { storeReturns } from "./returns";
 import { parsed, text } from "./rowValues";
 import { readSetting, readSettings } from "./settings";
+import { storeLangOf } from "./storeEnglish";
 import { returnDaysOf } from "@/components/returnsPromise";
 import { savedValue, savedValues } from "./store/values";
 import { langOr } from "@/components/langs";
@@ -165,7 +166,7 @@ export const sweepInvoiceEmails = line.sweep;
     the store's face (its logo resolved on the page, storefront/parts.tsx resolveLogo). `marks`: Diwan lets invoices
     carry their watermark and stamp (invoice_marks). */
 export type InvoiceView = {
-  settings: InvoiceSettings;
+  settings: ShownInvoice;
   data: SheetData;
   marks: boolean;
   store: { name: string; color: string; url: string; logo: LogoConfig | null; setupLogo: string };
@@ -252,8 +253,9 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   /* the signature is right, so the order was there: deleted since, or cancelled */
   if (!o || o.status === "cancelled") return { why: "gone", store: named() };
 
-  const settings = cleanInvoice(parsed(data.get(INVOICE_KEY)));
-  const L: Lang = langOr(settings.invoiceLang);
+  const chosen = cleanInvoice(parsed(data.get(INVOICE_KEY)));
+  const settings = invoiceIn(chosen, chosen.invoiceLang || (await storeLangOf(pool, who.accountId)));
+  const L: Lang = settings.invoiceLang;
   const w = invoiceWords[L];
 
   /* the logo the store shows (its designer's choice; "auto" is the setup's logo), as server/publicStore.ts reads it */
