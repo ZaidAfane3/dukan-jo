@@ -179,7 +179,7 @@ export type PageLinkState = "gone" | "hidden" | "untitled-ar" | "untitled-en";
     (not published) or "untitled-ar"/"untitled-en" (published, but with no title in that language of the store: customers
     reading it can't open the page, by the store's own rule, storefront/pageLanguage.ts pageOpensIn), so the store leaves
     the link or button out (config.ts hideDeadPageLinks); null for any other link, a page customers see, or a theme's
-    sample page. `langs`: the store's languages (useStoreLangs). Said on a folded link card (panels.tsx NavigationForm)
+    sample page. `langs`: the store's languages (useStoreLangs). Said on a folded link card (headerForms.tsx NavigationForm)
     with pageLinkNote, the same words the picker shows. */
 export function pageLinkState(link: string | undefined, langs: readonly Lang[]): PageLinkState | null {
   const m = /^page:(\d+)$/.exec((link ?? "").trim());

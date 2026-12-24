@@ -6,7 +6,7 @@ import type { StorefrontConfig } from "../storefront/config";
 import { designFrom } from "../storefront/designFrom";
 import type { BackgroundWait } from "../media";
 import { identityChange } from "./keptIdentity";
-import type { Draft } from "./panels";
+import type { Draft } from "./panelParts";
 
 /* What the designer's Save sends (store/design.ts): the design, his Store identity, his page changes and the theme it is put
    on with, in one. `v`: the version of the design he worked on (the draft's, while the store is not live). `saw`: the setup

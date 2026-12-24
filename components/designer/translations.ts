@@ -4,7 +4,7 @@ import { loadTemplate } from "../storefront/storage";
 import { findTheme } from "../themes";
 import { sampleTexts as readyTexts } from "./copy";
 import type { Lang } from "../Prefs";
-import type { Draft, Update } from "./panels";
+import type { Draft, Update } from "./panelParts";
 
 /* Every word of the store is written twice, in English and in Arabic, and the designer edits the one of the language it is in.
    These find the texts written in one language only, so the designer can say the other one still shows the old words: the ones
@@ -196,7 +196,7 @@ export function needsTexts(config: StorefrontConfig, lang: Lang): Set<object> {
   }
   return out;
 }
-/* given by the designer around its panels; the boxes' character count shows the tag (panels.tsx CharCount, given its text) */
+/* given by the designer around its panels; the boxes' character count shows the tag (panelParts.tsx CharCount, given its text) */
 export const NeedsTexts = createContext<Set<object>>(new Set());
 export const NEEDS_WORDS = {
   en: { tag: "Needs English", why: "You changed the Arabic of this text. The English keeps its old words until you write it again." },

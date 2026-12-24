@@ -77,11 +77,14 @@ describe("written once", () => {
     expect(found(/payment_method (NOT )?IN \('card', ?'cliq'\)|payment_status (<>|=) 'paid' (AND|OR)/, { "server/orderSql.ts": "its home" })).toEqual([]);
   });
 
+  /* the store designer's panels */
+  const DESIGNER_FORMS = ["panelParts", "elementForm", "coverForms", "productForms", "sectionForms", "headerForms", "footerForms", "linkForms", "identityForms", "pageWordForms"].map((n) => `components/designer/${n}.tsx`);
+
   it("a form's longest text is the limit its save uses, never a number of its own", () => {
     /* one digit: a box for a number of days, hours or codes; a designer text's limit stands beside its counter (below) */
     expect(
       found(/maxLength=\{?"?[0-9]{2,}/, {
-        "components/designer/panels.tsx": "each beside its CharCount; the save keeps more (safeDesign.ts)",
+        ...Object.fromEntries(DESIGNER_FORMS.map((f) => [f, "each beside its CharCount; the save keeps more (safeDesign.ts)"])),
         "components/designer/PageEditor.tsx": "the save keeps more (safeDesign.ts)",
         "components/designer/PageLink.tsx": "the save keeps more (safeDesign.ts)",
         "components/YourStore.tsx": "a link as it is typed: cleaned and cut to a link's length after",
@@ -93,7 +96,7 @@ describe("written once", () => {
       }),
     ).toEqual([]);
     /* the designer: a text's counter shows the same limit as its box */
-    const panels = code.get("components/designer/panels.tsx")!;
+    const panels = DESIGNER_FORMS.map((f) => code.get(f)).join("\n");
     const pairs = [...panels.matchAll(/maxLength=\{([\w.]+)\}(?:(?!maxLength=)[\s\S]){0,900}?<CharCount [^\n]*? max=\{([\w.]+)\}/g)];
     expect(pairs.length).toBeGreaterThan(25);
     expect(pairs.filter((p) => p[1] !== p[2]).map((p) => p[0].slice(-160))).toEqual([]);

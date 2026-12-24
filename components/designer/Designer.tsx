@@ -40,7 +40,10 @@ import { legibleOn } from "../storefront/footerColors";
 import { lightPage } from "../storefront/lightPage";
 import { byItem, drawnBlock } from "../storefront/moveKeys";
 import { designWithCategoryRenames } from "../storefront/categoryLinks";
-import { OptionsPanel, StorePagePanel, storePageList, storePageT, type StorePage, PageLookNow, PreviewProducts, HomeShopNow, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, PagesPanel, ProductPicturePanel, TextsPanel, okEmail, okPhone, okSocial, type Draft, type Focus, type OptionsScreen, type Update } from "./panels";
+import { okEmail, okPhone, okSocial } from "./footerForms";
+import { StorePagePanel, storePageList, storePageT, type StorePage, TextsPanel } from "./pageWordForms";
+import { PageLookNow, PreviewProducts, HomeShopNow, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, type Draft, type Focus, type Update } from "./panelParts";
+import { OptionsPanel, PagesPanel, ProductPicturePanel, type OptionsScreen } from "./panels";
 import { hasStoreContact, pageAccess, visibleLength } from "../safe";
 import { SellNeeds, useSellReady } from "../ReadyToSell";
 import { usePublicSettings } from "../platformPublic";
@@ -1188,7 +1191,7 @@ export function Designer() {
     const box = panelBox.current;
     if (!box || !panelOpen) return setFooterForm(false);
     const names = [t.rows.footerSettings, t.rows.service, t.rows.social, t.rows.certificate];
-    /* the title at the top of an open form (see SubShell in panels.tsx) */
+    /* the title at the top of an open form (see SubShell in panelParts.tsx) */
     const check = () => setFooterForm(names.includes(box.querySelector(":scope > div > div:first-child p.font-bold")?.textContent ?? ""));
     check();
     const watcher = new MutationObserver(check);

@@ -82,7 +82,7 @@ const HIS_OWN = /^(click|dblclick|change|submit|drop|drag|key|mouse|touch|pointe
 export function handOf(event: string | undefined): number {
   if (making) return making;
   if (event === "input") return 0;
-  /* the size of the background being cut is written a moment after each cut (panels.tsx) */
+  /* the size of the background being cut is written a moment after each cut (pageBackground.tsx) */
   if (cuts.length && !HIS_OWN.test(event ?? "")) return cuts[cuts.length - 1];
   return held;
 }

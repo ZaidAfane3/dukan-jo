@@ -3,7 +3,8 @@ import { accountPhone, type SavedSetup } from "../setup";
 import { shownMobile } from "../phone";
 import type { DraftBody, Identity, IdentityChange } from "../store/design";
 import type { Kinds } from "../store/kinds";
-import { okPhone, type Draft } from "./panels";
+import { okPhone } from "./footerForms";
+import type { Draft } from "./panelParts";
 
 /* THE SETUP BESIDE THE DESIGN: what he types in Store identity are fields of his setup. A Save sends only what he changed
    of them, with the values he saw (store/design.ts IdentityChange); what the setup can't take yet waits in the draft. */
