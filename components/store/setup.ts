@@ -1,7 +1,7 @@
 import { cleanSetup } from "../safeAccount";
 import { SLUG_RULE, visibleLength } from "../safe";
 import type { SavedSetup } from "../setup";
-import { hasExactly, isObject } from "./item";
+import { hasExactly, isObject, same } from "./item";
 import type { KindRule } from "./kinds";
 import type { Op, OpRule } from "./ops";
 
@@ -24,6 +24,18 @@ export const setupKind: KindRule<SetupValue> = {
 };
 /** The setup in the shape it is saved in, which the storefront and the server read */
 export const flatSetup = ({ delivery, ...rest }: SetupValue): SavedSetup => ({ ...rest, ...delivery });
+
+/** What he changed of the delivery since `was` stays, the rest is as it is `now` (as onTop in apply.ts does for whole
+    fields). Another way of delivering has fields of its own, so they come with it. */
+export function deliveryOnTop(was: SetupValue["delivery"], mine: SetupValue["delivery"], now: SetupValue["delivery"]): SetupValue["delivery"] {
+  const pickup = mine.pickup === was.pickup ? now.pickup : mine.pickup;
+  const [a, b, c] = [was.shipping, mine.shipping, now.shipping];
+  if (same(a, b)) return { pickup, shipping: c };
+  if (!a || !b || !c) return { pickup, shipping: b };
+  /* Bastah Ship's pickup place stays saved whichever way he delivers */
+  const fields = (a.mode === b.mode && b.mode === c.mode ? Object.keys({ ...b, ...c }) : ["city", "address", "courierNote"]) as (keyof typeof b)[];
+  return { pickup, shipping: { ...b, ...Object.fromEntries(fields.filter((f) => same(a[f], b[f])).map((f) => [f, c[f]])) } };
+}
 
 /** The setup's steps by their place in `done` */
 export const STEP = { store: 0, contact: 1, link: 2, product: 3, delivery: 4, design: 5 } as const;

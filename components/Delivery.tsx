@@ -14,8 +14,9 @@ import { ClockMark, CountUp, hourWords, SpeedChoice } from "./ShipSpeed";
 import { usePrefs } from "./Prefs";
 import { shipCityShown, shipServes, shipWords, STORE_PAYS, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
 import type { SavedSetup } from "./setup";
+import { withFields } from "./store/apply";
 import { change, kindNow, undone, useKind } from "./store/memory";
-import { flatSetup, type SetupValue } from "./store/setup";
+import { deliveryOnTop, flatSetup, type SetupValue } from "./store/setup";
 import { KindFailed, notKept } from "./store/words";
 import type { Outcome } from "./store/backend";
 import { same } from "./store/item";
@@ -197,10 +198,11 @@ function DeliveryForm({ now }: { now: Saved }) {
   /* why the last save was not kept, until he changes something */
   const [why, sayWhy] = useSaid(typed);
 
-  /* the form shows the saved delivery options (when the page opens, and after an undo) */
-  const fill = (v: Saved) => {
-    setFilled((n) => n + 1);
-    setSaw(v);
+  /* the form shows the saved delivery options (when the page opens, and after an undo), or his words on top of newer ones
+     (`there`), which stay not saved */
+  const fill = (v: Saved, there: Saved = v) => {
+    if (same(v, there)) setFilled((n) => n + 1);
+    setSaw(there);
     setPickup(v.pickup);
     setErrors({});
     if (v.shipping) {
@@ -329,8 +331,8 @@ function DeliveryForm({ now }: { now: Saved }) {
     if (shipping?.mode === "own" && (r.result === "ok" || (r.result === "refused" && r.missing))) syncProofPartner(shipping.name, shipping.kind);
     const after = kindNow("setup")?.delivery ?? goal;
     if (r.result !== "ok") {
-      /* changed elsewhere: his words stay, and his next save goes over what is there now */
-      if (r.result === "changed") setSaw(after);
+      /* changed elsewhere: what he changed stays, on what is there now, and his next save goes over it */
+      if (r.result === "changed") fill(deliveryOnTop(before, withFields("setup", setup, { delivery: goal }).delivery, after), after);
       return sayWhy((r.result === "refused" && r.missing && notSavedText(lang, r.missing, r.why)) || notKept[lang][r.result]);
     }
     setSaw(after);
