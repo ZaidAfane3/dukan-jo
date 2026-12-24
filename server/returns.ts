@@ -29,6 +29,7 @@ import { notePartRefund, noteStockMoves } from "./reportData";
 import { readSetting } from "./settings";
 import { syncShopLocked } from "./shops";
 import { changeStatusIn, inTransaction, merchantRow, returnedOf, shopLock, type StatusWas, type StockLine } from "./storeOrders";
+import { parsed } from "./rowValues";
 import { refundOwnOrder } from "./store/ownOrders";
 import { bumpRev, changeValue, savedValue, saveLock } from "./store/values";
 import { roundFils } from "@/components/moneyText";
@@ -55,14 +56,6 @@ import { langOr } from "@/components/langs";
 
    Diwan's switch (platform setting 'order_returns') off: every request is refused, nothing is deleted. */
 
-const parse = (v: unknown): unknown => {
-  if (typeof v !== "string") return null;
-  try {
-    return JSON.parse(v);
-  } catch {
-    return null;
-  }
-};
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const ms = (v: unknown): number | null => (v == null ? null : new Date(v as string).getTime());
 type Q = { query: PoolClient["query"] };
@@ -145,7 +138,7 @@ async function findOrder(c: Q, accountId: string, source: Source, orderNo: numbe
       parts: await partsOfOrder(c, accountId, source, orderNo),
     };
   }
-  const list = parse(await savedValue(c, accountId, "seen-orders"));
+  const list = parsed(await savedValue(c, accountId, "seen-orders"));
   const x = (Array.isArray(list) ? list : []).find((o) => isObj(o) && Number(o.id) === orderNo && o.channel !== 1) as Record<string, unknown> | undefined;
   const order = x ? cleanOrder(x) : null;
   if (!order) return null;
@@ -154,7 +147,7 @@ async function findOrder(c: Q, accountId: string, source: Source, orderNo: numbe
 
 /* what each product is now (its kind), for the ones that can't be returned */
 async function kindsOf(c: Q, accountId: string): Promise<Map<number, unknown>> {
-  const list = parse(await savedValue(c, accountId, "seen-products"));
+  const list = parsed(await savedValue(c, accountId, "seen-products"));
   return new Map((Array.isArray(list) ? list : []).flatMap((p) => (isObj(p) && productId(p.id) !== null ? [[productId(p.id) as number, p.kind] as const] : [])));
 }
 
@@ -586,7 +579,7 @@ export async function receiveReturn(accountId: string, id: string, stock: unknow
         }
       }
       if (back.length) {
-        const products = parse(await savedValue(c, accountId, "seen-products", "hold"));
+        const products = parsed(await savedValue(c, accountId, "seen-products", "hold"));
         if (Array.isArray(products)) {
           notBack = stockNotBack(products, back).map((x) => ({ name: x.name, qty: x.took, ...(x.size ? { size: x.size } : {}), ...(x.colour ? { colour: { ar: x.colour.ar, en: x.colour.en } } : {}) }));
           const after = takeStock(products, back, { online: true });

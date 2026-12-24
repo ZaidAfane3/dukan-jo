@@ -6,15 +6,7 @@
 
 import { cleanMarks, monthSpan, type MarkBook, type MonthKey, type MonthMarks } from "@/components/closedMonths";
 import type { Q } from "./wallet";
-
-const parse = (v: unknown): unknown => {
-  if (typeof v !== "string") return null;
-  try {
-    return JSON.parse(v);
-  } catch {
-    return null;
-  }
-};
+import { parsed } from "./rowValues";
 
 /** Every closed month of a store with the moment it closed and its marks, oldest first (a month saved without marks
     moves nothing) */
@@ -22,7 +14,7 @@ export async function markBook(accountId: string | number, c: Q): Promise<MarkBo
   const { rows } = await c.query(`SELECT month, closed_at, marks FROM closed_months WHERE account_id = $1 AND marks IS NOT NULL ORDER BY month`, [accountId]);
   const out: { month: MonthKey; closedAt: number; marks: MonthMarks }[] = [];
   for (const r of rows) {
-    const marks = cleanMarks(parse(r.marks));
+    const marks = cleanMarks(parsed(r.marks));
     if (marks) out.push({ month: String(r.month), closedAt: new Date(r.closed_at).getTime(), marks });
   }
   return out;

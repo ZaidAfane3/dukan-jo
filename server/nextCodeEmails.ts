@@ -4,6 +4,7 @@ import { fillNotice, noticeWay } from "@/components/orderNoticeRules";
 import { reserveTry } from "./auth";
 import { shopOf } from "./campaigns";
 import { db } from "./db";
+import { isDev, masked } from "./devMail";
 import { emailOn, sendEmail } from "./email";
 import { firstName, nextCodeEmail, nextCodeLine, orderNo, orderNoticeFrame } from "./emailWords";
 import { CODE_EMAIL_AFTER_MINUTES, liveOrderSql, nextCodeOfOrder } from "./nextOrderCodes";
@@ -62,9 +63,6 @@ export const REST_MINUTES = 60;
 const KEY_HOURS = 23;
 
 type Q = Pick<Pool, "query">;
-const isDev = () => process.env.NODE_ENV !== "production";
-/* what the development console shows of the address: enough to tell tries apart */
-const masked = (to: string) => `${to.split("@")[0]?.slice(0, 1) ?? ""}…@${to.split("@")[1] ?? ""}`;
 
 /* one loop per server process, kept across Next's reloads of this file in development; `tick` is always this file's
    newest sweep */

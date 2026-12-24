@@ -4,6 +4,7 @@ import { cleanLine, cleanLines } from "@/components/safe";
 import { reserveTry } from "./auth";
 import { shopOf } from "./campaigns";
 import { db } from "./db";
+import { isDev } from "./devMail";
 import { type Email, emailOn, sendEmail } from "./email";
 import { customerMailFrame } from "./emailWords";
 import { okKey } from "./onceKey";
@@ -52,7 +53,6 @@ export type CustomerMailResult =
   /* "failed": refused, nothing sent (try again); "unsure": it may have been sent (send again with the same words) */
   | { status: 503; body: { result: "no-sender" | "failed" | "unsure" } };
 
-const isDev = () => process.env.NODE_ENV !== "production";
 const ID = /^\d{1,18}$/;
 
 /** The merchant's words, cleaned and checked: a subject when `subject` is asked for, and the message */

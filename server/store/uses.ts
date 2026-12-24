@@ -1,6 +1,7 @@
 import { usesCounted, type UseMove } from "@/components/discounts";
 import { discountList } from "@/components/store/discounts";
-import { parsed, type Client } from "./rules/context";
+import { parsed } from "../rowValues";
+import type { Client } from "./rules/context";
 import { changeValue, savedValue } from "./values";
 
 /** Counts uses of his discounts, in the caller's transaction under the store-order lock (71002). Says whether anything

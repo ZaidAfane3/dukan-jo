@@ -11,7 +11,7 @@ import { pauseShop, syncShopLocked } from "@/server/shops";
 import { sellPlatform } from "@/server/storeOrders";
 import type { KindServer, No, Tx } from "../change";
 import { savedValues } from "../values";
-import { parsed } from "./context";
+import { parsed } from "../../rowValues";
 import { handOver } from "./setup";
 
 /* the keys that decide whether the store is live and ready to sell */

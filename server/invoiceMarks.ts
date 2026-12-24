@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { defaultInvoice, INVOICE_KEY } from "@/components/ordersContent";
 import { readSetting } from "./settings";
+import { parsed } from "./rowValues";
 import { savedValue } from "./store/values";
 
 /* The watermark and the stamp of a merchant's invoices (components/Invoices.tsx) can be switched off for every store in
@@ -14,13 +15,6 @@ export const MARK_FIELDS = ["watermarkOn", "watermarkImage", "watermarkOpacity",
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
-const parse = (v: string | null | undefined): unknown => {
-  try {
-    return v ? JSON.parse(v) : null;
-  } catch {
-    return null;
-  }
-};
 
 /** A save of the invoice settings while Diwan has the watermark and stamp off: those fields are put back as the server
     has them. Run inside the save's transaction. Gives the value to keep (the same text when nothing changed, or the
@@ -28,9 +22,9 @@ const parse = (v: string | null | undefined): unknown => {
 export async function keepInvoiceMarksWhenOff(c: { query: PoolClient["query"] }, accountId: string, value: string): Promise<string> {
   /* through the caller's connection (r3 PR #47: a read through the pool while it holds one, server/settings.ts Reader) */
   if ((await readSetting("invoice_marks", c)).on) return value;
-  const incoming = parse(value);
+  const incoming = parsed(value);
   if (!isObj(incoming)) return value;
-  const stored = parse(await savedValue(c, accountId, INVOICE_KEY));
+  const stored = parsed(await savedValue(c, accountId, INVOICE_KEY));
   const was: Obj = isObj(stored) ? stored : (defaultInvoice as unknown as Obj);
   const next: Obj = { ...incoming };
   for (const k of MARK_FIELDS) {

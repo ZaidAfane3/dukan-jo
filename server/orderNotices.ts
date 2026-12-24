@@ -7,11 +7,13 @@ import { reserveTry } from "./auth";
 import { shopOf } from "./campaigns";
 import { emailKey, seal } from "./crypto";
 import { db } from "./db";
+import { isDev, masked } from "./devMail";
 import { emailOn, sendEmail } from "./email";
 import { firstName, nextLaterLine, orderNo, orderNoticeFrame } from "./emailWords";
 import { nextCodeComes } from "./nextOrderCodes";
 import { orderForEmail } from "./orderEmailData";
 import { returnLinkFor } from "./returns";
+import { text } from "./rowValues";
 import { readSetting } from "./settings";
 import { langOr } from "@/components/langs";
 import { inboxKey } from "@/components/safeOrder";
@@ -49,10 +51,6 @@ import { inboxKey } from "@/components/safeOrder";
 type Saved = { on: boolean; text: NoticeText | null };
 export type NoticeView = { step: NoticeStep; on: boolean; text: NoticeText };
 
-const isDev = () => process.env.NODE_ENV !== "production";
-/* what the development console shows of the address: enough to tell tries apart */
-const masked = (to: string) => `${to.split("@")[0]?.slice(0, 1) ?? ""}…@${to.split("@")[1] ?? ""}`;
-const text = (v: unknown) => (v == null ? "" : String(v));
 const sealed = (s: string) => (s ? seal(s) : null);
 
 /* the steps Diwan has on now */

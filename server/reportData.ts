@@ -13,6 +13,7 @@ import { plainText } from "./crypto";
 import { markedAt, type MarkBook } from "@/components/closedMonths";
 import { bookOf } from "./closedMarks";
 import { savedValue } from "./store/values";
+import { parsed } from "./rowValues";
 import { roundFils } from "@/components/moneyText";
 
 /* What the reports need, written when it happens (owner's report rebuild, step 1, 19 Dec 2026; the tables:
@@ -116,19 +117,10 @@ export async function noteStockMoves(c: Q, accountId: string | number, moves: St
     a move back to waiting */
 export const stockReasonFor = (take: boolean, status: string): StockReason => (take ? "sale" : status === "refunded" ? "refund" : status === "cancelled" ? "cancel" : "back");
 
-const parse = (v: unknown): unknown => {
-  if (typeof v !== "string") return null;
-  try {
-    return JSON.parse(v);
-  } catch {
-    return null;
-  }
-};
-
 /** The store's sales tax rates for its order lines now: Diwan's rates when the store is registered for sales tax (its
     invoice settings, `invoice`: the saved INVOICE_KEY value), else null (it keeps no rate) */
 export function storeTax(invoice: unknown, tax: SalesTax): SalesTax | null {
-  return taxRegistered(cleanInvoice(typeof invoice === "string" ? parse(invoice) : invoice)) ? tax : null;
+  return taxRegistered(cleanInvoice(typeof invoice === "string" ? parsed(invoice) : invoice)) ? tax : null;
 }
 
 /* ---------------- reading it back ---------------- */
@@ -201,7 +193,7 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
     if (Object.keys(f).length) out.store.set(o.serverId, f);
   }
   if (!hand) return out;
-  const list = parse(saved);
+  const list = parsed(saved);
   for (const x of Array.isArray(list) ? list : []) {
     const o = x && typeof x === "object" ? cleanOrder(x as Record<string, unknown>) : null;
     if (!o || out.hand.has(o.id)) continue;

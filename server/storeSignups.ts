@@ -10,10 +10,13 @@ import { reserveTry } from "./auth";
 import { optedOut } from "./campaigns";
 import { blind, emailKey, plainText, seal } from "./crypto";
 import { db } from "./db";
+import { isDev } from "./devMail";
 import { emailOn, sendEmailBatch, type Email } from "./email";
 import { resendTurn } from "./resendPace";
 import { backInStockEmail, type EmailLang } from "./emailWords";
 import { findShop, isOpen } from "./storeOrders";
+import { iso, parsed } from "./rowValues";
+import { unclear } from "./sendUnderKey";
 import { ordersPaused, planHas, planOf, planRefusal } from "./plans";
 import { langIn, mailLangOf, storeLangOf } from "./storeEnglish";
 import type { StoreLanguage } from "@/components/storeEnglish";
@@ -64,13 +67,6 @@ export type SignupResult =
   | { status: 409; body: { result: "gone" } };
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
-const parseJson = (v: string | null | undefined): unknown => {
-  try {
-    return v ? JSON.parse(v) : null;
-  } catch {
-    return null;
-  }
-};
 
 /* the shop at this link name, open for visitors, or the refusal */
 async function openShop(slug: unknown): Promise<{ id: string } | Extract<SignupResult, { status: 404 | 409 }>> {
@@ -272,7 +268,6 @@ export async function backInStockStats(accountId: string): Promise<BackInStockSt
     const pid = productId(p.id);
     if (pid !== null && !products.has(pid)) products.set(pid, p);
   }
-  const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
   const groups = rows.map((r): BackInStockGroup => {
     const pid = Number(r.product_id);
     const p = products.get(pid);
@@ -350,8 +345,6 @@ export type NotifyResult =
   /* email is not set up on this server (production without RESEND_API_KEY / EMAIL_FROM), or Resend refused it */
   | { status: 503; body: { result: "no-sender" | "failed" } };
 
-const isDev = () => process.env.NODE_ENV !== "production";
-
 /* A press's batch handed to Resend whose outcome was never noted for this long (the server stopped, the answer never
    came, a step after it failed) belongs to a process that is gone: the sweep (sweepBackInStock) settles it. A press takes
    at most about a minute (two tries of 30 seconds). */
@@ -388,7 +381,7 @@ async function sellable(accountId: string, product: number, size: string): Promi
 /* the emails of one batch, always in the same order and the same words, so the batch sent again under its key (the
    sweep) is the very same request */
 function emailsOf({ s, p, languages }: { s: ShopRow; p: Record<string, unknown>; languages: StoreLanguage }, product: number, size: string, rows: Claimed[]): Email[] {
-  const store = cleanSetup(parseJson(s.setup))?.name || s.name || s.slug;
+  const store = cleanSetup(parsed(s.setup))?.name || s.name || s.slug;
   /* its name in each customer's language, its main name where it has none */
   const words = { name: cleanLine(p.name, PRODUCT_MAX.name), ...cleanProductWords(p) };
   const url = `https://${SITE_HOST}/${s.slug}?p=${product}`;
@@ -477,11 +470,7 @@ const giveBack = async (accountId: string, key: string) =>
     false,
   );
 
-/* an answer that doesn't say whether the emails went out: none came (a timeout, no connection, or the same key still
-   being answered: Resend's 409 concurrent_idempotent_requests) or Resend's own trouble */
-const unclear = (status: number) => status === 0 || status >= 500;
-
-/* What an answer means for a batch (as for the campaigns, server/campaigns.ts verdictOf). `maybe`: a try under this key
+/* What an answer means for a batch (as for the campaigns, server/sendUnderKey.ts verdictOf). `maybe`: a try under this key
    may have gone out before.
    - "told": Resend took it; or a 409 after a try that may have gone out: the key already carried a request with other
      words (the product renamed meanwhile), which Resend keeps as taken: sending it under another key would send twice;

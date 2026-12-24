@@ -13,9 +13,10 @@ import { SITE_HOST } from "@/components/siteAddress";
 import { reserveTry } from "./auth";
 import { blind, plainText, seal } from "./crypto";
 import { db } from "./db";
-import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
+import { emailOn, sendEmail, type Email } from "./email";
 import { campaignFoot, campaignTestSubject } from "./emailWords";
-import { resendTurn } from "./resendPace";
+import { sendUnderKey, sleep, verdictOf } from "./sendUnderKey";
+import { iso, parsed, text } from "./rowValues";
 import { changedMeanwhile, sameValue } from "./sameSetting";
 import { readSetting, readSettings, type Reader } from "./settings";
 import type { CampaignLimits } from "@/components/diwan/platformSettings";
@@ -241,13 +242,6 @@ export async function optedOut(accountId: string, email: string): Promise<boolea
 /* ---------------- the store ---------------- */
 
 type Shop = { slug: string; store: string; status: string; logo: string };
-const parse = (v: unknown): unknown => {
-  try {
-    return typeof v === "string" ? JSON.parse(v) : null;
-  } catch {
-    return null;
-  }
-};
 /* the store's link name, the name its customers know it by (as a cart reminder names it), its status and its logo */
 export async function shopOf(q: Q, accountId: string): Promise<Shop | null> {
   const { rows } = await q.query(
@@ -257,7 +251,7 @@ export async function shopOf(q: Q, accountId: string): Promise<Shop | null> {
   const r = rows[0];
   if (!r) return null;
   const slug = String(r.slug ?? "");
-  const setup = cleanSetup(parse(r.setup));
+  const setup = cleanSetup(parsed(r.setup));
   return { slug, store: setup?.name || String(r.name ?? "") || slug, status: String(r.status ?? ""), logo: setup?.logo ?? "" };
 }
 
@@ -353,8 +347,6 @@ export type CampaignRow = {
 };
 export type Campaign = CampaignRow & CampaignContent;
 
-const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
-const text = (v: unknown) => (v == null ? "" : String(v));
 function rowOf(r: Record<string, unknown>): Campaign {
   const channel: CampaignChannel = r.channel === "mobile" ? "mobile" : "email";
   const body = text(r.body);
@@ -702,7 +694,6 @@ export async function sendTest(me: { id: string; email: string }, body: Record<s
 
 /* ---------------- the worker ---------------- */
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /* one worker per server process, kept across Next's reloads of this file in development */
 const g = globalThis as typeof globalThis & { dukkanCampaigns?: { running: boolean; again: boolean; retry: ReturnType<typeof setTimeout> | null } };
 const run = (g.dukkanCampaigns ??= { running: false, again: false, retry: null });
@@ -894,48 +885,6 @@ async function sendBatch(pool: Pool, id: string): Promise<Outcome> {
   const skip = rows.filter((r) => out.has(r.contact_hash) || !r.contact || noPromo.has(promoKey(s.channel, r.contact))).map((r) => r.contact_hash);
   await settle(pool, id, skip, "skipped");
   return deliver(pool, s, key, rows.filter((r) => !skip.includes(r.contact_hash)), false);
-}
-
-/* an answer that doesn't say whether the emails went out: none came (a timeout, no connection, or the same key still
-   being answered) or Resend's own trouble */
-const unclear = (status: number) => status === 0 || status >= 500;
-
-/** Sends one request under its key, and again under the same key (which Resend answers without sending twice) while the
-    answer is unclear, a few times; every try on its turn of the shared clock (resendTurn). `maybe`: whether any try under
-    this key, this time or before, may have gone out. */
-async function sendUnderKey(emails: Email[], key: string, maybe: boolean): Promise<{ status: number; maybe: boolean }> {
-  await resendTurn();
-  let status = await sendEmailBatch(emails, key);
-  maybe ||= unclear(status);
-  for (let i = 0; i < 2 && unclear(status); i++) {
-    await sleep(5_000 * (i + 1));
-    await resendTurn();
-    status = await sendEmailBatch(emails, key);
-  }
-  return { status, maybe };
-}
-
-/* What an answer means for the readers of one request:
-   - "sent": Resend took it. A 409 on a key used before means that key already carried a request with other content
-     (Resend's invalid_idempotent_request: the email's look changed with an update while the batch was waiting to be
-     sent again): that first request is taken as accepted, as Resend keeps the key of a request it answered; sending it
-     under another key could send it twice;
-   - "keep": it may have gone out and it can't be settled now: it stays in its batch ('sending') under the same key,
-     sent again with that key once stale (resumeStale), or skipped if the campaign stopped meanwhile;
-   - "back": nothing went out (too many for now, or email turned off): back in line, a new key next time;
-   - "refused": refused, and nothing of it ever went out. That holds after a try that may have gone out too, for a
-     refusal of the request itself (an address Resend won't take, 400 / 422): under the same key, with the very same
-     request, Resend answers a request it took again with its first answer (a 2xx), so a refusal under that key means
-     it never took one;
-   - "failed": refused after a try that may have gone out, by a refusal that comes before Resend looks at the key (the
-     API key refused, 401 / 403) or one not understood: it says nothing of the earlier try, so it is never sent under
-     another key, and counted failed. */
-function verdictOf(status: number, maybe: boolean): "sent" | "keep" | "back" | "failed" | "refused" {
-  if (status >= 200 && status < 300) return "sent";
-  if (status === 409) return maybe ? "sent" : "keep";
-  if (status === 429 || status === -1 || unclear(status)) return maybe ? "keep" : "back";
-  if (!maybe) return "refused";
-  return status >= 400 && status < 500 && status !== 401 && status !== 403 ? "refused" : "failed";
 }
 
 /** Hands one batch to Resend under its key and notes what became of each reader. `again`: the batch was handed to

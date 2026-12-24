@@ -71,6 +71,7 @@ import { freeUsedNotice, noteFreeUsed, type FreeNotice } from "./freeStart";
 import { storeToday } from "@/components/jordanTime";
 import { bumpRev, changeValue, putValue, savedValue, savedValues } from "./store/values";
 import { countUses } from "./store/uses";
+import { parsed } from "./rowValues";
 import { isPaid } from "@/components/storeNumbers";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
@@ -99,14 +100,6 @@ import { isPaid } from "@/components/storeNumbers";
 export const shopLock = (q: { query: PoolClient["query"] }, accountId: string | number) =>
   q.query(`SELECT pg_advisory_xact_lock(71002, ($1::bigint % 2147483647)::int)`, [accountId]);
 
-const parse = (v: string | null | undefined): unknown => {
-  if (v == null) return null;
-  try {
-    return JSON.parse(v);
-  } catch {
-    return null;
-  }
-};
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 
 type Shop = { account_id: string; slug: string; status: string; paused: boolean; published: boolean };
@@ -395,7 +388,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        delivered order, and for every order while Diwan has email-only checkout off: email_checkout), a city the store
        delivers to (storeDelivery), pickup only when the store offers it, and a way to pay that Bastah has on and he
        chose (orderPays) */
-    const setup = cleanSetup(parse(data.get("seen-setup")));
+    const setup = cleanSetup(parsed(data.get("seen-setup")));
     const languages = await storeLangOf(c, id);
     const orderLang = langIn(languages, body.lang);
     const ship = settings.dukkan_ship;
@@ -412,7 +405,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        (cities null: no home delivery) */
     const choices = { cities: offer ? offer.cities : null, pickup, pays };
     /* every price and the stock from the shop's saved products, never from the customer's browser */
-    const products = parse(data.get("seen-products"));
+    const products = parsed(data.get("seen-products"));
     /* Diwan's product colours off: every product is sold as having no colours (a colour sent is ignored) */
     const { catalog, images, noShip, cats } = catalogOf(products, { colours: settings.product_colours.on });
     /* a cart of only products that are not delivered (codes, gift cards, services: safeOrder productShips) has no
@@ -518,9 +511,9 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     /* the order number goes on from the last number the shop ever gave (components/orderNumbers.ts: never lowered by a
        deletion), the shop's own orders (those he added by hand or from his preview) and its earlier store orders, so the
        merchant never sees two orders with one number, and the last number is raised with it */
-    const own = parse(data.get("seen-orders"));
+    const own = parsed(data.get("seen-orders"));
     const last = await c.query(`SELECT COALESCE(MAX(number), 0) AS n FROM store_orders WHERE account_id = $1`, [id]);
-    const number = was?.number ?? nextNumber(Array.isArray(own) ? own : [], parse(data.get(ORDER_NUMBER_KEY)), Number(last.rows[0].n));
+    const number = was?.number ?? nextNumber(Array.isArray(own) ? own : [], parsed(data.get(ORDER_NUMBER_KEY)), Number(last.rows[0].n));
 
     /* no stock is taken yet: each line gets what it takes (`took`) when the order is confirmed (moveOrderStock) */
     /* a colour with its own picture shows it on the order; otherwise the product's first picture */
@@ -590,7 +583,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
         /* the delivery fee a free delivery discount waived (see above), NULL when none was */
         waived,
         /* the store's sales tax number as it is now ('' while it is not registered), kept for its invoice (R33) */
-        taxNumberAtSale(cleanInvoice(parse(data.get(INVOICE_KEY)))),
+        taxNumberAtSale(cleanInvoice(parsed(data.get(INVOICE_KEY)))),
       ],
     );
     /* the order is made: the first line of its status history (server/reportData.ts) */
@@ -1132,7 +1125,7 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
     return qty > 0 ? [{ at, id: it.id, name: String(it.name ?? ""), qty, took, ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(colour ? { colour } : {}), ...(from ? { tookColours: from } : {}) }] : [];
   });
   const told = (it: { name: string; qty: number; size?: string; colour?: LineColour; gone?: true }): StockLine => ({ name: it.name, qty: it.qty, ...(it.gone ? { gone: true } : {}), ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: { ar: it.colour.ar, en: it.colour.en } } : {}) });
-  const products = parse(await savedValue(c, accountId, "seen-products", "hold"));
+  const products = parsed(await savedValue(c, accountId, "seen-products", "hold"));
   if (!Array.isArray(products) || !lines.length) return { ok: true, items: null, notBack: [], alerts: [] };
   /* one deleted for good has nothing to take; it gets its pieces back, in case he brings it back */
   const live = products.filter((p) => !(isObj(p) && isRemoved(p)));

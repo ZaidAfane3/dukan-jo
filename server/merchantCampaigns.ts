@@ -1,4 +1,4 @@
-import { PACE_MS as RESEND_PACE_MS, resendTurn } from "./resendPace";
+import { PACE_MS as RESEND_PACE_MS } from "./resendPace";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -11,7 +11,7 @@ import { SITE_HOST } from "@/components/siteAddress";
 import { reserveTry } from "./auth";
 import { blind, plainParams } from "./crypto";
 import { db } from "./db";
-import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
+import { emailOn, sendEmail, type Email } from "./email";
 import { bastahCampaignFoot } from "./emailWords";
 import { readSetting, type Reader } from "./settings";
 import { changedMeanwhile, sameValue } from "./sameSetting";
@@ -19,6 +19,8 @@ import { inTransaction } from "./tickets";
 import { jordanStart } from "./jordanSql";
 import { langOr } from "@/components/langs";
 import { STORE_ORDERS_SQL } from "./orderSql";
+import { iso, text } from "./rowValues";
+import { sendUnderKey, sleep, verdictOf } from "./sendUnderKey";
 
 /* Bastah's own campaigns to merchants (Diwan > Marketing > Campaigns to merchants; tables merchant_campaigns,
    merchant_campaign_recipients and accounts.marketing_off_at in server/schema.ts; the rules of the texts and the
@@ -302,8 +304,6 @@ export type MerchantCampaign = MerchantCampaignContent & {
   finishedAt: string | null;
 };
 
-const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
-const text = (v: unknown) => (v == null ? "" : String(v));
 const STATUSES: MerchantCampaignStatus[] = ["draft", "sending", "sent", "failed", "stopped"];
 
 const COLUMNS = `c.id, c.status, c.subject_en, c.subject_ar, c.heading_en, c.heading_ar, c.body_en, c.body_ar, c.button_label_en,
@@ -593,7 +593,6 @@ export async function sendMerchantTest(me: { id: string; email: string }, body: 
 
 /* ---------------- the worker ---------------- */
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /* the wait before the next request to Resend; every request also waits for its own turn on the clock shared with the
    stores' campaigns and «ذكّر الكل» (server/resendPace.ts, in sendUnderKey), so the three together stay under Resend's limit */
 async function paceNext(): Promise<void> {
@@ -786,45 +785,6 @@ async function sendBatch(pool: Pool, id: string): Promise<Outcome> {
   const skip = rows.filter((r) => r.off || !r.email || !r.email.includes("@")).map((r) => r.account_id);
   await settle(pool, id, skip, "skipped");
   return deliver(pool, s, key, rows.filter((r) => !skip.includes(r.account_id)), false);
-}
-
-/* an answer that doesn't say whether the emails went out: none came (a timeout, no connection, or the same key still
-   being answered) or Resend's own trouble */
-const unclear = (status: number) => status === 0 || status >= 500;
-
-/** Sends one request under its key, and again under the same key (which Resend answers without sending twice) while the
-    answer is unclear, a few times; every try on its turn of the shared clock (resendTurn), as the stores' campaigns do,
-    the first batch after the worker wakes and each try again included. `maybe`: whether any try under this key, this
-    time or before, may have gone out. */
-async function sendUnderKey(emails: Email[], key: string, maybe: boolean): Promise<{ status: number; maybe: boolean }> {
-  await resendTurn();
-  let status = await sendEmailBatch(emails, key);
-  maybe ||= unclear(status);
-  for (let i = 0; i < 2 && unclear(status); i++) {
-    await sleep(5_000 * (i + 1));
-    await resendTurn();
-    status = await sendEmailBatch(emails, key);
-  }
-  return { status, maybe };
-}
-
-/* What an answer means for the merchants of one request, as for the stores' campaigns (server/campaigns.ts verdictOf):
-   - "sent": Resend took it. A 409 after a try that may have gone out means the key already carried a request with
-     other content (Resend's invalid_idempotent_request: the email's look changed with a deploy while the batch waited
-     to be sent again): that first request is taken as accepted; sending it under another key could send it twice.
-     (Resend's 409 concurrent_idempotent_requests comes back from sendEmailBatch as 0: unclear, tried again later);
-   - "keep": it may have gone out and it can't be settled now: it stays in its batch under the same key for resumeStale;
-   - "back": nothing went out (too many for now, or email turned off): back in line, a new key next time;
-   - "refused": refused, and nothing of it ever went out (a refusal of the request itself, 400 / 422: under the same key
-     Resend answers a request it took with its first answer, so a refusal means it never took one);
-   - "failed": refused after a try that may have gone out, by a refusal that says nothing of that try (401 / 403, or one
-     not understood): never sent under another key, counted failed. */
-function verdictOf(status: number, maybe: boolean): "sent" | "keep" | "back" | "failed" | "refused" {
-  if (status >= 200 && status < 300) return "sent";
-  if (status === 409) return maybe ? "sent" : "keep";
-  if (status === 429 || status === -1 || unclear(status)) return maybe ? "keep" : "back";
-  if (!maybe) return "refused";
-  return status >= 400 && status < 500 && status !== 401 && status !== 403 ? "refused" : "failed";
 }
 
 /** Hands one batch to Resend under its key and notes what became of each merchant. `again`: the batch was handed to

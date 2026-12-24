@@ -11,6 +11,7 @@ import { markedAt } from "@/components/closedMonths";
 import { bookOf } from "./closedMarks";
 import { db } from "./db";
 import { readSettings } from "./settings";
+import { parsed } from "./rowValues";
 import { giveStoreNumber, storeNumberText } from "./storeNumber";
 import { savedValue } from "./store/values";
 import { REAL_STORE_ORDER } from "./orderSql";
@@ -135,7 +136,7 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
   const rows = picks.map((p) => walletRow(p, names.get(p.o.id) ?? "", parts.get(p.o.id)));
 
   /* his ways to pay now: what Bastah has on and he chose */
-  const setup = cleanSetup(parseJson(setupRow));
+  const setup = cleanSetup(parsed(setupRow));
   const bastahOn = (["cliq", "cash", "card"] as const).filter((p) => (payment_methods as unknown as Record<string, { on: boolean }>)[p === "cash" ? "cod" : p]?.on);
   const pays = orderPays(bastahOn as Payment[], setup?.pays) as WalletPay[];
 
@@ -180,11 +181,3 @@ export function walletOrderAt(o: WalletOrder, t: number): CountedOrder {
   return orderAt({ ...now, ...(facts ? { facts } : {}) } as unknown as CountedOrder, t);
 }
 
-function parseJson(v: unknown): unknown {
-  if (typeof v !== "string") return null;
-  try {
-    return JSON.parse(v);
-  } catch {
-    return null;
-  }
-}

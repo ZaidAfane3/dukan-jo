@@ -25,11 +25,13 @@ import { reserveTry } from "./auth";
 import { shopOf } from "./campaigns";
 import { blind } from "./crypto";
 import { db } from "./db";
+import { isDev, masked } from "./devMail";
 import { emailOn, sendEmail } from "./email";
 import { invoiceEmail } from "./emailWords";
 import { startingPages } from "./legalPages";
 import { orderForEmail } from "./orderEmailData";
 import { storeReturns } from "./returns";
+import { parsed, text } from "./rowValues";
 import { readSetting, readSettings } from "./settings";
 import { returnDaysOf } from "@/components/returnsPromise";
 import { savedValue, savedValues } from "./store/values";
@@ -67,16 +69,6 @@ import { langOr } from "@/components/langs";
      street (the rest hidden), and any phone number in the order's note masked to its last 3 digits. This is done here,
      so the full address and numbers never reach the browser. */
 
-const isDev = () => process.env.NODE_ENV !== "production";
-const masked = (to: string) => `${to.split("@")[0]?.slice(0, 1) ?? ""}…@${to.split("@")[1] ?? ""}`;
-const text = (v: unknown) => (v == null ? "" : String(v));
-const parse = (v: unknown): unknown => {
-  try {
-    return typeof v === "string" && v ? JSON.parse(v) : null;
-  } catch {
-    return null;
-  }
-};
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /* ---------------- the link ---------------- */
@@ -102,7 +94,7 @@ export function readInvoiceToken(t: unknown): { accountId: string; orderId: stri
 
 /** The store's saved invoice settings, cleaned (none saved: the starting ones) */
 async function invoiceSettingsOf(accountId: string): Promise<InvoiceSettings> {
-  return cleanInvoice(parse(await savedValue(await db(), accountId, INVOICE_KEY)));
+  return cleanInvoice(parsed(await savedValue(await db(), accountId, INVOICE_KEY)));
 }
 
 /** Emails the customer his invoice if this new status is the one the store sends it at (see the top of this file).
@@ -242,7 +234,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   const shop = shops[0];
   if (!shop || shop.status === "suspended") return { why: "missing" };
   const data = await savedValues(pool, who.accountId, [INVOICE_KEY, "seen-setup", "seen-storefront", "seen-pages"]);
-  const setup = cleanSetup(parse(data.get("seen-setup")));
+  const setup = cleanSetup(parsed(data.get("seen-setup")));
   const slug = text(shop.slug);
   const storeName = setup?.name || text(shop.name) || slug;
   const named = (): InvoiceStore => ({ name: storeName, url: slug ? storeUrl(slug) : "", contact: contactOf(setup) });
@@ -258,19 +250,19 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   /* the signature is right, so the order was there: deleted since, or cancelled */
   if (!o || o.status === "cancelled") return { why: "gone", store: named() };
 
-  const settings = cleanInvoice(parse(data.get(INVOICE_KEY)));
+  const settings = cleanInvoice(parsed(data.get(INVOICE_KEY)));
   const L: Lang = langOr(settings.invoiceLang);
   const w = invoiceWords[L];
 
   /* the logo the store shows (its designer's choice; "auto" is the setup's logo), as server/publicStore.ts reads it */
-  const design = parse(data.get("seen-storefront"));
+  const design = parsed(data.get("seen-storefront"));
   const id = isObj(design) ? design.identity : null;
   const lg = isObj(id) && isObj(id.logo) ? id.logo : null;
   const kind = lg && ["auto", "letter", "sample", "image"].includes(lg.kind as string) ? (lg.kind as LogoConfig["kind"]) : "auto";
   const logo: LogoConfig = { kind, sample: (lg && typeof lg.sample === "string" ? lg.sample : "shop") as LogoConfig["sample"], image: kind === "image" ? safeStoredImage(safePicture(lg?.image) ?? "") : "" };
 
   /* the store's own return policy (its published return page), as the merchant's printed invoice has it */
-  const pages = (data.has("seen-pages") ? sanitizePages(parse(data.get("seen-pages"))) : undefined) ?? sanitizePages(parse(await startingPages(pool, who.accountId))) ?? [];
+  const pages = (data.has("seen-pages") ? sanitizePages(parsed(data.get("seen-pages"))) : undefined) ?? sanitizePages(parsed(await startingPages(pool, who.accountId))) ?? [];
   /* the days its customers can ask for a return in; a failure names none */
   const returnDays = await storeReturns(who.accountId, pool).then(returnDaysOf).catch((e) => (console.error("[invoice returns]", who.accountId, e), null));
   type Shown = Parameters<typeof pagesForShow>[0][number] & { published?: boolean };

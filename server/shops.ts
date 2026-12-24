@@ -16,6 +16,7 @@ import { ordersPausedSql, planEndingSql } from "./planRenewals";
 import { savedValues } from "./store/values";
 import { JORDAN_TODAY } from "./jordanSql";
 import { STORE_ORDERS_SQL } from "./orderSql";
+import { parsed } from "./rowValues";
 import { keptMoney } from "@/components/moneyText";
 
 /* The shops table: one row per merchant account, worked out on the server from what the merchant's pages sync to
@@ -49,14 +50,6 @@ type Q = Pick<PoolClient, "query">;
 /* The counts, worked out here from the opened values (store_data is encrypted, so SQL can't read inside it). Only
    the numbers leave this function. */
 type Counts = { product_count: number; order_count: number; total_sales: string; first_at: Date | null; first_product: Date | null; published: boolean; paused: boolean; theme_id: string };
-const parse = (v: string | undefined): unknown => {
-  if (v == null) return null;
-  try {
-    return JSON.parse(v);
-  } catch {
-    return null;
-  }
-};
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 /* The theme in use: seen-themes.active, or for a design he saved from a theme ("mine-..."), the theme it came from. Only an
    id from a fixed shape is kept (it is shown in Diwan and counted); anything else counts as Bastah's default design. */
@@ -76,9 +69,9 @@ type Back = { amount: number; all: boolean };
 
 /* `back`: what was given back of the orders in it through returns, by order number (JOD), and whether every piece came back */
 export function countShop(data: Map<string, string>, back: ReadonlyMap<number, Back> = new Map()): Counts {
-  const products = parse(data.get("seen-products"));
-  const orders = parse(data.get("seen-orders"));
-  const maint = parse(data.get("seen-maintenance"));
+  const products = parsed(data.get("seen-products"));
+  const orders = parsed(data.get("seen-orders"));
+  const maint = parsed(data.get("seen-maintenance"));
   const productCount = Array.isArray(products) ? products.filter((x) => isObj(x) && !inBin(x)).length : 0;
   /* a real time: milliseconds between 2000 and 2100 (an old product saved without one reads as 0) */
   const when = (c: unknown): c is number => typeof c === "number" && /^[0-9]{12,13}(\.[0-9]+)?$/.test(String(c)) && c >= 946684800000 && c <= 4102444800000;
@@ -110,7 +103,7 @@ export function countShop(data: Map<string, string>, back: ReadonlyMap<number, B
     first_product: firstProduct == null ? null : new Date(firstProduct),
     published: data.has("seen-storefront"),
     paused: isObj(maint) && maint.on === true,
-    theme_id: themeOf(parse(data.get("seen-themes"))),
+    theme_id: themeOf(parsed(data.get("seen-themes"))),
   };
 }
 

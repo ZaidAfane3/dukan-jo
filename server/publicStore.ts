@@ -26,6 +26,7 @@ import { returnDaysOf } from "@/components/returnsPromise";
 import { publicCategoryList } from "@/components/storefront/categories";
 import { savedCategories } from "@/components/store/categories";
 import { joinSavedKeys } from "./store/read";
+import { parsed } from "./rowValues";
 
 /* A store as anyone sees it at its address (app/[slug] and GET /api/public/store/<slug>). The shop is found by its link
    name in the shops table; its saved data (store_data, opened by db()) is read only for the few keys a storefront
@@ -47,14 +48,6 @@ import { joinSavedKeys } from "./store/read";
 const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-maintenance", "seen-themes", "seen-coupons", "seen-categories"];
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
-const parse = (v: string | undefined): unknown => {
-  if (v == null) return null;
-  try {
-    return JSON.parse(v);
-  } catch {
-    return null;
-  }
-};
 const strings = (v: unknown, max: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, max) : undefined);
 
 /* one saved product, with only the parts a storefront reads; the storefront checks each value again (toStoreProduct).
@@ -204,7 +197,7 @@ export async function publicStore(slug: string, read?: StoreRows | null): Promis
 export async function returnsWhilePaused(read: StoreRows): Promise<PublicStoreOpen | null> {
   const { shop, data } = read;
   if (!shop.paused || !shop.published || shop.status === "suspended") return null;
-  const maint = parse(data.get("seen-maintenance"));
+  const maint = parsed(data.get("seen-maintenance"));
   if (isObj(maint) && maint.ready === true) return null;
   const s = await storeLoadingLook({ shop: { ...shop, paused: false }, data });
   if (s.status !== "open") return null;
@@ -238,7 +231,7 @@ export async function shapePublicStore(
 ): Promise<PublicStore> {
   const setting = <K extends (typeof SHAPE_SETTINGS)[number]>(keys: readonly K[]): Promise<Pick<ShapeSettings, K>> => (settings ? Promise.resolve(settings) : readSettings(keys));
   if (shop.status === "suspended") return { status: "unavailable" };
-  const setup = cleanSetup(parse(data.get("seen-setup")));
+  const setup = cleanSetup(parsed(data.get("seen-setup")));
   const storeName = setup?.name || shop.name || "";
   const color = setup?.color || (/^#[0-9a-f]{6}$/i.test(shop.color) ? shop.color : "#ae72ff");
   const logo = setup?.logo ?? "";
@@ -246,14 +239,14 @@ export async function shapePublicStore(
   if (!shop.published) return { status: "soon", name: storeName };
   /* closed since its setup ended and never opened yet (components/maintenance.ts `ready`, owner 15 Dec 2026): to
      visitors it is still "coming soon", not "under maintenance" */
-  const maint = parse(data.get("seen-maintenance"));
+  const maint = parsed(data.get("seen-maintenance"));
   if (shop.paused && isObj(maint) && maint.ready === true) return { status: "soon", name: storeName };
   if (shop.paused) {
     /* the logo his open store and his own preview of the paused page show (resolveLogo, app/(merchant)/store/StorePreview.tsx): the
        designer's choice of logo, read from his saved design and nothing else of it. "auto" is the setup logo, a picture
        of his own is that picture (cleaned like every picture of a design), a letter or a sample mark is no picture (the
        page draws the first letter on the store colour). */
-    const saved = parse(data.get("seen-storefront"));
+    const saved = parsed(data.get("seen-storefront"));
     const id = isObj(saved) ? saved.identity : null;
     const lg = isObj(id) && isObj(id.logo) ? id.logo : null;
     const kind = lg && typeof lg.kind === "string" ? lg.kind : "auto";
@@ -283,8 +276,8 @@ export async function shapePublicStore(
       : null,
     ...(setup?.pays ? { pays: setup.pays } : {}),
   };
-  const rawPages = data.has("seen-pages") ? sanitizePages(parse(data.get("seen-pages"))) : undefined;
-  const rawDesign = parse(data.get("seen-storefront"));
+  const rawPages = data.has("seen-pages") ? sanitizePages(parsed(data.get("seen-pages"))) : undefined;
+  const rawDesign = parsed(data.get("seen-storefront"));
   let design = isObj(rawDesign) ? sanitizeDesign(rawDesign) : null;
   if (design && owner) {
     const owns = await owner();
@@ -312,7 +305,7 @@ export async function shapePublicStore(
      before it with English off or no design of his own: components/storeEnglish.ts); none for a store in both */
   const onlyLang = storeOnlyLang(design, (await setting(["store_english"] as const)).store_english.on);
 
-  const rawProducts = parse(data.get("seen-products"));
+  const rawProducts = parsed(data.get("seen-products"));
   /* Diwan's product colours off: the store shows no colours (and the server sells as if there were none) */
   const coloursOn = (await setting(["product_colours"] as const)).product_colours.on;
   const shown = Array.isArray(rawProducts) ? rawProducts.filter(isObj).filter((p) => !inBin(p) && !p.hidden).slice(0, PLAN_NUMBER_MAX.products) : [];

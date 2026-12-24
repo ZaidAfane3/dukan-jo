@@ -3,6 +3,7 @@ import { SLUG_RULE } from "@/components/safe";
 import { sanitizePages } from "@/components/safeDesign";
 import { pageAtParam } from "@/components/pageAddress";
 import { db } from "@/server/db";
+import { parsed } from "@/server/rowValues";
 import { readSettings } from "@/server/settings";
 import { storeOnlyLang } from "@/components/storeEnglish";
 import { pageOpensIn } from "@/components/storefront/pageLanguage";
@@ -61,12 +62,3 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   }
 }
 
-/** A saved value read as JSON; null when there is none or it is not JSON */
-function parsed(v: string | null | undefined): unknown {
-  if (typeof v !== "string") return null;
-  try {
-    return JSON.parse(v);
-  } catch {
-    return null;
-  }
-}

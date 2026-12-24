@@ -12,6 +12,7 @@
    one is chosen; they are not called yet, even when their keys are set, so setting a key alone changes nothing. To turn
    one on: write its send(), then return it from senderFor() when its key is set. */
 
+import { isDev } from "./devMail";
 import { emailOn, sendEmail } from "./email";
 import { resetCodeEmail } from "./emailWords";
 
@@ -50,8 +51,6 @@ function senderFor(channel: CodeChannel): CodeSender | null {
 /** A mobile typed on the reset page while there is no SMS service: the code goes to the account's email instead.
     Decided by the settings only, never by the account, so it tells nobody whether the mobile has one. */
 export const phoneCodesByEmail = (): boolean => !smsSender && emailOn();
-
-const isDev = () => process.env.NODE_ENV !== "production";
 
 /** True when a code can go out on this channel (a provider, or the development console) */
 export const canSendCode = (channel: CodeChannel): boolean => senderFor(channel) !== null || (channel === "phone" && phoneCodesByEmail()) || isDev();

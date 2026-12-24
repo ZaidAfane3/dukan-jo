@@ -8,6 +8,7 @@ import type { FrozenFile, Lang } from "@/components/reportColumns";
 import type { Steps } from "@/components/steps";
 import { seal } from "./crypto";
 import { pause } from "./pause";
+import { parsed } from "./rowValues";
 import type { Q } from "./wallet";
 
 /** What is read of a month: its figures alone, one file, or (left out) all of it */
@@ -53,15 +54,6 @@ export async function saveFiles(c: Q, accountId: string, month: MonthKey, files:
   for (const f of files) await c.query(`INSERT INTO closed_month_files (account_id, month, part, data) VALUES ($1, $2, $3, $4)`, [accountId, month, f.part, f.data]);
 }
 
-const parse = (v: unknown): unknown => {
-  if (typeof v !== "string") return null;
-  try {
-    return JSON.parse(v);
-  } catch {
-    return null;
-  }
-};
-
 const cleanCore = (v: unknown): Core | null => {
   const d = v as Partial<Core> | null;
   return d && typeof d === "object" && d.v === CLOSED_VERSION && typeof d.month === "string" && typeof d.closedAt === "number" && !!d.figures?.sum && !!d.aux && Array.isArray(d.parts) ? (d as Core) : null;
@@ -74,7 +66,7 @@ export async function savedMonths(accountId: string, months: readonly MonthKey[]
   for (const month of months) {
     const { rows } = await c.query(`SELECT data FROM closed_months WHERE account_id = $1 AND month = $2`, [accountId, month]);
     await pause();
-    const v = rows[0] ? parse(rows[0].data) : null;
+    const v = rows[0] ? parsed(rows[0].data) : null;
     const d = (v && typeof v === "object" && "files" in v) ? cleanClosed(v) : await withFiles(accountId, month, cleanCore(v), c, want);
     if (d) out.set(month, d);
     await pause();
@@ -92,7 +84,7 @@ async function withFiles(accountId: string, month: MonthKey, core: Core | null, 
   for (const part of wanted) {
     const { rows } = await c.query(`SELECT data FROM closed_month_files WHERE account_id = $1 AND month = $2 AND part = $3`, [accountId, month, part]);
     await pause();
-    const f = rows[0] ? parse(rows[0].data) : null;
+    const f = rows[0] ? parsed(rows[0].data) : null;
     if (!f || (/^(ar|en):/.test(part) && cleanFrozen(f)?.section !== Number(part.slice(3)))) return null;
     got.set(part, f);
     await pause();

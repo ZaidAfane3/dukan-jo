@@ -12,6 +12,7 @@ import { SITE_HOST } from "@/components/siteAddress";
 import { ratePercent } from "@/components/storeNumbers";
 import { blind, emailKey, plainDeep, seal } from "./crypto";
 import { db } from "./db";
+import { isDev, masked } from "./devMail";
 import { emailOn, sendEmail } from "./email";
 import { htmlOf } from "./emailLayout";
 import { reminderEmail } from "./emailWords";
@@ -23,6 +24,7 @@ import type { StoreLanguage } from "@/components/storeEnglish";
 import { ordersPaused, planHas, planOf, planRefusal, planRemindersSql } from "./plans";
 import { ordersPausedSql } from "./planRenewals";
 import { savedValue } from "./store/values";
+import { parsed } from "./rowValues";
 import { roundFils } from "@/components/moneyText";
 import { jordanStart, jordanMoment, jordanDate } from "./jordanSql";
 import { langOr } from "@/components/langs";
@@ -75,14 +77,6 @@ const KEY = /^[A-Za-z0-9-]{16,64}$/;
 const LINK = /^(\d{1,18})-([0-9a-f]{32})$/;
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
-const parse = (v: string | null | undefined): unknown => {
-  if (v == null) return null;
-  try {
-    return JSON.parse(v);
-  } catch {
-    return null;
-  }
-};
 
 /* fingerprints made for one shop only, so a copy of the database can't tell that the same person shopped in two stores */
 const keyHash = (accountId: string, key: string) => blind(`cart:${accountId}:${key}`);
@@ -203,7 +197,7 @@ export async function saveStoreCart(
   /* priced from the store's saved products, as an order is (server/storeOrders.ts): what it sells now, at its prices */
   const saved = await savedValue(pool, id, "seen-products");
   /* (with Diwan's product colours off, every product as having none, as the order is priced) */
-  const { catalog, images } = catalogOf(parse(saved), { colours: (await readSetting("product_colours")).on });
+  const { catalog, images } = catalogOf(parsed(saved), { colours: (await readSetting("product_colours")).on });
   const priced = priceCart(lines as { id: unknown; qty: unknown; size?: unknown; colour?: unknown }[], catalog);
   if (!priced.items.length) return drop();
   /* worth more than one order can be: it can't be ordered as it is (the checkout says so), so no reminder of it either */
@@ -576,9 +570,6 @@ const dueAt = (updated: Date, remindedAt: Date | null, reminders: number, steps:
 
 /* ---------------- automatic reminders: the store's choice ---------------- */
 
-const isDev = () => process.env.NODE_ENV !== "production";
-/* what the development console shows of the address: enough to tell tries apart */
-const masked = (to: string) => `${to.split("@")[0]?.slice(0, 1) ?? ""}…@${to.split("@")[1] ?? ""}`;
 type Q = { query: PoolClient["query"] };
 
 /* the store's saved choice (none: never saved, so off), and when it was last turned on */
@@ -677,7 +668,7 @@ async function storeOf(q: Q, accountId: string): Promise<{ slug: string; store: 
   const s = shop.rows[0] as { slug: string; name: string; status: string; paused: boolean; published: boolean } | undefined;
   if (!s) return null;
   const setup = await savedValue(q, accountId, "seen-setup");
-  const store = cleanSetup(parse(setup))?.name || s.name || s.slug;
+  const store = cleanSetup(parsed(setup))?.name || s.name || s.slug;
   return { slug: s.slug, store, open: isOpen(s) };
 }
 
@@ -696,7 +687,7 @@ export async function previewCartAuto(accountId: string, body: unknown): Promise
   if (!shop) return { status: 404, body: { result: "none" } };
   /* a sample cart: his first two products he sells now, at their prices, with their pictures */
   const saved = await savedValue(pool, accountId, "seen-products");
-  const { catalog, images } = catalogOf(parse(saved), { colours: false });
+  const { catalog, images } = catalogOf(parsed(saved), { colours: false });
   const picked = catalog.slice(0, 2);
   const priced = priceCart(picked.map((p, i) => ({ id: p.id, qty: i + 1, ...(p.sizes?.length ? { size: p.sizes[0].name } : {}) })), catalog);
   const items: Record<string, unknown>[] = priced.items.length

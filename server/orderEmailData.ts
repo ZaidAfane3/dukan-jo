@@ -1,6 +1,7 @@
 import { lineColour, type LineColour } from "@/components/safeOrder";
 import { lineName } from "@/components/productWords";
 import type { ReceiptOrder } from "./emailWords";
+import { text } from "./rowValues";
 import { mailLangOf } from "./storeEnglish";
 
 /* One store order as its emails show it (server/emailWords.ts orderReceipt): the order's own saved lines, amounts, way
@@ -12,8 +13,6 @@ import { mailLangOf } from "./storeEnglish";
 type Q = { query: (sql: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
 
 export type OrderForEmail = ReceiptOrder & { email: string; lang: "ar" | "en" | null };
-
-const text = (v: unknown) => (v == null ? "" : String(v));
 
 /* the saved lines as the order keeps them ({ name, qty, price, size?, image? }; image: the product's first picture when
    the order was placed, server/storeOrders.ts catalogOf): anything else in them is left out */

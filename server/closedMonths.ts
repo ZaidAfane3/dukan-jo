@@ -27,6 +27,7 @@ import { packMonth, saveFiles, savedMonths, type Want } from "./closedMonthRows"
 import { paced, pause } from "./pause";
 import { stockAt } from "./reportData";
 import type { Q } from "./wallet";
+import { parsed } from "./rowValues";
 import { monthVisitDays } from "./storeVisits";
 import { bookOf, markBook, readMarks } from "./closedMarks";
 import { savedValues } from "./store/values";
@@ -36,12 +37,8 @@ export const keepKey = (k: string): string => blind(`closed-month-customer:${k}`
 
 /* a saved list as it was kept (none: empty) */
 const listIn = (text: string | undefined): unknown[] => {
-  try {
-    const v: unknown = JSON.parse(text ?? "[]");
-    return Array.isArray(v) ? v : [];
-  } catch {
-    return [];
-  }
+  const v = parsed(text);
+  return Array.isArray(v) ? v : [];
 };
 
 /* how many store orders are read at a time */

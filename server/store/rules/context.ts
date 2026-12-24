@@ -4,13 +4,3 @@ import type { PoolClient } from "pg";
 
 /** the change's own connection, inside its transaction */
 export type Client = PoolClient;
-
-/** A saved value read as JSON: null when there is none or it can't be read */
-export const parsed = (v: string | null): unknown => {
-  if (v === null) return null;
-  try {
-    return JSON.parse(v);
-  } catch {
-    return null;
-  }
-};
