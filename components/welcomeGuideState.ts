@@ -62,6 +62,10 @@ const who = () => (onServer() ? signedInAs() : !demoActive() && isGuest() ? "" :
 const ended = (name: string) => endedHere.has(name) || read(() => localStorage, ENDED + name) !== null;
 const running = () => (!!guide && !guide.ask) || read(() => sessionStorage, RUNNING + (who() ?? "")) === "1";
 
+/** Whether it is open, or about to be on the page this tab just loaded: a page's first effects can run before useGuide()
+    says so. The other pop-ups and the menu's red numbers ask it as a page opens. */
+export const guideOn = () => !!guide || (running() && who() !== null && stepAt(window.location.pathname, window.location.search) > 0);
+
 const post = (body: { step: number; end?: GuideEnd }) => merchantCall(URL, "POST", body, { fresh: true, leaving: true });
 async function sendEnd(name: string, body: { step: number; end?: GuideEnd }) {
   const r = await post(body);

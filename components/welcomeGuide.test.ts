@@ -27,13 +27,15 @@ const win = Object.assign(new EventTarget(), { localStorage: local, sessionStora
 Object.assign(globalThis, { Storage: FakeStorage, localStorage: local, sessionStorage: tab, window: win });
 
 /* what the other pop-ups of a page say, set by each test */
-const page = vi.hoisted(() => ({ slot: { open: false, doc: false }, waiting: new Set<() => void>(), heard: false, busy: false }));
+const page = vi.hoisted(() => ({ slot: { open: false, doc: false }, waiting: new Set<() => void>(), heard: false, busy: false, card: Promise.resolve() as Promise<unknown> }));
 const on = (f: () => void) => {
   page.waiting.add(f);
   return () => void page.waiting.delete(f);
 };
 const changed = () => [...page.waiting].forEach((f) => f());
 vi.mock("./HeardAbout", () => ({ heardAboutPending: () => page.heard, onHeardAboutChange: on }));
+/* the card's code, as the browser gets it */
+vi.mock("./WelcomeGuide", () => ({ loadGuideCard: () => page.card }));
 vi.mock("./MerchantPopup", () => ({ popupSlot: page.slot, onPopupSlot: on, popupSlotChanged: changed, watchStarted: () => ({ busy: () => page.busy, stop: () => {} }) }));
 
 /* the server: its answer to the ask, and what it was sent. Down: no answer. */
@@ -74,7 +76,7 @@ beforeEach(async () => {
   guide.closeGuide();
   await settle();
   signInAs((me = `m${++n}@x.com`));
-  Object.assign(page, { heard: false, busy: false });
+  Object.assign(page, { heard: false, busy: false, card: Promise.resolve() });
   Object.assign(page.slot, { open: false, doc: false });
   page.waiting.clear();
   tab.kept.clear();
@@ -256,6 +258,34 @@ describe("opening by itself on Home", () => {
     leave();
     await start();
     expect(guide.guideNow()?.step).toBe(1);
+  });
+
+  it("the card's code comes slowly: nothing has begun until it is here, and what he did meanwhile counts", async () => {
+    const slow = () => {
+      let here = () => {};
+      page.card = new Promise<void>((done) => (here = done));
+      return () => (here(), settle());
+    };
+    let arrives = slow();
+    await start();
+    expect([guide.guideNow(), RUNNING(), page.slot.open]).toEqual([null, null, true]);
+    page.busy = true;
+    await arrives();
+    expect([guide.guideNow(), page.slot.open]).toEqual([null, false]);
+    page.busy = false;
+    /* he opened Wallet himself */
+    arrives = slow();
+    (await start())();
+    guide.guideArrives("/wallet", "");
+    await arrives();
+    expect([guide.guideNow(), sent]).toEqual([null, []]);
+    page.card = Promise.reject(new Error("no connection"));
+    await start();
+    expect([guide.guideNow(), page.slot.open]).toEqual([null, false]);
+    arrives = slow();
+    await start();
+    await arrives();
+    expect(guide.guideNow()).toEqual({ step: 1, ask: false });
   });
 
   it("he started something meanwhile, or left the page: the place is free again", async () => {

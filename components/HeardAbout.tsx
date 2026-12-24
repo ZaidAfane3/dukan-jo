@@ -14,6 +14,7 @@ import { popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { usePrefs } from "./Prefs";
 import { StatefulButton } from "./StatefulButton";
 import { useSending } from "./useSending";
+import { guideOn } from "./welcomeGuideState";
 import { whyRefused } from "./whyRefused";
 
 /* «كيف سمعت عن بسطة؟» / "How did you hear about Bastah?" (owner, 15 Dec 2026): a small pop-up a new merchant gets once,
@@ -165,7 +166,8 @@ export function HeardAbout() {
   /* a layout effect: the pop-up place is taken before the other pop-ups' turn, as the page opens */
   useLayoutEffect(() => {
     const path = pathname || window.location.pathname;
-    if (!heardAboutPending() || notOn(path) || popupSlot.open) return;
+    /* (the welcome guide is open: asked on a page that opens after it) */
+    if (!heardAboutPending() || notOn(path) || popupSlot.open || guideOn()) return;
     const who = signedInAs() ?? "";
     popupSlot.open = true;
     const h = holds.current;

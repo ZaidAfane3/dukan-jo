@@ -5,10 +5,11 @@ import { useLayoutEffect } from "react";
 import { TWO_STEP_ASK, TWO_STEP_BACK } from "./accounts";
 import { heardAboutPending, onHeardAboutChange } from "./HeardAbout";
 import { onPopupSlot, popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
+import { loadGuideCard } from "./WelcomeGuide";
 import { askGuide, guideNow, guideWaiting, openGuide, sendGuideEnd, useGuide } from "./welcomeGuideState";
 import { stepAt } from "./welcomeGuidePages";
 
-/* the server's answer later than this: it waits for the next visit to Home */
+/* the server's answer and the card's code later than this: it waits for the next visit to Home */
 const LATE = 6000;
 const marked = (key: string) => {
   try {
@@ -30,15 +31,17 @@ export function waitToStart(): () => void {
     if (over || popupSlot.open || popupSlot.doc || heardAboutPending() || marked(TWO_STEP_ASK)) return;
     /* opened from the account menu meanwhile; or "Turn on 2-step sign-in" was pressed, and he is on his way to Settings */
     if (guideNow() || (later && marked(TWO_STEP_BACK))) return stop();
-    /* the other pop-ups wait while the server is asked */
+    /* the other pop-ups wait while the server is asked and the card's code comes: it opens only when it can be seen */
     popupSlot.open = held = true;
     const asked = Date.now();
-    void askGuide().then((step) => {
+    const card = loadGuideCard().then(() => true, () => false);
+    void askGuide().then(async (step) => {
+      const ready = step !== null && (await card);
       if (over) return;
       const busy = watch.busy();
       stop();
       if (guideNow()) return;
-      if (step !== null && !busy && Date.now() - asked <= LATE) return openGuide(step);
+      if (ready && !busy && Date.now() - asked <= LATE) return openGuide(step);
       popupSlot.open = held = false;
       popupSlotChanged();
     });
