@@ -173,7 +173,7 @@ function BastahCard({ level, w, store, mini = false, onOpen, expanded }: { level
                 tabIndex: 0,
                 "aria-haspopup": "dialog" as const,
                 "aria-expanded": !!expanded,
-                "aria-label": `${w.t("بطاقة بسطة ", "Bastah Card, ")}${w.level(level).sh} · ${store?.name ?? ""}. ${w.t("اعرض تقدّم بطاقتك", "Show your card progress")}`,
+                "aria-label": `${w.t("بطاقة بسطة ", "Bastah Card, ")}${w.level(level).adj} · ${store?.name ?? ""}. ${w.t("اعرض تقدّم بطاقتك", "Show your card progress")}`,
                 onClick: (e: React.MouseEvent<HTMLDivElement>) => onOpen(e.currentTarget),
                 onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
                   if (e.key !== "Enter" && e.key !== " ") return;
@@ -181,7 +181,7 @@ function BastahCard({ level, w, store, mini = false, onOpen, expanded }: { level
                   onOpen(e.currentTarget);
                 },
               }
-            : { role: "img", "aria-label": `${w.t("بطاقة بسطة ", "Bastah Card, ")}${w.level(level).sh} · ${store?.name ?? ""}` })}
+            : { role: "img", "aria-label": `${w.t("بطاقة بسطة ", "Bastah Card, ")}${w.level(level).adj} · ${store?.name ?? ""}` })}
       >
         <div className="dc-shine" />
         <div className="dc-edge" />
