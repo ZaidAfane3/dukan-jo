@@ -13,6 +13,7 @@ import { MAX_VALUE, tooBig, type Client } from "./rules/context";
 import { pauseRules } from "./rules/live";
 import { invoiceRule, storeQrRule } from "./rules/settings";
 import { MAX_TOTAL } from "./save";
+import { FILL } from "./read";
 import { bumpRev, putValues, revNow, savedSize, savedValue, saveLock } from "./values";
 
 /* CHANGES OF A STORE (POST /api/store/change/<kind>/<id>, which checks who is asking first). The page says what the
@@ -35,7 +36,8 @@ export type Tx = {
   touched: <K extends ListKind>(kind: K) => { id: string; before: Lists[K] | null; next: Lists[K] | null }[];
   /** into the answer's `data` */
   say: (data: Record<string, unknown>) => void;
-  /** once the connection is given back. `always`: also after a refusal */
+  /** once the connection is given back. `always`: also after a refusal. Not done when the server stops before it, nor by the
+      same request sent again: what may never be lost belongs in `kept`. */
   later: (job: () => Promise<void>, always?: true) => void;
 };
 /** What only the server knows of a kind. One function under several kinds is asked once. */
@@ -64,13 +66,26 @@ export const oneRule =
 export const itemRule =
   <K extends ListKind>(kind: K, f: (t: Tx, x: { before: Lists[K] | null; next: Lists[K]; others: Lists[K][] }) => Promise<Lists[K] | { no: No }>): NonNullable<KindServer["rule"]> =>
   async (t) => {
-    for (const { id, before, next } of t.touched(kind)) {
-      if (!next) continue;
-      const others = ((await kindIn(t.held, kind)) as Lists[K][]).filter((x) => String(x.id) !== id);
-      const r = await f(t, { before, next, others });
+    const touched = t.touched(kind).filter((x) => x.next);
+    if (!touched.length) return null;
+    /* the list is read, and written, once for all of them */
+    const list = new Map((await kindIn(t.held, kind)).map((x) => [String(x.id), x as Lists[K]]));
+    const put = new Map<string, Row>();
+    for (const { id, before, next } of touched) {
+      const x = {
+        before,
+        next: next as Lists[K],
+        get others() {
+          return [...list].flatMap(([k, item]) => (k === id ? [] : [item]));
+        },
+      };
+      const r = await f(t, x);
       if ("no" in r) return r.no as No;
-      if (!same(r, next)) t.held.setRows(kind, (await t.held.rows(kind)).map((row) => (String(row.id) === id ? (r as Row) : row)));
+      if (same(r, next)) continue;
+      list.set(id, r);
+      put.set(id, r as Row);
     }
+    if (put.size) t.held.setRows(kind, (await t.held.rows(kind)).map((row) => put.get(String(row.id)) ?? row));
     return null;
   };
 
@@ -88,8 +103,21 @@ const MOST = 20;
 const MOST_SAID = 60_000;
 const invalid: No = { status: 400, body: { result: "invalid" } };
 /* a picture goes to POST /api/media first, and the change carries its address. (What he saw, `was`, is not kept.) */
-const holdsPicture = (ops: readonly Op[]) => /\bdata:[\w.+-]+\/[\w.+-]+[;,]/i.test(JSON.stringify(ops.map(({ was: _, ...op }) => op)));
+const PICTURE = /\bdata:[\w.+-]+\/[\w.+-]+[;,]/i;
+const inPart = (v: unknown): boolean => (typeof v === "string" ? PICTURE.test(v) : !!v && typeof v === "object" && Object.entries(v).some(([k, x]) => PICTURE.test(k) || inPart(x)));
+const holdsPicture = (ops: readonly Op[]) => ops.some(({ was: _, ...op }) => inPart(op));
 const version = (text: string | null) => (text === null ? "" : valueVersion(text));
+
+/* The shop's row (its name, link, counts) as the saved values have it */
+const shopRow = async (accountId: string) => void (await syncShopLocked(accountId, { log: true }));
+const afterwards = (accountId: string, job: () => Promise<void>) => job().catch((e) => console.error("[store] after a change", accountId, e));
+
+/** The same request again, answered with what it did (`said`): the shop's row, which comes after the commit, is made right
+    first, as the server may have stopped before it */
+export async function finishChange(accountId: string, said: string): Promise<void> {
+  const { versions } = JSON.parse(said) as { versions?: Partial<Record<Kind, { from: string; to: string }>> };
+  if (EVERY_KIND.some((k) => SHOP_KEYS.has(keyOf(k)) && versions?.[k])) await afterwards(accountId, () => shopRow(accountId));
+}
 
 export async function changeStore(a: { id: string; email: string }, at: { kind: string; id: string }, body: Record<string, unknown>, kept: InTx): Promise<{ status: number; body: Record<string, unknown> } | { again: NextResponse }> {
   const asked = Array.isArray(body.do) && body.do.length <= MOST ? body.do.map(readOp) : [];
@@ -132,15 +160,26 @@ export async function changeStore(a: { id: string; email: string }, at: { kind: 
       }
       return out;
     };
+    /* with what only the server knows of it, as the page reads it */
+    const filled = async (values: Partial<Record<Kind, unknown>>, text: (k: Kind) => Promise<string | null> | string | null) => {
+      const out: Partial<Record<Kind, unknown>> = {};
+      for (const k of Object.keys(values) as Kind[]) {
+        const fill = FILL[k] as ((q: Client, id: string, v: unknown, saved: boolean) => Promise<unknown>) | undefined;
+        out[k] = fill ? await fill(client, a.id, values[k], (await text(k)) !== null) : values[k];
+      }
+      return out;
+    };
     const refused = async (op: Op, { no, id = op.id, more }: Not): Promise<No> => {
       if (no === "invalid") return invalid;
       const which = isList(op.kind) ? { id } : {};
       if (no !== "changed") return { status: 409, body: { result: no, ...which, ...more } };
       /* what is saved is still what it was before this request */
-      const there = await savedNow(held, op, id);
+      const now = await savedNow(held, op, id);
+      const there = "values" in now ? { values: await filled(now.values, (k) => saved.get(keyOf(k)) ?? null) } : now;
       const v = version(saved.get(keyOf(op.kind)) ?? null);
       return { status: 409, body: { result: "changed", kind: op.kind, ...which, rev: await revNow(client, a.id), versions: { [op.kind]: { from: v, to: v } }, ...there, ...more } };
     };
+    const some = (name: string, v: object) => (Object.keys(v).length ? { [name]: v } : {});
     const inside = async (): Promise<typeof r> => {
       for (const op of ops) {
         const no = await SERVER[op.kind]?.check?.(t, op);
@@ -167,14 +206,17 @@ export async function changeStore(a: { id: string; email: string }, at: { kind: 
 
       /* one named and left as it was is said too: his page may not know how it is */
       const told = [...new Set([...named, ...changed])];
-      const values: Partial<Record<Kind, unknown>> = {};
-      for (const k of told) if (!isList(k) && KINDS[k].fields.length) values[k] = await held.value(k);
-      const items = await itemsOf(held, ops);
-      const some = <T extends object>(name: string, v: T) => (Object.keys(v).length ? { [name]: v } : {});
-      const said = { result: "ok", rev: written.length ? await bumpRev(client, a.id) : await revNow(client, a.id), now, versions: await versions(told), ...some("values", values), ...some("outcomes", outcomes), ...some("data", data), ...(gone.length ? { gone } : {}) };
-      const whole = { ...said, ...some("items", items) };
-      const body = JSON.stringify(whole).length > MOST_SAID ? said : whole;
-      if (JSON.stringify(body).length > MOST_SAID) throw new Error(`the answer of a change is too long to keep: ${named.join()}`);
+      const own: Partial<Record<Kind, unknown>> = {};
+      for (const k of told) if (!isList(k) && KINDS[k].fields.length) own[k] = await held.value(k);
+      const values = some("values", await filled(own, (k) => held.text(keyOf(k))));
+      const items = some("items", await itemsOf(held, ops));
+      /* each word once, with its ids: many things may have the same one */
+      const words: Record<string, string[]> = {};
+      for (const [id, word] of Object.entries(outcomes)) (words[word] ??= []).push(id);
+      const said = { result: "ok", rev: written.length ? await bumpRev(client, a.id) : await revNow(client, a.id), now, versions: await versions(told), ...some("outcomes", words), ...some("data", data), ...(gone.length ? { gone } : {}) };
+      /* no room for the values or the items: the page reads them again, by their versions */
+      const body = [{ ...values, ...items }, items, values, {}].map((x) => ({ ...said, ...x })).find((x) => JSON.stringify(x).length <= MOST_SAID);
+      if (!body) throw new Error(`the answer of a change is too long to keep: ${named.join()}`);
       await kept.keep(client, 200, body);
       return { status: 200, body };
     };
@@ -188,8 +230,8 @@ export async function changeStore(a: { id: string; email: string }, at: { kind: 
   }
   /* kept already: a problem here only leaves Diwan behind until the next save (no page shows a store with no row) */
   const done = r.status === 200;
-  if (done && written.some((w) => SHOP_KEYS.has(w.key) && w.key !== MAINTENANCE_KEY)) jobs.push({ job: async () => void (await syncShopLocked(a.id, { log: true })) });
-  for (const { job, always } of jobs) if (done || always) await job().catch((e) => console.error("[store] after a change", a.id, e));
+  if (done && written.some((w) => SHOP_KEYS.has(w.key) && w.key !== MAINTENANCE_KEY)) jobs.push({ job: () => shopRow(a.id) });
+  for (const { job, always } of jobs) if (done || always) await afterwards(a.id, job);
   if (!done) return r;
   touchShop(a.id);
   /* a picture no page uses any more doesn't stay public for long */
