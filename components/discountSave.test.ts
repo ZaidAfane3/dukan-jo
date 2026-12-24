@@ -1,7 +1,7 @@
 /* The discount form's Save: a code another discount has, names that are only signs, and chosen products deleted since. (One
    changed or deleted in another tab while the form was open: store/lists.test.ts) */
 import { describe, expect, it } from "vitest";
-import { blank, validate } from "./DiscountsPage";
+import { blank, validate } from "./discountDraft";
 import { priceDiscounts } from "./discounts";
 import { discountWords } from "./discountsContent";
 import { cleanCoupon, type Coupon } from "./records";

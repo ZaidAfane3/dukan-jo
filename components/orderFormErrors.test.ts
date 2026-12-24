@@ -39,12 +39,13 @@ describe("an error of a form that says it through useSending.ts", () => {
     ["OrderReturnOpen.tsx", ["useSaid([pick, reason, note])"]],
     ["CustomerEmails.tsx", ["useSaid(text)"]],
     ["storefront/ReturnRequest.tsx", ["useSaid([step, number, code, long])"]],
-    ["storefront/ShopperPages.tsx", ["useSaid([step, phone, code])", "useBoxErrors<"]],
+    ["storefront/ShopperSignIn.tsx", ["useSaid([step, phone, code])"]],
+    ["storefront/ShopperPages.tsx", ["useBoxErrors<"]],
     ["storefront/ReportStore.tsx", ["useBoxErrors<"]],
     ["CartAutoReminders.tsx", ["useSaid(v)"]],
     ["Products.tsx", ["useBoxErrors<"]],
     ["InstagramReview.tsx", ["useBoxErrors<"]],
-    ["DiscountsPage.tsx", ["useBoxErrors<"]],
+    ["DiscountForm.tsx", ["useBoxErrors<"]],
   ] as [string, string[]][])("%s: goes with what it is about, with no clearing of its own", (f, uses) => {
     const s = src(f);
     for (const u of uses) expect(s, u).toContain(u);

@@ -1,7 +1,7 @@
 /* An amount past what is kept (records.ts MAX_MONEY) is said under its box, never saved as none; and the search looks
    through every product. */
 import { describe, expect, it } from "vitest";
-import { blank, validate } from "./DiscountsPage";
+import { blank, validate } from "./discountDraft";
 import { discountWords } from "./discountsContent";
 import { productIndex } from "./GlobalSearch";
 import { cleanCoupon, MAX_MONEY } from "./records";

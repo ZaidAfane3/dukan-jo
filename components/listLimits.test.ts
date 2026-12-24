@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { moreRows } from "./diwan/moreRows";
 import { ALL_FEATURES, priceDiscounts, sentDiscounts } from "./discounts";
-import { blank, validate } from "./DiscountsPage";
+import { blank, validate } from "./discountDraft";
 import { discountWords } from "./discountsContent";
 import { ARCHIVE_BATCH, archiveInBatches } from "./orderArchive";
 import { PLAN_NUMBER_MAX } from "./plans";

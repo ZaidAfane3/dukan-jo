@@ -142,7 +142,7 @@ describe("the dashboard's forms", () => {
   const dir = path.resolve(__dirname);
   const read = (f: string) => readFileSync(path.join(dir, f), "utf8");
   /* the page editor and a new ticket ask with a question of their own; the designer is not a dashboard page */
-  const guarded = ["Campaigns", "CartAutoReminders", "CloseAccount", "CustomDomainCard", "CustomerEmails", "CustomerMail", "Dashboard", "Delivery", "DiscountsPage", "InfoPages", "InstagramReview", "Invoices", "MyThemes", "Onboarding", "OrderBoard", "OrderReturnOpen", "OrderReturns", "Orders", "ProductCategories", "Products", "ReportsPanels", "Settings", "StoreLink", "Support"];
+  const guarded = ["Campaigns", "CartAutoReminders", "CloseAccount", "CustomDomainCard", "CustomerEmails", "CustomerMail", "Dashboard", "Delivery", "DiscountForm", "InfoPages", "InstagramReview", "Invoices", "MyThemes", "Onboarding", "OrderBoard", "OrderReturnOpen", "OrderReturns", "Orders", "ProductCategories", "Products", "ReportsPanels", "Settings", "StoreLink", "Support"];
   it.each(guarded)("%s asks before what is typed is lost", (f) => {
     expect(read(`${f}.tsx`)).toMatch(/use(LeaveGuard|OwnLeave)\(/);
   });
