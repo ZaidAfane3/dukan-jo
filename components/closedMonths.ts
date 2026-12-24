@@ -17,9 +17,11 @@ import type { Product } from "./records";
 import {
   allPayRows,
   averageSoldOrder,
-  buildRaw,
+  buildRawSteps,
   customerRowsOf,
   endColumns,
+  lineIdsOf,
+  ordersIn,
   NOT_KEPT,
   NOT_KEPT_SOME,
   periodPeople,
@@ -29,6 +31,7 @@ import {
   type FileInput,
   type FrozenFile,
   type Lang,
+  type MadeRows,
   type PayRow,
   type PersonRow,
   type Raw,
@@ -36,8 +39,9 @@ import {
   type ReportOrder,
   type StockRow,
 } from "./reportColumns";
-import { sectionNumbers, sortOptions, sortRows, summaryFigures, type Row, type SectionNumbers } from "./sectionNumbers";
-import { divFils, fromFils, inventoryReport, ordersReport, paymentsReport, periodSpans, ratePercent, salesFigures, toFils, type CustomersReport, type OrdersReport, type PayKey, type Period, type SalesFigures, type Span } from "./storeNumbers";
+import { atOnce, mapSteps, STEP_ROWS, type Steps } from "./steps";
+import { sectionNumbersSteps, sortOptions, sortRows, summaryFiguresSteps, type Row, type summaryFigures, type SectionNumbers } from "./sectionNumbers";
+import { divFils, fromFils, inventoryReportSteps, ordersReportSteps, paymentsReportSteps, periodSpans, ratePercent, salesFiguresSteps, toFils, type CustomersReport, type OrdersReport, type PayKey, type Period, type SalesFigures, type Span } from "./storeNumbers";
 import type { VisitStats } from "./visitStats";
 
 /* ============================== months ============================== */
@@ -54,9 +58,17 @@ const parts = (m: MonthKey): [number, number] => {
 };
 /** The month's span: from 00:00 Jordan time on its 1st to 00:00 on the next month's 1st */
 export function monthSpan(m: MonthKey): Span {
-  const [y, mo] = parts(m);
-  return { from: jordanDayStart(y, mo, 1), to: jordanDayStart(y, mo + 1, 1) };
+  let s = spans.get(m);
+  if (!s) {
+    const [y, mo] = parts(m);
+    s = { from: jordanDayStart(y, mo, 1), to: jordanDayStart(y, mo + 1, 1) };
+    if (spans.size > 1000) spans.clear();
+    spans.set(m, s);
+  }
+  return { ...s };
 }
+/* asked for every recorded change of a store, for each of its closed months (markedAt) */
+const spans = new Map<MonthKey, Span>();
 /** The month `n` months after `m` (n may be below 0) */
 export function addMonths(m: MonthKey, n: number): MonthKey {
   const [y, mo] = parts(m);
@@ -176,7 +188,7 @@ export type PageFigures = {
   o: OrdersReport;
   c: CustomersReport;
   x: SectionNumbers;
-  pay: ReturnType<typeof paymentsReport>;
+  pay: Record<PayKey, { count: number; collect: number; sum: number; received: number; toCollect: number; test: number }>;
   /** units sold, and by product name (every one; the page shows the first ones) */
   inv: { sold: number; byName: { name: string; qty: number }[] };
   /** the period's visits; null when they are not counted (not signed in) */
@@ -205,25 +217,33 @@ function customersOf(people: readonly PersonRow[], unknown: number, span: Span):
 const topSold = (byName: readonly { name: string; qty: number }[]) => [...byName].sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name));
 
 /** The Reports page's figures of `span`. `hashKey`: how a customer's key is kept (the server's keyed fingerprint; the
-    tour, whose customers are made up, keeps it as it is). */
-export function pageFigures(
+    tour, whose customers are made up, keeps it as it is). Only the orders `span` is made of are gone through
+    (reportColumns.ts ordersIn). */
+export function* pageFiguresSteps(
   orders: ReportOrder[],
   products: Product[],
   span: Span,
   history: readonly { day: string; visits: number }[] | null,
   hashKey: (k: string) => string = (k) => k,
-): PageFigures {
-  const inv = inventoryReport(products, orders, span);
+): Steps<PageFigures> {
+  return yield* figuresOf(yield* ordersIn(orders, span), products, span, history, hashKey);
+}
+/** The same, all at once */
+export const pageFigures = (...a: Parameters<typeof pageFiguresSteps>): PageFigures => atOnce(pageFiguresSteps(...a));
+
+/* `orders`: only the ones `span` is made of */
+function* figuresOf(orders: ReportOrder[], products: Product[], span: Span, history: readonly { day: string; visits: number }[] | null, hashKey: (k: string) => string): Steps<PageFigures> {
+  const inv = yield* inventoryReportSteps(products, orders, span);
   const byName = new Map<string, number>();
   for (const u of inv.units) byName.set(u.name, (byName.get(u.name) ?? 0) + u.qty);
-  const { people, unknown } = periodPeople(orders, span);
-  const kept = people.map((p) => ({ ...p, k: hashKey(p.k) }));
+  const { people, unknown } = yield* periodPeople(orders, span);
+  const kept = yield* mapSteps(people, (p) => ({ ...p, k: hashKey(p.k) }));
   return {
-    sum: summaryFigures(orders, products, span),
-    o: ordersReport(orders, span),
+    sum: yield* summaryFiguresSteps(orders, products, span),
+    o: yield* ordersReportSteps(orders, span),
     c: customersOf(kept, unknown, span),
-    x: sectionNumbers(orders, products, span),
-    pay: paymentsReport(orders, span),
+    x: yield* sectionNumbersSteps(orders, products, span),
+    pay: yield* paymentsReportSteps(orders, span),
     inv: { sold: inv.sold, byName: topSold(Array.from(byName, ([name, qty]) => ({ name, qty }))) },
     visits: history ? visitsIn(history, span) : null,
     people: kept,
@@ -343,10 +363,12 @@ function addOrders(list: readonly OrdersReport[]): OrdersReport {
 
 /** Customers of several months as one period's: by their key, their orders, spend and lost orders added up, their first
     and last purchase the earliest and latest, the name and city of their newest order */
-export function addPeople(list: readonly (readonly PersonRow[])[]): PersonRow[] {
+export function* addPeople(list: readonly (readonly PersonRow[])[]): Steps<PersonRow[]> {
   const out = new Map<string, PersonRow>();
+  let n = 0;
   for (const people of list)
     for (const p of people) {
+      if (++n % STEP_ROWS === 0) yield;
       const q = out.get(p.k);
       if (!q) {
         out.set(p.k, { ...p });
@@ -410,9 +432,9 @@ function addSections(list: readonly SectionNumbers[], people: readonly PersonRow
 /** The figures of a period made of several months (oldest first; the open month's live figures among them when it is
     inside): every amount added up in whole fils, every rate worked out again from the added parts, customers told apart
     by their key. `span`: the whole period (who is a new customer). */
-export function mergeFigures(list: readonly PageFigures[], span: Span): PageFigures {
+export function* mergeFiguresSteps(list: readonly PageFigures[], span: Span): Steps<PageFigures> {
   if (list.length === 1) return list[0];
-  const people = addPeople(list.map((f) => f.people));
+  const people = yield* addPeople(list.map((f) => f.people));
   const byName = new Map<string, number>();
   for (const f of list) for (const b of f.inv.byName) byName.set(b.name, (byName.get(b.name) ?? 0) + b.qty);
   const pay = Object.fromEntries(
@@ -423,11 +445,16 @@ export function mergeFigures(list: readonly PageFigures[], span: Span): PageFigu
       return [k, { count: addN(rows.map((r) => r.count)), collect: addN(rows.map((r) => r.collect)), sum: addJod([received, toCollect]), received, toCollect, test: addN(rows.map((r) => r.test)) }];
     }),
   ) as PageFigures["pay"];
+  yield;
+  const c = customersOf(people, addN(list.map((f) => f.c.unknown)), span);
+  yield;
+  const x = addSections(list.map((f) => f.x), people);
+  yield;
   return {
     sum: addSummary(list.map((f) => f.sum)),
     o: addOrders(list.map((f) => f.o)),
-    c: customersOf(people, addN(list.map((f) => f.c.unknown)), span),
-    x: addSections(list.map((f) => f.x), people),
+    c,
+    x,
     pay,
     inv: { sold: addN(list.map((f) => f.inv.sold)), byName: topSold(Array.from(byName, ([name, qty]) => ({ name, qty }))) },
     /* not counted only when no month counts them (a month before the store was made counts 0: closeBefore) */
@@ -435,6 +462,8 @@ export function mergeFigures(list: readonly PageFigures[], span: Span): PageFigu
     people,
   };
 }
+/** The same, all at once */
+export const mergeFigures = (list: readonly PageFigures[], span: Span): PageFigures => atOnce(mergeFiguresSteps(list, span));
 
 /* ============================== the report files ============================== */
 
@@ -474,30 +503,33 @@ const fileInput = (lang: Lang, m: MonthInput): FileInput => ({
   now: new Date(m.now),
 });
 
-/** What a period's files keep beside them (FileAux), from the same functions as the files */
-export function fileAux(m: MonthInput, span: Span, hashKey: (k: string) => string): FileAux {
-  const s = salesFigures(m.orders, m.products, span);
-  const { people } = periodPeople(m.orders, span);
-  const inv = inventoryReport(m.products, m.orders, span);
-  const live = m.products.filter((p) => !p.deletedAt).map((p) => `p:${p.id}`);
+/** What a period's files keep beside them (FileAux), from the same functions as the files. `people`: its customers when
+    already worked out (their keys as kept) */
+export function* fileAux(m: MonthInput, span: Span, hashKey: (k: string) => string, people?: PersonRow[]): Steps<FileAux> {
+  const lineIds = yield* lineIdsOf(m.orders);
+  const orders = yield* ordersIn(m.orders, span);
+  const s = yield* salesFiguresSteps(orders, m.products, span);
+  const inv = yield* inventoryReportSteps(m.products, orders, span);
+  const live = m.products.filter((p) => !p.deletedAt);
   /* a product sold that he no longer has: its id from his deleted products, else from the sold lines (stockRows lists
      these rows in the same order, by name) */
-  const goneId = new Map<string, number>();
-  for (const p of m.products) if (p.deletedAt && !goneId.has(p.name)) goneId.set(p.name, p.id);
+  const deleted = new Map<string, number>();
+  for (const p of m.products) if (p.deletedAt && !deleted.has(p.name)) deleted.set(p.name, p.id);
   /* (never the id of a product he has: a new one that took the gone one's name is not it) */
-  const has = new Set(m.products.filter((p) => !p.deletedAt).map((p) => p.id));
-  for (const o of m.orders) for (const l of o.items ?? []) if (typeof l.id === "number" && !has.has(l.id) && !goneId.has(l.name)) goneId.set(l.name, l.id);
-  const gone = inv.units.filter((u) => u.id === null).map((u) => (goneId.has(u.name) ? `p:${goneId.get(u.name)}!` : `n:${u.name}`));
-  return { orders: { net: s.fils.net, sold: s.orders }, people: people.map((p) => ({ ...p, k: hashKey(p.k) })), pay: allPayRows(m.orders, span), stock: [...live, ...gone] };
+  const has = new Set(live.map((p) => p.id));
+  const goneId = (name: string) => deleted.get(name) ?? lineIds.get(name)?.find((id) => !has.has(id));
+  const gone = inv.units.filter((u) => u.id === null).map((u) => (goneId(u.name) !== undefined ? `p:${goneId(u.name)}!` : `n:${u.name}`));
+  return {
+    orders: { net: s.fils.net, sold: s.orders },
+    people: people ?? (yield* mapSteps((yield* periodPeople(orders, span)).people, (p) => ({ ...p, k: hashKey(p.k) }))),
+    pay: yield* allPayRows(orders, span),
+    stock: [...live.map((p) => `p:${p.id}`), ...gone],
+  };
 }
-
-/** One file of the month `period` covers, with every column (what a closed month keeps, or the open month's part of a
-    quarter or a year) */
-export const monthFile = (section: number, lang: Lang, period: Period, m: MonthInput): FrozenFile => buildRaw(section, period, fileInput(lang, m));
 
 /* the Inventory file of several months: the last month's products (as they were when it closed) with each one's units
    of every month, and a row of its own for a product sold in an earlier month that was gone by the last */
-function addStock(parts: readonly FilePart[], period: Period, ctx: FileInput): FrozenFile {
+function* addStock(parts: readonly FilePart[], period: Period, ctx: FileInput): Steps<FrozenFile> {
   const last = parts[parts.length - 1].file;
   const u = last.ids.indexOf("units");
   const name = last.ids.indexOf("product");
@@ -520,7 +552,7 @@ function addStock(parts: readonly FilePart[], period: Period, ctx: FileInput): F
     .map(({ row, key }) => row.map((v, j) => (j === u ? (units.get(key)?.qty ?? 0) : v)));
   const gone: StockRow[] = [];
   for (const [key, q] of units) if (!lastKeys.has(key)) gone.push({ p: null, name: q.name, units: q.qty });
-  if (gone.length) cells.push(...buildRaw(6, period, ctx, { rows: gone }).cells);
+  if (gone.length) cells.push(...(yield* buildRawSteps(6, period, ctx, { given: { rows: gone } })).cells);
   return { ...last, cells, total: totalOf(6, last.ids, cells) };
 }
 
@@ -538,15 +570,15 @@ function totalOf(section: number, ids: readonly string[], cells: readonly Raw[][
     one when it is inside. Day files and lists one after the other, their Total line added up from the months' Totals
     (an average or a rate worked out again from the added parts); customers, ways to pay and products added up by
     their key. `ctx`: the language and moment for rows written again. */
-export function mergeFileParts(section: number, parts: readonly FilePart[], period: Period, ctx: FileInput, end?: EndFile | null): FrozenFile {
+export function* mergeFilePartsSteps(section: number, parts: readonly FilePart[], period: Period, ctx: FileInput, end?: EndFile | null): Steps<FrozenFile> {
   if (parts.length === 1) return parts[0].file;
   const lang = ctx.lang;
   const t = (ar: string, en: string) => (lang === "ar" ? ar : en);
   if (section === 2) {
-    const people = addPeople(parts.map((p) => p.aux.people));
+    const people = yield* addPeople(parts.map((p) => p.aux.people));
     /* lost orders are read at the period's end: its own end's, never the months' added up */
     if (end?.lost) for (const q of people) q.lost = end.lost[q.k] ?? 0;
-    return buildRaw(2, period, ctx, { rows: customerRowsOf(people) });
+    return yield* buildRawSteps(2, period, ctx, { given: { rows: customerRowsOf(people) } });
   }
   if (section === 5) {
     const by = new Map<PayRow["key"], PayRow>();
@@ -568,14 +600,14 @@ export function mergeFileParts(section: number, parts: readonly FilePart[], peri
         if (!r) continue;
         by.set(e.key, { ...r, orders: r.orders - r.collect + e.collect, collect: e.collect, toCollect: e.toCollect, test: e.test, total: addJod([r.received, e.toCollect]) });
       }
-    return buildRaw(5, period, ctx, { rows: shownPayRows(Array.from(by.values())) });
+    return yield* buildRawSteps(5, period, ctx, { given: { rows: shownPayRows(Array.from(by.values())) } });
   }
   /* a part with one line instead of rows (a closed month's abandoned carts are not kept): the rows of the others, and
      the line above the table */
   const withRows = parts.filter((p) => p.file.note === null);
   const notes = Array.from(new Set(parts.filter((p) => p.file.note !== null).map((p) => p.file.note as string)));
   if (!withRows.length) return parts[parts.length - 1].file;
-  if (section === 6) return addStock(withRows, period, ctx);
+  if (section === 6) return yield* addStock(withRows, period, ctx);
   const first = withRows[0].file;
   const ids = first.ids;
   const def = FILES[section];
@@ -616,8 +648,10 @@ export function mergeFileParts(section: number, parts: readonly FilePart[], peri
   for (const p of withRows) for (const l of p.file.top) if (!top.some((x) => x[0] === l[0])) top.push(l);
   for (const n of notes) top.push([t("ملاحظة", "Note"), n]);
   const out = { ...first, head, cells, total, top };
-  return end?.rows ? withEnd(section, out, end) : out;
+  return end?.rows ? yield* withEnd(section, out, end) : out;
 }
+/** The same, all at once */
+export const mergeFileParts = (...a: Parameters<typeof mergeFilePartsSteps>): FrozenFile => atOnce(mergeFilePartsSteps(...a));
 
 /* ============================== a period's end ============================== */
 
@@ -654,33 +688,42 @@ function rowKey(section: number, ids: readonly string[], row: readonly Raw[]): s
   return String(row[ids.indexOf("day")]);
 }
 
-/** One file's end: the period's own file, read at its end, kept for its end columns only */
-export function endFile(section: number, lang: Lang, p: Period, m: MonthInput, hashKey: (k: string) => string): EndFile | null {
-  const span = periodSpans(p, m.now).span;
+/** One file's end: the period's own file, read at its end, with its end columns only. `made`: what the other language's
+    already worked out */
+export function* endFile(section: number, lang: Lang, p: Period, all: MonthInput, hashKey: (k: string) => string, made: MadeRows & { end?: EndFile } = {}): Steps<EndFile | null> {
+  if (made.end) return made.end;
+  const span = periodSpans(p, all.now).span;
+  const m = { ...all, orders: yield* ordersIn(all.orders, span) };
   if (section === 2) {
     const lost: Record<string, number> = {};
-    for (const q of periodPeople(m.orders, span).people) if (q.lost) lost[hashKey(q.k)] = q.lost;
-    return { ids: [], lost };
+    for (const q of (yield* periodPeople(m.orders, span)).people) if (q.lost) lost[hashKey(q.k)] = q.lost;
+    return (made.end = { ids: [], lost });
   }
-  if (section === 5) return { ids: [], pay: allPayRows(m.orders, span) };
+  if (section === 5) return (made.end = { ids: [], pay: yield* allPayRows(m.orders, span) });
   if (!ROW_END.has(section)) return null;
-  const f = buildRaw(section, p, fileInput(lang, m));
+  const end = endColumns(section);
+  const f = yield* buildRawSteps(section, p, fileInput(lang, m), { made, only: [...end, ...(section === 7 ? ["number", "placedAt"] : ["day"])] });
   if (f.note !== null) return null;
-  const want = endColumns(section).filter((id) => f.ids.includes(id));
+  const want = end.filter((id) => f.ids.includes(id));
   const at = want.map((id) => f.ids.indexOf(id));
   const rows: Record<string, Raw[]> = {};
-  for (const r of f.cells) rows[rowKey(section, f.ids, r)] = at.map((i) => r[i]);
+  let n = 0;
+  for (const r of f.cells) {
+    if (++n % STEP_ROWS === 0) yield;
+    rows[rowKey(section, f.ids, r)] = at.map((i) => r[i]);
+  }
   return { ids: want, rows, total: f.total ? at.map((i) => (f.total as Raw[])[i]) : null };
 }
 
 /** The page's end figures of a period */
-export function endFigures(p: Period, m: MonthInput): EndFigures {
+export function* endFigures(p: Period, m: MonthInput): Steps<EndFigures> {
   const span = periodSpans(p, m.now).span;
-  const s = salesFigures(m.orders, m.products, span);
-  const x = sectionNumbers(m.orders, m.products, span);
+  const orders = yield* ordersIn(m.orders, span);
+  const s = yield* salesFiguresSteps(orders, m.products, span);
+  const x = yield* sectionNumbersSteps(orders, m.products, span);
   return {
-    o: ordersReport(m.orders, span),
-    pay: paymentsReport(m.orders, span),
+    o: yield* ordersReportSteps(orders, span),
+    pay: yield* paymentsReportSteps(orders, span),
     expected: s.expected,
     notCharged: s.notCharged,
     ordersByChannel: x.ordersByChannel,
@@ -690,19 +733,22 @@ export function endFigures(p: Period, m: MonthInput): EndFigures {
   };
 }
 
-/** A quarter's or a year's end, from the data of the moment it is worked out (`sections`: the files wanted; all) */
-export function periodEnd(p: Period, m: MonthInput, hashKey: (k: string) => string, sections?: readonly number[]): PeriodEnd {
-  const files = { ar: [] as (EndFile | null)[], en: [] as (EndFile | null)[] };
-  for (const lang of ["ar", "en"] as const) for (let s = 0; s < SECTIONS; s++) files[lang].push(!sections || sections.includes(s) ? endFile(s, lang, p, m, hashKey) : null);
-  return { figures: endFigures(p, m), files };
+/** A quarter's or a year's end, from the data of the moment it is worked out */
+export function* periodEnd(p: Period, m: MonthInput, hashKey: (k: string) => string): Steps<PeriodEnd> {
+  const files: PeriodEnd["files"] = { ar: [], en: [] };
+  for (let s = 0; s < SECTIONS; s++) {
+    const made = {};
+    for (const lang of ["ar", "en"] as const) files[lang].push(yield* endFile(s, lang, p, m, hashKey, made));
+  }
+  return { figures: yield* endFigures(p, m), files };
 }
 
 /* a file made of months with its end columns read at the period's end (the merged rows' own value when the end has no
    such row: an order deleted since) */
-function withEnd(section: number, f: FrozenFile, end: EndFile): FrozenFile {
+function* withEnd(section: number, f: FrozenFile, end: EndFile): Steps<FrozenFile> {
   const rows = end.rows as Record<string, Raw[]>;
   const at = end.ids.map((id) => f.ids.indexOf(id));
-  const cells = f.cells.map((r) => {
+  const cells = yield* mapSteps(f.cells, (r) => {
     const e = rows[rowKey(section, f.ids, r)];
     if (!e) return r;
     const out = [...r];
@@ -823,25 +869,32 @@ const SECTIONS = 8;
 
 /** Closes a month: works out, ONCE, everything the Reports page and the files show of it, from the store's orders, products
     and visits as they are when it closes. `hashKey`: how a customer's key is kept. The server (server/closedMonths.ts) and the tour (components/tourClosedMonths.ts) both close with this. */
-export function closeMonth(month: MonthKey, m: MonthInput, opts: { hashKey: (k: string) => string }): ClosedMonthData {
+export function* closeMonthSteps(month: MonthKey, m: MonthInput, opts: { hashKey: (k: string) => string }): Steps<ClosedMonthData> {
   const span = monthSpan(month);
   const period = monthPeriod(month);
+  const orders = yield* ordersIn(m.orders, span);
   const files = { ar: [] as FrozenFile[], en: [] as FrozenFile[] };
-  for (const lang of ["ar", "en"] as const) for (let s = 0; s < SECTIONS; s++) files[lang].push(monthFile(s, lang, period, m));
+  for (let s = 0; s < SECTIONS; s++) {
+    const made: MadeRows = {};
+    for (const lang of ["ar", "en"] as const) files[lang].push(yield* buildRawSteps(s, period, fileInput(lang, { ...m, orders }), { made }));
+  }
   const ending = periodsEndingIn(month);
   const ends: NonNullable<ClosedMonthData["ends"]> = {};
-  if (ending.quarter) ends.quarter = periodEnd(ending.quarter, m, opts.hashKey);
-  if (ending.year) ends.year = periodEnd(ending.year, m, opts.hashKey);
+  if (ending.quarter) ends.quarter = yield* periodEnd(ending.quarter, m, opts.hashKey);
+  if (ending.year) ends.year = yield* periodEnd(ending.year, m, opts.hashKey);
+  const figures = yield* figuresOf(orders, m.products, span, m.visits?.history ?? null, opts.hashKey);
   return {
     v: CLOSED_VERSION,
     month,
     closedAt: m.now,
-    figures: pageFigures(m.orders, m.products, span, m.visits?.history ?? null, opts.hashKey),
+    figures,
     files,
-    aux: fileAux(m, span, opts.hashKey),
+    aux: yield* fileAux(m, span, opts.hashKey, figures.people),
     ...(ending.quarter || ending.year ? { ends } : {}),
   };
 }
+/** The same, all at once */
+export const closeMonth = (month: MonthKey, m: MonthInput, opts: { hashKey: (k: string) => string }): ClosedMonthData => atOnce(closeMonthSteps(month, m, opts));
 
 /** A saved month's part of one file */
 export const savedPart = (d: ClosedMonthData, section: number, lang: Lang): FilePart => ({ file: withOnline(d.files[lang][section]), aux: d.aux });
@@ -857,9 +910,11 @@ function withOnline(f: FrozenFile): FrozenFile {
 
 /** A month's part of one file worked out now (live): the open month, or one that ended but is not closed, each from its
     own input (MonthSource.live) */
-export function livePart(month: MonthKey, section: number, lang: Lang, m: MonthInput, hashKey: (k: string) => string = (k) => k): FilePart {
-  const span = periodSpans(monthPeriod(month), m.now).span;
-  return { file: monthFile(section, lang, monthPeriod(month), m), aux: fileAux(m, span, hashKey) };
+function* livePart(month: MonthKey, section: number, lang: Lang, m: MonthInput, hashKey: (k: string) => string): Steps<FilePart> {
+  const period = monthPeriod(month);
+  const span = periodSpans(period, m.now).span;
+  const orders = yield* ordersIn(m.orders, span);
+  return { file: yield* buildRawSteps(section, period, fileInput(lang, { ...m, orders })), aux: yield* fileAux(m, span, hashKey) };
 }
 
 /** A month's year and month for its name */
@@ -895,7 +950,10 @@ export type MonthSource = {
   closed: (months: readonly MonthKey[]) => Promise<Map<MonthKey, ClosedMonthData>>;
   live: (month: MonthKey) => Promise<MonthInput>;
   hashKey: (k: string) => string;
+  /** how the sums are gone through: a little at a time on the server (server/pause.ts paced); all at once when left out */
+  run?: <T>(work: Steps<T>) => Promise<T>;
 };
+const runOf = (src: MonthSource) => src.run ?? (async <T,>(work: Steps<T>): Promise<T> => atOnce(work));
 
 /** Each month of a period and when it closed (null: not closed: the open month, or one served live); `before`: a month
     before the store was made */
@@ -971,6 +1029,7 @@ function liveInputs(src: MonthSource) {
 export async function periodFigures(p: Period, now: number, src: MonthSource): Promise<{ figures: PageFigures; prev: PageFigures; months: MonthState[]; cutBefore: number | null }> {
   const months = monthsOfPeriod(p, now);
   if (!months.length) throw new Error("no month of this period has begun");
+  const run = runOf(src);
   const { span, prev } = periodSpans(p, now);
   const open = months.some((m) => !monthEnded(m, now));
   const before = previousPeriod(p);
@@ -984,22 +1043,22 @@ export async function periodFigures(p: Period, now: number, src: MonthSource): P
       if (d) out.push(d.figures);
       else {
         const i = await live.of(m);
-        out.push(pageFigures(i.orders, i.products, { from: monthSpan(m).from, to: Math.min(monthSpan(m).to, whole.to) }, i.visits?.history ?? null, src.hashKey));
+        out.push(await run(pageFiguresSteps(i.orders, i.products, { from: monthSpan(m).from, to: Math.min(monthSpan(m).to, whole.to) }, i.visits?.history ?? null, src.hashKey)));
       }
     }
     return out;
   };
   const merged = async (q: Period, list: readonly MonthKey[], whole: Span): Promise<PageFigures> => {
-    const f = mergeFigures(await liveFigures(list, whole), whole);
+    const f = await run(mergeFiguresSteps(await liveFigures(list, whole), whole));
     if (list.length < 2) return f;
     const saved = endOf(q, list, closed);
-    return withEndFigures(f, saved ? saved.figures : endFigures(q, atEnd(q, await live.of(list[list.length - 1]))));
+    return withEndFigures(f, saved ? saved.figures : await run(endFigures(q, atEnd(q, await live.of(list[list.length - 1])))));
   };
   const figures = await merged(p, months, span);
   let prevFigures: PageFigures;
   if (open) {
     const i = await live.of(monthOf(now));
-    prevFigures = pageFigures(i.orders, i.products, prev, i.visits?.history ?? null, src.hashKey);
+    prevFigures = await run(pageFiguresSteps(i.orders, i.products, prev, i.visits?.history ?? null, src.hashKey));
   } else prevFigures = await merged(before, prevMonths, periodSpans(before, now).span);
   return { figures, prev: prevFigures, months: months.map((m) => stateOf(m, closed.get(m))), cutBefore: await live.cutBefore() };
 }
@@ -1017,23 +1076,22 @@ export function previousPeriod(p: Period): Period {
 export async function periodFile(p: Period, section: number, lang: Lang, now: number, src: MonthSource): Promise<{ file: FrozenFile; months: MonthState[]; cutBefore: number | null }> {
   const months = monthsOfPeriod(p, now);
   if (!months.length) throw new Error("no month of this period has begun");
+  const run = runOf(src);
   const closed = await src.closed(months);
   const live = liveInputs(src);
   const parts: FilePart[] = [];
   for (const m of months) {
     const d = closed.get(m);
     if (d) parts.push(savedPart(d, section, lang));
-    else {
-      parts.push(livePart(m, section, lang, await live.of(m), src.hashKey));
-    }
+    else parts.push(await run(livePart(m, section, lang, await live.of(m), src.hashKey)));
   }
   let end: EndFile | null = null;
   if (months.length > 1) {
     const saved = endOf(p, months, closed);
-    end = saved ? (saved.files[lang][section] ?? null) : endFile(section, lang, p, atEnd(p, await live.of(months[months.length - 1])), src.hashKey);
+    end = saved ? (saved.files[lang][section] ?? null) : await run(endFile(section, lang, p, atEnd(p, await live.of(months[months.length - 1])), src.hashKey));
   }
   const ctx: FileInput = { lang, orders: [], products: [], visits: null, carts: null, now: new Date(now) };
-  return { file: mergeFileParts(section, parts, p, ctx, end), months: months.map((m) => stateOf(m, closed.get(m))), cutBefore: await live.cutBefore() };
+  return { file: await run(mergeFilePartsSteps(section, parts, p, ctx, end)), months: months.map((m) => stateOf(m, closed.get(m))), cutBefore: await live.cutBefore() };
 }
 
 /** A file with every column as the server sent it (app/api/closed-months): itself when it looks right */

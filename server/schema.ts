@@ -1879,6 +1879,8 @@ export const DIWAN_SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS stock_history_at ON stock_history (account_id, changed_at);
   CREATE INDEX IF NOT EXISTS stock_history_product ON stock_history (account_id, product_id, id);
+  /* deleting an order (ON DELETE SET NULL) looks for its rows here: without it the whole table is read */
+  CREATE INDEX IF NOT EXISTS stock_history_store ON stock_history (store_order_id) WHERE store_order_id IS NOT NULL;
   /* the stock was unlimited before this change (a count given to a product that had no limit): its stock then was
      "No limit", not 0 (server/reportData.ts stockAt). Older rows are false and keep the count rule. */
   ALTER TABLE stock_history ADD COLUMN IF NOT EXISTS from_unlimited BOOLEAN NOT NULL DEFAULT false;
@@ -1900,6 +1902,17 @@ export const DIWAN_SCHEMA = `
      changes and refunds, and the refunds undone in the month): a change it did not see counts in a later month (markedAt), never in none and never in two. Only ids,
      nothing private, so not sealed. A new column only: no row is changed. */
   ALTER TABLE closed_months ADD COLUMN IF NOT EXISTS marks TEXT;
+  /* A closed month's report files, each in a row of its own so one is read without the others (server/closedMonthRows.ts):
+     part: the file's language and section ('ar:7'), with 'quarter:' or 'year:' before it for the end of the period the
+     month ends; data: the saved JSON, sealed. Saved with their month, in one transaction. */
+  CREATE TABLE IF NOT EXISTS closed_month_files (
+    account_id  BIGINT NOT NULL,
+    month       TEXT NOT NULL,
+    part        TEXT NOT NULL,
+    data        TEXT NOT NULL,
+    PRIMARY KEY (account_id, month, part),
+    FOREIGN KEY (account_id, month) REFERENCES closed_months (account_id, month) ON DELETE CASCADE
+  );
 
   /* The answers of requests that made or sent something, for a day, so the same request sent again (its first answer was
      lost) is answered and never done twice (server/onceKey.ts). id: a hash of who asked, what for and the request's key;

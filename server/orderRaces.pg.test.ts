@@ -276,6 +276,37 @@ describe.skipIf(!ok)("orders changed at the same moment", () => {
     expect(await stock(s)).toBe(2);
   }), 60_000);
 
+  /* ---------- a rush on one store ---------- */
+
+  it("sixty shoppers of one store at once: every order gets in, and another store's reads don't wait for them", async () => {
+    const s = await store({ stock: 60, coupons: [] });
+    const quiet = await store();
+    let busy = true;
+    let mostHeld = 0;
+    let slowest = 0;
+    let reads = 0;
+    const other = (async () => {
+      while (busy) {
+        const began = performance.now();
+        await pool.query(`SELECT key FROM store_data WHERE account_id = $1`, [quiet.id]);
+        slowest = Math.max(slowest, performance.now() - began);
+        /* (the store's requests waiting for or holding its lock) */
+        mostHeld = Math.max(mostHeld, Number((await pool.query(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND classid = 71002 AND objid = $1::bigint % 2147483647`, [s.id])).rows[0].n));
+        reads++;
+      }
+    })();
+    const began = performance.now();
+    const got = await Promise.all(Array.from({ length: 60 }, () => place(s)));
+    const whole = performance.now() - began;
+    busy = false;
+    await other;
+    expect(got.map((r) => r.status)).toEqual(Array(60).fill(200));
+    expect(await sound(s, 60)).toHaveLength(60);
+    expect(mostHeld).toBeLessThanOrEqual((await import("./storeLine")).STORE_AT_ONCE);
+    expect(reads).toBeGreaterThan(20);
+    expect(slowest).toBeLessThan(whole / 4);
+  }, 60_000);
+
   /* ---------- everything at once ---------- */
 
   it("many changes of many orders together: the stock, the uses and the totals still add up", async () => {

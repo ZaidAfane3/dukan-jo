@@ -42,11 +42,12 @@ PostgreSQL.
   orders (`components/orderCut.ts`); past that, the home page, Reports and every file built from the orders say, for
   every period, that orders placed before the oldest one read, and their later sales and refunds, are not
   counted. **Closed months:** a month that has
-  ended (Jordan time) is worked out once and saved (`closed_months`, sealed: every Summary figure and
-  every report file's rows with every column), then read as saved, never worked out again
-  (`components/closedMonths.ts` closeMonth, `server/closedMonths.ts`, `GET /api/closed-months`). There is no timer: a
+  ended (Jordan time) is worked out once and saved, sealed (`closed_months`: every Summary figure;
+  `closed_month_files`: every report file's rows with every column, a row for each file), then read as
+  saved, never worked out again (`components/closedMonths.ts` closeMonth, `server/closedMonths.ts`, `GET /api/closed-months`). There is no timer: a
   month is closed the first time Reports or a file needs it after it ended (saved with `ON CONFLICT DO
-  NOTHING`, so two requests at once keep one row; the months before it are closed first), and only once it has settled, 30 minutes after it ended (`SETTLE_MS`), from one consistent
+  NOTHING`, so two requests at once keep one row; the months before it are closed first, one at a time, in
+  small steps that let other requests in between: `components/steps.ts`, `server/pause.ts`), and only once it has settled, 30 minutes after it ended (`SETTLE_MS`), from one consistent
   snapshot of the database. Each closed month also saves its watermark (`closed_months.marks`, `server/closedMarks.ts`:
   the highest id it saw of status history and refunds): anything it did not
   see (a refund, a cancel, one of his own orders saved late, or a change

@@ -23,8 +23,9 @@ import { cancelDate, deliveryWaived, lineCostAtSale, paidDate, partsOf, refundDa
 import { orderStatusName, ordersCopy } from "./ordersContent";
 import type { Product } from "./records";
 import { inLang, KNOWN_CITIES } from "./safeOrder";
-import { profitIn, promotionName, promotionNames, summaryFigures, wayOf } from "./sectionNumbers";
-import { collectInPeriod, customerKey, customerTotals, divFils, freeDeliveryEntries, fromFils, inventoryReport, isSale, isTestOrder, orderAt, orderSplit, ordersReport, orderVat, paymentsReport, periodSpans, placedOrders, ratePercent, refundsIn, saleEntries, salesFigures, saleState, soldIn, toFils, type CountedOrder, type Period, type SalesFigures, type Span } from "./storeNumbers";
+import { profitIn, promotionName, promotionNames, summaryFiguresSteps, wayOf } from "./sectionNumbers";
+import { atOnce, mapSteps, STEP_ROWS, type Steps } from "./steps";
+import { collectInPeriod, customerKey, customerTotalsSteps, divFils, freeDeliveryEntries, fromFils, inventoryReportSteps, isSale, isTestOrder, orderAt, orderSplit, ordersReportSteps, orderVat, paymentsReportSteps, periodSpans, placedOrders, ratePercent, refundsInSteps, saleEntries, salesFigures, salesFiguresSteps, saleState, soldIn, toFils, type CountedOrder, type OrdersReport, type Period, type SalesFigures, type Span } from "./storeNumbers";
 import { dayNumberOfKey, dayNumberStart, jordanDayKey, jordanDayNumber, jordanDays, keyOfDayNumber, dateText } from "./jordanTime";
 import { VISITS_DAYS_KEPT, type VisitStats } from "./visitStats";
 import { PAY_WORDS, PAY_UNKNOWN, WAY_WORDS } from "./orderWords";
@@ -90,7 +91,7 @@ export function reportPeriod(p: Period, now: Date): ReportPeriod {
     never by reading every order again for each day): every order goes into each row one of its own moments falls in (it
     was placed, it became a sale, a later refund or sale again). A row's figures read only its own orders, and every
     figure counts an order only by one of those moments, so a row's figures are the same as over all the orders. */
-export function rowOrders(x: Pick<Ctx, "orders" | "period">): ReportOrder[][] {
+export function* rowOrdersSteps(x: Pick<Ctx, "orders" | "period">): Steps<ReportOrder[][]> {
   const rows = x.period.days;
   const out: ReportOrder[][] = rows.map(() => []);
   const { from, to } = x.period.span;
@@ -105,18 +106,67 @@ export function rowOrders(x: Pick<Ctx, "orders" | "period">): ReportOrder[][] {
     }
     return lo;
   };
+  let n = 0;
   for (const o of x.orders) {
+    if (++n % STEP_ROWS === 0) yield;
     const at = new Set<number>();
-    const add = (t: number) => {
+    for (const t of momentsOf(o)) {
       const i = rowOf(t);
       if (i >= 0) at.add(i);
-    };
-    add(o.created);
-    for (const e of saleEntries(o)) add(e.at);
-    for (const p of partsOf(o)) add(p.at);
+    }
     for (const i of at) out[i].push(o);
   }
   return out;
+}
+/** The same, all at once */
+export const rowOrders = (x: Pick<Ctx, "orders" | "period">): ReportOrder[][] => atOnce(rowOrdersSteps(x));
+
+/* every moment an order counts at: placed, became a sale, each later refund or sale again, each return */
+const momentsOf = (o: ReportOrder): number[] => [o.created, ...saleEntries(o).map((e) => e.at), ...partsOf(o).map((p) => p.at)];
+
+/* What a store's orders give every period (closing a year of months goes through them once): each order's moments, the
+   first one it was a sale at, its customer; and the ids the sold lines had, by the line's name, in the order first met.
+   `open`: a move whose moment is "now" (its facts are behind it: saleEntries), so it is looked at in every span. Kept with
+   the list itself, which is never changed in place (as storeNumbers.ts PRODUCT_VIEWS). */
+type OrdersView = { list: { o: ReportOrder; at: number[]; open: boolean; sold: number | null; k: string }[]; lineIds: Map<string, number[]> };
+const ORDER_VIEWS = new WeakMap<ReportOrder[], OrdersView>();
+function* viewOf(orders: ReportOrder[]): Steps<OrdersView> {
+  const known = ORDER_VIEWS.get(orders);
+  if (known) return known;
+  const lineIds: OrdersView["lineIds"] = new Map();
+  const began = Date.now();
+  const list = yield* mapSteps(orders, (o) => {
+    for (const l of o.items ?? []) {
+      if (typeof l.id !== "number") continue;
+      const ids = lineIds.get(l.name);
+      if (!ids) lineIds.set(l.name, [l.id]);
+      else if (!ids.includes(l.id)) ids.push(l.id);
+    }
+    const at = momentsOf(o);
+    return { o, at, open: at.some((t) => t >= began), sold: saleEntries(o)[0]?.at ?? null, k: customerKey(o) };
+  });
+  const view = { list, lineIds };
+  ORDER_VIEWS.set(orders, view);
+  return view;
+}
+
+/** The orders the figures and files of `span` are made of, in the same order: those with a moment in it (rowOrders'
+    rule), and every earlier purchase of the customers who bought in it (their first purchase ever: customerTotals) */
+export function* ordersIn(orders: ReportOrder[], span: Span): Steps<ReportOrder[]> {
+  const { list } = yield* viewOf(orders);
+  const within = (t: number) => t >= span.from && t < span.to;
+  const buyers = new Set<string>();
+  let n = 0;
+  for (const x of list) {
+    if (++n % (STEP_ROWS * 10) === 0) yield;
+    if (x.k && (x.open || (x.sold !== null && within(x.sold)))) buyers.add(x.k);
+  }
+  return yield* mapSteps(list, (x) => (x.open || x.at.some(within) || (x.sold !== null && x.sold < span.to && buyers.has(x.k)) ? x.o : undefined), STEP_ROWS * 10);
+}
+
+/** The ids the sold lines had, by the line's name (closedMonths.ts fileAux) */
+export function* lineIdsOf(orders: ReportOrder[]): Steps<ReadonlyMap<string, readonly number[]>> {
+  return (yield* viewOf(orders)).lineIds;
 }
 
 /* ============================== the money: the Reports page's own functions ==============================
@@ -260,16 +310,18 @@ export type Column<R> = {
   total?: (rows: R[], x: Ctx) => Raw;
 };
 
+export type FileRows<R> = R[] | "untracked" | { note: string };
+
 /** One file type: its columns, its rows, whether it ends on a "Total" line, and lines above the table */
 export type FileDef<R> = {
   section: number;
   columns: Column<R>[];
   /* "untracked": not kept for this store; { note }: the one line the file has instead of rows */
-  rows: (x: Ctx) => R[] | "untracked" | { note: string };
+  rows: (x: Ctx) => FileRows<R> | Steps<FileRows<R>>;
   totals?: boolean;
   /* the "Total" line as one row of the whole period, worked out by the same function over the whole span (the one the
      Reports page reads), never added up from the rows */
-  total?: (x: Ctx) => R;
+  total?: (x: Ctx) => Steps<R>;
   top?: (x: Ctx) => [string, string][];
 };
 
@@ -315,8 +367,8 @@ type SalesRow = {
     function), so net sales after refunds − sales with unknown cost − total costs = profit on every row and the Total, as
     on the Summary. `asOf`: the end of the file's whole period, the moment its orders still on their way are read at
     (R22: so the day rows add up to the Total) */
-function salesRow(day: string, orders: ReportOrder[], products: Product[], span: Span, asOf: number): SalesRow {
-  const s = summaryFigures(orders, products, span, { asOf });
+function* salesRow(day: string, orders: ReportOrder[], products: Product[], span: Span, asOf: number): Steps<SalesRow> {
+  const s = yield* summaryFiguresSteps(orders, products, span, { asOf });
   return {
     day,
     m: splitOf(s.figures),
@@ -335,9 +387,14 @@ function salesRow(day: string, orders: ReportOrder[], products: Product[], span:
   };
 }
 
-function salesRows(x: Ctx): SalesRow[] {
-  const by = rowOrders(x);
-  return x.period.days.map(({ day, span }, i) => salesRow(day, by[i], x.products, span, x.period.span.to));
+function* salesRows(x: Ctx): Steps<SalesRow[]> {
+  const by = yield* rowOrdersSteps(x);
+  const out: SalesRow[] = [];
+  for (const [i, { day, span }] of x.period.days.entries()) {
+    yield;
+    out.push(yield* salesRow(day, by[i], x.products, span, x.period.span.to));
+  }
+  return out;
 }
 
 /* free delivery with his own courier is an estimate (owner): said in the column's name when the file has some */
@@ -394,22 +451,27 @@ const SALES: FileDef<SalesRow> = {
 
 /* ============================== 2. Orders (one row per day) ============================== */
 
-type OrdersRow = { day: string; placed: ReportOrder[]; r: ReturnType<typeof ordersReport>; m: SalesSplit; units: number };
+type OrdersRow = { day: string; placed: ReportOrder[]; r: OrdersReport; m: SalesSplit; units: number };
 
 /** One row of the Orders file: `span` over `orders`, the orders placed in it read as they stood at `asOf`, the end of
     the file's whole period (R22: one moment for every row and the Total, so the rows add up to it and a closed period
     never changes); `placed` is ordersReport's own list, so the ways of delivery add up to «الطلبات» */
-const ordersRow = (day: string, orders: ReportOrder[], products: Product[], span: Span, asOf: number): OrdersRow => {
-  const r = ordersReport(orders, span, asOf);
-  return { day, placed: placedOrders(orders, span, asOf), r, m: splitOf(salesFigures(orders, products, span, asOf)), units: inventoryReport(products, orders, span).sold };
-};
+function* ordersRow(day: string, orders: ReportOrder[], products: Product[], span: Span, asOf: number): Steps<OrdersRow> {
+  const r = yield* ordersReportSteps(orders, span, asOf);
+  return { day, placed: yield* placedOrders(orders, span, asOf), r, m: splitOf(yield* salesFiguresSteps(orders, products, span, asOf)), units: (yield* inventoryReportSteps(products, orders, span)).sold };
+}
 
 const ORDERS: FileDef<OrdersRow> = {
   section: 1,
   totals: true,
-  rows: (x) => {
-    const by = rowOrders(x);
-    return x.period.days.map(({ day, span }, i) => ordersRow(day, by[i], x.products, span, x.period.span.to));
+  rows: function* (x) {
+    const by = yield* rowOrdersSteps(x);
+    const out: OrdersRow[] = [];
+    for (const [i, { day, span }] of x.period.days.entries()) {
+      yield;
+      out.push(yield* ordersRow(day, by[i], x.products, span, x.period.span.to));
+    }
+    return out;
   },
   total: (x) => ordersRow("", x.orders, x.products, x.period.span, x.period.span.to),
   columns: [
@@ -536,13 +598,13 @@ const lineFree = (r: LineRow) => {
 const LINES: FileDef<LineRow> = {
   section: 7,
   rows: (x) =>
-    x.orders
-      .filter((o) => inSpan(o, x.period.span))
-      .sort((a, b) => a.created - b.created || a.id - b.id)
-      .map((o) => {
+    mapSteps(
+      x.orders.filter((o) => inSpan(o, x.period.span)).sort((a, b) => a.created - b.created || a.id - b.id),
+      (o) => {
         const a = orderAt(o, x.period.span.to);
         return { o, a, m: orderMoney(o), at: lineAt(o, a, x.period.span.to) };
-      }),
+      },
+    ),
   columns: [
     col<LineRow>({ id: "number", ar: "رقم الطلب (رقم الفاتورة)", en: "Order no. (invoice no.)", kind: "text", on: true, value: (r) => `#${r.o.id}` }),
     /* its own time, also when it counts from a later save (C6), then marked "saved late on <the day>" */
@@ -618,11 +680,13 @@ export type CustomerRow = { name: string; city: string; orders: number; spent: n
 export type PersonRow = CustomerRow & { k: string; at: number; since?: number };
 
 /** The period's customers (orders 0: only lost orders in it) and the sales with no phone or email (`unknown`) */
-export function periodPeople(orders: ReportOrder[], span: Span): { people: PersonRow[]; unknown: number } {
-  const { people, unknown } = customerTotals(orders, span);
+export function* periodPeople(orders: ReportOrder[], span: Span): Steps<{ people: PersonRow[]; unknown: number }> {
+  const { people, unknown } = yield* customerTotalsSteps(orders, span);
   const out = new Map<string, PersonRow>();
   for (const [k, p] of people) out.set(k, { k, name: p.name, city: p.city, orders: p.orders, spent: fromFils(p.spent), net: fromFils(p.net), first: p.first, last: p.last, lost: 0, at: p.at, ...(p.since !== p.first ? { since: p.since } : {}) });
+  let n = 0;
   for (const o0 of orders) {
+    if (++n % STEP_ROWS === 0) yield;
     if (!inSpan(o0, span)) continue;
     /* as it stood at the period's end (storeNumbers.ts orderAt): a closed period's file never changes */
     const o = orderAt(o0, span.to);
@@ -643,11 +707,11 @@ export const customerRowsOf = (people: readonly PersonRow[]): CustomerRow[] =>
     .map((p) => ({ name: p.name, city: p.city, orders: p.orders, spent: p.spent, net: p.net, first: p.first, last: p.last, lost: p.lost }))
     .sort((a, b) => b.orders - a.orders || b.spent - a.spent);
 
-function customerRows(x: Ctx): CustomerRow[] {
+function* customerRows(x: Ctx): Steps<CustomerRow[]> {
   /* the period's customers: their orders that became sales in it (storeNumbers.ts customerTotals, as customersReport
      counts them, on the day of the sale); an order with no phone or email belongs to no one. The key is never written
      in the file. */
-  return customerRowsOf(periodPeople(x.orders, x.period.span).people);
+  return customerRowsOf((yield* periodPeople(x.orders, x.period.span)).people);
 }
 
 const CUSTOMERS: FileDef<CustomerRow> = {
@@ -671,17 +735,17 @@ const CUSTOMERS: FileDef<CustomerRow> = {
 /* `collect`: of its orders, the ones still to collect (read at the period's end: a quarter's is its own end's) */
 export type PayRow = { key: "cash" | "cliq" | "card" | "none"; orders: number; collect: number; received: number; toCollect: number; total: number; test: number; refunded: number };
 
-function payRows(x: Ctx): PayRow[] {
+function* payRows(x: Ctx): Steps<PayRow[]> {
   /* the one function the Reports page's Payments card reads (storeNumbers.ts paymentsReport): received on the day of
      the sale, still to collect on the day placed; refunds on their own day (refundsIn) */
-  return shownPayRows(allPayRows(x.orders, x.period.span));
+  return shownPayRows(yield* allPayRows(x.orders, x.period.span));
 }
 
 /** Every way to pay's row of `span`, all four, in the file's first order (what a closed month keeps, so the months of a
     quarter or a year add up by way to pay) */
-export function allPayRows(orders: ReportOrder[], span: Span): PayRow[] {
-  const p = paymentsReport(orders, span);
-  const back = refundsIn(orders, span).byPay;
+export function* allPayRows(orders: ReportOrder[], span: Span): Steps<PayRow[]> {
+  const p = yield* paymentsReportSteps(orders, span);
+  const back = (yield* refundsInSteps(orders, span)).byPay;
   return (["cliq", "cash", "card", "none"] as const).map((k) => ({ key: k, orders: p[k].count, collect: p[k].collect, received: p[k].received, toCollect: p[k].toCollect, total: p[k].sum, test: p[k].test, refunded: back[k] }));
 }
 
@@ -721,11 +785,11 @@ function stockText(p: Product, x: Ctx): string {
   return "";
 }
 
-function stockRows(x: Ctx): StockRow[] {
+function* stockRows(x: Ctx): Steps<StockRow[]> {
   const live = x.products.filter((p) => !p.deletedAt);
   /* units sold in the period: the one count the Reports page shows (storeNumbers.ts inventoryReport), so the file's
      total is its figure; a product sold that he no longer has gets its own row */
-  const sold = inventoryReport(x.products, x.orders, x.period.span).units;
+  const sold = (yield* inventoryReportSteps(x.products, x.orders, x.period.span)).units;
   const units = new Map<number, number>();
   const gone: StockRow[] = [];
   for (const u of sold) {
@@ -891,16 +955,18 @@ const keptTotal = (rows: VisitRow[], x: Ctx, of: (r: VisitRow) => number | null)
 const VISITORS: FileDef<VisitRow> = {
   section: 3,
   totals: true,
-  rows: (x) => {
+  rows: function* (x) {
     if (!x.visits) return "untracked";
     const byDay = new Map(x.visits.days.map((d) => [d.day, d]));
     const history = new Map((x.visits.history ?? []).map((d) => [d.day, d.visits]));
     const keptFrom = visitorsKeptFrom(x);
     const visitsFrom = visitsKeptFrom(x);
-    const by = rowOrders(x);
-    return x.period.days.map(({ day, span }, i) => {
+    const by = yield* rowOrdersSteps(x);
+    const out: VisitRow[] = [];
+    for (const [i, { day, span }] of x.period.days.entries()) {
+      yield;
       /* the orders placed on the row's days, as the Orders file counts them (each as it stood at the period's end) */
-      const { all: orders, online } = ordersReport(by[i], span, x.period.span.to);
+      const { all: orders, online } = yield* ordersReportSteps(by[i], span, x.period.span.to);
       /* the row's own Jordan days only (a month row of a long period: never a day before the period's first or after
          its last), added up; one day older than the server keeps makes the row's visitors and views "not kept" */
       const r: VisitRow = { day, visitors: 0, visits: 0, views: 0, orders, online };
@@ -919,8 +985,9 @@ const VISITORS: FileDef<VisitRow> = {
           r.views = null;
         }
       }
-      return r;
-    });
+      out.push(r);
+    }
+    return out;
   },
   /* a line above the table when some of its days' visitors and views are not kept */
   top: (x) => [
@@ -1099,15 +1166,27 @@ export function sumCells(kind: Kind, vals: readonly Raw[]): Raw {
 /** The context a file's columns are worked out in */
 export const fileCtx = (period: Period, input: FileInput): Ctx => ({ ...input, period: reportPeriod(period, input.now), t: (ar, en) => (input.lang === "ar" ? ar : en) });
 
+/** A file's rows and its whole period's row, worked out once for the file in both languages (they are the same in each) */
+export type MadeRows = { rows?: unknown[]; whole?: unknown };
+
 /** A file with every column, from `input`, for the period. `given`: rows already worked out (a period made of saved
-    months, components/closedMonths.ts) instead of the type's own; its Total line is then the sum of the given rows. */
-export function buildRaw(section: number, period: Period, input: FileInput, given?: { rows: unknown[] }): FrozenFile {
+    months, components/closedMonths.ts) instead of the type's own; its Total line is then the sum of the given rows.
+    `made`: what the same file in the other language already worked out. `only`: these columns alone. */
+export function* buildRawSteps(section: number, period: Period, input: FileInput, opts: { given?: { rows: unknown[] }; made?: MadeRows; only?: readonly string[] } = {}): Steps<FrozenFile> {
+  const { given, made = {}, only } = opts;
   const def = FILES[section];
   const x = fileCtx(period, input);
-  const cols = liveColumns(section);
+  const cols = liveColumns(section).filter((c) => !only || only.includes(c.id));
   const cur = currencyWord(x.lang);
-  const data = given ? given.rows : def.rows(x);
+  let data: FileRows<unknown>;
+  if (given) data = given.rows;
+  else if (made.rows) data = made.rows;
+  else {
+    const got = def.rows(x);
+    data = typeof got === "object" && "next" in got ? yield* got : got;
+  }
   const list = Array.isArray(data) ? data : [];
+  if (Array.isArray(data)) made.rows = data;
   const head = cols.map((c) => `${input.lang === "ar" ? c.ar : c.en}${c.more ? c.more(list, x) : ""}${c.kind === "money" ? ` (${cur})` : ""}`);
   let top = given ? [] : (def.top?.(x) ?? []);
   const base = { section, lang: input.lang, ids: cols.map((c) => c.id), head, cells: [] as Raw[][], total: null, top: [] as [string, string][] };
@@ -1115,11 +1194,11 @@ export function buildRaw(section: number, period: Period, input: FileInput, give
   if (!Array.isArray(data)) return { ...base, note: data.note };
   /* a long period's day files have one row per month, and say so above the table */
   if (x.period.monthly) top = [[x.t("الصفوف", "Rows"), x.t(`صف لكل شهر: الفترة أطول من ${DAY_ROWS_MAX} يوم`, `One row per month: the period is longer than ${DAY_ROWS_MAX} days`)], ...top];
-  const cells = data.map((r) => cols.map((c) => c.value(r, x)));
+  const cells = yield* mapSteps(data, (r) => cols.map((c) => c.value(r, x)));
   let total: Raw[] | null = null;
   if (data.length && def.totals) {
     /* the whole period by the same function the rows and the Reports page use (FileDef.total) */
-    const whole = !given && def.total ? def.total(x) : null;
+    const whole = !given && def.total ? (made.whole ??= yield* def.total(x)) : null;
     total = cols.map((c, i) => {
       if (whole !== null && totalled(c)) return c.value(whole, x);
       if (c.total) return c.total(data, x);
@@ -1129,6 +1208,8 @@ export function buildRaw(section: number, period: Period, input: FileInput, give
   }
   return { ...base, note: null, cells, total, top };
 }
+/** The same, all at once */
+export const buildRaw = (section: number, period: Period, input: FileInput, given?: { rows: unknown[] }): FrozenFile => atOnce(buildRawSteps(section, period, input, { given }));
 
 /** A file's table with the columns `ids`, written from a file with every column (buildRaw, or a closed month's saved
     one): the same text whichever way it was kept, so a closed month's file reads the cells saved when it closed. A

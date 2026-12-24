@@ -1,4 +1,5 @@
 import { MAINTENANCE_KEY, maintenanceText } from "../maintenance";
+import { atOnce, mapSteps, type Steps } from "../steps";
 import { INVOICE_KEY, type InvoiceSettings } from "../ordersContent";
 import { ORDER_NUMBER_KEY } from "../orderNumbers";
 import { PRODUCT_LAST_ID } from "../productIds";
@@ -169,9 +170,11 @@ export const isRemoved = (row: Row): row is Row & { removed: number } => typeof 
 /** The item in a row, or null: a removed one, or one that can't be read */
 export const itemOf = <K extends ListKind>(kind: K, row: Row): Lists[K] | null => (isRemoved(row) ? null : (LISTS[kind].clean(row) as Lists[K] | null));
 /** A list's items as the pages have them */
-export function listOf<K extends ListKind>(kind: K, rows: readonly Row[]): Lists[K][] {
+export const listOf = <K extends ListKind>(kind: K, rows: readonly Row[]): Lists[K][] => atOnce(listSteps(kind, rows));
+/** The same, a few items at a time (checking hundreds of products is slow) */
+export function* listSteps<K extends ListKind>(kind: K, rows: readonly Row[]): Steps<Lists[K][]> {
   const rule: ListRule<Lists[K]> = LISTS[kind];
-  const list = rows.flatMap((r) => itemOf(kind, r) ?? []) as Lists[K][];
+  const list = yield* mapSteps(rows, (r) => itemOf(kind, r) ?? undefined, 25);
   return rule.tidy ? rule.tidy(list) : list;
 }
 

@@ -137,6 +137,9 @@ export function storeTax(invoice: unknown, tax: SalesTax): SalesTax | null {
 const historyRow = (r: QueryResultRow, at: number): HistoryRow => ({ field: r.field === "payment" ? "payment" : "status", from: r.from_value == null ? null : String(r.from_value), to: String(r.to_value), at });
 const refundRow = (r: QueryResultRow, at: number, undoneAt: number | null): RefundRow => ({ amount: roundFils(Number(r.amount)), at, undoneAt, ...(r.lines ? { lines: cleanPartLines(r.lines) ?? [] } : {}) });
 const timeOf = (v: unknown) => new Date(v as string).getTime();
+/** A time as its whole milliseconds, read as a number: making a date of each is slow, and a store's history has tens of
+    thousands (timeOf reads either) */
+export const msSql = (time: string) => `floor(extract(epoch FROM ${time}) * 1000)::float8`;
 
 /** The facts of one order he keeps himself, through a change's own connection (server/store/ownOrders.ts: was it ever a
     sale?). Its moments are the database's own, not moved by the closed months. */
@@ -164,10 +167,12 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
   if (!hand && !store.length) return out;
   const ids = store.map((o) => o.serverId);
   /* this page's store orders, and with the first page his own orders too (server/schema.ts: by store_order_id, indexed) */
-  const which = `account_id = $1 AND (${hand ? "source = 'hand' OR " : ""}(source = 'store' AND store_order_id = ANY($2::bigint[])))`;
+  /* (his own orders' rows beside them, not in one OR: that read the store's whole history again for every page) */
+  const factRows = (cols: string, table: string) =>
+    `SELECT ${cols} FROM ${table} WHERE account_id = $1 AND source = 'store' AND store_order_id = ANY($2::bigint[])${hand ? ` UNION ALL SELECT ${cols} FROM ${table} WHERE account_id = $1 AND source = 'hand'` : ""} ORDER BY id`;
   const [hist, refunds, saved, marks] = await Promise.all([
-    c.query(`SELECT id, order_no, store_order_id, source, field, from_value, to_value, changed_at FROM order_status_history WHERE ${which} ORDER BY id`, [accountId, ids]),
-    c.query(`SELECT id, order_no, store_order_id, source, amount, lines, refunded_at, undone_at FROM order_refunds WHERE ${which} ORDER BY id`, [accountId, ids]),
+    c.query(factRows(`id, order_no, store_order_id, source, field, from_value, to_value, ${msSql("changed_at")} AS changed_at`, "order_status_history"), [accountId, ids]),
+    c.query(factRows(`id, order_no, store_order_id, source, amount, lines, ${msSql("refunded_at")} AS refunded_at, ${msSql("undone_at")} AS undone_at`, "order_refunds"), [accountId, ids]),
     hand ? savedValue(c, accountId, "seen-orders") : Promise.resolve(null),
     bookOf(accountId, c as never, book),
   ]);
