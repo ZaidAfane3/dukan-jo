@@ -41,6 +41,7 @@ import type { PublicSettings } from "../diwan/platformSettings";
 import { currencyWord, roundFils } from "../moneyText";
 import { Jod } from "../Jod";
 import { CONTACT_LIMITS } from "../limits";
+import { useKeptWords } from "./keptWords";
 
 /* Set only inside the store designer: clicking a part of the store selects it for editing. */
 export type Design = { selected: string | null; select: (id: string, field?: string) => void; /* clicking a product's picture opens its picture editor */ selectProduct?: (p: StoreProduct) => void; /* sliding a section's words or a picture sideways (null: back to its place) */ moveBit?: (sectionId: string, key: string, at: SectionMove | null) => void; /* a picture moved, stretched or turned inside its frame (null: as it was) */ editPic?: (sectionId: string, key: string, at: PicEdit | null) => void; /* dragging a colored button in the page moves it to another place in its row */ reorderChips?: (sectionId: string, from: number, to: number) => void; /* a button that leads to a page of the store shows that page in the preview (null: back to the home page) */ openPage?: (id: number | null) => void; /* a product whose page must open (the cart's suggestion in sizes or colours, added with no choice yet): the preview shows its page, as the live store does */ openProduct?: (id: number) => void; /* the preview with sample products (only offered while the store has none; never saved) */ sampleProducts?: (on: boolean) => void };
@@ -1307,10 +1308,10 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
         /* sold out (or the size chosen is): the visitor can leave an email to hear when it is back */
         <BackInStock key={`${p.id}|${size ?? ""}|${chosen?.id ?? ""}`} p={p} size={size} colour={chosen?.id ?? null} ctx={ctx} buttonClass={s.buy} />
       ) : inBasket > 0 ? (
-        <p role="status" className={`flex min-w-[12rem] flex-1 flex-wrap items-center justify-center gap-x-2 text-center ${s.added}`}>
+        <div role="status" className={`flex min-w-[12rem] flex-1 flex-wrap content-center items-center justify-center gap-x-2 text-center leading-tight ${s.added}`}>
           <span className="inline-flex items-center gap-1.5">{icons.check}{w.inCart(inBasket)}</span>
           <span className="opacity-70">· {w.total} {amount(now * inBasket)}</span>
-        </p>
+        </div>
       ) : (
         <button
           type="button"
@@ -4103,6 +4104,13 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
   const sending = useSending();
   const [note, setNote] = useState<"" | "error" | "slow" | "closed" | "preview">("");
   const [done, setDone] = useState(false);
+  /* words not sent yet come back after a reload (keptWords.ts), with how long they took: the same message sent again after
+     a lost answer is then still one message */
+  useKeptWords(ctx.signupTo ? `contact:${ctx.signupTo.slug}` : null, { form, opened: opened.current, took: took.current }, !Object.values(form).some((v) => v.trim()), (k) => {
+    setForm({ name: "", email: "", phone: "", message: "", ...k?.form });
+    opened.current = k?.opened || Date.now();
+    took.current = k?.took ?? 0;
+  });
   const field = "w-full rounded-[min(var(--sf-r),12px)] border border-sf-text/25 bg-[var(--sf-bg)] px-4 text-sm text-[var(--sf-text)] outline-none transition placeholder:text-sf-text/45 focus:border-[var(--sf-text)] focus:ring-2 focus:ring-sf-text/15";
   const label = "mb-1.5 block text-sm font-semibold";
   const set = (k: keyof typeof form, v: string) => {
@@ -4145,7 +4153,10 @@ function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type:
     if (r.ok && j?.result === "ok") return finish();
     if (r.status === 400 && j?.result === "invalid") {
       const f = j.fields ?? [];
-      return setErrs({ ...(f.includes("name") ? { name: w.needName } : {}), ...(f.includes("email") ? { email: w.badEmail } : {}), ...(f.includes("phone") ? { phone: w.badPhone } : {}), ...(f.includes("way") ? { email: w.needEmail } : {}), ...(f.includes("message") ? { message: w.needMessage } : {}) });
+      const said = { ...(f.includes("name") ? { name: w.needName } : {}), ...(f.includes("email") ? { email: w.badEmail } : {}), ...(f.includes("phone") ? { phone: w.badPhone } : {}), ...(f.includes("way") ? { email: w.needEmail } : {}), ...(f.includes("message") ? { message: w.needMessage } : {}) };
+      /* refused without naming a box (a body the server could not read): still said, never nothing */
+      if (!Object.keys(said).length) setNote("error");
+      return setErrs(said);
     }
     setNote(r.status === 429 ? "slow" : r.status === 409 || r.status === 404 ? "closed" : "error");
   };

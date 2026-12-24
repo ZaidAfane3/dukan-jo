@@ -6,7 +6,7 @@ import { TWO_STEP_BACK } from "./accounts";
 import { CopyButton } from "./CopyButton";
 import { Select } from "./dash/Select";
 import { codeDigits } from "./digits";
-import { secondsText } from "./EmailCodeStep";
+import { codeEnds, secondsText } from "./EmailCodeStep";
 import { FlagJO } from "./Flag";
 import { merchantCall, onServer } from "./merchantApi";
 import { isJordanMobile, phoneError, shownMobile, typedPhone } from "./phone";
@@ -522,7 +522,8 @@ export function TwoStepSettings({ email }: { email?: string }) {
     if (step === "on" && r?.data.result === "already-on") return foundOn();
     if (step === "on") unsure.current = turnOnUnsure(r, unsure.current);
     if (r?.status !== 200) {
-      if (r?.data.result !== "wrong-password") setCode("");
+      /* emptied only when the code itself was the matter: no answer, a wrong password or a busy server is one press more */
+      if (codeEnds(r?.data.result)) setCode("");
       /* turning it off: by where the code really went (by email when WhatsApp failed or he asked, offInstead) */
       return fail(r, step === "on" ? by === "phone" : offByPhone, step === "off" && byRecovery);
     }

@@ -16,6 +16,7 @@ import { area, Badge, Btn, card, Empty, field, Loaded, send, useApi, useFmt, use
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
 import { timeLeftText } from "@/components/diwan/planBits";
 import { ShopSkeleton } from "@/components/diwan/skeletons";
+import { useSaveHold } from "@/components/saveHold";
 import { EditPaymentDialog } from "@/components/diwan/PaymentEdit";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { OwnPasswordField, passwordAgainWords } from "@/components/diwan/passwordAgain";
@@ -991,6 +992,8 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
   const [busy, setBusy] = useState(false);
   /* every action here needs the staff member's own password with it (server/staffConfirm.ts passwordAgain) */
   const [myPassword, setMyPassword] = useState("");
+  /* the boxes can't change while it goes: words typed then would be lost as the panel closes */
+  const hold = useSaveHold<HTMLElement>(busy);
   /* a second press before the first answer is ignored at once (the busy state can arrive a frame late) */
   const sending = useRef(false);
   /* this form's key for a payment: the server saves one payment per key, however many times it arrives */
@@ -1214,7 +1217,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
   }
 
   return (
-    <section className={`${card} mb-6 space-y-4 ring-2 ${danger ? "ring-red-500/40" : "ring-primary/30"}`}>
+    <section ref={hold} className={`${card} mb-6 space-y-4 ring-2 ${danger ? "ring-red-500/40" : "ring-primary/30"}`}>
       <h2 className="text-lg font-bold">{title}</h2>
       {body}
       <div className="max-w-sm">

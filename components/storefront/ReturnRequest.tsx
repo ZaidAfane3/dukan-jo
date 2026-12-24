@@ -25,6 +25,7 @@ import { RETURN_NOTE_MAX, RETURN_PHOTOS, RETURN_REASONS, type ReturnReason, type
 import { daysWords, RETURN_REASON_WORDS, RETURN_STATE_CUSTOMER } from "../returnsContent";
 import type { CustomerOrder } from "@/server/returns";
 import { useStoreTone } from "./storeTone";
+import { dropWords, useKeptWords } from "./keptWords";
 import { Jod } from "../Jod";
 
 type Lang = "ar" | "en";
@@ -439,6 +440,18 @@ export function OrderView({ slug, lang, prices, compact, order, who, policy, jus
   const form = useSending();
   const tone = useStoreTone(form.hold, true);
   const chosen = Object.entries(picked).filter(([, q]) => q > 0);
+  /* what he chose and wrote comes back after a reload (keptWords.ts); his pictures don't */
+  const words = `return:${slug}:${order.number}`;
+  useKeptWords(order.state === "ok" ? words : null, { picked, reason, note }, !chosen.length && !reason && !note.trim(), (k) => {
+    setPicked(k ? stillThere(k.picked, order) : {});
+    setReason(k?.reason ?? null);
+    setNote(k?.note ?? "");
+    if (!k) setPhotos([]);
+  });
+  /* sent (its answer may have been lost), or it can't be asked any more */
+  useEffect(() => {
+    if (order.state !== "ok") dropWords(words);
+  }, [order.state, words]);
 
   const add = async (files: File[]) => {
     setReading(true);

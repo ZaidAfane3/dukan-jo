@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { sendNow } from "./serverSync";
 import { useSaveState } from "./StatefulButton";
+import { changeRefused } from "./undo";
 
 /* The Save of a form whose data goes with the account's saves (serverSync.ts): useSaveState, and what became of the last
    save after the button is back to its own words.
@@ -19,10 +20,12 @@ export function useSendSave() {
   const send = useCallback(
     async (answered?: (ok: boolean) => void) => {
       const mine = (going.current = {});
+      const pressed = Date.now();
       start();
       let r: Awaited<ReturnType<typeof sendNow>> | null = null;
       try {
         r = await sendNow({ linkAside: true });
+        if (r === "refused") changeRefused(pressed);
         if (going.current === mine) setRefused(r === "refused");
         answered?.(r === "ok");
       } finally {

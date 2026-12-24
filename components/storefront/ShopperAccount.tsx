@@ -19,6 +19,7 @@ import { colourName, inLang, KNOWN_CITIES } from "../safeOrder";
 import type { NoticeWay } from "../orderNoticeRules";
 import { RATING_TEXT_MAX, ratingAfter, type RatingForm } from "./ratingRules";
 import { ReturnRequest, type ReturnPolicy } from "./ReturnRequest";
+import { forgetWords, wordsOwner } from "./keptWords";
 import { useStoreTone } from "./storeTone";
 import { useWindowFocus } from "./useWindowFocus";
 import { Jod } from "../Jod";
@@ -304,6 +305,7 @@ let outs = 0;
 const setOut = () => {
   outs++;
   setMe(meAfter(me, null, true));
+  forgetWords();
 };
 let asking: Promise<void> | null = null;
 /** Asks the server again whether this browser is signed in (after signing in or out, or a page that found it signed out) */
@@ -314,10 +316,14 @@ export function refreshShopper(ended = false): Promise<void> {
     /* a busy or failing answer (429, 500) is no answer: the state stays as it was, as when offline */
     .then((r) => (r.ok ? (r.json() as Promise<{ signedIn?: boolean; name?: unknown; account?: unknown }>) : Promise.reject(new Error(String(r.status)))))
     .then((j) => {
-      if (at === outs) setMe(meAfter(me, j));
+      if (at !== outs) return;
+      setMe(meAfter(me, j));
+      /* the words kept in this tab are only for who wrote them (keptWords.ts) */
+      if (me.status === "out" || me.account) wordsOwner(me.account);
     })
     .catch(() => {
       if (ended || me.status === "unknown") setMe(meAfter(me, null));
+      if (ended) wordsOwner("");
     })
     .finally(() => {
       asking = null;

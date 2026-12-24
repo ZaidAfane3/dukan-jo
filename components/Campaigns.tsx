@@ -1410,7 +1410,8 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
           {errors.empty && <p role="alert" className="text-sm text-rose-600">{errors.empty}</p>}
           {s.channel === "email" && <p className="text-xs text-muted">{f.limit(info.gapDays, info.nextAt ? dateOf(info.nextAt, lang) : "")}{info.month && ` ${monthText(lang, info.month)}`}</p>}
           {message && (
-            <p role={message.tone === "bad" ? "alert" : "status"} className={`rounded-xl px-4 py-3 text-sm ${message.tone === "bad" ? "bg-rose-500/10 text-rose-700" : "bg-success-tint text-success"}`}>
+            /* the end of a form longer than its box: brought into view as it appears */
+            <p key={message.text} ref={intoView} role={message.tone === "bad" ? "alert" : "status"} className={`rounded-xl px-4 py-3 text-sm ${message.tone === "bad" ? "bg-rose-500/10 text-rose-700" : "bg-success-tint text-success"}`}>
               {message.text}
               {message.plan && <> <Link href="/settings#plan" className="font-semibold text-primary hover:underline">{c.seePlan}</Link></>}
               {message.newer && (
@@ -1427,6 +1428,8 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
     </Modal>
   );
 }
+
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 
 /* ---------------- a campaign that started: what it said and how it went ---------------- */
 

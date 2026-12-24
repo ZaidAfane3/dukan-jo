@@ -57,7 +57,15 @@ function AskBox({ text }: { text?: { en: string; ar: string } }) {
   }, []);
   /* at the page's root: a form may sit in a drawer or a pop-up of its own */
   return createPortal(
-    <div className={`pp-ov ${on ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && answerLeave(false)}>
+    <div
+      className={`pp-ov ${on ? "on" : ""}`}
+      onMouseDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        /* this press only closes the question: a menu under it that closes on a press outside would ask it again */
+        e.nativeEvent.stopImmediatePropagation();
+        answerLeave(false);
+      }}
+    >
       <div ref={box} role="alertdialog" aria-modal="true" aria-labelledby="leave-ask-t" className="pp-askb">
         <p id="leave-ask-t">{text?.[lang] ?? w.ask}</p>
         <div className="pp-acts">

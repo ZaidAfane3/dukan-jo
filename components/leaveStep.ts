@@ -82,6 +82,11 @@ export function askOnBack({ held, ask, home }: { held: () => boolean; ask: (then
   return () => window.removeEventListener("popstate", onPop, true);
 }
 
+/* A Back that takes the step away is on its way: the page still says it is on the step until the browser has done it.
+   Two watchers of one page (the designer's own and LeaveAsk.tsx) drop the same step in the same moment, and two Backs
+   would take him out of the page he has just saved */
+let droppingUntil = 0;
+
 /** Nothing to ask (saved, typed back, reloaded): the extra step goes, a moment later. Not once another page is being
     opened: that page takes its place (leaveStep.ts), and a Back now would stop it from opening. */
 export function dropLeaveStep() {
@@ -97,7 +102,8 @@ export function dropLeaveStep() {
       if (exits !== leaveExits() || leaveHeld()) return;
       /* he said yes a moment ago: another page takes the step's place, or (another row of the same page) it goes after all */
       if (leaveReleased()) return void (drop = window.setTimeout(go, 1600));
-      if (!onLeaveStep()) return;
+      if (!onLeaveStep() || Date.now() < droppingUntil) return;
+      droppingUntil = Date.now() + 1000;
       going = true;
       window.history.back();
     };
@@ -106,12 +112,16 @@ export function dropLeaveStep() {
   const onFollow = (e: MouseEvent) => {
     if ((e.target as Element | null)?.closest?.('a[href]:not([target="_blank"])')) window.clearTimeout(drop);
   };
+  const onPop = () => {
+    droppingUntil = 0;
+    arm();
+  };
   arm();
-  window.addEventListener("popstate", arm, true);
+  window.addEventListener("popstate", onPop, true);
   document.addEventListener("click", onFollow, true);
   return () => {
     window.clearTimeout(drop);
-    window.removeEventListener("popstate", arm, true);
+    window.removeEventListener("popstate", onPop, true);
     document.removeEventListener("click", onFollow, true);
   };
 }

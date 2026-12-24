@@ -1,6 +1,8 @@
 /* holdFields (saveHold.ts): what a form that closes once saved does with its fields meanwhile. No browser here: a few
    elements that know only what it asks of them. */
-import { afterEach, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { holdFields } from "./saveHold";
 
 class El {
@@ -97,4 +99,24 @@ it("what the page itself had shut, or made read only, stays so", () => {
   hold(new El("box", [off, fixed]))();
   expect(off.attrs.has("inert")).toBe(true);
   expect(fixed.readOnly).toBe(true);
+});
+
+/* boxes that were left open to typing while they saved, and then closed over the words (24 Dec 2026) */
+describe("Diwan's boxes while they save", () => {
+  const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
+  it("the shared dialog holds what is in it while it is busy", () => {
+    const src = read("components/diwan/dialogs.tsx");
+    expect(src).toContain("const hold = useSaveHold(busy)");
+    expect(src).toMatch(/<div ref=\{hold\}[^>]*>\{children\}<\/div>/);
+  });
+  it("so does the panel of a store's actions (payment, plan, suspend, 2-step code)", () => {
+    const src = read("app/diwan/(console)/shops/[id]/page.tsx");
+    expect(src).toContain("useSaveHold<HTMLElement>(busy)");
+    expect(src).toContain("<section ref={hold}");
+  });
+  it("and the box that takes a store file down", () => {
+    const src = read("components/diwan/MediaTakedown.tsx");
+    expect(src).toContain("useSaveHold<HTMLElement>(busy)");
+    expect(src).toContain("<section ref={hold}");
+  });
 });

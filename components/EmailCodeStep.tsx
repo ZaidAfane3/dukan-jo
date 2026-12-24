@@ -159,6 +159,14 @@ const noteText = (w: W, n: Note, lang: Lang): string =>
   : n.recovery && n.what === "wrong" ? w.wrongRecovery
   : codeProblem(w, n.what);
 
+/** Whether the code typed stays in its box after a check: only when no answer came ("check your connection and try
+    again" is then one press, not six digits again). Any real answer means this code is no use, or used. */
+export const codeStays = (r: StepAnswer): boolean => r === "error";
+
+/** The same for a form that asks for the code and something else (2-step settings): whether this answer ends the code */
+export const codeEnds = (result: unknown): boolean =>
+  result === "wrong" || result === "wrong-code" || result === "expired" || result === "too-many" || result === "locked";
+
 /* a minute between codes */
 const WAIT_SECONDS = 60;
 
@@ -251,7 +259,7 @@ export function EmailCodeStep({
     const r = await onSubmit(code);
     setBusy(null);
     if (r === "ok") return;
-    setCode("");
+    if (!codeStays(r)) setCode("");
     if (r === "locked" && !byRecovery) setLocked(true);
     setNote(problem(r));
   };

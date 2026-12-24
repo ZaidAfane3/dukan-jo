@@ -74,6 +74,23 @@ describe("the Undo button", () => {
     u.hideUndo(b.id);
     expect(b.onSettle).toHaveBeenCalledTimes(1);
   });
+  it("goes, with its 'Saved', when the server refused what that press saved; the undos of other changes stay", async () => {
+    const older = offer({ onSettle: undefined });
+    vi.advanceTimersByTime(5000);
+    const pressed = Date.now();
+    const refused = offer({ onSettle: undefined });
+    vi.advanceTimersByTime(1500);
+    u.changeRefused(pressed);
+    expect(u.undoShowing(refused.id)).toBe(false);
+    expect(await u.runUndo()).toBe(true);
+    expect([older.undo.mock.calls.length, refused.undo.mock.calls.length]).toEqual([1, 0]);
+    /* one offered while that save was on its way is of another change */
+    const at = Date.now();
+    vi.advanceTimersByTime(1000);
+    const later1 = offer({ onSettle: undefined });
+    u.changeRefused(at);
+    expect(u.undoShowing(later1.id)).toBe(true);
+  });
   it("pressed twice, undoes once", async () => {
     const a = offer();
     const both = [u.runUndo(a.id), u.runUndo(a.id)];

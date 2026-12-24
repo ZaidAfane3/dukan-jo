@@ -385,13 +385,16 @@ export function Wallet() {
     }
     const was = d.pays;
     setData((x) => (x ? { ...x, pays: on ? x.pays.filter((p) => p !== k) : PAYMENTS.filter((p) => p === k || x.pays.includes(p)) } : x));
-    say(
-      on
-        ? { title: `${t("أُوقفت ", "Turned off: ")}${name}`, sub: t("لن تظهر لعملائك عند الدفع.", "Customers won't see it at checkout.") }
-        : { title: `${t("فُعّلت ", "Turned on: ")}${name}`, sub: t("تظهر لعملائك عند الدفع.", "Customers see it at checkout.") },
-    );
     const sent = await sendNow({ linkAside: true });
-    if (sent !== "refused") return true;
+    /* said once the answer is in: a refused change is never said to be on or off */
+    if (sent !== "refused") {
+      say(
+        on
+          ? { title: `${t("أُوقفت ", "Turned off: ")}${name}`, sub: t("لن تظهر لعملائك عند الدفع.", "Customers won't see it at checkout.") }
+          : { title: `${t("فُعّلت ", "Turned on: ")}${name}`, sub: t("تظهر لعملائك عند الدفع.", "Customers see it at checkout.") },
+      );
+      return true;
+    }
     /* the server kept the old ways to pay: put them back here too */
     const now = loadSetup() ?? base;
     const rest: SavedSetup = { ...now };
