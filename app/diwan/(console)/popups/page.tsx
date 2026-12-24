@@ -4,15 +4,15 @@ import { STAFF_TEXT } from "@/components/limits";
 import { useEffect, useState } from "react";
 import { useMakeOnce, useSending } from "@/components/useSending";
 import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceText, type Audience, type AudienceForm, type ShopNames } from "@/components/diwan/AudiencePicker";
-import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
+import { EditorFoot } from "@/components/diwan/EditorFoot";
 import { HomeSketch, MockDashboard, PageSketch, PreviewPanel, type Look } from "@/components/diwan/MerchantPreview";
 import { THEME_CATALOG } from "@/components/diwan/themeCatalog";
 import { RunTabs, StartAgain, type RunView } from "@/components/diwan/pastRuns";
-import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { PopupsSkeleton } from "@/components/diwan/skeletons";
 import { fromJordanBox, toJordanBox } from "@/components/jordanTime";
 import { WhenBox } from "@/components/diwan/WhenBox";
-import { DeletedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { content } from "@/components/content";
 import { latin } from "@/components/digits";
@@ -629,13 +629,7 @@ function Editor({ form, setForm, onLoad, onSaved, onGone }: { form: Form; setFor
           </div>
           <p className="-mt-2 text-xs text-muted">{t("A store sees one pop-up at a time: the highest priority first, then the newest. The next one waits for its next page.", "يرى المتجر نافذة واحدة في كل مرة: الأعلى أولوية أولًا، ثم الأحدث. التالية تنتظر الصفحة التالية.")}</p>
 
-          {err && <p role="alert" className="text-sm font-semibold text-red-600">{err}</p>}
-          {gone && <DeletedMeanwhile />}
-          {newer && <p><ChangedMeanwhile onLoad={() => onLoad(newer)} /></p>}
-          <div className="flex flex-wrap gap-2">
-            <SaveBtn type="submit" state={saving.state}>{form.id ? t("Save changes", "حفظ التعديلات") : t("Save as draft", "حفظ كمسودة")}</SaveBtn>
-            <Btn kind="ghost" type="button" onClick={() => askUnsaved(() => setForm(null))}>{t("Cancel", "إلغاء")}</Btn>
-          </div>
+          <EditorFoot err={err} gone={gone} onNewer={newer && (() => onLoad(newer))} save={saving.state} editing={!!form.id} onCancel={() => askUnsaved(() => setForm(null))} />
         </div>
 
         {/* where and how merchants will see it, in their dashboard */}

@@ -4,12 +4,12 @@ import { useState, useEffect } from "react";
 import { useMakeOnce, useSending } from "@/components/useSending";
 import { jordanDaysAgo, agoOf } from "@/components/jordanTime";
 import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceText, type Audience, type AudienceForm, type ShopNames } from "@/components/diwan/AudiencePicker";
-import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
+import { EditorFoot } from "@/components/diwan/EditorFoot";
 import { MockDashboard, PreviewPanel, PreviewTabs, Screens, type Look } from "@/components/diwan/MerchantPreview";
 import { fromBastahWords, PageArticle, PageListCard } from "@/components/FromBastah";
-import { Accent, Empty, area, Badge, Btn, DataTable, SaveBtn, card, field, Loaded, PageHead, reachOf, SavedNote, send, useApi, useFmt, useJustSaved, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, DataTable, card, field, Loaded, PageHead, reachOf, SavedNote, send, useApi, useFmt, useJustSaved, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { PagesSkeleton } from "@/components/diwan/skeletons";
-import { DeletedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { PAGE_LIMITS, PAGE_NEXT, PAGE_SLUG, type PageStatus } from "@/components/bastahPages";
 import { latin } from "@/components/digits";
@@ -391,13 +391,7 @@ function Editor({ form, setForm, onLoad, onSaved, onGone }: { form: Form; setFor
 
           <AudiencePicker name="pwho" value={form.audience} onChange={(v) => set("audience", v)} />
 
-          {err && <p role="alert" className="text-sm font-semibold text-red-600">{err}</p>}
-          {gone && <DeletedMeanwhile />}
-          {newer && <p><ChangedMeanwhile onLoad={() => onLoad(newer)} /></p>}
-          <div className="flex flex-wrap gap-2">
-            <SaveBtn type="submit" state={saving.state}>{form.id ? t("Save changes", "حفظ التعديلات") : t("Save as draft", "حفظ كمسودة")}</SaveBtn>
-            <Btn kind="ghost" type="button" onClick={() => askUnsaved(() => setForm(null))}>{t("Cancel", "إلغاء")}</Btn>
-          </div>
+          <EditorFoot err={err} gone={gone} onNewer={newer && (() => onLoad(newer))} save={saving.state} editing={!!form.id} onCancel={() => askUnsaved(() => setForm(null))} />
         </div>
 
         <div className="min-w-0 xl:sticky xl:top-20 xl:self-start">
