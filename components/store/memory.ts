@@ -5,7 +5,7 @@ import { storageEventIs } from "../demoSandbox";
 import { onServer } from "../merchantApi";
 import { DESIGN_KEPT, SAVE_REFUSED, waitingKeys } from "../serverSync";
 import { changed, withFields } from "./apply";
-import { backend, closeHere, type Outcome, type Read, type Said } from "./backend";
+import { backend, closeHere, type Done, type Outcome, type Read, type Said } from "./backend";
 import { same } from "./item";
 import { EVERY_KIND, isKind, isList, KIND_KEYS, KIND_NAMES, KINDS, LISTS, ONE, SOON, type ItemSet, type Kind, type Kinds, type ListKind, type ListRule, type Lists, type One, type OneKind } from "./kinds";
 import { clearSlots, kindNow, putSlot, slot, START, type Slot } from "./now";
@@ -26,6 +26,9 @@ export { kindNow, type Slot };
 
 /* the number of the last change each value is from: an answer that took longer never puts an older one back */
 let revs: Partial<Record<Kind, number>> = {};
+/* and each item of a list, as the pages have it: the number of the change it was read at (seenAt) */
+const readFrom = new WeakMap<object, number>();
+const numbered = (items: readonly (object | null)[], rev: number) => items.forEach((x) => x && !readFrom.has(x) && readFrom.set(x, rev));
 /* goes up when the account changes: an answer asked for before belongs to the other one */
 let turn = 0;
 /* what this page asked for: read again when something may have changed */
@@ -60,7 +63,7 @@ function set<K extends Kind>(k: K, part: Partial<Slot<K>> = {}) {
 function forget() {
   turn++;
   revs = {};
-  for (const m of [readAt, queue, showing, onWay, rereading, unanswered]) m.clear();
+  for (const m of [readAt, queue, showing, onWay, rereading, forms]) m.clear();
   together = null;
   firstDesignWaits = false;
   clearSlots();
@@ -78,14 +81,19 @@ const newer = (k: Kind, rev: number) => rev >= (revs[k] ?? 0) && !(k === "pause"
 
 /* ---------------- reading ---------------- */
 
-function take(read: Read) {
+/* Gives the kinds to ask for again: the page has another value by now than the one the server found the same */
+function take(read: Read): Kind[] {
   for (const k of EVERY_KIND) {
     const value = read.values[k];
     if (!value || !newer(k, read.rev)) continue;
     revs[k] = read.rev;
+    if (isList(k)) numbered(value as Item[], read.rev);
     set(k, { state: "ready", value, v: read.versions[k] ?? null });
   }
-  for (const k of read.same) if (newer(k, read.rev)) revs[k] = read.rev;
+  const same = read.same.filter((k) => newer(k, read.rev));
+  const other = same.filter((k) => slot(k).v !== read.versions[k]);
+  for (const k of same) if (!other.includes(k)) revs[k] = read.rev;
+  return other;
 }
 
 /* what could not be read the first time is asked again by itself while a page waits for it, less and less often */
@@ -119,7 +127,8 @@ async function readThese(kinds: Set<Kind>): Promise<void> {
     onWay.delete(k);
     readAt.set(k, Date.now());
   }
-  if (read) take(read);
+  const other = read ? take(read) : [];
+  if (other.length) void ask(other);
   for (const k of kinds) if (slot(k).state === "loading") set(k, { state: "failed" });
   retryLater();
   tell();
@@ -152,6 +161,15 @@ async function again(kinds: readonly Kind[] = [...asked]) {
   const mine = turn;
   await Promise.all(kinds.map((k) => onWay.get(k)));
   if (mine === turn) await ask(kinds);
+}
+
+/** Something of a store that is not saved by these ways changed these kinds on the server: read again here when a page has
+    asked for them, and in the other tabs */
+export function changedOutside(kinds: readonly Kind[]): void {
+  watch();
+  if (!onServer()) return;
+  others?.postMessage([...kinds]);
+  void again(kinds.filter((k) => asked.has(k)));
 }
 
 /* Other tabs of this browser are told which kinds changed (their names only), and ask for them */
@@ -241,6 +259,7 @@ export type SendOptions<K extends Kind = Kind> = {
   leaving?: boolean;
 };
 const NOTHING: Outcome = { result: "ok", data: {} };
+const NOT_HIS: Outcome = { result: "refused" };
 
 const rereading = new Map<Kind, Promise<void>>();
 /* What a change's answer makes of the values here. One it can't bring up to date is read again. */
@@ -256,6 +275,7 @@ function apply(said: Said, data: Record<string, unknown>, mine: SendOptions["min
     if (!value && slot(k).state !== "ready") continue;
     if (value) {
       revs[k] = said.rev;
+      if (isList(k)) numbered(value as Item[], said.rev);
       set(k, { state: "ready", value, v: to });
     } else if (slot(k).v !== to) old.push(k);
   }
@@ -265,17 +285,27 @@ function apply(said: Said, data: Record<string, unknown>, mine: SendOptions["min
 }
 
 type Sending = Pick<SendOptions, "also" | "mine" | "wait" | "leaving">;
-/* Sends it now: its place in the line is `inLine`'s. */
-async function post(ops: readonly Op[], o: Sending, anew = false): Promise<Outcome> {
-  const mine = turn;
-  const known = Math.max(0, ...Object.values(revs));
-  const { outcome, said } = await backend().send(ops, { wait: o.wait, leaving: o.leaving, anew });
+/* An "ok" kept from an earlier press, and what it did is not what is there now: these words are a new change. Not for an op
+   that would then be another one, and one that `counts` only when he saw what it did (`seen`: the number of what he saw). */
+function stale(ops: readonly Op[], { rev, versions }: Said, seen: number): boolean {
+  const rules = ops.map((op) => ({ op, rule: opRule(op.kind, op.op) }));
+  if (rules.some(({ rule }) => rule?.once)) return false;
+  if (rules.some(({ op, rule }) => rule?.counts?.(op))) return seen >= rev;
+  return kindsOf(ops).some((k) => slot(k).state === "ready" && (revs[k] ?? 0) > rev && slot(k).v !== versions[k]?.to);
+}
+/* Sends it now, for the account of `mine`: its place in the line is `inLine`'s. */
+async function post(mine: number, ops: readonly Op[], o: Sending, seen = 0, anew = false): Promise<Done> {
+  if (mine !== turn) return { outcome: NOT_HIS };
+  const { outcome, said, before } = await backend().send(ops, { wait: o.wait, leaving: o.leaving, anew });
   /* signed out, or another account, meanwhile */
-  if (mine !== turn) return { result: "refused" };
-  /* The first answer of the same words, from before what this page knows: what they did then may have been changed since,
-     so they are a new change. (Done again, an op that is `once` would be another one.) */
-  if (!anew && outcome.result === "ok" && said && said.rev < known && !ops.some((op) => opRule(op.kind, op.op)?.once)) return post(ops, o, true);
+  if (mine !== turn) return { outcome: NOT_HIS };
+  if (before && said && outcome.result === "ok") {
+    await again(kindsOf(ops).filter((k) => slot(k).state === "ready"));
+    if (mine !== turn) return { outcome: NOT_HIS };
+    if (stale(ops, said, seen)) return post(mine, ops, o, seen, true);
+  }
   if (said) {
+    for (const k of EVERY_KIND) if (isList(k)) numbered((said.items[k] ?? []).map((x) => x.value), said.rev);
     if (outcome.result === "ok") apply(said, outcome.data, o.mine);
     else apply(said, {}, undefined);
     const wrote = EVERY_KIND.filter((k) => said.versions[k] && said.versions[k]?.from !== said.versions[k]?.to);
@@ -287,10 +317,10 @@ async function post(ops: readonly Op[], o: Sending, anew = false): Promise<Outco
     window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "picture-gone" }));
     void import("../media").then((m) => m.forgetSent(gone));
   }
-  return outcome;
+  return { outcome, said };
 }
 /* A change waits for those of its kinds still on their way. It never throws. */
-function inLine(kinds: readonly Kind[], show: Shown | null, run: () => Promise<Outcome>): Promise<Outcome> {
+function inLine(kinds: readonly Kind[], show: Shown | null, run: (mine: number) => Promise<Outcome>): Promise<Outcome> {
   watch();
   const mine = turn;
   const before = kinds.map((k) => queue.get(k));
@@ -302,14 +332,14 @@ function inLine(kinds: readonly Kind[], show: Shown | null, run: () => Promise<O
   };
   const sent = async (): Promise<Outcome> => {
     await Promise.all(before);
-    if (mine !== turn) return { result: "refused" };
-    return run().catch((e) => {
+    if (mine !== turn) return NOT_HIS;
+    return run(mine).catch((e) => {
       console.error("[store] a change", e);
       return { result: "offline" };
     });
   };
   const job: Promise<Outcome> = sent().then((outcome) => {
-    if (mine !== turn) return { result: "refused" };
+    if (mine !== turn) return NOT_HIS;
     for (const k of kinds) if (queue.get(k) === job) queue.delete(k);
     /* what it shows stays until its list is read again, when its answer could not bring it up to date */
     const reading = show && rereading.get(show.kind);
@@ -326,6 +356,7 @@ function inLine(kinds: readonly Kind[], show: Shown | null, run: () => Promise<O
   }
   return job;
 }
+const sendNow = async (mine: number, ops: readonly Op[], o: Sending) => (await post(mine, ops, o)).outcome;
 const kindsOf = (ops: readonly Op[]) => [...new Set(ops.map((o) => o.kind))];
 const shown = <K extends Kind>(kind: K, show: SendOptions<K>["show"]): Shown | null => (show ? { kind, show } : null);
 
@@ -333,93 +364,136 @@ const shown = <K extends Kind>(kind: K, show: SendOptions<K>["show"]): Shown | n
     still on its way */
 export function change<K extends OneKind>(kind: K, saw: One[K], now: One[K], o: SendOptions<K> = {}): Promise<Outcome> {
   const diff = changed(kind, saw, now);
-  if (!diff) return Promise.resolve(NOTHING);
+  const [first, ...rest] = o.also ?? [];
+  if (!diff) return first ? send([first, ...rest], { mine: o.mine, wait: o.wait, leaving: o.leaving }) : Promise.resolve(NOTHING);
   const ops: Op[] = [{ op: "set", kind, id: ONE, ...diff }, ...(o.also ?? [])];
   const show = o.show ?? ((v: Kinds[K]) => withFields(kind, v as One[K], diff.set) as Kinds[K]);
-  return inLine(kindsOf(ops), { kind, show, set: diff.set }, () => post(ops, o));
+  return inLine(kindsOf(ops), { kind, show, set: diff.set }, (mine) => sendNow(mine, ops, o));
 }
 
 /** Sends these ops in one request: all of them are done or none. `show` is of the first one's kind. */
 export function send(ops: readonly [Op, ...Op[]], o: SendOptions = {}): Promise<Outcome> {
   const all = [...ops, ...(o.also ?? [])];
-  all.forEach((x) => unanswered.delete(keyOfItem(x.kind, x.id)));
-  return inLine(kindsOf(all), shown(ops[0].kind, o.show), () => post(all, o));
+  all.forEach((x) => forms.delete(keyOfItem(x.kind, x.id)));
+  return inLine(kindsOf(all), shown(ops[0].kind, o.show), (mine) => sendNow(mine, all, o));
 }
 
-/* A Save of an item that had no answer, twice: it may have been done. Its same words again are the same request. Other
-   words go after it: it is sent first, as it was, and they are built on what it gave (`had`). In this page's memory only;
-   any other change of the item lets it go. */
+/* A Save of an item that had no answer, twice: it may be done, though he was told nothing was kept. Its same words again
+   are the same request. Other words go after it: it is sent first, as it was, and they are built on what it made of the
+   item. What is known of the forms where that happened, in this page's memory only, until a Save of the form is kept or the
+   item is changed in any other way. */
 type Item = { id: string | number };
-type Unanswered = { ops: readonly Op[]; had?: Item };
-const unanswered = new Map<string, Unanswered>();
+type Kept = { op: Op; data: Record<string, unknown>; before?: Kept };
+type Form = {
+  /** the last one with no answer, and the number of what he saw when he made it (seenAt) */
+  lost?: { ops: readonly Op[]; seen: number };
+  /** the ones that turned out to be done since what he saw, the last first; the item as that one gave it, and its number */
+  kept?: { last: Kept; had: Item; rev: number };
+  /** a new item that is made: from then on its form is one of an item that is there */
+  made?: Item;
+  /** all that is done of what he sent, and what the last answer said */
+  done: readonly Op[];
+  said: Outcome;
+};
+const forms = new Map<string, Form>();
 const keyOfItem = (kind: Kind, id: string | number) => `${kind}/${id}`;
-
-async function save(key: string, kind: ListKind, typed: Op | null, rest: (had: Item, lost: Op) => Op | null, o: Sending): Promise<Outcome> {
-  let also = o.also ?? [];
-  const lost = unanswered.get(key);
-  let op = typed;
-  let first = NOTHING;
-  if (lost && !(typed && same(lost.ops, [typed, ...also]))) {
-    let { had } = lost;
-    if (!had) {
-      first = await post(lost.ops, o);
-      if (first.result === "offline") return first;
-      const { id } = lost.ops[0];
-      const items: readonly { id: string; value: unknown }[] = (first.result === "ok" && first.items?.[kind]) || [];
-      had = ((items.find((x) => x.id === id) ?? items[0])?.value ?? undefined) as Item | undefined;
-    }
-    /* refused: his words go as he typed them */
-    if (had) {
-      op = rest(had, lost.ops[0]);
-      also = also.filter((x) => !lost.ops.some((y) => same(x, y)));
-      unanswered.set(key, { ops: lost.ops, had });
-    } else unanswered.delete(key);
-  }
-  const ops = op ? [op, ...also] : also;
-  if (!ops.length) {
-    unanswered.delete(key);
-    return first;
-  }
-  const mine = turn;
-  const r = await post(ops, o);
-  if (mine !== turn) return r;
-  const now = unanswered.get(key);
-  if (r.result === "offline") unanswered.set(key, { ops });
-  /* a new one that is made already stays known until its form is done: added again it would be two */
-  else if (r.result === "changed" && now?.had && typed?.op === "add") {
-    const there = r.items?.[kind]?.[0]?.value as Item | null | undefined;
-    if (there) unanswered.set(key, { ops: now.ops, had: there });
-    else unanswered.delete(key);
-  } else if (r.result !== "refused" || !now?.had) unanswered.delete(key);
-  return r;
+/* The number of the change that what he saw of an item is from: of the object the list gave him, or of the one there now when
+   it says the same. Not known: older than any. */
+function seenAt(kind: ListKind, saw: Item): number {
+  const now = readFrom.has(saw) ? saw : (slot(kind).value as Item[]).find((x) => x.id === saw.id && same(x, saw));
+  return (now && readFrom.get(now)) ?? 0;
 }
 const pick = (v: object, fields: readonly string[]) => Object.fromEntries(fields.map((f) => [f, (v as Record<string, unknown>)[f] ?? undefined]));
+/* the parts of an op, with what its answer said and the ones before it */
+const partsOf = ({ op: { op: _o, kind: _k, id: _i, ...parts }, data, before }: Kept): ItemSet => ({ ...parts, ...data, ...(before ? { before: partsOf(before) } : {}) }) as ItemSet;
+
+/* What his Save sends: `now`, on what he `saw`, after what turned out to be done since */
+function setOf<K extends ListKind>(kind: K, saw: Lists[K], now: Lists[K], more: unknown, kept: Form["kept"]): Op | null {
+  const rule: ListRule<Lists[K]> = LISTS[kind];
+  let set = itemDiff(kind, saw, now, more);
+  if (kept && rule.onTop) set = rule.onTop(partsOf(kept.last), kept.had as Lists[K], saw, now, more);
+  else if (kept) {
+    const fields = Object.keys(set?.set ?? {});
+    for (let k: Kept | undefined = kept.last; k; k = k.before) fields.push(...Object.keys(k.op.set as object));
+    set = itemDiff(kind, kept.had as Lists[K], { ...kept.had, ...pick(now, fields) } as Lists[K], more);
+  }
+  return set && { op: "set", kind, id: String(saw.id), ...set };
+}
+
+/* A Save of a form. `add`: a new item's own op. `saw`: an item that is there. `nowOn`: how he wants it, on the item it is. */
+type Typed<K extends ListKind> = { key: string; kind: K; add?: Op; saw?: Lists[K]; nowOn: (item: Lists[K], done: readonly Op[]) => Lists[K]; more?: unknown };
+async function save<K extends ListKind>(mine: number, { key, kind, add, saw: opened, nowOn, more }: Typed<K>, o: Sending): Promise<Outcome> {
+  const form: Form = { done: [], said: NOTHING, ...forms.get(key) };
+  const saw = () => (form.made ?? opened) as Lists[K] | undefined;
+  const seen = () => {
+    const item = saw();
+    return item ? seenAt(kind, item) : 0;
+  };
+  const words = (): Op[] => {
+    const item = saw();
+    const op = item ? setOf(kind, item, nowOn(item, form.done), more, form.kept) : add;
+    return [...(op ? [op] : []), ...(o.also ?? []).filter((x) => !form.done.some((y) => same(x, y)))];
+  };
+  /* the form was opened again since: he saw what they did */
+  if (form.kept && seen() >= form.kept.rev) form.kept = undefined;
+
+  let ops = words();
+  if (form.lost && !same(form.lost.ops, ops)) {
+    const { ops: lost, seen: then } = form.lost;
+    const { outcome, said } = await post(mine, lost, o, then);
+    if (outcome.result === "offline" || mine !== turn) return outcome;
+    form.lost = undefined;
+    /* refused: his words go as he typed them */
+    if (outcome.result === "ok" && said) {
+      form.done = [...form.done, ...lost];
+      form.said = outcome;
+      const [op] = lost;
+      const named = outcome.items?.[kind];
+      /* (an answer that had no room for the items: as they are read again) */
+      if (!named) await (rereading.get(kind) ?? ask([kind]));
+      const had = named ? named.find((x) => x.id === op.id || op.op === "add")?.value : (slot(kind).value as Lists[K][]).find((x) => String(x.id) === op.id);
+      if (op.kind === kind && had && op.op === "add") form.made = had;
+      else if (op.kind === kind && had && op.op === "set" && seen() < said.rev) form.kept = { last: { op, data: outcome.data, before: form.kept?.last }, had, rev: said.rev };
+    }
+    forms.set(key, form);
+    ops = words();
+  }
+  if (!ops.length) {
+    forms.delete(key);
+    return form.said;
+  }
+  const at = seen();
+  const { outcome } = await post(mine, ops, o, at);
+  if (mine !== turn) return NOT_HIS;
+  if (outcome.result === "offline") forms.set(key, { ...form, lost: { ops, seen: at } });
+  else {
+    const there = outcome.result === "changed" ? outcome.items?.[kind] : undefined;
+    const made = add && there?.[0]?.value;
+    /* a new one that is made stays known until its form is done: added again it would be two */
+    if (made) forms.set(key, { made, done: form.done, said: form.said });
+    /* refused, or what went with it was changed elsewhere: what is known of the item is still so */
+    else if (outcome.result !== "ok" && !there && (form.made || form.kept)) forms.set(key, { ...form, lost: undefined });
+    else forms.delete(key);
+  }
+  return outcome;
+}
 
 /** Adds an item, in front or as the `last`. `id`: its form's tempId(), the same for each Save of that form. */
 export function addItem<K extends ListKind>(kind: K, id: string, value: Partial<Lists[K]>, { last, ...o }: SendOptions<K> & { last?: true } = {}): Promise<Outcome> {
-  const op: Op = { op: "add", kind, id, value, ...(last ? { last } : {}) };
-  const rest = (had: Item, lost: Op): Op | null => {
-    const fields = [...Object.keys(lost.op === "add" ? (lost.value as object) : (lost.set as object)), ...Object.keys(value)];
-    const diff = itemDiff(kind, had as Lists[K], { ...had, ...pick(value, fields) } as Lists[K]);
-    return diff && { op: "set", kind, id: String(had.id), ...diff };
+  const add: Op = { op: "add", kind, id, ...(LISTS[kind].added?.(value) ?? { value }), ...(last ? { last } : {}) };
+  const nowOn = (item: Lists[K], done: readonly Op[]) => {
+    const fields = [...done, add].flatMap((x) => (x.kind === kind ? Object.keys((x.value ?? x.set ?? {}) as object) : []));
+    return { ...item, ...pick(value, fields), ...value, id: item.id };
   };
-  return inLine(kindsOf([op, ...(o.also ?? [])]), shown(kind, o.show), () => save(keyOfItem(kind, id), kind, op, rest, o));
+  return inLine(kindsOf([add, ...(o.also ?? [])]), shown(kind, o.show), (mine) => save(mine, { key: keyOfItem(kind, id), kind, add, nowOn }, o));
 }
 
-/** Sends what he changed of an item between `saw` and `now`. `more`: what his Save says beside the fields (the list's own
-    `diff`). */
+/** Sends what he changed of an item between `saw` (as the list, or an answer, gave it) and `now`. `more`: what his Save says
+    beside the fields (the list's own `diff`). */
 export function setItem<K extends ListKind>(kind: K, saw: Lists[K], now: Lists[K], { more, ...o }: SendOptions<K> & { more?: unknown } = {}): Promise<Outcome> {
   const key = keyOfItem(kind, now.id);
-  const diff = itemDiff(kind, saw, now, more);
-  if (!diff && !unanswered.has(key)) return Promise.resolve(NOTHING);
-  const op = (part: ItemSet | null): Op | null => part && { op: "set", kind, id: String(now.id), ...part };
-  const rule: ListRule<Lists[K]> = LISTS[kind];
-  const rest = (had: Item, { was, set }: Op): Op | null => {
-    if (rule.onTop) return op(rule.onTop({ was, set } as ItemSet, had as Lists[K], saw, now, more));
-    const fields = Object.keys({ ...(set as object), ...diff?.set });
-    return op(itemDiff(kind, had as Lists[K], { ...had, ...pick(now, fields) } as Lists[K], more));
-  };
-  return inLine(kindsOf([{ kind } as Op, ...(o.also ?? [])]), shown(kind, o.show), () => save(key, kind, op(diff), rest, o));
+  if (!itemDiff(kind, saw, now, more) && !o.also?.length && !forms.has(key)) return Promise.resolve(NOTHING);
+  return inLine(kindsOf([{ kind } as Op, ...(o.also ?? [])]), shown(kind, o.show), (mine) => save(mine, { key, kind, saw, nowOn: () => now, more }, o));
 }
 
 /** Deletes an item, shown so at once; restoreItem brings it back to its place for a day. `was` (the Undo of an add): only

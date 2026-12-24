@@ -44,7 +44,7 @@ async function startOf(req: NextRequest): Promise<Buffer> {
 }
 type Kept = { status: number; body: string; headers: [string, string][] };
 const making = new Map<string, Promise<Kept | NextResponse>>();
-const again = (k: Kept) => new NextResponse(k.body, { status: k.status, headers: k.headers });
+const answerOf = (k: Kept) => new NextResponse(k.body, { status: k.status, headers: k.headers });
 
 /** A key the page may send: letters, digits, "-" and "_", 8 to 80 long (anything else: no key, the request runs as usual) */
 export const okKey = (k: unknown): k is string => typeof k === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(k);
@@ -69,8 +69,9 @@ const KEEP_IT = `INSERT INTO request_answers (id, status, body) VALUES ($1, $2, 
 const CLEAR_OLD = `DELETE FROM request_answers WHERE made_at < now() - make_interval(mins => $1)`;
 
 /** Runs `make` once per `who` (the staff member or account), address, key and body; a repeat gets the same answer. An
-    answer that is not a success (4xx/5xx) is not kept, so a corrected or later try runs again. No key: it just runs. */
-export async function onceByKey(who: string, req: NextRequest, make: (kept: InTx) => Promise<NextResponse>): Promise<NextResponse> {
+    answer that is not a success (4xx/5xx) is not kept, so a corrected or later try runs again. No key: it just runs.
+    `again`: what a repeat does before it gets the kept answer (its body): the server may have stopped after keeping it. */
+export async function onceByKey(who: string, req: NextRequest, make: (kept: InTx) => Promise<NextResponse>, again?: (body: string) => Promise<void>): Promise<NextResponse> {
   const minutes = KEEP[req.method === "POST" ? "made" : "set"];
   const key = requestKey(req);
   if (!key || req.method === "GET" || req.method === "HEAD") return make({ had: async () => null, keep: async () => {} });
@@ -84,7 +85,7 @@ export async function onceByKey(who: string, req: NextRequest, make: (kept: InTx
     had: async (c) => {
       const k = await read(c);
       if (k) inside = true;
-      return k && again(k);
+      return k && answerOf(k);
     },
     keep: async (c, status, body) => {
       const text = JSON.stringify(body);
@@ -96,11 +97,14 @@ export async function onceByKey(who: string, req: NextRequest, make: (kept: InTx
   const going = making.get(id);
   if (going) {
     const k = await going;
-    return k instanceof NextResponse ? make(kept) : again(k);
+    return k instanceof NextResponse ? make(kept) : answerOf(k);
   }
   const answer = (async (): Promise<Kept | NextResponse> => {
     const had = await read(await db());
-    if (had) return had;
+    if (had) {
+      await again?.(had.body);
+      return had;
+    }
     const r = await make(kept);
     /* a file is not an answer to keep */
     if (!(r.headers.get("content-type") ?? "").includes("json")) return r;
@@ -111,7 +115,7 @@ export async function onceByKey(who: string, req: NextRequest, make: (kept: InTx
   making.set(id, answer);
   try {
     const k = await answer;
-    return k instanceof NextResponse ? k : again(k);
+    return k instanceof NextResponse ? k : answerOf(k);
   } finally {
     making.delete(id);
   }

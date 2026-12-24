@@ -558,6 +558,40 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
     }
   });
 
+  it("whose answer got lost before the store's row was made right: the same request does that too", async () => {
+    const s = await store();
+    const key = { [REQUEST_KEY]: "change-test-row-1" };
+    lose = /^COMMIT/;
+    expect((await change(s, "pause", { on: false }, { on: true }, key)).status).toBe(503);
+    expect([JSON.parse(String(await kept(s, "seen-maintenance"))).on, await paused(s)]).toEqual([true, undefined]);
+    expect((await change(s, "pause", { on: false }, { on: true }, key)).status).toBe(200);
+    expect(await paused(s)).toBe(true);
+  });
+
+  it("of a value too long for an answer is done, without the value: the page reads it again", async () => {
+    const s = await store({ "seen-setup": SELLS, "seen-invoice": { stampImage: `data:image/png;base64,${"A".repeat(80_000)}` } });
+    const { status, body } = await raw(s, "invoice/main", [one("invoice", { thanksText: "" }, { thanksText: "Thanks" })]);
+    expect([status, body.result, body.values, typeof body.versions.invoice.to]).toEqual([200, "ok", undefined, "string"]);
+    const { invoice } = (await kinds(s, "invoice")).values;
+    expect([invoice.thanksText, invoice.stampImage.length]).toEqual(["Thanks", 80_022]);
+  });
+
+  it("says a value with what only the server knows of it, done or changed elsewhere, as the page reads it", async () => {
+    const { FILL } = await import("./read");
+    const seen: boolean[] = [];
+    Object.assign(FILL, { goal: async (_q: unknown, _id: string, v: { amount: number }, saved: boolean) => (seen.push(saved), { amount: v.amount + 1000 }) });
+    try {
+      const s = await store();
+      expect((await change(s, "goal", { amount: 7 }, { amount: 5 })).body).toMatchObject({ result: "changed", values: { goal: { amount: 1000 } } });
+      expect((await change(s, "goal", { amount: 0 }, { amount: 5 })).body.values).toEqual({ goal: { amount: 1005 } });
+      expect((await change(s, "goal", { amount: 0 }, { amount: 9 })).body).toMatchObject({ result: "changed", values: { goal: { amount: 1005 } } });
+      expect(seen).toEqual([false, true, true]);
+      expect(await kept(s, "seen-goal")).toBe("5");
+    } finally {
+      Reflect.deleteProperty(FILL, "goal");
+    }
+  });
+
   it("of a value and a list together is done whole or not at all", async () => {
     const s = await three();
     const both = (name: string) => [one("goal", { amount: 0 }, { amount: 7 }), { op: "set", kind: "reminders", id: "2", was: { name }, set: { name: "Two" } }];
@@ -580,6 +614,8 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
     const deep = { op: "add", value: { ...typed, name: { a: [{ b: { c: [data] } }] } } };
     expect(await onRow(s, id(1), deep)).toEqual({ status: 400, body: { result: "picture" } });
     expect(await raw(s, "invoice/main", [one("invoice", { watermarkImage: "" }, { watermarkImage: data })])).toEqual({ status: 400, body: { result: "picture" } });
+    /* an address is read without the spaces around it (components/safeDesign.ts safePicture) */
+    for (const at of ["\n", "\t", " \r\n", "x,"]) expect((await onRow(s, id(1), { op: "add", value: { ...typed, name: at + data } })).body, JSON.stringify(at)).toEqual({ result: "picture" });
     const long = (n: number) => onRow(s, id(1), { op: "add", value: { ...typed, name: "x".repeat(n) } });
     expect([(await long(300_000)).status, (await long(2_100_000)).status]).toEqual([400, 413]);
     expect(await rows(s)).toHaveLength(3);
@@ -677,6 +713,19 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
       await onRow(s, 3, off).then((x) => expect(x.status).toBeGreaterThanOrEqual(500), () => null);
       expect([await kept(s, "seen-reminders"), await rev(s)]).toEqual([was, 1]);
     });
+  });
+
+  it("of very many at once says each word once, so its answer has room", async () => {
+    const s = await three();
+    const { OPS } = await import("@/components/store/ops");
+    const ids = Array.from({ length: 5000 }, (_, i) => String(100_000 + i));
+    Object.assign(OPS, { reminders: { hide: { read: (v: object) => v, run: async () => ({ outcomes: Object.fromEntries(ids.map((x) => [x, "already"])) }) } } });
+    try {
+      const { status, body } = await raw(s, "reminders/many", [{ op: "hide", kind: "reminders", id: "many" }]);
+      expect([status, body.outcomes]).toEqual([200, { already: ids }]);
+    } finally {
+      Reflect.deleteProperty(OPS, "reminders");
+    }
   });
 
   it("holds one connection, and asks for no other while it has it", async () => {

@@ -86,6 +86,29 @@ describe("sendChange", () => {
     expect(keys()[3]).not.toBe(keys()[0]);
   });
 
+  it("an answer that says nothing of the change, after a lost one: the same change again is still that request", async () => {
+    const page = () => new Response("<html>", { status: 403 });
+    answers = ["lost", 429];
+    for (let i = 0; i < 2; i++) await sendChange("/api/x", "POST", { n: 1 });
+    vi.stubGlobal("fetch", vi.fn(globalThis.fetch).mockImplementationOnce(async () => page()));
+    expect((await sendChange("/api/x", "POST", { n: 1 })).status).toBe(403);
+    await sendChange("/api/x", "POST", { n: 1 });
+    expect(new Set(keys()).size).toBe(1);
+    expect(kept.get("bastah-sending")).toBe("{}");
+  });
+
+  it("says when an earlier press sent the same request; the same press sent once more is none", async () => {
+    answers = ["lost", "lost", "lost"];
+    expect((await sendChange("/api/x", "POST", { n: 1 })).before).toBeUndefined();
+    expect((await sendChange("/api/x", "POST", { n: 1 }, { retry: true })).before).toBeUndefined();
+    expect((await sendChange("/api/x", "POST", { n: 1 })).before).toBe(true);
+    expect((await sendChange("/api/x", "POST", { n: 1 }, { retry: true })).before).toBe(true);
+    /* its answer given to a press just after it */
+    expect((await sendChange("/api/x", "POST", { n: 1 })).before).toBe(true);
+    later();
+    expect((await sendChange("/api/x", "POST", { n: 1 })).before).toBeUndefined();
+  });
+
   it("asked anew: the same words with a new key, also right after an answer, and lost that one is kept", async () => {
     answers = ["lost"];
     await sendChange("/api/x", "POST", { n: 1 });
