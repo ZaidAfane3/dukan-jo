@@ -121,4 +121,25 @@ describe.skipIf(!ok)("a page against a local Postgres", () => {
     expect((await p.restoreItem("reminders", made.id)).result).toBe("ok");
     expect([p.kindNow("reminders"), await saved("reminders")]).toEqual([[made], [made]]);
   });
+
+  it("a design saved with his pages, one of them made on another device since: his next change is not taken for another device's", async () => {
+    const p = await page();
+    await p.ready("design", "draft", "pages", "themes", "setup");
+    const { designMine } = await import("@/components/store/design");
+    const { keepOp, workBody } = await import("@/components/designer/publish");
+    const { designFrom } = await import("@/components/storefront/designFrom");
+    const { defaultConfig } = await import("@/components/storefront/config");
+    const { setupIdentity } = await import("@/components/designer/keptIdentity");
+    const info = (id: number) => ({ id, type: 0 as const, published: true, footer: false, title: { en: `P${id}`, ar: `ص${id}` }, content: { en: "Hi", ar: "أهلا" }, created: 1 });
+    const { created: _created, ...value } = info(1050);
+    const { id: _id, ...made } = value;
+    expect((await changeAs(cookie, [{ op: "add", kind: "pages", id: "1050", value: made }])).status).toBe(200);
+    const saw = p.kindNow("setup");
+    const draft = { config: designFrom(defaultConfig), identity: setupIdentity(saw) };
+    const save = keepOp({ draft, v: p.versionNow("draft"), saw, pages: { put: [info(1051)], gone: [], was: [] } });
+    expect((await p.send([save], { mine: designMine(save) })).result).toBe("ok");
+    expect(p.kindNow("pages")?.list?.map((x) => x.id)).toEqual(expect.arrayContaining([1050, 1051]));
+    const work = { op: "work" as const, kind: "draft" as const, id: "work" as const, v: p.versionNow("draft"), on: p.versionNow("design"), body: workBody({ draft: { ...draft, config: { ...draft.config, theme: { ...draft.config.theme, primary: "#123456" } } }, saw }) };
+    expect((await p.send([work], { mine: designMine(work) })).result).toBe("ok");
+  });
 });
