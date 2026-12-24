@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { TWO_STEP_BACK } from "./accounts";
 import { CopyButton } from "./CopyButton";
+import { pageTab } from "./pageStorage";
 import { Select } from "./dash/Select";
 import { codeDigits } from "./digits";
 import { codeEnds, secondsText } from "./EmailCodeStep";
@@ -546,8 +547,8 @@ export function TwoStepSettings({ email }: { email?: string }) {
     setCodes(null);
     let back = "";
     try {
-      back = sessionStorage.getItem(TWO_STEP_BACK) ?? "";
-      sessionStorage.removeItem(TWO_STEP_BACK);
+      back = pageTab.getItem(TWO_STEP_BACK) ?? "";
+      pageTab.removeItem(TWO_STEP_BACK);
     } catch {
       /* storage blocked: he stays here */
     }

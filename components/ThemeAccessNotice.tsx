@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useCatalog } from "./catalog";
 import { signedInAs } from "./demoSandbox";
+import { pageTab } from "./pageStorage";
 import { usePrefs } from "./Prefs";
 import { findTheme, leaveUnboughtTheme, themeAddress } from "./themes";
 
@@ -23,15 +24,15 @@ const NOTE = "bastah-theme-back";
 
 const readNote = (): string => {
   try {
-    return sessionStorage.getItem(NOTE) ?? "";
+    return pageTab.getItem(NOTE) ?? "";
   } catch {
     return "";
   }
 };
 const writeNote = (id: string | null) => {
   try {
-    if (id) sessionStorage.setItem(NOTE, id);
-    else sessionStorage.removeItem(NOTE);
+    if (id) pageTab.setItem(NOTE, id);
+    else pageTab.removeItem(NOTE);
   } catch {
     /* storage blocked: the note shows on this page only */
   }

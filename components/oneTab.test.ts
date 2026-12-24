@@ -33,7 +33,7 @@ async function tab(path = "/dashboard") {
   one.decideTab();
   return { ...session, ...one, ...memory };
 }
-const lease = () => [...cookies].find(([k]) => k.startsWith("bastah-tab-"))!;
+const lease = () => [...cookies].find(([k]) => k.startsWith("bastah-tab-")) ?? ["", ""];
 beforeEach(() => {
   vi.useFakeTimers({ now: 1_000_000 });
   cookies = new Map();

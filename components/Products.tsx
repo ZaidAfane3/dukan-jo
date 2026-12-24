@@ -6,6 +6,7 @@
    quantity and alerts, with a floating footer. Its look is components/products.css. */
 
 import Link from "next/link";
+import { pageLocal } from "./pageStorage";
 import { usePlan } from "./planClient";
 import { askPlanHref, FEATURE_NAMES } from "./plans";
 import { LockIcon, planLockWords } from "./PlanLock";
@@ -237,7 +238,7 @@ function useFolds(): Folds {
   const [closed, setClosed] = useState<Folds["closed"]>(() => Object.fromEntries(CLOSED_AT_FIRST.map((k) => [k, true])));
   useEffect(() => {
     try {
-      const kept: unknown = JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "null");
+      const kept: unknown = JSON.parse(pageLocal.getItem(FOLDS_KEY) ?? "null");
       if (kept && typeof kept === "object") setClosed((c) => ({ ...c, ...(kept as Folds["closed"]) }));
     } catch {}
   }, []);
@@ -245,7 +246,7 @@ function useFolds(): Folds {
     setClosed((c) => {
       const next = { ...c, [k]: v };
       try {
-        localStorage.setItem(FOLDS_KEY, JSON.stringify(next));
+        pageLocal.setItem(FOLDS_KEY, JSON.stringify(next));
       } catch {}
       return next;
     });

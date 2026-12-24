@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { brandName, content } from "./content";
+import { pageTab } from "./pageStorage";
 import { inLang } from "./safeOrder";
 import { DashboardBar } from "./DashboardBar";
 import { PlanCard } from "./PlanCard";
@@ -193,8 +194,8 @@ const toStep = (a: CodeAnswer, r: Said): StepAnswer => (a === "error" && r && wh
 
 function keepProfile(clean: Profile) {
   try {
-    sessionStorage.setItem(PROFILE_KEY, JSON.stringify(clean));
-    sessionStorage.setItem("seen-account-phone", clean.phone);
+    pageTab.setItem(PROFILE_KEY, JSON.stringify(clean));
+    pageTab.setItem("seen-account-phone", clean.phone);
   } catch {
     /* storage unavailable: the page still behaves, nothing is kept */
   }
@@ -241,7 +242,7 @@ const EMPTY: Profile = { name: "", email: "", phone: "", dob: "", gender: "", ci
 function loadProfile(): Profile {
   try {
     /* anything can be written into this browser storage: a wrong field comes back empty */
-    return cleanProfile(JSON.parse(sessionStorage.getItem(PROFILE_KEY) ?? "null"));
+    return cleanProfile(JSON.parse(pageTab.getItem(PROFILE_KEY) ?? "null"));
   } catch {
     return EMPTY;
   }

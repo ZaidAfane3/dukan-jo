@@ -11,6 +11,7 @@ import { isStaffPage } from "./diwan/nav";
 import { signedInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
+import { pageLocal, pageTab, type PageStorage } from "./pageStorage";
 import { usePrefs } from "./Prefs";
 import { StatefulButton } from "./StatefulButton";
 import { useSending } from "./useSending";
@@ -70,16 +71,16 @@ const CHECKED = "bastah-heard-checked:";
 /* the same, for when the browser's storage is blocked */
 const settledHere = new Set<string>();
 
-const read = (store: () => Storage, key: string) => {
+const read = (store: PageStorage, key: string) => {
   try {
-    return store().getItem(key) === "1";
+    return store.getItem(key) === "1";
   } catch {
     return false;
   }
 };
-const write = (store: () => Storage, key: string) => {
+const write = (store: PageStorage, key: string) => {
   try {
-    store().setItem(key, "1");
+    store.setItem(key, "1");
   } catch {
     /* storage blocked: settledHere keeps it for this page */
   }
@@ -103,7 +104,7 @@ export function heardAboutPending(): boolean {
   if (typeof window === "undefined" || !onServer()) return false;
   if (isStaffPage(window.location.pathname, window.location.search)) return false;
   const who = signedInAs() ?? "";
-  return !settledHere.has(who) && !read(() => localStorage, DONE + who) && !read(() => sessionStorage, CHECKED + who);
+  return !settledHere.has(who) && !read(pageLocal, DONE + who) && !read(pageTab, CHECKED + who);
 }
 
 /** Settled for this account: `done` for good (this browser remembers it), else for this tab. The ones waiting are told
@@ -113,7 +114,7 @@ function settle(done: boolean) {
   if (settledHere.has(who)) return;
   settledHere.add(who);
   if (known?.who === who) known = null;
-  write(() => (done ? localStorage : sessionStorage), (done ? DONE : CHECKED) + who);
+  write(done ? pageLocal : pageTab, (done ? DONE : CHECKED) + who);
   flushSync(() => {
     for (const f of [...waiting]) f();
   });

@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { pageTab } from "./pageStorage";
 import { usePrefs } from "./Prefs";
 import { SIGNED_OUT_NOTE } from "./accounts";
 import { onAccountChange } from "./accountChange";
@@ -152,8 +153,8 @@ export function SaveNotice() {
   useEffect(() => {
     /* this tab was sent to sign in because its session ended (accounts.ts): said once, here */
     try {
-      if (sessionStorage.getItem(SIGNED_OUT_NOTE) === "1") {
-        sessionStorage.removeItem(SIGNED_OUT_NOTE);
+      if (pageTab.getItem(SIGNED_OUT_NOTE) === "1") {
+        pageTab.removeItem(SIGNED_OUT_NOTE);
         setWhy("signed-out");
       }
     } catch {

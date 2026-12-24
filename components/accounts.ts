@@ -1,3 +1,4 @@
+import { pageTab } from "./pageStorage";
 import { timeoutSignal } from "./timeoutSignal";
 import { sendChange } from "./sendChange";
 import { accountData, demoActive, freezeAccount, replaceAccountData, signedInAs, signInAs, storedValue } from "./demoSandbox";
@@ -26,8 +27,8 @@ type Reply = { result?: string; account?: PublicAccount; data?: Record<string, s
 /* Kept for this tab, as the sign-up form does, so setup and settings can show the account's name, email and number */
 function rememberProfile(a: PublicAccount) {
   try {
-    sessionStorage.setItem("seen-account-phone", a.phone);
-    sessionStorage.setItem("seen-account-profile", JSON.stringify(a));
+    pageTab.setItem("seen-account-phone", a.phone);
+    pageTab.setItem("seen-account-profile", JSON.stringify(a));
   } catch {
     /* storage blocked */
   }
@@ -39,14 +40,14 @@ function rememberProfile(a: PublicAccount) {
 const HAD_ACCOUNT = "bastah-had-account";
 function tabHadAccount(): boolean {
   try {
-    return sessionStorage.getItem("seen-account-profile") !== null || sessionStorage.getItem(HAD_ACCOUNT) === "1";
+    return pageTab.getItem("seen-account-profile") !== null || pageTab.getItem(HAD_ACCOUNT) === "1";
   } catch {
     return false;
   }
 }
 function markTabHadAccount() {
   try {
-    if (tabHadAccount()) sessionStorage.setItem(HAD_ACCOUNT, "1");
+    if (tabHadAccount()) pageTab.setItem(HAD_ACCOUNT, "1");
   } catch {
     /* storage blocked */
   }
@@ -55,7 +56,7 @@ function markTabHadAccount() {
 /* The email of the account this tab's profile names (the browser may no longer name one) */
 function profileEmail(): string {
   try {
-    const p = JSON.parse(sessionStorage.getItem("seen-account-profile") ?? "null") as { email?: unknown } | null;
+    const p = JSON.parse(pageTab.getItem("seen-account-profile") ?? "null") as { email?: unknown } | null;
     return typeof p?.email === "string" ? p.email : "";
   } catch {
     return "";
@@ -65,9 +66,9 @@ function profileEmail(): string {
 /* A log out forgets the profile, so this tab no longer names the account (tabHadAccount) */
 function forgetProfile() {
   try {
-    sessionStorage.removeItem("seen-account-phone");
-    sessionStorage.removeItem("seen-account-profile");
-    sessionStorage.removeItem(HAD_ACCOUNT);
+    pageTab.removeItem("seen-account-phone");
+    pageTab.removeItem("seen-account-profile");
+    pageTab.removeItem(HAD_ACCOUNT);
   } catch {
     /* storage blocked */
   }
@@ -348,9 +349,9 @@ export const TWO_STEP_ASK = "bastah-2fa-ask";
 export const TWO_STEP_BACK = "bastah-2fa-back";
 function askTwoStep() {
   try {
-    sessionStorage.setItem(TWO_STEP_ASK, "1");
+    pageTab.setItem(TWO_STEP_ASK, "1");
     /* (a tab's mark from before 15 Dec 2026, when a new account was not asked in its first minutes) */
-    sessionStorage.removeItem("bastah-2fa-new");
+    pageTab.removeItem("bastah-2fa-new");
   } catch {
     /* storage blocked */
   }
@@ -482,7 +483,7 @@ const otherDeviceLately = () => {
 /* the note for the sign-in page this tab is about to open */
 function noteWhySignedOut() {
   try {
-    sessionStorage.setItem(SIGNED_OUT_NOTE, otherDeviceLately() ? SIGNED_OUT_OTHER_DEVICE : "1");
+    pageTab.setItem(SIGNED_OUT_NOTE, otherDeviceLately() ? SIGNED_OUT_OTHER_DEVICE : "1");
   } catch {
     /* storage blocked */
   }
@@ -607,7 +608,7 @@ async function followOrLeave(mine: string, now: string) {
   try {
     let profile: Partial<PublicAccount> | null = null;
     try {
-      profile = JSON.parse(sessionStorage.getItem("seen-account-profile") ?? "null") as Partial<PublicAccount> | null;
+      profile = JSON.parse(pageTab.getItem("seen-account-profile") ?? "null") as Partial<PublicAccount> | null;
     } catch {
       /* storage blocked */
     }
@@ -627,7 +628,7 @@ async function followOrLeave(mine: string, now: string) {
       renameAccount(mine, now);
       /* this tab's profile names the new email too (the settings page and setup show it) */
       try {
-        sessionStorage.setItem("seen-account-profile", JSON.stringify(profile ? { ...profile, email: now } : account));
+        pageTab.setItem("seen-account-profile", JSON.stringify(profile ? { ...profile, email: now } : account));
       } catch {
         /* storage blocked */
       }
@@ -766,7 +767,7 @@ export async function syncOnOpen() {
   }
   /* a new tab: the settings page and setup need the profile (an open tab keeps the one it has) */
   try {
-    if (!sessionStorage.getItem("seen-account-profile")) rememberProfile(me.reply.account);
+    if (!pageTab.getItem("seen-account-profile")) rememberProfile(me.reply.account);
   } catch {
     /* storage blocked */
   }

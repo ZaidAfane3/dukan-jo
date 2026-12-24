@@ -12,6 +12,7 @@ import { brandName, content } from "./content";
 import { agoLong } from "./jordanTime";
 import { DocumentRejected } from "./DocumentRejected";
 import { MerchantPopup } from "./MerchantPopup";
+import { pageLocal, pageTab } from "./pageStorage";
 import { StoreOpenedGreeting } from "./StoreOpenedPopup";
 import { BastahLogo } from "./BastahLogo";
 import {
@@ -137,7 +138,7 @@ function ProofMark() {
   const [seen, setSeen] = useState<string | null>(null);
   useEffect(() => {
     try {
-      setSeen(localStorage.getItem(PROOF_SEEN));
+      setSeen(pageLocal.getItem(PROOF_SEEN));
     } catch {
       /* storage blocked: the check stays */
     }
@@ -147,7 +148,7 @@ function ProofMark() {
     if (!newestApproved) return;
     setSeen(newestApproved);
     try {
-      localStorage.setItem(PROOF_SEEN, newestApproved);
+      pageLocal.setItem(PROOF_SEEN, newestApproved);
     } catch {
       /* storage blocked */
     }
@@ -275,7 +276,7 @@ export function BellPanel({
 const LOCAL_SEEN = "seen-bell-local";
 const readLocalSeen = () => {
   try {
-    return Number(sessionStorage.getItem(LOCAL_SEEN)) || 0;
+    return Number(pageTab.getItem(LOCAL_SEEN)) || 0;
   } catch {
     return 0;
   }
@@ -353,7 +354,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
     const newestHere = list.reduce((m, x) => (x.at === undefined ? Math.max(m, x.ts) : m), 0);
     if (newestHere > readLocalSeen()) {
       try {
-        sessionStorage.setItem(LOCAL_SEEN, String(newestHere));
+        pageTab.setItem(LOCAL_SEEN, String(newestHere));
       } catch {
         /* storage blocked: cleared for this page only */
       }

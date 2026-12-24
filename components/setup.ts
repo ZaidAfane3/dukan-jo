@@ -1,6 +1,7 @@
 /* What he has filled in during setup, and the rest of his store's own settings, as the pages read them. It is one of the
    store's kinds (store/setup.ts): the server has it, and a page changes it through store/memory.ts. */
 
+import { pageTab } from "./pageStorage";
 import { cleanProfile, cleanSetup, savedPhone } from "./safeAccount";
 import type { OwnSpeed, ProductKind, SizeStock } from "./safeOrder";
 import { demoActive, signedInAs } from "./demoSandbox";
@@ -49,7 +50,7 @@ const KEY = "seen-setup";
 /* The name he signed up with, kept for this browser session by the sign-up page. */
 export function accountName(): string {
   try {
-    const raw = sessionStorage.getItem("seen-account-profile");
+    const raw = pageTab.getItem("seen-account-profile");
     return raw ? cleanProfile(JSON.parse(raw)).name : "";
   } catch {
     return "";
@@ -64,9 +65,9 @@ export const defaultStoreName = (lang: "en" | "ar") => (lang === "ar" ? "متج�
 export function accountPhone(): string {
   if (staffStorePage()) return "";
   try {
-    const raw = sessionStorage.getItem("seen-account-profile");
+    const raw = pageTab.getItem("seen-account-profile");
     const fromProfile = raw ? cleanProfile(JSON.parse(raw)).phone : "";
-    return fromProfile || savedPhone(sessionStorage.getItem("seen-account-phone") ?? "");
+    return fromProfile || savedPhone(pageTab.getItem("seen-account-phone") ?? "");
   } catch {
     return "";
   }

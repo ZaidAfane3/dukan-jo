@@ -10,6 +10,7 @@ import { heardAboutPending, onHeardAboutChange } from "./HeardAbout";
 import { isStaffPage } from "./diwan/nav";
 import { popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { merchantCall, onServer } from "./merchantApi";
+import { pageTab } from "./pageStorage";
 import { LangSwitch, usePrefs } from "./Prefs";
 import { BastahLogo } from "./BastahLogo";
 import "./twoStep.css";
@@ -82,14 +83,14 @@ const mayAsk = (path: string) => !notOn(path);
 /* the tab's mark: "1" asked after signing in, the server not asked yet; "off" the server said the code is off */
 const readMark = () => {
   try {
-    return sessionStorage.getItem(TWO_STEP_ASK);
+    return pageTab.getItem(TWO_STEP_ASK);
   } catch {
     return null;
   }
 };
 const setMark = (v: "1" | "off") => {
   try {
-    sessionStorage.setItem(TWO_STEP_ASK, v);
+    pageTab.setItem(TWO_STEP_ASK, v);
   } catch {
     /* storage blocked */
   }
@@ -97,7 +98,7 @@ const setMark = (v: "1" | "off") => {
 /** Not asked again in this tab (until the next sign-in marks it again) */
 const forget = () => {
   try {
-    sessionStorage.removeItem(TWO_STEP_ASK);
+    pageTab.removeItem(TWO_STEP_ASK);
   } catch {
     /* storage blocked */
   }
@@ -326,7 +327,7 @@ export function TwoStepPrompt() {
   /* "Turn on": the settings page sets it up, then brings him back here (TwoStepSettings.tsx) */
   const turnOn = () => {
     try {
-      sessionStorage.setItem(TWO_STEP_BACK, `${window.location.pathname}${window.location.search}`);
+      pageTab.setItem(TWO_STEP_BACK, `${window.location.pathname}${window.location.search}`);
     } catch {
       /* storage blocked: he stays on the settings page */
     }

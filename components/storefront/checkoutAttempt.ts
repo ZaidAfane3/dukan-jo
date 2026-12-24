@@ -2,6 +2,7 @@
    press never becomes two orders, and a reload never brings back details he has changed since. */
 
 import { dropKeys } from "./dropKeys";
+import { pageLocal, pageTab } from "../pageStorage";
 import { forgetCartKeys } from "./visitorCart";
 
 /** The basket's checkout and «اشترِ الآن» / "Buy it now" each keep their own: one never answers for the other */
@@ -23,7 +24,7 @@ const ATTEMPT_KEY = /^[A-Za-z0-9-]{16,64}$/;
 
 export function keptAttempt(slug: string, which: Checkout): KeptAttempt | null {
   try {
-    const v = JSON.parse(sessionStorage.getItem(attemptStore(slug, which)) ?? "null") as { key?: unknown; fp?: unknown; prev?: unknown; now?: unknown } | null;
+    const v = JSON.parse(pageTab.getItem(attemptStore(slug, which)) ?? "null") as { key?: unknown; fp?: unknown; prev?: unknown; now?: unknown } | null;
     if (!v || typeof v !== "object") return null;
     const prev = Array.isArray(v.prev) ? v.prev.filter((k): k is string => typeof k === "string" && ATTEMPT_KEY.test(k)).slice(-5) : [];
     const n = v.now && typeof v.now === "object" ? (v.now as Record<string, unknown>) : {};
@@ -40,8 +41,8 @@ export function keptAttempt(slug: string, which: Checkout): KeptAttempt | null {
 export function keepAttempt(slug: string, which: Checkout, v: { key: string; fp: string } | null, prev: string[] = []) {
   if (!slug) return;
   try {
-    if (v) sessionStorage.setItem(attemptStore(slug, which), JSON.stringify({ ...v, prev: prev.filter((k) => k !== v.key), now: keptAttempt(slug, which)?.now }));
-    else sessionStorage.removeItem(attemptStore(slug, which));
+    if (v) pageTab.setItem(attemptStore(slug, which), JSON.stringify({ ...v, prev: prev.filter((k) => k !== v.key), now: keptAttempt(slug, which)?.now }));
+    else pageTab.removeItem(attemptStore(slug, which));
   } catch {
     /* storage turned off: the key still holds until the page is left */
   }
@@ -53,8 +54,8 @@ export function attemptRefused(slug: string, which: Checkout, prev: string[]) {
   if (!slug) return;
   try {
     const now = keptAttempt(slug, which)?.now ?? {};
-    if (prev.length || Object.keys(now).length) sessionStorage.setItem(attemptStore(slug, which), JSON.stringify({ prev, now }));
-    else sessionStorage.removeItem(attemptStore(slug, which));
+    if (prev.length || Object.keys(now).length) pageTab.setItem(attemptStore(slug, which), JSON.stringify({ prev, now }));
+    else pageTab.removeItem(attemptStore(slug, which));
   } catch {
     /* storage turned off: nothing was kept */
   }
@@ -63,8 +64,8 @@ export function attemptRefused(slug: string, which: Checkout, prev: string[]) {
 /** His choices as he changes them, from the first press of Place until an order is in (nothing kept before it) */
 export function keepNow(slug: string, which: Checkout, now: CheckoutNow) {
   try {
-    const v = JSON.parse(sessionStorage.getItem(attemptStore(slug, which)) ?? "null") as object | null;
-    if (v && typeof v === "object") sessionStorage.setItem(attemptStore(slug, which), JSON.stringify({ ...v, now }));
+    const v = JSON.parse(pageTab.getItem(attemptStore(slug, which)) ?? "null") as object | null;
+    if (v && typeof v === "object") pageTab.setItem(attemptStore(slug, which), JSON.stringify({ ...v, now }));
   } catch {
     /* storage turned off */
   }
@@ -81,8 +82,8 @@ export function onForgotten(f: () => void): () => void {
     browser goes, so the next person on a shared phone or computer doesn't find it filled in. A customer who never signed
     in keeps his. */
 export function forgetCheckouts(): void {
-  dropKeys(() => localStorage, DETAILS);
-  dropKeys(() => sessionStorage, ATTEMPTS);
+  dropKeys(pageLocal, DETAILS);
+  dropKeys(pageTab, ATTEMPTS);
   forgetCartKeys();
   open.forEach((f) => f());
 }

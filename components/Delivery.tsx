@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { brandName, content } from "./content";
 import { DashboardBar } from "./DashboardBar";
+import { pageLocal } from "./pageStorage";
 import { isJordanMobile, savedMobile, typedAnyPhone } from "./phone";
 import { cleanLine, cleanLines, isPickupAddress, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
@@ -938,7 +939,7 @@ function Fold({ k, title, open: must, required = false, children }: { k: string;
   const [shut, setShut] = useState(true);
   const body = useId();
   useEffect(() => {
-    try { setShut((JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "{}") as Record<string, boolean>)[k] ?? true); } catch { /* storage unavailable: shut */ }
+    try { setShut((JSON.parse(pageLocal.getItem(FOLDS_KEY) ?? "{}") as Record<string, boolean>)[k] ?? true); } catch { /* storage unavailable: shut */ }
   }, [k]);
   /* a part opened for a mistake (or a link) stays open once the mistake is fixed: it doesn't fold shut under his hand */
   useEffect(() => {
@@ -949,8 +950,8 @@ function Fold({ k, title, open: must, required = false, children }: { k: string;
     const next = open;
     setShut(next);
     try {
-      const all = JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "{}") as Record<string, boolean>;
-      localStorage.setItem(FOLDS_KEY, JSON.stringify({ ...all, [k]: next }));
+      const all = JSON.parse(pageLocal.getItem(FOLDS_KEY) ?? "{}") as Record<string, boolean>;
+      pageLocal.setItem(FOLDS_KEY, JSON.stringify({ ...all, [k]: next }));
     } catch { /* not kept: fine */ }
   };
   return (

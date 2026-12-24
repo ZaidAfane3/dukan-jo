@@ -7,6 +7,7 @@ import { brandName } from "../content";
 import { onCategoryRenames } from "../categoryChanges";
 import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy } from "../demoSandbox";
+import { pageLocal, pageTab } from "../pageStorage";
 import { adoptTheme, baseTheme, defaultTheme, findTheme, themeAddress, loadThemeState, newThemeId, notBought, previewProducts, refreshThemeAccess, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
 import { keptPageChanges, load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
@@ -198,7 +199,7 @@ const STORE_PAGES: readonly StorePage[] = ["product", "cart", "checkout", "thank
 type KeptView = { page: number | null; view: StorePage | null };
 function readView(): KeptView | null {
   try {
-    const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? "null") as Partial<KeptView> | null;
+    const v = JSON.parse(pageTab.getItem(VIEW_KEY) ?? "null") as Partial<KeptView> | null;
     if (!v || typeof v !== "object") return null;
     return {
       page: typeof v.page === "number" && Number.isFinite(v.page) ? v.page : null,
@@ -210,8 +211,8 @@ function readView(): KeptView | null {
 }
 function keepView(v: KeptView) {
   try {
-    if (v.page === null && v.view === null) sessionStorage.removeItem(VIEW_KEY);
-    else sessionStorage.setItem(VIEW_KEY, JSON.stringify(v));
+    if (v.page === null && v.view === null) pageTab.removeItem(VIEW_KEY);
+    else pageTab.setItem(VIEW_KEY, JSON.stringify(v));
   } catch {
     /* storage blocked: the designer opens on the home page */
   }
@@ -335,7 +336,7 @@ export function Designer() {
   const [panelW, setPanelW] = useState(PANEL_W);
   useEffect(() => {
     try {
-      const saved = Number(localStorage.getItem(PANEL_KEY));
+      const saved = Number(pageLocal.getItem(PANEL_KEY));
       if (saved) setPanelW(Math.min(PANEL_MAX, Math.max(PANEL_MIN, saved)));
     } catch {
       /* storage blocked: the usual width */
@@ -345,7 +346,7 @@ export function Designer() {
     const next = Math.round(Math.min(PANEL_MAX, Math.max(PANEL_MIN, w)));
     setPanelW(next);
     try {
-      localStorage.setItem(PANEL_KEY, String(next));
+      pageLocal.setItem(PANEL_KEY, String(next));
     } catch {
       /* storage blocked: it lasts for this visit */
     }

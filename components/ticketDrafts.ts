@@ -1,4 +1,5 @@
 import { signedInAs } from "./demoSandbox";
+import { pageLocal, pageTab } from "./pageStorage";
 import { ACCOUNT_LIMITS, TICKET_PICTURES } from "./safeAccount";
 
 /* Support ticket drafts: a new ticket the merchant has started and not sent yet, kept so he can finish it later.
@@ -6,7 +7,7 @@ import { ACCOUNT_LIMITS, TICKET_PICTURES } from "./safeAccount";
    Each account has its own drafts, never seen by another one: they are kept under the account's name
    ("bastah-ticket-drafts:<email>", like serverSync.ts keeps "bastah-outbox:<email>") and only this account's key is
    ever read. Signed in, they stay in this browser (localStorage) until he sends or deletes them; signed out or in the
-   tour, only for this tab (sessionStorage; in the tour that is the tour's own copy, see demoSandbox.ts). They are not
+   tour, only for this tab (sessionStorage; in the tour that is the tour's own copy, see pageStorage.ts). They are not
    sent to Bastah: the "bastah-" keys are never part of the store's saved data.
 
    Two kinds: one he saved ("Save as draft"), and one kept by itself while he types (auto), so a closed tab, a crash or
@@ -38,13 +39,7 @@ const PICTURES_BUDGET = 1_500_000;
 
 const PREFIX = "bastah-ticket-drafts:";
 const owner = () => signedInAs() ?? "";
-const area = (who: string): Storage | null => {
-  try {
-    return who ? window.localStorage : window.sessionStorage;
-  } catch {
-    return null;
-  }
-};
+const area = (who: string) => (who ? pageLocal : pageTab);
 
 export const newDraftId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
@@ -69,7 +64,7 @@ function clean(x: unknown): TicketDraft | null {
 export function loadDrafts(): TicketDraft[] {
   const who = owner();
   try {
-    const raw = area(who)?.getItem(PREFIX + who);
+    const raw = area(who).getItem(PREFIX + who);
     const list = raw ? JSON.parse(raw) : [];
     return Array.isArray(list) ? list.map(clean).filter((d): d is TicketDraft => !!d).sort((a, b) => b.at - a.at).slice(0, DRAFTS_MAX) : [];
   } catch {
@@ -78,11 +73,9 @@ export function loadDrafts(): TicketDraft[] {
 }
 
 function write(who: string, list: TicketDraft[]): boolean {
-  const s = area(who);
-  if (!s) return false;
   try {
-    if (list.length) s.setItem(PREFIX + who, JSON.stringify(list));
-    else s.removeItem(PREFIX + who);
+    if (list.length) area(who).setItem(PREFIX + who, JSON.stringify(list));
+    else area(who).removeItem(PREFIX + who);
     return true;
   } catch {
     return false;

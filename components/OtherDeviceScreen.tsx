@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useLayoutEffect, useState } from "react";
 import { ACCOUNT_MARK, SIGNED_OUT_NOTE, SIGNED_OUT_OTHER_DEVICE } from "./accounts";
 import { CoverScreen } from "./OtherTabScreen";
+import { pageTab } from "./pageStorage";
 import { usePrefs } from "./Prefs";
 
 export const words = {
@@ -33,7 +34,7 @@ export function OtherDeviceScreen() {
 
   const done = () => {
     try {
-      sessionStorage.removeItem(SIGNED_OUT_NOTE);
+      pageTab.removeItem(SIGNED_OUT_NOTE);
     } catch {
       /* storage blocked */
     }
@@ -44,7 +45,7 @@ export function OtherDeviceScreen() {
   useLayoutEffect(() => {
     const look = () => {
       try {
-        if (sessionStorage.getItem(SIGNED_OUT_NOTE) !== SIGNED_OUT_OTHER_DEVICE) return setOn(false);
+        if (pageTab.getItem(SIGNED_OUT_NOTE) !== SIGNED_OUT_OTHER_DEVICE) return setOn(false);
         /* signed in again since, in another tab of this browser: nothing left to say */
         if (localStorage.getItem(ACCOUNT_MARK)) return done();
         setOn(pathname.startsWith("/signup"));

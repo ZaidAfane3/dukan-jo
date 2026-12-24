@@ -1,5 +1,6 @@
 "use client";
 
+import { pageLocal } from "../pageStorage";
 import { KeyArrow, StoreMissingArt } from "../StoreMissingArt";
 import { sendChange } from "../sendChange";
 import dynamic from "next/dynamic";
@@ -473,11 +474,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const welcomeFree = useRef(false);
   useEffect(() => {
     if (design || !interactive || !welcomeOn) return;
-    try { if (localStorage.getItem(welcomeKey)) return; } catch { return; }
+    try { if (pageLocal.getItem(welcomeKey)) return; } catch { return; }
     let t = setTimeout(function look() {
       if (!welcomeFree.current) return void (t = setTimeout(look, 1000));
       setWelcomeOpen(true);
-      try { localStorage.setItem(welcomeKey, "1"); } catch { /* private browsing: it may show again */ }
+      try { pageLocal.setItem(welcomeKey, "1"); } catch { /* private browsing: it may show again */ }
     }, 4000);
     return () => clearTimeout(t);
   }, [design, interactive, welcomeOn, welcomeKey]);
@@ -1234,7 +1235,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     }
     if (langStore) {
       try {
-        localStorage.setItem(langStore, to);
+        pageLocal.setItem(langStore, to);
       } catch {
         /* storage turned off: the choice holds until the page is left */
       }
@@ -1249,7 +1250,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
          over the language he picked here before (pages test, 18 Dec 2026); his pick stays kept for his next visit */
       const asked = new URLSearchParams(window.location.search).get("lang");
       if (asked === "ar" || asked === "en") return;
-      const kept = localStorage.getItem(langStore);
+      const kept = pageLocal.getItem(langStore);
       if ((kept === "ar" || kept === "en") && kept !== lang) setLang(kept);
     } catch {
       /* storage turned off: the visitor's own language */
