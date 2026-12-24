@@ -2,13 +2,13 @@
    presses what opens something on it, and measures what is on screen (scripts/layout/probe.mjs says what is a problem).
    It ends with a list of what is wrong and fails when there is any.
 
-   Run:  DATABASE_URL=postgres://postgres@127.0.0.1:5432/bastah_layout_test npm run check:layout
+   Run:  DATABASE_URL=postgres://postgres@127.0.0.1:5432/bastah_layout_test node scripts/check-layout.mjs
    The database is made by the check itself, on this computer, with a name that ends in _test; it is emptied on each run,
    and one the check did not make is refused. DATABASE_URL is read from the environment only, never from .env.local.
 
    It opens at most 6 tabs at a time in one Chrome, and waits while the computer has under 6 GB of memory free.
 
-   Options (after --):
+   Options:
              --only=/orders,/wallet only the pages whose address holds one of these
              --width=390  --lang=ar only these
              --built                the build of the last run (.next-layout) as it is

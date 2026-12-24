@@ -1,4 +1,4 @@
-/* Every page under app/ is opened by the layout check (npm run check:layout), or says why not (23 Dec 2026). */
+/* Every page under app/ is opened by the layout check (scripts/check-layout.mjs), or says why not (23 Dec 2026). */
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";

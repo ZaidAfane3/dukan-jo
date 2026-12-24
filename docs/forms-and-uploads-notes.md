@@ -49,8 +49,6 @@ These files are plain TypeScript with no React or browser code. The server impor
 - Signup email stays required. The onboarding weight question was removed on purpose.
 - Reserved store addresses: leave them as they are in `safeAccount.ts` (the owner said to ignore this).
 
-Details are in `Downloads\mandatory-fields-audit.pdf` and `.md`.
-
 ## Fixed on 2026-10-29
 
 - Onboarding no longer creates a product without a photo. The product step asks for one, and `setupProductSaver` (`components/setupProduct.ts`) refuses any product that fails `productProblems`.
