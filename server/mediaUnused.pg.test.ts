@@ -83,11 +83,24 @@ describe.skipIf(!ok)("files no page uses", () => {
     const m = await merchant();
     const p = await put(m.id);
     const dead = "x".repeat(24);
-    const pictures = (...media: string[]) => JSON.stringify({ pageBackground: { kind: "image", media: media[0] }, more: media.slice(1) });
-    expect((await save(m.cookie, { "seen-test-pictures": pictures(p.url) })).gone).toBeUndefined();
-    const r = await save(m.cookie, { "seen-test-pictures": pictures(p.url, `/media/${dead}`) });
-    expect(r.result).toBe("ok");
-    expect(r.gone).toEqual({ "seen-test-pictures": [dead] });
-    expect((await save(m.cookie, { "seen-test-pictures": pictures(`/media/${dead}`, p.url) })).gone).toBeUndefined();
+    const design = (...media: string[]): [string, string] => ["seen-design-draft", JSON.stringify({ pageBackground: { kind: "image", media: media[0] }, more: media.slice(1) })];
+    const { mediaGone } = await import("./media");
+    const { putValues } = await import("./store/values");
+    /* as a change does it: looked at before it is written, in its transaction */
+    const change = async (entry: [string, string]) => {
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        const gone = await mediaGone(c, m.id, [entry]);
+        await putValues(c, m.id, [entry]);
+        await c.query("COMMIT");
+        return gone;
+      } finally {
+        c.release();
+      }
+    };
+    expect(await change(design(p.url))).toEqual({});
+    expect(await change(design(p.url, `/media/${dead}`))).toEqual({ "seen-design-draft": [dead] });
+    expect(await change(design(`/media/${dead}`, p.url))).toEqual({});
   });
 });
