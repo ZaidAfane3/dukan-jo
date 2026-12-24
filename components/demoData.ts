@@ -5,7 +5,6 @@ import { demoConfig, perfumeStore } from "./storefront/demoStores";
 import type { VisitSource, VisitStats } from "./visitStats";
 import { FREE_DELIVERY_OFFER } from "./records";
 import { merchantPlan, PLANS_DEFAULT, type MerchantPlan } from "./plans";
-import { inBin } from "./safeOrder";
 import { jordanDayKey, jordanHour, jordanParts } from "./jordanTime";
 import { cartRangeStart, ratePercent } from "./storeNumbers";
 import { returnAmount, type ReturnReason, type ReturnState, type StoreReturns } from "./returnRules";
@@ -601,16 +600,9 @@ export function readTourCarts(): TourCart[] {
 }
 
 /** The tour store's plan: Pro, so no screen of the tour is locked, paid for another 20 days, with what the store used of
-    its limits (its own products; pictures and campaign emails made up). Nothing here is saved. */
-export function tourPlan(nowMs = Date.now()): MerchantPlan {
+    its limits (`products`: its own, not the deleted ones; pictures and campaign emails made up). Nothing here is saved. */
+export function tourPlan(products: number, nowMs = Date.now()): MerchantPlan {
   const day = (add: number) => jordanDayKey(nowMs + add * DAY);
-  let products = 0;
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem("seen-products") ?? "[]");
-    if (Array.isArray(v)) products = v.filter((p) => p && typeof p === "object" && !inBin(p)).length;
-  } catch {
-    /* none to count */
-  }
   return merchantPlan(PLANS_DEFAULT, { plan: "pro", since: day(-70), paidUntil: day(20) }, day(0), 0, { products, pictureBytes: 212_000_000, campaignEmails: 2_754 });
 }
 

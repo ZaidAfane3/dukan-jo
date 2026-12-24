@@ -12,6 +12,7 @@ import { useVisitorStore } from "./visitorStore";
 import { pageOpensIn } from "./pageLanguage";
 import { useProofs } from "../proofStatus";
 import { useKind } from "../store/memory";
+import { slot } from "../store/now";
 import type { ReturnDays } from "../returnsPromise";
 import { useReturnDays } from "../storeReturnsNow";
 import type { SectionConfig } from "./config";
@@ -173,23 +174,6 @@ export function sampleProducts(lang: Lang): StoreProduct[] {
   return withOtherCategory(demo.map((d, i) => ({ id: -(i + 1), name: d.name[lang], category: d.category[lang], price: d.price, sale: d.sale, featured: d.featured, quantity: d.qty ?? 10, hue: d.hue })), lang);
 }
 
-/** A saved list of records; anything else saved under the key gives an empty list */
-function savedList(key: string): Record<string, unknown>[] {
-  const v = read<unknown>(key);
-  return Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object") : [];
-}
-
-function read<T>(key: string): T | null {
-  /* Bastah's own design (the starter template, a Diwan theme): nothing of the merchant signed in here is in it */
-  if (staffStorePage()) return null;
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-
 /** A product as the dashboard saves it, turned into what the store shows. */
 export function toStoreProduct(raw: Record<string, unknown>): StoreProduct {
   /* a product in colours: its stock (and each size's) is all its colours' together, whatever totals were saved */
@@ -263,7 +247,7 @@ export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStore
   const setup = visitor ? visitor.setup : loadSetup();
   /* Only products with a real id, each id once (a damaged list must not break the store or sell twice) */
   const seen = new Set<number>();
-  const list = visitor ? visitor.products.filter((p): p is Record<string, unknown> => !!p && typeof p === "object") : savedList("seen-products");
+  const list = visitor ? visitor.products.filter((p): p is Record<string, unknown> => !!p && typeof p === "object") : productsNow();
   /* Diwan's product colours off: his own preview shows no colours either (the public store gets none from the server) */
   const coloursOn = visitor ? true : publicSettings().product_colours?.on !== false;
   /* his own preview: the places in his online sales worked out from his own products, as the server sends visitors them
@@ -381,6 +365,8 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
   const returnDays = useReturnDays(!visitor);
   /* his setup: the store is built again when it comes or changes */
   const setup = useKind("setup", !visitor && !staffStorePage());
+  /* and his products and categories, which it waits for */
+  const lists = useStoreLists(!visitor);
   /* The public store has its data at once, from what the server sent: the server draws the store's products in the
      page's first HTML, and the browser's first drawing is the same, so a visitor sees the products before the page's
      code has even run. Everywhere else it is read from this browser's storage once the page is in the browser. */
@@ -396,12 +382,13 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
       return;
     }
     built.current = null;
+    if (lists.wait) return;
     setData(buildStoreData(lang, sample, null, undefined, shownIn, returnDays));
     /* Other tabs (the dashboard) can change the data while the storefront is open. */
     const onStorage = () => setData(buildStoreData(lang, sample, null, undefined, shownIn, returnDays));
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [lang, sample, visitor, legal, coloursOn, shownIn, returnDays, setup]);
+  }, [lang, sample, visitor, legal, coloursOn, shownIn, returnDays, setup, lists]);
   /* His own courier is offered on the live store only once Bastah approved its proof (server/publicStore.ts): his own
      preview (the designer, the dashboard's view of the store) goes by the same rule, so it never promises a delivery
      the live store hides. Until the server answered, it shows what is saved. */
@@ -410,10 +397,22 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
   return useMemo(() => (courierWaits && data.shipMode === "own" ? { ...data, shipMode: null } : data), [data, courierWaits]);
 }
 
-/** His categories list (the Products page's, "seen-categories"), checked: the public store's as the server sent it, else
-    this browser's own */
+/** His products as this page knows them, with what is on its way: none until they were asked for (useStoreLists), nor in
+    Bastah's own design (the starter template, a Diwan theme) */
+export const productsNow = (): Record<string, unknown>[] => (staffStorePage() ? [] : (slot("products").shown as unknown as Record<string, unknown>[]));
+
+/** Asks for his products and categories, and draws the page again when they change: what reads them below is then as it is
+    now. `wait`: not known yet. `on` false: a visitor's page, which never asks. */
+export function useStoreLists(on = true) {
+  const mine = on && !staffStorePage();
+  const products = useKind("products", mine);
+  const categories = useKind("categories", mine);
+  return useMemo(() => ({ wait: mine && (products.state === "loading" || categories.state === "loading"), products, categories }), [mine, products, categories]);
+}
+
+/** His categories list: the public store's as the server sent it, else as this page knows it */
 export function readCategoryList(visitor: PublicStoreOpen | null = null) {
-  return cleanCategoryList(visitor ? visitor.categories : read<unknown>("seen-categories"));
+  return visitor ? cleanCategoryList(visitor.categories) : staffStorePage() ? [] : slot("categories").shown;
 }
 
 /** The categories the store shows, for the designer's pickers: his list's and his products' (as the store lists them) */
@@ -425,7 +424,7 @@ export const storeCategoriesNow = (lang: Lang) => {
 /** The merchant's real products (not deleted), for pickers in the designer. */
 /** `onStore`: only the ones on show (not hidden), as the store lists them: for its categories */
 export function readProducts(onStore = false): { id: number; name: string; category: string; categories?: string[] }[] {
-  return savedList("seen-products")
+  return productsNow()
     .filter((p) => !p.deletedAt && !(onStore && p.hidden))
     .map((p) => {
       /* every category it is in, so the designer can offer them all (the first one is its label) */
@@ -436,17 +435,5 @@ export function readProducts(onStore = false): { id: number; name: string; categ
 
 /** How many of the merchant's own products customers see with a discount (the Deals block shows them; none: it stays hidden). */
 export function countDiscounted(): number {
-  return savedList("seen-products").filter((p) => !p.deletedAt && !p.hidden).map(toStoreProduct).filter((p) => p.sale !== null).length;
-}
-
-/** Keeps which part of a product's main picture stays visible (the store designer sets it by clicking the picture). */
-export function saveProductFocus(id: number, focus: { x: number; y: number; zoom?: number }) {
-  try {
-    const list = JSON.parse(localStorage.getItem("seen-products") ?? "[]") as Record<string, unknown>[];
-    localStorage.setItem("seen-products", JSON.stringify(list.map((p) => (Number(p.id) === id ? { ...p, focus } : p))));
-    /* The store preview reloads its products when this event arrives (the same event other tabs send) */
-    window.dispatchEvent(new Event("storage"));
-  } catch {
-    /* storage unavailable */
-  }
+  return productsNow().filter((p) => !p.deletedAt && !p.hidden).map(toStoreProduct).filter((p) => p.sale !== null).length;
 }

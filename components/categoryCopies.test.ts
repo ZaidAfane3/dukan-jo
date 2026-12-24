@@ -1,7 +1,6 @@
 /* Nothing keeps an old copy of his categories once his categories window renamed or deleted one (round 11, ROOT J):
    - every undo made before the change ends, in this tab and in another tab of the same store (an undo would put the old
      name back on a product or a discount): categoryChanges.ts + undo.ts dropAllUndos;
-   - a page showing his list is told to read it again whenever it may have changed (productFields.tsx watchCategoryList);
    - the categories window open meanwhile goes on from the list as it is now, keeping what he typed
      (ProductCategories.tsx rebaseCategoryRows).
    Round 12: signed in, the browser keeps each key with the account in front ("acct:<email>:seen-categories"), so another
@@ -42,9 +41,8 @@ local.setItem("bastah-account", ME);
 
 const { installAccounts, signInAs, storageEventKey } = await import("./demoSandbox");
 installAccounts();
-const { announceCategoryRenames } = await import("./categoryChanges");
+const { announceCategoryRenames, onCategoryRenames } = await import("./categoryChanges");
 const { canUndo, offerUndo } = await import("./undo");
-const { saveCategoryList, watchCategoryList } = await import("./productFields");
 const { rebaseCategoryRows } = await import("./ProductCategories");
 type CategoryItem = import("./storefront/categories").CategoryItem;
 
@@ -73,7 +71,7 @@ describe("undos end with a category change", () => {
 
   it("a rename or delete made in another tab of the same store ends this tab's undos; another store's does not", async () => {
     /* this tab listens (a page holding a copy is open) */
-    stops.push(watchCategoryList(() => {}));
+    stops.push(onCategoryRenames(() => {}));
     const other = new BroadcastChannel("seen-category-renames");
     stops.push(() => other.close());
     offerUndo({ scope: "products", label: () => "x", undo: () => true });
@@ -89,34 +87,6 @@ describe("undos end with a category change", () => {
     offerUndo({ scope: "products", label: () => "x", undo: () => true });
     announceCategoryRenames(new Map());
     expect(canUndo()).toBe(true);
-  });
-});
-
-describe("a page showing his list hears every change to it", () => {
-  it("saved in this tab, saved in another tab (storage), renamed by the window; and no more once stopped", () => {
-    let heard = 0;
-    const stop = watchCategoryList(() => void heard++);
-    saveCategoryList([{ id: "w", ar: "", en: "Women", made: true }]);
-    expect(heard).toBe(1);
-    /* kept under his account, as the browser really keeps it */
-    expect(local.kept.has(`acct:${ME}:seen-categories`)).toBe(true);
-    /* another tab added a category only (no rename): its event names the key with the account in front */
-    win.dispatchEvent(otherTab(`acct:${ME}:seen-categories`));
-    expect(heard).toBe(2);
-    win.dispatchEvent(otherTab(`acct:${ME}:seen-orders`));
-    /* another account's list, and the plain key nobody signed in keeps, are not his */
-    win.dispatchEvent(otherTab("acct:b@x.com:seen-categories"));
-    win.dispatchEvent(otherTab("seen-categories"));
-    expect(heard).toBe(2);
-    /* the storage cleared in another tab */
-    win.dispatchEvent(otherTab(null));
-    expect(heard).toBe(3);
-    announceCategoryRenames(new Map([["women", "Ladies"]]));
-    expect(heard).toBe(4);
-    stop();
-    saveCategoryList([]);
-    win.dispatchEvent(otherTab(`acct:${ME}:seen-categories`));
-    expect(heard).toBe(4);
   });
 });
 

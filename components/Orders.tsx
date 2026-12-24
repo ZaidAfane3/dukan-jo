@@ -8,11 +8,12 @@ import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { BOARD_STAGES, archiveNote, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey, orderStatusName } from "./ordersContent";
 import { usePrefs } from "./Prefs";
-import { cleanOrder, cleanProduct, orderMatches, parseList, type Order, type OrderItem } from "./records";
+import { cleanOrder, orderMatches, parseList, type Order, type OrderItem } from "./records";
 import { handOrderTax, taxNumberAtSale, taxRegistered } from "./reportFacts";
 import { noteUses } from "./freeDeliveryStore";
 import { maskEmail } from "./safeEmail";
-import { holdsStockAfter, ownCities, stockNotBack, stockTaken, takeStock } from "./safeOrder";
+import { holdsStockAfter, ownCities } from "./safeOrder";
+import { langOr } from "./langs";
 import { nextOrderNumber } from "./orderNumbers";
 import { OrderReturnOpen } from "./OrderReturnOpen";
 import { returnsCopy } from "./returnsContent";
@@ -23,7 +24,7 @@ import type { OrderFacts } from "./orderFacts";
 import { allBackOf, markHandRefunded } from "./handRefunds";
 import { serverMode } from "./notifications";
 import { useLeaveGuard } from "./leaveGuard";
-import { onlineRev, pullOnlineKeys, SAVES_CONFIRMED, noRoomFor } from "./serverSync";
+import { pullOrderNumber, SAVES_CONFIRMED, noRoomFor } from "./serverSync";
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import { serverRows, type StoreOrderRow } from "./useStoreOrders";
 import { listStep } from "./storeOrderRows";
@@ -47,7 +48,10 @@ import { itemsText, shortText, undoShortText, stockLines, sumLines, type StockLi
 import { dismissToast, toast as showToast } from "./dash/Toast";
 import "./orders.css";
 import { demoActive, storageEventIs, useDemo } from "./demoSandbox";
-import { reload as reloadKinds, useKind } from "./store/memory";
+import { changedOutside, reload as reloadKinds, send, useKind } from "./store/memory";
+import { slot } from "./store/now";
+import { orderLines, orderStock } from "./store/products";
+import { notKept } from "./store/words";
 import { dropTourMove, noteTourMove } from "./tourMoves";
 import { tourReturnHold } from "./tourReturns";
 import { createPortal } from "react-dom";
@@ -91,17 +95,7 @@ function loadOrders(): Order[] {
   }
 }
 
-/* the products and orders as saved in this browser, every part kept as it is */
-function savedList(key: string): unknown[] | null {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
-    return Array.isArray(v) ? v : null;
-  } catch {
-    return null;
-  }
-}
-
-/** An order from his own store preview takes its products out of the stock saved in this browser by the same rule as
+/** An order from his own store preview takes its products out of his stock (store/products.ts orderStock) by the same rule as
     the server's store orders (safeOrder holdsStockAfter): a cash order once he confirms it, never when it is placed
     (storefront/Cart.tsx saveOrder; older preview orders took it then, `held` left out). Taking it (`take` true) is
     refused ("short") when a product still in the store no longer has enough; giving it back (`take` false: cancelled,
@@ -112,42 +106,30 @@ function moveLocalStock(order: Order, take: boolean, dry = false): { ok: true; i
   /* this browser has no room for the orders list, so the order is not kept (serverSync.ts noRoomFor): its stock stays */
   if (localStorage.getItem(KEY) === null && noRoomFor(KEY)) return { ok: true, notBack: [] };
   const items = order.items ?? [];
-  /* a line with no colour keeps what each colour gave (stockTaken), so a cancel gives each colour back its own */
-  const lines = items.flatMap((it, at) => (it.id !== undefined ? [{ at, id: it.id, name: it.name, qty: it.qty, took: it.took ?? it.qty, ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: it.colour } : {}), ...(!it.colour && it.tookColours ? { tookColours: it.tookColours } : {}) }] : []));
-  const told = (it: StockLine): StockLine => ({ name: it.name, qty: it.qty, ...(it.gone ? { gone: true } : {}), ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: { ar: it.colour.ar, en: it.colour.en } } : {}) });
-  const products = savedList("seen-products");
-  let next: OrderItem[] | undefined;
-  let notBack: StockLine[] = [];
-  try {
-    if (products && lines.length) {
-      if (take) {
-        /* a new take records anew what each colour gives (none kept from an earlier take). While Diwan has colours off,
-           a product in colours is left alone (took 0): the server keeps its colours' stock as it is then
-           (server/productColours.ts), so a take here would never reach it, and a later cancel would give back pieces
-           never taken */
-        const coloursOff = publicSettings().product_colours?.on === false;
-        const inColours = (id: unknown) => products.some((x) => { const o = x as { id?: unknown; colours?: unknown }; return o?.id === id && Array.isArray(o.colours) && o.colours.length > 0; });
-        const t = stockTaken(products, lines.map(({ tookColours: _was, ...it }) => (coloursOff && inColours(it.id) ? { ...it, qty: 0 } : it)));
-        if (t.short.length) return { ok: false, short: t.short.map(told) };
-        if (dry) return { ok: true, notBack };
-        localStorage.setItem("seen-products", JSON.stringify(takeStock(products, t.lines.map((it) => ({ ...it, qty: it.took })))));
-        next = items.map((it, at) => {
-          const x = t.lines.find((l) => l.at === at);
-          if (!x) return it;
-          const { tookColours: _was, ...line } = it;
-          return { ...line, took: x.took, ...(x.tookColours ? { tookColours: x.tookColours } : {}) };
-        });
-      } else {
-        if (dry) return { ok: true, notBack };
-        notBack = stockNotBack(products, lines).map((it) => told({ ...it, qty: it.took }));
-        localStorage.setItem("seen-products", JSON.stringify(takeStock(products, lines.map((it) => ({ ...it, qty: -it.took })))));
-      }
-    }
-  } catch {
-    /* storage full or blocked: the status still changes */
-  }
-  if (dry) return { ok: true, notBack };
-  return { ok: true, items: next, notBack };
+  const lines = orderLines(items);
+  const products = slot("products");
+  if (!lines.length) return { ok: true, notBack: [] };
+  const coloursOff = publicSettings().product_colours?.on === false;
+  /* his products not read yet: the change is sent all the same, and the server decides */
+  const r = products.state === "ready" ? orderStock(products.shown, lines, take, coloursOff) : null;
+  if (r && !r.ok) return r;
+  if (dry) return { ok: true, notBack: [] };
+  void send([{ op: "order-stock", kind: "products", id: `order-${order.id}`, take, lines }], {
+    show: ((now: typeof products.shown) => {
+      const next = orderStock(now, lines, take, coloursOff);
+      return next.ok ? next.products : now;
+    }) as never,
+  }).then((o) => o.result !== "ok" && showToast({ key: "orders-stock", tone: "bad", title: notKept[langOr(document.documentElement.lang)][o.result] }));
+  /* taken: each line with what it gave this time */
+  const next = take && r
+    ? items.map((it, at) => {
+        const x = r.lines.find((l) => l.at === at);
+        if (!x) return it;
+        const { tookColours: _was, ...line } = it;
+        return { ...line, took: x.took, ...(x.tookColours ? { tookColours: x.tookColours } : {}) };
+      })
+    : undefined;
+  return { ok: true, items: next, notBack: r?.notBack ?? [] };
 }
 
 /** Whether an Undo can take the stock again, or the words that say why not */
@@ -291,6 +273,8 @@ export function Orders() {
 
   /* the orders kept in this browser as they are now, for an undo (it checks nothing changed since) */
   const ordersNow = useRef<Order[]>([]);
+  /* the newest store order as the last check gave it: another one, and his stock is asked for */
+  const stockRev = useRef<number | null>(null);
   useEffect(() => {
     ordersNow.current = orders;
   }, [orders]);
@@ -497,8 +481,11 @@ export function Orders() {
         ok = true;
         if (!changes.anySince(began) && typeof j.total === "number") setServerTotal(j.total);
         /* those orders took stock on the server: this browser's copy of the products is brought up to date */
-        const mine = onlineRev();
-        if (typeof j.rev === "number" && (mine === null || j.rev > mine)) void pullOnlineKeys();
+        if (typeof j.rev === "number" && j.rev !== stockRev.current) {
+          void reloadKinds(["products"]);
+          void pullOrderNumber();
+          stockRev.current = j.rev;
+        }
       } catch {
         /* offline or aborted: the list keeps what it has */
       } finally {
@@ -568,7 +555,7 @@ export function Orders() {
   useEffect(() => {
     if (!ready || orders === loadedList.current) return;
     try {
-      const before = savedList(KEY) ?? [];
+      const before = loadOrders();
       localStorage.setItem(KEY, JSON.stringify(orders));
       /* the uses of the discounts his store preview's orders got go with their status */
       noteUses(before, orders);
@@ -762,7 +749,7 @@ export function Orders() {
       if (!now || now.status !== asked.status) return refuse(o.statusChanged);
       const hold = demoActive() ? tourReturnHold(row, s) : null;
       if (hold) return refuse(hold === "returned" ? o.statusReturned : o.statusReturnOpen);
-      /* an order from his own store preview: its stock is in this browser (moveLocalStock), taken once he confirms it and
+      /* an order from his own store preview: its stock is taken here (moveLocalStock) once he confirms it and
          given back when he cancels it. One he added by hand took none. */
       const local = row.channel === 1;
       const heldNow = localHeld(row);
@@ -894,7 +881,7 @@ export function Orders() {
       else void reload();
       return refusal(r);
     }
-    if (r.moved) void pullOnlineKeys();
+    if (r.moved) changedOutside(["products"]);
     if (r.notBack.length) setNotice({ key, text: notBackText(r.notBack), warn: true });
     stuck.push(...r.notBack);
     /* asked first in the confirm box (the customer may be told by email of the new step), so not undone */
@@ -920,7 +907,7 @@ export function Orders() {
     };
     if (r.ok) {
       take((x) => ({ ...x, payment: "paid" }));
-      if (r.moved) void pullOnlineKeys();
+      if (r.moved) changedOutside(["products"]);
       return;
     }
     if (r.why === "no-stock") return setNotice({ key, text: shortText(r.short, lang) });
@@ -941,8 +928,7 @@ export function Orders() {
     const why = cleanDeleteReason(reason);
     logDeletion(id, why);
     /* an order from his own store preview that still holds its stock (it took it and is not cancelled or refunded,
-       which gave it back already) gives it back, once, the way a cancel does (moveLocalStock: the saved products, which
-       go to the server like any change) */
+       which gave it back already) gives it back, once, the way a cancel does (moveLocalStock) */
     const row = ordersNow.current.find((x) => x.id === id);
     const held = !!row && localHeld(row);
     const m = held && row ? moveLocalStock(row, false) : null;
@@ -1324,21 +1310,16 @@ export function Orders() {
   const rule = !setting.on ? "" : setting.hours > 0 ? b.ruleAuto(whenWords(setting.hours)) : b.ruleManual;
 
   const invoiceKind = useKind("invoice");
+  const products = useKind("products").shown;
   const setup = useKind("setup").value;
   /* the manual order panel's lists, read when it opens: his products, his own delivery's cities and fee */
   const manual = useMemo(() => {
     if (!creating) return null;
     const { shipping: ship } = setup.delivery;
-    let products: ReturnType<typeof parseList<NonNullable<ReturnType<typeof cleanProduct>>>> = [];
     /* a store registered for sales tax (its invoice settings): each line keeps its product's VAT rate, from Diwan's list
        only once this page heard it from the server (R33: never the starting values or an old copy kept in this browser),
        and the order keeps the store's tax number as it is now */
     const invoice = invoiceKind.state === "ready" ? invoiceKind.value : null;
-    try {
-      products = parseList(localStorage.getItem("seen-products"), cleanProduct);
-    } catch {
-      /* storage blocked: no products to pick */
-    }
     /* whether it is registered is not known yet: said as rates that have not come */
     const tax = invoice ? handOrderTax(taxRegistered(invoice), settingsHeard, platform.sales_tax) : { tax: null, unheard: true };
     return {
@@ -1349,7 +1330,7 @@ export function Orders() {
       cities: ownCities(ship?.cities),
       fee: typeof ship?.fee === "number" ? ship.fee : null,
     };
-  }, [creating, platform, settingsHeard, invoiceKind, setup]);
+  }, [creating, platform, settingsHeard, invoiceKind, setup, products]);
   /* the panel opens before Bastah's settings came (or the last ask failed): ask again now, so its lines can keep a rate */
   useEffect(() => {
     if (creating && !settingsHeard) void refreshPublicSettings(true);

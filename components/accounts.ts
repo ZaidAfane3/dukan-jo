@@ -1,7 +1,7 @@
 import { timeoutSignal } from "./timeoutSignal";
 import { sendChange } from "./sendChange";
 import { accountData, demoActive, freezeAccount, replaceAccountData, signedInAs, signInAs, storedValue } from "./demoSandbox";
-import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, holdStore, leaveWithoutAsking, noteNoRoom, ONLINE_KEYS, pauseSaves, removedHere, renameAccount, resendOldPictures, resumeSaves, sayNoRoom, sendAllWaiting, setOnlineRev, stopSaves, takeLive, waitingKeys, watchChanges, whenSignedOut } from "./serverSync";
+import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, holdStore, leaveWithoutAsking, noteNoRoom, pauseSaves, removedHere, renameAccount, resendOldPictures, resumeSaves, sayNoRoom, sendAllWaiting, stopSaves, takeLive, waitingKeys, watchChanges, whenSignedOut } from "./serverSync";
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
 import { loadDrafts } from "./ticketDrafts";
 import { keepUnsavedWork, releaseTab, tabState } from "./oneTab";
@@ -146,9 +146,7 @@ async function loadStore(keep: Set<string> = new Set()): Promise<boolean> {
   if (r?.status !== 200 || !r.reply.data) return false;
   const kept = keptHere(r.reply.data, [...keep, ...waitingKeys(), ...newer]);
   /* with the versions of the lists taken, which their next save names (serverSync.ts, listMerge.ts) */
-  const out = holdStore(serverCopyKeeping(r.reply.data, kept), r.reply.data, r.reply.versions, kept);
-  /* the products and coupons just taken include the store's orders up to this one (serverSync.ts) */
-  setOnlineRev(r.reply.rev, ONLINE_KEYS.filter((k) => !kept.has(k) && !out.has(k)));
+  holdStore(serverCopyKeeping(r.reply.data, kept), r.reply.data, r.reply.versions, kept);
   markSynced();
   sayNoRoom();
   return true;
@@ -193,7 +191,6 @@ function madeAccount(account: PublicAccount) {
   forgetOutboxes(null);
   forgetOtherAccounts(account.email, before);
   replaceAccountData({});
-  setOnlineRev(0);
   markSynced();
   watchSession();
   askTwoStep();
@@ -791,27 +788,23 @@ export async function syncOnOpen() {
   const server = serverCopyKeeping(r.reply.data, kept);
   const same = Object.keys(local).length === Object.keys(server).length && Object.entries(server).every(([k, v]) => local[k] === v);
   /* this browser holds the server's copy of what it took, all of it here: its versions, which the next save of each names
-     (serverSync.ts, listMerge.ts), and for the products and coupons the store orders it includes */
-  const { data, versions, rev } = r.reply;
+     (serverSync.ts, listMerge.ts) */
+  const { data, versions } = r.reply;
   const holdsAll = () => {
     adoptVersions(data, versions, kept);
     noteNoRoom(new Set());
-    setOnlineRev(rev, ONLINE_KEYS.filter((k) => !kept.has(k)));
     pictures();
   };
   if (same) return holdsAll();
-  /* Only the products, coupons or the product and order numbers differ (as after an Instagram import, made on the
-     server: server/instagram.ts): taken while the page stays open, as pullOnlineKeys does. Loading the page again for
-     them threw away what the merchant had already done on it meanwhile: a product he pressed opened, and was gone a
-     moment later with the reload. */
+  /* only the last order number differs (a customer ordered meanwhile): taken while the page stays open. Loading the page
+     again for it threw away what the merchant had already done on it meanwhile. */
   const changed = Object.fromEntries(
     Array.from(new Set([...Object.keys(local), ...Object.keys(server)]))
       .filter((k) => local[k] !== server[k])
       .map((k) => [k, server[k] ?? null]),
   );
   if (takeLive(changed, local)) return holdsAll();
-  const out = holdStore(server, data, versions, kept);
-  setOnlineRev(rev, ONLINE_KEYS.filter((k) => !kept.has(k) && !out.has(k)));
+  holdStore(server, data, versions, kept);
   /* all that differs is what this browser has no room for: loading again would change nothing */
   const now = accountData();
   if (Object.keys(now).length === Object.keys(local).length && Object.entries(now).every(([k, v]) => local[k] === v)) {

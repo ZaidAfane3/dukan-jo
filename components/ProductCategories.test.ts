@@ -1,9 +1,9 @@
-/* The categories window's Save (components/ProductCategories.tsx applyCategoryChanges): a rename or a delete reaches his
-   products, his store design and his saved themes, all kept in this browser's storage (a stand-in here); his discounts
-   take it as a change of their own (store/lists.test.ts). Also what the window warns about before a delete, and which
+/* The categories window's Save (components/ProductCategories.tsx renameInDesign): a rename or a delete reaches his store
+   design and his saved themes, kept in this browser's storage (a stand-in here); his products, discounts and import draft
+   take it with the change of the list itself (store/categories.test.ts). Also what the window warns about before a delete, and which
    categories may go without it. */
 import { beforeEach, describe, expect, it } from "vitest";
-import { cleanCoupon, type Coupon, type Product } from "./records";
+import { cleanCoupon, type Coupon } from "./records";
 import { CATEGORY_LIST_MAX, type CategoryItem } from "./storefront/categories";
 
 /* a stand-in for the browser's storage */
@@ -17,13 +17,10 @@ Object.assign(globalThis, {
   },
 });
 
-const { applyCategoryChanges, discountsLosing, listOnlyCategories, oneNameField, productsWithCategories, typedCategory } = await import("./ProductCategories");
+const { discountsLosing, listOnlyCategories, oneNameField, renameInDesign, typedCategory } = await import("./ProductCategories");
 const { onCategoryRenames } = await import("./categoryChanges");
 const { clearSlots, putSlot } = await import("./store/now");
 
-const product = (id: number, categories: string[], x: Partial<Product> = {}): Product => ({
-  id, name: `P${id}`, price: 10, sale: null, cost: null, categories, category: categories[0] ?? "", brand: "", description: "", quantity: 1, hidden: false, featured: false, shipping: true, lowAt: 5, restockMin: 15, restockPct: 100, created: 0, ...x,
-});
 const read = (k: string) => JSON.parse(store.get(k) ?? "null") as unknown;
 
 const before: CategoryItem[] = [{ id: "w", ar: "نسائي", en: "Women", made: true }, { id: "k", ar: "", en: "Kids", made: true }];
@@ -36,77 +33,57 @@ beforeEach(() => {
   clearSlots();
 });
 
-describe("productsWithCategories", () => {
-  it("no change: the same list", () => {
-    const list = [product(1, ["Women"])];
-    expect(productsWithCategories(list, new Map())).toBe(list);
-    expect(productsWithCategories(list, new Map([["men", "Gents"]]))).toBe(list);
-  });
-  it("renamed, deleted, and two names becoming one are each kept once", () => {
-    const out = productsWithCategories([product(1, ["Women", "Kids"]), product(2, ["نسائي", "Women"]), product(3, [])], new Map([["women", "Ladies"], ["نسائي", "Ladies"], ["kids", null]]));
-    expect(out.map((p) => [p.categories, p.category])).toEqual([[["Ladies"], "Ladies"], [["Ladies"], "Ladies"], [[], ""]]);
-  });
-  it("an empty product list stays empty", () => {
-    expect(productsWithCategories([], new Map([["a", null]]))).toEqual([]);
-  });
-});
+describe("renameInDesign", () => {
+  const renames = new Map<string, string | null>([["women", "Ladies"], ["kids", null]]);
 
-describe("applyCategoryChanges", () => {
-  it("a rename and a delete reach the products, the design and the saved themes", () => {
+  it("a rename and a delete reach the design and the saved themes", () => {
     store.set("seen-storefront", JSON.stringify({ nav: { links: [{ to: "cat:Women" }] }, sections: [{ type: "products", settings: { categories: ["Kids", "Women"] } }] }));
     store.set("seen-themes", JSON.stringify([{ nav: { links: [{ to: "cat:women" }] } }]));
-    const after: CategoryItem[] = [{ id: "w", ar: "نسائي", en: "Ladies", made: true }];
-    const products = applyCategoryChanges(after, before, [product(1, ["Women", "Kids"]), product(2, ["Men"])]);
-    expect(products.map((p) => p.categories)).toEqual([["Ladies"], ["Men"]]);
-    expect(read("seen-products")).toEqual(products);
+    renameInDesign(renames);
     expect(read("seen-storefront")).toEqual({ nav: { links: [{ to: "cat:Ladies" }] }, sections: [{ type: "products", settings: { categories: ["Ladies"] } }] });
     expect(read("seen-themes")).toEqual([{ nav: { links: [{ to: "cat:Ladies" }] } }]);
   });
 
   it("Arabic names: a rename in Arabic reaches what was saved in Arabic", () => {
     store.set("seen-storefront", JSON.stringify({ nav: { links: [{ to: "cat:نسائي" }] } }));
-    const after: CategoryItem[] = [{ id: "w", ar: "نساء", en: "Women", made: true }, before[1]];
-    const products = applyCategoryChanges(after, before, [product(1, ["نسائي"])]);
-    expect(products[0].categories).toEqual(["نساء"]);
+    renameInDesign(new Map([["نسائي", "نساء"]]));
     expect(read("seen-storefront")).toEqual({ nav: { links: [{ to: "cat:نساء" }] } });
   });
 
-  it("the pages holding a copy in memory (the designer in another tab, an open form) hear the renames once; a second Save of the same list says nothing", () => {
+  it("the pages holding a copy in memory (the designer in another tab, an open form) hear the renames once; none, and nothing is said or written", () => {
     const heard: [string, string | null][][] = [];
     const stop = onCategoryRenames((r) => heard.push([...r]));
     try {
-      const after: CategoryItem[] = [{ id: "w", ar: "نسائي", en: "Ladies", made: true }];
-      applyCategoryChanges(after, before, [product(1, ["Women"])]);
-      applyCategoryChanges(after, after, [product(1, ["Ladies"])]);
+      renameInDesign(renames);
+      renameInDesign(new Map());
       expect(heard).toEqual([[["women", "Ladies"], ["kids", null]]]);
+      expect(store.size).toBe(0);
     } finally {
       stop();
     }
   });
 
-  it("nothing renamed: the products come back as they were and nothing else is written", () => {
-    store.set("seen-themes", "[]");
-    const list = [product(1, ["Women"])];
-    expect(applyCategoryChanges(before, before, list)).toBe(list);
-    expect(store.has("seen-products")).toBe(false);
-  });
-
   it("broken saved data is left as it is, never a crash", () => {
     store.set("seen-themes", "{not json");
     store.set("seen-storefront", "42");
-    expect(() => applyCategoryChanges([], before, [product(1, ["Women"])])).not.toThrow();
+    expect(() => renameInDesign(renames)).not.toThrow();
     expect(store.get("seen-themes")).toBe("{not json");
   });
 
-  it("storage that refuses to save (full, private mode): the products are still returned", () => {
+  it("storage that refuses to save (full, private mode): the pages still hear it", () => {
+    store.set("seen-storefront", JSON.stringify({ nav: { links: [{ to: "cat:Women" }] } }));
+    const heard: unknown[] = [];
+    const stop = onCategoryRenames((r) => heard.push(r));
     const real = globalThis.localStorage.setItem;
     globalThis.localStorage.setItem = () => {
       throw new Error("QuotaExceededError");
     };
     try {
-      expect(applyCategoryChanges([], before, [product(1, ["Kids"])])[0].categories).toEqual([]);
+      expect(() => renameInDesign(renames)).not.toThrow();
+      expect(heard).toHaveLength(1);
     } finally {
       globalThis.localStorage.setItem = real;
+      stop();
     }
   });
 });
@@ -131,6 +108,9 @@ describe("listOnlyCategories (a category that may go without the window)", () =>
   it("one no discount and no design names, once his discounts are known", () => {
     expect(listOnlyCategories([typed, before[1]])).toEqual(new Set());
     discounts([{ dtype: "prod", applies: "cats", cats: ["Women"] }]);
+    /* and the import's draft, whose posts may name it */
+    expect(listOnlyCategories([typed, before[1]])).toEqual(new Set());
+    putSlot("igDraft", { state: "ready", value: [] });
     /* one made on purpose in the window stays */
     expect(listOnlyCategories([typed, before[1]])).toEqual(new Set(["t"]));
     discounts([{ dtype: "prod", applies: "cats", cats: ["hats"] }]);

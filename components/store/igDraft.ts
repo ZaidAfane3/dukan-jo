@@ -2,7 +2,7 @@ import { EDIT_PICTURES, IMPORTED_QUANTITY, pictureOrder, type ImportEdit } from 
 import { merchantMoney } from "../moneyText";
 import { INSTAGRAM_ID, money, PRODUCT_MAX } from "../records";
 import { cleanLine, cleanLines } from "../safe";
-import { renamedCategories } from "../storefront/categories";
+import { renamedCategories, type CategoryRenames } from "../storefront/categories";
 import type { CategoryHolder } from "./categories";
 import { hasExactly, isObject, same } from "./item";
 import type { ListKind, ListRule } from "./kinds";
@@ -147,17 +147,23 @@ export const draftOps: Readonly<Record<string, OpRule>> = {
   },
 };
 
+/** The draft after categories were renamed or deleted (the same when nothing changed) */
+export function withDraftCategories<T extends object>(rows: readonly T[], r: CategoryRenames): readonly T[] {
+  const next = rows.map((x) => {
+    const names = (x as { categories?: unknown }).categories;
+    const was = Array.isArray(names) ? names.filter((c): c is string => typeof c === "string") : [];
+    const categories = renamedCategories(was, r);
+    return categories === was ? x : { ...x, categories };
+  });
+  return next.some((x, i) => x !== rows[i]) ? next : rows;
+}
 /** The categories he renamed or deleted, in the draft too: the import gives its products their categories later */
 export const draftHolder: CategoryHolder = {
   kind: DRAFTS,
   async rename(held, r) {
     const rows = await held.rows(DRAFTS);
-    const next = rows.map((x) => {
-      const was = Array.isArray(x.categories) ? x.categories.filter((c): c is string => typeof c === "string") : [];
-      const categories = renamedCategories(was, r);
-      return categories === was ? x : { ...x, categories };
-    });
-    if (next.some((x, i) => x !== rows[i])) held.setRows(DRAFTS, next);
+    const next = withDraftCategories(rows, r);
+    if (next !== rows) held.setRows(DRAFTS, [...next]);
   },
 };
 

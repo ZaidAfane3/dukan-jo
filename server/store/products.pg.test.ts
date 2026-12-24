@@ -12,8 +12,6 @@ import { addOf, cellsOf, MANY, productDiff, undoAddOf, undoOf, type Moved, type 
 import { RETURNS_DEFAULT } from "@/components/returnRules";
 
 vi.mock("../email", async (real) => ({ ...(await real<typeof import("../email")>()), emailOn: () => false, sendEmail: async () => {}, sendEmailSoon: () => {}, sendEmailBatch: async () => 200 }));
-/* the products are still saved the old way too: here their new way is open */
-vi.mock("@/components/store/kinds", async (real) => ({ ...(await real<object>()), SOON: [] }));
 
 const url = process.env.DATABASE_URL ?? "";
 const ok = process.env.LOCAL_PG === "1" && /@(127\.0\.0\.1|localhost)(:\d+)?\/\w*_test$/.test(url);

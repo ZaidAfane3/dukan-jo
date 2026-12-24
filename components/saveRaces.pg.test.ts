@@ -175,21 +175,21 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
 
   it("a change saved while the store arrives stays, a key nobody touched takes the server's, and it loads again once", async () => {
     const p = (id: number, name: string) => ({ id, name, price: 5, quantity: 3, kind: "standard", created: id });
-    const s = await signedIn({ "seen-setup": setupOf(), "seen-example": '{"name":"Old"}', "seen-other": '{"v":1}', "seen-products": [p(1, "A")], "seen-gone": "1", "seen-tab": "1" });
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-example": '{"name":"Old"}', "seen-other": '{"v":1}', "seen-example-list": [p(1, "A")], "seen-gone": "1", "seen-tab": "1" });
     await otherDevice({ "seen-other": '{"v":2}' });
     slow = 1_500;
     const t = await open("reload");
     const load = t.syncOnOpen();
     await sleep(200);
     localStorage.setItem("seen-example", '{"name":"New"}');
-    localStorage.setItem("seen-products", JSON.stringify([p(1, "A2"), p(2, "B")]));
+    localStorage.setItem("seen-example-list", JSON.stringify([p(1, "A2"), p(2, "B")]));
     localStorage.removeItem("seen-gone");
     /* another tab of this browser, whose save is its own */
     local.set(`acct:${s.a.email}:seen-tab`, "2");
     expect(await t.sendNow()).toBe("ok");
     await load;
     expect(s.here("seen-example")).toBe('{"name":"New"}');
-    expect(JSON.parse(s.here("seen-products")!)).toHaveLength(2);
+    expect(JSON.parse(s.here("seen-example-list")!)).toHaveLength(2);
     expect(s.here("seen-gone")).toBeNull();
     expect(s.here("seen-tab")).toBe("2");
     expect(s.here("seen-other")).toBe('{"v":2}');
@@ -198,12 +198,12 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     const next = await open("reload");
     await next.syncOnOpen();
     expect(reloads()).toBe(0);
-    /* the products go on from the version their own save gave: nothing comes back "stale" */
-    localStorage.setItem("seen-products", JSON.stringify([p(1, "A3"), p(2, "B")]));
+    /* the list goes on from the version their own save gave: nothing comes back "stale" */
+    localStorage.setItem("seen-example-list", JSON.stringify([p(1, "A3"), p(2, "B")]));
     localStorage.setItem("seen-example", '{"name":"New","phone":"0790000000"}');
     expect(await next.sendNow()).toBe("ok");
     expect(await server("seen-example")).toBe('{"name":"New","phone":"0790000000"}');
-    expect(JSON.parse((await server("seen-products"))!).map((x: { name: string }) => x.name)).toEqual(["A3", "B"]);
+    expect(JSON.parse((await server("seen-example-list"))!).map((x: { name: string }) => x.name)).toEqual(["A3", "B"]);
     expect(said).toEqual([]);
   }, 30_000);
 
@@ -223,16 +223,18 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect(reloads()).toBe(0);
   }, 30_000);
 
-  it("only products changed meanwhile: taken live, without the older copy", async () => {
-    const s = await signedIn({ "seen-products": [{ id: 1, name: "A", price: 5, quantity: 3, kind: "standard" }] });
+  it("only the last order number changed meanwhile: taken live, and a change made here stays", async () => {
+    const s = await signedIn({ "seen-example-list": [row(1)], "seen-order-last-number": "1003" });
+    await otherDevice({ "seen-order-last-number": "1009" });
     slow = 1_200;
     const t = await open("reload");
     const load = t.syncOnOpen();
     await sleep(100);
-    localStorage.setItem("seen-products", JSON.stringify([{ id: 1, name: "Z", price: 5, quantity: 3, kind: "standard" }]));
+    localStorage.setItem("seen-example-list", JSON.stringify([row(1), row(2)]));
     expect(await t.sendNow()).toBe("ok");
     await load;
-    expect(JSON.parse(s.here("seen-products")!)[0].name).toBe("Z");
+    expect(JSON.parse(s.here("seen-example-list")!)).toHaveLength(2);
+    expect(s.here("seen-order-last-number")).toBe("1009");
     expect(reloads()).toBe(0);
   }, 30_000);
 
@@ -437,18 +439,17 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect([(await saved("pause")).on, s.memory.kindNow("pause")!.on]).toEqual([true, true]);
   }, 60_000);
 
-  it("the last product id and order number only go up, here and on the server", async () => {
-    const s = await signedIn({ "seen-products": [], "seen-example-list": [], "seen-product-last-id": "3", "seen-order-last-number": "1003" });
-    await otherDevice({ "seen-product-last-id": "6", "seen-order-last-number": "1009" });
-    await s.pullOnlineKeys();
-    expect(s.here("seen-product-last-id")).toBe("6");
+  it("the last order number only goes up, here and on the server", async () => {
+    const s = await signedIn({ "seen-order-last-number": "1003" });
+    await otherDevice({ "seen-order-last-number": "1009" });
+    await s.pullOrderNumber();
     expect(s.here("seen-order-last-number")).toBe("1009");
-    localStorage.setItem("seen-product-last-id", "4");
+    localStorage.setItem("seen-order-last-number", "1004");
     expect(await s.sendNow()).toBe("ok");
-    expect(s.here("seen-product-last-id")).toBe("6");
-    for (const k of ["seen-product-last-id", "seen-order-last-number"]) localStorage.removeItem(k);
+    expect(s.here("seen-order-last-number")).toBe("1009");
+    localStorage.removeItem("seen-order-last-number");
     expect(await s.sendNow()).toBe("ok");
-    expect([await server("seen-product-last-id"), await server("seen-order-last-number")]).toEqual(["6", "1009"]);
+    expect(await server("seen-order-last-number")).toBe("1009");
   }, 60_000);
 
   it.each(["here", "reload"] as const)("the first item of a list, undone after its answer was lost, ends deleted (%s)", async (how) => {
@@ -639,19 +640,19 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
 
   it("a list refused as too big gives back what made it grow, and later changes are saved", async () => {
     const p = (id: number, o: object = {}) => ({ id, name: `P${id}`, price: 5, quantity: 3, kind: "standard", created: id, ...o });
-    const s = await signedIn({ "seen-setup": setupOf(), "seen-orders": [], "seen-products": [1, 2, 3].map((i) => p(i, { notes: "t".repeat(900_000) })) });
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-orders": [], "seen-example-list": [1, 2, 3].map((i) => p(i, { notes: "t".repeat(900_000) })) });
     const ns = await import("@/components/notSaved");
-    const now = () => JSON.parse(localStorage.getItem("seen-products")!) as { id: number; price: number }[];
-    localStorage.setItem("seen-products", JSON.stringify([p(4, { notes: "x".repeat(900_000) }), ...now().map((x) => (x.id === 2 ? { ...x, price: 7 } : x))]));
+    const now = () => JSON.parse(localStorage.getItem("seen-example-list")!) as { id: number; price: number }[];
+    localStorage.setItem("seen-example-list", JSON.stringify([p(4, { notes: "x".repeat(900_000) }), ...now().map((x) => (x.id === 2 ? { ...x, price: 7 } : x))]));
     expect(await s.sendNow()).toBe("refused");
     await sleep(500);
     expect(await s.sendNow()).toBe("ok");
     expect(now().map((x) => [x.id, x.price])).toEqual([[1, 5], [2, 7], [3, 5]]);
     /* still said: that one was not saved */
     expect(ns.stillNotSaved()).toEqual(["too-big"]);
-    localStorage.setItem("seen-products", JSON.stringify(now().map((x) => (x.id === 3 ? { ...x, price: 8 } : x))));
+    localStorage.setItem("seen-example-list", JSON.stringify(now().map((x) => (x.id === 3 ? { ...x, price: 8 } : x))));
     expect(await s.sendNow()).toBe("ok");
-    expect(JSON.parse((await server("seen-products"))!).map((x: { price: number }) => x.price)).toEqual([5, 7, 8]);
+    expect(JSON.parse((await server("seen-example-list"))!).map((x: { price: number }) => x.price)).toEqual([5, 7, 8]);
     expect(ns.stillNotSaved()).toEqual(["too-big"]);
   }, 60_000);
 

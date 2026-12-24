@@ -29,7 +29,6 @@ export const words = {
     "design-too-big": "Your store design was not saved: there is no room for the pictures in it. Your changes are still in the store designer on this device. Remove some of its pictures, then save again.",
     /* saved, but a picture in it is no longer on the server (app/api/store "gone") */
     "picture-gone-design": "A picture in your store design is no longer on Bastah, so customers won't see it. Choose it again in the store designer, then save.",
-    "picture-gone-product": "A product photo is no longer on Bastah, so customers won't see it. Choose it again, then save the product.",
     "picture-gone": "A picture you saved is no longer on Bastah, so it won't show. Choose it again, then save.",
     "media-full": "A picture could not be uploaded: your store's space for pictures is full. Remove some pictures to make room.",
     "background-gone": "The page background was not saved: its file is no longer on this device or can't be used. Choose it again in the store designer.",
@@ -45,7 +44,6 @@ export const words = {
     "theme-not-bought": "This theme isn't bought yet. Buy it from the Theme store to use it.",
     "no-room": "Your store is bigger than this browser can hold, so part of it is not shown here and can't be changed from here. It is all safe on Bastah. Open your store in another browser, or remove products or pictures you don't need, then reload the page.",
     "not-ready": "Not saved: your store isn't ready to go live yet. Finish what's still missing (the setup steps, a way to pay, or delivery: with your own courier, Bastah approves its proof first, or turn on pickup), then save again.",
-    "plan-products": "You've reached your plan's number of products. What you added is kept in Deleted products: restore it once there is room, or ask to upgrade.",
     "plan-next": "The next-order code isn't in your plan, so it was saved switched off.",
     "plan-video": "The background video isn't in your plan, so your store keeps the background it had.",
     waiting: "Your latest changes are not saved yet: no connection. They are kept on this device and will be saved by themselves once you are back online.",
@@ -55,7 +53,6 @@ export const words = {
     "too-big": "لم تُحفظ بعض التعديلات: امتلأت مساحة متجرك. احذف بعض المنتجات أو الصور ثم حاول مرة أخرى.",
     "design-too-big": "لم يُحفظ تصميم متجرك: لا توجد مساحة للصور التي فيه. تعديلاتك ما زالت في مصمم المتجر على هذا الجهاز. احذف بعض صور التصميم ثم احفظ مرة أخرى.",
     "picture-gone-design": "إحدى صور تصميم متجرك لم تعد موجودة لدى بسطة، فلن يراها عملاؤك. اخترها مرة أخرى في مصمم المتجر ثم احفظ.",
-    "picture-gone-product": "إحدى صور المنتجات لم تعد موجودة لدى بسطة، فلن يراها عملاؤك. اخترها مرة أخرى ثم احفظ المنتج.",
     "picture-gone": "إحدى الصور التي حفظتها لم تعد موجودة لدى بسطة، فلن تظهر. اخترها مرة أخرى ثم احفظ.",
     "media-full": "تعذّر رفع إحدى الصور: امتلأت مساحة الصور في متجرك. احذف بعض الصور لتتوفر مساحة.",
     "background-gone": "لم تُحفظ خلفية الصفحة: ملفها لم يعد على هذا الجهاز أو لا يمكن استخدامه. اخترها مرة أخرى في مصمم المتجر.",
@@ -70,7 +67,6 @@ export const words = {
     "theme-not-bought": "لم تشترِ هذا الثيم بعد. اشترِه من متجر الثيمات لتستخدمه.",
     "no-room": "متجرك أكبر مما يتسع له هذا المتصفح، فلا يظهر جزء منه هنا ولا يمكن تعديله من هنا. بياناتك كلها محفوظة لدى بسطة. افتح متجرك من متصفح آخر، أو احذف ما لا تحتاجه من المنتجات أو الصور، ثم أعد تحميل الصفحة.",
     "not-ready": "لم يُحفظ: متجرك غير جاهز للنشر بعد. أكمل ما ينقصه (خطوات الإعداد، أو طريقة دفع، أو التوصيل: مع مندوبك الخاص توافق بسطة على إثباته أولًا، أو فعّل الاستلام من المتجر)، ثم احفظ مرة أخرى.",
-    "plan-products": "وصلت إلى عدد المنتجات في باقتك. ما أضفته محفوظ في المنتجات المحذوفة: استعده حين تتوفر مساحة، أو اطلب الترقية.",
     "plan-next": "كود الطلب القادم ليس ضمن باقتك، فحُفظ متوقفًا.",
     "plan-video": "فيديو الخلفية ليس ضمن باقتك، فبقيت خلفية متجرك كما كانت.",
     waiting: "لم تُحفظ آخر تعديلاتك بعد: لا يوجد اتصال. هي محفوظة على هذا الجهاز وستُحفظ تلقائيًا عند عودة الاتصال.",
@@ -79,7 +75,6 @@ export const words = {
 };
 /* "no-room": the parts of the store this browser has no room for, by name (the rest of its keys are not named) */
 const parts: Record<string, { en: string; ar: string }> = {
-  "seen-products": { en: "products", ar: "المنتجات" },
   "seen-orders": { en: "orders you added yourself", ar: "الطلبات التي أضفتها بنفسك" },
   "seen-pages": { en: "info pages", ar: "صفحات المعلومات" },
   "seen-storefront": { en: "store design", ar: "تصميم المتجر" },
@@ -92,13 +87,13 @@ export const noRoomParts = (lang: "en" | "ar", keys: readonly string[]): string 
 /* the button to the theme store, on the theme he has not bought (ThemeStore.tsx ?theme=) */
 const buyWords = { en: "Buy it", ar: "اشترِه" };
 /* what his plan held back: the button to ask for the upgrade (components/plans.ts askPlanHref) */
-export const PLAN_ASK: Record<PlanWhy, PlanAsk> = { "plan-products": "products", "plan-next": "nextOrder", "plan-video": "backgroundVideo" };
+export const PLAN_ASK: Record<PlanWhy, PlanAsk> = { "plan-next": "nextOrder", "plan-video": "backgroundVideo" };
 /* the button to sign in, on "You were signed out" when it shows anywhere but the sign-in page */
 const signInWords = { en: "Sign in", ar: "تسجيل الدخول" };
 
-type PlanWhy = "plan-products" | "plan-next" | "plan-video";
+type PlanWhy = "plan-next" | "plan-video";
 type Why = Exclude<keyof (typeof words)["en"], "close" | "waiting" | PlanWhy>;
-const planSaid = (v: unknown): v is PlanWhy => v === "plan-products" || v === "plan-next" || v === "plan-video";
+const planSaid = (v: unknown): v is PlanWhy => v === "plan-next" || v === "plan-video";
 const said = (v: unknown): v is Why => typeof v === "string" && v !== "close" && v !== "waiting" && !planSaid(v) && v in words.en;
 /** What his plan held back, all of it: a new one joins the ones the note still shows (each once) */
 export const joinPlan = (now: readonly PlanWhy[], v: unknown): readonly PlanWhy[] => (planSaid(v) && !now.includes(v) ? [...now, v] : now);

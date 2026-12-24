@@ -1,9 +1,10 @@
-/* The discounts as a list saved one change at a time: its fields, its own op for the categories, and the uses an order
+/* The discounts as a list saved one change at a time: its fields, the names of his categories in it, and the uses an order
    of his store preview counts. (Every list op by itself: ops.test.ts. On a real Postgres: server/store/discounts.pg.test.ts.) */
 import { beforeEach, describe, expect, it } from "vitest";
 import { usesCounted, usesMoved } from "../discounts";
 import { cleanCoupon, cleanOrder, type Coupon, type Order } from "../records";
-import { categoryRenames, type CategoryItem } from "../storefront/categories";
+import type { CategoryItem } from "../storefront/categories";
+import { LIST, rowsToSend } from "./categories";
 import { readKind, rowsOf, type Row } from "./kinds";
 import { holdOver, itemDiff, itemOnTop, opRule, readOp, runOps, type Op } from "./ops";
 
@@ -126,33 +127,42 @@ describe("a discount", () => {
   });
 });
 
-describe("his categories renamed or deleted", () => {
-  const cat = (id: string, en: string): CategoryItem => ({ id, ar: "", en });
-  const send = (before: CategoryItem[], after: CategoryItem[]) => op("categories", "categories", { renames: [...categoryRenames(before, after)] });
+describe("his categories renamed or deleted (the categories' own change, categories.ts)", () => {
+  const cat = (id: string, en: string): CategoryItem => ({ id, ar: "", en, made: true });
+  const [women, kids] = [cat("c1", "Women"), cat("c2", "Kids")];
+  let categories: string;
+  /* the window's Save: the same change writes the list and every discount that names one */
+  async function save(before: CategoryItem[], after: (CategoryItem & { gone?: boolean })[]) {
+    const read = readOp(JSON.parse(JSON.stringify({ op: "list", kind: "categories", id: LIST, rows: rowsToSend(before, after) })));
+    const held = holdOver(async (key) => (key === KEY ? saved : key === "seen-categories" ? categories : null), NOW);
+    const r = await runOps(held, [read as Op], { now: NOW, facts: {} });
+    if ("no" in r) return r.no;
+    const out = await held.written();
+    for (const w of out) if (w.key === KEY) saved = w.text;
+    for (const w of out) if (w.key === "seen-categories") categories = w.text;
+    return out.map((w) => w.key).sort();
+  }
   beforeEach(async () => {
+    categories = JSON.stringify([women, kids]);
     await ask([edit(A, { applies: "cats", cats: ["Women", "Kids"] }), edit(B, { applies: "cats", cats: ["Kids"] })]);
     await ask([op("remove", B)]);
   });
 
   it("changes every discount, a deleted one too", async () => {
-    expect(await ask([send([cat("1", "Women"), cat("2", "Kids")], [cat("1", "Ladies")])])).toBe("written");
+    expect(await save([women, kids], [{ ...women, en: "Ladies" }, { ...kids, gone: true }])).toEqual(["seen-categories", KEY]);
     expect(one(A).cats).toEqual(["Ladies"]);
     await ask([op("restore", B)]);
     expect(one(B).cats).toBeUndefined();
-    expect(await ask([send([cat("3", "Shoes")], [])])).toBe("same");
   });
 
   it("two names swapped are swapped once: it is never sent again as a new change", async () => {
-    const swap = send([cat("1", "Women"), cat("2", "Kids")], [cat("1", "Kids"), cat("2", "Women")]);
-    expect(await ask([swap])).toBe("written");
+    await save([women, kids], [{ ...women, en: "Kids" }, { ...kids, en: "Women" }]);
     expect(one(A).cats).toEqual(["Kids", "Women"]);
-    expect(opRule("discounts", "categories")?.once).toBe(true);
+    expect(opRule("categories", "list")?.once).toBe(true);
   });
 
-  it("is only that", async () => {
-    const good = send([cat("1", "Women")], []);
-    for (const bad of [{ ...good, id: A }, { ...good, renames: [] }, { ...good, renames: [["a"]] }, { ...good, renames: [["", "b"]] }, { ...good, renames: [["a", ""]] }, { ...good, renames: [["a", 5]] }, { ...good, more: 1 }]) expect(await ask([bad]), JSON.stringify(bad)).toBe("not an op");
-    expect(await ask([op("add", "categories", { value: code("NEW1") })])).toBe("not an op");
+  it("no discount takes them as a change of its own", async () => {
+    expect(await ask([op("categories", "categories", { renames: [["women", null]] })])).toBe("not an op");
   });
 });
 

@@ -25,7 +25,11 @@ export async function refreshPlan(): Promise<void> {
   if (asking) return asking;
   asking = (async () => {
     let plan: MerchantPlan | null;
-    if (who === "tour") plan = (await import("./demoData")).tourPlan();
+    if (who === "tour") {
+      const [{ tourPlan }, { kindNow, ready }] = await Promise.all([import("./demoData"), import("./store/memory")]);
+      await ready("products");
+      plan = tourPlan((kindNow("products") ?? []).filter((p) => !p.deletedAt).length);
+    }
     else {
       const r = await merchantCall("/api/plan", "GET");
       plan = r?.status === 200 && r.data.result === "ok" ? (r.data as unknown as MerchantPlan) : known?.who === who ? known.plan : null;

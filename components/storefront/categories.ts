@@ -98,7 +98,7 @@ export function storeCategories(products: { category: string; categories?: strin
 }
 
 /* ---------------- his categories list (the Products page) ----------------
-   Kept in his saved data as "seen-categories" (a list merged item by item: listMerge.ts), read by the public store too
+   Kept in his saved data as "seen-categories" (store/categories.ts), read by the public store too
    (server/publicStore.ts). A product still names its categories by their words (records.ts productCategories), so
    products saved before the list, an Instagram import and an older page all keep working: a name of the list is that
    category, a name not in it is a category of its own, as before. An older list was only names: each becomes a
@@ -146,7 +146,7 @@ export function anyCategoryOf(names: string[], picked: string[] | undefined, lis
 /* ---------------- renaming and deleting categories ----------------
    A category is kept by its words in many places (a product's categories, a discount's, the design's links "cat:<name>",
    a product block's and its tabs' categories, the names a dropdown or the side menu leaves out). When his categories
-   window renames or deletes one, every such place changes the same way (ProductCategories.tsx applyCategoryChanges). */
+   window renames or deletes one, every such place changes the same way (store/categories.ts, and ProductCategories.tsx renameInDesign). */
 
 /** What became of each name of the categories of `before` once the list is `after` (by its folded words): its new name
     (renamed), or null (deleted). Names that stay as they are are not in it. */

@@ -6,7 +6,7 @@ import { cleanOrder, cleanProduct, MAX_MONEY, productProblems } from "./records"
 import { cleanSkus, lineSku, stockLeaves } from "./reportFacts";
 import { cleanLine, cleanLines, cleanText, cutText } from "./safe";
 import { cleanWords } from "./safeDesign";
-import { mergeSoldOnline, ORDER_LIMITS, priceCart, productColours, productSizes, sellableStock, sizeName, sizeTwice, soldOnline, stockNotBack, stockTaken, takeStock, unitPrice } from "./safeOrder";
+import { ORDER_LIMITS, priceCart, productColours, productSizes, sellableStock, sizeName, sizeTwice, soldOnline, stockNotBack, stockTaken, takeStock, unitPrice } from "./safeOrder";
 
 const shirt = (sizes: { name: string; quantity: number }[], more: Record<string, unknown> = {}) => ({ id: 5, name: "Shirt", price: 10, kind: "clothing", images: [], sizes, quantity: 0, ...more });
 const RLM = "\u200f";
@@ -60,9 +60,6 @@ describe("odd size names saved before they were cleaned", () => {
     expect(cleanSkus(p.skus, p)).toEqual({ "s:40": "A-40" });
     expect(lineSku(p, { size: "40" })).toBe("A-40");
     expect(soldOnline({ "<40": 2, "40": 1, "<40#c1": 3 })).toEqual({ "40": 3, "40#c1": 3 });
-    /* his older copy, saved after 2 more were sold online: exactly those 2 go */
-    const merged = mergeSoldOnline([{ ...p, soldOnline: { "<40": 1 } }], [{ ...p, soldOnline: { "40": 3 } }]) as (typeof p)[];
-    expect(productSizes(merged[0])[0].quantity).toBe(2);
   });
 });
 

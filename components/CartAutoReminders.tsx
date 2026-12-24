@@ -520,34 +520,18 @@ export function CartAutoReminders() {
 /* The platform tour's sample cart, as the server picks a real store's (server/storeCarts.ts previewCartAuto): its store's
    name and link, and its first two products for sale now, at their prices, with their pictures */
 function tourSample(): { store: string; slug: string; items: Record<string, unknown>[]; total: number } {
-  let store = "";
-  let slug = "";
-  let items: Record<string, unknown>[] = [];
-  try {
-    const setup = loadSetup();
-    store = setup?.name ?? "";
-    slug = setup?.slug ?? "";
-    const list: unknown = JSON.parse(localStorage.getItem("seen-products") ?? "[]");
-    if (Array.isArray(list))
-      items = list
-        .filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && !x.hidden)
-        .map((x) => {
-          const sizes = Array.isArray(x.sizes) ? (x.sizes as { name?: unknown; quantity?: unknown }[]) : [];
-          const size = sizes.find((z) => Number(z.quantity) > 0);
-          return { x, size, left: sizes.length ? (size ? 1 : 0) : Number(x.quantity) || 0 };
-        })
-        .filter((r) => r.left > 0)
-        .slice(0, 2)
-        .map(({ x, size }, i) => ({
-          name: String(x.name ?? ""),
-          qty: i + 1,
-          price: Number(x.sale ?? x.price) || 0,
-          ...(size && typeof size.name === "string" ? { size: size.name } : {}),
-          ...(Array.isArray(x.images) && typeof x.images[0] === "string" ? { image: x.images[0] } : {}),
-        }));
-  } catch {
-    /* the email's own sample lines */
-  }
+  const setup = loadSetup();
+  const store = setup?.name ?? "";
+  const slug = setup?.slug ?? "";
+  const items = (kindNow("products") ?? [])
+    .filter((x) => !x.hidden && !x.deletedAt)
+    .map((x) => {
+      const size = x.sizes?.find((z) => z.quantity > 0);
+      return { x, size, left: x.sizes?.length ? (size ? 1 : 0) : x.quantity };
+    })
+    .filter((r) => r.left > 0)
+    .slice(0, 2)
+    .map(({ x, size }, i) => ({ name: x.name, qty: i + 1, price: x.sale ?? x.price ?? 0, ...(size ? { size: size.name } : {}), ...(x.images?.[0] ? { image: x.images[0] } : {}) }));
   const total = roundFils(items.reduce((n, it) => n + Number(it.qty) * Number(it.price), 0));
   return { store, slug, items, total };
 }
@@ -588,7 +572,7 @@ function Preview({ t, lang, v, live, tour, languages, steps, code }: { t: Words;
   useEffect(() => {
     if (!tour) return;
     let gone = false;
-    void Promise.all([import("@/server/emailWords"), import("@/server/emailLayout")]).then(([{ reminderEmail }, { htmlOf }]) => {
+    void Promise.all([import("@/server/emailWords"), import("@/server/emailLayout"), known("products")]).then(([{ reminderEmail }, { htmlOf }]) => {
       if (gone) return;
       const s = tourSample();
       const email = reminderEmail(plang, { store: s.store, slug: s.slug, url: `https://${SITE_HOST}/${s.slug}`, items: s.items, total: s.total, auto: v, code, max: steps });

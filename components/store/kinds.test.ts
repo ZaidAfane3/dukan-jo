@@ -5,15 +5,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { demoSeed } from "@/components/demoData";
-import { ONLINE_KEYS } from "@/components/serverSync";
 import { LIST_KEYS, VERSION_KEYS } from "@/components/listMerge";
 import { INVOICE_KEY } from "@/components/ordersContent";
 import { MAINTENANCE_KEY } from "@/components/maintenance";
 import { STORE_QR_KEY } from "@/components/storeQr";
-import { ONLINE_KEYS as SERVER_ONLINE_KEYS } from "@/server/storeOrders";
 import { VERSIONED } from "@/server/store/rules/lists";
 import { applyChange, onTop, readChange, type Change } from "./apply";
-import { KIND_KEYS, KIND_NAMES, keyOf, KINDS, LISTS, ONE, readKind, SOON, type Kind, type ListKind, type ListRule, type Lists, type Row } from "./kinds";
+import { KIND_KEYS, KIND_NAMES, keyOf, KINDS, LISTS, ONE, readKind, SERVER_KEYS, SOON, type Kind, type ListKind, type ListRule, type Lists, type Row } from "./kinds";
 import "@/components/oldEngineKeys";
 
 /* a save let through its first checks asks the database: no test here has one */
@@ -38,7 +36,7 @@ describe.each(ALL.filter((k) => !SOON.includes(k)))("%s", (kind) => {
   });
 
   it("is in none of the old engine's lists", () => {
-    const lists: Record<string, Iterable<string>> = { ONLINE_KEYS, SERVER_ONLINE_KEYS, LIST_KEYS, VERSION_KEYS };
+    const lists: Record<string, Iterable<string>> = { LIST_KEYS, VERSION_KEYS };
     for (const [name, list] of Object.entries(lists)) expect([...list], name).not.toContain(key);
     expect(VERSIONED(key)).toBe(false);
   });
@@ -48,6 +46,11 @@ describe.each(ALL.filter((k) => !SOON.includes(k)))("%s", (kind) => {
     expect(readKind(kind, textOf(kind, v))).toEqual(v);
     expect(readKind(kind, "{broken")).toEqual(v);
   });
+});
+
+it("the server's own numbers are refused by the whole-copy save too", async () => {
+  for (const key of SERVER_KEYS) for (const body of [{ set: { [key]: "9" } }, { remove: [key] }]) expect(await saveStore({ id: "1" }, body, true)).toEqual({ status: 400, body: { result: "invalid" } });
+  expect(SERVER_KEYS).toContain("seen-product-last-id");
 });
 
 it("a key that is no kind still goes through that save", async () => {

@@ -37,12 +37,7 @@ export const dynamic = "force-dynamic";
    theme he did not buy are taken out of it (components/themeLooks.ts stripPaidLooks, as the public store does), the
    kept value coming back in "rewritten".
 
-   Store orders: customers' orders on the public store take stock out of the saved products on the server, and
-   count them as online sales on each product (server/storeOrders.ts). A save of the products carries the counts of the copy it was made from, so the orders that copy has not seen are taken
-   again from it before it is kept (mergeOnlineSales): a save from an older copy (another tab, a page left open) can't
-   put back stock that was sold. The kept value comes back in "rewritten", so the browser keeps it too. GET answers
-   "rev", the newest store order, so the browser knows when to fetch the products again (serverSync.ts). The last order
-   number given (components/orderNumbers.ts) is raised by store orders on the server: a save keeps the higher of the two
+   The last order number given (components/orderNumbers.ts) is raised by store orders on the server: a save keeps the higher of the two
    (the kept value comes back in "rewritten"). */
 
 const MAX_BODY = 8_000_000;

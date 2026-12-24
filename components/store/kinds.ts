@@ -1,5 +1,6 @@
 import { MAINTENANCE_KEY, maintenanceText } from "../maintenance";
 import { INVOICE_KEY, type InvoiceSettings } from "../ordersContent";
+import { PRODUCT_LAST_ID } from "../productIds";
 import { cleanInvoice, cleanReminder, money, recordId, type Coupon, type Product, type Reminder } from "../records";
 import { cleanQrPrefs, STORE_QR_KEY, type StoreQrPrefs } from "../storeQr";
 import type { CategoryItem } from "../storefront/categories";
@@ -141,9 +142,9 @@ export const LISTS: { readonly [K in ListKind]: ListRule<Lists[K]> } = {
 
 /** Written here already, still saved the old way: the whole save (PUT /api/store) takes them, the two routes of the kinds
     refuse them */
-export const SOON: readonly Kind[] = ["design", "draft", "pages", "themes", "themeFilters", "products", "categories", "igDraft", "orders", "reports"];
+export const SOON: readonly Kind[] = ["design", "draft", "pages", "themes", "themeFilters", "orders", "reports"];
 /** The server's own numbers: no kind, refused by the whole save, never sent to a page */
-export const SERVER_KEYS: readonly string[] = [];
+export const SERVER_KEYS: readonly string[] = [PRODUCT_LAST_ID];
 
 export const KIND_NAMES = Object.keys(KINDS) as OneKind[];
 const LIST_NAMES = Object.keys(LISTS) as ListKind[];

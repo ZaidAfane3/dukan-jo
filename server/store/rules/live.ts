@@ -13,7 +13,7 @@ import { sellPlatform } from "@/server/storeOrders";
 import type { KindServer, No, Tx } from "../change";
 import { savedValues } from "../values";
 import { parsed, type Client, type Entry, type Refusal, type Save } from "./context";
-import { handOver, hasProduct } from "./setup";
+import { handOver } from "./setup";
 
 /** the keys that decide whether the store is live and ready to sell */
 export const LIVE_KEYS = ["seen-setup", "seen-storefront", MAINTENANCE_KEY];
@@ -53,11 +53,9 @@ export async function liveRule(s: Save, client: Client, platform: SellPlatform):
   if (firstSave && !pausedIn(before(MAINTENANCE_KEY)) && !(await readSetting("setup_auto_open", client)).on)
     set.push([MAINTENANCE_KEY, maintenanceText({ on: true, ready: true, message: { en: "", ar: "" } })]);
   const afterSetup = setupIn(after("seen-setup"));
-  /* the two steps this save finishes itself, written once it is kept: the design (below) and his first product
-     (rules/setup.ts productStep) */
-  const [design, products] = ["seen-storefront", "seen-products"].map((k) => set.find(([x]) => x === k)?.[1]);
+  /* the step this save finishes itself, written once it is kept: the design (below) */
+  const design = set.find(([k]) => k === "seen-storefront")?.[1];
   if (afterSetup && design !== undefined) afterSetup.done[STEP.design] = true;
-  if (afterSetup && products !== undefined && hasProduct(products)) afterSetup.done[STEP.product] = true;
   const beforeSetup = setupIn(before("seen-setup"));
   /* an approval from before approvals kept their courier is tied to the courier saved until now (or to none when he
      had no own courier saved), so a setup changing to another courier is checked as needing a new proof */
