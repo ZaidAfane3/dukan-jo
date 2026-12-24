@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { emailKey, open, phoneKey, PRIVATE_PARAMS, seal, sealDeep } from "./crypto";
+import { emailKey, open, phoneKey, PRIVATE_PARAMS, RECOVERY_MARK, recoveryKey, seal, sealDeep } from "./crypto";
 
 /* Runs once each time the server starts (from db()), after the tables exist: seals every private value still stored
    as plain text (rows written before encryption existed), gives every account, staff member and theme developer their
@@ -33,7 +33,7 @@ const SEALED: { table: string; key: string[]; cols: string[] }[] = [
 ];
 
 /** What this file seals, as text: db() runs the start-up setup again whenever it changes (server/db.ts SETUP_KEY) */
-export const ENCRYPT_PLAN = JSON.stringify([SEALED, PRIVATE_PARAMS]);
+export const ENCRYPT_PLAN = JSON.stringify([SEALED, PRIVATE_PARAMS, RECOVERY_MARK]);
 
 export async function encryptOldRows(pool: Pool): Promise<void> {
   const c = await pool.connect();
@@ -87,6 +87,10 @@ export async function encryptOldRows(pool: Pool): Promise<void> {
     for (const r of st.rows) await c.query(`UPDATE staff SET email_hash = $2 WHERE id = $1`, [r.id, emailKey(open(r.email))]);
     const dev = await c.query(`SELECT id, email FROM developers WHERE email_hash IS NULL`);
     for (const r of dev.rows) await c.query(`UPDATE developers SET email_hash = $2 WHERE id = $1`, [r.id, emailKey(open(r.email))]);
+
+    /* recovery codes kept without the server's key are keyed, so they still work (locked: one used meanwhile stays used) */
+    const rec = await c.query(`SELECT id, totp_recovery FROM accounts WHERE EXISTS (SELECT 1 FROM unnest(totp_recovery) h WHERE h NOT LIKE '${RECOVERY_MARK}%') FOR UPDATE`);
+    for (const r of rec.rows) await c.query(`UPDATE accounts SET totp_recovery = $2 WHERE id = $1`, [r.id, (r.totp_recovery as string[]).map((h) => (h.startsWith(RECOVERY_MARK) ? h : recoveryKey(String(r.id), h)))]);
 
     await c.query(`
       CREATE UNIQUE INDEX IF NOT EXISTS accounts_email_hash ON accounts (email_hash);

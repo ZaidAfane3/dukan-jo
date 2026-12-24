@@ -1,6 +1,6 @@
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import type { PoolClient } from "pg";
-import { blind } from "./crypto";
+import { recoveryKey } from "./crypto";
 import { db } from "./db";
 
 /* Recovery codes for a merchant's 2-step sign-in: 10 one-time codes given when 2-step sign-in is turned on, so losing
@@ -14,7 +14,7 @@ const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const COUNT = 10;
 
 /** What is kept of an account's code (as typedRecovery gives it) */
-export const recoveryHash = (accountId: string, code: string) => blind(`recovery:${accountId}:${code}`);
+export const recoveryHash = (accountId: string, code: string) => recoveryKey(accountId, createHash("sha256").update(code).digest("hex"));
 
 /** A code as typed, made comparable: upper case, without spaces or dashes, Arabic digits as Latin. "" if it can't be one. */
 export function typedRecovery(v: unknown): string {
