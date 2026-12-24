@@ -3,12 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { isStaffPage } from "./diwan/nav";
-import { merchantCall } from "./merchantApi";
 import { PopStyle, usePopupKeys } from "./popupOver";
 import { onPopupSlot, popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { serverMode } from "./notifications";
 import { usePrefs } from "./Prefs";
-import { askDocuments, documentsChanged } from "./proofStatus";
+import { askDocuments, rejectionSeen } from "./proofStatus";
 
 /* When Bastah's team rejects a document the merchant sent (Diwan: Documents), the merchant is told in a pop-up the next
    time a dashboard page opens: which document, the reason the team wrote, and what to do next (send a new one, or
@@ -108,8 +107,7 @@ export function DocumentRejected() {
 
   /* read: marked on the server, the tab's pop-up place is free again, and Bastah's pop-up waiting behind it shows now */
   const done = () => {
-    if (doc) void merchantCall(`/api/documents/${doc.id}`, "POST", { action: "seen" });
-    documentsChanged();
+    if (doc) rejectionSeen(doc.id);
     holds.current.on = false;
     popupSlot.doc = false;
     popupSlot.open = false;

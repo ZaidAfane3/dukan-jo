@@ -51,6 +51,12 @@ export function askDocuments(): Promise<Documents> {
 }
 /** One of them changed here: the next part that needs them asks again */
 export const documentsChanged = () => void (last = null);
+/** The merchant read why this one was rejected. His press may open another page, which asks at once: an answer from before
+    the server had noted it is not shared, or the pop-up would come up a second time. */
+export function rejectionSeen(id: string) {
+  documentsChanged();
+  void merchantCall(`/api/documents/${id}`, "POST", { action: "seen" }).then(documentsChanged);
+}
 
 /** Reads his courier proofs from the server again (nothing in the tour or signed out) */
 export async function refreshProofs(): Promise<void> {

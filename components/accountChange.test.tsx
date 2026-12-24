@@ -41,7 +41,7 @@ const { installAccounts, signInAs } = await import("./demoSandbox");
 const { onAccountChange } = await import("./accountChange");
 const badges = await import("./merchantBadges");
 const bell = await import("./notifications");
-const { askDocuments, documentsChanged, refreshProofs, useProofs } = await import("./proofStatus");
+const { askDocuments, documentsChanged, refreshProofs, rejectionSeen, useProofs } = await import("./proofStatus");
 const { notBought, refreshThemeAccess } = await import("./themes");
 const { sendNewPicture, uploadImage } = await import("./media");
 const { NOTE } = await import("./session");
@@ -184,6 +184,19 @@ describe("another account on the same tab", () => {
     late(of());
     await old;
     expect(renderToString(<Proofs />)).toContain("0");
+  });
+
+  it("a rejection just read is not told again by a page opened with the same press", async () => {
+    let seen = false;
+    let noted = () => {};
+    answers["/api/documents/7"] = () => new Promise<Response>((r) => (noted = () => ((seen = true), r(json({ result: "ok" })))));
+    answers["/api/documents"] = () => json({ documents: [{ id: "7", kind: "courier_proof", status: "rejected", rejectionSeen: seen, createdAt: "" }] });
+    rejectionSeen("7");
+    /* the next page's bar asks before the server has noted it; its pop-up asks a moment later */
+    expect((await askDocuments())?.[0].rejectionSeen).toBe(false);
+    noted();
+    await settle();
+    expect((await askDocuments())?.[0].rejectionSeen).toBe(true);
   });
 
   it("the same picture is sent again for B, never given A's address", async () => {
