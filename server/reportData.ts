@@ -4,6 +4,7 @@ import { cleanInvoice } from "@/components/records";
 import { handOrderMoves, stockLeaves, stockMoves, taxRegistered, type StockMove } from "@/components/reportFacts";
 import { cleanOrder } from "@/components/records";
 import { sizeName } from "@/components/safeOrder";
+import { isRemoved, rowsOf } from "@/components/store/kinds";
 import { factsOf, type HistoryRow, type RefundRow } from "@/components/orderHistory";
 import { cleanPartLines, type OrderFacts, type PartLine } from "@/components/orderFacts";
 import type { CountedOrder } from "@/components/storeNumbers";
@@ -247,9 +248,9 @@ export async function stockAt(c: Q, accountId: string | number, at: number): Pro
   before.rows.sort((a, b) => Number(a.id) - Number(b.id));
   const leaves = new Map<string, { productId: number; stock: number | null }>();
   /* now: every counted stock of his products */
-  const products = parse(saved);
+  const products = rowsOf(saved).filter((p) => !isRemoved(p));
   const live = new Set<number>();
-  for (const l of stockLeaves(products ?? []).values()) {
+  for (const l of stockLeaves(products).values()) {
     leaves.set(key(l.productId, l.size, l.colour), { productId: l.productId, stock: l.stock });
     live.add(l.productId);
   }

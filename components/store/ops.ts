@@ -1,10 +1,13 @@
 import { VALUE_MAX } from "../listMerge";
 import type { readyToSell } from "../safeOrder";
 import { applyChange, readChange, type Change } from "./apply";
-import { renameCategories } from "./categoryNames";
+import { categoryOps, productHolder } from "./categories";
+import { HOLDERS, renameCategories } from "./categoryNames";
 import { designOps, draftOps, pagesOps, themesOps, type DesignFacts } from "./design";
+import { draftHolder, draftOps as igDraftOps, type DraftFacts } from "./igDraft";
 import { applySet, groupsDiff, hasExactly, isObject, same, TEMP_ID, tempId, wholeGroups, withSet } from "./item";
 import { isKind, isList, isRemoved, itemOf, keyOf, KINDS, LISTS, listOf, readKind, rowsOf, type ItemSet, type Kind, type Kinds, type ListKind, type ListRule, type Lists, type One, type OneKind, type Row } from "./kinds";
+import { productOps, type ProductFacts } from "./products";
 import { setupOps } from "./setup";
 
 export { applySet, tempId };
@@ -32,7 +35,7 @@ export type Held = {
 /** What decides whether a store can sell (safeOrder.ts readyToSell) */
 export type SellPlatform = Parameters<typeof readyToSell>[1];
 /** What Bastah has on, read before the change starts. Each step adds its lines. */
-export type Facts = { platform?: SellPlatform; design?: DesignFacts };
+export type Facts = { platform?: SellPlatform; design?: DesignFacts } & ProductFacts & DraftFacts;
 export type Ctx = { now: number; facts: Facts };
 /** `outcomes`: only the ids that were not simply done, each with a word (sent as { word: ids }) */
 export type Did = { outcomes?: Record<string, string>; data?: Record<string, unknown> };
@@ -58,6 +61,9 @@ export const OPS: { readonly [K in Kind]?: Readonly<Record<string, OpRule>> } = 
   draft: draftOps,
   pages: pagesOps,
   themes: themesOps,
+  products: productOps,
+  categories: categoryOps([productHolder, draftHolder, ...HOLDERS]),
+  igDraft: igDraftOps,
 };
 
 const setOne: OpRule = {

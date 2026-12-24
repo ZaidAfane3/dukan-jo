@@ -606,6 +606,8 @@ export async function receiveReturn(accountId: string, id: string, stock: unknow
       await c.query(`UPDATE store_orders SET items = $3, updated_at = now() WHERE id = $1 AND account_id = $2`, [o.storeOrderId, accountId, JSON.stringify(plainDeep(items))]);
     }
     await c.query(`UPDATE order_returns SET status = 'received', lines = $2, received_at = now(), updated_at = now() WHERE id = $1`, [id, JSON.stringify(next)]);
+    /* his products changed (store/values.ts bumpRev) */
+    if (moved) await bumpRev(c, accountId);
     return { result: "ok", moved, ...(notBack.length ? { notBack } : {}) };
   });
 }
@@ -630,7 +632,7 @@ export async function refundReturn(accountId: string, id: string, body: Record<s
       const was: StatusWas = { status: "" };
       const s = await changeStatusIn(c, accountId, o.storeOrderId, "refunded", { alerts: [], was, byReturn: true });
       if (s.result !== "ok") throw new Error(`the returned order could not become refunded (${s.result})`);
-      if (was.uses) await bumpRev(c, accountId);
+      if (was.uses || s.moved) await bumpRev(c, accountId);
     }
     return { result: "ok", full };
   });

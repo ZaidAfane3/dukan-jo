@@ -6,7 +6,7 @@ import { discountAllowed, discountTerms, freeDeliveryShown, priceDiscounts, runn
 import { cleanLine, cutText, safeStoredImage, shownName, SLUG_RULE } from "@/components/safe";
 import { storeClock } from "@/components/publicStore";
 import { latin } from "@/components/digits";
-import { cleanCategoryList } from "@/components/storefront/categories";
+import { isRemoved, readKind } from "@/components/store/kinds";
 import { cleanSetup } from "@/components/safeAccount";
 import { maskEmail } from "@/components/safeEmail";
 import { roundFils, keptMoney } from "@/components/moneyText";
@@ -497,7 +497,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       code: couponCode.trim() || undefined,
       lines: priced.items.map((it) => ({ id: it.id, qty: it.qty, price: it.price, cats: cats.get(it.id) ?? [] })),
       /* his categories list: a discount on categories covers a product saved with either name of one (as the cart reads it) */
-      catList: cleanCategoryList(parse(data.get("seen-categories"))),
+      catList: readKind("categories", data.get("seen-categories") ?? null),
       /* free delivery covers the standard speed, and those of his own courier's options he chose (safeOrder freeKeys);
          another speed is charged its price, so its free delivery discounts don't apply and count no use */
       delivery: ships && v.fulfil === "delivery" && freeCovers(freeKeys(checkoutShipMode(setup), setup?.shipping, ship.rules), speed),
@@ -1095,9 +1095,11 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
   const told = (it: { name: string; qty: number; size?: string; colour?: LineColour; gone?: true }): StockLine => ({ name: it.name, qty: it.qty, ...(it.gone ? { gone: true } : {}), ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: { ar: it.colour.ar, en: it.colour.en } } : {}) });
   const products = parse(await savedValue(c, accountId, "seen-products", "hold"));
   if (!Array.isArray(products) || !lines.length) return { ok: true, items: null, notBack: [], alerts: [] };
+  /* one deleted for good has nothing to take; it gets its pieces back, in case he brings it back */
+  const live = products.filter((p) => !(isObj(p) && isRemoved(p)));
   if (take) {
     /* a new take records anew what each colour gives (none kept from an earlier take) */
-    const taken = stockTaken(products, lines.map(({ tookColours: _was, ...it }) => it));
+    const taken = stockTaken(live, lines.map(({ tookColours: _was, ...it }) => it));
     if (strict && taken.short.length) return { ok: false, short: taken.short.map(told) };
     const after = takeStock(products, taken.lines.map((it) => ({ ...it, qty: it.took })), { online: true });
     await changeValue(c, accountId, "seen-products", JSON.stringify(after));
@@ -1117,7 +1119,7 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
     return { ok: true, items: JSON.stringify(plainDeep(next)), notBack: [], alerts };
   }
   /* given back with a quantity below zero (safeOrder takeStock): exactly what each line took */
-  const notBack = stockNotBack(products, lines).map((it) => told({ ...it, qty: it.took }));
+  const notBack = stockNotBack(live, lines).map((it) => told({ ...it, qty: it.took }));
   const back = takeStock(products, lines.map((it) => ({ ...it, qty: -it.took })), { online: true });
   await changeValue(c, accountId, "seen-products", JSON.stringify(back));
   if (history) await noteStockMoves(c, accountId, stockMoves(products, back, idsOf(lines)), stockReasonFor(false, history.status), history);
@@ -1146,7 +1148,8 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
   const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
     const r = await changeStatusIn(c, accountId, serverId, status as StatusKey, { from, alerts, was });
-    if (was.uses) await bumpRev(c, accountId);
+    /* his products or his discounts' uses changed: the number of it last, as every other change of the store waits for it */
+    if (was.uses || (r.result === "ok" && r.moved)) await bumpRev(c, accountId);
     return r;
   });
   if (done.result === "ok") {
@@ -1248,6 +1251,7 @@ export async function confirmStoreOrderPayment(accountId: string, serverId: stri
     await giveNextCode(c, accountId, serverId);
     /* a card or CliQ order counts from its payment, so it can be the one that used the last free order */
     freeUsed = await noteFreeUsed(accountId, c);
+    if (!held) await bumpRev(c, accountId);
     return { result: "ok", notBack: [], moved: !held };
   });
   if (done.result === "ok") {

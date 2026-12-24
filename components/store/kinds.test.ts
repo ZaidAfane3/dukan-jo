@@ -63,7 +63,11 @@ describe("read twice gives the same", () => {
   /* what a field may hold that is not one for it, or not as it is kept */
   const ODD: unknown[] = [null, true, false, 0, -1, 3.7, 1e12, "", "abc", "  a \u00a0 b ", "12", "x".repeat(5000), "ض ".repeat(3000), [], ["a", "a", null, 5], [{}], {}, { id: 1 }, "data:image/png;base64,AAAA", "/media/1", "#ABCDEF"];
   const seeds = [demoSeed("ar").local, demoSeed("en").local];
-  const saved = (kind: Kind) => seeds.flatMap((s) => (s[keyOf(kind)] ? [JSON.parse(s[keyOf(kind)]) as unknown] : []));
+  /* the tour has no import going on, and its categories are the ones its products name */
+  const POST = { id: "17900000000000001", urls: ["https://scontent.cdninstagram.com/a.jpg", "https://scontent.cdninstagram.com/b.jpg"], order: [1, 0], type: "CAROUSEL_ALBUM", name: "Oud", price: "12.50", sale: "", quantity: "5", unlimited: false, description: "Two\nlines", categories: ["Oud"], edited: true };
+  const CATEGORIES = [{ id: "n:oud", ar: "عود", en: "Oud", made: true }, { id: "naaaaaaaaa", ar: "", en: "Musk", main: "n:oud" }];
+  const MORE: Partial<Record<Kind, unknown[]>> = { igDraft: [[POST]], categories: [CATEGORIES] };
+  const saved = (kind: Kind) => MORE[kind] ?? seeds.flatMap((s) => (s[keyOf(kind)] ? [JSON.parse(s[keyOf(kind)]) as unknown] : []));
 
   it.each(KIND_NAMES)("%s", (kind) => {
     const { read, write } = KINDS[kind] as { read: (v: unknown) => unknown; write: (v: unknown) => string };

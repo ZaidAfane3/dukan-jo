@@ -1,9 +1,17 @@
 import { lastOrderNumber } from "@/components/orderNumbers";
 import { PRODUCT_LAST_ID } from "@/components/productIds";
-import { productsWithin, type StorePlan } from "@/server/plans";
+import { productProblems, type Product, type ProductProblem } from "@/components/records";
+import { stockMoves } from "@/components/reportFacts";
+import { inBin } from "@/components/safeOrder";
+import { same } from "@/components/store/item";
+import type { ProductFacts } from "@/components/store/products";
+import { planOf, productsWithin, type StorePlan } from "@/server/plans";
 import { keepAlertsWhenOff } from "@/server/productAlerts";
 import { keepProductColours } from "@/server/productColours";
+import { noteStockMoves } from "@/server/reportData";
+import { readSetting } from "@/server/settings";
 import { bigStockUnlimited, mergeOnlineSales, sizesNamedTwice } from "@/server/storeOrders";
+import type { No, Tx } from "../change";
 import { savedValue } from "../values";
 import type { Client, Entry, Refusal, Save } from "./context";
 
@@ -43,4 +51,54 @@ export async function productIdRule({ a, sent, rewritten }: Save, client: Client
       rewritten[PRODUCT_LAST_ID] = String(stored);
     }
   }
+}
+
+/* ---------------- one change at a time (server/store/change.ts) ---------------- */
+
+/** What Diwan has off: the fields a page sends of it are left out (components/store/products.ts applyProduct) */
+export async function productAhead(): Promise<ProductFacts> {
+  const [alerts, colours] = await Promise.all([readSetting("product_alerts"), readSetting("product_colours")]);
+  return { alertsOff: !alerts.on, coloursOff: !colours.on };
+}
+
+/* what each check of the form looks at */
+const LOOKS_AT: Record<ProductProblem, (p: Product) => unknown> = {
+  name: (p) => p.name,
+  price: (p) => p.price,
+  sale: (p) => [p.price, p.sale],
+  images: (p) => p.images,
+  quantity: (p) => [p.kind, p.unlimited, p.quantity],
+  sizes: (p) => [p.kind, p.sizes?.map((z) => z.name)],
+};
+/* What is wrong with a product after this change, or null. One saved before with something missing may still change
+   something else, and one that is not on show may lack its price or name, as an imported one does. */
+function wrongIn(before: Product | null, next: Product): ProductProblem | null {
+  /* back from being deleted for good: it is in the bin, as it was */
+  if (!before && inBin(next)) return null;
+  const found = productProblems(next).filter((x) => (!before || !same(LOOKS_AT[x](before), LOOKS_AT[x](next))) && !(before && next.hidden && (x === "price" || x === "name")));
+  return found[0] ?? (before?.hidden && !next.hidden && next.price === null ? "price" : null);
+}
+
+/** His products after a request: what his plan has room for, and what the form asks of each */
+export async function productRule(t: Tx): Promise<No | null> {
+  const touched = t.touched("products");
+  /* only what comes into the store needs room: a plan with less takes nothing away */
+  const live = (p: Product | null) => (p && !inBin(p) ? 1 : 0);
+  const more = touched.reduce((n, x) => n + live(x.next) - live(x.before), 0);
+  if (more > 0) {
+    const limit = (await planOf(t.a.id, t.client)).limits.products;
+    if ((await t.held.rows("products")).filter((p) => !inBin(p)).length > limit) return { status: 409, body: { result: "plan", limit } };
+  }
+  for (const { id, before, next } of touched) {
+    const why = next && wrongIn(before, next);
+    if (why) return { status: 400, body: { result: "invalid", id, why } };
+  }
+  return null;
+}
+
+/** Each stock that changed, in the stock history (server/reportData.ts) */
+export async function productKept(t: Tx): Promise<void> {
+  const touched = t.touched("products");
+  const all = (side: "before" | "next") => touched.flatMap((x) => x[side] ?? []);
+  await noteStockMoves(t.client, t.a.id, stockMoves(all("before"), all("next")), "edit");
 }

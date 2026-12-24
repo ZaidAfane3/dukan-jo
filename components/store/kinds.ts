@@ -1,10 +1,14 @@
 import { MAINTENANCE_KEY, maintenanceText } from "../maintenance";
 import { INVOICE_KEY, type InvoiceSettings } from "../ordersContent";
-import { cleanInvoice, cleanReminder, money, recordId, type Coupon, type Reminder } from "../records";
+import { cleanInvoice, cleanReminder, money, recordId, type Coupon, type Product, type Reminder } from "../records";
 import { cleanQrPrefs, STORE_QR_KEY, type StoreQrPrefs } from "../storeQr";
-import { discountList } from "./discounts";
-import { setupKind, type SetupValue } from "./setup";
+import type { CategoryItem } from "../storefront/categories";
+import { categoryList } from "./categories";
 import { designRule, draftRule, pagesRule, themeFiltersRule, themesRule, type DesignValue, type DraftValue, type PagesValue, type ThemeFilters, type ThemesValue } from "./design";
+import { discountList } from "./discounts";
+import { draftList, type DraftItem } from "./igDraft";
+import { productList } from "./products";
+import { setupKind, type SetupValue } from "./setup";
 
 /* THE KINDS A STORE SAVES, the ones that go one change at a time (POST /api/store/change/<kind>/<id>): what each looks
    like, how it is read from the saved text and written back, and which of its fields a page may set. The server, the
@@ -38,6 +42,10 @@ export type Lists = {
   /** the reminders to buy again */
   repurchase: Reminder;
   discounts: Coupon;
+  products: Product;
+  categories: CategoryItem;
+  /** the posts of the Instagram import he is about to add */
+  igDraft: DraftItem;
 };
 export type OneKind = keyof One;
 export type ListKind = keyof Lists;
@@ -118,11 +126,14 @@ export const LISTS: { readonly [K in ListKind]: ListRule<Lists[K]> } = {
   reminders: reminderList("seen-reminders"),
   repurchase: reminderList("seen-repurchase"),
   discounts: discountList,
+  products: productList,
+  categories: categoryList,
+  igDraft: draftList,
 };
 
 /** Written here already, still saved the old way: the whole save (PUT /api/store) takes them, the two routes of the kinds
     refuse them */
-export const SOON: readonly Kind[] = ["design", "draft", "pages", "themes", "themeFilters"];
+export const SOON: readonly Kind[] = ["design", "draft", "pages", "themes", "themeFilters", "products", "categories", "igDraft"];
 /** The server's own numbers: no kind, refused by the whole save, never sent to a page */
 export const SERVER_KEYS: readonly string[] = [];
 

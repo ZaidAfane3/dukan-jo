@@ -25,6 +25,7 @@ const client = {
       const keys = (values[1] as string[]) ?? [];
       return { rows: keys.filter((k) => k in fake.stored).map((k) => ({ key: k, value: fake.stored[k] })) };
     }
+    if (/INSERT INTO store_rev/.test(sql)) return { rows: [{ rev: 1 }], rowCount: 1 };
     return { rows: [], rowCount: 0 };
   },
   release: () => {},
