@@ -104,12 +104,16 @@ export async function askGuide(): Promise<number | null> {
 
 /* ---------------- moving through it ---------------- */
 
+/* the step the server was last told, and whose: moving to a step shows it twice, by the button and as its page opens */
+let told = "";
 function show(step: number) {
   const name = who();
   if (guide?.step !== step || guide.ask) set({ step, ask: false });
   write(() => sessionStorage, RUNNING + (name ?? ""), "1");
   /* never waited for: a step the server misses only makes "Continue" start earlier */
-  if (name && !ended(name)) void post({ step });
+  if (!name || ended(name) || told === `${name} ${step}`) return;
+  told = `${name} ${step}`;
+  void post({ step });
 }
 
 /** Opens it by itself: from the first step, or asking to go on from where he was */

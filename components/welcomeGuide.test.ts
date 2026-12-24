@@ -113,7 +113,13 @@ describe("the nine steps", () => {
 describe("going through it", () => {
   it("next to the end: each step is told to the server, then it ended", async () => {
     guide.openGuide(1);
-    for (let i = 2; i <= 9; i++) guide.guideTo(i, push);
+    for (let i = 2; i <= 9; i++) {
+      guide.guideTo(i, push);
+      /* its page opens */
+      const [path, search = ""] = GUIDE_PAGES[i - 1].href.split("?");
+      guide.guideArrives(path, search && `?${search}`);
+    }
+    expect(sent).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map((step) => ({ step })));
     expect(push.mock.calls.map(([href]) => href)).toEqual(GUIDE_PAGES.slice(1).map((p) => p.href));
     expect(guide.guideNow()).toEqual({ step: 9, ask: false });
     guide.endGuide("done");

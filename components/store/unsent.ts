@@ -1,9 +1,10 @@
 import { demoActive, signedInAs } from "../demoSandbox";
+import { keysIn } from "../pageStorage";
 import { isObject, same } from "./item";
 
 /* UNSENT WORK: what he made and Bastah's server could not take (no connection, too big, the page closing), kept in this
-   browser. The designer and the long forms write it at once, and offer it when he comes back, as work not saved yet. It is
-   never sent by itself: nothing here sends, and only his own Save does.
+   browser. The designer writes it at once, and offers it when he comes back, as work not saved yet. It is never sent by
+   itself: nothing here sends, and only his own Save does.
 
    It is one account's ("bastah-unsent:<email>"): only the key of the account signed in is ever read, so another account in
    this browser never sees it. The tour and a guest keep none: their store is in this browser already. */
@@ -19,10 +20,9 @@ const place = (): string | null => {
   return who ? UNSENT + who : null;
 };
 
-/* all of this account's, by what each is of ("design", "product:12") */
-function all(): Record<string, Unsent> {
+/* all of this account's (or of the one this key names), by what each is of ("design", "product:12") */
+function all(key = place()): Record<string, Unsent> {
   try {
-    const key = place();
     const saved: unknown = key ? JSON.parse(window.localStorage.getItem(key) ?? "null") : null;
     if (!isObject(saved)) return {};
     return Object.fromEntries(Object.entries(saved).filter((e): e is [string, Unsent] => isObject(e[1]) && typeof e[1].v === "string" && Object.hasOwn(e[1], "value")));
@@ -74,4 +74,13 @@ export function dropOnceKept(item: string): (all?: boolean) => void {
 }
 
 /** Whether this account has unsent work here: a log out takes it away, so it asks first */
-export const hasUnsent = (): boolean => Object.values(all()).some((x) => x.value !== null);
+export const hasUnsent = (key?: string): boolean => Object.values(all(key)).some((x) => x.value !== null);
+
+/** The same once he was signed out: this browser keeps only the last account's (forgetAccount.ts) */
+export function unsentLeft(): boolean {
+  try {
+    return keysIn(window.localStorage).some((k) => k.startsWith(UNSENT) && hasUnsent(k));
+  } catch {
+    return false;
+  }
+}

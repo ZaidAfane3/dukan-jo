@@ -6,18 +6,21 @@ import { ACCOUNT_MARK, SIGNED_OUT_NOTE, SIGNED_OUT_OTHER_DEVICE } from "./accoun
 import { CoverScreen } from "./OtherTabScreen";
 import { pageTab } from "./pageStorage";
 import { usePrefs } from "./Prefs";
+import { unsentLeft } from "./store/unsent";
 
 export const words = {
   en: {
     title: "Your account was opened on another device",
-    body: "Bastah works on one device and one browser at a time, so you were signed out here. Changes that weren't saved yet are kept in this browser.",
+    body: "Bastah works on one device and one browser at a time, so you were signed out here.",
+    kept: "Changes that weren't saved yet are kept in this browser.",
     safe: "If this wasn't you, sign in again and change your password in Settings.",
     again: "Sign in again",
     foot: "Signing in here signs the other device out.",
   },
   ar: {
     title: "فُتح حسابك على جهاز آخر",
-    body: "تعمل بسطة على جهاز واحد ومتصفح واحد في كل مرة، لذلك سُجّل خروجك من هنا. التعديلات التي لم تُحفظ بعد باقية في هذا المتصفح.",
+    body: "تعمل بسطة على جهاز واحد ومتصفح واحد في كل مرة، لذلك سُجّل خروجك من هنا.",
+    kept: "التعديلات التي لم تُحفظ بعد باقية في هذا المتصفح.",
     safe: "إن لم تكن أنت من فتحه، فسجّل الدخول مجددًا وغيّر كلمة المرور من الإعدادات.",
     again: "سجّل الدخول مجددًا",
     foot: "تسجيل الدخول هنا يُخرج الجهاز الآخر.",
@@ -79,7 +82,10 @@ export function OtherDeviceScreen() {
       onPress={done}
       foot={w.foot}
     >
-      <p className="mt-1.5 text-sm leading-relaxed text-muted">{w.body}</p>
+      <p className="mt-1.5 text-sm leading-relaxed text-muted">
+        {/* said only when it is true: a form open on its page is not kept, only what the designer was making */}
+        {w.body}{unsentLeft() && ` ${w.kept}`}
+      </p>
       <p className="mt-2 text-sm leading-relaxed text-muted">{w.safe}</p>
     </CoverScreen>
   );

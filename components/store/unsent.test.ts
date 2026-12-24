@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const who = vi.hoisted(() => ({ email: "a@x.jo" as string | null, tour: false }));
 vi.mock("../demoSandbox", () => ({ signedInAs: () => who.email, demoActive: () => who.tour }));
-import { dropOnceKept, dropUnsent, hasUnsent, keepUnsent, UNSENT, unsentWork } from "./unsent";
+import { dropOnceKept, dropUnsent, hasUnsent, keepUnsent, UNSENT, unsentLeft, unsentWork } from "./unsent";
 
 let kept: Map<string, string>;
 let full: boolean;
@@ -14,6 +14,10 @@ beforeEach(() => {
   Object.assign(who, { email: "a@x.jo", tour: false });
   vi.stubGlobal("window", {
     localStorage: {
+      get length() {
+        return kept.size;
+      },
+      key: (i: number) => [...kept.keys()][i] ?? null,
       getItem: (k: string) => kept.get(k) ?? null,
       setItem: (k: string, v: string) => {
         if (full) throw new Error("full");
@@ -117,6 +121,19 @@ it("a Save kept with nothing made since: also what an older send left here meanw
   keepUnsent("design", "v1", WORK);
   done(true);
   expect(unsentWork("design")).toBeNull();
+});
+
+it("signed out: whether anything of his is still here, for the page that says so", () => {
+  who.email = null;
+  expect(unsentLeft()).toBe(false);
+  who.email = "a@x.jo";
+  keepUnsent("design", "v1", null);
+  who.email = null;
+  expect(unsentLeft()).toBe(false);
+  who.email = "a@x.jo";
+  keepUnsent("design", "v1", WORK);
+  who.email = null;
+  expect([unsentLeft(), hasUnsent()]).toEqual([true, false]);
 });
 
 it("work he threw away before the server heard of it: remembered, and nothing to ask about as he logs out", () => {
