@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { brandName } from "./content";
 import { dateText } from "./jordanTime";
 import { usePageTitle } from "./pageTitle";
-import { Logo } from "./Nav";
+import { Logo } from "./LogoLink";
 import { refreshPublicSettings, supportLinks, usePublicSettings } from "./platformPublic";
 import { LangSwitch, usePrefs } from "./Prefs";
 import { checkSuspension, readSuspension, rememberSuspension, type Suspension } from "./suspended";

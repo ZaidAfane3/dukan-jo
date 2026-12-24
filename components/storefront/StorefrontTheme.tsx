@@ -46,7 +46,7 @@ const ReportStore = dynamic(() => import("./ReportStore").then((m) => m.ReportSt
 import { useVisitorStore } from "./visitorStore";
 import { useShownRatings } from "./ratings";
 import { returnsWords } from "../returnsPromise";
-import { sendVisit } from "../storeVisits";
+import { sendVisit } from "../sendVisit";
 import { usePageTitle } from "../pageTitle";
 import { basketStorageKey, readBasket, withRestored, writeBasket } from "./visitorBasket";
 import { keepCartLink } from "./visitorCart";
@@ -84,7 +84,7 @@ export const storeWidthVars = (width: number | null, windowWidth = 0) => ({
    id>, ?page=<page id> (or the page's readable address, pageAddress.ts: ?page=about, the number working too) or
    ?category=<category name>, and a search on the home page /<store>?q=<words>. A reload or a
    shared link opens it again, and the browser's Back closes it. On the public store, and on the merchant's own preview
-   of it (app/store, `addressed`); never in the designer, whose page menu chooses what it shows. A product opened from a
+   of it (app/(merchant)/store, `addressed`); never in the designer, whose page menu chooses what it shows. A product opened from a
    category keeps the category (its Back goes back to it), but the address names the product only. */
 type View = { product: number | null; page: number | null; cat?: string | null; q?: string };
 /** What the server read in the address of the public store (app/[slug]/page.tsx), for the first drawing */
@@ -188,7 +188,7 @@ type Props = {
   cartStep?: "cart" | "details" | "done";
   onCartClose?: () => void;
   onCartOpen?: () => void;
-  /* The merchant's own preview of his store (app/store): the address follows the product, page or category open, as on
+  /* The merchant's own preview of his store (app/(merchant)/store): the address follows the product, page or category open, as on
      the public store (the public store always does) */
   addressed?: boolean;
   /* The public store: what the address opens, as the server read it, and the width to draw first (a phone's, when the
@@ -200,7 +200,7 @@ type Props = {
   firstLang?: "en" | "ar";
   /* The store is in one language only, Arabic or English (its «لغة المتجر» / "Store language" while Diwan's switch is on:
      components/storeEnglish.ts): drawn in it whatever the page's language, with no language button. The public store (the
-     server says), the merchant's own preview of it (app/store), and the designer while its boxes write that language. */
+     server says), the merchant's own preview of it (app/(merchant)/store), and the designer while its boxes write that language. */
   onlyLang?: "ar" | "en";
   /* The store's loading screen: the store itself, drawn from its design by this very code (its page colour, header, bands,
      sections in their order and layout, the product or page the address opens), with every word, picture and icon shown as

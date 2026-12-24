@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { SITE_HOST } from "@/components/siteAddress";
 import { shareMeta } from "@/components/shareMeta";
 import { Alexandria, Almarai, Amiri, Aref_Ruqaa, Baloo_Bhaijaan_2, Cairo, Cormorant_Garamond, El_Messiri, IBM_Plex_Sans_Arabic, Lemonada, Noto_Kufi_Arabic, Readex_Pro, Tajawal } from "next/font/google";
+import { Boot } from "@/components/Boot";
 import { BuildTimeLogger } from "@/components/BuildTimeLogger";
-import { DemoBoot, DemoRemount } from "@/components/DemoBoot";
 import { FieldCheck } from "@/components/FieldCheck";
 import { langAddressScript } from "@/components/langAddress";
 import { loadFailScript } from "@/components/loadFailScript";
@@ -87,11 +87,11 @@ export default function RootLayout({
       <body className={`${sans.variable} ${elegantLatin.variable} ${elegantArabic.variable} ${cairo.variable} ${tajawal.variable} ${plex.variable} ${ruqaa.variable} ${lemonada.variable} ${baloo.variable} ${messiri.variable} ${almarai.variable} ${kufi.variable} ${lpBody.variable} ${lpCalli.variable} ${alexandria.variable}`}>
         <PrefsProvider>
           <BuildTimeLogger />
-          <DemoBoot />
+          <Boot />
           <SkeletonOverlay />
           <FieldCheck />
           <PressFeel />
-          <DemoRemount>{children}</DemoRemount>
+          {children}
         </PrefsProvider>
         <noscript>
           <style>{`[data-skeleton-overlay]{display:none}`}</style>

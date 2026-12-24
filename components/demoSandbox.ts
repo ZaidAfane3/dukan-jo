@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
-import { accountChanged, tourWritten } from "./accountChange";
+import { accountChanged } from "./accountChange";
 import type { Lang } from "./content";
-import { demoSeed, DEMO_SEED_VERSION } from "./demoData";
 import { demoActive, dropTour, keptTour, keysIn, takeTourStorage, tourNow, writeTour, type Tour } from "./pageStorage";
 
 export { demoActive };
 
-/* The platform tour, and who is signed in here. While the tour runs, the pages show a made-up store: it is this tab's own
+/* Raise this whenever the demo's data changes (demoData.ts): a tab that holds an older copy then loads the new one by itself */
+export const DEMO_SEED_VERSION = 29;
+
+/* The platform tour, and who is signed in here. This file is on every page, so the tour's data is not in it
+   (tourStart.ts). While the tour runs, the pages show a made-up store: it is this tab's own
    copy (pageStorage.ts), so a visitor's (or merchant's) real saved data is never read or changed, and it goes when the tab
    closes or the tour ends. */
 
@@ -18,17 +21,6 @@ export const setOwnCopy = (v: boolean) => {
 export const isOwnCopy = () => ownCopy;
 /** Whether the designer must refuse changes: only in the tour, and never in Saad's own copies */
 export const editLocked = () => demoActive() && !ownCopy;
-
-const freshTour = (lang: Lang): Tour => ({ ...demoSeed(lang), v: DEMO_SEED_VERSION, lang });
-
-/** Starts the tour with fresh made-up data, in the given language. */
-export const startDemo = (lang: Lang) => writeTour(freshTour(lang));
-
-/** Writes the tour's data again in another language (the visitor switched language). Edits made in the tour are dropped. */
-export function reseedDemo(lang: Lang) {
-  writeTour(freshTour(lang));
-  tourWritten();
-}
 
 /** The language the tour's data is written in; null when it is not known */
 export const tourLang = (): Lang | null => tourNow()?.lang ?? null;
@@ -49,7 +41,7 @@ export function endDemo(to = "/") {
    starts with none of it. So the store's website opened from the tour («زيارة المتجر», «شاهد متجرك», ...) showed this
    browser's own saved store, or an empty one, never the tour's perfume store in the Misk theme. A link from the tour to
    a new tab gets ?tour=<this tab's code> (DemoBoot.tsx carries it), and the tour's data waits in the browser's storage
-   under that code for a short while; the new tab takes it as it opens (installDemoIfActive) and runs the tour as well.
+   under that code for a short while; the new tab takes it as it opens (installTour) and runs the tour as well.
    A code this browser never left does nothing, so a link from anywhere else never starts the tour. */
 const CARRY = "tour";
 const CARRY_KEY = "bastah-demo-carry:";
@@ -107,7 +99,7 @@ function takeCarriedTour() {
   if (!code || !/^[a-z0-9]{8,40}$/.test(code)) return;
   try {
     const left = JSON.parse(localStorage.getItem(CARRY_KEY + code) ?? "null") as { at?: unknown; data?: Tour } | null;
-    /* (one of another version is written again by installDemoIfActive) */
+    /* (one of another version is written again: installTour) */
     if (left?.data && typeof left.data === "object" && Date.now() - (Number(left.at) || 0) <= CARRY_TTL) writeTour(left.data);
   } catch {
     /* broken: no tour */
@@ -127,17 +119,19 @@ export function dropCarryFromAddress() {
   }
 }
 
-/** Called before any page reads its data. Does nothing unless the tour is running. */
-export function installDemoIfActive() {
+/** Called before any page reads its data. Does nothing unless the tour is running. `fresh` writes the tour's data, which
+    only the merchant's pages can (tourStart.ts installDemoIfActive); without it an old copy waits for them. */
+export function installTour(fresh?: (lang: Lang) => Tour) {
   if (typeof window === "undefined") return;
   takeCarriedTour();
   if (tourNow() || !demoActive()) return;
   let t = keptTour();
   /* a tab opened before the demo's data changed still holds the old copy: the current one is written (in the language in use) */
   if (t?.v !== DEMO_SEED_VERSION) {
+    if (!fresh) return;
     let lang: Lang = "ar";
     try { lang = localStorage.getItem("seen-lang") === "en" ? "en" : "ar"; } catch { /* storage blocked */ }
-    t = freshTour(lang);
+    t = fresh(lang);
     writeTour(t);
   }
   takeTourStorage(t);

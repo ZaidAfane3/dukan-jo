@@ -2,12 +2,12 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { onAccountChange } from "./accountChange";
-import { readTourReturns } from "./demoData";
 import { demoActive } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { publicSettings } from "./platformPublic";
 import { returnDaysOf } from "./returnsPromise";
 import { staffStorePage } from "./staffStore";
+import { readTourReturns } from "./tourReturnsKept";
 
 /* The days the merchant's own store takes returns for, for what he sees of it before customers do: his preview, the
    designer and his invoices (the public store gets them from the server: server/publicStore.ts returnDays) */

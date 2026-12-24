@@ -54,13 +54,13 @@ async function browser(o: { tour?: boolean; kept?: Record<string, string>; guest
   vi.stubGlobal("BroadcastChannel", undefined);
   vi.stubGlobal("fetch", async (url: string) => (fetched.push(url), new Response("{}", { status: 200 })));
   const sandbox = await import("../demoSandbox");
-  const { DEMO_SEED_VERSION } = await import("../demoData");
+  const start = await import("../tourStart");
   if (o.tour) {
     session.setItem("bastah-demo", "1");
-    session.setItem("bastah-demo-data", JSON.stringify({ values: { "seen-goal": "2500" }, local: {}, tab: {}, v: DEMO_SEED_VERSION }));
-    sandbox.installDemoIfActive();
+    session.setItem("bastah-demo-data", JSON.stringify({ values: { "seen-goal": "2500" }, local: {}, tab: {}, v: sandbox.DEMO_SEED_VERSION }));
+    start.installDemoIfActive();
   } else sandbox.installAccounts();
-  return { ...(await import("./memory")), ...sandbox };
+  return { ...(await import("./memory")), ...sandbox, ...start };
 }
 
 beforeEach(() => {

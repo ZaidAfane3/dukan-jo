@@ -553,7 +553,7 @@ function keepCoupon(slug: string, code: string) {
   }
 }
 
-/** The page shows a made-up store, not the merchant's: a ready theme's own, or Bastah's sample one (app/store/StorePreview.tsx).
+/** The page shows a made-up store, not the merchant's: a ready theme's own, or Bastah's sample one (app/(merchant)/store/StorePreview.tsx).
     An order placed there stays on the page. */
 export const MadeUpStore = createContext(false);
 

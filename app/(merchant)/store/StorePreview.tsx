@@ -49,7 +49,7 @@ const staffNowWords = {
    shows his store name and his tab icon (favicon).
    `preview` is the owner's own look at the store before it is launched: the same store, with
    a banner on top that is always there and leads back to the launch steps. */
-/* What the server read in the address (app/store/page.tsx): a ready theme to preview (?theme=<id>) or the original design
+/* What the server read in the address (app/(merchant)/store/page.tsx): a ready theme to preview (?theme=<id>) or the original design
    (?original=1). Those are known without this browser's storage, so the page's first HTML is already that store's own
    loading screen. */
 export type PreviewAddress = { theme?: string; original?: boolean };
@@ -319,7 +319,7 @@ function PreviewBanner({ b }: { b: (typeof banner)["ar"] }) {
   );
 }
 
-/** The preview's loading screen before its page is in (app/preview/loading.tsx): a spinner that says it is opening (the
+/** The preview's loading screen before its page is in (app/(merchant)/preview/loading.tsx): a spinner that says it is opening (the
     "under construction" bar shows only for a store not live yet, which is known only once the page is in) */
 export function StorePreviewLoading() {
   const { lang } = usePrefs();

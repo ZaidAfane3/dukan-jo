@@ -3,9 +3,10 @@
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import { syncOnOpen } from "./accounts";
-import { isStaffPage } from "./diwan/nav";
-import { isSitePage, isStoreAddress } from "./safe";
-import { carryTour, demoActive, dropCarryFromAddress, endDemo, installAccounts, installDemoIfActive, reseedDemo, tourLang } from "./demoSandbox";
+import { merchantPart, notMerchantPage } from "./Boot";
+import { isSitePage } from "./safe";
+import { carryTour, demoActive, dropCarryFromAddress, endDemo, tourLang } from "./demoSandbox";
+import { installDemoIfActive, reseedDemo } from "./tourStart";
 import { usePrefs, usePrefsReady } from "./Prefs";
 import { OtherDeviceScreen } from "./OtherDeviceScreen";
 import { OtherTabScreen } from "./OtherTabScreen";
@@ -17,7 +18,6 @@ const words = {
   ar: { create: "أنشئ متجرك الخاص", end: "إنهاء التجربة" },
 };
 
-/* Gives the pages the tour's made-up store (see demoSandbox.ts) before any of them reads its data, and shows a small bar while the tour is running. It sits first in the layout. */
 /* In the tour every form can be opened and looked at, but never filled in or sent. Text fields are
    switched off (choices stay usable) and say "Fake demo" where they are empty, and a note sits on top of each form.
    It works on the page itself, so it covers every form without changing each page. */
@@ -118,20 +118,12 @@ function useTour() {
 const create = "rounded-lg bg-brand-light px-3.5 py-1.5 text-xs font-bold text-brand-dark transition hover:bg-brand-pale";
 const end = "rounded-lg border border-white/50 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-white/10";
 
-/* Gives the pages the tour's made-up store (see demoSandbox.ts) before any of them reads its data. It sits first in the layout. On pages without a dashboard header it also shows
-   a small floating bar. */
-/* Diwan and the starter template designer are staff pages, and a store at its address (app/[slug]) belongs to its
-   visitors: none of them has the tour, the signed-in merchant's storage, or the session check that could send a visitor
-   to sign up or to the suspended page while they only look at someone else's store */
-const notMerchantPage = () => isStaffPage(window.location.pathname, window.location.search) || isStoreAddress(window.location.pathname);
-
-export function DemoBoot() {
-  const staff = typeof window !== "undefined" && notMerchantPage();
-  if (typeof window !== "undefined" && !staff) {
-    installDemoIfActive();
-    /* each account's own store (not while the tour runs) */
-    installAccounts();
-  }
+/* The merchant's part of every page he opens, drawn by Boot.tsx: his session's check, what no page can say itself, and the
+   tour's bar on pages without a dashboard header */
+function DemoBoot() {
+  const staff = notMerchantPage();
+  /* (the tour's data is of an older version, on a page of the website: Boot.tsx can't write it again) */
+  if (!staff) installDemoIfActive();
   const { on, lang, w } = useTour();
   const path = usePathname() ?? "";
   /* Bastah's public website (home, privacy, terms, the site pages) is not part of the tour: no tour bar there and its
@@ -159,6 +151,8 @@ export function DemoBoot() {
   );
 }
 
+merchantPart(DemoBoot);
+
 /** The tour bar under the dashboard's top bar. It hides the floating one while it is on the page. */
 export function DemoStrip() {
   const { on, w } = useTour();
@@ -180,13 +174,16 @@ export function DemoStrip() {
   );
 }
 
-/* Keeps the whole tour in the language the visitor chose. The names, products and orders of the tour are
+/* Around every page of the merchant (app/(merchant)/layout.tsx): the tour's made-up store is there before any of them
+   reads its data.
+   It also keeps the whole tour in the language the visitor chose. The names, products and orders of the tour are
    written in one language, so when the language changes they are written again and every page is built
    again from them. A page opened again in the same language keeps what the visitor changed: every page starts in Arabic
    until his choice is read, which is not a switch. Outside the tour this does nothing. */
-export function DemoRemount({ children }: { children: React.ReactNode }) {
+export function MerchantPages({ children }: { children: React.ReactNode }) {
   const { lang } = usePrefs();
   const ready = usePrefsReady();
+  if (typeof window !== "undefined" && !notMerchantPage()) installDemoIfActive();
   if (typeof window !== "undefined" && demoActive()) {
     const written = tourLang();
     if (ready && written && written !== lang) reseedDemo(lang);

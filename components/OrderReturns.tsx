@@ -5,7 +5,7 @@
    «وصلني المنتج» with what goes back into his stock, then «أعدت المبلغ» with how much and how. The settings (whether
    customers may ask, for how many days, what can't be returned) open from the top. Every rule is checked again on the
    server (server/returns.ts), which also moves the stock and the money, each once.
-   In the tour the requests are samples kept in this tab's storage (demoData.ts TOUR_RETURNS_KEY). */
+   In the tour the requests are samples kept in this tab's storage (tourReturnsKept.ts). */
 
 import Link from "next/link";
 import { merchantCall } from "./merchantApi";
@@ -17,7 +17,7 @@ import { EmptyState } from "./dash/EmptyState";
 import { Select } from "./dash/Select";
 import { Switch } from "./dash/Switch";
 import { demoActive } from "./demoSandbox";
-import { readTourReturns, saveTourReturns } from "./demoData";
+import { readTourReturns, saveTourReturns } from "./tourReturnsKept";
 import { plainAmount } from "./digits";
 import { searchMatches } from "./foldText";
 import { dateText } from "./jordanTime";

@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { brandName, content } from "./content";
 import { FlagJO } from "./Flag";
-import { Logo } from "./Nav";
+import { Logo } from "./LogoLink";
 import { pageTab } from "./pageStorage";
 import { LangSwitch, usePrefs } from "./Prefs";
 import type { Lang } from "./content";

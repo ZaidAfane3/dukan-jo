@@ -39,7 +39,7 @@ describe("a page's notes", () => {
     real.local.setItem("bastah-basket:x", "his");
     real.tab.setItem("seen-tickets", "his");
     const { pageLocal, pageTab } = await import("./pageStorage");
-    const { startDemo, installDemoIfActive } = await import("./demoSandbox");
+    const { startDemo, installDemoIfActive } = await import("./tourStart");
     const { dropKeys } = await import("./storefront/dropKeys");
     startDemo("en");
     installDemoIfActive();
@@ -67,9 +67,10 @@ async function opened(address = "/dashboard") {
   const at = new URL(address, "https://x.test");
   Object.assign(window, { location: at, history: { replaceState: () => {} } });
   const sandbox = await import("./demoSandbox");
-  sandbox.installDemoIfActive();
+  const start = await import("./tourStart");
+  start.installDemoIfActive();
   sandbox.installAccounts();
-  return { ...sandbox, ...(await import("./pageStorage")), memory: await import("./store/memory") };
+  return { ...sandbox, ...start, ...(await import("./pageStorage")), memory: await import("./store/memory") };
 }
 const all = (s: FakeStorage) => Object.fromEntries(s.kept);
 
@@ -105,7 +106,7 @@ describe("the tour", () => {
     expect(await goal()).toBe("123");
     (await opened()).reseedDemo("ar");
     expect(await goal()).toBe(first);
-    const { DEMO_SEED_VERSION } = await import("./demoData");
+    const { DEMO_SEED_VERSION } = await import("./demoSandbox");
     for (const old of [{ local: { "seen-goal": "9" }, session: {}, v: DEMO_SEED_VERSION - 1 }, { local: { "seen-goal": "9" }, session: {}, v: DEMO_SEED_VERSION }, "broken"]) {
       real.tab.setItem("bastah-demo-data", JSON.stringify(old));
       expect(await goal()).toBe(first);
@@ -133,7 +134,7 @@ describe("the tour", () => {
   it("another store's page opened in its tab keeps its visitor's basket in the browser itself", async () => {
     (await opened()).startDemo("en");
     vi.resetModules();
-    /* (DemoBoot.tsx starts no tour there) */
+    /* (Boot.tsx starts no tour there) */
     const { pageLocal } = await import("./pageStorage");
     pageLocal.setItem("bastah-basket:x", "visitor");
     expect(real.local.kept.get("bastah-basket:x")).toBe("visitor");

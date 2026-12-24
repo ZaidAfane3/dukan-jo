@@ -969,7 +969,7 @@ export function Designer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [dirty, draft, his, edited]);
 
-  /* The tab Preview opens (in the ⋯ menu; app/store/StorePreview.tsx, /preview?draft=1) shows the design as it is here now, his
+  /* The tab Preview opens (in the ⋯ menu; app/(merchant)/store/StorePreview.tsx, /preview?draft=1) shows the design as it is here now, his
      unsaved changes too (owner's rule: Preview shows what he sees in the designer; nothing goes live before Save): that
      tab reads it from this window, which opened it, once as it opens. Nothing is saved or sent for it. */
   const designNow = useRef<DesignNow | null>(null);

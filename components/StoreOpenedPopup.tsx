@@ -79,7 +79,7 @@ type Shown = { slug: string; name: string; href: string };
 
 /** Watches for the moment his store is open with every setup step done, and then shows the congratulations once (the
     server claims it: only one tab or device gets { greet: true }). Mounted by the dashboard's bar (every dashboard page)
-    and by his store's own page (app/store/StorePreview.tsx). Signed in only; never in the platform tour. */
+    and by his store's own page (app/(merchant)/store/StorePreview.tsx). Signed in only; never in the platform tour. */
 export function StoreOpenedGreeting() {
   const { lang } = usePrefs();
   const [shown, setShown] = useState<Shown | null>(null);

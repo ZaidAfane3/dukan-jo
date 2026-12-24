@@ -249,7 +249,7 @@ export async function shapePublicStore(
   const maint = parse(data.get("seen-maintenance"));
   if (shop.paused && isObj(maint) && maint.ready === true) return { status: "soon", name: storeName };
   if (shop.paused) {
-    /* the logo his open store and his own preview of the paused page show (resolveLogo, app/store/StorePreview.tsx): the
+    /* the logo his open store and his own preview of the paused page show (resolveLogo, app/(merchant)/store/StorePreview.tsx): the
        designer's choice of logo, read from his saved design and nothing else of it. "auto" is the setup logo, a picture
        of his own is that picture (cleaned like every picture of a design), a letter or a sample mark is no picture (the
        page draws the first letter on the store colour). */

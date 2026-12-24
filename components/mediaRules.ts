@@ -85,7 +85,6 @@ export function dataUrlBytes(s: string): Uint8Array | null {
   if (!DATA_PICTURE.test(s)) return null;
   const b64 = s.slice(s.indexOf(",") + 1);
   try {
-    if (typeof Buffer !== "undefined") return new Uint8Array(Buffer.from(b64, "base64"));
     const bin = atob(b64);
     const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);

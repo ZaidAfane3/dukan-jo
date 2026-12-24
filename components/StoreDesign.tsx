@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { brandName, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
-import { DESIGNER_PATH, openDesigner } from "./openDesigner";
+import { DESIGNER_PATH } from "./designerPath";
+import { openDesigner } from "./openDesigner";
 import { usePageTitle } from "./pageTitle";
 import { usePrefs } from "./Prefs";
 import { STORE_PREFIX } from "./siteAddress";
 
 /* The Store design page of the dashboard (mock-up wip/themes-account.js W.design, section 27, 13 Dec 2026): the store
-   designer itself (app/design, components/designer) is not drawn inside the dashboard. This page says what it holds and
+   designer itself (app/(merchant)/design, components/designer) is not drawn inside the dashboard. This page says what it holds and
    opens it in a new tab, so the dashboard stays where it was (openDesigner.ts), with My themes and the Theme store under
    it. The sidebar's «تصميم المتجر» opens the designer straight away; Bastah's search and the home page's setup step lead
    here. */

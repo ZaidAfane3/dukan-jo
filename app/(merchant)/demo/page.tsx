@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { DemoSkeleton } from "./DemoSkeleton";
-import { startDemo } from "@/components/demoSandbox";
+import { startDemo } from "@/components/tourStart";
 import { usePrefs } from "@/components/Prefs";
 
 /* The platform tour starts in the dashboard of a made-up perfume store, so a visitor sees how a

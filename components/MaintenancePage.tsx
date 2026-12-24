@@ -40,7 +40,7 @@ export function OwnerBar({ lang }: { lang: Lang }) {
 /** What visitors see while the store is not live: Bastah's own "under maintenance" page, with a maintenance mark (never
     the store's logo), "We'll be back soon", the merchant's message when he wrote one, and the store's name as plain
     small text, in the visitor's language. Below it "Open your store now": to Bastah's sign-up for visitors.
-    `owner`: he looks at it himself (app/store): a slim bar on top says this is what visitors see, with a way back to
+    `owner`: he looks at it himself (app/(merchant)/store): a slim bar on top says this is what visitors see, with a way back to
     the dashboard, and `ownerAction` replaces the sign-up link (StoreStatus.tsx OpenStoreButton makes his store live). */
 export function MaintenancePage({ lang, name, message, owner = false, ownerAction }: { lang: Lang; name: string; message: string; owner?: boolean; ownerAction?: ReactNode }) {
   const d = maintenanceDefault[lang];

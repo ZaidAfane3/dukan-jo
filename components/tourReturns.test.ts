@@ -1,7 +1,8 @@
 /* A return finished in the platform tour moves the tour's own order, stock and status log, as the server does for a real
    one (server/returns.ts). */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { demoSeed, readTourReturns, saveTourReturns } from "./demoData";
+import { demoSeed } from "./demoData";
+import { readTourReturns, saveTourReturns } from "./tourReturnsKept";
 import { guestStore } from "./guestFixture";
 import { cleanOrder, parseList, type Order } from "./records";
 import { summaryFigures } from "./sectionNumbers";
