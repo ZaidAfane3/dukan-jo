@@ -1,7 +1,7 @@
 import type { QueryResultRow } from "pg";
 import { NextResponse, type NextRequest } from "next/server";
 import { imageSize, isComplete, MAX_PIXELS, MAX_SIDE, TICKET_PICTURE_BYTES } from "@/components/safe";
-import { accountBusy, answer, currentAccount, guarded, otherAccount, sameOrigin, signedOut } from "./auth";
+import { accountBusy, answer, currentAccount, guarded, otherAccount, sameOrigin, signedOut, type SessionAccount } from "./auth";
 import { lookupKeys, seal } from "./crypto";
 import { onceByKey, type Still } from "./onceKey";
 import { db } from "./db";
@@ -193,18 +193,28 @@ export async function inTransaction<T>(fn: (client: { query: (sql: string, param
 
 export type Merchant = { id: string; email: string; name: string };
 
-/** Wraps a merchant route: signed in, and for changes: from Bastah's own pages, for the account the page shows (409
-    "other-account"), done once per request key (server/onceKey.ts, `still` too). Database errors become a 503. */
+export const isChange = (r: NextRequest) => r.method !== "GET" && r.method !== "HEAD";
+
+/** The account a merchant's route works for, or the refusal: signed in, within the merchant routes' ceiling, and for
+    changes: from Bastah's own pages, for the account the page shows (409 "other-account") */
+export async function merchantAsking(r: NextRequest): Promise<SessionAccount | NextResponse> {
+  const change = isChange(r);
+  if (change && !sameOrigin(r)) return answer({ result: "forbidden" }, 403);
+  const a = await currentAccount(r);
+  if (!a) return signedOut(r);
+  if (change && otherAccount(r, a)) return answer({ result: "other-account" }, 409);
+  if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
+  return a;
+}
+
+/** Wraps a merchant route: its checks (merchantAsking), and a change done once per request key (server/onceKey.ts, `still`
+    too). Database errors become a 503. */
 export function merchantRoute(fn: (req: NextRequest, me: Merchant, ctx: { params: Record<string, string> }) => Promise<NextResponse>, still?: Still<Merchant>) {
   /* Next 16 hands a route its URL parts as a promise; the routes inside get them already read */
   return async (req: NextRequest, ctx?: { params?: Promise<Record<string, string>> }) =>
     guarded(async (r: NextRequest) => {
-      const change = r.method !== "GET" && r.method !== "HEAD";
-      if (change && !sameOrigin(r)) return answer({ result: "forbidden" }, 403);
-      const a = await currentAccount(r);
-      if (!a) return signedOut(r);
-      if (change && otherAccount(r, a)) return answer({ result: "other-account" }, 409);
-      if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
+      const a = await merchantAsking(r);
+      if (a instanceof NextResponse) return a;
       const params = (await ctx?.params) ?? {};
       const me = { id: a.id, email: a.email, name: a.name };
       return onceByKey(`acct:${a.id}`, r, () => fn(r, me, { params }), still && ((kept) => still(JSON.parse(kept), me, params, r)));

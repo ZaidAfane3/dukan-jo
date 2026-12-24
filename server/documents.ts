@@ -2,12 +2,13 @@ import type { QueryResultRow } from "pg";
 import { NextResponse, type NextRequest } from "next/server";
 import { checkImageBytes, cleanFileName, cleanLine, imageRules, type FileKind } from "@/components/safe";
 import { ACCOUNT_LIMITS } from "@/components/safeAccount";
-import { accountBusy, answer, currentAccount, guarded, otherAccount, sameOrigin, signedOut, type SessionAccount } from "./auth";
+import { answer, guarded, type SessionAccount } from "./auth";
 import { openBytes } from "./crypto";
 import { onceByKey, type Still } from "./onceKey";
 import { NEXT_COURIER } from "./courierProof";
 import { db } from "./db";
 import { stripMetadata, stripPdf } from "./mediaBytes";
+import { isChange, merchantAsking } from "./tickets";
 
 /* Papers a merchant sends for Bastah's staff to check (for now, proof for the merchant's own delivery partner). The
    merchant routes (app/api/documents) and Diwan's routes (app/api/diwan/documents) share what is here. A file is kept in
@@ -147,20 +148,16 @@ async function purgeRemovedFiles(): Promise<void> {
     .catch(() => {});
 }
 
-/** Wraps a merchant documents route (the Wallet too). Signed in, within the merchant routes' ceiling, and for changes: from
-    Bastah's own pages, for the account the page shows and not a suspended store (the same refusals as saving the store,
-    app/api/store/change), done once per request key (server/onceKey.ts, `still` too). Database errors become a 503. */
+/** Wraps a merchant documents route (the Wallet too): the merchant routes' checks (server/tickets.ts merchantAsking), and
+    for changes: not a suspended store (the same refusals as saving the store, app/api/store/change), done once per
+    request key (server/onceKey.ts, `still` too). Database errors become a 503. */
 export function documentsRoute(fn: (req: NextRequest, me: SessionAccount, ctx: { params: Record<string, string> }) => Promise<NextResponse>, still?: Still<SessionAccount>) {
   /* Next 16 hands a route its URL parts as a promise; the routes inside get them already read */
   return async (req: NextRequest, ctx?: { params?: Promise<Record<string, string>> }) =>
     guarded(async (r: NextRequest) => {
-      const change = r.method !== "GET" && r.method !== "HEAD";
-      if (change && !sameOrigin(r)) return answer({ result: "forbidden" }, 403);
-      const a = await currentAccount(r);
-      if (!a) return signedOut(r);
-      if (change && otherAccount(r, a)) return answer({ result: "other-account" }, 409);
-      if (accountBusy(a.id)) return answer({ result: "slow-down" }, 429);
-      if (change && a.suspended) return answer({ result: "suspended" }, 423);
+      const a = await merchantAsking(r);
+      if (a instanceof NextResponse) return a;
+      if (isChange(r) && a.suspended) return answer({ result: "suspended" }, 423);
       await purgeRemovedFiles();
       const params = (await ctx?.params) ?? {};
       return onceByKey(`acct:${a.id}`, r, () => fn(r, a, { params }), still && ((kept) => still(JSON.parse(kept), a, params, r)));

@@ -1,7 +1,4 @@
-import { answer, currentAccount, readJsonOr, tooManyFor, unreadable } from "@/server/auth";
-import { readCustomerMail, replyToContact } from "@/server/customerMail";
-import { logMerchant } from "@/server/merchantLog";
-import { requestKey } from "@/server/onceKey";
+import { mailRequest, replyToContact } from "@/server/customerMail";
 import { merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
@@ -16,16 +13,4 @@ export const dynamic = "force-dynamic";
    "none", 409 "no-email" (a message kept before replies went through Bastah) / "replied-enough" / "other-account", 413
    "too-big", 423 "suspended", 429 "slow-down" / "daily-limit", 503 "no-sender" (email not set up) / "failed" (refused, nothing sent) / "unsure" (may have been sent: send
    again with the same key). */
-export const POST = merchantRoute(async (req, me, ctx) => {
-  if ((await currentAccount(req))?.suspended) return answer({ result: "suspended" }, 423);
-  if (tooManyFor(`customer-mail:${me.id}`, 10, 10)) return answer({ result: "slow-down" }, 429);
-  const read = await readJsonOr(req, 12_000);
-  if (!("body" in read)) return unreadable(read.why);
-  const words = readCustomerMail(read.body, { subject: false });
-  if ("fields" in words) return answer({ result: "invalid", fields: words.fields }, 400);
-  /* (Resend gets the request's key too: server/customerMail.ts) */
-  const id = String(ctx.params.id ?? "");
-  const r = await replyToContact(me.id, id, words, requestKey(req));
-  if (r.status === 200) logMerchant(me.id, "customer.emailed", { via: "contact" });
-  return answer(r.body, r.status);
-});
+export const POST = merchantRoute((req, me, ctx) => mailRequest(req, me, ctx.params.id, { subject: false, via: "contact", send: replyToContact }));
