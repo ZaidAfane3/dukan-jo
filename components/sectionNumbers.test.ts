@@ -53,7 +53,7 @@ describe("sectionNumbers (Report sections)", () => {
       order({ items: [{ id: 1, name: "Old rose name", qty: 2, price: 10, size: "M", colour: { id: "r", ar: "أحمر", en: "Red", hex: "#f00" } }, { id: 2, name: "Oud", qty: 1, price: 5 }] }),
     ];
     const x = sectionNumbers(orders, products, span);
-    expect(x.products).toEqual([{ key: "Rose", amount: 20, orders: 2 }, { key: "Oud", amount: 5, orders: 1 }]);
+    expect(x.products).toEqual([{ key: "Rose", id: 1, amount: 20, orders: 2 }, { key: "Oud", id: 2, amount: 5, orders: 1 }]);
     expect(x.options).toHaveLength(1);
     expect(x.options[0]).toMatchObject({ name: "Rose", size: "M", colour: { en: "Red" }, amount: 20 });
     expect(x.categories.map((r) => [r.key, r.amount, r.orders])).toEqual([["Oils", 20, 1], ["Perfumes", 5, 1]]);

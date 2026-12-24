@@ -1,11 +1,11 @@
 /* The report files a plan gets (GET /api/closed-months), and the Visitors and Abandoned carts files beside sums made
-   apart from the rows put in, on a real Postgres. It writes rows, so it runs only with LOCAL_PG=1 and a DATABASE_URL
+   apart from the rows put in, and a quarter of closed months a product was renamed between, on a real Postgres. It writes rows, so it runs only with LOCAL_PG=1 and a DATABASE_URL
    given in the environment of a database on this computer whose name ends in _test:
      LOCAL_PG=1 DATABASE_URL=postgres://.../bastah_reports_test npx vitest run server/reportsPlan.pg.test.ts */
 import { NextRequest, NextResponse } from "next/server";
 import { beforeAll, describe, expect, it } from "vitest";
 import { PLANS_DEFAULT } from "@/components/plans";
-import { addMonths, monthOf, monthSpan, type MonthKey } from "@/components/closedMonths";
+import { addMonths, bestSellers, monthOf, monthSpan, type MonthKey, type PageFigures } from "@/components/closedMonths";
 import { jordanDayKey } from "@/components/jordanTime";
 import { isProfitColumn, REPORT_TYPES, type FrozenFile } from "@/components/reportColumns";
 
@@ -46,7 +46,7 @@ describe.skipIf(!ok)("report files by plan, on a local Postgres", () => {
   const ask = async (cookie: string, period: unknown, rest: string) => {
     const { GET } = await import("@/app/api/closed-months/route");
     const res = await GET(req(`/api/closed-months?period=${encodeURIComponent(JSON.stringify(period))}&${rest}`, cookie));
-    return { status: res.status, body: (await res.json()) as { file: FrozenFile; figures: { sum: { profit: number; figures: { cogs: number } } } } };
+    return { status: res.status, body: (await res.json()) as { file: FrozenFile; figures: PageFigures } };
   };
   const monthP = (m: MonthKey) => ({ kind: "month", year: Number(m.slice(0, 4)), month: Number(m.slice(5)) });
   const now = Date.now();
@@ -79,6 +79,27 @@ describe.skipIf(!ok)("report files by plan, on a local Postgres", () => {
     } finally {
       await setPlans();
     }
+  });
+
+  it("a product renamed between two closed months of a quarter: one best seller and one file row, under its new name", async () => {
+    await setPlans();
+    const s = await store();
+    /* the last whole quarter */
+    const [y, m] = cur.split("-").map(Number);
+    const first = addMonths(`${y}-${String(Math.ceil(m / 3) * 3 - 2).padStart(2, "0")}`, -3);
+    const quarter = { kind: "quarter", year: Number(first.slice(0, 4)), quarter: Math.ceil(Number(first.slice(5)) / 3) };
+    const sold = (id: number, month: MonthKey, item: number, qty: number) => ({ id, customer: "A", phone: "0790000001", total: 10 * qty, status: "delivered", channel: 0, pay: "cash", created: monthSpan(month).from + 9 * DAY, items: [{ id: item, name: item === 1 ? "Cup" : "Plate", price: 10, qty }] });
+    await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, 'seen-orders', $2)`, [s.id, JSON.stringify([sold(1, first, 1, 6), sold(2, addMonths(first, 1), 1, 7), sold(3, addMonths(first, 1), 2, 9)])]);
+    const list = (names: [number, string][]) => pool.query(`UPDATE store_data SET value = $2 WHERE account_id = $1 AND key = 'seen-products'`, [s.id, JSON.stringify(names.map(([id, name]) => ({ id, name, price: 10, unlimited: true, quantity: 5, kind: "physical" })))]);
+    await list([[1, "Cup"], [2, "Plate"], [3, "Trial"]]);
+    /* its first month closes under the old name, with a product that never sells and is deleted after */
+    expect((await ask(s.cookie, monthP(first), "part=figures")).body.figures.x.products[0]).toMatchObject({ key: "Cup", orders: 6 });
+    await list([[1, "Coffee cup"], [2, "Plate"]]);
+    const { figures } = (await ask(s.cookie, quarter, "part=figures")).body;
+    expect(bestSellers(figures)).toEqual([{ name: "Coffee cup", qty: 13 }, { name: "Plate", qty: 9 }]);
+    expect(figures.x.products.map((r) => [r.key, r.amount])).toEqual([["Coffee cup", 130], ["Plate", 90]]);
+    const { file } = (await ask(s.cookie, quarter, "part=file&section=6&lang=en")).body;
+    expect(file.cells.map((r) => [r[file.ids.indexOf("product")], r[file.ids.indexOf("units")]])).toEqual([["Coffee cup", 13], ["Plate", 9]]);
   });
 
   it("the Visitors file: every day and the total are the rows put in, for a closed month and a quarter of months", async () => {

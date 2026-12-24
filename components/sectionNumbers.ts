@@ -32,6 +32,9 @@ export const FREE_DELIVERY_WORDS = { ar: "توصيل مجاني", en: "Free deli
 
 /** One row of a list: what it is, its amount or count, and how many orders it came from */
 export type Row = { key: string; amount: number; orders: number };
+/** A product's row, with its id: months are added up by it, since a product may be renamed between two of them. Left out
+    when it is not known (a line with no id whose product is gone, a month closed before it was kept). */
+export type ProductRow = Row & { id?: number };
 
 /* adds to a row by its key, keeping the order rows were first met in (sorted at the end) */
 function tally(map: Map<string, Row>, key: string, amount: number, orders = 1) {
@@ -51,6 +54,7 @@ export const channelOf = (o: Pick<CountedOrder, "channel" | "source">) => (o.cha
 /* (kept in storeNumbers.ts: ordersReport counts by it too) */
 export { wayOf, type Way };
 
+export type OptionRow = ProductRow & { name: string; colour?: { ar: string; en: string }; size?: string };
 export type SectionNumbers = {
   /** each Jordan day of the period, oldest first: its start, its net sales and sold orders (by salesDay), and the orders
       placed on it */
@@ -59,10 +63,11 @@ export type SectionNumbers = {
   salesByChannel: Row[];
   /** every order placed (not test orders), by channel: `orders` is the count */
   ordersByChannel: Row[];
-  /** what each product sold for (price × quantity, before discounts), by its name today; `orders` here is units */
-  products: Row[];
+  /** what each product sold for (price × quantity, before discounts), by its name today; `orders` here is units. Two
+      products of one name are two rows, shown as one (addRows). */
+  products: ProductRow[];
   /** the same by option: key is `name\u0000colour id\u0000size`, with the colour's names apart */
-  options: (Row & { name: string; colour?: { ar: string; en: string }; size?: string })[];
+  options: OptionRow[];
   /** by the product's first category ("" when it has none, or the product is gone) */
   categories: Row[];
   /** by the brand he wrote on the product (products with no brand are left out) */
@@ -88,6 +93,17 @@ export const SECTION_TOP = 10;
 export const sortRows = (rows: Row[], by: "amount" | "orders" = "amount"): Row[] => rows.sort((a, b) => b[by] - a[by] || b.orders - a.orders || a.key.localeCompare(b.key));
 /** The options in their order (most amount first, then most units) */
 export const sortOptions = <T extends Row>(rows: T[]): T[] => rows.sort((a, b) => b.amount - a.amount || b.orders - a.orders);
+
+/** Rows of one key added up (amounts in whole fils), in the order `sort` gives */
+export function addRows<T extends Row>(lists: readonly (readonly T[])[], sort: (rows: T[]) => T[]): T[] {
+  const out = new Map<string, T>();
+  for (const list of lists)
+    for (const r of list) {
+      const q = out.get(r.key);
+      out.set(r.key, q ? { ...q, amount: fromFils(toFils(q.amount) + toFils(r.amount)), orders: q.orders + r.orders } : r);
+    }
+  return sort(Array.from(out.values()));
+}
 
 export function* sectionNumbersSteps(orders: CountedOrder[], products: Product[], span: Span): Steps<SectionNumbers> {
   const find = productFinder(products);
@@ -116,8 +132,8 @@ export function* sectionNumbersSteps(orders: CountedOrder[], products: Product[]
 
   const salesByChannel = new Map<string, Row>();
   const ordersByChannel = new Map<string, Row>();
-  const byProduct = new Map<string, Row>();
-  const byOption = new Map<string, Row & { name: string; colour?: { ar: string; en: string }; size?: string }>();
+  const byProduct = new Map<string, ProductRow>();
+  const byOption = new Map<string, OptionRow>();
   const byCategory = new Map<string, Row>();
   const byBrand = new Map<string, Row>();
   const promotions = new Map<string, Row>();
@@ -145,13 +161,18 @@ export function* sectionNumbersSteps(orders: CountedOrder[], products: Product[]
       const p = find(line);
       const name = p?.name ?? line.name;
       const value = toFils(line.price) * line.qty;
-      tally(byProduct, name, value, line.qty);
+      const id = p?.id ?? line.id;
+      const known = id === undefined ? {} : { id };
+      const sold = byProduct.get(`${id}\u0000${name}`) ?? { key: name, ...known, amount: 0, orders: 0 };
+      sold.amount += value;
+      sold.orders += line.qty;
+      byProduct.set(`${id}\u0000${name}`, sold);
       if (line.colour || line.size) {
         const key = `${name}\u0000${line.colour?.id ?? ""}\u0000${line.size ?? ""}`;
-        const r = byOption.get(key) ?? { key, amount: 0, orders: 0, name, ...(line.colour ? { colour: { ar: line.colour.ar, en: line.colour.en } } : {}), ...(line.size ? { size: line.size } : {}) };
+        const r = byOption.get(`${id}\u0000${key}`) ?? { key, ...known, amount: 0, orders: 0, name, ...(line.colour ? { colour: { ar: line.colour.ar, en: line.colour.en } } : {}), ...(line.size ? { size: line.size } : {}) };
         r.amount += value;
         r.orders += line.qty;
-        byOption.set(key, r);
+        byOption.set(`${id}\u0000${key}`, r);
       }
       const cat = p?.categories?.[0] ?? p?.category ?? "";
       tally(byCategory, cat, value, seen.category.has(cat) ? 0 : 1);

@@ -40,7 +40,7 @@ import {
   type StockRow,
 } from "./reportColumns";
 import { atOnce, mapSteps, STEP_ROWS, type Steps } from "./steps";
-import { sectionNumbersSteps, sortOptions, sortRows, summaryFiguresSteps, type Row, type summaryFigures, type SectionNumbers } from "./sectionNumbers";
+import { addRows, sectionNumbersSteps, sortOptions, sortRows, summaryFiguresSteps, type ProductRow, type summaryFigures, type SectionNumbers } from "./sectionNumbers";
 import { divFils, fromFils, inventoryReportSteps, ordersReportSteps, paymentsReportSteps, periodSpans, ratePercent, salesFiguresSteps, toFils, type CustomersReport, type OrdersReport, type PayKey, type Period, type SalesFigures, type Span } from "./storeNumbers";
 import type { VisitStats } from "./visitStats";
 
@@ -185,8 +185,8 @@ export type PageFigures = {
   c: CustomersReport;
   x: SectionNumbers;
   pay: Record<PayKey, { count: number; collect: number; sum: number; received: number; toCollect: number; test: number }>;
-  /** units sold, and by product name (every one; the page shows the first ones) */
-  inv: { sold: number; byName: { name: string; qty: number }[] };
+  /** units sold (each product's: x.products) */
+  inv: { sold: number };
   /** the period's visits; null when they are not counted (not signed in) */
   visits: number | null;
   people: PersonRow[];
@@ -209,9 +209,6 @@ function customersOf(people: readonly PersonRow[], unknown: number, span: Span):
   };
 }
 
-/** The best sellers by name: most units first, then by name */
-const topSold = (byName: readonly { name: string; qty: number }[]) => [...byName].sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name));
-
 /** The Reports page's figures of `span`. `hashKey`: how a customer's key is kept (the server's keyed fingerprint; the
     tour, whose customers are made up, keeps it as it is). Only the orders `span` is made of are gone through
     (reportColumns.ts ordersIn). */
@@ -230,8 +227,6 @@ export const pageFigures = (...a: Parameters<typeof pageFiguresSteps>): PageFigu
 /* `orders`: only the ones `span` is made of */
 function* figuresOf(orders: ReportOrder[], products: Product[], span: Span, history: readonly { day: string; visits: number }[] | null, hashKey: (k: string) => string): Steps<PageFigures> {
   const inv = yield* inventoryReportSteps(products, orders, span);
-  const byName = new Map<string, number>();
-  for (const u of inv.units) byName.set(u.name, (byName.get(u.name) ?? 0) + u.qty);
   const { people, unknown } = yield* periodPeople(orders, span);
   const kept = yield* mapSteps(people, (p) => ({ ...p, k: hashKey(p.k) }));
   return {
@@ -240,7 +235,7 @@ function* figuresOf(orders: ReportOrder[], products: Product[], span: Span, hist
     c: customersOf(kept, unknown, span),
     x: yield* sectionNumbersSteps(orders, products, span),
     pay: yield* paymentsReportSteps(orders, span),
-    inv: { sold: inv.sold, byName: topSold(Array.from(byName, ([name, qty]) => ({ name, qty }))) },
+    inv: { sold: inv.sold },
     visits: history ? visitsIn(history, span) : null,
     people: kept,
   };
@@ -267,8 +262,11 @@ export function withoutProfit(f: PageFigures): PageFigures {
   };
 }
 
-/** The best sellers the page shows */
-export const bestSellers = (f: Pick<PageFigures, "inv">): { name: string; qty: number }[] => f.inv.byName.slice(0, TOP);
+/** The best sellers the page shows, by name: most units first, then by name */
+export const bestSellers = (f: Pick<PageFigures, "x">): { name: string; qty: number }[] =>
+  addRows([f.x.products], (rows) => rows.sort((a, b) => b.orders - a.orders || a.key.localeCompare(b.key)))
+    .slice(0, TOP)
+    .map((r) => ({ name: r.key, qty: r.orders }));
 
 /* ---------- adding months up ---------- */
 
@@ -391,17 +389,28 @@ function* addPeople(list: readonly (readonly PersonRow[])[]): Steps<PersonRow[]>
   return Array.from(out.values());
 }
 
-/* rows by key added up (amounts in whole fils), in the sections' order */
-function addRows<T extends Row>(lists: readonly (readonly T[])[], sort: (rows: T[]) => T[]): T[] {
+/* the id each product name goes by in these months; null: two products had it */
+function idsByName(lists: readonly (readonly ProductRow[])[]): Map<string, number | null> {
+  const out = new Map<string, number | null>();
+  for (const list of lists)
+    for (const r of list) {
+      if (r.id === undefined) continue;
+      const had = out.get(r.key);
+      out.set(r.key, had === undefined || had === r.id ? r.id : null);
+    }
+  return out;
+}
+/* products' and options' rows of months (oldest first) added up by the product's id, since he may rename one between two
+   of them: the newest month's name is shown. A row kept without an id goes by its name. */
+function addProductRows<T extends ProductRow>(lists: readonly (readonly T[])[], ids: ReadonlyMap<string, number | null>, sort: (rows: T[]) => T[]): T[] {
   const out = new Map<string, T>();
   for (const list of lists)
     for (const r of list) {
-      const q = out.get(r.key);
-      if (!q) out.set(r.key, { ...r });
-      else {
-        q.amount = addJod([q.amount, r.amount]);
-        q.orders += r.orders;
-      }
+      const [name, ...option] = r.key.split("\u0000");
+      const id = r.id ?? ids.get(name) ?? null;
+      const key = [id === null ? `n:${name}` : `p:${id}`, ...option].join("\u0000");
+      const q = out.get(key);
+      out.set(key, q ? { ...r, amount: addJod([q.amount, r.amount]), orders: q.orders + r.orders } : r);
     }
   return sort(Array.from(out.values()));
 }
@@ -409,12 +418,13 @@ function addRows<T extends Row>(lists: readonly (readonly T[])[], sort: (rows: T
 function addSections(list: readonly SectionNumbers[], people: readonly PersonRow[]): SectionNumbers {
   const ways = Object.keys(list[0].ways) as (keyof SectionNumbers["ways"])[];
   const buyers = people.filter((p) => p.orders > 0);
+  const ids = idsByName(list.map((x) => x.products));
   return {
     days: list.flatMap((x) => x.days),
     salesByChannel: addRows(list.map((x) => x.salesByChannel), (r) => sortRows(r)),
     ordersByChannel: addRows(list.map((x) => x.ordersByChannel), (r) => sortRows(r, "orders")),
-    products: addRows(list.map((x) => x.products), (r) => sortRows(r)),
-    options: addRows(list.map((x) => x.options), sortOptions),
+    products: addProductRows(list.map((x) => x.products), ids, (r) => sortRows(r)),
+    options: addProductRows(list.map((x) => x.options), ids, sortOptions),
     categories: addRows(list.map((x) => x.categories), (r) => sortRows(r)),
     brands: addRows(list.map((x) => x.brands), (r) => sortRows(r)),
     promotions: addRows(list.map((x) => x.promotions), (r) => sortRows(r)),
@@ -431,8 +441,6 @@ function addSections(list: readonly SectionNumbers[], people: readonly PersonRow
 function* mergeFiguresSteps(list: readonly PageFigures[], span: Span): Steps<PageFigures> {
   if (list.length === 1) return list[0];
   const people = yield* addPeople(list.map((f) => f.people));
-  const byName = new Map<string, number>();
-  for (const f of list) for (const b of f.inv.byName) byName.set(b.name, (byName.get(b.name) ?? 0) + b.qty);
   const pay = Object.fromEntries(
     (["card", "cliq", "cash", "none"] as PayKey[]).map((k) => {
       const rows = list.map((f) => f.pay[k]);
@@ -452,7 +460,7 @@ function* mergeFiguresSteps(list: readonly PageFigures[], span: Span): Steps<Pag
     c,
     x,
     pay,
-    inv: { sold: addN(list.map((f) => f.inv.sold)), byName: topSold(Array.from(byName, ([name, qty]) => ({ name, qty }))) },
+    inv: { sold: addN(list.map((f) => f.inv.sold)) },
     /* not counted only when no month counts them (a month before the store was made counts 0: closeBefore) */
     visits: list.some((f) => f.visits === null) ? null : addN(list.map((f) => f.visits as number)),
     people,
@@ -524,7 +532,8 @@ function* fileAux(m: MonthInput, span: Span, hashKey: (k: string) => string, peo
 }
 
 /* the Inventory file of several months: the last month's products (as they were when it closed) with each one's units
-   of every month, and a row of its own for a product sold in an earlier month that was gone by the last */
+   of every month, and a row of its own, under its newest name, for a product sold in an earlier month that was gone by
+   the last */
 function* addStock(parts: readonly FilePart[], period: Period, ctx: FileInput): Steps<FrozenFile> {
   const last = parts[parts.length - 1].file;
   const u = last.ids.indexOf("units");
@@ -537,7 +546,8 @@ function* addStock(parts: readonly FilePart[], period: Period, ctx: FileInput): 
     p.file.cells.forEach((row, i) => {
       const key = p.aux.stock[i];
       if (!key) return;
-      const q = units.get(base(key)) ?? { name: String(row[name] ?? ""), qty: 0 };
+      const q = units.get(base(key)) ?? { name: "", qty: 0 };
+      q.name = String(row[name] ?? "");
       q.qty += typeof row[u] === "number" ? (row[u] as number) : 0;
       units.set(base(key), q);
     });
@@ -547,7 +557,7 @@ function* addStock(parts: readonly FilePart[], period: Period, ctx: FileInput): 
     .filter((r) => isLive(r.key))
     .map(({ row, key }) => row.map((v, j) => (j === u ? (units.get(key)?.qty ?? 0) : v)));
   const gone: StockRow[] = [];
-  for (const [key, q] of units) if (!lastKeys.has(key)) gone.push({ p: null, name: q.name, units: q.qty });
+  for (const [key, q] of units) if (q.qty && !lastKeys.has(key)) gone.push({ p: null, name: q.name, units: q.qty });
   if (gone.length) cells.push(...(yield* buildRawSteps(6, period, ctx, { given: { rows: gone } })).cells);
   return { ...last, cells, total: totalOf(6, last.ids, cells) };
 }

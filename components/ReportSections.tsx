@@ -22,7 +22,7 @@ import { ordersCopy, type StatusKey } from "./ordersContent";
 import { useCategoryItems } from "./productFields";
 import type { Product } from "./records";
 import { AnimatedNumber, Change, changeOf, InfoTip, Money, pctDecimals, pointed, type HelpInfo } from "./reportBits";
-import { promotionName, SECTION_TOP, summaryFigures, type Row, type Way } from "./sectionNumbers";
+import { addRows, promotionName, SECTION_TOP, sortOptions, sortRows, summaryFigures, type Row, type Way } from "./sectionNumbers";
 import { reportsCopy } from "./reportsContent";
 import { ReportsActivity, type ActivityData } from "./ReportsActivity";
 import { useCartSums } from "./storeCartsSummary";
@@ -363,13 +363,13 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
         </Card>
         {activityOn && <ReportsActivity data={activity} lang={lang} start="hours" help={<InfoTip info={s.peak} />} campaignsHref="/marketing/campaigns" />}
         <Card info={s.topProducts} size={4}>
-          <List rows={x.products.slice(0, SECTION_TOP).map((r) => valueRow(r, r.key, s.units(r.orders)))} empty={s.noData} />
+          <List rows={addRows([x.products], (r) => sortRows(r)).slice(0, SECTION_TOP).map((r) => valueRow(r, r.key, s.units(r.orders)))} empty={s.noData} />
         </Card>
         <Card info={s.promotions} size={4}>
           <List rows={x.promotions.map((r) => valueRow(r, promotionName(r.key, lang), s.ordersN(r.orders)))} empty={s.noData} />
         </Card>
         <Card info={s.options} size={4}>
-          <List rows={x.options.slice(0, SECTION_TOP).map((r) => valueRow(r, `${r.name} · ${optionName(r)}`, s.units(r.orders)))} empty={s.noData} />
+          <List rows={addRows([x.options], sortOptions).slice(0, SECTION_TOP).map((r) => valueRow(r, `${r.name} · ${optionName(r)}`, s.units(r.orders)))} empty={s.noData} />
         </Card>
         <Card info={s.categories} size={4}>
           <List rows={x.categories.map((r) => valueRow(r, r.key ? shownCategory(r.key, cats, lang) : s.otherCategory, s.ordersN(r.orders)))} empty={s.noData} />

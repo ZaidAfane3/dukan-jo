@@ -1,10 +1,10 @@
 /* A deleted product and a new one with its name are two products in every report (storeNumbers.ts productFinder), also in
-   a quarter's Inventory file added up from its months; and a percentage is rounded once, from the exact counts. */
+   a quarter's Inventory file added up from its months; a renamed one is one product; and a percentage is rounded once, from the exact counts. */
 import { describe, expect, it, vi } from "vitest";
 vi.mock("./merchantApi", () => ({ onServer: () => false, merchantCall: async () => null }));
 
 import { sharePct } from "./campaignFunnel";
-import { CLOSED_CARTS_NOTE, closeMonth, monthSpan, pageFigures, periodFile, type ClosedMonthData, type MonthSource } from "./closedMonths";
+import { bestSellers, CLOSED_CARTS_NOTE, closeMonth, monthSpan, pageFigures, periodFigures, periodFile, type ClosedMonthData, type MonthSource } from "./closedMonths";
 import { cleanProduct, type Product } from "./records";
 import type { ReportOrder } from "./reportColumns";
 import { productFinder, rateChange, ratePercent, wholePercent, type Period } from "./storeNumbers";
@@ -55,6 +55,76 @@ describe("a new product with a deleted one's name", () => {
     };
     expect(await units({ kind: "month", year: 2027, month: 12 })).toEqual([4, 2]);
     expect(await units({ kind: "quarter", year: 2027, quarter: 4 })).toEqual([4, 2]);
+  });
+});
+
+describe("a product renamed between two months of a quarter is one product", () => {
+  const Q3: Period = { kind: "quarter", year: 2027, quarter: 3 };
+  const now = t("2027-10-05");
+  const named = (id: number, name: string) => ({ ...product(id, "c", ""), name }) as Product;
+  const line = (id: number | undefined, name: string, qty: number, created: number) =>
+    ({ id: ++no, customer: "A", phone: "0790000001", total: 10 * qty, status: "delivered", channel: 0, pay: "cash", created, items: [{ ...(id ? { id } : {}), name, price: 10, qty, cost: 4, size: "M" }] }) as unknown as ReportOrder;
+  /* 'Cup' is 'Coffee cup' from 5 August; 'Trial' never sold and is gone from 10 August */
+  const orders = [line(1, "Cup", 6, t("2027-07-10")), line(1, "Coffee cup", 7, t("2027-08-20")), line(2, "Plate", 9, t("2027-08-21"))];
+  const LISTS: Record<string, Product[]> = {
+    "2027-07": [named(1, "Cup"), named(2, "Plate"), named(3, "Trial")],
+    "2027-08": [named(1, "Coffee cup"), named(2, "Plate")],
+    "2027-09": [named(1, "Coffee cup"), named(2, "Plate")],
+  };
+  const source = (lists = LISTS, change = (d: ClosedMonthData) => d): MonthSource => {
+    const closed = new Map(Object.entries(lists).map(([m, products]) => {
+      const d = closeMonth(m, { orders: orders.filter((o) => o.created < monthSpan(m).to), products, visits: null, carts: null, cartsNote: CLOSED_CARTS_NOTE, now: monthSpan(m).to + 3_600_000 }, { hashKey: (k) => k });
+      return [m, change(JSON.parse(JSON.stringify(d)))] as const;
+    }));
+    return { closed: async (ms) => new Map(ms.flatMap((m) => (closed.has(m) ? [[m, closed.get(m) as ClosedMonthData] as const] : []))), live: async () => ({ orders, products: lists["2027-09"], visits: null, carts: null, now }), hashKey: (k) => k };
+  };
+  const shown = async (src: MonthSource) => {
+    const f = (await periodFigures(Q3, now, src)).figures;
+    return { best: bestSellers(f), top: f.x.products.map((r) => [r.key, r.amount, r.orders]), options: f.x.options.map((r) => [r.name, r.size, r.amount, r.orders]) };
+  };
+  const file = async (src: MonthSource) => {
+    const { file: f } = await periodFile(Q3, 6, "en", now, src);
+    return f.cells.map((r) => [r[f.ids.indexOf("product")], r[f.ids.indexOf("units")]]);
+  };
+  const RIGHT = {
+    best: [{ name: "Coffee cup", qty: 13 }, { name: "Plate", qty: 9 }],
+    top: [["Coffee cup", 130, 13], ["Plate", 90, 9]],
+    options: [["Coffee cup", "M", 130, 13], ["Plate", "M", 90, 9]],
+  };
+
+  it("best sellers, top products and options have it once, under its newest name, as the Inventory file does", async () => {
+    expect(await shown(source())).toEqual(RIGHT);
+    expect(await file(source())).toEqual([["Coffee cup", 13], ["Plate", 9]]);
+  });
+
+  it("deleted before the quarter ended, it is still one, and its row in the file has its newest name", async () => {
+    const gone = source({ ...LISTS, "2027-09": [named(2, "Plate")] });
+    expect(await shown(gone)).toEqual(RIGHT);
+    expect(await file(gone)).toEqual([["Plate", 9], ["Coffee cup", 13]]);
+  });
+
+  it("the file has no row for a product that was deleted without ever selling", async () => {
+    expect((await file(source())).map((r) => r[0])).not.toContain("Trial");
+  });
+
+  it("months closed before the ids were kept go by name: with each other, and with a later month's product of that name", async () => {
+    const old = (d: ClosedMonthData) => {
+      for (const list of [d.figures.x.products, d.figures.x.options]) for (const r of list) delete r.id;
+      return d;
+    };
+    expect((await shown(source(LISTS, old))).best).toEqual([{ name: "Plate", qty: 9 }, { name: "Coffee cup", qty: 7 }, { name: "Cup", qty: 6 }]);
+    /* only July is old, and August still says 'Cup' */
+    const later = { ...LISTS, "2027-08": LISTS["2027-07"] };
+    expect((await shown(source(later, (d) => (d.month === "2027-07" ? old(d) : d)))).best[0]).toEqual({ name: "Cup", qty: 13 });
+  });
+
+  it("two products of one name are one row on the page, and each keeps its own sales once renamed", async () => {
+    const lists = { "2027-07": [named(1, "Cup"), named(2, "Cup")], "2027-08": [named(1, "Coffee cup"), named(2, "Plate")], "2027-09": [named(1, "Coffee cup"), named(2, "Plate")] };
+    const f = pageFigures([...orders, line(2, "Cup", 1, t("2027-07-11"))], lists["2027-07"], monthSpan("2027-07"), null);
+    expect(bestSellers(f)).toEqual([{ name: "Cup", qty: 7 }]);
+    orders.push(line(2, "Cup", 1, t("2027-07-11")));
+    expect((await shown(source(lists))).best).toEqual([{ name: "Coffee cup", qty: 13 }, { name: "Plate", qty: 10 }]);
+    orders.pop();
   });
 });
 
