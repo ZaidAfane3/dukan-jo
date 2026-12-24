@@ -5,6 +5,7 @@ import { stockMoves } from "@/components/reportFacts";
 import { inBin } from "@/components/safeOrder";
 import { same } from "@/components/store/item";
 import type { ProductFacts } from "@/components/store/products";
+import { setupAfterProducts } from "@/components/store/setup";
 import { planOf, productsWithin, type StorePlan } from "@/server/plans";
 import { keepAlertsWhenOff } from "@/server/productAlerts";
 import { keepProductColours } from "@/server/productColours";
@@ -79,7 +80,7 @@ function wrongIn(before: Product | null, next: Product): ProductProblem | null {
   return found[0] ?? (before?.hidden && !next.hidden && next.price === null ? "price" : null);
 }
 
-/** His products after a request: what his plan has room for, and what the form asks of each */
+/** His products after a request: what his plan has room for, what the form asks of each, and the setup's product step */
 export async function productRule(t: Tx): Promise<No | null> {
   const touched = t.touched("products");
   /* only what comes into the store needs room: a plan with less takes nothing away */
@@ -93,6 +94,7 @@ export async function productRule(t: Tx): Promise<No | null> {
     const why = next && wrongIn(before, next);
     if (why) return { status: 400, body: { result: "invalid", id, why } };
   }
+  await setupAfterProducts(t.held);
   return null;
 }
 
