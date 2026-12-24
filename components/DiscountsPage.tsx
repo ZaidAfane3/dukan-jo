@@ -9,11 +9,8 @@
      two lines of its details, its type, status, uses and an on/off switch. A row opens the discount.
    - «إنشاء خصم» opens the type window; a type opens the full-page form, with a summary beside it that follows every
      edit and holds Save and Cancel. Delete is at the bottom of an existing discount's form.
-   - Saved in this browser under "seen-coupons" (records.ts Coupon, with the Discounts fields), like every list of the
-     store, and sent to the server (serverSync). The cart and the server apply them (components/discounts.ts).
-   - The free delivery offer the old Free delivery page saved ("seen-freedelivery" { on, min }) shows here as one
-     automatic free delivery discount until he changes it: then it becomes a row of the list and the old offer is marked
-     `moved` (freeDeliveryStore.ts), never rewritten otherwise.
+   - Kept by the server one change at a time (store/memory.ts, the kind "discounts": store/discounts.ts). The cart and
+     the server apply them (components/discounts.ts), and the server alone counts their uses.
    - Bastah's switches (Diwan > Platform settings > Discounts) hide the kinds and options that are off; the server
      refuses them anyway (discounts.ts discountAllowed).
 
@@ -21,7 +18,7 @@
    and switch, the toasts) are being built on build-shared-2026-12-13: their places are marked "PARITY: use <Name>". */
 
 import Link from "next/link";
-import { usePlan } from "./planClient";
+import { refreshPlan, usePlan } from "./planClient";
 import { askPlanHref, type PlanId } from "./plans";
 import { LockIcon, planLockWords } from "./PlanLock";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -34,25 +31,28 @@ import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
 import { searchMatches } from "./foldText";
 import { CATEGORY_LIST_MAX, cleanCoupon, cleanCouponName, cleanProduct, COUPON_CODE, couponDates, discountType, MAX_MONEY, parseList, PICKS_MAX, typedCount, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
-import { combOf, discountAllowed, LEGACY_FD_ID, legacyCoupon, ALL_FEATURES } from "./discounts";
-import { FD_KEY, savedFreeDelivery } from "./freeDeliveryStore";
+import { combOf, discountAllowed, ALL_FEATURES } from "./discounts";
+import { freshUses } from "./freeDeliveryStore";
 import { discountWords, type DiscountWords } from "./discountsContent";
 import { KNOWN_CITIES, isUnlimited, salePrice, sellableStock } from "./safeOrder";
 import { safeStoredImage, visibleLength } from "./safe";
 import { useCategoryItems } from "./productFields";
 import { categoryKey, categoryLabel, sameCategory } from "./storefront/categories";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
-import { dropUndos, offerUndo, snapshot, storageUndo } from "./undo";
+import { dropUndos, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { leaveFirst, useLeaveGuard } from "./leaveGuard";
-import { pullOnlineKeys } from "./serverSync";
+import { SAVE_REFUSED } from "./serverSync";
 import { StatefulButton } from "./StatefulButton";
-import { useSendSave } from "./useSendSave";
-import { useSaveHold } from "./saveHold";
-import { useBoxErrors } from "./useSending";
+import { useBoxErrors, useSaid, useSending } from "./useSending";
+import { Skeleton } from "./Skeleton";
+import type { Outcome } from "./store/backend";
+import { addItem, kindNow, reload, removeItem, restoreItem, send, setItem, undone, useKind } from "./store/memory";
+import { itemDiff, itemOnTop, tempId } from "./store/ops";
+import { KindFailed, notKept } from "./store/words";
 import { jod, usePublicSettings } from "./platformPublic";
 import { EmptyState } from "./dash/EmptyState";
-import { StackToast } from "./dash/Toast";
+import { StackToast, toast as say } from "./dash/Toast";
 import type { DiscountFeature, DiscountFeatures } from "./diwan/platformSettings";
 import { storageEventIs } from "./demoSandbox";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
@@ -61,10 +61,6 @@ import { jodText, currencyWord, moneyText } from "./moneyText";
 import { countNum } from "./arCount";
 import { Jod } from "./Jod";
 import { COUPON_MAX } from "./records";
-
-const KEY = "seen-coupons";
-/* every key a change on this page writes, for its undo (storageUndo) */
-const KEYS = [KEY, FD_KEY];
 
 /* The mock-up's colours (redesign/work-in-progress-dashboard-diwan.html :root), in one place so the shared brand
    tokens can replace them in one go. PARITY: use the shared brand colour tokens once build-shared lands. */
@@ -133,8 +129,7 @@ function Icon({ name, size = 22 }: { name: keyof typeof ICONS; size?: number }) 
 /* ---------------- the form's draft ---------------- */
 
 /* The discount as the form edits it: every field as typed (text), the way the mock-up keeps it. `next`: a next-order
-   coupon (owner, decision #37: each order gets its own code made from its prefix once it is delivered, server/nextOrderCodes.ts). `base`: the saved discount being edited (its uses, when it
-   was made and the fields this page doesn't edit are kept). */
+   coupon (owner, decision #37: each order gets its own code made from its prefix once it is delivered, server/nextOrderCodes.ts). `base`: the saved discount being edited, as he saw it. */
 type Draft = {
   id: string | null;
   type: DiscountType;
@@ -190,8 +185,9 @@ export function blank(type: DiscountType, next = false): Draft {
   };
 }
 
-/* a saved discount as the form edits it (one saved before the Discounts page reads as what it always was) */
-function toDraft(c: Coupon): Draft {
+/* a saved discount as the form edits it (one saved before the Discounts page reads as what it always was). `base`: the
+   saved one, when `c` has his changes on it. */
+function toDraft(c: Coupon, base = c): Draft {
   const t = discountType(c);
   const s = (n: number | undefined) => (n ? String(n) : "");
   return {
@@ -236,15 +232,18 @@ function toDraft(c: Coupon): Draft {
     endOn: !!c.end,
     end: c.end,
     endT: c.endT || "23:59",
-    base: c,
+    base,
   };
 }
 
 const num = (v: string) => (v.trim() === "" ? NaN : Number(v));
 
-/* The draft as the saved discount (records.ts Coupon). Only the fields its kind and choices use are written, so switching
-   a choice back never leaves an old value behind; its uses, its note and when it was made are kept. */
-function toCoupon(d: Draft, lang: Lang): Coupon {
+/* a discount's fields that no form edits: its switch, and what the server alone sets */
+const kept = ({ id, used, active, created, from }: Coupon) => ({ id, used, active, created, from });
+
+/* The draft as the discount it makes, as it is kept (records.ts cleanCoupon; null: it can't be). Only the fields its kind
+   and choices use are written, so switching a choice back never leaves an old value behind; its note stays. */
+function toCoupon(d: Draft, lang: Lang): Coupon | null {
   const b = d.base;
   const t = d.type;
   const isAuto = d.method === "auto" && !d.next;
@@ -252,10 +251,8 @@ function toCoupon(d: Draft, lang: Lang): Coupon {
   const min = t === "bxgy" ? { amt: 0, qty: 0 } : { amt: d.min === "amt" ? num(d.minAmt) : 0, qty: d.min === "qty" ? num(d.minQty) : 0 };
   const code = latin(d.code).trim().toUpperCase();
   const comb = { ...(d.comb.prod ? { prod: true } : {}), ...(d.comb.order ? { order: true } : {}), ...(d.comb.ship ? { ship: true } : {}) };
-  /* the old free delivery offer becomes a discount of its own (with its own id) the first time it is saved here */
-  const id = d.id && d.id !== LEGACY_FD_ID ? d.id : `${Date.now()}-${isAuto ? "auto" : code}`;
-  return {
-    id,
+  return cleanCoupon({
+    ...(b ? kept(b) : { id: "new" }),
     /* the old kinds (records.ts CouponType): free delivery is 1, a next-order coupon 3, the rest keep theirs (0 or 2) */
     type: t === "ship" ? 1 : d.next ? 3 : b && b.type !== 1 && b.type !== 3 ? b.type : 0,
     /* a code discount has no name in the mock-up: an older coupon's own name is kept as it was */
@@ -269,13 +266,6 @@ function toCoupon(d: Draft, lang: Lang): Coupon {
     end: d.endOn ? d.end : "",
     limit: d.limOn && num(d.lim) >= 1 ? Math.trunc(num(d.lim)) : 0,
     validDays: d.next ? Math.trunc(num(d.validDays)) : 0,
-    ...(d.next ? { from: b?.from || storeToday() } : {}),
-    used: b?.used ?? 0,
-    ...(b?.usedOnline ? { usedOnline: b.usedOnline } : {}),
-    active: b ? b.active : true,
-    /* when it was made: a copy of it the server kept from a save whose answer was lost is known as this same discount
-       (listMerge.ts), not kept as a second one */
-    ...(b?.created && d.id !== LEGACY_FD_ID ? { created: b.created } : !b || d.id === LEGACY_FD_ID ? { created: Date.now() } : {}),
     dtype: t,
     ...(isAuto ? { method: "auto" as const } : {}),
     ...(t === "prod" && d.applies === "cats" ? { applies: "cats" as const, cats: d.cats } : {}),
@@ -298,21 +288,8 @@ function toCoupon(d: Draft, lang: Lang): Coupon {
     ...(Object.keys(comb).length ? { comb } : {}),
     ...(d.startT ? { startT: d.startT } : {}),
     ...(d.endOn && d.endT ? { endT: d.endT } : {}),
-    /* (lang: the old free delivery offer gets the name customers see in the language he set it up in) */
     ...(isAuto && !d.title.trim() ? { name: discountWords[lang].types.ship.t } : {}),
-  };
-}
-
-/** His list with a discount saved from the form (`c`). `cur`: the list as it is now. The form doesn't show whether the
-    discount is on, nor its uses, so those stay as the list has them (switched off in another tab, or counted by an order,
-    while the form was open). One no longer in the list (new, or deleted in another tab: his edits bring it back instead
-    of being lost, as with products) goes first. */
-export function withSaved(cur: Coupon[], c: Coupon): Coupon[] {
-  const now = cur.find((x) => x.id === c.id);
-  if (!now) return [c, ...cur];
-  const { usedOnline: _was, ...rest } = c;
-  const kept: Coupon = { ...rest, active: now.active, used: now.used, ...(now.usedOnline ? { usedOnline: now.usedOnline } : {}) };
-  return cur.map((x) => (x.id === c.id ? kept : x));
+  });
 }
 
 /* The mock-up's checks (validate()), with its words */
@@ -411,23 +388,6 @@ const PILL: Record<Exclude<Tab, "all">, string> = {
   off: "bg-dk-soft text-dk-muted",
 };
 
-/* The sample coupons an older version could load (s1 to s4): they are not his, so they are dropped */
-const OLD_SAMPLES = new Set(["s1", "s2", "s3", "s4"]);
-
-/* his discounts as saved (checked again when read: storage can hold old, broken or hand-changed ones) */
-function loadList(): Coupon[] {
-  try {
-    return parseList(localStorage.getItem(KEY), cleanCoupon).filter((c) => !OLD_SAMPLES.has(c.id));
-  } catch {
-    return [];
-  }
-}
-/* the old Free delivery page's offer while it still stands on its own (not moved into the list), as a row */
-function loadLegacy(lang: Lang): Coupon | null {
-  const fd = savedFreeDelivery();
-  if (!fd || fd.moved) return null;
-  return { ...legacyCoupon(fd.min, fd.on), name: discountWords[lang].types.ship.t };
-}
 /* his products as the products window lists them (not the deleted ones) */
 function loadProducts(): Product[] {
   try {
@@ -450,53 +410,47 @@ export function Discounts() {
   const platform = usePublicSettings();
   const features: DiscountFeatures = { ...ALL_FEATURES, ...(platform.discount_features ?? {}) };
 
-  const [list, setList] = useState<Coupon[]>([]);
-  const [legacy, setLegacy] = useState<Coupon | null>(null);
+  const { state, shown: rows } = useKind("discounts");
   const [products, setProducts] = useState<Product[]>([]);
-  const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<Tab>("all");
   const [picking, setPicking] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const listNow = useRef<Coupon[]>([]);
-  listNow.current = list;
-
   usePageTitle(`${brandName(lang)} | ${w.eyebrow}`);
   const plan = usePlan();
 
-  const read = () => {
-    setList(loadList());
-    setLegacy(loadLegacy(lang));
-    setProducts(loadProducts());
-  };
   useEffect(() => {
+    const read = () => setProducts(loadProducts());
     read();
-    setReady(true);
-    /* orders on the public store counted uses on the server since this browser last looked: bring them in */
-    void pullOnlineKeys().then(() => setList(loadList()));
-    /* another tab changed them, or the server counted uses from his public store: take that list */
-    const onStorage = (e: StorageEvent) => storageEventIs(e, KEY, FD_KEY, "seen-products") && read();
+    /* another tab changed them */
+    const onStorage = (e: StorageEvent) => storageEventIs(e, "seen-products") && read();
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    /* the uses as they are now: orders count them */
+    void reload(["discounts"]);
+    const stop = freshUses();
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      stop();
+    };
   }, []);
-  /* the old offer's row is named in his language */
-  useEffect(() => setLegacy(loadLegacy(lang)), [lang]);
   /* only this page can put its discounts back: its undos go when it closes */
-  useEffect(() => () => dropUndos("discounts"), []);
-
-  /* every row, the old free delivery offer last (named here, in the language the page is in now: a reload of the rows
-     from another tab's change runs with the language of the page's first drawing) */
-  const rows = useMemo(() => [...list, ...(legacy ? [{ ...legacy, name: w.types.ship.t }] : [])], [list, legacy, w]);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      dropUndos("discounts");
+    };
+  }, []);
 
   /* The dashboard search links here with ?open=ID: that discount's form opens (an unknown id: just the list). The address
      loses ?open so a reload doesn't open it again. */
   useEffect(() => {
-    if (!ready) return;
+    if (state !== "ready") return;
     const openFromAddress = () => {
       const url = new URL(window.location.href);
       const id = url.searchParams.get("open");
       if (id === null) return;
-      const hit = [...listNow.current, ...(loadLegacy(lang) ? [loadLegacy(lang) as Coupon] : [])].find((x) => x.id === id);
+      const hit = kindNow("discounts")?.find((x) => x.id === id);
       if (hit) leaveFirst(() => setDraft(toDraft(hit)));
       url.searchParams.delete("open");
       window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
@@ -504,49 +458,60 @@ export function Discounts() {
     openFromAddress();
     window.addEventListener(SEARCH_OPEN, openFromAddress);
     return () => window.removeEventListener(SEARCH_OPEN, openFromAddress);
-  }, [ready, lang]);
+  }, [state]);
 
-  /** A change written straight into this browser's storage (the list, and the old offer when it moves), with the undo at
-      the bottom (PARITY: use toast — the mock-up's toast says the same words; the undo bar is the app's, OWNER DECIDES 10)
-      that puts back both keys unless one changed since. The server gets it like any edit (serverSync). */
-  const write = (next: Coupon[], legacyAfter: { on: boolean; min: number; moved?: boolean } | null, label: (l: Lang) => string) => {
-    const before = snapshot(KEYS);
-    try {
-      localStorage.setItem(KEY, JSON.stringify(next));
-      if (legacyAfter) {
-        const was = savedFreeDelivery();
-        localStorage.setItem(FD_KEY, JSON.stringify({ on: legacyAfter.on, min: legacyAfter.min ?? was?.min ?? 25, ...(legacyAfter.moved ? { moved: true } : {}) }));
+  /* the undo at the bottom sends the other way (its label: what was done, and to which) */
+  const offer = (k: "saved" | "deleted" | "turnedOn" | "turnedOff", name: string, undo: () => Promise<Outcome>) => {
+    if (!here.current) return;
+    offerUndo({ scope: "discounts", label: (l) => `${discountWords[l][k]}: ${name}`, undo: () => undo().then((o) => undone(o, { "code-taken": (l) => discountWords[l].errDup })) });
+  };
+  /* kept switched off, as his plan has no next-order code: the note says so (SaveNotice.tsx), with the way to ask for it */
+  const heldOff = (o: Outcome) => {
+    if (o.result !== "ok" || o.data.planHeld !== "nextOrder") return false;
+    window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "plan-next" }));
+    void refreshPlan();
+    return true;
+  };
+
+  /* shown at once, before the answer */
+  const putActive = (was: Coupon, next: Coupon) => setItem("discounts", was, next, { show: (l) => l.map((x) => (x.id === next.id ? { ...x, active: next.active } : x)) });
+  const toggle = async (c: Coupon) => {
+    const next = { ...c, active: !c.active };
+    const o = await putActive(c, next);
+    if (o.result !== "ok") return void say({ key: "discounts", tone: "bad", title: o.result === "refused" && o.code === "code-taken" ? w.errDup : notKept[lang][o.result] });
+    if (!heldOff(o)) offer(next.active ? "turnedOn" : "turnedOff", shownName(c), () => putActive(next, c));
+  };
+  /* Saved from the form: `c` is what it makes of `was` (null: a new one, `id` its form's own). A new one goes first. One
+     deleted elsewhere meanwhile comes back with his changes, instead of losing them. */
+  const save = async (c: Coupon, was: Coupon | null, id: string): Promise<Outcome> => {
+    const { id: _i, used: _u, active: _a, created: _c, from: _f, ...typed } = c;
+    const known = { id, was };
+    const gone = (r: Outcome) => r.result === "changed" && !!r.items?.discounts?.some((x) => x.value === null);
+    let o = was ? await setItem("discounts", was, c) : await addItem("discounts", id, typed);
+    if (was && gone(o)) {
+      const diff = itemDiff("discounts", was, c);
+      o = await send([{ op: "restore", kind: "discounts", id: was.id }, ...(diff ? [{ op: "set", kind: "discounts" as const, id: was.id, ...diff }] : [])]);
+      /* past the day it can come back: made again */
+      if (gone(o)) {
+        known.id = id;
+        o = await addItem("discounts", id, typed);
       }
-    } catch {
-      /* storage full or blocked: the save below says it did not reach the server */
+      known.was = null;
     }
-    const undo = storageUndo(before, snapshot(KEYS), read);
-    read();
-    if (undo) offerUndo({ scope: "discounts", label, undo });
+    if (o.result !== "ok") return o;
+    heldOff(o);
+    const now = o.items?.discounts?.[0]?.value ?? null;
+    if (!was && c.code) pushNotification("couponCreated", { code: c.code });
+    offer("saved", shownName(c), () => (known.was ? setItem("discounts", now ?? c, { ...known.was, ...kept(now ?? c) }) : removeItem("discounts", now?.id ?? id, now ?? undefined)));
+    return o;
   };
-  const label = (k: "saved" | "deleted" | "turnedOn" | "turnedOff", name: string) => (l: Lang) => `${discountWords[l][k]}: ${name}`;
-
-  const toggle = (c: Coupon) => {
-    const on = !c.active;
-    if (c.id === LEGACY_FD_ID) write(listNow.current, { on, min: c.minOrder }, label(on ? "turnedOn" : "turnedOff", c.name));
-    else write(listNow.current.map((x) => (x.id === c.id ? { ...x, active: on } : x)), null, label(on ? "turnedOn" : "turnedOff", shownName(c)));
-  };
-  /* saved from the form: a new one goes first (the newest first, as the mock-up); the old offer moves into the list */
-  const save = (c: Coupon, from: Draft) => {
-    /* the list as it is saved now: another tab may have changed it a moment ago */
-    const cur = loadList();
-    if (!from.id && c.method !== "auto" && !cur.some((x) => x.id === c.id)) pushNotification("couponCreated", { code: c.code });
-    const moving = from.id === LEGACY_FD_ID;
-    const fd = savedFreeDelivery();
-    write(withSaved(cur, moving && fd && !fd.moved ? { ...c, active: fd.on } : c), moving && fd ? { on: fd.on, min: fd.min, moved: true } : null, label("saved", shownName(c)));
-  };
-  const remove = (d: Draft) => {
-    const c = d.base;
-    if (!c) return;
-    const fd = savedFreeDelivery();
-    if (c.id === LEGACY_FD_ID) write(listNow.current, { on: false, min: fd?.min ?? c.minOrder, moved: true }, label("deleted", c.name));
-    else write(listNow.current.filter((x) => x.id !== c.id), null, label("deleted", shownName(c)));
-    setDraft(null);
+  const remove = async (c: Coupon): Promise<Outcome> => {
+    const o = await removeItem("discounts", c.id);
+    if (o.result === "ok") {
+      offer("deleted", shownName(c), () => restoreItem("discounts", c.id));
+      setDraft(null);
+    }
+    return o;
   };
 
   const open = (d: Draft) => {
@@ -578,7 +543,7 @@ export function Discounts() {
             }}
           />
         ) : (
-          <ListView w={w} lang={lang} rows={rows} ready={ready} tab={tab} setTab={setTab} features={features} onCreate={() => setPicking(true)} onOpen={(c) => open(toDraft(c))} onToggle={toggle} />
+          <ListView w={w} lang={lang} rows={rows} state={state} tab={tab} setTab={setTab} features={features} onCreate={() => setPicking(true)} onOpen={(c) => open(toDraft(c))} onToggle={toggle} />
         )}
       </main>
       {picking && (
@@ -627,13 +592,19 @@ function Head({ lang, eyebrow, h1, sub, right }: { lang: Lang; eyebrow: string; 
 
 /* ---------------- the list, or the empty page ---------------- */
 
-function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpen, onToggle }: { w: DiscountWords; lang: Lang; rows: Coupon[]; ready: boolean; tab: Tab; setTab: (t: Tab) => void; features: DiscountFeatures; onCreate: () => void; onOpen: (c: Coupon) => void; onToggle: (c: Coupon) => void }) {
+function ListView({ w, lang, rows, state, tab, setTab, features, onCreate, onOpen, onToggle }: { w: DiscountWords; lang: Lang; rows: Coupon[]; state: "loading" | "ready" | "failed"; tab: Tab; setTab: (t: Tab) => void; features: DiscountFeatures; onCreate: () => void; onOpen: (c: Coupon) => void; onToggle: (c: Coupon) => void }) {
   const create = (
     <button type="button" onClick={onCreate} className={btnInk}>
       + {w.create}
     </button>
   );
-  if (!ready) return <Head lang={lang} eyebrow={w.eyebrow} h1={w.h1} />;
+  if (state !== "ready")
+    return (
+      <>
+        <Head lang={lang} eyebrow={w.eyebrow} h1={w.h1} />
+        {state === "loading" ? <Skeleton className="h-[260px] !rounded-[28px]" /> : <KindFailed lang={lang} kinds={["discounts"]} />}
+      </>
+    );
   if (!rows.length)
     return (
       <>
@@ -1042,7 +1013,7 @@ function Select<V extends string>({ value, onChange, options, label }: { value: 
   );
 }
 
-function DiscountForm({ initial, list, products, features, onSave, onDelete, onClose }: { initial: Draft; list: Coupon[]; products: Product[]; features: DiscountFeatures; onSave: (c: Coupon, d: Draft) => void; onDelete: (d: Draft) => void; onClose: () => void }) {
+function DiscountForm({ initial, list, products, features, onSave, onDelete, onClose }: { initial: Draft; list: Coupon[]; products: Product[]; features: DiscountFeatures; onSave: (c: Coupon, was: Coupon | null, id: string) => Promise<Outcome>; onDelete: (c: Coupon) => Promise<Outcome>; onClose: () => void }) {
   const { lang } = usePrefs();
   const w = discountWords[lang];
   const ship = usePublicSettings().dukkan_ship;
@@ -1050,15 +1021,18 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
   /* the discount as opened or last saved: only a change since is asked about on the way out (leaveGuard.ts) */
   const [from, setFrom] = useState<Draft>(initial);
   const key = (x: Draft) => JSON.stringify({ ...x, id: null, base: null });
+  /* the id of a new one, the same for each Save of this form */
+  const [newId] = useState(tempId);
   /* Save shows the discount reaching the server (StatefulButton.tsx); the form closes once it says it was saved */
-  const saving = useSendSave();
-  /* nothing changes from Save until it closes: what was typed meanwhile would be lost */
-  const held = useSaveHold(saving.state === "loading" || saving.state === "success");
-  const leave = useLeaveGuard(key(d) !== key(from) || saving.refused);
+  const form = useSending();
+  const [removing, setRemoving] = useState(false);
+  /* why it was not kept: goes as soon as he changes something */
+  const [why, setWhy] = useSaid(d);
+  const leave = useLeaveGuard(!form.saved && key(d) !== key(from), form.busy);
   const close = () => leave(onClose);
   /* his categories window renamed or deleted categories (maybe in another tab): the discount open here takes the same
      names, keeping what he typed, so its Save never brings an old one back (categoryChanges.ts). The saved discount it
-     was opened from (base) takes them too, as that window already gave them to the saved list. */
+     was opened from (base) takes them too: the saved list has them already. */
   useEffect(() => onCategoryRenames((r) => {
     setD((x) => {
       const n = withRenamedCategories(x, "cats", r);
@@ -1071,12 +1045,6 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
   const [err, setErr] = useBoxErrors<Errors>({ ...d, code: [d.code, d.method], value: [d.value, d.vKind], getVal: [d.getVal, d.getKind], end: [d.end, d.endT, d.start, d.startT] });
   const [browsing, setBrowsing] = useState<"picks" | "buyPicks" | "getPicks" | null>(null);
   const [toast, setToast] = useState<{ title: string; sub: string } | null>(null);
-  /* an answer that comes once the form is gone closes nothing (set again on mount: React's development mode mounts twice) */
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => void (alive.current = false);
-  }, []);
   useEffect(() => {
     if (!toast) return;
     const id = window.setTimeout(() => setToast(null), 3200);
@@ -1097,32 +1065,52 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
 
   /* «كوبون خصم N» before a code is typed: N counts up with the store's discounts, newest first in the list */
   const defName = () => {
-    const codes = list.filter((x) => x.id !== LEGACY_FD_ID);
-    const i = codes.findIndex((x) => x.id === d.id);
-    return w.defName + (i >= 0 ? codes.length - i : codes.length + 1);
+    const i = list.findIndex((x) => x.id === d.id);
+    return w.defName + (i >= 0 ? list.length - i : list.length + 1);
   };
 
-  const submit = () => {
-    if (saving.state === "success" || saving.state === "loading") return;
+  /* the first marked field comes into view with the cursor in it */
+  const toMarked = () =>
+    requestAnimationFrame(() => {
+      const first = document.querySelector<HTMLElement>('#dz-form [aria-invalid="true"], #dz-form [data-dz-err]');
+      first?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      first?.focus?.({ preventScroll: true });
+    });
+  const submit = async () => {
+    if (form.busy || removing) return;
     const e = validate(d, list, w);
     setErr(e);
     const keys = Object.keys(e);
     if (keys.length) {
-      /* the first marked field comes into view with the cursor in it, and the toast says how many need a change */
-      requestAnimationFrame(() => {
-        const first = document.querySelector<HTMLElement>('#dz-form [aria-invalid="true"], #dz-form [data-dz-err]');
-        first?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-        first?.focus?.({ preventScroll: true });
-      });
+      /* and the toast says how many need a change */
+      toMarked();
       setToast({ title: w.checkTitle, sub: w.checkSub(keys.length) });
       return;
     }
     const c = toCoupon(d, lang);
-    onSave(c, d);
-    /* from now on it edits this discount, so pressing Save again (after "Try again") never makes a second one */
-    setD((x) => ({ ...x, id: c.id, base: c }));
-    setFrom(d);
-    void saving.send().then((ok) => ok && alive.current && saving.afterSaved(onClose));
+    if (!c) return setWhy(notKept[lang].refused);
+    const base = d.base;
+    const r = await form.send(() => onSave(c, base, newId), (o) => o.result === "ok");
+    if (!r) return;
+    if (r.result === "ok") return form.afterSaved(onClose);
+    if (r.result === "refused" && r.code === "code-taken") {
+      setErr({ code: w.errDup });
+      return toMarked();
+    }
+    /* changed elsewhere meanwhile: his own changes on what it is now, for him to check and save again */
+    const now = r.result === "changed" && base ? r.items?.discounts?.[0]?.value : null;
+    if (now && base) {
+      setD(toDraft(itemOnTop("discounts", base, c, now), now));
+      setFrom(toDraft(now));
+    }
+    setWhy(notKept[lang][r.result]);
+  };
+  const drop = async (c: Coupon) => {
+    if (form.busy || removing) return;
+    setRemoving(true);
+    const o = await onDelete(c);
+    setRemoving(false);
+    if (o.result !== "ok") setWhy(notKept[lang][o.result]);
   };
 
   const ty = w.types[d.type];
@@ -1138,10 +1126,10 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
         </button>
         <span className={tone.muted}>{w.eyebrow}</span>
       </div>
-      <Head lang={lang} eyebrow={w.eyebrow} h1={d.base && d.id !== LEGACY_FD_ID ? w.editH : w.createH} />
+      <Head lang={lang} eyebrow={w.eyebrow} h1={d.base ? w.editH : w.createH} />
 
-      <div ref={held} className="grid items-start gap-[22px] min-[1101px]:grid-cols-[minmax(0,1fr)_320px]">
-        <form id="dz-form" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex min-w-0 flex-col gap-3.5">
+      <div ref={form.hold} className="grid items-start gap-[22px] min-[1101px]:grid-cols-[minmax(0,1fr)_320px]">
+        <form id="dz-form" noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }} className="flex min-w-0 flex-col gap-3.5">
           {/* the kind, then code or automatic */}
           <Panel title={d.next ? w.nextType.t : ty.t}>
             {showAuto && (
@@ -1342,7 +1330,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
 
           {d.base && (
             <div className="flex justify-start pb-2.5 pt-1">
-              <button type="button" onClick={() => onDelete(d)} className={btnBad}>{w.del}</button>
+              <button type="button" onClick={() => d.base && void drop(d.base)} className={btnBad}>{w.del}</button>
             </div>
           )}
         </form>
@@ -1370,7 +1358,8 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
               </ul>
             </section>
             <div className="flex flex-col gap-2 pt-4">
-              <StatefulButton type="button" onClick={submit} state={saving.state} successText={w.saved} className={btnInk}>{w.save}</StatefulButton>
+              <StatefulButton type="button" onClick={() => void submit()} state={form.state} successText={w.saved} className={btnInk}>{w.save}</StatefulButton>
+              {why && <p role="alert" className={`text-[12.5px] ${tone.bad}`}>{why}</p>}
               <button type="button" onClick={close} className={btnGhost}>{w.cancel}</button>
             </div>
           </div>

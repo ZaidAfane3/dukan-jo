@@ -21,7 +21,10 @@ import { ColoursEditor, colourTotal, colourWords, moveCells, type ColourDraft } 
 import { moveSizeSkus } from "./sizeMoves";
 import { usePrefs } from "./Prefs";
 import { cleanSku, cleanSkus, cleanVatBp, colourSkuKey, sizeSkuKey, SKU_MAX, taxRegistered, typedSku } from "./reportFacts";
-import { useKind } from "./store/memory";
+import { kindNow, ready as known, send, useKind } from "./store/memory";
+import { CATEGORIES } from "./store/categoryNames";
+import { notKept } from "./store/words";
+import { toast } from "./dash/Toast";
 import { keptInBrowser, readPhoto } from "./designer/image";
 import { demoActive, storageEventIs } from "./demoSandbox";
 import { nextProductId } from "./productIds";
@@ -451,6 +454,10 @@ export function Products() {
   const catSaving = useSendSave();
   /* which opening of the window it is: the answer of a save from an earlier one closes nothing */
   const catsTurn = useRef(0);
+  /* the list whose renames were sent to his discounts with no answer: they may be done, so the same go first next time */
+  const catsUnsure = useRef<CategoryItem[] | null>(null);
+  /* his discounts name categories: read as the page opens */
+  useKind("discounts");
   /* his store in both languages (its English on): each category gets an Arabic and an English name */
   const englishFeature = usePublicSettings().store_english.on;
   /* the languages his store is in (storeEnglish.ts): the categories window and the colours ask names in those only */
@@ -1151,30 +1158,54 @@ export function Products() {
 
   /* His categories list saved (ProductCategories.tsx): the list, and each product in a category he renamed or deleted;
      links of his store design that would lead nowhere then are said first (linksLost) */
-  const saveCategories = (list: CategoryItem[], before: CategoryItem[], applied: (list: CategoryItem[]) => void) => {
-    const was = itemsNow.current;
+  const saveCategories = async (list: CategoryItem[], before: CategoryItem[], applied: (list: CategoryItem[]) => void) => {
+    const turn = catsTurn.current;
+    const mine = () => turn === catsTurn.current;
+    const notSaved = (why: keyof (typeof notKept)["en"]) => {
+      if (!mine()) return;
+      catSaving.finish(false);
+      toast({ key: "categories", tone: "bad", title: notKept[lang][why] });
+    };
     const renames = categoryRenames(before, list);
+    /* what a delete takes from his discounts is said before it: they have to be known */
+    if (renames.size && !kindNow("discounts")) {
+      catSaving.start();
+      if (!(await known("discounts"))) return notSaved("offline");
+      if (!mine()) return;
+      catSaving.reset();
+    }
+    const was = itemsNow.current;
     const after = productsWithCategories(was, renames);
-    const go = () => {
-      /* the list, the products, his discounts and his store design (saved and draft) all take the new names at once,
-         once: the window's next Save (a "Try again" too) starts from this list */
-      const now = applyCategoryChanges(list, before, itemsNow.current);
-      applied(list);
-      if (now !== itemsNow.current) {
-        itemsNow.current = now;
-        setItems(now);
+    const go = async () => {
+      catSaving.start();
+      let from = before;
+      for (const to of [catsUnsure.current, list]) {
+        if (!to) continue;
+        const changed = categoryRenames(from, to);
+        /* his discounts first: not kept, nothing is renamed anywhere */
+        if (changed.size) {
+          const r = await send([{ op: "categories", kind: "discounts", id: CATEGORIES, renames: [...changed] }]);
+          if (mine()) catsUnsure.current = r.result === "offline" ? to : null;
+          if (r.result !== "ok") return notSaved(r.result);
+        }
+        /* then the list, the products and his store design (saved and draft) all at once, once: the window's next Save
+           (a "Try again" too) starts from this list */
+        const now = applyCategoryChanges(to, from, itemsNow.current);
+        applied(to);
+        if (now !== itemsNow.current) {
+          itemsNow.current = now;
+          setItems(now);
+        }
+        from = to;
       }
-      const turn = catsTurn.current;
-      const mine = () => turn === catsTurn.current;
-      void catSaving.send().then((ok) => {
-        if (ok && mine()) catSaving.afterSaved(() => mine() && setCatsOpen(false));
-      });
+      if (!mine()) return;
+      if (await catSaving.send()) catSaving.afterSaved(() => mine() && setCatsOpen(false));
     };
     /* a rename changes every place that names the category, so only a delete is said: the links, the product lists (a
        Product grid or its tab, by its title) and the discounts it leaves without it */
     const note = [linksLost(was, after, lang, before, list, renames), listsLosing(renames, lang, myOnlyLang(englishFeature), after, list), discountsLosing(renames, lang)].filter(Boolean).join(" ");
-    if (note) setAsk({ ...categoriesAsk(lang), danger: false, note, then: go });
-    else go();
+    if (note) setAsk({ ...categoriesAsk(lang), danger: false, note, then: () => void go() });
+    else void go();
   };
 
   /* Deleting moves to "Deleted products" (nothing is lost, it can be restored from there), after he says yes */
@@ -1336,7 +1367,7 @@ export function Products() {
           <div className="flex flex-wrap items-center gap-2">
             {/* «استيراد من إنستغرام»: his posts as hidden products, in one go (Diwan's switch instagram_import hides it) */}
             {/* his categories list: add, rename, delete (the editor closes first: a product open keeps no old name) */}
-            <button type="button" onClick={() => leave(() => { setEditing(null); catSaving.reset(); catsTurn.current++; setCatsOpen(true); })} className="pp-btn pp-btn--ghost">{categoriesButtonWords(lang)}</button>
+            <button type="button" onClick={() => leave(() => { setEditing(null); catSaving.reset(); catsTurn.current++; catsUnsure.current = null; setCatsOpen(true); })} className="pp-btn pp-btn--ghost">{categoriesButtonWords(lang)}</button>
             {plan && !plan.features.instagram ? (
               <>
               <Link href={askPlanHref("instagram", plan.from.instagram)} className="pp-btn pp-btn--ghost" title={planLockWords[lang].title("instagram", plan.from.instagram)}>

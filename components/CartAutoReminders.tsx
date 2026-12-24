@@ -20,6 +20,7 @@ import { CART_REMINDER_DEFAULTS } from "./diwan/platformSettings";
 import type { StoreLanguage } from "./storeEnglish";
 import { CART_AUTO_DEFAULT, CART_MESSAGE_MAX, cartSteps, cartTextTooLong, cleanCartText, FIRST_HOURS, fitCartAuto, laterHours, type CartAuto } from "./cartReminderRules";
 import { storeToday } from "./jordanTime";
+import { kindNow, ready as known } from "./store/memory";
 import { roundFils } from "./moneyText";
 
 /* Marketing > Automatic reminders (owner, 16 Dec 2026: «make it تذكيرات تلقائية, not one button that sends to all, so it
@@ -246,29 +247,26 @@ export function CartAutoReminders() {
   useEffect(() => {
     if (demoActive()) {
       /* the tour store's reminders are on, with a short message and its welcome code (its code discounts, as kept) */
-      let list: Coupon[] = [];
-      try {
-        const raw: unknown = JSON.parse(localStorage.getItem("seen-coupons") ?? "[]");
+      let gone = false;
+      void known("discounts").then(() => {
+        if (gone) return;
         /* the ones a customer can use today: on, with a code, started and not ended */
         const today = storeToday();
-        const now = (c: Record<string, unknown>) => (typeof c.start !== "string" || !c.start || c.start <= today) && (typeof c.end !== "string" || !c.end || c.end >= today);
-        if (Array.isArray(raw)) list = raw.flatMap((c) => (c && typeof c === "object" && c.active === true && typeof c.code === "string" && c.code && typeof c.id === "string" && now(c) ? [{ id: c.id as string, code: c.code as string, name: typeof c.name === "string" ? c.name : "" }] : []));
-      } catch {
-        /* no codes to offer */
-      }
-      const tourAuto: CartAuto = {
-        ...CART_AUTO_DEFAULT,
-        on: true,
-        message: true,
-        text: { ar: "نسيت شيئًا جميلًا في سلتك! أكمل طلبك قبل أن تنفد الكمية.", en: "You left something lovely in your cart! Finish your order before it sells out." },
-        coupon: list[0]?.id ?? "",
-      };
-      setCoupons(list);
-      setV(tourAuto);
-      setSaved(tourAuto);
-      setTour(true);
-      setReady(true);
-      return;
+        const list: Coupon[] = (kindNow("discounts") ?? []).filter((c) => c.active && c.code && (!c.start || c.start <= today) && (!c.end || c.end >= today)).map(({ id, code, name }) => ({ id, code, name }));
+        const tourAuto: CartAuto = {
+          ...CART_AUTO_DEFAULT,
+          on: true,
+          message: true,
+          text: { ar: "نسيت شيئًا جميلًا في سلتك! أكمل طلبك قبل أن تنفد الكمية.", en: "You left something lovely in your cart! Finish your order before it sells out." },
+          coupon: list[0]?.id ?? "",
+        };
+        setCoupons(list);
+        setV(tourAuto);
+        setSaved(tourAuto);
+        setTour(true);
+        setReady(true);
+      });
+      return () => void (gone = true);
     }
     const on = onServer();
     setLive(on);

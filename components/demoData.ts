@@ -16,7 +16,7 @@ import { roundFils, keptMoney } from "./moneyText";
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
 
 /* Raise this whenever the demo's data changes: a tab that holds an older copy then loads the new one by itself */
-export const DEMO_SEED_VERSION = 27;
+export const DEMO_SEED_VERSION = 28;
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -391,6 +391,7 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     { id: "c4", type: 0, name: L(...weekend), code: "", method: "auto", dtype: "order", kind: "percent", value: 10, minOrder: 40, start: day(-45), end: "", limit: 0, validDays: 0, used: used.c4, active: true, created: now - 45 * DAY },
     { id: "c5", type: 0, name: L("Oils week", "أسبوع الدهون"), code: "OILS20", dtype: "prod", applies: "cats", cats: [L(...oils)], kind: "percent", value: 20, minOrder: 0, start: day(5), end: day(12), limit: 100, validDays: 0, used: 0, active: true, created: now - 2 * DAY },
     { id: "c6", type: 0, name: L("Autumn sale", "تخفيضات الخريف"), code: "AUTUMN15", kind: "percent", value: 15, minOrder: 0, start: day(-96), end: day(-66), limit: 0, validDays: 0, used: used.c6, active: true, created: now - 100 * DAY },
+    { id: "c7", type: 1, dtype: "ship", method: "auto", name: L("Free delivery", "توصيل مجاني"), code: "", kind: "shipping", value: 0, minOrder: 25, start: "", end: "", limit: 0, validDays: 0, used: 0, active: true, comb: { prod: true, order: true }, created: now - 400 * DAY },
   ];
 
   const reminders = [
@@ -557,7 +558,6 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
       "seen-reminders": JSON.stringify(reminders),
       "seen-repurchase": JSON.stringify(repurchase),
       "seen-storefront": JSON.stringify(design),
-      "seen-freedelivery": JSON.stringify({ on: true, min: 25 }),
       "seen-pages": JSON.stringify(pages),
       [TOUR_CARTS_KEY]: JSON.stringify(carts),
       [TOUR_COURIER_KEY]: JSON.stringify(courier),

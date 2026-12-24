@@ -83,7 +83,7 @@ export async function seed(load) {
       ...products[0], id: 90, name: "عباءة مطرّزة يدويًا بخيوط ذهبية من مجموعة ليالي رمضان المحدودة", nameEn: "Hand-embroidered abaya from the limited Ramadan evenings collection", price: 12450.75, sale: 9999.5,
       badge: "إصدار محدود جدًا", badgeEn: "Very limited edition", images: [], quantity: 2, featured: true, sizes: ["S", "M", "L", "XL", "XXL", "مقاس خاص"].map((z, i) => ({ name: z, quantity: i })), kind: "clothing",
     });
-    const values = { "seen-setup": setup, "seen-products": products, "seen-coupons": JSON.parse(kv["seen-coupons"]), "seen-freedelivery": { on: true, min: 25 }, "seen-pages": JSON.parse(kv["seen-pages"]), ...(design ? { "seen-storefront": design } : {}), ...extra };
+    const values = { "seen-setup": setup, "seen-products": products, "seen-coupons": JSON.parse(kv["seen-coupons"]), "seen-pages": JSON.parse(kv["seen-pages"]), ...(design ? { "seen-storefront": design } : {}), ...extra };
     if (theme) {
       values["seen-themes"] = { owned: [{ id: theme, at: Date.now(), paid: 0 }], custom: [], active: theme };
       await q(`INSERT INTO theme_purchases (account_id, theme_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [id, theme]);

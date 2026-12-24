@@ -29,8 +29,8 @@ export type Save = {
   /** keys changed on the server since the page's copy, as they are now, for the page to merge or take */
   stale: Record<string, { value: string | null; v: string }>;
   /** what his plan did not let in (server/plans.ts), said by the page (SaveNotice.tsx): how many products went to the bin,
-      a next-order coupon kept off, a background video not kept. The rest of the save is kept. */
-  planHeld: { products?: number; limit?: number; nextOrder?: true; backgroundVideo?: true };
+      a background video not kept. The rest of the save is kept. */
+  planHeld: { products?: number; limit?: number; backgroundVideo?: true };
   /** his own courier's phone in the setup as saved before this save, read under the save lock (rules/live.ts); undefined
       until read: then no proof is handed over (rules/setup.ts) */
   courierBefore?: string | null;

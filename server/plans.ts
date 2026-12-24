@@ -104,26 +104,7 @@ export function productsWithin(stored: string | null, sent: string, limit: numbe
   return { value: JSON.stringify(next.map((p) => (held.has(p) ? { ...(p as Item), deletedAt: now } : p))), held: held.size };
 }
 
-/* ---------------- the next-order code and the background video ---------------- */
-
-/* a next-order coupon (components/records.ts Coupon type 3) that is on */
-const nextOrderOn = (c: unknown): c is Item => isItem(c) && c.type === 3 && c.active === true;
-
-/** A save of the coupons while the plan has no next-order code: a next-order coupon that is new, or was off, is kept
-    switched off. One that was already on stays as it is (its orders just get no new promise: server/storeOrders.ts).
-    Null: kept as sent. */
-export function nextCouponsOff(stored: string | null, sent: string): string | null {
-  const next = listOf(sent);
-  if (!next) return null;
-  const on = new Set((listOf(stored) ?? []).filter(nextOrderOn).map((c) => String(c.id)));
-  let changed = false;
-  const kept = next.map((c) => {
-    if (!nextOrderOn(c) || on.has(String(c.id))) return c;
-    changed = true;
-    return { ...c, active: false };
-  });
-  return changed ? JSON.stringify(kept) : null;
-}
+/* ---------------- the background video ---------------- */
 
 /** A save of the design while the plan has no background video: a video put behind the page now is not kept, and the page
     keeps the background it had. A video it already had stays, and comes back when he had put a plain colour over it. Null: kept as sent. */

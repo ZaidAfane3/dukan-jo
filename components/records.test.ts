@@ -12,7 +12,6 @@ import {
   countCouponUse,
   couponDates,
   couponProblems,
-  mergeUsedOnline,
   money,
   nextOrderEnded,
   orderMatches,
@@ -169,15 +168,6 @@ describe("coupons", () => {
     expect(once[2]).toBe(list[2]);
     expect(countCouponUse(list, "SAVE10", { by: -1 })[0]).toEqual({ code: "SAVE10", used: 0 });
     expect(countCouponUse(list, "")).toEqual(list);
-  });
-
-  it("mergeUsedOnline: the merchant's copy ends on the server's count of online uses", () => {
-    const stored = [{ id: "a", usedOnline: 5 }];
-    expect(mergeUsedOnline([{ id: "a", used: 2, usedOnline: 1 }], stored)).toEqual([{ id: "a", used: 6, usedOnline: 5 }]);
-    /* uses given back on the server since */
-    expect(mergeUsedOnline([{ id: "a", used: 2, usedOnline: 3 }], [{ id: "a", usedOnline: 0 }])).toEqual([{ id: "a", used: 0 }]);
-    /* new in his copy: kept as it is; junk entries kept as they are */
-    expect(mergeUsedOnline([{ id: "b", used: 1 }, null, 7], stored)).toEqual([{ id: "b", used: 1 }, null, 7]);
   });
 });
 

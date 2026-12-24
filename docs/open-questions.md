@@ -6,8 +6,8 @@ Features we want but have not finished. Each one needs a talk with merchants bef
 
 Status: first version only, not finished. We want it, but it needs studying.
 
-What exists: a switch and one amount (JOD) in `components/FreeDelivery.tsx`, saved in the browser
-(`seen-freedelivery`). The storefront shows "free delivery above X" and how much is left to add.
+What exists: a free delivery discount with a minimum amount (JOD), on the Discounts page
+(`components/DiscountsPage.tsx`). The storefront shows "free delivery above X" and how much is left to add.
 There is no checkout yet, so nothing actually removes a delivery fee.
 
 Questions for merchants:

@@ -3,7 +3,7 @@ import { ordersPaused, planOf } from "./plans";
 import { inBin, SIZE_MAX, sizeName } from "@/components/safeOrder";
 import { storeReturns } from "./returns";
 import { cleanColours, cleanCoupon, cleanProductWords, parseList, PRODUCT_MAX } from "@/components/records";
-import { freeDeliveryShown, legacyFreeDelivery } from "@/components/discounts";
+import { freeDeliveryShown } from "@/components/discounts";
 import { readSettings } from "./settings";
 import { PLAN_NUMBER_MAX } from "@/components/plans";
 import { publicDiscounts } from "./storeOrders";
@@ -43,7 +43,7 @@ import { joinSavedKeys } from "./store/read";
 
 /* the only keys of the merchant's saved data this file ever asks the database for. Of "seen-themes" only the theme in
    use is read (server/themeOwnership.ts themeInUse), to know whether the store bought it; nothing of it is sent out. */
-const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-freedelivery", "seen-maintenance", "seen-themes", "seen-coupons", "seen-categories"];
+const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-maintenance", "seen-themes", "seen-coupons", "seen-categories"];
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const parse = (v: string | undefined): unknown => {
@@ -331,11 +331,9 @@ export async function shapePublicStore(
     ? rawPages.filter((p) => isObj(p) && p.published === true && !(typeof p.id === "number" && p.id >= 9100 && p.id < 9300))
     : null;
 
-  /* the discounts (the Discounts page), with the old free delivery offer read as one of them (components/discounts.ts):
-     the automatic ones the cart applies by itself, and the "free delivery above N" line the store's bar shows */
+  /* the discounts (the Discounts page): the automatic ones the cart applies by itself, and the "free delivery above N" line the store's bar shows */
   const { discount_features } = await setting(["discount_features"] as const);
-  const legacyFd = legacyFreeDelivery(parse(data.get("seen-freedelivery")));
-  const all = [...parseList(data.get("seen-coupons") ?? null, cleanCoupon), ...(legacyFd ? [legacyFd] : [])];
+  const all = parseList(data.get("seen-coupons") ?? null, cleanCoupon);
   const freeDelivery = freeDeliveryShown(all, discount_features);
   const discounts = publicDiscounts(all, discount_features);
 

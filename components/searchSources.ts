@@ -1,13 +1,12 @@
 /* What the dashboard search (GlobalSearch.tsx) looks through besides the dashboard's own pages: the orders and products
-   kept in this browser, the orders customers placed on his public store (from the server), his info pages and his
-   coupons. Everything kept in this browser is read at once; the store orders arrive later, so their state is kept here
+   kept in this browser, the orders customers placed on his public store (from the server), his info pages. Everything kept in this browser is read at once; the store orders arrive later, so their state is kept here
    for the whole visit (one list per account) and the search shows "Searching…" until they are in. */
 
 import { useSyncExternalStore } from "react";
 import { onAccountChange } from "./accountChange";
 import { signedInAs } from "./demoSandbox";
 import { serverMode } from "./notifications";
-import { cleanCoupon, cleanOrder, parseList, type Coupon, type Order } from "./records";
+import { cleanOrder, parseList, type Order } from "./records";
 import { cleanCategoryList, type CategoryItem } from "./storefront/categories";
 
 /** Fired on window when a search result is picked for the page already open (its address got a new ?open=ID): that
@@ -177,22 +176,10 @@ export function readInfoPages(): SearchPage[] {
   return [];
 }
 
-/* The sample coupons an older version loaded are not his (as in Coupons.tsx) */
-const OLD_SAMPLES = new Set(["s1", "s2", "s3", "s4"]);
-
 /** His categories list, as the Products page keeps it (both names of each) */
 export function readCategories(): CategoryItem[] {
   try {
     return cleanCategoryList(JSON.parse(localStorage.getItem("seen-categories") ?? "[]"));
-  } catch {
-    return [];
-  }
-}
-
-/** His coupons, as the Coupons page (Coupons.tsx) keeps them */
-export function readCoupons(): Coupon[] {
-  try {
-    return parseList(localStorage.getItem("seen-coupons") ?? sessionStorage.getItem("seen-coupons"), cleanCoupon).filter((c) => !OLD_SAMPLES.has(c.id));
   } catch {
     return [];
   }

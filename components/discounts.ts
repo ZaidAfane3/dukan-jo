@@ -5,8 +5,6 @@
 
    A discount is a coupon record (records.ts Coupon) with the Discounts fields. A coupon saved before them reads as a code
    for an amount off the whole order (or free delivery), for every customer, combined with nothing: what it always did.
-   The free delivery offer saved by the old Free delivery page ("seen-freedelivery" { on, min }) still counts: it is read
-   as one automatic free delivery discount (legacyFreeDelivery) until the merchant edits it on the Discounts page.
 
    How a cart's discounts are chosen (priceDiscounts):
    - each discount must be on, inside its dates and hours (Jordan time), not used up, allowed by Bastah (the Diwan
@@ -36,12 +34,10 @@ import { storeToday, storeTime } from "./jordanTime";
 export type DiscountClass = "prod" | "order" | "ship";
 export const classOf = (t: DiscountType): DiscountClass => (t === "bxgy" ? "prod" : t);
 
-/** What a discount combines with. Saved before the Discounts page (no `dtype`), a coupon went with the old free delivery
-    offer (the cart took both), so an old order coupon still combines with free delivery, and the old offer with
-    product and order discounts; one saved from the page has its own choice. */
+/** What a discount combines with. A coupon off the order saved before the Discounts page (no `dtype`) combines with free
+    delivery; one saved from the page has its own choice. */
 export function combOf(c: Coupon): NonNullable<Coupon["comb"]> {
   if (c.comb) return c.comb;
-  if (c.id === LEGACY_FD_ID) return { prod: true, order: true };
   return !c.dtype && classOf(discountType(c)) === "order" ? { ship: true } : {};
 }
 
@@ -93,36 +89,13 @@ export function runningNextCoupon(list: Coupon[], f: DiscountFeatures, today = s
   return list.find((c) => nextCouponOn(c, f) && couponDates(c, today, now) === "now" && !(c.limit > 0 && c.used >= c.limit)) ?? null;
 }
 
-/** The free delivery offer the old Free delivery page saved ("seen-freedelivery"), as the automatic discount it is now.
-    null when it is off, was never saved, or was moved into the discounts list (`moved`, see DiscountsPage.tsx). */
-export const LEGACY_FD_ID = "free-delivery";
-export function legacyFreeDelivery(raw: unknown): Coupon | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const v = raw as Record<string, unknown>;
-  if (v.on !== true || v.moved === true) return null;
-  const min = typeof v.min === "number" && Number.isFinite(v.min) && v.min > 0 ? roundFils(v.min) : 25;
-  return legacyCoupon(min, true);
-}
-/** The automatic discounts the store sent the cart, checked before use. The old free delivery offer has no name of its
-    own, so it is read by its id: cleanCoupon drops an automatic discount without one. */
-export function sentDiscounts(list: unknown): Coupon[] {
-  if (!Array.isArray(list)) return [];
-  return list.flatMap((x) => {
-    if (!x || typeof x !== "object" || Array.isArray(x)) return [];
-    const v = x as Record<string, unknown>;
-    const c = v.id === LEGACY_FD_ID ? legacyFreeDelivery({ on: v.active, min: v.minOrder }) : cleanCoupon(v);
-    return c ? [c] : [];
-  });
-}
-/** The old offer as a discount row (`on`: its switch), for the Discounts list too */
-export function legacyCoupon(min: number, on: boolean): Coupon {
-  return { id: LEGACY_FD_ID, type: 1, name: "", code: "", kind: "shipping", value: 0, minOrder: min, start: "", end: "", limit: 0, validDays: 0, used: 0, active: on, dtype: "ship", method: "auto" };
-}
+/** The automatic discounts the store sent the cart, checked before use */
+export const sentDiscounts = (list: unknown): Coupon[] => (Array.isArray(list) ? list.flatMap((x) => cleanCoupon(x && typeof x === "object" && !Array.isArray(x) ? x : {}) ?? []) : []);
 
 /** A discount as a customer's cart may know it: what it takes off and when, without its uses, its note or when it was
     made (the server sends these with the store and with a code that was accepted) */
 export function discountTerms(c: Coupon): Coupon {
-  const { used: _u, usedOnline: _o, description: _d, created: _c, limit: _l, ...rest } = c;
+  const { used: _u, description: _d, created: _c, limit: _l, ...rest } = c;
   return { ...rest, used: 0, limit: 0 };
 }
 
@@ -135,7 +108,7 @@ export type DiscountLine = { id: number; qty: number; price: number; cats?: stri
 export type DiscountCustomer = { orders: number; used: string[] } | null;
 
 export type DiscountInput = {
-  /* the store's discounts (code and automatic) and the old free delivery offer if it is on */
+  /* the store's discounts (code and automatic) */
   list: Coupon[];
   /* the code the customer typed, if any */
   code?: string;
@@ -537,7 +510,7 @@ function priceWith(input: DiscountInput, saved: Savings): DiscountResult {
 
 /** The saved discounts after an order used them: each counts one more use, by its id (`by: -1`: the order was
     cancelled or refunded, the use is given back). The same as records.ts countCouponUse, which counts a code. */
-export function countDiscountUses(list: unknown[], ids: string[], o: { online?: boolean; by?: 1 | -1 } = {}): unknown[] {
+export function countDiscountUses(list: unknown[], ids: string[], o: { by?: 1 | -1 } = {}): unknown[] {
   const by = o.by ?? 1;
   const set = new Set(ids);
   return list.map((c) => {
@@ -545,18 +518,14 @@ export function countDiscountUses(list: unknown[], ids: string[], o: { online?: 
     const x = c as Record<string, unknown>;
     if (typeof x.id !== "string" || !set.has(x.id)) return x;
     const used = Math.max(0, (typeof x.used === "number" && x.used >= 0 ? x.used : 0) + by);
-    if (!o.online) return { ...x, used };
-    const online = Math.max(0, count(x.usedOnline) + by);
-    const { usedOnline: _was, ...rest } = x;
-    return online > 0 ? { ...rest, used, usedOnline: online } : { ...rest, used };
+    return { ...x, used };
   });
 }
 
 /** Uses to count: of these discounts, or of the one with this code; `by` -1 gives them back */
 export type UseMove = { ids?: string[]; code?: string; by: 1 | -1 };
 /** The saved discounts with these uses counted */
-export const usesCounted = (list: unknown[], moves: readonly UseMove[], o: { online?: boolean } = {}): unknown[] =>
-  moves.reduce((l, { ids, code, by }) => (ids ? countDiscountUses(l, ids, { ...o, by }) : countCouponUse(l, code ?? "", { ...o, by })), list);
+export const usesCounted = (list: unknown[], moves: readonly UseMove[]): unknown[] => moves.reduce((l, { ids, code, by }) => (ids ? countDiscountUses(l, ids, { by }) : countCouponUse(l, code ?? "", { by })), list);
 
 /** What a save of his own orders does to the uses of his discounts. An order from his store preview counts one of each
     discount it got while it is on (not cancelled or refunded). One that is only gone from the list gives nothing: a
@@ -581,7 +550,7 @@ export function renamedCats(c: unknown, r: CategoryRenames): unknown {
   return now === cats ? c : { ...(c as object), cats: now };
 }
 
-/** The "free delivery above N" line of the store's bar and cart: the old offer, or the lowest amount of an automatic
+/** The "free delivery above N" line of the store's bar and cart: the lowest amount of an automatic
     free delivery for everyone (every city, every customer, no fee limit, a minimum amount) running now. Off when there
     is none. */
 export function freeDeliveryShown(list: Coupon[], f: DiscountFeatures = ALL_FEATURES, today = storeToday(), now = storeTime()): { on: boolean; min: number } {

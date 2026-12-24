@@ -1,6 +1,8 @@
 import { browserOnlyKey } from "@/components/browserKeys";
+import { usesMoved } from "@/components/discounts";
 import { ORDER_NUMBER_KEY } from "@/components/orderNumbers";
 import { PRODUCT_LAST_ID } from "@/components/productIds";
+import { cleanOrder, parseList } from "@/components/records";
 import { KIND_KEYS, SERVER_KEYS } from "@/components/store/kinds";
 import { db } from "@/server/db";
 import { keepMediaInUse, mediaGone, sweepSoon } from "@/server/media";
@@ -12,7 +14,6 @@ import { ONLINE_KEYS, sellPlatform, shopLock } from "@/server/storeOrders";
 import { valueVersion } from "@/server/storeVersion";
 import { MAX_VALUE, tooBig, touchedKeys, type Entry, type Outcome, type Refusal, type Save } from "./rules/context";
 import { backgroundVideoRule, lightDesignRule } from "./rules/design";
-import { discountsRule } from "./rules/discounts";
 import { askedOf, basesOf, staleRule, unseenOf, unseenRule, VERSIONED } from "./rules/lists";
 import { LIVE_KEYS, liveRule } from "./rules/live";
 import { ordersRule } from "./rules/orders";
@@ -22,7 +23,8 @@ import { productIdRule, productsRule } from "./rules/products";
 import { reportFilesRule } from "./rules/reports";
 import { handOver, storeLinkRule } from "./rules/setup";
 import { themesRule } from "./rules/themes";
-import { bumpRev, putValues, removeValues, savedSize, saveLock } from "./values";
+import { countUses } from "./uses";
+import { bumpRev, putValues, removeValues, savedSize, savedValue, saveLock } from "./values";
 
 /* A MERCHANT'S SAVE (PUT /api/store, which checks who is asking first): its rules, one file a kind in rules/, in the one
    order they run in. What each rule may count on is where it stands here: before the transaction (only what can't be
@@ -41,7 +43,7 @@ export const okKey = (k: string) =>
 
 /* the rows a store order locks (server/storeOrders.ts placeStoreOrder, under the store-order lock): a save writing one
    of them takes that lock first */
-const ORDER_ROW_KEYS = ["seen-setup", "seen-products", "seen-freedelivery", "seen-orders", ORDER_NUMBER_KEY, "seen-coupons"];
+const ORDER_ROW_KEYS = ["seen-setup", "seen-products", "seen-orders", ORDER_NUMBER_KEY];
 
 const bad: Refusal = { status: 400, body: { result: "invalid" } };
 
@@ -84,7 +86,7 @@ export async function saveStore(a: { id: string }, body: Record<string, unknown>
   try {
     await client.query("BEGIN");
     const asked = askedOf(s);
-    /* a save of the products or coupons waits for an order being placed on the store, and takes again what the store
+    /* a save of the products waits for an order being placed on the store, and takes again what the store
        sold online that the browser's copy has not seen. Any save that locks or writes a row a store order locks too
        (the lists read FOR UPDATE below, the setup, design and pause, or one of the order's own keys) takes the same lock
        first, before any row: a store order takes it and then those rows, so the two can never each hold what the other
@@ -109,12 +111,14 @@ export async function saveStore(a: { id: string }, body: Record<string, unknown>
         const plan = await planOf(a.id, client);
         for (const entry of online) {
           if (Object.hasOwn(s.stale, entry[0])) continue;
-          if (entry[0] === "seen-products") why = await productsRule(s, client, entry, plan);
-          else await discountsRule(s, client, entry, plan);
+          why = await productsRule(s, client, entry, plan);
           if (why) return why;
         }
       }
       await ordersRule(s, client);
+      /* the uses his own orders count (his store preview's), as they are kept: one that is not kept counts none */
+      const orders = set.find(([k]) => k === "seen-orders");
+      if (orders) await countUses(client, a.id, usesMoved(parseList(await savedValue(client, a.id, orders[0], "hold"), cleanOrder), parseList(orders[1], cleanOrder)));
       await productIdRule(s, client);
       /* the reports' history (server/reportData.ts): the status changes of his own orders and the stock changes of his
          products in this save, against what the server has now, kept only with the save */

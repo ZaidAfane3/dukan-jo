@@ -29,16 +29,16 @@ import { forgetNotSaved, noteGone, noteNotSaved, notePutBack, noteSaved, stamp }
 import { browserOnlyKey } from "./browserKeys";
 
 /* ---------------- store orders and the saved stock ----------------
-   Customers' orders on the public store take their products out of the saved stock on the server, and count a
-   coupon's use (server/storeOrders.ts). Each product and coupon in this browser's copy carries how many the store sold
-   online as that copy knows it (soldOnline, usedOnline), so whatever page saves them, however old its list, the server
+   Customers' orders on the public store take their products out of the saved stock on the server
+   (server/storeOrders.ts). Each product in this browser's copy carries how many the store sold online as that copy
+   knows it (soldOnline), so whatever page saves them, however old its list, the server
    takes again what that list has not seen, and answers with the value it kept: this browser keeps it, and the pages
    showing it read it again (a page left open never goes on from its older list).
 
    The "rev" kept here (per account, in a dukkan- key: never sent as store data) is only the newest store order this
    browser has fetched the products after, so the Orders page knows when to fetch them again (pullOnlineKeys). */
 
-export const ONLINE_KEYS = ["seen-products", "seen-coupons"];
+export const ONLINE_KEYS = ["seen-products"];
 const revsKey = () => `bastah-revs:${signedInAs() ?? ""}`;
 
 function readRevs(): Record<string, number> {
@@ -715,7 +715,7 @@ type Stale = { value: string | null; v: string };
 /* a key the server did not keep while it kept the rest: a paid theme put on the store without a purchase
    (app/api/store PUT), with the server's copy of the key to put back */
 type Held = { result?: string; theme?: string; value?: string | null; missing?: unknown; why?: unknown };
-type Reply = { status: number; result: string; key?: unknown; planHeld?: { products?: number; limit?: number; nextOrder?: boolean; backgroundVideo?: boolean }; rewritten?: Record<string, string>; versions?: Record<string, string>; stale?: Record<string, Stale>; refused?: Record<string, Held>; gone?: Record<string, unknown>; missing?: unknown; why?: unknown } | null;
+type Reply = { status: number; result: string; key?: unknown; planHeld?: { products?: number; limit?: number; backgroundVideo?: boolean }; rewritten?: Record<string, string>; versions?: Record<string, string>; stale?: Record<string, Stale>; refused?: Record<string, Held>; gone?: Record<string, unknown>; missing?: unknown; why?: unknown } | null;
 
 /* ---------------- the lists' versions (listMerge.ts) ----------------
    Per account, for each list of LIST_KEYS: the version of the server's copy this browser's copy goes on from, and the
@@ -1470,7 +1470,6 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
     const held = r.planHeld;
     if (held && typeof held === "object") {
       if (held.products) showAgain("seen-products");
-      if (held.nextOrder) showAgain("seen-coupons");
       if (held.backgroundVideo) {
         showAgain(DESIGN_KEY);
         const kept = r.rewritten?.[DESIGN_KEY];
@@ -1486,7 +1485,6 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
         changeHeld("products", heldIds(sent["seen-products"], r.rewritten?.["seen-products"]));
         say("plan-products", "seen-products");
       }
-      if (held.nextOrder) say("plan-next", "seen-coupons");
       if (held.backgroundVideo) say("plan-video", DESIGN_KEY);
       void import("./planClient").then((m) => m.refreshPlan());
     }

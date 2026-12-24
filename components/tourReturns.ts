@@ -5,9 +5,9 @@
    stays in the tour's storage (demoSandbox.ts). */
 
 import { readTourReturns, saveTourReturns } from "./demoData";
-import { countDiscountUses, LEGACY_FD_ID } from "./discounts";
+import { noteUses } from "./freeDeliveryStore";
 import type { StepAnswer, StepBody } from "./OrderReturns";
-import { cleanOrder, countCouponUse, parseList, type Order, type OrderItem } from "./records";
+import { cleanOrder, parseList, type Order, type OrderItem } from "./records";
 import { piecesLeft, returnPart } from "./returnRules";
 import { stockNotBack, takeStock } from "./safeOrder";
 import { noteTourMove, readTourMoves } from "./tourMoves";
@@ -63,7 +63,12 @@ export function tourReturnStep(r: MerchantReturn, b: StepBody, now = Date.now())
     const orders = parseList(localStorage.getItem("seen-orders"), cleanOrder);
     const order = orders.find((x) => x.id === r.number);
     if (order?.status !== "delivered") return { result: "not-delivered" };
-    const put = (next: Order) => keep("seen-orders", orders.map((x) => (x === order ? next : x)));
+    const put = (next: Order) => {
+      const after = orders.map((x) => (x === order ? next : x));
+      keep("seen-orders", after);
+      /* its discounts' uses go back with it, as with any refund */
+      noteUses(orders, after);
+    };
     if (b.step === "receive") {
       const { items, notBack } = backToStock(order, r, b.stock);
       put({ ...order, items });
@@ -77,10 +82,6 @@ export function tourReturnStep(r: MerchantReturn, b: StepBody, now = Date.now())
       const { archived: _a, boardAt: _b, doneAt, ...rest } = order;
       put({ ...rest, status: "refunded", held: false });
       noteTourMove({ id: order.id, from: "delivered", to: "refunded", at: now, ...(doneAt ? { doneAt } : {}) });
-      /* its discounts' uses go back with it, as with any refund */
-      const ids = order.discounts?.filter((x) => x !== LEGACY_FD_ID);
-      if (ids?.length) keep("seen-coupons", countDiscountUses(listOf("seen-coupons"), ids, { by: -1 }));
-      else if (!ids && order.coupon) keep("seen-coupons", countCouponUse(listOf("seen-coupons"), order.coupon.code, { by: -1 }));
     }
     return save({ ...r, status: "refunded", refunded: now, amount: b.amount, pay: b.pay }, { full });
   } catch {

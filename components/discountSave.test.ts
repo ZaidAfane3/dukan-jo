@@ -1,35 +1,18 @@
-/* The discount form's Save: a discount changed or deleted in another tab while the form was open, names that are only
-   signs, and chosen products deleted since (23 Dec 2026) */
+/* The discount form's Save: a code another discount has, names that are only signs, and chosen products deleted since. (One
+   changed or deleted in another tab while the form was open: store/lists.test.ts) */
 import { describe, expect, it } from "vitest";
-import { blank, validate, withSaved } from "./DiscountsPage";
+import { blank, validate } from "./DiscountsPage";
 import { priceDiscounts } from "./discounts";
 import { discountWords } from "./discountsContent";
 import { cleanCoupon, type Coupon } from "./records";
 
 const c = (x: object = {}): Coupon => cleanCoupon({ id: "a", type: 0, name: "", code: "SAVE10", kind: "percent", value: 10, active: true, used: 2, ...x }) as Coupon;
 
-describe("withSaved", () => {
-  it("switched off in another tab: his edit is kept and it stays off", () => {
-    expect(withSaved([c({ active: false })], c({ value: 15 }))).toEqual([c({ value: 15, active: false })]);
-  });
-  it("switched on in another tab: it stays on", () => {
-    expect(withSaved([c()], c({ value: 15, active: false }))[0].active).toBe(true);
-  });
-  it("its uses are the list's: counted, or given back, while the form was open", () => {
-    expect(withSaved([c({ used: 5, usedOnline: 3 })], c())[0]).toMatchObject({ used: 5, usedOnline: 3 });
-    const back = withSaved([c({ used: 0 })], c({ used: 1, usedOnline: 1 }))[0];
-    expect(back.used).toBe(0);
-    expect(back).not.toHaveProperty("usedOnline");
-  });
-  it("deleted in another tab: his edits bring it back once, the others untouched", () => {
-    const other = c({ id: "b", code: "OTHER" });
-    const once = withSaved([other], c({ value: 15 }));
-    expect(once.map((x) => x.id)).toEqual(["a", "b"]);
-    expect(withSaved(once, c({ value: 20 })).map((x) => [x.id, x.value])).toEqual([["a", 20], ["b", 10]]);
-  });
-  it("deleted there and its code given to a new one: the form refuses the code", () => {
+describe("a code", () => {
+  it("another discount has is refused, its own is not", () => {
     const d = { ...blank("order"), id: "a", code: "SAVE10", value: "5" };
     expect(validate(d, [c({ id: "new" })], discountWords.en).code).toBe(discountWords.en.errDup);
+    expect(validate(d, [c()], discountWords.en).code).toBeUndefined();
   });
 });
 

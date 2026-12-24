@@ -24,7 +24,6 @@
 export const LIST_KEYS = new Set([
   "seen-products",
   "seen-orders",
-  "seen-coupons",
   "seen-pages",
   "seen-categories",
   "seen-orders-deleted",
@@ -43,7 +42,6 @@ export const VERSION_KEYS = new Set([
   "seen-setup",
   "seen-storefront",
   "seen-themes",
-  "seen-freedelivery",
   "seen-design-draft",
   "seen-ig-draft",
 ]);
@@ -55,13 +53,12 @@ export const VALUE_MAX = 3_000_000;
 const BIN_KEYS = new Set(["seen-products"]);
 
 /* The stock of an item and its count of what the public store took from it, merged as one: the server takes again from
-   a save what its count says that copy has not seen (safeOrder.ts mergeSoldOnline, records.ts mergeUsedOnline), so a
+   a save what its count says that copy has not seen (safeOrder.ts mergeSoldOnline), so a
    stock kept from one side needs that same side's count. Mixed (his new stock with the server's newer count), the server
    would see nothing missing and never take the sale again: a product sold once and restocked by an older page would end
-   one too high, a coupon's limit one use short. */
+   one too high. */
 const COUNTED_FIELDS: Record<string, readonly string[]> = {
   "seen-products": ["quantity", "sizes", "colours", "soldOnline"],
-  "seen-coupons": ["used", "usedOnline"],
 };
 /* An order's place: its status with the archive's marks and the reason it was deleted, merged as one. Mixed, an order
    deleted on one device and moved on another would be a live order marked «Deleted». The side that changed one of
@@ -328,14 +325,11 @@ function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>,
 }
 
 /* Two items with the same id made at the same moment (their "created" time, to the millisecond): one item, saved twice.
-   Ids count up, so two devices can each add a different item under the same id, but not at the same millisecond.
-   A coupon made before coupons had a "created" time: its id is already the moment it was made and its code, so the
-   same id with the same code is that same coupon too (kept twice, checkout would take the older copy's discount). */
+   Ids count up, so two devices can each add a different item under the same id, but not at the same millisecond. */
 function sameMaking(a: unknown, b: unknown): boolean {
   const x = a as Record<string, unknown> | null;
   const y = b as Record<string, unknown> | null;
-  if (typeof x?.created === "number") return x.created === y?.created;
-  return typeof x?.id === "string" && x.id === y?.id && typeof x.code === "string" && x.code === y?.code;
+  return typeof x?.created === "number" && x.created === y?.created;
 }
 
 /* One of his orders under two numbers: the server gave the one he just added another number (a store order took its own
@@ -457,9 +451,8 @@ export function mergeList(key: string, marks: ListMarks, mineText: string, their
     if (mine.has(id) || joined.has(id)) continue;
     const b = base[id];
     if (b === undefined) out.push(t);
-    /* this side deleted it: gone, unless they changed it. A store sale changing only its counts (a coupon used on the
-       store: used and usedOnline) is no edit of it: a coupon deleted here stays deleted, and never comes back to keep
-       giving its discount */
+    /* this side deleted it: gone, unless they changed it. A store sale changing only its counts is no
+       edit of it: what was deleted here stays deleted */
     else if (mark(t) !== b && (bin || !onlyCountsChanged(id, t))) out.push(bin ? withDeleted(t, now) : t);
   }
   return JSON.stringify(out);

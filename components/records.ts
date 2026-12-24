@@ -499,9 +499,6 @@ export type Coupon = {
   /* next-order coupons: the day it was made (YYYY-MM-DD), from which its days are counted when it has no start date */
   from?: string;
   used: number;
-  /* How many of those uses were orders on the public store, counted by the server: kept as it is, so a save of an older
-     copy of the coupons gets the uses it has not seen added again (mergeUsedOnline) */
-  usedOnline?: number;
   active: boolean;
   /* When it was made (ms), kept when it is edited: two copies of it with the same id are the same coupon saved twice,
      not two (listMerge.ts sameMaking). Coupons made before it have none. */
@@ -651,7 +648,7 @@ export function checkCoupon(code: unknown, coupons: Coupon[], subtotal: number, 
     (server/storeOrders.ts). `by: -1`: an order that used it was cancelled or refunded, so the use is given back (never
     below zero); it counts again (+1) when the order comes back, even past the coupon's limit (that order already had
     its discount). */
-export function countCouponUse(list: unknown[], code: string, o: { online?: boolean; by?: 1 | -1 } = {}): unknown[] {
+export function countCouponUse(list: unknown[], code: string, o: { by?: 1 | -1 } = {}): unknown[] {
   const typed = code.toUpperCase();
   const by = o.by ?? 1;
   return list.map((c) => {
@@ -660,32 +657,7 @@ export function countCouponUse(list: unknown[], code: string, o: { online?: bool
     /* an automatic discount has no code: never counted by one (countDiscountUses counts it by its id) */
     if (!typed || x.method === "auto" || typeof x.code !== "string" || x.code.toUpperCase() !== typed) return x;
     const used = Math.max(0, (typeof x.used === "number" && x.used >= 0 ? x.used : 0) + by);
-    if (!o.online) return { ...x, used };
-    /* an order on the public store also counts as an online use (see mergeUsedOnline); none left: left out */
-    const online = Math.max(0, count(x.usedOnline) + by);
-    const { usedOnline: _was, ...rest } = x;
-    return online > 0 ? { ...rest, used, usedOnline: online } : { ...rest, used };
-  });
-}
-
-/** The merchant's coupons as he saves them (`incoming`), with their online uses brought to the server's count, from the
-    coupons as the server has them (`stored`), matched by their id: uses his copy has not seen yet are added, and uses
-    given back since (an order cancelled or refunded) are taken off, so his copy ends on the server's count and saving it
-    again changes nothing more (as safeOrder.ts mergeSoldOnline does for stock). A coupon the server does not have yet
-    (new in his copy) is kept as it is. Every other part is kept. */
-export function mergeUsedOnline(incoming: unknown[], stored: unknown[]): unknown[] {
-  const server = new Map<string, number>();
-  for (const s of stored) if (s && typeof s === "object" && typeof (s as Record<string, unknown>).id === "string") server.set((s as Record<string, unknown>).id as string, count((s as Record<string, unknown>).usedOnline));
-  return incoming.map((c) => {
-    if (!c || typeof c !== "object" || Array.isArray(c)) return c;
-    const x = c as Record<string, unknown>;
-    const known = typeof x.id === "string" ? server.get(x.id) : undefined;
-    if (known === undefined) return x;
-    const mine = count(x.usedOnline);
-    if (known === mine) return x;
-    const { usedOnline: _was, ...rest } = x;
-    const used = Math.max(0, count(x.used) + (known - mine));
-    return known > 0 ? { ...rest, used, usedOnline: known } : { ...rest, used };
+    return { ...x, used };
   });
 }
 
@@ -731,7 +703,6 @@ export function cleanCoupon(x: Record<string, unknown>): Coupon | null {
     validDays: type === 3 ? count(x.validDays, 30, 365, 1) : 0,
     ...(type === 3 && cleanDate(x.from) ? { from: cleanDate(x.from) } : {}),
     used: count(x.used),
-    ...(count(x.usedOnline) > 0 ? { usedOnline: count(x.usedOnline) } : {}),
     active: x.active !== false,
     ...(time(x.created, 0) ? { created: time(x.created, 0) } : {}),
     /* the Discounts fields: each only when it is set (see the type above) */

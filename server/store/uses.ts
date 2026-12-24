@@ -10,7 +10,7 @@ export async function countUses(c: Client, accountId: string, moves: readonly Us
   const text = await savedValue(c, accountId, discountList.key, "hold");
   const list = parsed(text);
   if (!Array.isArray(list)) return false;
-  const next = JSON.stringify(usesCounted(list, moves, { online: true }));
+  const next = JSON.stringify(usesCounted(list, moves));
   if (next === text) return false;
   await changeValue(c, accountId, discountList.key, next);
   return true;

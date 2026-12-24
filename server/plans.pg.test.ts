@@ -291,20 +291,18 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     expect((await order(s.slug)).status).toBe(200);
   });
 
-  it("the next-order code and the background video: refused new, kept when already there", async () => {
+  it("the background video: refused new, kept when already there (the next-order code: store/discounts.pg.test.ts)", async () => {
     const s = await store("basic");
     const cookie = await signIn(s.id);
-    const coupon = { id: "c1", code: "NEXT", type: 3, value: 10, kind: "percent", active: true };
-    const r = await save(cookie, { "seen-coupons": [coupon], "seen-storefront": { pageBackground: { kind: "video", media: `/media/${"a".repeat(24)}`, color: "" } } });
-    expect(r.body.planHeld).toMatchObject({ nextOrder: true, backgroundVideo: true });
-    expect((await stored(s.id, "seen-coupons"))[0].active).toBe(false);
+    const pageBackground = { kind: "video", media: `/media/${"a".repeat(24)}`, color: "" };
+    const r = await save(cookie, { "seen-storefront": { pageBackground } });
+    expect(r.body.planHeld).toEqual({ backgroundVideo: true });
     expect((await stored(s.id, "seen-storefront")).pageBackground.kind).toBe("none");
     await pool.query(`UPDATE shops SET plan = 'growth' WHERE account_id = $1`, [s.id]);
-    await save(cookie, { "seen-coupons": [coupon] });
-    expect((await stored(s.id, "seen-coupons"))[0].active).toBe(true);
+    expect((await save(cookie, { "seen-storefront": { pageBackground } })).body.planHeld).toBeUndefined();
     await pool.query(`UPDATE shops SET plan = 'basic' WHERE account_id = $1`, [s.id]);
-    expect((await save(cookie, { "seen-coupons": [{ ...coupon, value: 15 }] })).body.planHeld).toBeUndefined();
-    expect((await stored(s.id, "seen-coupons"))[0].active).toBe(true);
+    expect((await save(cookie, { "seen-storefront": { pageBackground, tone: "x" } })).body.planHeld).toBeUndefined();
+    expect((await stored(s.id, "seen-storefront")).pageBackground.kind).toBe("video");
   });
 
   it("pictures: the plan's room, also with two uploads at once", async () => {

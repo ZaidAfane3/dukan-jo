@@ -14,6 +14,7 @@ import { merchantMoney } from "./moneyText";
 import { CATEGORY_LIST_MAX, categoryItemOf, categoryKey, categoryLabel, categoryOfName, cleanCategoryList, keptInList, type CategoryItem } from "./storefront/categories";
 import { offerUndo } from "./undo";
 import { listOnlyCategories } from "./ProductCategories";
+import { useKind } from "./store/memory";
 import { onCategoryRenames } from "./categoryChanges";
 import { storageEventIs } from "./demoSandbox";
 
@@ -206,7 +207,9 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
   /* the ones only his list names (ProductCategories.tsx listOnlyCategories): not made on purpose in the categories
      window, and no discount or store design names them. Any other delete goes through that window, which says first
      what the delete changes and puts it on everything (applyCategoryChanges): its × is not offered here */
-  const loose = useMemo(() => listOnlyCategories(list), [list]);
+  const discounts = useKind("discounts");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const loose = useMemo(() => listOnlyCategories(list), [list, discounts]);
   /* a category no product uses goes at once, with an Undo that puts it back where it was (if it isn't back already) */
   const drop = (c: CategoryItem) => {
     const at = list.findIndex((x) => x.id === c.id);
