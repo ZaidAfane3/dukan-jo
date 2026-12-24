@@ -25,7 +25,7 @@ describe("pieces that could not go back to stock", () => {
   });
   it("the words name no status: the order may be refunded, or back to New", () => {
     expect(ordersCopy.en.notBack).not.toMatch(/cancel/i);
-    expect(ordersCopy.ar.notBack).not.toMatch(/أُلغي|ملغي/);
+    expect(ordersCopy.ar.notBack).not.toMatch(/أُلغي|ملغى/);
   });
   it("every move says them too, and a deletion", () => {
     const s = src("Orders.tsx");

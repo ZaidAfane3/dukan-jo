@@ -404,7 +404,7 @@ const real = {
     cartsOpen: "فتح السلات المتروكة",
     cartsReminders: { title: "تذكيرات تم إرسالها", desc: "رسائل التذكير التي أُرسلت للعملاء عن السلات التي تركوها." },
     profitFrom: (n: number, m: number) =>
-      `${n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : n} من أصل ${arCount(m, { one: "طلب مباع واحد", two: "طلبين مباعين", few: "طلبات مباعة", many: "طلبًا مباعًا" })} ${n === 1 ? "تُعرف تكلفة كل منتجاته" : "تُعرف تكلفة كل منتجاتها"}، والربح ${n === 1 ? "منه" : "منها"} وحده${n === 1 ? "" : "ا"}`,
+      `${n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : n} من أصل ${arCount(m, { one: "طلب مباع واحد", two: "طلبين مباعين", few: "طلبات مباعة", many: "طلبًا مباعًا" })} تُعرف تكلفة كل ${n === 1 ? "منتجاته، والربح منه وحده" : n === 2 ? "منتجاتهما، والربح منهما فقط" : "منتجاتها، والربح منها وحدها"}`,
     expected: "طلبات بانتظار التوصيل: {n} · المتوقَّع {amount}",
     notCharged: "طلبات تجريبية مفتوحة بالبطاقة أو كليك، لا تُحتسب (لم يُخصم أي مبلغ): {n}",
     testPlaced: "طلبات تجريبية وصلت في الفترة، لا تُحتسب (بطاقة أو كليك، لم يُخصم أي مبلغ): {n}",
@@ -1153,7 +1153,7 @@ function Payments({ p, lang }: { p: PageFigures["pay"]; lang: "ar" | "en" }) {
   );
 }
 
-/* «الأكثر مبيعاً»: the period's top 5 products by units sold (the period's figures: closedMonths.ts bestSellers), with
+/* «الأكثر مبيعًا»: the period's top 5 products by units sold (the period's figures: closedMonths.ts bestSellers), with
    the product's own picture as it is now, its count and a bar that fills in one after another */
 function BestSellers({ figures, products, lang, wide }: { figures: PageFigures; products: Product[]; lang: "ar" | "en"; wide: boolean }) {
   const w = reportsCopy[lang];

@@ -2,6 +2,10 @@ import type { Lang } from "./content";
 import { arCount, arFew, arManyAt, countNum } from "./arCount";
 import type { ProductKind } from "./safeOrder";
 
+/* a count of products as the subject («حُذف منتجان»), and after a word that governs it («حذف منتجين») */
+const arProducts = (n: number) => arCount(n, { one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" });
+const arProductsObject = (n: number) => arCount(n, { one: "منتج واحد", two: "منتجين", few: "منتجات", many: "منتجًا" });
+
 const arPieces = (n: number) => arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" });
 
 export type FilterKey =
@@ -185,7 +189,7 @@ type Copy = {
   restore: string;
   deletedNote: string;
   deleteForever: string;
-  foreverAsk: string;
+  foreverAsk: (n: number) => string;
   /* the links of the store design that stop showing (menu test #5) */
   linksLost: (names: string[], count: number) => string;
   linksAsk: string;
@@ -356,7 +360,7 @@ export const productsCopy: Record<Lang, Copy> = {
     restore: "Restore product",
     deletedNote: "This product is deleted. Restore it to bring it back with all its details.",
     deleteForever: "Delete permanently",
-    foreverAsk: "Delete this product for good? It cannot be restored.",
+    foreverAsk: (n) => (n === 1 ? "Delete this product for good? It cannot be restored." : `Delete ${countNum(n)} products for good? They cannot be restored.`),
     linksLost: (names, count) => `Your store design links here${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : ""}${count > names.length ? (names.length ? ` and ${count - names.length} more` : ` (${count === 1 ? "1 link" : `${count} links`})`) : ""}. Customers won't see ${count === 1 ? "that link" : "those links"} in the menus any more, and buttons will show all the products. Change them in the store designer.`,
     linksAsk: "Save this product?",
     saveAnyway: "Save anyway",
@@ -373,7 +377,7 @@ export const productsCopy: Record<Lang, Copy> = {
     undoShown: (n) => (n === 1 ? "Product shown on your store" : `${countNum(n)} products shown on your store`),
     /* PARITY: the shared toast shows the name on its own line under «Saved»; until then it follows the title */
     undoSaved: (name) => `Saved · ${name}`,
-    undoForever: (n) => `${countNum(n)} deleted for good`,
+    undoForever: (n) => (n === 1 ? "Product deleted for good" : `${countNum(n)} products deleted for good`),
     undoCat: (c) => `Category “${c}” removed`,
   },
   ar: {
@@ -392,7 +396,7 @@ export const productsCopy: Record<Lang, Copy> = {
       soldOut: "منتجات نفدت",
       forSale: "منتجات للبيع",
       uncategorized: "منتجات بلا تصنيف (تظهر تحت أخرى)",
-      shipping: "منتجات تتطلب شحن",
+      shipping: "منتجات تتطلب شحنًا",
       nearSoldOut: "منتجات قاربت على النفاد",
       noDescription: "منتجات بدون وصف",
       instagram: "من إنستغرام",
@@ -491,7 +495,7 @@ export const productsCopy: Record<Lang, Copy> = {
     delete: "حذف المنتج",
     deleteAsk: "هل تريد حذف هذا المنتج؟ يمكنك استعادته من المنتجات المحذوفة.",
     deleteYes: "نعم، احذف",
-    bulkAsk: (n) => `هل تريد حذف ${countNum(n)} من المنتجات؟ يمكنك استعادتها من المنتجات المحذوفة.`,
+    bulkAsk: (n) => `هل تريد حذف ${arProductsObject(n)}؟ يمكنك ${n === 2 ? "استعادتهما" : "استعادتها"} من المنتجات المحذوفة.`,
     errName: "أدخل اسم المنتج",
     errPrice: "أدخل سعرًا من 0 إلى 1,000,000 دينار",
     priceZero: "السعر صفر، هل المنتج مجاني؟",
@@ -521,23 +525,23 @@ export const productsCopy: Record<Lang, Copy> = {
     restore: "استعادة المنتج",
     deletedNote: "هذا المنتج محذوف. استعده ليعود بكل تفاصيله.",
     deleteForever: "حذف نهائي",
-    foreverAsk: "هل تريد حذف المنتج نهائيًا؟ لا يمكن استعادته بعد ذلك.",
-    linksLost: (names, count) => `تصميم متجرك فيه روابط إلى هنا${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}${count > names.length ? (names.length ? ` و${count - names.length} غيرها` : ` (${arCount(count, { one: "رابط واحد", two: "رابطان", few: "روابط", many: "رابطًا" })})`) : ""}. لن يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"} في القوائم بعد الآن، وستعرض الأزرار كل المنتجات. غيّرها من مصمم المتجر.`,
+    foreverAsk: (n) => (n === 1 ? "هل تريد حذف المنتج نهائيًا؟ لا يمكن استعادته بعد ذلك." : `هل تريد حذف ${arProductsObject(n)} نهائيًا؟ لا يمكن ${n === 2 ? "استعادتهما" : "استعادتها"} بعد ذلك.`),
+    linksLost: (names, count) => `تصميم متجرك فيه روابط إلى هنا${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}${count > names.length ? (names.length ? ` و${count - names.length} غيرها` : ` (${arCount(count, { one: "رابط واحد", two: "رابطان", few: "روابط", many: "رابطًا" })})`) : ""}. لن يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"} في القوائم بعد الآن، وستعرض الأزرار كل المنتجات. غيّرها من مصمّم المتجر.`,
     linksAsk: "هل تريد حفظ هذا المنتج؟",
     saveAnyway: "احفظ على أي حال",
-    hideAsk: (n) => (n === 1 ? "هل تريد إخفاء هذا المنتج؟" : `هل تريد إخفاء ${countNum(n)} من المنتجات؟`),
+    hideAsk: (n) => (n === 1 ? "هل تريد إخفاء هذا المنتج؟" : `هل تريد إخفاء ${arProductsObject(n)}؟`),
     hideAnyway: "أخفِ على أي حال",
     foreverYes: "نعم، احذف نهائيًا",
     unsavedPhoto: "لا تُحفظ الصور مع المنتج في هذه النسخة التجريبية",
-    undoBin: (n) => (n === 1 ? "حُذف المنتج" : `حُذف ${countNum(n)} من المنتجات`),
-    undoRestored: (n) => (n === 1 ? "تمت استعادة المنتج" : `استُعيد ${countNum(n)} من المنتجات`),
+    undoBin: (n) => (n === 1 ? "حُذف المنتج" : `${arFew(n) ? "حُذفت" : "حُذف"} ${arProducts(n)}`),
+    undoRestored: (n) => (n === 1 ? "تمت استعادة المنتج" : `${arFew(n) ? "استُعيدت" : "استُعيد"} ${arProducts(n)}`),
     showSelected: "إظهار",
     noPriceStaysHidden: (n) => (n === 1 ? "منتج بلا سعر يبقى مخفيًا" : n === 2 ? "منتجان بلا سعر يبقيان مخفيين" : arFew(n) ? `${countNum(n)} منتجات بلا سعر تبقى مخفية` : `${countNum(n)} ${arManyAt(n, "منتجًا")} بلا سعر يبقى مخفيًا`),
     hideSelected: "إخفاء",
     undoHidden: (n) => (n === 1 ? "أُخفي المنتج من متجرك" : n === 2 ? "أُخفي منتجان من متجرك" : arFew(n) ? `أُخفيت ${countNum(n)} منتجات من متجرك` : `أُخفي ${countNum(n)} ${arManyAt(n, "منتجًا")} من متجرك`),
     undoShown: (n) => (n === 1 ? "ظهر المنتج في متجرك" : n === 2 ? "ظهر منتجان في متجرك" : arFew(n) ? `ظهرت ${countNum(n)} منتجات في متجرك` : `ظهر ${countNum(n)} ${arManyAt(n, "منتجًا")} في متجرك`),
     undoSaved: (name) => `تم الحفظ · ${name}`,
-    undoForever: (n) => `حُذف ${countNum(n)} نهائيًا`,
+    undoForever: (n) => (n === 1 ? "حُذف المنتج نهائيًا" : `${arFew(n) ? "حُذفت" : "حُذف"} ${arProducts(n)} نهائيًا`),
     undoCat: (c) => `حُذف التصنيف «${c}»`,
   },
 };

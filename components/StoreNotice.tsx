@@ -65,7 +65,7 @@ const missing = {
     ar: { title: "الصفحة غير موجودة!", lines: ["عذرًا، لا يوجد شيء على هذا العنوان.", "تأكد من الرابط، أو عد إلى الصفحة الرئيسية."] },
   },
   home: { en: "Go to Bastah's home page", ar: "العودة إلى صفحة بسطة الرئيسية" },
-  register: { en: "Register your store now", ar: "سجل متجرك الآن" },
+  register: { en: "Register your store now", ar: "سجّل متجرك الآن" },
   /* a missing page inside a store that exists: back to that store */
   storeHome: { en: "Back to the store", ar: "العودة إلى المتجر" },
   storeHomeNamed: { en: "Back to {name}", ar: "العودة إلى {name}" },
@@ -83,7 +83,7 @@ function SadMark() {
 }
 
 /** An address that leads nowhere, in the visitor's language. No store at the address: one centred column, the 404 with
-    the magnifying glass (StoreMissingArt), the title, two lines, and one link «سجل متجرك الآن» / "Register your store
+    the magnifying glass (StoreMissingArt), the title, two lines, and one link «سجّل متجرك الآن» / "Register your store
     now" (to sign-up) drawn as a raised key, all of it this page's own (storeMissing.css). Any other missing page: a big
     404 and a sad store, the words that the page doesn't exist, and one button to Bastah's main page.
     The words depend on the address, which is read in the browser once the page is there: the not-found page is drawn

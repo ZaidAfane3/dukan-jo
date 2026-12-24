@@ -1197,7 +1197,7 @@ export function Products() {
     if (!note) return void setShown(ids, false);
     setAsk({ msg: p.hideAsk(ids.length), yes: p.hideAnyway, danger: false, then: () => void setShown(ids, false), note });
   };
-  const askForever = (ids: number[]) => setAsk({ msg: p.foreverAsk, yes: p.foreverYes, danger: true, then: () => remove(ids) });
+  const askForever = (ids: number[]) => setAsk({ msg: p.foreverAsk(ids.length), yes: p.foreverYes, danger: true, then: () => remove(ids) });
 
   /* Refresh: the list read again (it may have changed elsewhere, and orders on the store took stock) */
   const refresh = () => {

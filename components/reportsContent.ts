@@ -117,7 +117,7 @@ function words(ar: boolean) {
     ),
     /* under the count in the ring's centre */
     ordersUnit: (n: number) => orderUnit(n, ar),
-    best: t("الأكثر مبيعاً", "Best sellers"),
+    best: t("الأكثر مبيعًا", "Best sellers"),
     noData: t("لا بيانات بعد", "No data yet"),
     loading: t("جارٍ تحميل أرقامك…", "Loading your numbers…"),
     failed: t("تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.", "Your orders couldn't be loaded. Check your connection and try again."),
@@ -261,10 +261,10 @@ function words(ar: boolean) {
       /* net sales with no known cost: in net sales, not in the profit, so the cards add up */
       costless: (amount: string) => t(`لا يدخل في الربح: ${amount} من مبيعات بتكلفة غير معروفة (بعد المرتجعات)`, `Not in the profit: ${amount} of sales with unknown cost (after refunds)`),
       unknownCost: (n: number) =>
-        t(`${n === 1 ? "قطعة مباعة واحدة" : `${countNum(n)} من القطع المباعة`} تكلفتها غير معروفة، فلم تُحسب`, `${n === 1 ? "1 sold item has" : `${countNum(n)} sold items have`} no known cost, so ${n === 1 ? "it isn't" : "they aren't"} counted`),
+        t(`${arCount(n, { one: "قطعة مباعة واحدة", two: "قطعتان مباعتان", few: "قطع مباعة", many: "قطعة مباعة" })} ${n === 2 ? "تكلفتهما" : "تكلفتها"} غير معروفة، فلم ${n === 2 ? "تُحسبا" : "تُحسب"}`, `${n === 1 ? "1 sold item has" : `${countNum(n)} sold items have`} no known cost, so ${n === 1 ? "it isn't" : "they aren't"} counted`),
       /* orders he added himself with only a total (no products): counted as gross sales with no discount or delivery */
       totalOnly: (n: number) =>
-        t(`${n === 1 ? "طلب يدوي واحد" : `${countNum(n)} من الطلبات اليدوية`} بلا منتجات، حُسب بإجماليه`, `${n === 1 ? "1 order you added" : `${countNum(n)} orders you added`} with only a total, counted by ${n === 1 ? "its" : "their"} total`),
+        t(`${arCount(n, { one: "طلب يدوي واحد", two: "طلبان يدويان", few: "طلبات يدوية", many: "طلبًا يدويًا" })} بلا منتجات، ${n === 1 ? "حُسب بإجماليه" : n === 2 ? "حُسبا بإجماليهما" : "حُسبت بإجماليها"}`, `${n === 1 ? "1 order you added" : `${countNum(n)} orders you added`} with only a total, counted by ${n === 1 ? "its" : "their"} total`),
       /* refunds on their own day (a sale stays a sale on the day it became one), and net sales after them */
       refunds: {
         title: t("المرتجعات", "Refunds"),

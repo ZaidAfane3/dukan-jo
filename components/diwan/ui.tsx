@@ -228,7 +228,7 @@ export const chip = (on: boolean) =>
   }`;
 
 /** Tabs in a soft pill (the mock-up's .tabs, html:130-132): the chosen one white with a small shadow. Overview's
-    period («7 أيام / 30 يوماً / الكل»). */
+    period («7 أيام / 30 يومًا / الكل»). */
 // PARITY: use <PillNav> (the gliding pill, wip/pill-nav.js) once build-shared-2026-12-13 has it
 export function Seg<V extends string>({ value, options, onChange, label }: { value: V; options: { value: V; label: string }[]; onChange: (v: V) => void; label: string }) {
   return (

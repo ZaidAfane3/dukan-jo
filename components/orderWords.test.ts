@@ -15,7 +15,7 @@ describe("the customer's order words", () => {
   });
   it("a delivered order's words are as before", () => {
     expect(ALL.map((s) => statusWord(s, "delivery", "en"))).toEqual(["Awaiting confirmation", "Preparing", "Out for delivery", "Delivered", "Cancelled", "Refunded"]);
-    expect(ALL.map((s) => statusWord(s, "delivery", "ar"))).toEqual(["بانتظار التأكيد", "قيد التجهيز", "خرج للتوصيل", "تم التوصيل", "ملغي", "مسترجع"]);
+    expect(ALL.map((s) => statusWord(s, "delivery", "ar"))).toEqual(["بانتظار التأكيد", "قيد التجهيز", "خرج للتوصيل", "تم التوصيل", "ملغى", "مسترجع"]);
     expect(CASH_WORDS.delivery).toEqual({ ar: "الدفع عند الاستلام", en: "Cash on delivery" });
   });
   it.each([["delivery", "delivery", "own"], ["pickup", "pickup", "pickup"], ["none", "delivery", "none"], ["none", "pickup", "none"]] as const)("the emailed receipt pays the same way: %s (%s, %s)", (way, fulfil, shipBy) => {

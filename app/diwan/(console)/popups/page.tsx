@@ -259,7 +259,7 @@ function PopupRow({ r, shops, past, ring = "", onEdit, onCopy, beforeDelete, onD
           {t(text.en, text.ar) && <p dir="auto" className="mt-1 line-clamp-2 whitespace-pre-line break-words text-sm text-muted ltr:text-left rtl:text-right">{t(text.en, text.ar)}</p>}
           <p className="mt-2 text-xs text-muted">
             {past ? `${t("Ran", "ظهرت")} ` : ""}
-            {f.dateTime(r.startsAt)} → {past && r.stoppedAt ? f.dateTime(r.stoppedAt) : r.endsAt ? f.dateTime(r.endsAt) : t("no end", "بلا نهاية")}
+            {f.dateTime(r.startsAt)} <span role="img" aria-label={t("to", "إلى")} className="rtl:inline-block rtl:-scale-x-100">→</span> {past && r.stoppedAt ? f.dateTime(r.stoppedAt) : r.endsAt ? f.dateTime(r.endsAt) : t("no end", "بلا نهاية")}
             {r.by ? ` · ${t("by", "بواسطة")} ${r.by}` : ""}
             {past && r.endedBy ? ` · ${t("ended by", "أنهاها")} ${r.endedBy}` : ""}
           </p>

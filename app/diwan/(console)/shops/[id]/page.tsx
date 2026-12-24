@@ -236,7 +236,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
               </h3>
               <div className="flex flex-wrap items-center gap-x-1.5 text-[13px]">
                 <ContactCell shopId={id} owner={sh.owner} />
-                <span className="text-dk-muted">· {t("Full number after your password", "يظهر الرقم كاملاً بعد كلمة المرور")}</span>
+                <span className="text-dk-muted">· {t("Full number after your password", "يظهر الرقم كاملًا بعد كلمة المرور")}</span>
               </div>
             </section>
 

@@ -103,6 +103,7 @@ const words = {
       few: "{n} carts your customers left, {k} never got a reminder.",
       many: "{n} carts your customers left, {k} never got a reminder.",
     },
+    leftTwo: "2 carts your customers left, 2 never got a reminder.",
     leftK: { one: "{n}", two: "{n}", few: "{n}", many: "{n}" },
     leftAll: {
       one: "1 cart your customers left, and it got a reminder.",
@@ -168,9 +169,11 @@ const words = {
     leftSome: {
       one: "سلة واحدة تركها عملاؤك، ولم يصلها أي تذكير.",
       two: "سلتان تركهما عملاؤك، {k} منهما لم يصلها أي تذكير.",
-      few: "{n} سلات تركها عملاؤك، {k} منها لم يصلها أي تذكير.",
-      many: "{n} سلة تركها عملاؤك، {k} منها لم يصلها أي تذكير.",
+      few: "{n} سلات تركها عملاؤك، {k} منها لم {reached} أي تذكير.",
+      many: "{n} سلة تركها عملاؤك، {k} منها لم {reached} أي تذكير.",
     },
+    /* two carts, neither with a reminder */
+    leftTwo: "سلتان تركهما عملاؤك، ولم يصلهما أي تذكير.",
     leftK: { one: "واحدة", two: "اثنتان", few: "{n}", many: "{n}" },
     leftAll: {
       one: "سلة واحدة تركها عملاؤك، ووصلها تذكير.",
@@ -769,7 +772,8 @@ export function AbandonedCarts() {
   const limits = t.limits.map((l) => fill(l, { max: reminders(rem.max), gap: spanText(rem.gapHours, "hour", lang, { subject: true }), store: reminders(rem.storeDay), address: reminders(rem.addressDay) }));
 
   const firstLoad = !tour && (!live || (loading && carts === null));
-  const leftLine = top.open ? (top.notReminded ? counted(t.leftSome, top.open, { k: counted(t.leftK, top.notReminded) }) : counted(t.leftAll, top.open)) : "";
+  const left = top.notReminded;
+  const leftLine = !top.open ? "" : !left ? counted(t.leftAll, top.open) : top.open === 2 && left === 2 ? t.leftTwo : counted(t.leftSome, top.open, { k: counted(t.leftK, left), reached: left === 2 ? "يصلهما" : "يصلها" });
   /* the status under the amount: every open cart reminded (as before), else whether the automatic reminders are going.
      With no open cart (none at all, or every one came back with an order) «every cart got a reminder» would be true only
      in words, so the real state shows then. A closed store comes first: its reminders wait, whatever else is true */

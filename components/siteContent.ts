@@ -236,7 +236,7 @@ export const SITE_DEFAULTS: SiteContent = {
         wide: true,
         tone: "dark",
         more: none,
-        alt: bi("The Bastah store designer with the Bastah Founders theme", "مصمّم المتجر في بسطة بثيم مؤسسو بسطة"),
+        alt: bi("The Bastah store designer with the Bastah Founders theme", "مصمّم المتجر في بسطة بثيم «مؤسسو بسطة»"),
       },
       {
         kind: "payments",
@@ -300,7 +300,7 @@ export const SITE_DEFAULTS: SiteContent = {
       points: [
         bi("Buy directly, with no account needed.", "شراء مباشر دون تعقيد أو إنشاء حساب."),
         bi("Sign in with a mobile number or email.", "تسجيل دخول برقم الجوال أو بالبريد الإلكتروني."),
-        bi("Visa, Apple Pay, CliQ and cash on delivery.", "فيزا وابل باي وكليك والدفع عند الاستلام."),
+        bi("Visa, Apple Pay, CliQ and cash on delivery.", "فيزا وآبل باي وكليك والدفع عند الاستلام."),
       ],
       link: link("Explore payments", "تعرّف على المدفوعات", "#payments"),
       phoneAlt: bi("Buying from your store on Bastah, step by step", "شراء من متجرك على بسطة خطوة بخطوة"),
@@ -342,7 +342,7 @@ export const SITE_DEFAULTS: SiteContent = {
       "اختر ثيمًا واستخدمه، ثم اجعله لك في مصمّم المتجر: غيّر كل نص وكل صورة وكل لون، وتُستورد منتجاتك الحالية فيه تلقائيًا.",
     ),
     items: [
-      { name: bi("Bastah Founders", "مؤسسو بسطة"), href: "/store?theme=mada", src: bi("/landing/themes/mada-card.jpg", "/landing/themes/mada-card.jpg"), width: 1440, height: 1440, alt: bi("The Bastah Founders theme on Bastah", "ثيم مؤسسو بسطة على بسطة") },
+      { name: bi("Bastah Founders", "مؤسسو بسطة"), href: "/store?theme=mada", src: bi("/landing/themes/mada-card.jpg", "/landing/themes/mada-card.jpg"), width: 1440, height: 1440, alt: bi("The Bastah Founders theme on Bastah", "ثيم «مؤسسو بسطة» على بسطة") },
       { name: bi("Lamma", "لَمّة"), href: "/store?theme=lamma", src: bi("/landing/themes/lamma-store-en.jpg", "/landing/themes/lamma-store-ar.jpg"), width: 2360, height: 1622, alt: bi("The Lamma theme on Bastah", "ثيم لَمّة على بسطة") },
       { name: bi("Misk", "مِسك"), href: "/store?theme=atelier", src: bi("/landing/themes/atelier-card.jpg", "/landing/themes/atelier-card.jpg"), width: 1440, height: 900, alt: bi("The Misk theme on Bastah", "ثيم مِسك على بسطة") },
     ],
@@ -392,7 +392,7 @@ export const SITE_DEFAULTS: SiteContent = {
         q: bi("Which payment methods can my customers use?", "ما طرق الدفع التي يستطيع عملائي استخدامها؟"),
         a: bi(
           "Visa, Apple Pay, CliQ and cash on delivery: cards, wallets and local payment methods your customers already know and trust.",
-          "فيزا وابل باي وكليك والدفع عند الاستلام، أي بطاقات ومحافظ إلكترونية ووسائل دفع محلية يعرفها عملاؤك ويثقون بها.",
+          "فيزا وآبل باي وكليك والدفع عند الاستلام، أي بطاقات ومحافظ إلكترونية ووسائل دفع محلية يعرفها عملاؤك ويثقون بها.",
         ),
       },
       {

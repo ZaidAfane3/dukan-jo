@@ -80,7 +80,8 @@ const STATUS: Record<Status, { en: string; ar: string; tone: Tone }> = {
   failed: { en: "Failed", ar: "فشلت", tone: "red" },
   stopped: { en: "Stopped", ar: "أُوقفت", tone: "amber" },
 };
-const MERCHANTS: [readonly [string, string], ArForms] = [["merchant", "merchants"], { one: "تاجر واحد", two: "تاجران", few: "تجار", many: "تاجرًا" }];
+/* the Arabic is always after «إلى» or «نحو» */
+const MERCHANTS: [readonly [string, string], ArForms] = [["merchant", "merchants"], { one: "تاجر واحد", two: "تاجرين", few: "تجار", many: "تاجرًا" }];
 
 /** The words of each filter's choices, shared by the form and the lists */
 function useAudienceWords() {
@@ -539,7 +540,7 @@ function Editor({ form, setForm, onDone, onSaved, onGone }: { form: Form; setFor
                   <span className="text-muted">
                     {t(
                       `Never included: suspended stores, the ${f.count(reach.off, ...MERCHANTS)} who stopped these emails and the ${f.count(reach.paused, ...MERCHANTS)} who paused them. Merchants who never chose a language get the Arabic version and are only in "Any language".`,
-                      `لا تصل أبدًا إلى المتاجر الموقوفة، ولا إلى ${f.count(reach.off, ...MERCHANTS)} أوقفوا هذه الرسائل، ولا إلى ${f.count(reach.paused, ...MERCHANTS)} أوقفوها مؤقتًا. من لم يختر لغة تصله النسخة العربية ويُحسب فقط في «أي لغة».`,
+                      `لا تصل أبدًا إلى المتاجر الموقوفة، ولا إلى من أوقف هذه الرسائل (${f.count(reach.off, ...MERCHANTS)})، ولا إلى من أوقفها مؤقتًا (${f.count(reach.paused, ...MERCHANTS)}). من لم يختر لغة تصله النسخة العربية ويُحسب فقط في «أي لغة».`,
                     )}
                   </span>
                 </>

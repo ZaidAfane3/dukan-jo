@@ -61,7 +61,7 @@ const STATUS_WORDS: Record<OrderStatus, Words> = {
   processing: { ar: "قيد التجهيز", en: "Preparing" },
   shipping: { ar: "خرج للتوصيل", en: "Out for delivery" },
   delivered: { ar: "تم التوصيل", en: "Delivered" },
-  cancelled: { ar: "ملغي", en: "Cancelled" },
+  cancelled: { ar: "ملغى", en: "Cancelled" },
   refunded: { ar: "مسترجع", en: "Refunded" },
 };
 /* the steps whose usual words speak of a delivery (finished: as its email says it, orderNoticeRules.ts DONE) */

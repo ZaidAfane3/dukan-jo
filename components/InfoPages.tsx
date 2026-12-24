@@ -358,7 +358,7 @@ const copy = {
     cancel: "إلغاء",
     delete: "حذف الصفحة",
     deleteAsk: "هل تريد حذف هذه الصفحة؟ لا يمكن التراجع عن ذلك.",
-    linksHere: (names: string[], count: number) => `في متجرك روابط إلى هذه الصفحة${linkList(names, count, "ar")}. بعد حذفها لن يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"}، فغيّر${count === 1 ? "ه" : "ها"} من مصمم المتجر.`,
+    linksHere: (names: string[], count: number) => `في متجرك روابط إلى هذه الصفحة${linkList(names, count, "ar")}. بعد حذفها لن يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"}، فغيّر${count === 1 ? "ه" : "ها"} من مصمّم المتجر.`,
     linksHidden: (names: string[], count: number) => `في متجرك روابط إلى هذه الصفحة${linkList(names, count, "ar")}. ما دامت مخفية لا يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"}.`,
     addressMoved: (old: string) => `تبقى الروابط التي فيها الرابط القديم (\u2066?page=${old}\u2069) تعمل، وتفتح هذه الصفحة على رابطها الجديد.`,
     deleteYes: "نعم، احذف",
@@ -477,7 +477,7 @@ export const pageTemplates: { id: string; name: Bi; title: Bi; content: Bi }[] =
     title: { en: "Shipping information", ar: "معلومات الشحن" },
     content: {
       en: "We deliver to Irbid, Amman and Salt. Orders are prepared within 1 to 2 working days, and delivery usually takes 1 to 3 days after that.\n\nYou will get a message when your order is on its way. Write your delivery prices and any free-delivery offer here.",
-      ar: "نوصّل إلى إربد وعمّان والسلط. نجهّز الطلبات خلال يوم إلى يومين عمل، ويستغرق التوصيل عادةً من يوم إلى 3 أيام بعد ذلك.\n\nستصلك رسالة عندما يكون طلبك في الطريق. اكتب هنا أسعار التوصيل وأي عرض توصيل مجاني.",
+      ar: "نوصّل إلى إربد وعمّان والسلط. نجهّز الطلبات خلال يوم أو يومَي عمل، ويستغرق التوصيل عادةً من يوم إلى 3 أيام بعد ذلك.\n\nستصلك رسالة عندما يكون طلبك في الطريق. اكتب هنا أسعار التوصيل وأي عرض توصيل مجاني.",
     },
   },
   {

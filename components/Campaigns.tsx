@@ -73,7 +73,8 @@ type Stats = { total: number; drafts: number; sent: number; lastAt: string | nul
    this many days (Diwan's campaign_limits); nextAt: when the next may go, null: now */
 type Info = { stats: Stats; gapDays: number; nextAt: string | null; emailOn: boolean; mobileOn: boolean; tracking: boolean; slug: string; month: { limit: number; used: number } | null };
 
-const arCustomers = (n: number) => (n === 0 ? "0 عملاء" : arCount(n, { one: "عميل واحد", two: "عميلان", few: "عملاء", many: "عميلًا" }));
+/* always after «إلى» */
+const arCustomers = (n: number) => arCount(n, { one: "عميل واحد", two: "عميلين", few: "عملاء", many: "عميلًا" });
 const enCustomers = (n: number) => (n === 1 ? "1 customer" : `${countNum(n)} customers`);
 /* "every 3 days", and its Arabic twin (1, 2, 3-10, 11+ days) */
 const enDays = (n: number) => (n === 1 ? "day" : `${n} days`);
@@ -458,7 +459,7 @@ function samples(lang: Lang): { rows: Row[]; info: Info } {
   const rows: Row[] = [
     { ...base, id: "s1", channel: "email", status: "sent", subject: ar ? "عروض الجمعة البيضاء" : "White Friday offers", preview: ar ? "خصومات على عطورنا المختارة…" : "Offers on our chosen perfumes…", recipients: 1240, sent: 1240, opened: 471, clicked: 51, createdAt: at(9), updatedAt: at(8), startedAt: at(8), finishedAt: at(7.9) },
     { ...base, id: "s2", channel: "email", status: "sending", subject: ar ? "وصل العود الجديد" : "New oud arrived", preview: ar ? "اكتشف عودنا الجديد…" : "Discover our new oud…", recipients: 860, sent: 412, opened: 0, clicked: 0, createdAt: at(0.2), updatedAt: at(0.01), startedAt: at(0.02), finishedAt: null },
-    { ...base, id: "s3", channel: "email", status: "sent", subject: ar ? "شكراً لعملائنا" : "Thank you customers", preview: ar ? "شكرًا لأنكم معنا…" : "Thank you for being with us…", recipients: 1102, sent: 1102, opened: 485, clicked: 29, createdAt: at(20), updatedAt: at(19), startedAt: at(19), finishedAt: at(18.9) },
+    { ...base, id: "s3", channel: "email", status: "sent", subject: ar ? "شكرًا لعملائنا" : "Thank you customers", preview: ar ? "شكرًا لأنكم معنا…" : "Thank you for being with us…", recipients: 1102, sent: 1102, opened: 485, clicked: 29, createdAt: at(20), updatedAt: at(19), startedAt: at(19), finishedAt: at(18.9) },
   ];
   return { rows, info: { stats: { total: 3, drafts: 0, sent: 2754, lastAt: at(0.02), unsubscribed: 4, paused: 2, reasons: { "too-many": 2, "not-relevant": 1, "never-signed-up": 0, other: 1 } }, gapDays: CAMPAIGN_LIMIT_DEFAULTS.gapDays, nextAt: at(0.02 - CAMPAIGN_LIMIT_DEFAULTS.gapDays), emailOn: true, mobileOn: false, tracking: true, slug: "your-store", month: { limit: PLANS_DEFAULT.plans.pro.campaignEmails, used: 2754 } } };
 }

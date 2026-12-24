@@ -9,7 +9,7 @@ export const PAYMENTS_META = {
   title: bi("Payments", "المدفوعات"),
   description: bi(
     "Accept Visa, Apple Pay, CliQ and cash on delivery in your Bastah store. Activate payments within a day, and your customers pay you directly.",
-    "اقبل الدفع بفيزا وابل باي وكليك والدفع عند الاستلام في متجرك على بسطة. فعّل المدفوعات خلال يوم واحد، ويدفع لك زبائنك مباشرةً.",
+    "اقبل الدفع بفيزا وآبل باي وكليك والدفع عند الاستلام في متجرك على بسطة. فعّل المدفوعات خلال يوم واحد، ويدفع لك زبائنك مباشرةً.",
   ),
 };
 
@@ -25,7 +25,7 @@ export const PAYMENTS = {
     eyebrow: bi("At checkout", "عند الدفع"),
     title: bi("Every way your customer likes to pay.", "كل طريقة دفع يعرفها عميلك."),
     points: [
-      bi("Visa and Apple Pay for cards and wallets.", "فيزا وابل باي للبطاقات والمحافظ."),
+      bi("Visa and Apple Pay for cards and wallets.", "فيزا وآبل باي للبطاقات والمحافظ."),
       bi("CliQ for instant transfers.", "كليك للتحويل الفوري."),
       bi("Cash on delivery for those who prefer it.", "الدفع عند الاستلام لمن يفضّله."),
       bi("Buy directly, with no account needed.", "شراء مباشر دون تعقيد أو إنشاء حساب."),
@@ -63,7 +63,7 @@ export const PAYMENTS = {
   report: {
     label: bi("Bastah payments", "مدفوعات بسطة"),
     sub: bi("Total this week", "المجموع هذا الأسبوع"),
-    names: { visa: bi("Visa", "فيزا"), ap: bi("Apple Pay", "ابل باي"), cliq: bi("CliQ", "كليك"), cod: bi("Cash on delivery", "الدفع عند الاستلام") },
+    names: { visa: bi("Visa", "فيزا"), ap: bi("Apple Pay", "آبل باي"), cliq: bi("CliQ", "كليك"), cod: bi("Cash on delivery", "الدفع عند الاستلام") },
     rows: [
       { kind: "visa" as const, amount: 37 },
       { kind: "ap" as const, amount: 24.5 },
@@ -76,7 +76,7 @@ export const PAYMENTS = {
       q: bi("Which payment methods can my customers use?", "ما طرق الدفع التي يستطيع عملائي استخدامها؟"),
       a: bi(
         "Visa, Apple Pay, CliQ and cash on delivery: cards, wallets and local payment methods your customers already know and trust.",
-        "فيزا وابل باي وكليك والدفع عند الاستلام، أي بطاقات ومحافظ إلكترونية ووسائل دفع محلية يعرفها عملاؤك ويثقون بها.",
+        "فيزا وآبل باي وكليك والدفع عند الاستلام، أي بطاقات ومحافظ إلكترونية ووسائل دفع محلية يعرفها عملاؤك ويثقون بها.",
       ),
     },
     {
