@@ -20,7 +20,7 @@ import { legalPagesRule, pagesRule } from "./rules/pages";
 import { picturesRule } from "./rules/pictures";
 import { productIdRule, productsRule } from "./rules/products";
 import { reportFilesRule } from "./rules/reports";
-import { handOver, storeLinkRule } from "./rules/setup";
+import { productStep } from "./rules/setup";
 import { themesRule } from "./rules/themes";
 import { bumpRev, putValues, removeValues, savedSize, saveLock } from "./values";
 
@@ -41,7 +41,7 @@ export const okKey = (k: string) =>
 
 /* the rows a store order locks (server/storeOrders.ts placeStoreOrder, under the store-order lock): a save writing one
    of them takes that lock first */
-const ORDER_ROW_KEYS = ["seen-setup", "seen-products", "seen-freedelivery", "seen-orders", ORDER_NUMBER_KEY, "seen-coupons"];
+const ORDER_ROW_KEYS = ["seen-products", "seen-freedelivery", "seen-orders", ORDER_NUMBER_KEY, "seen-coupons"];
 
 const bad: Refusal = { status: 400, body: { result: "invalid" } };
 
@@ -70,8 +70,6 @@ export async function saveStore(a: { id: string }, body: Record<string, unknown>
   /* what Bastah has on; whether Diwan approved his own courier's proof is asked under the save lock below, for each
      setup checked (an approval is for one courier: server/courierProof.ts) */
   const platform = touchesLive ? await sellPlatform() : null;
-  const link = await storeLinkRule(s);
-  if (link) return link;
   await picturesRule(s);
   /* his info pages: checked inside the save's transaction (below), against the pages as stored then */
   const pagesSwitches = s.sent.has("seen-pages") ? await readSetting("info_pages") : null;
@@ -90,12 +88,13 @@ export async function saveStore(a: { id: string }, body: Record<string, unknown>
        first, before any row: a store order takes it and then those rows, so the two can never each hold what the other
        waits for (a deadlock that would fail one of them) */
     if (online.length || s.sent.has("seen-orders") || s.sent.has(ORDER_NUMBER_KEY) || s.sent.has(PRODUCT_LAST_ID) || asked.length || s.unseen.length || touchesLive || touchedKeys(s).some((k) => ORDER_ROW_KEYS.includes(k))) await shopLock(client, a.id);
-    /* one save of the account's lists, or of what decides whether the store is live (setup, design, pause), at a time:
+    /* one save of the account's lists, or of what decides whether the store is live (setup, design, pause; his first
+       product finishes a step of the setup), at a time:
        a lock that exists before any row does, so a second device that also had no copy on the server ("") waits for
        the first and then finds its row, and gets "stale" to merge with it, instead of writing over it (a row lock alone
        can't hold a row that isn't there yet); and a store's readiness is checked against what the save before kept.
        Always taken after the store-order lock above (71002, then 71004), never the other way round. */
-    if (asked.length || s.unseen.length || touchesLive) await saveLock(client, a.id);
+    if (asked.length || s.unseen.length || touchesLive || s.sent.has("seen-products")) await saveLock(client, a.id);
     const inside = async (): Promise<Refusal | null> => {
       if (asked.length) await staleRule(s, client, asked);
       let why = s.unseen.length ? await unseenRule(s, client) : null;
@@ -113,6 +112,8 @@ export async function saveStore(a: { id: string }, body: Record<string, unknown>
           else await discountsRule(s, client, entry, plan);
           if (why) return why;
         }
+        const products = online.find(([k]) => k === "seen-products" && !Object.hasOwn(s.stale, k));
+        if (products) await productStep(client, a, products[1], set);
       }
       await ordersRule(s, client);
       await productIdRule(s, client);
@@ -138,45 +139,20 @@ export async function saveStore(a: { id: string }, body: Record<string, unknown>
   } finally {
     client.release();
   }
-  if (no) {
-    /* once the save's connection is given back: it reads through the pool (r3 PR #47) */
-    if (no.handOver) await handOver(s);
-    return no;
-  }
+  if (no) return no;
 
   const { rewritten, refused, stale, planHeld } = s;
-  let lostLink: string | null = null;
-  if (touchedKeys(s).some((k) => SHOP_KEYS.has(k))) {
-    /* saved already: a problem here only leaves Diwan's numbers behind until the next save */
-    /* read again as saved now, under the account's save lock (the one the save above takes), never from this save's own
-       values: a slower sync of an older save then can't write its older link, pause or published state over a newer
-       save's, as each one reads the newest saved values and they write one after the other (syncShopLocked) */
-    try {
-      /* the link was taken by another store in the same second (server/shops.ts dropSetupSlug): the setup kept without
-         it goes back in "rewritten" (and its version), so his pages stop showing the lost link now, not after a reload,
-         and "refused" says why, in the words of a link refused before the save */
-      const dropped = await syncShopLocked(a.id, { log: true });
-      if (dropped !== null) {
-        rewritten["seen-setup"] = dropped;
-        lostLink = dropped;
-        refused["seen-setup"] = { result: "slug-taken" };
-        /* a setup not kept as "stale" came with the copy that still named the lost link: the one in "rewritten" counts */
-        delete stale["seen-setup"];
-      }
-    } catch (e) {
-      console.error("[shops] sync", a.id, e);
-    }
-  }
+  /* Saved already: a problem here only leaves Diwan's numbers behind until the next save. Read again as saved now, under
+     the account's save lock, never from this save's own values: a slower sync of an older save then can't write its older
+     pause or published state over a newer save's (syncShopLocked). */
+  if (touchedKeys(s).some((k) => SHOP_KEYS.has(k))) await syncShopLocked(a.id, { log: true }).catch((e) => console.error("[shops] sync", a.id, e));
   touchShop(a.id);
   await legalPagesRule(s);
-  /* his delivery choice with his own courier, kept or held back: the proofs still waiting are for that courier now */
-  await handOver(s);
   /* a picture the pages no longer use doesn't stay public for long */
   sweepSoon(await db(), a.id);
   /* the new version of each list saved, for the browser's next save of it */
   const versions: Record<string, string> = {};
   for (const [k, v] of set) if (VERSIONED(k)) versions[k] = valueVersion(v);
-  if (lostLink !== null) versions["seen-setup"] = valueVersion(lostLink);
   return {
     status: 200,
     body: {

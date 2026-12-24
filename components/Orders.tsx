@@ -17,7 +17,6 @@ import { nextOrderNumber } from "./orderNumbers";
 import { OrderReturnOpen } from "./OrderReturnOpen";
 import { returnsCopy } from "./returnsContent";
 import { publicSettings, refreshPublicSettings, usePublicSettings, useSettingsHeard } from "./platformPublic";
-import { loadSetup } from "./setup";
 import { RequiredMark } from "./Required";
 import { DELETE_REASON, afterDeleteCheck, cleanDeleteReason, deleteReasonOk, everSale, handFactsNow, logDeletion, unlogDeletion } from "./orderDeletions";
 import type { OrderFacts } from "./orderFacts";
@@ -1341,10 +1340,11 @@ export function Orders() {
   const rule = !setting.on ? "" : setting.hours > 0 ? b.ruleAuto(whenWords(setting.hours)) : b.ruleManual;
 
   const invoiceKind = useKind("invoice");
+  const setup = useKind("setup").value;
   /* the manual order panel's lists, read when it opens: his products, his own delivery's cities and fee */
   const manual = useMemo(() => {
     if (!creating) return null;
-    const ship = loadSetup()?.shipping;
+    const { shipping: ship } = setup.delivery;
     let products: ReturnType<typeof parseList<NonNullable<ReturnType<typeof cleanProduct>>>> = [];
     /* a store registered for sales tax (its invoice settings): each line keeps its product's VAT rate, from Diwan's list
        only once this page heard it from the server (R33: never the starting values or an old copy kept in this browser),
@@ -1365,7 +1365,7 @@ export function Orders() {
       cities: ownCities(ship?.cities),
       fee: typeof ship?.fee === "number" ? ship.fee : null,
     };
-  }, [creating, platform, settingsHeard, invoiceKind]);
+  }, [creating, platform, settingsHeard, invoiceKind, setup]);
   /* the panel opens before Bastah's settings came (or the last ask failed): ask again now, so its lines can keep a rate */
   useEffect(() => {
     if (creating && !settingsHeard) void refreshPublicSettings(true);
@@ -1789,7 +1789,7 @@ export function Orders() {
      back), and deleting an order he added himself. How it is paid sits in the panel's order summary. */
   function panelExtras(row: Row) {
     const dial = row.phone ? dialOf(row.phone) : null;
-    const store = loadSetup()?.name?.trim() ?? "";
+    const store = setup.name.trim();
     const waText = (store ? o.waText.replace("{store}", store) : o.waTextNoStore).replace("{n}", String(row.id));
     const offNow = off(row.status);
     /* cancelling and refunding stay statuses of their own, off the board; a cancelled or refunded order can go back */

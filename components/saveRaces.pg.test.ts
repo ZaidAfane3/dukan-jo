@@ -1,5 +1,5 @@
 /* The saving engine (serverSync.ts, accounts.ts, demoSandbox.ts), and the changes sent one at a time (store/memory.ts),
-   against the real app/api/store routes on a real Postgres: a change saved while the store is still arriving, a link or switch that could not be saved over a change still waiting,
+   against the real app/api/store routes on a real Postgres: a change saved while the store is still arriving, a switch that could not be saved,
    and a store too big for the browser. It writes rows, so it runs only with LOCAL_PG=1 and a DATABASE_URL given in the
    environment of a database on this computer whose name ends in _test:
      LOCAL_PG=1 DATABASE_URL=postgres://.../bastah_saves_test npx vitest run components/saveRaces.pg.test.ts */
@@ -175,24 +175,20 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
 
   it("a change saved while the store arrives stays, a key nobody touched takes the server's, and it loads again once", async () => {
     const p = (id: number, name: string) => ({ id, name, price: 5, quantity: 3, kind: "standard", created: id });
-    const s = await signedIn({ "seen-setup": setupOf(), "seen-example": '{"on":false}', "seen-other": '{"v":1}', "seen-products": [p(1, "A")], "seen-gone": "1", "seen-tab": "1" });
+    const s = await signedIn({ "seen-setup": setupOf(), "seen-example": '{"name":"Old"}', "seen-other": '{"v":1}', "seen-products": [p(1, "A")], "seen-gone": "1", "seen-tab": "1" });
     await otherDevice({ "seen-other": '{"v":2}' });
     slow = 1_500;
     const t = await open("reload");
     const load = t.syncOnOpen();
     await sleep(200);
-    localStorage.setItem("seen-setup", setupOf({ name: "New" }));
+    localStorage.setItem("seen-example", '{"name":"New"}');
     localStorage.setItem("seen-products", JSON.stringify([p(1, "A2"), p(2, "B")]));
     localStorage.removeItem("seen-gone");
     /* another tab of this browser, whose save is its own */
     local.set(`acct:${s.a.email}:seen-tab`, "2");
     expect(await t.sendNow()).toBe("ok");
-    const before = localStorage.getItem("seen-example")!;
-    localStorage.setItem("seen-example", '{"on":true}');
-    expect(await t.saveNowWhy("seen-example", before)).toBe("ok");
     await load;
-    expect(JSON.parse(s.here("seen-setup")!).name).toBe("New");
-    expect(s.here("seen-example")).toBe('{"on":true}');
+    expect(s.here("seen-example")).toBe('{"name":"New"}');
     expect(JSON.parse(s.here("seen-products")!)).toHaveLength(2);
     expect(s.here("seen-gone")).toBeNull();
     expect(s.here("seen-tab")).toBe("2");
@@ -204,9 +200,9 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect(reloads()).toBe(0);
     /* the products go on from the version their own save gave: nothing comes back "stale" */
     localStorage.setItem("seen-products", JSON.stringify([p(1, "A3"), p(2, "B")]));
-    localStorage.setItem("seen-setup", JSON.stringify({ ...JSON.parse(localStorage.getItem("seen-setup")!), phone: "0790000000" }));
+    localStorage.setItem("seen-example", '{"name":"New","phone":"0790000000"}');
     expect(await next.sendNow()).toBe("ok");
-    expect(JSON.parse((await server("seen-setup"))!)).toMatchObject({ name: "New", phone: "0790000000" });
+    expect(await server("seen-example")).toBe('{"name":"New","phone":"0790000000"}');
     expect(JSON.parse((await server("seen-products"))!).map((x: { name: string }) => x.name)).toEqual(["A3", "B"]);
     expect(said).toEqual([]);
   }, 30_000);
@@ -238,73 +234,6 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     await load;
     expect(JSON.parse(s.here("seen-products")!)[0].name).toBe("Z");
     expect(reloads()).toBe(0);
-  }, 30_000);
-
-  for (const how of ["busy", "down"] as const)
-    it(`a link that could not be saved leaves the change waiting under it (${how})`, async () => {
-      const s = await signedIn({ "seen-setup": setupOf() });
-      put = () => (how === "down" ? "down" : new Response("{}", { status: 503 }));
-      localStorage.setItem("seen-setup", setupOf({ name: "New" }));
-      expect(await s.sendNow()).toBe("waiting");
-      for (let i = 0; i < 2; i++) {
-        const before = localStorage.getItem("seen-setup")!;
-        localStorage.setItem("seen-setup", setupOf({ name: "New", slug: `link-${n}` }));
-        expect(await s.saveNowWhy("seen-setup", before)).toBe("offline");
-        expect(s.here("seen-setup")).toBe(setupOf({ name: "New" }));
-        expect([...s.waitingKeys()]).toEqual(["seen-setup"]);
-        expect(local.get(`bastah-outbox:${s.a.email}`)).toContain("seen-setup");
-        expect(note).toBe(true);
-      }
-      /* the tab closes, and the connection is back at the next load */
-      put = null;
-      const t = await open();
-      await t.syncOnOpen();
-      expect(await t.sendAllWaiting()).toBe(true);
-      expect(JSON.parse((await server("seen-setup"))!)).toMatchObject({ name: "New", slug: "" });
-    }, 30_000);
-
-  it("a taken link keeps the change waiting under it", async () => {
-    const slug = `taken-${++n}`;
-    await account({ "seen-setup": setupOf({ slug }) });
-    const s = await signedIn({ "seen-setup": setupOf() });
-    put = () => "down";
-    localStorage.setItem("seen-setup", setupOf({ name: "New" }));
-    await s.sendNow();
-    put = null;
-    const before = localStorage.getItem("seen-setup")!;
-    localStorage.setItem("seen-setup", setupOf({ name: "New", slug }));
-    expect(await s.saveNowWhy("seen-setup", before)).toBe("refused");
-    expect(await s.sendNow({ linkAside: true })).toBe("ok");
-    expect(JSON.parse((await server("seen-setup"))!)).toMatchObject({ name: "New", slug: "" });
-    expect(said).toEqual(["slug-taken"]);
-    expect(note).toBe(false);
-  }, 30_000);
-
-  it("a third change made while the link is on its way is kept, without the link", async () => {
-    const s = await signedIn({ "seen-setup": setupOf() });
-    put = () => "down";
-    localStorage.setItem("seen-setup", setupOf({ name: "New" }));
-    await s.sendNow();
-    put = () => sleep(400).then(() => { throw new Error("offline"); });
-    const before = localStorage.getItem("seen-setup")!;
-    const linked = { name: "New", slug: `link-${n}`, done: [true, true, true] };
-    localStorage.setItem("seen-setup", setupOf(linked));
-    const save = s.saveNowWhy("seen-setup", before);
-    await sleep(100);
-    localStorage.setItem("seen-setup", setupOf({ ...linked, phone: "0791111111" }));
-    expect(await save).toBe("offline");
-    put = null;
-    await s.sendNow();
-    expect(JSON.parse((await server("seen-setup"))!)).toEqual(JSON.parse(setupOf({ name: "New", phone: "0791111111" })));
-  }, 30_000);
-
-  it("a key saved on its own with nothing waiting under it is undone, not sent later", async () => {
-    const s = await signedIn({ "seen-example": '{"on":false}' });
-    put = () => "down";
-    localStorage.setItem("seen-example", '{"on":true}');
-    expect(await s.saveNowWhy("seen-example", '{"on":false}')).toBe("offline");
-    expect(s.here("seen-example")).toBe('{"on":false}');
-    expect(s.waitingKeys().size).toBe(0);
   }, 30_000);
 
   it("a pause that did not reach the server: the store is shown open, and is never closed later by itself", async () => {
@@ -345,7 +274,7 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect(() => localStorage.setItem("seen-orders", JSON.stringify([{ id: 9001 }]))).toThrow();
     expect(await t.sendNow()).toBe("refused");
     localStorage.removeItem("seen-orders");
-    expect(await t.saveNowWhy("seen-orders", "[]")).toBe("refused");
+    await t.sendNow();
     expect(JSON.parse((await server("seen-orders"))!)).toHaveLength(300);
     /* what fits still works */
     await sleep(1_100);
@@ -476,12 +405,11 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect([...local.keys()].filter((k) => k.startsWith("bastah-") && k.endsWith(`:${s.a.email}`) && !k.includes(to))).toEqual([]);
   }, 60_000);
 
-  it("a full browser says it was not saved at every press, and the link is not shown as done; the switch needs no room here", async () => {
+  it("a full browser says it was not saved at every press; the switch needs no room here", async () => {
     const s = await signedIn({ "seen-setup": setupOf(), "seen-maintenance": pause(true), "seen-example": '{"on":false}' });
     await s.memory.ready("pause");
     roomFor(5);
     const { canUndo, offerUndo, undoShowing } = await import("@/components/undo");
-    const { saveSetup } = await import("@/components/setup");
     const { openStore, undoStatus } = await import("@/components/StoreStatus");
     for (let i = 1; i <= 3; i++) {
       const offered = offerUndo({ scope: "x", label: () => "Saved", undo: () => true });
@@ -493,10 +421,6 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     }
     /* once a press with nothing failing: saved */
     expect(await s.sendNow()).toBe("ok");
-    const before = localStorage.getItem("seen-setup")!;
-    expect(saveSetup({ ...JSON.parse(before), slug: `link-${n}`, description: "d".repeat(200) })).toBe(false);
-    expect(await s.saveNowWhy("seen-setup", before)).toBe("refused");
-    expect(JSON.parse((await server("seen-setup"))!).slug).toBe("");
     roomFor(0);
     expect(await openStore()).toEqual({ result: "ok", data: {} });
     expect((await saved("pause")).on).toBe(false);
@@ -504,30 +428,13 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect((await saved("pause")).on).toBe(true);
   }, 60_000);
 
-  it("a link or a switch the server kept though its answer was lost is saved", async () => {
+  it("a switch the server kept though its answer was lost is saved", async () => {
     const s = await signedIn({ "seen-setup": setupOf(), "seen-maintenance": pause(false) });
     await s.memory.ready("pause");
     const { undoStatus } = await import("@/components/StoreStatus");
-    put = () => "lost";
-    const before = localStorage.getItem("seen-setup")!;
-    const linked = setupOf({ slug: `kept-${n}` });
-    localStorage.setItem("seen-setup", linked);
-    expect(await s.saveNowWhy("seen-setup", before)).toBe("ok");
-    expect(s.here("seen-setup")).toBe(linked);
-    expect(s.waitingKeys().size).toBe(0);
     put = lostOnce();
     expect(await undoStatus(false)).toBe(true);
     expect([(await saved("pause")).on, s.memory.kindNow("pause")!.on]).toEqual([true, true]);
-    /* with an earlier change still waiting under it */
-    put = () => "down";
-    const named = setupOf({ slug: `kept-${n}`, name: "New" });
-    localStorage.setItem("seen-setup", named);
-    await s.sendNow();
-    put = () => "lost";
-    const both = { slug: `kept2-${n}`, name: "New" };
-    localStorage.setItem("seen-setup", setupOf(both));
-    expect(await s.saveNowWhy("seen-setup", named)).toBe("ok");
-    expect(JSON.parse((await server("seen-setup"))!)).toMatchObject(both);
   }, 60_000);
 
   it("the last product id and order number only go up, here and on the server", async () => {
@@ -620,8 +527,8 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect(await s.sendNow()).toBe("waiting");
   }, 60_000);
 
-  it.each(["seen-example", "seen-design-draft", "seen-setup"])("%s: a change left waiting never goes over a newer one of another device, and says so", async (k) => {
-    const v = (x: string) => (k === "seen-setup" ? setupOf({ name: x }) : JSON.stringify({ on: true, x }));
+  it.each(["seen-example", "seen-design-draft"])("%s: a change left waiting never goes over a newer one of another device, and says so", async (k) => {
+    const v = (x: string) => JSON.stringify({ on: true, x });
     for (const how of ["other", "own", "gone", "old", "open"] as const) {
       const s = await signedIn({ "seen-setup": setupOf(), [k]: v("first") });
       put = () => (how === "own" ? "lost" : "down");

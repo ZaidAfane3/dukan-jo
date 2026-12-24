@@ -1,0 +1,64 @@
+import { cleanSetup } from "../safeAccount";
+import { SLUG_RULE, visibleLength } from "../safe";
+import type { SavedSetup } from "../setup";
+import { hasExactly, isObject } from "./item";
+import type { KindRule } from "./kinds";
+import type { Op, OpRule } from "./ops";
+
+/* THE STORE'S SETUP. His fields go one change at a time. His link and a step he finished are ops of their own: a page
+   never sends `slug` or `done` as a field. */
+
+/** As the pages have it: pickup and the shipping choice are one field, so they always change together */
+export type SetupValue = Omit<SavedSetup, "pickup" | "shipping"> & { delivery: { pickup: boolean; shipping: SavedSetup["shipping"] } };
+
+export const setupKind: KindRule<SetupValue> = {
+  key: "seen-setup",
+  /* the saved text has pickup and shipping beside the other fields; a value that was read has them in `delivery` */
+  read(v) {
+    const o = isObject(v) ? v : { pays: [] };
+    const { pickup, shipping, ...rest } = cleanSetup(isObject(o.delivery) ? { ...o, pickup: o.delivery.pickup, shipping: o.delivery.shipping } : o) as SavedSetup;
+    return { ...rest, delivery: { pickup: pickup === true, shipping } };
+  },
+  write: (v) => JSON.stringify(flatSetup(v)),
+  fields: ["name", "description", "descriptionEn", "color", "phone", "whatsapp", "logo", "product", "delivery", "pays"],
+};
+/** The setup in the shape it is saved in, which the storefront and the server read */
+export const flatSetup = ({ delivery, ...rest }: SetupValue): SavedSetup => ({ ...rest, ...delivery });
+
+/** The setup's steps by their place in `done` */
+export const STEP = { store: 0, contact: 1, link: 2, product: 3, delivery: 4, design: 5 } as const;
+/** The setup with this step done. Once done it stays so. */
+export const withStep = (s: SetupValue, step: number): SetupValue => (s.done[step] === true ? s : { ...s, done: s.done.map((d, i) => d || i === step) });
+
+/** The store link he chose. `was`: the one he saw ("" for none). */
+type LinkOp = Op & { kind: "setup"; was: string; slug: string };
+export const linkOp = (was: string, slug: string): LinkOp => ({ op: "link", kind: "setup", id: "link", was, slug });
+/** A step of the setup page is finished (1, 2 or 5); the link, the first product and the design finish theirs by themselves */
+type StepOp = Op & { kind: "setup"; step: 1 | 2 | 5 };
+export const stepOp = (step: StepOp["step"]): StepOp => ({ op: "step", kind: "setup", id: "main", step });
+
+/* whether the setup has what the step asks for */
+const stepFilled = (s: SetupValue, step: StepOp["step"]): boolean =>
+  step === 1 ? visibleLength(s.name) >= 2 : step === 2 ? !!(s.phone || s.whatsapp) : s.delivery.pickup || !!s.delivery.shipping;
+
+export const setupOps: Readonly<Record<string, OpRule>> = {
+  link: {
+    /* a word that is well formed but not his to take ("api") is said so by the server's rule (server/store/rules/setup.ts) */
+    read: (v) => (hasExactly(v, ["op", "kind", "id", "was", "slug"]) && v.id === "link" && typeof v.was === "string" && typeof v.slug === "string" && SLUG_RULE.test(v.slug) ? (v as Op) : null),
+    async run(held, op: LinkOp) {
+      const now = await held.value("setup");
+      if (now.slug !== op.slug && now.slug !== op.was) return { no: "changed" };
+      const next = withStep(now.slug === op.slug ? now : { ...now, slug: op.slug }, STEP.link);
+      if (next !== now) held.setValue("setup", next);
+    },
+  },
+  step: {
+    read: (v) => (hasExactly(v, ["op", "kind", "id", "step"]) && v.id === "main" && (v.step === 1 || v.step === 2 || v.step === 5) ? (v as Op) : null),
+    async run(held, op: StepOp) {
+      const now = await held.value("setup");
+      if (!stepFilled(now, op.step)) return { no: "invalid" };
+      const next = withStep(now, op.step - 1);
+      if (next !== now) held.setValue("setup", next);
+    },
+  },
+};

@@ -30,9 +30,8 @@ const ABOUT: Record<string, string> = { "theme-not-bought": DESIGN, "background-
 /* the key whose content another one's save takes the place of: the designer's draft goes with the design saved from it */
 const REPLACES: Record<string, string> = { [DESIGN]: "seen-design-draft" };
 
-/* A saved value in its parts: a list by its items' ids, the rest by its fields. The setup's pickup and delivery are one
-   part: one form saves them, and he may put a refused change right with either. */
-function partsOf(key: string, text: string | null | undefined): Map<string, string> {
+/* A saved value in its parts: a list by its items' ids, the rest by its fields */
+function partsOf(text: string | null | undefined): Map<string, string> {
   let v: unknown = null;
   try {
     v = JSON.parse(text ?? "null");
@@ -41,23 +40,20 @@ function partsOf(key: string, text: string | null | undefined): Map<string, stri
   }
   if (Array.isArray(v)) return new Map(v.map((x, i) => [String((x as { id?: unknown } | null)?.id ?? `#${i}`), JSON.stringify(x)]));
   if (!v || typeof v !== "object") return new Map(v === null ? [] : [["", JSON.stringify(v)]]);
-  const o = v as Record<string, unknown>;
-  if (key !== "seen-setup") return new Map(Object.entries(o).map(([k, x]) => [k, JSON.stringify(x)]));
-  const { pickup, shipping, ...rest } = o;
-  return new Map([...Object.entries(rest).map(([k, x]) => [k, JSON.stringify(x)] as [string, string]), ["delivery", JSON.stringify([!!pickup, shipping ?? null])]]);
+  return new Map(Object.entries(v).map(([k, x]) => [k, JSON.stringify(x)]));
 }
 const different = (a: Map<string, string>, b: Map<string, string>) => [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k));
 
 /** `key` was refused for `why`. `back`: this browser took another copy of it back (`kept`) in place of `mine`; `parts`
     names what was refused in it when it is known. */
 export function noteNotSaved(why: string, key: string, back?: { mine?: string | null; kept: string | null; parts?: string[] }) {
-  const parts = back && (back.parts ?? different(partsOf(key, back.mine), partsOf(key, back.kept)));
+  const parts = back && (back.parts ?? different(partsOf(back.mine), partsOf(back.kept)));
   list = list.filter((r) => r.why !== why || (r.key !== key && r.key !== FILES));
   list.push({ why, key, at: stamp(), path: typeof window === "undefined" ? "" : (window.location?.pathname ?? ""), ...(back && parts?.length ? { kept: back.kept, parts } : {}) });
 }
 /** `key` was saved as `value`, naming pictures the server no longer has (`ids`): put right once the parts naming them change */
 export function noteGone(why: string, key: string, value: string, ids: string[]) {
-  const parts = [...partsOf(key, value)].filter(([, x]) => ids.some((id) => x.includes(id))).map(([p]) => p);
+  const parts = [...partsOf(value)].filter(([, x]) => ids.some((id) => x.includes(id))).map(([p]) => p);
   noteNotSaved(why, key, { kept: value, parts });
 }
 /** A note shown with no refusal noted for it: noted now, when what it is about is known */
@@ -77,12 +73,12 @@ function drop(done: (r: Refusal) => boolean) {
 export function noteSaved(key: string, value: string | null, at: number | undefined) {
   if (at === undefined || !list.length) return;
   const path = window.location?.pathname ?? "";
-  const now = partsOf(key, value);
+  const now = partsOf(value);
   drop((r) => {
     if (at > r.at && value !== null && r.key === REPLACES[key]) return true;
     if (at <= r.at || (r.key === FILES ? r.path !== path : r.key !== key)) return false;
     if (!r.parts) return true;
-    const was = partsOf(key, r.kept);
+    const was = partsOf(r.kept);
     return r.parts.some((p) => now.get(p) !== was.get(p));
   });
 }

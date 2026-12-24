@@ -13,7 +13,8 @@ import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, ic
 import { editLocked } from "../demoSandbox";
 import { findTheme, loadThemeState, ownsLook, type ThemeInfo } from "../themes";
 import { isOwnCopy } from "../demoSandbox";
-import { loadSetup } from "../setup";
+import { staffStorePage } from "../staffStore";
+import { useKind } from "../store/memory";
 import { patterns } from "../storefront/patterns";
 import { FocusPicker, type Focus as PicFocus } from "../FocusPicker";
 import { pickedNote, pickPicture, readPicture, whileReading, type PicNote } from "./image";
@@ -3825,7 +3826,7 @@ function LogoChoice({ lang, draft, update }: { lang: Lang; draft: Draft; update:
   const set = (patch: Partial<typeof logo>) => update((d) => ({ ...d, config: { ...d.config, identity: { ...d.config.identity, logo: { ...d.config.identity.logo, ...patch } } } }));
   /* no name yet: the same word the store shows in its place */
   const name = draft.identity.name.trim() || (lang === "ar" ? "متجرك" : "Your store");
-  const setupLogo = loadSetup()?.logo ?? "";
+  const setupLogo = useKind("setup", !staffStorePage()).value.logo ?? "";
   const pick = (on: boolean) => `${tile} ${on ? "border-primary bg-primary/10 ring-2 ring-primary/40" : "border-fg/15 hover:bg-soft"}`;
   /* the marks in the store's color, with white or dark on them (whichever reads), as the store shows them: white on a
      light color would barely show */
@@ -5817,7 +5818,8 @@ function FooterBottomForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
   const platform = usePublicSettings();
   const englishOn = platform.store_english.on;
   const oneLang = storeOnlyLang(cfg, englishOn) !== null;
-  const takes = orderPays(storePays(platform), savedPays(loadSetup()?.pays));
+  const setup = useKind("setup", !staffStorePage());
+  const takes = orderPays(storePays(platform), savedPays(setup.state === "ready" ? setup.value.pays : undefined));
   const set = (patch: Partial<StorefrontConfig["footer"]>) => setCfg((c) => ({ ...c, footer: { ...c.footer, ...patch } }));
   return (
     <Part lang={lang} label={w.title}>

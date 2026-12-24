@@ -13,7 +13,7 @@ import { keptPageChanges, load as loadPages, loadSaved as loadSavedPages, pageCh
 import { usePrefs } from "../Prefs";
 import { arabicUpdate, arabicView, markNeeds, NeedsTexts, needsTexts, oneSided, startingWords, TextLang, textsNow, TRANSLATE_WORDS } from "./translations";
 import { headerWithLanguage, storeOnlyLang } from "../storeEnglish";
-import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
+import { accountPhone, loadSetup, stepDoneHere, type SavedSetup } from "../setup";
 import { StorefrontTheme, type DesignView } from "../storefront/StorefrontTheme";
 import { dismissToast, toast, ToastHost } from "../dash/Toast";
 import { holdDesignerFiles } from "../storefront/mediaStore";
@@ -42,7 +42,12 @@ import { OptionsPanel, StorePagePanel, storePageList, storePageT, type StorePage
 import { hasStoreContact, pageAccess, visibleLength } from "../safe";
 import { SellNeeds, useSellReady } from "../ReadyToSell";
 import { usePublicSettings } from "../platformPublic";
-import { closedByFirstDesign, kindNow, reload as reloadKinds, useKind } from "../store/memory";
+import { changed, withFields } from "../store/apply";
+import type { Outcome } from "../store/backend";
+import type { Kinds } from "../store/kinds";
+import { change, closedByFirstDesign, kindNow, reload as reloadKinds, useKind } from "../store/memory";
+import { STEP } from "../store/setup";
+import { KindFailed, notKept } from "../store/words";
 import type { Design } from "../storefront/sections";
 
 /* What can stop a save. The last five live in the footer (its contact form, and its social accounts). */
@@ -184,7 +189,6 @@ function changedPaths(a: unknown, b: unknown, path = "", out: { path: string; le
   out.push({ path, leaf: typeof a === "string" && typeof b === "string" ? "text" : typeof a === "number" && typeof b === "number" ? "number" : null });
   return out;
 }
-const TASKS = 6; /* the store design task is the last one of the setup list */
 
 /* Work he left before it could be saved (the store name or a contact number was missing, or the store could not sell yet),
    so the store does not go live with it; the designer opens on it next time, and a real save or "leave without saving"
@@ -241,7 +245,7 @@ function keepDraft(d: Draft | null) {
 
 /* the store's name, description, colour and phone as the setup has them (the store name is only what he typed himself,
    in setup or here, never his own name from signup) */
-function setupIdentity(s: SavedSetup | null): Draft["identity"] {
+function setupIdentity(s: Pick<SavedSetup, "name" | "description" | "descriptionEn" | "color" | "phone" | "whatsapp"> | null): Draft["identity"] {
   return { name: s?.name ?? "", description: s?.description ?? "", descriptionEn: s?.descriptionEn ?? "", color: s?.color ?? "#ae72ff", phone: shownMobile(s?.phone || (s?.whatsapp === undefined ? accountPhone() : "")) };
 }
 
@@ -255,15 +259,61 @@ function initial(): Draft {
   return { config: withSetupFill(config, s), identity: setupIdentity(s) };
 }
 
-/* A store not live yet: Store identity as its draft keeps it, with `base`, the setup's values it was kept against (see
-   keepWork) */
-type KeptIdentity = Draft["identity"] & { base?: Draft["identity"] };
+/* THE SETUP BESIDE THE DESIGN: what he types in Store identity, and the footer's WhatsApp, are fields of his setup and go
+   there as changes (store/memory.ts). `seen`: the setup as his typing here started from it, so only what differs from it is
+   sent. `onWay`: the setup as each change still on its way leaves it; they go one after the other, each on what the one
+   before it left. */
+type Setup = Kinds["setup"];
+let seen: Setup | null = null;
+let onWay: Setup[] = [];
+let line: Promise<Outcome> = Promise.resolve({ result: "ok", data: {} });
+export const setupFrom = (now: Setup | null) => void (seen = now);
+/* `make`: the setup with what he typed in it */
+function sendSetup(make: (s: Setup) => Setup) {
+  const last = onWay[onWay.length - 1] ?? seen;
+  const diff = last && changed("setup", last, make(last));
+  if (!diff) return;
+  const left = withFields("setup", last, diff.set);
+  onWay.push(left);
+  line = line.then(async () => {
+    const saw = seen ?? last;
+    const mine = changed("setup", saw, make(saw))?.set ?? {};
+    const r = await change("setup", saw, { ...saw, ...mine });
+    if (r.result === "ok") seen = withFields("setup", saw, mine);
+    /* changed elsewhere: his next Save goes over what is there now */
+    const now = r.result === "changed" ? kindNow("setup") : null;
+    if (now) seen = withFields("setup", saw, Object.fromEntries((Object.keys(mine) as (keyof Setup)[]).map((k) => [k, now[k]])));
+    onWay = onWay.filter((x) => x !== left);
+    if (r.result === "ok" && !onWay.length) draftOnSetup();
+    return r;
+  });
+}
+/* what becomes of those on their way; null: none is */
+export const setupSent = () => (onWay.length ? line : null);
+
+/* Store identity as a draft keeps it, with `base`, the setup's values it was kept against, and `sent`, what the changes on
+   their way make of them (see keepWork). `saved`: the design it is with is on the store, only these words were still on
+   their way */
+type KeptIdentity = Draft["identity"] & { base?: Draft["identity"]; sent?: Draft["identity"][]; saved?: true };
+const keptIdentity = (id: Draft["identity"]): KeptIdentity => ({ ...id, base: setupIdentity(seen), ...(onWay.length ? { sent: onWay.map(setupIdentity) } : {}) });
+/* the setup has what was sent: the kept draft is on that now, or has nothing left to keep */
+function draftOnSetup() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as { identity?: KeptIdentity } | null;
+    if (!d?.identity?.sent) return;
+    if (d.identity.saved) return void keepDraft(null);
+    const { sent: _sent, ...identity } = d.identity;
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...d, identity: { ...identity, base: setupIdentity(seen) } }));
+  } catch {
+    /* storage blocked: the draft stays as it was kept */
+  }
+}
 const IDENTITY_FIELDS = ["name", "description", "descriptionEn", "color", "phone"] as const;
 
 /* Which Store identity fields the setup can take as they are: only what the designer's own Save accepts (firstProblem):
    a name of 2 letters or more, a colour that is a colour, a phone that is a Jordan number (or none), and the store still
    reachable by phone or WhatsApp with the setup's WhatsApp (the setup keeps its own until the real Save) */
-function setupTakes(id: Draft["identity"], s: SavedSetup): Record<(typeof IDENTITY_FIELDS)[number], boolean> {
+function setupTakes(id: Draft["identity"], s: Setup): Record<(typeof IDENTITY_FIELDS)[number], boolean> {
   return {
     name: visibleLength(id.name) >= 2,
     description: true,
@@ -273,44 +323,39 @@ function setupTakes(id: Draft["identity"], s: SavedSetup): Record<(typeof IDENTI
   };
 }
 
-/* Keeps his work as the draft. A store not live yet has its name, description, colour and phone in the setup, which the
-   setup page changes too: what he changed in Store identity here goes to the setup (only what differs from it, and only
-   what passes the Save's checks, setupTakes), so the setup never gets a cleared name or half a phone number while its
-   step still counts as done. The draft keeps Store identity with the setup's values it was kept against (`base`): on
-   reopening, a field comes back from the draft only while the setup still has that value, so an older draft never
-   brings back a name or colour over one set in the setup since, and the first real Save never writes that older one
-   back. A live store's draft keeps them with the design, unsaved until its Save. */
+/* Keeps his work as the draft; false when this browser could not. A store not live yet has its name, description, colour
+   and phone in the setup, which the setup page changes too: what he changed in Store identity here is sent there (only
+   what passes the Save's checks, setupTakes), so the setup never gets a cleared name or half a phone number while its step
+   still counts as done. The draft is written first and keeps Store identity with the setup's values it was kept against
+   (`base`, `sent`): on reopening, a field comes back from the draft only while the setup still has one of those, so words
+   that were not kept are still offered, and an older draft never brings back a name or colour over one set in the setup
+   since. A live store's draft keeps them with the design, unsaved until its Save. */
 function keepWork(d: Draft): boolean {
-  const s = storeIsLive() ? null : loadSetup();
-  if (!s) return keepDraft(d);
-  const was = setupIdentity(s);
+  if (storeIsLive() || !seen || !loadSetup()) return keepDraft(d);
   const id = d.identity;
-  const ok = setupTakes(id, s);
-  const next: SavedSetup = {
-    ...s,
-    ...(id.name !== was.name && ok.name ? { name: id.name.trim() } : {}),
-    ...(id.description !== was.description && ok.description ? { description: id.description.trim() } : {}),
-    ...((id.descriptionEn ?? "") !== was.descriptionEn && ok.descriptionEn ? { descriptionEn: (id.descriptionEn ?? "").trim() } : {}),
-    ...(id.color !== was.color && ok.color ? { color: id.color } : {}),
-    ...(id.phone !== was.phone && ok.phone ? { phone: savedPhone(id.phone) } : {}),
-  };
-  if (next.name !== s.name || next.description !== s.description || (next.descriptionEn ?? "") !== (s.descriptionEn ?? "") || next.color !== s.color || next.phone !== s.phone) if (!saveSetup(next)) return false;
-  try {
-    const identity: KeptIdentity = { ...id, base: setupIdentity(next) };
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity, ...(d.theme ? { theme: d.theme } : {}), ...(d.pages ? { pageChanges: changesOf(d.pages) } : {}), ...waBase(next) }));
-    return true;
-  } catch {
-    return false;
-  }
+  sendSetup((s) => {
+    const was = setupIdentity(s);
+    const ok = setupTakes(id, s);
+    return {
+      ...s,
+      ...(id.name !== was.name && ok.name ? { name: id.name.trim() } : {}),
+      ...(id.description !== was.description && ok.description ? { description: id.description.trim() } : {}),
+      ...((id.descriptionEn ?? "") !== was.descriptionEn && ok.descriptionEn ? { descriptionEn: (id.descriptionEn ?? "").trim() } : {}),
+      ...(id.color !== was.color && ok.color ? { color: id.color } : {}),
+      ...(id.phone !== was.phone && ok.phone ? { phone: savedPhone(id.phone) } : {}),
+    };
+  });
+  return keepDraft({ ...d, identity: keptIdentity(id) });
 }
 
-/* Store identity when the draft of a store not live yet opens: the setup's, except a field the draft kept against the
-   value the setup still has (a name too short or a phone number not finished that the setup could not take, keepWork) */
-function identityFromDraft(kept: KeptIdentity | undefined, setup: Draft["identity"]): Draft["identity"] {
+/* Store identity when a draft kept beside the setup opens: the setup's, except a field the draft kept against the value the
+   setup still has (a name too short, a phone number not finished, words that were not kept: keepWork) */
+export function identityFromDraft(kept: KeptIdentity | undefined, setup: Draft["identity"]): Draft["identity"] {
   const base = kept?.base;
   if (!kept || !base || typeof base !== "object") return setup;
+  const from = [base, ...(Array.isArray(kept.sent) ? kept.sent : [])];
   const out = { ...setup };
-  for (const f of IDENTITY_FIELDS) if (typeof kept[f] === "string" && base[f] === setup[f]) out[f] = kept[f];
+  for (const f of IDENTITY_FIELDS) if (typeof kept[f] === "string" && from.some((x) => x?.[f] === setup[f])) out[f] = kept[f];
   return out;
 }
 
@@ -825,6 +870,8 @@ export function Designer() {
 
   usePageTitle(`${brandName(lang)} | ${t.title}`);
 
+  /* his setup, which the design opens with (never in staff work on the starter template or a Diwan theme) */
+  const setupRead = useKind("setup", !staffStorePage()).state;
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     /* the starter template is staff work (checked below and by the server), never locked by the platform tour */
@@ -839,6 +886,8 @@ export function Designer() {
       void templateReady().then(() => setTemplateFresh(true));
       return;
     }
+    if (!template && setupRead !== "ready") return;
+    setupFrom(template ? null : kindNow("setup"));
     setReadOnly(ro);
     const d: Draft = template ? { config: loadTemplate() ?? defaultConfig, identity: setupIdentity(null) } : initial();
     /* a look of a theme he has not bought is never in his design (an older save, or one picked before they were hidden) */
@@ -896,7 +945,7 @@ export function Designer() {
         const pagesLeft = keptPages(left as { pages?: unknown; pageChanges?: unknown });
         /* the setup's values fill the draft as they fill a new design (setupFill.ts): a draft made outside the designer
            from the store's design (the setup's language step, a theme put on in My themes) never had them */
-        const back: Draft = { config: withSetupFill(lightPage(withoutUnboughtLooks(left.config)), loadSetup(), (left as { [WA_BASE]?: unknown })[WA_BASE]), identity: own ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity), ...(pagesLeft ? { pages: pagesLeft } : {}), ...(typeof left.theme === "string" && left.theme ? { theme: left.theme } : {}) };
+        const back: Draft = { config: withSetupFill(lightPage(withoutUnboughtLooks(left.config)), loadSetup(), (left as { [WA_BASE]?: unknown })[WA_BASE]), identity: own && !(left.identity as KeptIdentity | undefined)?.base ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity), ...(pagesLeft ? { pages: pagesLeft } : {}), ...(typeof left.theme === "string" && left.theme ? { theme: left.theme } : {}) };
         draftBase.current = !storeIsLive();
         setDraft(back);
         setSaved(JSON.stringify(draftBase.current ? back : d));
@@ -906,9 +955,9 @@ export function Designer() {
       setDraft(d);
       setSaved(tryTheme ? baseline : JSON.stringify(d));
     }
-    /* runs again once, when a store with no design of its own has the server's starter template */
+    /* runs again when his setup has come, and when a store with no design of its own has the server's starter template */
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [templateFresh]);
+  }, [templateFresh, setupRead]);
 
   /* Kept from one render to the next: the whole design is turned into text only when it changes */
   const savedText = useMemo(() => (saved ? designText(JSON.parse(saved)) : ""), [saved]);
@@ -1390,6 +1439,7 @@ export function Designer() {
   const accentNowD = draft?.config.theme.accent || primaryNow;
   const pageLook = useMemo(() => ({ bg: pageBgNow, primary: primaryNow, text: textNowD, title: titleNowD, accent: accentNowD }), [pageBgNow, primaryNow, textNowD, titleNowD, accentNowD]);
 
+  if (!draft && setupRead === "failed") return <div className="grid min-h-screen place-items-center bg-white px-5 text-center"><KindFailed lang={lang} /></div>;
   if (!draft) return <DesignerSkeleton />;
 
   /* The language notes' button puts the whole designer in the other language (where those texts are written). A press by
@@ -1699,6 +1749,14 @@ export function Designer() {
     hist.current.past = hist.current.past.map(step);
     hist.current.future = hist.current.future.map(step);
   };
+  /* What became of his Store identity in the setup: not kept, it is said, and it counts as not saved */
+  const identityKept = async (): Promise<boolean> => {
+    const r = await setupSent();
+    if (!r || r.result === "ok") return true;
+    toast({ key: "designer-identity", title: notKept[lang][r.result], tone: "bad" });
+    setSaved((s0) => (s0 ? JSON.stringify({ ...(JSON.parse(s0) as Draft), identity: setupIdentity(seen) }) : s0));
+    return false;
+  };
   const saveAsDraft = (): boolean => {
     const held = unbought();
     if (held) {
@@ -1728,7 +1786,7 @@ export function Designer() {
     if (kept !== draft) setDraft(kept);
     setSaved(JSON.stringify(kept));
     setFlash("saved");
-    void saving.send((ok) => ok && trying && setTryDone(true));
+    void saving.send((ok) => ok && trying && setTryDone(true), identityKept());
     setTimeout(() => setFlash((f) => (f === "saved" ? null : f)), 3000);
     return true;
   };
@@ -1810,34 +1868,16 @@ export function Designer() {
       setTimeout(() => setFlash((f) => (f === "saved" ? null : f)), 3000);
       return true;
     }
-    const prev = loadSetup();
-    const next: SavedSetup = {
-      name: draft.identity.name.trim(),
-      description: draft.identity.description.trim(),
-      ...((draft.identity.descriptionEn ?? "").trim() ? { descriptionEn: (draft.identity.descriptionEn ?? "").trim() } : {}),
-      color: draft.identity.color,
-      phone: savedPhone(draft.identity.phone),
-      /* the footer's WhatsApp is now the one: setup follows it, so a number removed here does not come back from setup */
-      whatsapp: savedPhone(kept.config.footer.whatsapp ?? ""),
-      slug: prev?.slug ?? "",
-      done: prev && prev.done.length === TASKS ? prev.done.map((v, i) => (i === TASKS - 1 ? true : v)) : Array.from({ length: TASKS }, (_, i) => i === TASKS - 1),
-      pickup: prev?.pickup,
-      logo: prev?.logo,
-      product: prev?.product ?? null,
-      shipping: prev?.shipping ?? null,
-      /* the ways to pay he chose stay as they were */
-      ...(prev?.pays ? { pays: prev.pays } : {}),
-    };
-    if (!saveSetup(next)) {
-      setFlash("full");
-      setTimeout(() => setFlash(null), 4000);
-      return false;
-    }
+    const id: Draft["identity"] = { name: draft.identity.name.trim(), description: draft.identity.description.trim(), descriptionEn: (draft.identity.descriptionEn ?? "").trim(), color: draft.identity.color, phone: draft.identity.phone };
+    /* the footer's WhatsApp is now the one: setup follows it, so a number removed here does not come back from setup */
+    sendSetup((s) => ({ ...s, ...id, phone: savedPhone(id.phone), whatsapp: savedPhone(kept.config.footer.whatsapp ?? "") }));
+    /* the design finishes the setup's last step (the server does it with the design, server/store/rules/live.ts) */
+    if (firstSave) stepDoneHere(STEP.design);
     /* the setup's end leaves the store closed, "ready", until he opens it himself on his home page (unless Diwan's
        setup_auto_open is on): the server closes it itself with the design's first save (server/store/rules/live.ts), and
        the pages show it closed now and ask the server once the save is answered. */
     /* the last setup step: once it is kept, the setup's end («متجرك جاهز», StoreReadyCard.tsx) comes up (owner, 22 Dec 2026) */
-    const setupEnds = firstSave && next.done.every(Boolean);
+    const setupEnds = firstSave && loadSetup()?.done.every((d, i) => d || i === STEP.design) === true;
     if (setupEnds && leaveTo.current === "/dashboard") {
       leaveTo.current = "/onboarding";
       goBack.current = null;
@@ -1855,8 +1895,10 @@ export function Designer() {
       setUsingTheme(trying.id);
       setTryKept(true);
     }
-    /* the draft (his Save as draft too) is on the store now */
-    keepDraft(null);
+    /* the draft (his Save as draft too) is on the store now, once the setup has his Store identity too: until then it
+       keeps his words */
+    const waits: KeptIdentity = { ...keptIdentity(id), saved: true };
+    keepDraft(setupSent() ? { ...kept, identity: waits } : null);
     draftBase.current = false;
     if (draft.pages) pagesSavedNow(before);
     setElsewhere(false);
@@ -1876,6 +1918,7 @@ export function Designer() {
           </a>
         ),
       });
+    const setupKept = identityKept();
     void saving.send((ok) => {
       if (ok && trying) setTryDone(true);
       /* open or closed is what the server says, also when the design was not kept */
@@ -1891,7 +1934,7 @@ export function Designer() {
           router.push("/onboarding");
         }, 900);
       }
-    });
+    }, setupKept);
     setTimeout(() => setFlash((f) => (f === what ? null : f)), what === "savedExcept" ? 6000 : 3000);
     /* saved, but the store is not open yet (the setup's end leaves it closed until he opens it): said with the save, not
        only in the bar's hover hint, so he doesn't think customers see it now (designer notes: "coming soon" after saving) */
@@ -1926,7 +1969,7 @@ export function Designer() {
   /* leaving with the name or a contact number missing: the work is kept as a draft, and the store does not go live with it */
   const asDraft = (notReadyToOpen && !trying) || (!!problemNow && !templateMode && !trying && (problemNow.id === "name" || problemNow.id === "whatsapp" || problemNow.id === "phone" || problemNow.id === "contact" || problemNow.id === "email" || problemNow.id === "social"));
   /* the leave question's two ways out: keep (as a draft, or saved to the store) and leave, or drop the changes and leave */
-  const exitSave = () => { if (waitsForPicture()) return setExiting(false); if (asDraft) { if (keepWorkAndTheme(draft, !!trying)) { setSaved(JSON.stringify(draft)); leave(); } else setExiting(false); return; } if (!save()) return setExiting(false);
+  const exitSave = () => { if (waitsForPicture()) return setExiting(false); if (asDraft) { if (keepWorkAndTheme(draft, !!trying)) { setSaved(JSON.stringify(draft)); void identityKept(); leave(); } else setExiting(false); return; } if (!save()) return setExiting(false);
     /* a staff design not kept (somebody else saved it meanwhile) stays here with his work: he leaves once it is saved */
     if (templateMode) void staffSending.current.last.then((ok) => (ok ? leave() : setExiting(false)));
     else leave();

@@ -84,8 +84,9 @@ export function StoreOpenedGreeting() {
   const [shown, setShown] = useState<Shown | null>(null);
   /* opened here, in another tab or on his store's own page: looked at again */
   const pause = useKind("pause").value;
+  const setup = useKind("setup").value;
   const look = useRef<(() => void) | null>(null);
-  useEffect(() => look.current?.(), [pause]);
+  useEffect(() => look.current?.(), [pause, setup]);
   useEffect(() => {
     if (demoActive() || !onServer()) return;
     let live = true;

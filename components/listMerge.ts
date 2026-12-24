@@ -40,7 +40,6 @@ export const LIST_KEYS = new Set([
     given, which only go up (orderNumbers.ts, productIds.ts), and
     whether the theme store's filters are folded (ThemeStore.tsx), a view of the page where the last one simply wins. */
 export const VERSION_KEYS = new Set([
-  "seen-setup",
   "seen-storefront",
   "seen-themes",
   "seen-freedelivery",

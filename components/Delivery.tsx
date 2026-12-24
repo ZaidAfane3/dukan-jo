@@ -13,21 +13,27 @@ import { LEVEL_NAMES, SHIP_LEVELS, type Bi, type DeliveryRules, type PublicSetti
 import { ClockMark, CountUp, hourWords, SpeedChoice } from "./ShipSpeed";
 import { usePrefs } from "./Prefs";
 import { shipCityShown, shipServes, shipWords, STORE_PAYS, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
-import { loadSetup, saveSetup, type SavedSetup } from "./setup";
+import type { SavedSetup } from "./setup";
+import { change, kindNow, undone, useKind } from "./store/memory";
+import { flatSetup, type SetupValue } from "./store/setup";
+import { KindFailed, notKept } from "./store/words";
+import type { Outcome } from "./store/backend";
+import { same } from "./store/item";
+import { DashSkeleton } from "./DashSkeleton";
 import { typedMoney } from "./records";
 import { cleanMoney } from "./safe";
 import { ACCOUNT_LIMITS } from "./safeAccount";
 import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, ProofsUnread, syncProofPartner, unreadWords, usePartnerProofs } from "./partnerProofs";
-import { dropUndos, offerUndo, valueUndo } from "./undo";
+import { dropUndos, offerUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { demoActive } from "./demoSandbox";
 import { TOUR_COURIER_KEY, type TourCourier } from "./demoData";
 import { FileDrop } from "./FileDrop";
-import { sellCheck, sellWords, storeLiveNow } from "./ReadyToSell";
+import { notSavedText, sellCheck, sellWords, storeLiveNow } from "./ReadyToSell";
 import { useLeaveGuard } from "./leaveGuard";
 import { StatefulButton } from "./StatefulButton";
-import { useSendSave } from "./useSendSave";
+import { useSaid, useSending } from "./useSending";
 import { moneyText, jodText, currencyWord } from "./moneyText";
 import { ScooterArt, StallArt, TickMark, VanArt, WarnMark } from "./deliveryOptionsArt";
 import "./deliveryOptions.css";
@@ -54,7 +60,7 @@ const words = {
 
 
 type Mode = "own" | "seen";
-type Saved = Pick<SavedSetup, "pickup" | "shipping">;
+type Saved = SetupValue["delivery"];
 
 /* the undo note at the bottom (UndoToast.tsx): the one thing a save changed, or "saved" when it changed several */
 const undoWords: Record<Lang, { saved: string; mode: (m: string) => string; pickupOn: string; pickupOff: string; fee: (n: number) => string; city: (c: string) => string; partner: (n: string) => string; cities: string; speeds: string; free: string; courierNote: string }> = {
@@ -85,6 +91,11 @@ const undoWords: Record<Lang, { saved: string; mode: (m: string) => string; pick
     courierNote: "تغيّرت ملاحظات مندوب التوصيل",
   },
 };
+/* sends the options changed from `was` to `now` */
+const put = (was: Saved, now: Saved): Promise<Outcome> => {
+  const setup = kindNow("setup");
+  return setup ? change("setup", { ...setup, delivery: was }, { ...setup, delivery: now }) : Promise.resolve({ result: "offline" });
+};
 const allCities = { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities };
 /** What a save of the delivery options changed, in his language */
 function savedLabel(a: Saved, b: Saved): (l: Lang) => string {
@@ -104,9 +115,25 @@ function savedLabel(a: Saved, b: Saved): (l: Lang) => string {
   }
   return changes.length === 1 ? changes[0] : (l) => undoWords[l].saved;
 }
-const savedOf = (v: SavedSetup | null): Saved => ({ pickup: v?.pickup ?? false, shipping: v?.shipping ?? null });
 
 export function Delivery() {
+  const { lang } = usePrefs();
+  const setup = useKind("setup");
+  /* the page's title is there while it waits */
+  usePageTitle(`${brandName(lang)} | ${words[lang].title}`);
+  if (setup.state === "loading") return <DashSkeleton variant="delivery" />;
+  if (setup.state === "failed")
+    return (
+      <div className="dash min-h-screen bg-page">
+        <DashboardBar active="store" subtabs={[words[lang].title]} activeSub={0} />
+        <KindFailed lang={lang} className="px-5 py-8 md:px-10" />
+      </div>
+    );
+  return <DeliveryForm now={setup.value.delivery} />;
+}
+
+/** `now`: the delivery options as they are saved now */
+function DeliveryForm({ now }: { now: Saved }) {
   const { lang } = usePrefs();
   const w = words[lang];
   /* Bastah Ship's price, pickup cities and points are the ones Bastah's staff set in Diwan */
@@ -118,7 +145,8 @@ export function Delivery() {
   const seenPoints = s.features.map((p) => p.trim()).filter(Boolean);
 
   const [ready, setReady] = useState(false);
-  const [setup, setSetup] = useState<SavedSetup | null>(null);
+  /* the options his form started from */
+  const [saw, setSaw] = useState<Saved>(now);
   const [mode, setMode] = useState<Mode | null>(null);
   const [pickup, setPickup] = useState(false);
   const [city, setCity] = useState("");
@@ -141,7 +169,7 @@ export function Delivery() {
   /* Each mistake shows under its own field */
   const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; options?: string; proof?: string }>({});
   /* the Save button shows the save reaching the server (StatefulButton.tsx) */
-  const saving = useSendSave();
+  const saving = useSending();
   /* the save was stopped: it would leave his live store without a way for customers to get their orders */
   const [liveBlock, setLiveBlock] = useState(false);
   const proof = usePartnerProofs([], s, lang);
@@ -154,8 +182,6 @@ export function Delivery() {
     if (proof.ready) setErrors((x) => (x.proof === unreadWords[lang].save ? { ...x, proof: undefined } : x));
   }, [proof.ready, lang]);
 
-  usePageTitle(`${brandName(lang)} | ${w.title}`);
-
   /* the form as last filled or saved, to know what he changed since (the city by its English name: it follows the page's
      language by itself) */
   const [filled, setFilled] = useState(0);
@@ -167,15 +193,17 @@ export function Delivery() {
   }, [filled]);
   const changedNow = useRef(false);
   changedNow.current = kept !== "" && typed !== kept;
-  useLeaveGuard(kept !== "" && (typed !== kept || saving.refused));
+  useLeaveGuard(kept !== "" && typed !== kept);
+  /* why the last save was not kept, until he changes something */
+  const [why, sayWhy] = useSaid(typed);
 
   /* the form shows the saved delivery options (when the page opens, and after an undo) */
-  const fill = (v: SavedSetup | null) => {
+  const fill = (v: Saved) => {
     setFilled((n) => n + 1);
-    setSetup(v);
-    setPickup(v?.pickup ?? false);
+    setSaw(v);
+    setPickup(v.pickup);
     setErrors({});
-    if (v?.shipping) {
+    if (v.shipping) {
       setMode(v.shipping.mode);
       setCity(inLang(v.shipping.city, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang));
       setAddress(v.shipping.address);
@@ -206,11 +234,12 @@ export function Delivery() {
       }
     } else setMode(null);
   };
+  /* (and as they were changed elsewhere since, unless he is changing them here) */
   useEffect(() => {
-    fill(loadSetup());
+    if (!changedNow.current && saving.state !== "loading") fill(now);
     setReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [now]);
   /* a link to his own courier's
      proofs (#courier-proof, from that list or the top bar's proof mark): they show once the setup is read, so the page
      scrolls to them then */
@@ -232,8 +261,9 @@ export function Delivery() {
   /* the page language can arrive after the setup is loaded: the city follows it */
   useEffect(() => setCity((old) => inLang(old, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang)), [lang]);
 
-  const save = (e: React.FormEvent) => {
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.state === "loading") return;
     let shipping: SavedSetup["shipping"] = null;
     const next: typeof errors = {};
     if (mode === "seen") {
@@ -263,7 +293,7 @@ export function Delivery() {
       }
       /* the Bastah Ship pickup city, address and courier note saved before stay with it (only used while Bastah Ship is chosen), so
          switching back to Bastah Ship finds them filled */
-      const was = (loadSetup() ?? setup)?.shipping;
+      const was = saw.shipping;
       shipping = { mode: "own", kind, name: cleanLine(name, 60), phone: savedMobile(phone), city: was?.city ?? "", address: was?.address ?? "", ...(was?.courierNote ? { courierNote: was.courierNote } : {}), fee: Number(amount) || 0, cities: savedCities(cities), ...(opts.length ? { options: opts.map(optSaved) } : {}), ...(ownFree ? { free: ownFree.filter((id) => opts.some((o) => o.id === id)) } : {}) };
     }
     /* drawn now, so a part folded shut opens before the cursor goes into it (a shut part can't take the cursor) */
@@ -278,41 +308,50 @@ export function Delivery() {
       target?.focus({ preventScroll: true });
       return;
     }
-    /* the setup as saved now (the ways to pay may have been saved below since the page opened) */
-    const base: SavedSetup = loadSetup() ?? setup ?? { name: "", description: "", color: "#ae72ff", phone: "", slug: "", done: Array.from({ length: 6 }, () => false), product: null, shipping: null };
-    /* a live store keeps a way for customers to get their orders: a change that takes away the last one is not saved
-       (the server holds a save to the same rule: app/api/store PUT "not-ready"). A store already without one (Diwan
-       took Bastah Ship's cities away) can still save. */
-    if (storeLiveNow() && sellCheck(platform, { ...base, pickup, shipping }).missing.includes("delivery") && !sellCheck(platform, base).missing.includes("delivery")) {
+    const setup = kindNow("setup");
+    if (!setup) return sayWhy(notKept[lang].offline);
+    const goal: Saved = { pickup, shipping };
+    /* a live store keeps a way for customers to get their orders: a change that takes away the last one is not sent
+       (the server holds a save to the same rule). A store already without one (Diwan took Bastah Ship's cities away) can
+       still save. */
+    if (storeLiveNow() && sellCheck(platform, flatSetup({ ...setup, delivery: goal })).missing.includes("delivery") && !sellCheck(platform, flatSetup(setup)).missing.includes("delivery")) {
       setLiveBlock(true);
       return;
     }
     setLiveBlock(false);
-    const before = savedOf(loadSetup());
-    /* no room to keep it here: the button says it was not saved (storageFull says why) */
-    if (!saveSetup({ ...base, pickup, shipping })) return void saving.send();
-    /* the proofs still waiting for a check follow the partner's new name */
-    if (shipping?.mode === "own") syncProofPartner(shipping.name, shipping.kind);
-    setSetup({ ...base, pickup, shipping });
-    setFilled((n) => n + 1);
+    const before = saw;
+    /* the form as it goes: words typed meanwhile stay, still not saved */
+    const sent = typed;
+    sayWhy("");
+    const r = await saving.send(() => put(before, goal), (x) => x.result === "ok");
+    if (r === undefined) return;
+    /* the proofs still waiting for a check follow the partner's new name, also when a live store waits for one of them */
+    if (shipping?.mode === "own" && (r.result === "ok" || (r.result === "refused" && r.missing))) syncProofPartner(shipping.name, shipping.kind);
+    const after = kindNow("setup")?.delivery ?? goal;
+    if (r.result !== "ok") {
+      /* changed elsewhere: his words stay, and his next save goes over what is there now */
+      if (r.result === "changed") setSaw(after);
+      return sayWhy((r.result === "refused" && r.missing && notSavedText(lang, r.missing, r.why)) || notKept[lang][r.result]);
+    }
+    setSaw(after);
+    setKept(sent);
+    if (same(before, after)) return;
     /* an Undo puts the options back as they were before this save, unless they were saved again since (another tab, the setup) */
-    const after = savedOf(loadSetup());
-    const undo = valueUndo({
-      before,
-      after,
-      now: () => savedOf(loadSetup()),
-      put: (v) => {
-        const cur = loadSetup() ?? base;
-        if (!saveSetup({ ...cur, ...v })) return false;
-        if (v.shipping?.mode === "own" && (v.shipping.name !== after.shipping?.name || v.shipping.kind !== after.shipping?.kind)) syncProofPartner(v.shipping.name, v.shipping.kind);
+    offerUndo({
+      scope: "delivery",
+      label: savedLabel(before, after),
+      undo: async () => {
+        const back = await put(after, before);
+        if (back.result !== "ok") return undone(back);
+        if (before.shipping?.mode === "own" && (before.shipping.name !== after.shipping?.name || before.shipping.kind !== after.shipping?.kind)) syncProofPartner(before.shipping.name, before.shipping.kind);
         /* words typed since that save stay, still not saved */
-        if (changedNow.current) setSetup(loadSetup());
-        else fill(loadSetup());
+        const there = kindNow("setup")?.delivery ?? before;
+        if (changedNow.current) setSaw(there);
+        else fill(there);
         saving.reset();
+        return true;
       },
     });
-    if (undo) offerUndo({ scope: "delivery", label: savedLabel(before, after), undo });
-    void saving.send();
   };
 
   /* the owner's delivery options design (deliveryOptions.css, deliveryOptionsArt.tsx, 16 Dec 2026), its script ported:
@@ -357,12 +396,12 @@ export function Delivery() {
           {/* the owner's form (.do): the heading, the warning and the two picture cards. The fields each choice asks
               for sit outside the .do blocks (its CSS hides every input inside one: the real radios and checkbox) */}
           {/* has-method: a choice is saved, so the warning is not shown (the page's own rule: it goes once he saved one) */}
-          <div className={`do${ready && setup?.shipping ? " has-method" : ""}${play}`}>
+          <div className={`do${ready && saw.shipping ? " has-method" : ""}${play}`}>
             <h1 className="do-title">{w.title}</h1>
             <p className="do-sub">{w.sub}</p>
             {/* no choice saved: nothing is chosen for him and nothing delivers by default (owner, 16 Dec 2026): he picks
                 Bastah Ship or his own courier below, neither one pre-selected */}
-            {ready && !setup?.shipping && <p className="do-warn" role="status"><WarnMark />{w.notSet}</p>}
+            {ready && !saw.shipping && <p className="do-warn" role="status"><WarnMark />{w.notSet}</p>}
             {mode && hasErrors(errors) && <RequiredNote text={requiredNote[lang]} show />}
             <fieldset className="do-methods">
               <legend>{s.modeTitle}</legend>
@@ -526,7 +565,7 @@ export function Delivery() {
               <span className="do-text"><strong>{s.pickupLabel}</strong><span>{s.pickupHint}</span></span>
               <StallArt />
             </label>
-            {liveBlock && <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700">{sellWords[lang].liveDelivery}</p>}
+            {(liveBlock || why) && <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700">{liveBlock ? sellWords[lang].liveDelivery : why}</p>}
             <StatefulButton type="submit" state={saving.state} successText={w.saved} className="do-save">{w.save}</StatefulButton>
           </div>
         </form>

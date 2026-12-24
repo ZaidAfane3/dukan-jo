@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { content, type Lang } from "./content";
 import type { PublicSettings } from "./diwan/platformSettings";
 import { shipCityLists, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
@@ -12,7 +11,8 @@ import { useProofs } from "./proofStatus";
 import { cleanWhy, proofSent, sellWhy, type DeliveryWhy, type SellWhy } from "./sellWhy";
 import { storeIsLive } from "./storefront/storage";
 import { onServer } from "./merchantApi";
-import { kindNow } from "./store/memory";
+import { kindNow, useKind } from "./store/memory";
+import { flatSetup } from "./store/setup";
 
 /* Whether the store can sell, as every merchant page asks it: the shared rule (safeOrder readyToSell) on his saved
    setup and what Diwan has on now. The server runs the same rule before a save opens the store (app/api/store PUT
@@ -160,7 +160,7 @@ export const storeLiveNow = () => storeIsLive() && kindNow("pause")?.on === fals
     home page's notes follow (StoreStatus.tsx, ProfileMenu.tsx, Dashboard.tsx). */
 export const setupComesFirst = (missing: readonly SellNeed[]): boolean => missing.includes("setup") && !(storeIsLive() && onServer());
 
-/** The store's readiness, read again when the setup changes (this tab or another). `checked`: Diwan's settings came
+/** The store's readiness, as the setup is now. `read`: the setup is known. `checked`: Diwan's settings came
     from the server, so a warning about them is not a flash of the starting values. `designSaving`: asked by the
     designer, whose save is the last setup step (Store design) itself: that step counts as done, since the save marks it
     and the server checks the setup it sends. Asking it to be done before the save made a new store unable ever to go
@@ -168,17 +168,9 @@ export const setupComesFirst = (missing: readonly SellNeed[]): boolean => missin
 export function useSellReady({ designSaving = false, proof = false }: { designSaving?: boolean; proof?: boolean } = {}) {
   const platform = usePublicSettings();
   const checked = useSettingsChecked();
-  const [setup, setSetup] = useState<SavedSetup | null | undefined>(undefined);
-  useEffect(() => {
-    const again = () => setSetup(loadSetup());
-    again();
-    window.addEventListener("seen-setup", again);
-    window.addEventListener("storage", again);
-    return () => {
-      window.removeEventListener("seen-setup", again);
-      window.removeEventListener("storage", again);
-    };
-  }, []);
+  const saved = useKind("setup");
+  const read = saved.state === "ready";
+  const setup = read ? flatSetup(saved.value) : null;
   const asked = designSaving && setup ? { ...setup, done: Array.from({ length: SETUP_STEPS }, (_, i) => (i === SETUP_STEPS - 1 ? true : setup.done?.[i] === true)) } : setup;
   /* `proof`: his own courier counts only once Bastah approved its proof, as on the server (courierApproved), once the
      server said where his proofs stand (proofStatus.ts); asked by the pages that open the store or say what it is
@@ -192,10 +184,10 @@ export function useSellReady({ designSaving = false, proof = false }: { designSa
   /* CliQ counts only once his Bastah Card opens it, as on the server; the answer is waited for (`read`), so a store
      whose only way to pay is CliQ is not shown ready (or not ready) before the card is known */
   const sellPlatform = { ...sellPlatformOf(platform), ...(courierApproved === undefined ? {} : { courierApproved }), ...(courierProof === undefined ? {} : { courierProof }) };
-  const r = readyToSell(asked ?? null, sellPlatform);
+  const r = readyToSell(asked, sellPlatform);
   /* exactly what is missing (which steps, why delivery), for SellNeeds and the profile menu's switch */
-  const why = sellWhy(asked ?? null, sellPlatform, r.missing, proofs.docs);
-  return { ...r, why, read: setup !== undefined, checked };
+  const why = sellWhy(asked, sellPlatform, r.missing, proofs.docs);
+  return { ...r, why, read, checked };
 }
 
 /** What a live store is missing: "setup" left out (only going live needs it). A way for customers to get their orders

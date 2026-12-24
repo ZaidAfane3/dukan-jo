@@ -14,7 +14,7 @@ import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { cleanProduct, parseList, type Product } from "./records";
 import { merchantCall, onServer } from "./merchantApi";
-import { loadSetup } from "./setup";
+import { useKind } from "./store/memory";
 import { storeAddress, storeUrl } from "./siteAddress";
 import { useStoreVisits } from "./storeVisits";
 import { useCartSums } from "./storeCartsSummary";
@@ -630,8 +630,7 @@ function Placeholder({ className }: { className: string }) {
 function VisitorsEmpty() {
   const { lang } = usePrefs();
   const v = seen[lang];
-  const [slug, setSlug] = useState("");
-  useEffect(() => setSlug(loadSetup()?.slug ?? ""), []);
+  const { slug } = useKind("setup").value;
   return (
     <EmptyState
       icon="users"
@@ -1501,20 +1500,22 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
     [data.orders, visits.stats, dayKey],
   );
 
+  /* the store's name, for its files */
+  const setup = useKind("setup");
   /* the orders are loading, or the period's figures are */
   const loading = data.state === "loading" || (!shown && !figuresFailed);
   /* the note when not every store order could be read (components/orderCut.ts) */
   const cut = cutNote(data.cutBefore, lang);
   /* what a report's file is made from, read at the moment he makes it; nothing while his orders (or, signed in, his
      visits) are still loading, so a file is never made of numbers that aren't there yet */
-  const inputs = (): ReportInputs | null => (data.state !== "ready" || (visits.on && !visits.loaded) ? null : {
+  const inputs = (): ReportInputs | null => (data.state !== "ready" || (visits.on && !visits.loaded) || setup.state === "loading" ? null : {
     lang,
     orders: data.orders,
     products: data.products,
     visits: visits.stats,
     signedIn: visits.on,
     tour: demoActive(),
-    storeName: loadSetup()?.name ?? "",
+    storeName: setup.value.name,
     now: new Date(),
     cutBefore: data.cutBefore,
   });
@@ -1791,6 +1792,7 @@ export function Reports() {
 /* The page as it was before the mock-up's: a side menu of sections, the profit cards and the summary (the tour's made-up
    numbers, or a real store's section report) */
 function SectionReports() {
+  const setup = useKind("setup").value;
   const { lang } = usePrefs();
   const r = content[lang].reports;
 
@@ -2167,7 +2169,7 @@ function SectionReports() {
           open={panel}
           setOpen={setPanel}
           lang={lang}
-          inputs={() => ({ lang, orders: data.orders, products: data.products, visits: tourVisitStats(), signedIn: false, tour: true, storeName: loadSetup()?.name ?? "", now: new Date() })}
+          inputs={() => ({ lang, orders: data.orders, products: data.products, visits: tourVisitStats(), signedIn: false, tour: true, storeName: setup.name, now: new Date() })}
         />
       )}
     </div>

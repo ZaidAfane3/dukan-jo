@@ -14,6 +14,7 @@ import { usePlan } from "./planClient";
 import { PlanLock } from "./PlanLock";
 import { useLeaveGuard } from "./leaveGuard";
 import { StatefulButton } from "./StatefulButton";
+import { loadSetup } from "./setup";
 import { useSaid, useSending } from "./useSending";
 import { whyRefused } from "./whyRefused";
 import { CART_REMINDER_DEFAULTS } from "./diwan/platformSettings";
@@ -525,9 +526,9 @@ function tourSample(): { store: string; slug: string; items: Record<string, unkn
   let slug = "";
   let items: Record<string, unknown>[] = [];
   try {
-    const setup = JSON.parse(localStorage.getItem("seen-setup") ?? "{}") as { name?: unknown; slug?: unknown };
-    store = typeof setup.name === "string" ? setup.name : "";
-    slug = typeof setup.slug === "string" ? setup.slug : "";
+    const setup = loadSetup();
+    store = setup?.name ?? "";
+    slug = setup?.slug ?? "";
     const list: unknown = JSON.parse(localStorage.getItem("seen-products") ?? "[]");
     if (Array.isArray(list))
       items = list

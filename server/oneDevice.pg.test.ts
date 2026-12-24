@@ -93,7 +93,7 @@ describe.skipIf(!ok)("one device at a time", () => {
     const second = await logIn(m.email);
     expect(await said(second)).toEqual(IN);
     for (const r of ["me", "storeGet", "orders", "documents", "account", "instagram", "domain"]) expect([r, await said(first, route[r])]).toEqual([r, ENDED]);
-    const save = await route.storePut(req({ set: { "seen-setup": "{}" } }, first, "PUT"));
+    const save = await route.storePut(req({ set: { "seen-example": "{}" } }, first, "PUT"));
     expect([save.status, ((await save.json()) as { result: string }).result]).toEqual(ENDED);
     expect(await standing(m.id)).toBe(1);
     /* and back again on the first: the second is the one told */

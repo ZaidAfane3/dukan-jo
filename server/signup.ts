@@ -6,7 +6,9 @@ import { emailKey, NAME_KEYS_VERSION, nameKeys, seal } from "./crypto";
 import { db } from "./db";
 import { type CodeLang, codeWords, longSignupRef, sendCodeEmail, sendCodeOrLong } from "./emailVerify";
 import { LONG_MINUTES } from "./longCodes";
-import { touchShop } from "./shops";
+import { setupKind } from "@/components/store/setup";
+import { syncShopLocked, touchShop } from "./shops";
+import { putValue } from "./store/values";
 import { logMerchant } from "./merchantLog";
 import { giveStoreNumber } from "./storeNumber";
 
@@ -79,6 +81,7 @@ export type MadeAccount = { result: "ok"; id: string } | { result: "taken" | "ta
 export async function makeAccount(p: Pending): Promise<MadeAccount> {
   const pool = await db();
   const c = await pool.connect();
+  let id: string;
   try {
     await c.query("BEGIN");
     /* The waiting sign-up is held until this ends, so two requests with the same right code take turns: the second one
@@ -96,18 +99,18 @@ export async function makeAccount(p: Pending): Promise<MadeAccount> {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
       [seal(p.email), seal(p.name), seal(p.phone), p.email_hash, p.phone_hash, p.password_hash, p.name_keys ?? nameKeys(p.name), p.name_keys ? p.name_keys_v : NAME_KEYS_VERSION],
     );
-    const id = String(rows[0].id);
+    id = String(rows[0].id);
     await c.query(`INSERT INTO shops (account_id) VALUES ($1) ON CONFLICT DO NOTHING`, [id]);
     /* his store number (server/storeNumber.ts), given with the shop row */
     await giveStoreNumber(c, id);
+    /* his setup starts with his number and no way to pay on (no orders until he turns one on) */
+    await putValue(c, id, setupKind.key, setupKind.write(setupKind.read({ phone: p.phone, pays: [] })));
     /* made: the waiting sign-up keeps nothing of the person (no email, name, mobile or password), only that it is done */
     await c.query(
       `UPDATE signup_pending SET account_id = $2, email = '', email_hash = '', name = '', phone = '', phone_hash = '', password_hash = '', name_keys = NULL WHERE id = $1`,
       [p.id, id],
     );
     await c.query("COMMIT");
-    logMerchant(id, "signup");
-    return { result: "ok", id };
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});
     const err = e as { code?: string; constraint?: string };
@@ -117,6 +120,10 @@ export async function makeAccount(p: Pending): Promise<MadeAccount> {
   } finally {
     c.release();
   }
+  logMerchant(id, "signup");
+  /* his number and "no way to pay" on his row for Diwan: made already, a problem here only leaves it behind until his next save */
+  await syncShopLocked(id).catch((e) => console.error("[signup] shop sync", id, e));
+  return { result: "ok", id };
 }
 
 /** Signs the browser in to the account just made, as signing in does */

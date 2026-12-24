@@ -35,6 +35,7 @@ import { merchantCall, onServer } from "./merchantApi";
 import { whyRefused } from "./whyRefused";
 import { demoActive, demoOffText } from "./demoSandbox";
 import { isGuest } from "./guest";
+import { reload } from "./store/memory";
 import { pullOnlineKeys, takeServerCopy } from "./serverSync";
 import { merchantMoney } from "./moneyText";
 import { productsCopy } from "./productsContent";
@@ -591,6 +592,8 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
       /* the new products onto this browser: fetched as the server has them (a browser with no products yet takes the
          server's copy), then the page reads them */
       await pullOnlineKeys();
+      /* and the setup, whose product step they may have finished */
+      void reload();
       if (localStorage.getItem("seen-products") === null) await takeServerCopy("seen-products");
       onImported();
     }

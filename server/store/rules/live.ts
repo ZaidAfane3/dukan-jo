@@ -4,14 +4,16 @@ import { liveMissing, readyToSell } from "@/components/safeOrder";
 import { proofSent, sellWhy, type SellWhy } from "@/components/sellWhy";
 import { approvedFor, courierApprovals, ownCourierPhone, pinLegacyApprovals, pinNextApprovals, proofChecks } from "@/server/courierProof";
 import { readSetting } from "@/server/settings";
-import { KINDS } from "@/components/store/kinds";
+import { KINDS, readKind } from "@/components/store/kinds";
 import { same } from "@/components/store/item";
-import type { SellPlatform } from "@/components/store/ops";
+import { setupKind, STEP, withStep } from "@/components/store/setup";
+import type { Facts, SellPlatform } from "@/components/store/ops";
 import { pauseShop, syncShopLocked } from "@/server/shops";
 import { sellPlatform } from "@/server/storeOrders";
 import type { KindServer, No, Tx } from "../change";
 import { savedValues } from "../values";
 import { parsed, type Client, type Entry, type Refusal, type Save } from "./context";
+import { handOver, hasProduct } from "./setup";
 
 /** the keys that decide whether the store is live and ready to sell */
 export const LIVE_KEYS = ["seen-setup", "seen-storefront", MAINTENANCE_KEY];
@@ -51,6 +53,11 @@ export async function liveRule(s: Save, client: Client, platform: SellPlatform):
   if (firstSave && !pausedIn(before(MAINTENANCE_KEY)) && !(await readSetting("setup_auto_open", client)).on)
     set.push([MAINTENANCE_KEY, maintenanceText({ on: true, ready: true, message: { en: "", ar: "" } })]);
   const afterSetup = setupIn(after("seen-setup"));
+  /* the two steps this save finishes itself, written once it is kept: the design (below) and his first product
+     (rules/setup.ts productStep) */
+  const [design, products] = ["seen-storefront", "seen-products"].map((k) => set.find(([x]) => x === k)?.[1]);
+  if (afterSetup && design !== undefined) afterSetup.done[STEP.design] = true;
+  if (afterSetup && products !== undefined && hasProduct(products)) afterSetup.done[STEP.product] = true;
   const beforeSetup = setupIn(before("seen-setup"));
   /* an approval from before approvals kept their courier is tied to the courier saved until now (or to none when he
      had no own courier saved), so a setup changing to another courier is checked as needing a new proof */
@@ -98,23 +105,36 @@ export async function liveRule(s: Save, client: Client, platform: SellPlatform):
       refused[k] = { result: "not-ready", missing, why, value: was.get(k) ?? null };
     }
     /* nothing else in it (a list sent back "stale" is something: it is answered as usual, for the browser to merge) */
-    if (!set.length && !remove.length && !Object.keys(stale).length) {
-      return { status: 409, body: { result: "not-ready", missing, why, refused }, handOver: true };
-    }
+    if (!set.length && !remove.length && !Object.keys(stale).length) return { status: 409, body: { result: "not-ready", missing, why, refused } };
   }
   /* an approval given while a proof had no courier phone is for the courier this kept setup saves (not when it was
      held back above) */
   if (set.some(([k]) => k === "seen-setup")) await pinNextApprovals(client, a.id, ownCourierPhone(after("seen-setup")));
+  /* the setup's last step is done with a design that is kept */
+  const setup = before("seen-setup");
+  if (setup !== null && set.some(([k]) => k === "seen-storefront")) {
+    const now = readKind("setup", setup);
+    if (!now.done[STEP.design]) set.push([setupKind.key, setupKind.write(withStep(now, STEP.design))]);
+  }
   return null;
 }
 
-/* The store opened or closed by himself: the rule above for the pause alone. Why it can't open yet, or null. */
-async function openRule(t: Tx): Promise<No | null> {
-  const entry: Entry = [MAINTENANCE_KEY, KINDS.pause.write(await t.held.value("pause"))];
-  const s: Save = { a: t.a, set: [entry], remove: [], sent: new Map([[MAINTENANCE_KEY, entry]]), base: {}, unseen: [], rewritten: {}, refused: {}, stale: {}, planHeld: {} };
+/** What Bastah has on, for the rule above */
+export const sellAhead = async (): Promise<Partial<Facts>> => ({ platform: await sellPlatform() });
+/** The rule above for a change of the setup or the pause, or of both. Why it can't be kept, or null. */
+export async function sellRule(t: Tx): Promise<No | null> {
+  const [setup, pause] = [await t.held.value("setup"), await t.held.value("pause")];
+  const set: Entry[] = [
+    ...(same(setup, await t.was("setup")) ? [] : [[setupKind.key, setupKind.write(setup)] as Entry]),
+    ...(same(pause, await t.was("pause")) ? [] : [[MAINTENANCE_KEY, KINDS.pause.write(pause)] as Entry]),
+  ];
+  if (!set.length) return null;
+  const s: Save = { a: t.a, set: [...set], remove: [], sent: new Map(set.map((e) => [e[0], e])), base: {}, unseen: [], rewritten: {}, refused: {}, stale: {}, planHeld: {} };
   await liveRule(s, t.client, t.ctx.facts.platform as SellPlatform);
-  const no = s.refused[MAINTENANCE_KEY];
-  return no?.result === "not-ready" ? { status: 409, body: { result: "not-ready", missing: no.missing, why: no.why } } : null;
+  const no = Object.values(s.refused).find((x) => x.result === "not-ready");
+  /* his new courier's proofs, also when only the missing approval of one held it back */
+  if (s.sent.has(setupKind.key)) t.later(() => handOver(t.a, setup, s.courierBefore ?? null), no ? true : undefined);
+  return no ? { status: 409, body: { result: "not-ready", missing: no.missing, why: no.why } } : null;
 }
 /* His pause on the shop's row, with it. A store with no design yet, or no row: its row is worked out whole. */
 async function onRow(t: Tx) {
@@ -123,9 +143,9 @@ async function onRow(t: Tx) {
 }
 /** The pause (server/store/change.ts SERVER) */
 export const pauseRules: KindServer = {
-  ahead: async () => ({ platform: await sellPlatform() }),
+  ahead: sellAhead,
   async rule(t) {
-    if (!same(await t.held.value("pause"), await t.was("pause"))) return openRule(t);
+    if (!same(await t.held.value("pause"), await t.was("pause"))) return sellRule(t);
     /* as it was already: a row an older save left behind is put right all the same */
     await onRow(t);
     return null;

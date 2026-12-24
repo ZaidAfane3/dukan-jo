@@ -216,29 +216,32 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
   });
 
   it("the first design closes the store, and a store that can't sell keeps it back", async () => {
-    const done = { ...SELLS, slug: `ch-${++n}`, done: [true, true, true, true, true, true] };
+    /* the design is the setup's last step, done with it */
+    const done = { ...SELLS, slug: `ch-${++n}`, done: [true, true, true, true, true, false] };
     const s = await store({ "seen-setup": done });
     const r = await put(s, { set: { "seen-storefront": "{}" } });
     expect(r.status).toBe(200);
     expect(JSON.stringify(r.body)).not.toContain("seen-maintenance");
     expect(await kinds(s, "pause")).toEqual({ result: "ok", rev: 1, values: { pause: { on: true, ready: true } } });
+    expect((await kinds(s, "setup")).values.setup.done[5]).toBe(true);
     const no = await store({ "seen-setup": { name: "Test" } });
     const back = await put(no, { set: { "seen-storefront": "{}" } });
     expect(back.status).toBe(409);
     expect(Object.keys(back.body.refused)).toEqual(["seen-storefront"]);
     expect(await kept(no, "seen-maintenance")).toBeNull();
+    expect((await kinds(no, "setup")).values.setup.done[5]).toBe(false);
   });
 
   it("is the only way in and out for its kinds", async () => {
     const s = await store();
     await change(s, "goal", { amount: 0 }, { amount: 5 });
-    for (const k of ["seen-goal", "seen-maintenance", "seen-invoice", "seen-store-qr"]) {
+    for (const k of ["seen-goal", "seen-maintenance", "seen-invoice", "seen-store-qr", "seen-setup"]) {
       expect((await put(s, { set: { [k]: "1" } })).status).toBe(400);
       expect((await put(s, { remove: [k] })).status).toBe(400);
     }
     expect(await kept(s, "seen-goal")).toBe("5");
     const all = await (await (await import("@/app/api/store/route")).GET(req(s, "/api/store", "GET"))).json();
-    expect(Object.keys(all.data).sort()).toEqual(["seen-setup", "seen-storefront"]);
+    expect(Object.keys(all.data).sort()).toEqual(["seen-storefront"]);
   });
 
   it("is refused to anybody else, and when it is not a change", async () => {
@@ -292,7 +295,7 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
     const key = { [REQUEST_KEY]: "change-test-key-5" };
     expect(await change(s, "pause", { on: true }, { on: false }, key)).toMatchObject({ status: 409, body: { result: "not-ready", missing: ["pay"] } });
     expect(await kinds(s, "pause")).toEqual({ result: "ok", rev: 0, values: { pause: { on: true, ready: false } } });
-    expect((await put(s, { set: { "seen-setup": JSON.stringify({ name: "Test", pays: ["cash"], pickup: true }) } })).status).toBe(200);
+    expect((await change(s, "setup", { pays: [] }, { pays: ["cash"] })).status).toBe(200);
     expect((await change(s, "pause", { on: true }, { on: false }, key)).status).toBe(200);
     expect(await paused(s)).toBe(false);
   });
@@ -464,7 +467,7 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
     for (let i = 0; i < 4; i++) {
       const setup = { ...SELLS, slug: `ch-${++n}`, pays: ["cash"] };
       const s = await store({ "seen-setup": setup, "seen-storefront": {}, "seen-maintenance": { on: true, ready: false } });
-      const [open, save] = await Promise.all([change(s, "pause", { on: true }, { on: false }), put(s, { set: { "seen-setup": JSON.stringify({ ...setup, pays: [] }) } })]);
+      const [open, save] = await Promise.all([change(s, "pause", { on: true }, { on: false }), change(s, "setup", { pays: ["cash"] }, { pays: [] })]);
       /* one of them is refused, whichever came second */
       expect([open.status, save.status].sort()).toEqual([200, 409]);
       const canPay = (JSON.parse(String(await kept(s, "seen-setup"))) as { pays: string[] }).pays.length > 0;

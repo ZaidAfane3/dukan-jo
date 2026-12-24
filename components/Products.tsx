@@ -21,11 +21,12 @@ import { ColoursEditor, colourTotal, colourWords, moveCells, type ColourDraft } 
 import { moveSizeSkus } from "./sizeMoves";
 import { usePrefs } from "./Prefs";
 import { cleanSku, cleanSkus, cleanVatBp, colourSkuKey, sizeSkuKey, SKU_MAX, taxRegistered, typedSku } from "./reportFacts";
-import { useKind } from "./store/memory";
+import { kindNow, reload, useKind } from "./store/memory";
 import { keptInBrowser, readPhoto } from "./designer/image";
 import { demoActive, storageEventIs } from "./demoSandbox";
 import { nextProductId } from "./productIds";
-import { checkProductStep } from "./setup";
+import { stepDoneHere } from "./setup";
+import { STEP } from "./store/setup";
 import { FocusPicker } from "./FocusPicker";
 import { cutKeptAs, ImageCropper } from "./ImageCropper";
 import { keepNewPicture, uploadImage } from "./media";
@@ -50,7 +51,7 @@ import { dropUndos, listUndo, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
 import { useLeaveGuard } from "./leaveGuard";
-import { pullOnlineKeys } from "./serverSync";
+import { pullOnlineKeys, SAVES_CONFIRMED } from "./serverSync";
 import { StatefulButton } from "./StatefulButton";
 import { useBoxErrors } from "./useSending";
 import { useSendSave } from "./useSendSave";
@@ -668,12 +669,24 @@ export function Products() {
     if (!ready || items === loadedList.current) return;
     try {
       localStorage.setItem(KEY, JSON.stringify(items));
-      /* his first product of his own finishes the setup's product step, wherever he added it (setup.ts) */
-      checkProductStep();
+      /* a guest's first product finishes the setup's product step, as the server does for a merchant */
+      if (!onServer() && items.some((x) => !x.deletedAt)) {
+        stepDoneHere(STEP.product);
+        void reload(["setup"]);
+      }
     } catch {
       /* storage unavailable */
     }
   }, [items, ready]);
+
+  /* the server finishes the setup's product step as it keeps the first product: the setup is read again then */
+  useEffect(() => {
+    const onKept = (e: Event) => {
+      if ((e as CustomEvent<string[]>).detail.includes(KEY) && kindNow("setup")?.done[STEP.product] === false) void reload(["setup"]);
+    };
+    window.addEventListener(SAVES_CONFIRMED, onKept);
+    return () => window.removeEventListener(SAVES_CONFIRMED, onKept);
+  }, []);
 
   const test = (k: FilterKey) => (x: Product) => (k === "deleted" ? !!x.deletedAt : !x.deletedAt && matches[k](x));
   const counts = useMemo(() => Object.fromEntries(FILTER_KEYS.map((k) => [k, items.filter(test(k)).length])) as Record<FilterKey, number>, [items]);

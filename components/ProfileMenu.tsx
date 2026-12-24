@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { demoOffText, useDemo } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
-import { accountName, loadSetup } from "./setup";
+import { accountName } from "./setup";
+import { useKind } from "./store/memory";
 import { loadConfig, storeIsLive } from "./storefront/storage";
 import { resolveLogo } from "./storefront/parts";
 import { storeAddress, storeUrl } from "./siteAddress";
@@ -86,6 +87,7 @@ export function ProfileMenu() {
   const t = text[lang];
   const [open, setOpen] = useState(false);
   const [store, setStore] = useState<{ name: string; slug: string; logo: string }>({ name: "", slug: "", logo: "" });
+  const setup = useKind("setup");
   /* the same answer as the designer's badge: the store opens to customers with its first save */
   const [live, setLive] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
@@ -96,20 +98,16 @@ export function ProfileMenu() {
     const read = () => {
       setLive(storeIsLive());
       setSignedIn(onServer());
-      const s = loadSetup();
-      setStore({ name: s?.name || accountName(), slug: s?.slug ?? "", logo: storeLogo(s?.logo ?? "") });
+      /* until his setup came the chip keeps its own word, never another name for a moment */
+      if (setup.state === "loading") return;
+      const s = setup.value;
+      setStore({ name: s.name || accountName(), slug: s.slug, logo: storeLogo(s.logo ?? "") });
     };
     read();
     /* A change made in the store designer (another tab or page) shows up here too. */
-    /* ...and so does his store arriving from Bastah's server after this page opened ("seen-setup", same tab): until
-       then the chip said «متجري» (owner, 18 Dec 2026: "this always appears") */
     window.addEventListener("storage", read);
-    window.addEventListener("seen-setup", read);
-    return () => {
-      window.removeEventListener("storage", read);
-      window.removeEventListener("seen-setup", read);
-    };
-  }, [open]);
+    return () => window.removeEventListener("storage", read);
+  }, [open, setup]);
 
   /* «تم نسخ الرابط» for a moment, then the words go back (mock-up: 1.6s) */
   useEffect(() => {

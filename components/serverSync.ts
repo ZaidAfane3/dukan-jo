@@ -182,7 +182,7 @@ let holds = 0;
    later batch already has (a quick save while the tab closes can overtake a batch still sending its pictures) */
 let taken = 0;
 const latest = new Map<string, number>();
-/* the requests on their way, by key: a key sent on its own at once (saveNow) goes after them, never before */
+/* the requests on their way, by key */
 const onTheWay = new Map<string, Promise<unknown>>();
 
 /** The header naming the account a save or load is for (server/auth.ts otherAccount): the server refuses it with 409
@@ -448,9 +448,6 @@ function sendRefusedAgain() {
   }
 }
 
-/* For each key changed here: whether the change before its last one was still unconfirmed then (see saveNowWhy) */
-const waitedBefore = new Map<string, boolean>();
-
 /** A change to the signed-in account's data (the key without its acct: prefix) */
 export function queueSave(key: string, value: string | null) {
   noteChange(key);
@@ -463,7 +460,6 @@ export function queueSave(key: string, value: string | null) {
   tooBig.delete(key);
   writtenAgain.delete(key);
   sameAt.delete(key);
-  waitedBefore.set(key, pending.has(key) || marks.has(key) || onTheWay.has(key) || inOutbox(key));
   pending.set(key, value);
   /* this tab's own change now: saved as before */
   replay.delete(key);
@@ -533,9 +529,9 @@ export const pictureSavesHeld = () => holds > 0;
 /* while a Save he pressed is sending (sendNow): a picture still being cut does not hold it up. The preview already shows
    each cut as he moves it, and that is what Save keeps (a later cut is saved by the next Save); waiting for the crop box
    instead left the button saying «جارٍ الحفظ» for a minute and a half with nothing sent (tester b5) */
-let saveNowPressed = 0;
+let savePressed = 0;
 
-/** Fired on window when the server refused a save for good; detail is its answer ("slug-taken", "suspended", "not-ready", "too-big",
+/** Fired on window when the server refused a save for good; detail is its answer ("suspended", "not-ready", "too-big",
     "invalid", "media-full" when the store's space for pictures is full, or "media-day" when it sent all it may in a day),
     or when this browser has no room for a list the server has ("no-room": noRoomKeys) */
 export const SAVE_REFUSED = "bastah-save-refused";
@@ -650,20 +646,18 @@ function track(p: Promise<void>): Promise<void> {
 /** Sends the changes waiting to go now, and says how it went, for a Save button that shows it (StatefulButton.tsx):
     "ok" when the server has them (or nobody is signed in here: only this browser keeps them), "refused" when the server
     refused one for good (SaveNotice.tsx says why), "waiting" when they could not reach it and wait to be sent again on
-    their own (no connection, the server busy, the session gone: SaveNotice.tsx says so too).
-    `linkAside`: the form pressed does not hold the store link (useSendSave.ts), so a link the server refused, with
-    everything else kept, is not its failure: SaveNotice.tsx says the link was not saved, and the button that it saved. */
-export async function sendNow(o: { linkAside?: boolean } = {}): Promise<"ok" | "refused" | "waiting"> {
+    their own (no connection, the server busy, the session gone: SaveNotice.tsx says so too). */
+export async function sendNow(): Promise<"ok" | "refused" | "waiting"> {
   if (typeof window === "undefined") return "ok";
   let no = false;
   /* what his plan held back ("plan-..."), a picture with no room as a file ("media-...": it stays where it was), and one
      the server no longer has ("picture-gone"), are said beside a save the server did keep: not a refused one, which the button would ask him to send again */
   const hear = (e: Event) => {
     const why = String((e as CustomEvent<unknown>).detail);
-    if (!why.startsWith("plan-") && !/^(background-(day|full|later)|media-(day|full)|picture-gone.*)$/.test(why) && !(o.linkAside && (why === "slug-taken" || why === "slug-reserved"))) no = true;
+    if (!why.startsWith("plan-") && !/^(background-(day|full|later)|media-(day|full)|picture-gone.*)$/.test(why)) no = true;
   };
   window.addEventListener(SAVE_REFUSED, hear);
-  saveNowPressed++;
+  savePressed++;
   /* what an earlier save met is not this one's answer (its page may write the change just after the press) */
   unheard = false;
   const pressed = stamp();
@@ -696,7 +690,7 @@ export async function sendNow(o: { linkAside?: boolean } = {}): Promise<"ok" | "
     if (justFailed()) no = true;
     failedWrites.clear();
   } finally {
-    saveNowPressed--;
+    savePressed--;
     window.removeEventListener(SAVE_REFUSED, hear);
   }
   if (no) return "refused";
@@ -1283,17 +1277,10 @@ async function keepLiveBackground(design: string, gone: boolean): Promise<string
      have is removed here, so the store does not look live in this browser, and the designer's Save opens it once it
      can sell); the design sent is kept as the designer's draft first.
    - a paid theme he has not bought ("theme-not-bought"): the store stays on the theme it had (SaveNotice.tsx offers a
-     way to the theme store).
-   - a store link another store took in the same second ("slug-taken"): the setup without it is taken from "rewritten"
-     (outcome); here he is told, as for a link refused before the save. */
+     way to the theme store). */
 function takeBackRefused(held: Record<string, Held> | undefined, sent: Record<string, string>, notReady = false) {
   let notBought = "";
   for (const [k, h] of Object.entries(held ?? {})) {
-    if (h && h.result === "slug-taken") {
-      noteNotSaved("slug-taken", SETUP, { kept: accountValue(SETUP), parts: ["slug"] });
-      refused("slug-taken");
-      continue;
-    }
     if (h && h.result === "not-ready") {
       notReady = true;
       notReadyReason = { missing: h.missing, why: h.why };
@@ -1319,13 +1306,6 @@ function takeBackRefused(held: Record<string, Held> | undefined, sent: Record<st
   if (notReady) refused("not-ready");
 }
 
-/* A save refused whole for the store link its setup names (taken by another store, or a reserved name): this browser takes
-   the server's link back into the setup (none on the server: no link), and the same save goes again with it (sendBatch),
-   so nothing else he saved is lost with the link: the rest of the setup, and the design and the open or closed state sent
-   beside it. Left as it was, the refused link would stay in his saved setup, and every later save of it would be refused
-   (testing S-3). */
-const SETUP = "seen-setup";
-
 /** The products his plan sent to the bin: for sale in the list sent, deleted in the one the server kept */
 function heldIds(sent: string | undefined, kept: string | undefined): number[] {
   const read = (v: string | undefined) => {
@@ -1338,39 +1318,6 @@ function heldIds(sent: string | undefined, kept: string | undefined): number[] {
   };
   const live = new Set(read(sent).filter((x) => !x.deletedAt).map((x) => x.id));
   return read(kept).filter((x) => x.deletedAt && live.has(x.id)).map((x) => Number(x.id));
-}
-
-function slugOf(v: string): string {
-  try {
-    const s = JSON.parse(v) as { slug?: unknown } | null;
-    return s && typeof s.slug === "string" ? s.slug : "";
-  } catch {
-    return "";
-  }
-}
-const linkRefused = (r: Reply, sent: Record<string, string>) => !!r && r.status === 409 && (r.result === "slug-taken" || r.result === "slug-reserved") && typeof sent[SETUP] === "string";
-/* The setup to send in place of `mine`; "later" when the server can't be asked which link the store has (the save waits
-   and goes again), "newer" when the page changed the setup since. `none`: with no link, whatever the server says: the
-   server's own link was refused too, and a setup with no link is never refused for it, so this always ends. */
-async function takeBackSlug(owner: string | null, mine: string, none: boolean): Promise<{ setup: string } | "later" | "newer"> {
-  const asked = await serverValue(SETUP);
-  if (asked === undefined || halted || signedInAs() !== follow(owner)) return "later";
-  const theirs = asked.value;
-  let back = mine;
-  try {
-    const setup = JSON.parse(mine) as Record<string, unknown>;
-    let slug = theirs === null || none ? "" : slugOf(theirs);
-    /* the server's setup names the refused link too: it lost that link to another store that took it at the same moment
-       (server/shops.ts syncShop, from before that took it out of the setup). No link then: his pages ask for a new one */
-    if (typeof setup.slug === "string" && slug.toLowerCase() === setup.slug.toLowerCase()) slug = "";
-    back = JSON.stringify({ ...setup, slug });
-  } catch {
-    /* not a setup: never refused for its link */
-  }
-  if (!replaceAccountValue(SETUP, back, mine) && accountValue(SETUP) !== mine) return "newer";
-  showAgain(SETUP);
-  window.dispatchEvent(new Event(SETUP));
-  return { setup: back };
 }
 
 /* `keep` gets the keys that must stay waiting in the outbox although the server answered (a "changed elsewhere" answer
@@ -1433,21 +1380,6 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
       /* his orders, where one he just added got another number (a store order took its number first: app/api/store):
          the Orders page shows the kept list */
       else if (k === "seen-orders") showAgain(k);
-      /* his setup without the store link another store took in the same second (app/api/store, server/shops.ts
-         dropSetupSlug): his pages stop showing that link and ask for a new one */
-      else if (k === SETUP && slugOf(v) !== slugOf(sent[k])) {
-        showAgain(k);
-        window.dispatchEvent(new Event(SETUP));
-      }
-    }
-    /* his setup, when a save of something else found that its store link is another store's: this browser takes it, with
-       its version, unless the page changed it here since (waiting to go, or on its way on its own: saveNow) */
-    const shut = r.rewritten?.[SETUP];
-    if (typeof shut === "string" && !Object.hasOwn(sent, SETUP) && !removed.includes(SETUP) && me && signedInAs() === me && !pending.has(SETUP) && !marks.has(SETUP) && restoreAccountValue(SETUP, shut, accountValue(SETUP))) {
-      const ver = r.versions?.[SETUP];
-      if (typeof ver === "string") writeBases(me, { [SETUP]: baseOf(SETUP, ver, shut) });
-      showAgain(SETUP);
-      window.dispatchEvent(new Event(SETUP));
     }
     if (typeof sent[DESIGN_KEY] === "string" && !r.refused?.[DESIGN_KEY]) window.dispatchEvent(new Event(DESIGN_KEPT));
     for (const k of Object.keys(sent)) withPictureData.delete(k);
@@ -1605,9 +1537,6 @@ function savedAs(r: Reply, k: string, v: string | null, at: number | undefined) 
   if (r && !r.refused?.[k] && !r.stale?.[k]) noteSaved(k, r.rewritten?.[k] ?? v, at);
 }
 
-/* what decides whether the store is live, in the order they go when they must go apart */
-const LIVE_TOGETHER = ["seen-setup", "seen-storefront"];
-
 async function sendBatch(batch: Map<string, string | null>, n: number, owner: string | null, quick: boolean, sent: Map<string, string | undefined>): Promise<void> {
   /* the account these changes belong to: if another one signs in while pictures are on their way, they are not sent.
      Signing out is fine: its session still holds until logOut has waited for this. */
@@ -1646,7 +1575,7 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
   let backgroundKept = false;
   if (!quick) {
     /* a picture being cut: its key waits until the cut is done */
-    if (holds && !saveNowPressed) {
+    if (holds && !savePressed) {
       const { holdsPictures } = await import("./media");
       batch.forEach((v, k) => {
         if (v !== null && holdsPictures(k, v)) {
@@ -1739,13 +1668,11 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
 
   /* the keys to send again later */
   const again = new Set<string>();
-  /* put back to go with the setup the page changed since (its link was refused): sent soon, not a failed try */
-  const withSetup = new Set<string>();
   /* Sends these keys in one request. Refused for one key's fault (its size or form) or for a reason that may be one
      key's (403) with several in it, nothing is settled and the answer is false: they go again apart. */
   const send = async (keys: string[]): Promise<boolean> => {
-    for (let tries = 0; ; tries++) {
-      /* taken by a later save while the ones before it went (saveNow): that one sends it */
+    for (;;) {
+      /* taken by a later save while the ones before it went (a quick save as the tab hid): that one sends it */
       const ks = keys.filter((k) => !newer(k));
       if (!ks.length) return true;
       if (designWent && ks.includes(THEMES_KEY) && !ks.includes(DESIGN_KEY) && Object.hasOwn(set, THEMES_KEY)) {
@@ -1768,29 +1695,10 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
       const s = Object.fromEntries(ks.filter((k) => Object.hasOwn(set, k)).map((k) => [k, set[k]]));
       const rm = ks.filter((k) => remove.includes(k));
       const r = await put(s, rm, owner);
-      if (r && linkRefused(r, s) && tries < 2) {
-        const fixed = await takeBackSlug(owner, s[SETUP], tries > 0);
-        if (typeof fixed === "object") {
-          set[SETUP] = fixed.setup;
-          batch.set(SETUP, fixed.setup);
-          noteNotSaved(r.result, SETUP, { kept: fixed.setup, parts: ["slug"] });
-          /* said once this browser holds the kept link: the setup page reads it again on hearing it */
-          refused(r.result);
-          if (!newer(SETUP)) continue;
-        }
-        if (fixed === "later") ks.forEach((k) => again.add(k));
-        else {
-          /* the page changed the setup since: the others go with the newer one, already waiting (or written by another tab) */
-          if (!newer(SETUP)) batch.set(SETUP, accountValue(SETUP));
-          ks.forEach((k) => withSetup.add(k));
-        }
-        return true;
-      }
       if (ks.length > 1 && r && (r.status === 400 || r.status === 413 || r.status === 403)) return false;
       const keep = new Set<string>(r?.status === 413 ? ks.filter((k) => KEPT_TOO_BIG.has(k) && Object.hasOwn(s, k)) : []);
       const own = [...keep];
-      /* (refused for its link with none in it: never, but then it is a save not kept, not only a link) */
-      const o = outcome(r && linkRefused(r, s) ? { status: 400, result: "invalid" } : r, s, owner, keep, rm);
+      const o = outcome(r, s, owner, keep, rm);
       if (o === "ok") for (const k of ks) if (!keep.has(k)) savedAs(r, k, s[k] ?? null, madeAt.get(sent.get(k) ?? ""));
       /* kept, or refused for good (already said): either way no longer waiting */
       ks.forEach((k) => (o === "retry" ? again.add(k) : !keep.has(k) && settle(owner, k, sent.get(k))));
@@ -1811,22 +1719,14 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
     }
   };
   const oneByOne = async (refusedWhole: boolean) => {
-    /* the setup and the keys that open the store go in one request: the designer's first save marks the last setup step
-       done and opens the store at once, and the server checks the store is ready against the setup in the same save
-       (app/api/store PUT "not-ready"). Sent apart, the design would come first and be refused. */
     /* the themes go with the design they were saved with, and after it when each goes alone */
-    const together = [...LIVE_TOGETHER, ...(batch.has(DESIGN_KEY) ? [THEMES_KEY] : [])].filter((k) => batch.has(k));
+    const together = batch.has(DESIGN_KEY) ? [DESIGN_KEY, THEMES_KEY].filter((k) => batch.has(k)) : [];
     const asks = [together, ...Array.from(batch.keys()).filter((k) => !together.includes(k) && !remove.includes(k)).map((k) => [k]), remove.filter((k) => !together.includes(k))].filter((ks) => ks.length);
     const run = async (ks: string[]) => {
-      /* one of them is at fault (a design too big, say): each on its own, the setup first, so the others are kept */
-      if (!(refusedWhole && ks.length === batch.size) && (await send(ks))) return;
       /* (the design and its themes first try as a pair: the server keeps both or neither) */
-      const pair = ks.length > 2 && ks.includes(DESIGN_KEY) && ks.includes(THEMES_KEY) ? [DESIGN_KEY, THEMES_KEY] : [];
-      for (const k of ks) {
-        if (pair.includes(k)) {
-          if (k === DESIGN_KEY && !(await send(pair))) for (const x of pair) await send([x]);
-        } else await send([k]);
-      }
+      if (!(refusedWhole && ks.length === batch.size) && (await send(ks))) return;
+      /* one of them is at fault (a design too big, say): each on its own, so the others are kept */
+      for (const k of ks) await send([k]);
     };
     /* closing: two at a time, there may be no time to wait (the server runs at most two saves of an account at once
        and asks the others to wait: app/api/store PUT); otherwise in order */
@@ -1843,11 +1743,9 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
 
   /* the keys the server now has: pages that read what the server works out from them (an order's facts:
      useStoreOrders) read it again */
-  const done = Array.from(batch.keys()).filter((k) => !again.has(k) && !withSetup.has(k));
+  const done = Array.from(batch.keys()).filter((k) => !again.has(k));
   if (done.length && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(SAVES_CONFIRMED, { detail: done }));
-  withSetup.forEach((k) => !newer(k) && putBack(owner, k, batch.get(k) ?? null));
   if (!again.size) {
-    if (withSetup.size) schedule(300);
     /* a key waiting for its pictures keeps the growing wait between tries */
     if (!wait) failures = 0;
     /* answered, all of it: the server is there, also when something goes again by itself (a list merged with another
@@ -1944,7 +1842,6 @@ export function dropSaves(o: { keepOutbox?: boolean } = {}) {
   pending = new Map();
   marks.clear();
   replay.clear();
-  waitedBefore.clear();
   removals.clear();
   staleTries.clear();
   fitted.clear();
@@ -1960,126 +1857,6 @@ export function dropSaves(o: { keepOutbox?: boolean } = {}) {
   waiting(false);
   const me = signedInAs();
   if (me && !o.keepOutbox) editOutbox(me, (box) => Object.keys(box).forEach((k) => delete box[k]));
-}
-
-/** Sends one small key of the signed-in account at once, on its own, and says whether the server kept it (the store's
-    pause switch: the merchant must know it took). It goes after any request still carrying that key, and a batch taken
-    before it no longer sends it, so an older value can't land after it. When it fails it is not tried again: this
-    browser puts back the server's value (asked once) or else `before`, without sending, and the page shows that. Unless
-    `before` holds an earlier change that was still waiting (his setup changed with no connection, then its link): that
-    one is put back and goes on waiting, and only this change is undone. */
-export const saveNow = async (key: string, before: string): Promise<boolean> => saveTook(await saveNowWhy(key, before));
-
-/** How a save on its own ended: "ok" the server has it (or nobody is signed in: only this browser keeps it); "changed" a
-    newer change of the key counts instead (made here meanwhile, or on another device: this browser took it); "refused"
-    for good (SAVE_REFUSED said why); "offline" the server could not be reached or can't take it now, nothing is kept;
-    "waiting" this tab may not send now: the change stays to go later. */
-export type SaveNowAnswer = "ok" | "changed" | "refused" | "offline" | "waiting";
-/** What saveNow answers for each */
-export const saveTook = (a: SaveNowAnswer) => a === "ok" || a === "changed";
-/* `now` with each field the change from `before` to `value` made, and nothing changed since, as it was; null when there is
-   none (or they are not saved objects) */
-function withoutChange(now: string, before: string, value: string): string | null {
-  try {
-    const [n, b, v] = [now, before, value].map((x) => asObject<Record<string, unknown>>(JSON.parse(x)));
-    if (!n || !b || !v) return null;
-    const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
-    const back = new Set([...Object.keys(b), ...Object.keys(v)].filter((k) => !same(b[k], v[k]) && same(n[k], v[k])));
-    if (!back.size) return null;
-    back.forEach((k) => (Object.hasOwn(b, k) ? (n[k] = b[k]) : delete n[k]));
-    return JSON.stringify(n);
-  } catch {
-    return null;
-  }
-}
-/** saveNow, with the reason */
-export async function saveNowWhy(key: string, before: string): Promise<SaveNowAnswer> {
-  const owner = signedInAs();
-  /* nobody signed in: only this browser keeps it */
-  if (!owner) return "ok";
-  if (!gate()) return "waiting";
-  listen();
-  const value = accountValue(key);
-  /* not here for want of room: never sent as a removal */
-  if (value === null && noRoomFor(key)) {
-    refused(NO_ROOM);
-    return "refused";
-  }
-  /* the change just pressed could not be kept here (storageFull said so): what is here is the value before it */
-  if (justFailed(key)) {
-    failedWrites.delete(key);
-    return "refused";
-  }
-  const mark = marks.get(key);
-  /* (nothing written now: what waits is the earlier change itself) */
-  const earlier = waitedBefore.get(key) === true || (value === before && mark !== undefined);
-  pending.delete(key);
-  const n = ++taken;
-  latest.set(key, n);
-  await onTheWay.get(key);
-  /* changed again meanwhile (another tab), or another account signed in: that save is the one that counts */
-  if (signedInAs() !== owner || pending.has(key) || latest.get(key) !== n) return "changed";
-  const set: Record<string, string> = value === null ? {} : { [key]: value };
-  const keep = new Set<string>();
-  const r = await put(set, value === null ? [key] : [], owner);
-  const o = outcome(r, set, owner, keep, value === null ? [key] : []);
-  /* refused for the store link in it: the rest of the setup goes again with the link the server has (or, when it can't
-     be asked, as it was before this save) */
-  if (linkRefused(r, set) && value !== null && !halted) {
-    const fixed = await takeBackSlug(owner, value, false);
-    if (fixed !== "newer" && !halted && signedInAs() === owner) {
-      const back = typeof fixed === "object" ? fixed.setup : before;
-      noteNotSaved(r?.result ?? "slug-taken", key, { kept: back, parts: ["slug"] });
-      replaceAccountValue(key, back, value);
-      queueSave(key, back);
-    } else if (fixed === "newer") settle(owner, key, mark);
-    return "refused";
-  }
-  /* the session is gone (or signed out while it went): the change waits in the outbox for this account's next sign-in */
-  if (halted || keep.has(key)) return "waiting";
-  /* no answer: the server may have kept it all the same. Asked, and when it has this very value it is saved. */
-  const there = o === "retry" ? await serverValue(key) : undefined;
-  if (there && signedInAs() === owner && !halted && (there.value === value || (value !== null && there.value !== null && sameButFiles(value, there.value)))) {
-    if (value !== null && there.value !== null && there.value !== value) replaceAccountValue(key, there.value, value);
-    if (LIST_KEYS.has(key) || VERSION_KEYS.has(key)) writeBases(owner, { [key]: baseOf(key, there.v, there.value) });
-    noteSaved(key, there.value, madeAt.get(mark ?? ""));
-    settle(owner, key, mark);
-    nothingWaits();
-    window.dispatchEvent(new CustomEvent(SAVES_CONFIRMED, { detail: [key] }));
-    return "ok";
-  }
-  /* not kept, with an earlier change under it still waiting: that one waits again, at once (the tab may close now). Not
-     when the store is not ready to sell: this change can't cause that alone, and outcome took the server's copy. */
-  if (o !== "ok" && earlier && r?.result !== "not-ready" && signedInAs() === owner && !pending.has(key) && marks.get(key) === mark) {
-    if (value !== null) replaceAccountValue(key, before, value);
-    queueSave(key, accountValue(key));
-    if (o === "retry") waiting(true);
-    return o === "stop" ? "refused" : "offline";
-  }
-  /* not kept, and he changed the key again since: that newer change goes on waiting, without this one in it (his setup,
-     saved from another page while its new link was on its way) */
-  if (o !== "ok" && value !== null && signedInAs() === owner && (pending.has(key) || marks.get(key) !== mark)) {
-    const now = accountValue(key);
-    const back = now === null ? null : withoutChange(now, before, value);
-    if (now !== null && back !== null && replaceAccountValue(key, back, now)) {
-      queueSave(key, back);
-      showAgain(key);
-      if (key === SETUP) window.dispatchEvent(new Event(SETUP));
-    }
-    return o === "stop" ? "refused" : "offline";
-  }
-  if (o === "ok") savedAs(r, key, value, madeAt.get(mark ?? ""));
-  /* kept, or not kept and not tried again (it is undone below): no longer waiting */
-  settle(owner, key, mark);
-  nothingWaits();
-  /* saved, but this key not as sent (its store link went to another store in the same second): said and put right above */
-  if (o === "ok") return r?.refused?.[key] ? "refused" : r?.stale?.[key] && r.stale[key].value !== value ? "changed" : "ok";
-  const why = o === "stop" ? "refused" : "offline";
-  /* a newer change of it since is not undone */
-  if (signedInAs() !== owner || marks.has(key) || pending.has(key)) return why;
-  const real = (there ?? (await serverValue(key)))?.value;
-  if (value !== null && !halted && signedInAs() === owner) replaceAccountValue(key, real ?? before, value);
-  return why;
 }
 
 /** The server's copy of one key, put in this browser when it has none (nothing is sent back), with its version for the

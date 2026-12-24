@@ -1,17 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { demoOffText, useDemo } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
 import { isPlatformPage, isSlug, slugDropped, slugDroppedText, slugProblem, type SlugProblem } from "./safe";
 import { reservedSlugError } from "./safeAccount";
-import { loadSetup, saveSetup, SETUP_KEY, type SavedSetup } from "./setup";
-import { SETUP_STEPS } from "./safeOrder";
+import { kindNow, send, undone, useKind } from "./store/memory";
+import { linkOp, STEP } from "./store/setup";
+import { KindFailed, notKept } from "./store/words";
 import { pushNotification } from "./notifications";
 import { useLeaveGuard } from "./leaveGuard";
-import { SAVE_REFUSED, saveNow, sendNow } from "./serverSync";
 import { StatefulButton } from "./StatefulButton";
 import { useSending } from "./useSending";
 import { merchantCall, onServer } from "./merchantApi";
@@ -24,9 +24,6 @@ import { storeIsLive } from "./storefront/storage";
 import { usePublicSettings } from "./platformPublic";
 import { StoreQrCard } from "./StoreQrCard";
 import { CustomDomainCard } from "./CustomDomainCard";
-
-/* the setup's link step (Onboarding LinkStep, the 3rd task): a link saved here counts as that step done */
-const LINK_STEP = 2;
 
 /* the undo note at the bottom (UndoToast.tsx) */
 const undoLink: Record<Lang, (s: string) => string> = { en: (s) => `Store link changed to ${s}`, ar: (s) => `تغيّر رابط المتجر إلى ${s}` };
@@ -67,7 +64,6 @@ const copy = {
     failed: "Couldn't save your store link. Check your connection and try again.",
     qrNote: "Changing the link changes your QR code; print the new one.",
     empty: "Type the link you want for your store, then press “Save”.",
-    lost: "Your store has no link right now, so visitors can't reach it. Choose a new one.",
     pageNow: "This link is now one of Bastah's own pages, so visitors can't reach your store at it. Choose another link.",
     warnTitle: "Change your store link?",
     warn: (from: string, to: string) =>
@@ -98,7 +94,6 @@ const copy = {
     failed: "تعذّر حفظ رابط متجرك. تحقق من اتصالك وحاول مرة أخرى.",
     qrNote: "تغيير الرابط يغيّر رمز QR، اطبع الرمز الجديد",
     empty: "اكتب الرابط الذي تريده لمتجرك، ثم اضغط «حفظ».",
-    lost: "ليس لمتجرك رابط الآن، لذلك لا يستطيع الزوار الوصول إليه. اختر رابطًا جديدًا.",
     pageNow: "أصبح هذا الرابط صفحة من صفحات بسطة، لذلك لا يصل الزوار إلى متجرك من خلاله. اختر رابطًا آخر.",
     warnTitle: "هل تريد تغيير رابط متجرك؟",
     warn: (from: string, to: string) =>
@@ -128,9 +123,10 @@ export function StoreLink() {
   const c = copy[lang];
   const qrOn = usePublicSettings().store_qr.on;
 
+  const kind = useKind("setup");
+  const { name, logo } = kind.value;
+  /* the link as he sees it here (his new one is chosen in its place), once his setup is known */
   const [slug, setSlug] = useState("");
-  const [name, setName] = useState("");
-  const [logo, setLogo] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const tour = useDemo();
   const [draft, setDraft] = useState("");
@@ -141,22 +137,19 @@ export function StoreLink() {
   const [dropped, setDropped] = useState(false);
   /* the new link he asked for, waiting for him to confirm it (a live store's old links stop working: testing S-2) */
   const [confirming, setConfirming] = useState("");
-  /* his setup's link step is done but the store has no link (another store took the same link at the same moment:
-     server/shops.ts syncShop took it out of his setup): he chooses a new one here, not in the setup again */
-  const [lost, setLost] = useState(false);
   const [check, setCheck] = useState<Check>({ slug: "", result: "checking" });
 
   usePageTitle(`${brandName(lang)} | ${c.title}`);
 
+  /* read, or changed elsewhere since: shown, unless he is typing another here */
+  const typing = useRef(false);
+  typing.current = ready && draft !== slug;
   useEffect(() => {
-    const s = loadSetup();
-    setSlug(s?.slug ?? "");
-    setDraft(s?.slug ?? "");
-    setName(s?.name ?? "");
-    setLogo(s?.logo || null);
-    setLost(!!s && !s.slug && s.done[2] === true);
+    if (kind.state !== "ready" || typing.current) return;
+    setSlug(kind.value.slug);
+    setDraft(kind.value.slug);
     setReady(true);
-  }, []);
+  }, [kind]);
 
   /* only this page shows the link: its undo goes when it closes */
   useEffect(() => () => dropUndos("store-link"), []);
@@ -227,43 +220,22 @@ export function StoreLink() {
   /* true once the link is kept */
   const keepSlug = async (v: string): Promise<boolean> => {
     const was = slug;
-    const server = onServer();
     setConfirming("");
-    /* no setup kept yet (he came here before opening the setup): an empty one, as the setup page starts it (its colour is
-       a saved store colour, the default offered to a new store: Lavender, Onboarding EMPTY_STORE) */
-    const s: SavedSetup = loadSetup() ?? { name: "", description: "", color: "#ae72ff", phone: "", slug: "", done: Array.from({ length: SETUP_STEPS }, () => false), product: null, shipping: null, pays: [] };
     /* a link saved here is the setup's link step done too (owner, 16 Dec 2026: he can choose it before the other steps) */
-    const stepWas = s.done[LINK_STEP] === true;
-    let before: string | null = null;
-    try {
-      before = localStorage.getItem(SETUP_KEY) ?? JSON.stringify(s);
-    } catch {
-      before = null;
+    const stepWas = kindNow("setup")?.done[STEP.link] === true;
+    const r = await send([linkOp(was, v)]);
+    if (r.result !== "ok") {
+      const code = r.result === "refused" ? r.code : "";
+      /* changed elsewhere: the link it has now is his current one, and what he typed stays */
+      if (r.result === "changed") setSlug(kindNow("setup")?.slug ?? was);
+      setSaveError(code === "slug-taken" ? `${c.taken} ${c.cant}` : code === "slug-reserved" ? `${r.result === "refused" && r.said?.held ? c.held : reservedSlugError[lang]} ${c.cant}` : notKept[lang][r.result]);
+      return false;
     }
-    /* no room to keep it here: nothing was sent, and the page says why (serverSync.ts storageFull) */
-    if (!saveSetup({ ...s, slug: v, done: s.done.map((d, i) => (i === LINK_STEP ? true : d)) })) return false;
-    /* on Bastah's server: sent at once, and "updated" only once the server kept it. Not kept (another store took it
-       meanwhile, a reserved name, no connection): this browser has the server's setup back (saveNow), the page keeps
-       the link it had and says why, so no refused link is left in his saved setup to refuse his later saves (testing S-3) */
-    if (server && before !== null) {
-      let refusedWhy = "";
-      const hear = (e: Event) => (refusedWhy = String((e as CustomEvent<unknown>).detail ?? ""));
-      window.addEventListener(SAVE_REFUSED, hear);
-      const kept = await saveNow(SETUP_KEY, before).finally(() => window.removeEventListener(SAVE_REFUSED, hear));
-      if (!kept) {
-        const back = loadSetup();
-        setSlug(back?.slug ?? was);
-        setLost(!!back && !back.slug && back.done[LINK_STEP] === true);
-        setSaveError(refusedWhy === "slug-taken" ? `${c.taken} ${c.cant}` : refusedWhy === "slug-reserved" ? `${reservedSlugError[lang]} ${c.cant}` : c.failed);
-        return false;
-      }
-    } else if ((await sendNow()) !== "ok") return false; /* kept in this browser, not on the server yet (it goes on its own: SaveNotice.tsx says so) */
     setSlug(v);
-    setLost(false);
     setSaveError("");
     setDropped(false);
     /* the step newly done: the same "you completed" note the setup page leaves (Onboarding finish) */
-    if (!stepWas) pushNotification("taskDone", { task: String(LINK_STEP) });
+    if (!stepWas) pushNotification("taskDone", { task: String(STEP.link) });
     /* PARITY: use <Toast> — the mock-up says «تم الحفظ» / "Saved" with the new address in a toast (html:1571); until the
        shared toasts land, the undo note below is the page's sign that it was saved */
     /* an Undo gives the store its link before back, unless the link changed again since or another store took the old one */
@@ -272,18 +244,14 @@ export function StoreLink() {
       scope: "store-link",
       label: (l) => undoLink[l](v),
       undo: async () => {
-        const now = loadSetup();
-        if (!now || now.slug !== v) return false;
-        if (onServer()) {
-          const r = await merchantCall(`/api/shop/slug?slug=${encodeURIComponent(was)}`, "GET");
-          if (!r || r.status >= 500 || r.status === 429) return "offline";
-          if (r.status !== 200 || r.data.result !== "available") return false;
+        const back = await send([linkOp(v, was)]);
+        if (back.result === "refused" && (back.code === "slug-taken" || back.code === "slug-reserved")) return false;
+        if (back.result === "ok") {
+          setSlug(was);
+          setDraft(was);
+          setSaveError("");
         }
-        if (!saveSetup({ ...now, slug: was })) return "refused";
-        setSlug(was);
-        setDraft(was);
-        setSaveError("");
-        return true;
+        return undone(back);
       },
     });
     return true;
@@ -316,9 +284,10 @@ export function StoreLink() {
               <h2 className="mb-3 text-base font-semibold">{c.current}</h2>
               {/* a link taken before it became a page of the platform (safe.ts PAGES_ADDED_LATER): kept, but it can't be reached */}
               {!tour && ready && slug && !changed && isPlatformPage(slug) && <p className="mb-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700">{c.pageNow}</p>}
-              {!tour && lost && !changed && <p className="mb-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700">{c.lost}</p>}
-              {!ready ? (
-                /* the link is read from this browser in a moment: its box's shape meanwhile, not a blank card */
+              {!ready && kind.state === "failed" ? (
+                <KindFailed lang={lang} />
+              ) : !ready ? (
+                /* the link is on its way: its box's shape meanwhile, not a blank card */
                 <Skeleton className="h-12 w-full rounded-[14px]" />
               ) : (
                 <>
@@ -411,7 +380,7 @@ export function StoreLink() {
           {/* the store's QR code: Diwan can switch the card off (platform setting store_qr). It is the saved link's code:
               a link typed but not saved yet is not his, so no code for it is offered to print */}
           {qrOn && ready && slug && isSlug(slug) && (
-            <StoreQrCard slug={slug} name={name} logo={logo} lang={lang} className="lg:col-span-5" />
+            <StoreQrCard slug={slug} name={name} logo={logo || null} lang={lang} className="lg:col-span-5" />
           )}
         </div>
       </main>

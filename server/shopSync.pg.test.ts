@@ -117,9 +117,9 @@ describe.skipIf(!ok)("the shops row on a local Postgres", () => {
       expect(await locks()).toBe(0);
     }
     hook = { match: /pg_advisory_unlock\(71004/, then: fail };
-    await expect(syncShopLocked(s.id)).resolves.toBeNull();
+    await expect(syncShopLocked(s.id)).resolves.toBeUndefined();
     await wait(100);
     expect(await locks()).toBe(0);
-    await expect(syncShopLocked(s.id)).resolves.toBeNull();
+    await expect(syncShopLocked(s.id)).resolves.toBeUndefined();
   }, 20_000);
 });
