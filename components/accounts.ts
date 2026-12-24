@@ -51,14 +51,18 @@ function markTabHadAccount() {
   }
 }
 
+/* The profile this tab keeps of its account */
+function tabProfile(): Partial<PublicAccount> | null {
+  try {
+    return JSON.parse(pageTab.getItem("seen-account-profile") ?? "null") as Partial<PublicAccount> | null;
+  } catch {
+    return null;
+  }
+}
 /* The email of the account this tab's profile names (the browser may no longer name one) */
 function profileEmail(): string {
-  try {
-    const p = JSON.parse(pageTab.getItem("seen-account-profile") ?? "null") as { email?: unknown } | null;
-    return typeof p?.email === "string" ? p.email : "";
-  } catch {
-    return "";
-  }
+  const email = tabProfile()?.email;
+  return typeof email === "string" ? email : "";
 }
 
 /* A log out forgets the profile, so this tab no longer names the account (tabHadAccount) */
@@ -494,7 +498,7 @@ async function checkSession(lost = false) {
     if (window.location.pathname !== SUSPENDED_PATH) window.location.href = SUSPENDED_PATH;
     return;
   }
-  if (me && me.status === 200 && me.reply.account?.email === email) {
+  if (me?.status === 200 && (me.reply.account?.email === email || movedTo(email, me.reply.account))) {
     /* still (or again) this account's */
     if (lost) goOn();
     return;
@@ -502,6 +506,30 @@ async function checkSession(lost = false) {
   /* can't tell (offline, the server restarting): carry on, unless a save was just refused for it */
   if (!lost && (!me || (me.status !== 401 && me.status !== 200))) return;
   leaveForSignIn(byOtherDevice(me));
+}
+
+const digitsOf = (v: unknown) => (typeof v === "string" ? v.replace(/\D/g, "") : "");
+/* The same account under its new email: this tab goes by it from here on, and so does what this browser keeps for it */
+function takeNewEmail(mine: string, account: PublicAccount) {
+  signInAs(account.email, { renamed: true });
+  renameKept(mine, account.email);
+  /* the settings page and setup show the profile's */
+  try {
+    pageTab.setItem("seen-account-profile", JSON.stringify({ ...(tabProfile() ?? account), email: account.email }));
+  } catch {
+    /* storage blocked */
+  }
+}
+/* The session names another email than this tab. With this tab's own mobile number it is the same account (a mobile belongs
+   to one account only): it moved to its new email, and the answer that said so was lost (Settings.tsx confirmNewEmail). The
+   tab takes the new one, and the same code typed again hears "ok". */
+function movedTo(mine: string, account?: PublicAccount): boolean {
+  const mark = browserAccount();
+  if (!account || (mark !== mine && mark !== account.email)) return false;
+  const phone = digitsOf(tabProfile()?.phone);
+  if (!phone || digitsOf(account.phone) !== phone) return false;
+  takeNewEmail(mine, account);
+  return true;
 }
 
 /* Another tab named a new email for the browser: someone else signed in there, or this same account took a new email
@@ -513,31 +541,16 @@ async function checkSession(lost = false) {
    new email. Anything else (another account, no answer, a mobile also changed meanwhile): this tab leaves for sign-in,
    as before. Nothing is sent while the server is asked (a change named by the old email would be refused as another
    account's). */
-const digitsOf = (v: unknown) => (typeof v === "string" ? v.replace(/\D/g, "") : "");
 async function followOrLeave(mine: string, now: string) {
   const resume = pauseSending();
   try {
-    let profile: Partial<PublicAccount> | null = null;
-    try {
-      profile = JSON.parse(pageTab.getItem("seen-account-profile") ?? "null") as Partial<PublicAccount> | null;
-    } catch {
-      /* storage blocked */
-    }
-    const myPhone = digitsOf(profile?.phone);
+    const myPhone = digitsOf(tabProfile()?.phone);
     const idle = tabState() === "inactive";
     const me = myPhone || idle ? await call("/api/auth/me", "GET") : null;
     if (leaving || signedInAs() !== mine) return;
     const account = me?.status === 200 ? me.reply.account : undefined;
     if (browserAccount() === now && account?.email === now && (myPhone ? digitsOf(account.phone) === myPhone : idle)) {
-      signInAs(now, { renamed: true });
-      renameKept(mine, now);
-      /* this tab's profile names the new email too (the settings page and setup show it) */
-      try {
-        pageTab.setItem("seen-account-profile", JSON.stringify(profile ? { ...profile, email: now } : account));
-      } catch {
-        /* storage blocked */
-      }
-      return;
+      return takeNewEmail(mine, account);
     }
     leaveForSignIn();
   } finally {
@@ -630,6 +643,7 @@ export async function syncOnOpen() {
     if (window.location.pathname !== SUSPENDED_PATH) window.location.href = SUSPENDED_PATH;
     return;
   }
+  if (me.status === 200 && movedTo(email, me.reply.account)) return goOn();
   if (me.status === 401 || me.reply.account?.email !== email) {
     /* the session ran out or belongs to someone else: sign out here too, and on a dashboard page go sign in again
        rather than show an empty store */

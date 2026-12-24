@@ -42,8 +42,10 @@ let onLost: (() => void) | null = null;
 export const whenSignedOut = (fn: () => void) => {
   onLost = fn;
 };
-/** A read or a change of this tab was answered "signed out" or "other account" */
+/** A read or a change of this tab was answered "signed out" or "other account". Nobody is signed in here any more: it was
+    asked before he logged out, and a guest in the same tab goes on. */
 export function lostSession(): void {
+  if (!signedInAs()) return;
   stopSending();
   if (onLost) onLost();
   else void bounceIfSuspended();

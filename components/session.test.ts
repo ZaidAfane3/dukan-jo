@@ -31,7 +31,10 @@ beforeEach(async () => {
   s = await import("./session");
 });
 
-it("a lost session stops this tab until someone signs in; an inactive tab may not send either way", () => {
+const signIn = async () => (await import("./demoSandbox")).signInAs("a@x.com");
+
+it("a lost session stops this tab until someone signs in; an inactive tab may not send either way", async () => {
+  await signIn();
   const lost = vi.fn();
   s.whenSignedOut(lost);
   expect([s.maySend(), s.leaveUnasked()]).toEqual([true, false]);
@@ -44,7 +47,8 @@ it("a lost session stops this tab until someone signs in; an inactive tab may no
   expect([s.stopped(), s.maySend()]).toEqual([false, false]);
 });
 
-it("while the email changes nothing goes; its end never lets a tab send whose session was lost meanwhile", () => {
+it("while the email changes nothing goes; its end never lets a tab send whose session was lost meanwhile", async () => {
+  await signIn();
   const [resume, again] = [s.pauseSending(), s.pauseSending()];
   expect([s.stopped(), s.maySend(), s.leaveUnasked()]).toEqual([true, false, false]);
   resume();
