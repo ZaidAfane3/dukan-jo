@@ -83,6 +83,12 @@ export async function notify(accountId: string | number, kind: NotifyKind, param
   if (!q && o.email !== false) emailNotice(accountId, kind, params, r?.rows?.[0]?.id as string | number | undefined);
 }
 
+/** A new order's bell notice says the order as its customer corrected it (server/storeOrders.ts placeStoreOrder): the same
+    notice, never a second one */
+export async function correctOrderNotice(accountId: string, params: Record<string, string | number> & { number: number }, q: { query: (sql: string, values: unknown[]) => Promise<unknown> }): Promise<void> {
+  await q.query(`UPDATE notifications SET params = $3 WHERE account_id = $1 AND kind = 'orderPlaced' AND params->>'number' = $2`, [accountId, String(params.number), JSON.stringify(sealParams(params))]);
+}
+
 /** The email of a notice (for the kinds that have one), for a caller that wrote it inside its own transaction: call it
     after that transaction's COMMIT. Never waits and never throws. */
 export function emailNotice(accountId: string | number, kind: NotifyKind, params: Record<string, string | number> = {}, noticeId?: string | number): void {

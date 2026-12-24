@@ -43,15 +43,19 @@ import {
   type PricedLine,
   type Sellable,
   inBin,
+  visitorEmail,
 } from "@/components/safeOrder";
+import { savedMobile } from "@/components/phone";
 import { ORDER_NUMBER_KEY } from "@/components/orderNumbers";
 import { nextNumber } from "@/components/store/ownOrders";
 import { courierApproved } from "./courierProof";
 import { blind, open, plainDeep, plainText, seal } from "./crypto";
 import { db } from "./db";
-import { emailNotice, emailStockNotices, notify } from "./notify";
+import { correctOrderNotice, emailNotice, emailStockNotices, notify } from "./notify";
 import { orderNoticeSoon, orderReceivedSoon } from "./orderNotices";
 import { invoiceEmailSoon } from "./invoiceEmails";
+import { orderForEmail } from "./orderEmailData";
+import { maskPhone } from "./whatsapp";
 import { cartsRecovered } from "./storeCarts";
 import { findNextCode, giveNextCode, nextCodeComes, nextCodeFor, nextCodesFollowOrder, usableNextCode, useNextCode, type NextCode } from "./nextOrderCodes";
 import { noteShopperOrder, shopperReady } from "./shoppers";
@@ -194,6 +198,9 @@ export type PlacedOrder = {
   /* a next-order coupon ran when it was placed: the customer gets his code for his next order once this order is
      delivered (server/nextOrderCodes.ts), which the thank-you page says; left out when none ran */
   nextLater?: boolean;
+  /* the mobile and email on the order, when they aren't the ones he sent now (a correction it couldn't take): what the
+     thank-you says instead of what he typed. One he didn't send is partly hidden, as only the key was given for it. */
+  contact?: { phone: string; email: string };
 };
 
 /** What the cart works the delivery and the discount out from, as the store has them now: sent back with a "changed"
@@ -281,10 +288,20 @@ export type PlaceResult =
   | { status: 409; body: { result: "too-big" } }
   | { status: 200; body: { result: "ok"; order: PlacedOrder } };
 
-/** The order a checkout's key placed at this store, as the checkout shows it, or null */
-async function orderByAttempt(c: PoolClient, account: string, key: string): Promise<PlacedOrder | null> {
+/* PlacedOrder contact: `sent` is the customer as he sent it now */
+function contactUnlike(phone: string, email: string, sent: unknown): PlacedOrder["contact"] {
+  if (!isObj(sent)) return undefined;
+  const typed = { phone: typeof sent.phone === "string" ? sent.phone : "", email: typeof sent.email === "string" ? sent.email : "" };
+  const same = { phone: savedMobile(typed.phone) === phone, email: visitorEmail(typed.email) === email };
+  if (same.phone && same.email) return undefined;
+  return { phone: same.phone ? typed.phone.trim() : phone && maskPhone(phone), email: same.email ? email : maskEmail(email) };
+}
+
+/** The order a checkout's key placed at this store, as the checkout shows it, or null. `sent`: the customer's details
+    as this send has them (PlacedOrder contact). */
+async function orderByAttempt(c: PoolClient, account: string, key: string, sent?: unknown): Promise<PlacedOrder | null> {
   const done = await c.query(
-    `SELECT number, items, subtotal, discount, delivery_fee, total, coupon, discounts, fulfil, payment_method, status, ship_by, ship_level, ship_speed, next_coupon, fee_open FROM store_orders WHERE account_id = $1 AND attempt_key = $2`,
+    `SELECT number, items, subtotal, discount, delivery_fee, total, coupon, discounts, fulfil, payment_method, status, ship_by, ship_level, ship_speed, next_coupon, fee_open, customer_phone, customer_email FROM store_orders WHERE account_id = $1 AND attempt_key = $2`,
     [account, key],
   );
   const o = done.rows[0];
@@ -292,7 +309,8 @@ async function orderByAttempt(c: PoolClient, account: string, key: string): Prom
   const items = (Array.isArray(o.items) ? o.items : []).map((it: Record<string, unknown>) => ({ id: Number(it.id), name: String(it.name ?? ""), ...lineNames(it), qty: Number(it.qty), price: Number(it.price), ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(lineColour(it.colour) ? { colour: lineColour(it.colour) as LineColour } : {}) }));
   /* its code still comes on delivery: its next-order coupon is still on (server/nextOrderCodes.ts nextCodeComes) */
   const later = await nextCodeComes(c, account, typeof o.next_coupon === "string" ? o.next_coupon : null);
-  return { number: Number(o.number), items, subtotal: Number(o.subtotal), discount: Number(o.discount), delivery: Number(o.delivery_fee), total: Number(o.total), coupon: o.coupon ?? null, ...(appliedOf(o.discounts).length ? { discounts: appliedOf(o.discounts) } : {}), fulfil: o.fulfil === "pickup" && o.ship_by !== "none" ? "pickup" : "delivery", pay: o.payment_method as Payment, feeOpen: o.fee_open === true, ...(o.ship_by === "dukkan" ? { speed: levelOf(o.ship_level) } : {}), ...ownOptionOf(o.ship_speed), ...(later ? { nextLater: true } : {}) };
+  const contact = contactUnlike(open(o.customer_phone) ?? "", open(o.customer_email) ?? "", sent);
+  return { number: Number(o.number), items, subtotal: Number(o.subtotal), discount: Number(o.discount), delivery: Number(o.delivery_fee), total: Number(o.total), coupon: o.coupon ?? null, ...(appliedOf(o.discounts).length ? { discounts: appliedOf(o.discounts) } : {}), fulfil: o.fulfil === "pickup" && o.ship_by !== "none" ? "pickup" : "delivery", pay: o.payment_method as Payment, feeOpen: o.fee_open === true, ...(o.ship_by === "dukkan" ? { speed: levelOf(o.ship_level) } : {}), ...ownOptionOf(o.ship_speed), ...(later ? { nextLater: true } : {}), ...(contact ? { contact } : {}) };
 }
 
 /** His own courier's option kept on an order (ship_speed): its id and name, or nothing (standard, or not his courier) */
@@ -307,14 +325,14 @@ function ownOptionOf(v: unknown): { speed?: string; speedName?: Bi } {
 export const levelOf = (v: unknown): ShipLevel => (SHIP_LEVELS.includes(v as ShipLevel) ? (v as ShipLevel) : "standard");
 
 /** Whether the order a checkout's key was sent with got in (a page reloaded while it was on its way: Cart keptAttempt).
-    Only reads: nothing is placed. */
-export async function findStoreAttempt(slug: unknown, key: unknown): Promise<{ status: 200; body: { result: "ok"; order: PlacedOrder } | { result: "not-placed" } } | { status: 400 | 404; body: { result: "invalid" | "none" } }> {
+    `sent`: his details as the page holds them (PlacedOrder contact). Only reads: nothing is placed. */
+export async function findStoreAttempt(slug: unknown, key: unknown, sent?: unknown): Promise<{ status: 200; body: { result: "ok"; order: PlacedOrder } | { result: "not-placed" } } | { status: 400 | 404; body: { result: "invalid" | "none" } }> {
   if (typeof key !== "string" || !ATTEMPT.test(key)) return { status: 400, body: { result: "invalid" } };
   const c = await (await db()).connect();
   try {
     const shop = await findShop(c, slug);
     if (!shop) return { status: 404, body: { result: "none" } };
-    const o = await orderByAttempt(c, shop.account_id, key);
+    const o = await orderByAttempt(c, shop.account_id, key, sent);
     return { status: 200, body: o ? { result: "ok", order: o } : { result: "not-placed" } };
   } finally {
     c.release();
@@ -345,8 +363,8 @@ const linesMark = (lines: unknown[]) =>
   lines.flatMap((l) => (isObj(l) ? [[Number(l.id), l.size || "", isObj(l.colour) ? l.colour.id : l.colour || "", Number(l.qty)].join("|")] : [])).sort().join("\n");
 
 /** Places a customer's order on the store at `slug`. `body`: { lines: [{ id, qty, size }], customer: { name, phone,
-    email, contact, city, address, note, fulfil, pay }, coupon?, expect?, attempt?, cart?, lang? } where `expect` is the total the customer was shown:
-    when the store's prices or terms changed since, nothing is placed and the cart is answered again; `attempt` is the
+    email, contact, city, address, note, fulfil, pay }, coupon?, expect?, feeOpen?, attempt?, cart?, lang? } where `expect` is the total the customer was shown
+    and `feeOpen` whether it said the store confirms the delivery fee: when the store's prices or terms changed since, nothing is placed and the cart is answered again; `attempt` is the
     checkout's own key (see above); `cart` is the key of the basket the cart keeps on the server (server/storeCarts.ts); `lang` the language the customer shops in ("ar" / "en", his order emails' language). `client`: run inside that open transaction (for tests); otherwise the order has its
     own. `account`: the store's, when the caller has found it already. */
 export async function placeStoreOrder(slug: unknown, body: Record<string, unknown>, client?: PoolClient, account?: string): Promise<PlaceResult> {
@@ -504,9 +522,12 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const waived = waivedFee({ ships, fulfil: v.fulfil, free: freeByCoupon, fee });
     const total = roundFils(priced.subtotal - discount + delivery);
     if (total > ORDER_LIMITS.total) return { status: 409, body: { result: "too-big" } };
-    /* the customer was shown another total (a price or the delivery changed since the page opened): he looks again */
+    /* no fee in the total because his own courier has none set (not free by his offer or a coupon): the store confirms it */
+    const feeOpen = ships && fee === null && delivery === 0 && v.fulfil === "delivery" && !freeByCoupon;
+    /* the customer was shown another total (a price or the delivery changed since the page opened): he looks again. The
+       same when he was shown free delivery and the store would still ask for its fee: the total alone is then the same. */
     const expect = typeof body.expect === "number" && Number.isFinite(body.expect) ? body.expect : null;
-    if (expect !== null && Math.abs(expect - total) > 0.0005) return { status: 409, body: { result: "changed", items: priced.items, total, terms, clock: storeClock() } };
+    if ((expect !== null && Math.abs(expect - total) > 0.0005) || (typeof body.feeOpen === "boolean" && body.feeOpen !== feeOpen)) return { status: 409, body: { result: "changed", items: priced.items, total, terms, clock: storeClock() } };
 
     /* the order number goes on from the last number the shop ever gave (components/orderNumbers.ts: never lowered by a
        deletion), the shop's own orders (those he added by hand or from his preview) and its earlier store orders, so the
@@ -535,8 +556,6 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        Ship > Orders) */
     /* who takes it to the customer; nothing to deliver (A2: only codes, services...): nobody, so it never reaches
        Bastah Ship's To deliver list */
-    /* no fee in the total because his own courier has none set (not free by his offer or a coupon): the store confirms it */
-    const feeOpen = ships && fee === null && delivery === 0 && v.fulfil === "delivery" && !freeByCoupon;
     const shipBy = !ships ? "none" : v.fulfil === "pickup" ? "pickup" : checkoutShipMode(setup) === "own" ? "own" : checkoutShipMode(setup) === "seen" ? "dukkan" : "none";
     /* nothing to deliver is never kept as a pickup, whatever he picked (or the cart kept) before: ship_by 'none' says it */
     const fulfil = ships ? v.fulfil : "delivery";
@@ -619,7 +638,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       const freeUsed = await noteFreeUsed(id, c);
       if (freeUsed.length) after.free = () => freeUsedNotice(freeUsed);
       after.notice = () => emailNotice(id, "orderPlaced", { number, total: keptMoney(total), ...how });
-    }
+    } else await correctOrderNotice(id, { number, total: keptMoney(total), name: v.customer, ...how }, c);
     /* and the customer's «وصلنا طلبك» email, when he gave his email (server/orderNotices.ts: Diwan's and the merchant's
        switches for it, once per order) */
     const orderId = inserted.rows[0]?.id;
@@ -632,18 +651,29 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
 
   /* An earlier send of this checkout got in and its answer was lost, so he may have corrected something since (his address,
      his mobile, the delivery speed): the same products, still waiting for the merchant, take what he sent now, priced as he
-     was shown. Its discounts' uses are given back first, as they are counted again. Null: it stays as it is (confirmed,
-     other products now, or what he sent now can't be placed). */
+     was shown. Its discounts' uses are given back first, as they are counted again. A refusal his next press can get past
+     (another total, a code, a choice the store no longer has) is the answer: he sees why and presses again, still one
+     order. Null: it stays as it is (confirmed, other products now, sold out or the store closed since), and the answer
+     says who it reaches (PlacedOrder contact). */
   const putRight = async (c: PoolClient, shop: Shop, o: PlacedOrder): Promise<PlaceResult | null> => {
     const id = shop.account_id;
     const waiting = await c.query(`SELECT 1 FROM store_orders WHERE account_id = $1 AND number = $2 AND status = 'pending' AND payment_status = 'test' AND NOT stock_taken AND archived_at IS NULL FOR UPDATE`, [id, o.number]);
     if (!waiting.rows.length || linesMark(o.items) !== linesMark(lines)) return null;
+    /* what the customer's «وصلنا طلبك» email says of it */
+    const mail = async () => JSON.stringify(await orderForEmail(c, id, { number: o.number }, "", "customer"));
+    const told = await mail();
     await c.query("SAVEPOINT put_right");
     if (o.discounts?.length) await countUses(c, id, [{ ids: o.discounts.map((d) => d.id), by: -1 }]);
     await nextCodesFollowOrder(c, id, o.number, o.coupon, false);
     const r = await put(c, shop, o);
     await c.query(r.status === 200 ? "RELEASE SAVEPOINT put_right" : "ROLLBACK TO SAVEPOINT put_right");
-    return r.status === 200 ? r : null;
+    if (r.status === 200) {
+      /* corrected: that email goes once more, as the order is now and to the address it has now */
+      if ((await mail()) !== told) await c.query(`DELETE FROM store_order_notices_sent n USING store_orders o WHERE o.account_id = $1 AND o.number = $2 AND n.order_id = o.id AND n.step = 'received'`, [id, o.number]);
+      return r;
+    }
+    const b = r.body;
+    return b.result === "coupon" || b.result === "invalid" || (b.result === "changed" && b.total !== undefined) || (b.result === "no-delivery" && b.pickup) ? r : null;
   };
 
   const placed = await inTransaction(client, store, async (c): Promise<PlaceResult> => {
@@ -656,7 +686,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     if (!shop) return { status: 404, body: { result: "none" } };
     /* this checkout's order is already in (its answer was lost): that order again, whatever changed since */
     for (const key of [attempt, ...previous]) {
-      const o = key ? await orderByAttempt(c, shop.account_id, key) : null;
+      const o = key ? await orderByAttempt(c, shop.account_id, key, body.customer) : null;
       if (o) return (key !== attempt && (await putRight(c, shop, o))) || { status: 200, body: { result: "ok", order: o } };
     }
     return put(c, shop, null);

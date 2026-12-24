@@ -4,7 +4,7 @@ import { inboxKey } from "@/components/safeOrder";
 import { answer, reserveTry, sameOrigin, storeForLimits, storeKey, tooMany, readJsonOr, unreadable } from "@/server/auth";
 import { formProblems } from "@/server/forms";
 import { STORE_ORDERS_HOUR, storeBusy } from "@/server/storeBusy";
-import { findStoreAttempt, placeStoreOrder, previousAttempts, type PlaceResult } from "@/server/storeOrders";
+import { findStoreAttempt, placeStoreOrder, previousAttempts, type PlacedOrder, type PlaceResult } from "@/server/storeOrders";
 import { couponTry } from "@/server/couponGuesses";
 import { nameFromOwnOrder } from "@/server/shoppers";
 
@@ -37,20 +37,26 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     const bad = formProblems("storeOrder", read.body);
     if (bad) return answer({ result: "invalid", fields: bad }, 400);
     const body = read.body;
-    /* { lookup: <key> }: only asks whether the order sent with that key got in (a reloaded checkout), places nothing */
+    /* { lookup: <key>, customer? }: only asks whether the order sent with that key got in (a reloaded checkout), places nothing */
     if (typeof body.lookup === "string") {
-      const r = await findStoreAttempt(p.slug, body.lookup);
+      const r = await findStoreAttempt(p.slug, body.lookup, body.customer);
       return answer(r.body, r.status);
     }
     /* a checkout sent again (its answer was lost, or the page was reloaded): its order, if it got in, comes back before
-       the order limits below, and doesn't count again */
+       the order limits below, and doesn't count again. One changed since (its order got in under an earlier key) goes on:
+       placeStoreOrder writes the corrections on that order. It takes the same limits, as it may send an email to a new
+       address, but past them he gets his order as it is, never a refusal. */
+    let before: PlacedOrder | null = null;
     for (const key of [body.attempt, ...previousAttempts(body.previous, body.attempt)]) {
-      if (typeof key !== "string") continue;
-      const before = await findStoreAttempt(p.slug, key);
-      if (before.status === 200 && before.body.result === "ok") return answer(before.body, 200);
+      const { body: found } = await findStoreAttempt(p.slug, key, body.customer);
+      if (found.result !== "ok") continue;
+      if (key === body.attempt) return answer(found, 200);
+      before = found.order;
+      break;
     }
+    const slowDown = () => (before ? answer({ result: "ok", order: before }, 200) : answer({ result: "slow-down" }, 429));
     /* per visitor, for placing an order: enough for a team testing from one office, too few to empty a store */
-    if (tooMany(req, "store-order", 20, 15)) return answer({ result: "slow-down" }, 429);
+    if (tooMany(req, "store-order", 20, 15)) return slowDown();
     /* the store first: nothing below is counted for a link name no store has (server/auth.ts storeForLimits) */
     const shop = await storeForLimits(p.slug);
     if (!shop) return answer({ result: "none" }, 404);
@@ -82,7 +88,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
        the order, so the cart takes the code off and he places it without */
     if (!codeTry) return answer({ result: "coupon", why: "slow" }, 409);
     /* 1,000 orders an hour per store (owner decision, 4 Dec): far above a real store's busiest hour, still a ceiling for a flood */
-    const backShop = reserveTry(shopKey, STORE_ORDERS_HOUR, 60);
+    /* (a correction is no new order) */
+    const backShop = before ? nothing : reserveTry(shopKey, STORE_ORDERS_HOUR, 60);
     /* the store's own allowance is used up by every customer together (PERF-008): "store-busy", not "slow-down", which the
        checkout says as "too many orders were sent from here". The merchant (bell) and Diwan (activity log) are told, once
        an hour, without the customer's answer waiting for it (server/storeBusy.ts) */
@@ -98,7 +105,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
       backShop();
       if (backPhone) backPhone();
       if (backMail) backMail();
-      return answer({ result: "slow-down" }, 429);
+      return slowDown();
     }
     let r: PlaceResult | null = null;
     try {

@@ -64,8 +64,8 @@ describe.skipIf(!ok)("an order found again by its checkout's key", () => {
     expect([none, open(o.address), open(o.city), open(o.customer_phone), o.attempt_key, o.status]).toEqual([[], "Street 7, gate 2", "Irbid", "+962792222222", k1, "pending"]);
     expect(JSON.parse((await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-coupons'`, [id])).rows[0].value)[0].used).toBe(1);
     expect(Number((await pool.query(`SELECT count(*) FROM notifications WHERE account_id = $1 AND kind = 'orderPlaced'`, [id])).rows[0].count)).toBe(1);
-    /* what can't be placed changes nothing of it, and he still gets his order */
-    expect((await place(slug, k3, "delivery", [k1, k2], 1, { address: "" }, { coupon: "OUD1" })).body).toMatchObject({ result: "ok", order: { number: o.number } });
+    /* what can't be placed changes nothing of it, and he is told which field to fix */
+    expect((await place(slug, k3, "delivery", [k1, k2], 1, { address: "" }, { coupon: "OUD1" })).body).toMatchObject({ result: "invalid", fields: ["address"] });
     expect(open((await order())[0].address)).toBe("Street 7, gate 2");
     /* confirmed: the merchant works on it as it is */
     await pool.query(`UPDATE store_orders SET status = 'processing' WHERE account_id = $1`, [id]);

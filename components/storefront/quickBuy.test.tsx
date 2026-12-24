@@ -50,16 +50,18 @@ vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "v
 vi.stubGlobal("localStorage", local);
 vi.stubGlobal("sessionStorage", tab);
 
-type Sent = { lines?: { id: number }[]; attempt?: string; previous?: string[]; lookup?: string };
+type Sent = { lines?: { id: number }[]; attempt?: string; previous?: string[]; lookup?: string; feeOpen?: boolean; customer?: { phone?: string; email?: string } };
 /* the server: the orders that are in, by their key. `lost`: their answers do not come back. */
 let sent: Sent[];
 let placed: Map<string, { number: number; id: number }>;
 let lost: boolean;
+/* who the order reaches, when it isn't who he typed (server/storeOrders.ts PlacedOrder contact) */
+let contact: { phone: string; email: string } | undefined;
 vi.stubGlobal("fetch", async (url: string, o?: { body?: string }) => {
   if (!url.endsWith("/orders")) return new Response("{}", { status: 404 });
   const b = JSON.parse(o?.body ?? "{}") as Sent;
   sent.push(b);
-  const said = (x?: { number: number; id: number }) => new Response(JSON.stringify(x ? { result: "ok", order: { number: x.number, total: 5, items: [{ id: x.id, name: `P${x.id}`, qty: 1, price: 5 }] } } : { result: "not-placed" }));
+  const said = (x?: { number: number; id: number }) => new Response(JSON.stringify(x ? { result: "ok", order: { number: x.number, total: 5, items: [{ id: x.id, name: `P${x.id}`, qty: 1, price: 5 }], contact } } : { result: "not-placed" }));
   if (b.lookup) return said(placed.get(b.lookup));
   const had = [b.attempt, ...(b.previous ?? [])].flatMap((k) => placed.get(k ?? "") ?? []);
   if (!had.length) placed.set(b.attempt ?? "", { number: 1001 + placed.size, id: b.lines?.[0].id ?? 0 });
@@ -99,7 +101,34 @@ beforeEach(() => {
   local.clear();
   tab.clear();
   local.setItem("bastah-details:s", JSON.stringify({ name: "Sara Ali", phone: "0791234567" }));
-  [sent, placed, lost] = [[], new Map(), true];
+  [sent, placed, lost, contact] = [[], new Map(), true, undefined];
+});
+
+describe("who the thank-you says the order reaches", () => {
+  it("is who he typed; the order's own when it could not take his correction", async () => {
+    lost = false;
+    expect(await buy(1)).toContain("0791234567");
+    reload();
+    tab.clear();
+    contact = { phone: "+962 7• ••• •111", email: "" };
+    const page = await buy(2);
+    expect(page).toContain("+962 7• ••• •111");
+    expect(page).not.toContain("0791234567");
+    /* and the server is told whether he was shown a fee the store confirms */
+    expect(sent.map((b) => b.feeOpen)).toEqual([false, false]);
+  });
+
+  it("is the order's own on a reloaded page too, which asks with what it holds", async () => {
+    await buy(1);
+    contact = { phone: "+962 7• ••• •111", email: "" };
+    reload();
+    draw(null);
+    await settle();
+    const page = words(draw(null));
+    expect(page).toContain("+962 7• ••• •111");
+    expect(page).not.toContain("0791234567");
+    expect(sent.filter((b) => b.lookup).map((b) => b.customer?.phone)).toEqual(["0791234567"]);
+  });
 });
 
 describe("Buy it now, its answer lost", () => {

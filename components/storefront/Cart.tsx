@@ -154,7 +154,7 @@ function keepDetails(slug: string, form: Record<(typeof DETAIL_KEYS)[number], st
 }
 
 /* the server's answer for an order that is in (POST /api/public/store/<link>/orders) */
-type PlacedAnswer = { number: number; items: PricedLine[]; total: number; subtotal?: number; discount?: number; delivery?: number; coupon?: string | null; pay?: unknown; /* every discount it got (server/storeOrders.ts PlacedOrder) */ discounts?: unknown; fulfil?: string; feeOpen?: boolean; speed?: string; speedName?: unknown; /* its next-order code comes on delivery (server/storeOrders.ts PlacedOrder) */ nextLater?: unknown };
+type PlacedAnswer = { number: number; items: PricedLine[]; total: number; subtotal?: number; discount?: number; delivery?: number; coupon?: string | null; pay?: unknown; /* every discount it got (server/storeOrders.ts PlacedOrder) */ discounts?: unknown; fulfil?: string; feeOpen?: boolean; speed?: string; speedName?: unknown; /* its next-order code comes on delivery (server/storeOrders.ts PlacedOrder) */ nextLater?: unknown; /* who the order reaches, when it isn't who he typed now (the same) */ contact?: unknown };
 
 /* how long one send of an order may take before it is given up (and sent once more with the same key) */
 const SEND_TIMEOUT = 20_000;
@@ -350,7 +350,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* each send that got no answer, the latest first: the first one that got in is the thank-you */
   const lookUp = (from: Checkout, keys: readonly SentKey[], c: Record<string, unknown>) => {
     const ask = (key: string) =>
-      sendChange(`/api/public/store/${encodeURIComponent(orderTo ?? "")}/orders`, "POST", { lookup: key }, { fresh: true }).then((r) => (r.ok ? (r.data as { result?: string; order?: PlacedAnswer } | null) : null));
+      sendChange(`/api/public/store/${encodeURIComponent(orderTo ?? "")}/orders`, "POST", { lookup: key, customer: { phone: str(c.phone, 20), email: str(c.email, ORDER_LIMITS.email) } }, { fresh: true }).then((r) => (r.ok ? (r.data as { result?: string; order?: PlacedAnswer } | null) : null));
     const pay0 = c.pay === "cliq" || c.pay === "cash" || c.pay === "card" ? c.pay : null;
     void (async () => {
       for (const { key, of } of [...keys].reverse()) {
@@ -781,6 +781,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      page's, is not). `of`: what it was of (checkoutAttempt.ts SentKey). `ordered`: the lines as sent, for an older answer that does not list them. */
   function shownPlaced(got: PlacedAnswer, phoneIn: string, emailIn: string, payIn: Pay | null, done: Checkout, of: string, live: boolean, ordered: readonly PricedLine[] = []) {
     const mobile = jordanMobile(phoneIn);
+    /* a correction the order couldn't take: who it really reaches, never what he typed */
+    const kept = got.contact && typeof got.contact === "object" ? (got.contact as { phone?: unknown; email?: unknown }) : null;
     const items = got.items ?? [];
     const num = (v: unknown, or: number) => (typeof v === "number" && Number.isFinite(v) ? v : or);
     /* his own courier's option, as the server named it ({ en, ar } he wrote) */
@@ -800,8 +802,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       fulfil: got.fulfil === "pickup" || got.fulfil === "delivery" ? got.fulfil : fulfil,
       feeOpen: typeof got.feeOpen === "boolean" ? got.feeOpen : feeOpen,
       total: got.total,
-      phone: mobile ? `0${mobile}` : phoneIn.trim(),
-      email: emailIn.trim().toLowerCase(),
+      phone: kept ? str(kept.phone, 40) : mobile ? `0${mobile}` : phoneIn.trim(),
+      email: kept ? str(kept.email, ORDER_LIMITS.email) : emailIn.trim().toLowerCase(),
       /* (as the order has it: an earlier send that got in may have had another) */
       pay: got.pay === "cliq" || got.pay === "cash" || got.pay === "card" ? got.pay : payIn,
       /* something in it is delivered (the lines it holds, not this basket: a reloaded page's basket may differ) */
@@ -878,8 +880,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           /* `cart`: the key of the basket kept on the server (visitorCart.ts), so the order marks it recovered, and
              `cartLink`: the reminder's link it was brought back with, so the cart that link names is recovered too; `lang`:
              the language he shops in, which his order emails come in (server/orderNotices.ts); `quick`: "Buy it now", so
-             the order leaves the basket's cart open (server/storeCarts.ts cartsRecovered) */
-          body: JSON.stringify({ ...order, expect: shown, attempt: attempt.key, ...(prev.length ? { previous: prev } : {}), ...(orderTo && !quick ? { cart: cartKey(orderTo), ...(cartLinkOf(orderTo) ? { cartLink: cartLinkOf(orderTo) } : {}) } : {}), ...(quick ? { quick: true } : {}), lang }),
+             the order leaves the basket's cart open (server/storeCarts.ts cartsRecovered); `feeOpen`: he was told the
+             store confirms the delivery fee, never "free" (the total is the same either way) */
+          body: JSON.stringify({ ...order, expect: shown, feeOpen, attempt: attempt.key, ...(prev.length ? { previous: prev } : {}), ...(orderTo && !quick ? { cart: cartKey(orderTo), ...(cartLinkOf(orderTo) ? { cartLink: cartLinkOf(orderTo) } : {}) } : {}), ...(quick ? { quick: true } : {}), lang }),
           signal: stop.signal,
         });
         const body = (await r.json().catch(() => null)) as typeof j | null;

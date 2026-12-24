@@ -79,6 +79,7 @@ export const FORMS = {
     customer: z.record(z.string().max(100), detail).optional(),
     coupon: z.string().max(200).optional(),
     expect: z.number().optional(),
+    feeOpen: z.boolean().optional(),
     attempt: z.string().max(200).optional(),
     previous: z.array(z.string().max(200)).max(50).optional(),
     cart: z.string().max(200).optional(),
