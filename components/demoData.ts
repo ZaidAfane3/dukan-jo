@@ -1,4 +1,5 @@
 import type { Lang } from "./content";
+import { hereValue, setHereValues } from "./pageStorage";
 import { maskEmail } from "./safeEmail";
 import { headerWithLanguage } from "./storeEnglish";
 import { demoConfig, perfumeStore } from "./storefront/demoStores";
@@ -15,7 +16,7 @@ import { roundFils, keptMoney } from "./moneyText";
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
 
 /* Raise this whenever the demo's data changes: a tab that holds an older copy then loads the new one by itself */
-export const DEMO_SEED_VERSION = 28;
+export const DEMO_SEED_VERSION = 29;
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -50,8 +51,8 @@ export const TOUR_SIGNUPS_KEY = "seen-tour-signups";
 export type TourReturns = { settings: StoreReturns & { on: boolean }; list: MerchantReturn[] };
 export const TOUR_RETURNS_KEY = "seen-tour-returns";
 
-/** The tour's data, written the way the dashboard pages save theirs. Names follow the language chosen. */
-export function demoSeed(lang: Lang): { local: Record<string, string>; session: Record<string, string> } {
+/** The tour's data (pageStorage.ts Tour), its store written as the server keeps one. Names follow the language chosen. */
+export function demoSeed(lang: Lang): { values: Record<string, string>; local: Record<string, string>; tab: Record<string, string> } {
   const now = Date.now();
   const L = (en: string, ar: string) => bi(lang, en, ar);
   const ar = lang === "ar";
@@ -547,7 +548,7 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
   const design = { ...shown, header: headerWithLanguage(shown.header, "both") };
 
   return {
-    local: {
+    values: {
       "seen-setup": JSON.stringify(setup),
       "seen-products": JSON.stringify(products),
       "seen-orders": JSON.stringify(orderList),
@@ -563,7 +564,8 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
       [TOUR_SIGNUPS_KEY]: JSON.stringify(signups),
       [TOUR_RETURNS_KEY]: JSON.stringify(returns),
     },
-    session: {
+    local: {},
+    tab: {
       "seen-notifications": JSON.stringify(notifications),
       "seen-tickets": JSON.stringify(tickets),
       "seen-account-profile": JSON.stringify({ name: L("Demo owner", "صاحب المتجر"), email: "demo@example.com", phone: "70 000 0000" }),
@@ -574,25 +576,20 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
 /** The tour's return requests and settings, as kept in its storage */
 export function readTourReturns(): TourReturns {
   try {
-    const v = JSON.parse(localStorage.getItem(TOUR_RETURNS_KEY) ?? "null") as TourReturns | null;
+    const v = JSON.parse(hereValue(TOUR_RETURNS_KEY) ?? "null") as TourReturns | null;
     if (v && Array.isArray(v.list) && v.settings) return v;
   } catch {
     /* none kept */
   }
   return { settings: { on: true, ask: true, days: 7, except: [], digital: false }, list: [] };
 }
-export function saveTourReturns(v: TourReturns): void {
-  try {
-    localStorage.setItem(TOUR_RETURNS_KEY, JSON.stringify(v));
-  } catch {
-    /* no room: it stays as it was */
-  }
-}
+/** (no room: it stays as it was) */
+export const saveTourReturns = (v: TourReturns): void => void setHereValues({ [TOUR_RETURNS_KEY]: JSON.stringify(v) });
 
 /** The tour's carts, as kept in its storage (empty outside the tour or when they can't be read) */
 export function readTourCarts(): TourCart[] {
   try {
-    const v = JSON.parse(localStorage.getItem(TOUR_CARTS_KEY) ?? "[]");
+    const v = JSON.parse(hereValue(TOUR_CARTS_KEY) ?? "[]");
     return Array.isArray(v) ? (v as TourCart[]) : [];
   } catch {
     return [];

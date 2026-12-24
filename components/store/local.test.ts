@@ -1,6 +1,7 @@
 /* A guest's store and the tour's made-up one (backend.ts local): changed by the same rules as a real one, kept in this
    browser (the tour's in this tab only), and nothing is ever sent. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { guestStore } from "../guestFixture";
 
 const react = vi.hoisted(() => ({ stops: [] as (() => void)[] }));
 vi.mock("react", async (real) => ({
@@ -17,10 +18,12 @@ const settle = () => new Promise((r) => setTimeout(r, 2));
 let full = false;
 let win: EventTarget & { localStorage: { kept: Map<string, string>; setItem: (k: string, v: string) => void }; sessionStorage: { kept: Map<string, string> } };
 
-/** A browser just opened: the site's code read again, its storage empty or as given */
-async function browser(o: { tour?: boolean; kept?: Record<string, string> } = {}) {
+const guest = guestStore();
+const GUEST_KEY = "bastah-guest-store";
+
+/** A browser just opened: the site's code read again, its storage empty or as given (`guest`: the store kept here) */
+async function browser(o: { tour?: boolean; kept?: Record<string, string>; guest?: Record<string, string> } = {}) {
   vi.resetModules();
-  /* the site changes how a browser's Storage works: each browser has its own */
   class FakeStorage {
     kept = new Map<string, string>();
     get length() {
@@ -45,6 +48,7 @@ async function browser(o: { tour?: boolean; kept?: Record<string, string> } = {}
   }
   const [local, session] = [new FakeStorage(), new FakeStorage()];
   Object.entries(o.kept ?? {}).forEach(([k, v]) => local.setItem(k, v));
+  Object.entries(o.guest ?? {}).forEach(([k, v]) => guestStore(() => local).set(k, v));
   win = Object.assign(new EventTarget(), { localStorage: local, sessionStorage: session, location: new URL("https://x.test/dashboard") });
   Object.assign(globalThis, { Storage: FakeStorage, localStorage: local, sessionStorage: session, window: win, document: Object.assign(new EventTarget(), { visibilityState: "visible" }) });
   vi.stubGlobal("BroadcastChannel", undefined);
@@ -53,7 +57,7 @@ async function browser(o: { tour?: boolean; kept?: Record<string, string> } = {}
   const { DEMO_SEED_VERSION } = await import("../demoData");
   if (o.tour) {
     session.setItem("bastah-demo", "1");
-    session.setItem("bastah-demo-data", JSON.stringify({ local: { "seen-goal": "2500" }, session: {}, v: DEMO_SEED_VERSION }));
+    session.setItem("bastah-demo-data", JSON.stringify({ values: { "seen-goal": "2500" }, local: {}, tab: {}, v: DEMO_SEED_VERSION }));
     sandbox.installDemoIfActive();
   } else sandbox.installAccounts();
   return { ...(await import("./memory")), ...sandbox };
@@ -70,7 +74,7 @@ afterEach(() => {
 
 describe("a guest's store", () => {
   it("is read from this browser, changed there, and there at the next visit", async () => {
-    const s = await browser({ kept: { "seen-goal": "70" } });
+    const s = await browser({ guest: { "seen-goal": "70" } });
     s.useKind("goal");
     await settle();
     expect(s.useKind("goal")).toMatchObject({ state: "ready", value: { amount: 70 }, going: null });
@@ -84,29 +88,29 @@ describe("a guest's store", () => {
   });
 
   it("changed in another tab since he saw it: not kept, and shown as it is now", async () => {
-    const s = await browser({ kept: { "seen-goal": "70" } });
+    const s = await browser({ guest: { "seen-goal": "70" } });
     await s.reload();
-    win.localStorage.kept.set("seen-goal", "80");
+    guest.set("seen-goal", "80");
     expect(await s.change("goal", { amount: 70 }, { amount: 90 })).toEqual({ result: "changed" });
     expect(s.kindNow("goal")).toEqual({ amount: 80 });
-    expect(win.localStorage.kept.get("seen-goal")).toBe("80");
+    expect(guest.get("seen-goal")).toBe("80");
   });
 
   it("another tab's change is read again when the browser tells of it", async () => {
-    const s = await browser({ kept: { "seen-goal": "70" } });
+    const s = await browser({ guest: { "seen-goal": "70" } });
     s.useKind("goal");
     await settle();
-    win.localStorage.kept.set("seen-goal", "80");
+    guest.set("seen-goal", "80");
     win.dispatchEvent(Object.assign(new Event("storage"), { key: "seen-example", storageArea: win.localStorage }));
     await settle();
     expect(s.kindNow("goal")).toEqual({ amount: 70 });
-    win.dispatchEvent(Object.assign(new Event("storage"), { key: "seen-goal", storageArea: win.localStorage }));
+    win.dispatchEvent(Object.assign(new Event("storage"), { key: GUEST_KEY, storageArea: win.localStorage }));
     await settle();
     expect(s.kindNow("goal")).toEqual({ amount: 80 });
   });
 
   it("no room in this browser: refused, and what it showed is taken off", async () => {
-    const s = await browser({ kept: { "seen-goal": "70" } });
+    const s = await browser({ guest: { "seen-goal": "70" } });
     s.useKind("goal");
     await settle();
     full = true;
@@ -118,7 +122,7 @@ describe("a guest's store", () => {
 
   it("its lists too: an item changed, deleted and brought back, with nothing asked of the server", async () => {
     const row = (id: number) => ({ id, name: `R${id}`, amount: 1, unit: 0 as const, channel: 0 as const, discount: 0, active: true });
-    const s = await browser({ kept: { "seen-reminders": JSON.stringify([row(1), row(2), row(3)]) } });
+    const s = await browser({ guest: { "seen-reminders": JSON.stringify([row(1), row(2), row(3)]) } });
     expect(await s.ready("reminders")).toBe(true);
     const off = { ...row(2), active: false };
     expect(await s.setItem("reminders", row(2), off)).toEqual({ result: "ok", data: {}, items: { reminders: [{ id: "2", at: 1, value: off }] } });
@@ -126,26 +130,22 @@ describe("a guest's store", () => {
     expect(s.kindNow("reminders")).toEqual([off, row(3)]);
     expect((await s.restoreItem("reminders", 1)).result).toBe("ok");
     expect(s.kindNow("reminders")).toEqual([row(1), off, row(3)]);
-    expect(JSON.parse(win.localStorage.kept.get("seen-reminders") ?? "")).toEqual([row(1), off, row(3)]);
+    expect(JSON.parse(guest.get("seen-reminders") ?? "")).toEqual([row(1), off, row(3)]);
     expect(await s.setItem("reminders", row(2), { ...row(2), active: true, name: "New" })).toMatchObject({ result: "ok" });
-    win.localStorage.kept.set("seen-reminders", JSON.stringify([row(1)]));
+    guest.set("seen-reminders", JSON.stringify([row(1)]));
     expect(await s.setItem("reminders", row(3), { ...row(3), name: "New" })).toEqual({ result: "changed", items: { reminders: [{ id: "3", at: -1, value: null }] } });
     expect(s.kindNow("reminders")).toEqual([row(1)]);
   });
 
-  it("no room for the second of two kinds: neither is kept", async () => {
-    const s = await browser({ kept: { "seen-goal": "70" } });
+  it("no room for two kinds sent together: neither is kept", async () => {
+    const s = await browser({ guest: { "seen-goal": "70" } });
     await s.ready("goal", "qr");
-    let left = 1;
-    const put = win.localStorage.setItem;
-    win.localStorage.setItem = function (k: string, v: string) {
-      if (k === "seen-store-qr" && left-- > 0) throw new Error("full");
-      put.call(this, k, v);
-    };
+    full = true;
     const also = [{ op: "set", kind: "qr" as const, id: "main", was: { logo: false }, set: { logo: true } }];
     expect(await s.change("goal", { amount: 70 }, { amount: 90 }, { also })).toEqual({ result: "refused" });
-    expect(Object.fromEntries(win.localStorage.kept)).toEqual({ "seen-goal": "70" });
+    expect([guest.get("seen-goal"), guest.get("seen-store-qr")]).toEqual(["70", null]);
     expect([s.kindNow("goal"), s.kindNow("qr")]).toEqual([{ amount: 70 }, { logo: false, color: "ink" }]);
+    full = false;
     expect((await s.change("goal", { amount: 70 }, { amount: 90 }, { also })).result).toBe("ok");
     expect([s.kindNow("goal"), s.kindNow("qr")]).toEqual([{ amount: 90 }, { logo: true, color: "ink" }]);
   });
@@ -166,7 +166,7 @@ describe("a guest's store", () => {
   }, 20_000);
 
   it("its setup: a field, the link and a finished step are changed as a merchant's are, and nothing is sent", async () => {
-    const s = await browser({ kept: { "seen-setup": JSON.stringify({ name: "Olive", phone: "0791234567", pickup: true, pays: ["cash"] }) } });
+    const s = await browser({ guest: { "seen-setup": JSON.stringify({ name: "Olive", phone: "0791234567", pickup: true, pays: ["cash"] }) } });
     const { linkOp, STEP, stepOp } = await import("./setup");
     const { loadSetup, stepDoneHere } = await import("../setup");
     await s.ready("setup");
@@ -177,12 +177,12 @@ describe("a guest's store", () => {
     stepDoneHere(STEP.product);
     stepDoneHere(STEP.design);
     await s.reload();
-    expect(JSON.parse(win.localStorage.kept.get("seen-setup")!)).toMatchObject({ name: "Green", slug: "green", pickup: false, shipping: null, pays: ["cash"], done: [true, false, true, true, false, true] });
+    expect(JSON.parse(guest.get("seen-setup")!)).toMatchObject({ name: "Green", slug: "green", pickup: false, shipping: null, pays: ["cash"], done: [true, false, true, true, false, true] });
     expect(loadSetup()).toMatchObject({ name: "Green", slug: "green", done: [true, false, true, true, false, true] });
   });
 
   it("is never carried to an account that signs in", async () => {
-    const s = await browser({ kept: { "seen-goal": "70" } });
+    const s = await browser({ guest: { "seen-goal": "70" } });
     await s.reload();
     await s.change("goal", { amount: 70 }, { amount: 90 });
     s.signInAs("a@x.com");
@@ -196,10 +196,10 @@ describe("the orders he keeps himself, with no server", () => {
   /* (Bastah's own settings, the same for every store, may be asked for) */
   afterEach(() => expect(new Set(fetched.splice(0)).difference(new Set(["/api/platform/settings"])).size).toBe(0));
   const cart = { name: "Sara Ali", phone: "0791112223", email: "", fulfil: "pickup", city: "", address: "", note: "", deliveryNote: "", pay: "cash", lines: [{ id: 1, qty: 2, sample: { name: "Oud", price: 10, cats: [] } }] };
-  const stock = () => JSON.parse(localStorage.getItem("seen-products")!)[0].quantity as number;
+  const stock = () => JSON.parse(guest.get("seen-products")!)[0].quantity as number;
   const move = (id: number, from: string, to: string) => ({ op: "move" as const, kind: "orders" as const, id: String(id), moves: [{ id, from, to }] });
-  async function guest(more: Record<string, string> = {}) {
-    const s = await browser({ kept: { ...kept, "seen-setup": JSON.stringify(setup), ...more } });
+  async function opened(more: Record<string, string> = {}) {
+    const s = await browser({ guest: { ...kept, "seen-setup": JSON.stringify(setup), ...more } });
     s.useKind("orders");
     await settle();
     const { placeInPreview, tempId } = await import("../storefront/previewCheckout");
@@ -208,7 +208,7 @@ describe("the orders he keeps himself, with no server", () => {
   }
 
   it("one from his preview: priced from his products, once for one form, and its steps move the stock", async () => {
-    const { s, place, tempId, now } = await guest();
+    const { s, place, tempId, now } = await opened();
     const id = tempId();
     const r = await place(id);
     expect(r).toMatchObject({ result: "ok", data: { placed: { number: 1001, total: 20, items: [{ name: "Oud", qty: 2, price: 10 }] } } });
@@ -226,7 +226,7 @@ describe("the orders he keeps himself, with no server", () => {
 
   it("one from a made-up store stays on the page, priced as the page shows it, whatever number its product has", async () => {
     const sale = JSON.stringify([{ id: "c1", code: "TEN10", kind: "percent", value: 10, minOrder: 0, active: true, used: 0 }]);
-    const { s, place, tempId, now } = await guest({ "seen-coupons": sale });
+    const { s, place, tempId, now } = await opened({ "seen-coupons": sale });
     expect(await s.ready("products", "discounts")).toBe(true);
     const before = Object.fromEntries(win.localStorage.kept);
     const page = { madeUp: true, categories: [], terms: { fee: 0, feeAsk: false, covered: false }, to: { customer: "Sara Ali", phone: "+962791112223", email: "", fulfil: "pickup", city: "", address: "", note: "", deliveryNote: "", pay: "cash" } };
@@ -238,7 +238,7 @@ describe("the orders he keeps himself, with no server", () => {
   });
 
   it.each([["in Deleted products", { deletedAt: 5 }], ["hidden", { hidden: true }]])("samples ordered in his preview while his only product is %s", async (_, x) => {
-    const { s, place, tempId, now } = await guest({ "seen-products": JSON.stringify([{ id: 1, name: "Oud", price: 10, quantity: 5, kind: "standard", ...x }]) });
+    const { s, place, tempId, now } = await opened({ "seen-products": JSON.stringify([{ id: 1, name: "Oud", price: 10, quantity: 5, kind: "standard", ...x }]) });
     expect(await s.ready("products")).toBe(true);
     expect(await place(tempId(), 14, { lines: [{ id: -1, qty: 2, sample: { name: "Sample", price: 7, cats: [] } }] })).toMatchObject({ result: "ok", data: { placed: { total: 14, items: [{ name: "Sample" }] } } });
     expect(now()).toHaveLength(1);
@@ -247,7 +247,7 @@ describe("the orders he keeps himself, with no server", () => {
   it("one added by hand keeps a tax rate only once Bastah's settings were heard, never one from an old copy", async () => {
     const { SALES_TAX_DEFAULTS } = await import("../diwan/platformSettings");
     const tax = (standard: number) => ({ sales_tax: { rates: [standard, 0], standard } });
-    const { s, tempId } = await guest({ "bastah-platform": JSON.stringify(tax(400)), "seen-invoice": JSON.stringify({ taxOn: true, taxNumber: "12345678" }) });
+    const { s, tempId } = await opened({ "bastah-platform": JSON.stringify(tax(400)), "seen-invoice": JSON.stringify({ taxOn: true, taxNumber: "12345678" }) });
     const add = async () => {
       const r = await s.send([{ op: "add", kind: "orders", id: tempId(), value: { customer: "Ali Ahmad", phone: "0791234567", way: "pickup", pay: "cash", lines: [{ id: 1, qty: 1 }] }, expect: 10 } as never]);
       expect(r.result).toBe("ok");
@@ -265,9 +265,9 @@ describe("the orders he keeps himself, with no server", () => {
   });
 
   it("a move shows at once, and goes back when it is refused", async () => {
-    const { s, place, tempId, now } = await guest();
+    const { s, place, tempId, now } = await opened();
     await place(tempId());
-    localStorage.setItem("seen-products", JSON.stringify([{ id: 1, name: "Oud", price: 10, quantity: 1, kind: "standard" }]));
+    guest.set("seen-products", JSON.stringify([{ id: 1, name: "Oud", price: 10, quantity: 1, kind: "standard" }]));
     const { ownMove } = await import("./ownOrders");
     const sent = s.send([move(1001, "pending", "processing") as never], { show: (l) => (l as never[]).map((o) => ownMove(o, "processing", Date.now()).next) as never });
     expect(s.useKind("orders").shown.map((o) => o.status)).toEqual(["processing"]);
@@ -276,7 +276,7 @@ describe("the orders he keeps himself, with no server", () => {
   });
 
   it("deleted with its reason, then undone; a report made and deleted", async () => {
-    const { s, place, tempId, now } = await guest();
+    const { s, place, tempId, now } = await opened();
     await place(tempId());
     const gone = await s.send([{ op: "delete", kind: "orders", id: "1001", from: "pending", reason: "made by mistake" } as never]);
     expect([gone.result, now()]).toEqual(["ok", [[1001, "cancelled", true, "made by mistake"]]]);
@@ -303,7 +303,7 @@ describe("the tour", () => {
     await s.reload();
     expect(s.kindNow("goal")).toEqual({ amount: 3000 });
     expect(Object.fromEntries(win.localStorage.kept)).toEqual({ "bastah-account": "a@x.com", "acct:a@x.com:seen-goal": "11", "seen-goal": "22" });
-    expect(JSON.parse(win.sessionStorage.kept.get("bastah-demo-data") ?? "{}").local["seen-goal"]).toBe("3000");
+    expect(JSON.parse(win.sessionStorage.kept.get("bastah-demo-data") ?? "{}").values["seen-goal"]).toBe("3000");
   });
 
   it("written again in another language: its changes go, here too", async () => {
@@ -314,7 +314,7 @@ describe("the tour", () => {
     s.reseedDemo("en");
     expect(s.useKind("goal").state).toBe("loading");
     await settle();
-    const { goal } = await import("../demoData").then((d) => ({ goal: Number(d.demoSeed("en").local["seen-goal"]) }));
+    const { goal } = await import("../demoData").then((d) => ({ goal: Number(d.demoSeed("en").values["seen-goal"]) }));
     expect(s.kindNow("goal")).toEqual({ amount: goal });
     expect(goal).not.toBe(3000);
   });

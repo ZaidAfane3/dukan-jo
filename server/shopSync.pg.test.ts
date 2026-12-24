@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { changeAs } from "./store/changeAs";
 
 vi.mock("./email", async (real) => ({ ...(await real<typeof import("./email")>()), emailOn: () => false }));
 
@@ -56,7 +57,7 @@ describe.skipIf(!ok)("the shops row on a local Postgres", () => {
     return { id, slug, cookie: res.cookies.getAll().map((c) => `${c.name}=${c.value}`).join("; ") };
   }
   const row = async (id: string) => (await pool.query(`SELECT slug, paused, total_sales::float AS sales FROM shops WHERE account_id = $1`, [id])).rows[0];
-  const locks = async () => (await other.query(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND classid = 71004`)).rows[0].n;
+  const locks = async () => (await other.query(`SELECT count(*)::int AS n FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND classid = 71004`)).rows[0].n;
 
   beforeAll(async () => {
     pool = await (await import("./db")).db();
@@ -81,8 +82,7 @@ describe.skipIf(!ok)("the shops row on a local Postgres", () => {
     /* the refund's sync has read the store as open, and is about to write it */
     await Promise.race([there, refund.then((r) => Promise.reject(new Error(`no sync: ${r.result}`)))]);
     /* he closes the store meanwhile */
-    const { POST } = await import("@/app/api/store/change/[kind]/[id]/route");
-    const save = POST(req("/api/store/change/pause/main", "POST", { do: [{ op: "set", kind: "pause", id: "main", was: { on: false }, set: { on: true } }] }, s.cookie));
+    const save = changeAs(s.cookie, [{ op: "set", kind: "pause", id: "main", was: { on: false }, set: { on: true } }]);
     await wait(800);
     open();
     expect((await refund).result).toBe("ok");

@@ -1,4 +1,4 @@
-/* What the browser (components/media.ts, serverSync.ts) and the server (server/media.ts, app/api/store) agree on about a
+/* What the browser (components/media.ts) and the server (server/media.ts) agree on about a
    store's pictures and videos kept on Bastah's server. Nothing here touches the page or the database, so both sides
    import it.
 
@@ -125,18 +125,6 @@ export async function swapTexts(value: unknown, swap: (text: string, field: stri
   };
   const out = await walk(value, "", 0);
   return { value: changed ? out : value, changed };
-}
-
-/** A saved key's text with its texts replaced (see swapTexts), or null when nothing changed or it is not JSON */
-export async function swapInSaved(text: string, swap: (text: string, field: string) => Promise<string | null> | string | null): Promise<string | null> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  const r = await swapTexts(parsed, swap);
-  return r.changed ? JSON.stringify(r.value) : null;
 }
 
 /** The large picture data in a text (each once), the ones worth moving out */

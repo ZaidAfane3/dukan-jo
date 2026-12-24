@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { brandName, content } from "./content";
 import { FlagJO } from "./Flag";
 import { Logo } from "./Nav";
+import { pageTab } from "./pageStorage";
 import { LangSwitch, usePrefs } from "./Prefs";
 import type { Lang } from "./content";
 import { isJordanMobile, phoneError, savedMobile, typedPhone } from "./phone";
@@ -20,6 +21,7 @@ import { LengthCounter, lineLength, nameTooLong } from "./LengthCounter";
 import { loadSetup } from "./setup";
 import { ready as kindsReady } from "./store/memory";
 import { SETUP_STEPS } from "./safeOrder";
+import { sendAgain } from "./session";
 import { refreshTemplate } from "./storefront/storage";
 import { SUSPENDED_PATH } from "./suspended";
 import { ForgotPassword } from "./ForgotPassword";
@@ -371,11 +373,11 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
         /* A new account starts from the starter template (the default design). The tour was ended before this page
            could sign up (see above), so this is his real store. */
         void refreshTemplate(true);
-        sessionStorage.setItem("seen-account-phone", p.phone);
+        pageTab.setItem("seen-account-phone", p.phone);
         /* Never the password, only what the settings page can show. */
-        sessionStorage.setItem("seen-account-profile", JSON.stringify({ name: p.name, email: p.email, phone: p.phone }));
+        pageTab.setItem("seen-account-profile", JSON.stringify({ name: p.name, email: p.email, phone: p.phone }));
       }
-      else sessionStorage.removeItem("seen-account-phone");
+      else pageTab.removeItem("seen-account-phone");
     } catch {
       /* storage unavailable: setup just won't offer the registered number */
     }
@@ -411,7 +413,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
     if (r === "suspended") return router.push(SUSPENDED_PATH);
     if (r !== "ok") return back();
     try {
-      sessionStorage.removeItem("seen-account-phone");
+      pageTab.removeItem("seen-account-phone");
       sessionStorage.setItem("seen-signed-in", "1");
     } catch {
       /* storage unavailable */
@@ -681,13 +683,14 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
             onClick={() =>
               out.start(() => {
                 try {
-                  sessionStorage.removeItem("seen-account-phone");
+                  pageTab.removeItem("seen-account-phone");
                   sessionStorage.setItem("seen-signed-in", "1");
                 } catch {
                   /* ignore */
                 }
                 /* after the log out above, which ends any guest mode before it: this one starts now */
                 startGuest();
+                sendAgain();
                 router.push(tour ? "/demo" : "/onboarding");
               })
             }

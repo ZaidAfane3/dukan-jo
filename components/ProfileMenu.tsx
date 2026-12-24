@@ -6,7 +6,6 @@ import { demoOffText, useDemo } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
 import { accountName } from "./setup";
 import { useKind } from "./store/memory";
-import { useProductStep } from "./useProductStep";
 import { loadConfig, storeIsLive } from "./storefront/storage";
 import { resolveLogo } from "./storefront/parts";
 import { storeAddress, storeUrl } from "./siteAddress";
@@ -89,7 +88,6 @@ export function ProfileMenu() {
   const [open, setOpen] = useState(false);
   const [store, setStore] = useState<{ name: string; slug: string; logo: string }>({ name: "", slug: "", logo: "" });
   const setup = useKind("setup");
-  useProductStep();
   const design = useKind("design").value.config;
   /* the same answer as the designer's badge: the store opens to customers with its first save */
   const [live, setLive] = useState(false);

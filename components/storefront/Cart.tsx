@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { pageLocal, pageTab } from "../pageStorage";
 import { sendChange } from "../sendChange";
 import type { Lang } from "../content";
 import type { FreeDelivery } from "../freeDeliveryStore";
@@ -484,7 +485,7 @@ const DETAIL_KEYS = ["name", "phone", "email", "city", "address"] as const;
 const NO_DETAILS = { name: "", phone: "", email: "", city: "", address: "", note: "", deliveryNote: "" };
 function keptDetails(slug: string): Partial<Record<(typeof DETAIL_KEYS)[number], string>> | null {
   try {
-    const v = JSON.parse(localStorage.getItem(detailsStore(slug)) ?? "null") as Record<string, unknown> | null;
+    const v = JSON.parse(pageLocal.getItem(detailsStore(slug)) ?? "null") as Record<string, unknown> | null;
     if (!v || typeof v !== "object") return null;
     const out: Partial<Record<(typeof DETAIL_KEYS)[number], string>> = {};
     for (const k of DETAIL_KEYS) if (typeof v[k] === "string") out[k] = (v[k] as string).slice(0, 300);
@@ -496,8 +497,8 @@ function keptDetails(slug: string): Partial<Record<(typeof DETAIL_KEYS)[number],
 function keepDetails(slug: string, form: Record<(typeof DETAIL_KEYS)[number], string>) {
   try {
     const v = Object.fromEntries(DETAIL_KEYS.map((k) => [k, form[k]]));
-    if (DETAIL_KEYS.some((k) => form[k].trim())) localStorage.setItem(detailsStore(slug), JSON.stringify(v));
-    else localStorage.removeItem(detailsStore(slug));
+    if (DETAIL_KEYS.some((k) => form[k].trim())) pageLocal.setItem(detailsStore(slug), JSON.stringify(v));
+    else pageLocal.removeItem(detailsStore(slug));
   } catch {
     /* storage turned off: nothing kept */
   }
@@ -537,7 +538,7 @@ function basketKeepsCode(checkout: Checkout, orderCode: string | null | undefine
 const couponStore = (slug: string) => `bastah-coupon:${slug.trim().toLowerCase()}`;
 function keptCoupon(slug: string): string {
   try {
-    const v = sessionStorage.getItem(couponStore(slug)) ?? "";
+    const v = pageTab.getItem(couponStore(slug)) ?? "";
     return COUPON_CODE.test(v) ? v : "";
   } catch {
     return "";
@@ -545,8 +546,8 @@ function keptCoupon(slug: string): string {
 }
 function keepCoupon(slug: string, code: string) {
   try {
-    if (code) sessionStorage.setItem(couponStore(slug), code);
-    else sessionStorage.removeItem(couponStore(slug));
+    if (code) pageTab.setItem(couponStore(slug), code);
+    else pageTab.removeItem(couponStore(slug));
   } catch {
     /* storage turned off: the code holds until the page is left */
   }

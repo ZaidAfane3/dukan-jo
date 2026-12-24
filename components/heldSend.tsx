@@ -12,7 +12,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { signedInAs } from "./demoSandbox";
-import { leaveUnasked } from "./serverSync";
+import { pageTab } from "./pageStorage";
+import { leaveUnasked } from "./session";
 import { StackToast } from "./dash/Toast";
 
 /** How long it is held before it goes */
@@ -59,7 +60,7 @@ export function useHeldSend(deliver: () => Promise<void> | void) {
     return () => window.removeEventListener("pageshow", onShow);
   }, []);
   /* closing the tab in those few seconds asks first: a tab that is gone can't send it (not when the tab is left on
-     purpose, signed out by another tab or reloading itself: serverSync.ts leaveUnasked; it is sent as the page goes) */
+     purpose, signed out by another tab or reloading itself: session.ts leaveUnasked; it is sent as the page goes) */
   useEffect(() => {
     if (!holding) return;
     const onLeave = (e: BeforeUnloadEvent) => {
@@ -124,7 +125,7 @@ export function HeldSendBar({ text, undo, onUndo }: { text: string; undo: string
 }
 
 /* A draft is kept per account, under "<key>:<email>" ("" signed out or in the tour), and names the account that wrote it:
-   the tab's storage is not kept per account (only localStorage is, see demoSandbox.ts installAccounts), so another
+   the tab stays the same through a sign-in, so another
    account signed in on this tab never gets it, nor writes over it. The account is taken when the draft is kept: the
    browser may be signed out (or into another account) by the time the answer comes, so keepDraft gives it back for
    dropDraft. */
@@ -135,11 +136,11 @@ const draftKey = (k: string, owner: string) => `${k}:${owner}`;
     Gives back the account it is kept for (pass it to dropDraft). */
 export function keepDraft(k: string, draft: Record<string, unknown> & { pictures?: string[] }, owner = draftOwner()): string {
   try {
-    sessionStorage.setItem(draftKey(k, owner), JSON.stringify({ ...draft, owner }));
+    pageTab.setItem(draftKey(k, owner), JSON.stringify({ ...draft, owner }));
   } catch {
     try {
       /* the pictures did not fit: the words alone */
-      sessionStorage.setItem(draftKey(k, owner), JSON.stringify({ ...draft, pictures: [], owner }));
+      pageTab.setItem(draftKey(k, owner), JSON.stringify({ ...draft, pictures: [], owner }));
     } catch {
       /* storage unavailable */
     }
@@ -150,7 +151,7 @@ export function keepDraft(k: string, draft: Record<string, unknown> & { pictures
 /** It went (or the form still shows it): the kept draft is no longer needed */
 export function dropDraft(k: string, owner = draftOwner()) {
   try {
-    sessionStorage.removeItem(draftKey(k, owner));
+    pageTab.removeItem(draftKey(k, owner));
   } catch {
     /* storage unavailable */
   }
@@ -160,9 +161,9 @@ export function dropDraft(k: string, owner = draftOwner()) {
     when none (never another account's words: a key written by hand, say) */
 export function takeDraft(k: string, owner = draftOwner()): Record<string, unknown> | null {
   try {
-    const raw = sessionStorage.getItem(draftKey(k, owner));
+    const raw = pageTab.getItem(draftKey(k, owner));
     if (!raw) return null;
-    sessionStorage.removeItem(draftKey(k, owner));
+    pageTab.removeItem(draftKey(k, owner));
     const d: unknown = JSON.parse(raw);
     return d && typeof d === "object" && !Array.isArray(d) && (d as Record<string, unknown>).owner === owner ? (d as Record<string, unknown>) : null;
   } catch {

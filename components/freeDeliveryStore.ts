@@ -1,6 +1,7 @@
 /* The discounts of the merchant's own store as its preview reads them (its cart, its "free delivery above ..." line), and
    the uses the orders of that preview count. */
 
+import { hereValue, setHereValues } from "./pageStorage";
 import { cleanOrder, type Coupon } from "./records";
 import { freeDeliveryShown, usesCounted, usesMoved } from "./discounts";
 import { staffStorePage } from "./staffStore";
@@ -47,11 +48,8 @@ export function noteUses(before: readonly unknown[], after: readonly unknown[]) 
   const orders = (list: readonly unknown[]) => list.flatMap((x) => (x && typeof x === "object" ? (cleanOrder(x as Record<string, unknown>) ?? []) : []));
   const moves = usesMoved(orders(before), orders(after));
   if (!moves.length) return;
-  try {
-    const key = keyOf("discounts");
-    localStorage.setItem(key, JSON.stringify(usesCounted(rowsOf(localStorage.getItem(key)), moves)));
-  } catch {
-    /* storage full or blocked: the order stays */
-  }
+  const key = keyOf("discounts");
+  /* (no room: the order stays) */
+  setHereValues({ [key]: JSON.stringify(usesCounted(rowsOf(hereValue(key)), moves)) });
   void memory().then((m) => m.reload(["discounts"]));
 }

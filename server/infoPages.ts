@@ -7,7 +7,7 @@ import { open } from "./crypto";
 import { startingPages } from "./legalPages";
 import { savedKeys, savedValue, type Reader } from "./store/values";
 
-/* A save of the store's info pages ("seen-pages", app/api/store) as the server keeps it. The browser's copy is never
+/* A save of the store's info pages ("seen-pages", server/store/rules/pages.ts) as the server keeps it. The browser's copy is never
    trusted: each page's formatted text is cleaned again by the same rules the store reads it with
    (components/safeDesign.ts cleanRich: no HTML, only the blocks, marks and safe links the editor makes).
 
@@ -41,7 +41,7 @@ async function storedPages(c: PoolClient, accountId: string | number): Promise<M
 }
 
 /** The list to keep instead of the one sent, or null when the one sent is kept as it is (or is not a list). Run inside
-    the save's transaction (c), as app/api/store PUT does. */
+    the save's transaction (c). */
 export async function enforcePagesSave(c: PoolClient, raw: string, sw: InfoPagesSwitches, accountId: string | number): Promise<string | null> {
   let list: unknown;
   try {

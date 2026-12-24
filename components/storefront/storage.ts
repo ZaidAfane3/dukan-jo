@@ -1,5 +1,7 @@
 import { sanitizePages } from "../safeDesign";
 import { sendChange } from "../sendChange";
+import { tellNote } from "../session";
+import { picturesIn, swapKnown } from "../mediaRules";
 import { publicSettings, shipCityLists } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
 import { loadSetup } from "../setup";
@@ -21,7 +23,6 @@ export { designFrom };
    - the TEMPLATE, an editable copy Bastah's staff change and save on the server (from Diwan, in /design?template=1).
      A store that has not saved a design of its own starts from the template, if there is one:
      the template is the default design of every new store. This browser keeps a copy of it (see refreshTemplate). */
-const KEY = "seen-storefront";
 const TEMPLATE_KEY = "bastah-template";
 
 function read(key: string): StorefrontConfig | null {
@@ -105,19 +106,27 @@ export function keepTemplateCopy(config: StorefrontConfig | null) {
   else clearTemplate();
 }
 
-/* A picture or background still inside the design goes to the server first (components/media.ts picturesOutOf). A
-   background only this browser has can't be saved by its name: every store would start with a page that shows nothing. */
+/* A picture or background still inside the design goes to the server first (components/media.ts). A background only this
+   browser has can't be saved by its name: every store would start with a page that shows nothing. */
 async function putStaffDesign(url: string, config: StorefrontConfig, was: string | undefined): Promise<StaffSave> {
-  let sent: StorefrontConfig;
-  try {
-    const { picturesOutOf } = await import("../media");
-    sent = JSON.parse(await picturesOutOf(KEY, JSON.stringify(config))) as StorefrontConfig;
-    const media = sent.pageBackground?.media ?? "";
-    if (media.startsWith("bg-") && (await (await import("./mediaStore")).getMedia(media))) return { ok: false };
-  } catch {
-    return { ok: false };
+  const { sendBackground, sendNewPicture } = await import("../media");
+  const files = new Map<string, string>();
+  for (const p of picturesIn(JSON.stringify(config))) {
+    const r = await sendNewPicture(p, "design");
+    if ("url" in r) files.set(p, r.url);
   }
-  return sendStaffDesign(url, "PUT", { config: sent, was });
+  let out = config;
+  const bg = config.pageBackground;
+  if (bg.media.startsWith("bg-")) {
+    const r = await sendBackground(bg.media);
+    if ("url" in r) files.set(bg.media, r.url);
+    else if (r.waits !== "gone") return { ok: false };
+    else {
+      out = { ...config, pageBackground: { ...bg, kind: "none", media: "", name: "", size: 0, was: undefined } };
+      if (bg.kind !== "none") tellNote("background-gone");
+    }
+  }
+  return sendStaffDesign(url, "PUT", { config: swapKnown(out, files), was });
 }
 
 /** Saves the starter template on the server (Bastah staff only: the route checks the Diwan session) */

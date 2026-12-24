@@ -6,7 +6,7 @@ import { seal } from "../crypto";
    values are kept can change here and nowhere else (server/store/onlyHere.test.ts fails when another file does):
    - values.ts: one store's values, read and written through the caller's own connection;
    - read.ts: the reads that join them to other tables, or look at many stores;
-   - save.ts and rules/: a merchant's save (PUT /api/store) and its rules, one file a kind.
+   - change.ts and rules/: a merchant's change (POST /api/store/change/<kind>/<id>) and its rules, one file a kind.
    The values come back opened (server/db.ts opens every answer) and are sealed here on the way in, always with their
    plain length, which is what the size limit counts. No lock is taken here but the row locks asked for ("hold"): the
    store-order lock (71002, server/storeOrders.ts shopLock) and then the save lock (71004, saveLock) are the caller's. */
@@ -40,13 +40,15 @@ export async function savedKeys(q: Reader, accountId: Id, keys: readonly string[
   return new Set(rows.map((r) => r.key as string));
 }
 
+/** The most a store may keep: about four times what a browser keeps for one site */
+export const MAX_TOTAL = 20_000_000;
 /** How much a store keeps, in characters as the merchant saved them (not the longer sealed text), its keys' names too */
 export async function savedSize(q: Reader, accountId: Id): Promise<number> {
   const { rows } = await q.query(`SELECT COALESCE(SUM(length(key) + COALESCE(plain_len, length(value))), 0)::bigint AS total FROM store_data WHERE account_id = $1`, [accountId]);
   return Number(rows[0].total);
 }
 
-/** Saves several values in one statement (a save can hold up to 500), so the caller's locks are held for one round trip,
+/** Saves several values in one statement, so the caller's locks are held for one round trip,
     not one per key. No key twice. */
 export async function putValues(q: Reader, accountId: Id, set: readonly (readonly [string, string])[]): Promise<void> {
   if (!set.length) return;
@@ -69,21 +71,6 @@ export async function changeValue(q: Reader, accountId: Id, key: string, value: 
 /** Saves a value only when the store has none under that key; false when it has one (it stays as it is) */
 export async function addValue(q: Reader, accountId: Id, key: string, value: string): Promise<boolean> {
   const done = await q.query(`INSERT INTO store_data (account_id, key, value, plain_len) VALUES ($1, $2, $3, $4) ON CONFLICT (account_id, key) DO NOTHING`, [accountId, key, seal(value), value.length]);
-  return !!done.rowCount;
-}
-
-export async function removeValues(q: Reader, accountId: Id, keys: readonly string[]): Promise<void> {
-  if (keys.length) await q.query(`DELETE FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [accountId, keys]);
-}
-
-/** A value with a mark of this very version of it, for a change made with no lock held in between: replaceValue saves only
-    while the mark still fits (nothing saved it since) */
-export async function markedValue(q: Reader, accountId: Id, key: string): Promise<{ value: string; mark: string } | null> {
-  const { rows } = await q.query(`SELECT value, xmin::text AS mark FROM store_data WHERE account_id = $1 AND key = $2`, [accountId, key]);
-  return rows[0] && typeof rows[0].value === "string" ? { value: rows[0].value, mark: String(rows[0].mark) } : null;
-}
-export async function replaceValue(q: Reader, accountId: Id, key: string, value: string, mark: string): Promise<boolean> {
-  const done = await q.query(`UPDATE store_data SET value = $3, plain_len = $4, updated_at = now() WHERE account_id = $1 AND key = $2 AND xmin::text = $5`, [accountId, key, seal(value), value.length, mark]);
   return !!done.rowCount;
 }
 

@@ -9,9 +9,9 @@ import { periodSpans, salesFigures, toFils } from "./storeNumbers";
 import { promotionName, sectionNumbers } from "./sectionNumbers";
 import { jordanDayKey, storeToday } from "./jordanTime";
 
-const seed = demoSeed("en") as { local: Record<string, string> };
-const rows = localRows(parseList(seed.local["seen-orders"], cleanOrder), new Map(), true);
-const products = parseList(seed.local["seen-products"], cleanProduct);
+const seed = demoSeed("en");
+const rows = localRows(parseList(seed.values["seen-orders"], cleanOrder), new Map(), true);
+const products = parseList(seed.values["seen-products"], cleanProduct);
 const store = rows.filter((o) => o.channel === 1);
 
 it("the tour Wallet's 'Your sales' (delivered store orders by the day delivered) = the tour Reports' total charged", () => {

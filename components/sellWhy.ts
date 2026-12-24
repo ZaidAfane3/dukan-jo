@@ -4,7 +4,7 @@ import { readyToSell, SETUP_STEPS, SHIP_STEP, shipStepProved, type SellNeed } fr
 /* Why exactly a store can't go live (or would stop selling), beyond safeOrder readyToSell's three codes, so the merchant
    is told what is missing for HIS store, not a list of everything that could be: which setup steps are left, and for
    delivery whether it is the choice itself or his own courier's proof (none sent, waiting for Bastah's review, not
-   accepted, or approved for another courier). Worked out the same way on the server (app/api/store PUT "not-ready"
+   accepted, or approved for another courier). Worked out the same way on the server (server/store/rules/live.ts "not-ready"
    answers it as `why`) and on the pages (ReadyToSell.tsx useSellReady), and said by ReadyToSell.tsx sellLines. */
 
 /** Where his own courier's proofs stand for the courier he has now */

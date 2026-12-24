@@ -41,7 +41,7 @@ import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { dropUndos, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { leaveFirst, useLeaveGuard } from "./leaveGuard";
-import { SAVE_REFUSED } from "./serverSync";
+import { tellNote } from "./session";
 import { StatefulButton } from "./StatefulButton";
 import { useBoxErrors, useSaid, useSending } from "./useSending";
 import { Skeleton } from "./Skeleton";
@@ -455,7 +455,7 @@ export function Discounts() {
   const heldOff = (o: Outcome) => {
     if (o.result !== "ok" || o.data.planHeld !== "nextOrder") return false;
     /* after the note of the save or the undo itself, so it comes in front of it */
-    setTimeout(() => window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "plan-next" })), 0);
+    setTimeout(() => tellNote("plan-next"), 0);
     void refreshPlan();
     return true;
   };

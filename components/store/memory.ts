@@ -1,13 +1,13 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { onAccountChange, onTourWritten } from "../accountChange";
 import type { Lang } from "../content";
-import { storageEventIs } from "../demoSandbox";
 import { onServer } from "../merchantApi";
-import { SAVE_REFUSED } from "../serverSync";
+import { onHereChange } from "../pageStorage";
+import { leaveUnasked, maySend, stopped, tellNote } from "../session";
 import { changed, withFields } from "./apply";
 import { backend, type Done, type Outcome, type Read, type Said } from "./backend";
 import { same } from "./item";
-import { EVERY_KIND, isKind, isList, KIND_KEYS, KIND_NAMES, KINDS, LISTS, ONE, SOON, type ItemSet, type Kind, type Kinds, type ListKind, type ListRule, type Lists, type One, type OneKind } from "./kinds";
+import { EVERY_KIND, isKind, isList, KIND_NAMES, KINDS, LISTS, ONE, type ItemSet, type Kind, type Kinds, type ListKind, type ListRule, type Lists, type One, type OneKind } from "./kinds";
 import { clearSlots, kindNow, putSlot, slot, START, type Slot } from "./now";
 import { itemDiff, opRule, withItems, type Op } from "./ops";
 
@@ -106,7 +106,7 @@ function retryLater() {
 }
 
 /* the small ones go together: one asked for brings the others */
-const SMALL: readonly Kind[] = KIND_NAMES.filter((k) => !KINDS[k].asked && !SOON.includes(k));
+const SMALL: readonly Kind[] = KIND_NAMES.filter((k) => !KINDS[k].asked);
 const onWay = new Map<Kind, Promise<void>>();
 /* those asked for in this moment, before their one request goes */
 let together: { kinds: Set<Kind>; job: Promise<void> } | null = null;
@@ -129,8 +129,10 @@ async function readThese(kinds: Set<Kind>): Promise<void> {
   retryLater();
   tell();
 }
-/** Asks for these; one already on its way is waited for */
+/** Asks for these; one already on its way is waited for. Nothing is asked in a tab whose session is gone: its pages keep
+    what they show until it has left, and never show this browser's own store (a guest's) once he is signed out. */
 async function ask(kinds: readonly Kind[]): Promise<void> {
+  if (stopped()) return;
   const jobs = new Set<Promise<void>>();
   for (const k of new Set(kinds.flatMap((k) => (SMALL.includes(k) ? [...SMALL] : [k])))) {
     let job = onWay.get(k);
@@ -192,8 +194,13 @@ function watch() {
     others.onmessage = (e: MessageEvent<unknown>) => void (onServer() && Array.isArray(e.data) && again(e.data.filter((k): k is Kind => isKind(k) && asked.has(k))));
   }
   window.addEventListener("online", () => anyOpen() && void reload());
-  /* a guest's store is this browser's own */
-  window.addEventListener("storage", (e) => !onServer() && storageEventIs(e, ...KIND_KEYS) && void again());
+  /* a change still on its way may not be kept if the page goes now: the browser asks first ("leave site?") */
+  window.addEventListener("beforeunload", (e) => {
+    if (!changing() || leaveUnasked()) return;
+    e.preventDefault();
+    e.returnValue = "";
+  });
+  onHereChange(() => !onServer() && void again());
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && anyOpen() && void ask([...asked].filter((k) => Date.now() - (readAt.get(k) ?? 0) > FRESH_MS)));
 }
 
@@ -292,7 +299,7 @@ function stale(ops: readonly Op[], { rev, versions }: Said, seen: number): boole
 }
 /* Sends it now, for the account of `mine`: its place in the line is `inLine`'s. */
 async function post(mine: number, ops: readonly Op[], o: Sending, seen = 0, anew = false): Promise<Done> {
-  if (mine !== turn) return { outcome: NOT_HIS };
+  if (mine !== turn || stopped()) return { outcome: NOT_HIS };
   const { outcome, said, before } = await backend().send(ops, { wait: o.wait, leaving: o.leaving, anew });
   /* signed out, or another account, meanwhile */
   if (mine !== turn) return { outcome: NOT_HIS };
@@ -312,13 +319,16 @@ async function post(mine: number, ops: readonly Op[], o: Sending, seen = 0, anew
   /* kept, but a picture it names is gone from the server: said (SaveNotice.tsx), and the same file chosen again is sent */
   if (outcome.result === "ok" && outcome.gone?.length) {
     const { gone } = outcome;
-    window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "picture-gone" }));
+    tellNote("picture-gone");
     void import("../media").then((m) => m.forgetSent(gone));
   }
   return { outcome, said };
 }
-/* A change waits for those of its kinds still on their way. It never throws. */
+/* A change waits for those of its kinds still on their way. It never throws. Whether this tab may send is asked as he
+   presses, not when its turn comes: a tab that hands over (oneTab.ts) may send no more at once, and what was pressed before
+   still goes. */
 function inLine(kinds: readonly Kind[], show: Shown | null, run: (mine: number) => Promise<Outcome>): Promise<Outcome> {
+  if (!maySend()) return Promise.resolve(NOT_HIS);
   watch();
   const mine = turn;
   const before = kinds.map((k) => queue.get(k));
@@ -499,7 +509,7 @@ async function save<K extends ListKind>(mine: number, { key, kind, add, saw: ope
   if (form.lost && !same(form.lost.ops, ops)) {
     const { ops: lost, seen: then } = form.lost;
     const { outcome, said } = await post(mine, lost, o, then);
-    if (unsure(outcome) || mine !== turn) return outcome;
+    if (unsure(outcome) || mine !== turn || stopped()) return outcome;
     form.lost = undefined;
     /* refused: his words go as he typed them */
     if (outcome.result === "ok" && said) {
@@ -526,6 +536,8 @@ async function save<K extends ListKind>(mine: number, { key, kind, add, saw: ope
   const at = seen();
   const { outcome } = await post(mine, ops, o, at);
   if (mine !== turn) return NOT_HIS;
+  /* the session is gone: what is known of the form is still so */
+  if (stopped()) return outcome;
   if (unsure(outcome)) forms.set(key, { ...form, lost: { ops, seen: at } });
   else {
     const there = outcome.result === "changed" ? outcome.items?.[kind] : undefined;
@@ -571,9 +583,11 @@ export const versionNow = (kind: Kind): string => slot(kind).v ?? "";
 export const onItsWay = (kind: Kind): Promise<Outcome> | null => queue.get(kind) ?? null;
 /** A change is on its way */
 export const changing = (): boolean => queue.size > 0;
-/** Waits for all of them, also those made meanwhile */
-export async function changesDone(): Promise<void> {
-  while (changing()) await Promise.all(queue.values());
+/** Waits for all of them, also those made meanwhile. False: one of them had no answer, so it may not be kept. */
+export async function changesDone(): Promise<boolean> {
+  let answered = true;
+  while (changing()) if ((await Promise.all(queue.values())).some(unsure)) answered = false;
+  return answered;
 }
 
 /** What an Undo made of a change says (undo.ts). `said`: a kind's own words for a refusal, by its code. */

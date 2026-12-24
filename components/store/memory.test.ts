@@ -57,9 +57,9 @@ const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
 Object.assign(globalThis, { Storage: FakeStorage, localStorage: local, sessionStorage: win.sessionStorage, window: win, document: doc, BroadcastChannel: FakeChannel });
 
 const { holdOver, itemsOf, kindIn, OPS, readOp, runOps, savedNow, tempId } = await import("./ops");
-const { KIND_KEYS, KIND_NAMES, isList, keyOf, KINDS, LISTS, readKind, SOON } = await import("./kinds");
+const { KIND_KEYS, KIND_NAMES, isList, keyOf, KINDS, LISTS, readKind } = await import("./kinds");
 /* the ones a page asks for together */
-const SMALL = KIND_NAMES.filter((k) => !KINDS[k].asked && !SOON.includes(k));
+const SMALL = KIND_NAMES.filter((k) => !KINDS[k].asked);
 const { linkOp } = await import("./setup");
 const { REQUEST_KEY } = await import("../sendChange");
 
@@ -130,7 +130,7 @@ vi.stubGlobal("fetch", async (url: string, o: { method?: string; body?: string; 
 });
 
 const { installAccounts, signInAs } = await import("../demoSandbox");
-const { SAVE_REFUSED, whenSignedOut } = await import("../serverSync");
+const { gateChanges, NOTE, sendAgain, stopSending, whenSignedOut } = await import("../session");
 const { addItem, change, changedOutside, changesDone, changing, kindNow, listen, onItsWay, ready, reload, removeItem, restoreItem, send, sendOnLast, setItem, undone, useKind } = await import("./memory");
 installAccounts();
 const signedOut = vi.fn();
@@ -160,6 +160,7 @@ const [one, two, three] = REMINDERS;
 let n = 0;
 beforeEach(() => {
   server = { rev: 1, saved: { "seen-goal": "100", "seen-reminders": JSON.stringify(REMINDERS) }, answers: new Map() };
+  sendAgain();
   signInAs(`m${++n}@x.com`);
   calls = [];
   next = [];
@@ -571,13 +572,13 @@ describe("a change", () => {
     await ready("invoice");
     const said: string[] = [];
     const hear = (e: Event) => said.push((e as CustomEvent<string>).detail);
-    win.addEventListener(SAVE_REFUSED, hear);
+    win.addEventListener(NOTE, hear);
     next = [async (c) => json(200, { ...((await (await serve(c)).json()) as object), gone: ["pic1", 7] })];
     const inv = kindNow("invoice") as Kinds["invoice"];
     expect(await change("invoice", inv, { ...inv, watermarkImage: `/media/${"b".repeat(24)}` })).toEqual({ ...KEPT, gone: ["pic1"] });
     await settle();
-    win.removeEventListener(SAVE_REFUSED, hear);
-    expect(said).toEqual(["picture-gone"]);
+    win.removeEventListener(NOTE, hear);
+    expect(said).toEqual([{ what: "picture-gone" }]);
     expect(media.forgotten).toEqual([["pic1"]]);
   });
 });
@@ -981,14 +982,106 @@ describe("a list", () => {
     const [a, b] = [held({ late: true }), held({ late: true })];
     let done = false;
     void removeItem("reminders", 1);
-    const all = changesDone().then(() => void (done = true));
+    const all = changesDone().then((answered) => {
+      done = true;
+      return answered;
+    });
     void removeItem("reminders", 2);
     a();
     await settle();
     expect([done, changing()]).toEqual([false, true]);
     b();
-    await all;
-    expect(changing()).toBe(false);
+    expect([await all, changing()]).toEqual([true, false]);
+    /* one with no answer may not be kept */
+    next = [noAnswer, noAnswer];
+    void setItem("reminders", one, { ...one, active: false });
+    expect(await changesDone()).toBe(false);
+  });
+});
+
+describe("a tab that may not send", () => {
+  const list = async () => {
+    const l = open("reminders");
+    await settle();
+    return l;
+  };
+  const leave = () => {
+    const e = new Event("beforeunload", { cancelable: true });
+    win.dispatchEvent(e);
+    return e.defaultPrevented ? "asks" : "goes";
+  };
+  afterEach(() => gateChanges(() => true));
+
+  it("another tab took its place: what is pressed is refused and never sent, also later; what was pressed before still goes", async () => {
+    const l = await list();
+    const letGo = held({ late: true });
+    const before = [removeItem("reminders", 1), removeItem("reminders", 2)];
+    gateChanges(() => false);
+    const after = [removeItem("reminders", 3), change("goal", goal(100), goal(5)), setItem("reminders", three, { ...three, name: "New" }), addItem("reminders", tempId(), { name: "Mine" })];
+    expect(await Promise.all(after)).toEqual(Array(4).fill({ result: "refused" }));
+    expect(l().shown.map((x) => x.id)).toEqual([3]);
+    letGo();
+    expect((await Promise.all(before)).map((x) => x.result)).toEqual(["ok", "ok"]);
+    gateChanges(() => true);
+    await settle();
+    expect(sent().map((o) => o.id)).toEqual(["1", "2"]);
+  });
+
+  it("the session is gone: the changes waiting their turn are not sent and nothing is asked; the same account goes on where it was", async () => {
+    const l = await list();
+    next = [() => json(401, { result: "none" })];
+    const both = [removeItem("reminders", 1), removeItem("reminders", 2)];
+    expect((await Promise.all(both)).map((x) => x.result)).toEqual(["refused", "refused"]);
+    expect(posts()).toHaveLength(1);
+    calls = [];
+    const late = open("goal");
+    await reload();
+    expect([await ready("goal"), late().state, calls.length]).toEqual([false, "loading", 0]);
+    expect((await removeItem("reminders", 1)).result).toBe("refused");
+    sendAgain();
+    await reload();
+    expect(late()).toMatchObject({ state: "ready", value: goal(100) });
+    expect((await removeItem("reminders", 1)).result).toBe("ok");
+    expect(l().value.map((x) => x.id)).toEqual([2, 3]);
+  });
+
+  it("signed out, the page that is leaving never shows this browser's own store", async () => {
+    local.kept.set("seen-goal", "777");
+    const g = open("goal");
+    await settle();
+    stopSending();
+    signInAs(null);
+    await settle();
+    expect(g()).toMatchObject({ state: "loading", value: goal(0) });
+    local.kept.delete("seen-goal");
+  });
+
+  it("a Save whose answer was lost is still known after a session that was his all the same", async () => {
+    await list();
+    next = [lost, noAnswer, () => json(401, { result: "none" })];
+    expect((await setItem("reminders", one, { ...one, name: "Second" })).result).toBe("offline");
+    expect((await setItem("reminders", one, { ...one, name: "Third" })).result).toBe("refused");
+    sendAgain();
+    calls = [];
+    expect((await setItem("reminders", one, { ...one, name: "Third" })).result).toBe("ok");
+    expect(sent()).toMatchObject([{ set: { name: "Second" } }, { was: { name: "Second" }, set: { name: "Third" } }]);
+  });
+
+  it("closing the page asks while a change is on its way, not after its answer nor once this tab is over", async () => {
+    await ready("goal");
+    expect(leave()).toBe("goes");
+    const letGo = held();
+    const job = change("goal", goal(100), goal(5));
+    expect(leave()).toBe("asks");
+    letGo();
+    await job;
+    expect(leave()).toBe("goes");
+    void change("goal", goal(5), goal(6));
+    stopSending();
+    expect(leave()).toBe("goes");
+    sendAgain();
+    expect(leave()).toBe("asks");
+    await changesDone();
   });
 });
 

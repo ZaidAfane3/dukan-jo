@@ -1,5 +1,6 @@
 "use client";
 
+import { pageTab } from "./pageStorage";
 import { rowIcons, type TwoToneIcon } from "./setupIcons";
 import { Skeleton } from "./Skeleton";
 import { StoreReadyCard } from "./StoreReadyCard";
@@ -796,7 +797,7 @@ function ServiceStep({ store, onSave }: StepProps) {
   useEffect(() => {
     let registered = "";
     try {
-      registered = shownMobile(sessionStorage.getItem("seen-account-phone") ?? "");
+      registered = shownMobile(pageTab.getItem("seen-account-phone") ?? "");
     } catch {
       /* ignore */
     }

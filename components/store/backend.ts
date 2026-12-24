@@ -6,7 +6,8 @@ import { publicSettings, settingsHeard, storePays } from "../platformPublic";
 import type { SellNeed } from "../safeOrder";
 import { cleanWhy, type SellWhy } from "../sellWhy";
 import { decides } from "../sendChange";
-import { lostSession } from "../serverSync";
+import { lostSession, stopped } from "../session";
+import { hereValue, setHereValues } from "../pageStorage";
 import { bounceIfSuspended } from "../suspended";
 import { noteTourMove } from "../tourMoves";
 import { isObject } from "./item";
@@ -15,7 +16,7 @@ import { holdOver, itemsOf, kindIn, runOps, savedNow, type Facts, type Items, ty
 import { setupAfterProducts } from "./setup";
 
 /* Where the store's values are (memory.ts asks here, the pages never do): Bastah's server for a signed-in merchant, or
-   this browser's own storage for a guest and for the tour's made-up store, which send nothing. */
+   this browser (pageStorage.ts) for a guest and for the tour's made-up store, which send nothing. */
 
 export type { Items };
 export type Values = Partial<Kinds>;
@@ -111,7 +112,7 @@ const server: Backend = {
     let answered = false;
     const go = async (again: boolean) => {
       /* signed out, or another account, while a picture went or an answer was waited for */
-      if (signedInAs() !== who) return "refused" as const;
+      if (signedInAs() !== who || stopped()) return "refused" as const;
       const r = await merchantCall(`/api/store/change/${ops[0].kind}/${encodeURIComponent(ops[0].id)}`, "POST", { do: ops }, { wait: wait ?? (ops.some((o) => isList(o.kind)) ? LIST_WAIT : WAIT), leaving, anew: anew && !again, retry: again });
       before = r?.before;
       answered = !!r;
@@ -138,34 +139,6 @@ const server: Backend = {
   },
 };
 
-const textHere = (key: string): string | null => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-/* all of them or none: a full browser gets back what it had */
-function writeHere(all: readonly { key: string; was: string | null; text: string }[]): boolean {
-  const put = (key: string, text: string | null) => (text === null ? localStorage.removeItem(key) : localStorage.setItem(key, text));
-  const done: typeof all[number][] = [];
-  try {
-    for (const w of all) {
-      put(w.key, w.text);
-      done.push(w);
-    }
-    return true;
-  } catch {
-    for (const w of done.reverse()) {
-      try {
-        put(w.key, w.was);
-      } catch {
-        /* blocked meanwhile */
-      }
-    }
-    return false;
-  }
-}
 /* What Bastah has on, as this page knows it (ops.ts Facts) */
 async function factsHere(ops: readonly Op[]): Promise<Facts> {
   const s = publicSettings();
@@ -181,31 +154,31 @@ async function factsHere(ops: readonly Op[]): Promise<Facts> {
   };
   if (!ops.some((o) => DESIGNS.includes(o.kind))) return facts;
   const [{ findTheme, notBought }, { lightPage }] = await Promise.all([import("../themes"), import("../storefront/lightPage")]);
-  const { owned } = readKind("themes", textHere(keyOf("themes")));
+  const { owned } = readKind("themes", hereValue(keyOf("themes")));
   return { ...facts, design: { known: (id) => !!findTheme(id), owns: (id) => !notBought(id, owned), right: lightPage, opens: s.setup_auto_open.on } };
 }
 const DESIGNS: readonly Kind[] = ["design", "draft", "pages", "themes"];
 /* a version here is the text itself */
 const local: Backend = {
   async read(kinds, have) {
-    const versions = Object.fromEntries(kinds.map((k) => [k, textHere(keyOf(k)) ?? ""])) as Record<Kind, string>;
+    const versions = Object.fromEntries(kinds.map((k) => [k, hereValue(keyOf(k)) ?? ""])) as Record<Kind, string>;
     const same = kinds.filter((k) => have[k] === versions[k]);
     return { rev: 0, versions, same, values: Object.fromEntries(kinds.filter((k) => !same.includes(k)).map((k) => [k, readKind(k, versions[k] || null)])) };
   },
   async send(ops) {
     const now = Date.now();
-    const held = holdOver(async (key) => textHere(key), now);
+    const held = holdOver(async (key) => hereValue(key), now);
     const did = await runOps(held, ops, { now, facts: await factsHere(ops) });
     if ("no" in did) {
       if (did.no !== "changed") return { outcome: { result: "refused", code: did.no, ...(did.more ? { said: did.more } : {}) } };
       const op = ops.find((o) => o.id === did.id) ?? ops[0];
-      const v = textHere(keyOf(op.kind)) ?? "";
+      const v = hereValue(keyOf(op.kind)) ?? "";
       const there = { values: {}, items: {}, ...(await savedNow(held, op, did.id ?? op.id)) };
       return { outcome: { result: "changed", ...withItems(there.items) }, said: { rev: 0, now, versions: { [op.kind]: { from: v, to: v } }, ...there } };
     }
     if (ops.some((o) => o.kind === "products")) await setupAfterProducts(held);
     const written = await held.written();
-    if (!writeHere(written)) return { outcome: { result: "refused" } };
+    if (!setHereValues(Object.fromEntries(written.map((w) => [w.key, w.text])))) return { outcome: { result: "refused" } };
     /* the tour has no server to keep its orders' history: their moves are in its own log (a delete is none) */
     if (demoActive() && ops.some((o) => o.kind === "orders" && o.op === "move"))
       for (const { before, next } of held.touched("orders"))
@@ -214,7 +187,7 @@ const local: Backend = {
     const said: Said = { rev: 0, now, versions: {}, values: {}, items: await itemsOf(held, ops) };
     for (const k of told) {
       const w = written.find((x) => x.key === keyOf(k));
-      const to = textHere(keyOf(k)) ?? "";
+      const to = hereValue(keyOf(k)) ?? "";
       said.versions[k] = { from: w ? w.was ?? "" : to, to };
       Object.assign(said.values, { [k]: await kindIn(held, k) });
     }

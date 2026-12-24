@@ -80,31 +80,10 @@ const fresh = () => {
     Answers its id (for undoShowing and hideUndo). */
 export function offerUndo(o: UndoOffer): number {
   const e: Entry = { ...o, id: ++seq, at: Date.now() };
-  /* the change could not even be kept in this browser: nothing was saved, so nothing says it was */
-  if (!o.onSettle && Date.now() - notKeptAt < SAME_PRESS) return e.id;
   stack = [...fresh(), e].slice(-UNDO_KEEP);
   settle(state.toast);
   emit({ toast: e, note: null });
   return e.id;
-}
-
-/* a page offers its undo in the same press as the change and its save: this long apart at most */
-const SAME_PRESS = 300;
-/* the undos offered in the press at `at` go, with their "Saved" */
-const dropPress = (at: number) => {
-  const gone = (e: Entry) => !e.onSettle && !e.undoing && Math.abs(at - e.at) < SAME_PRESS;
-  stack = stack.filter((e) => !gone(e));
-  if (state.toast && gone(state.toast)) emit({ toast: null });
-};
-/** The server refused for good what was saved in the press at `at` (useSendSave.ts): nothing says it was saved */
-export const changeRefused = (at: number) => dropPress(at);
-
-let notKeptAt = 0;
-/** This browser had no room to keep a change (serverSync.ts storageFull): the undo a page offered for it in the same
-    press goes, with its "Saved" */
-export function changeNotKept() {
-  notKeptAt = Date.now();
-  dropPress(notKeptAt);
 }
 
 /** Whether the toast of this offer still shows (its countdown not over, not closed, not undone or replaced) */
@@ -221,22 +200,9 @@ const subscribe = (l: () => void) => {
 const empty: State = { toast: null, note: null };
 export const useUndo = (): State => useSyncExternalStore(subscribe, () => state, () => empty);
 
-/* ---------------- saved values ---------------- */
-
 /** A value written the same way whatever the order of its keys, to tell whether a saved item changed */
 export const sameJson = (v: unknown): string =>
   JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
-
-/** The undo of a saved value (a settings form, a switch): `put` saves `before` again the way the page saves it, unless
-    the value changed since (`now()` is no longer `after`). Null when the save changed nothing (no undo is offered). */
-export function valueUndo<T>(o: { before: T; after: T; now: () => T; put: (v: T) => void | boolean }): (() => boolean) | null {
-  const after = sameJson(o.after);
-  if (sameJson(o.before) === after) return null;
-  return () => {
-    if (sameJson(o.now()) !== after) return false;
-    return o.put(o.before) !== false;
-  };
-}
 
 /* ---------------- words ---------------- */
 

@@ -7,6 +7,7 @@ import { brandName } from "../content";
 import { onCategoryRenames } from "../categoryChanges";
 import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy } from "../demoSandbox";
+import { pageLocal, pageTab } from "../pageStorage";
 import { adoptTheme, baseTheme, defaultTheme, findTheme, themeAddress, loadThemeState, newThemeId, notBought, previewProducts, refreshThemeAccess, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
 import { load as loadPages, loadSaved as loadSavedPages, savePages, setDesignerPages, type InfoPage } from "../InfoPages";
@@ -29,7 +30,7 @@ import { dc } from "./copy";
 import { DraftLeaveDialog } from "./DraftLeaveDialog";
 import { ownDialogOpen } from "./ownDialog";
 import { setupEndStep } from "./setupEnd";
-import { countStep, cutCancelling, dropCut, handOf, onCutCancel, watchPointer, type Steps } from "./hand";
+import { countStep, cutCancelling, cutting, dropCut, handOf, onCutCancel, watchPointer, type Steps } from "./hand";
 import { keptSteps, withKeptBackground } from "./heldVideo";
 /* loaded only when they are shown: a page being edited, the "report a problem" button after the page is up */
 const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor), { ssr: false });
@@ -42,13 +43,12 @@ import { OptionsPanel, StorePagePanel, storePageList, storePageT, type StorePage
 import { hasStoreContact, pageAccess, visibleLength } from "../safe";
 import { SellNeeds, useSellReady } from "../ReadyToSell";
 import { usePublicSettings } from "../platformPublic";
-import { designMine, designRule, holdsBrowserFile, type DesignOp, type DraftBody } from "../store/design";
+import { designMine, holdsBrowserFile, type DesignOp, type DraftBody } from "../store/design";
 import type { Kinds } from "../store/kinds";
 import { kindNow, onItsWay, reload as reloadKinds, send, setItem, useKind, versionNow, type Outcome } from "../store/memory";
 import { STEP } from "../store/setup";
 import { dropOnceKept, dropUnsent, keepUnsent, unsentWork } from "../store/unsent";
 import { KindFailed, notKept } from "../store/words";
-import { useProductStep } from "../useProductStep";
 import type { Design } from "../storefront/sections";
 
 /* What can stop a save. The last five live in the footer (its contact form, and its social accounts). */
@@ -62,12 +62,11 @@ import { identityFromDraft, identityKeptHere, setupIdentity } from "./keptIdenti
 import { changesOf, keptPages, onNewestPages, pagesFrom, pagesMade, pagesNow, withoutPages } from "./hisPages";
 import { keepOp, picturesReady, publishOp, workBody } from "./publish";
 import { inTurn, isSave, useWorkDraft, workToKeep } from "./workDraft";
-import { noteSaved, stamp } from "../notSaved";
-import { canSendPictures, keepPicture } from "../media";
+import { canSendPictures, sendNewPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
 import { keptInBrowser, picturesReading, pictureWaitWords, tooBigToKeepMoving } from "./image";
 import { onHandOver, tabState } from "../oneTab";
-import { pictureSavesHeld, SAVE_REFUSED, tellNotReady, THEME_NOT_BOUGHT } from "../serverSync";
+import { tellNote } from "../session";
 import { StatefulButton } from "../StatefulButton";
 import { useSending } from "../useSending";
 import { usePageTitle } from "../pageTitle";
@@ -201,7 +200,7 @@ const STORE_PAGES: readonly StorePage[] = ["product", "cart", "checkout", "thank
 type KeptView = { page: number | null; view: StorePage | null };
 function readView(): KeptView | null {
   try {
-    const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? "null") as Partial<KeptView> | null;
+    const v = JSON.parse(pageTab.getItem(VIEW_KEY) ?? "null") as Partial<KeptView> | null;
     if (!v || typeof v !== "object") return null;
     return {
       page: typeof v.page === "number" && Number.isFinite(v.page) ? v.page : null,
@@ -213,8 +212,8 @@ function readView(): KeptView | null {
 }
 function keepView(v: KeptView) {
   try {
-    if (v.page === null && v.view === null) sessionStorage.removeItem(VIEW_KEY);
-    else sessionStorage.setItem(VIEW_KEY, JSON.stringify(v));
+    if (v.page === null && v.view === null) pageTab.removeItem(VIEW_KEY);
+    else pageTab.setItem(VIEW_KEY, JSON.stringify(v));
   } catch {
     /* storage blocked: the designer opens on the home page */
   }
@@ -311,7 +310,7 @@ export function Designer() {
   const [panelW, setPanelW] = useState(PANEL_W);
   useEffect(() => {
     try {
-      const saved = Number(localStorage.getItem(PANEL_KEY));
+      const saved = Number(pageLocal.getItem(PANEL_KEY));
       if (saved) setPanelW(Math.min(PANEL_MAX, Math.max(PANEL_MIN, saved)));
     } catch {
       /* storage blocked: the usual width */
@@ -321,7 +320,7 @@ export function Designer() {
     const next = Math.round(Math.min(PANEL_MAX, Math.max(PANEL_MIN, w)));
     setPanelW(next);
     try {
-      localStorage.setItem(PANEL_KEY, String(next));
+      pageLocal.setItem(PANEL_KEY, String(next));
     } catch {
       /* storage blocked: it lasts for this visit */
     }
@@ -601,7 +600,6 @@ export function Designer() {
 
   usePageTitle(`${brandName(lang)} | ${t.title}`);
 
-  useProductStep();
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     /* the starter template is staff work (checked below and by the server), never locked by the platform tour */
@@ -720,10 +718,12 @@ export function Designer() {
     if (!found.length) return;
     let alive = true;
     const t = setTimeout(async () => {
-      if (pictureSavesHeld()) return;
+      if (cutting()) return;
       const map = new Map<string, string>();
       for (const u of found) {
-        const sent = server ? await keepPicture(u, "design") : u;
+        const r = server ? await sendNewPicture(u, "design") : null;
+        if (r && "problem" in r && (r.problem === "day" || r.problem === "full")) tellNote(`media-${r.problem}`);
+        const sent = r && "url" in r ? r.url : u;
         const url = sent === u ? await keptInBrowser(u, { type: "image/webp" }) : sent;
         if (url !== u) map.set(u, url);
       }
@@ -954,7 +954,7 @@ export function Designer() {
   const workKept = useWorkDraft(
     his && !elsewhere && edited && draft ? workToKeep(dirty, designText(draft), savedIsLeft.current) : null,
     /* (nor in a tab another one took the place of: that one works on the design now) */
-    () => pictureSavesHeld() || picturesReading() || saving.state === "loading" || tabState() === "inactive",
+    () => cutting() || picturesReading() || saving.state === "loading" || tabState() === "inactive",
     async () => {
       if (!dirtyNow.current && !savedIsLeft.current) return dropWork();
       if ((await keepWork()).result === "changed") await changedElsewhere("work");
@@ -1516,7 +1516,7 @@ export function Designer() {
   /* the paid theme he has not bought that saving this design would put on his store: the theme being tried, or (not
      trying one) the theme in use or the theme under his copy in use; "" when there is none (themes.ts notBought) */
   const unbought = (): string => (trying ? (notBought(trying.id) ? trying.id : "") : unboughtBase(loadThemeState().active) ?? "");
-  const tellNotBought = (id: string) => window.dispatchEvent(new CustomEvent(THEME_NOT_BOUGHT, { detail: id }));
+  const tellNotBought = (theme: string) => tellNote("theme-not-bought", { theme });
 
   /* the store has never been saved (its first save opens it to customers) and it can't sell yet: Save keeps the work as
      the draft (saveAsDraft) and never publishes it, the button says so, and the bar lists what is missing (the server
@@ -1557,7 +1557,6 @@ export function Designer() {
     const kept = storeIsLive() ? null : kindNow("draft")?.kept;
     return kept ? fromBody(kept, d) : d;
   };
-  const tell = (why: string) => window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: why }));
   /* The design was changed elsewhere (`elsewhere`): his work stays on screen, and is made from the newest values from now on,
      in the Undo and Redo steps too, so his own Save over them is kept */
   const changedElsewhere = async (what: "saved" | "work") => {
@@ -1586,9 +1585,9 @@ export function Designer() {
     if (draftRef.current) keepHere(draftRef.current);
     if (r.result === "changed" || (r.result === "refused" && r.code === "live")) return changedElsewhere("saved");
     if (r.result === "refused" && r.code === "theme-not-bought") return tellNotBought(String(r.said?.theme ?? ""));
-    if (r.result === "refused" && r.missing) return tellNotReady(r.missing, r.why);
-    if (r.result === "refused" && r.code === "too-big") return tell("design-too-big");
-    if (r.result === "refused" && (r.picture === "day" || r.picture === "full")) return tell(`media-${r.picture}`);
+    if (r.result === "refused" && r.missing) return tellNote("not-ready", { missing: r.missing, why: r.why });
+    if (r.result === "refused" && r.code === "too-big") return tellNote("design-too-big");
+    if (r.result === "refused" && (r.picture === "day" || r.picture === "full")) return tellNote(`media-${r.picture}`);
     /* it stays until he closes it or saves again: a phone has no other word that this is not saved */
     toast({ key: "designer-save", title: notKept[lang][r.result], tone: "bad", duration: null, closable: true });
   };
@@ -1612,6 +1611,7 @@ export function Designer() {
     /* the last setup step: once it is kept, the setup's end («متجرك جاهز», StoreReadyCard.tsx) comes up (owner, 22 Dec 2026) */
     const setupEnds = firstSave && loadSetup()?.done.every((x, i) => x || i === STEP.design) === true;
     const here = dropOnceKept(HERE);
+    const since = Date.now();
     let sent: Awaited<ReturnType<typeof picturesReady>> = { config: kept.config };
     const r = await saving.send(async (): Promise<Outcome> => {
       sent = await picturesReady(kept.config, kindNow("design")?.config ?? null);
@@ -1638,19 +1638,19 @@ export function Designer() {
     here();
     dropUnsent(HERE);
     nowOnNewest();
-    noteSaved(designRule.key, JSON.stringify(sent.config), stamp());
+    tellNote("design-saved", { since });
     /* typed on while it went: that stays his unsaved work */
     const still = draftRef.current === d;
     const was = kept.config.pageBackground;
     let shows = sent.config.pageBackground;
     if (!sent.waits && JSON.stringify(was) !== JSON.stringify(shows)) swapBackground(was, shows);
-    if (sent.waits) tell(sent.waits === "gone" ? "background-gone" : isOpen || sent.waits === "later" ? `background-${sent.waits}` : `media-${sent.waits}`);
+    if (sent.waits) tellNote(sent.waits === "gone" ? "background-gone" : isOpen || sent.waits === "later" ? `background-${sent.waits}` : `media-${sent.waits}`);
     /* his plan has no background video: the store kept its own */
     const own = kindNow("design")?.config?.pageBackground;
     if ((r.data.held as { backgroundVideo?: unknown } | undefined)?.backgroundVideo && own) {
       swapBackground(shows, own);
       shows = own;
-      tell("plan-video");
+      tellNote("plan-video");
       void import("../planClient").then((m) => m.refreshPlan());
     }
     if (d.pages) pagesSavedNow(before);
@@ -1688,7 +1688,7 @@ export function Designer() {
     /* after a moment for the button to say "Saved"; not when he left, or started something else meanwhile (setupEnd.ts) */
     if (setupEnds && hereNow.current) {
       setupEndTimer.current = setTimeout(() => {
-        const step = setupEndStep({ here: hereNow.current, leaving: leavingPage.current, dirty: dirtyNow.current, dialog: ownDialogOpen(document), cutting: pictureSavesHeld(), naming: namingNow.current });
+        const step = setupEndStep({ here: hereNow.current, leaving: leavingPage.current, dirty: dirtyNow.current, dialog: ownDialogOpen(document), cutting: cutting(), naming: namingNow.current });
         if (step === "stay" && kindNow("pause")?.ready) sayNotOpen();
         if (step !== "go") return;
         leavingPage.current = true;

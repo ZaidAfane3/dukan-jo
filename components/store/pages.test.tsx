@@ -124,7 +124,7 @@ describe("the other pages", () => {
   it("a visitor's checkout loads nothing that asks for the merchant's store", () => {
     const code = read("components/storefront/Cart.tsx");
     expect(code).toContain('await import("./previewCheckout")');
-    for (const [line] of code.matchAll(/^import .*(?:store\/|previewCheckout|serverSync).*$/gm)) expect(line).toMatch(/^import type /);
+    for (const [line] of code.matchAll(/^import .*(?:store\/|previewCheckout).*$/gm)) expect(line).toMatch(/^import type /);
   });
   it("the designer says neither open nor closed before it knows", () => {
     expect(read("components/designer/Designer.tsx")).toMatch(/isOpen && pauseRead !== "ready" \? \([^)]*null\s*\) : isOpen && closed \?/);

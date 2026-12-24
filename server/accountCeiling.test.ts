@@ -13,7 +13,7 @@ vi.mock("@/server/db", () => ({
     query: async (sql: string) => {
       asked.push(sql);
       if (sql.includes("FROM sessions s JOIN accounts")) return { rows: [{ id, email: `a${id}@b.co`, name: "S", phone: "", totp_on: false, pending_totp: false, stale: false, suspended: false }] };
-      if (sql.includes("MAX(id)")) return { rows: [{ rev: 0 }] };
+      if (sql.includes("store_rev")) return { rows: [{ key: null, value: null, rev: 0 }] };
       return { rows: [], rowCount: 0 };
     },
   }),
@@ -31,11 +31,11 @@ const access = await import("@/app/api/themes/access/route");
 const catalog = await import("@/app/api/themes/catalog/route");
 const badges = await import("@/app/api/badges/route");
 const me = await import("@/app/api/auth/me/route");
-const store = await import("@/app/api/store/route");
+const store = await import("@/app/api/store/kinds/route");
 
 type Get = (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 const get = (route: { GET: unknown }) =>
-  (route.GET as Get)(new NextRequest(`https://${SITE_HOST}/api/x`, { headers: { host: SITE_HOST, cookie: "bastah-session=good", "cf-connecting-ip": "40.0.0.1" } }), { params: Promise.resolve({ id: "a".repeat(64) }) });
+  (route.GET as Get)(new NextRequest(`https://${SITE_HOST}/api/x?of=goal`, { headers: { host: SITE_HOST, cookie: "bastah-session=good", "cf-connecting-ip": "40.0.0.1" } }), { params: Promise.resolve({ id: "a".repeat(64) }) });
 const use = (account: number, n: number) => {
   for (let i = 0; i < n; i++) accountBusy(String(account));
 };

@@ -70,11 +70,6 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
     return { status: r.status, body: bare(await r.json()) };
   };
   const change = (s: Store | null, kind: string, was: object, set: object, headers: Record<string, string> = {}) => post(s, kind, { do: [one(kind, was, set)] }, headers);
-  const put = async (s: Store, body: object) => {
-    const { PUT } = await import("@/app/api/store/route");
-    const r = await PUT(req(s, "/api/store", "PUT", body));
-    return { status: r.status, body: await r.json() };
-  };
   const kinds = async (s: Store, of: string) => bare((await raw(s, `of=${of}`)).body);
   const kept = async (s: Store, key: string) => (await import("./values")).savedValue(pool, s.id, key);
   const rev = async (s: Store) => (await kinds(s, "goal")).rev as number;
@@ -215,18 +210,6 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
     expect((await kinds(s, "pause")).values.pause).toEqual({ on: true, ready: true });
   });
 
-  it("is the only way in and out for its kinds", async () => {
-    const s = await store();
-    await change(s, "goal", { amount: 0 }, { amount: 5 });
-    for (const k of ["seen-goal", "seen-maintenance", "seen-invoice", "seen-store-qr", "seen-setup", "seen-storefront", "seen-design-draft", "seen-pages", "seen-themes", "seen-theme-filters-hidden"]) {
-      expect((await put(s, { set: { [k]: "1" } })).status).toBe(400);
-      expect((await put(s, { remove: [k] })).status).toBe(400);
-    }
-    expect(await kept(s, "seen-goal")).toBe("5");
-    const all = await (await (await import("@/app/api/store/route")).GET(req(s, "/api/store", "GET"))).json();
-    expect(Object.keys(all.data)).toEqual([]);
-  });
-
   it("is refused to anybody else, and when it is not a change", async () => {
     const s = await store();
     const other = await store();
@@ -283,19 +266,17 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
     expect(await paused(s)).toBe(false);
   });
 
-  it("gives each change its number, one after the other, whichever way it came", async () => {
+  it("gives each change its number, one after the other", async () => {
     const s = await store();
     const seen = await Promise.all([change(s, "goal", { amount: 0 }, { amount: 1 }), change(s, "qr", { logo: false }, { logo: true }), change(s, "invoice", { customTitle: "" }, { customTitle: "A" }), change(s, "invoice", { thanksText: "" }, { thanksText: "B" })]);
     expect(seen.map((r) => r.body.rev).sort()).toEqual([1, 2, 3, 4]);
     expect((await kinds(s, "invoice")).values.invoice).toMatchObject({ customTitle: "A", thanksText: "B" });
-    /* several in one request are one change; the old save counts too */
+    /* several in one request are one change */
     expect((await post(s, "goal", { do: [one("goal", { amount: 1 }, { amount: 2 }), one("qr", { color: "ink" }, { color: "brand" })] })).body).toEqual({ result: "ok", rev: 5, values: { goal: { amount: 2 }, qr: { logo: true, color: "brand" } } });
-    expect((await put(s, { set: { "seen-example": '{"on":false}' } })).status).toBe(200);
-    expect(await rev(s)).toBe(6);
     /* not done, or nothing to do: no number */
     expect((await change(s, "goal", { amount: 1 }, { amount: 3 })).status).toBe(409);
-    expect((await change(s, "goal", { amount: 2 }, { amount: 2 })).body.rev).toBe(6);
-    expect(await rev(s)).toBe(6);
+    expect((await change(s, "goal", { amount: 2 }, { amount: 2 })).body.rev).toBe(5);
+    expect(await rev(s)).toBe(5);
   });
 
   it("of several things is done whole or not at all", async () => {
@@ -309,17 +290,10 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
   it("is refused to a suspended store, a page of another account and another site, and nothing is kept", async () => {
     const s = await store();
     const go = (headers: Record<string, string> = {}) => change(s, "goal", { amount: 0 }, { amount: 1 }, headers);
-    /* a page of today that names no account is one left from another account */
-    const { POST } = await route();
-    const from = (headers: Record<string, string>) => req(s, "/api/store/change/goal/main", "POST", { do: [one("goal", { amount: 0 }, { amount: 1 })] }, headers);
-    const unnamed = from({ "x-dukkan-client": "1" });
-    unnamed.headers.delete("X-Dukkan-Account");
-    const r = await POST(unnamed);
-    expect([r.status, await r.json()]).toEqual([409, { result: "other-account" }]);
     expect(await go({ "X-Dukkan-Account": "%E0%A4%A" })).toEqual({ status: 409, body: { result: "other-account" } });
-    const nowhere = from({});
+    const nowhere = req(s, "/api/store/change/goal/main", "POST", { do: [one("goal", { amount: 0 }, { amount: 1 })] });
     nowhere.headers.delete("origin");
-    expect((await POST(nowhere)).status).toBe(403);
+    expect((await (await route()).POST(nowhere)).status).toBe(403);
     expect((await change({ ...s, cookie: s.cookie.replace(/.$/, "") }, "goal", { amount: 0 }, { amount: 1 })).status).toBe(401);
     /* suspended while signed in: his session counts as signed out until the store is active again */
     await (await import("../shops")).syncShopLocked(s.id);
@@ -351,6 +325,16 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
     expect(await kinds(s, "goal,qr,pause")).toEqual({ result: "ok", rev: 0, values: { goal: { amount: 0 }, qr: { logo: false, color: "ink" }, pause: { on: false, ready: false } } });
   });
 
+  it("past the most a store may keep is refused, and nothing of it is kept", async () => {
+    const s = await store();
+    const other = (chars: number) => pool.query(`INSERT INTO store_data (account_id, key, value, plain_len) VALUES ($1, 'seen-reports', '[]', $2) ON CONFLICT (account_id, key) DO UPDATE SET plain_len = $2`, [s.id, chars]);
+    await other(20_000_000);
+    expect(await change(s, "goal", { amount: 0 }, { amount: 5 })).toEqual({ status: 413, body: { result: "too-big" } });
+    expect(await kinds(s, "goal")).toMatchObject({ rev: 0, values: { goal: { amount: 0 } } });
+    await other(19_900_000);
+    expect((await change(s, "goal", { amount: 0 }, { amount: 5 })).status).toBe(200);
+  });
+
   it("waits its turn: four at a time of one store, and a limit of many in ten minutes", async () => {
     const s = await store();
     const other = await store();
@@ -361,7 +345,7 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
       await held.query("BEGIN");
       await (await import("@/server/storeOrders")).shopLock(held, s.id);
       for (const c of [["goal", { amount: 0 }, { amount: 1 }], ["qr", { logo: false }, { logo: true }], ["qr", { color: "ink" }, { color: "brand" }], ["invoice", { customTitle: "" }, { customTitle: "A" }]] as [string, object, object][]) all.push(change(s, ...c));
-      await vi.waitFor(async () => expect((await pool.query(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND classid = 71002 AND NOT granted`)).rows[0].n).toBe(4), { timeout: 5000 });
+      await vi.waitFor(async () => expect((await pool.query(`SELECT count(*)::int AS n FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND classid = 71002 AND NOT granted`)).rows[0].n).toBe(4), { timeout: 5000 });
       expect(await change(s, "invoice", { thanksText: "" }, { thanksText: "B" }, key)).toEqual({ status: 429, body: { result: "slow-down" } });
       /* no other store waits for it */
       expect((await change(other, "goal", { amount: 0 }, { amount: 1 })).status).toBe(200);
@@ -456,22 +440,6 @@ describe.skipIf(!ok)("a change of a store on a local Postgres", () => {
       const canPay = (JSON.parse(String(await kept(s, "seen-setup"))) as { pays: string[] }).pays.length > 0;
       expect([canPay, await paused(s)]).toEqual(open.status === 200 ? [true, false] : [false, true]);
     }
-  });
-
-  it("sent the old way with other keys is refused whole, and the others are kept when they go without it", async () => {
-    const s = await store({ "seen-setup": SELLS, "seen-storefront": {}, "seen-example": { on: false } });
-    await change(s, "goal", { amount: 0 }, { amount: 5 });
-    const other = { "seen-example": '{"on":true,"min":20}' };
-    /* a page from before: it hears 400, and sends its keys again one by one (components/serverSync.ts oneByOne) */
-    for (const k of ["seen-goal", "seen-maintenance", "seen-invoice", "seen-store-qr"]) {
-      expect(await put(s, { set: { ...other, [k]: "1" } })).toEqual({ status: 400, body: { result: "invalid" } });
-      expect((await put(s, { set: other, remove: [k] })).status).toBe(400);
-    }
-    expect(await kept(s, "seen-example")).toBe('{"on":false}');
-    expect((await put(s, { set: { "seen-goal": "1" } })).status).toBe(400);
-    expect((await put(s, { set: other })).status).toBe(200);
-    expect(JSON.parse(String(await kept(s, "seen-example")))).toMatchObject({ on: true, min: 20 });
-    expect(await kinds(s, "goal")).toEqual({ result: "ok", rev: 2, values: { goal: { amount: 5 } } });
   });
 
   /* ---------------- a list ---------------- */

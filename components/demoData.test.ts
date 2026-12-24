@@ -17,7 +17,7 @@ it("the bars of the tour's last hour add up to its visitors, at any hour", () =>
 
 describe.each(["ar", "en"] as const)("demoSeed (%s)", (lang) => {
   const seed = demoSeed(lang);
-  const orders = JSON.parse(seed.local["seen-orders"]) as { id: number; phone: string; created: number; status: string; channel: number; shipBy?: string; fulfil: string; discount?: number }[];
+  const orders = JSON.parse(seed.values["seen-orders"]) as { id: number; phone: string; created: number; status: string; channel: number; shipBy?: string; fulfil: string; discount?: number }[];
   const now = Date.now();
   const within = (from: number, to: number) => orders.filter((o) => o.created >= now - to * DAY && o.created < now - from * DAY);
 
@@ -48,29 +48,29 @@ describe.each(["ar", "en"] as const)("demoSeed (%s)", (lang) => {
   });
 
   it("has abandoned carts at every stage", () => {
-    const carts = JSON.parse(seed.local[TOUR_CARTS_KEY]) as TourCart[];
+    const carts = JSON.parse(seed.values[TOUR_CARTS_KEY]) as TourCart[];
     expect(carts.some((c) => c.sent === 0 && !c.back)).toBe(true);
     expect(carts.some((c) => c.sent > 0 && !c.back)).toBe(true);
     expect(carts.some((c) => c.back)).toBe(true);
   });
 
   it("asks for returns only after delivery, and rings the bell for the newest", () => {
-    const list = (JSON.parse(seed.local[TOUR_RETURNS_KEY]) as { list: { number: number; created: number; status: string }[] }).list;
+    const list = (JSON.parse(seed.values[TOUR_RETURNS_KEY]) as { list: { number: number; created: number; status: string }[] }).list;
     for (const r of list) {
       const o = orders.find((x) => x.id === r.number) as { created: number; doneAt?: number } | undefined;
       expect(o).toBeTruthy();
       expect(r.created).toBeGreaterThan(o?.doneAt ?? o?.created ?? Infinity);
       expect(r.created).toBeLessThanOrEqual(now + 1000);
     }
-    const bell = JSON.parse(seed.session["seen-notifications"] ?? seed.local["seen-notifications"]) as { kind: string; params: { number?: string } }[];
+    const bell = JSON.parse(seed.tab["seen-notifications"]) as { kind: string; params: { number?: string } }[];
     expect(bell.find((n) => n.kind === "returnRequested")?.params.number).toBe(String(list[0].number));
   });
 
   it("lists the bell newest first, and every notice leads somewhere real", () => {
-    const bell = JSON.parse(seed.session["seen-notifications"]) as AppNotification[];
+    const bell = JSON.parse(seed.tab["seen-notifications"]) as AppNotification[];
     expect(bell.map((n) => n.ts)).toEqual(bell.map((n) => n.ts).sort((a, b) => b - a));
-    const products = JSON.parse(seed.local["seen-products"]) as { id: number; name: string }[];
-    const tickets = JSON.parse(seed.session["seen-tickets"]) as { id: string }[];
+    const products = JSON.parse(seed.values["seen-products"]) as { id: number; name: string }[];
+    const tickets = JSON.parse(seed.tab["seen-tickets"]) as { id: string }[];
     for (const n of bell) {
       /* a contact message opens its reply form instead of a page (DashboardBar.tsx pick) */
       if (n.kind === "contactMessage") continue;

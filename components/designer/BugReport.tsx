@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { pushNotification, serverMode } from "../notifications";
+import { pageTab } from "../pageStorage";
 import { cleanLine, cleanLines, imageRules, uploadProblemFor, visibleLength } from "../safe";
 import { ACCOUNT_LIMITS, cleanTickets, TICKET_MIN, TICKET_PICTURES, type Ticket } from "../safeAccount";
 import { createTicket, sendable } from "../ticketsApi";
@@ -288,7 +289,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
     }
     let tickets: Ticket[] = [];
     try {
-      const raw = sessionStorage.getItem(KEY);
+      const raw = pageTab.getItem(KEY);
       tickets = raw ? cleanTickets(JSON.parse(raw)) : [];
     } catch {
       /* storage unavailable: the report still gets its number */
@@ -298,11 +299,11 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
     const message = cleanLines(`${text.trim()}\n\n${w.where}: ${where}`, ACCOUNT_LIMITS.message);
     const ticket: Ticket = { id, subject: cleanLine(w.subject[kind], ACCOUNT_LIMITS.subject), category: DESIGN_CATEGORY, message, status: 0, created: Date.now(), pictures: pics, kind };
     try {
-      sessionStorage.setItem(KEY, JSON.stringify([ticket, ...tickets]));
+      pageTab.setItem(KEY, JSON.stringify([ticket, ...tickets]));
     } catch {
       /* too big for this browser's storage: kept without its pictures */
       try {
-        sessionStorage.setItem(KEY, JSON.stringify([{ ...ticket, pictures: [] }, ...tickets]));
+        pageTab.setItem(KEY, JSON.stringify([{ ...ticket, pictures: [] }, ...tickets]));
       } catch {
         /* storage unavailable */
       }

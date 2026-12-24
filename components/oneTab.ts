@@ -1,7 +1,7 @@
 import { demoActive, signedInAs } from "./demoSandbox";
 import { isStaffPage } from "./diwan/nav";
 import { isSitePage, isStoreAddress, pageAccess } from "./safe";
-import { flushSaves, gateSaves } from "./serverSync";
+import { gateChanges } from "./session";
 import { changesDone } from "./store/memory";
 import { SUSPENDED_PATH } from "./suspended";
 
@@ -12,12 +12,11 @@ import { SUSPENDED_PATH } from "./suspended";
    it; the email itself is never in a cookie, which goes with every request), renewed every 2 seconds. A cookie, not localStorage: writing localStorage would wake every other tab's storage listeners every 2
    seconds (some read the whole product list again), and a cookie can still be read at once by a tab opening. A lease not renewed for 5 seconds (the tab closed or crashed) is free, and so is one its tab let go of while
    leaving the page ("left"): a new tab then takes it without asking. Otherwise the new tab shows "Bastah is open in
-   another tab" (OtherTabScreen.tsx), loads nothing, saves nothing (serverSync.ts gate), and waits for "Use here".
+   another tab" (OtherTabScreen.tsx), loads nothing, saves nothing (session.ts maySend), and waits for "Use here".
 
    "Use here": the new tab asks the active one (BroadcastChannel, or a localStorage message where that is missing). The
-   active one keeps its unsaved work (onHandOver: the designer's draft), sends what is waiting (at most 3 seconds: the
-   outbox has the rest), turns into the same screen, and hands the lease over. The new tab then loads again with the store
-   as the server has it. If the active one does not answer in 5 seconds, the new tab takes the lease anyway (the old one
+   active one keeps its unsaved work (onHandOver: the designer's), waits for its changes on their way (at most 3 seconds),
+   turns into the same screen, and hands the lease over. The new tab then loads again. If the active one does not answer in 5 seconds, the new tab takes the lease anyway (the old one
    finds it gone on its next renewal and stops).
 
    The tab's id is kept in sessionStorage, so a reload of the active tab keeps the lease. A copy of a tab (the browser's
@@ -26,7 +25,7 @@ import { SUSPENDED_PATH } from "./suspended";
 
    Browsers slow down the timers of a tab in the background, so the lease of a tab left there can run out and another
    tab take it while the first still thinks it is active. The rule does not rest on the timer: the lease is looked at
-   again when the tab comes back to the front and before every save (gateSaves), and a tab that finds it taken stops.
+   again when the tab comes back to the front and before every change (gateChanges), and a tab that finds it taken stops.
 
    Only on a signed-in merchant's dashboard pages: never the public store, an address that leads nowhere, sign-in, the
    tour, Diwan or the suspended page. Without working storage nothing is held back. Signing out, or another account
@@ -46,10 +45,6 @@ const ID_KEY = "bastah-tab-id";
 /* the id of the page using ID_KEY now, until it leaves (see the copy of a tab above) */
 const ALIVE_KEY = "bastah-tab-alive";
 const LEASE_PREFIX = "bastah-tab-";
-/* the lease cookies' name before the Bastah rename (legacyNames.ts): a lease under it is still honoured until it ends */
-const OLD_LEASE_PREFIX = "dukkan-tab-";
-/* accounts.ts SYNCED: cleared so the tab taking over loads the store from the server again */
-const SYNCED = "bastah-synced";
 /* a short hash of the account's email, so the cookie's name says nothing about whose it is (FNV-1a) */
 function shortHash(text: string): string {
   let h = 0x811c9dc5;
@@ -80,16 +75,15 @@ export function subscribeTab(fn: () => void): () => void {
   return () => void subs.delete(fn);
 }
 
-/* what a page keeps before the tab hands over (the designer's unsaved work as its draft) */
+/* what a page keeps before the tab hands over (the designer's unsaved work) */
 const handOverHooks = new Set<() => void>();
-/** Runs `fn` when this tab hands the account's Bastah over to another tab, before its saves are sent */
+/** Runs `fn` when this tab hands the account's Bastah over to another tab, found its place taken by one, or is signed out */
 export function onHandOver(fn: () => void): () => void {
   handOverHooks.add(fn);
   return () => void handOverHooks.delete(fn);
 }
 
-/** Runs the pages' hooks now (onHandOver): their unsaved work is kept (the designer's as its draft), as before a
-    hand-over. Also before the page loads again by itself with the server's copy of the store (accounts.ts syncOnOpen). */
+/** Runs the pages' hooks now (onHandOver): their unsaved work is kept in this browser (store/unsent.ts), never sent */
 export function keepUnsavedWork() {
   handOverHooks.forEach((f) => {
     try {
@@ -98,22 +92,6 @@ export function keepUnsavedWork() {
       /* one page's problem must not stop the others */
     }
   });
-}
-
-/* True while the pages keep their unsaved work after this tab found its place taken (keepWorkHere): those writes still go
-   into the account's outbox, so they are not lost, and are sent by the tab that holds the place, or by this one once
-   "Use here" loads it again (accounts.ts syncOnOpen keeps the outbox's keys over the server's copy) */
-let keeping = false;
-/* Another tab took this tab's place without asking it (this tab's timers were slowed in the background, so its lease ran
-   out): its unsaved work is kept now, as in a hand-over (QA: licence fields typed in the designer were gone after "Use
-   here" brought it back) */
-function keepWorkHere() {
-  keeping = true;
-  try {
-    keepUnsavedWork();
-  } finally {
-    keeping = false;
-  }
 }
 
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -143,9 +121,7 @@ function readLease(): Lease | null {
   if (!account) return null;
   try {
     const name = `${leaseCookie(account)}=`;
-    const oldName = OLD_LEASE_PREFIX + name.slice(LEASE_PREFIX.length);
-    const all = document.cookie.split("; ");
-    const raw = (all.find((c) => c.startsWith(name)) ?? all.find((c) => c.startsWith(oldName)))?.slice(name.length);
+    const raw = document.cookie.split("; ").find((c) => c.startsWith(name))?.slice(name.length);
     const [id, at, left] = (raw ?? "").split(".");
     return id && Number.isFinite(Number(at)) ? { id, at: Number(at), left: left === "1" || left === "2", took: left === "2" } : null;
   } catch {
@@ -158,8 +134,6 @@ function writeLease(l: Lease | null) {
   try {
     const value = l ? `${l.id}.${l.at}.${l.took ? 2 : l.left ? 1 : 0}` : "";
     document.cookie = `${leaseCookie(account)}=${value}; path=/; max-age=${l ? 3600 : 0}; samesite=strict`;
-    const old = OLD_LEASE_PREFIX + leaseCookie(account).slice(LEASE_PREFIX.length);
-    if (document.cookie.split("; ").some((c) => c.startsWith(`${old}=`))) document.cookie = `${old}=; path=/; max-age=0; samesite=strict`;
   } catch {
     /* cookies blocked: nothing is held back (see storageWorks) */
   }
@@ -211,7 +185,6 @@ export function decideTab() {
   if (state !== "off" && account === me) return;
   if (state !== "off") goOff();
   account = me;
-  forgetOldLease(me);
   myId = tabId();
   listen();
   const l = readLease();
@@ -230,24 +203,23 @@ export function tabState(): TabState {
 /** True while the new tab waits for the active one to hand over */
 export const tabTaking = () => taking;
 
-/* the account's saves go only from its active tab, and only while it still holds the lease: a tab whose timers were
-   slowed in the background may have lost it to another tab meanwhile, and then stops at once (it sends nothing: the
-   tab that took over sends what the account's outbox has) */
-gateSaves(() => {
-  /* a preview beside the dashboard never sends the account's saves: that stays the dashboard tab's job */
-  if (typeof window !== "undefined" && previewPage()) return false;
-  if (keeping) return true;
+/* the account's changes go only from its active tab, and only while it still holds the lease: a tab whose timers were
+   slowed in the background may have lost it to another tab meanwhile, and then stops at once */
+function holdsPlace(): boolean {
   if (tabState() === "inactive") return false;
   if (state !== "active" || handing) return true;
   const l = readLease();
   if (l && l.id !== myId && (!l.left || l.took)) {
     becomeInactive();
-    queueMicrotask(keepWorkHere);
+    /* (asked while the page is drawing or sending: after that) */
+    queueMicrotask(keepUnsavedWork);
     return false;
   }
   if (!l || l.id !== myId || Date.now() - l.at >= RENEW_MS) writeLease({ id: myId, at: Date.now() });
   return true;
-});
+}
+/* (what he presses in a preview beside the dashboard, "open the store" on /store, is its own change and goes) */
+gateChanges(holdsPlace);
 
 function setTimer(fn: () => void, ms: number) {
   if (timer) clearInterval(timer);
@@ -276,15 +248,15 @@ function goOff() {
   emit();
 }
 
-/* Active: keeps the lease, or finds that another tab took it (it waited for an answer that did not come) and stops,
-   sending first what it still has */
+/* Active: keeps the lease, or finds that another tab took it without asking (this tab's timers were slowed in the
+   background, so its lease ran out) and stops, keeping the work it has not sent (QA: licence fields typed in the designer
+   were gone after "Use here" brought it back) */
 function renew() {
   if (state !== "active" || handing) return;
   const l = readLease();
   if (l && l.id !== myId && (!l.left || l.took)) {
-    keepWorkHere();
-    void flushSaves();
     becomeInactive();
+    keepUnsavedWork();
     return;
   }
   writeLease({ id: myId, at: Date.now() });
@@ -295,14 +267,9 @@ function watchFree() {
   if (state === "inactive" && !taking && document.visibilityState === "visible" && expired(readLease())) takeOver();
 }
 
-/* This tab becomes the active one: it loads again, with the store as the server has it */
+/* This tab becomes the active one: it loads again */
 function takeOver() {
   writeLease({ id: myId, at: Date.now(), left: true, took: true });
-  try {
-    sessionStorage.removeItem(SYNCED);
-  } catch {
-    /* storage blocked */
-  }
   window.location.reload();
 }
 
@@ -326,13 +293,13 @@ export async function takeThisTab(): Promise<void> {
   takeOver();
 }
 
-/* Asked to hand over: keeps its unsaved work, sends what waits (at most 3 seconds), stops, and gives the lease */
+/* Asked to hand over: keeps its unsaved work, stops, waits for its changes on their way (at most 3 seconds), and gives the
+   lease */
 async function handOver(to: string) {
   if (state !== "active" || handing) return;
   handing = true;
   keepUnsavedWork();
-  /* taken now, while this tab may still save; what can't go in time stays in the outbox for the new tab */
-  const sending = Promise.all([flushSaves(), changesDone()]);
+  const sending = changesDone();
   state = "inactive";
   emit();
   await Promise.race([sending, new Promise((r) => setTimeout(r, HANDOFF_WAIT))]);
@@ -342,15 +309,15 @@ async function handOver(to: string) {
 }
 
 /** Gives this tab's place to a tab it is opening itself (the store designer, which opens in a new tab: components/
-    openDesigner.ts). The same as a hand-over that tab asked for, without the asking: what waits is sent (at most 3
-    seconds; the outbox keeps the rest), this tab turns into "Bastah is open in another tab" (its "Use here" brings it
+    openDesigner.ts). The same as a hand-over that tab asked for, without the asking: its changes on their way are waited
+    for (at most 3 seconds), this tab turns into "Bastah is open in another tab" (its "Use here" brings it
     back), and the lease is marked let go, so the new tab takes it at once instead of showing that screen itself. The two
     tabs never save at the same time, which is the whole point of the one-tab rule. Nothing happens when this tab doesn't
     hold the lease (the tour, a page outside the rule). */
 export async function stepAside(): Promise<void> {
   if (state !== "active" || handing) return;
   handing = true;
-  const sending = Promise.all([flushSaves(), changesDone()]);
+  const sending = changesDone();
   state = "inactive";
   emit();
   await Promise.race([sending, new Promise((r) => setTimeout(r, HANDOFF_WAIT))]);
@@ -434,25 +401,13 @@ const expire = (name: string) => {
   document.cookie = `${name}=; path=/; max-age=0; samesite=strict`;
 };
 
-/* the lease cookie as it was named before (with the email in its name): removed */
-function forgetOldLease(a: string) {
-  try {
-    for (const p of [LEASE_PREFIX, OLD_LEASE_PREFIX]) {
-      const old = `${p}${encodeURIComponent(a)}`;
-      if (document.cookie.split("; ").some((c) => c.startsWith(`${old}=`))) expire(old);
-    }
-  } catch {
-    /* cookies blocked */
-  }
-}
-
-/* every tab lease of this browser, of any account, by either name */
+/* every tab lease of this browser, of any account */
 function forgetLeases() {
   try {
     document.cookie
       .split("; ")
       .map((c) => c.slice(0, c.indexOf("=")))
-      .filter((n) => n.startsWith(LEASE_PREFIX) || n.startsWith(OLD_LEASE_PREFIX))
+      .filter((n) => n.startsWith(LEASE_PREFIX))
       .forEach(expire);
   } catch {
     /* cookies blocked */

@@ -9,9 +9,9 @@ import { paymentsReport, toFils } from "./storeNumbers";
 import { dayNumberOfKey, dayNumberStart, keyOfDayNumber, storeToday } from "./jordanTime";
 import { tourWallet } from "./Wallet";
 
-const seed = demoSeed("en") as { local: Record<string, string> };
+const seed = demoSeed("en");
 beforeAll(() => {
-  const store = new Map(Object.entries(seed.local));
+  const store = new Map([["bastah-guest-store", JSON.stringify({ values: seed.values })]]);
   vi.stubGlobal("localStorage", {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => void store.set(k, String(v)),
@@ -21,7 +21,7 @@ beforeAll(() => {
 afterAll(() => vi.unstubAllGlobals());
 
 it("the tour Wallet's cash to collect = Reports' for each month", () => {
-  const rows = localRows(parseList(seed.local["seen-orders"], cleanOrder), new Map(), true);
+  const rows = localRows(parseList(seed.values["seen-orders"], cleanOrder), new Map(), true);
   const store = rows.filter((o) => o.channel === 1);
   const now = Date.now();
   const today = storeToday();

@@ -43,8 +43,8 @@ const badges = await import("./merchantBadges");
 const bell = await import("./notifications");
 const { refreshProofs, useProofs } = await import("./proofStatus");
 const { notBought, refreshThemeAccess } = await import("./themes");
-const { keepPicture } = await import("./media");
-const { SAVE_REFUSED } = await import("./serverSync");
+const { sendNewPicture, uploadImage } = await import("./media");
+const { NOTE } = await import("./session");
 installAccounts();
 
 const A = "a@x.com";
@@ -143,23 +143,39 @@ describe("another account on the same tab", () => {
   it("the same picture is sent again for B, never given A's address", async () => {
     const pic = `data:image/png;base64,${"A".repeat(40)}`;
     const shown: unknown[] = [];
-    const on = (e: Event) => shown.push((e as CustomEvent).detail);
-    window.addEventListener(SAVE_REFUSED, on);
+    const on = (e: Event) => shown.push((e as CustomEvent).detail.what);
+    window.addEventListener(NOTE, on);
     vi.spyOn(await import("./safe"), "checkImage").mockResolvedValue({ kind: "gif", animated: true } as never);
     answers["/api/media"] = () => json({ result: "ok", url: "/media/of-a" });
-    const first = await keepPicture(pic, "product");
+    const first = await sendNewPicture(pic, "product");
     signInAs(B);
+    /* asked twice at once, it goes once */
     answers["/api/media"] = () => json({ result: "ok", url: "/media/of-b" });
-    const second = await keepPicture(pic, "product");
-    expect([first, second]).toEqual(["/media/of-a", "/media/of-b"]);
+    calls.length = 0;
+    const second = await Promise.all([sendNewPicture(pic, "product"), sendNewPicture(pic, "product")]);
+    expect([first, ...second].map((x) => "url" in x && x.url)).toEqual(["/media/of-a", "/media/of-b", "/media/of-b"]);
+    expect(calls).toHaveLength(1);
+
+    /* A's answer that comes once B is here is not B's */
+    signInAs(A);
+    let late = (_: Response) => {};
+    answers["/api/media"] = () => new Promise<Response>((r) => (late = r));
+    const slow = sendNewPicture(pic, "product");
+    await settle();
+    signInAs(B);
+    answers["/api/media"] = () => json({ result: "ok", url: "/media/of-b2" });
+    const own = sendNewPicture(pic, "product");
+    late(json({ result: "ok", url: "/media/of-a" }));
+    await slow;
+    expect([await own, await sendNewPicture(pic, "product")]).toEqual([{ url: "/media/of-b2" }, { url: "/media/of-b2" }]);
 
     /* what may be sent in a day is used up: its own words, not "your space is full" */
     signInAs(A);
     answers["/api/media"] = () => json({ result: "day" }, 409);
-    expect(await keepPicture(pic, "product")).toBe(pic);
+    expect(await uploadImage(pic, "product")).toEqual({ problem: "day" });
     answers["/api/media"] = () => json({ result: "full" }, 409);
-    expect(await keepPicture(pic, "product")).toBe(pic);
+    expect(await uploadImage(pic, "product")).toEqual({ problem: "full" });
     expect(shown).toEqual(["media-day", "media-full"]);
-    window.removeEventListener(SAVE_REFUSED, on);
+    window.removeEventListener(NOTE, on);
   });
 });

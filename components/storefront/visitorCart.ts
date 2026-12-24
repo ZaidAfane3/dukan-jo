@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { pageLocal } from "../pageStorage";
 import { sendChange } from "../sendChange";
 import { jordanMobile } from "../phone";
 import { visitorEmail } from "../safeOrder";
@@ -43,7 +44,7 @@ const LINK = /^\d{1,18}-[0-9a-f]{32}$/;
 const memory = new Map<string, KeyRecord>();
 function readKey(slug: string): KeyRecord {
   try {
-    const v = JSON.parse(localStorage.getItem(keyStore(slug)) ?? "null") as { key?: unknown; kept?: unknown; bought?: unknown; link?: unknown } | null;
+    const v = JSON.parse(pageLocal.getItem(keyStore(slug)) ?? "null") as { key?: unknown; kept?: unknown; bought?: unknown; link?: unknown } | null;
     if (v && typeof v.key === "string" && KEY.test(v.key))
       return { key: v.key, kept: v.kept === true, ...(typeof v.bought === "string" && v.bought ? { bought: v.bought } : {}), ...(typeof v.link === "string" && LINK.test(v.link) ? { link: v.link } : {}) };
   } catch {
@@ -58,7 +59,7 @@ function readKey(slug: string): KeyRecord {
 function writeKey(slug: string, v: KeyRecord) {
   memory.set(slug, v);
   try {
-    localStorage.setItem(keyStore(slug), JSON.stringify(v));
+    pageLocal.setItem(keyStore(slug), JSON.stringify(v));
   } catch {
     /* kept in memory only */
   }
@@ -69,7 +70,7 @@ function writeKey(slug: string, v: KeyRecord) {
     and the next person's basket and order would go into his. */
 export function forgetCartKeys(): void {
   memory.clear();
-  dropKeys(() => localStorage, KEYS);
+  dropKeys(pageLocal, KEYS);
 }
 
 /** This browser's key for its basket at this store (made the first time) */

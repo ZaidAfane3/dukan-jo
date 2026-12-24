@@ -2,6 +2,7 @@
    on a live store it goes on the store's design and on the designer's draft he left, so the draft's Save does not put
    the old language back. */
 import { beforeEach, describe, expect, it } from "vitest";
+import { guestStore } from "../guestFixture";
 
 const store = new Map<string, string>();
 const kept = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, String(v)), removeItem: (k: string) => void store.delete(k), clear: () => store.clear(), key: () => null, length: 0 };
@@ -15,12 +16,12 @@ const KINDS = ["design", "draft", "themes", "pages", "setup"] as const;
 /* as the browser has it, read by the page */
 const has = async (o: Record<string, object> = {}) => {
   store.clear();
-  Object.entries(o).forEach(([k, v]) => store.set(k, JSON.stringify(v)));
+  Object.entries(o).forEach(([k, v]) => guestStore().set(k, JSON.stringify(v)));
   await reload(KINDS);
 };
 type Head = { header?: Record<string, unknown> };
-const design = () => JSON.parse(store.get("seen-storefront") ?? "null") as Head | null;
-const draft = () => JSON.parse(store.get("seen-design-draft") ?? "null") as { kept?: { config?: Head; setupWhatsapp?: string } | null; work?: { config?: Head } | null; language?: string | null } | null;
+const design = () => JSON.parse(guestStore().get("seen-storefront") ?? "null") as Head | null;
+const draft = () => JSON.parse(guestStore().get("seen-design-draft") ?? "null") as { kept?: { config?: Head; setupWhatsapp?: string } | null; work?: { config?: Head } | null; language?: string | null } | null;
 const said = (l: "ar" | "en" | "both") => saveMyStoreLanguage(l).then((r) => r.result);
 
 beforeEach(() => has());

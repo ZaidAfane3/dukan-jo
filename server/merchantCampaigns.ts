@@ -77,7 +77,7 @@ type Lang = "ar" | "en";
 
 /* the link's signature: a keyed fingerprint of the account and of the email's language, so a link can't be made up for
    another merchant, nor its language changed */
-/* "dukkan-" stays in these two signatures: the links of emails already sent were signed with it (legacyNames.ts) */
+/* "dukkan-" stays in these two signatures: the links of emails already sent were signed with it */
 const unsubSig = (accountId: string, lang: Lang) => blind(`dukkan-marketing-unsub:${accountId}:${lang}`).slice(0, 32);
 const TOKEN = /^(\d{1,18})-(ar|en)-([0-9a-f]{32})$/;
 const tokenOf = (accountId: string, lang: Lang) => `${accountId}-${lang}-${unsubSig(accountId, lang)}`;

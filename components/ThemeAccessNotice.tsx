@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useCatalog } from "./catalog";
 import { signedInAs } from "./demoSandbox";
+import { pageTab } from "./pageStorage";
 import { usePrefs } from "./Prefs";
 import { findTheme, leaveUnboughtTheme, themeAddress } from "./themes";
 
@@ -17,21 +18,20 @@ const words = {
   ar: { back: (name: string) => `عاد متجرك إلى الثيم المجاني: لم يتم شراء ${name}.`, buy: "اشترِه", close: "إغلاق" },
 };
 
-/* the theme the store just left, kept for this tab until the note is closed or the page is left: a reload that brings the
-   server's copy right after (accounts.ts syncOnOpen) still shows it */
+/* the theme the store just left, kept for this tab until the note is closed or the page is left: a reload still shows it */
 const NOTE = "bastah-theme-back";
 
 const readNote = (): string => {
   try {
-    return sessionStorage.getItem(NOTE) ?? "";
+    return pageTab.getItem(NOTE) ?? "";
   } catch {
     return "";
   }
 };
 const writeNote = (id: string | null) => {
   try {
-    if (id) sessionStorage.setItem(NOTE, id);
-    else sessionStorage.removeItem(NOTE);
+    if (id) pageTab.setItem(NOTE, id);
+    else pageTab.removeItem(NOTE);
   } catch {
     /* storage blocked: the note shows on this page only */
   }

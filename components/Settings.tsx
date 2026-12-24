@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { brandName, content } from "./content";
+import { pageTab } from "./pageStorage";
 import { inLang } from "./safeOrder";
 import { DashboardBar } from "./DashboardBar";
 import { PlanCard } from "./PlanCard";
@@ -13,11 +14,12 @@ import { isJordanMobile, phoneError, savedMobile, shownMobile, typedPhone } from
 import { cleanDate, cleanLine, emailOf, isBlank, passwordProblem, visibleLength } from "./safe";
 import { ACCOUNT_LIMITS, cleanProfile, DOB_MIN, dobError, passwordError, profileChanges, profileFollows, type Profile } from "./safeAccount";
 import { lineLength, nameTooLong } from "./LengthCounter";
-import { accountData, replaceAccountData, signedInAs, signInAs } from "./demoSandbox";
+import { signedInAs, signInAs } from "./demoSandbox";
 import { merchantCall, onServer, type Said } from "./merchantApi";
 import { whyRefused } from "./whyRefused";
 import { useLeaveGuard } from "./leaveGuard";
-import { addNoRoom, flushSaves, pauseSaves, renameAccount } from "./serverSync";
+import { pauseSending, renameKept } from "./session";
+import { changesDone, reload } from "./store/memory";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { TwoStepSettings } from "./TwoStepSettings";
 import { DatePicker } from "./dash/DatePicker";
@@ -193,24 +195,27 @@ const toStep = (a: CodeAnswer, r: Said): StepAnswer => (a === "error" && r && wh
 
 function keepProfile(clean: Profile) {
   try {
-    sessionStorage.setItem(PROFILE_KEY, JSON.stringify(clean));
-    sessionStorage.setItem("seen-account-phone", clean.phone);
+    pageTab.setItem(PROFILE_KEY, JSON.stringify(clean));
+    pageTab.setItem("seen-account-phone", clean.phone);
   } catch {
     /* storage unavailable: the page still behaves, nothing is kept */
   }
 }
 
-/* The browser keeps a signed-in account's store under its email (demoSandbox.ts): a new email moves it there, so the
-   pages keep finding it, with the changes still waiting to go and the saved versions of its lists (serverSync.ts
-   renameAccount). The server keeps the store under the account itself, so nothing changes there. */
-function moveStoreTo(from: string, email: string) {
-  const data = accountData();
-  replaceAccountData({});
+/* Nothing of the store is asked or sent while the account's email changes: named by the old one it would be refused as
+   another account's. The changes on their way are waited for first; what the pages asked for meanwhile is read after. */
+async function holdStore(): Promise<() => void> {
+  await changesDone();
+  const resume = pauseSending();
+  return () => {
+    resume();
+    void reload();
+  };
+}
+/* The same account under its new email, with what this browser keeps for it (session.ts renameKept) */
+function takeEmail(from: string, email: string) {
   signInAs(email, { renamed: true });
-  /* what still waits and the versions first, while there is room; a part of the store that no longer fits is said, and
-     never read as empty and saved over */
-  renameAccount(from, email);
-  addNoRoom(replaceAccountData(data));
+  renameKept(from, email);
 }
 /* The mock-up's card (themes-account.js:575): white, a thin line, 28px corners, 24px inside; it rises in as the page opens */
 const card = "rounded-[28px] border border-fg/10 bg-card p-6 animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both]";
@@ -241,7 +246,7 @@ const EMPTY: Profile = { name: "", email: "", phone: "", dob: "", gender: "", ci
 function loadProfile(): Profile {
   try {
     /* anything can be written into this browser storage: a wrong field comes back empty */
-    return cleanProfile(JSON.parse(sessionStorage.getItem(PROFILE_KEY) ?? "null"));
+    return cleanProfile(JSON.parse(pageTab.getItem(PROFILE_KEY) ?? "null"));
   } catch {
     return EMPTY;
   }
@@ -496,11 +501,7 @@ export function Settings() {
           emptyPasswords();
         }
         const before = signedInAs();
-        /* a new email: the changes waiting go first, under the email the server still has, and nothing more is sent
-           until this browser follows the change (a save naming the old email would be refused as another account's) */
-        const renaming = !!before && clean.email !== before;
-        if (renaming) await flushSaves();
-        const resume = renaming ? pauseSaves() : () => {};
+        const resume = before && clean.email !== before ? await holdStore() : () => {};
         try {
           /* the password as it is now: the new one when it was just changed above */
           const r = await merchantCall("/api/account", "PUT", { ...changes, ...(identity ? { password: changing ? next : idPw } : {}), lang });
@@ -512,7 +513,7 @@ export function Settings() {
           if (r?.status === 429) return stopNote(l.slow);
           if (r?.status !== 200 || !r.data.profile) return stopNote(whyRefused(lang, r) || l.failed);
           clean = cleanProfile(r.data.profile);
-          if (before && clean.email !== before) moveStoreTo(before, clean.email);
+          if (before && clean.email !== before) takeEmail(before, clean.email);
           /* a new email waits for its code: the account (and these fields) keep the old one until then. The box asking
              for the code opens only when a code really waits (or can be sent again from it); a refused send says why. */
           const change = r.data.emailChange as { step?: unknown; email?: unknown; to?: unknown; sent?: unknown; waiting?: unknown } | undefined;
@@ -591,18 +592,17 @@ export function Settings() {
     return "ok";
   };
 
-  /* the code for the new email: the account moves to it, and so does this browser's copy of the store */
+  /* the code for the new email: the account moves to it, and so does what this browser keeps for it */
   const confirmNewEmail = async (code: string): Promise<StepAnswer> => {
     const before = signedInAs();
-    if (before) await flushSaves();
-    const resume = before ? pauseSaves() : () => {};
+    const resume = before ? await holdStore() : () => {};
     try {
       const r = await merchantCall("/api/account/email", "POST", { code, lang });
       const a = asCode(r);
       if (endWait(a)) return "ok";
       if (a !== "ok" || typeof r?.data.email !== "string") return toStep(a, r);
       const email = r.data.email;
-      if (before && before !== email) moveStoreTo(before, email);
+      if (before && before !== email) takeEmail(before, email);
       const fresh = { ...loadProfile(), email };
       keepProfile(fresh);
       setP((cur) => ({ ...cur, email }));

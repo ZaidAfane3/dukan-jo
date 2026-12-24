@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { pageTab } from "../pageStorage";
 
 /* What a customer typed in a store's form and has not sent yet (the contact form, the return request) is kept in this tab
    (sessionStorage), so a reload, the browser's Back or a signal lost on the way does not lose it. It comes back when the
@@ -20,7 +21,7 @@ const listeners = new Set<() => void>();
 
 const read = (key: string): Kept | null => {
   try {
-    const k = JSON.parse(sessionStorage.getItem(key) ?? "null") as Kept | null;
+    const k = JSON.parse(pageTab.getItem(key) ?? "null") as Kept | null;
     return k && typeof k === "object" && "v" in k && (k.who === null || typeof k.who === "string") ? k : null;
   } catch {
     return null;
@@ -28,15 +29,15 @@ const read = (key: string): Kept | null => {
 };
 const write = (key: string, k: Kept | null) => {
   try {
-    if (k) sessionStorage.setItem(key, JSON.stringify(k));
-    else sessionStorage.removeItem(key);
+    if (k) pageTab.setItem(key, JSON.stringify(k));
+    else pageTab.removeItem(key);
   } catch {
     /* no storage, or a full one: the form works, only without this */
   }
 };
 const keys = (): string[] => {
   try {
-    return Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i) ?? "").filter((k) => k.startsWith(PRE));
+    return pageTab.keys().filter((k) => k.startsWith(PRE));
   } catch {
     return [];
   }

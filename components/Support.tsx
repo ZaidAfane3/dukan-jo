@@ -1,5 +1,6 @@
 "use client";
 
+import { pageTab } from "./pageStorage";
 import { planTicket } from "./plans";
 import Link from "next/link";
 import { FileDrop } from "./FileDrop";
@@ -26,7 +27,7 @@ import { pageText, useMerchant } from "./FromBastah";
 import type { MerchantPage } from "./bastahPages";
 import { replyWithin, usePublicSettings } from "./platformPublic";
 import { useLeaveGuard, useOwnLeave } from "./leaveGuard";
-import { leaveUnasked } from "./serverSync";
+import { leaveUnasked } from "./session";
 import { DRAFTS_MAX, loadDrafts, newDraftId, putDraft, removeDraft, type TicketDraft } from "./ticketDrafts";
 import { useTicketStream } from "./ticketStream";
 import { PageHead } from "./dash/PageHead";
@@ -84,7 +85,7 @@ function BastahAvatar({ label }: { label: string }) {
 
 function loadTickets(): Ticket[] {
   try {
-    const raw = sessionStorage.getItem(KEY);
+    const raw = pageTab.getItem(KEY);
     /* anything can be written into this browser storage: only well-formed tickets are kept */
     return raw ? cleanTickets(JSON.parse(raw)) : [];
   } catch {
@@ -375,7 +376,7 @@ export function Support() {
   useEffect(() => {
     if (!ready || server) return;
     try {
-      sessionStorage.setItem(KEY, JSON.stringify(tickets));
+      pageTab.setItem(KEY, JSON.stringify(tickets));
     } catch {
       /* storage unavailable */
     }
@@ -663,7 +664,7 @@ export function Support() {
       setTickets(list);
       /* written here too: when the page was left during the hold, the effect that keeps the list no longer runs */
       try {
-        sessionStorage.setItem(KEY, JSON.stringify(list));
+        pageTab.setItem(KEY, JSON.stringify(list));
       } catch {
         /* storage unavailable */
       }

@@ -1,11 +1,12 @@
-/* What a store at its limit may clear to make room (server/media.ts), and a save that names a picture no longer there
-   (app/api/store "gone"), on a real Postgres. Runs only with LOCAL_PG=1 and a DATABASE_URL given in the environment, of a
+/* What a store at its limit may clear to make room (server/media.ts), and a change that names a picture no longer there
+   (its answer's "gone"), on a real Postgres. Runs only with LOCAL_PG=1 and a DATABASE_URL given in the environment, of a
    database on this computer whose name ends in _test, made for it:
      LOCAL_PG=1 DATABASE_URL=postgres://.../bastah_unused_test npx vitest run server/mediaUnused.pg.test.ts */
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { changeAs } from "./store/changeAs";
 
 const url = process.env.DATABASE_URL ?? "";
 const ok = (() => {
@@ -21,13 +22,12 @@ const HOST = "localhost:3999";
 describe.skipIf(!ok)("files no page uses", () => {
   let pool: import("pg").Pool;
   let n = Date.now() % 1_000_000_000;
-  const req = (method: string, cookie: string, body?: string) => new NextRequest(`http://${HOST}/api/store`, { method, headers: { host: HOST, origin: `http://${HOST}`, cookie, "content-type": "application/json" }, body });
   const merchant = async () => {
     const k = ++n;
     const { rows } = await pool.query(`INSERT INTO accounts (name, email, phone, password_hash) VALUES ('T', $1, $2, 'none') RETURNING id`, [`u${k}@example.test`, `+9627${k}`]);
     const id = String(rows[0].id);
     const res = NextResponse.json({});
-    await (await import("./auth")).startSession(res, req("GET", ""), id);
+    await (await import("./auth")).startSession(res, new NextRequest(`http://${HOST}/`), id);
     return { id, cookie: res.cookies.getAll().map((c) => `${c.name}=${c.value}`).join("; ") };
   };
   const pic = async () => new Uint8Array(await sharp(randomBytes(60 * 60 * 3), { raw: { width: 60, height: 60, channels: 3 } }).png().toBuffer());
@@ -36,7 +36,8 @@ describe.skipIf(!ok)("files no page uses", () => {
     if (!r.ok) throw new Error(r.problem);
     return r;
   };
-  const save = async (cookie: string, set: Record<string, string>) => (await (await import("@/app/api/store/route")).PUT(req("PUT", cookie, JSON.stringify({ set })))).json() as Promise<{ result: string; gone?: Record<string, string[]> }>;
+  /* a page that uses the picture: his invoice */
+  const use = async (cookie: string, stampImage: string) => expect((await changeAs(cookie, [{ op: "set", kind: "invoice", id: "main", was: { stampImage: "" }, set: { stampImage } }])).body.result).toBe("ok");
   const ago = (id: string, hours: number) => pool.query(`UPDATE media SET created_at = now() - make_interval(hours => $2::int), unused_since = CASE WHEN unused_since IS NULL THEN NULL ELSE now() - make_interval(hours => $2::int) END WHERE account_id = $1`, [id, hours]);
   const here = async (id: string) => (await pool.query(`SELECT 1 FROM media WHERE id = $1`, [id])).rowCount === 1;
   const sweep = async (id: string, hours?: number) => (await import("./media")).sweepUnusedMedia(pool, id, hours);
@@ -59,13 +60,13 @@ describe.skipIf(!ok)("files no page uses", () => {
     const m = await merchant();
     const data = await pic();
     const p = await put(m.id, data);
-    expect((await save(m.cookie, { "seen-example-list": JSON.stringify([{ id: 1, name: "A", image: p.url }]) })).result).toBe("ok");
+    await use(m.cookie, p.url);
     await pool.query(`DELETE FROM store_data WHERE account_id = $1`, [m.id]);
     await sweep(m.id);
     await ago(m.id, 3);
     expect(await sweep(m.id, 1)).toBe(1);
     const q = await put(m.id, data);
-    await save(m.cookie, { "seen-example-list": JSON.stringify([{ id: 1, name: "A", image: q.url }]) });
+    await use(m.cookie, q.url);
     expect((await put(m.id, data)).existed).toBe(true);
     expect((await pool.query(`SELECT was_used FROM media WHERE id = $1`, [q.id])).rows[0].was_used).toBe(false);
   });
@@ -73,7 +74,7 @@ describe.skipIf(!ok)("files no page uses", () => {
   it("used from before the column was there: the sweep that finds it used marks it", async () => {
     const m = await merchant();
     const p = await put(m.id);
-    await save(m.cookie, { "seen-example-list": JSON.stringify([{ id: 1, name: "A", image: p.url }]) });
+    await use(m.cookie, p.url);
     await pool.query(`UPDATE media SET was_used = false WHERE id = $1`, [p.id]);
     await sweep(m.id);
     expect((await pool.query(`SELECT was_used, unused_since FROM media WHERE id = $1`, [p.id])).rows[0]).toEqual({ was_used: true, unused_since: null });

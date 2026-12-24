@@ -1,6 +1,7 @@
 /* His note for Bastah Ship's courier, after switching to his own courier and back (Delivery page and the setup): kept, as
    his pickup city and address are. It used to be lost with the switch (23 Dec 2026). */
 import { beforeEach, describe, expect, it } from "vitest";
+import { guestStore } from "./guestFixture";
 import { cleanSetup } from "./safeAccount";
 
 const kept = new Map<string, string>();
@@ -19,12 +20,12 @@ describe("the note for Bastah Ship's courier", () => {
   });
   it("is kept by a setup step whichever way he picks; his own courier's options only with his own courier", () => {
     const options = [{ id: "oa", name: { en: "Fast", ar: "سريع" }, price: 2, time: { en: "", ar: "" }, on: true }];
-    kept.set("seen-setup", JSON.stringify(ship("own", { options })));
+    guestStore().set("seen-setup", JSON.stringify(ship("own", { options })));
     expect(keptShipChoices("seen")).toEqual({ courierNote: "Side door" });
     expect(keptShipChoices("own")).toMatchObject({ courierNote: "Side door", options: [{ id: "oa" }] });
-    kept.set("seen-setup", JSON.stringify(ship("seen")));
+    guestStore().set("seen-setup", JSON.stringify(ship("seen")));
     expect(keptShipChoices("own")).toEqual({ courierNote: "Side door" });
-    kept.set("seen-setup", JSON.stringify(ship("seen", { courierNote: "" })));
+    guestStore().set("seen-setup", JSON.stringify(ship("seen", { courierNote: "" })));
     expect(keptShipChoices("own")).toEqual({});
   });
 });

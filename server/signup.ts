@@ -1,4 +1,3 @@
-import { readCookie, setCookie } from "@/components/legacyNames";
 import { createHash, randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { noteLogin, noteSigninPlace, secureCookies, startSession } from "./auth";
@@ -38,10 +37,10 @@ export async function startPending(res: NextResponse, req: NextRequest, f: Pendi
 }
 
 export function setPendingCookie(res: NextResponse, req: NextRequest, token: string) {
-  setCookie(req, res, SIGNUP_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: secureCookies(req), path: "/api/auth/signup", maxAge: PENDING_MINUTES * 60 });
+  res.cookies.set(SIGNUP_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: secureCookies(req), path: "/api/auth/signup", maxAge: PENDING_MINUTES * 60 });
 }
 export function clearPendingCookie(res: NextResponse, req: NextRequest) {
-  setCookie(req, res, SIGNUP_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: secureCookies(req), path: "/api/auth/signup", maxAge: 0 });
+  res.cookies.set(SIGNUP_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: secureCookies(req), path: "/api/auth/signup", maxAge: 0 });
 }
 
 export type Pending = {
@@ -60,7 +59,7 @@ export type Pending = {
 
 /** The sign-up this browser is waiting on (still within its hour), or null */
 export async function currentPending(req: NextRequest): Promise<Pending | null> {
-  const token = readCookie(req.cookies, SIGNUP_COOKIE);
+  const token = req.cookies.get(SIGNUP_COOKIE)?.value;
   if (!token || token.length > 100) return null;
   const { rows } = await (await db()).query(`SELECT * FROM signup_pending WHERE token_hash = $1 AND expires_at > now()`, [hashOf(token)]);
   const p = rows[0];

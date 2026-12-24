@@ -1,4 +1,4 @@
-import { KIND_KEYS, SERVER_KEYS, type Kind, type Kinds } from "@/components/store/kinds";
+import type { Kind, Kinds } from "@/components/store/kinds";
 import { startPages } from "../infoPages";
 import { ownedThemes } from "../themeOwnership";
 import type { Reader } from "./values";
@@ -44,12 +44,6 @@ export async function savedOfAll(q: Reader, key: string): Promise<{ accountId: s
   return rows.map((r) => ({ accountId: String(r.account_id), value: r.value as string }));
 }
 
-/** Which of these keys every store has: the names only, no value is opened */
-export async function whoSaved(q: Reader, keys: readonly string[]): Promise<{ accountId: string; key: string }[]> {
-  const { rows } = await q.query(`SELECT account_id, key FROM store_data WHERE key = ANY($1::text[]) ORDER BY account_id, key`, [keys]);
-  return rows.map((r) => ({ accountId: String(r.account_id), key: r.key as string }));
-}
-
 /** These values of one store, with the number of its last change (values.ts bumpRev), read in one query so they match */
 export async function savedAtRev(q: Reader, accountId: string, keys: readonly string[]): Promise<{ values: Map<string, string>; rev: number }> {
   const { rows } = await q.query(
@@ -64,16 +58,3 @@ export const FILL: { readonly [K in Kind]?: (q: Reader, accountId: string, value
   pages: async (q, id, value, saved) => (saved ? value : { list: await startPages(q, id), saved: false }),
   themes: async (q, id, value) => ({ ...value, owned: await ownedThemes(q, id) }),
 };
-
-/** What GET /api/store answers from: all a store saved (or only these keys), when each was last saved, and the newest
-    store order (`rev`), read in the same query so it always matches the products and coupons. `rev` null: nothing saved.
-    Never the kinds with their own way nor the server's own numbers (components/store/kinds.ts). */
-export async function savedForPages(q: Reader, accountId: string, only: readonly string[]): Promise<{ rows: { key: string; value: string; at: number }[]; rev: number | null }> {
-  const never = [...KIND_KEYS, ...SERVER_KEYS];
-  const { rows } = await q.query(
-    `SELECT key, value, (EXTRACT(EPOCH FROM updated_at) * 1000)::float8 AS t, (SELECT COALESCE(MAX(id), 0) FROM store_orders WHERE account_id = $1) AS rev
-       FROM store_data WHERE account_id = $1 AND key <> ALL($2::text[])${only.length ? " AND key = ANY($3::text[])" : ""}`,
-    only.length ? [accountId, never, only] : [accountId, never],
-  );
-  return { rows: rows.map((r) => ({ key: r.key as string, value: r.value as string, at: Math.round(Number(r.t)) })), rev: rows.length ? Number(rows[0].rev) : null };
-}

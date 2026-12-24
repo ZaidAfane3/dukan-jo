@@ -1,3 +1,4 @@
+import { pageLocal } from "../pageStorage";
 import { priceCart, sizeOf } from "../safeOrder";
 import type { LostLine } from "./Cart";
 import { basketKey, basketParts } from "./basketKeys";
@@ -17,7 +18,7 @@ export const basketStorageKey = (slug: string) => `bastah-cart:${slug.trim().toL
 /* The kept basket as written: { at, items: { "<id>", "<id>|<size>", "<id>~<colour>|<size>" (basketKeys.ts): qty } } */
 function readItems(key: string): Record<string, unknown> | null {
   try {
-    const v = JSON.parse(localStorage.getItem(key) ?? "null") as { at?: unknown; items?: unknown } | null;
+    const v = JSON.parse(pageLocal.getItem(key) ?? "null") as { at?: unknown; items?: unknown } | null;
     if (!v || typeof v !== "object" || !v.items || typeof v.items !== "object" || Array.isArray(v.items)) return null;
     if (typeof v.at !== "number" || Date.now() - v.at > KEEP_DAYS * 86_400_000) return null;
     return v.items as Record<string, unknown>;
@@ -56,10 +57,10 @@ export function writeBasket(key: string, qty: Record<string, number>) {
   if (!key) return;
   try {
     const items = Object.fromEntries(Object.entries(qty).filter(([, n]) => n > 0));
-    if (!Object.keys(items).length) return void localStorage.removeItem(key);
+    if (!Object.keys(items).length) return void pageLocal.removeItem(key);
     const old = readItems(key);
     if (old && JSON.stringify(old) === JSON.stringify(items)) return;
-    localStorage.setItem(key, JSON.stringify({ at: Date.now(), items }));
+    pageLocal.setItem(key, JSON.stringify({ at: Date.now(), items }));
   } catch {
     /* storage full or turned off: the basket still works until the page is left */
   }

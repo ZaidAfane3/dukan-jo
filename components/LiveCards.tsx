@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { BASTAH_B, BASTAH_B_IN_ICON } from "./bastahLogoArt";
 import "./orderTracking.css";
+import { pageLocal } from "./pageStorage";
 
 /* The live cards of the landing page (components/Sections.tsx): the receipt printer of «فواتير بهويتك», the order
    tracking card of the delivery row and the phone that buys from a store in the buying row. Each plays when it comes into
@@ -336,15 +337,15 @@ const REPLAY_AFTER = 3200;
 const seenKey = (order: string) => `bastah-track-seen-${order.replace(/\D/g, "") || order}`;
 const readSeen = (order: string) => {
   try {
-    const n = Number(window.localStorage.getItem(seenKey(order)));
-    return window.localStorage.getItem(seenKey(order)) !== null && n >= 0 && n <= 3 ? n : -1;
+    const n = Number(pageLocal.getItem(seenKey(order)));
+    return pageLocal.getItem(seenKey(order)) !== null && n >= 0 && n <= 3 ? n : -1;
   } catch {
     return -1;
   }
 };
 const writeSeen = (order: string, step: number) => {
   try {
-    window.localStorage.setItem(seenKey(order), String(step));
+    pageLocal.setItem(seenKey(order), String(step));
   } catch {}
 };
 

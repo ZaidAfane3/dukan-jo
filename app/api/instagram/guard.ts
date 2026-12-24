@@ -1,4 +1,3 @@
-import { readCookie } from "@/components/legacyNames";
 import type { NextRequest, NextResponse } from "next/server";
 import { accountBusy, answer, currentAccount, otherAccount, sameOrigin, signedOut, tooMany, tooManyFor, type SessionAccount } from "@/server/auth";
 import { GUEST_COOKIE } from "@/components/guest";
@@ -44,7 +43,7 @@ export async function igGuestCall(
   offOk = false,
 ): Promise<{ set: { on: boolean; maxPosts: number } } | NextResponse> {
   if (req.method !== "GET" && !sameOrigin(req)) return answer({ result: "forbidden" }, 403);
-  if (readCookie(req.cookies, GUEST_COOKIE) !== "1") return answer({ result: "signed-out" }, 401);
+  if (req.cookies.get(GUEST_COOKIE)?.value !== "1") return answer({ result: "signed-out" }, 401);
   if (await currentAccount(req)) return answer({ result: "signed-in" }, 409);
   if (tooMany(req, "ig-guest", 120, 15)) return answer({ result: "slow-down" }, 429);
   if (limit && tooMany(req, limit.name, limit.max, limit.minutes)) return answer({ result: "slow-down" }, 429);

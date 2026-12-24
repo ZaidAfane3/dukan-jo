@@ -1,10 +1,10 @@
 import { onAccountChange } from "./accountChange";
-import { noteSaved, stamp } from "./notSaved";
 import type { Lang } from "./content";
 import { demoSeed } from "./demoData";
 import { demoActive, isOwnCopy, signedInAs } from "./demoSandbox";
+import { setHereValues } from "./pageStorage";
 import { merchantCall, onServer, type Said } from "./merchantApi";
-import { lostSession } from "./serverSync";
+import { lostSession, tellNote } from "./session";
 import { FREE_THEME_IDS } from "./platformDefaults";
 import { refreshPublicSettings } from "./platformPublic";
 import { THEME_PRICES } from "./themePrices";
@@ -18,7 +18,7 @@ import { madaConfig, madaProducts } from "./storefront/madaTheme";
 import { categoryLook, footerColumns, withThemeLook, type CategoryLook, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
 import { designFrom, loadConfig, loadDesignDraft, loadDesignDraftPages, loadTemplate, storeIsLive } from "./storefront/storage";
 import type { Outcome } from "./store/backend";
-import { designMine, designRule, type DesignOp, type ThemesValue } from "./store/design";
+import { designMine, type DesignOp, type ThemesValue } from "./store/design";
 import { KINDS } from "./store/kinds";
 import { onItsWay, ready, reload, send, versionNow } from "./store/memory";
 import { kindNow } from "./store/now";
@@ -300,7 +300,7 @@ export const isFreeTheme = (id: string | null | undefined) => freeThemes().some(
 export function previewProducts(lang: Lang, theme?: ThemeInfo | null): StoreProduct[] {
   if (theme?.sampleProducts) return theme.sampleProducts(lang);
   try {
-    const raw = JSON.parse(demoSeed(lang).local["seen-products"]) as Record<string, unknown>[];
+    const raw = JSON.parse(demoSeed(lang).values["seen-products"]) as Record<string, unknown>[];
     return raw.filter((p) => !p.hidden).map(toStoreProduct);
   } catch {
     return [];
@@ -324,11 +324,7 @@ export type CustomTheme = { id: string; name: string; at: number; look: ThemeLoo
 /* names: the names he gave to Bastah's and bought themes in My themes (his saved designs keep theirs in `custom`) */
 export type ThemeState = ThemesValue;
 
-/** How many themes of his own a merchant can keep: designs he saved and copies he made, together (their looks are all in
-    one value on the server, which has little room). The one customized copy of each
-    bought theme does not count. */
-export const MAX_SAVED = 10;
-/** A theme he made himself (a saved design or a copy): it counts toward MAX_SAVED and can be deleted */
+/** A theme he made himself (a saved design or a copy): it counts toward the ten he can keep (store/design.ts MAX_SAVED) and can be deleted */
 export const isOwnMade = (c: CustomTheme) => !fromOf(c) || typeof c.copyOf === "string";
 /** The theme a copy was made from; undefined for a design he saved, and for a copy of a theme removed from Bastah (said
     only once the theme store's list is known): that copy counts as a design he saved himself, so it can be deleted */
@@ -408,8 +404,8 @@ async function known(): Promise<boolean> {
 }
 const sendOp = async (op: DesignOp): Promise<Outcome> => {
   const r = await send([op], { mine: designMine(op) });
-  /* a note that a theme was not put on the store is about the one before (notSaved.ts) */
-  if (r.result === "ok") noteSaved(designRule.key, null, stamp());
+  /* a note that a theme was not put on the store is about the one before */
+  if (r.result === "ok") tellNote("design-saved");
   return r;
 };
 /* the design a theme is put on, by its version, and the look put on it */
@@ -451,7 +447,7 @@ export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: tru
       /* the price changed since the page got the list (staff set it in Diwan): the checkout shows the new one */
       if (result === "price-changed" && typeof r?.data?.price === "number") return { ok: false, why: "price-changed", price: r.data.price };
       /* the browser's session is now another account's (signed in from another tab): this tab stops and leaves, as a
-         refused save does (serverSync.ts) */
+         refused change does (session.ts) */
       if (r?.status === 409 && result === "other-account") {
         lostSession();
         return { ok: false, why: "other-account", said: r };
@@ -467,11 +463,7 @@ export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: tru
     /* a guest's and the tour's themes are in this browser only, and nobody records a purchase there */
     if (!(await ready("themes"))) return { ok: false, why: "failed", said: null };
     const s = loadThemeState();
-    try {
-      if (!s.owned.some((o) => o.id === t.id)) localStorage.setItem(KINDS.themes.key, KINDS.themes.write({ ...s, owned: [...s.owned, { id: t.id, at: Date.now(), paid: t.price }] }));
-    } catch {
-      return { ok: false, why: "failed", said: null };
-    }
+    if (!s.owned.some((o) => o.id === t.id) && !setHereValues({ [KINDS.themes.key]: KINDS.themes.write({ ...s, owned: [...s.owned, { id: t.id, at: Date.now(), paid: t.price }] }) })) return { ok: false, why: "failed", said: null };
   }
   access?.bought.add(t.id);
   await Promise.all([reload(["themes"]), refreshThemeAccess()]);

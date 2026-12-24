@@ -31,7 +31,7 @@ import { PicNoteLine } from "./PicNoteLine";
 import { categoriesOf, countDiscounted, matchCategory, readProducts, useStoreData, useStoreLists, type StoreProduct } from "../storefront/useStoreData";
 import { designerCategoryName, isOther, menuCategories, sameCategory, type CategoryItem } from "../storefront/categories";
 import { categoryOfLink, isPhoneLink, partLinkShows, productOfLink } from "../storefront/categoryLinks";
-import { deleteMedia, getMedia, markMedia, putMedia, setLiveMedia, useMediaMissing, useMediaUrl } from "../storefront/mediaStore";
+import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaGone, useMediaUrl } from "../storefront/mediaStore";
 import { canSendPictures, uploadImage } from "../media";
 import { PictureDrop } from "../FileDrop";
 import { showSlide } from "../storefront/slideSignal";
@@ -65,7 +65,7 @@ import { ACCOUNT_LIMITS } from "../safeAccount";
 export type Identity = { name: string; description: string; descriptionEn: string; color: string; phone: string };
 /* `pages`: the store's pages as he changed them in the designer, not saved yet (none: the saved pages, unchanged). Saved
    with the design by its Save button (Designer.tsx), never before. */
-/* theme: the theme the design was put on with, when that save was refused (serverSync.ts themesBack): in use once it is saved */
+/* theme: the theme the design was put on with, not saved yet: in use once it is */
 export type Draft = { config: StorefrontConfig; identity: Identity; pages?: InfoPage[]; theme?: string };
 export type Update = (fn: (d: Draft) => Draft) => void;
 export type Focus = { id: string; field?: string; n: number } | null;
@@ -2843,7 +2843,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
   const bg = draft.config.pageBackground;
   const plan = usePlan();
   const url = useMediaUrl(bg.kind === "none" ? "" : bg.media);
-  const missing = useMediaMissing(bg.kind === "none" ? "" : bg.media);
+  const gone = useMediaGone(bg.kind === "none" ? "" : bg.media);
   const [problem, setProblem] = useState("");
   /* a picture that was taken but is very small: a warning, not a refusal */
   const [small, setSmall] = useState("");
@@ -2867,7 +2867,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
      in this browser (while it was cut) is sent, and the design names it by its address from then on. The copy here
      stays, as do the files of the backgrounds before it, so Undo can still show them (mediaStore.ts holdDesignerFiles
      clears them later). Signed out or in the tour, it stays in this browser only, as before. If it can't
-     be sent now, the next save of the design sends it (components/media.ts picturesOutOf). */
+     be sent now, the next save of the design sends it (publish.ts picturesReady). */
   const promote = async (id: string) => {
     if (!canSendPictures()) return;
     const blob = await getMedia(id);
@@ -2877,7 +2877,6 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
       if (r.problem === "size" || r.problem === "type" || r.problem === "broken") {
         /* the browser took it but Bastah's server did not (a video built in a way the server can't check): it would never
            reach the live store, so it is not kept here either. The background from before it is back, and he is told why. */
-        void markMedia(id, true);
         const video = /^video\//.test(blob.type) || /\.(mp4|webm)$/i.test(draftNow.current.name);
         setProblem(uploadProblemFor(video && r.problem === "type" ? "broken" : r.problem, imageRules.background, lang));
         badFiles.current.add(id);
@@ -2888,7 +2887,6 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
       }
       return;
     }
-    void markMedia(id, true);
     update((d) => (d.config.pageBackground.media === id ? { ...d, config: { ...d.config, pageBackground: { ...d.config.pageBackground, media: r.url } } } : d));
   };
   useEffect(
@@ -3069,7 +3067,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
           {url && <PictureMover lang={lang} image={url} video={bg.kind === "video"} value={bg.pos} onChange={(pos) => set({ pos })} fill ratio="16 / 9" radius="10px" />}
         </div>
       )}
-      <PicNoteLine note={problem ? { tone: "error", text: problem } : missing === "elsewhere" ? { tone: "warn", text: lang === "ar" ? "لم تُرفع هذه الخلفية بعد: ملفها على الجهاز الذي اخترتها منه. افتح لوحة متجرك هناك لتُرفع، أو اختر الملف هنا." : "This background hasn't been uploaded yet: its file is on the device you chose it on. Open your dashboard there to upload it, or choose the file here." } : missing ? { tone: "error", text: lang === "ar" ? "ملف هذه الخلفية لم يعد على هذا الجهاز، فلن يراها أحد. اختر الملف مرة أخرى أو أزل الخلفية." : "This background's file is no longer on this device, so nobody will see it. Choose the file again or remove the background." } : small ? { tone: "warn", text: small } : null} />
+      <PicNoteLine note={problem ? { tone: "error", text: problem } : gone ? { tone: "error", text: lang === "ar" ? "ملف هذه الخلفية لم يعد على هذا الجهاز، فلن يراها أحد. اختر الملف مرة أخرى أو أزل الخلفية." : "This background's file is no longer on this device, so nobody will see it. Choose the file again or remove the background." } : small ? { tone: "warn", text: small } : null} />
       <div className="flex items-start gap-1.5 text-xs text-muted">
         <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
         {/* one short plain line; the sizes and limits behind a small "More" (designer notes: too technical for a merchant) */}

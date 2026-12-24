@@ -3,6 +3,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { guestStore } from "./guestFixture";
 
 class FakeStorage {
   kept = new Map<string, string>();
@@ -50,13 +51,14 @@ const kinds = () => asked.filter((u) => u.startsWith("/api/store/kinds"));
 beforeEach(() => {
   asked.length = 0;
   clearSlots();
+  local.kept.clear();
   win.location = new URL("https://x.test/orders");
 });
 
 describe("a guest's own orders", () => {
   it("count their discounts' uses, and give them back; the page has them at once", async () => {
     signInAs("");
-    localStorage.setItem(KEY, JSON.stringify([{ id: "a", code: "AAA", kind: "percent", value: 5, used: 0 }, { id: "b", code: "BBB", kind: "percent", value: 5, used: 3 }]));
+    guestStore().set(KEY, JSON.stringify([{ id: "a", code: "AAA", kind: "percent", value: 5, used: 0 }, { id: "b", code: "BBB", kind: "percent", value: 5, used: 3 }]));
     const uses = async () => (await settle(), loadDiscounts().map((c) => c.used));
     noteUses([], [order(1001, "pending"), order(1000, "pending", { channel: 0 })]);
     expect(await uses()).toEqual([1, 3]);
@@ -73,7 +75,7 @@ describe("a signed-in store", () => {
     signInAs("a@x.com");
     noteUses([], [order(1001, "pending")]);
     await settle();
-    expect([localStorage.getItem(KEY), kinds()]).toEqual([null, []]);
+    expect([guestStore().get(KEY), kinds()]).toEqual([null, []]);
     let drawn = 0;
     const stop = onDiscounts(() => void drawn++);
     await settle();

@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { answerLeave, leaveAsking, onLeaveChange } from "./leaveGuard";
 import { useLeaveWatch } from "./leaveWatch";
 import { usePrefs } from "./Prefs";
-import { leaveUnasked } from "./serverSync";
+import { leaveUnasked } from "./session";
 
 /* The question of leaveGuard.ts, in the dashboard's own confirm box (the Products page's, products.css), and the watch on
    the page's exits (leaveWatch.ts). Drawn once: by DashboardBar, and by the store designer, which has no bar. */

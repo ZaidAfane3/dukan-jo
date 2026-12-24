@@ -23,7 +23,7 @@ import { countNum } from "./arCount";
 import { PICKED_RANGE, type SavedReport } from "./store/reports";
 import { csvCell } from "./csvCell";
 
-export { OFFERED_RANGES, PICKED_RANGE, REPORT_RANGES, REPORT_TYPES, type SavedReport } from "./store/reports";
+export { OFFERED_RANGES, PICKED_RANGE, type SavedReport } from "./store/reports";
 
 /** The period a report covers: a fixed one (worked out again from the day the file is made), else the one kept */
 export const reportPeriod = (r: Pick<SavedReport, "range" | "period">): Period => (r.range < PICKED_RANGE ? RANGE_PERIODS[r.range] : r.period ?? RANGE_PERIODS[1]);

@@ -1,9 +1,10 @@
 /* This browser's account was signed in on another device (accounts.ts leaveForSignIn): the tab goes to the sign-in page,
-   which says why (OtherDeviceScreen.tsx) and leads back; unsent changes stay here. */
+   which says why (OtherDeviceScreen.tsx) and leads back; his unsent work stays here. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const EMAIL = "sara@example.test";
-const OUTBOX = `bastah-outbox:${EMAIL}`;
+/* what he wrote and did not send: his unsent work and his ticket drafts */
+const MINE = [`bastah-unsent:${EMAIL}`, `bastah-ticket-drafts:${EMAIL}`];
 class FakeStorage {
   kept = new Map<string, string>();
   get length() {
@@ -53,7 +54,8 @@ beforeEach(() => {
   calls = [];
   local = new FakeStorage();
   local.setItem("bastah-account", EMAIL);
-  local.setItem(OUTBOX, JSON.stringify({ "seen-example-list": 1 }));
+  MINE.forEach((k) => local.setItem(k, "his words"));
+  local.setItem(`acct:${EMAIL}:seen-products`, "a copy of an older page");
   me = [401, { result: "other-device" }];
   vi.stubGlobal("fetch", async (path: string, o?: { method?: string }) => {
     calls.push(`${o?.method ?? "GET"} ${path}`);
@@ -62,13 +64,13 @@ beforeEach(() => {
 });
 
 describe("signed in on another device", () => {
-  it("a page opened: sign in, back to the same page, with the reason; unsent changes stay and nothing is sent", async () => {
+  it("a page opened: sign in, back to the same page, with the reason; his unsent work and ticket drafts stay, and nothing is sent", async () => {
     const t = await tab();
     await t.accounts.syncOnOpen();
     expect(went).toEqual([`/signup?tab=login&next=${encodeURIComponent("/orders?tab=new")}`]);
     expect(t.note()).toBe(t.accounts.SIGNED_OUT_OTHER_DEVICE);
     expect(local.getItem("bastah-account")).toBeNull();
-    expect(local.getItem(OUTBOX)).toBe(JSON.stringify({ "seen-example-list": 1 }));
+    expect([...local.kept.keys()].filter((k) => k.includes(EMAIL))).toEqual(MINE);
     expect(calls.filter((c) => !c.startsWith("GET"))).toEqual([]);
   });
 
@@ -98,9 +100,7 @@ describe("signed in on another device", () => {
     const later = await tab("/products");
     await later.accounts.syncOnOpen();
     expect(later.note()).toBe(later.accounts.SIGNED_OUT_OTHER_DEVICE);
-    vi.stubGlobal("fetch", async (path: string) =>
-      new Response(JSON.stringify(path.startsWith("/api/store") ? { result: "ok", data: {}, rev: 1, versions: {} } : { result: "ok", account: { email: EMAIL, name: "S", phone: "" } }), { status: 200 }),
-    );
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ result: "ok", account: { email: EMAIL, name: "S", phone: "" } }), { status: 200 }));
     expect(await later.accounts.logIn(EMAIL, "x")).toBe("ok");
     expect([...local.kept.keys()].filter((k) => k.includes("other-device"))).toEqual([]);
   });

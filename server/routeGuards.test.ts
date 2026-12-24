@@ -110,3 +110,19 @@ describe("a store's public contact form", () => {
     expect(await result(await send({ ip: "31.0.0.8" }))).toEqual({ status: 429, body: { result: "slow-down" } });
   });
 });
+
+describe("a page the middleware keeps closed", () => {
+  const at = async (path: string, cookie?: string) => (await import("@/middleware")).middleware(request(path, { cookie }));
+
+  it("the dashboard: open with a session's cookie or a guest's mark, else he is sent to sign in", async () => {
+    const sentTo = async (cookie?: string) => (await at("/dashboard", cookie))?.headers.get("location") ?? "";
+    for (const c of ["bastah-session=tok", "bastah-guest=1"]) expect(await sentTo(c), c).toBe("");
+    for (const c of [undefined, "bastah-session=", "bastah-guest=", "dukkan-session=tok"]) expect(await sentTo(c), c).toMatch(/signup/);
+  });
+
+  it("a staff page of the original theme: not found without a staff cookie", async () => {
+    const status = async (cookie?: string) => (await at("/store?original=1", cookie))?.status ?? 200;
+    expect(await status("bastah-diwan=tok")).not.toBe(404);
+    expect(await status()).toBe(404);
+  });
+});

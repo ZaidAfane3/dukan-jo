@@ -1,15 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import { checkImageBytes } from "@/components/safe";
-import { dataUrlBytes, isMovablePicture, MEDIA_ID, MEDIA_LIMITS, mediaIdsIn, mediaRule, mediaUrl, PICTURE_KEYS, swapInSaved, type MediaKind } from "@/components/mediaRules";
+import { MEDIA_ID, MEDIA_LIMITS, mediaIdsIn, mediaRule, mediaUrl, PICTURE_KEYS, type MediaKind } from "@/components/mediaRules";
 import { MEDIA_WIDTHS } from "@/components/picture";
 import { SITE_HOST } from "@/components/siteAddress";
 import { openBytes, seal, sealBytes } from "./crypto";
 import { kindOfMime, stripMetadata, stripPdf, videoLooksReal } from "./mediaBytes";
 import { planHas, planOf } from "./plans";
 import { pictureBytes } from "@/components/plans";
-import { everySavedValue, markedValue, replaceValue, savedValues } from "./store/values";
-import { whoSaved } from "./store/read";
+import { everySavedValue, savedValues } from "./store/values";
 
 /* The pictures and videos of the merchants' stores: product photos, logos, the designer's pictures and the page
    background. Each file is kept once, under the account that sent it, and served to anyone at /media/<id>
@@ -25,7 +24,7 @@ import { whoSaved } from "./store/read";
    de-duplication and the serving route never change, and files kept before a switch are still served from where they
    are. Callers only use putMedia, mediaInfo, readMedia, deleteMedia and the helpers after them.
 
-   Every function takes the pool (server/db.ts db()), so db.ts can start the move of old pictures (moveOldPictures)
+   Every function takes the pool (server/db.ts db()), so db.ts can start the cleaning of old files (cleanOldFiles)
    without this file importing it back. */
 
 type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[]; rowCount?: number | null }> };
@@ -548,63 +547,6 @@ export async function purgeFromCache(ids: string[]): Promise<void> {
     } catch (e) {
       console.error("[media] Cloudflare purge failed:", e instanceof Error ? e.message : e);
     }
-  }
-}
-
-/* ---------------- moving picture data out of saved data ---------------- */
-
-/** A saved key's value with every large picture data in it kept as a file and replaced by the file's address, or null
-    when there is nothing to change (not a picture key, no picture data, not JSON). A picture that can't be kept (not a
-    real picture, or the account is full) stays as it was. */
-export async function movePicturesOut(pool: Pool, accountId: string, key: string, value: string): Promise<string | null> {
-  const kind = PICTURE_KEYS[key];
-  if (!kind || !value.includes("data:image/")) return null;
-  let full = false;
-  return swapInSaved(value, async (text) => {
-    if (full || !isMovablePicture(text)) return null;
-    const bytes = dataUrlBytes(text);
-    if (!bytes) return null;
-    const r = await putMedia(pool, accountId, kind, bytes);
-    if (!r.ok && (r.problem === "full" || r.problem === "day" || r.problem === "space")) full = true;
-    return r.ok ? r.url : null;
-  });
-}
-
-/* The one-time move of the pictures already saved before files existed. Each saved key is read, its pictures kept as
-   files, and the key written back only if nobody saved it in the meantime (else the merchant's newer save, which
-   PUT /api/store already moved, wins). It runs in the background once the database is ready (server/db.ts), on one
-   server at a time (an advisory lock), a batch of keys at a time, and is marked done in start_seeds once a whole pass
-   went through, so later starts skip it. Running it again is harmless: keys without picture data are left alone. */
-const MOVE_DONE = "media-moved-1";
-const MOVE_LOCK = 71002;
-
-export async function moveOldPictures(pool: Pool): Promise<{ keys: number; changed: number } | null> {
-  const lockClient = await pool.connect();
-  let locked = false;
-  try {
-    locked = (await lockClient.query(`SELECT pg_try_advisory_lock($1) AS ok`, [MOVE_LOCK])).rows[0]?.ok === true;
-    /* another server is doing it */
-    if (!locked) return null;
-    const done = await pool.query(`SELECT 1 FROM start_seeds WHERE key = $1`, [MOVE_DONE]);
-    if (done.rows.length) return null;
-    /* only the keys' names first: the values are read (and opened) one at a time */
-    const list = await whoSaved(pool, Object.keys(PICTURE_KEYS));
-    let changed = 0;
-    for (let i = 0; i < list.length; i += 50) {
-      for (const { accountId: id, key } of list.slice(i, i + 50)) {
-        const row = await markedValue(pool, id, key);
-        if (!row) continue;
-        const next = await movePicturesOut(pool, id, key, row.value);
-        if (next === null) continue;
-        if (await replaceValue(pool, id, key, next, row.mark)) changed++;
-      }
-    }
-    await pool.query(`INSERT INTO start_seeds (key) VALUES ($1) ON CONFLICT (key) DO NOTHING`, [MOVE_DONE]);
-    if (changed) console.log(`[media] moved the pictures of ${changed} saved keys into files`);
-    return { keys: list.length, changed };
-  } finally {
-    if (locked) await lockClient.query(`SELECT pg_advisory_unlock($1)`, [MOVE_LOCK]).catch(() => {});
-    lockClient.release();
   }
 }
 

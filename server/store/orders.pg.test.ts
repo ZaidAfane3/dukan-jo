@@ -7,7 +7,6 @@ import { NextRequest, NextResponse } from "next/server";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { monthOf, monthSpan } from "@/components/closedMonths";
-import { SOON, type Kind } from "@/components/store/kinds";
 import { REQUEST_KEY } from "@/components/sendChange";
 import type { StatusKey } from "@/components/ordersContent";
 
@@ -138,20 +137,14 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     for (const r of await refunds(s)) if (!r.undone) expect(list.find((o) => o.id === r.order_no)?.status).toBe("refunded");
   }
 
-  const waiting = [...SOON];
-  const open = () => void (SOON as Kind[]).splice(0);
   beforeAll(async () => {
     pool = await (await import("../db")).db();
-    open();
   }, 60_000);
   beforeEach(async () => {
     fail = lose = null;
     await pool.query(`DELETE FROM platform_settings WHERE key IN ('order_archive', 'reports_features', 'product_colours', 'payment_methods')`);
   });
-  afterAll(async () => {
-    (SOON as Kind[]).push(...waiting);
-    await pool?.end();
-  });
+  afterAll(() => pool?.end());
 
   /* ---------------- a new one ---------------- */
 
@@ -412,8 +405,6 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     const s = await store();
     const here = await route();
     vi.resetModules();
-    const kinds = await import("@/components/store/kinds");
-    (kinds.SOON as Kind[]).splice(0);
     const there = await route();
     expect(there.POST).not.toBe(here.POST);
     const both = (id: string | number, ops: object[], key: string) => Promise.all([post(s, "orders", id, ops, key, Promise.resolve(here)), post(s, "orders", id, ops, key, Promise.resolve(there))]);

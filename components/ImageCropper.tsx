@@ -10,7 +10,6 @@
 import { useEffect, useRef, useState } from "react";
 import { cropBox, cropPicture, fitZoom, type Crop } from "./designer/image";
 import { cancelCut, inCut, newHand, openCut } from "./designer/hand";
-import { holdPictureSaves } from "./serverSync";
 
 type Lang = "en" | "ar";
 export type CropShape = "square" | "wide" | "tall" | "original";
@@ -93,8 +92,6 @@ export function ImageCropper({
   /* the page's newest answer to "Done": what he changed while the last cut was drawn stays */
   const done = useRef(onDone);
   done.current = onDone;
-  /* each cut shown while he works must not be sent to the server as a file: the save waits until he is done */
-  useEffect(() => holdPictureSaves(), []);
   /* the whole cut is one Undo step in the designer, and Cancel leaves none (designer/hand.ts) */
   const [hand] = useState(newHand);
   useEffect(() => openCut(hand), [hand]);

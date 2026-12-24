@@ -1,16 +1,17 @@
 /* The platform tour's closed months (owner, 20 Dec 2026): the tour has no server, so its made-up store's months that have
    ended are closed here, in the browser, with the very same closing function a real store's are closed with on the
    server (components/closedMonths.ts closeMonth), from the tour's own orders and products, and kept in the tour's
-   storage ("seen-tour-closed-months", dropped when the tour ends: demoSandbox.ts), so the tour shows saved months the
+   copy (dropped when the tour ends: pageStorage.ts), so the tour shows saved months the
    same way: a closed month is worked out once and read as saved after that. */
 
 import { addMonths, cleanClosed, closable, CLOSED_CARTS_NOTE, closeBefore, closeMonth, monthOf, monthSpan, type ClosedMonthData, type MonthInput, type MonthKey, type MonthSource } from "./closedMonths";
 import type { Product } from "./records";
 import type { ReportCart, ReportOrder } from "./reportColumns";
 import { readTourCarts, tourVisitStats } from "./demoData";
+import { hereValue, setHereValues } from "./pageStorage";
 import type { VisitStats } from "./visitStats";
 
-/* in the tour's storage (a store kept only in this browser: its own) */
+/* among the tour's values (a guest's store: its own) */
 const KEY = "seen-closed-months";
 
 /** The tour's abandoned carts of a span (demoData.ts), as the files read a real store's: never a contact or city */
@@ -24,7 +25,7 @@ export function tourCarts(span: { from: number; to: number }): ReportCart[] {
 function readKept(): Map<MonthKey, ClosedMonthData> {
   const out = new Map<MonthKey, ClosedMonthData>();
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, unknown>;
+    const raw = JSON.parse(hereValue(KEY) ?? "{}") as Record<string, unknown>;
     for (const [m, v] of Object.entries(raw)) {
       const d = cleanClosed(v);
       if (d && d.month === m) out.set(m, d);
@@ -35,13 +36,8 @@ function readKept(): Map<MonthKey, ClosedMonthData> {
   return out;
 }
 
-function writeKept(all: Map<MonthKey, ClosedMonthData>) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(all)));
-  } catch {
-    /* storage full or blocked: the months stay closed in this page only */
-  }
-}
+/* (no room: the months stay closed in this page only) */
+const writeKept = (all: Map<MonthKey, ClosedMonthData>) => void setHereValues({ [KEY]: JSON.stringify(Object.fromEntries(all)) });
 
 /* the month of a store's first order (null: none yet) */
 function firstMonth(orders: readonly ReportOrder[]): MonthKey | null {

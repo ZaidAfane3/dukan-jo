@@ -17,7 +17,7 @@ export const GET = merchantRoute(async (req, me, ctx) => answer({ result: "ok", 
    `short` (confirmed, or brought back out of cancelled or refunded, while a product no longer has enough stock for it:
    nothing changed). */
 export const PATCH = merchantRoute(async (req, me, ctx) => {
-  /* a store Bastah suspended changes nothing, like its saves (PUT /api/store) */
+  /* a store Bastah suspended changes nothing, like its saves (app/api/store/change) */
   if ((await currentAccount(req))?.suspended) return answer({ result: "suspended" }, 423);
   const body = await readJson(req, 1_000);
   if (!body) return answer({ result: "invalid" }, 400);

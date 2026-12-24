@@ -8,9 +8,9 @@ import { signedInAs } from "./demoSandbox";
 import { hasUnsent } from "./store/unsent";
 
 /* "Log out", wherever the merchant chooses it (the account menu, the sign-in page's guest button). A log out makes this
-   browser forget the account (accounts.ts logOut, forgetAccount.ts), so first everything still waiting is sent and
-   waited for. When something could not be sent (no connection, the server not answering), he is asked: wait and try
-   again, or log out anyway and lose it. His support ticket drafts are kept only in this browser and never sent: when he
+   browser forget the account (accounts.ts logOut, forgetAccount.ts), so first his changes on their way are waited for.
+   When one of them has no answer (no connection, the server not answering), or work of his is only in this browser, he is
+   asked: wait and try again, or log out anyway and lose it. His support ticket drafts are kept only in this browser and never sent: when he
    has some, he is told they will be removed and asked once. Asked in the page: the dashboard never uses the browser's
    own windows. */
 
@@ -43,13 +43,13 @@ const words = {
   },
 };
 
-type Ask = { saved: boolean; drafts: number };
+type Ask = { saved: boolean; lost?: boolean; drafts: number };
 
 /** The log out with its questions. `start(then)` begins it; `then` runs once the account is signed out (where the page
     goes next). `dialog` is drawn by the page, outside anything that closes meanwhile (a menu). */
 export function useLogOut(lang: Lang) {
   const t = words[lang];
-  /* sending what waits before anything is asked */
+  /* waiting for his changes before anything is asked */
   const [checking, setChecking] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -71,11 +71,11 @@ export function useLogOut(lang: Lang) {
     }
   };
 
-  /* sends what waits (at most `waitMs`), then logs out, or asks when something could not go or drafts would be removed */
+  /* waits for his changes (at most `waitMs`), then logs out, or asks when something may not be saved or drafts would be removed */
   const check = async (waitMs?: number): Promise<Ask> => {
-    const { saved, drafts } = await readyToLogOut(waitMs);
+    const { saved, going, drafts } = await readyToLogOut(waitMs);
     /* and work kept only in this browser (store/unsent.ts), which a log out takes away */
-    const r = { saved: saved && !hasUnsent(), drafts };
+    const r = { saved: saved && !hasUnsent(), lost: !saved && !going, drafts };
     if (r.saved && !r.drafts) void finish();
     else setAsk(r);
     return r;
@@ -97,12 +97,14 @@ export function useLogOut(lang: Lang) {
 
   const retry = () => {
     if (retrying) return;
+    /* it had no answer: nothing sends it again by itself, so he is back at his page, where it can be pressed again */
+    if (ask?.lost) return stay();
     setRetrying(true);
     /* he chose to wait: longer than the first time */
     void check(15_000).finally(() => setRetrying(false));
   };
 
-  /* staying signed in: nothing is lost, the waiting changes go on trying by themselves */
+  /* staying signed in: nothing is lost */
   const stay = () => {
     if (retrying) return;
     setAsk(null);

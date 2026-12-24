@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { changeAs } from "./store/changeAs";
 
 vi.mock("./email", async (real) => ({ ...(await real<typeof import("./email")>()), emailOn: () => false }));
 
@@ -40,9 +41,8 @@ describe.skipIf(!ok)("a store link two stores choose at once, on a local Postgre
   }
   type Store = Awaited<ReturnType<typeof store>>;
   const link = async (s: Store, was: string, slug: string) => {
-    const { POST } = await import("@/app/api/store/change/[kind]/[id]/route");
-    const r = await POST(req("/api/store/change/setup/link", "POST", { do: [{ op: "link", kind: "setup", id: "link", was, slug }] }, s.cookie));
-    return { status: r.status, result: ((await r.json()) as { result: string }).result };
+    const { status, body } = await changeAs(s.cookie, [{ op: "link", kind: "setup", id: "link", was, slug }]);
+    return { status, result: body.result };
   };
   const setupSlug = async (s: Store) => {
     const j = (await (await (await import("@/app/api/store/kinds/route")).GET(req("/api/store/kinds?of=setup", "GET", undefined, s.cookie))).json()) as { values: { setup: { slug: string } } };
@@ -54,7 +54,7 @@ describe.skipIf(!ok)("a store link two stores choose at once, on a local Postgre
     await other.query(`SELECT pg_advisory_lock${LOCK}`, [loser.id]);
     const late = link(loser, loser.setup.slug, slug);
     try {
-      await vi.waitFor(async () => expect((await other.query(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND classid = 71004 AND objid = $1 AND NOT granted`, [loser.id])).rows[0].n).toBe(1), { timeout: 5_000 });
+      await vi.waitFor(async () => expect((await other.query(`SELECT count(*)::int AS n FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND classid = 71004 AND objid = $1 AND NOT granted`, [loser.id])).rows[0].n).toBe(1), { timeout: 5_000 });
       expect(await link(winner, winner.setup.slug, slug)).toEqual({ status: 200, result: "ok" });
     } finally {
       await other.query(`SELECT pg_advisory_unlock${LOCK}`, [loser.id]);

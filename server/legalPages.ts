@@ -3,7 +3,7 @@ import { EMPTY_POLICIES_SINCE, starterLegalPages } from "@/components/diwan/plat
 import { readSetting } from "./settings";
 import { addValue, savedValue } from "./store/values";
 
-/* A live store's return, terms and privacy pages are its own: when it goes live (its first design save, app/api/store),
+/* A live store's return, terms and privacy pages are its own: when it goes live (its first design save),
    or for a store already live from before this rule the first time it is served or saved, a store that has not saved
    pages of its own gets a copy of Diwan's templates as they are now, kept on the server as its saved pages
    ("seen-pages"). A later change of the templates in Diwan then reaches only stores that go live after it; before that

@@ -7,6 +7,7 @@ import { brandName, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { DashModal } from "./DashModal";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
+import { hereValue } from "./pageStorage";
 import { TOUR_SIGNUPS_KEY } from "./demoData";
 import { askPlanHref } from "./plans";
 import { usePlan } from "./planClient";
@@ -196,7 +197,7 @@ export function CustomerEmails() {
     setLive(onServer());
     if (!demoActive()) return;
     try {
-      const v = JSON.parse(localStorage.getItem(TOUR_SIGNUPS_KEY) ?? "null") as { newsletter?: Stats; back?: BackStats } | null;
+      const v = JSON.parse(hereValue(TOUR_SIGNUPS_KEY) ?? "null") as { newsletter?: Stats; back?: BackStats } | null;
       if (v?.newsletter && v.back && Array.isArray(v.back.groups)) setTourData({ newsletter: v.newsletter, back: v.back });
     } catch {
       /* the zeros stay */

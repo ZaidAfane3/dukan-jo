@@ -47,7 +47,7 @@ vi.stubGlobal("requestAnimationFrame", () => 0);
 
 const { Discounts } = await import("./DiscountsPage");
 const { discountWords } = await import("./discountsContent");
-const { SAVE_REFUSED } = await import("./serverSync");
+const { NOTE } = await import("./session");
 const { GlobalSearch } = await import("./GlobalSearch");
 const w = discountWords.en;
 
@@ -128,7 +128,7 @@ describe("the Discounts page", () => {
     kept.setting = [{ result: "ok", data: {} }, held];
     await (list?.props.onToggle as (c: Coupon) => Promise<void>)(one("a", "BACK"));
     const said: unknown[] = [];
-    window.addEventListener(SAVE_REFUSED, (e) => said.push((e as CustomEvent).detail));
+    window.addEventListener(NOTE, (e) => said.push((e as CustomEvent).detail.what));
     expect(await kept.undos[0].undo()).toBe("refused");
     expect(said).toEqual([]);
     await settle();

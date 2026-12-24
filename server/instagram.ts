@@ -14,8 +14,9 @@ import { keepMediaInUse, putMedia, type MediaProblem } from "./media";
 import { syncShopLocked } from "./shops";
 import { shopLock } from "./storeOrders";
 import { planOf, productsIn } from "./plans";
+import { MAX_VALUE } from "@/components/store/item";
 import { productStep } from "./store/rules/setup";
-import { bumpRev, putValue, savedSize, savedValue, savedValues, saveLock } from "./store/values";
+import { bumpRev, MAX_TOTAL, putValue, savedSize, savedValue, savedValues, saveLock } from "./store/values";
 
 /* «استيراد من إنستغرام» / "Import from Instagram" (owner, 15 Dec 2026). A merchant connects his Instagram
    business or creator account with Meta's sign-in (app/api/instagram/connect and /callback, server/instagramLogin.ts),
@@ -438,13 +439,9 @@ async function eachLimited<T>(items: T[], n: number, fn: (x: T) => Promise<void>
 export type ImportFail = "pictures" | "full" | "day" | "gone" | "too-big" | "plan";
 export type ImportResult = { added: string[]; skipped: string[]; failed: { id: string; why: ImportFail }[] };
 
-/* the most his saved products may take (app/api/store MAX_VALUE), and all his saved data (MAX_TOTAL) */
-const MAX_VALUE = 3_000_000;
-const MAX_TOTAL = 20_000_000;
-
 /** Imports these posts (one call of the page: a few at a time) as hidden products. Each post on its own: one whose
     pictures fail fails alone. Posts already imported are skipped. The products are added in one transaction, under the
-    same locks a save of the products takes (the store-order lock, then the save lock: app/api/store), so a change or a
+    same locks a change of the products takes (the store-order lock, then the save lock: server/store/change.ts), so a change or a
     store order at the same moment waits and then sees them; the page then reads the products again. A post that is a
     product now, from this import or an earlier one, leaves the review's kept draft in the same transaction. `created`: the time each new product gets, newest
     post first (the page gives the start of the import and each post's place in it). `edits`: what he changed on a

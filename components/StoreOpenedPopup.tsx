@@ -7,6 +7,7 @@ import { DashModal } from "./DashModal";
 import { demoActive, signedInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { pageIsCalm, popupSlot, popupSlotChanged } from "./MerchantPopup";
+import { pageLocal } from "./pageStorage";
 import { usePrefs } from "./Prefs";
 import { storeLiveNow } from "./ReadyToSell";
 import { SETUP_STEPS } from "./safeOrder";
@@ -61,14 +62,14 @@ const PIECES = Array.from({ length: 18 }, (_, i) => {
 const seenKey = () => `bastah-open-greeted:${signedInAs() ?? ""}`;
 const seenHere = () => {
   try {
-    return localStorage.getItem(seenKey()) === "1";
+    return pageLocal.getItem(seenKey()) === "1";
   } catch {
     return false;
   }
 };
 const markSeenHere = () => {
   try {
-    localStorage.setItem(seenKey(), "1");
+    pageLocal.setItem(seenKey(), "1");
   } catch {
     /* storage blocked: the server still says it was shown */
   }

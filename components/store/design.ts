@@ -81,8 +81,10 @@ function cleanBody(v: unknown): DraftBody | null {
 const themePage = (id: number) => id >= 9100 && id < 9300;
 const cleanPages = (v: unknown): InfoPage[] => ((sanitizePages(v) ?? []) as InfoPage[]).filter((p) => !themePage(p.id));
 
-/** The longest theme name, and how many themes of his own he can keep (themes.ts has the same two) */
+/** The longest theme name (themes.ts has the same) */
 const NAME_MAX = 40;
+/** How many themes of his own he can keep: designs he saved and copies he made, together (their looks are all in one
+    value, which has little room). The one customized copy of each bought theme does not count. */
 const MAX_SAVED = 10;
 
 function cleanThemes(v: unknown): ThemesValue {

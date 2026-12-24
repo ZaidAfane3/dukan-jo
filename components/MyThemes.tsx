@@ -18,7 +18,7 @@ import { Glyph, TwoTone } from "./themeIcons";
 import { btnBad, btnGhost, btnInk, EASE, fadeUp, line, pillBrand, pillGood, pillSoft, roundBtn, ThemesHead } from "./themeLook";
 import { applyTheme, copyName, designGoesToDraft, copyTheme, customizeTheme, newThemeId, renameTheme, DEFAULT_THEME_ID, defaultTheme, deleteSavedTheme, findTheme, freeThemes, isFreeTheme, isOwnMade, NAME_MAX, refreshThemeAccess, resetCopy, saveDesignAsTheme, savedThemeInfo, unboughtBase, type ThemeInfo } from "./themes";
 import { useLeaveGuard } from "./leaveGuard";
-import { THEME_NOT_BOUGHT } from "./serverSync";
+import { tellNote } from "./session";
 import { StatefulButton } from "./StatefulButton";
 import { useSending } from "./useSending";
 import { designMine, putBackOp } from "./store/design";
@@ -141,7 +141,7 @@ export function MyThemes() {
   const sayNotBought = (id: string) => {
     setAsking(null);
     setNote("");
-    window.dispatchEvent(new CustomEvent(THEME_NOT_BOUGHT, { detail: id }));
+    tellNote("theme-not-bought", { theme: id });
   };
   const held = (t: ThemeInfo): boolean => {
     const id = unboughtBase(t.id);

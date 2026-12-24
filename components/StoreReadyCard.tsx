@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { CopyStatus, CopyWords, copyWords, useCopyFeedback } from "./CopyButton";
 import { demoActive, signedInAs } from "./demoSandbox";
+import { pageLocal } from "./pageStorage";
 import { usePrefs } from "./Prefs";
 import { watchRibbon } from "./openRibbon";
 import { storeAddress, storeUrl } from "./siteAddress";
@@ -16,14 +17,14 @@ const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffe
 const playedKey = () => `bastah-ribbon-cut:${signedInAs() ?? ""}`;
 const played = () => {
   try {
-    return !demoActive() && localStorage.getItem(playedKey()) === "1";
+    return !demoActive() && pageLocal.getItem(playedKey()) === "1";
   } catch {
     return false;
   }
 };
 const markPlayed = () => {
   try {
-    if (!demoActive()) localStorage.setItem(playedKey(), "1");
+    if (!demoActive()) pageLocal.setItem(playedKey(), "1");
   } catch {
     /* storage blocked: it plays again next time */
   }

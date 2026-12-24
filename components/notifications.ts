@@ -3,6 +3,7 @@ import { merchantCall } from "./merchantApi";
 import { onAccountChange } from "./accountChange";
 import { content, type Lang } from "./content";
 import { demoActive, signedInAs } from "./demoSandbox";
+import { pageTab } from "./pageStorage";
 import { bounceIfSuspended } from "./suspended";
 import { jodText, MERCHANT_MONEY } from "./moneyText";
 import { dateText } from "./jordanTime";
@@ -76,7 +77,7 @@ const EVENT = "seen-notifications";
 
 function localList(): AppNotification[] {
   try {
-    const raw = sessionStorage.getItem(KEY);
+    const raw = pageTab.getItem(KEY);
     /* the old local welcome is now an announcement from Diwan: one saved before has no words any more, so it is left out */
     return raw ? (JSON.parse(raw) as AppNotification[]).filter((n) => (n.kind as string) !== "welcome") : [];
   } catch {
@@ -200,7 +201,7 @@ export const unreadAnnouncements = () => serverList.filter((n) => n.kind === "an
 
 function save(list: AppNotification[]) {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify(list.slice(0, 50)));
+    pageTab.setItem(KEY, JSON.stringify(list.slice(0, 50)));
   } catch {
     /* storage unavailable: notifications just won't persist */
   }
@@ -239,14 +240,10 @@ export function markAllRead() {
   save(localList().map((n) => ({ ...n, read: true })));
 }
 
-/** Run a callback whenever the list changes (from this page or another tab). */
+/** Run a callback whenever the list changes. */
 export function onNotificationsChange(callback: () => void): () => void {
   window.addEventListener(EVENT, callback);
-  window.addEventListener("storage", callback);
-  return () => {
-    window.removeEventListener(EVENT, callback);
-    window.removeEventListener("storage", callback);
-  };
+  return () => window.removeEventListener(EVENT, callback);
 }
 
 /* ---------------- wording ---------------- */
