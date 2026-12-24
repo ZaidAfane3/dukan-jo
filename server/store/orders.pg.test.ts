@@ -17,19 +17,24 @@ const url = process.env.DATABASE_URL ?? "";
 const ok = process.env.LOCAL_PG === "1" && /@(127\.0\.0\.1|localhost)(:\d+)?\/\w*_test$/.test(url);
 const HOST = "localhost:3999";
 
-/* every query sent, and the next one whose words match fails, or is done with its answer lost */
+/* every query sent, and the next one whose words match fails, or is done with its answer lost. A COMMIT: only of a change
+   that kept its answer, never of a sweep that runs beside it. */
 const sent: string[] = [];
+const answered = new WeakSet<pg.Client>();
 let fail: RegExp | null = null;
 let lose: RegExp | null = null;
 const send = pg.Client.prototype.query as (...a: unknown[]) => unknown;
 (pg.Client.prototype as { query: unknown }).query = function (this: pg.Client, ...a: unknown[]) {
   const text = String(typeof a[0] === "string" ? a[0] : ((a[0] as { text?: string })?.text ?? ""));
   sent.push(text);
-  if (lose?.test(text)) {
+  if (/^BEGIN/.test(text)) answered.delete(this);
+  if (/INSERT INTO request_answers/.test(text)) answered.add(this);
+  const beside = /^COMMIT/.test(text) && !answered.has(this);
+  if (!beside && lose?.test(text)) {
     lose = null;
     return (send.apply(this, a) as Promise<unknown>).then(() => Promise.reject(new Error("lost")));
   }
-  if (!fail?.test(text)) return send.apply(this, a);
+  if (beside || !fail?.test(text)) return send.apply(this, a);
   fail = null;
   const done = a[a.length - 1];
   const e = new Error("forced");
