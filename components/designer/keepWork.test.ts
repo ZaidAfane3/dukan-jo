@@ -27,9 +27,10 @@ local.setItem("bastah-account", "a@x.com");
 
 /* the server's setup, and what becomes of a change: kept, refused, or no answer (kept or not) */
 let saved: Record<string, unknown>;
-let mode: "up" | "refuse" | "down" | "lost" = "up";
+type Mode = "up" | "refuse" | "down" | "lost";
+let mode: Mode = "up";
 /* ... and of the ones after it */
-let after: typeof mode | null = null;
+let after: Mode | null = null;
 let sent: Record<string, unknown>[] = [];
 let rev = 0;
 const json = (status: number, body: object) => new Response(JSON.stringify(body), { status });
