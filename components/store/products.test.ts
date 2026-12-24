@@ -5,7 +5,7 @@ import { cleanProduct, type Product } from "../records";
 import { renamedSizes, stockTaken, takeStock } from "../safeOrder";
 import { LISTS, readKind, type Kind, type Row } from "./kinds";
 import { holdOver, OPS, readOp, runOps, type Op, type OpRule } from "./ops";
-import { addOf, applyProduct, cellsOf, MANY, newProduct, nextProductIds, orderLines, orderStock, productDiff, productList, productOnForm, productOnTop, productOps, undoAddOf, undoOf, viewOf, type Lost, type Moved, type ProductChange, type ProductFacts } from "./products";
+import { addOf, applyProduct, cellsOf, MANY, movedInAll, newProduct, nextProductIds, orderLines, orderStock, productDiff, productList, productOnForm, productOnTop, productOps, undoAddOf, undoOf, viewOf, type Lost, type Moved, type ProductChange, type ProductFacts } from "./products";
 
 const wire = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const product = (x: object = {}): Product => cleanProduct({ id: 5, name: "Shirt", price: 10, images: ["/media/a"], quantity: 10, unlimited: false, created: 1_700_000_000_000, ...x }) as Product;
@@ -325,6 +325,29 @@ describe("a Save after one that had no answer", () => {
     expect(rest(big, a, saw, product({ quantity: 1500 }))).toBeNull();
     t.send("b", rest(big, a, saw, product({ quantity: 500 })));
     expect(t.item).toMatchObject({ unlimited: false, quantity: 500 });
+  });
+
+  it("its Undo takes both back: the number, a size renamed, added, taken off", () => {
+    const cases: [Product, Product, Product, Record<string, string>, Record<string, string>][] = [
+      [product(), product({ quantity: 15 }), product({ quantity: 17, name: "Coat" }), {}, {}],
+      [product(), product({ quantity: 4 }), product({ unlimited: true }), {}, {}],
+      [product(), product({ unlimited: true }), product({ quantity: 6 }), {}, {}],
+      [sized({ S: 4, M: 6 }), sized({ S: 4, Medium: 9 }), sized({ S: 5, Med: 12, L: 2 }), { M: "Medium" }, { M: "Med" }],
+      [sized({ S: 4, M: 6 }), sized({ S: 7, Medium: 9 }), sized({ S: 7 }), { M: "Medium" }, {}],
+      [sized({ S: 4 }), sized({ S: 4, L: 3 }), sized({ S: 4, L: 5 }), {}, {}],
+      [sized({ S: 4 }), sized({ S: 4, L: 3 }), sized({ S: 1 }), {}, {}],
+    ];
+    for (const [saw, one, two, more, last] of cases) {
+      const s = server(saw);
+      const lost = diff(saw, one, more);
+      const a = s.send("a", lost);
+      const c = rest(lost, a, saw, two, last) as ProductChange;
+      const b = s.send("b", c);
+      s.send("undo", undoOf(diff(saw, two, last), b.item, movedInAll({ ...c, moved: b.moved, before: { ...lost, moved: a.moved } })));
+      expect([stock(s.item), viewOf(s.item)]).toEqual([stock(saw), viewOf(saw)]);
+    }
+    /* one Save alone: its own answer says all */
+    expect(movedInAll({ moved: [{ size: "M", by: 2 }, { size: "S", by: -4, gone: true }] })).toEqual([{ size: "M", by: 2 }, { size: "S", by: -4, gone: true }]);
   });
 
   it("a renamed size: renamed again, put back, or its name given to a new one", () => {

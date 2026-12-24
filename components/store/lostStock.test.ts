@@ -23,7 +23,7 @@ Object.assign(globalThis, { Storage: class { length = 0; }, localStorage: storag
 
 const { holdOver, itemsOf, kindIn, OPS, readOp, runOps, savedNow, tempId } = await import("./ops");
 const { isList, keyOf, readKind } = await import("./kinds");
-const { productOps, undoOf } = await import("./products");
+const { movedInAll, productDiff, productOps, undoOf } = await import("./products");
 const { REQUEST_KEY } = await import("../sendChange");
 (OPS as Record<string, Readonly<Record<string, OpRule>>>).products = productOps;
 const PRODUCTS = "products" as ListKind;
@@ -160,6 +160,20 @@ describe("other words after a lost one", () => {
     await off(save(saw, { quantity: 15 }));
     await ok(save(saw, { quantity: 17 }));
     expect(stock()).toBe(17);
+  });
+
+  it("the Undo of the Save after it takes both back, also when that one said the same as the first", async () => {
+    for (const typed of [17, 15]) {
+      const saw = his();
+      const was = stock();
+      twice("lost");
+      await off(save(saw, { quantity: 15 + was - 10 }));
+      const r = await ok(save(saw, { quantity: typed + was - 10, name: "Coat" }));
+      const back = undoOf(productDiff(saw, { ...saw, quantity: typed + was - 10, name: "Coat" }) as never, itemOf(r), movedInAll(r.data));
+      await ok(send([{ op: "set", kind: PRODUCTS, id: "5", ...back } as Op]));
+      expect(rows()[0]).toMatchObject({ quantity: was, name: "Shirt" });
+      await reload([PRODUCTS]);
+    }
   });
 
   it("his number put back, and another field changed: the number is as he saw it", async () => {

@@ -141,6 +141,12 @@ describe("the categories window open while the list changes elsewhere", () => {
     ]);
   });
 
+  it("a row he added stays as he typed it once it is in the list: its Save was done, its answer lost, and he typed on", () => {
+    const fresh: CategoryItem[] = [...start, { id: "n1", ar: "", en: "Shoes", made: true }];
+    const rows = [...start.map(row), { id: "n1", ar: "أحذية", en: "Footwear", main: "w", made: true as const }];
+    expect(rebaseCategoryRows(rows, start, fresh)).toEqual(rows);
+  });
+
   it("a row he renamed keeps his name even when the other tab renamed it too", () => {
     const fresh: CategoryItem[] = [{ id: "w", ar: "نسائي", en: "Ladies", made: true }, start[1], start[2]];
     const rows = [{ ...row(start[0]), en: "Womenswear" }, row(start[1]), row(start[2])];

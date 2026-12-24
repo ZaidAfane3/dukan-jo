@@ -128,7 +128,8 @@ const fieldOf = (x: Row | CategoryItem, f: (typeof ROW_FIELDS)[number]) => x[f] 
     deleted or added to in another tab), field by field: each name (and the main category) he changed stays as he typed
     it, every other takes the list as it is now (renamed there: the new name; so editing only the English name keeps the
     other tab's new Arabic name), and his delete mark stays. A row deleted there is gone, never offered back with "Keep
-    it", unless he typed in it; a row he added stays. In the order of the list now, his added rows last. The window then
+    it", unless he typed in it; a row he added stays as he typed it, also once it is in the list (its Save was done, its
+    answer lost). In the order of the list now, his added rows last. The window then
     goes by `fresh`, so its Save changes only what he changed, never putting an old name back. */
 export function rebaseCategoryRows(rows: Row[], start: CategoryItem[], fresh: CategoryItem[]): Row[] {
   const was = new Map(start.map((c) => [c.id, c] as const));
@@ -141,8 +142,8 @@ export function rebaseCategoryRows(rows: Row[], start: CategoryItem[], fresh: Ca
   const out = fresh.map((c) => {
     const r = byId.get(c.id);
     const row = rowOf(c);
-    if (!r || !was.has(r.id)) return row;
-    for (const f of edited(r)) {
+    if (!r) return row;
+    for (const f of was.has(r.id) ? edited(r) : ROW_FIELDS) {
       if (f !== "main") row[f] = r[f];
       else if (r.main) row.main = r.main;
       else delete row.main;

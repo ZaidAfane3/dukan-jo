@@ -21,11 +21,11 @@ import { ColoursEditor, colourTotal, colourWords, moveCells, type ColourDraft } 
 import { moveSizeSkus } from "./sizeMoves";
 import { usePrefs } from "./Prefs";
 import { cleanSku, cleanSkus, cleanVatBp, colourSkuKey, sizeSkuKey, SKU_MAX, taxRegistered, typedSku } from "./reportFacts";
-import { addItem, kindNow, ready as known, reload, removeItem, send, setItem, undone, useKind } from "./store/memory";
-import { LIST, productsWithCategories, rowsToSend } from "./store/categories";
+import { addItem, kindNow, ready as known, reload, removeItem, send, sendOnLast, setItem, undone, useKind } from "./store/memory";
+import { afterRows, LIST, productsWithCategories, rowsToSend } from "./store/categories";
 import { amountText } from "./store/igDraft";
 import { tempId, type Op } from "./store/ops";
-import { MANY, MANY_MAX, productDiff, productOnForm, undoAddOf, undoOf, type Moved } from "./store/products";
+import { MANY, MANY_MAX, movedInAll, productDiff, productOnForm, undoAddOf, undoOf } from "./store/products";
 import { KindFailed, notKept } from "./store/words";
 import { toast } from "./dash/Toast";
 import { keptInBrowser, readPhoto } from "./designer/image";
@@ -469,6 +469,11 @@ export function Products() {
     const r = await send(ops(op, ids, set && { set }), { show: ((now: Product[]) => now.flatMap((x) => (ids.includes(x.id) ? show(x) ?? [] : x))) as never });
     if (r.result === "ok") {
       const done = ids.filter((id) => !r.outcomes?.[id]);
+      /* none was done, and not because they are so already: changed or deleted elsewhere meanwhile */
+      if (!done.length && ids.every((id) => r.outcomes?.[id] !== "already")) {
+        notSaved("changed");
+        return false;
+      }
       if (done.length) offer((l) => label(l, done.length), done, () => send(ops(back, done, set && { set: { hidden: !set.hidden } })));
     }
     else if (r.result === "refused" && r.code === "plan") sayPlan();
@@ -1029,7 +1034,7 @@ export function Products() {
         if (o.result === "ok") {
           const kept = o.items?.products?.[0]?.value;
           const diff = saw && wants && productDiff(saw, wants, more);
-          const back = kept && diff ? undoOf(diff, kept, (o.data.moved ?? []) as Moved[]) : null;
+          const back = kept && diff ? undoOf(diff, kept, movedInAll(o.data)) : null;
           if (kept && !saw) offer((l) => productsCopy[l].undoSaved(name), [kept.id], () => removeItem("products", kept.id, undoAddOf(kept)));
           else if (kept && back) offer((l) => productsCopy[l].undoSaved(name), [kept.id], () => send([{ op: "set", kind: "products", id: String(kept.id), ...back }]));
         } else if (openingNow.current !== mine) notSaved(o.result);
@@ -1091,13 +1096,16 @@ export function Products() {
     const renames = categoryRenames(before, list);
     /* what a delete takes from his discounts and his store design is said before it: they have to be known */
     if (renames.size && !(await known("discounts", "design", "draft", "pages", "themes"))) return notSaved("offline", "categories");
+    const op = (saw: CategoryItem[]) => {
+      const gone = saw.filter((c) => !list.some((x) => x.id === c.id)).map((c) => ({ ...c, gone: true }));
+      return { op: "list", kind: "categories" as const, id: LIST, rows: rowsToSend(saw, [...list, ...gone]) };
+    };
     const go = async () => {
-      const gone = before.filter((c) => !list.some((x) => x.id === c.id)).map((c) => ({ ...c, gone: true }));
       const r = await catSaving.send(
         async () => {
-          const o = await send([{ op: "list", kind: "categories", id: LIST, rows: rowsToSend(before, [...list, ...gone]) }]);
+          const o = await sendOnLast("categories", LIST, (did: readonly ReturnType<typeof op>[]) => op(did.reduce((saw, x) => afterRows(saw, x.rows), before)));
           /* (also when the window was closed meanwhile) */
-          if (o.result === "ok") announceCategoryRenames(new Map((o.data.renames ?? []) as [string, string | null][]));
+          if (o.result === "ok") announceCategoryRenames(new Map([...renames, ...((o.data.renames ?? []) as [string, string | null][])]));
           else notSaved(o.result, "categories");
           return o;
         },

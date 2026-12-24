@@ -131,6 +131,10 @@ export function rowsToSend(start: readonly CategoryItem[], rows: readonly (Categ
   });
 }
 
+/** The list he goes by once rows he sent before are done, their answer lost at first */
+export const afterRows = (saw: readonly CategoryItem[], rows: readonly CategoryRow[]): CategoryItem[] =>
+  rows.flatMap(({ id, set, gone }) => (gone ? [] : set ? [{ id, ar: set.ar, en: set.en, ...(set.main ? { main: set.main } : {}) }] : saw.filter((c) => c.id === id)));
+
 /** The list after the window's rows. "changed": one is not as he saw it, or its new name is one he can't see there;
     "twice": two of his have one name; "full": more than a list has. */
 export function applyRows(list: readonly CategoryItem[], rows: readonly CategoryRow[]): CategoryItem[] | "changed" | "invalid" | "twice" | "full" {

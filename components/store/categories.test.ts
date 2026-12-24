@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Product } from "../records";
 import { CATEGORY_LIST_MAX, categoryRenames, renamedCategories, type CategoryItem } from "../storefront/categories";
-import { applyRows, categoryList, categoryOps, looseCategories, LIST, productHolder, productsWithCategories, rowsToSend, savedCategories, withProductCategories, type CategoryHolder, type CategoryRow } from "./categories";
+import { afterRows, applyRows, categoryList, categoryOps, looseCategories, LIST, productHolder, productsWithCategories, rowsToSend, savedCategories, withProductCategories, type CategoryHolder, type CategoryRow } from "./categories";
 import { draftHolder, draftList } from "./igDraft";
 import { LISTS, readKind, type Kind, type ListKind, type Row } from "./kinds";
 import { holdOver, OPS, readOp, runOps, type Op, type OpRule } from "./ops";
@@ -120,6 +120,18 @@ describe("one made in a product's box", () => {
     for (const value of [{ ar: "", en: "" }, { ar: "", en: " a" }, { ar: "", en: "x".repeat(31) }, { en: "a" }, { ar: "", en: "a", made: true }, { ar: 1, en: "a" }]) expect(await ask("add", N1, { value })).toBe("not an op");
     expect(await ask("add", "c9", { value: { ar: "", en: "a" } })).toBe("not an op");
   });
+});
+
+it("the window's Save after one that had no answer and was done: only what he changed since is sent, and it is kept", async () => {
+  const typed = [{ ...women, en: "Ladies" }, men, { id: N1, ar: "", en: "Shoes" }];
+  const first = rowsToSend(all(), [...typed, { ...kids, gone: true }]);
+  expect(await ask("list", LIST, { rows: first })).toMatchObject({ data: {} });
+  const saw = afterRows([women, men, kids], first);
+  expect(saw.map((c) => c.id)).toEqual([women.id, men.id, N1]);
+  const now = rowsToSend(saw, [{ ...women, en: "Ladies" }, men, { id: N1, ar: "", en: "Boots" }]);
+  expect(now).toMatchObject([{ id: women.id }, { id: men.id }, { id: N1, was: { en: "Shoes" }, set: { en: "Boots" } }]);
+  expect(await ask("list", LIST, { rows: now })).toMatchObject({ data: {} });
+  expect(list().map((c) => c.en)).toEqual(["Ladies", men.en, "Boots"]);
 });
 
 describe("one taken off in a product's box", () => {

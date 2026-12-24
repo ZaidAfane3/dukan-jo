@@ -294,11 +294,7 @@ function rebased(done: readonly Lost[], had: Product, saw: Product, now: Product
 
 /** What his Save sends after one that had no answer (`lost`) was done and gave `had`: he was told nothing was kept, so
     what he changed on or put back since `saw` goes from what that one made of it */
-export const productOnTop = (lost: ItemSet, had: Product, saw: Product, now: Product, more?: unknown): (ItemSet & ProductChange) | null => {
-  const done: Lost[] = [];
-  for (let d: Lost | undefined = lost as unknown as Lost; d; d = d.before) done.unshift(d);
-  return sent(rebased(done, had, saw, now, more, false));
-};
+export const productOnTop = (lost: ItemSet, had: Product, saw: Product, now: Product, more?: unknown): (ItemSet & ProductChange) | null => sent(rebased(inOrder(lost as unknown as Lost), had, saw, now, more, false));
 
 /** His form (`mine`, opened on `saw`) after his Save met a newer product (`now`): what he changed on it, the rest as it is
     now. `renamed`: his names for the sizes there now. His next Save goes from `now`. */
@@ -308,7 +304,37 @@ export function productOnForm(saw: Product, mine: Product, now: Product, more?: 
   return typeof r === "string" ? { item: clean(mine), renamed: {} } : { item: r.item, renamed: c.renamed ?? {} };
 }
 
-/** The change that takes a kept one back (null: nothing of it is there). `item` and `moved`: as its answer gave them. */
+/* `d` with the ones before it, the first one first */
+function inOrder(d: Lost): Lost[] {
+  const all: Lost[] = [];
+  for (let x: Lost | undefined = d; x; x = x.before) all.unshift(x);
+  return all;
+}
+/** By how much each cell changed in all, from what his Save's answer says: the change, and the ones before it that had no
+    answer and turned out to be done (memory.ts). A cell is named as in the last of them, one that is gone as he saw it. */
+export function movedInAll(data: object): Moved[] {
+  const done = inOrder(data as Lost);
+  let all: Moved[] = [];
+  done.forEach((d, i) => {
+    const left = new Set(d.moved ?? []);
+    const find = (gone: boolean, size?: string, colour?: string) => [...left].find((m) => !!m.gone === gone && (m.size ?? "") === (size ?? "") && (m.colour ?? "") === (colour ?? ""));
+    /* the name a size had before all of them */
+    const first = (size: string) => done.slice(0, i).reduceRight((name, b) => Object.keys(b.renamed ?? {}).find((x) => b.renamed?.[x] === name) ?? name, size);
+    const went = (m: Moved): Moved => (m.gone && m.size ? { ...m, size: first(m.size) } : m);
+    all = all.map((x) => {
+      const gone = x.gone ? undefined : find(true, x.size, x.colour);
+      const size = x.gone || gone || !x.size ? x.size : (d.renamed?.[x.size] ?? x.size);
+      const m = gone ?? find(false, size, x.colour);
+      if (!m) return { ...x, ...(size ? { size } : {}) };
+      left.delete(m);
+      return { ...went(m), by: x.by + m.by };
+    });
+    all.push(...[...left].map(went));
+  });
+  return all;
+}
+
+/** The change that takes a kept one back (null: nothing of it is there). `item` and `moved`: movedInAll of its answer. */
 export function undoOf(c: ProductChange, item: Product, moved: readonly Moved[]): (ItemSet & ProductChange) | null {
   const renamed = Object.fromEntries(Object.entries(c.renamed ?? {}).map(([old, name]) => [name, old]));
   const now = viewOf(item) as unknown as Row;
