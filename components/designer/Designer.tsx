@@ -70,7 +70,7 @@ import { useSending } from "../useSending";
 import { usePageTitle } from "../pageTitle";
 import { leaveAsking, leaveFirst, releaseLeave, useLeaveGuard } from "../leaveGuard";
 import { LeaveAsk } from "../LeaveAsk";
-import { askOnBack, dropLeaveStep, onLeaveStep } from "../leaveStep";
+import { askOnBack, onLeaveStep } from "../leaveStep";
 import { staffStorePage } from "../staffStore";
 import { NAME_MAX } from "../themes";
 
@@ -1006,7 +1006,8 @@ export function Designer() {
     };
   }, []);
   useEffect(() => {
-    if (!dirty) return dropLeaveStep();
+    /* saved, or typed back: LeaveAsk takes the extra step away, once */
+    if (!dirty) return;
     return askOnBack({
       held: () => dirtyNow.current,
       ask: (then) => {

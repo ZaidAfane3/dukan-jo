@@ -947,6 +947,16 @@ describe("a list", () => {
     Reflect.deleteProperty(OPS, "reminders");
   });
 
+  it("and it is given what the change goes by beside it, though the answer does not name it", async () => {
+    await list();
+    await ready("goal");
+    (OPS as Record<string, unknown>).reminders = { empty: { read: (v) => v as Op, run: async (held) => held.setRows("reminders", []) } satisfies OpRule };
+    const mine = vi.fn((_had: Partial<Kinds>) => ({ reminders: [] }));
+    expect((await send([{ op: "empty", kind: "reminders", id: "many" } as Op], { mine })).result).toBe("ok");
+    expect(mine.mock.calls[0][0]).toMatchObject({ reminders: REMINDERS, goal: kindNow("goal") });
+    Reflect.deleteProperty(OPS, "reminders");
+  });
+
   it("of several kinds: waits for all of them, is one request, and is done whole or not at all", async () => {
     const l = await list();
     await ready("goal");
