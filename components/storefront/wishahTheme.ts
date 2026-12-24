@@ -248,7 +248,7 @@ export function wishahConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       textPos: "middle",
       eyebrow: NONE,
       title: S ? bi("Made to your length", "مُفصّلة على طولك") : bi("Chosen with care", "مختارة بعناية"),
-      subtitle: S ? bi("Tell us your height and we shorten the abaya by hand before it leaves for you.", "أخبرينا بطولك ونقصّر العباية يدويًا قبل أن تخرج إليك.") : bi("Chosen with care, for every day.", "مختارة بعناية لكل يوم."),
+      subtitle: S ? bi("Tell us your height and we shorten the abaya by hand before it leaves for you.", "أخبرينا بطولك ونقصّر العباية يدويًا قبل أن تخرج إليك.") : bi("Pieces for every day.", "قطع تناسب كل يوم."),
       button: NONE,
       link: "",
       backgrounds: [{ kind: "image", color: "", image: photo(S ? "film" : "film-plain"), pos: { x: 0, y: 0, zoom: 1 } }],
