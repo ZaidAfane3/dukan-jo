@@ -1594,6 +1594,22 @@ export const DIWAN_SCHEMA = `
   ALTER TABLE accounts ADD COLUMN IF NOT EXISTS heard_about TEXT;
   ALTER TABLE accounts ADD COLUMN IF NOT EXISTS heard_about_note TEXT;
 
+  /* ---------- the welcome guide «جولة تعريفية» / "Welcome tour" (owner, 24 Dec 2026) ----------
+     Added 2026-12-24. Nine cards that show a new merchant his dashboard's pages (components/welcomeGuideState.ts,
+     app/api/account/welcome-guide); finished or skipped, it never opens by itself again, on any device.
+     guide_ended_at: when it ended; NULL: still to open by itself.
+     guide_end: 'done' or 'skip'; NULL with guide_ended_at set: the account was made before the guide existed.
+     guide_step: the furthest step reached, from 1.
+     Added once, inside the check: every account made before this change counts as ended, so none of them gets it. */
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'accounts' AND column_name = 'guide_ended_at') THEN
+      ALTER TABLE accounts ADD COLUMN guide_ended_at TIMESTAMPTZ;
+      UPDATE accounts SET guide_ended_at = now();
+    END IF;
+  END $$;
+  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS guide_end TEXT;
+  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS guide_step SMALLINT;
+
   /* ---------- «استيراد من إنستغرام» / "Import from Instagram" (owner, 15 Dec 2026) ----------
      Added 2026-12-15. A merchant connects his Instagram business or creator account by pasting an access token
      (components/InstagramImport.tsx, app/api/instagram) and adds his posts as hidden products (server/instagram.ts).
