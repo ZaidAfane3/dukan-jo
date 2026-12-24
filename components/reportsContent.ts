@@ -326,10 +326,13 @@ function words(ar: boolean) {
       repeatItems: [t("عملاء اشتروا أكثر من مرة", "Customers who came back"), t("كل العملاء", "All customers")],
       refund: {
         title: t("معدل الاسترداد", "Refund rate"),
-        desc: t("نسبة طلبات الفترة التي أُعيد لعملائها مبلغها.", "The share of the period's orders whose money was given back to the customer."),
-        formula: [t("معدل الاسترداد", "Refund rate"), "=", t("الطلبات المستردة", "Refunded orders"), "÷", t("كل الطلبات", "All orders"), "×", "100"],
+        desc: t(
+          "نسبة طلبات الفترة التي أُعيد مبلغها كاملًا. الطلب الذي أُعيد جزء من مبلغه لا يُحسب هنا، ويظهر ما أُعيد منه في «المرتجعات».",
+          "The share of the period's orders that were refunded in full. An order with only part of its money given back isn't counted here; what was given back shows under “Refunds”.",
+        ),
+        formula: [t("معدل الاسترداد", "Refund rate"), "=", t("طلبات أُعيد مبلغها كاملًا", "Orders refunded in full"), "÷", t("كل الطلبات", "All orders"), "×", "100"],
       },
-      refundItems: [t("الطلبات المستردة", "Refunded orders"), t("كل الطلبات", "All orders")],
+      refundItems: [t("طلبات أُعيد مبلغها كاملًا", "Orders refunded in full"), t("كل الطلبات", "All orders")],
       recovery: {
         title: t("معدل استرجاع السلات المتروكة", "Abandoned cart recovery rate"),
         desc: t(

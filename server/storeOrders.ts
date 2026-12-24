@@ -44,6 +44,7 @@ import {
   type Sellable,
   inBin,
   visitorEmail,
+  sameLines,
   sizesNow,
   type SizeNow,
 } from "@/components/safeOrder";
@@ -359,10 +360,6 @@ export async function inTransaction<T>(client: PoolClient | undefined, accountId
   }
 }
 
-/* what is ordered, to tell the same basket sent again from another one */
-const linesMark = (lines: unknown[]) =>
-  lines.flatMap((l) => (isObj(l) ? [[Number(l.id), l.size || "", isObj(l.colour) ? l.colour.id : l.colour || "", Number(l.qty)].join("|")] : [])).sort().join("\n");
-
 /** Places a customer's order on the store at `slug`. `body`: { lines: [{ id, qty, size }], customer: { name, phone,
     email, contact, city, address, note, fulfil, pay }, coupon?, expect?, feeOpen?, attempt?, cart?, lang? } where `expect` is the total the customer was shown
     and `feeOpen` whether it said the store confirms the delivery fee: when the store's prices or terms changed since, nothing is placed and the cart is answered again; `attempt` is the
@@ -625,7 +622,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        (`cart`, its basket's key), any other with his email or mobile, and the one a reminder's link brought back into this
        basket (`cartLink`), in this same transaction. A "Buy it now" order (`quick`) leaves the basket: it ends only a
        cart it holds all of */
-    await cartsRecovered(c, id, { key: body.cart, link: body.cartLink, email: v.email, phone: v.phone, number, quick: body.quick, items: priced.items });
+    await cartsRecovered(c, id, { key: body.cart, link: body.cartLink, email: v.email, phone: v.phone, number, quick: body.quick, items: priced.items, catalog });
 
     /* the order is his account's, across every Bastah store, by his mobile (server/shoppers.ts): the account is made with
        his first order. Under a savepoint: it can never stop the order. */
@@ -661,7 +658,9 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
   const putRight = async (c: PoolClient, shop: Shop, o: PlacedOrder): Promise<PlaceResult | null> => {
     const id = shop.account_id;
     const waiting = await c.query(`SELECT 1 FROM store_orders WHERE account_id = $1 AND number = $2 AND status = 'pending' AND payment_status = 'test' AND NOT stock_taken AND archived_at IS NULL FOR UPDATE`, [id, o.number]);
-    if (!waiting.rows.length || linesMark(o.items) !== linesMark(lines)) return null;
+    if (!waiting.rows.length) return null;
+    const { catalog } = catalogOf(parsed(await savedValue(c, id, "seen-products")), { colours: settings.product_colours.on });
+    if (!sameLines(o.items, lines.filter(isObj), catalog)) return null;
     /* what the customer's «وصلنا طلبك» email says of it */
     const mail = async () => JSON.stringify(await orderForEmail(c, id, { number: o.number }, "", "customer"));
     const told = await mail();

@@ -1,7 +1,10 @@
 /* An order he places in his own store preview: what the checkout offers, what it costs, and the order that is kept */
 import { beforeEach, describe, expect, it } from "vitest";
 import { SETTING_DEFAULTS } from "../diwan/platformSettings";
+import { deliveryWaived } from "../orderFacts";
+import { cleanOrder } from "../records";
 import type { SavedSetup } from "../setup";
+import { wayOf } from "../storeNumbers";
 import type { Row } from "./kinds";
 import type { OrderFacts } from "./ownOrders";
 import { ask, clear, discounts, move, NOW, order, orders, product, products, saved } from "./ownOrdersKit";
@@ -38,7 +41,7 @@ describe("the order that is kept", () => {
     const r = placed(await place({ note: " hi " }, 23));
     expect(order(1001)).toEqual({
       id: 1001, customer: "Sara Ali", phone: "+962791234567", total: 23, status: "pending", channel: 1, held: false, created: NOW, form: FORM,
-      fulfil: "delivery", city: "Amman", address: "Gardens street", note: "hi", pay: "cash", delivery: 3, feeOpen: false, taxNumber: "",
+      fulfil: "delivery", city: "Amman", address: "Gardens street", note: "hi", pay: "cash", delivery: 3, feeOpen: false, shipBy: "dukkan", taxNumber: "",
       items: [{ id: 1, name: "P1", qty: 2, price: 10, image: "/demo/1.jpg", cost: 4, sku: "AB-1" }],
     });
     expect(r).toEqual({ number: 1001, items: order(1001).items, subtotal: 20, discount: 0, coupon: null, names: [], delivery: 3, feeOpen: false, fulfil: "delivery", total: 23, ships: true, nextLater: false });
@@ -132,6 +135,33 @@ describe("the delivery", () => {
     expect(order(1005).feeOpen).toBe(true);
     /* its proof is not in yet: no delivery */
     expect(await place({}, 20, { preview: { ...preview, courierApproved: false } }, "nabcdefgh6")).toMatchObject({ no: "invalid", more: { fields: expect.arrayContaining(["fulfil"]) } });
+  });
+
+  it("the order says who takes it, the option picked by its name, and the fee his courier is still paid; Bastah Ship never gets it, so that one is no cost", async () => {
+    const options = [{ id: "ofast", name: { ar: "سريع جدًا", en: "Fast" }, price: 7, time: { ar: "", en: "" }, on: true }];
+    const preview = { ...settings, ship: { ...settings.ship, rules: { ...SHIP.rules, ownSpeeds: true, ownMax: 3, freeChoice: true } } };
+    const facts = async (part: Partial<PreviewForm>, expect: number) => {
+      const { number } = placed(await place(part, expect, { preview }, `nabcdefg${String(orders().length).padStart(2, "0")}`));
+      const { shipBy, speedName, waivedFee } = order(number);
+      return [shipBy, speedName, waivedFee, deliveryWaived(order(number))];
+    };
+    setup({ mode: "own", fee: 2, options, free: ["ofast"] }, { pickup: true });
+    expect(await facts({}, 22)).toEqual(["own", undefined, undefined, null]);
+    saved["seen-coupons"] = JSON.stringify([FREE]);
+    expect(await facts({}, 20)).toEqual(["own", undefined, 2, { fee: 2, exact: false }]);
+    expect(await facts({ speed: "ofast" }, 20)).toEqual(["own", options[0].name, 7, { fee: 7, exact: false }]);
+    expect(await facts({ fulfil: "pickup", city: "", address: "" }, 20)).toEqual(["pickup", undefined, undefined, null]);
+    expect(await facts({ lines: [{ id: 2, qty: 1 }] }, 5)).toEqual(["none", undefined, undefined, null]);
+    /* no fee of his: nothing known was waived */
+    setup({ mode: "own" });
+    expect(await facts({}, 20)).toEqual(["own", undefined, undefined, null]);
+    setup({ mode: "seen" });
+    expect(await facts({}, 20)).toEqual(["dukkan", undefined, undefined, null]);
+    expect(await facts({ speed: "express" }, 25)).toEqual(["dukkan", { en: "Express", ar: "سريع" }, undefined, null]);
+    /* one kept before these were on it is read as it was */
+    const { shipBy: _by, speedName: _speed, waivedFee: _fee, ...old } = order(1002) as Row;
+    expect(cleanOrder(old)).toMatchObject({ id: 1002, delivery: 0, total: 20 });
+    expect([wayOf(cleanOrder(old) as never), deliveryWaived(cleanOrder(old) as never)]).toEqual(["none", null]);
   });
 
   it("shown free, or to be confirmed by the store: placed only when it still is, though the total is the same", async () => {

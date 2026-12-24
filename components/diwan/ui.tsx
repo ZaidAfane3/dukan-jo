@@ -371,10 +371,11 @@ export function SaveBtn({ kind = "primary", className = "", ...p }: StatefulButt
     instead, so it never scrolls sideways */
 /** empty: the line shown, in the app's one empty state in place of the table (no header row over nothing), when the
     list has no rows; pass it only then (false otherwise). compactEmpty: the small form, for a table inside a detail page. */
-export function DataTable({ head, children, empty, dense = false, fit = false, compactEmpty = false }: { head: React.ReactNode[]; children: React.ReactNode; empty?: string | false; dense?: boolean; fit?: boolean; compactEmpty?: boolean }) {
+/** opens: some of its rows are followed by an UnderRow */
+export function DataTable({ head, children, empty, dense = false, fit = false, compactEmpty = false, opens = false }: { head: React.ReactNode[]; children: React.ReactNode; empty?: string | false; dense?: boolean; fit?: boolean; compactEmpty?: boolean; opens?: boolean }) {
   if (empty) return <Empty title={empty} compact={compactEmpty} />;
   return (
-    <div className={`${card} overflow-x-auto p-0`}>
+    <div className={`${card} overflow-x-auto p-0 ${opens ? opensRows : ""}`}>
       <table className={`w-full text-sm ${fit ? "" : "min-w-[640px]"}`}>
         <thead>
           <tr className="border-b border-dk-line text-start text-[12px] text-dk-muted">
@@ -392,6 +393,20 @@ export function DataTable({ head, children, empty, dense = false, fit = false, c
 }
 
 export const td = "px-5 py-4 align-top";
+
+/** On the card a table scrolls in, for its UnderRow */
+export const opensRows = "[container-type:inline-size]";
+/** What opens under a table's row (a question, a report, a document): as wide as what is visible of the table, and in view
+    however far it is scrolled sideways on a phone. `className`: the cell's, `pad`: the room around what is in it. */
+export function UnderRow({ cols, className = "", pad, children }: { cols: number; className?: string; pad: string; children: React.ReactNode }) {
+  return (
+    <tr>
+      <td colSpan={cols} className={`p-0 ${className}`}>
+        <div className={`sticky start-0 w-[100cqw] ${pad}`}>{children}</div>
+      </td>
+    </tr>
+  );
+}
 
 /** What a detail page shows when its thing isn't there (a wrong or old link): what is missing, in words, and the way back
     to its list */

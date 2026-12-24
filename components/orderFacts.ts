@@ -5,7 +5,8 @@
    - a line's cost price, VAT rate and SKU: kept on the line when it was made (components/reportFacts.ts lineFacts: the
      server for store orders, the manual order panel for his own), so a later change of the product never changes them;
    - the delivery fee a free delivery discount waived: kept on the store order (store_orders.delivery_waived), exact for
-     Bastah Ship (its price), an estimate for his own courier (ship_by);
+     Bastah Ship (its price), an estimate for his own courier (ship_by); on an order from his own store preview, his own
+     courier's, kept on the order itself (`waivedFee`: components/store/previewOrder.ts);
    - when an order became a sale, was paid, cancelled or refunded, and its refunds: worked out on the server from its
      status history (order_status_history, order_refunds: components/orderHistory.ts factsOf) and sent with the orders
      (GET /api/orders?all=1), never kept in his browser's copy of an order.
@@ -93,7 +94,7 @@ export function lineDiscount(line: OrderItem): number | null {
 /** The delivery fee a free delivery discount waived on this order, which the merchant still pays the courier: `exact`
     for Bastah Ship (its price is known), an estimate for his own courier. null: no fee was waived, or it was not saved. */
 export function deliveryWaived(order: Order & WithFacts): { fee: number; exact: boolean } | null {
-  const w = order.facts?.waived;
+  const w = order.waivedFee ? { fee: order.waivedFee, exact: false } : order.facts?.waived;
   return w && good(w.fee) && w.fee > 0 ? w : null;
 }
 

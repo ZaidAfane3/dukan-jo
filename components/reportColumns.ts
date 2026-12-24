@@ -38,7 +38,7 @@ export type Lang = "ar" | "en";
 /* `placed`: when the order was really made, kept only when it counts from a later moment (`created`: its first save to
    the server came after the month it was made in had closed or ended: storeOrderRows.ts savedLate, C6); the files show
    this one as its time placed, with a "saved late" mark */
-export type ReportOrder = CountedOrder & { ship?: { level?: string }; speedName?: { en: string; ar: string }; placed?: number };
+export type ReportOrder = CountedOrder & { ship?: { level?: string }; placed?: number };
 
 /** An abandoned cart as the files read it (GET /api/abandoned-carts, server/storeCarts.ts CartRow): never its contact */
 export type ReportCart = {
@@ -564,9 +564,9 @@ function productsText(o: ReportOrder, x: Ctx): string {
 function wayText(o: ReportOrder, x: Ctx): string {
   const way = wayOf(o);
   const name = WAY_WORDS[way][x.lang];
-  const speed = way === "dukkan" ? LEVEL_NAMES[o.ship?.level ?? "standard"] : null;
-  const own = way === "own" && o.speedName ? textIn(o.speedName, x.lang) : "";
-  return speed ? `${name} · ${pair(x, speed)}` : own ? `${name} · ${own}` : name;
+  const named = o.speedName ? textIn(o.speedName, x.lang) : "";
+  const speed = way === "dukkan" ? named || pair(x, LEVEL_NAMES[o.ship?.level ?? "standard"]) : way === "own" ? named : "";
+  return speed ? `${name} · ${speed}` : name;
 }
 
 /** The free delivery an order's line shows: what it cost him as the Summary counts it (storeNumbers.ts

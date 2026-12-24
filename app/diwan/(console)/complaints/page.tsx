@@ -3,7 +3,7 @@
 import { ShopAndOwner, ShopLink, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { useSaid, useSending } from "@/components/useSending";
 import { useEffect, useState } from "react";
-import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, opensRows, PageHead, send, UnderRow, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
 import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useAskUnsaved } from "@/components/diwan/useUnsaved";
 import { useLeaveCheck, useLeaveGuard } from "@/components/leaveGuard";
@@ -144,7 +144,7 @@ function ReportTable({ reports, statusName, onDone }: { reports: Row[]; statusNa
   const ask = useAskUnsaved("report");
   const th = "px-5 py-3.5 text-start text-[12px] font-medium text-dk-muted";
   return (
-    <div className={`${card} overflow-x-auto p-0`}>
+    <div className={`${card} overflow-x-auto p-0 ${opensRows}`}>
       <table className="w-full min-w-[640px] text-[13px]">
         <thead>
           <tr className="border-b border-dk-line">
@@ -199,28 +199,26 @@ function ReportRow({ row, statusName, open, onToggle, onDone }: { row: Row; stat
         <td className={`${td} whitespace-nowrap text-dk-muted`} title={f.dateTime(row.createdAt)}>{f.day(row.createdAt)}</td>
       </tr>
       {open && (
-        <tr>
-          <td colSpan={4} className="bg-dk-soft/60 px-5 pb-4 pt-1">
-            <div id={`rf-${row.id}`} className="grid gap-3">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-dk-muted">
-                <ShopAndOwner id={row.shopId} shop={row.shopName} owner={row.ownerName} />
-                {row.shopSlug && <span dir="ltr">{storeAddress(row.shopSlug)}</span>}
-                <span>
-                  {f.dateTime(row.createdAt)} · {row.from === "staff" ? t("Found by staff", "وجده الفريق") : t("From a customer", "من عميل")}
-                  {row.contact && <> · <span dir="ltr">{row.contact}</span></>}
-                </span>
-                {row.shopReports > 1 && <span>{f.count(row.shopReports, ["report", "reports"], { one: "بلاغ واحد", two: "بلاغان", few: "بلاغات", many: "بلاغًا" })} {t("about this store in all", "عن هذا المتجر في المجموع")}</span>}
-                {suspended && <Badge tone="red">{t("Store suspended", "المتجر موقوف")}</Badge>}
-                {/* the link says what can still be done there: suspend it, or nothing more when it is already suspended */}
-                <ShopLink id={row.shopId} className="dk-link text-[12.5px]">
-                  {suspended ? t("Open the store (already suspended)", "افتح المتجر (موقوف بالفعل)") : t("Open the store (suspend it there)", "افتح المتجر (الإيقاف من هناك)")}
-                </ShopLink>
-              </div>
-              <p dir="auto" className="whitespace-pre-line break-words rounded-xl border border-dk-line bg-white px-3 py-2 text-start text-sm">{row.body}</p>
-              <ReportForm row={row} statusName={statusName} onClose={onToggle} onDone={onDone} />
+        <UnderRow cols={4} className="bg-dk-soft/60" pad="px-5 pb-4 pt-1">
+          <div id={`rf-${row.id}`} className="grid grid-cols-[minmax(0,1fr)] gap-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-dk-muted">
+              <ShopAndOwner id={row.shopId} shop={row.shopName} owner={row.ownerName} />
+              {row.shopSlug && <span dir="ltr">{storeAddress(row.shopSlug)}</span>}
+              <span>
+                {f.dateTime(row.createdAt)} · {row.from === "staff" ? t("Found by staff", "وجده الفريق") : t("From a customer", "من عميل")}
+                {row.contact && <> · <span dir="ltr">{row.contact}</span></>}
+              </span>
+              {row.shopReports > 1 && <span>{f.count(row.shopReports, ["report", "reports"], { one: "بلاغ واحد", two: "بلاغان", few: "بلاغات", many: "بلاغًا" })} {t("about this store in all", "عن هذا المتجر في المجموع")}</span>}
+              {suspended && <Badge tone="red">{t("Store suspended", "المتجر موقوف")}</Badge>}
+              {/* the link says what can still be done there: suspend it, or nothing more when it is already suspended */}
+              <ShopLink id={row.shopId} className="dk-link text-[12.5px]">
+                {suspended ? t("Open the store (already suspended)", "افتح المتجر (موقوف بالفعل)") : t("Open the store (suspend it there)", "افتح المتجر (الإيقاف من هناك)")}
+              </ShopLink>
             </div>
-          </td>
-        </tr>
+            <p dir="auto" className="whitespace-pre-line break-words rounded-xl border border-dk-line bg-white px-3 py-2 text-start text-sm">{row.body}</p>
+            <ReportForm row={row} statusName={statusName} onClose={onToggle} onDone={onDone} />
+          </div>
+        </UnderRow>
       )}
     </>
   );

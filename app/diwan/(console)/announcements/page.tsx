@@ -15,7 +15,7 @@ import { useSaveHold } from "@/components/saveHold";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { fromJordanBox, toJordanBox, agoOf } from "@/components/jordanTime";
 import { WhenBox } from "@/components/diwan/WhenBox";
-import { DeletedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { DeletedMeanwhile, movedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useSaveState } from "@/components/saveState";
 import { AnnouncementsSkeleton } from "@/components/diwan/skeletons";
 import { STAFF_TEXT } from "@/components/limits";
@@ -132,7 +132,14 @@ export default function AnnouncementsPage() {
   };
   /* the same announcement out again from now; the stores that read it already keep it read */
   const startAgain = async (r: Row, endsAt: string | null) => {
-    const res = await send(`/api/diwan/announcements/${r.id}`, "PATCH", { restart: true, endsAt });
+    const res = await send(`/api/diwan/announcements/${r.id}`, "PATCH", { restart: true, endsAt, was: wordsOf(r) });
+    /* changed, started again or deleted by someone else meanwhile: said over the list as it is now */
+    const why = movedMeanwhile(t, res);
+    if (why) {
+      reloadBoth();
+      void tell({ title: why });
+      return "";
+    }
     if (!res.ok) return t("It did not start. Try again.", "لم يبدأ. حاول مرة أخرى.");
     reloadBoth();
     return "";

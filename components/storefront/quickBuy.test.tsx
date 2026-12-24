@@ -57,12 +57,15 @@ let placed: Map<string, { number: number; id: number }>;
 let lost: boolean;
 /* who the order reaches, when it isn't who he typed (server/storeOrders.ts PlacedOrder contact) */
 let contact: { phone: string; email: string } | undefined;
+/* a 409 "changed" it answers with, instead of taking the order */
+let refused: object | undefined;
 vi.stubGlobal("fetch", async (url: string, o?: { body?: string }) => {
   if (!url.endsWith("/orders")) return new Response("{}", { status: 404 });
   const b = JSON.parse(o?.body ?? "{}") as Sent;
   sent.push(b);
   const said = (x?: { number: number; id: number }) => new Response(JSON.stringify(x ? { result: "ok", order: { number: x.number, total: 5, items: [{ id: x.id, name: `P${x.id}`, qty: 1, price: 5 }], contact } } : { result: "not-placed" }));
   if (b.lookup) return said(placed.get(b.lookup));
+  if (refused) return new Response(JSON.stringify({ result: "changed", total: 6, terms: {}, ...refused }), { status: 409 });
   const had = [b.attempt, ...(b.previous ?? [])].flatMap((k) => placed.get(k ?? "") ?? []);
   if (!had.length) placed.set(b.attempt ?? "", { number: 1001 + placed.size, id: b.lines?.[0].id ?? 0 });
   if (lost) throw new TypeError("offline");
@@ -74,12 +77,15 @@ const { CartPanel } = await import("./Cart");
 type El = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
 const all = (x: unknown): El[] => (Array.isArray(x) ? x.flatMap(all) : x && typeof x === "object" && "props" in x ? [x as El, ...all((x as El).props.children)] : []);
 const words = (x: unknown): string => (typeof x === "string" || typeof x === "number" ? String(x) : Array.isArray(x) ? x.map(words).join("") : x && typeof x === "object" && "props" in x ? words((x as El).props.children) : "");
-const product = (id: number) => ({ id, name: `P${id}`, price: 5, sale: null, quantity: 9, image: "", category: "", noShip: true });
+const product = (id: number, more: object = {}) => ({ id, name: `P${id}`, price: 5, sale: null, quantity: 9, image: "", category: "", noShip: true, ...more });
+/* the store's products as the page has them, and what the basket was told to keep of a line */
+let shop: ReturnType<typeof product>[];
+let kept: unknown[][];
 /* the store's one panel: "Buy it now" of a product, or the basket (null) */
 const draw = (quick: number | null, line: object = {}): El => {
   for (let i = 0; i < 20; i++) {
     Object.assign(hand, { at: 0, late: [], stale: false });
-    const out = CartPanel({ open: true, onClose() {}, lang: "en", lines: quick ? [{ p: product(quick), qty: 1, ...line }] : [], products: [product(1), product(2)], setQty() {}, fd: { on: false, min: 20 }, priceLanguage: "en", onCleared() {}, shipMode: "own", orderTo: "s", quick: !!quick } as never) as El;
+    const out = CartPanel({ open: true, onClose() {}, lang: "en", lines: quick ? [{ p: shop.find((p) => p.id === quick), qty: 1, ...line }] : [], products: shop, setQty: (...a: unknown[]) => void kept.push(a), fd: { on: false, min: 20 }, priceLanguage: "en", onCleared() {}, shipMode: "own", orderTo: "s", quick: !!quick } as never) as El;
     hand.late.forEach((f) => f());
     if (!hand.stale) return out;
   }
@@ -101,7 +107,8 @@ beforeEach(() => {
   local.clear();
   tab.clear();
   local.setItem("bastah-details:s", JSON.stringify({ name: "Sara Ali", phone: "0791234567" }));
-  [sent, placed, lost, contact] = [[], new Map(), true, undefined];
+  [sent, placed, lost, contact, refused] = [[], new Map(), true, undefined, undefined];
+  [shop, kept] = [[product(1), product(2)], []];
 });
 
 describe("who the thank-you says the order reaches", () => {
@@ -143,6 +150,7 @@ describe("Buy it now, its answer lost", () => {
   });
 
   it("then another size of it: another purchase too", async () => {
+    shop = [product(1, { sizes: ["M", "L"].map((name) => ({ name, quantity: 9 })) })];
     await buy(1, { size: "M" });
     draw(null);
     lost = false;
@@ -156,6 +164,34 @@ describe("Buy it now, its answer lost", () => {
     lost = false;
     expect(await buy(1, { qty: 2 })).toMatch(/Thank you.*P1/);
     expect(placed.size).toBe(1);
+  });
+
+  it.each([
+    ["renamed", { size: "M" }, { sizes: [{ name: "Medium", quantity: 9, was: ["M"] }] }, { size: "Medium" }],
+    ["sizes removed", { size: "M" }, {}, {}],
+    ["colours removed", { colour: "c1" }, {}, {}],
+  ])("then the same product, its size or colour changed on the page (%s): the same order, also after a reload", async (_, first, now, then) => {
+    for (const again of [false, true]) {
+      reload();
+      tab.clear();
+      [sent, placed, lost] = [[], new Map(), true];
+      shop = [product(1, "size" in first ? { sizes: [{ name: "M", quantity: 9 }] } : { colours: [{ id: "c1", ar: "", en: "Red", hex: "#ff0000", quantity: 9 }] }), product(2)];
+      await buy(1, first);
+      shop = [product(1, now), product(2)];
+      const was = placed;
+      if (again) {
+        placed = new Map();
+        reload();
+      }
+      draw(null);
+      await settle();
+      placed = was;
+      lost = false;
+      expect(await buy(1, then)).toMatch(/Thank you.*P1/);
+      expect(placed.size).toBe(1);
+      /* and nothing of it is left to look for */
+      expect(tab.getItem("bastah-checkout-quick:s")).toBeNull();
+    }
   });
 
   it("then the page is reloaded before another product: still two purchases", async () => {
@@ -172,5 +208,20 @@ describe("Buy it now, its answer lost", () => {
     expect(await buy(2)).toMatch(/Thank you.*P2/);
     expect(sent.filter((b) => b.lookup).map((b) => b.lookup)).toEqual([...keys, ...keys]);
     expect(words(draw(null))).toMatch(/Thank you.*P1/);
+  });
+});
+
+describe("the store's answer that something changed", () => {
+  it.each([["sizes", { size: "M" }], ["colours", { colour: "c1" }]])("a product no longer sold in %s stays in the cart, never said to be gone", async (_, line) => {
+    shop = [product(1, "size" in line ? { sizes: [{ name: "M", quantity: 9 }] } : { colours: [{ id: "c1", ar: "", en: "Red", hex: "#ff0000", quantity: 9 }] })];
+    refused = { items: [{ id: 1, name: "P1", qty: 1, price: 6 }] };
+    lost = false;
+    await buy(1, line);
+    expect(kept).toEqual([]);
+    /* one really gone is */
+    reload();
+    refused = { items: [] };
+    await buy(1, line);
+    expect(kept.map((k) => k[1])).toEqual([0]);
   });
 });

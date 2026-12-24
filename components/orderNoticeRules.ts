@@ -46,6 +46,17 @@ export const NOTICE_TOKENS = {
 } as const;
 export type NoticeToken = keyof typeof NOTICE_TOKENS;
 
+/** A word button pressed: the box's new text and where its cursor goes. An empty box shows the ready text, so the word
+    goes at the end of that, never at the cursor of the empty box (its start: "{name}Hi {name}"). */
+export function withWord(own: string, ready: string, at: number, word: string): { text: string; at: number } {
+  if (!own) {
+    const text = `${ready.trimEnd()} ${word}`.trimStart();
+    return { text, at: text.length };
+  }
+  const pos = Math.min(at, own.length);
+  return { text: own.slice(0, pos) + word + own.slice(pos), at: pos + word.length };
+}
+
 /** The starting words of each step, used where the merchant wrote none (and shown in his editor until he does) */
 export const NOTICE_DEFAULTS: Record<NoticeStep, NoticeText> = {
   received: {

@@ -11,13 +11,14 @@ import { WhenBox } from "./WhenBox";
 
 export type RunView = "now" | "past";
 
-/** The two lists as tabs: only the words, the owner wants no numbers beside tabs in Diwan */
+/** The two lists as tabs: only the words, the owner wants no numbers beside tabs in Diwan. The room under them (mb-10) is
+    the saved line's (ui.tsx SavedNote), which sits right above the list. */
 export function RunTabs({ view, setView, label }: { view: RunView; setView: (v: RunView) => void; label: string }) {
   const t = useT();
   const ask = useAskUnsaved("again");
   const tabs: [RunView, string][] = [["now", t("Live and scheduled", "الظاهرة والمجدولة")], ["past", t("Past", "السابقة")]];
   return (
-    <div role="tablist" aria-label={label} className="mb-4 flex flex-wrap gap-2">
+    <div role="tablist" aria-label={label} className="mb-10 flex flex-wrap gap-2">
       {tabs.map(([k, word]) => (
         <button
           key={k}

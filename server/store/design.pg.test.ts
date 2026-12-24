@@ -476,6 +476,13 @@ describe.skipIf(!ok)("the design, its draft, its pages and its themes on a local
       expect(await text(d, "seen-storefront")).toBeNull();
     });
 
+    it("use, over a draft kept before 24 Dec 2026: the designer opens on the theme, with nothing unsaved", async () => {
+      const s = await store({ ...data(), "seen-design-draft": { config: design("old") } });
+      await did(s, { op: "use", kind: "themes", id: "mada", v: await v(s, "seen-design-draft"), config: design("mada") });
+      const { draft } = (await kinds(s)).values;
+      expect([nameOf(draft.kept.config), draft.work]).toEqual(["mada", null]);
+    });
+
     it("sent at once with a Save of the design: one of them is kept, with its own theme", async () => {
       const s = await live(data());
       const at = await v(s, "seen-storefront");

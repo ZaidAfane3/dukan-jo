@@ -324,6 +324,43 @@ describe.skipIf(!ok)("returns on a local Postgres", () => {
     expect(await ask(s, await order(s), [{ i: 0, q: 1 }])).toEqual({ result: "off" });
   });
 
+  it("his orders page says of each order what its return page would: what can be asked, or the return it has and the money", async () => {
+    const { saveStoreReturns } = await import("./returns");
+    const { GET } = await import("@/app/api/shopper/orders/route");
+    const [s, off] = [await store(), await store()];
+    const mine = { waiting: await order(s, [{ id: 1, qty: 1 }], false), ok: await order(s), late: await order(s), codes: await order(s, [{ id: 3, qty: 1 }]), refused: await order(s), going: await order(s), part: await order(s), whole: await order(s, [{ id: 1, qty: 1 }]), again: await order(s), off: await order(off) };
+    await saveStoreReturns(off.id, { ask: false, days: 7, except: [], digital: false });
+    await pool.query(`UPDATE store_orders SET delivered_at = now() - interval '40 days', first_delivered_at = now() - interval '40 days' WHERE id = $1`, [mine.late.id]);
+    const refused = (await ask(s, mine.refused, [{ i: 0, q: 1 }])) as { id: string };
+    await step(s, refused.id, { step: "refuse", reason: "It was used" });
+    const going = (await ask(s, mine.going, [{ i: 0, q: 1 }])) as { id: string };
+    await step(s, going.id, { step: "accept" });
+    await through(s, mine.part, [{ i: 0, q: 2 }], [true], 18.5);
+    await through(s, mine.whole, [{ i: 0, q: 1 }]);
+    /* one closed by a status slip doesn't count: he may ask again */
+    await ask(s, mine.again, [{ i: 0, q: 1 }]);
+    const { setStoreOrderStatus } = await import("./storeOrders");
+    for (const st of ["shipping", "delivered"]) await setStoreOrderStatus(s.id, mine.again.id, st);
+    /* all of them one shopper's */
+    const cookie = await shopperCookie(mine.ok.phone);
+    await pool.query(`UPDATE store_orders SET shopper_hash = (SELECT shopper_hash FROM store_orders WHERE id = $1) WHERE id = ANY($2)`, [mine.ok.id, Object.values(mine).map((o) => o.id)]);
+    const seen = async () => {
+      const { orders } = (await (await GET(req("/api/shopper/orders", "GET", undefined, cookie))).json()) as { orders: { key: string; returns?: unknown }[] };
+      expect(orders).toHaveLength(10);
+      return Object.fromEntries(Object.entries(mine).map(([k, o]) => [k, orders.find((x) => x.key === `${k === "off" ? off.slug : s.slug}-${o.number}`)?.returns]));
+    };
+    const got = await seen();
+    expect(got).toEqual({ waiting: undefined, ok: "ask", late: undefined, codes: undefined, refused: { status: "refused" }, going: { status: "accepted" }, part: { status: "refunded", amount: 18.5 }, whole: { status: "refunded", amount: 10 }, again: "ask", off: undefined });
+    /* the very answer of the return page itself */
+    for (const [k, o] of Object.entries(mine)) {
+      const page = (await pub("open", k === "off" ? off.slug : s.slug, { number: o.number }, { cookie })).body.order;
+      expect(page.state === "ok", k).toBe(got[k] === "ask");
+      expect(page.returns.find((r: { status: string }) => r.status !== "closed")?.status, k).toBe((got[k] as { status?: string } | undefined)?.status);
+    }
+    await setReturns({ on: false });
+    expect(Object.values(await seen())).toEqual(Array(10).fill(undefined));
+  }, 60_000);
+
   it("Diwan's switch off refuses every request and step", async () => {
     const s = await store();
     const o = await order(s);

@@ -7,7 +7,7 @@ import { cleanCoupon, couponDates, nextOrderEnded, parseList, type Coupon } from
 import { cleanText } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { maskEmail } from "@/components/safeEmail";
-import { colourIdOf, ORDER_LIMITS, priceCart, sizeName, visitorEmail } from "@/components/safeOrder";
+import { colourIdOf, linesNow, ORDER_LIMITS, priceCart, sameLines, sizeName, visitorEmail, type Sellable } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
 import { ratePercent } from "@/components/storeNumbers";
 import { blind, emailKey, plainDeep, seal } from "./crypto";
@@ -118,23 +118,13 @@ export type CartSaveResult =
 
 /* the same products, sizes and quantities (names, prices and pictures may have changed since). Compared with the basket
    as priced now and as sent: the order just placed may have taken the stock that cut a quantity */
-function sameLines(stored: unknown, items: { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[]): boolean {
-  const fp = (list: { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[]) =>
-    JSON.stringify(list.map((it) => [Number(it.id), Number(it.qty), sizeName(it.size), colourIdOf(it.colour)]).sort());
-  return Array.isArray(stored) && stored.length > 0 && fp(stored.filter(isObj)) === fp(items);
-}
+const sameCart = (stored: unknown, items: Record<string, unknown>[], catalog: Sellable[]): boolean => Array.isArray(stored) && stored.length > 0 && sameLines(stored.filter(isObj), items, catalog);
 
-/** Whether everything in a kept cart is in an order: each product, size and colour, at least as many */
-export function cartInOrder(stored: unknown, order: { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[]): boolean {
+/** Whether everything in a kept cart is in an order: each product, size and colour as they are now, at least as many */
+export function cartInOrder(stored: unknown, order: { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[], catalog: Sellable[]): boolean {
   if (!Array.isArray(stored) || !stored.length || !stored.every(isObj)) return false;
-  const of = (it: { id?: unknown; size?: unknown; colour?: unknown }) => JSON.stringify([Number(it.id), sizeName(it.size), colourIdOf(it.colour)]);
-  const left = new Map<string, number>();
-  for (const it of order) left.set(of(it), (left.get(of(it)) ?? 0) + Number(it.qty));
-  return stored.every((it) => {
-    const n = (left.get(of(it)) ?? 0) - Number(it.qty);
-    left.set(of(it), n);
-    return n >= 0;
-  });
+  const bought = linesNow(order, catalog);
+  return [...linesNow(stored, catalog)].every(([k, n]) => (bought.get(k) ?? 0) >= n);
 }
 
 /** A visitor's basket, from the public store: { key, lines: [{ id, qty, size? }], email?, phone?, name?, lang }. Kept
@@ -266,7 +256,7 @@ export async function saveStoreCart(
          same email or mobile ends this one too). The browser then keeps it as sent under its new key, and sends again
          only once the basket or contact changes, so the products bought don't come back as an abandoned cart */
       const sent = lines.filter(isObj);
-      if (ended.rowCount) return { status: 409, body: { result: "ended", bought: ended.rows.some((r: { items: unknown }) => sameLines(r.items, items) || sameLines(r.items, sent)) } };
+      if (ended.rowCount) return { status: 409, body: { result: "ended", bought: ended.rows.some((r: { items: unknown }) => sameCart(r.items, items, catalog) || sameCart(r.items, sent, catalog)) } };
     }
   }
   return { status: 200, body: { result: "ok" } };
@@ -357,7 +347,7 @@ export async function cartFromLink(slug: unknown, link: unknown): Promise<{ stat
     `quick`: a "Buy it now" order, which takes nothing out of his basket: an open cart with his email or mobile ends only
     when all of it is in the order (`items`). The browser says so, and a wrong word only leaves or ends that customer's own
     cart; a page from before it says nothing, and every such cart ends as for any order. */
-export async function cartsRecovered(c: { query: PoolClient["query"] }, accountId: string, o: { key: unknown; link?: unknown; email: string; phone: string; number: number; quick?: unknown; items?: { id: unknown; qty: unknown; size?: unknown; colour?: unknown }[] }): Promise<void> {
+export async function cartsRecovered(c: { query: PoolClient["query"] }, accountId: string, o: { key: unknown; link?: unknown; email: string; phone: string; number: number; quick?: unknown; items: { id: unknown; qty: unknown; size?: unknown; colour?: unknown }[]; /* what the store sells now */ catalog: Sellable[] }): Promise<void> {
   if (typeof o.key === "string" && KEY.test(o.key)) {
     const kh = keyHash(accountId, o.key);
     await c.query(
@@ -374,7 +364,7 @@ export async function cartsRecovered(c: { query: PoolClient["query"] }, accountI
         `SELECT id, items FROM store_carts WHERE account_id = $1 AND recovered_at IS NULL AND (email_hash = $2 OR phone_hash = $3) ORDER BY id FOR UPDATE`,
         his,
       );
-      const bought = rows.filter((r) => cartInOrder(r.items, o.items ?? [])).map((r) => r.id);
+      const bought = rows.filter((r) => cartInOrder(r.items, o.items, o.catalog)).map((r) => r.id);
       if (bought.length) await c.query(`UPDATE store_carts SET recovered_at = now(), order_number = $3 WHERE account_id = $1 AND id = ANY($2)`, [accountId, bought, o.number]);
     } else
       await c.query(

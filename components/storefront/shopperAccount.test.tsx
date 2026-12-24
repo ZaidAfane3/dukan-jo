@@ -7,7 +7,8 @@ import { onForgotten } from "./checkoutAttempt";
 import { lostGoesHome } from "./partWay";
 import { ratingAfter } from "./ratingRules";
 import { meAfter, NOBODY, refreshShopper, signOutNow } from "./ShopperAccount";
-import { ConfirmRemove } from "./ShopperPages";
+import { ConfirmRemove, HowToPay, OrderDetails } from "./ShopperPages";
+import type { ShopperOrder } from "@/server/shoppers";
 
 const answer = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
 /* each address answers in turn (null: no connection) */
@@ -74,6 +75,35 @@ describe("sign out", () => {
     expect([200, 204, 401].map((status) => sessionOver({ status }))).toEqual([true, true, true]);
     expect([403, 404, 408, 429, 500, 503].some((status) => sessionOver({ status }))).toBe(false);
     expect(sessionOver(null)).toBe(false);
+  });
+});
+
+describe("an order of his", () => {
+  const order = (x: Partial<ShopperOrder> = {}): ShopperOrder => ({ key: "rose-1009", number: 1009, store: { name: "Rose", slug: "rose" }, created: Date.now(), status: "delivered", items: [{ name: "Oud", qty: 3, price: 44.2 }], subtotal: 132.6, discount: 0, delivery: 0, total: 132.6, fulfil: "delivery", city: "Amman", pay: "cash", paid: true, awaitingPayment: false, ...x });
+  const text = (x: Partial<ShopperOrder>, lang: "ar" | "en") => renderToStaticMarkup(<OrderDetails id="o" o={order(x)} lang={lang} money={(n) => `${n.toFixed(2)} JOD`} onRated={() => {}} />);
+  it.each([
+    [{ status: "refunded", amount: 80.5 }, "Return request: Money returned 80.50 JOD", "طلب الإرجاع: أُعيد المبلغ 80.50 JOD"],
+    [{ status: "accepted" }, "Return request: Accepted", "طلب الإرجاع: مقبول"],
+    [{ status: "refused" }, "Return request: Not accepted", "طلب الإرجاع: لم يُقبل"],
+  ] as const)("with a return %o: says where it is, and the button opens it", (returns, en, ar) => {
+    for (const status of ["delivered", "refunded"] as const)
+      for (const [lang, line, button, ask] of [["en", en, "See your return", "Request a return"], ["ar", ar, "حالة الإرجاع", ">طلب إرجاع<"]] as const) {
+        const html = text({ status, returns }, lang);
+        expect(html.replace(/<[^>]*>/g, "")).toContain(line);
+        expect(html).toContain(`>${button}</a>`);
+        expect(html).toContain('href="/rose?account=returns#o=1009"');
+        expect(html).not.toContain(ask);
+      }
+  });
+  it("one can be asked for: the button asks; otherwise no button, and none once it is no longer delivered", () => {
+    expect(text({ returns: "ask" }, "en")).toContain(">Request a return</a>");
+    expect(text({ returns: "ask" }, "ar")).toContain(">طلب إرجاع</a>");
+    for (const x of [{}, { returns: "ask", status: "cancelled" }] as const) expect(text(x, "en")).not.toContain("account=returns");
+  });
+  it("how to pay: its box is inside the card, with space under it", () => {
+    const html = renderToStaticMarkup(<HowToPay o={order({ pay: "cliq", status: "pending", awaitingPayment: true })} lang="en" />);
+    /* a margin under the last thing in a card falls outside the card: padding around the box instead */
+    expect(html.replace(/<link[^>]*>/g, "")).toMatch(/^<div class="px-5 pb-4"><div class="(?![^"]*\bm[bxy]?-)[^"]*"/);
   });
 });
 

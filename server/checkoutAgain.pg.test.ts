@@ -79,6 +79,41 @@ describe.skipIf(!ok)("a checkout sent again after a lost answer", () => {
     expect(mails).toHaveLength(2);
   }, 30_000);
 
+  /* the product as he had it on his page, as it was when the first send got in, and as it is at the second */
+  const SHIRT = { id: 1, name: "Shirt", price: 10, quantity: 9, kind: "clothing" };
+  const sized = (name: string, was?: string[]) => ({ ...SHIRT, sizes: [{ name, quantity: 9, ...(was ? { was } : {}) }] });
+  const coloured = { ...SHIRT, kind: "standard", colours: [{ id: "c1", ar: "أحمر", en: "Red", hex: "#ff0000", quantity: 9 }] };
+  const plain = { ...SHIRT, kind: "standard" };
+  const [M, RED] = [{ size: "M" }, { colour: "c1" }];
+  it.each([
+    ["renamed before the first send", sized("Medium", ["M"]), sized("Medium", ["M"]), M, M],
+    ["renamed after it, the page refreshed", sized("M"), sized("Medium", ["M"]), M, { size: "Medium" }],
+    ["only its capitals", sized("M"), sized("M"), { size: "m" }, { size: "m" }],
+    ["sizes removed before the first send", plain, plain, M, M],
+    ["sizes removed after it", sized("M"), plain, M, {}],
+    ["colours removed before the first send", plain, plain, RED, RED],
+    ["colours removed after it", coloured, plain, RED, RED],
+  ])("a size or colour changed meanwhile still takes them (%s)", async (_, before, after, first, then) => {
+    for (const quick of [false, true]) {
+      await store(2);
+      key = newKey();
+      await save("seen-products", [before]);
+      await lost({ lines: [{ id: 1, qty: 1, ...first }], expect: 12, ...(quick ? { quick } : {}) });
+      await save("seen-products", [after]);
+      const right = { address: "Street 7", speed: FAST.id };
+      expect(await again(right, { lines: [{ id: 1, qty: 1, ...then }], expect: 15, ...(quick ? { quick } : {}) })).toMatchObject({ status: 200, body: { result: "ok", order: { number: 1001, total: 15 } } });
+      expect(await order()).toMatchObject({ address: "Street 7", total: 15 });
+    }
+  }, 30_000);
+
+  it("another size of it is still another order's lines: the one that got in stays as it was", async () => {
+    await store(2);
+    await save("seen-products", [{ ...SHIRT, sizes: [{ name: "Medium", quantity: 9, was: ["M"] }, { name: "L", quantity: 9 }] }]);
+    await lost({ lines: [{ id: 1, qty: 1, size: "M" }] });
+    expect(await again({ address: "Street 7" }, { lines: [{ id: 1, qty: 1, size: "L" }] })).toMatchObject({ status: 200, body: { order: { number: 1001, total: 12 } } });
+    expect((await order()).address).toBe("Street 5");
+  }, 30_000);
+
   it("the store changed its link meanwhile: the order that got in is still answered on the old one", async () => {
     await store(2);
     await lost();

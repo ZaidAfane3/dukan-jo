@@ -25,7 +25,7 @@
 .cz-head h1 em { font-style: italic; font-weight: 700; color: var(--cz-brand-ink); font-family: var(--font-lp-calli), Georgia, serif; }
 html[lang="ar"] .cz-head h1 em { font-style: normal; font-size: 1.12em; font-family: var(--font-ruqaa), var(--font-sans); }
 .cz-help { position: relative; display: inline-block; vertical-align: middle; margin-inline-start: 10px; font-family: inherit; font-style: normal; }
-.cz-help > button { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; border: 1px solid var(--cz-line); background: rgb(var(--card)); color: var(--cz-brand-ink); font: 700 14px/1 var(--display, inherit); cursor: pointer; transition: border-color .2s, background .2s; }
+.cz-help > button { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; border: 1px solid var(--cz-line); background: rgb(var(--card)); color: var(--cz-brand-ink); font: 700 14px/1 var(--font-sans), system-ui, sans-serif; cursor: pointer; transition: border-color .2s, background .2s; }
 .cz-help > button:hover, .cz-help > button[aria-expanded="true"] { border-color: var(--cz-brand-ink); background: rgb(var(--lavender-wash)); }
 .cz-help > button:focus-visible { outline: 3px solid rgb(var(--purple-text)); outline-offset: 2px; }
 .cz-helpbox { position: absolute; z-index: 30; top: calc(100% + 8px); inset-inline-start: 0; width: min(380px, 80vw); padding: 14px 16px; border-radius: 16px; border: 1px solid var(--cz-line); background: rgb(var(--card)); box-shadow: 0 12px 32px rgb(var(--dark) / .12); font-size: 13px; font-weight: 400; line-height: 1.65; letter-spacing: 0; color: rgb(var(--dark)); animation: cz-help-in .2s var(--dk-ease, ease) both; }

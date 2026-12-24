@@ -142,7 +142,7 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
   }, 60_000);
   beforeEach(async () => {
     fail = lose = null;
-    await pool.query(`DELETE FROM platform_settings WHERE key IN ('order_archive', 'reports_features', 'product_colours', 'payment_methods')`);
+    await pool.query(`DELETE FROM platform_settings WHERE key IN ('order_archive', 'reports_features', 'product_colours', 'payment_methods', 'dukkan_ship')`);
   });
   afterAll(() => pool?.end());
 
@@ -210,6 +210,69 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     expect(await orders(s)).toEqual([]);
     expect(await preview(s, { value, feeOpen: true })).toMatchObject({ status: 200, body: { data: { placed: { feeOpen: true, total: 20 } } } });
   });
+
+  it("the same carts from his preview and from a customer say the same in Reports, the files and the closed month; a free delivery is a cost only with his own courier", async () => {
+    const { SETTING_DEFAULTS } = await import("@/components/diwan/platformSettings");
+    const { buildFile, columnsOf } = await import("@/components/reportColumns");
+    const { serverRows, localRows, handFactsOf } = await import("@/components/storeOrderRows");
+    const { cleanOrder } = await import("@/components/records");
+    const { storeInputs, closedMonths } = await import("../closedMonths");
+    const { placeStoreOrder, setStoreOrderStatus } = await import("../storeOrders");
+    const { GET } = await import("@/app/api/orders/route");
+    const ship = SETTING_DEFAULTS.dukkan_ship;
+    await diwan("dukkan_ship", { ...ship, price: 3, levels: { ...ship.levels, on: true, express: { ...ship.levels.express, on: true, price: 5, cities: null } }, rules: { ...ship.rules, ownSpeeds: true, ownMax: 3, freeChoice: true } });
+    const options = [{ id: "ofast", name: { ar: "سريع جدًا", en: "Fast one" }, price: 7, time: { ar: "", en: "" }, on: true }];
+    const own = { mode: "own", phone: "790000001", fee: 2, cities: ["Amman"], options, free: ["ofast"] };
+    const free = { id: "cfree", type: 1, name: "Free ride", code: "", kind: "shipping", value: 0, minOrder: 0, start: "", end: "", limit: 0, validDays: 0, used: 0, active: true, dtype: "ship", method: "auto" };
+    const month = monthOf(Date.now());
+    const [year, mon] = month.split("-").map(Number);
+    const TO = { fulfil: "delivery", city: "Amman", address: "Street 5" };
+    type Cart = { value: Any; expect: number };
+    /* what his store says of these carts, delivered */
+    const said = async (shipping: object, coupons: object[], carts: Cart[], place: (s: Store, c: Cart) => Promise<void>) => {
+      const s = await store({ "seen-setup": { name: "x", pickup: true, pickupAddress: { city: "Amman", address: "Street 1" }, pays: ["cash"], shipping }, "seen-coupons": coupons });
+      await pool.query(`INSERT INTO documents (account_id, kind, name, status) VALUES ($1, 'courier_proof', 'x', 'approved')`, [s.id]);
+      for (const c of carts) await place(s, c);
+      const got = await (await GET(req(s, "/api/orders?all=1", "GET"), {} as never)).json();
+      const live = [...serverRows(got.orders), ...localRows((await orders(s)).map((o) => cleanOrder(o)).filter((o) => o !== null) as never, handFactsOf(got.handFacts), false)];
+      const files = (list: unknown) =>
+        (["en", "ar"] as const).flatMap((lang) =>
+          [0, 1, 7].map((section) => buildFile(section, columnsOf(section).map((c) => c.id).filter((c) => c !== "placedAt"), { kind: "month", year, month: mon }, { lang, orders: list as never, products: [], visits: null, carts: null, now: new Date() }).rows),
+        );
+      const page = files(live);
+      const closing = files((await storeInputs(s.id, pool as never)).orders);
+      expect(closing).toEqual(page);
+      const [closed] = [...(await closedMonths(s.id, [month], monthSpan(month).to + 3_600_000)).values()];
+      const { sum, o } = closed.figures as Any;
+      return { page, closed: { sum, o }, free: (sum as Any).figures.freeDelivery as number };
+    };
+    const asPreview = async (s: Store, c: Cart) => {
+      const id = await numbered(preview(s, { value: { ...TO, ...c.value }, expect: c.expect }));
+      for (const [from, to] of [["pending", "processing"], ["processing", "delivered"]]) expect((await move(s, id, from, to)).status).toBe(200);
+    };
+    const asCustomer = async (s: Store, c: Cart) => {
+      const { lines, ...customer } = { ...CART, ...TO, ...c.value } as Any;
+      const r = await placeStoreOrder(s.slug, { lines, customer, expect: c.expect, lang: "en" });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      const id = String((await pool.query(`SELECT id FROM store_orders WHERE account_id = $1 ORDER BY id DESC LIMIT 1`, [s.id])).rows[0].id);
+      for (const to of ["processing", "delivered"]) expect(await setStoreOrderStatus(s.id, id, to)).toMatchObject({ result: "ok" });
+    };
+    const same = async (shipping: object, coupons: object[], carts: Cart[]) => {
+      const mine = await said(shipping, coupons, carts, asPreview);
+      expect(mine).toEqual(await said(shipping, coupons, carts, asCustomer));
+      return mine;
+    };
+    const pickup = { value: { fulfil: "pickup", city: "", address: "" }, expect: 20 };
+    expect((await same(own, [], [{ value: {}, expect: 22 }, { value: { speed: "ofast" }, expect: 27 }, pickup])).free).toBe(0);
+    const his = await same(own, [free], [{ value: {}, expect: 20 }, { value: { speed: "ofast" }, expect: 20 }, pickup]);
+    expect(his.free).toBe(9);
+    expect(JSON.stringify(his.page)).toContain("Fast one");
+    const seen = await same({ mode: "seen" }, [], [{ value: {}, expect: 23 }, { value: { speed: "express" }, expect: 25 }, pickup]);
+    expect(JSON.stringify(seen.page)).toMatch(/Express.*سريع/);
+    /* Bastah Ship never gets an order of his preview: no courier to pay */
+    expect((await said({ mode: "seen" }, [free], [{ value: {}, expect: 20 }], asPreview)).free).toBe(0);
+    expect((await said({ mode: "seen" }, [free], [{ value: {}, expect: 20 }], asCustomer)).free).toBe(3);
+  }, 60_000);
 
   it("Diwan's tax rates and its colours switch count as they are now", async () => {
     const colours = [{ id: "a", ar: "أحمر", en: "Red", hex: "#FF0000", quantity: 4 }];

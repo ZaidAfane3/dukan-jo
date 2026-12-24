@@ -15,7 +15,7 @@ import { LockIcon, planLockWords } from "./PlanLock";
 import { LengthCounter } from "./LengthCounter";
 import { merchantCall, onServer } from "./merchantApi";
 import {
-  cleanNoticeText, NOTICE_DEFAULTS, NOTICE_MAX, NOTICE_ON_DEFAULT, NOTICE_STEPS, NOTICE_TOKENS, NOTICE_WAY_DEFAULTS, noticeStep, noticeTooLong, noticeWordsFor,
+  cleanNoticeText, NOTICE_DEFAULTS, NOTICE_MAX, NOTICE_ON_DEFAULT, NOTICE_STEPS, NOTICE_TOKENS, NOTICE_WAY_DEFAULTS, noticeStep, noticeTooLong, noticeWordsFor, withWord,
   type NoticeLong, type NoticeStep, type NoticeText, type NoticeToken,
 } from "./orderNoticeRules";
 import { usePageTitle } from "./pageTitle";
@@ -752,14 +752,15 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
     const first = langs.includes(lang) ? lang : langs[0];
     const at = last.current ?? { lang: first, field: "body" as const, at: text[first].body.length };
     const word = NOTICE_TOKENS[k][at.lang];
-    const cur = text[at.lang][at.field] || NOTICE_DEFAULTS[notice.step][at.lang][at.field];
-    const pos = Math.min(at.at, cur.length);
-    set(at.lang, at.field, cur.slice(0, pos) + word + cur.slice(pos));
-    last.current = { ...at, at: pos + word.length };
+    const next = withWord(text[at.lang][at.field], NOTICE_DEFAULTS[notice.step][at.lang][at.field], at.at, word);
+    set(at.lang, at.field, next.text);
+    last.current = { ...at, at: next.at };
     const box = boxes.current[`${at.lang}-${at.field}`];
     requestAnimationFrame(() => {
       box?.focus();
-      box?.setSelectionRange(pos + word.length, pos + word.length);
+      box?.setSelectionRange(next.at, next.at);
+      /* (the focus noted the end of the text as the place) */
+      last.current = { ...at, at: next.at };
     });
   };
 

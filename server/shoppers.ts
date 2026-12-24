@@ -19,6 +19,7 @@ import { storeToday } from "@/components/jordanTime";
 import { joinSaved } from "./store/read";
 import { SHOPPER_NAME_MAX } from "@/components/limits";
 import { isPaid } from "@/components/storeNumbers";
+import type { OrderReturn } from "./returns";
 
 /* Shoppers' accounts on Bastah stores (owner, 16 Dec 2026). The tables: server/shopperSchema.ts. The pages: the store's
    account icon and «حسابي» pages (components/storefront/ShopperAccount.tsx), through app/api/shopper/*.
@@ -475,6 +476,8 @@ export type ShopperOrder = {
   awaitingPayment: boolean;
   /** his rating of it (a delivered order: server/storeRatings.ts), when he gave one */
   rating?: { stars: number; text: string; show: boolean };
+  /** its return: he can ask for one now, or the one it has (server/returns.ts returnsOfShopper); left out: neither */
+  returns?: OrderReturn;
   /** the code for his next order at this store that this order gave him once it was delivered (server/nextOrderCodes.ts),
       and its last day (YYYY-MM-DD): only while it can be used (nextOrderCodes.ts usableNextCode, the one rule checkout
       and the emails ask too: the order delivered and, by card or CliQ, paid; the code not used, not past its day; its
@@ -505,8 +508,8 @@ function lineOf(x: unknown): ShopperOrderLine[] {
   ];
 }
 
-/** Every order of his, in every Bastah store, newest first (the last ORDERS_MAX): only what he needs to see of each */
-const ORDERS_MAX = 200;
+export const SHOPPER_ORDERS_MAX = 200;
+/** Every order of his, in every Bastah store, newest first (the last SHOPPER_ORDERS_MAX): only what he needs to see of each */
 export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[]> {
   const pool = await db();
   const { rows } = await pool.query(
@@ -521,7 +524,7 @@ export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[
        LEFT JOIN store_next_codes n ON n.account_id = o.account_id AND n.order_number = o.number
       WHERE o.shopper_hash = $1
       ORDER BY o.created_at DESC
-      LIMIT ${ORDERS_MAX}`,
+      LIMIT ${SHOPPER_ORDERS_MAX}`,
     [me.hash],
   );
   /* each code shown only while it can be used: the one rule (nextOrderCodes.ts usableNextCode), with its store's coupons */

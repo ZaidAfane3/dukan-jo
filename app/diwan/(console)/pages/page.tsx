@@ -7,9 +7,9 @@ import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceT
 import { EditorFoot } from "@/components/diwan/EditorFoot";
 import { MockDashboard, PreviewPanel, PreviewTabs, Screens, type Look } from "@/components/diwan/MerchantPreview";
 import { fromBastahWords, PageArticle, PageListCard } from "@/components/FromBastah";
-import { Accent, Empty, area, Badge, Btn, DataTable, card, field, Loaded, PageHead, reachOf, SavedNote, send, useApi, useFmt, useJustSaved, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, DataTable, card, field, Loaded, PageHead, reachOf, SavedNote, send, UnderRow, useApi, useFmt, useJustSaved, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { PagesSkeleton } from "@/components/diwan/skeletons";
-import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { movedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { PAGE_LIMITS, PAGE_NEXT, PAGE_SLUG, type PageStatus } from "@/components/bastahPages";
 import { latin } from "@/components/digits";
@@ -128,7 +128,7 @@ export default function PagesPage() {
                     sub={t("Write a guide or a piece of news for merchants. It starts as a draft.", "اكتب دليلًا أو خبرًا للتجار. تبدأ الصفحة كمسودة.")}
                   />
                 ) : (
-                  <DataTable head={[t("Page", "الصفحة"), t("Status", "الحالة"), t("Last edited", "آخر تعديل"), t("Opened by", "فتحها"), ""]}>
+                  <DataTable head={[t("Page", "الصفحة"), t("Status", "الحالة"), t("Last edited", "آخر تعديل"), t("Opened by", "فتحها"), ""]} opens>
                     {js.rows(d.pages, byListOrder).map((r) => <PageRow key={r.id} r={r} d={d} ring={js.note?.id === r.id ? "dk-flash" : ""} onEdit={() => askUnsaved(() => edit(r, d))} beforeDelete={(then) => (form?.id === r.id ? askUnsaved(then) : then())} onDeleted={() => setForm((cur) => (cur?.id === r.id ? null : cur))} reload={s.reload} />)}
                   </DataTable>
                 )}
@@ -159,19 +159,24 @@ function PageRow({ r, d, ring, onEdit, beforeDelete, onDeleted, reload }: {
     if (!asking) return;
     setBusy(true);
     setErr("");
-    const res = asking === "delete" ? await send(`/api/diwan/pages/${r.id}`, "DELETE") : await send(`/api/diwan/pages/${r.id}`, "PATCH", { status: asking });
+    const res = asking === "delete" ? await send(`/api/diwan/pages/${r.id}`, "DELETE") : await send(`/api/diwan/pages/${r.id}`, "PATCH", asking === "live" ? { status: asking, was: wordsOf(r), from: r.status } : { status: asking });
     setBusy(false);
     setAsking(null);
     /* 404: someone deleted it already */
     const deleted = asking === "delete" && (res.ok || res.status === 404);
     if (deleted) onDeleted();
     if (res.ok || deleted) return reload();
+    /* refused for how the page is now: the list shows it so, with the reason under it */
+    if (res.status === 409) reload();
     setErr(
       res.data?.result === "not-ready"
         ? t("Write its text in English and Arabic first (Edit).", "اكتب نصها بالإنجليزية والعربية أولًا (تعديل).")
         : res.data?.result === "not-allowed"
           ? t("Only a draft that was never published can be deleted. Hide it instead.", "يمكن حذف المسودة التي لم تُنشر فقط. أخفِها بدلًا من ذلك.")
-          : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."),
+          : res.data?.result === "changed"
+            /* the list doesn't show a page's text */
+            ? `${movedMeanwhile(t, res)} ${t("Press Edit to see its text.", "اضغط «تعديل» لرؤية نصها.")}`
+            : movedMeanwhile(t, res) ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."),
     );
   };
 
@@ -213,21 +218,19 @@ function PageRow({ r, d, ring, onEdit, beforeDelete, onDeleted, reload }: {
       </tr>
       {/* the question before a move or a delete, and what went wrong, on a row of their own under the page */}
       {(asking || err) && (
-        <tr>
-          <td colSpan={5} className="px-5 pb-4 pt-0">
-            {asking && (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl bg-dk-warn-tint p-3 text-sm">
-                <p className="min-w-0 flex-1">
-                  <span className="font-semibold">{asking === "delete" ? t("Delete this draft for good?", "حذف هذه المسودة نهائيًا؟") : `${w.move(r.status, asking)}?`}</span>{" "}
-                  <span className="text-dk-muted">{asking === "delete" ? "" : w.ask(asking)}</span>
-                </p>
-                <Btn kind={asking === "delete" || asking === "hidden" ? "danger" : "primary"} disabled={busy} onClick={() => (asking === "delete" ? beforeDelete(() => void act()) : void act())}>{t("Yes", "نعم")}</Btn>
-                <Btn kind="ghost" disabled={busy} onClick={() => setAsking(null)}>{t("Cancel", "إلغاء")}</Btn>
-              </div>
-            )}
-            {err && <p role="alert" className="mt-2 text-sm font-semibold text-red-600">{err}</p>}
-          </td>
-        </tr>
+        <UnderRow cols={5} pad="px-5 pb-4">
+          {asking && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-dk-warn-tint p-3 text-sm">
+              <p className="min-w-0 flex-1">
+                <span className="font-semibold">{asking === "delete" ? t("Delete this draft for good?", "حذف هذه المسودة نهائيًا؟") : `${w.move(r.status, asking)}?`}</span>{" "}
+                <span className="text-dk-muted">{asking === "delete" ? "" : w.ask(asking)}</span>
+              </p>
+              <Btn kind={asking === "delete" || asking === "hidden" ? "danger" : "primary"} disabled={busy} onClick={() => (asking === "delete" ? beforeDelete(() => void act()) : void act())}>{t("Yes", "نعم")}</Btn>
+              <Btn kind="ghost" disabled={busy} onClick={() => setAsking(null)}>{t("Cancel", "إلغاء")}</Btn>
+            </div>
+          )}
+          {err && <p role="alert" className="mt-2 text-sm font-semibold text-red-600">{err}</p>}
+        </UnderRow>
       )}
     </>
   );

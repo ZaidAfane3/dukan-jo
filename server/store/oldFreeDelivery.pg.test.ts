@@ -44,8 +44,11 @@ describe.skipIf(!ok)("moved at a start of the server", () => {
       await store({ "seen-freedelivery": OFFER, "seen-coupons": "{broken" }),
     ];
     await undone();
-    /* (the start of this server may be at it: whoever holds the lock does the work) */
-    for (let i = 0; i < 50 && (await moveFreeDelivery(pool)) === null && !(await list(none)); i++) await new Promise((r) => setTimeout(r, 100));
+    /* (the start of this server may be at it, or have read the stores before these: a whole run of its own comes after it) */
+    for (let i = 0; i < 50 && (await moveFreeDelivery(pool)) === null; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      await undone();
+    }
     for (let i = 0; i < 2; i++) {
       expect(await list(none)).toMatchObject([{ id: "free-delivery", minOrder: 30, active: true }]);
       expect((await list(some)).map((d: { id: string }) => d.id)).toEqual(["c1", "free-delivery"]);

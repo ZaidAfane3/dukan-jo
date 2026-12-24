@@ -1,8 +1,8 @@
-import type { BastahShip, DiscountFeatures, SalesTax } from "../diwan/platformSettings";
+import { LEVEL_NAMES, type BastahShip, type DiscountFeatures, type SalesTax } from "../diwan/platformSettings";
 import { countDiscountUses, priceDiscounts, runningNextCoupon, type AppliedDiscount, type DiscountCustomer } from "../discounts";
 import { storeTime, storeToday } from "../jordanTime";
 import { roundFils } from "../moneyText";
-import { lineFacts, taxNumberAtSale, taxRegistered } from "../reportFacts";
+import { lineFacts, taxNumberAtSale, taxRegistered, waivedFee } from "../reportFacts";
 import { lineNames } from "../productWords";
 import { cleanCoupon, cleanList, cleanProductWords, money, phoneDigits, picture, PRODUCT_MAX, productCategories, type Coupon, type CouponRefusal, type Order, type OrderItem } from "../records";
 import { cleanLine, safeStoredImage } from "../safe";
@@ -196,6 +196,8 @@ export type PreviewIn = {
   /** For the order that is kept: his products as saved, and Diwan's rates when he is registered for sales tax (null: not).
       Each line keeps its cost, tax rate and SKU as they are now, as every other order does. */
   tax?: { products: readonly Row[]; rates: SalesTax | null };
+  /** For the order that is kept: who delivers for him (safeOrder.ts checkoutShipMode) */
+  by?: ReturnType<typeof checkoutShipMode>;
 };
 export type PreviewMade =
   | { made: Omit<Order, "id" | "status" | "created" | "discounts"> & { discounts?: AppliedDiscount[] }; uses: string[] }
@@ -205,7 +207,7 @@ export type PreviewMade =
   | { no: "too-big" };
 
 /** The order the preview's checkout makes, and the discounts it uses; or why it can't be made */
-export function pricePreview({ lines, code, to, catalog, terms, discounts, categories, features, orders, now, tax }: PreviewIn): PreviewMade {
+export function pricePreview({ lines, code, to, catalog, terms, discounts, categories, features, orders, now, tax, by }: PreviewIn): PreviewMade {
   const priced = priceCart([...lines], catalog.items);
   if (priced.changed || !priced.items.length) return { no: "lines", items: priced.items, sizes: sizesNow(lines, catalog.items) };
   if (priced.subtotal > ORDER_LIMITS.total) return { no: "too-big" };
@@ -239,11 +241,16 @@ export function pricePreview({ lines, code, to, catalog, terms, discounts, categ
     const off = used.lineOff[i] ?? 0;
     return { ...(catalog.samples ? line : { id, ...line }), ...(image ? { image } : {}), ...(catalog.samples || !tax ? {} : lineFacts(tax.products.find((p) => productId(p.id) === id), it, tax.rates)), ...(off > 0 ? { off } : {}) };
   });
+  const fast = delivered && terms.speed && speedKey(terms.speed) !== "standard" ? terms.speed : null;
+  /* what a free delivery costs him: his own courier's fee only. Bastah Ship never gets an order of his preview. */
+  const waived = by === "own" ? waivedFee({ ships, fulfil: to.fulfil, free: used.freeDelivery, fee: terms.feeAsk ? null : terms.fee }) : null;
   return {
     made: {
       ...to,
       /* nothing to deliver is never a pickup */
-      ...(ships ? {} : { fulfil: "delivery" as const, shipBy: "none" as const }),
+      ...(!ships ? { fulfil: "delivery" as const, shipBy: "none" as const } : !delivered ? { shipBy: "pickup" as const } : by ? { shipBy: by === "own" ? ("own" as const) : ("dukkan" as const) } : {}),
+      ...(fast ? { speedName: fast.name ?? LEVEL_NAMES[fast.level] } : {}),
+      ...(waived ? { waivedFee: waived } : {}),
       total,
       delivery: roundFils(fee),
       feeOpen: terms.feeAsk && paysFee,
@@ -348,7 +355,7 @@ export const previewOrder = {
     if (!checked.ok) return { no: "invalid", more: { fields: checked.errors } };
     const categories = cleanCategoryList((await held.rows("categories")).filter((r) => typeof r.removed !== "number"));
     const invoice = await held.value("invoice");
-    const r = pricePreview({ lines: form.lines, tax: { products, rates: taxRegistered(invoice) ? (ctx.facts.tax ?? null) : null }, code: form.code, to: checked.value, catalog, terms, discounts, categories, features: s.features, orders: await held.rows("orders"), now: ctx.now });
+    const r = pricePreview({ lines: form.lines, tax: { products, rates: taxRegistered(invoice) ? (ctx.facts.tax ?? null) : null }, by: checkoutShipMode(setup), code: form.code, to: checked.value, catalog, terms, discounts, categories, features: s.features, orders: await held.rows("orders"), now: ctx.now });
     if ("no" in r) return { no: r.no, more: r.no === "lines" ? { items: r.items, ...(r.sizes?.length ? { sizes: r.sizes } : {}) } : r.no === "coupon" ? { why: r.why } : {} };
     if (Math.abs(r.made.total - expect) > 0.0005) return { no: "changed" };
     /* free delivery and a fee the store confirms have the same total: the one he was shown (server/storeOrders.ts) */

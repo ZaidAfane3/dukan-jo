@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
-import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { movedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useSaid, useSending } from "@/components/useSending";
 import { createPortal } from "react-dom";
 import { askConfirm } from "@/components/diwan/dialogs";
@@ -276,18 +276,32 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
   const askUnsaved = useAskUnsaved();
   /* the theme's "last changed" before and after a step made here: Details saves against the new one */
   const [moved, setMoved] = useState<{ was: string; now: string } | null>(null);
+  /* the "last changed" of the theme as this window shows it, sent when it goes in the store: the list's, or a newer one
+     from a step or a save made here since */
+  const [mine, setMine] = useState("");
+  const listed = row.updatedAt ?? "";
+  const seen = mine > listed ? mine : listed;
+  /* a save on Details still on its way: a step waits for the "last changed" it brings */
+  const [saving, setSaving] = useState(false);
 
   const move = async (to: ThemeStatus) => {
     setBusy(true);
     setMsg(null);
-    const r = await send(`/api/diwan/themes/${row.id}`, "PATCH", { status: to });
+    const r = await send(`/api/diwan/themes/${row.id}`, "PATCH", to === "live" ? { status: to, updatedAt: seen } : { status: to });
     setBusy(false);
     setAsking(null);
     if (r.ok) {
-      if (typeof r.data?.updatedAt === "string") setMoved({ was: String(r.data.was ?? ""), now: r.data.updatedAt });
+      if (typeof r.data?.updatedAt === "string") {
+        setMoved({ was: String(r.data.was ?? ""), now: r.data.updatedAt });
+        /* not when somebody else's change came in between: that one is not on this window yet */
+        if (r.data.was === seen) setMine(r.data.updatedAt);
+      }
       setMsg({ ok: true, text: t(`Now: ${w.status(to)}`, `الآن: ${w.status(to)}`) });
       reload();
-    } else setMsg({ ok: false, text: r.data?.result === "not-ready" ? w.missing(r.data.missing) : saveFailWords(t, saveFail(r)) });
+    } else {
+      if (r.status === 409) reload();
+      setMsg({ ok: false, text: r.data?.result === "not-ready" ? w.missing(r.data.missing) : movedMeanwhile(t, r) ?? saveFailWords(t, saveFail(r)) });
+    }
   };
 
   const remove = async () => {
@@ -297,7 +311,10 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
     if (r.ok) {
       onClose();
       reload();
-    } else setMsg({ ok: false, text: r.data?.result !== "not-allowed" || r.status !== 409 ? saveFailWords(t, saveFail(r)) : t("Only a hidden theme nobody bought can be deleted. Hide it instead.", "يمكن حذف الثيم المخفي الذي لم يشترِه أحد فقط. أخفِه بدلًا من ذلك.") });
+    } else {
+      if (r.status === 409) reload();
+      setMsg({ ok: false, text: r.data?.result !== "not-allowed" || r.status !== 409 ? saveFailWords(t, saveFail(r)) : t("Only a hidden theme nobody bought can be deleted. Hide it instead.", "يمكن حذف الثيم المخفي الذي لم يشترِه أحد فقط. أخفِه بدلًا من ذلك.") });
+    }
   };
 
   return (
@@ -340,7 +357,7 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
                     <p className="font-semibold">{w.move(row.status, asking)}?</p>
                     {w.ask(asking) && <p className="mt-1 text-muted">{w.ask(asking)}</p>}
                     <div className="mt-3 flex gap-2">
-                      <Btn kind={asking === "hidden" ? "danger" : "primary"} disabled={busy} onClick={() => move(asking)}>{t("Yes", "نعم")}</Btn>
+                      <Btn kind={asking === "hidden" ? "danger" : "primary"} disabled={busy || saving} onClick={() => move(asking)}>{t("Yes", "نعم")}</Btn>
                       <Btn kind="ghost" disabled={busy} onClick={() => setAsking(null)}>{t("Cancel", "إلغاء")}</Btn>
                     </div>
                   </div>
@@ -380,7 +397,7 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
             </div>
           )}
           <div hidden={tab !== "details"}>
-            <DetailsForm key={row.id} row={row} code={row.source === "code" ? themes.find((x) => x.id === row.id) ?? null : null} reload={reload} moved={moved} />
+            <DetailsForm key={row.id} row={row} code={row.source === "code" ? themes.find((x) => x.id === row.id) ?? null : null} reload={reload} moved={moved} onSaved={setMine} busy={saving} setBusy={setSaving} />
           </div>
         </div>
       </div>
@@ -405,7 +422,7 @@ const valuesOf = (r: ListingRow) => ({
   demo: { name: biText(r.demo?.name), about: biText(r.demo?.about), color: r.demo?.color ?? "#1f0433" },
 });
 
-function DetailsForm({ row, code, reload, moved }: { row: ListingRow; code: ThemeInfo | null; reload: () => void; moved: { was: string; now: string } | null }) {
+function DetailsForm({ row, code, reload, moved, onSaved, busy, setBusy }: { row: ListingRow; code: ThemeInfo | null; reload: () => void; moved: { was: string; now: string } | null; /* the new "last changed" */ onSaved: (now: string) => void; busy: boolean; setBusy: (busy: boolean) => void }) {
   const t = useT();
   const w = useWords();
   const [name, setName] = useState(biText(row.name));
@@ -447,7 +464,6 @@ function DetailsForm({ row, code, reload, moved }: { row: ListingRow; code: Them
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [row.updatedAt]);
   /* the fields wait while a save runs, so what is saved is what they show */
-  const [busy, setBusy] = useState(false);
   useLeaveGuard(dirty, busy);
   /* Save shows the save reaching the server (StatefulButton.tsx): its "Saved" is the confirmation; the line beside it says
      why when it was not kept */
@@ -475,7 +491,10 @@ function DetailsForm({ row, code, reload, moved }: { row: ListingRow; code: Them
     setBusy(false);
     saving.finish(r.ok);
     if (r.ok) {
-      if (typeof r.data?.updatedAt === "string") setVersion(r.data.updatedAt);
+      if (typeof r.data?.updatedAt === "string") {
+        setVersion(r.data.updatedAt);
+        onSaved(r.data.updatedAt);
+      }
       setBase(typed);
       reload();
     } else if (r.data?.result === "changed" && r.data?.row) {

@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { courierPhoneKey } from "@/components/phone";
 import { cleanLines } from "@/components/safe";
 import { answer, readJson } from "@/server/auth";
 import { seal } from "@/server/crypto";
@@ -7,6 +8,7 @@ import { notify } from "@/server/notify";
 import { documentId } from "@/server/documents";
 import { NEXT_COURIER, ownCourierPhone } from "@/server/courierProof";
 import { audit, staffRoute } from "@/server/staff";
+import { inTransaction } from "@/server/tickets";
 import { savedValue } from "@/server/store/values";
 import { doneAgain } from "@/server/onceKey";
 import { STAFF_TEXT } from "@/components/limits";
@@ -22,7 +24,8 @@ export const dynamic = "force-dynamic";
    it reached Diwan for, or (a proof sent before that was kept) the courier his saved delivery choice has now, or when
    neither has a phone (sent with the phone box empty by a store with no own courier saved) the own courier he saves
    next (NEXT_COURIER), never none. A merchant who changes to another courier later needs a new proof (owner decision
-   2026-11-23). */
+   2026-11-23). `courierPhone` is the phone the card showed ("" when none): the merchant may hand a waiting proof to
+   another courier meanwhile (handOverProofs), and approving it then is 409 "courier-changed", and nothing changes. */
 export const POST = staffRoute("documents", async (req: NextRequest, me, { params }) => {
   const publicId = documentId(params.id);
   const body = await readJson(req, 4_000);
@@ -34,7 +37,7 @@ export const POST = staffRoute("documents", async (req: NextRequest, me, { param
   if (status === "rejected" && !note.trim()) return answer({ result: "note-needed" }, 400);
 
   const pool = await db();
-  const before = await pool.query(`SELECT id, account_id, kind, name, status, note, removed_at, partner_phone, reviewed_by FROM documents WHERE public_id = $1 AND NOT draft`, [publicId]);
+  const before = await pool.query(`SELECT id, account_id, kind, name, status, note, removed_at, reviewed_by FROM documents WHERE public_id = $1 AND NOT draft`, [publicId]);
   const b = before.rows[0];
   if (!b) return answer({ result: "missing" }, 404);
   if (b.removed_at) return answer({ result: "removed" }, 409);
@@ -49,20 +52,24 @@ export const POST = staffRoute("documents", async (req: NextRequest, me, { param
   if (b.status === status && (b.note ?? "") === note) return answer({ result: "ok" });
   /* a rejection is shown to the merchant in a pop-up, again even if an earlier one was already seen. The removal and
      the status are checked again here, for a change that lands between the read above and this one. */
-  let approvedPhone: string | null = null;
-  if (status === "approved" && b.kind === "courier_proof") {
-    approvedPhone = (b.partner_phone as string | null) || null;
-    if (!approvedPhone) {
-      approvedPhone = ownCourierPhone(await savedValue(pool, b.account_id, "seen-setup")) || NEXT_COURIER;
+  const changed = await inTransaction(async (c) => {
+    let approvedPhone: string | null = null;
+    if (status === "approved" && b.kind === "courier_proof") {
+      /* read under a lock: no hand-over comes between this and the approval */
+      approvedPhone = (await c.query(`SELECT partner_phone FROM documents WHERE id = $1 FOR UPDATE`, [id])).rows[0]?.partner_phone || null;
+      if (typeof body?.courierPhone === "string" && seen !== "approved" && courierPhoneKey(body.courierPhone) !== courierPhoneKey(approvedPhone)) return "courier-changed";
+      approvedPhone ||= ownCourierPhone(await savedValue(c, b.account_id, "seen-setup")) || NEXT_COURIER;
     }
-  }
-  const changed = await pool.query(
-    `UPDATE documents SET status = $2, note = $3, reviewed_by = $4, rejection_seen = false,
-            approved_phone = CASE WHEN $2 = 'approved' THEN $6 ELSE approved_phone END
-      WHERE id = $1 AND removed_at IS NULL AND status = $5`,
-    [id, status, seal(note), me.id, seen, seal(approvedPhone)],
-  );
-  if (!changed.rowCount) {
+    const { rows } = await c.query(
+      `UPDATE documents SET status = $2, note = $3, reviewed_by = $4, rejection_seen = false,
+              approved_phone = CASE WHEN $2 = 'approved' THEN $6 ELSE approved_phone END
+        WHERE id = $1 AND removed_at IS NULL AND status = $5 RETURNING id`,
+      [id, status, seal(note), me.id, seen, seal(approvedPhone)],
+    );
+    return rows.length > 0;
+  });
+  if (changed === "courier-changed") return answer({ result: changed }, 409);
+  if (!changed) {
     const now = await pool.query(`SELECT removed_at FROM documents WHERE id = $1`, [id]);
     return answer({ result: now.rows[0] && !now.rows[0].removed_at ? "reviewed" : "removed" }, 409);
   }

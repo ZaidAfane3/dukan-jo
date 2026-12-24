@@ -10,10 +10,11 @@ vi.mock("./email", async (real) => ({ ...(await real<typeof import("./email")>()
 describe("a kept cart inside an order", () => {
   const red = { id: "c1", ar: "أحمر", en: "Red" };
   it("every product, size and colour, at least as many", () => {
+    const cartIn = (cart: unknown, order: Parameters<typeof cartInOrder>[1]) => cartInOrder(cart, order, []);
     const order = [{ id: 1, qty: 2, size: "M", colour: red }, { id: 2, qty: 1 }];
-    expect(cartInOrder([{ id: 1, qty: 1, size: "M", colour: red }], order)).toBe(true);
-    expect(cartInOrder([{ id: 1, qty: 2, size: "M", colour: red }, { id: 2, qty: 1 }], order)).toBe(true);
-    for (const not of [[{ id: 1, qty: 3, size: "M", colour: red }], [{ id: 1, qty: 1, size: "L", colour: red }], [{ id: 1, qty: 1, size: "M" }], [{ id: 2, qty: 1 }, { id: 3, qty: 1 }], [{ id: 2, qty: 1 }, { id: 2, qty: 1 }], [], null]) expect(cartInOrder(not, order)).toBe(false);
+    expect(cartIn([{ id: 1, qty: 1, size: "M", colour: red }], order)).toBe(true);
+    expect(cartIn([{ id: 1, qty: 2, size: "M", colour: red }, { id: 2, qty: 1 }], order)).toBe(true);
+    for (const not of [[{ id: 1, qty: 3, size: "M", colour: red }], [{ id: 1, qty: 1, size: "L", colour: red }], [{ id: 1, qty: 1, size: "M" }], [{ id: 2, qty: 1 }, { id: 3, qty: 1 }], [{ id: 2, qty: 1 }, { id: 2, qty: 1 }], [], null]) expect(cartIn(not, order)).toBe(false);
   });
 });
 
@@ -45,11 +46,16 @@ describe.skipIf(!ok)("Buy it now and the kept carts", () => {
     return { id, slug, phone: `079${1_000_000 + (++n * 7919) % 8_999_999}` };
   }
   type Shop = Awaited<ReturnType<typeof store>>;
-  const keep = async (s: Shop, lines: { id: number; qty: number }[]) => {
-    const r = await (await import("./storeCarts")).saveStoreCart(s.slug, { key: `cartkey${++n}`.padEnd(24, "x"), lines, phone: s.phone, name: "Sara", lang: "en" });
+  type Line = { id: number; qty: number; size?: string; colour?: string };
+  const saveCart = async (s: Shop, key: string, lines: Line[]) => (await import("./storeCarts")).saveStoreCart(s.slug, { key, lines, phone: s.phone, name: "Sara", lang: "en" });
+  const keep = async (s: Shop, lines: Line[]) => {
+    const key = `cartkey${++n}`.padEnd(24, "x");
+    const r = await saveCart(s, key, lines);
     expect(r.status, JSON.stringify(r)).toBe(200);
+    return key;
   };
-  const buy = async (s: Shop, lines: { id: number; qty: number }[], more: Record<string, unknown> = {}) => {
+  const sell = (s: Shop, product: object) => pool.query(`UPDATE store_data SET value = $2 WHERE account_id = $1 AND key = 'seen-products'`, [s.id, JSON.stringify([{ id: 1, name: "P1", price: 10, quantity: 50, kind: "standard", ...product }])]);
+  const buy = async (s: Shop, lines: Line[], more: Record<string, unknown> = {}) => {
     const r = await (await import("./storeOrders")).placeStoreOrder(s.slug, { lines, customer: { name: "Sara Test", phone: s.phone, pay: "cash", fulfil: "pickup" }, lang: "en", ...more });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
   };
@@ -62,6 +68,30 @@ describe.skipIf(!ok)("Buy it now and the kept carts", () => {
     expect(await open(s)).toBe(1);
     await buy(s, [{ id: 1, qty: 1 }, { id: 2, qty: 3 }], { quick: true });
     expect(await open(s)).toBe(0);
+  });
+  const sized = (name: string, was?: string[]) => ({ kind: "clothing", sizes: [{ name, quantity: 50, ...(was ? { was } : {}) }, { name: "L", quantity: 50 }] });
+  const red = { colours: [{ id: "c1", ar: "أحمر", en: "Red", hex: "#ff0000", quantity: 50 }] };
+  it.each([
+    ["renamed", sized("M"), sized("Medium", ["M"]), { size: "M" }, { size: "Medium" }],
+    ["renamed, bought on a page that has the old name", sized("M"), sized("Medium", ["M"]), { size: "M" }, { size: "M" }],
+    ["sizes removed", sized("M"), {}, { size: "M" }, {}],
+    ["colours removed", red, {}, { colour: "c1" }, {}],
+  ])("a cart kept before its size or colour changed ends too (%s), and its basket is not kept again", async (_, before, after, kept, bought) => {
+    const s = await store();
+    await sell(s, before);
+    const key = await keep(s, [{ id: 1, qty: 1, ...kept }]);
+    await sell(s, after);
+    await buy(s, [{ id: 1, qty: 1, ...bought }], { quick: true });
+    expect(await open(s)).toBe(0);
+    expect(await saveCart(s, key, [{ id: 1, qty: 1, ...bought }])).toMatchObject({ status: 409, body: { result: "ended", bought: true } });
+  });
+  it("another size of it leaves the cart open", async () => {
+    const s = await store();
+    await sell(s, sized("M"));
+    await keep(s, [{ id: 1, qty: 1, size: "M" }]);
+    await sell(s, sized("Medium", ["M"]));
+    await buy(s, [{ id: 1, qty: 1, size: "L" }], { quick: true });
+    expect(await open(s)).toBe(1);
   });
   it("an ordinary order, and a page that says nothing or something else, end it as before", async () => {
     for (const more of [{}, { quick: false }, { quick: "true" }]) {

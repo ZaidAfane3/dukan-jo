@@ -1,3 +1,4 @@
+import type { QueryResultRow } from "pg";
 import { answer, readJson } from "@/server/auth";
 import { db } from "@/server/db";
 import { cleanAnnouncement } from "@/server/announce";
@@ -11,6 +12,12 @@ import { oneAnnouncement } from "../rows";
 export const dynamic = "force-dynamic";
 
 const idOf = (v: string | undefined) => (/^\d{1,15}$/.test(v ?? "") ? v! : null);
+/* the announcement, kept from any other change until the transaction ends, and what the page sends of it as `was` */
+const LOCKED = `SELECT draft, title_en, title_ar, body_en, body_ar, audience, banner, starts_at, ends_at, now() AS clock FROM announcements WHERE id = $1 FOR UPDATE`;
+const wordsOf = (r: QueryResultRow) => ({
+  draft: r.draft, titleEn: r.title_en, titleAr: r.title_ar, bodyEn: r.body_en, bodyAr: r.body_ar, audience: r.audience, banner: r.banner,
+  startsAt: r.starts_at, endsAt: r.ends_at,
+});
 
 /** Edits an announcement (the shops that already read it keep their read). A draft can be saved again as a draft
     ({ draft: true }) or published (anything else). One already published never goes back to being a draft: merchants may
@@ -26,12 +33,9 @@ export const PUT = staffRoute("announce", async (req, staff, ctx) => {
   const a = await cleanAnnouncement(body, draft);
   if ("bad" in a) return answer({ result: "bad", field: a.bad }, 400);
   const out = await inTransaction(async (c): Promise<"none" | "draft" | "endsAt" | "same" | "changed" | { wasDraft: boolean }> => {
-    const was = (await c.query(`SELECT draft, title_en, title_ar, body_en, body_ar, audience, banner, starts_at, ends_at, now() AS clock FROM announcements WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+    const was = (await c.query(LOCKED, [id])).rows[0];
     if (!was) return "none";
-    const now = {
-      draft: was.draft, titleEn: was.title_en, titleAr: was.title_ar, bodyEn: was.body_en, bodyAr: was.body_ar, audience: was.audience, banner: was.banner,
-      startsAt: was.starts_at, endsAt: was.ends_at,
-    };
+    const now = wordsOf(was);
     if (changedMeanwhile(body.was, now)) {
       /* the same save sent again after a lost answer is already there (one sent with a start already passed was kept at
          a later one, below, so that start is not compared) */
@@ -72,10 +76,12 @@ export const PUT = staffRoute("announce", async (req, staff, ctx) => {
 /** Ends an announcement now: { end: true }. The row stays (Diwan's "Past" list), with when and by whom.
     Or starts an ended one again: { restart: true, endsAt } (endsAt: a new end, or null for none). It goes out again
     from now, so it is at the top of the bell (restarted_at); the shops that already read or closed it keep their read,
-    so they are not told again. Answers "ok", "bad" (with field "endsAt"), "none" (not found, or not in a state for that). */
+    so they are not told again. `was` with it: the announcement as the list showed it; 409 "changed" with the row as it is
+    now when another staff member changed it since. Answers "ok", "bad" (with field "endsAt"), "none" (not found, or not in
+    a state for that). */
 export const PATCH = staffRoute("announce", async (req, staff, ctx) => {
   const id = idOf(ctx.params.id);
-  const body = await readJson(req, 500);
+  const body = await readJson(req, 100_000);
   if (!id || (body?.end !== true && body?.restart !== true)) return answer({ result: "bad" }, 400);
   const pool = await db();
 
@@ -85,13 +91,19 @@ export const PATCH = staffRoute("announce", async (req, staff, ctx) => {
     /* only one that has ended: a live or scheduled one is changed with Edit. Its start stays (as a pop-up's does), so
        "new stores" still reaches the stores it already reached, made since it first went out; the bell dates it from
        restarted_at instead, so it is at the top again */
-    const { rows } = await pool.query(
-      `UPDATE announcements n SET starts_at = LEAST(n.starts_at, now()), restarted_at = now(), ends_at = $2, ended_at = NULL, ended_by = NULL
-         FROM announcements o
-        WHERE n.id = $1 AND o.id = n.id AND NOT n.draft AND n.ends_at IS NOT NULL AND n.ends_at <= now()
-        RETURNING n.title_en, n.title_ar, o.starts_at AS was_start, o.ends_at AS was_end`,
-      [id, endsAt],
-    );
+    const rows = await inTransaction(async (c) => {
+      const cur = (await c.query(LOCKED, [id])).rows[0];
+      if (cur && changedMeanwhile(body.was, wordsOf(cur))) return null;
+      const done = await c.query(
+        `UPDATE announcements n SET starts_at = LEAST(n.starts_at, now()), restarted_at = now(), ends_at = $2, ended_at = NULL, ended_by = NULL
+           FROM announcements o
+          WHERE n.id = $1 AND o.id = n.id AND NOT n.draft AND n.ends_at IS NOT NULL AND n.ends_at <= now()
+          RETURNING n.title_en, n.title_ar, o.starts_at AS was_start, o.ends_at AS was_end`,
+        [id, endsAt],
+      );
+      return done.rows;
+    });
+    if (!rows) return answer({ result: "changed", row: await oneAnnouncement(id) }, 409);
     if (!rows[0]) return answer({ result: "none" }, 404);
     /* the run before, so the activity log keeps when it ran the first time */
     await audit(req, staff.id, "announcement.restart", { type: "announcement", id }, null, {

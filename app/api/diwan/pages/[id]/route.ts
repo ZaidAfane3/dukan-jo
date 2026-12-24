@@ -19,7 +19,8 @@ const idOk = (id: string) => /^\d{1,15}$/.test(id);
    { status } (the next step: draft → live → hidden; hidden → live or back to draft). Going live, and an edit of
    one that is live, needs its text in both languages. `was`: the words the form was filled from. Answers "ok", "bad" with
    the field, "missing", "taken", "step", "not-ready" with the field, "changed" (409, with the row as it is now: another
-   staff member changed its words since, and nothing is saved). */
+   staff member changed its words since, and nothing is saved). Going live sends `was` too, the page as the list showed it
+   (and `from`, its step there), and is refused the same way; hiding it or back to a draft never is. */
 export const PATCH = staffRoute("announce", async (req: NextRequest, me, { params }) => {
   if (!idOk(params.id)) return answer({ result: "missing" }, 404);
   const body = await readJson(req, MAX);
@@ -39,11 +40,13 @@ export const PATCH = staffRoute("announce", async (req: NextRequest, me, { param
     out = await inTransaction(async (c): Promise<Out> => {
       const cur = (await c.query(`SELECT * FROM dukkan_pages WHERE id = $1 FOR UPDATE`, [params.id])).rows[0];
       if (!cur) return { no: "missing" };
+      const goesLive = status === "live";
       if (status === cur.status) status = null;
       else if (status && !PAGE_NEXT[cur.status as PageStatus].includes(status)) return { no: "step" };
       const now = Object.fromEntries(Object.entries(PAGE_COLUMNS).map(([k, col]) => [k, cur[col]]));
       /* the same save sent again after a lost answer is already there */
-      if (keys.length && changedMeanwhile(body.was, now)) return { no: sameFields(p, now, keys) ? "same" : "changed" };
+      if ((keys.length || goesLive) && changedMeanwhile(body.was, now)) return { no: keys.length && !status && sameFields(p, now, keys) ? "same" : "changed" };
+      if (goesLive && status && changedMeanwhile(body.from, cur.status)) return { no: "changed" };
       if ((status ?? cur.status) === "live" && (status || keys.length)) {
         if (!(p.bodyEn ?? cur.body_en)) return { no: "not-ready", field: "bodyEn" };
         if (!(p.bodyAr ?? cur.body_ar)) return { no: "not-ready", field: "bodyAr" };

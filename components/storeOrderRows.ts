@@ -16,11 +16,10 @@ import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
 
 /** A store order as the Orders page and the numbers read it: serverId is its id on the server, payment "test" means it
     was placed while payment is not open (nothing was charged). */
-/* `speedName`: his own courier's option the order goes with, as he named it (left out: standard, or not his courier) */
 /* statusAt: when it got the status it has (its status history), when the server sent it (the Orders page's lists) */
 /* facts: what its status history says and the fee a free delivery waived (components/orderFacts.ts), when the server
    sent them */
-export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string }; placed?: number; statusAt?: number } & WithFacts;
+export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; placed?: number; statusAt?: number } & WithFacts;
 
 /** Bastah Ship's delivery of a store order, when Bastah Ship delivers it (staff mark it in Diwan), and the speed it goes
     at (an older order, or an answer without it: standard) */
@@ -30,11 +29,6 @@ function shipOf(v: unknown): { ship?: Ship } {
   const s = v as Record<string, unknown>;
   if (s.state !== "waiting" && s.state !== "delivered" && s.state !== "failed") return {};
   return { ship: { state: s.state, ...(typeof s.note === "string" && s.note ? { note: s.note.slice(0, 300) } : {}), ...(typeof s.at === "number" ? { at: s.at } : {}), level: SHIP_LEVELS.includes(s.level as ShipLevel) ? (s.level as ShipLevel) : "standard" } };
-}
-
-function speedNameOf(v: unknown): { speedName?: { en: string; ar: string } } {
-  const n = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
-  return n && typeof n.en === "string" && typeof n.ar === "string" ? { speedName: { en: n.en.slice(0, 60), ar: n.ar.slice(0, 60) } } : {};
 }
 
 const factsPart = (v: unknown): WithFacts => {
@@ -131,7 +125,7 @@ export function serverRows(list: unknown): StoreOrderRow[] {
     const r = x as Record<string, unknown>;
     const o = cleanOrder(r);
     /* counted from its first save when a closed month did not see it being made (savedLate; its own time stays, `placed`) */
-    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push(savedLate({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName), ...(typeof r.statusAt === "number" && r.statusAt > 0 ? { statusAt: r.statusAt } : {}), ...factsPart(r.facts) }));
+    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push(savedLate({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...(typeof r.statusAt === "number" && r.statusAt > 0 ? { statusAt: r.statusAt } : {}), ...factsPart(r.facts) }));
   }
   return out;
 }

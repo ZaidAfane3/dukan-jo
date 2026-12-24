@@ -72,7 +72,7 @@ it("some pieces back: the order stays delivered, and a switched-off piece does n
   const before = tourSums(o.id);
   const most = orderOf(o.id).total;
   expect(tourReturnStep(got.ret!, { step: "refund", amount: most, pay: "cash" }).full).toBe(false);
-  /* its reports and its Wallet take the money off, as a real store's do: all of it given back leaves no sales */
+  /* its reports take the money off, as a real store's do (all of it given back leaves no sales); its Wallet keeps the sale whole */
   expect(before.after).toBeGreaterThan(0);
   expect(tourSums(o.id)).toEqual({ refunds: most, after: 0 });
   const today = storeToday();

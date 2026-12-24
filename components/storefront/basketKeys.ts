@@ -1,4 +1,4 @@
-import { sizeOf } from "../safeOrder";
+import { lineNow } from "../safeOrder";
 import type { StoreProduct } from "./useStoreData";
 
 /* The basket's entry of one product (StorefrontTheme's qty, the kept basket in visitorBasket.ts): its id, "id|size" for
@@ -65,17 +65,18 @@ export function lineStock(p: StoreProduct, size?: string | null, colour?: string
   return size ? p.sizes?.find((z) => z.name === size)?.quantity ?? 0 : p.quantity;
 }
 
-/** The basket after the store's products were read again: a size the merchant renamed meanwhile goes on under its name now
-    (safeOrder sizeOf), so its line keeps its stock and its buttons. The same object when nothing is renamed. */
+/** The basket after the store's products were read again: each line as its product is now (safeOrder lineNow: a renamed
+    size under its new name, no size or colour once the product has none), so it keeps its stock and its buttons; lines
+    that are one now add up. The same object when nothing moves. */
 export function withSizesNow<T extends Record<string, number> | null>(basket: T, products: StoreProduct[]): T {
   if (!basket) return basket;
   let changed = false;
   const next: Record<string, number> = {};
   for (const [k, n] of Object.entries(basket)) {
-    const { id, size, colour } = basketParts(k);
-    const p = size ? products.find((x) => String(x.id) === id) : undefined;
-    const now = p?.sizes?.length ? sizeOf(p.sizes, size)?.name : undefined;
-    const key = now && now !== size ? basketKey(Number(id), now, colour) : k;
+    const { id, ...had } = basketParts(k);
+    const p = products.find((x) => String(x.id) === id);
+    const now = p && lineNow(p, had);
+    const key = now ? basketKey(p.id, now.size, now.colour) : k;
     if (key !== k) changed = true;
     next[key] = (next[key] ?? 0) + n;
   }

@@ -650,6 +650,31 @@ export function cartQty(n: unknown, available: unknown): number {
 /* (LineNames: the name in the store's other language, when the product has one: components/productWords.ts) */
 export type PricedLine = LineNames & { id: number; name: string; qty: number; price: number; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (a product in colours) */ colour?: LineColour };
 
+/** The size and the colour id a line names, as its product is now (a line kept with an order or a cart, or sent by a page
+    opened before the merchant changed it): a size he renamed under its name now (sizeOf), none once the product is no
+    longer sold in sizes or colours. A product no longer there: as the line says. */
+export function lineNow(p: Pick<Sellable, "sizes" | "colours"> | undefined, l: { size?: unknown; colour?: unknown }): { size: string; colour: string } {
+  return {
+    size: p && !p.sizes?.length ? "" : sizeOf(p?.sizes ?? [], l.size)?.name ?? sizeName(l.size),
+    colour: p && !p.colours?.length ? "" : colourIdOf(l.colour),
+  };
+}
+/** How many of each product, size and colour (lineNow) some lines hold: the one way two lists of lines are compared */
+export function linesNow(lines: readonly { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[], catalog: Sellable[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const l of lines) {
+    const { size, colour } = lineNow(catalog.find((p) => p.id === Number(l.id)), l);
+    const k = JSON.stringify([Number(l.id), size, colour]);
+    out.set(k, (out.get(k) ?? 0) + Number(l.qty));
+  }
+  return out;
+}
+/** The same products, sizes, colours and quantities, each as its product is now */
+export function sameLines(a: Parameters<typeof linesNow>[0], b: Parameters<typeof linesNow>[0], catalog: Sellable[]): boolean {
+  const [x, y] = [linesNow(a, catalog), linesNow(b, catalog)];
+  return x.size === y.size && [...x].every(([k, n]) => y.get(k) === n);
+}
+
 /** The cart rebuilt from the catalog: unknown, unsellable and sold out products are left out, quantities are cut to
     the stock, and every price is the catalog's. `changed` tells that what the visitor asked for could not all be kept,
     so he should look at his cart again before the order is placed. */
@@ -662,17 +687,13 @@ export function priceCart(lines: { id: unknown; qty: unknown; size?: unknown; co
   for (const l of Array.isArray(lines) ? lines : []) {
     const id = productId(l?.id);
     const q = typeof l?.qty === "number" && Number.isFinite(l.qty) ? Math.floor(l.qty) : 0;
-    /* a size counts only for a product sold in sizes: any other product is one line whatever size is sent with it, so
-       two lines of it with different sizes can't each take its whole stock */
-    /* (one he picked before the merchant renamed it is that size under its name now: sizeOf) */
-    const sizes = id !== null ? byId.get(id)?.sizes : undefined;
-    const size = sizes?.length ? sizeOf(sizes, l?.size)?.name ?? sizeName(l?.size) : "";
-    /* the same for a colour: only a product in colours has one */
-    const colour = id !== null && byId.get(id)?.colours?.length ? colourIdOf(l?.colour) : "";
     if (id === null || q <= 0) {
       changed = true;
       continue;
     }
+    /* a size or colour counts only for a product sold by it (lineNow): any other product is one line whatever size is
+       sent with it, so two lines of it with different sizes can't each take its whole stock */
+    const { size, colour } = lineNow(byId.get(id), l);
     const key = `${id}|${size}|${colour}`;
     wanted.set(key, { id, size, colour, q: (wanted.get(key)?.q ?? 0) + q });
   }

@@ -9,6 +9,7 @@ import { latestBirthday } from "../records";
 import { payNote, storePayKey, usePublicSettings } from "../platformPublic";
 import { PaymentMark } from "../PaymentMethodIcon";
 import { lineName } from "../productWords";
+import { RETURN_STATE_CUSTOMER } from "../returnsContent";
 import { colourName, inLang, KNOWN_CITIES } from "../safeOrder";
 import type { NoticeWay } from "../orderNoticeRules";
 import { RATING_TEXT_MAX, ratingAfter, type RatingForm } from "./ratingRules";
@@ -259,22 +260,25 @@ function StatusTag({ status, way, awaiting, lang }: { status: Order["status"]; w
 
 /* how to pay an order waiting for his payment: Diwan's note for that way to pay, else the line every store's checkout
    shows (components/storefront/Cart.tsx) */
-function HowToPay({ o, lang }: { o: Order; lang: Lang }) {
+export function HowToPay({ o, lang }: { o: Order; lang: Lang }) {
   const w = W[lang];
   const { pay } = o;
   const platform = usePublicSettings();
   const note = payNote(platform, storePayKey(pay), lang) || (pay === "card" ? w.cardHow : CLIQ_SENT[lang]);
   return (
-    <div className="mx-5 mb-4 flex items-start gap-3 px-4 py-3 text-sm" style={{ background: TINT, borderRadius: "var(--sf-ri)" }}>
-      <span className="shrink-0 font-bold">{w.howToPay}: <PaymentMark method={pay} name={payNameOf(o, lang)} /></span>
-      <span dir="auto" className="opacity-80">{note}</span>
+    <div className="px-5 pb-4">
+      <div className="flex items-start gap-3 px-4 py-3 text-sm" style={{ background: TINT, borderRadius: "var(--sf-ri)" }}>
+        <span className="shrink-0 font-bold">{w.howToPay}: <PaymentMark method={pay} name={payNameOf(o, lang)} /></span>
+        <span dir="auto" className="opacity-80">{note}</span>
+      </div>
     </div>
   );
 }
 
-function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; lang: Lang; money: (n: number) => ReactNode; onRated: Rated }) {
+export function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; lang: Lang; money: (n: number) => ReactNode; onRated: Rated }) {
   const w = W[lang];
-  const returns = usePublicSettings().order_returns;
+  /* (asked for only while it is delivered: a rating's answer may have said it no longer is) */
+  const ret = o.returns === "ask" && o.status !== "delivered" ? undefined : o.returns;
   /* the rating form was here and the server said the order is no longer delivered, with no rating of his kept (never
      rated, or just deleted): the form goes and a note says why in its place, never nothing */
   const [rateClosed, setRateClosed] = useState(false);
@@ -326,9 +330,15 @@ function OrderDetails({ id, o, lang, money, onRated }: { id: string; o: Order; l
           {o.paid ? <span className="ms-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">{w.paid}</span> : null}
         </span>
         <span className="opacity-80">{o.noShip ? null : o.fulfil === "pickup" ? w.pickup : o.city ? w.deliverTo.replace("{city}", inLang(o.city, KNOWN_CITIES, lang)) : w.deliverHome}</span>
-        {returns.on && o.status === "delivered" && o.store.slug && (
+        {ret && ret !== "ask" && (
+          <span>
+            <span className="opacity-70">{w.returned}: </span>
+            <b>{RETURN_STATE_CUSTOMER[ret.status][lang]}{ret.amount !== undefined && <> {money(ret.amount)}</>}</b>
+          </span>
+        )}
+        {ret && o.store.slug && (
           <a href={`/${encodeURIComponent(o.store.slug)}?account=returns#o=${o.number}`} className="inline-flex min-h-10 items-center border border-black/35 px-4 font-bold hover:bg-black/[0.03]" style={{ borderRadius: "var(--sf-pill)" }}>
-            {lang === "ar" ? "طلب إرجاع" : "Request a return"}
+            {ret === "ask" ? w.askReturn : w.seeReturn}
           </a>
         )}
         {o.store.slug && (

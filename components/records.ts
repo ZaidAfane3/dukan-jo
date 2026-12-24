@@ -352,6 +352,12 @@ export type Order = {
   /* who takes it to the customer (the order panel's «الطريقة»): Bastah Ship, the store's own courier, or pickup. Store
      orders have it from the server; one added by hand keeps the way he chose. */
   shipBy?: "dukkan" | "own" | "pickup" | "none";
+  /* the delivery option the customer picked, by its name then (left out: standard). A customer's order at Bastah Ship has
+     its speed in `ship` instead (components/storeOrderRows.ts). */
+  speedName?: { en: string; ar: string };
+  /* An order from his own store preview: the fee of his own courier that a free delivery waived (a customer's order has it
+     from the server: components/orderFacts.ts) */
+  waivedFee?: number;
   /* the store's sales tax number as it was when the order was placed (R33: components/reportFacts.ts taxNumberAtSale), ""
      when the store was not registered for sales tax then; its invoice prints this one. Left out on older orders. */
   taxNumber?: string;
@@ -415,9 +421,16 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     ...(time(x.doneAt, 0) ? { doneAt: time(x.doneAt, 0) } : {}),
     ...(ended && typeof x.deletedWhy === "string" && cleanLines(x.deletedWhy, 500) ? { deletedWhy: cleanLines(x.deletedWhy, 500) } : {}),
     ...(x.shipBy === "dukkan" || x.shipBy === "own" || x.shipBy === "pickup" || x.shipBy === "none" ? { shipBy: x.shipBy } : {}),
+    ...speedNameOf(x.speedName),
+    ...(money(x.waivedFee) ? { waivedFee: money(x.waivedFee) as number } : {}),
     ...(typeof x.taxNumber === "string" ? { taxNumber: taxNumber(x.taxNumber) } : {}),
     created: time(x.created, 0),
   };
+}
+
+function speedNameOf(v: unknown): Pick<Order, "speedName"> {
+  const n = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
+  return n && typeof n.en === "string" && typeof n.ar === "string" ? { speedName: { en: n.en.slice(0, 60), ar: n.ar.slice(0, 60) } } : {};
 }
 
 /** A phone's digits without the country code or leading 0, so 079…, 79… and +962 79… (in any digits) compare the same */

@@ -33,6 +33,8 @@ export const RETURN_PHOTOS = 3;
     more"). After a refusal the customer can't ask again, but the merchant can still open the return himself. A closed one
     (the order left "delivered" before anything was given back) doesn't count: back at delivered, the order has its return again. */
 export const returnUsed = (had: readonly { status: ReturnState }[], by: "customer" | "merchant"): boolean => had.some((r) => r.status !== "closed" && (by === "customer" || r.status !== "refused"));
+/** The return an order has, from its own (newest first): a closed one doesn't count */
+export const returnHad = <T extends { status: ReturnState }>(had: readonly T[]): T | undefined => had.find((r) => r.status !== "closed");
 /** The most products a merchant can name as not returnable */
 export const RETURN_EXCEPT_MAX = PLAN_NUMBER_MAX.products;
 export const RETURN_DAYS_MAX = 60;

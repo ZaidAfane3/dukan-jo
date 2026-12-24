@@ -264,7 +264,9 @@ function putOn(now: DesignValues, config: StorefrontConfig, f: Doing): Partial<D
   const { theme: _theme, ...kept } = now.draft.kept ?? {};
   const l = draftLanguage(now.draft);
   const next = f.fit(config, true);
-  return { draft: { ...now.draft, kept: { ...kept, config: l && designLanguage(next) !== l ? inLanguage(next, l) : next }, language: null } };
+  /* (a draft from before 24 Dec 2026 reads as his unsaved work too: that one is the design this takes the place of) */
+  const work = same(now.draft.work, now.draft.kept) ? null : now.draft.work;
+  return { draft: { work, kept: { ...kept, config: l && designLanguage(next) !== l ? inLanguage(next, l) : next }, language: null } };
 }
 const designSeen = (op: Row, live: boolean) => ({ [live ? "design" : "draft"]: op.v as string });
 

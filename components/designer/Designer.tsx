@@ -246,6 +246,16 @@ function fromBody(b: DraftBody, d: Draft): Draft {
   return { config: withSetupFill(lightPage(withoutUnboughtLooks(designFrom(b.config))), loadSetup(), b.setupWhatsapp), identity: identityFromDraft(b.identity, d.identity), ...(pages ? { pages } : {}), ...(b.theme ? { theme: b.theme } : {}) };
 }
 
+/* the work he left unsaved: what this browser kept when it could not go (`here`), else the draft's `work` */
+function leftWork(): { body: DraftBody | null; here: boolean } {
+  const work = kindNow("draft")?.work ?? null;
+  const found = unsentWork(HERE, [work]);
+  const here = found?.value as DraftBody | null | undefined;
+  if (here) return { body: here.config ? here : null, here: true };
+  /* (null: he threw that work away, and the server has not heard of it: see dropWork) */
+  return { body: found && found.v === versionNow("draft") ? null : work, here: false };
+}
+
 export function Designer() {
   /* the starter template (/design?template=1) and a theme made in Diwan (/design?catalog=<id>) are staff work, never locked by the tour */
   setOwnCopy(typeof window !== "undefined" && (new URLSearchParams(window.location.search).get("template") === "1" || !!new URLSearchParams(window.location.search).get("catalog")));
@@ -590,9 +600,9 @@ export function Designer() {
      The newest design is not the tried theme, so it is no longer tried; Undo back to his try-out tries that theme again,
      so its Save still names it and still checks that it was bought. */
   const triedIn = useRef(new WeakMap<Draft, ThemeInfo | null>());
-  /* the work he had left unsaved when he opened a theme to try: not shown while he tries it, and there again once he lets
-     go of the try-out (dropWork) */
-  const earlier = useRef<DraftBody | null>(null);
+  /* he had left work unsaved when he opened a theme to try: it is not shown while he tries it, and the try-out is kept
+     nowhere, or it would take its place. It is there again once he lets go of the try-out, however he leaves. */
+  const earlier = useRef(false);
   /* the pictures that got their address while a Save was on its way (whileSaving) */
   const savesOnWay = useRef(new Set<Map<string, string>>());
   /* The picture editor: the product whose picture was clicked in the preview (null: closed), and the points chosen for the sample products */
@@ -677,15 +687,14 @@ export function Designer() {
       /* A store not live yet has no design of its own: the draft it keeps is what he saved (Save as draft, a theme put on in
          My themes), so it opens as saved, and the first real Save puts it on the store. The unfinished work he left last
          time comes back over it, still unsaved: what this browser kept when it could not go, else the draft's `work`. */
-      const { kept, work } = kindNow("draft") ?? { kept: null, work: null };
+      const kept = kindNow("draft")?.kept;
       const base = kept && !storeIsLive() && !tryTheme ? fromBody(kept, d) : d;
-      const found = ro ? null : unsentWork(HERE, [work]);
-      const here = found?.value ? found : null;
-      /* (null: he threw that work away, and the server has not heard of it: see dropWork) */
-      const thrown = found?.value === null && found.v === versionNow("draft");
-      const left = ro || thrown ? null : ((here?.value as DraftBody | undefined) ?? work);
-      if (tryTheme) earlier.current = left?.config ? left : null;
-      const back = !tryTheme && left?.config ? fromBody(left, base) : null;
+      const { body: left, here } = ro ? { body: null, here: false } : leftWork();
+      /* (the draft of a store not live yet, kept before 24 Dec 2026, reads as unsaved work too: store/design.ts; and what
+         he left trying this same theme is not work left before it) */
+      const tried = !!tryTheme && left?.theme === tryTheme.id && loadThemeState().active !== tryTheme.id;
+      if (tryTheme) earlier.current = !!left && !tried && (storeIsLive() || !same(left, kept));
+      const back = !tryTheme && left ? fromBody(left, base) : null;
       if (back && designText(back) !== designText(base)) {
         if (!here) workKept.isKept(designText(back));
         setDraft(back);
@@ -914,7 +923,8 @@ export function Designer() {
   }, []);
 
   /* His work here in this browser, at once (store/unsent.ts), and on the server a moment after each edit: the designer opens
-     on it next time, here or on another device. Never a theme he only looked at, and not in the tour. */
+     on it next time, here or on another device. Never a theme he only looked at, nor one tried over work that waits
+     (earlier), and not in the tour. */
   const work = (d: Draft): Parameters<typeof workBody>[0] => ({ draft: trying ? { ...d, theme: trying.id } : d, saw: madeFrom.current.setup, ...(d.pages ? { pages: changesOf(d.pages) } : {}) });
   const keepHere = (d: Draft): boolean => {
     const { identity: _identity, ...body } = workBody(work(d));
@@ -922,7 +932,8 @@ export function Designer() {
     return keepUnsent(HERE, madeFrom.current.draft, value);
   };
   const his = !!draft && !templateMode && !readOnly;
-  const edited = !trying || hist.current.past.length > 0;
+  const waits = !!trying && earlier.current;
+  const edited = !trying || (hist.current.past.length > 0 && !waits);
   const [sendInTurn] = useState(() => inTurn((op) => send([op], { mine: designMine(op), ...(isSave(op) ? { wait: 90_000 } : {}) })));
   /* a change whose answer had not come was kept: what he does now is made from it */
   const keptAfterAll = (op: DesignOp) => {
@@ -946,26 +957,13 @@ export function Designer() {
   /* nothing differs any more (he took his changes back, or threw them away): nothing is left unsaved. Until the server has
      heard so, this browser remembers it (null), or the designer would open on them again. */
   const dropWork = () => {
-    if (trying && earlier.current) return putEarlierBack(earlier.current);
+    /* (what is kept is not the try-out's: earlier) */
+    if (trying && earlier.current) return;
     dropUnsent(HERE);
     if (!kindNow("draft")?.work && !onItsWay("draft")) return;
     keepUnsent(HERE, madeFrom.current.draft, null);
     const heard = dropOnceKept(HERE);
     void sendInTurn(() => ({ op: "drop", kind: "draft", id: "work" }), keptAfterAll).then((r) => {
-      if (r.result !== "ok") return;
-      madeFrom.current.draft = versionNow("draft");
-      heard();
-    });
-  };
-  /* the theme he only tried goes, and the work he had left before it is what waits for him again (also when keeping the
-     try-out took its place meanwhile) */
-  const putEarlierBack = (b: DraftBody) => {
-    keepUnsent(HERE, madeFrom.current.draft, b);
-    const heard = dropOnceKept(HERE);
-    if (!onItsWay("draft") && same(kindNow("draft")?.work, b)) return heard();
-    const d = fromBody(b, newestSaved());
-    const body = workBody({ draft: d, saw: madeFrom.current.setup, ...(d.pages ? { pages: changesOf(d.pages) } : {}) });
-    void sendInTurn(() => ({ op: "work", kind: "draft", id: "work", v: madeFrom.current.draft, on: madeFrom.current.design, body }), keptAfterAll).then((r) => {
       if (r.result !== "ok") return;
       madeFrom.current.draft = versionNow("draft");
       heard();
@@ -1614,7 +1612,7 @@ export function Designer() {
   };
   /* His Save was not kept: his work stays on screen, counted as not saved (and in this browser, should the page close) */
   const notSaved = async (r: Exclude<Outcome, { result: "ok" }>) => {
-    if (draftRef.current) keepHere(draftRef.current);
+    if (draftRef.current && !(trying && earlier.current)) keepHere(draftRef.current);
     if (r.result === "changed" || (r.result === "refused" && r.code === "live")) return changedElsewhere("saved");
     if (r.result === "refused" && r.code === "theme-not-bought") return tellNotBought(String(r.said?.theme ?? ""));
     if (r.result === "refused" && r.missing) return tellNote("not-ready", { missing: r.missing, why: r.why });
@@ -1685,7 +1683,7 @@ export function Designer() {
     const still = isStill(d, asNow);
     here(still);
     /* what he left before trying a theme gave way to the theme he saved */
-    earlier.current = null;
+    earlier.current = false;
     nowOnNewest();
     tellNote("design-saved", { since });
     const was = kept.config.pageBackground;
@@ -2078,8 +2076,10 @@ export function Designer() {
                 /* the newest design as the store has it; his own stays one Undo away */
                 const cur = draftRef.current;
                 const saved = newestSaved();
-                /* the other device's unsaved work is the newest then: shown as unsaved here too, never dropped */
-                const theirs = elsewhere === "work" ? kindNow("draft")?.work : null;
+                /* the other device's unsaved work is the newest then: shown as unsaved here too, never dropped. The work he
+                   had left before the theme he tries comes back the same way. */
+                const left = waits ? leftWork() : null;
+                const theirs = elsewhere === "work" ? kindNow("draft")?.work : left?.body;
                 const newest = theirs ? fromBody(theirs, saved) : saved;
                 if (cur) ownStep(hist.current, cur);
                 /* The newest design is the store's own, not the theme being tried (?theme=): it is no longer tried, or the next
@@ -2096,8 +2096,9 @@ export function Designer() {
                 showThemeInUse();
                 draftRef.current = newest;
                 if (theirs) {
-                  dropUnsent(HERE);
-                  workKept.isKept(designText(newest));
+                  if (left) setRestored(saved);
+                  else dropUnsent(HERE);
+                  if (!left?.here) workKept.isKept(designText(newest));
                 } else dropWork();
                 setDraft(newest);
                 setSaved(JSON.stringify(saved));
@@ -2142,8 +2143,9 @@ export function Designer() {
           </div>
         )}
 
-        {/* the designer opened on changes he did not save last time (see `restored`) */}
-        {restored && dirty && !elsewhere && (
+        {/* the designer opened on changes he did not save last time (see `restored`); never over a theme he tries (one Undo
+            back to it), which is not those changes */}
+        {restored && dirty && !elsewhere && !waits && (
           <div role="status" className="absolute inset-x-2 top-full z-40 mx-auto mt-2 flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 shadow-lg ring-1 ring-amber-500/40">
             <span className="min-w-0 flex-1 basis-60">{tb.restored}</span>
             <button type="button" onClick={() => setRestored(null)} className="shrink-0 rounded-lg bg-amber-500/20 px-2.5 py-1 font-bold transition hover:bg-amber-500/30">

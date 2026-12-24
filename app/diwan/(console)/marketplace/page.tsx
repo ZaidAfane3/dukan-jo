@@ -6,7 +6,7 @@ import { askText } from "@/components/diwan/dialogs";
 import { Accent, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { typedMoney } from "@/components/records";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
-import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { movedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import { MarketplaceSkeleton } from "@/components/diwan/skeletons";
 import { NEXT, type DevStatus, type ItemStatus } from "@/components/diwan/marketSteps";
@@ -90,10 +90,10 @@ function Items({ data, reload }: { data: Data; reload: () => void }) {
     if (note === null) return;
     setBusy(it.id);
     setErr("");
-    const r = await send(`/api/diwan/marketplace/items/${it.id}`, "PATCH", { status: to, note, from: it.status });
+    const r = await send(`/api/diwan/marketplace/items/${it.id}`, "PATCH", { status: to, note, from: it.status, was: itemWords(it) });
     setBusy(null);
     if (r.ok) reload();
-    else setErr(r.data?.result === "step" ? t("Someone moved this item meanwhile. The list is updated.", "نقل شخص آخر هذا العنصر في الأثناء. تم تحديث القائمة.") : t("That didn't work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
+    else setErr(r.data?.result === "step" ? t("Someone moved this item meanwhile. The list is updated.", "نقل شخص آخر هذا العنصر في الأثناء. تم تحديث القائمة.") : movedMeanwhile(t, r) ?? t("That didn't work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
     if (!r.ok) reload();
   };
 

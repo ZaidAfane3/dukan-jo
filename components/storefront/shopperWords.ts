@@ -104,6 +104,10 @@ export const W = {
     rateClosed: "هذا الطلب لم يعد «{done}»، فلا يمكن تقييمه الآن.",
     rateDelete: "احذف تقييمي",
     rateDeleteFailed: "تعذّر حذف التقييم. حاول مرة أخرى.",
+    /* its return: the one it has and where it is, or asking for one */
+    returned: "طلب الإرجاع",
+    seeReturn: "حالة الإرجاع",
+    askReturn: "طلب إرجاع",
     /* the code for his next order this delivered order gave him (server/nextOrderCodes.ts) */
     nextCode: "كود خصم لطلبك القادم من هذا المتجر:",
     nextCodeUntil: "صالح حتى {date}، لك وحدك ولمرة واحدة.",
@@ -205,6 +209,9 @@ export const W = {
     rateClosed: "This order is no longer marked {done}, so it can't be rated now.",
     rateDelete: "Delete my rating",
     rateDeleteFailed: "Your rating couldn't be deleted. Please try again.",
+    returned: "Return request",
+    seeReturn: "See your return",
+    askReturn: "Request a return",
     nextCode: "A discount code for your next order at this store:",
     nextCodeUntil: "Valid until {date}, for you only, once.",
   },

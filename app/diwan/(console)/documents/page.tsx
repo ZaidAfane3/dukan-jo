@@ -6,7 +6,7 @@ import { useSaid, useSending } from "@/components/useSending";
 import { ContactButton } from "@/components/diwan/Contact";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
-import { Accent, Empty, area, Badge, Btn, card, field, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, card, field, Loaded, LoadMore, opensRows, PageHead, send, UnderRow, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
 import { DocumentsSkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
@@ -138,7 +138,7 @@ export default function DocumentsPage() {
             /* one table, as the mock-up: «المتجر / المستند / الحالة / عرض →». A click on a row opens the
                document's details and «قبول / رفض» under it; the link named in the address (#doc-<id>) starts open. */
             <>
-            <div className={`${card} overflow-x-auto p-0`}>
+            <div className={`${card} overflow-x-auto p-0 ${opensRows}`}>
               <table className="w-full min-w-[640px] text-[13px]">
                 <thead>
                   <tr className="border-b border-dk-line">
@@ -213,11 +213,9 @@ function DocRow({ row, picked, onPick, statusName, kindName, onDone, onGone }: {
         </td>
       </tr>
       {picked && (
-        <tr>
-          <td colSpan={4} className="bg-dk-soft/60 px-5 pb-4 pt-1">
-            <DocCard row={row} statusName={statusName} kindName={kindName} onDone={onDone} onGone={onGone} />
-          </td>
-        </tr>
+        <UnderRow cols={4} className="bg-dk-soft/60" pad="px-5 pb-4 pt-1">
+          <DocCard row={row} statusName={statusName} kindName={kindName} onDone={onDone} onGone={onGone} />
+        </UnderRow>
       )}
     </>
   );
@@ -246,8 +244,9 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
     e.preventDefault();
     if (!next) return;
     if (next === "rejected" && !note.trim()) return setErr(t("Say why: the merchant reads this note.", "اكتب السبب: يقرأ التاجر هذه الملاحظة."));
-    /* from: the status this card shows, so a document someone else reviewed meanwhile isn't changed a second time */
-    const r = await sending.send(() => send(`/api/diwan/documents/${row.id}`, "POST", { status: next, note, from: row.status }));
+    /* from: the status this card shows, so a document someone else reviewed meanwhile isn't changed a second time;
+       courierPhone: the courier it shows, so an approval never goes to another one */
+    const r = await sending.send(() => send(`/api/diwan/documents/${row.id}`, "POST", { status: next, note, from: row.status, courierPhone: row.courierPhone }));
     if (!r) return;
     if (r.ok) {
       sending.reset();
@@ -262,6 +261,9 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
       /* another staff member got there first: nothing was changed, and the list shows the document as it is now */
       setNext(null);
       onGone(t("Someone else already reviewed this document, so your change wasn't saved. The list is up to date now.", "راجع شخص آخر هذا المستند قبلك، فلم يُحفظ تغييرك. القائمة محدَّثة الآن."));
+    } else if (r.status === 409 && r.data?.result === "courier-changed") {
+      setNext(null);
+      onGone(t("The merchant changed the courier meanwhile, so nothing was approved. Check the proof again for the courier shown now.", "غيّر التاجر المندوب في هذه الأثناء، فلم يُقبل شيء. راجع الإثبات مجددًا للمندوب الظاهر الآن."));
     } else setErr(saveFailWords(t, saveFail(r)));
   };
 
@@ -333,7 +335,7 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
           <ContactButton shopId={row.shopId} info={{ owner: row.ownerName, storePhone: row.storePhone }} />
         </div>
       </div>
-      {shownNote && <p dir="auto" className="mt-3 whitespace-pre-line rounded-xl bg-soft px-3 py-2 text-start text-sm">{shownNote}</p>}
+      {shownNote && <p dir="auto" className="mt-3 whitespace-pre-line break-words rounded-xl bg-soft px-3 py-2 text-start text-sm">{shownNote}</p>}
 
       {/* a removed document has no file left to check: it stays only as a record */}
       {row.removedAt ? null : next ? (

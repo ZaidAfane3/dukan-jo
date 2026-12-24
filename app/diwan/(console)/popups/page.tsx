@@ -12,7 +12,8 @@ import { Accent, Empty, area, Badge, Btn, card, field, Loaded, LoadMore, PageHea
 import { PopupsSkeleton } from "@/components/diwan/skeletons";
 import { fromJordanBox, toJordanBox } from "@/components/jordanTime";
 import { WhenBox } from "@/components/diwan/WhenBox";
-import { saveFail, saveFailWords } from "@/components/diwan/saveFail";
+import { tell } from "@/components/diwan/dialogs";
+import { movedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
 import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { content } from "@/components/content";
 import { latin } from "@/components/digits";
@@ -91,7 +92,6 @@ export default function PopupsPage() {
     s.reload();
     past.reload();
   };
-
   /* the saved pop-up as the list will show it (the server's copy replaces it when the list has loaded again) */
   const saved = (d: Data, id: string | null, b: Body, answered: Row | null) => {
     const wasEdit = !!form?.id;
@@ -220,12 +220,16 @@ function PopupRow({ r, shops, past, ring = "", onEdit, onCopy, beforeDelete, onD
   const act = async (a: PopupStatus | "delete") => {
     setBusy(true);
     setErr("");
-    const res = a === "delete" ? await send(`/api/diwan/popups/${r.id}`, "DELETE") : await send(`/api/diwan/popups/${r.id}`, "PATCH", { status: a });
+    const res = a === "delete" ? await send(`/api/diwan/popups/${r.id}`, "DELETE") : await send(`/api/diwan/popups/${r.id}`, "PATCH", a === "live" ? { status: a, was: wordsOf(r), from: r.status } : { status: a });
     setBusy(false);
     setAsking(null);
     /* 404: someone deleted it already */
     if (a === "delete" && (res.ok || res.status === 404)) onDeleted?.();
     if (res.ok || (a === "delete" && res.status === 404)) return reload();
+    /* refused for how it is now: the list shows it so. The reason is told over the page: the row may have left the list. */
+    if (res.status === 409 || res.status === 404) reload();
+    const why = res.data?.result === "not-allowed" ? t("Only a draft can be deleted. End it instead.", "يمكن حذف المسودة فقط. أنهِها بدلًا من ذلك.") : movedMeanwhile(t, res);
+    if (why) return void tell({ title: why });
     setErr(res.data?.result === "over" ? t("Its end has passed: edit it and set a new end first.", "انتهى وقتها: عدّلها وحدد نهاية جديدة أولًا.") : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
   };
 
@@ -286,7 +290,13 @@ function PopupRow({ r, shops, past, ring = "", onEdit, onCopy, beforeDelete, onD
             <StartAgain
               note={t(`It shows again from now ${where}. Stores that saw it already won't see it again.`, `ستظهر مجددًا من الآن ${where}. المتاجر التي رأتها لن تراها مجددًا.`)}
               start={async (endsAt) => {
-                const res = await send(`/api/diwan/popups/${r.id}`, "PATCH", { restart: true, endsAt });
+                const res = await send(`/api/diwan/popups/${r.id}`, "PATCH", { restart: true, endsAt, was: wordsOf(r) });
+                const why = movedMeanwhile(t, res);
+                if (why) {
+                  reload();
+                  void tell({ title: why });
+                  return "";
+                }
                 if (!res.ok) return t("It did not start. Try again.", "لم تبدأ. حاول مرة أخرى.");
                 reload();
                 return "";

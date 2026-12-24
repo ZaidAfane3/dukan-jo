@@ -74,9 +74,19 @@ describe("a basket with the old name", () => {
   });
   it("open while he renames: its lines move, two of one size add up, nothing renamed is the same object", () => {
     const products = [{ id: 5, sizes }] as unknown as StoreProduct[];
-    expect(withSizesNow({ "5~red|M": 1, "5|M": 1, "5|Medium": 2, "9": 1 }, products)).toEqual({ "5~red|Medium": 1, "5|Medium": 3, "9": 1 });
+    const red = [{ id: 5, sizes, colours: [{ id: "red" }] }] as unknown as StoreProduct[];
+    expect(withSizesNow({ "5~red|M": 1, "9": 1 }, red)).toEqual({ "5~red|Medium": 1, "9": 1 });
+    expect(withSizesNow({ "5|M": 1, "5|Medium": 2, "9": 1 }, products)).toEqual({ "5|Medium": 3, "9": 1 });
     const same = { "5|Medium": 2, "5|XL": 1 };
     expect(withSizesNow(same, products)).toBe(same);
     expect(withSizesNow(null, products)).toBe(null);
+  });
+  it("open while he takes the sizes or colours off: its lines become the product's one line, whose buttons work", () => {
+    const of = (o: object) => [{ id: 5, quantity: 9, ...o }] as unknown as StoreProduct[];
+    expect(withSizesNow({ "5|M": 1, "5|L": 2, "6|M": 1 }, of({}))).toEqual({ "5": 3, "6|M": 1 });
+    expect(withSizesNow({ "5~red": 1, "5~blue": 1 }, of({ colours: [] }))).toEqual({ "5": 2 });
+    expect(withSizesNow({ "5~red|M": 1, "5~blue|M": 1 }, of({ sizes }))).toEqual({ "5|Medium": 2 });
+    const same = { "5": 2 };
+    expect(withSizesNow(same, of({}))).toBe(same);
   });
 });

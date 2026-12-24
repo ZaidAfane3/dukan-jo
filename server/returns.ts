@@ -1,13 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { PoolClient } from "pg";
+import type { PoolClient, QueryResultRow } from "pg";
 import { cleanPartLines, type PartBack } from "@/components/orderFacts";
 import { lastOrderNumber } from "@/components/orderNumbers";
 import { dataUrlBytes } from "@/components/mediaRules";
 import { lineNames } from "@/components/productWords";
 import { cleanOrder, type Order } from "@/components/records";
 import {
-  cleanReturnLines, cleanStoreReturns, isOpenReturn, lineReturnable, piecesLeft, returnAmount, returnMost, returnNets, returnPart, returnPay, returnReason, returnUntil,
-  RETURN_NOTE_MAX, RETURN_PHOTOS, type ReturnLine, type ReturnPay, type ReturnReason, type ReturnState, type StoreReturns, returnUsed,
+  cleanReturnLines, cleanStoreReturns, isOpenReturn, lineReturnable, piecesLeft, returnAmount, returnHad, returnMost, returnNets, returnPart, returnPay, returnReason, returnUntil,
+  RETURN_NOTE_MAX, RETURN_PHOTOS, type ReturnLine, type ReturnPay, type ReturnReason, type ReturnsSetting, type ReturnState, type StoreReturns, returnUsed,
 } from "@/components/returnRules";
 import { cleanLine, cleanLines, NO_NAME, safeStoredImage, visibleLength } from "@/components/safe";
 import { lineColour, productId, stockNotBack, takeStock, tookColoursOf, type LineColour } from "@/components/safeOrder";
@@ -27,6 +27,7 @@ import { emailNotice, notify } from "./notify";
 import { orderForEmail } from "./orderEmailData";
 import { notePartRefund, noteStockMoves } from "./reportData";
 import { readSetting } from "./settings";
+import { SHOPPER_ORDERS_MAX } from "./shoppers";
 import { syncShopLocked } from "./shops";
 import { changeStatusIn, inTransaction, merchantRow, returnedOf, shopLock, type StatusWas, type StockLine } from "./storeOrders";
 import { parsed } from "./rowValues";
@@ -68,10 +69,12 @@ export async function storeReturns(accountId: string | number, q?: Q): Promise<S
   const c = q ?? ((await db()) as unknown as Q);
   const s = await readSetting("order_returns", c);
   const { rows } = await c.query(`SELECT enabled, days, except_ids, digital FROM store_returns WHERE account_id = $1`, [accountId]);
-  const r = rows[0];
-  if (!r) return { on: s.on, chosen: false, ask: s.ask, days: s.days, except: [], digital: false };
-  return { on: s.on, chosen: true, ask: r.enabled === true, days: Number(r.days), except: ((r.except_ids ?? []) as unknown[]).map(Number), digital: r.digital === true };
+  return choicesOf(s, rows[0]);
 }
+const choicesOf = (s: ReturnsSetting, r: Record<string, unknown> | undefined): StoreReturns & { on: boolean; chosen: boolean } =>
+  r
+    ? { on: s.on, chosen: true, ask: r.enabled === true, days: Number(r.days), except: ((r.except_ids ?? []) as unknown[]).map(Number), digital: r.digital === true }
+    : { on: s.on, chosen: false, ask: s.ask, days: s.days, except: [], digital: false };
 
 export async function saveStoreReturns(accountId: string, body: unknown): Promise<"ok" | "invalid" | "off"> {
   const s = cleanStoreReturns(body);
@@ -110,7 +113,29 @@ async function partsOfOrder(c: Q, accountId: string, source: Source, orderNo: nu
     `SELECT amount, lines, refunded_at FROM order_refunds WHERE account_id = $1 AND source = $2 AND order_no = $3 AND lines IS NOT NULL AND undone_at IS NULL ORDER BY id`,
     [accountId, source, orderNo],
   );
-  return rows.map((r) => ({ at: ms(r.refunded_at) ?? 0, amount: Number(r.amount), lines: cleanPartLines(r.lines) ?? [] }));
+  return rows.map(partOf);
+}
+const partOf = (r: Record<string, unknown>): PartBack => ({ at: ms(r.refunded_at) ?? 0, amount: Number(r.amount), lines: cleanPartLines(r.lines) ?? [] });
+
+/* a customer's order from its row (null: it has no returns, or it isn't there) */
+function storeOrderOf(accountId: string, r: QueryResultRow | undefined, parts: PartBack[]): Found | null {
+  if (!r) return null;
+  const m = merchantRow(r);
+  const order = cleanOrder(JSON.parse(JSON.stringify(m)) as Record<string, unknown>);
+  /* a line the pages could not read would shift the others' places: such an order has no returns */
+  if (!order || (order.items ?? []).length !== m.items.length) return null;
+  return {
+    accountId,
+    source: "store",
+    orderNo: Number(r.number),
+    storeOrderId: String(r.id),
+    order: { ...order, channel: 1, payment: m.payment as CountedOrder["payment"] },
+    raw: m.items as unknown[],
+    stockTaken: r.stock_taken === true,
+    delivered: r.status === "delivered" ? ms(r.delivered_at ?? r.first_delivered_at ?? r.updated_at) : null,
+    mail: !!String(r.customer_email ?? "").trim(),
+    parts,
+  };
 }
 
 /** An order of the store, by its number: a customer's (store_orders), or one the merchant added himself. `lock`: its row is
@@ -118,31 +143,15 @@ async function partsOfOrder(c: Q, accountId: string, source: Source, orderNo: nu
 async function findOrder(c: Q, accountId: string, source: Source, orderNo: number, lock = false): Promise<Found | null> {
   /* a number no order can have (past the column's range, below 1): none, never a database error */
   if (!lastOrderNumber(orderNo)) return null;
-  const base = { accountId, source, orderNo };
   if (source === "store") {
     const { rows } = await c.query(`SELECT * FROM store_orders WHERE account_id = $1 AND number = $2${lock ? " FOR UPDATE" : ""}`, [accountId, orderNo]);
-    const r = rows[0];
-    if (!r) return null;
-    const m = merchantRow(r);
-    const order = cleanOrder(JSON.parse(JSON.stringify(m)) as Record<string, unknown>);
-    /* a line the pages could not read would shift the others' places: such an order has no returns */
-    if (!order || (order.items ?? []).length !== m.items.length) return null;
-    return {
-      ...base,
-      storeOrderId: String(r.id),
-      order: { ...order, channel: 1, payment: m.payment as CountedOrder["payment"] },
-      raw: m.items as unknown[],
-      stockTaken: r.stock_taken === true,
-      delivered: r.status === "delivered" ? ms(r.delivered_at ?? r.first_delivered_at ?? r.updated_at) : null,
-      mail: !!String(r.customer_email ?? "").trim(),
-      parts: await partsOfOrder(c, accountId, source, orderNo),
-    };
+    return storeOrderOf(accountId, rows[0], rows[0] ? await partsOfOrder(c, accountId, source, orderNo) : []);
   }
   const list = parsed(await savedValue(c, accountId, "seen-orders"));
   const x = (Array.isArray(list) ? list : []).find((o) => isObj(o) && Number(o.id) === orderNo && o.channel !== 1) as Record<string, unknown> | undefined;
   const order = x ? cleanOrder(x) : null;
   if (!order) return null;
-  return { ...base, storeOrderId: null, order, raw: [], stockTaken: false, delivered: order.status === "delivered" ? order.doneAt ?? order.created : null, mail: false, parts: await partsOfOrder(c, accountId, source, orderNo) };
+  return { accountId, source, orderNo, storeOrderId: null, order, raw: [], stockTaken: false, delivered: order.status === "delivered" ? order.doneAt ?? order.created : null, mail: false, parts: await partsOfOrder(c, accountId, source, orderNo) };
 }
 
 /* what each product is now (its kind), for the ones that can't be returned */
@@ -166,7 +175,14 @@ async function customerOrder(c: Q, o: Found): Promise<CustomerOrder> {
   /* one after the other: `c` can be a transaction's own connection, which runs one query at a time */
   const s = await storeReturns(o.accountId, c);
   const kinds = await kindsOf(c, o.accountId);
-  const got = await c.query(`SELECT status, opened_by, lines, reason, refuse_reason, amount, pay, created_at, refunded_at FROM order_returns WHERE account_id = $1 AND source = $2 AND order_no = $3 ORDER BY id DESC LIMIT 50`, [o.accountId, o.source, o.orderNo]);
+  const got = await c.query(`SELECT ${RETURN_COLS} FROM order_returns WHERE account_id = $1 AND source = $2 AND order_no = $3 ORDER BY id DESC LIMIT 50`, [o.accountId, o.source, o.orderNo]);
+  return customerView(o, s, kinds, got.rows);
+}
+const RETURN_COLS = "status, opened_by, lines, reason, refuse_reason, amount, pay, created_at, refunded_at";
+
+/* what a customer may do with an order, and its returns (`rows`: newest first): the one place that says it, for the return
+   page, a new request, the "delivered" email and his orders page */
+function customerView(o: Found, s: StoreReturns & { on: boolean }, kinds: ReadonlyMap<number, unknown>, rows: QueryResultRow[]): CustomerOrder {
   const left = leftOf(o);
   const lines = (o.order.items ?? []).map((l, i): CustomerLine => {
     const raw = isObj(o.raw[i]) ? (o.raw[i] as Record<string, unknown>) : {};
@@ -188,7 +204,7 @@ async function customerOrder(c: Q, o: Found): Promise<CustomerOrder> {
   const is = o.order.status;
   const state: CustomerOrder["state"] = !s.on
     ? "off"
-    : got.rows.some((r) => isOpenReturn(r.status as ReturnState))
+    : rows.some((r) => isOpenReturn(r.status as ReturnState))
       ? "open"
       : is === "refunded" || is === "cancelled"
         ? is
@@ -196,7 +212,7 @@ async function customerOrder(c: Q, o: Found): Promise<CustomerOrder> {
           ? "off"
           : o.delivered === null
             ? "not-delivered"
-            : returnUsed(got.rows as { status: ReturnState }[], "customer")
+            : returnUsed(rows as { status: ReturnState }[], "customer")
               ? "many"
               : Date.now() >= (until as number)
                 ? "late"
@@ -212,7 +228,7 @@ async function customerOrder(c: Q, o: Found): Promise<CustomerOrder> {
     lines,
     returns: !s.on
       ? []
-      : got.rows.map((r) => ({
+      : rows.map((r) => ({
           status: r.status as ReturnState,
           lines: (cleanReturnLines(r.lines) ?? []).map(({ i, q }) => ({ i, q })),
           reason: returnReason(r.reason) ?? "other",
@@ -221,6 +237,61 @@ async function customerOrder(c: Q, o: Found): Promise<CustomerOrder> {
           ...(r.status === "refunded" ? { amount: Number(r.amount), refunded: ms(r.refunded_at) ?? 0, ...(returnPay(r.pay) ? { pay: returnPay(r.pay) as ReturnPay } : {}) } : {}),
         })),
   };
+}
+
+/** What his orders page says of an order's return: he can ask for one now, or the one it has and the money it gave back */
+export type OrderReturn = "ask" | { status: ReturnState; amount?: number };
+
+/** The return of each of a shopper's orders, by the order's key on his page (its store's link and its number:
+    shoppers.ts ShopperOrder); one that has none and can't be asked for is left out */
+export async function returnsOfShopper(hash: string): Promise<Map<string, OrderReturn>> {
+  const out = new Map<string, OrderReturn>();
+  const c = (await db()) as unknown as Q;
+  const setting = await readSetting("order_returns", c);
+  if (!hash || !setting.on) return out;
+  /* (only a delivered order can be asked about, and any may have one) */
+  const { rows } = await c.query(
+    `SELECT o.*, s.slug AS store_slug FROM store_orders o JOIN shops s ON s.account_id = o.account_id AND s.status <> 'suspended'
+      WHERE o.shopper_hash = $1 AND (o.status = 'delivered' OR EXISTS (SELECT 1 FROM order_returns r WHERE r.account_id = o.account_id AND r.source = 'store' AND r.order_no = o.number))
+      ORDER BY o.created_at DESC LIMIT ${SHOPPER_ORDERS_MAX}`,
+    [hash],
+  );
+  if (!rows.length) return out;
+  const at = (r: QueryResultRow) => `${r.account_id}|${r.order_no}`;
+  const group = (list: QueryResultRow[]) => {
+    const m = new Map<string, QueryResultRow[]>();
+    for (const r of list) m.set(at(r), [...(m.get(at(r)) ?? []), r]);
+    return m;
+  };
+  const his = [rows.map((r) => r.account_id), rows.map((r) => r.number)];
+  const mine = `source = 'store' AND (account_id, order_no) IN (SELECT * FROM unnest($1::bigint[], $2::int[]))`;
+  const [parts, returns, chosen] = await Promise.all([
+    c.query(`SELECT account_id, order_no, amount, lines, refunded_at FROM order_refunds WHERE ${mine} AND lines IS NOT NULL AND undone_at IS NULL ORDER BY id`, his),
+    c.query(`SELECT account_id, order_no, ${RETURN_COLS} FROM order_returns WHERE ${mine} ORDER BY id DESC`, his),
+    c.query(`SELECT account_id, enabled, days, except_ids, digital FROM store_returns WHERE account_id = ANY($1::bigint[])`, [his[0]]),
+  ]);
+  const [partsBy, returnsBy] = [group(parts.rows), group(returns.rows)];
+  const kinds = new Map<string, Map<number, unknown>>();
+  for (const r of rows) {
+    const id = String(r.account_id);
+    const k = `${id}|${r.number}`;
+    const o = storeOrderOf(id, r, (partsBy.get(k) ?? []).map(partOf));
+    if (!o) continue;
+    const s = choicesOf(setting, chosen.rows.find((x) => String(x.account_id) === id));
+    const view = (of: ReadonlyMap<number, unknown>) => customerView(o, s, of, returnsBy.get(k) ?? []);
+    let v = view(new Map());
+    /* (what each product is only ever takes a line out: a store's products are read once, and only when they decide) */
+    if (v.state === "ok") {
+      const what = kinds.get(id) ?? (await kindsOf(c, id));
+      kinds.set(id, what);
+      v = view(what);
+    }
+    const had = returnHad(v.returns);
+    const key = `${r.store_slug}-${o.orderNo}`;
+    if (had) out.set(key, { status: had.status, ...(had.amount === undefined ? {} : { amount: had.amount }) });
+    else if (v.state === "ok") out.set(key, "ask");
+  }
+  return out;
 }
 
 const tokenHash = (t: string) => createHash("sha256").update(`order-return:${t}`).digest("hex");

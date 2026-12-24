@@ -13,10 +13,10 @@ PostgreSQL.
   the default) and English (`/en/...`).
 - **Return requests** («طلبات الإرجاع», `/orders/returns`, every plan): a customer asks to return products of a delivered
   order from the store's own return page (`/<store>?account=returns`, open while the store is paused too): signed in, by the private link in the order's
-  "delivered" email (`/return#r=...`, which finds the store by itself, so it survives a changed store link), or with a code sent to the email saved on the order. An order has one return (one closed because the order left Delivered doesn't count). The merchant accepts or refuses, marks the
+  "delivered" email (`/return#r=...`, which finds the store by itself, so it survives a changed store link), or with a code sent to the email saved on the order. An order has one return (one closed because the order left Delivered doesn't count); the customer's orders page shows its state and the money given back. The merchant accepts or refuses, marks the
   product received (back in stock, unless he switches a damaged one off) and records the money he returned by CliQ or cash; Bastah never
-  holds it. Part refunds go in `order_refunds`, so reports and the wallet subtract only what came back; the order becomes
-  Refunded once everything did. Rules in `components/returnRules.ts`, server in `server/returns.ts`; Diwan > Settings can
+  holds it. Part refunds go in `order_refunds`: reports subtract only what came back, and the wallet keeps the sale whole and
+  says on its row how much was given back; the order becomes Refunded once everything did. Rules in `components/returnRules.ts`, server in `server/returns.ts`; Diwan > Settings can
   switch it off and sets what a store starts with.
 - **Sign-up and setup:** account (email or phone, optional 2-step code), store setup and onboarding.
 - **Merchant dashboard:** orders (board, archive, invoices, return requests), products, wallet (what customers paid by way to pay, and the Bastah Card),
@@ -166,7 +166,7 @@ starts from it. `loadConfig()` in `components/storefront/storage.ts` picks a sto
 | --- | --- |
 | `/design?template=1` | Diwan's editor for the starter template. Save keeps it for all new stores; "Restore main design" clears it, so new stores go back to the original. |
 | `/design` | The store designer for the current store. |
-| `/design?theme=<id>` | The designer with a theme from the theme store loaded, free to edit. Nothing is kept until Save. |
+| `/design?theme=<id>` | The designer with a theme from the theme store loaded, free to edit. Nothing goes on the store until Save. |
 | `/store?theme=<id>` / `/store?original=1` | A theme / the original design, with sample products. |
 
 **Themes** are separate from the template. A theme is a function that builds a store design (the same JSON the designer

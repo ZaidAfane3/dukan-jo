@@ -12,7 +12,7 @@ import { LEVEL_NAMES, SHIP_LEVELS, type LegalPage, type ShipLevel } from "../diw
 import { CountUp, hourWords, SpeedArt, SpeedChoice } from "../ShipSpeed";
 import { jordanMobile } from "../phone";
 import { lineName } from "../productWords";
-import { checkCheckout, isCity, pickedIn, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, colourName, type CheckoutField, type CheckoutValue, type Fulfil, type PricedLine, sizeNow } from "../safeOrder";
+import { checkCheckout, isCity, pickedIn, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, colourName, type CheckoutField, type CheckoutValue, type Fulfil, type PricedLine, lineNow, sizeNow } from "../safeOrder";
 import { cleanCoupon, COUPON_CODE, discountType, type Coupon, type CouponRefusal } from "../records";
 import { appliedLabel, moreForFree, priceDiscounts, runningNextCoupon, sentDiscounts, type DiscountInput } from "../discounts";
 import { loadDiscounts } from "../freeDeliveryStore";
@@ -290,8 +290,12 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const linesNow = useRef<Record<Checkout, Line[]>>({ basket: [], quick: [] });
   linesNow.current[which] = lines;
   /* what is in the basket against what the store can sell now: each line it lost or cut */
-  /* (`idIn`: a line's entry as the answer has it: a size renamed since this page opened has its new name there) */
-  const idIn = (sizes: unknown) => (l: Line) => ofLine({ ...l, size: sizeNow(sizes, l.p.id, l.size) });
+  /* (`idIn`: a line's entry as the answer has it: a size renamed since this page opened has its new name there, and a
+     product no longer sold in sizes or colours has none) */
+  const idIn = (sizes: unknown, items: readonly PricedLine[]) => (l: Line) => {
+    const it = items.find((x) => x.id === l.p.id);
+    return lineId({ id: l.p.id, size: it && !it.size ? "" : sizeNow(sizes, l.p.id, l.size), colour: it && !it.colour ? "" : l.colour });
+  };
   const lostOf = (fresh: Map<string, number>, id: (l: Line) => string): LostLine[] =>
     lines.flatMap((l) => {
       const q = fresh.get(id(l)) ?? 0;
@@ -341,6 +345,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      got no answer never answers the basket's order, nor the other way round. A "Buy it now" of another product is another
      purchase (`of`): the first one's keys are never sent with it, they are only asked about once it is in. */
   const memory = useRef<Record<Checkout, { attempt: Attempt | null; previous: SentKey[] }>>({ basket: { attempt: null, previous: [] }, quick: { attempt: null, previous: [] } });
+  /* whether two of them are of the same product: its size may have a new name since, or it is no longer sold in sizes or
+     colours (safeOrder lineNow) */
+  const ofNow = (of: string) => {
+    const [, id, size, colour] = /^(-?\d+)\|([^]*)\|([a-z0-9]*)$/.exec(of) ?? [];
+    return id ? lineId({ id: Number(id), ...lineNow(products.find((p) => p.id === Number(id)), { size, colour }) }) : of;
+  };
+  const sameOf = (a: string, b: string) => ofNow(a) === ofNow(b);
   /* the keys of the earlier sends of this checkout that got no answer: the order that was on its way when the page was
      reloaded, and a send that timed out (both tries) before he changed something small and pressed Place again. Sent
      along (`previous`) until an order is in, so if one of them got in it is the answer even when the order changed
@@ -822,7 +833,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     setView(shownIn, shownIn === done ? { placed: order, step: "done", sendErr: "", lost: [], changed: false } : { placed: order, step: "done" });
     /* (a "Buy it now" of another product stays: it is not known to be in) */
     const m = memory.current[done];
-    memory.current[done] = { attempt: m.attempt?.of === of ? null : m.attempt, previous: m.previous.filter((k) => k.of !== of) };
+    memory.current[done] = { attempt: m.attempt && sameOf(m.attempt.of, of) ? null : m.attempt, previous: m.previous.filter((k) => !sameOf(k.of, of)) };
     keepAttempt(orderTo ?? "", done, memory.current[done].attempt, memory.current[done].previous);
     /* the order ended this basket's cart on the server: the next basket is a new one ("Buy it now" leaves the basket's) */
     if (done === "basket") serverCart.restart();
@@ -863,7 +874,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     const of = mine === "quick" ? lines.map(ofLine).join() : "";
     if (m.attempt?.fp !== fp) m.attempt = { key: checkoutKey(), of, fp };
     const attempt = m.attempt;
-    const prev = m.previous.filter((k) => k.of === of && k.key !== attempt.key).map((k) => k.key);
+    const prev = m.previous.filter((k) => sameOf(k.of, of) && k.key !== attempt.key).map((k) => k.key);
     keepAttempt(orderTo ?? "", mine, attempt, m.previous);
     if (mine === "basket") keepNow(orderTo ?? "", mine, choicesNow);
     /* one send, given up after a while; with no answer at all it is sent once more with the same key (if the first one
@@ -924,7 +935,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
        else of its answer, and it never comes back */
     const live = mine === "basket" || (quickNow.current && runs.current.quick === run);
     if (j.result === "ok" && j.order) {
-      const others = m2.previous.filter((k) => k.of !== of);
+      const others = m2.previous.filter((k) => !sameOf(k.of, of));
       shownPlaced(j.order, sent.phone, sent.email, pay, mine, of, live, lines.map((l) => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: priceAt(l.p), ...(l.size ? { size: l.size } : {}), ...(((c) => (c ? { colour: { id: c.id, ar: c.ar, en: c.en, hex: c.hex } } : {}))(colourOfLine(l))) })));
       /* an earlier "Buy it now" of something else that got no answer: did it get in too? Its own thank-you waits in the
          cart (never over this one's, waiting there because it was closed) */
@@ -935,7 +946,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (j.result === "changed" && Array.isArray(j.items)) {
       /* the cart as the store can sell it now: quantities cut to the stock, sold out products out, today's prices */
       const fresh = new Map(j.items.map((it) => [lineId(it), it.qty]));
-      const answeredAs = idIn(j.sizes);
+      const answeredAs = idIn(j.sizes, j.items);
       setLost(lostOf(fresh, answeredAs));
       /* (only the lines it could not keep, and never more than he has now: he may have changed the basket meanwhile) */
       lines.forEach((l) => {
@@ -1197,10 +1208,12 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     const why = asked.result === "refused" ? asked.code : undefined;
     const said = asked.result === "refused" ? asked.said : undefined;
     if (why === "lines") {
-      const fresh = new Map((Array.isArray(said?.items) ? (said.items as PricedLine[]) : []).map((it) => [lineId(it), it.qty]));
-      const answeredAs = idIn(said?.sizes);
+      const left = Array.isArray(said?.items) ? (said.items as PricedLine[]) : [];
+      const fresh = new Map(left.map((it) => [lineId(it), it.qty]));
+      const answeredAs = idIn(said?.sizes, left);
       setLost(lostOf(fresh, answeredAs));
-      lines.forEach((l) => setQty(l.p, fresh.get(answeredAs(l)) ?? 0, l.size, l.colour));
+      /* (two lines that are one now both match it: never more than each had) */
+      lines.forEach((l) => setQty(l.p, Math.min(l.qty, fresh.get(answeredAs(l)) ?? 0), l.size, l.colour));
       setChanged(true);
       setStep("cart");
     } else if (why === "coupon") {

@@ -21,7 +21,7 @@ import { imageRules } from "../safe";
 import { colourName } from "../safeOrder";
 import { lineName } from "../productWords";
 import { dateText } from "../jordanTime";
-import { RETURN_NOTE_MAX, RETURN_PHOTOS, RETURN_REASONS, type ReturnReason, type ReturnState } from "../returnRules";
+import { RETURN_NOTE_MAX, RETURN_PHOTOS, RETURN_REASONS, returnHad, type ReturnReason, type ReturnState } from "../returnRules";
 import { daysWords, RETURN_REASON_WORDS, RETURN_STATE_CUSTOMER } from "../returnsContent";
 import type { CustomerOrder } from "@/server/returns";
 import { useStoreTone } from "./storeTone";
@@ -34,6 +34,7 @@ export type ReturnPolicy = { title: string; text: string } | null;
 const W = {
   ar: {
     title: "طلب إرجاع",
+    yours: "حالة الإرجاع",
     back: "العودة إلى المتجر",
     loading: "جارٍ التحميل…",
     find: "اكتب رقم طلبك، ويصل رمز إلى البريد الذي طلبت به.",
@@ -103,6 +104,7 @@ const W = {
   },
   en: {
     title: "Request a return",
+    yours: "Your return",
     back: "Back to the store",
     loading: "Loading…",
     find: "Type your order number, and a code goes to the email you ordered with.",
@@ -284,7 +286,7 @@ export function ReturnRequest({ slug, lang, prices, compact, policy, onClose }: 
           {w.back}
         </button>
       )}
-      <h1 className="mb-5 text-3xl font-extrabold text-[var(--sf-title,var(--sf-text))]" style={{ fontFamily: "var(--sf-heading)" }}>{w.title}</h1>
+      <h1 className="mb-5 text-3xl font-extrabold text-[var(--sf-title,var(--sf-text))]" style={{ fontFamily: "var(--sf-heading)" }}>{state === "order" && order && returnHad(order.returns) ? w.yours : w.title}</h1>
       {state === "loading" ? (
         <p role="status" className="py-12 text-center text-sm opacity-60">{w.loading}</p>
       ) : state === "net" || state === "slow" ? (

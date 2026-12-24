@@ -475,6 +475,27 @@ describe("themes", () => {
     expect(all()).toEqual(saw);
   });
 
+  it("a draft kept before 24 Dec 2026 (no word on whether he saved it) gives way to the theme, whichever way it is put on; his unsaved work does not", async () => {
+    const ways: [string, Partial<ThemesValue>, object][] = [
+      ["use", {}, { id: "mada", config: NEXT }],
+      ["customize", {}, { id: "mada", copy: { id: NEW, name: "Mada (my copy)", look: lookOf(NEXT) }, config: NEXT }],
+      ["reset", { custom: [mine(NEW, "Copy", "mada")], active: NEW }, { id: NEW, look: lookOf(NEXT), config: NEXT }],
+      ["remove", { custom: [mine(NEW, "Mine")], active: NEW }, { id: NEW, config: NEXT }],
+      ["leave", { active: "lamma" }, { id: "lamma", copy: { id: NEW, name: "Lamma (my copy)", look: lookOf(DRAFT) }, config: NEXT }],
+    ];
+    for (const [op, themes, parts] of ways) {
+      const put_ = async () => {
+        put("themes", themesNow(themes));
+        await did({ op, kind: "themes", v: on(), ...parts } as DesignOp, ["draft", "themes"]);
+        return [nameOf(kept().config), value("draft").work && nameOf(unsaved().config)];
+      };
+      saved["seen-design-draft"] = JSON.stringify({ config: DRAFT });
+      expect(await put_(), op).toEqual(["next", null]);
+      draft({ config: DRAFT }, { config: WORK });
+      expect(await put_(), op).toEqual(["next", "work"]);
+    }
+  });
+
   it("an Undo after a newer change is refused, and so is one that brings back a paid theme he did not buy", async () => {
     live();
     put("themes", themesNow({ active: "lamma" }));

@@ -12,11 +12,14 @@ import { STAFF_TEXT } from "@/components/limits";
 
 export const dynamic = "force-dynamic";
 
+/* the fields the page sends as `was`, kept from any other change until the transaction ends */
+const FIELDS = `SELECT name, description, price::float AS price, version, developer_id::text AS "developerId" FROM marketplace_items WHERE id = $1 FOR UPDATE`;
+
 /* Changes an item, one of two ways:
      { status, note }                                         moves it to its next step (only the steps NEXT allows), with the reviewer's note
      { name, description, price, version, developerId }       edits what it is
-   `from` (a step: the one the page showed) and `was` (an edit: the fields the form was filled from) refuse a change made
-   over another staff member's.
+   `from` (a step: the one the page showed) and `was` (an edit: the fields the form was filled from; approving or putting
+   live: the fields the page showed) refuse a change made over another staff member's.
    Answers: "ok", "invalid", "step" (that step can't follow this one, or it is no longer at `from`), "changed" (409, with the
    fields saved now), "missing". */
 export const PATCH = staffRoute("marketplace", async (req: NextRequest, me, { params }) => {
@@ -36,12 +39,18 @@ export const PATCH = staffRoute("marketplace", async (req: NextRequest, me, { pa
     if (body.from !== undefined && body.from !== was.status) return answer({ result: "step" }, 409);
     if (!(NEXT[was.status as ItemStatus] ?? []).includes(to)) return answer({ result: "step" }, 409);
     const note = cleanLine(body.note ?? "", STAFF_TEXT.itemText);
-    /* only moves on when nobody moved it meanwhile */
-    const { rowCount } = await pool.query(
-      `UPDATE marketplace_items SET status = $2, note = $3, reviewed_by = $4, updated_at = now() WHERE id = $1 AND status = $5`,
-      plainParams([id, to, note, me.id, was.status]),
-    );
-    if (!rowCount) return answer({ result: "step" }, 409);
+    const out = await inTransaction(async (c) => {
+      const now = (await c.query(FIELDS, [id])).rows[0];
+      if (now && (to === "approved" || to === "live") && changedMeanwhile(body.was, now)) return { now };
+      /* only moves on when nobody moved it meanwhile */
+      const { rows } = await c.query(
+        `UPDATE marketplace_items SET status = $2, note = $3, reviewed_by = $4, updated_at = now() WHERE id = $1 AND status = $5 RETURNING id`,
+        plainParams([id, to, note, me.id, was.status]),
+      );
+      return { moved: rows.length > 0 };
+    });
+    if (out.now) return answer({ result: "changed", now: out.now }, 409);
+    if (!out.moved) return answer({ result: "step" }, 409);
     await audit(req, me.id, "marketplace.item_status", { type: "marketplace_item", id }, note || null, { name: was.name, before: was.status, after: to });
     return answer({ result: "ok" });
   }
@@ -50,10 +59,7 @@ export const PATCH = staffRoute("marketplace", async (req: NextRequest, me, { pa
   if (!f) return answer({ result: "invalid" }, 400);
   if (f.developerId && !(await pool.query(`SELECT 1 FROM developers WHERE id = $1`, [f.developerId])).rowCount) return answer({ result: "invalid" }, 400);
   const out = await inTransaction(async (c) => {
-    const { rows } = await c.query(
-      `SELECT name, description, price::float AS price, version, developer_id::text AS "developerId" FROM marketplace_items WHERE id = $1 FOR UPDATE`,
-      [id],
-    );
+    const { rows } = await c.query(FIELDS, [id]);
     if (!rows[0]) return null;
     if (changedMeanwhile(body.was, rows[0])) return { now: rows[0], saved: false };
     await c.query(
