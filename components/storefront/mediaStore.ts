@@ -10,7 +10,7 @@ import { isMediaUrl } from "../safe";
    the server (signed out, the tour). A signed-in store keeps it on Bastah's server instead, and the design names it by
    its address ("/media/<id>", see components/media.ts sendBackground). useMediaUrl shows both. */
 
-const DB = "dukkan-media";  /* kept through the Bastah rename (legacyNames.ts): a new name would be a new, empty database in every browser */
+const DB = "dukkan-media";  /* kept through the Bastah rename: a new name would be a new, empty database in every browser */
 const STORE = "media";
 
 function open(): Promise<IDBDatabase> {

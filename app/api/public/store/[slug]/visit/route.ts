@@ -1,4 +1,3 @@
-import { readCookie } from "@/components/legacyNames";
 import { NextResponse, type NextRequest } from "next/server";
 import { currentAccount, readJson, sameOrigin, storeForLimits, storeKey, tooMany, tooManyFor } from "@/server/auth";
 import { STAFF_COOKIE } from "@/server/staff";
@@ -23,7 +22,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
   const p = await ctx.params;
   try {
     if (!sameOrigin(req) || isPrefetch(req) || isBot(req.headers.get("user-agent") ?? "")) return done();
-    if (readCookie(req.cookies, STAFF_COOKIE)) return done();
+    if (req.cookies.get(STAFF_COOKIE)?.value) return done();
     /* per visitor: a person opens far fewer pages than this */
     if (tooMany(req, "store-visit", 120, 10)) return done();
     const slug = String(p.slug ?? "").toLowerCase().slice(0, 64);

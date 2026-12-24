@@ -1,4 +1,3 @@
-import { readCookie } from "@/components/legacyNames";
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -19,7 +18,7 @@ export const metadata: Metadata = {
 /* Every Diwan page sits behind this check, on the server: a staff session that passed the 2-step code. The data
    itself comes from /api/diwan/... routes, which check again (and check the role). */
 export default async function DiwanLayout({ children }: { children: React.ReactNode }) {
-  const s = await staffFromToken(readCookie(await cookies(), STAFF_COOKIE));
+  const s = await staffFromToken((await cookies()).get(STAFF_COOKIE)?.value);
   if (!s || !s.verified) {
     /* back to the page asked for after signing in (the middleware hands it on; safeNext keeps it inside Diwan) */
     const next = safeNext((await headers()).get("x-diwan-page"));

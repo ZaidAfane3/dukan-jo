@@ -6,7 +6,6 @@ import { BuildTimeLogger } from "@/components/BuildTimeLogger";
 import { DemoBoot, DemoRemount } from "@/components/DemoBoot";
 import { FieldCheck } from "@/components/FieldCheck";
 import { langAddressScript } from "@/components/langAddress";
-import { legacyStorageScript } from "@/components/legacyNames";
 import { loadFailScript } from "@/components/loadFailScript";
 import { PrefsProvider } from "@/components/Prefs";
 import { PressFeel } from "@/components/PressFeel";
@@ -81,8 +80,6 @@ export default function RootLayout({
   return (
     <html lang="ar" dir="rtl" suppressHydrationWarning>
       <head>
-        {/* first of all: the browser's "dukkan-" keys get their "bastah-" names before any of the site's code reads them (legacyNames.ts) */}
-        <script dangerouslySetInnerHTML={{ __html: legacyStorageScript }} />
         <script dangerouslySetInnerHTML={{ __html: initScript }} />
         {/* one reload, then Bastah's error page, when the page's own code or styles fail to arrive on a full load */}
         <script dangerouslySetInnerHTML={{ __html: loadFailScript }} />

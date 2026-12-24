@@ -1,4 +1,3 @@
-import { readCookie } from "@/components/legacyNames";
 import { can } from "@/components/diwan/perms";
 import { STAFF_COOKIE, staffFromToken, staffRoute } from "@/server/staff";
 import { eventStream } from "@/server/ticketEvents";
@@ -15,7 +14,7 @@ export const GET = staffRoute("tickets", async (req, staff) =>
     `s:${staff.id}`,
     (e) => e.k === "merchant",
     async () => {
-      const s = await staffFromToken(readCookie(req.cookies, STAFF_COOKIE), { touch: false });
+      const s = await staffFromToken(req.cookies.get(STAFF_COOKIE)?.value, { touch: false });
       return !!s?.verified && s.id === staff.id && can(s, "tickets");
     },
   ),

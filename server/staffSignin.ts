@@ -1,4 +1,3 @@
-import { readCookie, setCookie } from "@/components/legacyNames";
 import { createHash, randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { secureCookies } from "./auth";
@@ -64,13 +63,13 @@ export async function startSignin(res: NextResponse, req: NextRequest, staffId: 
     [tokenHash(token), staffId, passwordHash, WAIT_MINUTES],
   );
   if (!r.rowCount) return null;
-  setCookie(req, res, WAIT_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: WAIT_PATH, maxAge: WAIT_MINUTES * 60 });
+  res.cookies.set(WAIT_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: WAIT_PATH, maxAge: WAIT_MINUTES * 60 });
   return signinRef(tokenHash(token));
 }
 
 /** The sign-in this browser is waiting to finish, or null (none, ran out, the password changed, access taken away) */
 export async function waitingSignin(req: NextRequest): Promise<WaitingSignin | null> {
-  const token = readCookie(req.cookies, WAIT_COOKIE);
+  const token = req.cookies.get(WAIT_COOKIE)?.value;
   if (!token || token.length > 100) return null;
   const { rows } = await (await db()).query(
     `SELECT w.staff_id, w.password_hash, s.email, s.lang, s.must_change_password, s.email_confirmed_at IS NOT NULL AS confirmed
@@ -95,7 +94,7 @@ export async function waitingSignin(req: NextRequest): Promise<WaitingSignin | n
 /** Ends the waiting sign-in (a code finishes it once: true only for the request that ended it) and clears its cookie */
 export async function endSignin(res: NextResponse, req: NextRequest, hash: string): Promise<boolean> {
   const r = await (await db()).query(`DELETE FROM staff_signins WHERE token_hash = $1`, [hash]);
-  setCookie(req, res, WAIT_COOKIE, "", { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: WAIT_PATH, maxAge: 0 });
+  res.cookies.set(WAIT_COOKIE, "", { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: WAIT_PATH, maxAge: 0 });
   return r.rowCount === 1;
 }
 
@@ -195,7 +194,7 @@ export const DEVICE_COOKIE = "bastah-diwan-device";
 const DEVICE_DAYS = 365;
 const DEVICE_MAX = 10;
 const deviceHash = (req: NextRequest): string | null => {
-  const t = readCookie(req.cookies, DEVICE_COOKIE);
+  const t = req.cookies.get(DEVICE_COOKIE)?.value;
   return t && t.length <= 100 ? tokenHash(t) : null;
 };
 
@@ -218,7 +217,7 @@ export async function rememberDevice(res: NextResponse, req: NextRequest, staffI
        SELECT token_hash FROM staff_devices WHERE staff_id = $1 ORDER BY last_used_at DESC, created_at DESC OFFSET $2)`,
     [staffId, DEVICE_MAX],
   );
-  setCookie(req, res, DEVICE_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: WAIT_PATH, maxAge: DEVICE_DAYS * 86400 });
+  res.cookies.set(DEVICE_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: WAIT_PATH, maxAge: DEVICE_DAYS * 86400 });
 }
 
 /** True when this browser is remembered for this member, whose password was just checked against `passwordHash`: not run

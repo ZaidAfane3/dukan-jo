@@ -45,8 +45,6 @@ const ID_KEY = "bastah-tab-id";
 /* the id of the page using ID_KEY now, until it leaves (see the copy of a tab above) */
 const ALIVE_KEY = "bastah-tab-alive";
 const LEASE_PREFIX = "bastah-tab-";
-/* the lease cookies' name before the Bastah rename (legacyNames.ts): a lease under it is still honoured until it ends */
-const OLD_LEASE_PREFIX = "dukkan-tab-";
 /* a short hash of the account's email, so the cookie's name says nothing about whose it is (FNV-1a) */
 function shortHash(text: string): string {
   let h = 0x811c9dc5;
@@ -123,9 +121,7 @@ function readLease(): Lease | null {
   if (!account) return null;
   try {
     const name = `${leaseCookie(account)}=`;
-    const oldName = OLD_LEASE_PREFIX + name.slice(LEASE_PREFIX.length);
-    const all = document.cookie.split("; ");
-    const raw = (all.find((c) => c.startsWith(name)) ?? all.find((c) => c.startsWith(oldName)))?.slice(name.length);
+    const raw = document.cookie.split("; ").find((c) => c.startsWith(name))?.slice(name.length);
     const [id, at, left] = (raw ?? "").split(".");
     return id && Number.isFinite(Number(at)) ? { id, at: Number(at), left: left === "1" || left === "2", took: left === "2" } : null;
   } catch {
@@ -138,8 +134,6 @@ function writeLease(l: Lease | null) {
   try {
     const value = l ? `${l.id}.${l.at}.${l.took ? 2 : l.left ? 1 : 0}` : "";
     document.cookie = `${leaseCookie(account)}=${value}; path=/; max-age=${l ? 3600 : 0}; samesite=strict`;
-    const old = OLD_LEASE_PREFIX + leaseCookie(account).slice(LEASE_PREFIX.length);
-    if (document.cookie.split("; ").some((c) => c.startsWith(`${old}=`))) document.cookie = `${old}=; path=/; max-age=0; samesite=strict`;
   } catch {
     /* cookies blocked: nothing is held back (see storageWorks) */
   }
@@ -191,7 +185,6 @@ export function decideTab() {
   if (state !== "off" && account === me) return;
   if (state !== "off") goOff();
   account = me;
-  forgetOldLease(me);
   myId = tabId();
   listen();
   const l = readLease();
@@ -408,25 +401,13 @@ const expire = (name: string) => {
   document.cookie = `${name}=; path=/; max-age=0; samesite=strict`;
 };
 
-/* the lease cookie as it was named before (with the email in its name): removed */
-function forgetOldLease(a: string) {
-  try {
-    for (const p of [LEASE_PREFIX, OLD_LEASE_PREFIX]) {
-      const old = `${p}${encodeURIComponent(a)}`;
-      if (document.cookie.split("; ").some((c) => c.startsWith(`${old}=`))) expire(old);
-    }
-  } catch {
-    /* cookies blocked */
-  }
-}
-
-/* every tab lease of this browser, of any account, by either name */
+/* every tab lease of this browser, of any account */
 function forgetLeases() {
   try {
     document.cookie
       .split("; ")
       .map((c) => c.slice(0, c.indexOf("=")))
-      .filter((n) => n.startsWith(LEASE_PREFIX) || n.startsWith(OLD_LEASE_PREFIX))
+      .filter((n) => n.startsWith(LEASE_PREFIX))
       .forEach(expire);
   } catch {
     /* cookies blocked */

@@ -1,4 +1,3 @@
-import { readCookie } from "@/components/legacyNames";
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { answer, checkPassword, clearFailures, failedTooOften, noteFailure, tooMany, tooManyFor, visitorIp } from "./auth";
@@ -19,7 +18,7 @@ import { PASSWORD } from "@/components/safe";
 export const CONFIRM_MINUTES = 10;
 const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
 const tokenOf = (req: NextRequest) => {
-  const t = readCookie(req.cookies, STAFF_COOKIE);
+  const t = req.cookies.get(STAFF_COOKIE)?.value;
   return t && t.length <= 100 ? t : null;
 };
 

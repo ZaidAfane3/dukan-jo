@@ -1,4 +1,3 @@
-import { readCookie } from "@/components/legacyNames";
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { passwordProblem } from "@/components/safe";
@@ -36,7 +35,7 @@ async function change(req: NextRequest, a: { id: string }) {
   const { rows } = await pool.query(`SELECT password_hash FROM accounts WHERE id = $1`, [a.id]);
   if (!rows[0] || !(await checkPassword(current, rows[0].password_hash))) return answer({ result: "wrong" }, 400);
 
-  const token = readCookie(req.cookies, "bastah-session") ?? "";
+  const token = req.cookies.get("bastah-session")?.value ?? "";
   const keep = createHash("sha256").update(token).digest("hex");
   const hash = await hashPassword(next);
   const client = await pool.connect();

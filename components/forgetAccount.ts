@@ -1,9 +1,5 @@
-import { oldName } from "./legacyNames";
 import { keysIn } from "./pageStorage";
 import { UNSENT } from "./store/unsent";
-
-/* each name with its old "dukkan-" one beside it (legacyNames.ts): a key a tab on the old version wrote goes too */
-const withOld = (names: string[]) => [...names, ...names.flatMap((n) => oldName(n) ?? [])];
 
 /* Forgetting an account in this browser. Its store is on the server only (accounts.ts), but his pages keep some notes and
    words of his here: on a shared computer the next person could read them in the browser's tools. So a log out leaves
@@ -22,7 +18,7 @@ const withOld = (names: string[]) => [...names, ...names.flatMap((n) => oldName(
    with the account, oneTab.ts releaseTab). */
 
 /* the tab's notes that belong to whoever is signed in, though not named by the account */
-const TAB_NOTES = withOld([
+const TAB_NOTES = [
   "seen-account-profile",
   "seen-account-phone",
   "seen-signed-in",
@@ -32,14 +28,14 @@ const TAB_NOTES = withOld([
   "bastah-theme-back",
   "seen-notifications",
   "seen-tickets",
-]);
+];
 
 const DRAFTS = "bastah-ticket-drafts:";
 
 /* the "bastah-<name>:<email>" keys (see the list at the top) */
-const NAMED = withOld([DRAFTS, "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:", UNSENT]);
+const NAMED = [DRAFTS, "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:", UNSENT];
 /* the same in this tab (sessionStorage) */
-const TAB_NAMED = withOld(["bastah-heard-checked:"]);
+const TAB_NAMED = ["bastah-heard-checked:"];
 /* the sends held for Undo (heldSend.tsx keepDraft): a new ticket, a bug report or idea, a reply on a ticket */
 const HELD = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
 
@@ -56,7 +52,7 @@ function storedKeys(a: Area): string[] {
 const unstore = (a: Area, k: string) => areaOf(a).removeItem(k);
 
 /* the account's keys in localStorage, and its sends held for Undo in this tab */
-const ownKey = (k: string, email: string) => k.startsWith("acct:") || ((k.startsWith("bastah-") || k.startsWith("dukkan-")) && k.endsWith(`:${email}`));
+const ownKey = (k: string, email: string) => k.startsWith("acct:") || (k.startsWith("bastah-") && k.endsWith(`:${email}`));
 const heldDraft = (k: string, email: string) => HELD.some((p) => p.test(k)) && k.endsWith(`:${email}`);
 
 /** Removes from this browser everything kept for `email`. `keepUnsent`: the account was signed out without choosing to
@@ -64,8 +60,7 @@ const heldDraft = (k: string, email: string) => HELD.some((p) => p.test(k)) && k
     has not sent (drafts, sends held for Undo) stay, for its next sign-in here. */
 export function forgetAccount(email: string, o: { keepUnsent: boolean }) {
   if (!email) return;
-  /* (under their old names too) */
-  const keep = o.keepUnsent ? withOld([UNSENT + email, DRAFTS + email]) : [];
+  const keep = o.keepUnsent ? [UNSENT + email, DRAFTS + email] : [];
   storedKeys("local").forEach((k) => ownKey(k, email) && !keep.includes(k) && unstore("local", k));
   storedKeys("session").forEach((k) => {
     if (TAB_NOTES.includes(k) || TAB_NAMED.some((p) => k === p + email) || (!o.keepUnsent && heldDraft(k, email))) unstore("session", k);

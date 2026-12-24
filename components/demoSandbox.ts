@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { accountChanged, tourWritten } from "./accountChange";
 import type { Lang } from "./content";
 import { demoSeed, DEMO_SEED_VERSION } from "./demoData";
-import { moveStorageKeys } from "./legacyNames";
 import { demoActive, dropTour, keptTour, keysIn, takeTourStorage, tourNow, writeTour, type Tour } from "./pageStorage";
 
 export { demoActive };
@@ -10,19 +9,6 @@ export { demoActive };
 /* The platform tour, and who is signed in here. While the tour runs, the pages show a made-up store: it is this tab's own
    copy (pageStorage.ts), so a visitor's (or merchant's) real saved data is never read or changed, and it goes when the tab
    closes or the tour ends. */
-
-/* The Bastah rename (legacyNames.ts): the page's first inline script already gave the browser's old "dukkan-" keys their
-   "bastah-" names. Done once more here, before the pages read them, in case the site's own code ever runs ahead of that
-   script. Twice is the same as once. */
-if (typeof window !== "undefined") {
-  for (const n of ["localStorage", "sessionStorage"] as const) {
-    try {
-      moveStorageKeys(window[n]);
-    } catch {
-      /* storage blocked */
-    }
-  }
-}
 
 /* Set while Saad's own copy of a theme is open in the designer (/saad): it is his page, so nothing in it is locked by the tour */
 let ownCopy = false;

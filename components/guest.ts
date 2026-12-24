@@ -8,8 +8,6 @@
    session cookie (gone when the browser closes), and a sign-in, a sign-up or a log out removes it (accounts.ts). This
    file is read by middleware.ts too, so it only touches the page's cookies inside its functions. */
 export const GUEST_COOKIE = "bastah-guest";
-/* its name before the Bastah rename (legacyNames.ts): still read, and cleared with it */
-const OLD_GUEST_COOKIE = "dukkan-guest";
 
 /** The guest button was pressed: the dashboard pages and the tour open in this browser with no account */
 export function startGuest() {
@@ -24,7 +22,6 @@ export function startGuest() {
 export function endGuest() {
   try {
     document.cookie = `${GUEST_COOKIE}=; path=/; max-age=0; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
-    document.cookie = `${OLD_GUEST_COOKIE}=; path=/; max-age=0; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
   } catch {
     /* cookies blocked */
   }
@@ -33,8 +30,7 @@ export function endGuest() {
 /** Whether this browser is in guest mode (the page's own check, accounts.ts syncOnOpen) */
 export function isGuest(): boolean {
   try {
-    const all = document.cookie.split("; ");
-    return all.includes(`${GUEST_COOKIE}=1`) || all.includes(`${OLD_GUEST_COOKIE}=1`);
+    return document.cookie.split("; ").includes(`${GUEST_COOKIE}=1`);
   } catch {
     return false;
   }

@@ -30,7 +30,6 @@ const DIRECT: Record<string, string> = {
   "components/ProfileMenu.tsx": "just signed in",
   "app/demo/page.tsx": "just signed in",
   "components/Prefs.tsx": "the language",
-  "components/legacyNames.ts": "gives the browser's old names their new ones",
   "components/langAddress.ts": "the language",
   "components/LoadError.tsx": "the language, and a page reloaded once",
   "components/loadFailScript.ts": "the language, and a page reloaded once",
