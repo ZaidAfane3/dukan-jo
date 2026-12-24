@@ -6,7 +6,8 @@ import { content } from "./content";
 import { usePrefs } from "./Prefs";
 import { useKind } from "./store/memory";
 import { useLeaveGuard } from "./leaveGuard";
-import { isJordanMobile, jordanMobile, savedMobile, shownMobile } from "./phone";
+import { isJordanNumber, jordanNumber, numberError, shownMobile } from "./phone";
+import { savedPhone } from "./safeAccount";
 import { loadConfig, storeIsLive } from "./storefront/storage";
 import { useStoreLanguage } from "./storefront/storeLanguageNow";
 import { StorefrontTheme } from "./storefront/StorefrontTheme";
@@ -110,9 +111,9 @@ export function ServiceStep({ store, onSave }: StepProps) {
       setOpened((o) => o || JSON.stringify([registered !== "", registered ? "" : shownMobile(store.phone), true, ""]));
       return;
     }
-    /* reopening a saved step: show what he chose */
-    const w = jordanMobile(store.whatsapp);
-    const p = jordanMobile(store.phone);
+    /* reopening a saved step: show what he chose, here or in the designer (which takes a landline too) */
+    const w = jordanNumber(store.whatsapp);
+    const p = jordanNumber(store.phone);
     const same = registered !== "" && w === registered;
     setUseAccount(same);
     setWaField(same ? "" : w);
@@ -125,13 +126,13 @@ export function ServiceStep({ store, onSave }: StepProps) {
   const usingAccount = hasAccount && useAccount;
   /* At least one way to reach him: WhatsApp (filled in by default), a phone for calls, or both */
   const waNumber = usingAccount ? account : waField.trim();
-  const waOk = isJordanMobile(waNumber);
-  const waError = !usingAccount && waField.trim() !== "" && !isJordanMobile(waField);
+  const waOk = isJordanNumber(waNumber);
+  const waError = !usingAccount && waField.trim() !== "" && !isJordanNumber(waField);
   /* "Same number as WhatsApp" only makes sense while there is a WhatsApp number; otherwise the phone field shows */
   const callOwn = !callSame || !waOk;
   const callNumber = callOwn ? callField.trim() : waNumber;
-  const callBad = callOwn && callField.trim() !== "" && !isJordanMobile(callField);
-  const none = !waOk && !isJordanMobile(callNumber);
+  const callBad = callOwn && callField.trim() !== "" && !isJordanNumber(callField);
+  const none = !waOk && !isJordanNumber(callNumber);
   /* "Add at least one" only while both boxes are empty (the registered number counts as filled) */
   const noneShown = none && !waError && !callBad;
   const noneError = tried && noneShown;
@@ -144,9 +145,9 @@ export function ServiceStep({ store, onSave }: StepProps) {
       focusFirst([...(waError || (none && !usingAccount) ? ["ob-service-wa"] : []), ...(callBad || none ? ["ob-service-phone"] : [])]);
       return;
     }
-    const whatsapp = waOk ? savedMobile(waNumber) : "";
+    const whatsapp = waOk ? savedPhone(waNumber) : "";
     /* A store that is already open shows the design's own WhatsApp, so it changes there too */
-    void onSave({ whatsapp, phone: isJordanMobile(callNumber) ? savedMobile(callNumber) : "" }, storeIsLive() ? [{ op: "whatsapp", kind: "design", id: "main" }] : []);
+    void onSave({ whatsapp, phone: isJordanNumber(callNumber) ? savedPhone(callNumber) : "" }, storeIsLive() ? [{ op: "whatsapp", kind: "design", id: "main" }] : []);
   };
 
   const box = "mt-0.5 h-5 w-5 shrink-0 accent-[rgb(var(--primary))]";
@@ -176,7 +177,7 @@ export function ServiceStep({ store, onSave }: StepProps) {
             <div className={hasAccount ? "mt-5" : ""}>
               {hasAccount && <p className="mb-2 text-sm font-semibold">{sv.waOther}</p>}
               <PhoneField id="ob-service-wa" value={waField} onChange={(v) => { setWaField(v); setTried(false); setWaLeft(false); }} onBlur={() => setWaLeft(true)} placeholder={sv.phonePh} label={sv.waOther} invalid={waErrorShown || noneError} />
-              {waErrorShown ? <FieldError id="ob-service-wa-err">{sv.waInvalid}</FieldError> : waField.trim() === "" ? <p className="mt-2 text-xs text-muted">{sv.waEmpty}</p> : null}
+              {waErrorShown ? <FieldError id="ob-service-wa-err">{numberError[lang]}</FieldError> : waField.trim() === "" ? <p className="mt-2 text-xs text-muted">{sv.waEmpty}</p> : null}
             </div>
           )}
         </div>
@@ -193,7 +194,7 @@ export function ServiceStep({ store, onSave }: StepProps) {
           {callOwn && (
             <div className={waOk ? "mt-4" : ""}>
               <PhoneField id="ob-service-phone" value={callField} onChange={(v) => { setCallField(v); setTried(false); setCallLeft(false); }} onBlur={() => setCallLeft(true)} placeholder={sv.phonePh} label={sv.callOther} invalid={callBadShown || noneError} />
-              {callBadShown ? <FieldError id="ob-service-phone-err">{sv.invalid}</FieldError> : waOk && callField.trim() === "" ? <p className="mt-2 text-xs text-muted">{sv.callEmpty}</p> : null}
+              {callBadShown ? <FieldError id="ob-service-phone-err">{numberError[lang]}</FieldError> : waOk && callField.trim() === "" ? <p className="mt-2 text-xs text-muted">{sv.callEmpty}</p> : null}
             </div>
           )}
         </div>
@@ -211,7 +212,7 @@ export function ServiceStep({ store, onSave }: StepProps) {
                 <i className="h-2.5 w-2.5 rounded-full bg-amber-300" />
                 <i className="h-2.5 w-2.5 rounded-full bg-emerald-300" />
               </div>
-              <FooterPreview name={store.name} lang={footLang} description={footLang === "en" ? store.descriptionEn : store.description} color={store.color} whatsapp={waOk ? waNumber : ""} phone={isJordanMobile(callNumber) ? callNumber : ""} />
+              <FooterPreview name={store.name} lang={footLang} description={footLang === "en" ? store.descriptionEn : store.description} color={store.color} whatsapp={waOk ? waNumber : ""} phone={isJordanNumber(callNumber) ? callNumber : ""} />
             </div>
           </div>
         </PreviewPanel>

@@ -228,7 +228,7 @@ export type Content = {
       errName: string;
       errAddress: string;
     };
-    service: { label: string; hint: string; phoneLabel: string; phonePh: string; invalid: string; contact: string; useSame: string; registered: string; otherLabel: string; oneNeeded: string; waLabel: string; waHint: string; waOther: string; waEmpty: string; waInvalid: string; callLabel: string; callHint: string; callSame: string; callOther: string; callEmpty: string };
+    service: { label: string; hint: string; phoneLabel: string; phonePh: string; contact: string; useSame: string; registered: string; otherLabel: string; oneNeeded: string; waLabel: string; waHint: string; waOther: string; waEmpty: string; callLabel: string; callHint: string; callSame: string; callOther: string; callEmpty: string };
     link: {
       label: string;
       hint: string;
@@ -742,7 +742,6 @@ export const content: Record<Lang, Content> = {
         hint: "Add the number you want to receive your customers' inquiries on.",
         phoneLabel: "Phone number",
         phonePh: "7X XXX XXXX",
-        invalid: "Enter a valid mobile number, e.g. 0791234567",
         contact: "Contact us",
         useSame: "Use the same number registered in your account",
         registered: "Registered number",
@@ -752,7 +751,6 @@ export const content: Record<Lang, Content> = {
         waEmpty: "Leave it empty if you don't use WhatsApp, and add a phone number for calls.",
         waHint: "Customers message you on it from the WhatsApp button in your store footer and on product pages.",
         waOther: "WhatsApp number",
-        waInvalid: "Enter a valid mobile number for WhatsApp, e.g. 0791234567",
         callLabel: "Phone number for calls",
         callHint: "If you want customers to call you. It shows beside WhatsApp in your store footer.",
         callSame: "Same number as WhatsApp",
@@ -1310,7 +1308,6 @@ export const content: Record<Lang, Content> = {
         hint: "أضف الرقم الذي تود استخدامه لتلقّي استفسارات عملائك.",
         phoneLabel: "رقم الجوال",
         phonePh: "7X XXX XXXX",
-        invalid: "أدخل رقم جوال صحيح، مثل 0791234567",
         contact: "تواصل معنا",
         useSame: "استخدام نفس الرقم المسجَّل في حسابك",
         registered: "الرقم المسجّل",
@@ -1320,7 +1317,6 @@ export const content: Record<Lang, Content> = {
         waEmpty: "اتركه فارغًا إن كنت لا تستخدم واتساب، وأضف رقمًا للاتصال.",
         waHint: "يراسلك العملاء عليه من زر واتساب في تذييل متجرك وصفحات المنتجات.",
         waOther: "رقم واتساب",
-        waInvalid: "أدخل رقم جوال صحيح لواتساب، مثل 0791234567",
         callLabel: "رقم للاتصال",
         callHint: "إن أردت أن يتصل بك العملاء هاتفيًا. يظهر بجانب واتساب في تذييل متجرك.",
         callSame: "نفس رقم واتساب",

@@ -89,7 +89,7 @@ const byId = (id: string) => draw().all.find((x) => x.type === "input" && x.prop
 const type = (id: string, value: string) => byId(id).onChange({ target: { value } });
 
 /* ---------------- the setup, as store/memory.ts has it ---------------- */
-const mem = vi.hoisted(() => ({ slot: {} as Record<string, unknown>, calls: [] as { kind?: string; ops: { op: string }[]; was?: object; now?: object }[], answer: null as unknown, pause: { on: false, ready: false }, design: { config: null } as object | null, others: new Map<string, unknown>(), server: null as null | ((path: string) => object) }));
+const mem = vi.hoisted(() => ({ slot: {} as Record<string, unknown>, calls: [] as { kind?: string; ops: { op: string }[]; was?: object; now?: object }[], answer: null as unknown, pause: { on: false, ready: false }, design: { config: null } as object | null, others: new Map<string, unknown>(), late: [] as string[], server: null as null | ((path: string) => object) }));
 type Answer = Outcome | (() => Outcome | Promise<Outcome>);
 const ok: Outcome = { result: "ok", data: {} };
 vi.mock("./store/memory", async (real) => {
@@ -110,7 +110,7 @@ vi.mock("./store/memory", async (real) => {
   /* one object until its value changes, as memory.ts gives it */
   const slots = new Map<string, { value: unknown }>();
   const slotOf = (k: string) => {
-    const read = k !== "design" || !!mem.design;
+    const read = (k !== "design" || !!mem.design) && !mem.late.includes(k);
     const value = read ? other(k) : unread;
     if (slots.get(k)?.value !== value) slots.set(k, { state: read ? "ready" : "loading", value, shown: value, going: null } as { value: unknown });
     return slots.get(k);
@@ -155,7 +155,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), usePa
 vi.mock("next/link", () => ({ default: (p: { children?: ReactNode }) => createElement("a", {}, p.children) }));
 vi.mock("./demoSandbox", async (real) => ({ ...(await real<object>()), useDemo: () => false, signedInAs: () => (mem.server ? "a@x.com" : null) }));
 /* signed in while `mem.server` answers */
-vi.mock("./merchantApi", async (real) => ({ ...(await real<object>()), onServer: () => !!mem.server, merchantCall: async (path: string) => ({ status: 200, data: mem.server!(path) }) }));
+vi.mock("./merchantApi", async (real) => ({ ...(await real<object>()), onServer: () => !!mem.server, merchantCall: async (path: string) => ({ status: 200, data: await mem.server!(path) }) }));
 vi.mock("./StatefulButton", async (real) => ({ ...(await real<object>()), StatefulButton: ({ state, children, ...p }: { state: string; children?: ReactNode }) => createElement("button", { ...p, "data-state": state }, children) }));
 const undos = vi.hoisted(() => ({ last: null as null | { undo: () => unknown } }));
 vi.mock("./undo", async (real) => ({ ...(await real<object>()), offerUndo: (o: { undo: () => unknown }) => ((undos.last = o), "1") }));
@@ -199,6 +199,7 @@ beforeEach(() => {
   mem.pause = { on: false, ready: false };
   mem.design = { config: null };
   mem.server = null;
+  mem.late = [];
   undos.last = null;
   store.clear();
   win.location = new URL("https://x.test/onboarding");
@@ -326,6 +327,26 @@ describe("a step of the setup", () => {
     win.location = new URL(`https://x.test/onboarding?task=${task}`);
     open(Onboarding, value);
   };
+
+  it("a landline kept in the designer is shown by the customer service step, and stays with its Save", async () => {
+    at(1, { ...base, whatsapp: "+962791234567", phone: "6 555 1234" });
+    expect(byId("ob-service-phone").value).toBe("65551234");
+    await press();
+    expect([setup().whatsapp, setup().phone]).toEqual(["+962791234567", "65551234"]);
+    /* the WhatsApp number too, as the designer's footer writes it */
+    at(1, { ...base, whatsapp: "+962 6 555 1234", phone: "+962791234567" });
+    expect(byId("ob-service-wa").value).toBe("65551234");
+    type("ob-service-phone", "06 123 4567");
+    await press();
+    expect([setup().whatsapp, setup().phone]).toEqual(["65551234", "61234567"]);
+    /* a number that is neither is still refused */
+    at(1, { ...base, whatsapp: "+962791234567", phone: "" });
+    type("ob-service-phone", "08 123 4567");
+    const calls = mem.calls.length;
+    await press();
+    expect(mem.calls).toHaveLength(calls);
+    expect(draw().text).toContain("a landline like 06 123 4567");
+  });
 
   it("sends what was typed with the step, once, and says Saved", async () => {
     at(0);
@@ -498,5 +519,28 @@ describe("what only reads the setup, when it comes after the first draw", () => 
     const store = (x: Page) => x.all.find((y) => y.type === "i")!.props.store;
     expect(store(inside.after)).toMatchObject({ name: "Olive", ownFee: 2, ownCities: ["Amman"], shipMode: "own" });
     expect(store(inside.before)).not.toMatchObject({ ownFee: 2 });
+  });
+
+  it("his own store: waits for his products and his courier's approval too, never drawn as an empty one", async () => {
+    let answer = () => {};
+    const page = () => draw().all.filter((x) => x.type === StorefrontTheme).length;
+    mem.late = ["products"];
+    await late(() => createElement(StorePreview, {}));
+    expect(page()).toBe(0);
+    mem.late = [];
+    draw();
+    expect(page()).toBe(1);
+    /* the server not answering about the courier yet */
+    const asked = new Promise<void>((r) => (answer = r));
+    const { refreshProofs } = await import("./proofStatus");
+    await refreshProofs();
+    await late(() => {
+      mem.server = (path) => (path === "/api/documents" ? { then: (go: (x: object) => void) => void asked.then(() => go({ documents: [] })) } : {});
+      return createElement(StorePreview, {});
+    });
+    expect(page()).toBe(0);
+    answer();
+    await settle();
+    expect(page()).toBe(1);
   });
 });

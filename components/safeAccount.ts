@@ -6,7 +6,7 @@
    a backend, the server must run the same functions on every request before it saves anything. No React and no
    browser APIs in this file, so the server can import it as it is. */
 
-import { savedMobile, typedPhone } from "./phone";
+import { jordanNumber, savedMobile, typedPhone } from "./phone";
 import { cleanDate, cleanLine, cleanLines, cleanMoney, emailOf, isSlug, safeColor, safeImage, safeStoredImage } from "./safe";
 import type { SavedSetup } from "./setup";
 import { PRODUCT_MAX } from "./records";
@@ -35,9 +35,10 @@ const whole = (v: unknown, min: number, max: number, fallback: number) =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : fallback;
 const time = (v: unknown) => whole(v, 0, 8.64e15, 0);
 
-/** A mobile number as it is saved: +9627XXXXXXXX when it is a Jordan mobile, otherwise what he typed (cleaned). A +962 field
+/** A number as it is saved: +9627XXXXXXXX when it is a Jordan mobile, a landline's digits after 962 (so "+962 6…" and
+    "06…" are one number), otherwise what he typed (cleaned). A +962 field
     shows it with shownMobile. */
-export const savedPhone = (v: unknown) => (typeof v === "string" ? savedMobile(v) || typedPhone(v) : "");
+export const savedPhone = (v: unknown) => (typeof v === "string" ? savedMobile(v) || jordanNumber(v) || typedPhone(v) : "");
 
 /* ---------------- accounts ---------------- */
 
