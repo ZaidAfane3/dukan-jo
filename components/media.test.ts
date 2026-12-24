@@ -11,7 +11,7 @@ const { FILE_TIMEOUT, merchantCall } = await import("./merchantApi");
 const store = await import("./storefront/mediaStore");
 
 const said: string[] = [];
-const texts: Record<string, string> = {};
+let texts: Record<string, string> = {};
 let answer: () => Response;
 const url = `/media/${"a".repeat(24)}`;
 const ok = () => new Response(JSON.stringify({ result: "ok", url }));
@@ -37,7 +37,7 @@ const files = {
 beforeEach(() => {
   said.length = 0;
   kept.clear();
-  for (const k of Object.keys(texts)) delete texts[k];
+  texts = {};
   broken = false;
   vi.stubGlobal("window", { dispatchEvent: (e: CustomEvent) => said.push(e.detail.what), location: { pathname: "/products", search: "" }, localStorage: texts, sessionStorage: {} });
   vi.stubGlobal("fetch", vi.fn(async () => answer()));

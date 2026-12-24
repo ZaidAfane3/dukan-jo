@@ -22,6 +22,8 @@ class FakeStorage {
     this.kept.delete(k);
   }
 }
+const { key, getItem, setItem, removeItem } = FakeStorage.prototype;
+const plain = { key, getItem, setItem, removeItem };
 let local: FakeStorage;
 let session: string | null;
 let gone: boolean;
@@ -44,6 +46,8 @@ async function tab(path: string) {
   return { ...accounts, ...memory, ...sending };
 }
 beforeEach(() => {
+  /* each test is a browser of its own: without what the pages of the one before made of its storage (demoSandbox.ts) */
+  Object.assign(FakeStorage.prototype, plain);
   local = new FakeStorage();
   local.setItem("bastah-account", ME.email);
   [session, gone, changed, went] = [ME.email, false, [], []];
