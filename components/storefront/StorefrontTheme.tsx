@@ -1201,7 +1201,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     "--sf-ri": { none: "0px", md: "8px", xl: "20px" }[config.theme.radius],
     "--sf-pill": { none: "0px", md: "12px", xl: "999px" }[config.theme.radius],
     /* the buttons on the big picture and the banners: his own shape, or the corners' choice */
-    "--sf-btn": config.theme.buttonShape ? { round: "999px", soft: "10px", slight: "3px", square: "0px" }[config.theme.buttonShape] : { none: "0px", md: "12px", xl: "999px" }[config.theme.radius],
+    /* corners6: 6px, until he picks round, soft or square himself */
+    "--sf-btn": config.theme.fx?.includes("corners6") && (config.theme.buttonShape ?? "slight") === "slight" ? "6px" : config.theme.buttonShape ? { round: "999px", soft: "10px", slight: "3px", square: "0px" }[config.theme.buttonShape] : { none: "0px", md: "12px", xl: "999px" }[config.theme.radius],
     "--sf-accent": config.theme.accent || primary,
     /* The sale badges, sale prices and the basket count: his sale color, or the store color */
     "--sf-sale": config.theme.saleColor || primary,

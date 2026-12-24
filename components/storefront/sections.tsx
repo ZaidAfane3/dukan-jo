@@ -2159,6 +2159,9 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     const pick = (b?: { en: string; ar: string }) => inLang(b, l);
     const panel = s.panelColor || (bgs[0].kind === "color" ? bgs[0].color || primary : primary);
     const light = onColor(panel) !== "#ffffff";
+    /* his own button color: on a dark panel, and in a theme from the store on a light one too, where it can be told from the panel */
+    const own = ownButton(ctx);
+    const picked = own && (!light || (ctx.config.theme.fx?.length && readsOn(own.background, panel))) ? own : null;
     const photoFirst = (s.photoSide ?? "start") === "start";
     /* no photo of its own: the first cover picture he uploaded (a cover switched to this layout before the designer
        carried it over) */
@@ -2210,7 +2213,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
             )}
             <div className={`flex flex-wrap items-center gap-3 ${ctx.compact ? "justify-center" : ""}`}>
               <Pick ctx={ctx} id={id} field="button">
-                {button1 && <HeroBtn ctx={ctx} link={link1} style={{ fontSize: sz("button", 15), borderRadius: "var(--sf-btn)", ...(!light && ownButton(ctx) ? { background: ownButton(ctx)!.background, color: colorOn("button", ownButton(ctx)!.background) || ownButton(ctx)!.color } : { color: colorOn("button", light ? primary : "#ffffff") }) }} className={`inline-flex items-center gap-2 px-9 py-4 font-semibold shadow-md transition hover:-translate-y-0.5 ${!light && ownButton(ctx) ? "" : solid}`}>
+                {button1 && <HeroBtn ctx={ctx} link={link1} style={{ fontSize: sz("button", 15), borderRadius: "var(--sf-btn)", ...(picked ? { background: picked.background, color: colorOn("button", picked.background) || picked.color } : { color: colorOn("button", light ? primary : "#ffffff") }) }} className={`inline-flex items-center gap-2 px-9 py-4 font-semibold shadow-md transition hover:-translate-y-0.5 ${picked ? "" : solid}`}>
                   <Say>{button1}</Say>
                 </HeroBtn>}
               </Pick>

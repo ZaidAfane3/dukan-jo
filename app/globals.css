@@ -1347,7 +1347,6 @@ button[data-save-state="offline"] {
 @property --sf-near { syntax: "<number>"; inherits: false; initial-value: 1; }
 @property --sf-far { syntax: "<number>"; inherits: false; initial-value: 1; }
 :is([data-sf-fx~="zoom"], [data-sf-fx~="shrink"]) [data-sf-pic] { scale: calc(var(--sf-near) * var(--sf-far)); }
-[data-sf-fx~="corners6"] { --sf-btn: 6px !important; }
 [data-sf-fx~="flush"] [data-sf="footer"] { margin-top: 0; }
 [data-sf-fx~="squareForms"] [data-sf] form :is(button[type="submit"], input) { border-radius: var(--sf-btn); }
 [data-sf-titles="medium"] :is(h1, h2) { font-family: var(--sf-heading); }
@@ -4126,7 +4125,9 @@ button[data-save-state="offline"] {
 [data-sf-fx~="raneen"] [data-sf="flash"] section > div { letter-spacing: 0; font-weight: 700; }
 [data-sf-fx~="raneen"] [data-sf="flash"] section > div > span:first-child { font-size: 0.8em; }
 [data-sf-fx~="raneen"] [data-sf-offers] { background: none !important; padding: 0; }
-[data-sf-fx~="raneen"] [data-sf-offers] > .grid { max-width: none !important; gap: 8px !important; }
+/* the whole width once there are four; one or two products keep the size of a card */
+[data-sf-fx~="raneen"] [data-sf-offers] > .grid { gap: 8px !important; margin-inline: 0 !important; }
+[data-sf-fx~="raneen"] [data-sf-offers] > .grid:has(> :nth-child(4)) { max-width: none !important; }
 /* the categories once more: boxes with a thin line, the name and the number of products beside a round picture */
 [data-sf-fx~="raneen"] [data-sf="again"] section > .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(150px, 26%)), 1fr)) !important; width: auto !important; gap: 0; border: 1px solid color-mix(in srgb, var(--sf-text) 11%, transparent); border-radius: var(--sf-r); overflow: hidden; }
 [data-sf-fx~="raneen"] [data-sf="again"] section > .grid > * { box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--sf-text) 11%, transparent); }
