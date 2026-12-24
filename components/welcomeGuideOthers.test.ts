@@ -10,9 +10,9 @@ vi.mock("react", async (real) => ({
   useRef: (current: unknown) => ({ current }),
   useCallback: (f: unknown) => f,
   useEffect: () => {},
-  useLayoutEffect: (run: () => void | (() => void)) => {
+  useLayoutEffect: (run: () => unknown) => {
     const end = run();
-    if (end) ends.push(end);
+    if (typeof end === "function") ends.push(end as () => void);
   },
 }));
 vi.mock("./Prefs", () => ({ usePrefs: () => ({ lang: "en" }), LangSwitch: () => null }));
