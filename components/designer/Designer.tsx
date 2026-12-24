@@ -1434,6 +1434,29 @@ export function Designer() {
   const accentNowD = draft?.config.theme.accent || primaryNow;
   const pageLook = useMemo(() => ({ bg: pageBgNow, primary: primaryNow, text: textNowD, title: titleNowD, accent: accentNowD }), [pageBgNow, primaryNow, textNowD, titleNowD, accentNowD]);
 
+  /* a point he moved, sent a moment after the last move, and at once when he goes; not kept, it is back where it was */
+  const focusWaits = useRef<{ id: number; f: { x: number; y: number }; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const sendFocus = useRef(async (_leaving?: boolean) => {});
+  sendFocus.current = async (leaving = false) => {
+    const w = focusWaits.current;
+    if (!w) return;
+    clearTimeout(w.timer);
+    focusWaits.current = null;
+    const saw = kindNow("products")?.find((p) => p.id === w.id);
+    if (!saw) return;
+    const r = await setItem("products", saw, { ...saw, focus: w.f }, { leaving, show: (now) => now.map((p) => (p.id === w.id ? { ...p, focus: w.f } : p)) });
+    if (r.result === "ok") return;
+    toast({ key: "designer-focus", title: notKept[lang][r.result], tone: "bad" });
+    setPic((p) => (p?.id === w.id ? { ...p, focus: saw.focus ?? { x: 50, y: 50 } } : p));
+  };
+  useEffect(() => {
+    const leaves = () => void sendFocus.current(true);
+    window.addEventListener("pagehide", leaves);
+    return () => {
+      window.removeEventListener("pagehide", leaves);
+      void sendFocus.current();
+    };
+  }, []);
   if (!draft && setupRead === "failed") return <div className="grid min-h-screen place-items-center bg-white px-5 text-center"><KindFailed lang={lang} /></div>;
   if (!draft) return <DesignerSkeleton />;
 
@@ -1584,29 +1607,6 @@ export function Designer() {
       items.splice(to, 0, x);
       return { ...sec, settings: { ...sec.settings, items } };
     });
-  /* a point he moved, sent a moment after the last move, and at once when he goes; not kept, it is back where it was */
-  const focusWaits = useRef<{ id: number; f: { x: number; y: number }; timer: ReturnType<typeof setTimeout> } | null>(null);
-  const sendFocus = useRef(async (_leaving?: boolean) => {});
-  sendFocus.current = async (leaving = false) => {
-    const w = focusWaits.current;
-    if (!w) return;
-    clearTimeout(w.timer);
-    focusWaits.current = null;
-    const saw = kindNow("products")?.find((p) => p.id === w.id);
-    if (!saw) return;
-    const r = await setItem("products", saw, { ...saw, focus: w.f }, { leaving, show: (now) => now.map((p) => (p.id === w.id ? { ...p, focus: w.f } : p)) });
-    if (r.result === "ok") return;
-    toast({ key: "designer-focus", title: notKept[lang][r.result], tone: "bad" });
-    setPic((p) => (p?.id === w.id ? { ...p, focus: saw.focus ?? { x: 50, y: 50 } } : p));
-  };
-  useEffect(() => {
-    const leaves = () => void sendFocus.current(true);
-    window.addEventListener("pagehide", leaves);
-    return () => {
-      window.removeEventListener("pagehide", leaves);
-      void sendFocus.current();
-    };
-  }, []);
   /* The chosen point is kept with the product (sample products of a theme try-out live only on screen) */
   const setPicFocus = (f: { x: number; y: number }) => {
     if (!pic) return;
