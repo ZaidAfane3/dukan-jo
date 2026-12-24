@@ -5,6 +5,7 @@ import { gateChanges } from "./session";
 import { callsDone } from "./merchantApi";
 import { changesDone, reload } from "./store/memory";
 import { SUSPENDED_PATH } from "./suspended";
+import { canUndo } from "./undo";
 
 /* One Bastah tab at a time per account, in each browser (like WhatsApp Web). Two tabs editing the same store would each
    save their own copy, and the later save would undo the other's changes without a word.
@@ -67,6 +68,8 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let channel: BroadcastChannel | null = null;
 let listening = false;
 let handing = false;
+/* it gave its place to the designer it opened (stepAside) */
+let gave = false;
 let taking = false;
 
 const subs = new Set<() => void>();
@@ -230,6 +233,7 @@ function setTimer(fn: () => void, ms: number) {
 
 function becomeActive() {
   state = "active";
+  gave = false;
   writeLease({ id: myId, at: Date.now() });
   setTimer(renew, RENEW_MS);
   emit();
@@ -276,7 +280,8 @@ const holdsWork = () => !window.dispatchEvent(new Event("beforeunload", { cancel
    change names what he saw, so none goes over the other tab's without a word. Loading again, the browser would ask to leave:
    "Leave" lost his words, "Cancel" left both tabs covered.) */
 function takeOver() {
-  if (holdsWork()) {
+  /* a theme he put on as this tab opened the designer (MyThemes.tsx): loading again would take its Undo away */
+  if (holdsWork() || (gave && canUndo())) {
     taking = false;
     becomeActive();
     return void reload();
@@ -329,6 +334,7 @@ async function handOver(to: string) {
 export async function stepAside(): Promise<void> {
   if (state !== "active" || handing) return;
   handing = true;
+  gave = true;
   const sending = Promise.all([changesDone(), callsDone()]);
   state = "inactive";
   emit();

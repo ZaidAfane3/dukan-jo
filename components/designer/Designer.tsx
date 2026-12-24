@@ -8,7 +8,7 @@ import { onCategoryRenames } from "../categoryChanges";
 import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy } from "../demoSandbox";
 import { pageLocal, pageTab } from "../pageStorage";
-import { adoptTheme, baseTheme, defaultTheme, findTheme, themeAddress, loadThemeState, newThemeId, notBought, previewProducts, refreshThemeAccess, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
+import { adoptTheme, baseTheme, defaultTheme, findTheme, themeAddress, loadThemeState, newThemeId, notBought, previewProducts, refreshThemeAccess, saveDesignAsTheme, themeInUse, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
 import type { InfoPage } from "../InfoPages";
 import { load as loadPages, loadSaved as loadSavedPages, savePages, setDesignerPages } from "../infoPagesStore";
@@ -481,7 +481,7 @@ export function Designer() {
     /* the starter template or a Diwan theme: not the theme of the merchant signed in here */
     if (staffStorePage()) return setUsingTheme(defaultTheme.id);
     const s = loadThemeState();
-    const id = s.active;
+    const id = themeInUse(s);
     setActiveTheme(s.names?.[id] || s.custom.find((c) => c.id === id)?.name || findTheme(id)?.name[lang] || "");
     setUsingTheme(baseTheme(id));
   }, [lang]);

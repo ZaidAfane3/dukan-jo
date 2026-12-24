@@ -327,6 +327,13 @@ export function baseTheme(id: string): string {
   const c = loadThemeState().custom.find((x) => x.id === id);
   return (c && fromOf(c)) ?? id;
 }
+/** The theme in use: Bastah's default until he picks another, and when the one he picked is gone (an id not known counts
+    as gone only once the theme store's list is here) */
+export function themeInUse({ active, custom }: ThemeState = loadThemeState()): string {
+  const there = custom.some((c) => c.id === active) || !!findTheme(active) || (!!active && !active.startsWith("mine-") && !catalogKnown());
+  return there ? active : DEFAULT_THEME_ID;
+}
+
 export const ownsLook = (themeId: string) => isOwnCopy() || isFreeTheme(themeId) || findTheme(themeId)?.inStore === false || loadThemeState().owned.some((o) => o.id === themeId);
 
 /** The store design with every look of a theme he has not bought put back to the plain one (the rule is in
@@ -412,7 +419,7 @@ export async function leaveUnboughtTheme(lang: Lang): Promise<string | null> {
   const s = loadThemeState();
   const base = unboughtBase(s.active, s);
   if (!base) return null;
-  const lost = s.active === base && !s.custom.some((c) => c.from === base && c.copyOf === undefined);
+  const lost = s.active === base && !customizedCopy(base, s);
   const copy = lost ? { id: newThemeId(), name: copyOf(findTheme(base)?.name[lang] ?? base, lang), look: lookOf(designNow()) } : undefined;
   const r = await sendOp({ op: "leave", kind: "themes", id: base, v: onVersion(), ...(copy ? { copy } : {}), config: withLook(builtLook(defaultTheme, lang)) });
   return r.result === "ok" ? base : null;
@@ -664,13 +671,18 @@ export function savedThemeInfo(c: CustomTheme): ThemeInfo {
   };
 }
 
+/** The one copy "Customize" made of a bought theme, if it did */
+export const customizedCopy = (id: string, s: ThemeState = loadThemeState()) => s.custom.find((c) => c.from === id && c.copyOf === undefined);
+
 /** "Customize" on a bought theme: starts a copy of it in My themes (once) and makes it the store design, so the designer
-    can open on it. The bought theme itself is never changed. */
+    can open on it. The bought theme itself is never changed. In use already, its copy starts from his design as it is now
+    (what he changed in the designer), and the store stays the same. */
 export async function customizeTheme(t: ThemeInfo, lang: Lang): Promise<Outcome> {
   if (!(await known())) return OFFLINE;
-  const mine = loadThemeState().custom.find((c) => c.from === t.id && c.copyOf === undefined);
-  const look = mine?.look ?? builtLook(t, lang);
-  return sendOp({ op: "customize", kind: "themes", id: t.id, v: onVersion(), copy: { id: newThemeId(), name: copyOf(t.name[lang], lang), look }, config: withLook(look) });
+  const mine = customizedCopy(t.id);
+  const worn = !mine && themeInUse() === t.id;
+  const look = mine?.look ?? (worn ? lookOf(designNow()) : builtLook(t, lang));
+  return sendOp({ op: "customize", kind: "themes", id: t.id, v: onVersion(), copy: { id: newThemeId(), name: copyOf(t.name[lang], lang), look }, config: worn ? designNow() : withLook(look) });
 }
 
 /** Puts a customized copy back to the original look of the theme it came from. If it is the store's design now, the store goes back too. */

@@ -16,7 +16,7 @@ import { Skeleton } from "./Skeleton";
 import { themeWords } from "./themesContent";
 import { Glyph, TwoTone } from "./themeIcons";
 import { btnBad, btnGhost, btnInk, EASE, fadeUp, line, pillBrand, pillGood, pillSoft, roundBtn, ThemesHead } from "./themeLook";
-import { applyTheme, copyName, designGoesToDraft, copyTheme, customizeTheme, newThemeId, renameTheme, DEFAULT_THEME_ID, defaultTheme, deleteSavedTheme, findTheme, freeThemes, isFreeTheme, isOwnMade, NAME_MAX, refreshThemeAccess, resetCopy, saveDesignAsTheme, savedThemeInfo, unboughtBase, type ThemeInfo } from "./themes";
+import { applyTheme, copyName, designGoesToDraft, copyTheme, customizedCopy, customizeTheme, newThemeId, renameTheme, DEFAULT_THEME_ID, defaultTheme, deleteSavedTheme, findTheme, freeThemes, isFreeTheme, NAME_MAX, refreshThemeAccess, resetCopy, saveDesignAsTheme, savedThemeInfo, unboughtBase, type ThemeInfo } from "./themes";
 import { useLeaveGuard } from "./leaveGuard";
 import { tellNote } from "./session";
 import { StatefulButton } from "./StatefulButton";
@@ -81,7 +81,7 @@ export function MyThemes() {
   const themes = useKind("themes");
   const reads = [themes.state, useKind("design").state, useKind("draft").state, useKind("pages").state, useKind("setup").state];
   const state = reads.every((x) => x === "ready") ? themes.value : null;
-  const [asking, setAsking] = useState<{ id: string; kind: "use" | "reset" | "delete" } | null>(null);
+  const [asking, setAsking] = useState<{ id: string; kind: "use" | "customize" | "reset" | "delete" } | null>(null);
   /* the small filter above the cards: the free designs, the themes he bought (and his copies of them), the designs he saved himself */
   const [show, setShow] = useState<"all" | "default" | "bought" | "mine">("all");
   const [note, setNote] = useState<Note>("");
@@ -109,6 +109,9 @@ export function MyThemes() {
   /* the name he gave a theme, if he renamed it */
   const named = (t: ThemeInfo): ThemeInfo => (state?.names[t.id] ? { ...t, name: { en: state.names[t.id], ar: state.names[t.id] } } : t);
   const all: { at: number; paid?: number; theme: ThemeInfo; kind: Kind }[] = !state ? [] : [...freeThemes().map((t) => ({ at: 0, theme: named(t), kind: "default" as const })), ...bought.map((x) => ({ ...x, theme: named(x.theme), kind: "bought" as const })), ...saved.map((x) => ({ ...x, kind: typeof x.theme.copyOf === "string" ? ("dup" as const) : x.theme.from ? ("copy" as const) : ("saved" as const) }))];
+  /* Bastah's default design is the one in use until he picks another theme (or when the one he picked is gone): the one
+     rule for the card's mark and for what its buttons do */
+  const inUse = state && all.some((x) => x.theme.id === state.active) ? state.active : DEFAULT_THEME_ID;
   /* only this page can show its themes again after an undo: its undos go when it closes */
   useEffect(() => () => dropUndos("themes"), []);
   /* a change on its way: the buttons wait for it */
@@ -197,22 +200,27 @@ export function MyThemes() {
     window.setTimeout(() => setFresh((f) => (f === id ? "" : f)), 4000);
   };
 
-  /* "Customize": a bought theme gets its own copy in My themes (once), then the designer opens on it; a copy made just now
-     glows so he sees where it went */
-  const customize = async (t: ThemeInfo, kind: Kind) => {
+  /* "Customize": the theme in use opens in the designer as it is; another one is put on his store first, so it asks as
+     "Use this theme" does. A bought theme is customized as its own copy in My themes (made once). */
+  const customize = (t: ThemeInfo, kind: Kind) => {
     if (held(t)) return;
-    setAsking(null);
     setNote("");
-    if (kind !== "bought" && state?.active === t.id) return openDesigner();
+    const copy = kind === "bought" ? customizedCopy(t.id) : undefined;
+    if (inUse !== (copy?.id ?? t.id)) return leaveRename(() => setAsking({ id: t.id, kind: "customize" }));
+    setAsking(null);
+    if (kind === "bought" && !copy) return void putOnAndOpen(t, kind);
+    openDesigner();
+  };
+  /* a copy made just now glows so he sees where it went */
+  const putOnAndOpen = async (t: ThemeInfo, kind: Kind) => {
     const had = new Set((state?.custom ?? []).map((c) => c.id));
-    setGoing(true);
-    const going = kind === "bought" ? customizeTheme(t, lang) : applyTheme(t, lang);
+    const going = undoable(() => (kind === "bought" ? customizeTheme(t, lang) : applyTheme(t, lang)), "used", (l) => t.name[l]);
     /* the tab opens with his press (a browser blocks one opened later) and goes to the designer once the change is kept */
     openDesigner(going.then((r) => r.result === "ok"));
     const r = await going;
-    setGoing(false);
     if (r.result !== "ok") return notDone(r);
-    const copy = kind === "bought" ? kindNow("themes")?.custom.find((c) => c.from === t.id && !isOwnMade(c)) : undefined;
+    setAsking(null);
+    const copy = kind === "bought" ? customizedCopy(t.id) : undefined;
     if (copy && !had.has(copy.id)) {
       if (show !== "all" && show !== "bought") setShow("bought");
       glow(copy.id);
@@ -365,9 +373,10 @@ export function MyThemes() {
           {!state && !reads.includes("failed") && [0, 1, 2].map((i) => <Skeleton key={i} className="h-[22rem] w-full rounded-[28px]" />)}
           {state && !shown.length && <p className="col-span-full rounded-[28px] border border-dashed border-dk-line px-5 py-[38px] text-center text-muted">{w.filters[show]} · 0</p>}
           {shown.map(({ at, theme: t, kind }, i) => {
-            /* Bastah's default design is the one in use until he picks another theme (or when the one he picked is gone) */
-            const active = state?.active === t.id || (t.id === DEFAULT_THEME_ID && !all.some((x) => x.theme.id === state?.active));
+            const active = inUse === t.id;
             const ask = asking?.id === t.id ? asking.kind : null;
+            /* "Use" and "Customize" put the theme on his store: one question */
+            const puts = ask === "use" || ask === "customize";
             const base = t.from ? findTheme(t.from) : null;
             const editing = renaming === t.id;
             const isFresh = fresh === t.id;
@@ -427,9 +436,9 @@ export function MyThemes() {
                       </p>
 
                       {ask ? (
-                        <motion.div {...(reduced ? {} : fadeUp(0, 0.4))} role="alertdialog" className={`mt-4 rounded-[18px] p-4 text-[13px] leading-[1.65] ${ask === "use" ? "bg-dk-tint" : "bg-dk-bad-tint"}`}>
-                          <p>{ask === "use" ? w.applyAsk : ask === "reset" ? w.resetAsk : active ? w.deleteActiveAsk(defaultName) : kind === "dup" ? w.deleteCopyAsk : w.deleteAsk}</p>
-                          {ask === "use" && (
+                        <motion.div {...(reduced ? {} : fadeUp(0, 0.4))} role="alertdialog" className={`mt-4 rounded-[18px] p-4 text-[13px] leading-[1.65] ${puts ? "bg-dk-tint" : "bg-dk-bad-tint"}`}>
+                          <p>{puts ? w.applyAsk : ask === "reset" ? w.resetAsk : active ? w.deleteActiveAsk(defaultName) : kind === "dup" ? w.deleteCopyAsk : w.deleteAsk}</p>
+                          {puts && (
                             <>
                               <b className="mt-2.5 block font-semibold">{w.applyKeepsTitle}</b>
                               <ul className="mt-1.5 grid gap-[5px]">
@@ -447,13 +456,14 @@ export function MyThemes() {
                               type="button"
                               onClick={() => {
                                 if (ask === "use") void use(t);
+                                else if (ask === "customize") void putOnAndOpen(t, kind);
                                 else if (ask === "reset") void reset(t);
                                 else void remove(t, active);
                               }}
                               disabled={going}
-                              className={`${ask === "use" ? btnInk : btnBad} px-4 py-[9px] text-[13px]`}
+                              className={`${puts ? btnInk : btnBad} px-4 py-[9px] text-[13px]`}
                             >
-                              {ask === "use" ? w.applyYes : ask === "reset" ? w.resetYes : w.deleteYes}
+                              {puts ? w.applyYes : ask === "reset" ? w.resetYes : w.deleteYes}
                             </button>
                             <button type="button" onClick={() => setAsking(null)} className={`${btnGhost} px-4 py-[9px] text-[13px]`}>{w.cancel}</button>
                           </div>
@@ -463,7 +473,7 @@ export function MyThemes() {
                           {!active && (
                             <button type="button" onClick={() => leaveRename(() => { setNote(""); setAsking({ id: t.id, kind: "use" }); })} className={`${btnInk} px-[18px] py-2.5 text-[13px]`}>{w.use}</button>
                           )}
-                          <button type="button" disabled={going} onClick={() => void customize(t, kind)} className={`${btnGhost} px-[18px] py-2.5 text-[13px]`}>{w.customize}</button>
+                          <button type="button" disabled={going} onClick={() => customize(t, kind)} className={`${btnGhost} px-[18px] py-2.5 text-[13px]`}>{w.customize}</button>
                           {/* Every theme can be copied. The customized copy of a bought theme is never deleted, it can be reset. A design he
                               saved himself, and a copy he made, can be deleted. A bought or free theme has neither. */}
                           <div className="-ms-2.5 mt-0.5 flex w-full flex-wrap gap-0.5">

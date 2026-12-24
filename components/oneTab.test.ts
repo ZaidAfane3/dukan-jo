@@ -99,6 +99,16 @@ describe("what a tab may send", () => {
     expect(window.location.reload).toHaveBeenCalledTimes(1);
   });
 
+  it("back from the designer this tab opened on a theme just put on: the page stays, so its Undo can be pressed", async () => {
+    server.mockImplementation(async () => new Response("{}", { status: 503 }));
+    const t = await tab();
+    const { offerUndo, canUndo } = await import("./undo");
+    offerUndo({ scope: "themes", label: () => "", undo: () => true });
+    void t.stepAside();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([t.tabState(), vi.mocked(window.location.reload).mock.calls.length, canUndo()]).toEqual(["active", 0, true]);
+  });
+
   it("asked to hand over: the work is kept first, the change on its way is waited for, nothing new goes", async () => {
     const t = await tab();
     server.mockImplementation(async () => new Response(JSON.stringify({ result: "ok", rev: 1, values: { goal: { amount: 1 } }, versions: { goal: "a" }, same: [] }), { status: 200 }));

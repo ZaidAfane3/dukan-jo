@@ -7,6 +7,7 @@ import { AnimatePresence, motion, useIsPresent, useReducedMotion, type Transitio
 import { onAccountChange } from "../accountChange";
 import { BastahLogo } from "../BastahLogo";
 import { leaveFirst } from "../leaveGuard";
+import { tabState } from "../oneTab";
 import { usePrefs } from "../Prefs";
 import { getNotifications, markRead, notificationLink, notificationsComplete, onNotificationsChange, refreshServerNotifications } from "../notifications";
 import { jodText, MERCHANT_MONEY } from "../moneyText";
@@ -332,7 +333,8 @@ function Card({
     return () => ro.disconnect();
   }, []);
 
-  /* its time runs while it is really seen: stopped while the stack is held (mouse or focus on it) or the tab is hidden.
+  /* its time runs while it is really seen: stopped while the stack is held (mouse or focus on it), the tab is hidden
+     or "open in another tab" covers it (he comes back from the designer to the Undo of the theme he put on).
      --tp (0 to 1) is the part used, for the time bar and the Undo ring */
   useEffect(() => {
     if (!duration) return;
@@ -344,7 +346,7 @@ function Card({
       const dt = Math.min(250, Math.max(0, now - last));
       last = now;
       let u = used.get(item.id) ?? 0;
-      if (!heldRef.current && !document.hidden) u += dt;
+      if (!heldRef.current && !document.hidden && tabState() !== "inactive") u += dt;
       used.set(item.id, u);
       const part = Math.min(1, u / duration);
       card.current?.style.setProperty("--tp", String(part));
