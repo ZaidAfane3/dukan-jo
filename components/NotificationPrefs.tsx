@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { merchantCall, onServer, type Said } from "./merchantApi";
+import { pageLocal } from "./pageStorage";
 import { whyRefused } from "./whyRefused";
-import { NOTIFY_CHANNELS, NOTIFY_EVENTS, OLD_LOCAL_KEY, fromOldLocal, fullNotifyPrefs, defaultNotifyPrefs, notifyLive, type NotifyChannel, type NotifyEvent, type NotifyPrefs } from "./notifyPrefs";
+import { NOTIFY_CHANNELS, NOTIFY_EVENTS, LOCAL_KEY, fromLocal, fullNotifyPrefs, defaultNotifyPrefs, notifyLive, type NotifyChannel, type NotifyEvent, type NotifyPrefs } from "./notifyPrefs";
 import { usePrefs } from "./Prefs";
 import { bounceIfSuspended } from "./suspended";
 import { usePageTitle } from "./pageTitle";
@@ -47,10 +48,9 @@ const colW: Record<NotifyChannel, string> = { whatsapp: "w-[62px] sm:w-[120px]",
    today can be flipped (notifyPrefs.ts notifyLive: new orders and the two stock alerts, by email). WhatsApp is not built,
    and customers can't send ratings or questions to Bastah yet, so those switches are shown off, can't be flipped and
    say "Coming soon"; what was saved for them before stays saved as it was. Each switch is saved as it is flipped (shown
-   at once, put back if the server refuses it). Choices this browser kept before that are handed to the server once, if
-   it has none yet, then forgotten here. In the tour (or signed out) nothing is sent: the choices stay in this browser's
-   storage, as before (the tour's storage is its own copy, demoSandbox.ts). The bell shows every event whatever he
-   chose here: it is his record of what happened. */
+   at once, put back if the server refuses it). In the tour (or signed out) nothing is sent: the choices stay in this
+   browser (the tour's own copy, pageStorage.ts), and are never taken for an account's. The bell shows every event
+   whatever he chose here: it is his record of what happened. */
 
 const rows: Record<"en" | "ar", Record<NotifyEvent, string>> = {
   en: {
@@ -110,7 +110,7 @@ const API = "/api/notification-prefs";
 
 function readLocal(): string | null {
   try {
-    return localStorage.getItem(OLD_LOCAL_KEY);
+    return pageLocal.getItem(LOCAL_KEY);
   } catch {
     return null;
   }
@@ -119,15 +119,7 @@ function readLocal(): string | null {
 /* kept in the shape the page always used: { whatsapp: [...], email: [...] } in the events' order */
 function writeLocal(p: NotifyPrefs) {
   try {
-    localStorage.setItem(OLD_LOCAL_KEY, JSON.stringify({ whatsapp: NOTIFY_EVENTS.map((e) => p[e].whatsapp), email: NOTIFY_EVENTS.map((e) => p[e].email) }));
-  } catch {
-    /* storage unavailable */
-  }
-}
-
-function forgetLocal() {
-  try {
-    localStorage.removeItem(OLD_LOCAL_KEY);
+    pageLocal.setItem(LOCAL_KEY, JSON.stringify({ whatsapp: NOTIFY_EVENTS.map((e) => p[e].whatsapp), email: NOTIFY_EVENTS.map((e) => p[e].email) }));
   } catch {
     /* storage unavailable */
   }
@@ -179,7 +171,7 @@ export function NotificationPrefs() {
     let alive = true;
     server.current = onServer();
     if (!server.current) {
-      setPrefs(fromOldLocal(readLocal()) ?? defaultNotifyPrefs());
+      setPrefs(fromLocal(readLocal()) ?? defaultNotifyPrefs());
       setPhase("ready");
       return;
     }
@@ -189,21 +181,7 @@ export function NotificationPrefs() {
       if (!alive) return;
       if (r?.status === 401) void bounceIfSuspended();
       if (r?.status !== 200 || r.data.result !== "ok") return void setPhase("failed");
-      let loaded = fullNotifyPrefs(r.data.prefs);
-      /* what this browser kept before the choices lived on the server: handed over once, only while the server has none */
-      const raw = readLocal();
-      if (raw !== null) {
-        const old = fromOldLocal(raw);
-        if (old && r.data.saved !== true) {
-          const m = await merchantCall(API, "PUT", { prefs: old, first: true });
-          if (!alive) return;
-          /* not handed over: kept here for the next visit, and the page waits for the server rather than show a guess */
-          if (m?.status !== 200 || m.data.result !== "ok") return void setPhase("failed");
-          loaded = fullNotifyPrefs(m.data.prefs);
-        }
-        forgetLocal();
-      }
-      setPrefs(loaded);
+      setPrefs(fullNotifyPrefs(r.data.prefs));
       setPhase("ready");
     })();
     return () => {

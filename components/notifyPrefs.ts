@@ -66,10 +66,10 @@ export function fullNotifyPrefs(v: unknown): NotifyPrefs {
   return out;
 }
 
-/** Reads what the page kept in the browser before the choices were saved on the server (localStorage
-    "seen-notif-prefs"): { whatsapp: boolean[], email: boolean[] } in the events' order, or, from before WhatsApp was
-    added, one list for email. Null when it is missing or not one of those shapes. */
-export function fromOldLocal(raw: string | null): NotifyPrefs | null {
+/** Reads what the page keeps in the browser in the tour or signed out (LOCAL_KEY):
+    { whatsapp: boolean[], email: boolean[] } in the events' order, or, from before WhatsApp was added, one list for
+    email. Null when it is missing or not one of those shapes. */
+export function fromLocal(raw: string | null): NotifyPrefs | null {
   if (!raw) return null;
   let v: unknown;
   try {
@@ -91,5 +91,5 @@ export function fromOldLocal(raw: string | null): NotifyPrefs | null {
   return Object.fromEntries(NOTIFY_EVENTS.map((e, i) => [e, { whatsapp: wa[i], email: em[i] }])) as NotifyPrefs;
 }
 
-/** The browser key the page used before (and still uses in the tour, whose storage is its own copy) */
-export const OLD_LOCAL_KEY = "seen-notif-prefs";
+/** The browser key of the choices made in the tour or signed out (an account's are on the server) */
+export const LOCAL_KEY = "seen-notif-prefs";
