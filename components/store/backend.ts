@@ -11,7 +11,7 @@ import { hereValue, setHereValues } from "../pageStorage";
 import { bounceIfSuspended } from "../suspended";
 import { noteTourMove } from "../tourMoves";
 import { checkKind, EVERY_KIND, isKind, isList, itemOf, keyOf, readKind, type Kind, type Kinds, type ListKind, type Row } from "./kinds";
-import { holdOver, itemsOf, kindIn, runOps, savedNow, type Facts, type Items, type Op } from "./ops";
+import { holdOver, itemsOf, kindIn, opRule, runOps, savedNow, type Facts, type Items, type Op } from "./ops";
 import { setupAfterProducts } from "./setup";
 import { isObj } from "../isObj";
 
@@ -37,6 +37,8 @@ export type Outcome =
   | { result: "changed"; items?: Items; said?: Record<string, unknown> }
   | { result: "refused"; code?: string; said?: Record<string, unknown>; missing?: SellNeed[]; why?: SellWhy; picture?: Exclude<MediaProblem, "offline"> }
   | { result: "offline" | "failed" };
+/** It may be done all the same */
+export const unsure = (o: Outcome): boolean => o.result === "offline" || o.result === "failed";
 /** `before`: an earlier press sent this same request, so this may be its answer, from then */
 export type Done = { outcome: Outcome; said?: Said; before?: true };
 
@@ -115,7 +117,7 @@ const server: Backend = {
     const go = async (again: boolean) => {
       /* signed out, or another account, while a picture went or an answer was waited for */
       if (signedInAs() !== who || stopped()) return "refused" as const;
-      const r = await merchantCall(`/api/store/change/${ops[0].kind}/${encodeURIComponent(ops[0].id)}`, "POST", { do: ops }, { wait: wait ?? (ops.some((o) => isList(o.kind)) ? LIST_WAIT : WAIT), leaving, anew: anew && !again, retry: again });
+      const r = await merchantCall(`/api/store/change/${ops[0].kind}/${encodeURIComponent(ops[0].id)}`, "POST", { do: ops }, { wait: wait ?? (ops.some((o) => isList(o.kind)) ? LIST_WAIT : WAIT), leaving, anew: anew && !again, retry: again, counts: ops.some((o) => opRule(o.kind, o.op)?.counts?.(o)) });
       before = r?.before;
       answered = !!r;
       return r && r.status < 500 ? r : null;

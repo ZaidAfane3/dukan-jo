@@ -22,7 +22,7 @@ import { ColoursEditor, colourTotal, colourWords, moveCells, type ColourDraft } 
 import { moveSizeSkus } from "./sizeMoves";
 import { usePrefs } from "./Prefs";
 import { cleanSku, cleanSkus, cleanVatBp, colourSkuKey, sizeSkuKey, SKU_MAX, taxRegistered, typedSku } from "./reportFacts";
-import { addItem, kindNow, ready as known, reload, removeItem, send, sendOnLast, setItem, undone, useKind } from "./store/memory";
+import { addItem, kindNow, ready as known, reload, removeItem, send, sendOnLast, setItem, undoItem, undone, useKind } from "./store/memory";
 import { afterRows, LIST, productsWithCategories, rowsToSend } from "./store/categories";
 import { amountText } from "./store/igDraft";
 import { tempId, type Op } from "./store/ops";
@@ -1037,7 +1037,7 @@ export function Products() {
           const diff = saw && wants && productDiff(saw, wants, more);
           const back = kept && diff ? undoOf(diff, kept, movedInAll(o.data)) : null;
           if (kept && !saw) offer((l) => productsCopy[l].undoSaved(name), [kept.id], () => removeItem("products", kept.id, undoAddOf(kept)));
-          else if (kept && back) offer((l) => productsCopy[l].undoSaved(name), [kept.id], () => send([{ op: "set", kind: "products", id: String(kept.id), ...back }]));
+          else if (kept && back) offer((l) => productsCopy[l].undoSaved(name), [kept.id], undoItem("products", kept.id, back));
         } else if (openingNow.current !== mine) notSaved(o.result);
         return o;
       },

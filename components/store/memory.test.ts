@@ -1212,6 +1212,19 @@ it("an answer from an earlier press: every kind it changed is read again, not on
   Reflect.deleteProperty(OPS, "reminders");
 });
 
+it("pressed again, put back on another device meanwhile, and what is there now can't be read: not said to be kept", async () => {
+  const g = open("goal");
+  await settle();
+  next = [lost, noAnswer];
+  await change("goal", goal(100), goal(200));
+  elsewhere("goal", goal(100));
+  next = [serve, noAnswer];
+  expect(await change("goal", goal(100), goal(200))).toEqual({ result: "offline" });
+  expect(g().value).toEqual(goal(100));
+  expect(await change("goal", goal(100), goal(200))).toEqual(KEPT);
+  expect([has("goal"), g().value]).toEqual([goal(200), goal(200)]);
+});
+
 /* Its answer lost twice: what he saves next is built on what that one did, when it was done */
 describe("a Save after one that had no answer", () => {
   const off = async (job: Promise<unknown>) => expect(await job).toEqual({ result: "offline" });

@@ -5,7 +5,7 @@ import { onServer } from "../merchantApi";
 import { onHereChange } from "../pageStorage";
 import { leaveUnasked, maySend, stopped, tellNote } from "../session";
 import { changed, withFields } from "./apply";
-import { backend, type Done, type Outcome, type Read, type Said } from "./backend";
+import { backend, unsure, type Done, type Outcome, type Read, type Said } from "./backend";
 import { same } from "./item";
 import { EVERY_KIND, isKind, isList, KIND_NAMES, KINDS, LISTS, ONE, type ItemSet, type Kind, type Kinds, type ListKind, type ListRule, type Lists, type One, type OneKind } from "./kinds";
 import { clearSlots, kindNow, putSlot, slot, START, type Slot } from "./now";
@@ -69,9 +69,6 @@ function forget() {
   EVERY_KIND.forEach((k) => drawn.add(k));
 }
 
-/* it may be done all the same */
-const unsure = (o: Outcome) => o.result === "offline" || o.result === "failed";
-
 /* an answer of this number says something of the kind that this page did not know already */
 const newer = (k: Kind, rev: number) => rev >= (revs[k] ?? 0);
 
@@ -88,7 +85,19 @@ function take(read: Read): Kind[] {
   }
   const same = read.same.filter((k) => newer(k, read.rev));
   const other = same.filter((k) => slot(k).v !== read.versions[k]);
-  for (const k of same) if (!other.includes(k)) revs[k] = read.rev;
+  for (const k of same) {
+    if (other.includes(k)) continue;
+    revs[k] = read.rev;
+    if (!isList(k)) continue;
+    /* an item whose Save had no answer reads the same: it may be so once more (5 came in, 5 sold). A form opened on it from
+       now on saw that, one that is open did not (seenAt) */
+    const his = (x: Item) => forms.has(keyOfItem(k, x.id));
+    const items = slot(k).value as Item[];
+    if (!items.some(his)) continue;
+    const value = items.map((x) => (his(x) ? { ...x } : x));
+    numbered(value, read.rev);
+    set(k, { value } as Partial<Slot>);
+  }
   return other;
 }
 
@@ -107,18 +116,19 @@ function retryLater() {
 
 /* the small ones go together: one asked for brings the others */
 const SMALL: readonly Kind[] = KIND_NAMES.filter((k) => !KINDS[k].asked);
-const onWay = new Map<Kind, Promise<void>>();
+const onWay = new Map<Kind, Promise<boolean>>();
 /* those asked for in this moment, before their one request goes */
-let together: { kinds: Set<Kind>; job: Promise<void> } | null = null;
+let together: { kinds: Set<Kind>; job: Promise<boolean> } | null = null;
 
-async function readThese(kinds: Set<Kind>): Promise<void> {
+/* Gives whether they could be read */
+async function readThese(kinds: Set<Kind>): Promise<boolean> {
   const mine = turn;
   await null;
-  if (mine !== turn) return;
+  if (mine !== turn) return false;
   together = null;
   const have = Object.fromEntries([...kinds].flatMap((k) => (slot(k).state === "ready" && slot(k).v !== null ? [[k, slot(k).v]] : []))) as Partial<Record<Kind, string>>;
   const read = await backend().read([...kinds], have);
-  if (mine !== turn) return;
+  if (mine !== turn) return false;
   for (const k of kinds) {
     onWay.delete(k);
     readAt.set(k, Date.now());
@@ -128,12 +138,14 @@ async function readThese(kinds: Set<Kind>): Promise<void> {
   for (const k of kinds) if (slot(k).state === "loading") set(k, { state: "failed" });
   retryLater();
   tell();
+  return !!read;
 }
 /** Asks for these; one already on its way is waited for. Nothing is asked in a tab whose session is gone: its pages keep
-    what they show until it has left, and never show this browser's own store (a guest's) once he is signed out. */
-async function ask(kinds: readonly Kind[]): Promise<void> {
-  if (stopped()) return;
-  const jobs = new Set<Promise<void>>();
+    what they show until it has left, and never show this browser's own store (a guest's) once he is signed out. Gives
+    whether they could be read. */
+async function ask(kinds: readonly Kind[]): Promise<boolean> {
+  if (stopped()) return false;
+  const jobs = new Set<Promise<boolean>>();
   for (const k of new Set(kinds.flatMap((k) => (SMALL.includes(k) ? [...SMALL] : [k])))) {
     let job = onWay.get(k);
     if (!job) {
@@ -146,13 +158,13 @@ async function ask(kinds: readonly Kind[]): Promise<void> {
     }
     jobs.add(job);
   }
-  await Promise.all(jobs);
+  return (await Promise.all(jobs)).every(Boolean);
 }
 /** Asks for the store's values again: these, or those this page has asked for. The ones shown stay while it asks, and when
     it can't be reached. */
-export function reload(kinds: readonly Kind[] = [...asked]): Promise<void> {
+export async function reload(kinds: readonly Kind[] = [...asked]): Promise<void> {
   kinds.forEach((k) => asked.add(k));
-  return ask(kinds);
+  await ask(kinds);
 }
 /** Asks for what a page that is about to run needs (opening.ts), in one request */
 export function readFirst(kinds: readonly Kind[]): void {
@@ -161,10 +173,10 @@ export function readFirst(kinds: readonly Kind[]): void {
   void ask(kinds.filter((k) => slot(k).state !== "ready"));
 }
 /* after a change made elsewhere: an ask already on its way may have been answered before it */
-async function again(kinds: readonly Kind[] = [...asked]) {
+async function again(kinds: readonly Kind[] = [...asked]): Promise<boolean> {
   const mine = turn;
   await Promise.all(kinds.map((k) => onWay.get(k)));
-  if (mine === turn) await ask(kinds);
+  return mine === turn && ask(kinds);
 }
 
 /** Something of a store that is not saved by these ways changed these kinds on the server: read again here when a page has
@@ -282,7 +294,8 @@ function apply(said: Said, data: Record<string, unknown>, mine: SendOptions["min
   for (const k of kinds) {
     const to = said.versions[k]?.to ?? null;
     let value = said.values[k];
-    if (!value && fits.includes(k)) value = (his[k] ?? (isList(k) && said.items[k] ? withItems(k, slot(k).value as never, said.items[k] as never) : undefined)) as typeof value;
+    /* (or the page has what it left already: its items are from this change now, seenAt) */
+    if (!value && (fits.includes(k) || (slot(k).state === "ready" && slot(k).v === to))) value = ((fits.includes(k) ? his[k] : undefined) ?? (isList(k) && said.items[k] ? withItems(k, slot(k).value as never, said.items[k] as never) : undefined)) as typeof value;
     if (!value && slot(k).state !== "ready") continue;
     if (value) {
       revs[k] = said.rev;
@@ -296,12 +309,15 @@ function apply(said: Said, data: Record<string, unknown>, mine: SendOptions["min
 }
 
 type Sending = Pick<SendOptions, "also" | "mine" | "wait" | "leaving">;
+const rulesOf = (ops: readonly Op[]) => ops.map((op) => ({ op, rule: opRule(op.kind, op.op) }));
+/* they say by how much, not how many */
+const counting = (ops: readonly Op[]) => rulesOf(ops).some(({ op, rule }) => rule?.counts?.(op));
+const once = (ops: readonly Op[]) => rulesOf(ops).some(({ rule }) => rule?.once);
 /* An "ok" kept from an earlier press, and what it did is not what is there now: these words are a new change. Not for an op
    that would then be another one, and one that `counts` only when he saw what it did (`seen`: the number of what he saw). */
 function stale(ops: readonly Op[], { rev, versions }: Said, seen: number): boolean {
-  const rules = ops.map((op) => ({ op, rule: opRule(op.kind, op.op) }));
-  if (rules.some(({ rule }) => rule?.once)) return false;
-  if (rules.some(({ op, rule }) => rule?.counts?.(op))) return seen >= rev;
+  if (once(ops)) return false;
+  if (counting(ops)) return seen >= rev;
   return kindsOf(ops).some((k) => slot(k).state === "ready" && (revs[k] ?? 0) > rev && slot(k).v !== versions[k]?.to);
 }
 /* Sends it now, for the account of `mine`: its place in the line is `inLine`'s. */
@@ -312,8 +328,10 @@ async function post(mine: number, ops: readonly Op[], o: Sending, seen = 0, anew
   if (mine !== turn) return { outcome: NOT_HIS };
   if (before && said && outcome.result === "ok") {
     /* what it did is not new: all it changed is read as it is now, before his page goes on from it */
-    await again(EVERY_KIND.filter((k) => slot(k).state === "ready" && (said.versions[k] || ops.some((x) => x.kind === k))));
+    const read = await again(EVERY_KIND.filter((k) => slot(k).state === "ready" && (said.versions[k] || ops.some((x) => x.kind === k))));
     if (mine !== turn) return { outcome: NOT_HIS };
+    /* it was done, but whether it still is can't be told. (One that is told by itself is, whatever is there now: stale.) */
+    if (!read && !once(ops) && !counting(ops)) return { outcome: { result: "offline" } };
     if (stale(ops, said, seen)) return post(mine, ops, o, seen, true);
   }
   if (said) {
@@ -440,8 +458,11 @@ export function change<K extends OneKind>(kind: K, saw: One[K], now: One[K], o: 
 /** Sends these ops in one request: all of them are done or none. `show` is of the first one's kind. */
 export function send(ops: readonly [Op, ...Op[]], o: SendOptions = {}): Promise<Outcome> {
   const all = [...ops, ...(o.also ?? [])];
+  const [op] = all;
+  const show = shown(ops[0].kind, o.show);
+  if (all.length === 1 && op.op === "set" && isList(op.kind) && !op.ids) return inLine([op.kind], show, (mine) => sendSet(mine, op, o));
   for (const x of all) for (const m of [forms, unheard]) m.delete(keyOfItem(x.kind, x.id));
-  return inLine(kindsOf(all), shown(ops[0].kind, o.show), (mine) => sendNow(mine, all, o));
+  return inLine(kindsOf(all), show, (mine) => sendNow(mine, all, o));
 }
 /** Sends one op that says itself what he saw (his link, a page). `make`: the op, null when nothing is left to send; `did`,
     what turned out to be done since of what he sent before with no answer: he goes on from that. */
@@ -456,12 +477,14 @@ export function sendOnLast<O extends Op>(kind: Kind, id: string, make: (did: rea
 /* A Save of an item that had no answer, twice: it may be done, though he was told nothing was kept. Its same words again
    are the same request. Other words go after it: it is sent first, as it was, and they are built on what it made of the
    item. What is known of the forms where that happened, in this page's memory only, until a Save of the form is kept or the
-   item is changed in any other way. */
+   item is deleted or brought back. */
 type Item = { id: string | number };
 type Kept = { op: Op; data: Record<string, unknown>; before?: Kept };
+type Lost = { ops: readonly Op[]; seen: number };
 type Form = {
-  /** the last one with no answer, and the number of what he saw when he made it (seenAt) */
-  lost?: { ops: readonly Op[]; seen: number };
+  /** the ones with no answer, in their order, each with the number of what he saw when he made it (seenAt): his last Save,
+      and an Undo or another change of the item's fields (sendSet) */
+  lost?: readonly Lost[];
   /** the ones that turned out to be done since what he saw, the last first; the item as that one gave it, and its number */
   kept?: { last: Kept; had: Item; rev: number };
   /** a new item that is made: from then on its form is one of an item that is there */
@@ -472,6 +495,9 @@ type Form = {
   said: Outcome;
 };
 const forms = new Map<string, Form>();
+/* The changes of sendSet found done as they were sent again before a Save: pressed again they are not done twice. Until a
+   Save built on them is kept, which put back what he saw (its own Undo takes them back too). */
+const doneBefore = new WeakMap<Op, Outcome>();
 const keyOfItem = (kind: Kind, id: string | number) => `${kind}/${id}`;
 /* The number of the change that what he saw of an item is from: of the object the list gave him, or of the one there now when
    it says the same. Not known: older than any. */
@@ -514,13 +540,15 @@ async function save<K extends ListKind>(mine: number, { key, kind, add, saw: ope
   if (form.kept && seen() >= form.kept.rev) form.kept = undefined;
 
   let ops = words();
-  if (form.lost && !same(form.lost.ops, ops)) {
-    const { ops: lost, seen: then } = form.lost;
+  const before = form.lost ?? [];
+  for (const x of before.length === 1 && same(before[0].ops, ops) ? [] : before) {
+    const { ops: lost, seen: then } = x;
     const { outcome, said } = await post(mine, lost, o, then);
     if (unsure(outcome) || mine !== turn || stopped()) return outcome;
-    form.lost = undefined;
+    form.lost = form.lost?.filter((y) => y !== x);
     /* refused: his words go as he typed them */
     if (outcome.result === "ok" && said) {
+      lost.forEach((y) => doneBefore.set(y, outcome));
       form.done = [...form.done, ...lost];
       form.left = { ...form.left, ...said.values };
       form.said = outcome;
@@ -530,15 +558,23 @@ async function save<K extends ListKind>(mine: number, { key, kind, add, saw: ope
       if (!named) await (rereading.get(kind) ?? ask([kind]));
       const had = named ? named.find((x) => x.id === op.id || op.op === "add")?.value : (slot(kind).value as Lists[K][]).find((x) => String(x.id) === op.id);
       if (op.kind === kind && had && op.op === "add") form.made = had;
-      else if (op.kind === kind && had && op.op === "set" && seen() < said.rev) form.kept = { last: { op, data: outcome.data, before: form.kept?.last }, had, rev: said.rev };
+      else if (op.kind === kind && had && op.op === "set" && seen() < said.rev) {
+        /* (the answer of one done before the last one is the older item) */
+        const newest = form.kept && form.kept.rev > said.rev ? form.kept : { had, rev: said.rev };
+        form.kept = { ...newest, last: { op, data: outcome.data, before: form.kept?.last } };
+      }
     }
     forms.set(key, form);
     ops = words();
   }
   /* "ok" says all that this Save did since what he saw, also what those before it did: his Undo takes all of it back */
   const whole = (o: Outcome, last?: Op): Outcome => (o.result === "ok" && form.kept ? { ...o, data: { ...partsOf(last ? { op: last, data: o.data, before: form.kept.last } : form.kept.last) } } : o);
+  const builtOn = () => {
+    for (let k = form.kept?.last; k; k = k.before) doneBefore.delete(k.op);
+  };
   if (!ops.length) {
     forms.delete(key);
+    builtOn();
     return whole(form.said);
   }
   const at = seen();
@@ -546,7 +582,7 @@ async function save<K extends ListKind>(mine: number, { key, kind, add, saw: ope
   if (mine !== turn) return NOT_HIS;
   /* the session is gone: what is known of the form is still so */
   if (stopped()) return outcome;
-  if (unsure(outcome)) forms.set(key, { ...form, lost: { ops, seen: at } });
+  if (unsure(outcome)) forms.set(key, { ...form, lost: [{ ops, seen: at }] });
   else {
     const there = outcome.result === "changed" ? outcome.items?.[kind] : undefined;
     const made = add && there?.[0]?.value;
@@ -556,7 +592,36 @@ async function save<K extends ListKind>(mine: number, { key, kind, add, saw: ope
     else if (outcome.result !== "ok" && !there && (form.made || form.kept)) forms.set(key, { ...form, lost: undefined });
     else forms.delete(key);
   }
+  if (outcome.result === "ok") builtOn();
   return whole(outcome, ops.find((x) => x.kind === kind && x.op === "set"));
+}
+
+/* An item's fields as an op says them itself (the Undo of a Save). With no answer it may be done: it is known with the
+   item's form, so the next Save goes after it. */
+async function sendSet(mine: number, op: Op, o: Sending): Promise<Outcome> {
+  const key = keyOfItem(op.kind, op.id);
+  const lost = () => forms.get(key)?.lost ?? [];
+  const done = doneBefore.get(op);
+  /* a Save after it that had no answer may have put back what he saw: known once that one is sent again */
+  if (done) return lost().length ? { result: "offline" } : done;
+  const ops = [op];
+  const had = lost().find((x) => same(x.ops, ops));
+  const item = (slot(op.kind).value as Item[]).find((x) => String(x.id) === op.id);
+  const it = had ?? { ops, seen: (item && readFrom.get(item)) ?? 0 };
+  const { outcome } = await post(mine, ops, o, it.seen);
+  if (mine !== turn) return NOT_HIS;
+  if (stopped()) return outcome;
+  const form = forms.get(key) ?? { done: NONE, said: NOTHING };
+  const left = unsure(outcome) ? (had ? lost() : [...lost(), it]) : lost().filter((x) => x !== had);
+  if (left.length || form.kept || form.made) forms.set(key, { ...form, lost: left });
+  else forms.delete(key);
+  return outcome;
+}
+/** The Undo of a Save of an item: `back` takes it back (products.ts undoOf). One op however often it is pressed, so one
+    that turned out to be done is not done again. */
+export function undoItem(kind: ListKind, id: string | number, back: ItemSet): () => Promise<Outcome> {
+  const op: Op = { op: "set", kind, id: String(id), ...back };
+  return () => send([op]);
 }
 
 /** Adds an item, in front or as the `last`. `id`: its form's tempId(), the same for each Save of that form. */

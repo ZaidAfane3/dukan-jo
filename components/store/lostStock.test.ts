@@ -85,7 +85,7 @@ vi.stubGlobal("fetch", async (url: string, o: RequestInit = {}) => {
 });
 
 const { installAccounts, signInAs } = await import("../demoSandbox");
-const { addItem, change, kindNow, ready, reload, send, setItem } = await import("./memory");
+const { addItem, change, kindNow, ready, reload, send, setItem, undoItem } = await import("./memory");
 installAccounts();
 
 const product = (x: object = {}): Product => cleanProduct({ id: 5, name: "Shirt", price: 10, images: ["/media/a"], quantity: 10, unlimited: false, created: 1_700_000_000_000, ...x }) as Product;
@@ -150,6 +150,74 @@ describe("the same Save pressed again after its answer got lost", () => {
     await goal(3);
     await ok(undo());
     expect(stock()).toBe(10);
+  });
+});
+
+/* The Undo of the Products page: 10, saved as 15, then taken back with its answer lost (the server has 10) */
+describe("an Undo whose answer got lost", () => {
+  const undoOfSave = async (saw: Product, x: Partial<Product>) => {
+    const r = await ok(save(saw, x));
+    return undoItem(PRODUCTS, "5", undoOf(productDiff(saw, { ...saw, ...x } as Product) as never, itemOf(r), movedInAll(r.data)) as never);
+  };
+  const lostUndo = async (how: "lost" | "never" = "lost") => {
+    const undo = await undoOfSave(his(), { quantity: 15 });
+    twice(how);
+    await off(undo());
+    expect([stock(), his().quantity]).toEqual([how === "lost" ? 10 : 15, 15]);
+    return undo;
+  };
+
+  it.each(["lost", "never"] as const)("(%s) then another Save and its Undo: pressed again it takes the 5 back once", async (how) => {
+    const undo = await lostUndo(how);
+    const undoPrice = await undoOfSave(his(), { price: 12 });
+    expect(rows()[0]).toMatchObject({ price: 12, quantity: 15 });
+    await ok(undoPrice());
+    await ok(undo());
+    expect(rows()[0]).toMatchObject({ price: 10, quantity: 10 });
+    expect(his().quantity).toBe(10);
+  });
+
+  it.each(["lost", "never"] as const)("(%s) then a number typed over what the page still shows: that number is kept", async (how) => {
+    await lostUndo(how);
+    await ok(save(his(), { quantity: 12 }));
+    expect([stock(), his().quantity]).toEqual([12, 12]);
+  });
+
+  it("the list read again, then another Save: the Undo is done already, and is not done twice", async () => {
+    const undo = await lostUndo();
+    await reload([PRODUCTS]);
+    await ok(save(his(), { price: 12 }));
+    await ok(undo());
+    expect(rows()[0]).toMatchObject({ price: 12, quantity: 10 });
+  });
+
+  it("the Save after it has no answer either: the Undo waits for that one", async () => {
+    const undo = await lostUndo();
+    const saw = his();
+    next = [];
+    const real = globalThis.fetch;
+    let sent = 0;
+    vi.stubGlobal("fetch", async (url: string, o: RequestInit = {}) => {
+      if (o.body && ++sent > 1) await real(url, o).then(() => Promise.reject(new Error("offline")));
+      return real(url, o);
+    });
+    await off(save(saw, { price: 12 }));
+    await off(undo());
+    vi.stubGlobal("fetch", real);
+    await ok(save(saw, { price: 12 }));
+    await ok(undo());
+    expect(rows()[0]).toMatchObject({ price: 12, quantity: 10 });
+  });
+
+  it("a Save with no answer, then the Undo of the one before it: the Save pressed again counts once", async () => {
+    const undo = await undoOfSave(his(), { quantity: 8 });
+    const saw = his();
+    twice("lost");
+    await off(save(saw, { quantity: 20 }));
+    await ok(undo());
+    expect(stock()).toBe(22);
+    await ok(save(saw, { quantity: 20 }));
+    expect(stock()).toBe(22);
   });
 });
 
@@ -263,31 +331,47 @@ describe("a new product", () => {
 });
 
 /* Any order of these: Saves with answers lost in any way, sales and returns, other changes, the list read again, the form
-   closed and opened again. A Save that is kept leaves what he typed, and what came and went since he saw his number. */
-it.each(Array.from({ length: 60 }, (_, i) => i + 1))("in any order, his number counts once (%i)", async (seed) => {
+   closed and opened again, and the Undo of the last Save, its answers lost too. A Save that is kept leaves what he typed,
+   and what came and went since he saw his number; its Undo leaves the number he saw then, and the same. */
+it.each(Array.from({ length: 150 }, (_, i) => i + 1))("in any order, his number counts once (%i)", async (seed) => {
   let x = seed * 2_654_435_761;
   const dice = (sides: number) => ((x = (Math.imul(x ^ (x >>> 15), 2_246_822_507) + 0x9e3779b9) >>> 0), x % sides);
   let since = 0;
   const known = new WeakMap<object, number>();
+  /* the number the page has is from now, when it is another one or was just read */
+  const heard = (read = false) => void ((read || !known.has(his())) && known.set(his(), since));
+  const read = async () => {
+    await reload([PRODUCTS]);
+    heard(true);
+  };
+  /* a form opened on it */
+  let sawAt = 0;
   const look = () => {
-    if (!known.has(his())) known.set(his(), since);
+    sawAt = known.get(his()) as number;
     return his();
   };
   elsewhere((p) => ({ ...p, quantity: 500 }));
-  await reload([PRODUCTS]);
+  await read();
   let saw = look();
   const log: string[] = [];
+  /* what can be taken back, the last first. Not while a Save has no answer: nobody knows then what is there */
+  const undos: { undo: () => Promise<Outcome>; saw: number; at: number }[] = [];
+  let open = false;
   for (let i = 0; i < 40; i++) {
-    const what = dice(8);
+    const what = dice(10);
     if (what < 4) {
       const typed = 480 + dice(5) * 10;
       next = Array.from({ length: dice(5) }, () => (dice(2) ? "lost" : "never"));
       log.push(`save ${saw.quantity}->${typed} ${next.join()}`);
       const r = await save(saw, { quantity: typed });
       next = [];
+      open = r.result !== "ok";
+      heard();
       if (r.result === "ok") {
-        expect(stock(), log.join("\n")).toBe(typed + since - (known.get(saw) as number));
-        await reload([PRODUCTS]);
+        expect(stock(), log.join("\n")).toBe(typed + since - sawAt);
+        const back = typed !== saw.quantity && undoOf(productDiff(saw, { ...saw, quantity: typed }) as never, itemOf(r), movedInAll((r as { data: object }).data));
+        if (back) undos.push({ undo: undoItem(PRODUCTS, "5", back), saw: saw.quantity, at: sawAt });
+        await read();
         saw = look();
       } else expect(r.result, log.join("\n")).toBe("offline");
     } else if (what === 4) {
@@ -299,11 +383,28 @@ it.each(Array.from({ length: 60 }, (_, i) => i + 1))("in any order, his number c
       await goal(dice(1000) + 1);
       log.push("goal");
     } else if (what === 6) {
-      await reload([PRODUCTS]);
-      look();
+      await read();
       log.push("read");
+    } else if (what > 7) {
+      const last = undos.at(-1);
+      if (!last || open) continue;
+      next = Array.from({ length: dice(5) }, () => (dice(2) ? "lost" : "never"));
+      log.push(`undo to ${last.saw} ${next.join()}`);
+      const r = await last.undo();
+      next = [];
+      heard();
+      if (r.result !== "ok") {
+        expect(r.result, log.join("\n")).toBe("offline");
+        continue;
+      }
+      expect(stock(), log.join("\n")).toBe(last.saw + since - last.at);
+      undos.pop();
+      await read();
+      saw = look();
     } else {
       saw = look();
+      /* a Save with no answer is as another device's to a form opened after it: no Undo takes it back */
+      if (open) undos.length = 0;
       log.push(`opened ${saw.quantity}`);
     }
   }

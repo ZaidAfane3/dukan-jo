@@ -38,6 +38,9 @@ export type SendOptions = {
   anew?: boolean;
   /** the same press sent once more by itself, as it had no answer */
   retry?: boolean;
+  /** it says by how much, not how many: done under another key it would count twice, so it keeps its key until it is
+      answered itself */
+  counts?: boolean;
 };
 
 export const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
@@ -48,7 +51,7 @@ export const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in cr
 const STORE = "bastah-sending";
 const KEEP_MS = 24 * 60 * 60_000;
 const MOST = 30;
-type Unanswered = Record<string, { key: string; at: number; path: string; made: boolean; before?: true }>;
+type Unanswered = Record<string, { key: string; at: number; path: string; made: boolean; before?: true; counts?: true }>;
 let here: Unanswered = {};
 /* the browser had no room for the last ones: only this page's memory has them */
 let onlyHere = false;
@@ -73,10 +76,11 @@ function keep(all: Unanswered) {
   }
 }
 /* The mark got its answer: it is let go, and with it the others about the same thing (the same address, or one under it):
-   "on" with no answer, then "off", then "on" again is a new "on", not the first one asked about again. */
+   "on" with no answer, then "off", then "on" again is a new "on", not the first one asked about again. (Not one that
+   `counts`: whether it is a new one is told by what he saw, store/memory.ts stale.) */
 function answered(mark: string, path: string) {
   const about = (x: { path: string; made: boolean }) => x.path === path || x.path.startsWith(`${path}/`) || (!x.made && path.startsWith(`${x.path}/`));
-  here = Object.fromEntries(Object.entries(unanswered()).filter(([m, x]) => m !== mark && !about(x)));
+  here = Object.fromEntries(Object.entries(unanswered()).filter(([m, x]) => m !== mark && (x.counts || !about(x))));
   keep(here);
 }
 /** Lets go of those that these people sent (`whose`: by the email they were signed in with): forgetAccount.ts */
@@ -130,7 +134,7 @@ export function sendChange(path: string, method: "POST" | "PUT" | "PATCH" | "DEL
   const key = again ? had.key : newKey();
   const earlier = again && (!o.retry || had.before) ? { before: true as const } : null;
   /* kept from the start: the page may close before the answer */
-  keep({ ...all, [mark]: { key, at: Date.now(), path: place, made: method === "POST", ...earlier } });
+  keep({ ...all, [mark]: { key, at: Date.now(), path: place, made: method === "POST", ...(o.counts ? { counts: true as const } : {}), ...earlier } });
   const mine = { text, until: Infinity, answer: Promise.resolve<Answer>({ ok: false, status: 0, data: null }) };
   mine.answer = request(path, method, sent, o, { ...o.headers, [REQUEST_KEY]: key }).then((r) => {
     mine.until = r.ok ? Date.now() + SAME_PRESS_MS : 0;
