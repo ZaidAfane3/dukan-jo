@@ -9,7 +9,7 @@ import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy } from "../demoSandbox";
 import { adoptTheme, baseTheme, defaultTheme, findTheme, themeAddress, loadThemeState, newThemeId, notBought, previewProducts, refreshThemeAccess, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
-import { keptPageChanges, load as loadPages, loadSaved as loadSavedPages, pageChanges, savePages, setDesignerPages, withPageChanges, type InfoPage, type PageChanges } from "../InfoPages";
+import { load as loadPages, loadSaved as loadSavedPages, savePages, setDesignerPages, type InfoPage } from "../InfoPages";
 import { usePrefs } from "../Prefs";
 import { arabicUpdate, arabicView, markNeeds, NeedsTexts, needsTexts, oneSided, startingWords, TextLang, textsNow, TRANSLATE_WORDS } from "./translations";
 import { headerWithLanguage, storeOnlyLang } from "../storeEnglish";
@@ -58,8 +58,9 @@ import type { SectionConfig, StorefrontConfig } from "../storefront/config";
 import type { Lang } from "../content";
 import { withSetupFill } from "./setupFill";
 import { identityFromDraft, identityKeptHere, setupIdentity } from "./keptIdentity";
+import { changesOf, keptPages, onNewestPages, pagesFrom, pagesMade, pagesNow, withoutPages } from "./hisPages";
 import { keepOp, picturesReady, publishOp, workBody } from "./publish";
-import { useWorkDraft, workToKeep } from "./workDraft";
+import { inTurn, isSave, useWorkDraft, workToKeep } from "./workDraft";
 import { noteSaved, stamp } from "../notSaved";
 import { canSendPictures, keepPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
@@ -233,39 +234,6 @@ function initial(): Draft {
   return { config: withoutUnboughtLooks(withSetupFill(config, s)), identity: setupIdentity(s) };
 }
 
-/* The draft without its unsaved pages (they were just saved, or he is leaving them) */
-function withoutPages(d: Draft): Draft {
-  if (!d.pages) return d;
-  const { pages: _gone, ...rest } = d;
-  return rest;
-}
-/* His pages in the draft are the saved pages with his changes on top. The saved pages they were made from are remembered
-   by the list (so Undo and Redo keep theirs): what he changed is told from what the Info pages dashboard changed since,
-   and only his changes are kept and saved, on top of the pages saved then (a page added or changed there since stays). */
-const pagesFrom = new WeakMap<InfoPage[], InfoPage[]>();
-/* a list of his pages made from the draft `d`'s (or from the saved pages, when it has none yet) */
-function pagesMade(d: Draft, list: InfoPage[]): InfoPage[] {
-  pagesFrom.set(list, (d.pages && pagesFrom.get(d.pages)) || loadSavedPages());
-  return list;
-}
-/* his changes in a list of his pages (the pages it was made from not known: no page counts as deleted, so a page added
-   since is never taken away) */
-function changesOf(pages: InfoPage[]): PageChanges {
-  const from = pagesFrom.get(pages);
-  return from ? pageChanges(pages, from) : pageChanges(pages, loadSavedPages(), false);
-}
-/* his pages on top of the pages saved now (for the preview) */
-const pagesNow = (pages: InfoPage[]): InfoPage[] => withPageChanges(loadSavedPages(), changesOf(pages));
-/* The unsaved pages a kept draft brings back: his changes on top of the pages saved now */
-function keptPages(kept: PageChanges | undefined): InfoPage[] | undefined {
-  const saved = loadSavedPages();
-  const changes = keptPageChanges({ pageChanges: kept }, saved);
-  if (!changes) return undefined;
-  const list = withPageChanges(saved, changes);
-  if (JSON.stringify(list) === JSON.stringify(saved)) return undefined;
-  pagesFrom.set(list, saved);
-  return list;
-}
 /* a kept draft as the designer opens it, on the setup as it is now (`d`): its name, colour and contact are the setup's, but
    for a field that waits in the draft (keptIdentity.ts), and its WhatsApp too (setupFill.ts) */
 function fromBody(b: DraftBody, d: Draft): Draft {
@@ -327,7 +295,13 @@ export function Designer() {
   }, []);
   /* The last change was typing a text: the preview follows a moment later instead of on every key (see Preview) */
   const [typing, setTyping] = useState(false);
-  const [saved, setSaved] = useState("");
+  const [saved, keepSaved] = useState("");
+  /* `saved` is work this page let go of with it kept (workDraft.ts workToKeep) */
+  const savedIsLeft = useRef(false);
+  const setSaved = (text: string) => {
+    savedIsLeft.current = false;
+    keepSaved(text);
+  };
   const [tab, setTab] = useState<Tab>("pages");
   /* asks the design options to open one of its screens (a new n each time it is asked; null when a rail button was pressed) */
   const [optionsAsk, setOptionsAsk] = useState<{ screen: OptionsScreen; n: number } | null>(null);
@@ -530,7 +504,7 @@ export function Designer() {
         const { config, version } = r.newer;
         setStaffNewer(r.newer);
         /* compared with what is saved now, so his work counts as not saved */
-        setSaved((s0) => (s0 ? JSON.stringify({ ...(JSON.parse(s0) as Draft), config }) : s0));
+        keepSaved((s0) => (s0 ? JSON.stringify({ ...(JSON.parse(s0) as Draft), config }) : s0));
         if (!catalogTheme) keepTemplateCopy(version ? config : null);
       }
       return r.ok;
@@ -538,6 +512,7 @@ export function Designer() {
   };
   /* a store with no design of its own opens once this page has the server's starter template (see the effect below) */
   const [templateFresh, setTemplateFresh] = useState(false);
+  const [settled, setSettled] = useState(0);
   /* /design?catalog=<id>: staff edit the design of a theme made in Diwan (the theme store's list). It works like the
      starter template (templateMode), but it is saved to that theme on the server. */
   const [catalogTheme, setCatalogTheme] = useState<{ id: string; name: string } | null>(null);
@@ -547,6 +522,8 @@ export function Designer() {
   const [flash, setFlash] = useState<"saved" | "savedExcept" | "errors" | "full" | "demo" | "theme" | "themeFail" | "empty" | null>(null);
   /* the top bar's Save shows the design reaching the server (StatefulButton.tsx) */
   const saving = useSending();
+  const savingNow = useRef(false);
+  savingNow.current = saving.state === "loading";
   /* the More menu's "Save as a theme" box: its Save shows the theme reaching the server, and the box closes once it says
      "Saved"; `themeId`: the theme this box makes, the same for each press (themes.ts saveDesignAsTheme) */
   const themeSave = useSending();
@@ -564,7 +541,8 @@ export function Designer() {
   /* His save of the design was not kept: the design was saved from another window or device since this page opened it
      (QA EDGE-035). The store keeps that newer design; his work stays on screen, counted as not saved, and the bar says so
      and lets him choose: load the newest design (Undo brings his back), or save his own over it on purpose. */
-  const [elsewhere, setElsewhere] = useState(false);
+  /* "work": not the saved design changed, but the work kept unsaved (another device has the designer open) */
+  const [elsewhere, setElsewhere] = useState<"saved" | "work" | null>(null);
   /* The designer opened on changes he left unsaved last time (the draft's `work`, or what this browser kept): the bar says
      so, so they never go live with his next Save by accident. Holds the saved design that "Throw them away" goes back to. */
   const [restored, setRestored] = useState<Draft | null>(null);
@@ -627,6 +605,10 @@ export function Designer() {
        none yet on this device, or an older one): it opens once the server's template is here, so the design he sees and
        then saves is the one Bastah's staff set (storage.ts templateReady). */
     if (draftRef.current || (!template && read !== "ready")) return;
+    /* what he left (or dropped) here a moment ago is still on its way: opened before it, his next work would count as
+       changed elsewhere */
+    const onWay = template ? null : (onItsWay("draft") ?? onItsWay("design"));
+    if (onWay) return void onWay.then(() => setSettled((n) => n + 1));
     if (!template && !ro && !templateFresh && !storeIsLive()) {
       void templateReady().then(() => setTemplateFresh(true));
       return;
@@ -701,7 +683,7 @@ export function Designer() {
     }
     /* runs again when what it opens with has come, and when a store with no design of its own has the server's starter template */
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [templateFresh, read === "ready"]);
+  }, [templateFresh, read === "ready", settled]);
 
   /* Kept from one render to the next: the whole design is turned into text only when it changes */
   const savedText = useMemo(() => (saved ? designText(JSON.parse(saved)) : ""), [saved]);
@@ -747,11 +729,12 @@ export function Designer() {
         return n;
       };
       const next = step(draftRef.current);
+      leftIsStillKept(next);
       draftRef.current = next;
       hist.current.past = hist.current.past.map(step);
       hist.current.future = hist.current.future.map(step);
       setDraft(next);
-      setSaved((s0) => (s0 ? JSON.stringify(swap(JSON.parse(s0))) : s0));
+      keepSaved((s0) => (s0 ? JSON.stringify(swap(JSON.parse(s0))) : s0));
     }, 1_500);
     return () => {
       alive = false;
@@ -782,10 +765,11 @@ export function Designer() {
       hist.current.past = hist.current.past.map(step);
       hist.current.future = hist.current.future.map(step);
       if (next !== cur) {
+        leftIsStillKept(next);
         draftRef.current = next;
         setDraft(next);
       }
-      setSaved((s0) => (s0 ? JSON.stringify(designWithCategoryRenames(JSON.parse(s0) as Draft, r)) : s0));
+      keepSaved((s0) => (s0 ? JSON.stringify(designWithCategoryRenames(JSON.parse(s0) as Draft, r)) : s0));
       setRestored((x) => (x ? designWithCategoryRenames(x, r) : x));
       /* the saved ones took them too: his work is made from those now */
       void reloadKinds(["design", "draft", "pages"]).then(nowOnNewest);
@@ -912,6 +896,12 @@ export function Designer() {
   };
   const his = !!draft && !templateMode && !readOnly;
   const edited = !trying || hist.current.past.length > 0;
+  const [sendInTurn] = useState(() => inTurn((op) => send([op], { mine: designMine(op), ...(isSave(op) ? { wait: 90_000 } : {}) })));
+  /* a change whose answer had not come was kept: what he does now is made from it */
+  const keptAfterAll = (op: DesignOp) => {
+    if (isSave(op)) nowOnNewest();
+    else madeFrom.current.draft = versionNow("draft");
+  };
   const keepWork = async (): Promise<Outcome> => {
     const d = draftRef.current;
     if (!d) return { result: "refused" };
@@ -919,8 +909,7 @@ export function Designer() {
     if (holdsBrowserFile(d.config) && canSendPictures()) return keepHere(d) ? { result: "ok", data: {} } : { result: "refused" };
     const kept = dropOnceKept(HERE);
     await onItsWay("draft");
-    const op: DesignOp = { op: "work", kind: "draft", id: "work", v: madeFrom.current.draft, on: madeFrom.current.design, body: workBody(work(d)) };
-    const r = await send([op], { mine: designMine(op) });
+    const r = await sendInTurn(() => ({ op: "work", kind: "draft", id: "work", v: madeFrom.current.draft, on: madeFrom.current.design, body: workBody(work(d)) }), keptAfterAll);
     if (r.result === "ok") {
       madeFrom.current.draft = versionNow("draft");
       kept();
@@ -931,20 +920,26 @@ export function Designer() {
   const dropWork = () => {
     dropUnsent(HERE);
     if (!kindNow("draft")?.work && !onItsWay("draft")) return;
-    const op: DesignOp = { op: "drop", kind: "draft", id: "work" };
-    void send([op], { mine: designMine(op) }).then((r) => r.result === "ok" && (madeFrom.current.draft = versionNow("draft")));
+    void sendInTurn(() => ({ op: "drop", kind: "draft", id: "work" }), keptAfterAll).then((r) => r.result === "ok" && (madeFrom.current.draft = versionNow("draft")));
   };
-  /* the work this page let go of with it kept (workDraft.ts workToKeep) */
-  const leftWith = useRef<string | null>(null);
+  /* he lets go of his work here with it kept */
   const leftKept = (d: Draft) => {
-    leftWith.current = designText(d);
-    workKept.isKept(leftWith.current);
+    workKept.isKept(designText(d));
     setSaved(JSON.stringify(d));
+    savedIsLeft.current = true;
+  };
+  /* that work with a picture's address, or a category's new name, in it (nothing of his): not kept again from here, where
+     another tab may work on it by now */
+  const leftIsStillKept = (d: Draft) => {
+    if (savedIsLeft.current && !dirtyNow.current) workKept.isKept(designText(d));
   };
   const workKept = useWorkDraft(
-    his && !elsewhere && edited && draft ? workToKeep(dirty, designText(draft), leftWith.current) : null,
+    his && !elsewhere && edited && draft ? workToKeep(dirty, designText(draft), savedIsLeft.current) : null,
     () => pictureSavesHeld() || picturesReading() || saving.state === "loading",
-    async () => void (dirtyNow.current || (draftRef.current && designText(draftRef.current) === leftWith.current) ? await keepWork() : dropWork()),
+    async () => {
+      if (!dirtyNow.current && !savedIsLeft.current) return dropWork();
+      if ((await keepWork()).result === "changed") await changedElsewhere("work");
+    },
   );
   /* Another tab takes over this account's Bastah (oneTab.ts): his unsaved work is kept in this browser and the designer
      there opens on it, so nothing is lost and this tab's own warning about leaving no longer applies */
@@ -1007,6 +1002,7 @@ export function Designer() {
     return () => {
       hereNow.current = false;
       clearTimeout(setupEndTimer.current);
+      dismissToast("designer-save");
     };
   }, []);
   useEffect(() => {
@@ -1539,25 +1535,44 @@ export function Designer() {
     return kept ? fromBody(kept, d) : d;
   };
   const tell = (why: string) => window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: why }));
+  /* The design was changed elsewhere (`elsewhere`): his work stays on screen, and is made from the newest values from now on,
+     in the Undo and Redo steps too, so his own Save over them is kept */
+  const changedElsewhere = async (what: "saved" | "work") => {
+    await reloadKinds(OPENS_WITH);
+    /* a Save pressed meanwhile says what became of it itself */
+    if (what === "work" && (savingNow.current || !dirtyNow.current)) return;
+    nowOnNewest();
+    hist.current.past = hist.current.past.map(stepOnNewest);
+    hist.current.future = hist.current.future.map(stepOnNewest);
+    if (draftRef.current) {
+      draftRef.current = stepOnNewest(draftRef.current);
+      setDraft(draftRef.current);
+    }
+    setSaved(JSON.stringify(newestSaved()));
+    setFlash(null);
+    setElsewhere(what);
+  };
+  /* (a step keeps the theme tried in it: triedIn) */
+  const stepOnNewest = (d: Draft): Draft => {
+    const n = onNewestPages(d);
+    if (n !== d && triedIn.current.has(d)) triedIn.current.set(n, triedIn.current.get(d) ?? null);
+    return n;
+  };
   /* His Save was not kept: his work stays on screen, counted as not saved (and in this browser, should the page close) */
   const notSaved = async (r: Exclude<Outcome, { result: "ok" }>) => {
     if (draftRef.current) keepHere(draftRef.current);
-    if (r.result === "changed" || (r.result === "refused" && r.code === "live")) {
-      await reloadKinds(OPENS_WITH);
-      nowOnNewest();
-      setSaved(JSON.stringify(newestSaved()));
-      setFlash(null);
-      return setElsewhere(true);
-    }
+    if (r.result === "changed" || (r.result === "refused" && r.code === "live")) return changedElsewhere("saved");
     if (r.result === "refused" && r.code === "theme-not-bought") return tellNotBought(String(r.said?.theme ?? ""));
     if (r.result === "refused" && r.missing) return tellNotReady(r.missing, r.why);
     if (r.result === "refused" && r.code === "too-big") return tell("design-too-big");
     if (r.result === "refused" && (r.picture === "day" || r.picture === "full")) return tell(`media-${r.picture}`);
-    toast({ key: "designer-save", title: notKept[lang][r.result], tone: "bad" });
+    /* it stays until he closes it or saves again: a phone has no other word that this is not saved */
+    toast({ key: "designer-save", title: notKept[lang][r.result], tone: "bad", duration: null, closable: true });
   };
   /* Sends the design as it is now, and gives whether it was kept. `asDraft`: the store can't open yet. */
   const sendDesign = async (asDraft: boolean): Promise<boolean> => {
     const d = draft;
+    dismissToast("designer-save");
     /* A look of a theme he has not bought can be tried in the preview, but the store keeps only what he owns */
     const config = withoutUnboughtLooks(d.config);
     const kept = withoutPages(JSON.stringify(config) === JSON.stringify(d.config) ? d : { ...d, config });
@@ -1573,10 +1588,18 @@ export function Designer() {
       sent = await picturesReady(kept.config, kindNow("design")?.config ?? null);
       await onItsWay("draft");
       await onItsWay("design");
-      const from = madeFrom.current;
-      const what = { ...work({ ...d, config: sent.config }), v: storeIsLive() ? from.design : from.draft };
-      const op = asDraft ? keepOp(what) : publishOp(what);
-      return send([op], { mine: designMine(op), wait: 90_000 });
+      let his: Draft = { ...d, config: sent.config };
+      return sendInTurn(
+        () => {
+          const what = { ...work(his), v: storeIsLive() ? madeFrom.current.design : madeFrom.current.draft };
+          return asDraft ? keepOp(what) : publishOp(what);
+        },
+        (op) => {
+          keptAfterAll(op);
+          /* that Save saved his pages too */
+          if (isSave(op)) his = onNewestPages(his);
+        },
+      );
     }, (x) => x.result === "ok");
     if (!r) return false;
     if (r.result !== "ok") {
@@ -1609,7 +1632,7 @@ export function Designer() {
       setDraft(next);
     }
     setSaved(JSON.stringify(saved));
-    setElsewhere(false);
+    setElsewhere(null);
     /* Saved, the theme being tried is the store's theme now */
     if (trying) setTryKept(true);
     showThemeInUse();
@@ -1753,7 +1776,8 @@ export function Designer() {
   };
   const exitLeave = () => {
     /* what he saved stays (the store's design, or the draft of a store not live yet); only the changes since go */
-    if (!templateMode) dropWork();
+    if (elsewhere === "work") dropUnsent(HERE);
+    else if (!templateMode) dropWork();
     setSaved(JSON.stringify(draft));
     leave();
   };
@@ -1971,7 +1995,10 @@ export function Designer() {
               onClick={() => {
                 /* the newest design as the store has it; his own stays one Undo away */
                 const cur = draftRef.current;
-                const newest = newestSaved();
+                const saved = newestSaved();
+                /* the other device's unsaved work is the newest then: shown as unsaved here too, never dropped */
+                const theirs = elsewhere === "work" ? kindNow("draft")?.work : null;
+                const newest = theirs ? fromBody(theirs, saved) : saved;
                 if (cur) {
                   hist.current.past.push(cur);
                   hist.current.future = [];
@@ -1992,10 +2019,13 @@ export function Designer() {
                 }
                 showThemeInUse();
                 draftRef.current = newest;
-                dropWork();
+                if (theirs) {
+                  dropUnsent(HERE);
+                  workKept.isKept(designText(newest));
+                } else dropWork();
                 setDraft(newest);
-                setSaved(JSON.stringify(newest));
-                setElsewhere(false);
+                setSaved(JSON.stringify(saved));
+                setElsewhere(null);
               }}
               className="shrink-0 rounded-lg bg-amber-500/20 px-2.5 py-1 font-bold transition hover:bg-amber-500/30"
             >
