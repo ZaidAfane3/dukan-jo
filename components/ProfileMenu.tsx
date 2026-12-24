@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { demoOffText, useDemo } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
-import { accountName, loadSetup } from "./setup";
+import { accountName } from "./setup";
+import { useKind } from "./store/memory";
 import { loadConfig, storeIsLive } from "./storefront/storage";
 import { resolveLogo } from "./storefront/parts";
 import { storeAddress, storeUrl } from "./siteAddress";
@@ -12,9 +13,13 @@ import { onServer } from "./merchantApi";
 import { StoreStatus } from "./StoreStatus";
 import { setupComesFirst, useSellReady } from "./ReadyToSell";
 import { useLogOut } from "./LogOut";
+import { leaveFirst } from "./leaveGuard";
+import { useStoreLanguagesRow } from "./StoreLanguages";
 import { copyToClipboard } from "./CopyButton";
+import { PIC_SIZES, pictureProps } from "./picture";
 import { DkIcon } from "./dash/Icon";
 import { GooeyChevron, GooeyMenu } from "./dash/Select";
+import { guideTo } from "./welcomeGuideState";
 
 const text = {
   en: {
@@ -24,6 +29,7 @@ const text = {
     copied: "Link copied",
     soon: "Your storefront is not live yet",
     customer: "Technical support",
+    guide: "Welcome tour",
     fromBastah: "From Bastah: guides and news",
     notif: "Customize notifications",
     language: "Language",
@@ -38,6 +44,7 @@ const text = {
     copied: "تم نسخ الرابط",
     soon: "متجرك غير منشور بعد",
     customer: "الدعم الفني",
+    guide: "جولة تعريفية",
     fromBastah: "من بسطة: أدلة وأخبار",
     notif: "تخصيص الإشعارات",
     language: "اللغة",
@@ -47,14 +54,14 @@ const text = {
   },
 };
 
-/* The store's first letter on Dark (mock-up hpr.js:764 AV): 30px round in the chip, a 52px rounded square in the menu */
+/* The store's first letter on Dark: 30px round in the chip, a 52px rounded square in the menu */
 /* the store's own logo (the designer's, or the one from setup) when it has a picture; else its first letter */
 function Avatar({ name, logo, big = false }: { name: string; logo: string; big?: boolean }) {
   if (logo)
     return (
       <span aria-hidden className={`dk-av is-img${big ? " big" : ""}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logo} alt="" />
+        <img {...pictureProps(logo, PIC_SIZES.thumb)} alt="" />
       </span>
     );
   return (
@@ -74,7 +81,7 @@ function storeLogo(setupLogo: string): string {
   }
 }
 
-/** The account chip in the top bar and its menu (mock-up hpr.js section 3 + gooey.js:243-259): the chip is a beige pill
+/** The account chip in the top bar and its menu: the chip is a beige pill
     with the store's first letter, its name and a chevron; the menu drops out of it as one liquid shape (the shared
     GooeyMenu), its parts sliding in one after another: the store, its address, «زيارة المتجر» and «نسخ رابط المتجر», then
     the rows (From Bastah, Technical support, the language) and the red «تسجيل الخروج» row on a soft strip.
@@ -84,6 +91,8 @@ export function ProfileMenu() {
   const t = text[lang];
   const [open, setOpen] = useState(false);
   const [store, setStore] = useState<{ name: string; slug: string; logo: string }>({ name: "", slug: "", logo: "" });
+  const setup = useKind("setup");
+  const design = useKind("design").value.config;
   /* the same answer as the designer's badge: the store opens to customers with its first save */
   const [live, setLive] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
@@ -94,20 +103,13 @@ export function ProfileMenu() {
     const read = () => {
       setLive(storeIsLive());
       setSignedIn(onServer());
-      const s = loadSetup();
-      setStore({ name: s?.name || accountName(), slug: s?.slug ?? "", logo: storeLogo(s?.logo ?? "") });
+      /* until his setup came the chip keeps its own word, never another name for a moment */
+      if (setup.state === "loading") return;
+      const s = setup.value;
+      setStore({ name: s.name || accountName(), slug: s.slug, logo: storeLogo(s.logo ?? "") });
     };
     read();
-    /* A change made in the store designer (another tab or page) shows up here too. */
-    /* ...and so does his store arriving from Bastah's server after this page opened ("seen-setup", same tab): until
-       then the chip said «متجري» (owner, 18 Dec 2026: "this always appears") */
-    window.addEventListener("storage", read);
-    window.addEventListener("seen-setup", read);
-    return () => {
-      window.removeEventListener("storage", read);
-      window.removeEventListener("seen-setup", read);
-    };
-  }, [open]);
+  }, [open, setup, design]);
 
   /* «تم نسخ الرابط» for a moment, then the words go back (mock-up: 1.6s) */
   useEffect(() => {
@@ -128,6 +130,7 @@ export function ProfileMenu() {
   const router = useRouter();
   const out = useLogOut(lang);
   const close = () => setOpen(false);
+  const languages = useStoreLanguagesRow(lang, close);
 
   /* «زيارة المتجر»: the live address in a new tab; before it is kept on the server, the preview at /store */
   const visit = () => {
@@ -138,7 +141,7 @@ export function ProfileMenu() {
   const canVisit = atAddress || shown;
   const go = (href: string) => {
     close();
-    router.push(href);
+    leaveFirst(() => router.push(href));
   };
 
   /* the chip's own face, drawn again on top of the liquid while the menu is open so it stays readable */
@@ -250,6 +253,23 @@ export function ProfileMenu() {
             </span>
             <em>{lang === "ar" ? "English" : "العربية"}</em>
           </button>
+          {/* his store's own languages, beside the dashboard's */}
+          {languages.row}
+          {/* the welcome guide again, from its first step (not in the demo, a tour of its own) */}
+          {!tour && (
+            <button
+              type="button"
+              role="menuitem"
+              className="dk-row"
+              onClick={() => {
+                close();
+                leaveFirst(() => guideTo(1, (href) => router.push(href)));
+              }}
+            >
+              <DkIcon name="flag" size={20} />
+              {t.guide}
+            </button>
+          )}
           {/* «من بسطة» is the last row, just above logging out (owner, 16 Dec 2026) */}
           {!tour && (
             <button type="button" role="menuitem" className="dk-row" onClick={() => go("/from-bastah")}>
@@ -284,6 +304,7 @@ export function ProfileMenu() {
       </GooeyMenu>
       {/* sending what waits before logging out, and the questions (LogOut.tsx): outside the menu, which closes */}
       {out.dialog}
+      {languages.dialog}
     </div>
   );
 }

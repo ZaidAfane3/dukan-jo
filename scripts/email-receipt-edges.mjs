@@ -21,7 +21,7 @@ const W = 880; // 440px in the email, twice over
 const H = 24; // 12px in the email
 const TOOTH = 40; // 22 teeth across
 const DEPTH = 16; // how deep each tooth is cut
-const PAPER = "#F3ECFF"; // server/emailLayout.ts SLIP
+const PAPER = "#F3ECFF"; // server/emailLayout.ts PAPER
 
 /* the teeth along the top, the flat side at the bottom (flipped for the bottom edge) */
 function svgOf(down) {

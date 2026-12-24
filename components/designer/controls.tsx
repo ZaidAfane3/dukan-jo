@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { arNoun } from "../arCount";
 import { latin } from "../digits";
 import { normalizeHex } from "../safe";
 import { usePrefs } from "../Prefs";
@@ -88,7 +89,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("click", () => setTimeout(() => (pressing = false), 0), true);
 }
 /** Runs `fn` now, or, when a press is under way, just after its click (so the click lands where it was aimed). */
-export function afterPress(fn: () => void) {
+function afterPress(fn: () => void) {
   if (!pressing) return fn();
   let id = 0;
   const done = () => {
@@ -107,8 +108,7 @@ export function afterPress(fn: () => void) {
   if (!down) id = window.setTimeout(done, WAIT);
 }
 
-/* Bastah's Lavender, Dark and Lavender tint first (they were orange, espresso and light orange; before that teal, owner 14 Dec).
-   Forest #2e7d32 in place of the teal-green #1f7a4d (merchant colour choices, owner 16 Dec 2026) */
+/* Bastah's Lavender and Dark first, then Forest, Cobalt and red (merchant colour choices, owner 16 Dec 2026) */
 const swatches = ["#ae72ff", "#1f0433", "#2e7d32", "#2f6fde", "#d9534f"];
 export const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -210,6 +210,9 @@ export function ColorPicker({ value: given, onChange, label, bad, list = swatche
   );
 }
 
+/** The nearest whole number from `min` to `max` */
+export const clampTo = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
+
 /**
  * A box to type a whole number in. While typing, the box keeps exactly what was typed: it can be emptied, and Arabic or
  * Persian digits become Latin ones. A number inside the range is used at once (live preview); leaving the box or Enter
@@ -218,7 +221,7 @@ export function ColorPicker({ value: given, onChange, label, bad, list = swatche
  */
 export function NumberBox({ value, min, max, onChange, onBlank, onFocus, live = true, label, className }: { value: number; min: number; max: number; onChange: (n: number) => void; onBlank?: () => void; onFocus?: () => void; live?: boolean; label: string; className?: string }) {
   const [typed, setTyped] = useState<string | null>(null);
-  const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
+  const clamp = (n: number) => clampTo(n, min, max);
   const finish = () => {
     if (typed === null) return;
     if (typed === "") onBlank?.();
@@ -257,7 +260,7 @@ export function NumberBox({ value, min, max, onChange, onBlank, onFocus, live = 
       aria-label={label}
       /* its range, told (a hover shows it, a screen reader reads it) and a number out of it shows red while typed: it
          becomes the nearest allowed one when he leaves the box */
-      title={`${min}–${max}`}
+      title={`${min} - ${max}`}
       role="spinbutton"
       aria-valuemin={min}
       aria-valuemax={max}
@@ -269,7 +272,9 @@ export function NumberBox({ value, min, max, onChange, onBlank, onFocus, live = 
 }
 
 /** How many seconds between changes: quick choices, or any number from 1 to 60 typed in. */
-export function SecondsPicker({ value, onChange, unit, presets = [3, 5, 8, 12] }: { value: number; onChange: (n: number) => void; unit: string; presets?: number[] }) {
+export function SecondsPicker({ value, onChange, presets = [3, 5, 8, 12] }: { value: number; onChange: (n: number) => void; presets?: number[] }) {
+  const { lang } = usePrefs();
+  const unit = lang === "ar" ? arNoun(value, { one: "ثانية", few: "ثوانٍ", many: "ثانية" }) : value === 1 ? "second" : "seconds";
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
@@ -282,7 +287,7 @@ export function SecondsPicker({ value, onChange, unit, presets = [3, 5, 8, 12] }
       <label className="flex items-center gap-3 text-sm">
         <NumberBox value={value} min={1} max={60} onChange={onChange} label={unit} className={`${input} h-10 w-24 text-start`} />
         <span className="text-muted">
-          {unit} <span dir="ltr" className="text-xs">(1–60)</span>
+          {unit} <span dir="ltr" className="text-xs">(1-60)</span>
         </span>
       </label>
     </div>

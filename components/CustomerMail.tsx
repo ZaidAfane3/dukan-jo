@@ -1,14 +1,18 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { Lang } from "./content";
+import { arCount } from "./arCount";
 import { CONTACT_REPLIES_MAX, CUSTOMER_MAIL_LIMITS } from "./customerMailRules";
 import { DashModal } from "./DashModal";
 import { toast } from "./dash/Toast";
 import { demoOff, demoOffText } from "./demoSandbox";
+import { useLeaveGuard } from "./leaveGuard";
 import { merchantCall } from "./merchantApi";
-import { accountHeader } from "./serverSync";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { StatefulButton } from "./StatefulButton";
+import { useSaid, useSending } from "./useSending";
+import { whyRefused } from "./whyRefused";
+import { field } from "./dash/looks";
 
 /* Writing to a store's customer through Bastah (owner, 19 Dec 2026; rules: components/customerMailRules.ts, sending:
    server/customerMail.ts). The merchant sees his customers' emails masked, so Bastah sends his words to the full address
@@ -77,7 +81,7 @@ const words = {
     cancel: "إلغاء",
     close: "إغلاق",
     sentToast: "تم إرسال الرسالة",
-    replied: (n: number) => (n === 1 ? "رددت على هذه الرسالة مرة واحدة." : n === 2 ? "رددت على هذه الرسالة مرتين." : `رددت على هذه الرسالة ${n} مرات.`),
+    replied: (n: number) => `رددت على هذه الرسالة ${arCount(n, { one: "مرة واحدة", two: "مرتين", few: "مرات", many: "مرة" })}.`,
     repliedEnough: `لهذه الرسالة ${CONTACT_REPLIES_MAX} ردود، وهو أقصى عدد لها.`,
     noAddress: "وصلت هذه الرسالة قبل أن تصبح الردود عبر بسطة، فلا يمكن الرد عليها من هنا.",
     tour: "هذه تجربة: لا يُرسل شيء.",
@@ -101,42 +105,32 @@ const words = {
   },
 };
 
-const field = "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 const label = "mb-1.5 block text-xs font-semibold text-muted";
 const sendBtn = `inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep ${demoOff}`;
-const cancelBtn = "inline-flex h-11 items-center rounded-xl border border-fg/20 px-4 text-sm font-semibold transition hover:bg-soft";
+const cancelBtn = "inline-flex h-11 items-center rounded-xl border border-fg/20 px-4 text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40";
 
-/* a key for one message (server/onceKey.ts takes letters, digits, "-" and "_", 8 to 80) */
-const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
-
-/* sends it and answers what to show: "" when it went, else the words of why not. Each message goes with a key, the
-   same for every press of Send while the words stay the same (a new one once they change): an answer that got lost
-   (offline) or "unsure" (the email service didn't answer in time: it may have gone) and Send pressed again with the
-   same words never sends it twice (server/customerMail.ts); changed words are a new message. */
-function useSend(lang: Lang) {
-  const saving = useSaveState();
-  const [problem, setProblem] = useState("");
-  const attempt = useRef<{ key: string; words: string } | null>(null);
+/* sends it, and says why when it did not go. After a lost answer (offline) or "unsure" (the email service didn't answer in
+   time: it may have gone) Send pressed again with the same words never sends it twice (sendChange.ts,
+   server/customerMail.ts); changed words are a new message. `item`: the message or order it is about, `typed`: his words. */
+function useSend(lang: Lang, item: string, typed: unknown) {
+  const form = useSending(item);
+  const [problem, setProblem] = useSaid(typed);
   const send = async (path: string, body: Record<string, string>, onSent: (data: Record<string, unknown>) => void, onClose: () => void) => {
     setProblem("");
-    saving.start();
-    const typed = JSON.stringify([path, body]);
-    if (attempt.current?.words !== typed) attempt.current = { key: newKey(), words: typed };
-    const r = await merchantCall(path, "POST", { ...body, key: attempt.current.key }, accountHeader());
+    const r = await form.send(() => merchantCall(path, "POST", body));
+    if (r === undefined) return;
     if (r?.status === 200) {
-      saving.finish(true);
       toast({ title: words[lang].sentToast });
       onSent(r.data);
-      return saving.afterSaved(onClose);
+      return form.afterSaved(onClose);
     }
-    saving.finish(false);
     const e = words[lang].errors;
     const why = String(r?.data?.result ?? "");
     /* no answer at all (offline, or it took too long): it may have gone, so he is told to press Send again (safe: the
        same key) rather than nothing */
-    setProblem(!r ? e.offline : why === "invalid" ? ("subject" in body ? e.invalidSubject : e.invalid) : (e[why] ?? e.failed));
+    setProblem(!r ? e.offline : why === "invalid" ? ("subject" in body ? e.invalidSubject : e.invalid) : (e[why] ?? (whyRefused(lang, r) || e.failed)));
   };
-  return { saving, problem, setProblem, send };
+  return { form, problem, setProblem, send };
 }
 
 /** Says why the email's "Reply in Bastah" link (/dashboard?reply=<id>) opened nothing: the message can't be found for
@@ -150,22 +144,26 @@ export function OrderMessageDialog({ lang, orderId, number, email, tour, onClose
   const w = words[lang];
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
-  const { saving, problem, setProblem, send } = useSend(lang);
+  const { form, problem, setProblem, send } = useSend(lang, orderId, [subject, message]);
+  /* on its way: the box stays until the answer, so what became of the message is always seen */
+  const sending = form.state === "loading";
+  const leave = useLeaveGuard(!tour && !form.saved && !!(subject.trim() || message.trim()), sending);
+  const close = () => leave(onClose);
   const go = () => {
-    if (tour) return;
+    if (tour || form.busy) return;
     if (!subject.trim() || !message.trim()) return setProblem(w.errors.invalidSubject);
     void send(`/api/orders/${encodeURIComponent(orderId)}/email`, { subject, message }, () => {}, onClose);
   };
   const footer = (
     <>
-      <StatefulButton type="button" onClick={go} state={saving.state} disabled={tour} title={tour ? demoOffText(lang) : undefined} loadingText={w.sending} successText={w.sent} className={sendBtn}>
+      <StatefulButton type="button" onClick={go} state={form.state} disabled={tour} title={tour ? demoOffText(lang) : undefined} loadingText={w.sending} successText={w.sent} className={sendBtn}>
         {w.send}
       </StatefulButton>
-      <button type="button" onClick={onClose} className={cancelBtn}>{w.cancel}</button>
+      <button type="button" onClick={close} disabled={sending} className={cancelBtn}>{w.cancel}</button>
     </>
   );
   return (
-    <DashModal title={w.orderTitle(number)} onClose={onClose} footer={footer} labelId="order-message-title" closeLabel={w.close}>
+    <DashModal title={w.orderTitle(number)} onClose={close} locked={sending} footer={footer} labelId="order-message-title" closeLabel={w.close}>
       <div className="space-y-4">
         <p className="text-sm text-muted">{w.orderIntro}</p>
         {tour && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary">{w.tour}</p>}
@@ -175,11 +173,11 @@ export function OrderMessageDialog({ lang, orderId, number, email, tour, onClose
         </p>
         <div>
           <label htmlFor="order-message-subject" className={label}>{w.subject}</label>
-          <input id="order-message-subject" data-autofocus value={subject} maxLength={CUSTOMER_MAIL_LIMITS.subject} onChange={(e) => (setSubject(e.target.value), saving.reset())} dir="auto" className={`${field} h-11`} />
+          <input id="order-message-subject" data-autofocus value={subject} readOnly={form.busy} maxLength={CUSTOMER_MAIL_LIMITS.subject} onChange={(e) => (setSubject(e.target.value), form.reset())} dir="auto" className={`${field} h-11`} />
         </div>
         <div>
           <label htmlFor="order-message-body" className={label}>{w.message}</label>
-          <textarea id="order-message-body" value={message} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setMessage(e.target.value), saving.reset())} rows={6} dir="auto" className={`${field} py-3`} />
+          <textarea id="order-message-body" value={message} readOnly={form.busy} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setMessage(e.target.value), form.reset())} rows={6} dir="auto" className={`${field} py-3`} />
         </div>
         {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
       </div>
@@ -194,26 +192,29 @@ export function ContactReplyDialog({ lang, noticeId, name, contact, message, can
 }) {
   const w = words[lang];
   const [reply, setReply] = useState("");
-  const { saving, problem, setProblem, send } = useSend(lang);
+  const { form, problem, setProblem, send } = useSend(lang, noticeId, reply);
   const full = replied >= CONTACT_REPLIES_MAX;
   const off = tour || !canReply || full;
+  const sending = form.state === "loading";
+  const leave = useLeaveGuard(!off && !form.saved && !!reply.trim(), sending);
+  const close = () => leave(onClose);
   const go = () => {
-    if (off) return;
+    if (off || form.busy) return;
     if (!reply.trim()) return setProblem(w.errors.invalid);
     void send(`/api/notifications/${encodeURIComponent(noticeId)}/reply`, { message: reply }, (d) => onReplied(Number(d.replied) || replied + 1), onClose);
   };
   const footer = (
     <>
       {canReply && !full && (
-        <StatefulButton type="button" onClick={go} state={saving.state} disabled={tour} title={tour ? demoOffText(lang) : undefined} loadingText={w.sending} successText={w.sent} className={sendBtn}>
+        <StatefulButton type="button" onClick={go} state={form.state} disabled={tour} title={tour ? demoOffText(lang) : undefined} loadingText={w.sending} successText={w.sent} className={sendBtn}>
           {w.send}
         </StatefulButton>
       )}
-      <button type="button" onClick={onClose} className={cancelBtn}>{canReply && !full ? w.cancel : w.close}</button>
+      <button type="button" onClick={close} disabled={sending} className={cancelBtn}>{canReply && !full ? w.cancel : w.close}</button>
     </>
   );
   return (
-    <DashModal title={w.replyTitle} onClose={onClose} footer={footer} labelId="contact-reply-title" closeLabel={w.close}>
+    <DashModal title={w.replyTitle} onClose={close} locked={sending} footer={footer} labelId="contact-reply-title" closeLabel={w.close}>
       <div className="space-y-4">
         <div className="rounded-xl bg-soft px-4 py-3">
           <p className="text-sm">
@@ -240,7 +241,7 @@ export function ContactReplyDialog({ lang, noticeId, name, contact, message, can
             {replied > 0 && <p className="text-sm font-semibold text-success">{w.replied(replied)}</p>}
             <div>
               <label htmlFor="contact-reply-body" className={label}>{w.yourReply}</label>
-              <textarea id="contact-reply-body" data-autofocus value={reply} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setReply(e.target.value), saving.reset())} rows={6} dir="auto" className={`${field} py-3`} />
+              <textarea id="contact-reply-body" data-autofocus value={reply} readOnly={form.busy} maxLength={CUSTOMER_MAIL_LIMITS.message} onChange={(e) => (setReply(e.target.value), form.reset())} rows={6} dir="auto" className={`${field} py-3`} />
             </div>
             {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
           </>

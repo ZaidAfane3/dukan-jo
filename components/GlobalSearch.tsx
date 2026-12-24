@@ -4,12 +4,16 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { animate, useMotionValue, motion, useReducedMotion } from "framer-motion";
 import { DkIcon, type DkIconName } from "./dash/Icon";
-import { latin } from "./digits";
+import { foldText } from "./foldText";
 import { discountWords } from "./discountsContent";
+import { leaveFirst } from "./leaveGuard";
 import { usePrefs } from "./Prefs";
-import { cleanOrder, cleanProduct, discountType, parseList, phoneDigits, productCategories, type Coupon, type Order } from "./records";
+import { discountType, phoneDigits, productCategories, type Order } from "./records";
 import { emailMatches } from "./safeEmail";
-import { findStoreOrder, loadStoreOrders, readCoupons, readInfoPages, SEARCH_OPEN, useStoreOrders, type SearchPage } from "./searchSources";
+import { findStoreOrder, loadStoreOrders, readInfoPages, SEARCH_OPEN, useStoreOrders } from "./searchSources";
+import { loadSetup } from "./setup";
+import { reload, useKind } from "./store/memory";
+import { categorySearchNames, shownCategory, type CategoryItem } from "./storefront/categories";
 
 /* The groups, in the order they are shown: products, orders, discounts, his own info pages, the dashboard's pages */
 const GROUPS = [0, 1, 2, 3, 4] as const;
@@ -19,15 +23,16 @@ const PER_GROUP: Record<Group, number> = { 0: 5, 1: 5, 2: 4, 3: 4, 4: 6 };
 
 type Result = { id: string; group: Group; label: string; sub?: string; href: string; icon?: DkIconName };
 
-/* Pages of the dashboard, in the side menu's order (mock-up palItems, html:1458): these are listed as soon as the search is
+/* Pages of the dashboard, in the side menu's order: these are listed as soon as the search is
    focused. The ones after `menu: false` are the app's own extra pages (not in the menu), found only by typing.
    Keywords let "pay", "invoice" or "shipping" find the right place. `icon`: the page's own two-tone icon (mock-up RI). */
 const pages: { href: string; en: string; ar: string; kw: string; icon: DkIconName; menu?: false }[] = [
   { href: "/dashboard", en: "Home", ar: "الرئيسية", kw: "dashboard summary overview ملخص لوحة التحكم", icon: "home" },
   { href: "/orders", en: "Manage orders", ar: "إدارة الطلبات", kw: "order orders sales customers manage الطلبات مبيعات عملاء", icon: "orders" },
+  { href: "/orders/returns", en: "Return requests", ar: "طلبات الإرجاع", kw: "return refund money back إرجاع ارجاع مرتجع استرجاع", icon: "orders" },
   { href: "/orders/invoices", en: "Invoice customization", ar: "تخصيص الفواتير", kw: "invoice receipt bill pdf فاتورة فواتير", icon: "invoices" },
   { href: "/products", en: "Products", ar: "المنتجات", kw: "product items inventory stock price quantity مخزون سعر كمية أصناف", icon: "products" },
-  { href: "/wallet", en: "Wallet", ar: "المحفظة", kw: "wallet money commission card payments balance محفظة عمولة بطاقة مدفوعات رصيد", icon: "card" },
+  { href: "/wallet", en: "Wallet", ar: "المحفظة", kw: "wallet money card payments balance محفظة بطاقة مدفوعات رصيد", icon: "card" },
   { href: "/marketing/abandoned-carts", en: "Abandoned carts", ar: "السلات المتروكة", kw: "cart marketing recover سلة تسويق", icon: "carts" },
   { href: "/marketing/discounts", en: "Discounts", ar: "الخصومات", kw: "discounts coupon discount code automatic buy get free delivery shipping marketing خصومات خصم كوبون كود تلقائي اشتر توصيل مجاني تسويق", icon: "discounts" },
   { href: "/marketing/campaigns", en: "Campaigns", ar: "حملات تسويقية", kw: "campaign email newsletter send customers sms whatsapp marketing حملة حملات بريد رسائل إرسال عملاء واتساب تسويق", icon: "campaigns" },
@@ -59,9 +64,7 @@ const copy = {
     clear: "Clear search",
     noResults: "No results",
     groups: ["Products", "Orders", "Discounts", "Your pages", "Dashboard pages"],
-    none: "Nothing found for",
     noneElse: "Nothing else found for",
-    hint: "Try an order number, a customer, a product, a discount code or a page name.",
     label: "Search the dashboard",
     searching: "Searching…",
     ordersFailed: "Orders couldn't be searched right now.",
@@ -75,9 +78,7 @@ const copy = {
     clear: "مسح البحث",
     noResults: "لا نتائج",
     groups: ["المنتجات", "الطلبات", "الخصومات", "صفحاتك", "صفحات لوحة التحكم"],
-    none: "لا توجد نتائج لـ",
     noneElse: "لا توجد نتائج أخرى لـ",
-    hint: "جرّب رقم طلب أو اسم عميل أو منتج أو كود خصم أو اسم صفحة.",
     label: "ابحث في لوحة التحكم",
     searching: "جارٍ البحث…",
     ordersFailed: "تعذّر البحث في الطلبات الآن.",
@@ -87,28 +88,19 @@ const copy = {
   },
 };
 
-/* Arabic spelling variants should match each other, and Arabic-Indic digits the Latin ones. */
-const norm = (s: string) =>
-  latin(s)
-    .toLowerCase()
-    .replace(/[ً-ٟـ]/g, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .trim();
+/* the one way every search compares words (foldText.ts) */
+const norm = foldText;
 
-/* Saved orders and products, cleaned the same way their own pages clean them (anything broken is left out) */
-function read(key: "seen-orders" | "seen-products"): Record<string, unknown>[] {
-  try {
-    const raw = localStorage.getItem(key);
-    return (key === "seen-orders" ? parseList(raw, cleanOrder) : parseList(raw, cleanProduct)) as unknown as Record<string, unknown>[];
-  } catch {
-    return [];
-  }
-}
+/** Every product he has with the text it is searched by, however many there are: only what the list shows is cut.
+    `list`: his categories, so a product is found by either name of its category */
+export const productIndex = (products: Record<string, unknown>[], list: CategoryItem[] = []) =>
+  products
+    .filter((p) => !p.deletedAt)
+    .map((p) => {
+      const cats = productCategories(p);
+      return { id: String(p.id), name: String(p.name ?? ""), cats, hay: norm(`${p.name ?? ""}\n${p.nameAr ?? ""}\n${p.nameEn ?? ""}\n${categorySearchNames(cats, list).join("\n")}\n${p.brand ?? ""}`) };
+    });
 
-type Local = { orders: Record<string, unknown>[]; products: Record<string, unknown>[]; coupons: Coupon[]; infoPages: SearchPage[] };
-const noLocal: Local = { orders: [], products: [], coupons: [], infoPages: [] };
 
 function Spinner() {
   return (
@@ -127,28 +119,37 @@ export function GlobalSearch() {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [data, setData] = useState<Local>(noLocal);
   const store = useStoreOrders();
+  /* his discounts, products, categories and the orders he keeps himself, asked for once the search is used */
+  const [used, setUsed] = useState(false);
+  const { shown: discounts, state: discountsRead } = useKind("discounts", used);
+  const { shown: his } = useKind("products", used);
+  const { shown: cats } = useKind("categories", used);
+  const { shown: ownOrders } = useKind("orders", used);
+  /* and his pages */
+  const pagesKept = useKind("pages", used).value;
+  const infoPages = useMemo(() => (used ? readInfoPages() : []), [used, pagesKept]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  /* Fresh data every time the field is focused, since orders, products, coupons and pages change on other pages. The
+  /* Fresh data every time the field is focused, since orders, products, discounts and pages change on other pages. The
      store's orders start loading now (not on the first key), and the list fetched is used again for the rest of the
      visit, refreshed in the background. */
   const refresh = () => {
-    setData({ orders: read("seen-orders"), products: read("seen-products"), coupons: readCoupons(), infoPages: readInfoPages() });
     loadStoreOrders();
+    setUsed(true);
+    void reload(["discounts", "products", "categories", "orders"]);
   };
 
   /* Every record with the text it is searched by, worked out once per load and not on every key */
   const index = useMemo(() => {
-    /* the store's orders and those asked for by their number; an order kept in this browser with the same number opens
+    /* the store's orders and those asked for by their number; one of his own with the same number opens
        the store's one anyway (Orders.tsx), so it is shown once */
     const storeOrders = new Map<number, Order>();
     store.orders.forEach((o) => storeOrders.set(o.id, o));
     Object.values(store.numbers).forEach((o) => typeof o === "object" && storeOrders.set(o.id, o));
     const orders = [
-      ...data.orders.filter((o) => !storeOrders.has(Number(o.id))).map((o) => ({ o, store: false })),
+      ...ownOrders.filter((o) => !storeOrders.has(o.id)).map((o) => ({ o: o as unknown as Record<string, unknown>, store: false })),
       ...[...storeOrders.values()].map((o) => ({ o: o as unknown as Record<string, unknown>, store: true })),
     ]
       .slice(0, 1000)
@@ -162,24 +163,20 @@ export function GlobalSearch() {
         /* kept as bare digits (no +962 or leading 0) so a phone is found however it is typed, like on the Orders page */
         phone: phoneDigits(String(o.phone ?? "")),
       }));
-    const products = data.products
-      .filter((p) => !p.deletedAt)
-      .slice(0, 500)
-      .map((p) => {
-        const cats = productCategories(p).join(", ");
-        return { id: String(p.id), name: String(p.name ?? ""), cats, hay: norm(`${p.name ?? ""}\n${cats}\n${p.brand ?? ""}`) };
-      });
-    const coupons = data.coupons.map((x) => ({ x, hay: norm(`${x.code}\n${x.name}`) }));
-    const infoPages = data.infoPages.map((p) => ({ p, title: norm(`${p.title.en}\n${p.title.ar}`), body: norm(`${p.content.en}\n${p.content.ar}`) }));
-    return { orders, products, coupons, infoPages };
-  }, [data, store.orders, store.numbers]);
+    const products = productIndex(his as unknown as Record<string, unknown>[], cats);
+    const coupons = discounts.map((x) => ({ x, hay: norm(`${x.code}\n${x.name}`) }));
+    const pagesIndex = infoPages.map((p) => ({ p, title: norm(`${p.title.en}\n${p.title.ar}`), body: norm(`${p.content.en}\n${p.content.ar}`) }));
+    return { orders, products, coupons, infoPages: pagesIndex };
+  }, [his, cats, discounts, ownOrders, infoPages, store.orders, store.numbers]);
 
   const t = norm(q);
   /* a number typed (with or without "#"): an order older than those fetched is asked for by it */
   const number = /^#?\d{1,12}$/.test(t) ? t.replace(/^#/, "") : "";
   const asked = number ? store.numbers[number] : undefined;
-  /* The store's orders are still on their way, or failed: "Nothing found" is never said for them */
+  /* The store's orders are still on their way, or failed: "Nothing found" is never said for them, nor for the discounts
+     on their way */
   const ordersPending = store.status === "loading" || asked === "loading";
+  const pending = ordersPending || discountsRead === "loading";
   const ordersFailed = store.status === "failed" || asked === "failed";
 
   useEffect(() => {
@@ -189,7 +186,7 @@ export function GlobalSearch() {
   }, [number, store.status, store.orders]);
 
   const results = useMemo<Result[]>(() => {
-    /* focused, before typing: every page of the menu (mock-up html:1821-1824) */
+    /* focused, before typing: every page of the menu */
     if (!t) return pages.filter((p) => p.menu !== false).map((p) => ({ id: p.href, group: 4 as Group, label: lang === "ar" ? p.ar : p.en, href: p.href, icon: p.icon }));
     const out: Result[] = [];
     const sym = t.startsWith("#") ? t.slice(1) : t;
@@ -197,7 +194,7 @@ export function GlobalSearch() {
     const by = (b: { en: string; ar: string }) => b[lang] || b[lang === "ar" ? "en" : "ar"];
 
     index.products.forEach((p) => {
-      if (p.hay.includes(t)) out.push({ id: `p${p.id}`, group: 0, label: p.name, sub: p.cats, href: `/products?open=${p.id}` });
+      if (p.hay.includes(t)) out.push({ id: `p${p.id}`, group: 0, label: p.name, sub: p.cats.map((n) => shownCategory(n, cats, lang)).join(lang === "ar" ? "، " : ", "), href: `/products?open=${p.id}` });
     });
 
     index.orders.forEach((o) => {
@@ -221,7 +218,10 @@ export function GlobalSearch() {
       out.push({ id: `i${p.id}`, group: 3, label: by(p.title) || c.untitled, sub: p.published ? kind : `${kind} · ${c.draft}`, href: `/pages?open=${p.id}` });
     });
 
+    /* the setup is over once every step is done: nothing to complete there (Onboarding.tsx) */
+    const setupOver = loadSetup()?.done.every(Boolean) === true;
     pages.forEach((p) => {
+      if (setupOver && p.href === "/onboarding") return;
       /* Customize notifications opens in the tour too: it keeps its own copy of the switches (NotificationPrefs.tsx) */
       const label = lang === "ar" ? p.ar : p.en;
       if (norm(p.en).includes(t) || norm(p.ar).includes(t) || norm(p.kw).includes(t)) out.push({ id: p.href, group: 4, label, href: p.href, icon: p.icon });
@@ -229,7 +229,7 @@ export function GlobalSearch() {
 
     const seen: Record<Group, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
     return out.filter((r) => ++seen[r.group] <= PER_GROUP[r.group]);
-  }, [t, index, lang, c, dw]);
+  }, [t, index, cats, lang, c, dw]);
 
   /* The highlighted result is kept by what it is, so results arriving later (store orders) don't move it */
   const activeAt = Math.max(0, results.findIndex((r) => r.id === activeId));
@@ -239,7 +239,7 @@ export function GlobalSearch() {
   useEffect(() => {
     const onDown = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
     const onKey = (e: KeyboardEvent) => {
-      /* Ctrl/⌘ K anywhere, and «/» when not typing somewhere else (mock-up html:1460), focus the search */
+      /* Ctrl/⌘ K anywhere, and «/» when not typing somewhere else, focus the search */
       const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
       if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey)) {
         e.preventDefault();
@@ -267,7 +267,7 @@ export function GlobalSearch() {
       window.dispatchEvent(new Event(SEARCH_OPEN));
       return;
     }
-    router.push(r.href);
+    leaveFirst(() => router.push(r.href));
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -294,7 +294,7 @@ export function GlobalSearch() {
      showing them in the list are hidden from it, so nothing is read twice) */
   const live = !showPanel || !typed
     ? ""
-    : ordersPending
+    : ordersPending || (pending && !results.length)
       ? c.searching
       : results.length
         ? ordersFailed
@@ -305,20 +305,11 @@ export function GlobalSearch() {
           : c.noResults;
 
   /* The pill: 260px at rest; focused, it springs open up to 420px (what the bar has room for), and back when it is left
-     empty (mock-up html:1806-1830, easyui IOSSearchBar's spring: stiffness 200, damping 28, mass 0.85) */
+     empty; on a phone it has a row of its own (globals.css .dk-isb), from the first paint on (easyui IOSSearchBar's spring: stiffness 200, damping 28, mass 0.85) */
   const reduce = useReducedMotion();
   const width = useMotionValue(260);
-  const [phone, setPhone] = useState(false);
-  useEffect(() => {
-    const m = window.matchMedia("(max-width: 760px)");
-    const f = () => setPhone(m.matches);
-    f();
-    m.addEventListener("change", f);
-    return () => m.removeEventListener("change", f);
-  }, []);
   const wide = open || typed;
   useEffect(() => {
-    if (phone) return;
     const room = box.current?.parentElement?.clientWidth ?? 1200;
     const to = wide ? Math.max(260, Math.min(420, room - 420)) : 260;
     if (reduce) {
@@ -327,7 +318,7 @@ export function GlobalSearch() {
     }
     const a = animate(width, to, { type: "spring", stiffness: 200, damping: 28, mass: 0.85 });
     return () => a.stop();
-  }, [wide, phone, reduce, width]);
+  }, [wide, reduce, width]);
 
   const statusRow = (pending: boolean) => (
     <div aria-hidden className="flex items-center gap-2 px-3 py-2.5 text-xs text-muted">
@@ -365,10 +356,10 @@ export function GlobalSearch() {
   return (
     <motion.div
       ref={box}
-      style={phone ? undefined : { width }}
-      className={`dk-isb relative ms-auto ${phone ? "order-last basis-full pb-1" : "flex-none"}${open ? " on" : ""}${typed ? " has" : ""}`}
+      style={{ width }}
+      className={`dk-isb relative ms-auto${open ? " on" : ""}${typed ? " has" : ""}`}
     >
-      {/* the whole pill is the target (mock-up html:1836) */}
+      {/* the whole pill is the target */}
       <div data-nav-item className="dk-isb-pill" onClick={(e) => e.target === e.currentTarget && input.current?.focus()}>
         <span className="dk-isb-ic" aria-hidden onClick={() => input.current?.focus()}>
           <DkIcon name="search" size={20} />
@@ -420,7 +411,7 @@ export function GlobalSearch() {
 
       <div id="global-search-list" role="listbox" aria-label={c.label} className="dk-isb-res">
         {!showPanel ? null : results.length === 0 ? (
-          ordersPending ? (
+          pending ? (
             <div aria-hidden className="flex items-center justify-center gap-2 px-4 py-6 text-sm text-dk-muted">
               <Spinner />
               <span>{c.searching}</span>

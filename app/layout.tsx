@@ -1,20 +1,25 @@
 import type { Metadata } from "next";
 import { SITE_HOST } from "@/components/siteAddress";
 import { shareMeta } from "@/components/shareMeta";
-import { Almarai, Amiri, Aref_Ruqaa, Baloo_Bhaijaan_2, Cairo, Cormorant_Garamond, El_Messiri, IBM_Plex_Sans_Arabic, Lemonada, Noto_Kufi_Arabic, Readex_Pro, Tajawal } from "next/font/google";
+import { Alexandria, Almarai, Amiri, Aref_Ruqaa, Baloo_Bhaijaan_2, Cairo, Cormorant_Garamond, El_Messiri, IBM_Plex_Sans_Arabic, Lemonada, Noto_Kufi_Arabic, Readex_Pro, Tajawal } from "next/font/google";
+import { Boot } from "@/components/Boot";
 import { BuildTimeLogger } from "@/components/BuildTimeLogger";
-import { DemoBoot, DemoRemount } from "@/components/DemoBoot";
 import { FieldCheck } from "@/components/FieldCheck";
-import { legacyStorageScript } from "@/components/legacyNames";
+import { fontFiles } from "@/server/fontFiles";
+import { langAddressScript } from "@/components/langAddress";
 import { loadFailScript } from "@/components/loadFailScript";
+import { PageFont } from "@/components/PageFont";
 import { PrefsProvider } from "@/components/Prefs";
+import { PressFeel } from "@/components/PressFeel";
 import { SkeletonOverlay } from "@/components/Skeleton";
 import "./globals.css";
 
-/* Readex Pro covers both Arabic and Latin, and is open-licensed (SIL OFL). */
+/* Readex Pro covers both Arabic and Latin, and is open-licensed (SIL OFL). PageFont asks for it early: preload here would
+   ask for it on every store's page too, whatever the store's own font. */
 const sans = Readex_Pro({
   subsets: ["arabic", "latin"],
   variable: "--font-sans",
+  preload: false,
 });
 
 /* Fonts a merchant can choose for his store (all open-licensed). They are not loaded until a store uses them. */
@@ -39,6 +44,8 @@ const kufi = Noto_Kufi_Arabic({ subsets: ["arabic", "latin"], weight: ["300", "4
    copies, so the store fonts above keep exactly the weights they had. Loaded only where the landing page uses them. */
 const lpBody = IBM_Plex_Sans_Arabic({ subsets: ["arabic", "latin"], weight: ["400", "600"], variable: "--font-lp-body", preload: false });
 const lpCalli = Amiri({ subsets: ["latin"], weight: ["700"], style: ["italic"], variable: "--font-lp-calli", preload: false });
+/* The words of the setup's "your store is ready" card only (components/storeReadyCard.css) */
+const alexandria = Alexandria({ subsets: ["arabic", "latin"], weight: ["400", "700"], variable: "--font-alexandria", preload: false });
 
 /* What every page is first sent with: in Arabic, the language every page is first drawn in, so the tab and the page
    agree while it loads (an English tab over an Arabic page looked broken on slow loads). The pages then show their own
@@ -68,28 +75,28 @@ export const metadata: Metadata = {
    to load, or the page still isn't switched 3 s after everything has loaded) is it shown as it was sent.
    /en is sent in English already (components/PageLang.tsx), so it is never hidden: only the <html> element's language
    and direction are set here. This layout is the same for every address and stays static, so the server sends them as
-   Arabic. */
-const initScript = `try{var d=document.documentElement,p=location.pathname,w=p==="/en"||p.indexOf("/en/")===0,q=/[?&]lang=(ar|en)/.exec(location.search),l=w?"en":q?q[1]:localStorage.getItem("seen-lang");if(l==="en"){d.lang="en";d.dir="ltr";if(!w){d.dataset.boot="1";var s=function(){delete d.dataset.boot};addEventListener("error",function(e){var x=e.target;if(x&&x.tagName==="SCRIPT")s()},true);addEventListener("load",function(){setTimeout(s,3000)})}}}catch(e){}`;
+   Arabic. An older ?lang= is dropped first (components/langAddress.ts). */
+const initScript = `${langAddressScript};try{var d=document.documentElement,p=location.pathname,w=p==="/en"||p.indexOf("/en/")===0,q=/[?&]lang=(ar|en)/.exec(location.search),l=w?"en":q?q[1]:localStorage.getItem("seen-lang");if(l==="en"){d.lang="en";d.dir="ltr";if(!w){d.dataset.boot="1";var s=function(){delete d.dataset.boot};addEventListener("error",function(e){var x=e.target;if(x&&x.tagName==="SCRIPT")s()},true);addEventListener("load",function(){setTimeout(s,3000)})}}}catch(e){}`;
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ar" dir="rtl" suppressHydrationWarning>
       <head>
-        {/* first of all: the browser's "dukkan-" keys get their "bastah-" names before any of the site's code reads them (legacyNames.ts) */}
-        <script dangerouslySetInnerHTML={{ __html: legacyStorageScript }} />
         <script dangerouslySetInnerHTML={{ __html: initScript }} />
         {/* one reload, then Bastah's error page, when the page's own code or styles fail to arrive on a full load */}
         <script dangerouslySetInnerHTML={{ __html: loadFailScript }} />
       </head>
-      <body className={`${sans.variable} ${elegantLatin.variable} ${elegantArabic.variable} ${cairo.variable} ${tajawal.variable} ${plex.variable} ${ruqaa.variable} ${lemonada.variable} ${baloo.variable} ${messiri.variable} ${almarai.variable} ${kufi.variable} ${lpBody.variable} ${lpCalli.variable}`}>
+      <body className={`${sans.variable} ${elegantLatin.variable} ${elegantArabic.variable} ${cairo.variable} ${tajawal.variable} ${plex.variable} ${ruqaa.variable} ${lemonada.variable} ${baloo.variable} ${messiri.variable} ${almarai.variable} ${kufi.variable} ${lpBody.variable} ${lpCalli.variable} ${alexandria.variable}`}>
         <PrefsProvider>
           <BuildTimeLogger />
-          <DemoBoot />
+          <PageFont files={await fontFiles()} />
+          <Boot />
           <SkeletonOverlay />
           <FieldCheck />
-          <DemoRemount>{children}</DemoRemount>
+          <PressFeel />
+          {children}
         </PrefsProvider>
         <noscript>
           <style>{`[data-skeleton-overlay]{display:none}`}</style>

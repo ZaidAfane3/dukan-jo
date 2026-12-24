@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { landingPicture } from "./landingPicture";
 import { Arrow, Icon, menuIcons, SiteLogo, useAppLink, useMagnetic } from "./Nav";
 import { supportLinks, useSupportContact } from "./platformPublic";
 import { linkAttrs, partGap, SOCIAL_NAMES, withSupport, type SocialKind, type FeatureKind, type Headline as HeadlineParts, type IndustryIcon, type Localized, type SiteRow } from "./siteContent";
@@ -8,6 +9,7 @@ import { useHomeLink, useSite } from "./useSiteContent";
 import type { IndustrySlug } from "./site/sitePages";
 import { BuyingPhone, OrderTracking, ReceiptPrinter } from "./LiveCards";
 import { DashMenuPicture } from "./DashMenuPicture";
+import { useEntrance } from "./useEntrance";
 import "./glassCertificate.css";
 
 /* The landing page's sections under the hero, in order (components/HomePage.tsx): the payment methods strip, the
@@ -170,7 +172,7 @@ export function Features() {
               ) : t.kind === "design" ? (
                 <div className="tile__img">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/landing/themes/mada-designer/designer-${lang}.jpg`} alt={t.alt} loading="lazy" decoding="async" width={2160} height={1350} />
+                  <img {...landingPicture(`/landing/themes/mada-designer/designer-${lang}`, [800, 1200, 2160], "(max-width: 980px) 100vw, 600px")} alt={t.alt} loading="lazy" decoding="async" width={2160} height={1350} />
                 </div>
               ) : t.kind === "invoices" ? (
                 <ReceiptPrinter key={lang} lang={lang} />
@@ -292,15 +294,15 @@ export function Themes() {
   const { s } = useSite();
   const t = s.themes;
   const [first, ...rest] = t.items;
-  const card = (x: (typeof t.items)[number], rv: string, arrow: boolean, key?: number) => (
+  const card = (x: (typeof t.items)[number], rv: string, big: boolean, key?: number) => (
     <a key={key} className="theme" {...linkAttrs(x.href)} data-rv={rv}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={x.src} alt={x.alt} loading="lazy" decoding="async" width={x.width} height={x.height} />
+      <img {...landingPicture(x.src, x.widths, `(max-width: 860px) 100vw, ${big ? 690 : 540}px`)} alt={x.alt} loading="lazy" decoding="async" width={x.width} height={x.height} />
       <span className="theme__cap">
         <span>
           <b>{x.name}</b>
         </span>
-        {arrow && <Arrow />}
+        {big && <Arrow />}
       </span>
     </a>
   );
@@ -330,7 +332,7 @@ export function Themes() {
 
 /* Own simple line icons; each industry in components/siteContent.ts picks one by name */
 /** The page of an industry (components/site/sitePages.ts) by the icon the landing page draws it with */
-export const industrySlug = (icon: IndustryIcon): IndustrySlug => (icon === "perfume" ? "perfumes" : icon === "digital" ? "digital-products" : icon);
+const industrySlug = (icon: IndustryIcon): IndustrySlug => (icon === "perfume" ? "perfumes" : icon === "digital" ? "digital-products" : icon);
 
 const industryIcons: Record<IndustryIcon, React.ReactNode> = {
   fashion: <path d="M15 2L19.649 3.6905C20.1899 3.8872 20.6199 4.3074 20.8289 4.8437L21.9316 7.672C22.1156 8.1442 21.9173 8.6795 21.47 8.9178L19.0041 10.2315C18.6917 10.3979 18.4906 10.717 18.4752 11.0706L18.0832 20.0869C18.0367 21.1566 17.1558 22 16.0851 22L7.9149 22C6.8442 22 5.9633 21.1566 5.9168 20.0869L5.5248 11.0706C5.5094 10.717 5.3083 10.3979 4.9959 10.2315L2.53 8.9178C2.0827 8.6795 1.8844 8.1442 2.0684 7.672L3.1711 4.8437C3.3801 4.3074 3.8101 3.8872 4.351 3.6905L9 2C9 3.6569 10.3431 5 12 5C13.6569 5 15 3.6569 15 2Z" />,
@@ -398,34 +400,8 @@ function Certificate({ reg }: { reg: { number: string; url: string; verified: st
   const medalRef = useRef<SVGSVGElement>(null);
   const red = `gc-medal-red-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage || !("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let timer = 0;
-    const show = () => stage.classList.remove("is-waiting", "is-playing");
-    stage.classList.add("is-waiting");
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((x) => x.isIntersecting)) return;
-        io.disconnect();
-        void stage.offsetWidth;
-        stage.classList.remove("is-waiting");
-        stage.classList.add("is-playing");
-        /* the class goes when the entrance is over, so the medal can be nudged afterwards */
-        timer = window.setTimeout(() => stage.classList.remove("is-playing"), 3300);
-      },
-      { threshold: 0.35 },
-    );
-    io.observe(stage);
-    /* printed before it was reached: shown as it ends */
-    window.addEventListener("beforeprint", show);
-    return () => {
-      io.disconnect();
-      window.clearTimeout(timer);
-      window.removeEventListener("beforeprint", show);
-      show();
-    };
-  }, []);
+  /* its classes go when the entrance is over, so the medal can be nudged afterwards */
+  useEntrance(stageRef, 3300);
 
   /** the pointer touches the medal after the entrance: it swings gently once */
   const nudge = () => {

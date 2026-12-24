@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { OwnPasswordField, passwordAgainWords } from "./passwordAgain";
-import { area, Btn, card, field, send, useFmt, useT } from "./ui";
+import { useUnsaved } from "./useUnsaved";
+import { area, Btn, card, field, refusedWords, send, useFmt, useT } from "./ui";
+import { STAFF_TEXT } from "../limits";
+import { useSaveHold } from "../saveHold";
 
 /* Takes one store file down for good (app/api/diwan/media): a merchant's picture or video at /media/<id> that should not
    be public, such as an ID card uploaded by mistake or something against the rules. Staff paste its address, see what it
@@ -20,6 +23,12 @@ export default function MediaTakedown() {
   const [myPassword, setMyPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "error" | "ok"; text: string } | null>(null);
+  /* the reason can't change while the file goes: words typed then would be lost as the box closes */
+  const hold = useSaveHold<HTMLElement>(busy);
+
+  useUnsaved(reason.trim(), 0, busy, "takedown");
+  /* what was wrong goes when it is corrected */
+  useEffect(() => setNote((n) => (n?.tone === "error" ? null : n)), [address, reason, myPassword]);
 
   const look = async () => {
     setNote(null);
@@ -46,7 +55,7 @@ export default function MediaTakedown() {
   };
 
   const takeDown = async () => {
-    if (!found) return;
+    if (!found || busy) return;
     setBusy(true);
     setNote(null);
     const r = await send("/api/diwan/media", "DELETE", { file: found.id, reason, myPassword });
@@ -64,12 +73,12 @@ export default function MediaTakedown() {
         ? t("Write why (at least 5 letters): it goes in the staff log.", "اكتب السبب (5 أحرف على الأقل): يُحفظ في سجل الفريق.")
         : r.status === 404
           ? t("This file is already gone.", "هذا الملف محذوف من قبل.")
-          : t("Couldn't take it down. Try again.", "تعذّرت الإزالة. حاول مجددًا."));
+          : (refusedWords(t, r) ?? t("Couldn't take it down. Try again.", "تعذّرت الإزالة. حاول مجددًا.")));
     setNote({ tone: "error", text: words });
   };
 
   return (
-    <section className={card}>
+    <section ref={hold} className={card}>
       <h2 className="text-base font-bold">{t("Take a store file down", "إزالة ملف من متجر")}</h2>
       <p className="mt-0.5 text-sm text-muted">
         {t(
@@ -107,7 +116,7 @@ export default function MediaTakedown() {
           </div>
           <textarea
             value={reason}
-            maxLength={500}
+            maxLength={STAFF_TEXT.reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder={t("Why it is taken down", "سبب الإزالة")}
             aria-label={t("Why it is taken down", "سبب الإزالة")}

@@ -2,39 +2,36 @@
 
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { brandName, dateLocale } from "./content";
+import { useEffect, useId, useRef, useState } from "react";
+import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { PreviewWindow } from "./ThemePopup";
 import { ThemePreview } from "./ThemePreview";
 import { themeWords } from "./themesContent";
-import { Glyph, KL, TwoTone, type KLName } from "./themeIcons";
+import { Glyph, KL, TwoTone } from "./themeIcons";
 import { btnGhost, btnInk, buyBtn, EASE, line, ownedBtn, pillFeatured, pillSoft, roundBtn, shadowLg, shine, SPRING, ThemesHead } from "./themeLook";
 import { refreshCatalog, useCatalog } from "./catalog";
 import { payNote, themePays, usePublicSettings, type ThemePay } from "./platformPublic";
-import { buyTheme, catalogKnown, findTheme, isFeatured, themeFromAddress, themeReleasedAt, isFreeTheme, loadThemeState, storeThemes, type ThemeInfo, type ThemeState } from "./themes";
+import { change, useKind } from "./store/memory";
+import { buyTheme, catalogKnown, findTheme, isFeatured, themeFromAddress, themeReleasedAt, isFreeTheme, storeThemes, type ThemeInfo } from "./themes";
 import { applyFilters, countOf, filtersFrom, NO_FILTERS, pickedCount, PRICE_KEYS, writeFilters, type FilterItem, type ThemeFilters } from "./themeFilters";
 import { Drawer } from "./dash/Drawer";
 import { DkIcon } from "./dash/Icon";
 import { EmptyState } from "./dash/EmptyState";
 import { usePageTitle } from "./pageTitle";
+import { PaymentMark } from "./PaymentMethodIcon";
+import { jodText } from "./moneyText";
+import { useLeaveGuard } from "./leaveGuard";
+import type { Said } from "./merchantApi";
+import { whyRefused } from "./whyRefused";
 
-/** A theme's price: JOD has 3 decimals (fils), so up to 3 decimals and no trailing zeros (12.345, 12.5, 12), in the dates'
-    locale (Western digits in Arabic too). As the mock-up writes it (themes-account.js TA.price): «39 د.أ» in Arabic,
-    "JOD 39" in English. A free theme says so. */
-export const priceText = (n: number, lang: "en" | "ar", free: string) => {
-  if (n === 0) return free;
-  const num = Number(n).toLocaleString(dateLocale(lang), { minimumFractionDigits: 0, maximumFractionDigits: 3 });
-  return lang === "ar" ? `${num} د.أ` : `JOD ${num}`;
-};
+/** A theme's price: "39 JOD" / «39 د.أ». A free theme says so. */
+const priceText = (n: number, lang: "en" | "ar", free: string) => (n === 0 ? free : jodText(Number(n), lang));
 
-/* The theme checkout's ways to pay, each with its two-tone icon (a card, CliQ's paper plane); only the ones Bastah's staff
-   have on in Diwan (platform settings) are offered */
-const methods: { key: ThemePay; icon: KLName }[] = [
-  { key: "card", icon: "card" },
-  { key: "cliq", icon: "cliq" },
-];
+/* The theme checkout's ways to pay, each shown by its logo; only the ones Bastah's staff have on in Diwan (platform
+   settings) are offered */
+const methods: ThemePay[] = ["card", "cliq"];
 
 /* The theme store: a side column with the price filter (on a phone, a Filters button opens it in a drawer; on a wide
    screen a small panel button folds it away and the themes take its room), and the themes beside it as short cards
@@ -46,7 +43,7 @@ export function ThemeStore() {
   const w = themeWords[lang];
   const fw = w.filters;
   const reduced = useReducedMotion() ?? false;
-  const [state, setState] = useState<ThemeState>({ owned: [], custom: [], active: "" });
+  const { value: state } = useKind("themes");
   const [buying, setBuying] = useState<ThemeInfo | null>(null);
   const [previewing, setPreviewing] = useState<ThemeInfo | null>(null);
   /* the theme being bought as the store's list has it now (its price and name follow Diwan while the checkout is open);
@@ -59,7 +56,6 @@ export function ThemeStore() {
   usePublicSettings();
 
   usePageTitle(`${brandName(lang)} | ${w.store.title}`);
-  useEffect(() => setState(loadThemeState()), []);
   /* The themes are drawn once this browser has the theme store's list (its saved copy, or the server's answer), so the page
      never shows a theme staff took out, or an old price, for a moment, and its first draw is the server's (the server can't
      know the list in this browser). With no answer at all (no server), the code's own list is shown. */
@@ -87,29 +83,22 @@ export function ThemeStore() {
   };
   const clear = () => setAndKeep({ ...NO_FILTERS, sort: filters.sort });
   const [drawer, setDrawer] = useState(false);
-  /* the side column folded away on a wide screen, remembered in this browser */
-  const [hidden, setHidden] = useState(false);
-  /* read before the first paint and applied without motion, so a folded column never shows and slides shut on opening */
+  /* the side column folded away on a wide screen: kept for his account, and shown as he pressed it at once */
+  const folded = useKind("themeFilters");
+  const [pressed, setPressed] = useState<boolean | null>(null);
+  const hidden = pressed ?? folded.value.hidden;
+  /* motion only once it is known, so a folded column never slides shut on opening */
   const [hideKnown, setHideKnown] = useState(false);
-  useLayoutEffect(() => {
-    try {
-      setHidden(localStorage.getItem(HIDE_KEY) === "1");
-    } catch {
-      /* storage unavailable: the column starts open */
-    }
-    /* motion only from the next frame on: the first change above is drawn at once */
+  useEffect(() => {
+    if (folded.state !== "ready") return;
     const r = requestAnimationFrame(() => setHideKnown(true));
     return () => cancelAnimationFrame(r);
-  }, []);
+  }, [folded.state]);
   const toggleColumn = () => {
     const next = !hidden;
-    setHidden(next);
-    try {
-      if (next) localStorage.setItem(HIDE_KEY, "1");
-      else localStorage.removeItem(HIDE_KEY);
-    } catch {
-      /* storage unavailable: the choice lasts until the page is left */
-    }
+    setPressed(next);
+    /* not kept: the choice lasts until the page is left */
+    void change("themeFilters", { ...folded.value, hidden: !next }, { ...folded.value, hidden: next });
   };
 
   /* every theme in the store with what the filter and sort ask about it; a free design (Mada) is every merchant's already */
@@ -159,7 +148,7 @@ export function ThemeStore() {
         {withPrice && (
           <>
             {" · "}
-            <span dir="ltr" className="[unicode-bidi:isolate]">{priceText(t.price, lang, w.store.free)}</span>
+            <span dir="auto" className="[unicode-bidi:isolate]">{priceText(t.price, lang, w.store.free)}</span>
           </>
         )}
       </button>
@@ -251,7 +240,7 @@ export function ThemeStore() {
                               {free ? w.store.free : w.store.ownedShort}
                             </span>
                           ) : (
-                            <span dir="ltr" className="text-[14px] text-muted [unicode-bidi:isolate] sm:text-[16px]">{priceText(t.price, lang, w.store.free)}</span>
+                            <span dir="auto" className="text-[14px] text-muted [unicode-bidi:isolate] sm:text-[16px]">{priceText(t.price, lang, w.store.free)}</span>
                           )}
                           {isFeatured(t.id) && <span className="rounded-full border border-control px-2 py-0.5 text-[11.5px] font-semibold text-muted">{w.store.featured}</span>}
                         </div>
@@ -276,7 +265,7 @@ export function ThemeStore() {
             {/* how many themes show, under the cards (owner, 18 Dec 2026: below, not on top) */}
             {ready && shown.length > 0 && (
               <p role="status" className="mt-5 text-center text-[14px] text-muted">
-                <span dir="ltr" className="[unicode-bidi:isolate]">1–{shown.length}</span> {fw.of} {shown.length} {fw.themes(shown.length)}
+                <span dir="ltr" className="[unicode-bidi:isolate]">1-{shown.length}</span> {fw.of} {shown.length} {fw.themes(shown.length)}
               </p>
             )}
 
@@ -360,7 +349,7 @@ export function ThemeStore() {
                     <button type="button" onClick={() => { const t = previewing; setPreviewing(null); buy(t); }} className={`${buyBtn} h-12 px-[22px] text-sm`}>
                       <span aria-hidden className={shine} />
                       <BagIcon />
-                      {w.store.buy} · <span dir="ltr" className="[unicode-bidi:isolate]">{priceText(previewing.price, lang, w.store.free)}</span>
+                      {w.store.buy} · <span dir="auto" className="[unicode-bidi:isolate]">{priceText(previewing.price, lang, w.store.free)}</span>
                     </button>
                   )}
                 </div>
@@ -378,7 +367,6 @@ export function ThemeStore() {
             onClose={() => setBuying(null)}
             onDone={async (method) => {
               const r = await buyTheme(buyingNow, method);
-              if (r.ok) setState(loadThemeState());
               if (r.ok) return null;
               /* staff changed the price since this page got the theme store's list: the list is asked again so every card
                  shows it, and the checkout stays open at the server's price (a free theme made paid now asks how to pay) */
@@ -392,7 +380,7 @@ export function ThemeStore() {
               /* staff took it out of the store in Diwan since the page asked: the list is asked again so its card goes */
               if (r.why === "gone") await refreshCatalog(true);
               /* the browser is signed in to another account now: the tab is already leaving (themes.ts buyTheme) */
-              return r.why === "other-account" ? "failed" : r.why;
+              return r.why === "other-account" || r.why === "failed" ? { said: r.said } : r.why;
             }}
           />
         )}
@@ -400,9 +388,6 @@ export function ThemeStore() {
     </div>
   );
 }
-
-/* the side column folded away on a wide screen ("1"), kept in this browser */
-const HIDE_KEY = "seen-theme-filters-hidden";
 
 /** The panel button's icon: a window with a Lavender-tint side panel and a chevron. Open, the panel is drawn and the
     chevron points to fold it; pressed, the panel slides shut into the edge and the chevron turns to bring it back. Drawn
@@ -537,7 +522,7 @@ function FilterOption({ label, count, checked, onChange }: { label: string; coun
 }
 
 /** The payment window: a 520px panel that slides in from the side away from the sidebar over a dimmed, softly blurred page
-    (the mock-up's drawer, html:216-221). Esc, the × or a click on the dimmed page closes it, except while paying. */
+    (the mock-up's drawer). Esc, the × or a click on the dimmed page closes it, except while paying. */
 function SidePanel({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
   const { lang } = usePrefs();
   const reduced = useReducedMotion() ?? false;
@@ -582,7 +567,7 @@ function SidePanel({ children, onClose, label }: { children: React.ReactNode; on
   );
 }
 
-type Refusal = "method-off" | "failed" | "price-changed" | "gone";
+type Refusal = "method-off" | "price-changed" | "gone" | { said: Said };
 
 /* The checkout. Prototype: it asks for nothing and takes nothing; it only adds the theme to My themes. */
 function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () => void; onDone: (method: ThemePay | undefined) => Promise<Refusal | null> }) {
@@ -591,7 +576,7 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
   const reduced = useReducedMotion() ?? false;
   const platform = usePublicSettings();
   const open = themePays(platform);
-  const offered = methods.filter((m) => open.includes(m.key));
+  const offered = methods.filter((m) => open.includes(m));
   const [picked, setMethod] = useState<ThemePay>("card");
   /* one switched off in Diwan while the window is open is never kept: the first one still on is chosen */
   const method: ThemePay | null = open.includes(picked) ? picked : open[0] ?? null;
@@ -612,6 +597,8 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
     }, 1200);
   };
   const close = step === "paying" ? () => {} : onClose;
+  /* nothing leaves the page before the purchase has its answer */
+  useLeaveGuard(false, step === "paying");
 
   return (
     <SidePanel onClose={close} label={w.checkout.title}>
@@ -666,13 +653,12 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
             ) : (
               <>
                 <span id="theme-pay-label" className="mb-2.5 mt-[22px] block text-[13px] font-semibold">{w.checkout.method}</span>
-                {!offered.length && <p role="alert" className="text-sm text-[#c0362c]">{w.checkout.noMethod}</p>}
+                {!offered.length && <p role="alert" className="text-sm text-dk-bad">{w.checkout.noMethod}</p>}
                 <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-labelledby="theme-pay-label">
                   {offered.map((m) => (
-                    <button key={m.key} type="button" role="radio" aria-checked={method === m.key} disabled={step === "paying"} onClick={() => setMethod(m.key)} className={`flex items-center gap-2.5 rounded-[18px] border bg-card p-3.5 text-start text-sm font-semibold transition duration-300 hover:bg-soft ${method === m.key ? "border-dk-ink shadow-[0_0_0_1px_rgb(var(--dark))]" : "border-dk-line"}`}>
-                      <TwoTone name={m.icon} size={22} />
-                      {w.checkout.methods[m.key]}
-                      <span aria-hidden className={`ms-auto h-[18px] w-[18px] shrink-0 rounded-full transition-[border] duration-300 ${method === m.key ? "border-[6px] border-dk-ink" : "border-2 border-control"}`} />
+                    <button key={m} type="button" role="radio" aria-checked={method === m} disabled={step === "paying"} onClick={() => (setMethod(m), setRefused((x) => (x === "price-changed" ? x : null)))} className={`flex items-center gap-2.5 rounded-[18px] border bg-card p-3.5 text-start text-sm font-semibold transition duration-300 hover:bg-soft ${method === m ? "border-dk-ink shadow-[0_0_0_1px_rgb(var(--dark))]" : "border-dk-line"}`}>
+                      <PaymentMark method={m} name={w.checkout.methods[m]} size={24} />
+                      <span aria-hidden className={`ms-auto h-[18px] w-[18px] shrink-0 rounded-full transition-[border] duration-300 ${method === m ? "border-[6px] border-dk-ink" : "border-2 border-control"}`} />
                     </button>
                   ))}
                 </div>
@@ -680,11 +666,11 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
                 {method && payNote(platform, method, lang) && <p dir="auto" className="mt-2 text-xs text-muted">{payNote(platform, method, lang)}</p>}
               </>
             )}
-            {refused && <p role="alert" className="mt-3 text-sm text-[#c0362c]">{refused === "method-off" ? w.checkout.methodOff : refused === "price-changed" ? w.checkout.priceChanged : refused === "gone" ? w.checkout.gone : w.checkout.failed}</p>}
+            {refused && <p role="alert" className="mt-3 text-sm text-dk-bad">{refused === "method-off" ? w.checkout.methodOff : refused === "price-changed" ? w.checkout.priceChanged : refused === "gone" ? w.checkout.gone : whyRefused(lang, refused.said) || w.checkout.failed}</p>}
 
             <div className="mt-[22px] flex items-center justify-between border-t border-dashed border-dk-line pt-4">
               <span className="text-[13px] text-muted">{w.checkout.total}</span>
-              <b dir="ltr" className="text-lg font-bold">{priceText(theme.price, lang, w.store.free)}</b>
+              <b dir="auto" className="text-lg font-bold">{priceText(theme.price, lang, w.store.free)}</b>
             </div>
             {!free && <p className="mt-3 text-xs text-muted">{w.checkout.note}</p>}
           </div>
@@ -698,7 +684,7 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
               ) : free ? (
                 w.checkout.getFree
               ) : (
-                <>{w.checkout.pay} · <span dir="ltr" className="[unicode-bidi:isolate]">{priceText(theme.price, lang, w.store.free)}</span></>
+                <>{w.checkout.pay} · <span dir="auto" className="[unicode-bidi:isolate]">{priceText(theme.price, lang, w.store.free)}</span></>
               )}
             </button>
           </footer>

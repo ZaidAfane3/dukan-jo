@@ -1,10 +1,10 @@
-import { answer } from "@/server/auth";
+import { answer, readBytes, startRunning, tooManyFor } from "@/server/auth";
 import { db } from "@/server/db";
-import { mediaInfo, takeDownMedia } from "@/server/media";
+import { mediaInfo, putMedia, takeDownMedia } from "@/server/media";
 import { body, reasonOf, shopNameOf } from "@/server/shopActions";
 import { audit, staffRoute } from "@/server/staff";
 import { passwordAgain } from "@/server/staffConfirm";
-import { MEDIA_ID } from "@/components/mediaRules";
+import { isMediaKind, MEDIA_ID, MEDIA_LIMITS } from "@/components/mediaRules";
 
 export const dynamic = "force-dynamic";
 
@@ -53,4 +53,28 @@ export const DELETE = staffRoute("shops.status", async (req, staff) => {
     ...(file.accountId ? { store: await shopNameOf(file.accountId) } : {}),
   });
   return answer({ result: "ok" });
+});
+
+/** A picture (or the page background's video) of the starter template or of a theme made in Diwan, sent by the designer
+    while staff work on it: ?kind=design|logo|product|background, the file's bytes as the body, answered like
+    POST /api/media. The file is the platform's from the start (server/media.ts putMedia, no account), so it needs no
+    merchant signed in, uses no store's room and never goes with a store. 503 "space": Bastah has no room left. */
+export const POST = staffRoute(null, async (req, staff) => {
+  if (tooManyFor(`media-staff:${staff.id}`, 400, 10)) return answer({ result: "slow-down" }, 429);
+  const kind = req.nextUrl.searchParams.get("kind");
+  if (!isMediaKind(kind)) return answer({ result: "invalid" }, 400);
+  /* each file is held in memory whole while it is checked (app/api/media AT_ONCE) */
+  const background = kind === "background";
+  const done = startRunning(`media-staff-${background ? "background" : "picture"}:${staff.id}`, background ? 2 : 6);
+  if (!done) return answer({ result: "slow-down" }, 429);
+  try {
+    const data = await readBytes(req, background ? MEDIA_LIMITS.video : MEDIA_LIMITS.picture);
+    if (!data) return answer({ result: "too-big" }, 413);
+    if (!data.length) return answer({ result: "invalid" }, 400);
+    const r = await putMedia(await db(), null, kind, data);
+    if (!r.ok) return answer({ result: r.problem }, r.problem === "too-big" ? 413 : r.problem === "space" ? 503 : 400);
+    return answer({ result: "ok", id: r.id, url: r.url, bytes: r.bytes });
+  } finally {
+    done();
+  }
 });

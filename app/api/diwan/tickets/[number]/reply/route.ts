@@ -5,6 +5,7 @@ import { YIELD_CLOSE_REQUEST } from "@/server/closeRequest";
 import { ticketChanged } from "@/server/ticketEvents";
 import { addMessage, checkPictures, inTransaction, ticketNumber } from "@/server/tickets";
 import { cleanLines, visibleLength } from "@/components/safe";
+import { STAFF_TEXT } from "@/components/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export const POST = staffRoute("tickets", async (req, staff, ctx) => {
   const number = ticketNumber(ctx.params.number);
   const body = await readJson(req, 11_000_000);
   if (!number || !body) return answer({ result: "bad" }, 400);
-  const text = cleanLines(body.body, 5000);
+  const text = cleanLines(body.body, STAFF_TEXT.ticketReply);
   const internal = body.internal === true;
   const pictures = checkPictures(body.pictures);
   if (!pictures) return answer({ result: "bad", field: "pictures" }, 400);

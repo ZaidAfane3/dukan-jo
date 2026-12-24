@@ -1,0 +1,106 @@
+/* What a store keeps, kind by kind (kinds.ts), and one change of a value (apply.ts). On a real Postgres:
+   server/store/change.pg.test.ts. */
+import { describe, expect, it } from "vitest";
+import { demoSeed } from "@/components/demoData";
+import { applyChange, onTop, readChange, type Change } from "./apply";
+import { KIND_KEYS, KIND_NAMES, keyOf, KINDS, LISTS, ONE, readKind, SERVER_KEYS, type Kind, type ListKind, type ListRule, type Lists, type Row } from "./kinds";
+
+const LIST_NAMES = Object.keys(LISTS) as ListKind[];
+const ALL: Kind[] = [...KIND_NAMES, ...LIST_NAMES];
+const textOf = (kind: Kind, v: unknown) => (kind in LISTS ? JSON.stringify(v) : (KINDS[kind as keyof typeof KINDS].write as (v: unknown) => string)(v));
+
+describe.each(ALL)("%s", (kind) => {
+  it("is read back as it was written, and nothing or a broken text gives its defaults", () => {
+    const v = readKind(kind, null);
+    expect(readKind(kind, textOf(kind, v))).toEqual(v);
+    expect(readKind(kind, "{broken")).toEqual(v);
+  });
+});
+
+it("each kind has a key of its own, and none is one of the server's own numbers", () => {
+  expect(KIND_KEYS).toEqual(ALL.map(keyOf));
+  expect(new Set([...KIND_KEYS, ...SERVER_KEYS]).size).toBe(KIND_KEYS.length + SERVER_KEYS.length);
+  expect(SERVER_KEYS).toContain("seen-product-last-id");
+});
+
+describe("read twice gives the same", () => {
+  /* what a field may hold that is not one for it, or not as it is kept */
+  const ODD: unknown[] = [null, true, false, 0, -1, 3.7, 1e12, "", "abc", "  a \u00a0 b ", "12", "x".repeat(5000), "ض ".repeat(3000), [], ["a", "a", null, 5], [{}], {}, { id: 1 }, "data:image/png;base64,AAAA", "/media/1", "#ABCDEF"];
+  const seeds = [demoSeed("ar").values, demoSeed("en").values];
+  /* the tour has no import going on and no report he made, and its categories are the ones its products name */
+  const POST = { id: "17900000000000001", urls: ["https://scontent.cdninstagram.com/a.jpg", "https://scontent.cdninstagram.com/b.jpg"], order: [1, 0], type: "CAROUSEL_ALBUM", name: "Oud", price: "12.50", sale: "", quantity: "5", unlimited: false, description: "Two\nlines", categories: ["Oud"], edited: true };
+  const CATEGORIES = [{ id: "n:oud", ar: "عود", en: "Oud", made: true }, { id: "naaaaaaaaa", ar: "", en: "Musk", main: "n:oud" }];
+  const REPORTS = [{ id: 1, name: "Month", section: 7, range: 2, format: 0, columns: ["number", "total"] }, { id: 2, name: "November", section: 0, range: 3, format: 1, period: { kind: "month", year: 2026, month: 11 } }];
+  const MORE: Partial<Record<Kind, unknown[]>> = { igDraft: [[POST]], categories: [CATEGORIES], reports: [REPORTS] };
+  const saved = (kind: Kind) => MORE[kind] ?? seeds.flatMap((s) => (s[keyOf(kind)] ? [JSON.parse(s[keyOf(kind)]) as unknown] : []));
+
+  it.each(KIND_NAMES)("%s", (kind) => {
+    const { read, write } = KINDS[kind] as { read: (v: unknown) => unknown; write: (v: unknown) => string };
+    const none = read(null) as Row;
+    const all = [...saved(kind), ...ODD, ...Object.keys(none).flatMap((f) => ODD.map((v) => ({ ...none, [f]: v })))];
+    for (const x of all) {
+      const once = read(x);
+      expect(read(once), JSON.stringify(x).slice(0, 200)).toEqual(once);
+      expect(read(JSON.parse(write(once))), JSON.stringify(x).slice(0, 200)).toEqual(once);
+    }
+  });
+
+  it.each(LIST_NAMES)("%s", (kind) => {
+    const { clean, tidy, groups } = LISTS[kind] as ListRule<Lists[ListKind]>;
+    const rows = saved(kind).flat() as Row[];
+    expect(rows.length, "one to read").toBeGreaterThan(0);
+    const fields = new Set([...rows.flatMap((r) => Object.keys(r)), ...groups.flat()]);
+    for (const x of [...rows, {}, ...rows.slice(0, 5).flatMap((r) => [...fields].flatMap((f) => ODD.map((v) => ({ ...r, [f]: v }))))]) {
+      const once = clean(x);
+      if (once) expect(clean({ ...once }), JSON.stringify(x).slice(0, 200)).toEqual(once);
+      if (once) expect(clean(JSON.parse(JSON.stringify(once))), JSON.stringify(x).slice(0, 200)).toEqual(once);
+    }
+    const list = readKind(kind, JSON.stringify(rows));
+    expect(list.length).toBeGreaterThan(0);
+    if (tidy) expect(tidy(list)).toEqual(list);
+  });
+});
+
+describe("one change (apply.ts)", () => {
+  const set = (kind: string, was: unknown, to: unknown, o: object = {}) => readChange({ op: "set", kind, id: ONE, was, set: to, ...o });
+
+  it("is only a field a page may set, with what he saw in it", () => {
+    expect(set("pause", { on: true }, { on: false })).toEqual({ op: "set", kind: "pause", id: ONE, was: { on: true }, set: { on: false } });
+    for (const no of [set("pause", { ready: false }, { ready: true }), set("goal", {}, { amount: 1 }), set("goal", { amount: 1 }, {}), set("goal", { amount: 1, on: 1 }, { amount: 2 }), set("nothing", { a: 1 }, { a: 2 }), set("toString", { a: 1 }, { a: 2 }), set("goal", { amount: 1 }, { amount: 2 }, { id: "other" }), set("goal", { amount: 1 }, { amount: 2 }, { op: "remove" }), set("goal", { amount: 1 }, { amount: 2 }, { more: 1 }), set("reminders", { name: "a" }, { name: "b" }), set("goal", null, null), readChange(null), readChange([])]) expect(no).toBeNull();
+  });
+
+  it("is done on what he saw, left when it is there already, and refused when somebody else changed it", () => {
+    const c = readChange({ op: "set", kind: "qr", id: ONE, was: { color: "ink" }, set: { color: "brand" } }) as Change;
+    expect(applyChange({ logo: true, color: "ink" }, c)).toEqual({ logo: true, color: "brand" });
+    const there = { logo: true, color: "brand" as const };
+    expect(applyChange(there, c)).toBe(there);
+    const g = readChange({ op: "set", kind: "goal", id: ONE, was: { amount: 1 }, set: { amount: 2 } }) as Change;
+    expect(applyChange({ amount: 3 }, g)).toBe("changed");
+  });
+
+  it("is no change when a value is not one for its field: what is saved would be lost", () => {
+    for (const bad of ["abc", -5, 1e12, [], {}, true]) expect(set("goal", { amount: 1 }, { amount: bad }), JSON.stringify(bad)).toBeNull();
+    for (const bad of ["red", 3, {}]) expect(set("qr", { color: "brand" }, { color: bad }), JSON.stringify(bad)).toBeNull();
+    expect(set("invoice", { watermarkImage: "" }, { watermarkImage: "https://elsewhere.test/a.png" })).toBeNull();
+    /* emptied on purpose, or put back as it starts */
+    for (const [kind, f, v] of [["goal", "amount", 0], ["goal", "amount", ""], ["goal", "amount", null], ["qr", "color", "ink"], ["qr", "logo", false], ["invoice", "watermarkImage", ""], ["invoice", "customTitle", ""]] as const) expect(set(kind, { [f]: 1 }, { [f]: v }), `${f} ${v}`).not.toBeNull();
+  });
+
+  it.each(KIND_NAMES)("%s: every value a page has can be sent", (kind) => {
+    const v = KINDS[kind].read(null) as Record<string, unknown>;
+    for (const f of KINDS[kind].fields as readonly string[]) expect(set(kind, { [f]: v[f] }, { [f]: v[f] }), f).not.toBeNull();
+  });
+
+  it("met a newer value: what he typed stays, on what is there now", () => {
+    const was = readKind("invoice", null);
+    const mine = { ...was, customTitle: "Mine" };
+    const now = { ...was, customTitle: "Theirs", thanksText: "Theirs", stampOpacity: 80 };
+    expect(onTop("invoice", was, mine, now)).toEqual({ ...now, customTitle: "Mine" });
+    expect(onTop("invoice", was, was, now)).toEqual(now);
+  });
+
+  it("opening the store drops the mark of a store never opened yet", () => {
+    const c = readChange({ op: "set", kind: "pause", id: ONE, was: { on: true }, set: { on: false } }) as Change;
+    expect(applyChange({ on: true, ready: true }, c)).toEqual({ on: false, ready: false });
+  });
+});

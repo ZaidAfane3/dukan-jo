@@ -37,9 +37,9 @@ import { readSetting } from "./settings";
 
 const TIMEOUT_MS = 10_000;
 /** The most of the day's cap shoppers' sign-in codes may take, together */
-export const SHOPPER_SHARE = 0.5;
+const SHOPPER_SHARE = 0.5;
 /** The most shoppers' sign-in codes sent by WhatsApp from one connection in 24 hours */
-export const SHOPPER_PER_CONNECTION_DAY = 30;
+const SHOPPER_PER_CONNECTION_DAY = 30;
 const GRAPH = "https://graph.facebook.com/v21.0";
 
 /** WhatsApp is set up: WHATSAPP_TOKEN, WHATSAPP_PHONE_ID and WHATSAPP_CODE_TEMPLATE are all set */
@@ -51,7 +51,7 @@ export const phoneCodesPossible = (): boolean => whatsappOn() || process.env.NOD
 
 /** The JSON body of one code message: the authentication template, the code as its body's one parameter and as the
     copy-code button's (Meta's copy-code button is sent as sub_type "url", index "0") */
-export function whatsappCodeBody(to: string, code: string, lang: "ar" | "en", template: string) {
+function whatsappCodeBody(to: string, code: string, lang: "ar" | "en", template: string) {
   return {
     messaging_product: "whatsapp",
     recipient_type: "individual",
@@ -102,7 +102,7 @@ export async function sendWhatsAppCode(to: string, code: string, lang: "ar" | "e
 
 /** Takes one message of the day's allowance (and, for a shopper's code, of the shoppers' share and of his connection's
     ceiling), all or none: gives the function that hands them all back, or throws when one is used up. */
-export function takeWhatsAppAllowance(perDay: number, shopperVisitor?: string): () => void {
+function takeWhatsAppAllowance(perDay: number, shopperVisitor?: string): () => void {
   const backs: (() => void)[] = [];
   const giveBack = () => backs.forEach((b) => b());
   const total = reserveTry("whatsapp-dukkan-day", perDay, 24 * 60);

@@ -22,6 +22,8 @@ export type DesignNow = {
 export const DESIGN_NOW = "__bastahDesignNow";
 /** The preview's address part that asks for it */
 export const DESIGN_NOW_PARAM = "now";
+/** The same for the starter template or a Diwan theme: the template's preview, which staff open without a merchant's sign-in */
+export const STAFF_NOW = `/store?starter=1&${DESIGN_NOW_PARAM}=1`;
 /** The message the designer sends its phone view (a frame of the preview, designer/PhoneView.tsx) when the design changed */
 export const DESIGN_NOW_CHANGED = "bastah-design-now";
 

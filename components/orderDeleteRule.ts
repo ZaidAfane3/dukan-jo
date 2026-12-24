@@ -3,8 +3,8 @@ import { saleDate, type WithFacts } from "./orderFacts";
 import type { Order } from "./records";
 import { saleEntries } from "./storeNumbers";
 
-/* The rule for the reason given when an order is deleted, shared by the delete dialog (Orders.tsx, through
-   orderDeletions.ts) and the server (app/api/order-deletions). No React and no browser here, so the server can import it. */
+/* The rule for the reason given when an order is deleted, shared by the delete dialog (Orders.tsx) and
+   the op (store/ownOrders.ts, here and on the server). No React and no browser here, so the server can import it. */
 
 /** The reason must say something: at least `min` visible characters, at most `max` characters. */
 export const DELETE_REASON = { min: 5, max: 500 };
@@ -21,14 +21,3 @@ export const deleteReasonOk = (s: unknown): boolean => visibleLength(cleanDelete
     he cancels it instead, which counts as a move out on the day he does. One never a sale (a test, or one cancelled while
     still New) can still be deleted. */
 export const everSale = (o: Order & WithFacts): boolean => saleDate(o) !== null || saleEntries(o).length > 0;
-
-/** «حذف» in the delete dialog reads the order's history again first (`check`, which may take seconds on a slow line), and
-    deletes only for the same opening of the dialog. `turn` is the opening's number when he pressed; `turnNow` gives the
-    number now, which changes each time the dialog closes or opens. "gone" when he closed it («إلغاء», Escape, a click
-    outside, another order) or opened it again meanwhile: nothing is deleted (r3 PR #47: a delete he cancelled while the
-    read was on its way still deleted the order when it came back). "failed" when the history could not be read. */
-export async function afterDeleteCheck<T>(turn: number, turnNow: () => number, check: () => Promise<T | null>): Promise<{ kind: "gone" } | { kind: "failed" } | { kind: "ok"; facts: T }> {
-  const facts = await check();
-  if (turnNow() !== turn) return { kind: "gone" };
-  return facts === null ? { kind: "failed" } : { kind: "ok", facts };
-}

@@ -1,5 +1,5 @@
-/* The landing page's registration certificate behind glass (components/Sections.tsx Certificate, owner's brief
-   Bastah-glass-certificate-prompt.md, 19 Dec 2026): the certificate on white paper under a sheet of glass, four steel
+/* The landing page's registration certificate behind glass (components/Sections.tsx Certificate, owner's brief,
+   19 Dec 2026): the certificate on white paper under a sheet of glass, four steel
    bolts, two bands of light, and a medal on a ribbon in Jordan's flag colours hanging from the top-left bolt. Everything
    inside is sized in em, so .gc-stage's one font-size scales the whole picture to its column; below 620px of column it
    takes a taller, narrower sheet with a smaller medal so the words stay readable. The medal and bolts are placed with

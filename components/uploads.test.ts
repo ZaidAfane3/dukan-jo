@@ -33,6 +33,14 @@ describe("checkImageBytes", () => {
     expect(checkImageBytes(bytes("<svg>", "x".repeat(300_000), "</svg>"), imageRules.picture)).toEqual({ problem: "size" });
   });
 
+  it("an SVG is known by its tag, whatever comes before it; a file full of comments is read at once", () => {
+    for (const [head, is] of [["<!-- a --> \n<!---->\n<!DOCTYPE svg PUBLIC \"x\">", true], ['\xef\xbb\xbf <?xml version="1.0"?> <!-- <svg -->', true], ["<!-- never closed ", false], ["<p>", false], ["<!---->".repeat(100), true]] as const) expect(looksLikeSvg(bytes(`${head}<svg>`))).toBe(is);
+    const from = performance.now();
+    expect(looksLikeSvg(bytes("<!---->".repeat(24), "x"))).toBe(false);
+    expect(looksLikeSvg(bytes("<!---->".repeat(146), "x"))).toBe(false);
+    expect(performance.now() - from).toBeLessThan(100);
+  });
+
   it("a kind the place does not take: a PDF as a store picture, a video as a logo", () => {
     expect(checkImageBytes(bytes("%PDF-1.7\n", "%%EOF"), imageRules.storeImage)).toEqual({ problem: "type" });
     expect(checkImageBytes(bytes([0, 0, 0, 0x18], "ftypmp42", [0, 0, 0, 0]), imageRules.logo)).toEqual({ problem: "type" });

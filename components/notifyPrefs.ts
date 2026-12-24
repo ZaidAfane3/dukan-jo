@@ -1,3 +1,5 @@
+import { isObj } from "./isObj";
+
 /* What a merchant chose on Settings, Customize notifications: for each event, whether it should reach him by WhatsApp
    and whether by email. Shared by the page (components/NotificationPrefs.tsx) and the server
    (app/api/notification-prefs/route.ts, table notification_prefs in server/schema.ts). The email choice of the events in
@@ -11,7 +13,7 @@ export type NotifyEvent = (typeof NOTIFY_EVENTS)[number];
 export const NOTIFY_CHANNELS = ["whatsapp", "email"] as const;
 export type NotifyChannel = (typeof NOTIFY_CHANNELS)[number];
 
-export type NotifyChoice = Record<NotifyChannel, boolean>;
+type NotifyChoice = Record<NotifyChannel, boolean>;
 export type NotifyPrefs = Record<NotifyEvent, NotifyChoice>;
 
 /** The events Bastah really emails today (server/notify.ts), each only while its email switch is on:
@@ -22,7 +24,7 @@ export type NotifyPrefs = Record<NotifyEvent, NotifyChoice>;
     store opens a WhatsApp chat with the merchant, so nothing of storeRating, productRating, shippingRating or
     customerQuestion ever reaches the server: those rows say "Coming soon". WhatsApp is not built, for any event: every
     WhatsApp switch says "Coming soon". The saved values of those switches are kept as they are, for when they come. */
-export const LIVE_EMAIL: readonly NotifyEvent[] = ["newOrder", "lowStock", "outOfStock"];
+const LIVE_EMAIL: readonly NotifyEvent[] = ["newOrder", "lowStock", "outOfStock"];
 
 /** Whether a switch does something today (the page shows the others as "Coming soon", and can't flip them) */
 export const notifyLive = (event: NotifyEvent, channel: NotifyChannel): boolean => channel === "email" && LIVE_EMAIL.includes(event);
@@ -33,19 +35,18 @@ export const defaultNotifyPrefs = (): NotifyPrefs =>
   Object.fromEntries(NOTIFY_EVENTS.map((e) => [e, { whatsapp: true, email: true }])) as NotifyPrefs;
 
 const isEvent = (k: string): k is NotifyEvent => (NOTIFY_EVENTS as readonly string[]).includes(k);
-const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** Checks choices sent by a page, strictly: an object of known events only, each with exactly a true/false `whatsapp`
     and `email`. Events left out are simply not in the answer (the caller fills them in). Anything else: null. */
 export function checkNotifyPrefs(v: unknown): Partial<NotifyPrefs> | null {
-  if (!isPlain(v)) return null;
+  if (!isObj(v)) return null;
   const keys = Object.keys(v);
   if (keys.length > NOTIFY_EVENTS.length) return null;
   const out: Partial<NotifyPrefs> = {};
   for (const k of keys) {
     if (!isEvent(k)) return null;
     const c = v[k];
-    if (!isPlain(c)) return null;
+    if (!isObj(c)) return null;
     const ck = Object.keys(c);
     if (ck.length !== NOTIFY_CHANNELS.length || !NOTIFY_CHANNELS.every((ch) => typeof c[ch] === "boolean")) return null;
     out[k] = { whatsapp: c.whatsapp as boolean, email: c.email as boolean };
@@ -57,19 +58,19 @@ export function checkNotifyPrefs(v: unknown): Partial<NotifyPrefs> | null {
     values are kept, everything else becomes the default */
 export function fullNotifyPrefs(v: unknown): NotifyPrefs {
   const out = defaultNotifyPrefs();
-  if (!isPlain(v)) return out;
+  if (!isObj(v)) return out;
   for (const e of NOTIFY_EVENTS) {
     const c = v[e];
-    if (!isPlain(c)) continue;
+    if (!isObj(c)) continue;
     for (const ch of NOTIFY_CHANNELS) if (typeof c[ch] === "boolean") out[e][ch] = c[ch] as boolean;
   }
   return out;
 }
 
-/** Reads what the page kept in the browser before the choices were saved on the server (localStorage
-    "seen-notif-prefs"): { whatsapp: boolean[], email: boolean[] } in the events' order, or, from before WhatsApp was
-    added, one list for email. Null when it is missing or not one of those shapes. */
-export function fromOldLocal(raw: string | null): NotifyPrefs | null {
+/** Reads what the page keeps in the browser in the tour or signed out (LOCAL_KEY):
+    { whatsapp: boolean[], email: boolean[] } in the events' order, or, from before WhatsApp was added, one list for
+    email. Null when it is missing or not one of those shapes. */
+export function fromLocal(raw: string | null): NotifyPrefs | null {
   if (!raw) return null;
   let v: unknown;
   try {
@@ -83,7 +84,7 @@ export function fromOldLocal(raw: string | null): NotifyPrefs | null {
   if (Array.isArray(v)) {
     wa = Array(n).fill(true);
     em = list(v);
-  } else if (isPlain(v)) {
+  } else if (isObj(v)) {
     wa = list(v.whatsapp);
     em = list(v.email);
   } else return null;
@@ -91,5 +92,5 @@ export function fromOldLocal(raw: string | null): NotifyPrefs | null {
   return Object.fromEntries(NOTIFY_EVENTS.map((e, i) => [e, { whatsapp: wa[i], email: em[i] }])) as NotifyPrefs;
 }
 
-/** The browser key the page used before (and still uses in the tour, whose storage is its own copy) */
-export const OLD_LOCAL_KEY = "seen-notif-prefs";
+/** The browser key of the choices made in the tour or signed out (an account's are on the server) */
+export const LOCAL_KEY = "seen-notif-prefs";

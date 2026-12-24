@@ -3,7 +3,7 @@
 /* The dashboard's dropdown: the gooey menu (owner, 10 Dec 2026: every dropdown in the dashboard and Diwan, and the account
    menu at the top). A beige pill that drops a liquid panel, the two joined by an SVG "metaball" filter, rows sliding in one
    after another, a Lavender dot on the chosen row, the chevron turning. Rebuilt in React from the redesign mock-up
-   (redesign/wip/gooey.js), with the original's spring numbers.
+  , with the original's spring numbers.
 
    Based on easyui Gooey Menu (https://easyui.site/components/gooey-menu, src/components/ui/GooeyMenu.tsx) — MIT License,
    Copyright (c) 2026 Suraj Maurya. Full text: licenses/gooey-menu-LICENSE.txt. */
@@ -12,8 +12,9 @@ import "./gooey.css";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { placeIn, refit, type Rect } from "./gooeyPlace";
 import { createPortal } from "react-dom";
+import { calm } from "../playOnce";
 
-/* ---------- the original's springs, turned into CSS linear() curves (gooey.js:24-31) ---------- */
+/* ---------- the original's springs, turned into CSS linear() curves ---------- */
 /* A spring is simulated once (stiffness k, damping c, mass m) and sampled into a linear() easing, so the browser plays
    the same motion framer-motion would, without a JavaScript animation loop. */
 function spring(k: number, c: number, m = 1) {
@@ -45,7 +46,21 @@ const ROW_H = 44;
 const PAD = 10;
 const MAXH = 340;
 
-const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+/** The row the arrows are on stays in sight in an open list */
+function useRowInSight(list: React.RefObject<HTMLUListElement | null>, act: number, open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    const ul = list.current;
+    const li = ul?.children[act] as HTMLElement | undefined;
+    const sc = ul?.parentElement;
+    if (!li || !sc) return;
+    const top = li.offsetTop;
+    const bot = top + li.offsetHeight;
+    if (top < sc.scrollTop + PAD) sc.scrollTop = top - PAD;
+    else if (bot > sc.scrollTop + sc.clientHeight - PAD) sc.scrollTop = bot - sc.clientHeight + PAD;
+  }, [list, act, open]);
+}
 
 /** The chevron of the pill; it turns half a circle while the panel is open */
 export function GooeyChevron() {
@@ -151,7 +166,7 @@ export function GooeyMenu({
       return;
     }
     setShown(false);
-    const t = window.setTimeout(() => setMounted(false), reduced() ? 0 : Math.min(SNAP.d, 520));
+    const t = window.setTimeout(() => setMounted(false), calm() ? 0 : Math.min(SNAP.d, 520));
     return () => window.clearTimeout(t);
   }, [open]);
 
@@ -196,7 +211,7 @@ export function GooeyMenu({
     return () => ro.disconnect();
   }, [geo, open, height, maxHeight, anchor, align]);
 
-  /* a press outside, the window changing size, or the page scrolling under it closes it (gooey.js:212-214) */
+  /* a press outside, the window changing size, or the page scrolling under it closes it */
   useEffect(() => {
     if (!mounted || !open) return;
     const layer = () => box.current?.closest(".dk-gx-layer");
@@ -298,7 +313,7 @@ export function GooeyMenu({
   }
 
   const { r, pr } = geo;
-  const rm = reduced();
+  const rm = calm();
   /* the drawing box holds the pill and the panel with 24px to spare all round, so the blur is never cut */
   const x0 = Math.min(r.left, pr.left) - 24;
   const y0 = Math.min(r.top, pr.top) - 24;
@@ -382,7 +397,7 @@ export function GooeyMenu({
 export type SelectOption = { value: string; label: React.ReactNode; disabled?: boolean };
 
 /**
- * The drop-in for a native <select> (gooey.js:113-207): the beige pill shows the chosen option's words (or the
+ * The drop-in for a native <select>: the beige pill shows the chosen option's words (or the
  * placeholder, muted), and opens the liquid list. Keyboard: Enter, Space or the arrows open it; in the list the arrows,
  * Home and End move, Enter or Space choose, Escape closes, Tab leaves. With `name` a hidden input carries the value, so a
  * <form> still sends it.
@@ -433,8 +448,8 @@ export function Select({
   };
   const close = (refocus: boolean) => {
     setOpen(false);
-    /* after the fold starts, the keyboard goes back to the pill (gooey.js:186) */
-    if (refocus) window.setTimeout(() => trig.current?.focus({ preventScroll: true }), reduced() ? 0 : 90);
+    /* after the fold starts, the keyboard goes back to the pill */
+    if (refocus) window.setTimeout(() => trig.current?.focus({ preventScroll: true }), calm() ? 0 : 90);
   };
   const choose = (i: number) => {
     const o = options[i];
@@ -443,18 +458,7 @@ export function Select({
     if (o.value !== value) onChange(o.value);
   };
 
-  /* the chosen row stays in sight while the arrows move */
-  useEffect(() => {
-    if (!open) return;
-    const ul = list.current;
-    const li = ul?.children[act] as HTMLElement | undefined;
-    const sc = ul?.parentElement;
-    if (!li || !sc) return;
-    const top = li.offsetTop;
-    const bot = top + li.offsetHeight;
-    if (top < sc.scrollTop + PAD) sc.scrollTop = top - PAD;
-    else if (bot > sc.scrollTop + sc.clientHeight - PAD) sc.scrollTop = bot - sc.clientHeight + PAD;
-  }, [act, open]);
+  useRowInSight(list, act, open);
 
   const onListKey = (e: React.KeyboardEvent) => {
     const n = options.length;
@@ -598,20 +602,10 @@ export function MultiSelect({
   };
   const close = (refocus: boolean) => {
     setOpen(false);
-    if (refocus) window.setTimeout(() => trig.current?.focus({ preventScroll: true }), reduced() ? 0 : 90);
+    if (refocus) window.setTimeout(() => trig.current?.focus({ preventScroll: true }), calm() ? 0 : 90);
   };
 
-  useEffect(() => {
-    if (!open) return;
-    const ul = list.current;
-    const li = ul?.children[act] as HTMLElement | undefined;
-    const sc = ul?.parentElement;
-    if (!li || !sc) return;
-    const top = li.offsetTop;
-    const bot = top + li.offsetHeight;
-    if (top < sc.scrollTop + PAD) sc.scrollTop = top - PAD;
-    else if (bot > sc.scrollTop + sc.clientHeight - PAD) sc.scrollTop = bot - sc.clientHeight + PAD;
-  }, [act, open]);
+  useRowInSight(list, act, open);
 
   const onListKey = (e: React.KeyboardEvent) => {
     const n = rows.length;

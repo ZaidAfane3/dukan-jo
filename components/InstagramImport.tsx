@@ -8,7 +8,7 @@
    change its pictures, name, prices, stock, description and categories), and adds them in one go as hidden products:
    the caption's first line the name, the rest the description, a clear price in it the price, the post's pictures the
    pictures (components/instagramCaption.ts, server/instagram.ts), unless he changed them. The review is a draft kept as
-   he goes (components/instagramDraft.ts): he can close the pop-up or leave the page and come back to «أكمل المسودة».
+   he goes (components/store/igDraft.ts): he can close the pop-up or leave the page and come back to «أكمل المسودة».
    Posts made into products before are marked and left out. The import goes a few posts per call (IMPORT_BATCH) with
    each post shown becoming a product, and ends with what was added, skipped and failed (the failed ones stay in the
    draft).
@@ -27,26 +27,34 @@
    motion. */
 
 import "./instagramImport.css";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { arCount, arFew, countNum, arProducts } from "./arCount";
 import { DashModal } from "./DashModal";
-import { StatefulButton, useSaveState } from "./StatefulButton";
-import { onServer } from "./merchantApi";
+import { useSaveState } from "./saveState";
+import { StatefulButton } from "./StatefulButton";
+import { merchantCall, onServer } from "./merchantApi";
+import { whyRefused } from "./whyRefused";
 import { demoActive, demoOffText } from "./demoSandbox";
 import { isGuest } from "./guest";
-import { accountHeader, pullOnlineKeys, takeServerCopy } from "./serverSync";
-import { noteNoConnection } from "./connection";
-import { timeoutSignal } from "./timeoutSignal";
+import { changedOutside, kindNow, reload, send, useKind } from "./store/memory";
+import type { Op } from "./store/ops";
+import { notKept } from "./store/words";
+import { toast } from "./dash/Toast";
+import { leaveFirst, useLeaveCheck } from "./leaveGuard";
 import { merchantMoney } from "./moneyText";
-import { productsCopy } from "./productsContent";
 import { Skeleton } from "./Skeleton";
 import { CountUp } from "./ShipSpeed";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
-import { DRAFT_KEY, editOf, itemOf, readDraft, withFreshPost, writeDraft, type DraftItem, type Post } from "./instagramDraft";
+import { afterUnkept, DRAFT, draftParts, editOf, itemOf, withFreshPost, type DraftItem, type Post } from "./store/igDraft";
 import { PostPic, ReviewCard, ReviewEditor, Tick } from "./InstagramReview";
 import { CONNECT_PATH, connectButton, connectCopy, connectReturn, type ConnectReturn } from "./instagramConnect";
 import type { Lang } from "./content";
 import { EmptyState } from "./dash/EmptyState";
 import { InstagramHowTo } from "./InstagramHowTo";
+import { XIcon } from "./productFields";
+import { icons } from "./storefront/parts";
+import { Jod } from "./Jod";
+import { calm } from "./playOnce";
 
 /* the posts sent in one import call: small enough that a call ends well within a minute, pictures and all */
 const IMPORT_BATCH = 5;
@@ -55,19 +63,22 @@ const IMPORT_BATCH = 5;
 const WAIT = 90_000;
 /* how long a card that became a product shows its tick before it flies up and leaves the review */
 const FLY_MS = 650;
+/* the review, among the page's forms (leaveGuard.ts) */
+const REVIEW = "ig-review";
+/* how long after his last change in the review the draft is sent */
+const KEEP_MS = 1_500;
 
 /* login: "Connect with Instagram" (Meta's sign-in) can be offered: the server has its Meta settings
    (components/instagramConnect.ts) */
 type Status = { on: boolean; maxPosts: number; connected: boolean; username?: string; login?: boolean };
-type Fail = "pictures" | "full" | "gone" | "too-big";
+type Fail = "pictures" | "full" | "day" | "gone" | "too-big" | "plan";
 type Summary = { added: number; skipped: number; failed: number; why: Fail[]; stopped: string | null; left: number; landed: string[] };
 
 /* Arabic counts: «منشور واحد», «منشوران», «3 منشورات», «11 منشورًا» */
-const arPostsAcc = (n: number) => (n === 1 ? "منشور واحد" : n === 2 ? "منشورين" : n >= 3 && n <= 10 ? `${n} منشورات` : `${n} منشورًا`);
-/* «منتج واحد», «منتجان» (after «مراجعة» / «استيراد»: «منتجين»), «3 منتجات», «11 منتجًا» */
-const arProducts = (n: number) => (n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : n >= 3 && n <= 10 ? `${n} منتجات` : `${n} منتجًا`);
+const arPostsAcc = (n: number) => arCount(n, { one: "منشور واحد", two: "منشورين", few: "منشورات", many: "منشورًا" });
+/* arProducts after «مراجعة» / «استيراد»: «منتجين» */
 const arProductsGen = (n: number) => (n === 2 ? "منتجين" : arProducts(n));
-const enProducts = (n: number) => (n === 1 ? "1 product" : `${n} products`);
+const enProducts = (n: number) => (n === 1 ? "1 product" : `${countNum(n)} products`);
 
 const copy = {
   ar: {
@@ -81,13 +92,15 @@ const copy = {
       ["اختر منشوراتك", "كل منشور تختاره يصبح منتجًا."],
       ["راجع وعدّل ثم استورد", "اضغط أي منتج لتعدّله، وتُحفظ تعديلاتك مسودةً."],
     ],
+    /* the picture: a sample post and the product it becomes, with the names of the product's parts */
+    art: { instagram: "إنستغرام", bastah: "بسطة", pictures: "صوره", name: "اسم المنتج", text: "وصفه", price: "السعر", post: ["شمعة معطّرة", "شمع طبيعي برائحة اللافندر"], priceWord: "السعر", amount: "15 د.أ" },
     /* signed in, but the server has no Meta settings: the button shows switched off */
     notReady: "ربط إنستغرام غير متاح الآن. حاول لاحقًا.",
     /* «لا تعرف كيف؟»: the how-to video (switching to a business account and linking), then a way to ask us (owner, 16 Dec
        2026); in the dashboard's plain Arabic, not dialect */
     howOpen: "لا تعرف كيف؟",
     howTitle: "كيف تحوّل حسابك إلى حساب تجاري",
-    howContact: "تواصل معنا إن احتجت مساعدة",
+    howContact: "لسا ما عرفت كيف؟",
     connectedAs: "مربوط بـ",
     disconnect: "إلغاء الربط",
     loading: "جارٍ جلب منشوراتك…",
@@ -99,13 +112,13 @@ const copy = {
     clear: "إلغاء الكل",
     imported: "مستورد سابقًا",
     noPrice: "بدون سعر",
-    pictures: (n: number) => (n === 2 ? "صورتان" : n <= 10 ? `${n} صور` : `${n} صورة`),
+    pictures: (n: number) => arCount(n, { one: "صورة واحدة", two: "صورتان", few: "صور", many: "صورة" }),
     video: "فيديو",
     toReview: (n: number) => (n === 0 ? "مراجعة" : `مراجعة ${arProductsGen(n)}`),
     reviewTitle: (n: number) => `${arProducts(n)} للاستيراد`,
     reviewNote: "ستُنشأ هذه المنتجات مخفية عن متجرك. اضغط أي منتج لتعدّل صوره واسمه وسعره وكميته ووصفه وتصنيفه.",
     backToPosts: "رجوع إلى المنشورات",
-    draftTitle: (n: number) => `أكمل المسودة — ${arProducts(n)}`,
+    draftTitle: (n: number) => `أكمل المسودة: ${arProducts(n)}`,
     draftSub: "تعديلاتك محفوظة، تابع من حيث توقفت.",
     draftContinue: "متابعة",
     draftDiscard: "حذف المسودة",
@@ -114,21 +127,22 @@ const copy = {
     draftDeleteYes: "حذف",
     cancel: "إلغاء",
     draftSaved: "حُفظت المسودة",
-    draftFull: "تعذّر حفظ المسودة: مساحة التخزين في المتصفح ممتلئة.",
     reconnect: "اربط حسابك مجددًا لتستورد مسودتك.",
     connectToImport: "اربط الحساب للاستيراد",
     run: (n: number) => (n === 0 ? "استيراد" : `استيراد ${arProductsGen(n)}`),
     running: "جارٍ الاستيراد",
     ran: "تم الاستيراد",
     progress: (d: number, n: number) => `جارٍ الاستيراد: ${d} من ${n}`,
-    doneHead: (n: number) => (n === 0 ? "لم يُضف أي منتج" : n === 1 ? "أُضيف منتج واحد إلى منتجاتك" : n === 2 ? "أُضيف منتجان إلى منتجاتك" : n <= 10 ? `أُضيفت ${n} منتجات إلى منتجاتك` : `أُضيف ${n} منتجًا إلى منتجاتك`),
+    doneHead: (n: number) => (n === 0 ? "لم يُضف أي منتج" : n === 1 ? "أُضيف منتج واحد إلى منتجاتك" : n === 2 ? "أُضيف منتجان إلى منتجاتك" : `${arFew(n) ? "أُضيفت" : "أُضيف"} ${arProducts(n)} إلى منتجاتك`),
     summary: (s: Summary) => `أُضيف ${s.added}، وتُخطّي ${s.skipped} (مستورد سابقًا)، وفشل ${s.failed}`,
-    left: (n: number) => (n === 1 ? "بقي منتج واحد في المسودة لتحاول استيراده مجددًا." : n === 2 ? "بقي منتجان في المسودة لتحاول استيرادهما مجددًا." : n <= 10 ? `بقيت ${n} منتجات في المسودة لتحاول استيرادها مجددًا.` : `بقي ${n} منتجًا في المسودة لتحاول استيرادها مجددًا.`),
+    left: (n: number) => (n === 1 ? "بقي منتج واحد في المسودة لتحاول استيراده مجددًا." : n === 2 ? "بقي منتجان في المسودة لتحاول استيرادهما مجددًا." : `${arFew(n) ? "بقيت" : "بقي"} ${arProducts(n)} في المسودة لتحاول استيرادها مجددًا.`),
     why: {
       pictures: "تعذّر تنزيل صور بعض المنشورات.",
       full: "امتلأت مساحة الصور في متجرك.",
+      day: "رفعت الكثير من الصور اليوم. حاول مرة أخرى غدًا.",
       gone: "بعض المنشورات لم تعد موجودة على إنستغرام.",
       "too-big": "قائمة منتجاتك كبيرة جدًا لإضافة المزيد.",
+      plan: "وصلت إلى عدد المنتجات في باقتك.",
     } as Record<Fail, string>,
     /* «تجدها من ضمن المنتجات المخفية», the last words a link to that list (owner, 16 Dec 2026) */
     afterNote: "تجدها من ضمن",
@@ -144,6 +158,7 @@ const copy = {
       down: "تعذّر الوصول إلى إنستغرام. حاول مجددًا بعد قليل.",
       "slow-down": "محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا.",
       offline: "تعذّر الاتصال. تحقّق من الإنترنت وحاول مجددًا.",
+      plan: "الاستيراد من إنستغرام ليس ضمن باقتك الآن.",
       other: "حدث خطأ. حاول مجددًا.",
     } as Record<string, string>,
   },
@@ -158,10 +173,11 @@ const copy = {
       ["Pick your posts", "Every post you pick becomes a product."],
       ["Review, edit, import", "Press any product to edit it; your changes are kept as a draft."],
     ],
+    art: { instagram: "Instagram", bastah: "Bastah", pictures: "Pictures", name: "Name", text: "Description", price: "Price", post: ["Scented candle", "Natural lavender wax"], priceWord: "Price", amount: "15 JOD" },
     notReady: "Connecting Instagram isn't available right now. Try again later.",
     howOpen: "Not sure how?",
     howTitle: "How to switch to a business account",
-    howContact: "Contact us if you need help",
+    howContact: "Still not sure how?",
     connectedAs: "Connected as",
     disconnect: "Disconnect",
     loading: "Getting your posts…",
@@ -179,7 +195,7 @@ const copy = {
     reviewTitle: (n: number) => `${enProducts(n)} to import`,
     reviewNote: "These products will be created, hidden from your store. Press any product to edit its pictures, name, price, stock, description and category.",
     backToPosts: "Back to posts",
-    draftTitle: (n: number) => `Continue your draft — ${enProducts(n)}`,
+    draftTitle: (n: number) => `Continue your draft: ${enProducts(n)}`,
     draftSub: "Your changes are saved. Pick up where you left off.",
     draftContinue: "Continue",
     draftDiscard: "Delete draft",
@@ -187,7 +203,6 @@ const copy = {
     draftDeleteYes: "Delete",
     cancel: "Cancel",
     draftSaved: "Draft saved",
-    draftFull: "The draft couldn't be saved: this browser's storage is full.",
     reconnect: "Connect your account again to import your draft.",
     connectToImport: "Connect to import",
     run: (n: number) => (n === 0 ? "Import" : `Import ${enProducts(n)}`),
@@ -200,8 +215,10 @@ const copy = {
     why: {
       pictures: "Some posts' pictures couldn't be downloaded.",
       full: "Your store's space for pictures is full.",
+      day: "You've uploaded a lot of pictures today. Try again tomorrow.",
       gone: "Some posts are no longer on Instagram.",
       "too-big": "Your product list is too big to add more.",
+      plan: "You've reached your plan's number of products.",
     } as Record<Fail, string>,
     afterNote: "You'll find them in",
     seeImported: "See imported products",
@@ -215,43 +232,33 @@ const copy = {
       down: "Instagram couldn't be reached. Try again in a moment.",
       "slow-down": "Too many tries. Wait a few minutes and try again.",
       offline: "Couldn't connect. Check your internet and try again.",
+      plan: "Instagram import isn't in your plan now.",
       other: "Something went wrong. Try again.",
     } as Record<string, string>,
   },
 };
 
-/* one call to app/api/instagram: its status and answer, or null when the server could not be reached */
-async function call(path: string, method: "GET" | "PUT" | "POST" | "DELETE", body?: unknown): Promise<{ status: number; data: Record<string, any> } | null> {
-  try {
-    const r = await fetch(path, {
-      method,
-      credentials: "same-origin",
-      cache: "no-store",
-      signal: timeoutSignal(WAIT),
-      headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...accountHeader() },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: r.status, data: ((await r.json().catch(() => ({}))) ?? {}) as Record<string, any> };
-  } catch {
-    noteNoConnection();
-    return null;
-  }
-}
+/* one call to app/api/instagram (merchantApi.ts), which can take longer than Bastah's own */
+const call = (path: string, method: "GET" | "PUT" | "POST" | "DELETE", body?: unknown) => merchantCall(path, method, body, { wait: WAIT });
 /* ---------------- without an account ---------------- */
 
 /* "continue without an account" (the owner's preview), not the tour: the button follows Diwan's switch, nothing is linked */
 const guestMode = () => !onServer() && !demoActive() && isGuest();
 
 const problemOf = (r: { data: Record<string, any> } | null) => (r === null ? "offline" : typeof r.data.result === "string" ? r.data.result : "other");
+/* the page's own words for it, else the ones every change has (whyRefused.ts) */
+const errorWords = (lang: Lang, why: string) =>
+  copy[lang].errors[why] ?? (whyRefused(lang, { status: why === "signed-out" || why === "other-device" ? 401 : why === "suspended" ? 423 : 200, data: { result: why } }) || copy[lang].errors.other);
 const wait = (ms: number) => new Promise((go) => setTimeout(go, ms));
-const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 /* a list of posts as the server gave it, each checked to have the fields the page reads */
 const postsOf = (data: Record<string, any>): Post[] =>
   (data.posts as Post[]).map((p) => ({ ...p, urls: Array.isArray(p.urls) ? p.urls.filter((u) => typeof u === "string") : [], description: typeof p.description === "string" ? p.description : "" }));
 
-/** The Products page's button and its pop-up. `onImported`: the page reads its products again (they are on this
-    browser by then). */
-export function InstagramImport({ lang, onImported, onShowHidden, onShowImported }: { lang: Lang; onImported: () => void; onShowHidden: () => void; onShowImported: () => void }) {
+/* the server could not say: no button, and no room kept for it */
+const NOT_SAID: Status = { on: false, maxPosts: 0, connected: false };
+
+/** The Products page's button and its pop-up */
+export function InstagramImport({ lang, onShowHidden, onShowImported }: { lang: Lang; onShowHidden: () => void; onShowImported: () => void }) {
   const t = copy[lang];
   const [status, setStatus] = useState<Status | null>(null);
   const [open, setOpen] = useState(false);
@@ -270,56 +277,116 @@ export function InstagramImport({ lang, onImported, onShowHidden, onShowImported
     /* without an account: Diwan's switch from the guest route (never connected: Meta's sign-in needs an account) */
     if (guestMode()) {
       void call("/api/instagram/guest", "GET").then((r) => {
-        if (live && r?.status === 200 && r.data.result === "ok") setStatus({ on: r.data.on === true, maxPosts: Number(r.data.maxPosts) || 0, connected: false });
+        if (live) setStatus(r?.status === 200 && r.data.result === "ok" ? { on: r.data.on === true, maxPosts: Number(r.data.maxPosts) || 0, connected: false } : NOT_SAID);
       });
       return () => {
         live = false;
       };
     }
     void call("/api/instagram", "GET").then((r) => {
-      if (live && r?.status === 200 && r.data.result === "ok") setStatus({ on: r.data.on === true, maxPosts: Number(r.data.maxPosts) || 0, connected: r.data.connected === true, username: typeof r.data.username === "string" ? r.data.username : undefined, login: r.data.login === true });
+      if (live) setStatus(r?.status === 200 && r.data.result === "ok" ? { on: r.data.on === true, maxPosts: Number(r.data.maxPosts) || 0, connected: r.data.connected === true, username: typeof r.data.username === "string" ? r.data.username : undefined, login: r.data.login === true } : NOT_SAID);
     });
     return () => {
       live = false;
     };
   }, []);
 
-  if (!status?.on) return null;
+  const face = (
+    <>
+      <InstagramIcon />
+      {t.open}
+    </>
+  );
+  /* its room until the answer comes: the list under it would move when the button takes a row more */
+  if (!status) return <span aria-hidden className="pp-btn pp-btn--ghost invisible">{face}</span>;
+  /* Diwan has the import off: only the account connected before, to disconnect it */
+  if (!status.on) return status.connected ? <InstagramLinked lang={lang} /> : null;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="pp-btn pp-btn--ghost">
-        <InstagramIcon />
-        {t.open}
+        {face}
       </button>
-      {open && <ImportBox lang={lang} status={status} setStatus={setStatus} back={back} onClose={() => { setOpen(false); setBack(null); }} onImported={onImported} onShowHidden={() => { setOpen(false); setBack(null); onShowHidden(); }} onShowImported={() => { setOpen(false); setBack(null); onShowImported(); }} />}
+      {open && <ImportBox lang={lang} status={status} setStatus={setStatus} back={back} onClose={() => { setOpen(false); setBack(null); }} onShowHidden={() => { setOpen(false); setBack(null); onShowHidden(); }} onShowImported={() => { setOpen(false); setBack(null); onShowImported(); }} />}
     </>
   );
 }
 
-function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowHidden, onShowImported }: { lang: Lang; status: Status; setStatus: (s: Status) => void; back: ConnectReturn | null; onClose: () => void; onImported: () => void; onShowHidden: () => void; onShowImported: () => void }) {
+/** The Products page while his plan has no import, or Diwan has it off: the account still connected from before, and a way to disconnect it
+    (nothing when none is) */
+export function InstagramLinked({ lang }: { lang: Lang }) {
+  const t = copy[lang];
+  const [username, setUsername] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    if (!onServer()) return;
+    let live = true;
+    void call("/api/instagram", "GET").then((r) => {
+      if (live && r?.status === 200 && r.data.connected === true) setUsername(typeof r.data.username === "string" ? r.data.username : "");
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (username === null) return null;
+  const disconnect = async () => {
+    setBusy(true);
+    setProblem(null);
+    const r = await call("/api/instagram", "DELETE");
+    setBusy(false);
+    if (r?.status === 200) setUsername(null);
+    else setProblem(problemOf(r));
+  };
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 text-sm">
+      <span className="text-muted">{t.connectedAs} <bdi dir="ltr">@{username}</bdi></span>
+      <button type="button" onClick={() => void disconnect()} disabled={busy} className="font-semibold text-rose-700 hover:underline disabled:opacity-50">{t.disconnect}</button>
+      {problem && <span role="alert" className="w-full text-xs text-rose-700">{errorWords(lang, problem)}</span>}
+    </span>
+  );
+}
+
+/** The posts just made into products, marked; a list that was never read stays unread (null), never an empty one */
+export const markImported = <T extends { id: string; imported?: boolean }>(posts: T[] | null, done: ReadonlySet<string>): T[] | null => posts && posts.map((p) => (done.has(p.id) ? { ...p, imported: true } : p));
+
+function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onShowImported }: { lang: Lang; status: Status; setStatus: (s: Status) => void; back: ConnectReturn | null; onClose: () => void; onShowHidden: () => void; onShowImported: () => void }) {
   const t = copy[lang];
   const cc = connectCopy[lang];
   /* Meta's sign-in came back without connecting: why (connected: the posts just load) */
   const [connectProblem] = useState<Exclude<ConnectReturn, "connected"> | null>(back && back !== "connected" ? back : null);
   /* "Connect with Instagram": a live link, or switched off in the tour (it links nothing) or without Meta's settings */
   const connect = connectButton({ tour: demoActive(), guest: guestMode(), signedIn: onServer(), login: !!status.login });
-  const pc = productsCopy[lang];
   const [problem, setProblem] = useState<string | null>(null);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [more, setMore] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const importing = useSaveState();
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   /* while posts are being imported the pop-up stays open: closing it would not stop the calls on their way */
   const busy = useRef(false);
+  /* the posts sent in a call with no answer: one "already imported" later is that call's own */
+  const unsure = useRef(new Set<string>());
 
   /* ---- the review and its draft ---- */
   /* the tour keeps no draft (nothing of it is the merchant's) */
   const keepsDraft = onServer() || guestMode();
-  const [items, setItems] = useState<DraftItem[]>(() => (keepsDraft ? readDraft(DRAFT_KEY) : []));
+  const draft = useKind("igDraft", keepsDraft);
+  /* the posts wait for it: his changes to a post are never taken for a new one */
+  const known = !keepsDraft || draft.state !== "loading";
+  const loading = asking || !known;
+  const [items, setItems] = useState<DraftItem[]>([]);
   const itemsNow = useRef(items);
+  /* the draft as the server has it, which what is sent is told from (null: not known yet) */
+  const kept = useRef<DraftItem[] | null>(null);
+  useEffect(() => {
+    if (!keepsDraft || draft.state !== "ready" || kept.current) return;
+    kept.current = draft.value;
+    const mine = itemsNow.current;
+    itemsNow.current = [...mine, ...draft.value.filter((x) => !mine.some((y) => y.id === x.id))];
+    setItems(itemsNow.current);
+  }, [keepsDraft, draft]);
   const [view, setView] = useState<"pick" | "review">("pick");
   /* in the review without a connection (not connected yet, or a token that stopped working): connecting first */
   const [needConnect, setNeedConnect] = useState(false);
@@ -329,25 +396,84 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   const [cards, setCards] = useState<Record<string, "wait" | "work" | "done" | "fail">>({});
   /* "Draft saved" shows again after each change (its key replays the motion) */
   const [savedTick, setSavedTick] = useState(0);
-  const [storageFull, setStorageFull] = useState(false);
+  /* why the last change of it was not kept */
+  const [notSaved, setNotSaved] = useState<keyof (typeof notKept)["en"] | null>(null);
+  const later = useRef<{ timer: ReturnType<typeof setTimeout>; quiet: boolean } | null>(null);
+  /* a change of his the server has not said it kept: it waits to be sent or answered, or it was not kept */
+  const unkept = useRef<"waits" | "failed" | null>(null);
+  /* the last sending of the draft */
+  const sending = useRef<Promise<unknown> | null>(null);
+  /* he is leaving, and what waits is sent first */
+  const trying = useRef(false);
+  useLeaveCheck(() => unkept.current === "failed" || (!!unkept.current && trying.current), false, REVIEW);
 
-  /** The review changed: shown, and kept as the draft at once (false: the browser's storage refused it) */
-  const updateItems = (fn: (cur: DraftItem[]) => DraftItem[], quiet = false): boolean => {
+  /** Sends what changed in the review since the draft the server has. Gives why it was not kept: it then goes with the
+      next change, or once more as he leaves. */
+  const keepDraft = (quiet = false, leaving = false): Promise<typeof notSaved> => {
+    if (later.current) clearTimeout(later.current.timer);
+    later.current = null;
+    const job = keepsDraft ? sendDraft(quiet, leaving) : Promise.resolve(null);
+    sending.current = job;
+    return job;
+  };
+  const sendDraft = async (quiet: boolean, leaving: boolean): Promise<typeof notSaved> => {
+    /* one at a time, so what the one before kept is known; a page that closes can't wait */
+    if (!leaving) await sending.current;
+    const [was, now] = [kept.current, itemsNow.current];
+    const lost = (why: NonNullable<typeof notSaved>) => {
+      if (unkept.current) unkept.current = "failed";
+      setNotSaved(why);
+      return why;
+    };
+    if (!was) return lost("offline");
+    const ops = (now.length ? draftParts(was, now) : was.length ? [{ clear: true as const }] : []).map((part): Op => ({ op: "draft", kind: "igDraft", id: DRAFT, ...part }));
+    const done = () => {
+      /* (not what he changed while it was on its way) */
+      if (itemsNow.current === now) unkept.current = null;
+      setNotSaved(null);
+      return null;
+    };
+    if (!ops.length) return done();
+    kept.current = now;
+    /* as many requests as it takes; all in one when the page closes */
+    for (const [first, ...rest] of leaving ? [ops] : ops.map((op) => [op])) {
+      const r = await send([first, ...rest], { leaving });
+      if (r.result === "ok") continue;
+      kept.current = afterUnkept(was, now);
+      return lost(r.result);
+    }
+    if (!quiet && now.length) setSavedTick((n) => n + 1);
+    return done();
+  };
+  const keepNow = useRef(keepDraft);
+  keepNow.current = keepDraft;
+  /* what waits, or was not kept, goes once more as the pop-up closes, or the page */
+  useEffect(() => {
+    const leaves = () => void ((later.current || unkept.current) && keepNow.current(true, true));
+    window.addEventListener("pagehide", leaves);
+    return () => {
+      window.removeEventListener("pagehide", leaves);
+      if (later.current || unkept.current) void keepNow.current(true);
+    };
+  }, []);
+
+  /** The review changed: shown, and kept as the draft a moment after the last change */
+  const updateItems = (fn: (cur: DraftItem[]) => DraftItem[], quiet = false) => {
     const next = fn(itemsNow.current);
-    if (next === itemsNow.current) return true;
+    if (next === itemsNow.current) return;
     itemsNow.current = next;
     setItems(next);
-    if (!keepsDraft) return true;
-    const ok = writeDraft(DRAFT_KEY, next);
-    setStorageFull(!ok);
-    if (ok && !quiet && next.length) setSavedTick((n) => n + 1);
-    return ok;
+    if (!keepsDraft) return;
+    if (!quiet) unkept.current ??= "waits";
+    const still = quiet && (later.current?.quiet ?? true);
+    if (later.current) clearTimeout(later.current.timer);
+    later.current = { quiet: still, timer: setTimeout(() => void keepNow.current(still), KEEP_MS) };
   };
-  /* his categories window renamed or deleted categories (maybe in another tab): the review takes the same names in
-     memory only, so its next change never writes the old ones back into the draft. It never writes the draft for it: that
-     window already renamed the kept draft, and this tab's copy may be older than one another tab kept since
+  /* his categories window renamed or deleted categories (maybe in another tab): the review takes the same names, and so
+     does the draft it goes by, which the server renamed itself, so the next change never puts the old ones back
      (categoryChanges.ts) */
   useEffect(() => onCategoryRenames((r) => {
+    if (kept.current) kept.current = kept.current.map((x) => withRenamedCategories(x, "categories", r));
     const cur = itemsNow.current;
     const next = cur.map((x) => withRenamedCategories(x, "categories", r));
     if (next.every((x, i) => x === cur[i])) return;
@@ -370,10 +496,10 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   };
 
   const load = async () => {
-    setLoading(true);
+    setAsking(true);
     setProblem(null);
     const r = await call(`/api/instagram/posts?lang=${lang}`, "GET");
-    setLoading(false);
+    setAsking(false);
     if (r?.status === 200 && Array.isArray(r.data.posts)) return showPosts(postsOf(r.data), r.data.more === true);
     const why = problemOf(r);
     /* the saved token stopped working (expired or taken back): he connects again */
@@ -388,7 +514,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   useEffect(() => {
     if (status.connected && posts === null && !loading) void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status.connected]);
+  }, [status.connected, known]);
 
   const disconnect = async () => {
     setProblem(null);
@@ -422,13 +548,25 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
     const ids = new Set(itemsNow.current.map((x) => x.id));
     if (posts) setChosen(new Set(open.filter((p) => ids.has(p.id)).map((p) => p.id)));
     setNeedConnect(false);
-    setView("pick");
+    toPicking();
   };
+  /* the posts are read again when they never were (a draft imported before they arrived, or after they failed to load) */
+  const toPicking = () => {
+    setView("pick");
+    if (status.connected && posts === null && !loading && !problem) void load();
+  };
+  /* the first screen's entrance played: once per opening of the window, not again on coming back to it from the draft */
+  const introPlayed = useRef(false);
   /* «لا تعرف كيف؟»: the how-to video over the import window */
   const [howShown, setHowShown] = useState(false);
   const [howOn, setHowOn] = useState(false);
+  /* the how-to's phone as a big page (InstagramHowTo.tsx) */
+  const [howBig, setHowBig] = useState(false);
   useEffect(() => {
-    if (!howShown) return setHowOn(false);
+    if (!howShown) {
+      setHowBig(false);
+      return setHowOn(false);
+    }
     const f = requestAnimationFrame(() => setHowOn(true));
     return () => cancelAnimationFrame(f);
   }, [howShown]);
@@ -442,9 +580,10 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   }, [askDelete]);
   const discardDraft = () => {
     setAskDelete(false);
-    updateItems(() => [], true);
+    updateItems(() => []);
+    void keepDraft(true);
     setChosen(new Set(open.map((p) => p.id)));
-    setView("pick");
+    toPicking();
   };
   const removeItem = (id: string) => {
     updateItems((cur) => cur.filter((x) => x.id !== id));
@@ -453,7 +592,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
       next.delete(id);
       return next;
     });
-    if (itemsNow.current.length === 0) setView("pick");
+    if (itemsNow.current.length === 0) toPicking();
   };
 
   /* the import: the reviewed products in his order, IMPORT_BATCH per call, each call's posts on their own, with his
@@ -473,7 +612,17 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
     const start = Date.now();
     const s: Summary = { added: 0, skipped: 0, failed: 0, why: [], stopped: null, left: 0, landed: [] };
     const done = new Set<string>();
-    const fly = reducedMotion() ? 0 : FLY_MS;
+    const inList = () => new Set((kindNow("products") ?? []).flatMap((p) => p.instagram ?? []));
+    const before = inList();
+    /* made into products: out of the review, and in the end's picture */
+    const land = (added: string[]) => {
+      s.added += added.length;
+      for (const id of added) {
+        const x = byId.get(id);
+        if (x && s.landed.length < 5) s.landed.push(x.urls[x.order[0]] ?? "");
+      }
+    };
+    const fly = calm() ? 0 : FLY_MS;
     setCards(Object.fromEntries(ids.map((id) => [id, "wait" as const])));
     setProgress({ done: 0, total: ids.length });
     for (let i = 0; i < ids.length; i += IMPORT_BATCH) {
@@ -490,24 +639,32 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
         break;
       }
       if (r?.status === 200 && r.data.result === "ok") {
-        const added = (r.data.added ?? []) as string[];
-        const skipped = (r.data.skipped ?? []) as string[];
+        const had = (r.data.skipped ?? []) as string[];
+        const added = [...((r.data.added ?? []) as string[]), ...had.filter((id) => unsure.current.has(id))];
+        const skipped = had.filter((id) => !unsure.current.has(id));
+        batch.forEach((id) => unsure.current.delete(id));
         const failed = (r.data.failed ?? []) as { id: string; why: Fail }[];
-        s.added += added.length;
+        land(added);
         s.skipped += skipped.length;
         s.failed += failed.length;
         for (const f of failed) if (!s.why.includes(f.why)) s.why.push(f.why);
-        for (const id of added) {
-          const x = byId.get(id);
-          if (x && s.landed.length < 5) s.landed.push(x.urls[x.order[0]] ?? "");
-        }
         const gone = [...added, ...skipped];
         gone.forEach((id) => done.add(id));
         setCards((cur) => ({ ...cur, ...Object.fromEntries(gone.map((id) => [id, "done" as const])), ...Object.fromEntries(failed.map((f) => [f.id, "fail" as const])) }));
-        /* the products made leave the draft once their card has flown */
+        /* the products made left the draft on the server; here once their card has flown */
+        kept.current = kept.current?.filter((x) => !gone.includes(x.id)) ?? null;
         setTimeout(() => updateItems((cur) => cur.filter((x) => !gone.includes(x.id)), true), fly);
+        /* his plan has no room for more products: the rest can't go either, and stays in the draft */
+        if (failed.some((f) => f.why === "plan")) {
+          const rest = ids.slice(i + IMPORT_BATCH);
+          s.failed += rest.length;
+          setCards((cur) => ({ ...cur, ...Object.fromEntries(rest.map((id) => [id, "fail" as const])) }));
+          setProgress({ done: ids.length, total: ids.length });
+          break;
+        }
       } else {
         const why = problemOf(r);
+        if (!r || r.status >= 500) batch.forEach((id) => unsure.current.add(id));
         /* Instagram no longer takes the token, or Diwan switched the import off: the rest can't go either */
         s.failed += ids.length - i;
         s.stopped = why === "token" ? "expired" : why;
@@ -518,17 +675,28 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
       setProgress({ done: Math.min(ids.length, i + batch.length), total: ids.length });
     }
     importing.finish(s.failed === 0);
-    /* the posts made into products are marked and no longer picked */
-    setPosts((cur) => (cur ?? []).map((p) => (done.has(p.id) ? { ...p, imported: true } : p)));
-    setChosen((cur) => new Set([...cur].filter((id) => !done.has(id))));
     /* a call with no answer (cut off, no connection) may still have added its products on the server: fetched too */
     if (s.added || s.stopped === "offline") {
-      /* the new products onto this browser: fetched as the server has them (a browser with no products yet takes the
-         server's copy), then the page reads them */
-      await pullOnlineKeys();
-      if (localStorage.getItem("seen-products") === null) await takeServerCopy("seen-products");
-      onImported();
+      /* the new products, and the setup, whose product step they may have finished */
+      const kinds = ["products", "setup", "igDraft"] as const;
+      changedOutside(kinds);
+      await reload(kinds);
+      /* its products are there: they were added, though nothing said so */
+      const now = inList();
+      const made = ids.filter((id) => unsure.current.has(id) && now.has(id) && !before.has(id));
+      land(made);
+      s.failed -= made.length;
+      if (!s.failed) s.stopped = null;
+      for (const id of made) {
+        done.add(id);
+        unsure.current.delete(id);
+      }
+      kept.current = kept.current?.filter((x) => !made.includes(x.id)) ?? null;
+      if (made.length) updateItems((cur) => cur.filter((x) => !made.includes(x.id)), true);
     }
+    /* the posts made into products are marked and no longer picked */
+    setPosts((cur) => markImported(cur, done));
+    setChosen((cur) => new Set([...cur].filter((id) => !done.has(id))));
     await wait(fly);
     /* the connection stopped working on the way (expired or taken back), or the account was unlinked meanwhile (PR #41
        round 6): he connects again, his draft waiting */
@@ -540,16 +708,30 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
     busy.current = false;
   };
 
+  /* The pop-up closes: what the server has not kept yet goes first, and is asked about when it can't be kept. Another
+     press meanwhile asks at once. */
+  const presses = useRef(0);
+  useEffect(() => () => void presses.current++, []);
+  const leave = async (then: () => void) => {
+    const press = ++presses.current;
+    if (unkept.current && !trying.current) {
+      trying.current = true;
+      await keepDraft(true);
+      trying.current = false;
+      if (press !== presses.current) return;
+    }
+    leaveFirst(then, (f) => f.place === REVIEW);
+  };
   const close = () => {
+    if (howShown && howBig) return setHowBig(false);
     if (howShown) return setHowShown(false);
     if (askDelete) return setAskDelete(false);
     if (editing) return setEditing(null);
-    if (!busy.current) onClose();
+    if (!busy.current) void leave(onClose);
   };
   const fmt = merchantMoney;
-  const cur = pc.currency;
   const picked = open.filter((p) => chosen.has(p.id)).length;
-  const errorLine = problem && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{t.errors[problem] ?? t.errors.other}</p>;
+  const errorLine = problem && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{errorWords(lang, problem)}</p>;
   const ghost = "inline-flex h-11 items-center rounded-full border border-fg/20 px-5 text-sm font-semibold transition hover:bg-soft disabled:opacity-50";
   const ink = "ig-cta";
   /* (while importing it stays, even once every card has flown into the products) */
@@ -584,10 +766,10 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
       {summary.left > 0 && items.length > 0 ? (
         <button type="button" onClick={() => { setSummary(null); setView("review"); }} className={ghost}>{t.backToDraft}</button>
       ) : (
-        <button type="button" onClick={() => { setSummary(null); setView("pick"); }} className={ghost}>{t.again}</button>
+        <button type="button" onClick={() => { setSummary(null); toPicking(); }} className={ghost}>{t.again}</button>
       )}
       {summary.added > 0 ? (
-        <button type="button" onClick={onShowImported} className={ink}>{t.seeImported}</button>
+        <button type="button" onClick={() => void leave(onShowImported)} className={ink}>{t.seeImported}</button>
       ) : (
         <button type="button" onClick={close} className={ink}>{t.close}</button>
       )}
@@ -600,7 +782,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
       <button type="button" onClick={backToPosts} disabled={!!progress} className={ghost}>{t.backToPosts}</button>
       {!progress && (
         <span className="ms-auto flex items-center gap-3 max-sm:ms-0">
-          {storageFull ? <span className="text-xs font-semibold text-rose-700">{t.draftFull}</span> : savedTick > 0 && <span key={savedTick} className="ig-saved"><Tick size={13} /> {t.draftSaved}</span>}
+          {notSaved ? <span className="text-xs font-semibold text-rose-700">{notKept[lang][notSaved]}</span> : savedTick > 0 && <span key={savedTick} className="ig-saved"><Tick size={13} /> {t.draftSaved}</span>}
           <button type="button" onClick={() => setAskDelete(true)} className="pp-link pp-danger">{t.draftDiscard}</button>
         </span>
       )}
@@ -619,51 +801,19 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   );
 
   return (
-    <DashModal title={t.title} onClose={close} footer={footer} labelId="ig-import-title" closeLabel={t.close} wide>
+    <DashModal title={t.title} onClose={close} footer={footer} labelId="ig-import-title" closeLabel={t.close} wide className={showConnect ? "im-win" : ""}>
       <div className="space-y-4">
         {showConnect ? (
           <>
             {inReview && <p className="rounded-xl bg-dk-tint px-4 py-3 text-sm font-semibold text-dk-brand-ink">{t.reconnect}</p>}
             {!inReview && draftOffer}
-            {/* a friendly start: what happens, the way to connect, then the three steps */}
-            <div className="ig-hero">
-              <ConnectArt />
-              <h3>{t.heroTitle}</h3>
-              <p>{t.intro}</p>
-              {/* Meta's own sign-in is the only way to link (owner, 16 Dec 2026: no pasted access token, anywhere): a normal
-                  link (the server sends him there and back). Guest mode is only the owner's preview (deleted before launch),
-                  so it shows exactly what a signed-in merchant sees. In the platform tour, or signed in while the server
-                  has no Meta settings: the button stays, off, with why (instagramConnect.ts connectButton) */}
-              {connect === "live" ? (
-                <>
-                  <a href={CONNECT_PATH} data-autofocus className="ig-cta big mt-2">
-                    <InstagramIcon />
-                    {cc.button}
-                  </a>
-                  <p className="text-xs">{cc.note}</p>
-                </>
-              ) : (
-                <>
-                  <span aria-disabled="true" className="ig-cta big mt-2 cursor-not-allowed opacity-50">
-                    <InstagramIcon />
-                    {cc.button}
-                  </span>
-                  <p className="text-xs">{connect === "tour" ? demoOffText(lang) : t.notReady}</p>
-                </>
-              )}
-              <button type="button" onClick={() => setHowShown(true)} className="mt-1 text-sm font-semibold text-primary underline underline-offset-2 hover:no-underline">
-                {t.howOpen}
-              </button>
-            </div>
-            {connectProblem && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{cc.errors[connectProblem]}</p>}
-            <ol className="ig-steps">
-              {t.steps.map(([b, small], i) => (
-                <li key={b} style={{ animationDelay: `${120 + i * 90}ms` }}>
-                  <b>{b}</b>
-                  <small>{small}</small>
-                </li>
-              ))}
-            </ol>
+            <ConnectIntro
+              lang={lang}
+              connect={connect}
+              played={introPlayed}
+              onHow={() => setHowShown(true)}
+              problem={connectProblem && <p role="alert" className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{cc.errors[connectProblem]}</p>}
+            />
             {errorLine}
           </>
         ) : (
@@ -680,7 +830,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
             {errorLine}
             {connectProblem && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{cc.errors[connectProblem]}</p>}
             {summary ? (
-              <Done lang={lang} s={summary} onShowHidden={onShowHidden} />
+              <Done lang={lang} s={summary} onShowHidden={() => void leave(onShowHidden)} />
             ) : inReview ? (
               <>
                 <div className="flex flex-wrap items-end justify-between gap-2">
@@ -736,7 +886,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
                   <EmptyState compact icon="image" hint={t.none} />
                 ) : (
                   <>
-                    <p className="text-sm text-muted">{t.hiddenNote} <HiddenLink lang={lang} go={onShowHidden} />{more ? ` ${t.newest(posts.length)}` : ""}</p>
+                    <p className="text-sm text-muted">{t.hiddenNote} <HiddenLink lang={lang} go={() => void leave(onShowHidden)} />{more ? ` ${t.newest(posts.length)}` : ""}</p>
                     {open.length > 0 && (
                       <button type="button" onClick={() => setChosen(allOn ? new Set() : new Set(open.map((p) => p.id)))} className="text-sm font-semibold text-primary hover:underline">
                         {allOn ? t.clear : t.all}
@@ -758,7 +908,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
                               </span>
                               <span className="ig-meta">
                                 <b dir="auto">{p.name}</b>
-                                <small>{p.price === null ? t.noPrice : <span dir="ltr">{fmt(p.price)} {cur}</span>}</small>
+                                <small>{p.price === null ? t.noPrice : <Jod num={fmt(p.price)} lang={lang} curAs="span" />}</small>
                               </span>
                             </label>
                           </li>
@@ -779,7 +929,12 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
         lang={lang}
         item={editing ? items.find((x) => x.id === editing) ?? null : null}
         origin={origin}
-        onSave={(it) => updateItems((cur) => cur.map((x) => (x.id === it.id ? it : x)))}
+        onSave={async (it) => {
+          updateItems((cur) => cur.map((x) => (x.id === it.id ? it : x)));
+          const why = await keepDraft();
+          if (why) toast({ key: "ig-draft", tone: "bad", title: notKept[lang][why] });
+          return !why;
+        }}
         onClose={() => {
           const id = editing;
           setEditing(null);
@@ -789,14 +944,17 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
       />
       {howShown && (
         <div className={`pp-ov ${howOn ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && setHowShown(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="ig-how-t" className="pp-askb !max-w-[440px]">
+          <div role="dialog" aria-modal="true" aria-labelledby="ig-how-t" className={`pp-askb relative ${howBig ? "ig-how-big" : "ig-how-win"}`}>
             <p id="ig-how-t">{t.howTitle}</p>
             {/* the owner's recorded how-to in this language, step by step with pause, play, previous and next */}
-            <InstagramHowTo lang={lang} />
-            <div className="pp-acts">
-              <button type="button" onClick={() => setHowShown(false)} className="pp-btn pp-btn--ghost">{t.close}</button>
-              <a href="/support" className="pp-btn pp-btn--ink">{t.howContact}</a>
-            </div>
+            <InstagramHowTo lang={lang} big={howBig} setBig={setHowBig} />
+            {/* Bastah's support, in words only (owner, 22 Dec 2026) */}
+            <a href="/support" className="ig-how-help mx-auto mt-3 flex w-fit items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-primary underline-offset-4 hover:underline">
+              {t.howContact}
+            </a>
+            <button type="button" onClick={() => setHowShown(false)} aria-label={t.close} title={t.close} className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full border border-control bg-card text-fg transition hover:bg-page">
+              <XIcon />
+            </button>
           </div>
         </div>
       )}
@@ -851,37 +1009,129 @@ function Done({ lang, s, onShowHidden }: { lang: Lang; s: Summary; onShowHidden:
       <h3>{t.doneHead(s.added)}</h3>
       <p>{t.summary(s)}</p>
       {s.why.map((w) => <p key={w}>{t.why[w]}</p>)}
-      {s.stopped && <p className="font-semibold text-rose-700">{t.errors[s.stopped] ?? t.errors.other}</p>}
+      {s.stopped && <p className="font-semibold text-rose-700">{errorWords(lang, s.stopped)}</p>}
       {s.left > 0 && <p className="font-semibold text-dk-brand-ink">{t.left(s.left)}</p>}
       {s.added > 0 && <p>{t.hiddenNote} <HiddenLink lang={lang} go={onShowHidden} /></p>}
     </div>
   );
 }
 
-/* the connect step's picture, in the icon rule's two tones (Dark line, Lavender tint): a post becoming a product */
-function ConnectArt() {
+/* the first screen's entrance (instagramImport.css .is-playing), once: the post and the empty product slide in, then a
+   line is drawn for each part (picture, name, description, price) and the part lands on the product */
+function imPlay(root: HTMLElement) {
+  if (calm()) return;
+  root.classList.remove("is-playing");
+  root.classList.add("is-waiting");
+  void root.getBoundingClientRect();
+  root.classList.remove("is-waiting");
+  root.classList.add("is-playing");
+}
+
+/* the numbers the styles read: which part (0 picture, 1 name, 2 description, 3 price) and how far down its word stands */
+const part = (k: number, y?: number) => ({ "--k": k, ...(y === undefined ? {} : { "--y": y }) }) as CSSProperties;
+const SAMPLE = "/help/instagram-sample-candle.webp";
+
+/** The first screen, before connecting (owner's design, 22 Dec 2026): a post becoming a product, the way to connect,
+    the three steps. The picture keeps its places in both languages (post right, product left); its sizes and paths are
+    the design's own numbers. `played`: held by the window, so the entrance plays once per opening. */
+function ConnectIntro({ lang, connect, played, onHow, problem }: { lang: Lang; connect: ReturnType<typeof connectButton>; played: RefObject<boolean>; onHow: () => void; problem: React.ReactNode }) {
+  const t = copy[lang];
+  const cc = connectCopy[lang];
+  const a = t.art;
+  const ar = lang === "ar";
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (played.current || !root.current) return;
+    played.current = true;
+    imPlay(root.current);
+  }, [played]);
+  /* where the name's and the price's lines leave the caption: just left of their highlight. English words start at
+     the caption's left edge, so both leave from there */
+  const nameX = ar ? 509 : 403;
+  const priceX = ar ? 506 : 403;
+  const button = (
+    <>
+      <span className="im-logo"><InstagramIcon /></span>
+      <span className="im-btn-text">{cc.button}</span>
+      <span className="im-arrow">{icons.arrow}</span>
+    </>
+  );
   return (
-    <svg className="ig-art" viewBox="0 0 300 110" aria-hidden>
-      {/* Instagram's real logo, unchanged (owner, 16 Dec 2026): Meta lets apps show it to point to Instagram, in its own
-          gradient, never recoloured, never bigger than Bastah's */}
-      <g className="bob">
-        <svg x="30" y="18" width="74" height="74" viewBox="0 0 24 24">
-          <IgGlyph />
-        </svg>
-      </g>
-      <path className="dash" d="M120 55 H176" />
-      <path className="ln" d="M170 47 L179 55 L170 63" />
-      <g className="bob2">
-        <path className="tn" d="M236 20 L268 36 L268 74 L236 90 L204 74 L204 36 Z" />
-        <path className="ln" d="M236 20 L268 36 L268 74 L236 90 L204 74 L204 36 Z M204 36 L236 52 L268 36 M236 52 V90 M220 28 L252 44" />
-      </g>
-      <path className="ln" d="M284 14 v10 M279 19 h10" />
-      <path className="ln" d="M190 90 v7 M186.5 93.5 h7" />
-    </svg>
+    <div ref={root} className="im" dir={ar ? "rtl" : "ltr"} lang={lang}>
+      {/* takes the focus when the window opens: on a phone the button is below the picture, and focusing it would open
+          the window scrolled past the picture */}
+      <h2 className="im-title" tabIndex={-1} data-autofocus>{t.heroTitle}</h2>
+      <p className="im-lead">{t.intro}</p>
+      <div className="im-row">
+        <div className="im-panel">
+          <div className="im-dia" aria-hidden="true">
+            <div className="im-dia-in">
+              <div className="im-side im-from">
+                <div className="im-brand"><span className="im-logo"><InstagramIcon /></span>{a.instagram}</div>
+                <div className="im-post">
+                  <div className="im-post-top"><span className="im-avatar">{icons.user}</span><i /></div>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a fixed small sample picture from public/help */}
+                  <img className="im-photo" src={SAMPLE} alt="" />
+                  <div className="im-post-icons">{icons.heart}{icons.chat}{icons.telegram}</div>
+                  <div className="im-caption">
+                    <b className="im-mark" style={part(1)}>{a.post[0]}</b><br />
+                    {a.post[1]}<br />
+                    {/* English: the whole line is marked, so the price's line leaves its left end without crossing a word */}
+                    {ar ? <>{a.priceWord} <b className="im-mark im-mark-price" style={part(3)}>{a.amount}</b></> : <b className="im-mark im-mark-price" style={part(3)}>{a.priceWord} {a.amount}</b>}
+                  </div>
+                </div>
+              </div>
+              <div className="im-side im-to">
+                {/* eslint-disable-next-line @next/next/no-img-element -- Bastah's own app icon, with its own square and corners */}
+                <div className="im-brand"><span className="im-logo"><img src="/brand/bastah-app-icon-lavender.svg" alt="" /></span>{a.bastah}</div>
+                <div className="im-product">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- the same sample picture */}
+                  <div className="im-slot im-slot-photo" style={part(0)}><img className="im-photo" src={SAMPLE} alt="" /></div>
+                  <div className="im-slot im-slot-name" style={part(1)}><span>{a.post[0]}</span></div>
+                  <div className="im-slot im-slot-text" style={part(2)}><span>{a.post[0]}<br />{a.post[1]}<br />{a.priceWord} {a.amount}</span></div>
+                  <div className="im-slot im-slot-price" style={part(3)}><span>{a.amount}</span></div>
+                </div>
+                <span className="im-word" style={part(0, 127)}>{a.pictures}</span>
+                <span className="im-word" style={part(1, 224)}>{a.name}</span>
+                <span className="im-word" style={part(2, 286)}>{a.text}</span>
+                <span className="im-word" style={part(3, 351)}>{a.price}</span>
+              </div>
+              <svg className="im-links" viewBox="0 0 620 388">
+                <g className="im-link" style={part(0)}><path className="im-line" pathLength="1" d="M384 176 L382 176 C338 176 357 127 307 127" /><circle className="im-dot" cx="384" cy="176" r="4.5" /><path className="im-head" d="M314 121 l-8 6 l8 6" /></g>
+                <g className="im-link" style={part(1)}><path className="im-line" pathLength="1" d={`M${nameX} 306.5 L382 306.5 C338 306.5 357 224 307 224`} /><circle className="im-dot" cx={nameX} cy="306.5" r="4.5" /><path className="im-head" d="M314 218 l-8 6 l8 6" /></g>
+                <g className="im-link" style={part(2)}><path className="im-line" pathLength="1" d="M394 331.5 L382 331.5 C338 331.5 357 286 307 286" /><circle className="im-dot" cx="394" cy="331.5" r="4.5" /><path className="im-head" d="M314 280 l-8 6 l8 6" /></g>
+                <g className="im-link" style={part(3)}><path className="im-line" pathLength="1" d={`M${priceX} 356.5 L382 356.5 C338 356.5 357 351 307 351`} /><circle className="im-dot" cx={priceX} cy="356.5" r="4.5" /><path className="im-head" d="M314 345 l-8 6 l8 6" /></g>
+              </svg>
+              <svg className="im-down" viewBox="0 0 24 24"><path d="M12 4 V20 M6 14 L12 20 L18 14" /></svg>
+            </div>
+          </div>
+        </div>
+        <div className="im-act">
+          {/* Meta's own sign-in is the only way to link (owner, 16 Dec 2026: no pasted access token, anywhere): a normal
+              link (the server sends him there and back; dk-press: pressed like a button). Guest mode is only the owner's
+              preview (deleted before launch), so it shows exactly what a signed-in merchant sees. In the platform tour, or
+              signed in while the server has no Meta settings: the button stays, off, with why (instagramConnect.ts
+              connectButton) */}
+          {connect === "live" ? (
+            <a href={CONNECT_PATH} className="im-btn dk-press">{button}</a>
+          ) : (
+            <button type="button" disabled className="im-btn">{button}</button>
+          )}
+          <p className="im-demo">{connect === "live" ? cc.note : connect === "tour" ? demoOffText(lang) : t.notReady}</p>
+          <button type="button" onClick={onHow} className="im-help">{t.howOpen}</button>
+        </div>
+      </div>
+      {problem}
+      <ol className="im-steps">
+        {t.steps.map(([b, small], i) => (
+          <li key={b} className="im-step"><span className="im-num">{i + 1}</span><div><strong>{b}</strong><p>{small}</p></div></li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
-/* Instagram's real logo: the white glyph on Instagram's own gradient square. Its colours are Instagram's (a third party's
+/* Instagram's real logo, unchanged (owner, 16 Dec 2026: Meta lets apps show it to point to Instagram): the white glyph on Instagram's own gradient square. Its colours are Instagram's (a third party's
    logo, like the payment logos), so hex here on purpose; Meta's rules: never recolour or reshape it */
 function IgGlyph() {
   const id = useId().replace(/:/g, "");

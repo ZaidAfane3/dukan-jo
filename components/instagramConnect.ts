@@ -34,8 +34,9 @@ export type ConnectReturn =
   | "signed-out"
   | "other-account"
   | "suspended"
+  | "plan"
   | "error";
-const RETURNS = new Set<string>(["connected", "cancelled", "state", "token", "limit", "slow-down", "down", "not-ready", "off", "signed-out", "other-account", "suspended", "error"]);
+const RETURNS = new Set<string>(["connected", "cancelled", "state", "token", "limit", "slow-down", "down", "not-ready", "off", "signed-out", "other-account", "suspended", "plan", "error"]);
 
 /* The server's own word for ?instagram=: app/api/instagram/connect and /callback set this short cookie to the same
    result when they send him back. A link someone typed or sent (/products?instagram=suspended) has no such cookie, so
@@ -86,6 +87,7 @@ export const connectCopy: Record<
       "signed-out": "انتهت جلستك. سجّل الدخول ثم حاول مرة أخرى.",
       "other-account": "هذه الصفحة لحساب آخر. حدّث الصفحة ثم حاول مرة أخرى.",
       suspended: "حسابك موقوف، فلا يمكن ربط إنستغرام الآن.",
+      plan: "الاستيراد من إنستغرام ليس ضمن باقتك الآن. باقتك في الإعدادات.",
       error: "حدث خطأ. حاول مرة أخرى.",
     },
   },
@@ -104,6 +106,7 @@ export const connectCopy: Record<
       "signed-out": "Your session ended. Sign in and try again.",
       "other-account": "This page belongs to another account. Reload the page and try again.",
       suspended: "Your account is suspended, so Instagram can't be connected now.",
+      plan: "Importing from Instagram isn't in your plan now. Your plan is in Settings.",
       error: "Something went wrong. Try again.",
     },
   },

@@ -1,6 +1,9 @@
 import type { NextRequest } from "next/server";
 import { answer, readJson } from "./auth";
 import { db } from "./db";
+import { plainAmount } from "@/components/digits";
+import { cutText } from "@/components/safe";
+import { STAFF_TEXT } from "@/components/limits";
 
 /* Shared by the shop action routes in app/api/diwan/shops/[id]/. */
 
@@ -25,20 +28,20 @@ export async function shopNameOf(id: string, q?: { query: (sql: string, params?:
 /** A JSON body, at most 4 KB */
 export const body = (req: NextRequest) => readJson(req, 4_000);
 
-/** A reason staff typed: trimmed, one line, 5 to 500 characters, or null */
-export function reasonOf(v: unknown, min = 5): string | null {
+/** A reason staff typed: trimmed, one line, STAFF_TEXT.reasonMin to STAFF_TEXT.reason characters, or null */
+export function reasonOf(v: unknown, min: number = STAFF_TEXT.reasonMin): string | null {
   if (typeof v !== "string") return null;
-  const s = v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 500);
+  const s = cutText(v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim(), STAFF_TEXT.reason);
   return s.length >= min ? s : null;
 }
 
 /** A short text staff typed (reference, note), cleaned, possibly empty */
 export const textOf = (v: unknown, max: number) =>
-  typeof v === "string" ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, max) : "";
+  typeof v === "string" ? cutText(v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim(), max) : "";
 
-/** An amount in JOD: 0 to 1,000,000 with at most 3 decimals, as a string for NUMERIC, or null */
+/** An amount in JOD, commas read as the boxes read them (plainAmount): 0 to 1,000,000 with at most 3 decimals, as a string for NUMERIC, or null */
 export function jodOf(v: unknown): string | null {
-  const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : "";
+  const s = typeof v === "number" ? String(v) : typeof v === "string" ? plainAmount(v) : "";
   if (!/^\d{1,7}(\.\d{1,3})?$/.test(s) || Number(s) > 1_000_000) return null;
   return s;
 }

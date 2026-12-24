@@ -6,9 +6,12 @@
    it saves an order. No React and no browser APIs in this file, so the server can import it as it is. */
 
 import { isJordanMobile, jordanMobile } from "./phone";
-import { cleanLine, cleanMoney, cleanParagraph, cleanText, visibleLength } from "./safe";
+import { cleanLine, cleanMoney, cleanParagraph, cleanText, MONEY_MAX, visibleLength } from "./safe";
+import { lineNames, type LineNames } from "./productWords";
 import { roundFils } from "./moneyText";
-import { FAST_LEVELS, LEVEL_NAMES, type Bi, type DeliveryRules, type BastahShip, type FastLevel, type ShipLevel } from "./diwan/platformSettings";
+import { FAST_LEVELS, LEVEL_NAMES, type Bi, type DeliveryRules, type BastahShip, type ShipLevel } from "./diwan/platformSettings";
+import { jordanHour } from "./jordanTime";
+import { textIn } from "./langs";
 
 export const ORDER_LIMITS = {
   name: 80,
@@ -23,16 +26,23 @@ export const ORDER_LIMITS = {
   /* a product with no limit on its stock: at most this many of it in one order */
   unlimitedQty: 999,
   lines: 50,
-  /* no price in JOD can be higher than this */
-  price: 100_000,
-  /* no order's products can come to more than this, in JOD (the most any amount in a store can be: records.ts MAX_MONEY) */
-  total: 1_000_000,
+  /* no price in JOD can be higher than this: the product form's own limit, so a price it takes can always be bought */
+  price: MONEY_MAX,
+  /* no order's products can come to more than this, in JOD (the most any amount in a store can be) */
+  total: MONEY_MAX,
 };
 
 /** The cities orders are delivered to today. Anything else sent as a city for a new order is refused. */
-export const CITIES = {
-  ar: ["إربد", "عمّان", "السلط"],
-  en: ["Irbid", "Amman", "Salt"],
+const CITIES = {
+  ar: ["عمّان", "إربد", "السلط"],
+  en: ["Amman", "Irbid", "Salt"],
+};
+
+/** A list of cities with Amman first, always (owner, 22 Dec 2026), and the rest in their own order. `name`: a city's
+    name, in either language. */
+export const ammanFirst = <T,>(list: readonly T[], name: (x: T) => string): T[] => {
+  const amman = (x: T) => name(x) === KNOWN_CITIES.en[0] || name(x) === KNOWN_CITIES.ar[0];
+  return [...list.filter(amman), ...list.filter((x) => !amman(x))];
 };
 
 /** Every city an order may have been saved with (orders placed when more cities were offered keep theirs) */
@@ -45,8 +55,7 @@ export const KNOWN_CITIES = {
 export const isKnownCity = (s: unknown): s is string => typeof s === "string" && (KNOWN_CITIES.en.includes(s) || KNOWN_CITIES.ar.includes(s));
 
 /** How the order reaches the customer. Pickup is offered only when the store allows it. */
-export const FULFILS = ["delivery", "pickup"] as const;
-export type Fulfil = (typeof FULFILS)[number];
+export type Fulfil = "delivery" | "pickup";
 
 /** The cities a merchant with his own courier delivers to, from the list he saved (the English names of KNOWN_CITIES, as
     the Delivery page and the setup save them), in both languages. Nothing saved (stores from before he could choose), or
@@ -67,7 +76,7 @@ export const savedCities = (v: unknown): string[] => (Array.isArray(v) ? KNOWN_C
     (Cart.tsx) and the server (server/storeOrders.ts) take the list from here, so they accept the same cities; the
     add-order form (Orders.tsx) takes every city when he has no choice yet (he types his own order). An order already
     placed keeps its city when he takes that city off later. */
-export const deliveryCities = (mode: "own" | "seen" | null | undefined, ship: { en: readonly string[]; ar: readonly string[] }, own?: unknown): { en: readonly string[]; ar: readonly string[] } =>
+const deliveryCities = (mode: "own" | "seen" | null | undefined, ship: { en: readonly string[]; ar: readonly string[] }, own?: unknown): { en: readonly string[]; ar: readonly string[] } =>
   mode === "own" ? ownCities(own) : mode === "seen" ? ship : { en: [], ar: [] };
 
 /** What a store's checkout offers for home delivery, the same on the page (Cart.tsx) and on the server
@@ -86,36 +95,23 @@ export function storeDelivery(
   if (!cities.en.length) return null;
   return {
     cities,
-    fee: mode === "own" ? (typeof own.fee === "number" && Number.isFinite(own.fee) ? toFils(own.fee) : null) : toFils(ship.price),
+    fee: mode === "own" ? (typeof own.fee === "number" && Number.isFinite(own.fee) ? roundFils(own.fee) : null) : roundFils(ship.price),
   };
 }
 
-/** The faster Bastah Ship speeds a merchant chose to offer, as saved in his setup (shipping.speeds): known ones only, each
-    once, in order. Nothing saved (every store before speeds existed): none, so his customers get standard only. */
-export const savedSpeeds = (v: unknown): FastLevel[] => (Array.isArray(v) ? FAST_LEVELS.filter((k) => v.includes(k)) : []);
-
-/** The faster speeds a merchant chose for his free delivery to cover besides standard, as saved (shipping.free): with
-    Bastah Ship known speeds only, each once. Not saved (undefined): he has not chosen, Diwan's default holds (freeKeys).
-    An empty list is a choice: standard only. */
-export const savedFree = (v: unknown): FastLevel[] | undefined => (Array.isArray(v) ? FAST_LEVELS.filter((k) => v.includes(k)) : undefined);
-
 /** With his own courier: his own options his free delivery covers, as saved (shipping.free): ids of his options only,
     each once. Not saved: Diwan's default (freeKeys). */
-export const savedFreeOwn = (v: unknown, options: readonly OwnSpeed[]): string[] | undefined => (Array.isArray(v) ? options.map((o) => o.id).filter((id) => v.includes(id)) : undefined);
+export const savedFreeOwn = (v: unknown, options: readonly Pick<OwnSpeed, "id">[]): string[] | undefined => (Array.isArray(v) ? options.map((o) => o.id).filter((id) => v.includes(id)) : undefined);
 
 /** The speeds a store's free delivery covers besides standard (standard always is), the same on the page (Cart.tsx, the
-    Delivery page) and on the server (server/storeOrders.ts): the merchant's own choice (savedFree, savedFreeOwn) while
-    Diwan lets merchants choose (rules.freeChoice), else Diwan's default (rules.freeDefault: Bastah Ship's faster speeds,
-    and `own` for every option of his own courier). Keys as speedKey gives them. */
+    Delivery page) and on the server (server/storeOrders.ts). Bastah Ship: none, a free delivery order always goes at the
+    standard speed (owner, 22 Dec 2026). His own courier: the options he chose (savedFreeOwn) while Diwan lets merchants
+    choose (rules.freeChoice), else Diwan's default (rules.freeDefault.own: all of them). Keys as speedKey gives them. */
 export function freeKeys(mode: "own" | "seen" | null | undefined, shipping: { free?: unknown; options?: unknown } | null | undefined, rules: DeliveryRules): string[] {
-  if (mode === "own") {
-    const options = savedOwnSpeeds(shipping?.options);
-    const chosen = rules.freeChoice ? savedFreeOwn(shipping?.free, options) : undefined;
-    return chosen ?? (rules.freeDefault.own ? options.map((o) => o.id) : []);
-  }
-  if (mode !== "seen") return [];
-  const chosen = rules.freeChoice ? savedFree(shipping?.free) : undefined;
-  return chosen ?? FAST_LEVELS.filter((k) => rules.freeDefault[k]);
+  if (mode !== "own") return [];
+  const options = savedOwnSpeeds(shipping?.options);
+  const chosen = rules.freeChoice ? savedFreeOwn(shipping?.free, options) : undefined;
+  return chosen ?? (rules.freeDefault.own ? options.map((o) => o.id) : []);
 }
 
 /** Whether free delivery (a free delivery discount the cart reaches) covers this speed: standard always, another one
@@ -164,20 +160,13 @@ export const speedName = (o: SpeedOffer, lang: "en" | "ar"): string => (o.name ?
     feature on, at most Diwan's cap (rules.ownMax), in his order. The checkout shows these and the server accepts only
     these, each priced from his saved setup, never from the browser. */
 export function ownSpeeds(shipping: { options?: unknown } | null | undefined, fee: number | null, rules: DeliveryRules): SpeedOffer[] {
-  const out: SpeedOffer[] = [{ level: "standard", fee: fee === null ? 0 : toFils(fee), time: { en: "", ar: "" }, ...(fee === null ? { open: true } : {}) }];
+  const out: SpeedOffer[] = [{ level: "standard", fee: fee === null ? 0 : roundFils(fee), time: { en: "", ar: "" }, ...(fee === null ? { open: true } : {}) }];
   if (!rules.ownSpeeds) return out;
   for (const o of savedOwnSpeeds(shipping?.options).filter((x) => x.on).slice(0, rules.ownMax)) {
     /* drawn with the faster truck: they are his extra options, whatever he calls them */
-    out.push({ level: "express", key: o.id, name: o.name, fee: toFils(o.price), time: o.time });
+    out.push({ level: "express", key: o.id, name: o.name, fee: roundFils(o.price), time: o.time });
   }
   return out;
-}
-
-/** The hour it is now in Jordan (Asia/Amman, 0-23): same day delivery stops at its cut-off hour there, wherever the
-    server or the customer's phone is */
-export function jordanHour(now: number = Date.now()): number {
-  const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Amman", hour: "2-digit", hourCycle: "h23" }).format(new Date(now)));
-  return Number.isFinite(h) ? h % 24 : new Date(now).getUTCHours();
 }
 
 /** One delivery speed a customer can pick: which, its fee and the time it takes, as Diwan wrote it. A merchant's own
@@ -186,31 +175,31 @@ export function jordanHour(now: number = Date.now()): number {
 export type SpeedOffer = { level: ShipLevel; fee: number; time: Bi; key?: string; name?: Bi; open?: boolean };
 
 /** The Bastah Ship speeds a customer of this store can pick for this city now, standard first: standard always (the
-    city is one Bastah Ship serves: storeDelivery checks that), express and same day when Bastah's team has them on, the
-    merchant offers them (`offered`, savedSpeeds), the speed choice is on in Diwan (levels.on) and they run in the city; same day only before its cut-off hour, Jordan
+    city is one Bastah Ship serves: storeDelivery checks that), express and same day when Bastah's team has them on (the
+    merchant can't switch one off: owner, 22 Dec 2026), the speed choice is on in Diwan (levels.on) and they run in the city; same day only before its cut-off hour, Jordan
     time. The checkout (storefront/Cart.tsx) shows these and the server (server/storeOrders.ts) accepts only these, each
     priced from Diwan's settings, never from the browser. No city yet: every speed that runs in at least one city. */
 /* (`anyHour`: leave the cut-off out, to tell whether only the hour keeps same day away) */
-export function shipSpeeds(ship: Pick<BastahShip, "price" | "cities" | "levels">, offered: readonly string[] | undefined, city: string, now: number = Date.now(), anyHour = false): SpeedOffer[] {
+export function shipSpeeds(ship: Pick<BastahShip, "price" | "cities" | "levels">, city: string, now: number = Date.now(), anyHour = false): SpeedOffer[] {
   const served = city ? ship.cities.find((c) => c.en === city || c.ar === city) : undefined;
-  const out: SpeedOffer[] = [{ level: "standard", fee: toFils(ship.price), time: ship.levels.standard.time }];
-  /* Diwan switched the speed choice off as a whole: standard only, whatever the merchant chose */
+  const out: SpeedOffer[] = [{ level: "standard", fee: roundFils(ship.price), time: ship.levels.standard.time }];
+  /* Diwan switched the speed choice off as a whole: standard only */
   if (!ship.levels.on) return out;
-  for (const k of savedSpeeds(offered)) {
+  for (const k of FAST_LEVELS) {
     const l = ship.levels[k];
     if (!l.on) continue;
     const runs = l.cities === null ? ship.cities.length > 0 : city ? !!served && l.cities.includes(served.en) : l.cities.length > 0;
     if (!runs) continue;
     if (k === "sameDay" && !anyHour && jordanHour(now) >= ship.levels.sameDay.cutoff) continue;
-    out.push({ level: k, fee: toFils(l.price), time: l.time });
+    out.push({ level: k, fee: roundFils(l.price), time: l.time });
   }
   return out;
 }
 
 /** Same day would be offered for this city now but for its cut-off: the checkout says it is back tomorrow */
-export function sameDayPast(ship: Pick<BastahShip, "price" | "cities" | "levels">, offered: readonly string[] | undefined, city: string, now: number = Date.now()): boolean {
+export function sameDayPast(ship: Pick<BastahShip, "price" | "cities" | "levels">, city: string, now: number = Date.now()): boolean {
   if (!city || jordanHour(now) < ship.levels.sameDay.cutoff) return false;
-  return shipSpeeds(ship, offered, city, now, true).some((x) => x.level === "sameDay");
+  return shipSpeeds(ship, city, now, true).some((x) => x.level === "sameDay");
 }
 
 /** The delivery way a store's checkout goes by: the merchant's own choice, Bastah Ship or his own courier. Nothing is ever
@@ -238,6 +227,10 @@ export function inLang(v: string, list: { en: readonly string[]; ar: readonly st
   return i < 0 ? v : list[lang][i] ?? v;
 }
 
+/** What a picker of that list shows and what is sent, in the language of the page: "" (its prompt) for a value the list no
+    longer has. A native select given a value that is not one of its options shows its first one instead. */
+export const pickedIn = (v: string, list: { en: readonly string[]; ar: readonly string[] }, lang: "en" | "ar"): string => (isCity(v, list) ? inLang(v, list, lang) : "");
+
 export const PAYMENTS = ["cliq", "cash", "card"] as const;
 export type Payment = (typeof PAYMENTS)[number];
 
@@ -247,7 +240,7 @@ export type Payment = (typeof PAYMENTS)[number];
 export const savedPays = (v: unknown): Payment[] | undefined => (Array.isArray(v) ? PAYMENTS.filter((p) => v.includes(p)) : undefined);
 
 /** The ways a store's customer can pay now, the same on the page (Cart.tsx) and on the server (server/storeOrders.ts):
-    the ones Bastah has on (Diwan, `dukkanOn`) that the merchant chose (`chosen`, see savedPays; not saved: all of
+    the ones Bastah has on (Diwan, `bastahOn`) that the merchant chose (`chosen`, see savedPays; not saved: all of
     Bastah's). None: the store can't take orders. */
 export const orderPays = (bastahOn: readonly Payment[], chosen: readonly Payment[] | undefined): Payment[] =>
   PAYMENTS.filter((p) => bastahOn.includes(p) && (chosen === undefined || chosen.includes(p)));
@@ -280,7 +273,7 @@ type SellSetup = {
     a way to get their orders: pickup on, or a delivery choice storeDelivery offers with at least one city (Bastah Ship:
     a city Ship serves in Diwan; his own courier: the courier's name and Jordan mobile as the Delivery page asks, and his
     cities; the fee may be left for the store to confirm). A store that is not ready can't be made live (the designer's
-    first save, the profile menu's open switch, app/api/store PUT "not-ready"); a live one is never taken offline by it,
+    first save, the profile menu's open switch, server/store/rules/live.ts "not-ready"); a live one is never taken offline by it,
     but he can't make a change that leaves it so. `platform`: what Diwan has on now (platformPublic storePays and
     shipCityLists on the pages; server/storeOrders.ts sellPlatform on the server). */
 /* `courierApproved`: whether Diwan approved his own courier's proof (server/courierProof.ts). Only the server knows; left
@@ -309,18 +302,17 @@ export function readyToSell(setup: SellSetup, platform: { pays: readonly Payment
     steps left don't stop it (only going live the first time needs them). A way for customers to get their orders always
     counts: a store with no delivery choice and no pickup is not ready, nothing delivers for it by default (owner, 16 Dec
     2026). The same rule keeps a live store selling (its pages, ReadyToSell) and lets a paused one open again
-    (app/api/store PUT). */
+    (server/store/rules/live.ts). */
 export const liveMissing = (missing: SellNeed[]): SellNeed[] => missing.filter((m) => m !== "setup");
 
 /* ============================== catalog ============================== */
 
-/** Amounts in JOD are kept to the fils (3 decimals), half a fils going up: the one rule of moneyText.ts roundFils, so
-    the cart in the browser and the server's order pricing (priceCart, server/storeOrders.ts) round alike. */
-export const toFils = roundFils;
+/* Amounts in JOD are kept to the fils (3 decimals), half a fils going up: the one rule of moneyText.ts roundFils, so the
+   cart in the browser and the server's order pricing (priceCart, server/storeOrders.ts) round alike. */
 
 /** A price that can be charged: a finite amount from 0 up to the limit, otherwise null. */
 export function money(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= ORDER_LIMITS.price ? toFils(v) : null;
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= ORDER_LIMITS.price ? roundFils(v) : null;
 }
 
 /** How many the store has: a whole number of 0 or more. Anything else counts as none. */
@@ -343,7 +335,7 @@ export function isUnlimited(p: { unlimited?: unknown; quantity?: unknown }): boo
 
 /** The most pieces a product can be given as a set number (owner, 14 Dec 2026). A merchant who types more than this is
     selling something he doesn't run out of, so the product becomes unlimited: the stock box does it as he types
-    (StockChoice.tsx) and the server does it again when it keeps a save (server/storeOrders.ts bigStockUnlimited).
+    (StockChoice.tsx) and the server does it again when it keeps a product (store/products.ts).
     Products saved with more before this rule keep their number. */
 export const LIMITED_STOCK_MAX = 999;
 
@@ -362,11 +354,15 @@ export const kindShips = (k: ProductKind) => k !== "digital" && k !== "service";
     (server/storeOrders.ts); a cart with one product that ships is delivered as usual. */
 export const productShips = (p: { kind?: unknown; shipping?: unknown }) => kindShips(productKind(p.kind)) && p.shipping !== false;
 
-/** One size of a product and how many of it the store has */
-export type SizeStock = { name: string; quantity: number };
-export const SIZE_MAX = { name: 12, count: 30 };
-/** A size's name as it is saved: one short line, or "" */
-export const sizeName = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, SIZE_MAX.name) : "");
+/** One size of a product and how many of it the store has. `was`: the names it had before the merchant renamed it
+    (renamedSizes), so the orders, baskets and "Remind me" requests that name it the old way still find it (sizeOf) */
+export type SizeStock = { name: string; quantity: number; was?: string[] };
+export const SIZE_MAX = { name: 12, count: 30, was: 5 };
+/** A size's name as it is saved: one short line cleaned like every other name (no hidden marks, no < or >), or "" */
+export const sizeName = (v: unknown): string => cleanLine(v, SIZE_MAX.name);
+/* the name as it was kept before sizes were cleaned (capitals aside): two saved sizes that only became the same by the
+   cleaning ("<40" and "40") differ here, and are counted together as one, so none of their stock is lost */
+const sizeAsKept = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, SIZE_MAX.name).toLowerCase() : "");
 /** Two sizes are the same size when their names differ only in capitals or spaces ("M", "m", " M ", "X L" and "XL"):
     a product can't have both, or one of them would lose its stock */
 export const sizeKey = (v: unknown) => sizeName(v).toLowerCase().replace(/\s/g, "");
@@ -382,36 +378,70 @@ export function sizeTwice(sizes: unknown): string {
   }
   return "";
 }
-/** A save of the products (`incoming`) that names a size twice in a product sold in sizes, where the server's copy of
-    that product (`stored`) does not already have exactly those sizes (an old product saved that way before this rule is
-    not held against a save that leaves it as it is). The server refuses such a save. */
-export function newSizeTwice(incoming: unknown[], stored: unknown[]): boolean {
-  const before = new Map<number, string>();
-  for (const s of stored) {
-    const id = s && typeof s === "object" && !Array.isArray(s) ? productId((s as Record<string, unknown>).id) : null;
-    if (id !== null) before.set(id, JSON.stringify((s as Record<string, unknown>).sizes ?? null));
-  }
-  return incoming.some((raw) => {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
-    const p = raw as Record<string, unknown>;
-    if (!kindHasSizes(productKind(p.kind)) || !sizeTwice(p.sizes)) return false;
-    const id = productId(p.id);
-    return id === null || before.get(id) !== JSON.stringify(p.sizes ?? null);
+/* each size's old names as they are kept: never one a size of the product has now (that size is the one it names), nor one
+   an earlier size of the list keeps; the last few */
+function withOldNames(sizes: SizeStock[], old: unknown[]): SizeStock[] {
+  if (!old.some((v) => Array.isArray(v) && v.length)) return sizes;
+  const taken = new Set(sizes.map((z) => sizeKey(z.name)));
+  return sizes.map((z, i) => {
+    const names: string[] = [];
+    /* the newest first, so the last few are kept */
+    for (const v of (Array.isArray(old[i]) ? (old[i] as unknown[]) : []).slice(-4 * SIZE_MAX.was).reverse()) {
+      const n = sizeName(v);
+      if (!n || taken.has(sizeKey(n)) || names.length >= SIZE_MAX.was) continue;
+      taken.add(sizeKey(n));
+      names.unshift(n);
+    }
+    return names.length ? { ...z, was: names } : z;
   });
+}
+/** The sizes as a form saves them: a row he renamed (`from`: the name it had when the form opened) keeps that name among
+    its old ones. A row he added has no `from`, so a size deleted and another added are never one size. */
+export function renamedSizes(rows: { name: string; quantity: number; from?: string; was?: string[] }[]): SizeStock[] {
+  return withOldNames(
+    rows.map(({ name, quantity }) => ({ name, quantity })),
+    rows.map((z) => [...(z.was ?? []), ...(z.from && sizeKey(z.from) !== sizeKey(z.name) ? [z.from] : [])]),
+  );
 }
 /** The sizes of a product (only a kind sold in sizes has them): each named once, with a whole stock */
 export function productSizes(p: { kind?: unknown; sizes?: unknown }): SizeStock[] {
   if (!kindHasSizes(productKind(p.kind)) || !Array.isArray(p.sizes)) return [];
-  const seen = new Set<string>();
+  const seen = new Map<string, { at: SizeStock; kept: Set<string> }>();
   const out: SizeStock[] = [];
+  const old: unknown[] = [];
   for (const x of p.sizes) {
     if (!x || typeof x !== "object") continue;
-    const name = sizeName((x as { name?: unknown }).name);
-    if (!name || seen.has(name.toLowerCase()) || out.length >= SIZE_MAX.count) continue;
-    seen.add(name.toLowerCase());
-    out.push({ name, quantity: stock((x as { quantity?: unknown }).quantity) });
+    const { name: raw, quantity, was } = x as { name?: unknown; quantity?: unknown; was?: unknown };
+    const name = sizeName(raw);
+    if (!name) continue;
+    const had = seen.get(name.toLowerCase());
+    if (had) {
+      /* the same size only since names are cleaned (sizeAsKept): its stock counts too */
+      if (!had.kept.has(sizeAsKept(raw))) had.at.quantity = stock(had.at.quantity + stock(quantity));
+      had.kept.add(sizeAsKept(raw));
+      continue;
+    }
+    if (out.length >= SIZE_MAX.count) continue;
+    const at = { name, quantity: stock(quantity) };
+    seen.set(name.toLowerCase(), { at, kept: new Set([sizeAsKept(raw)]) });
+    out.push(at);
+    old.push(was);
   }
-  return out;
+  return withOldNames(out, old);
+}
+/* the saved sizes with their new stock (`left`: productSizes with it), keeping anything else they carry. Sizes counted
+   together as one (productSizes) have all of it on the first, so read again it is the same. */
+function withSizeStock(saved: unknown, left: SizeStock[]): unknown[] {
+  const done = new Set<string>();
+  return (Array.isArray(saved) ? saved : []).map((z) => {
+    if (!z || typeof z !== "object") return z;
+    const k = sizeName((z as { name?: unknown }).name).toLowerCase();
+    const hit = left.find((l) => l.name.toLowerCase() === k);
+    if (!hit) return z;
+    const quantity = done.has(k) ? 0 : hit.quantity;
+    done.add(k);
+    return { ...(z as Record<string, unknown>), quantity };
+  });
 }
 
 /** How many can be sold: the stock, or UNLIMITED_STOCK when it has no limit. A product in sizes: all its sizes together. */
@@ -423,11 +453,13 @@ export function sellableStock(p: { unlimited?: unknown; quantity?: unknown; kind
 
 /** The size of a product an order line names: the one saved with exactly that name, or else the first one that is the
     same size (sizeKey). An order keeps the size as it was when it was placed, and the merchant may since have written it
-    with other capitals or spaces ("m" -> "M"): taking or giving back its stock still finds it. undefined: none. */
+    with other capitals or spaces ("m" -> "M"), or renamed it ("M" -> "Medium", `was`): taking or giving back its stock
+    still finds it. A size that has the name now always comes before one that had it. undefined: none. */
 export function sizeOf(sizes: SizeStock[], size: unknown): SizeStock | undefined {
   const name = sizeName(size);
   if (!name) return undefined;
-  return sizes.find((z) => z.name === name) ?? sizes.find((z) => sizeKey(z.name) === sizeKey(name));
+  const k = sizeKey(name);
+  return sizes.find((z) => z.name === name) ?? sizes.find((z) => sizeKey(z.name) === k) ?? sizes.find((z) => z.was?.some((n) => sizeKey(n) === k));
 }
 
 /* ============================== colours ==============================
@@ -435,7 +467,7 @@ export function sizeOf(sizes: SizeStock[], size: unknown): SizeStock | undefined
    English, one is enough), its swatch, optionally its own pictures (`colourPics` on the product), and its own stock:
    one number for a product without sizes, or one per size (a grid: colours × sizes) for clothing and shoes. The
    product's `quantity` (and each size's) is then all its colours together, kept so by every writer (the form,
-   takeStock, the server's save: server/productColours.ts), so whatever reads only the totals stays right. A product
+   takeStock, the server's save: store/products.ts), so whatever reads only the totals stays right. A product
    with no limit keeps its colours with no count of their own. Diwan can switch colours off (platform setting
    product_colours): the store then treats every product as having none, without deleting them. */
 
@@ -455,13 +487,36 @@ export const colourHex = (v: unknown): string => (typeof v === "string" && /^#[0
 /** A colour's name as it is saved: one short line, or "" */
 export const colourWord = (v: unknown): string => cleanLine(v, COLOUR_MAX.name);
 /** A colour's name in a language, the other language's when that one was left empty */
-export const colourName = (c: { ar?: string; en?: string } | null | undefined, lang: "ar" | "en"): string => (c ? (lang === "ar" ? c.ar || c.en : c.en || c.ar) || "" : "");
+export const colourName = (c: { ar?: string; en?: string } | null | undefined, lang: "ar" | "en"): string => textIn(c, lang);
 
-/** The cell of a colour's size grid that a size is in: exactly that name, or else the same size (sizeKey) */
-function cellOf(cells: Record<string, unknown>, size: string): unknown {
+/** The cell of a colour's size grid that a size is in: exactly that name, or else the same size (sizeKey), or else one still
+    under a name it had before (`was`) */
+function cellOf(cells: Record<string, unknown>, size: string, was: string[] = []): unknown {
   if (Object.hasOwn(cells, size)) return cells[size];
   const k = Object.keys(cells).find((n) => sizeKey(n) === sizeKey(size));
-  return k === undefined ? undefined : cells[k];
+  if (k !== undefined) return cells[k];
+  return was.length ? cellOf(cells, was[was.length - 1], was.slice(0, -1)) : undefined;
+}
+/* a colour's size grid with its sizes' names as they are kept now (sizeName); sizes counted together as one
+   (productSizes) are together here too */
+function cleanCells(cells: Record<string, unknown>): Record<string, unknown> {
+  const names = Object.keys(cells);
+  if (names.every((n) => sizeName(n) === n)) return cells;
+  const out = new Map<string, unknown>();
+  const from = new Map<string, Set<string>>();
+  for (const n of names) {
+    const name = sizeName(n);
+    const same = [...out.keys()].find((k) => k.toLowerCase() === name.toLowerCase());
+    const kept = same === undefined ? undefined : from.get(same);
+    if (same !== undefined && kept && !kept.has(sizeAsKept(n))) {
+      out.set(same, stock(stock(out.get(same)) + stock(cells[n])));
+      kept.add(sizeAsKept(n));
+    } else if (name && !out.has(name)) {
+      out.set(name, cells[n]);
+      from.set(name, new Set([sizeAsKept(n)]));
+    }
+  }
+  return Object.fromEntries(out);
 }
 
 /** The colours of a product as the stock reads them (none: it has no colours): each with an id, a name, a swatch, and its
@@ -481,9 +536,9 @@ export function productColours(p: { kind?: unknown; sizes?: unknown; colours?: u
     if (!id || seen.has(id) || (!ar && !en) || !hex) continue;
     seen.add(id);
     if (sizes.length) {
-      const cells = c.sizes && typeof c.sizes === "object" && !Array.isArray(c.sizes) ? (c.sizes as Record<string, unknown>) : {};
+      const cells = c.sizes && typeof c.sizes === "object" && !Array.isArray(c.sizes) ? cleanCells(c.sizes as Record<string, unknown>) : {};
       const grid: Record<string, number> = {};
-      for (const z of sizes) grid[z.name] = stock(cellOf(cells, z.name));
+      for (const z of sizes) grid[z.name] = stock(cellOf(cells, z.name, z.was));
       out.push({ id, ar, en, hex, quantity: Object.values(grid).reduce((n, q) => n + q, 0), sizes: grid });
     } else out.push({ id, ar, en, hex, quantity: stock(c.quantity) });
   }
@@ -517,12 +572,7 @@ export function withColourTotals<T extends Record<string, unknown>>(p: T): T {
   if (!colours.length || (isUnlimited(p) && !productSizes(p).length)) return p;
   const sizes = productSizes(p);
   if (!sizes.length) return { ...p, quantity: colours.reduce((n, c) => n + c.quantity, 0) };
-  const saved = Array.isArray(p.sizes) ? p.sizes : [];
-  const sizesOut = saved.map((z) => {
-    if (!z || typeof z !== "object") return z;
-    const name = sizeName((z as { name?: unknown }).name);
-    return sizes.some((s) => s.name === name) ? { ...(z as Record<string, unknown>), quantity: colours.reduce((n, c) => n + (c.sizes?.[name] ?? 0), 0) } : z;
-  });
+  const sizesOut = withSizeStock(p.sizes, sizes.map((z) => ({ name: z.name, quantity: colours.reduce((n, c) => n + (c.sizes?.[z.name] ?? 0), 0) })));
   return { ...p, sizes: sizesOut, quantity: colours.reduce((n, c) => n + c.quantity, 0) };
 }
 
@@ -532,7 +582,7 @@ export function withColourTotals<T extends Record<string, unknown>>(p: T): T {
 export const variantKey = (size: string, colour: string) => (colour ? `${size}#${colour}` : size);
 /** The size and the colour id a variantKey would name if its end is a colour id; without the product it can't be told
     from a size named so (variantOf tells them apart) */
-export const variantParts = (k: string): { size: string; colour: string } => {
+const variantParts = (k: string): { size: string; colour: string } => {
   const m = /^([^]*)#([a-z0-9]{1,12})$/.exec(k);
   return m ? { size: m[1], colour: m[2] } : { size: k, colour: "" };
 };
@@ -559,6 +609,10 @@ export const cleanVariant = (v: unknown): string => {
 };
 const soldKeyOf = variantKey;
 
+/** Whether a saved product is in the bin: the one rule for every place that counts, limits, shows or sells products. Any
+    empty `deletedAt` (none, null, 0, "") means it is in the store. */
+export const inBin = (p: { deletedAt?: unknown }): boolean => !!p.deletedAt;
+
 /** A product id: a whole number (sample products use negative ones). */
 export function productId(v: unknown): number | null {
   const n = typeof v === "number" ? v : typeof v === "string" && /^-?\d+$/.test(v.trim()) ? Number(v) : NaN;
@@ -571,7 +625,7 @@ export function salePrice(price: number | null, sale: unknown): number | null {
   return price !== null && s !== null && s < price ? s : null;
 }
 
-export type Sellable = { id: number; name: string; price: number | null; sale: number | null; quantity: number; /* clothing and shoes: each size and its stock */ sizes?: SizeStock[]; /* its colours and their stock (productColours): one must be chosen */ colours?: ColourStock[] };
+export type Sellable = LineNames & { id: number; name: string; price: number | null; sale: number | null; quantity: number; /* clothing and shoes: each size and its stock */ sizes?: SizeStock[]; /* its colours and their stock (productColours): one must be chosen */ colours?: ColourStock[] };
 
 /** What one piece costs: the sale price when there is a valid one, otherwise the price. null: it cannot be sold. */
 export function unitPrice(p: { price: unknown; sale?: unknown }): number | null {
@@ -593,7 +647,33 @@ export function cartQty(n: unknown, available: unknown): number {
   return Math.max(0, Math.min(v, lineMost(available)));
 }
 
-export type PricedLine = { id: number; name: string; qty: number; price: number; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (a product in colours) */ colour?: LineColour };
+/* (LineNames: the name in the store's other language, when the product has one: components/productWords.ts) */
+export type PricedLine = LineNames & { id: number; name: string; qty: number; price: number; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (a product in colours) */ colour?: LineColour };
+
+/** The size and the colour id a line names, as its product is now (a line kept with an order or a cart, or sent by a page
+    opened before the merchant changed it): a size he renamed under its name now (sizeOf), none once the product is no
+    longer sold in sizes or colours. A product no longer there: as the line says. */
+export function lineNow(p: Pick<Sellable, "sizes" | "colours"> | undefined, l: { size?: unknown; colour?: unknown }): { size: string; colour: string } {
+  return {
+    size: p && !p.sizes?.length ? "" : sizeOf(p?.sizes ?? [], l.size)?.name ?? sizeName(l.size),
+    colour: p && !p.colours?.length ? "" : colourIdOf(l.colour),
+  };
+}
+/** How many of each product, size and colour (lineNow) some lines hold: the one way two lists of lines are compared */
+export function linesNow(lines: readonly { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[], catalog: Sellable[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const l of lines) {
+    const { size, colour } = lineNow(catalog.find((p) => p.id === Number(l.id)), l);
+    const k = JSON.stringify([Number(l.id), size, colour]);
+    out.set(k, (out.get(k) ?? 0) + Number(l.qty));
+  }
+  return out;
+}
+/** The same products, sizes, colours and quantities, each as its product is now */
+export function sameLines(a: Parameters<typeof linesNow>[0], b: Parameters<typeof linesNow>[0], catalog: Sellable[]): boolean {
+  const [x, y] = [linesNow(a, catalog), linesNow(b, catalog)];
+  return x.size === y.size && [...x].every(([k, n]) => y.get(k) === n);
+}
 
 /** The cart rebuilt from the catalog: unknown, unsellable and sold out products are left out, quantities are cut to
     the stock, and every price is the catalog's. `changed` tells that what the visitor asked for could not all be kept,
@@ -607,15 +687,13 @@ export function priceCart(lines: { id: unknown; qty: unknown; size?: unknown; co
   for (const l of Array.isArray(lines) ? lines : []) {
     const id = productId(l?.id);
     const q = typeof l?.qty === "number" && Number.isFinite(l.qty) ? Math.floor(l.qty) : 0;
-    /* a size counts only for a product sold in sizes: any other product is one line whatever size is sent with it, so
-       two lines of it with different sizes can't each take its whole stock */
-    const size = id !== null && byId.get(id)?.sizes?.length ? sizeName(l?.size) : "";
-    /* the same for a colour: only a product in colours has one */
-    const colour = id !== null && byId.get(id)?.colours?.length ? colourIdOf(l?.colour) : "";
     if (id === null || q <= 0) {
       changed = true;
       continue;
     }
+    /* a size or colour counts only for a product sold by it (lineNow): any other product is one line whatever size is
+       sent with it, so two lines of it with different sizes can't each take its whole stock */
+    const { size, colour } = lineNow(byId.get(id), l);
     const key = `${id}|${size}|${colour}`;
     wanted.set(key, { id, size, colour, q: (wanted.get(key)?.q ?? 0) + q });
   }
@@ -636,10 +714,27 @@ export function priceCart(lines: { id: unknown; qty: unknown; size?: unknown; co
       continue;
     }
     if (qty !== q) changed = true;
-    items.push({ id, name: cleanText(p.name, 120), qty, price, ...(sized ? { size } : {}), ...(c ? { colour: { id: c.id, ar: c.ar, en: c.en, hex: c.hex } } : {}) });
+    items.push({ id, name: cleanText(p.name, 120), ...lineNames(p), qty, price, ...(sized ? { size } : {}), ...(c ? { colour: { id: c.id, ar: c.ar, en: c.en, hex: c.hex } } : {}) });
   }
-  return { items, subtotal: toFils(items.reduce((s, it) => s + it.qty * it.price, 0)), changed };
+  return { items, subtotal: roundFils(items.reduce((s, it) => s + it.qty * it.price, 0)), changed };
 }
+
+/** The sizes a cart asked for by a name the merchant has changed since (sizeOf): what an answer about the cart says with
+    its lines, so a page that still has the old names finds each of its own */
+export type SizeNow = { id: number; from: string; to: string };
+export function sizesNow(lines: readonly { id: unknown; size?: unknown }[], catalog: Sellable[]): SizeNow[] {
+  const out: SizeNow[] = [];
+  for (const l of lines) {
+    const id = productId(l?.id);
+    const from = typeof l?.size === "string" ? l.size : "";
+    const to = from && sizeOf(catalog.find((p) => p.id === id)?.sizes ?? [], from)?.name;
+    if (id !== null && to && to !== from && !out.some((x) => x.id === id && x.from === from)) out.push({ id, from, to });
+  }
+  return out;
+}
+/** The name a line's size has in that answer */
+export const sizeNow = (list: unknown, id: number, size?: string): string | undefined =>
+  (size && Array.isArray(list) ? (list as SizeNow[]).find((x) => x?.id === id && x.from === size && typeof x.to === "string")?.to : undefined) ?? size;
 
 /* ============================== checkout form ============================== */
 
@@ -734,7 +829,7 @@ export function inboxKey(s: unknown): string {
     sizes has all its sizes again as its stock), a product with a stock leaves what was bought, and a product with no
     limit stays as it is. Every other part of each product is kept exactly as saved. The merchant's preview (Cart.tsx)
     and the server (server/storeOrders.ts) both take stock with this. */
-export function takeStock(list: unknown[], items: { id?: unknown; qty: number; size?: string; colour?: unknown; tookColours?: unknown }[], o: { online?: boolean } = {}): unknown[] {
+export function takeStock(list: unknown[], items: { id?: unknown; qty: number; /* the pieces sold, when not what leaves the stock (soldOf) */ sold?: number; size?: string; colour?: unknown; tookColours?: unknown }[], o: { online?: boolean } = {}): unknown[] {
   return list.map((raw) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
     const id = productId((raw as Record<string, unknown>).id);
@@ -742,7 +837,7 @@ export function takeStock(list: unknown[], items: { id?: unknown; qty: number; s
     if (!mine.length) return raw;
     let p = raw as Record<string, unknown>;
     const sizes = productSizes(p);
-    /* an order from the public store also counts, on the product, how many it sold online (per size): see SOLD_ONLINE */
+    /* an order from the public store also counts, on the product, how many it sold online (per size): see soldOnline */
     if (o.online) {
       const sold = { ...soldOnline(p.soldOnline) };
       /* a line with a quantity below zero gives stock back (an order cancelled: server/storeOrders.ts), and the count
@@ -750,7 +845,7 @@ export function takeStock(list: unknown[], items: { id?: unknown; qty: number; s
       const hasColours = productColours(p).length > 0;
       for (const x of mine) {
         const k = soldKeyOf(sizes.length ? sizeName(x.size) : "", hasColours ? colourIdOf(x.colour) : "");
-        const n = (sold[k] ?? 0) + x.qty;
+        const n = (sold[k] ?? 0) + (x.sold ?? x.qty);
         if (n > 0) sold[k] = n;
         else delete sold[k];
       }
@@ -824,13 +919,7 @@ export function takeStock(list: unknown[], items: { id?: unknown; qty: number; s
       /* each line takes from (or gives back to) the one size sizeOf finds for it, also when its capitals or spaces differ */
       const left = sizes.map((z) => ({ ...z, quantity: Math.max(0, z.quantity - mine.filter((x) => sizeOf(sizes, x.size) === z).reduce((n, x) => n + x.qty, 0)) }));
       /* the saved sizes keep anything else they carry; only their stock changes */
-      const saved = Array.isArray(p.sizes) ? p.sizes : [];
-      const sizesOut = saved.map((z) => {
-        if (!z || typeof z !== "object") return z;
-        const hit = left.find((l) => l.name === sizeName((z as { name?: unknown }).name));
-        return hit ? { ...(z as Record<string, unknown>), quantity: hit.quantity } : z;
-      });
-      return { ...p, sizes: sizesOut, quantity: left.reduce((n, z) => n + z.quantity, 0) };
+      return { ...p, sizes: withSizeStock(p.sizes, left), quantity: left.reduce((n, z) => n + z.quantity, 0) };
     }
     if (isUnlimited(p)) return p;
     return { ...p, quantity: Math.max(0, stock(p.quantity) - mine.reduce((n, x) => n + x.qty, 0)) };
@@ -854,8 +943,9 @@ export function tookColoursOf(v: unknown): Record<string, number> | null {
     limit when it was ordered gets nothing added, whatever it has now). A line with no colour of a product in colours
     also keeps what each colour gave (`tookColours`, taken in the colours' order as takeStock does), so the cancel gives
     each colour back its own. `short`: a line that could not have all it asks for from a product that is still there (a
-    product with no limit never is; one deleted for good has nothing to take). */
-export function stockTaken<T extends { id?: unknown; qty: number; size?: string; colour?: unknown }>(list: unknown[], items: T[]): { lines: (T & { took: number; tookColours?: Record<string, number> })[]; short: T[] } {
+    product with no limit never is; one deleted for good has nothing to take); `gone` when the product no longer has the
+    line's size or colour at all, so adding stock can't help. */
+export function stockTaken<T extends { id?: unknown; qty: number; size?: string; colour?: unknown }>(list: unknown[], items: T[]): { lines: (T & { took: number; tookColours?: Record<string, number> })[]; short: (T & { gone?: true })[] } {
   const byId = new Map<number, Record<string, unknown>>();
   for (const raw of list) {
     const id = raw && typeof raw === "object" && !Array.isArray(raw) ? productId((raw as Record<string, unknown>).id) : null;
@@ -865,7 +955,7 @@ export function stockTaken<T extends { id?: unknown; qty: number; size?: string;
   const used = new Map<string, number>();
   /* each product's colours as the lines before have left them (takeStock takes in the same order) */
   const cellsLeft = new Map<number, ColourStock[]>();
-  const short: T[] = [];
+  const short: (T & { gone?: true })[] = [];
   const lines = items.map((it): T & { took: number; tookColours?: Record<string, number> } => {
     const id = productId(it.id);
     const p = id === null ? undefined : byId.get(id);
@@ -883,7 +973,7 @@ export function stockTaken<T extends { id?: unknown; qty: number; size?: string;
     const has = cid ? (c ? (sizes.length ? (z ? c.sizes?.[z.name] ?? 0 : 0) : isUnlimited(p) ? UNLIMITED_STOCK : c.quantity) : 0) : sizes.length ? z?.quantity ?? 0 : stock(p.quantity);
     const took = Math.max(0, Math.min(it.qty, has - (used.get(k) ?? 0)));
     used.set(k, (used.get(k) ?? 0) + took);
-    if (took < it.qty) short.push(it);
+    if (took < it.qty) short.push((sizes.length && it.size && !z) || (cid && !c) ? { ...it, gone: true } : it);
     /* a product in colours (with no limit and no sizes takeStock leaves its colours alone): the colours this line takes from */
     if (!colours.length || (sizes.length && !z) || took <= 0) return { ...it, took };
     if (!cellsLeft.has(id as number)) cellsLeft.set(id as number, colours.map((x) => ({ ...x, sizes: x.sizes ? { ...x.sizes } : undefined })));
@@ -920,7 +1010,7 @@ export function stockTaken<T extends { id?: unknown; qty: number; size?: string;
    stock there is. The stock is taken when the order is really on: a cash order (on delivery or at pickup) once the
    merchant confirms it (moves it to one of CONFIRMED_STATUSES), a card or CliQ order once its payment is confirmed. It is
    checked again then, and the confirmation is refused when there is not enough left. Cancelling or refunding gives back
-   what was taken, once; an order that took nothing gives nothing back. A cash order moved back to New or Awaiting review
+   what was taken, once; an order that took nothing gives nothing back. A cash order moved back to New
    (an undo of its confirmation) gives it back too. Orders placed before this rule took their stock when they were placed
    and keep it. The server (server/storeOrders.ts) and the merchant's own preview orders (Orders.tsx) both decide with
    holdsStockAfter. */
@@ -935,13 +1025,13 @@ export function holdsStockAfter(o: { pay?: string; paid?: boolean }, held: boole
   if (stockOff(to)) return false;
   if (o.pay === "card" || o.pay === "cliq") return held || o.paid === true;
   if (CONFIRMED_STATUSES.includes(to)) return true;
-  /* back to New or Awaiting review from a confirmed status: not confirmed any more */
+  /* back to New from a confirmed status: not confirmed any more */
   if (CONFIRMED_STATUSES.includes(from)) return false;
   return held;
 }
 
 /** The lines of an order whose pieces can't go back to the saved stock when it is cancelled: the product is now sold in
-    sizes and the line's size is no longer one of them (renamed or removed since), so nothing is added anywhere for it and
+    sizes and the line's size is no longer one of them (removed since; a renamed one still is, sizeOf), so nothing is added anywhere for it and
     the merchant is told instead. A product with no limit now needs nothing back; one deleted for good is gone. */
 export function stockNotBack<T extends { id?: unknown; size?: string; colour?: unknown; took: number }>(list: unknown[], items: T[]): T[] {
   return items.filter((it) => {
@@ -957,16 +1047,25 @@ export function stockNotBack<T extends { id?: unknown; size?: string; colour?: u
 }
 
 /* ============================== stock sold on the public store ==============================
-   SOLD_ONLINE: every product an order from the public store took stock from carries `soldOnline`, how many the store
-   sold online, per size ("" for a product without sizes). The merchant's own copy of his products (in his browser)
-   keeps that count as it was when his copy was made, so when he saves a copy older than some orders, the server sees
-   by how much its count is behind and takes that many again from the copy (mergeSoldOnline): his save never puts back
-   stock that was sold since, however old the screen he saved from, and a copy that already has them is kept as it is. */
+   Every product in a confirmed order from the public store carries `soldOnline`, how many the store
+   sold online, per size ("" for a product without sizes). The server alone counts it: no change of a
+   page sets it (store/products.ts). */
+
+/** How many pieces of an order's line count as sold online: what it took from the stock, but all it asks for when the
+    product has no limit (nothing leaves its stock then, `took` 0). Kept on the line as `sold` only when it is not
+    `took`, so a cancel or a return takes off exactly what was counted. */
+export function soldOf(list: unknown[], line: { id?: unknown; qty: number; took: number }): number {
+  const id = productId(line.id);
+  const p = list.find((x) => x && typeof x === "object" && productId((x as Record<string, unknown>).id) === id) as Record<string, unknown> | undefined;
+  return p && isUnlimited(p) && !productSizes(p).length ? line.qty : line.took;
+}
+/** What a kept line counted as sold, for `had` pieces it still has (an older line: what it took) */
+export const soldKept = (line: { sold?: unknown }, had: number, took: number): number =>
+  typeof line.sold === "number" && Number.isSafeInteger(line.sold) && line.sold >= 0 ? Math.min(line.sold, had) : took;
 
 /* how many keys a product's online-sales count keeps: every key a product can have at once (each of its sizes, or none,
    alone or with each of its colours: 31 x 13 = 403), and as many again for sizes and colours renamed or removed since
-   whose orders can still be cancelled. Only a bound on what a page can send: a key past it would lose its sales on read,
-   and a stale save would put those pieces back on sale. */
+   whose orders can still be cancelled. */
 const SOLD_KEYS_MAX = 2 * (SIZE_MAX.count + 1) * (COLOUR_MAX.count + 1);
 
 /** A product's online sales as saved: size (or "") -> a whole count */
@@ -977,89 +1076,7 @@ export function soldOnline(v: unknown): Record<string, number> {
     /* a size, a colour ("#id") or both ("M#id"): see soldKeyOf; a key already as it is kept stays as it is (a size named
        "Ring #2" is never made "Ring#2") */
     const key = k === "" ? "" : cleanVariant(k);
-    if ((key || k === "") && typeof n === "number" && Number.isSafeInteger(n) && n > 0) out[key] = Math.min(n, 1_000_000_000);
+    if ((key || k === "") && typeof n === "number" && Number.isSafeInteger(n) && n > 0) out[key] = Math.min((out[key] ?? 0) + n, 1_000_000_000);
   }
   return out;
-}
-
-/** The merchant's products as he saves them (`incoming`), with what the store sold online since his copy was made taken
-    out of their stock, from the products as the server has them (`stored`). Every other part of his copy is kept. */
-export function mergeSoldOnline(incoming: unknown[], stored: unknown[]): unknown[] {
-  const server = new Map<number, Record<string, number>>();
-  const storedById = new Map<number, Record<string, unknown>>();
-  for (const s of stored) {
-    if (!s || typeof s !== "object" || Array.isArray(s)) continue;
-    const id = productId((s as Record<string, unknown>).id);
-    const sold = soldOnline((s as Record<string, unknown>).soldOnline);
-    /* every product the server has, also one with no online sales left (all of them cancelled since) */
-    if (id !== null) {
-      server.set(id, sold);
-      storedById.set(id, s as Record<string, unknown>);
-    }
-  }
-  if (!server.size) return incoming;
-  return incoming.map((raw) => {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
-    const p = raw as Record<string, unknown>;
-    const id = productId(p.id);
-    const known = id !== null ? server.get(id) : undefined;
-    if (!known) return p;
-    const mine = soldOnline(p.soldOnline);
-    /* the server's count is the one that holds. Where his copy is behind it (orders placed since), that many are taken
-       again; where it is ahead of it (orders cancelled or refunded since, whose stock went back), that many are given
-       back. Either way his copy ends on the server's count, so saving it again changes nothing more. */
-    const sizes = Array.from(new Set([...Object.keys(known), ...Object.keys(mine)]));
-    /* each key read against his copy of the product: a size named "Ring #2" is that size, not "Ring" in colour "2" */
-    const diff = sizes.map((k) => ({ id, size: variantOf(p, k).size || undefined, colour: variantOf(p, k).colour || undefined, qty: (known[k] ?? 0) - (mine[k] ?? 0) })).filter((x) => x.qty !== 0);
-    if (!diff.length) return p;
-    const { soldOnline: _was, ...moved } = takeSince(p, storedById.get(id as number), diff);
-    return Object.keys(known).length ? { ...moved, soldOnline: known } : moved;
-  });
-}
-
-/* What mergeSoldOnline does to one product of his copy: each count's change taken (or given back) with takeStock. The
-   one case it can't read from the counts alone: a product in colours given back pieces a line with no colour took (an
-   order placed while Diwan had colours off, cancelled since his copy). The cancel gave each colour back what it gave
-   (`tookColours`, on the order line, not in the count), so here each colour of that size gets back what the server's
-   copy has more of it than his (after the other counts' changes), up to the pieces given back; any left over (he raised
-   a colour himself, which hides its share) goes to the first colour he has less of than the server, else the first
-   colour, as for an older line. The changes are then taken in one go, in their order, as before: only where those
-   pieces go changes. Every other product, and every other change, is taken exactly as before. */
-function takeSince(p: Record<string, unknown>, stored: Record<string, unknown> | undefined, diff: { id: number | null; size?: string; colour?: string; qty: number }[]): Record<string, unknown> {
-  const sizes = productSizes(p);
-  const back = (x: (typeof diff)[number]) => !x.colour && x.qty < 0;
-  if (!stored || !productColours(p).length || (isUnlimited(p) && !sizes.length) || !diff.some(back)) return takeStock([p], diff)[0] as Record<string, unknown>;
-  /* the copy with every other change taken: what each colour has before the pieces come back */
-  let out = takeStock([p], diff.filter((x) => !back(x)))[0] as Record<string, unknown>;
-  const split = new Map<(typeof diff)[number], { id: number | null; size?: string; colour: string; qty: number }[]>();
-  /* the server's colours, when they hold its stock (with no limit and no sizes no sale moves them) */
-  const theirs = isUnlimited(stored) && !productSizes(stored).length ? [] : productColours(stored);
-  for (const x of diff.filter(back)) {
-    const z = sizes.length ? sizeOf(sizes, x.size) : undefined;
-    /* a size he no longer has: takeStock gives it nowhere either */
-    if (sizes.length && !z) continue;
-    const size = z?.name ?? "";
-    const cell = (c: ColourStock) => (c.sizes ? stock(cellOf(c.sizes, size)) : c.quantity);
-    const room = productColours(out).map((c) => {
-      const t = theirs.find((y) => y.id === c.id);
-      return { id: c.id, n: t ? cell(t) - cell(c) : 0 };
-    });
-    let rest = -x.qty;
-    const give = new Map<string, number>();
-    for (const r of room) {
-      const n = Math.min(rest, Math.max(0, r.n));
-      if (n > 0) give.set(r.id, n);
-      rest -= n;
-      if (rest <= 0) break;
-    }
-    if (rest > 0) {
-      const to = (room.find((r) => r.n < 0) ?? room[0]).id;
-      give.set(to, (give.get(to) ?? 0) + rest);
-    }
-    /* given back to each colour as its own line (takeStock: a line in a colour gives back to that colour only) */
-    const lines = Array.from(give, ([colour, n]) => ({ id: x.id, size: x.size, colour, qty: -n }));
-    split.set(x, lines);
-    out = takeStock([out], lines)[0] as Record<string, unknown>;
-  }
-  return takeStock([p], diff.flatMap((x) => split.get(x) ?? [x]))[0] as Record<string, unknown>;
 }

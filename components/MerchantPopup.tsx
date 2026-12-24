@@ -1,10 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { merchantCall } from "./merchantApi";
 import { useEffect, useRef, useState } from "react";
 import { refreshCatalog } from "./catalog";
 import { isStaffPage } from "./diwan/nav";
 import { serverMode } from "./notifications";
+import { PopStyle, usePopupKeys } from "./popupOver";
 import type { PopupView } from "./popupRules";
 import { isTemplateId, valueOf } from "./popupTemplateRules";
 import { PopupTemplate, type PopupAction } from "./popupTemplates";
@@ -22,7 +24,7 @@ import { applyTheme, findTheme, ownsLook, type ThemeInfo } from "./themes";
    does not hold it back). Signed in only; never in the platform tour, never on staff pages. */
 
 const tell = (id: string, action: "seen" | "clicked") =>
-  fetch(`/api/popups/${id}`, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }).catch(() => null);
+  void merchantCall(`/api/popups/${id}`, "POST", { action }, { leaving: true, fresh: true });
 
 /** One pop-up open in the whole tab, whatever page draws the bar: Bastah's pop-ups here, the rejected-document one
     (DocumentRejected.tsx) and the 2-step sign-in one after signing in (TwoStepPrompt.tsx, which takes it first) take
@@ -42,15 +44,18 @@ export function popupSlotChanged() {
   for (const f of [...waiting]) f();
 }
 
+/** Whether an address is one of these pages, or under one */
+export const onPages = (path: string, pages: readonly string[]) => pages.some((p) => path === p || path.startsWith(`${p}/`));
+
 /* A pop-up never lands on something the merchant has started: each one, when its turn comes, checks that nothing was
    started on this page since it opened (watchStarted) and that the page is calm (pageIsCalm); if not, it waits for a
-   later page. The pop-ups' own outer layers carry data-dukkan-popup: clicks and keys inside them, and the closing one
+   later page. The pop-ups' own outer layers carry data-bastah-popup: clicks and keys inside them, and the closing one
    still on screen, do not count, so one can follow another on the same page. */
 
 /** Nothing on the page is open or being filled in: no dialog, checkout, drawer or menu over it, the page not held still
-    by one, and nothing focused to type in (Bastah's own pop-ups, data-dukkan-popup, are not counted) */
+    by one, and nothing focused to type in (Bastah's own pop-ups, data-bastah-popup, are not counted) */
 export function pageIsCalm(): boolean {
-  const ours = (el: Element) => !!el.closest("[data-dukkan-popup]");
+  const ours = (el: Element) => !!el.closest("[data-bastah-popup]");
   for (const el of Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open], [data-theme-preview]'))) {
     if (!ours(el)) return false;
   }
@@ -61,7 +66,7 @@ export function pageIsCalm(): boolean {
     if (s.display !== "none" && s.visibility !== "hidden" && s.pointerEvents !== "none" && Number(s.opacity) > 0.05) return false;
   }
   /* the page held still by something else (one of Bastah's pop-ups closing still holds it for a moment) */
-  if (document.body.style.overflow === "hidden" && !document.querySelector("[data-dukkan-popup]")) return false;
+  if (document.body.style.overflow === "hidden" && !document.querySelector("[data-bastah-popup]")) return false;
   const a = document.activeElement;
   if (a instanceof HTMLElement && !ours(a) && (a.isContentEditable || a.matches("input, textarea, select"))) return false;
   return true;
@@ -72,7 +77,7 @@ export function pageIsCalm(): boolean {
 export function watchStarted(): { started: () => boolean; busy: () => boolean; stop: () => void } {
   let on = false;
   const touch = (e: Event) => {
-    if (e.target instanceof Element && e.target.closest("[data-dukkan-popup]")) return;
+    if (e.target instanceof Element && e.target.closest("[data-bastah-popup]")) return;
     on = true;
   };
   const events = ["pointerdown", "keydown", "input", "popstate"] as const;
@@ -172,50 +177,26 @@ export function MerchantPopup() {
       return close();
     }
     const theme = await giftTheme(valueOf(popup.slots, "theme"));
+    /* pressed twice, or closed while the theme store's list was on its way: done once, or not at all */
+    if (!holds.current.on) return;
     if (a === "preview") return theme && setPreviewing(theme);
     /* "use": a theme he has (a free one, or one he bought) goes on his store; one he does not own opens in the theme store */
     void tell(popup.id, "clicked");
     close();
     /* applyTheme refuses a paid theme the store has not bought (themes.ts unboughtBase): that one opens in the theme store too */
-    if (theme && ownsLook(theme.id) && applyTheme(theme, lang)) router.push("/themes/mine");
+    if (theme && ownsLook(theme.id) && (await applyTheme(theme, lang)).result === "ok") router.push("/themes/mine");
     else router.push("/themes");
   };
 
   /* while it is open: Esc closes it, Tab stays inside it, the page under it does not scroll, and the focus comes back after */
-  useEffect(() => {
-    if (!popup) return;
-    const before = document.activeElement as HTMLElement | null;
-    const el = box.current;
-    const focusables = () => Array.from(el?.querySelectorAll<HTMLElement>("a[href], button:not([disabled])") ?? []);
-    focusables()[0]?.focus();
-    const key = (e: KeyboardEvent) => {
-      /* the theme preview window closes itself first */
-      if (e.key === "Escape") return !document.querySelector("[data-theme-preview]") && close();
-      if (e.key !== "Tab") return;
-      const f = focusables();
-      if (!f.length) return;
-      const first = f[0], last = f[f.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", key);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", key);
-      document.body.style.overflow = overflow;
-      before?.focus?.();
-    };
-  }, [popup]);
+  usePopupKeys(box, popup, () => {
+    /* the theme preview window closes itself first */
+    if (!document.querySelector("[data-theme-preview]")) close();
+  });
 
   if (!popup) return null;
   return (
-    <div data-dukkan-popup className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]" onClick={close}>
+    <div data-bastah-popup className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]" onClick={close}>
       <div ref={box} role="dialog" aria-modal="true" aria-labelledby="bastah-popup-title" className="dk-pop flex w-full justify-center" onClick={(e) => e.stopPropagation()}>
         <PopupTemplate template={popup.template} slots={popup.slots} lang={lang} titleId="bastah-popup-title" act={(a) => void act(a)} />
       </div>
@@ -224,7 +205,7 @@ export function MerchantPopup() {
           <PreviewWindow theme={previewing} onClose={() => setPreviewing(null)} />
         </div>
       )}
-      <style>{`@keyframes dkPop{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}.dk-pop{animation:dkPop .25s ease-out}@media (prefers-reduced-motion: reduce){.dk-pop{animation:none}}`}</style>
+      <PopStyle />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { ANY_PHONE_MAX, anyPhone } from "@/components/phone";
+import { anyPhone } from "@/components/phone";
 import { cleanLine, cleanLines } from "@/components/safe";
 import { maskEmail } from "@/components/safeEmail";
 import { visitorEmail } from "@/components/safeOrder";
@@ -6,9 +6,12 @@ import { db } from "./db";
 import { notify } from "./notify";
 import { publicStore } from "./publicStore";
 import { findShop, isOpen } from "./storeOrders";
+import { langOr } from "@/components/langs";
+import { CONTACT_LIMITS } from "@/components/limits";
+import { isObj } from "@/components/isObj";
 
 /* «نموذج تواصل» / "Contact form": a visitor's message from a store's contact block (POST /api/public/store/<link>/contact,
-   components/storefront/sections.tsx Contact). It goes to the store's merchant only: a notice in his bell (kind
+   components/storefront/Contact.tsx). It goes to the store's merchant only: a notice in his bell (kind
    contactMessage, its free text sealed like every notice's: server/notify.ts) and, from there, an email to the owner with
    the visitor's details (his email masked). The merchant replies from the bell, and Bastah sends the reply
    (server/customerMail.ts), so the visitor's full address stays hidden (owner, 19 Dec 2026). Nothing else is kept: there is no inbox of messages yet (a decision for the owner).
@@ -20,7 +23,6 @@ import { findShop, isOpen } from "./storeOrders";
    Spam: a hidden field people never fill ("website") and a form sent less than 3 seconds after it showed are answered
    "ok" and dropped, so a script learns nothing; the route limits how many come from one visitor and to one store. */
 
-export const CONTACT_LIMITS = { name: 80, email: 120, phone: ANY_PHONE_MAX, message: 1500 } as const;
 /* faster than this from showing the form to sending it is a script (ms) */
 const HUMAN_MS = 3000;
 
@@ -38,7 +40,6 @@ const phoneOf = (v: unknown): string => {
   return t === null ? "!" : t;
 };
 
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const showsContact = (list: unknown) => Array.isArray(list) && list.some((x) => isObj(x) && x.type === "contact" && x.visible !== false);
 
 /** The store's page, as visitors see it, shows a contact form: on the home page, under another page's blocks, or on one
@@ -82,7 +83,7 @@ export async function contactMessage(slug: unknown, body: Record<string, unknown
   /* his full address is kept sealed too (`email`), only so Bastah can send the merchant's reply from the bell
      (server/customerMail.ts; owner, 19 Dec 2026): it never reaches the merchant, and the email telling him about the
      message has no "Reply" to it. `lang`: the language the visitor wrote in, for the reply's own words. */
-  const lang = body.lang === "en" ? "en" : "ar";
+  const lang = langOr(body.lang);
   await notify(shop.account_id, "contactMessage", { name, subject: contact, note: message, email, lang }, undefined, { email: o.email !== false });
   return { status: 200, body: { result: "ok" }, kept: true };
 }

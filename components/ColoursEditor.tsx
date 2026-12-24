@@ -14,7 +14,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
-import { latin } from "./digits";
+import { typedCount } from "./records";
+import { pictureLimitWords, type PictureLimit } from "./mediaRules";
 import { COLOUR_MAX } from "./safeOrder";
 import { XIcon } from "./productFields";
 import { sizeMoves } from "./sizeMoves";
@@ -26,7 +27,7 @@ export type ColourDraft = { id: string; ar: string; en: string; hex: string; qty
 
 /** The usual colours: one press adds one with its name in both languages (his own: "+ Another colour" and the custom
     swatch). These are colours the merchant picks for his products, not Bastah's. */
-export const COLOUR_PRESETS: { ar: string; en: string; hex: string }[] = [
+const COLOUR_PRESETS: { ar: string; en: string; hex: string }[] = [
   { ar: "أسود", en: "Black", hex: "#111111" },
   { ar: "أبيض", en: "White", hex: "#ffffff" },
   { ar: "رمادي", en: "Grey", hex: "#9ca3af" },
@@ -47,7 +48,7 @@ const QUICK_HEX = ["#2f9e44", "#2f6fdb", "#d62828", "#111111", "#ffffff", "#7b3f
 const QUICK_COLOURS = QUICK_HEX.map((h) => COLOUR_PRESETS.find((x) => x.hex === h)!);
 
 /** A new colour's id: a few small letters and digits (safeOrder colourIdOf), never one the product already has */
-export function newColourId(taken: { id: string }[]): string {
+function newColourId(taken: { id: string }[]): string {
   for (;;) {
     const id = Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, "");
     if (id && !taken.some((c) => c.id === id)) return id;
@@ -57,7 +58,7 @@ export function newColourId(taken: { id: string }[]): string {
 export const colourWords: Record<Lang, {
   title: string; on: string; onHint: string; pics: string; picsHint: string; quick: string; add: string; name: string;
   swatch: string; custom: string; qty: string; up: string; down: string; remove: string; grid: string; gridHint: string; total: string;
-  addPic: string; picsOf: (n: string) => string; errNone: string; errName: string; errBusy: string; stockNote: string; unlimitedNote: string; unlimitedOff: string; colour: string; off: string;
+  addPic: string; picsOf: (n: string) => string; errNone: string; errName: string; errBusy: string; stockNote: string; unlimitedNote: string; unlimitedOff: string; colour: string; 
 }> = {
   ar: {
     title: "ألوان المنتج",
@@ -86,7 +87,6 @@ export const colourWords: Record<Lang, {
     unlimitedNote: "المخزون غير محدود، فلا كمية لكل لون.",
     unlimitedOff: "جعل المخزون غير محدود",
     colour: "اللون",
-    off: "الألوان متوقفة حاليًا من إعدادات بسطة.",
   },
   en: {
     title: "Product colours",
@@ -115,12 +115,11 @@ export const colourWords: Record<Lang, {
     unlimitedNote: "Stock is unlimited, so colours have no quantity.",
     unlimitedOff: "Make the stock unlimited",
     colour: "Colour",
-    off: "Colours are turned off in Bastah's settings for now.",
   },
 };
 
 /** The usual colour a colour is (its two names and its swatch exactly one of COLOUR_PRESETS'), or undefined: his own */
-export const presetOf = (c: { ar: string; en: string; hex: string }) => COLOUR_PRESETS.find((x) => x.ar === c.ar.trim() && x.en === c.en.trim() && x.hex === c.hex.toLowerCase());
+const presetOf = (c: { ar: string; en: string; hex: string }) => COLOUR_PRESETS.find((x) => x.ar === c.ar.trim() && x.en === c.en.trim() && x.hex === c.hex.toLowerCase());
 
 /** What typing `v` in a colour's name box for language `l` changes. In a store in both languages: that name only. In a
     store in one language (`oneLanguage`; the box's language chosen once, oneNameField): the other name follows what he
@@ -133,7 +132,7 @@ export function typedColourName(c: { ar: string; en: string }, v: string, l: Lan
   return oneLanguage && (!twin.trim() || twin === mine) ? { ar: v, en: v } : { [l]: v };
 }
 
-const digits = (v: string) => latin(v).replace(/[^0-9]/g, "").replace(/^0+(?=\d)/, "").slice(0, 6);
+const digits = (v: string) => typedCount(v).slice(0, 6);
 const count = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
 /** A colour's stock as typed: its cells together (with sizes) or its quantity */
 export const colourTotal = (c: ColourDraft, sized: boolean, sizeCount: number) => (sized ? c.cells.slice(0, sizeCount).reduce((n, v) => n + count(v), 0) : count(c.qty));
@@ -153,7 +152,7 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
   pics: boolean;
   error?: string;
   /* the product form's own picture upload (Products.tsx onePhoto: the server, or a small picture kept in this browser) */
-  addPhoto: (f: File) => Promise<string | null>;
+  addPhoto: (f: File) => Promise<string | { limit: PictureLimit } | null>;
   /* how many colour pictures are still on their way: Save waits for them */
   onBusy: (n: number) => void;
 }) {
@@ -161,6 +160,8 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
   const [picker, setPicker] = useState<string | null>(null);
   const [pending, setPending] = useState<Record<string, number>>({});
   const [picBad, setPicBad] = useState<string | null>(null);
+  /* why, when the store has no room for pictures (or none today) */
+  const [picLimit, setPicLimit] = useState<PictureLimit | null>(null);
   const files = useRef<Record<string, HTMLInputElement | null>>({});
   /* always the latest list, for pictures that finish after other changes */
   const latest = useRef(colours);
@@ -225,11 +226,15 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
     const made = await Promise.all(take.map((f) => addPhoto(f).catch(() => null))).finally(() => busy(-take.length));
     /* the editor closed while they uploaded: they belong to nothing on screen now */
     if (!alive.current) return;
-    const ok = made.filter((u): u is string => !!u);
+    const ok = made.filter((u): u is string => typeof u === "string");
+    setPicLimit(made.find((u): u is { limit: PictureLimit } => !!u && typeof u === "object")?.limit ?? null);
     if (ok.length < take.length || take.length < list.length) setPicBad(id);
     const now = latest.current;
     if (!now.some((x) => x.id === id)) return;
-    onChange(now.map((x) => (x.id === id ? { ...x, images: [...x.images, ...ok].slice(0, COLOUR_MAX.pictures) } : x)));
+    const next = now.map((x) => (x.id === id ? { ...x, images: [...x.images, ...ok].slice(0, COLOUR_MAX.pictures) } : x));
+    /* kept here at once: another colour's pictures may finish before the page draws these */
+    latest.current = next;
+    onChange(next);
   };
   const sizeCount = sizes.length;
   const named0 = sizes.map((z) => z.name.trim());
@@ -278,7 +283,7 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
                     <span aria-hidden className="h-7 w-7 rounded-full border border-control" style={{ background: c.hex }} />
                   </button>
                   {picker === c.id && (
-                    <div role="dialog" aria-label={w.swatch} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setPicker(null))} className="absolute start-0 top-12 z-20 w-[244px] rounded-2xl border border-dk-line bg-white p-3 shadow-xl">
+                    <div role="dialog" aria-label={w.swatch} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), setPicker(null))} className="absolute start-0 top-12 z-20 w-[244px] rounded-2xl border border-dk-line bg-white p-3 shadow-xl">
                       <div className="grid grid-cols-7 gap-1.5">
                         {COLOUR_PRESETS.map((x) => (
                           <button
@@ -331,7 +336,7 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
                 {!sized && !unlimited && (
                   <span className="relative block w-[150px]">
                     <input data-first={preset ? "" : undefined} value={c.qty} onChange={(e) => edit(c.id, { qty: digits(e.target.value) })} inputMode="numeric" dir="ltr" placeholder={w.qty} aria-label={`${w.qty}: ${named(c)}`} className="pp-field h-10 pe-16 text-start" />
-                    {(c.ar.trim() || c.en.trim()) && c.qty.trim() !== "" && !(Number(c.qty) > 0) && <em className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-[#fbe6e4] px-[7px] py-1 text-[10.5px] font-semibold not-italic leading-none text-[#c0362c]">{lang === "ar" ? "نفد" : "Sold out"}</em>}
+                    {(c.ar.trim() || c.en.trim()) && c.qty.trim() !== "" && !(Number(c.qty) > 0) && <em className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-dk-bad-tint px-[7px] py-1 text-[10.5px] font-semibold not-italic leading-none text-dk-bad">{lang === "ar" ? "نفد" : "Sold out"}</em>}
                   </span>
                 )}
                 <div className="ms-auto flex items-center gap-1">
@@ -370,7 +375,7 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
                     )}
                   </div>
                   <input ref={(el) => { files.current[c.id] = el; }} type="file" multiple accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { void pickPics(c.id, e.target.files); e.target.value = ""; }} />
-                  {picBad === c.id && <p role="alert" className="pp-err">{lang === "ar" ? "تعذّر رفع بعض الصور. استخدم صور PNG أو JPG أو WebP بحجم أصغر." : "Some pictures couldn't be added. Use PNG, JPG or WebP pictures of a smaller size."}</p>}
+                  {picBad === c.id && <p role="alert" className="pp-err">{picLimit ? pictureLimitWords[lang][picLimit] : lang === "ar" ? "تعذّر رفع بعض الصور. استخدم صور PNG أو JPG أو WebP بحجم أصغر." : "Some pictures couldn't be added. Use PNG, JPG or WebP pictures of a smaller size."}</p>}
                 </div>
               )}
             </div>
@@ -394,7 +399,7 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
                 <tr>
                   <th scope="col" className="sr-only">{w.colour}</th>
                   {named0.map((n, k) => (
-                    <th key={k} scope="col" className="min-w-[64px] px-1 text-center font-semibold text-dk-muted" dir="auto">{n || "—"}</th>
+                    <th key={k} scope="col" className="min-w-[64px] px-1 text-center font-semibold text-dk-muted" dir="auto">{n || "-"}</th>
                   ))}
                   <th scope="col" className="px-1 text-center font-semibold text-dk-muted">{w.total}</th>
                 </tr>
@@ -423,7 +428,7 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
                             inputMode="numeric"
                             dir="ltr"
                             placeholder="0"
-                            aria-label={`${w.qty}: ${named(c)} – ${n}`}
+                            aria-label={`${w.qty}: ${named(c)}, ${n}`}
                             className={`pp-field h-9 w-16 px-2 text-center ${none ? "!border-[#e8b4af] !bg-[#fdf3f2]" : ""}`}
                           />
                         </td>

@@ -1,4 +1,3 @@
-import { readCookie } from "@/components/legacyNames";
 import { NextResponse, type NextRequest } from "next/server";
 import { APP_PAGES, isStoreAddress, pageAccess, signInAddress } from "@/components/safe";
 import { GUEST_COOKIE } from "@/components/guest";
@@ -74,11 +73,11 @@ async function notFoundPage(req: NextRequest, base: string): Promise<NextRespons
 /* A store's invoice opened from its customer's email (app/invoice). The page says itself why a link opens no invoice
    (components/InvoiceLink.tsx InvoiceGone, data-invoice-state), but it can't set its own status, so for a page load
    it is asked of this server here and handed on with the status that says it: 410 for a link that expired or an order
-   cancelled or deleted, 404 for no such invoice (or invoice emails off in Diwan), 429 for too many opens, 200 for the
-   invoice. Never kept by any cache (no-store, private), never listed by search engines. When the page can't be had in
+   cancelled or deleted, 404 for no such invoice (or invoice emails off in Diwan), 429 for too many opens, 503 when the
+   server couldn't look just now, 200 for the invoice. Never kept by any cache (no-store, private), never listed by search engines. When the page can't be had in
    time it is drawn as usual (with a 200, the same words). The mark can't be forged by an order's words: React writes a
    quote inside text as &quot; (and as \" in its data), so only the attribute itself reads data-invoice-state="...". */
-const INVOICE_STATUS: Record<string, number> = { expired: 410, gone: 410, missing: 404, off: 404, slow: 429 };
+const INVOICE_STATUS: Record<string, number> = { expired: 410, gone: 410, missing: 404, off: 404, slow: 429, failed: 503 };
 async function invoicePage(req: NextRequest): Promise<NextResponse> {
   const seal = (res: NextResponse) => {
     res.headers.set("Cache-Control", "no-store, private");
@@ -126,7 +125,7 @@ const BAD_LINK_PAGE = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>رابط غير صالح · بسطة — Link not valid · Bastah</title>
+<title>رابط غير صالح · بسطة | Link not valid · Bastah</title>
 <style>
   :root { color-scheme: light; --page: #f5f4f6; --fg: #1f0433; --muted: #6a5c78; --primary: #6d33d6; --fill: #ae72ff; --fill-hover: #9f5ff5; --on-fill: #1f0433; --line: #d9d2df; }
   * { box-sizing: border-box; }
@@ -165,11 +164,11 @@ const BAD_LINK_PAGE = `<!doctype html>
    was replaced lets the page open, and the page itself then sends the visitor to sign in (accounts.ts syncOnOpen). */
 const MERCHANT_COOKIE = "bastah-session";
 const STAFF_COOKIE = "bastah-diwan";
-const hasCookie = (req: NextRequest, name: string) => !!readCookie(req.cookies, name);
+const hasCookie = (req: NextRequest, name: string) => !!req.cookies.get(name)?.value;
 /* "Continue without an account" was pressed in this browser (components/guest.ts): the dashboard pages and the tour open
    for him, with a store kept in his browser only. The mark only lets the page be sent: it is never a session, and every
    API still asks for a real one (it answers 401 to a guest). */
-const isGuest = (req: NextRequest) => readCookie(req.cookies, GUEST_COOKIE) === "1";
+const isGuest = (req: NextRequest) => req.cookies.get(GUEST_COOKIE)?.value === "1";
 
 /* A page of the merchant's dashboard (components/safe.ts pageAccess) opened with no session: it is sent to sign in at once
    (307), and comes back to the page asked for once signed in (?next=, the path and query). A guest (the sign-in page's

@@ -1,9 +1,9 @@
 import { answer } from "@/server/auth";
 import { lookupKeys } from "@/server/crypto";
 import { db } from "@/server/db";
+import { foldLike, foldSql } from "@/server/foldSql";
 import { staffRoute } from "@/server/staff";
 import { readStoreNumber } from "@/server/storeNumber";
-import { likeOf } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +16,9 @@ export const GET = staffRoute("announce", async (req) => {
   const { rows } = await (await db()).query(
     `SELECT a.id, COALESCE(NULLIF(s.name, ''), a.name) AS name, s.slug
        FROM accounts a LEFT JOIN shops s ON s.account_id = a.id
-      WHERE s.name ILIKE $1 OR s.slug ILIKE $1 OR a.email_hash = $2 OR a.phone_hash = $3 OR s.store_number = $4
+      WHERE ${foldSql("s.name")} LIKE $1 OR s.slug LIKE $1 OR a.email_hash = $2 OR a.phone_hash = $3 OR s.store_number = $4
       ORDER BY a.created_at DESC LIMIT 20`,
-    [likeOf(q), ...lookupKeys(q), readStoreNumber(q)],
+    [foldLike(q), ...lookupKeys(q), readStoreNumber(q)],
   );
   return answer({ result: "ok", shops: rows.map((r) => ({ id: String(r.id), name: r.name, slug: r.slug ?? null })) });
 });

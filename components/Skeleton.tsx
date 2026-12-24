@@ -79,7 +79,7 @@ const GLOW = <div aria-hidden className="pointer-events-none absolute inset-x-0 
     short text (two lines in Arabic, three in English), the two text links, the registered-company line, and the dashboard
     screenshot in its browser frame (the Arabic dashboard in both languages, its menu on the right) with the phone at the
     start side. Also the loading screen of /your-store, whose top is the same. */
-export function PageSkeleton() {
+function PageSkeleton() {
   return (
     <div role="status" aria-label="Loading" className="relative min-h-screen overflow-hidden bg-card">
       {GLOW}

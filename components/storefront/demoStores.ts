@@ -28,7 +28,7 @@ export type DemoStore = {
 const rev = (name: [string, string], text: [string, string], stars: Review["stars"] = 5) => ({ name: { en: name[0], ar: name[1] }, text: { en: text[0], ar: text[1] }, stars });
 const bi = (en: string, ar: string): Bi => ({ en, ar });
 
-export const demoStores: DemoStore[] = [
+const demoStores: DemoStore[] = [
   {
     id: "perfume",
     name: bi("Perfume Store", "متجر عطور"),
@@ -79,7 +79,7 @@ export function demoConfig(d: DemoStore, lang: "en" | "ar"): StorefrontConfig {
     x.type === "reviews"
       ? { ...x, settings: { ...x.settings, items: demoReviews(d, lang) } }
       : /* the picture tiles and the footer's "Collections" are the tour store's own categories (demoData.ts), each opening
-           its products as a real store's do (sections.tsx linkCategory), not Misk's sample words */
+           its products as a real store's do (sectionBase.tsx linkCategory), not Misk's sample words */
         x.type === "tiles"
         ? { ...x, settings: { ...x.settings, items: demoCategories.map((k, i) => ({ image: k.image, label: k.name, link: "products", chip: i === 1 ? ("dark" as const) : ("light" as const) })) } }
         : x,
@@ -122,4 +122,4 @@ const demoCategories: { name: Bi; image: string }[] = [
   { name: bi("Gifts", "هدايا"), image: "/demo/perfume/p11.jpg" },
 ];
 
-export const demoReviews = (d: DemoStore, lang: "en" | "ar"): Review[] => d.reviews.map((r) => ({ name: r.name[lang], text: r.text[lang], stars: r.stars }));
+const demoReviews = (d: DemoStore, lang: "en" | "ar"): Review[] => d.reviews.map((r) => ({ name: r.name[lang], text: r.text[lang], stars: r.stars }));

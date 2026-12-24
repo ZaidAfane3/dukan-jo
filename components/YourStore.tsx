@@ -10,6 +10,7 @@ import { STORE_PREFIX } from "./siteAddress";
 import type { Bi } from "./siteContent";
 import { useSite } from "./useSiteContent";
 import "./home.css";
+import { jodText } from "./moneyText";
 
 /* The page at the example store address (app/your-store). "your-store" is the address Bastah shows in every example
    (the landing page, the FAQ, onboarding, the Store link page), and no store may ever take it (components/safe.ts), so
@@ -85,7 +86,6 @@ const T = {
     pause: "Pause the examples",
     play: "Play the examples",
     shop: "Shop now",
-    cur: "JOD",
     logo: "Your logo",
     nameHere: "Your store's name",
     cover: "Your cover photo",
@@ -131,7 +131,6 @@ const T = {
     pause: "إيقاف الأمثلة",
     play: "تشغيل الأمثلة",
     shop: "تسوّق الآن",
-    cur: "د.أ",
     logo: "شعارك",
     nameHere: "اسم متجرك",
     cover: "صورة الغلاف التي تختارها",
@@ -361,7 +360,7 @@ function Showcase({ lang, t }: { lang: Lang; t: Words }) {
   );
 }
 
-const money = (n: number, lang: Lang) => `${n.toFixed(2)} ${T[lang].cur}`;
+const money = (n: number, lang: Lang) => jodText(n, lang, { fixed: true });
 
 /* One of the made-up stores: its bar, a cover with its line, and three products */
 function MiniStore({ ex, lang, t }: { ex: Example; lang: Lang; t: Words }) {

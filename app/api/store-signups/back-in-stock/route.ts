@@ -1,5 +1,6 @@
+import type { NextRequest } from "next/server";
 import { answer, currentAccount, readJsonOr, startRunning, unreadable } from "@/server/auth";
-import { clearBackInStock, notifyBackInStock } from "@/server/storeSignups";
+import { clearBackInStock, moreWaiting, notifyBackInStock } from "@/server/storeSignups";
 import { merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
@@ -10,8 +11,8 @@ export const dynamic = "force-dynamic";
      POST    "Tell them it's back": Bastah emails those waiting (up to 100 a press) that it can be bought again.
              200 { result: "ok", sent, left, stub? }, 202 { result: "sending", left } (the email service gave no clear
              answer, or nobody waits but some are in such a batch: finished by the sweep in a few minutes), 400 "invalid",
-             404 "none" (gone, or nobody waiting),
-             409 "closed" / "sold-out", 429 "slow-down", 503 "no-sender" / "failed".
+             403 "plan" (his plan has no back-in-stock emails), 404 "none" (gone, or nobody waiting),
+             409 "closed" / "sold-out" / "orders-paused" (his plan paused new orders; the waiting stay), 429 "slow-down", 503 "no-sender" / "failed".
      DELETE  clears those still waiting (nobody is emailed): 200 { result: "ok", cleared }, 400 "invalid". */
 
 const MAX_BODY = 300;
@@ -29,6 +30,10 @@ export const POST = merchantRoute(async (req, me) => {
   } finally {
     done();
   }
+  /* pressed again after a lost answer: the old answer, unless others have asked since */
+}, async (kept, me, _params, req) => {
+  const read = await readJsonOr(req.clone() as NextRequest, MAX_BODY);
+  return !("body" in read) || !(await moreWaiting(me.id, read.body, Number(kept.left) || 0));
 });
 
 export const DELETE = merchantRoute(async (req, me) => {

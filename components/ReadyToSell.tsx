@@ -1,8 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { content, type Lang } from "./content";
-import { loadMaintenance } from "./maintenance";
 import type { PublicSettings } from "./diwan/platformSettings";
 import { shipCityLists, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
 
@@ -13,10 +11,11 @@ import { useProofs } from "./proofStatus";
 import { cleanWhy, proofSent, sellWhy, type DeliveryWhy, type SellWhy } from "./sellWhy";
 import { storeIsLive } from "./storefront/storage";
 import { onServer } from "./merchantApi";
-import { cliqForSell, gateCliq, useWalletCard } from "./walletCard";
+import { kindNow, useKind } from "./store/memory";
+import { flatSetup } from "./store/setup";
 
 /* Whether the store can sell, as every merchant page asks it: the shared rule (safeOrder readyToSell) on his saved
-   setup and what Diwan has on now. The server runs the same rule before a save opens the store (app/api/store PUT
+   setup and what Diwan has on now. The server runs the same rule before a save opens the store (server/store/rules/live.ts
    "not-ready"). Pages that open the store (the designer's first save, the profile menu's switch) show what is missing
    with SellNeeds; pages that change it (Delivery options) refuse a change that would leave a live store without it. */
 
@@ -26,8 +25,6 @@ export const sellWords = {
     pay: "Turn on at least one way to pay",
     delivery: "Choose how customers get their orders (delivery or pickup)",
     notReady: "Not ready to sell yet. Before your store can go live:",
-    liveNotReady: "Your store is live, but customers can't complete an order:",
-    livePay: "Your store is live: keep at least one way to pay.",
     liveDelivery: "Your store is live: keep a way for customers to get their orders (delivery or pickup).",
     /* the setup steps left, by number and name (sellLines) */
     step: "Finish setup step {list}",
@@ -46,12 +43,12 @@ export const sellWords = {
       pay: "a way to pay",
       step: "setup step {list}",
       steps: "setup steps {list}",
-      choose: "delivery — choose delivery or turn on pickup",
-      courier: "delivery — finish your own courier's details, or turn on pickup",
-      "proof-none": "delivery — send a proof for your own courier (or turn on pickup)",
-      "proof-waiting": "delivery — your own courier's proof is waiting for Bastah's review (or turn on pickup)",
-      "proof-rejected": "delivery — Bastah didn't accept your courier's proof, send a new one (or turn on pickup)",
-      "proof-other": "delivery — the approved proof is for another courier, send one for this courier (or turn on pickup)",
+      choose: "delivery: choose delivery or turn on pickup",
+      courier: "delivery: finish your own courier's details, or turn on pickup",
+      "proof-none": "delivery: send a proof for your own courier (or turn on pickup)",
+      "proof-waiting": "delivery: your own courier's proof is waiting for Bastah's review (or turn on pickup)",
+      "proof-rejected": "delivery: Bastah didn't accept your courier's proof, send a new one (or turn on pickup)",
+      "proof-other": "delivery: the approved proof is for another courier, send one for this courier (or turn on pickup)",
     } as Record<DeliveryWhy | "pay" | "step" | "steps", string>,
     notSaved: "Not saved: your store can't go live yet. Missing: {list}.",
     notSavedLive: "Not saved: your store is live, and this change would leave it unable to take orders. Missing: {list}.",
@@ -63,8 +60,6 @@ export const sellWords = {
     pay: "فعّل طريقة دفع واحدة على الأقل",
     delivery: "اختر كيف يستلم العملاء طلباتهم (توصيل أو استلام)",
     notReady: "متجرك غير جاهز للبيع بعد. قبل أن يُنشر متجرك:",
-    liveNotReady: "متجرك منشور، لكن العملاء لا يستطيعون إتمام الطلب:",
-    livePay: "متجرك منشور: أبقِ طريقة دفع واحدة على الأقل مفعّلة.",
     liveDelivery: "متجرك منشور: أبقِ طريقة يستلم بها العملاء طلباتهم (توصيل أو استلام).",
     step: "أكمل خطوة الإعداد {list}",
     steps: "أكمل خطوات الإعداد {list}",
@@ -80,12 +75,12 @@ export const sellWords = {
       pay: "طريقة دفع",
       step: "خطوة الإعداد {list}",
       steps: "خطوات الإعداد {list}",
-      choose: "التوصيل — اختر التوصيل أو فعّل الاستلام من المتجر",
-      courier: "التوصيل — أكمل بيانات مندوبك الخاص، أو فعّل الاستلام من المتجر",
-      "proof-none": "التوصيل — أرسل إثباتًا لمندوبك الخاص (أو فعّل الاستلام من المتجر)",
-      "proof-waiting": "التوصيل — إثبات مندوبك الخاص بانتظار مراجعة بسطة (أو فعّل الاستلام من المتجر)",
-      "proof-rejected": "التوصيل — لم تقبل بسطة إثبات مندوبك، أرسل إثباتًا جديدًا (أو فعّل الاستلام من المتجر)",
-      "proof-other": "التوصيل — الإثبات المقبول لمندوب آخر، أرسل إثباتًا لهذا المندوب (أو فعّل الاستلام من المتجر)",
+      choose: "التوصيل: اختر التوصيل أو فعّل الاستلام من المتجر",
+      courier: "التوصيل: أكمل بيانات مندوبك الخاص، أو فعّل الاستلام من المتجر",
+      "proof-none": "التوصيل: أرسل إثباتًا لمندوبك الخاص (أو فعّل الاستلام من المتجر)",
+      "proof-waiting": "التوصيل: إثبات مندوبك الخاص بانتظار مراجعة بسطة (أو فعّل الاستلام من المتجر)",
+      "proof-rejected": "التوصيل: لم تقبل بسطة إثبات مندوبك، أرسل إثباتًا جديدًا (أو فعّل الاستلام من المتجر)",
+      "proof-other": "التوصيل: الإثبات المقبول لمندوب آخر، أرسل إثباتًا لهذا المندوب (أو فعّل الاستلام من المتجر)",
     } as Record<DeliveryWhy | "pay" | "step" | "steps", string>,
     notSaved: "لم يُحفظ: لا يمكن نشر متجرك بعد. ينقصه: {list}.",
     notSavedLive: "لم يُحفظ: متجرك منشور، وهذا التغيير يتركه غير قادر على استقبال الطلبات. ينقصه: {list}.",
@@ -95,7 +90,7 @@ export const sellWords = {
 };
 
 /** Where each missing thing is fixed: the Delivery options page, its Ways to pay card for a way to pay */
-export const SELL_LINKS: Record<SellNeed, string> = { pay: "/wallet#wl-methods", delivery: "/delivery", setup: "/onboarding" };
+const SELL_LINKS: Record<SellNeed, string> = { pay: "/wallet#wl-methods", delivery: "/delivery", setup: "/onboarding" };
 /** The Delivery page's proof part (his own courier's proofs), where a "proof-..." reason is fixed */
 export const PROOF_LINK = "/delivery#courier-proof";
 
@@ -127,7 +122,7 @@ function linesOf(lang: Lang, missing: SellNeed[], why?: SellWhy): { need: SellNe
   });
 }
 
-/** The red note's words when the server did not keep a save because the store can't sell (app/api/store PUT
+/** The red note's words when the server did not keep a save because the store can't sell (server/store/rules/live.ts
     "not-ready"): exactly what this store is missing, from its `missing` and `why`. null when they say nothing this page
     knows (an older server, or a code added later): the note keeps its general words then. */
 export function notSavedText(lang: Lang, missing: unknown, rawWhy: unknown): string | null {
@@ -142,16 +137,15 @@ export function notSavedText(lang: Lang, missing: unknown, rawWhy: unknown): str
   return (why.live ? w.notSavedLive : w.notSaved).replace("{list}", parts.join(w.sep));
 }
 
-/** The rule's inputs from Diwan's settings as the pages have them. `cliqOpen`: whether his Bastah Card opens CliQ
-    (walletCard.ts cliqForSell): false leaves CliQ out of the ways to pay, as the server does (server/storeOrders.ts
-    sellPlatform, commission.ts gatePays), so a store whose only way is a CliQ still locked is "pay" missing here too */
-export const sellPlatformOf = (s: PublicSettingsLike, cliqOpen?: boolean) => ({ pays: gateCliq(storePays(s), cliqOpen), shipCities: shipCityLists(s) });
+/** The rule's inputs from Diwan's settings as the pages have them */
+const sellPlatformOf = (s: PublicSettingsLike) => ({ pays: storePays(s), shipCities: shipCityLists(s) });
 
 /** readyToSell for a setup (the saved one when left out) with Diwan's settings as this page has them */
-export const sellCheck = (s: PublicSettingsLike, setup: SavedSetup | null = loadSetup(), cliqOpen?: boolean) => readyToSell(setup, sellPlatformOf(s, cliqOpen));
+export const sellCheck = (s: PublicSettingsLike, setup: SavedSetup | null = loadSetup()) => readyToSell(setup, sellPlatformOf(s));
 
-/** Whether customers can see the store now: its design was saved once and it is not under maintenance */
-export const storeLiveNow = () => storeIsLive() && !loadMaintenance().on;
+/** Whether customers can see the store now: its design was saved once and it is not under maintenance (false until that
+    is known, store/memory.ts) */
+export const storeLiveNow = () => storeIsLive() && kindNow("pause")?.on === false;
 
 /** The setup must be finished before the store counts as published (owner, 16 Dec 2026: "I didn't finish the steps, why
     am I able to see it"): setup steps are left (`missing` from useSellReady, with `proof` so his own courier's step
@@ -162,7 +156,7 @@ export const storeLiveNow = () => storeIsLive() && !loadMaintenance().on;
     home page's notes follow (StoreStatus.tsx, ProfileMenu.tsx, Dashboard.tsx). */
 export const setupComesFirst = (missing: readonly SellNeed[]): boolean => missing.includes("setup") && !(storeIsLive() && onServer());
 
-/** The store's readiness, read again when the setup changes (this tab or another). `checked`: Diwan's settings came
+/** The store's readiness, as the setup is now. `read`: the setup is known. `checked`: Diwan's settings came
     from the server, so a warning about them is not a flash of the starting values. `designSaving`: asked by the
     designer, whose save is the last setup step (Store design) itself: that step counts as done, since the save marks it
     and the server checks the setup it sends. Asking it to be done before the save made a new store unable ever to go
@@ -170,17 +164,11 @@ export const setupComesFirst = (missing: readonly SellNeed[]): boolean => missin
 export function useSellReady({ designSaving = false, proof = false }: { designSaving?: boolean; proof?: boolean } = {}) {
   const platform = usePublicSettings();
   const checked = useSettingsChecked();
-  const [setup, setSetup] = useState<SavedSetup | null | undefined>(undefined);
-  useEffect(() => {
-    const again = () => setSetup(loadSetup());
-    again();
-    window.addEventListener("seen-setup", again);
-    window.addEventListener("storage", again);
-    return () => {
-      window.removeEventListener("seen-setup", again);
-      window.removeEventListener("storage", again);
-    };
-  }, []);
+  const saved = useKind("setup");
+  /* whether the store is live is read from it (storeIsLive) */
+  useKind("design");
+  const read = saved.state === "ready";
+  const setup = read ? flatSetup(saved.value) : null;
   const asked = designSaving && setup ? { ...setup, done: Array.from({ length: SETUP_STEPS }, (_, i) => (i === SETUP_STEPS - 1 ? true : setup.done?.[i] === true)) } : setup;
   /* `proof`: his own courier counts only once Bastah approved its proof, as on the server (courierApproved), once the
      server said where his proofs stand (proofStatus.ts); asked by the pages that open the store or say what it is
@@ -193,12 +181,11 @@ export function useSellReady({ designSaving = false, proof = false }: { designSa
   const courierProof = proof && proofs.read ? proofSent(proofs.docs, asked?.shipping?.mode === "own" ? asked.shipping.phone : null) : undefined;
   /* CliQ counts only once his Bastah Card opens it, as on the server; the answer is waited for (`read`), so a store
      whose only way to pay is CliQ is not shown ready (or not ready) before the card is known */
-  const card = useWalletCard();
-  const sellPlatform = { ...sellPlatformOf(platform, cliqForSell(card)), ...(courierApproved === undefined ? {} : { courierApproved }), ...(courierProof === undefined ? {} : { courierProof }) };
-  const r = readyToSell(asked ?? null, sellPlatform);
+  const sellPlatform = { ...sellPlatformOf(platform), ...(courierApproved === undefined ? {} : { courierApproved }), ...(courierProof === undefined ? {} : { courierProof }) };
+  const r = readyToSell(asked, sellPlatform);
   /* exactly what is missing (which steps, why delivery), for SellNeeds and the profile menu's switch */
-  const why = sellWhy(asked ?? null, sellPlatform, r.missing, proofs.docs);
-  return { ...r, why, read: setup !== undefined && card.read, checked };
+  const why = sellWhy(asked, sellPlatform, r.missing, proofs.docs);
+  return { ...r, why, read, checked };
 }
 
 /** What a live store is missing: "setup" left out (only going live needs it). A way for customers to get their orders

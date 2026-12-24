@@ -1,7 +1,7 @@
 import { useId } from "react";
 import "./storeMissing.css";
 
-/* The "store not found" picture (owner's brief Bastah-store-not-found-prompt.md, 19 Dec 2026; styles in
+/* The "store not found" picture (owner's brief, 19 Dec 2026; styles in
    storeMissing.css): a big 404 whose 0 is a magnifying glass. On load the glass sweeps right and left over the dashed
    outline of a missing stall (which stays still, seen only through the lens), stops as the 0, and the two 4s slide out
    from behind it, once. Left to right in both languages, and hidden from screen readers: the title says the same. The

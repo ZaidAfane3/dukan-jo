@@ -5,6 +5,7 @@
    (sign-up): a number another store took at the same moment is caught there and another one is tried. */
 
 import type { QueryResultRow } from "pg";
+import { latin } from "@/components/digits";
 
 type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }> };
 
@@ -23,7 +24,7 @@ export function storeNumberText(n: unknown): string {
 /** What staff typed to find a store, read as a store number: 5 digits, a "#" before them allowed («#48213»). Null when
  *  it is not one. */
 export function readStoreNumber(s: string): number | null {
-  const m = /^#?\s*(\d{5})$/.exec(s.trim());
+  const m = /^#?\s*(\d{5})$/.exec(latin(s).trim());
   if (!m) return null;
   const n = Number(m[1]);
   return n >= 10000 && n <= 99999 ? n : null;

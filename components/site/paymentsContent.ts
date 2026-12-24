@@ -1,3 +1,5 @@
+import { PAY_Q, MONEY_Q } from "@/components/siteContent";
+import { COST_Q, NO_ACCOUNT_Q } from "./questions";
 import { bi, type Bi } from "./words";
 
 /* The words of the Payments page (/solutions/payments and /en/solutions/payments, components/site/payments.tsx), in both
@@ -8,8 +10,8 @@ import { bi, type Bi } from "./words";
 export const PAYMENTS_META = {
   title: bi("Payments", "المدفوعات"),
   description: bi(
-    "Accept Visa, Apple Pay, CliQ and cash on delivery in your Bastah store. Activate payments within a day, with payouts after the customer’s return period ends, or after one day.",
-    "اقبل الدفع بفيزا وابل باي وكليك والدفع عند الاستلام في متجرك على بسطة. فعّل المدفوعات خلال يوم واحد، وتصلك المبالغ بعد انتهاء فترة الإرجاع لدى الزبون أو بعد يوم واحد.",
+    "Accept Visa, Apple Pay, CliQ and cash on delivery in your Bastah store. Activate payments within a day, and your customers pay you directly.",
+    "اقبل الدفع بفيزا وآبل باي وكليك والدفع عند الاستلام في متجرك على بسطة. فعّل المدفوعات خلال يوم واحد، ويدفع لك زبائنك مباشرةً.",
   ),
 };
 
@@ -25,7 +27,7 @@ export const PAYMENTS = {
     eyebrow: bi("At checkout", "عند الدفع"),
     title: bi("Every way your customer likes to pay.", "كل طريقة دفع يعرفها عميلك."),
     points: [
-      bi("Visa and Apple Pay for cards and wallets.", "فيزا وابل باي للبطاقات والمحافظ."),
+      bi("Visa and Apple Pay for cards and wallets.", "فيزا وآبل باي للبطاقات والمحافظ."),
       bi("CliQ for instant transfers.", "كليك للتحويل الفوري."),
       bi("Cash on delivery for those who prefer it.", "الدفع عند الاستلام لمن يفضّله."),
       bi("Buy directly, with no account needed.", "شراء مباشر دون تعقيد أو إنشاء حساب."),
@@ -52,7 +54,7 @@ export const PAYMENTS = {
   },
   money: {
     eyebrow: bi("Your money", "أموالك"),
-    title: bi("Your money arrives after the return period, or after one day.", "تصلك أموالك بعد انتهاء فترة الإرجاع، أو بعد يوم واحد."),
+    title: bi("Your customers pay you directly.", "زبائنك يدفعون لك مباشرةً."),
     points: [
       bi("Activate payments within a day.", "فعّل المدفوعات خلال يوم واحد."),
       bi("See paid and cash on delivery orders in one place.", "تابع المدفوع والدفع عند الاستلام في مكان واحد."),
@@ -63,9 +65,7 @@ export const PAYMENTS = {
   report: {
     label: bi("Bastah payments", "مدفوعات بسطة"),
     sub: bi("Total this week", "المجموع هذا الأسبوع"),
-    currency: bi("JOD", "د.أ"),
-    names: { visa: bi("Visa", "فيزا"), ap: bi("Apple Pay", "ابل باي"), cliq: bi("CliQ", "كليك"), cod: bi("Cash on delivery", "الدفع عند الاستلام") },
-    toConfirm: bi("To confirm", "بانتظار التأكيد"),
+    names: { visa: bi("Visa", "فيزا"), ap: bi("Apple Pay", "آبل باي"), cliq: bi("CliQ", "كليك"), cod: bi("Cash on delivery", "الدفع عند الاستلام") },
     rows: [
       { kind: "visa" as const, amount: 37 },
       { kind: "ap" as const, amount: 24.5 },
@@ -74,30 +74,9 @@ export const PAYMENTS = {
     ],
   },
   faq: [
-    {
-      q: bi("Which payment methods can my customers use?", "ما طرق الدفع التي يستطيع عملائي استخدامها؟"),
-      a: bi(
-        "Visa, Apple Pay, CliQ and cash on delivery: cards, wallets and local payment methods your customers already know and trust.",
-        "فيزا وابل باي وكليك والدفع عند الاستلام، أي بطاقات ومحافظ إلكترونية ووسائل دفع محلية يعرفها عملاؤك ويثقون بها.",
-      ),
-    },
-    {
-      q: bi("When do I get my sales money?", "متى تصلني المبيعات؟"),
-      a: bi("After the customer’s return period ends, or after one day.", "بعد انتهاء فترة الإرجاع لدى الزبون، أو بعد يوم واحد."),
-    },
-    {
-      q: bi("How much does it cost to create a store on Bastah?", "كم تكلفة إنشاء متجر على بسطة؟"),
-      a: bi(
-        "You can start free, and your first 5 orders are free. Some ready made themes in the theme store are paid; for example the Misk theme is 19.99 JOD.",
-        "يمكنك أن تبدأ مجانًا، وأول 5 طلبات مجانية. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة، فمثلًا ثيم «مِسك» سعره 19.99 د.أ.",
-      ),
-    },
-    {
-      q: bi("Can my customers buy without creating an account?", "هل يستطيع عملائي الشراء بدون إنشاء حساب؟"),
-      a: bi(
-        "Yes. Customers buy directly, with no account needed, and can sign in with their mobile number or email.",
-        "نعم. الشراء مباشر دون تعقيد أو إنشاء حساب، ويمكن للعميل تسجيل الدخول برقم جواله أو ببريده الإلكتروني.",
-      ),
-    },
+    PAY_Q,
+    MONEY_Q,
+    COST_Q,
+    NO_ACCOUNT_Q,
   ],
 };

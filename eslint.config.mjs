@@ -9,7 +9,7 @@ import globals from "globals";
 
 export default tseslint.config(
   {
-    ignores: ["node_modules/**", ".next/**", ".next-*/**", "public/**", "next-env.d.ts", "prototype/**", "demos/**"],
+    ignores: ["node_modules/**", ".next/**", ".next-*/**", "public/**", "next-env.d.ts"],
   },
   js.configs.recommended,
   ...tseslint.configs.strict,

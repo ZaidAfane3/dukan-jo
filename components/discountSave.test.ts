@@ -1,0 +1,44 @@
+/* The discount form's Save: a code another discount has, names that are only signs, and chosen products deleted since. (One
+   changed or deleted in another tab while the form was open: store/lists.test.ts) */
+import { describe, expect, it } from "vitest";
+import { blank, validate } from "./discountDraft";
+import { priceDiscounts } from "./discounts";
+import { discountWords } from "./discountsContent";
+import { cleanCoupon, type Coupon } from "./records";
+
+const c = (x: object = {}): Coupon => cleanCoupon({ id: "a", type: 0, name: "", code: "SAVE10", kind: "percent", value: 10, active: true, used: 2, ...x }) as Coupon;
+
+describe("a code", () => {
+  it("another discount has is refused, its own is not", () => {
+    const d = { ...blank("order"), id: "a", code: "SAVE10", value: "5" };
+    expect(validate(d, [c({ id: "new" })], discountWords.en).code).toBe(discountWords.en.errDup);
+    expect(validate(d, [c()], discountWords.en).code).toBeUndefined();
+  });
+});
+
+describe("an automatic discount's name", () => {
+  const err = (title: string) => validate({ ...blank("order"), method: "auto", title, value: "5" }, [], discountWords.ar).title;
+  it("is refused when nothing of it would be kept, or one letter", () => {
+    for (const t of ["", "  ", "<<", "<>", "\u200b\u200b", "\u200f\u200f", "<a"]) expect(err(t), JSON.stringify(t)).toBe(discountWords.ar.errTitle);
+  });
+  it("whatever the form takes is kept", () => {
+    for (const t of ["عيد", "Eid", "<Eid>", "10"]) {
+      expect(err(t)).toBeUndefined();
+      expect(cleanCoupon({ id: "x", method: "auto", name: t, kind: "percent", value: 5 })).not.toBeNull();
+    }
+  });
+});
+
+describe("chosen products deleted since", () => {
+  it("stay chosen, and count again only when the product is back", () => {
+    const x = c({ method: "auto", name: "Eid", code: "", dtype: "prod", applies: "prods", picks: [1, 2] });
+    const off = (ids: number[]) => priceDiscounts({ list: [x], lines: ids.map((id) => ({ id, qty: 1, price: 10 })), delivery: false, fee: null, customer: null }).discount;
+    expect(off([3])).toBe(0);
+    expect(off([1, 3])).toBe(1);
+    expect(off([1, 2])).toBe(2);
+  });
+  it("are said in both languages", () => {
+    expect([1, 2].map(discountWords.en.gonePicks)).toEqual(["1 deleted product", "2 deleted products"]);
+    expect([1, 2, 3].map(discountWords.ar.gonePicks)).toEqual(["منتج محذوف واحد", "منتجان محذوفان", expect.stringContaining("منتجات محذوفة")]);
+  });
+});

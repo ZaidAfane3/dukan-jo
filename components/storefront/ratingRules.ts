@@ -9,6 +9,20 @@ export const RATING_TEXT_MAX = 500;
 /** The most ratings a store's page gets (the newest) */
 export const RATINGS_SHOWN = 12;
 
+/** A rating as its form holds it */
+export type RatingForm = { stars: number; text: string; show: boolean };
+
+/** The form once the server answered: what it saved (null: no rating is kept), unless he changed something while it was on
+    its way (`sent`: the form as it was then; `now`: as it is). His changes stay, to be sent too. An order no longer
+    `delivered` takes no new stars or words, so there the saved ones always show; whether it shows stays his choice. */
+export function ratingAfter(sent: RatingForm, now: RatingForm, saved: RatingForm | null, delivered: boolean): { form: RatingForm; changed: boolean } {
+  const kept = saved ?? { stars: 0, text: "", show: false };
+  const showChanged = now.show !== sent.show;
+  if (!delivered) return { form: { ...kept, show: saved && showChanged ? now.show : kept.show }, changed: !!saved && showChanged };
+  const changed = showChanged || now.stars !== sent.stars || now.text !== sent.text;
+  return { form: changed ? now : kept, changed };
+}
+
 /** Keeps only well-formed ratings (what the server sent, or an older answer without them: none) */
 export function cleanRatings(v: unknown): ShownRating[] {
   if (!Array.isArray(v)) return [];

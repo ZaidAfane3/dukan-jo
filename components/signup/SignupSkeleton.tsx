@@ -3,10 +3,10 @@
 import { useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/Skeleton";
 
-/* The loading screen of /signup (app/signup/loading.tsx), drawn in the real page's own frame (components/SignupForm.tsx:
+/* The loading screen of /signup (app/(merchant)/signup/loading.tsx), drawn in the real page's own frame (components/SignupForm.tsx:
    the same grid, column paddings and field sizes; signup/SignupPanel.tsx: the same dark panel), so the form and the
    panel arrive where their shapes were. The tab the page opens on is read from the address the same way the page does
-   (app/signup/page.tsx): sign in has two fields, create account four, so the form's height (and with it, centred, its
+   (app/(merchant)/signup/page.tsx): sign in has two fields, create account four, so the form's height (and with it, centred, its
    place) follows. No words: blocks only, Silver on the page, a light veil on the dark panel. */
 
 /** a label and its 48 px field (SignupForm.tsx Field); `hint`: the small line under the password when creating */

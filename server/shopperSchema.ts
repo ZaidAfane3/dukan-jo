@@ -6,7 +6,8 @@
    sign-up. Nothing here is a merchant's: no merchant page reads these tables.
    shopper_accounts: phone_hash finds the account (crypto.ts blind of "shopper-phone:+9627XXXXXXXX", its own namespace, so
      it can't be matched against merchants' phone_hash); phone, name and the details he adds himself are sealed (listed in
-     server/encryptData.ts too). name: the name on his latest order; first_name / last_name, email, birthday
+     server/encryptData.ts too). name: the name on his latest order (once he signed in, last_login_at: on his latest
+     order placed while signed in, as nobody checks the mobile typed on an order); first_name / last_name, email, birthday
      (YYYY-MM-DD), gender ('m' / 'f') only once he saved them on «حسابي» (profile_saved_at). promo_off_at: he turned
      «الرسائل الترويجية» off.
    shopper_sessions: a signed-in browser (cookie bastah-shopper holds a random token; only its SHA-256 is kept). Several
@@ -62,4 +63,6 @@ export const SHOPPER_SCHEMA = `
   CREATE INDEX IF NOT EXISTS shopper_promo_off_left ON shopper_promo_off (left_by) WHERE shopper_id IS NULL AND left_by IS NOT NULL;
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS shopper_hash TEXT;
   CREATE INDEX IF NOT EXISTS store_orders_shopper ON store_orders (shopper_hash, created_at DESC) WHERE shopper_hash IS NOT NULL AND shopper_hash <> '';
+  /* the orders with no fingerprint yet, which every start looks for (server/shoppers.ts): almost none */
+  CREATE INDEX IF NOT EXISTS store_orders_no_shopper ON store_orders (id) WHERE shopper_hash IS NULL;
 `;

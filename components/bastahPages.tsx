@@ -15,7 +15,7 @@ export * from "./bastahPageRules";
 
 const LINK = /\[([^\]\n]{1,200})\]\(([^)\s]{1,500})\)/g;
 /** A link a page may have: a web address, or a page of Bastah itself (/path, never //other-site) */
-export const safeHref = (h: string) => /^https?:\/\/[^\s]+$/i.test(h) || /^\/(?!\/)[^\s]*$/.test(h);
+const safeHref = (h: string) => /^https?:\/\/[^\s]+$/i.test(h) || /^\/(?!\/)[^\s]*$/.test(h);
 
 function Inline({ text }: { text: string }) {
   const out: React.ReactNode[] = [];

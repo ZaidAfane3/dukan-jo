@@ -49,7 +49,6 @@ export const PICTURE_WIDTHS: Readonly<Record<string, readonly number[]>> = {
   "/demo/mada/look-1.jpg": [480, 960, 1200],
   "/demo/mada/look-2.jpg": [480, 960, 1200],
   "/demo/mada/look-3.jpg": [480, 960, 1200],
-  "/demo/mada/look.jpg": [480, 960, 1200],
   "/demo/mada/new-1.jpg": [480, 960, 1200],
   "/demo/mada/new-2.jpg": [480, 960, 1200],
   "/demo/mada/new-3.jpg": [480, 960, 1200],
@@ -59,6 +58,7 @@ export const PICTURE_WIDTHS: Readonly<Record<string, readonly number[]>> = {
   "/demo/mada/trend-2.jpg": [480, 960, 1200],
   "/demo/mada/trend-3.jpg": [480, 960, 1200],
   "/demo/mada/trend-4.jpg": [480, 960, 1200],
+  "/demo/perfume/logo.png": [480, 512],
   "/demo/perfume/p1.jpg": [480, 800],
   "/demo/perfume/p10.jpg": [480, 800],
   "/demo/perfume/p11.jpg": [480, 960, 1050],
@@ -69,7 +69,6 @@ export const PICTURE_WIDTHS: Readonly<Record<string, readonly number[]>> = {
   "/demo/perfume/p7.jpg": [480, 960, 1120],
   "/demo/perfume/p8.jpg": [480, 800],
   "/themes/atelier.webp": [480, 960, 1440],
-  "/themes/lamma-product.webp": [480, 960, 1440],
   "/themes/lamma.webp": [480, 960, 1440],
   "/themes/mada.webp": [480, 960, 1440],
 };

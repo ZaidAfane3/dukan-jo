@@ -1,5 +1,5 @@
-/* The dashboard's date picker (components/dash/DatePicker.tsx). Look and sizes from the redesign mock-up
-   (redesign/wip/date-picker.js, css()), motion adapted from easyui's Date Picker (MIT, Copyright (c) 2026 Suraj Maurya,
+/* The dashboard's date picker (components/dash/DatePicker.tsx). Look and sizes from the redesign mock-up,
+   motion adapted from easyui's Date Picker (MIT, Copyright (c) 2026 Suraj Maurya,
    licenses/easyui-LICENSE.txt). Brand colours from the dk-* tokens in app/globals.css. Light only. */
 
 .dk-dp-pop, .dk-dp-field, .dk-dp-range {
@@ -17,6 +17,8 @@
   font: 400 14px/1.4 var(--font-plex), var(--font-sans), system-ui, sans-serif; text-align: start; cursor: pointer;
   transition: border-color .2s, box-shadow .2s;
 }
+/* (the base style of every button, padding 0, beat the zero above: the words touched the edge where a page gives none) */
+html button:where(.dk-dp-field) { padding: 0 14px; }
 .dk-dp-field { font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
 .dk-dp-field:hover:not(:disabled) { border-color: rgb(var(--muted-text)); }
 .dk-dp-field:focus-visible { outline: none; border-color: rgb(var(--primary)); box-shadow: 0 0 0 3px color-mix(in srgb, rgb(var(--primary)) 22%, transparent); }

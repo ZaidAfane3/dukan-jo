@@ -2,25 +2,35 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { brandName, dateLocale, type Lang } from "./content";
+import { arCount, countNum, lettersText } from "./arCount";
+import { brandName, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { DashModal } from "./DashModal";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
+import { hereValue } from "./pageStorage";
 import { TOUR_SIGNUPS_KEY } from "./demoData";
+import { askPlanHref } from "./plans";
+import { usePlan } from "./planClient";
+import { LockIcon, planLockWords } from "./PlanLock";
 import { LengthCounter } from "./LengthCounter";
 import { merchantCall, onServer } from "./merchantApi";
 import {
-  cleanNoticeText, NOTICE_DEFAULTS, NOTICE_MAX, NOTICE_ON_DEFAULT, NOTICE_STEPS, NOTICE_TOKENS, noticeStep, noticeTooLong,
+  cleanNoticeText, NOTICE_DEFAULTS, NOTICE_MAX, NOTICE_ON_DEFAULT, NOTICE_STEPS, NOTICE_TOKENS, NOTICE_WAY_DEFAULTS, noticeStep, noticeTooLong, noticeWordsFor, withWord,
   type NoticeLong, type NoticeStep, type NoticeText, type NoticeToken,
 } from "./orderNoticeRules";
 import { usePageTitle } from "./pageTitle";
 import { colourName } from "./safeOrder";
 import { usePrefs } from "./Prefs";
-import { accountHeader } from "./serverSync";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { useLeaveGuard } from "./leaveGuard";
+import { StatefulButton } from "./StatefulButton";
+import { useSaid, useSending } from "./useSending";
+import { whyRefused } from "./whyRefused";
 import { EmptyState } from "./dash/EmptyState";
 import { useStoreLanguage } from "./storefront/storeLanguageNow";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
+import { accent } from "./headAccent";
+import { dateText } from "./jordanTime";
+import { field, headChip } from "./dash/looks";
 
 /* Marketing > Customer notifications (the mock-up's «إشعارات العملاء»). On top, the emails each customer gets after each
    step of his order (components/orderNoticeRules.ts, server/orderNotices.ts, GET/PUT /api/order-notices): one card per
@@ -45,7 +55,8 @@ type Stats = { total: number; thisMonth: number; lastWeek: number; byLang: { ar:
 type Group = { productId: number; product: string; size: string; /* a colour asked for (server/storeSignups.ts): its names and swatch, and the size without it */ colour?: { ar: string; en: string; hex: string }; sizeShown?: string; waiting: number; sending: number; notified: number; lastAt: string | null; notifiedAt: string | null; gone: boolean; ready: boolean };
 type BackStats = { waiting: number; sending: number; notified: number; products: number; groups: Group[] };
 /* what the last press on one row said */
-type Said = { tone: "ok" | "bad"; text: string };
+/* plan: what stopped it is his plan, so a link to it follows the words */
+type Said = { tone: "ok" | "bad"; text: string; plan?: boolean };
 
 const copy = {
   en: {
@@ -73,14 +84,16 @@ const copy = {
     notifying: "Sending…",
     notifyHint: "Available once the product (or size) is in stock and shown on your store.",
     sendingNow: "We're sending these emails now. It can take a few minutes.",
-    sendingAll: (n: number) => `${n === 1 ? "1 email is" : `${n} emails are`} being sent now. It can take a few minutes, and this page updates by itself.`,
+    sendingAll: (n: number) => `${n === 1 ? "1 email is" : `${countNum(n)} emails are`} being sent now. It can take a few minutes, and this page updates by itself.`,
     clear: "Clear list",
-    clearAsk: (n: number) => `Remove ${n === 1 ? "this 1 request" : `these ${n} requests`}? Nobody is emailed.`,
+    clearAsk: (n: number) => `Remove ${n === 1 ? "this 1 request" : `these ${countNum(n)} requests`}? Nobody is emailed.`,
     keep: "Keep",
-    sent: (n: number, left: number) => `Sent to ${n === 1 ? "1 customer" : `${n} customers`}.${left ? ` ${left} still waiting: press again to send to the next ones.` : ""}`,
+    sent: (n: number, left: number) => `Sent to ${n === 1 ? "1 customer" : `${countNum(n)} customers`}.${left ? ` ${countNum(left)} still waiting: press again to send to the next ones.` : ""}`,
     stub: "Email isn't set up on this server, so nothing was sent.",
     cleared: "The waiting list was cleared.",
     fail: {
+      plan: "Back-in-stock emails aren't in your plan. The waiting list stays.",
+      "orders-paused": "New orders in your store are paused, so customers couldn't buy it now. Nobody was emailed and the waiting list stays. Choose or renew your plan, then tell them.",
       "sold-out": "It's still sold out (or hidden). Add stock on Products first.",
       closed: "Your store isn't open (not published or paused), so nothing was sent.",
       none: "Nobody is waiting for this any more.",
@@ -91,6 +104,7 @@ const copy = {
       other: "That didn't work. Check your connection and try again.",
     } as Record<string, string>,
     loading: "Loading…",
+    seePlan: "See your plan",
     loadFail: "This couldn't load. Check your connection and try again.",
     retry: "Try again",
     empty: { newsletter: "No newsletter subscribers yet. They're counted here when visitors sign up on your store.", back_in_stock: "No back-in-stock requests yet. When a product or size is sold out, visitors can leave their email on its page." } as Record<Kind, string>,
@@ -121,14 +135,16 @@ const copy = {
     notifying: "جارٍ الإرسال…",
     notifyHint: "يتاح عندما يتوفّر المنتج (أو المقاس) ويكون ظاهرًا في متجرك.",
     sendingNow: "نرسل هذه الإيميلات الآن. قد يستغرق ذلك بضع دقائق.",
-    sendingAll: (n: number) => `${n === 1 ? "إيميل واحد قيد الإرسال" : n === 2 ? "إيميلان قيد الإرسال" : `${n} إيميلات قيد الإرسال`} الآن. قد يستغرق ذلك بضع دقائق، وتتحدّث هذه الصفحة وحدها.`,
+    sendingAll: (n: number) => `${arCount(n, { one: "إيميل واحد", two: "إيميلان", few: "إيميلات", many: "إيميلًا" })} قيد الإرسال الآن. قد يستغرق ذلك بضع دقائق، وتتحدّث هذه الصفحة وحدها.`,
     clear: "مسح القائمة",
-    clearAsk: (n: number) => `حذف ${n === 1 ? "هذا الطلب" : n === 2 ? "هذين الطلبين" : `هذه الطلبات (${n})`}؟ لن يُرسل أي إيميل.`,
+    clearAsk: (n: number) => `حذف ${n === 1 ? "هذا الطلب" : n === 2 ? "هذين الطلبين" : `هذه الطلبات (${countNum(n)})`}؟ لن يُرسل أي إيميل.`,
     keep: "إبقاء",
-    sent: (n: number, left: number) => `أُرسل إلى ${n === 1 ? "عميل واحد" : n === 2 ? "عميلين" : n >= 3 && n <= 10 ? `${n} عملاء` : `${n} عميلًا`}.${left ? ` ما زال ${left} بالانتظار: اضغط مرة أخرى للإرسال إلى التالين.` : ""}`,
+    sent: (n: number, left: number) => `أُرسل إلى ${arCount(n, { one: "عميل واحد", two: "عميلين", few: "عملاء", many: "عميلًا" })}.${left ? ` ما زال ${countNum(left)} بالانتظار: اضغط مرة أخرى للإرسال إلى التالين.` : ""}`,
     stub: "البريد غير مُعدّ على هذا الخادم، لذلك لم يُرسل شيء.",
     cleared: "مُسحت قائمة الانتظار.",
     fail: {
+      plan: "رسائل توفّر المنتج ليست ضمن باقتك. قائمة الانتظار تبقى.",
+      "orders-paused": "الطلبات الجديدة في متجرك متوقفة مؤقتًا، فلن يستطيع عملاؤك الشراء الآن. لم يُرسل شيء وقائمة الانتظار تبقى. اختر باقة أو جدّد باقتك، ثم أخبرهم.",
       "sold-out": "ما زالت كميته نافدة (أو هو مخفي). أضف كمية من صفحة المنتجات أولًا.",
       closed: "متجرك غير مفتوح (غير منشور أو متوقف مؤقتًا)، لذلك لم يُرسل شيء.",
       none: "لم يعد أحد بانتظار هذا المنتج.",
@@ -139,6 +155,7 @@ const copy = {
       other: "لم ينجح ذلك. تأكّد من اتصالك وحاول مرة أخرى.",
     } as Record<string, string>,
     loading: "جارٍ التحميل…",
+    seePlan: "شاهد باقتك",
     loadFail: "تعذّر التحميل. تأكّد من اتصالك وحاول مرة أخرى.",
     retry: "حاول مرة أخرى",
     empty: { newsletter: "لا يوجد مشتركون في النشرة البريدية بعد. يُحسبون هنا عندما يشترك الزوّار من متجرك.", back_in_stock: "لا توجد طلبات تذكير بعد. عندما تنفد كمية منتج أو مقاس، يستطيع الزوّار ترك إيميلهم في صفحته." } as Record<Kind, string>,
@@ -153,7 +170,7 @@ const NO_STATS: Stats = { total: 0, thisMonth: 0, lastWeek: 0, byLang: { ar: 0, 
 const NO_BACK: BackStats = { waiting: 0, sending: 0, notified: 0, products: 0, groups: [] };
 
 const dateOf = (iso: string, lang: Lang) =>
-  new Intl.DateTimeFormat(dateLocale(lang), { year: "numeric", month: "short", day: "numeric", timeZone: "Asia/Amman" }).format(new Date(iso));
+  dateText(iso, lang, "dayShort");
 
 /* one row of the back-in-stock list: a product and the size asked for */
 const keyOf = (g: Pick<Group, "productId" | "size">) => `${g.productId}|${g.size}`;
@@ -182,7 +199,7 @@ export function CustomerEmails() {
     setLive(onServer());
     if (!demoActive()) return;
     try {
-      const v = JSON.parse(localStorage.getItem(TOUR_SIGNUPS_KEY) ?? "null") as { newsletter?: Stats; back?: BackStats } | null;
+      const v = JSON.parse(hereValue(TOUR_SIGNUPS_KEY) ?? "null") as { newsletter?: Stats; back?: BackStats } | null;
       if (v?.newsletter && v.back && Array.isArray(v.back.groups)) setTourData({ newsletter: v.newsletter, back: v.back });
     } catch {
       /* the zeros stay */
@@ -227,7 +244,7 @@ export function CustomerEmails() {
     }
   }, [live, kind, read]);
 
-  const failText = (r: { status: number; data: Record<string, any> } | null) => c.fail[String(r?.data?.result ?? "")] ?? c.fail.other;
+  const failText = (r: { status: number; data: Record<string, any> } | null) => c.fail[String(r?.data?.result ?? "")] ?? (whyRefused(lang, r) || c.fail.other);
 
   /* while some emails are being sent, the numbers are read again now and then: the server finishes them by itself */
   const sendingNow = kind === "back_in_stock" && !!live && (back?.sending ?? 0) > 0;
@@ -238,6 +255,7 @@ export function CustomerEmails() {
   }, [sendingNow, read]);
 
   /* "Tell them it's back": Bastah emails them; the page reads the numbers again after */
+  const plan = usePlan();
   const notify = async (g: Group) => {
     const k = keyOf(g);
     if (busy) return;
@@ -250,7 +268,7 @@ export function CustomerEmails() {
        them in a few minutes, so it is no failure of his and pressing again changes nothing */
     const sending = r?.data?.result === "sending";
     const text = (s: Said) => setSaid((x) => ({ ...x, [k]: s }));
-    text(ok ? { tone: "ok", text: r.data.stub ? c.stub : c.sent(Number(r.data.sent) || 0, Number(r.data.left) || 0) } : sending ? { tone: "ok", text: c.sendingNow } : { tone: "bad", text: failText(r) });
+    text(ok ? { tone: "ok", text: r.data.stub ? c.stub : c.sent(Number(r.data.sent) || 0, Number(r.data.left) || 0) } : sending ? { tone: "ok", text: c.sendingNow } : { tone: "bad", text: failText(r), plan: r?.data?.result === "orders-paused" });
     const fresh = await read("back_in_stock", true);
     /* no answer in time (the press may still be going on the server): what the numbers say now, not "your connection" */
     if (!r && (fresh?.groups.find((x) => keyOf(x) === k)?.sending ?? 0) > 0) text({ tone: "ok", text: c.sendingNow });
@@ -270,7 +288,7 @@ export function CustomerEmails() {
 
   const th = "px-4 py-3 text-start text-xs font-bold text-muted";
   const td = "px-4 py-3.5 text-sm align-middle";
-  const num = (n: number) => n.toLocaleString(dateLocale(lang));
+  const num = (n: number) => countNum(n);
 
   const tiles = (list: [string, number][]) => (
     <dl className="grid gap-3 sm:grid-cols-3">
@@ -368,7 +386,7 @@ export function CustomerEmails() {
                     <td className={`${td} font-semibold tabular-nums`}>{num(g.waiting)}</td>
                     <td className={`${td} tabular-nums ${g.sending ? "font-semibold text-primary" : "text-muted"}`}>{num(g.sending)}</td>
                     <td className={`${td} tabular-nums text-muted`}>{num(g.notified)}</td>
-                    <td className={`${td} whitespace-nowrap text-muted`}>{g.lastAt ? dateOf(g.lastAt, lang) : "—"}</td>
+                    <td className={`${td} whitespace-nowrap text-muted`}>{g.lastAt ? dateOf(g.lastAt, lang) : "-"}</td>
                     <td className={td}>
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${g.ready ? "bg-success-tint text-success" : "bg-fg/5 text-muted"}`}>{stateOf(g)}</span>
                     </td>
@@ -382,6 +400,12 @@ export function CustomerEmails() {
                           </span>
                         ) : (
                           <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                            {plan && !plan.features.backInStock ? (
+                              <Link href={askPlanHref("backInStock", plan.from.backInStock)} title={planLockWords[lang].title("backInStock", plan.from.backInStock)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-dk-line px-3 text-xs font-semibold">
+                                <LockIcon size={16} />
+                                {planLockWords[lang].chip(plan.from.backInStock)}
+                              </Link>
+                            ) : (
                             <button
                               type="button"
                               disabled={!g.ready || !!busy}
@@ -391,6 +415,7 @@ export function CustomerEmails() {
                             >
                               {busy === k ? c.notifying : c.notify}
                             </button>
+                            )}
                             <button type="button" disabled={!!busy} onClick={() => setAsking(k)} className="h-9 rounded-lg px-3 text-xs font-semibold text-rose-600 transition hover:bg-rose-600/10 disabled:opacity-50">{c.clear}</button>
                           </span>
                         ))}
@@ -402,7 +427,7 @@ export function CustomerEmails() {
                       )}
                       {!g.ready && g.waiting > 0 && !g.gone && <p className="mt-1 text-xs text-muted">{c.notifyHint}</p>}
                       {g.sending > 0 && note?.text !== c.sendingNow && <p className="mt-1 text-xs text-primary">{c.sendingNow}</p>}
-                      {note && <p role={note.tone === "bad" ? "alert" : "status"} className={`mt-1 text-xs ${note.tone === "bad" ? "text-rose-600" : "text-success"}`}>{note.text}</p>}
+                      {note && <p role={note.tone === "bad" ? "alert" : "status"} className={`mt-1 text-xs ${note.tone === "bad" ? "text-rose-600" : "text-success"}`}>{note.text}{note.plan && <> <Link href="/settings#plan" className="font-semibold text-primary hover:underline">{c.seePlan}</Link></>}</p>}
                     </td>
                   </tr>
                 );
@@ -418,9 +443,8 @@ export function CustomerEmails() {
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="marketing" subtabs={[c.title]} activeSub={0} />
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
-        {/* PARITY: use PageHead (the shared page head being built on build-shared-2026-12-13); the head drawn here for now */}
         <header className="motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]">
-          <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
+          <span className={headChip}>
             {mailIcon}
             {c.title}
           </span>
@@ -482,11 +506,6 @@ export function CustomerEmails() {
 
 /* ---------------- the head's pieces ---------------- */
 
-/* the purple script words at the end of a page title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English.
-   PARITY: use PageHead, which carries this */
-const accent = (lang: Lang) =>
-  lang === "ar" ? "font-[family-name:var(--font-ruqaa)] text-[1.12em] font-bold text-primary" : "font-[family-name:var(--font-lp-calli)] font-bold italic text-primary";
-
 /* two-tone icons (--icon-line, one --icon-tint shape, no tile): the page's envelope in its chip, a document on each card */
 const mailIcon = (
   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--icon-line)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
@@ -527,11 +546,14 @@ const noticeCopy = {
       tokens: "Filled in for each order:",
       token: { name: "Customer's name", order: "Order number", store: "Store name" } as Record<NoticeToken, string>,
       frame: "Under your message the email adds the order's number and total, and a button to your store.",
+      other: "The starting words shown are for orders you deliver. An order picked up from the store, or with nothing to deliver, starts with these instead (what you write yourself goes to every order):",
+      pickup: "Picked up from the store",
+      none: "Nothing to deliver",
       reset: "Use the starting words",
       save: "Save",
       cancel: "Cancel",
       close: "Close",
-      long: (n: number) => `Up to ${n} characters.`,
+      long: (n: number) => `Up to ${countNum(n)} characters.`,
       fail: "It couldn't be saved. Check your connection and try again.",
       tour: "Nothing is saved in the tour.",
     },
@@ -556,11 +578,14 @@ const noticeCopy = {
       tokens: "تُملأ لكل طلب:",
       token: { name: "اسم العميل", order: "رقم الطلب", store: "اسم المتجر" } as Record<NoticeToken, string>,
       frame: "تحت رسالتك يضيف الإيميل رقم الطلب ومجموعه، وزرًّا إلى متجرك.",
+      other: "الكلمات المبدئية الظاهرة هي للطلبات التي توصّلها. أما الطلب الذي يُستلم من المتجر أو لا يحتاج توصيلًا، فتُرسل له هذه بدلًا منها (وما تكتبه أنت يصل لكل الطلبات):",
+      pickup: "استلام من المتجر",
+      none: "لا يحتاج توصيلًا",
       reset: "استخدم الكلمات المبدئية",
       save: "حفظ",
       cancel: "إلغاء",
       close: "إغلاق",
-      long: (n: number) => `حتى ${n} حرف.`,
+      long: (n: number) => `حتى ${lettersText(n)}.`,
       fail: "تعذّر الحفظ. تأكّد من اتصالك وحاول مرة أخرى.",
       tour: "لا يُحفظ شيء في الجولة.",
     },
@@ -608,7 +633,7 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
     setProblem("");
     setFlipping(n.step);
     setList((l) => l && l.map((x) => (x.step === n.step ? { ...x, on } : x)));
-    const r = await merchantCall("/api/order-notices", "PUT", { step: n.step, on }, accountHeader());
+    const r = await merchantCall("/api/order-notices", "PUT", { step: n.step, on });
     setFlipping(null);
     if (r?.status === 200 && r.data.notice) return;
     /* not kept: back as it was, and why */
@@ -616,7 +641,7 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
     if (r?.status === 403 && r.data.result === "off") {
       setProblem(c.off);
       void read();
-    } else setProblem(c.flipFail(c.names[n.step]));
+    } else setProblem((r && whyRefused(lang, r)) || c.flipFail(c.names[n.step]));
   };
 
   if (live && failed && !list)
@@ -654,8 +679,6 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
                 <span>{c.edit}</span>
                 <span aria-hidden className="inline-block transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1">→</span>
               </button>
-              {/* PARITY: use GlassSwitch (the shared switch being built on build-shared-2026-12-13); the dashboard's
-                  current switch for now, in the Lavender, size and pill knob the mock-up shows (its glass switch: 46×22) */}
               <label className={`relative inline-flex ${live ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`} title={live ? undefined : demoOffText(lang)}>
                 <input
                   type="checkbox"
@@ -674,7 +697,6 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
           </article>
         ))}
       </div>
-      {/* PARITY: use Toast (the shared toasts being built on build-shared-2026-12-13) */}
       {problem && <p role="alert" className="mt-3 text-sm text-rose-600">{problem}</p>}
       {editing && (
         <NoticeEditor
@@ -684,11 +706,7 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
           tour={!live}
           onClose={() => setEditing(null)}
           onSaved={(x) => setList((l) => l && l.map((y) => (y.step === x.step ? x : y)))}
-          onOff={() => {
-            setEditing(null);
-            setProblem(c.off);
-            void read();
-          }}
+          onOff={() => void read()}
         />
       )}
     </section>
@@ -708,17 +726,24 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
   const langs: ("ar" | "en")[] = storeLang === "both" ? ["ar", "en"] : [storeLang];
   const [text, setText] = useState<NoticeText>(notice.text);
   const [long, setLong] = useState<NoticeLong[]>([]);
-  const [problem, setProblem] = useState("");
-  const saving = useSaveState();
+  const [problem, setProblem] = useSaid(text);
+  const form = useSending(notice.step);
   /* the box a word goes into, and where its cursor was */
   const last = useRef<{ lang: "ar" | "en"; field: "subject" | "body"; at: number } | null>(null);
   const boxes = useRef<Record<string, HTMLInputElement | HTMLTextAreaElement | null>>({});
   const isLong = (l: "ar" | "en", f: "subject" | "body") => long.some((x) => x.lang === l && x.field === f);
+  const sending = form.state === "loading";
+  /* on its way, or saved and about to close: nothing changes, or it would be lost */
+  const held = form.busy;
+  const leave = useLeaveGuard(!tour && !form.saved && JSON.stringify(text) !== JSON.stringify(notice.text), sending);
+  const close = () => leave(onClose);
 
+  /* as they would be kept, so the counter says the same length as the limit (noticeTooLong) */
+  const kept = cleanNoticeText(text);
   const set = (l: "ar" | "en", f: "subject" | "body", v: string) => {
     setText((t) => ({ ...t, [l]: { ...t[l], [f]: v } }));
     setLong((x) => x.filter((y) => !(y.lang === l && y.field === f)));
-    saving.reset();
+    form.reset();
   };
   const note = (l: "ar" | "en", f: "subject" | "body", el: HTMLInputElement | HTMLTextAreaElement) => {
     last.current = { lang: l, field: f, at: el.selectionStart ?? el.value.length };
@@ -727,54 +752,57 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
     const first = langs.includes(lang) ? lang : langs[0];
     const at = last.current ?? { lang: first, field: "body" as const, at: text[first].body.length };
     const word = NOTICE_TOKENS[k][at.lang];
-    const cur = text[at.lang][at.field] || NOTICE_DEFAULTS[notice.step][at.lang][at.field];
-    const pos = Math.min(at.at, cur.length);
-    set(at.lang, at.field, cur.slice(0, pos) + word + cur.slice(pos));
-    last.current = { ...at, at: pos + word.length };
+    const next = withWord(text[at.lang][at.field], NOTICE_DEFAULTS[notice.step][at.lang][at.field], at.at, word);
+    set(at.lang, at.field, next.text);
+    last.current = { ...at, at: next.at };
     const box = boxes.current[`${at.lang}-${at.field}`];
     requestAnimationFrame(() => {
       box?.focus();
-      box?.setSelectionRange(pos + word.length, pos + word.length);
+      box?.setSelectionRange(next.at, next.at);
+      /* (the focus noted the end of the text as the place) */
+      last.current = { ...at, at: next.at };
     });
   };
 
   const save = async () => {
+    if (held) return;
     const t = cleanNoticeText(text);
     const over = noticeTooLong(t);
     setLong(over);
     setProblem("");
     if (over.length || tour) return;
-    saving.start();
-    const r = await merchantCall("/api/order-notices", "PUT", { step: notice.step, text: t }, accountHeader());
+    const r = await form.send(() => merchantCall("/api/order-notices", "PUT", { step: notice.step, text: t }), (x) => x?.status === 200 && !!x.data.notice);
+    if (r === undefined) return;
     if (r?.status === 200 && r.data.notice) {
       const saved: Notice = { step: notice.step, on: r.data.notice.on === true, text: cleanNoticeText(r.data.notice.text) };
       setText(saved.text);
       onSaved(saved);
-      saving.finish(true);
-      return saving.afterSaved(onClose);
+      return form.afterSaved(onClose);
     }
-    saving.finish(false);
-    if (r?.status === 403 && r.data.result === "off") return onOff();
+    /* Bastah's team switched this step off: his words stay here, the cards behind are read again */
+    if (r?.status === 403 && r.data.result === "off") {
+      setProblem(c.off);
+      return onOff();
+    }
     if (r?.status === 400 && Array.isArray(r.data.long)) return setLong(r.data.long as NoticeLong[]);
-    setProblem(e.fail);
+    setProblem(whyRefused(lang, r) || e.fail);
   };
 
-  const field = "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
   const bad = "!border-rose-500 focus:!ring-rose-500/25";
   const footer = (
     <>
-      <StatefulButton type="button" onClick={() => void save()} state={saving.state} disabled={tour} title={tour ? demoOffText(lang) : undefined} className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep ${demoOff}`}>
+      <StatefulButton type="button" onClick={() => void save()} state={form.state} disabled={tour} title={tour ? demoOffText(lang) : undefined} className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep ${demoOff}`}>
         {e.save}
       </StatefulButton>
-      <button type="button" onClick={onClose} className="inline-flex h-11 items-center rounded-xl border border-fg/20 px-4 text-sm font-semibold transition hover:bg-soft">{e.cancel}</button>
+      <button type="button" onClick={close} disabled={sending} className="inline-flex h-11 items-center rounded-xl border border-fg/20 px-4 text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40">{e.cancel}</button>
       <button
         type="button"
         onClick={() => {
           setText(EMPTY_TEXT);
           setLong([]);
-          saving.reset();
+          form.reset();
         }}
-        disabled={tour}
+        disabled={tour || held}
         className={`ms-auto px-2 text-sm font-semibold text-primary hover:underline max-sm:ms-0 ${demoOff}`}
       >
         {e.reset}
@@ -782,14 +810,14 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
     </>
   );
   return (
-    <DashModal title={e.title(c.names[notice.step])} onClose={onClose} footer={footer} labelId="notice-editor-title" closeLabel={e.close} wide={langs.length > 1}>
+    <DashModal title={e.title(c.names[notice.step])} onClose={close} locked={sending} footer={footer} labelId="notice-editor-title" closeLabel={e.close} wide={langs.length > 1}>
       <div className="space-y-4">
         <p className="text-sm text-muted">{e.intro}</p>
         {tour && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary">{e.tour}</p>}
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-semibold">{e.tokens}</span>
           {(Object.keys(NOTICE_TOKENS) as NoticeToken[]).map((k) => (
-            <button key={k} type="button" disabled={tour} onClick={() => addWord(k)} className={`rounded-full border border-dk-line bg-white px-3 py-1 text-[12.5px] transition hover:border-primary ${demoOff}`}>
+            <button key={k} type="button" disabled={tour || held} onClick={() => addWord(k)} className={`rounded-full border border-dk-line bg-white px-3 py-1 text-[12.5px] transition hover:border-primary ${demoOff}`}>
               {e.token[k]}
             </button>
           ))}
@@ -807,13 +835,14 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
                   placeholder={NOTICE_DEFAULTS[notice.step][l].subject}
                   maxLength={NOTICE_MAX.subject * 2}
                   disabled={tour}
+                  readOnly={held}
                   onChange={(x) => set(l, "subject", x.target.value)}
                   onSelect={(x) => note(l, "subject", x.currentTarget)}
                   onFocus={(x) => note(l, "subject", x.currentTarget)}
                   aria-invalid={isLong(l, "subject")}
                   className={`${field} h-11 ${isLong(l, "subject") ? bad : ""}`}
                 />
-                {isLong(l, "subject") ? <p className="mt-1 text-xs text-rose-600">{e.long(NOTICE_MAX.subject)}</p> : <LengthCounter value={text[l].subject} max={NOTICE_MAX.subject} lang={lang} hideMessage />}
+                {isLong(l, "subject") ? <p className="mt-1 text-xs text-rose-600">{e.long(NOTICE_MAX.subject)}</p> : <LengthCounter value={text[l].subject} count={kept[l].subject.length} max={NOTICE_MAX.subject} lang={lang} hideMessage />}
               </div>
               <div>
                 <label htmlFor={`notice-${l}-body`} className="mb-1.5 block text-xs font-semibold text-muted">{e.body}</label>
@@ -825,17 +854,35 @@ function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
                   placeholder={NOTICE_DEFAULTS[notice.step][l].body}
                   maxLength={NOTICE_MAX.body * 2}
                   disabled={tour}
+                  readOnly={held}
                   onChange={(x) => set(l, "body", x.target.value)}
                   onSelect={(x) => note(l, "body", x.currentTarget)}
                   onFocus={(x) => note(l, "body", x.currentTarget)}
                   aria-invalid={isLong(l, "body")}
                   className={`${field} h-auto resize-y py-3 leading-relaxed ${isLong(l, "body") ? bad : ""}`}
                 />
-                {isLong(l, "body") ? <p className="mt-1 text-xs text-rose-600">{e.long(NOTICE_MAX.body)}</p> : <LengthCounter value={text[l].body} max={NOTICE_MAX.body} lang={lang} hideMessage />}
+                {isLong(l, "body") ? <p className="mt-1 text-xs text-rose-600">{e.long(NOTICE_MAX.body)}</p> : <LengthCounter value={text[l].body} count={kept[l].body.length} max={NOTICE_MAX.body} lang={lang} hideMessage />}
               </div>
             </fieldset>
           ))}
         </div>
+        {/* the starting words an order nobody delivers gets for this step, while a box is still left to them */}
+        {NOTICE_WAY_DEFAULTS.pickup[notice.step] && langs.some((l) => !kept[l].subject || !kept[l].body) && (
+          <div className="space-y-2 rounded-xl bg-soft px-4 py-3 text-xs text-muted">
+            <p>{e.other}</p>
+            {(["pickup", "none"] as const).map((way) =>
+              langs.map((l) => {
+                const w = noticeWordsFor(notice.step, kept, l, way);
+                return (
+                  <div key={`${way}-${l}`}>
+                    <p className="font-semibold">{e[way]}{langs.length > 1 ? ` (${e[l]})` : ""}</p>
+                    <p dir={l === "ar" ? "rtl" : "ltr"} lang={l} className="whitespace-pre-line">{w.subject}{"\n"}{w.body}</p>
+                  </div>
+                );
+              }),
+            )}
+          </div>
+        )}
         <p className="text-xs text-muted">{e.frame}</p>
         {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
       </div>

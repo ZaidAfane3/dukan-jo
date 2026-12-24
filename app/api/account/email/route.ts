@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { latin } from "@/components/digits";
-import { answer, currentAccount, guarded, readJson, sameOrigin, tooManyFor } from "@/server/auth";
+import { accountBusy, answer, currentAccount, guarded, readJson, sameOrigin, signedOut, tooManyFor, otherAccount } from "@/server/auth";
 import { emailKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { checkCodeFor, codeRouteBusy, endCodes, pendingEmailChange, sendCodeEmail, sendRefused, verifyLang } from "@/server/emailVerify";
@@ -25,7 +25,8 @@ export const dynamic = "force-dynamic";
    - POST { cancel: true }: the change is given up; the account keeps its email: "ok". */
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
+  if (accountBusy(a.id, req)) return answer({ result: "slow-down" }, 429);
   const old = await pendingOldStep(a.id);
   if (old) return answer({ result: "ok", pending: old.email, step: "old", to: a.email, live: old.live });
   const pending = await pendingEmailChange(a.id);
@@ -34,13 +35,25 @@ export const GET = guarded(async (req: NextRequest) => {
   return answer({ result: "ok", pending, step: "new", to: pending, live: rows.length > 0 });
 });
 
+/* The account moved to the email it has now a moment ago (this change's code, used in the last 5 minutes, as long as
+   checkCodeFor answers "again"), and no other change waits: a page whose answer was lost still names the account by the
+   email before, and typing the same code again must hear "ok", not "another account". */
+async function justMoved(a: { id: string; email: string }): Promise<boolean> {
+  const { rows } = await (await db()).query(
+    `SELECT email_hash, confirmed_at > now() - interval '5 minutes' AS moved FROM email_codes WHERE ref = $1 AND purpose = 'change' ORDER BY id DESC LIMIT 1`,
+    [newRef(a.id)],
+  );
+  return rows[0]?.moved === true && rows[0].email_hash === emailKey(a.email);
+}
+
 export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (codeRouteBusy(req, "change")) return answer({ result: "slow-down" }, 429);
   const a = await currentAccount(req);
-  if (!a) return answer({ result: "none" }, 401);
+  if (!a) return signedOut(req);
   const body = await readJson(req, 1_000);
   if (!body) return answer({ result: "invalid" }, 400);
+  if (otherAccount(req, a) && !(typeof body.code === "string" && (await justMoved(a)))) return answer({ result: "other-account" }, 409);
   const ref = newRef(a.id);
   const lang = verifyLang(req, body.lang);
 

@@ -1,81 +1,86 @@
+import { ACCOUNT_MARK, HAD_ACCOUNT, LOGOUT_PENDING, SIGNED_OUT_NOTE, SIGNED_OUT_OTHER_ACCOUNT, SIGNED_OUT_OTHER_DEVICE, tabHadAccount } from "./accountMarks";
+import { pageTab } from "./pageStorage";
 import { timeoutSignal } from "./timeoutSignal";
-import { accountData, demoActive, freezeAccount, replaceAccountData, signedInAs, signInAs, storedValue } from "./demoSandbox";
-import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, leaveWithoutAsking, ONLINE_KEYS, pauseSaves, renameAccount, resendOldPictures, resumeSaves, sendAllWaiting, setOnlineRev, stopSaves, takeLive, waitingKeys, whenSignedOut } from "./serverSync";
+import { sendChange } from "./sendChange";
+import { demoActive, endDemo, signedInAs, signInAs } from "./demoSandbox";
+import { pauseSending, renameKept, sendAgain, stopSending, whenSignedOut } from "./session";
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
 import { loadDrafts } from "./ticketDrafts";
 import { keepUnsavedWork, releaseTab, tabState } from "./oneTab";
+import { askFirst } from "./opening";
 import { asSuspension, forgetSuspension, rememberSuspension, SUSPENDED_PATH } from "./suspended";
 import { isSitePage, pageAccess, signInAddress } from "./safe";
+import { OTHER_DEVICE_EVENT, sessionOver } from "./signedOut";
 import { endGuest, isGuest } from "./guest";
+import { callsDone } from "./merchantApi";
+import { changesDone, reload } from "./store/memory";
+import { undosDone } from "./undo";
 
 /* The merchants' accounts. They live on the server (app/api/auth, the passwords hashed with scrypt, in a session cookie
-   the page can't read). Each account has its own store: everything the dashboard saves is kept in this browser under
-   the account that is signed in (see installAccounts in demoSandbox.ts) and also sent to the server (serverSync.ts),
-   so signing up starts an empty store, and logging in, on any device and days later, brings that store back.
+   the page can't read). Each account has its own store there: the pages read it and send each change to it
+   (store/memory.ts), and keep none of it in this browser.
 
    The pages only call createAccount, logIn and logOut, and syncOnOpen runs on every page. */
 
 export type PublicAccount = { email: string; name: string; phone: string };
-type Reply = { result?: string; account?: PublicAccount; data?: Record<string, string>; rev?: number; versions?: Record<string, string>; reason?: string; since?: string | null; email?: string; to?: string; method?: string; by?: string; instead?: boolean; sent?: boolean; why?: string; pending?: boolean };
+type Reply = { result?: string; account?: PublicAccount; reason?: string; since?: string | null; email?: string; to?: string; method?: string; by?: string; instead?: boolean; sent?: boolean; why?: string; pending?: boolean; long?: boolean };
 
 /* Kept for this tab, as the sign-up form does, so setup and settings can show the account's name, email and number */
 function rememberProfile(a: PublicAccount) {
   try {
-    sessionStorage.setItem("seen-account-phone", a.phone);
-    sessionStorage.setItem("seen-account-profile", JSON.stringify(a));
+    pageTab.setItem("seen-account-phone", a.phone);
+    pageTab.setItem("seen-account-profile", JSON.stringify(a));
   } catch {
     /* storage blocked */
   }
 }
 
-/* Whether this tab was signed in to an account: its profile is kept here from the sign-in until a log out (forgetProfile).
+/* Whether this tab was signed in to an account (accountMarks.ts tabHadAccount): its profile is kept here from the sign-in until a log out (forgetProfile).
    A sign-out the merchant did not choose forgets the profile too (forgetAccount.ts: it is his name, email and number),
    and leaves only this mark, which names nobody */
-const HAD_ACCOUNT = "bastah-had-account";
-function tabHadAccount(): boolean {
-  try {
-    return sessionStorage.getItem("seen-account-profile") !== null || sessionStorage.getItem(HAD_ACCOUNT) === "1";
-  } catch {
-    return false;
-  }
-}
 function markTabHadAccount() {
   try {
-    if (tabHadAccount()) sessionStorage.setItem(HAD_ACCOUNT, "1");
+    if (tabHadAccount()) pageTab.setItem(HAD_ACCOUNT, "1");
   } catch {
     /* storage blocked */
   }
 }
 
+/* The profile this tab keeps of its account */
+function tabProfile(): Partial<PublicAccount> | null {
+  try {
+    return JSON.parse(pageTab.getItem("seen-account-profile") ?? "null") as Partial<PublicAccount> | null;
+  } catch {
+    return null;
+  }
+}
 /* The email of the account this tab's profile names (the browser may no longer name one) */
 function profileEmail(): string {
-  try {
-    const p = JSON.parse(sessionStorage.getItem("seen-account-profile") ?? "null") as { email?: unknown } | null;
-    return typeof p?.email === "string" ? p.email : "";
-  } catch {
-    return "";
-  }
+  const email = tabProfile()?.email;
+  return typeof email === "string" ? email : "";
 }
 
 /* A log out forgets the profile, so this tab no longer names the account (tabHadAccount) */
 function forgetProfile() {
   try {
-    sessionStorage.removeItem("seen-account-phone");
-    sessionStorage.removeItem("seen-account-profile");
-    sessionStorage.removeItem(HAD_ACCOUNT);
+    pageTab.removeItem("seen-account-phone");
+    pageTab.removeItem("seen-account-profile");
+    pageTab.removeItem(HAD_ACCOUNT);
   } catch {
     /* storage blocked */
   }
 }
 
-/** A call to the server: its answer, or null when it could not be reached */
+/** A call to the server: its answer, or null when it could not be reached. A change goes as every page's does
+    (sendChange.ts): pressed twice it is sent once. */
 async function call(path: string, method: "GET" | "POST", body?: unknown): Promise<{ status: number; reply: Reply } | null> {
+  if (method === "POST") {
+    const r = await sendChange(path, method, body, { wait: 15_000 });
+    return r.status ? { status: r.status, reply: (r.data ?? {}) as Reply } : null;
+  }
   try {
     const r = await fetch(path, {
-      method,
       credentials: "same-origin",
-      headers: body ? { "Content-Type": "application/json" } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
       signal: timeoutSignal(15_000),
     });
     return { status: r.status, reply: ((await r.json().catch(() => ({}))) ?? {}) as Reply };
@@ -84,42 +89,30 @@ async function call(path: string, method: "GET" | "POST", body?: unknown): Promi
   }
 }
 
-/* This tab has the store as the server has it */
-const SYNCED = "bastah-synced";
-const markSynced = () => {
-  try {
-    sessionStorage.setItem(SYNCED, "1");
-  } catch {
-    /* storage blocked */
+/* A step of signing in or up whose answer got lost may have been done: its code is used then, or its account made, and the
+   same step again would hear "wrong code" or "taken" about itself. (Those routes keep no answers for a repeat, as
+   server/onceKey.ts does: an answer without its cookie would sign nobody in.) So a refusal after a lost answer first asks
+   who is signed in here. `lost`: that answer was lost; `account`: signed in as `email` now (null: anyone, for a step
+   whose own waiting sign-in already took the place of any other session). */
+const unanswered = new Set<string>();
+async function step(path: string, body: unknown, email: string | null): Promise<{ status: number; reply: Reply; lost: boolean } | null> {
+  const r = await call(path, "POST", body);
+  if (!r || r.status >= 500) {
+    unanswered.add(path);
+    return r && { ...r, lost: false };
   }
-};
-
-/* The server's copy of the store, except the keys this browser has a change of that the server has not confirmed yet
-   (serverSync.ts outbox): the server's value of those is older, so this browser's stays */
-function serverCopyKeeping(server: Record<string, string>, keep: Set<string>): Record<string, string> {
-  const local = accountData();
-  const out = { ...server };
-  keep.forEach((k) => {
-    if (k in local) out[k] = local[k];
-    else delete out[k];
-  });
-  return out;
+  const lost = unanswered.delete(path);
+  if (!lost || r.status < 300) return { ...r, lost };
+  const me = await call("/api/auth/me", "GET");
+  const mine = me?.status === 200 && me.reply.result === "ok" && !!me.reply.account && (email === null || me.reply.account.email.toLowerCase() === email.trim().toLowerCase());
+  return mine ? { ...me!, lost } : { ...r, lost };
 }
 
-/** The account's store from the server, put into this browser (but for the keys in `keep` and those still waiting to
-    go). False when it could not be loaded. */
-async function loadStore(keep: Set<string> = new Set()): Promise<boolean> {
-  const r = await call("/api/store", "GET");
-  if (r?.status !== 200 || !r.reply.data) return false;
-  const kept = new Set([...Array.from(keep), ...Array.from(waitingKeys())]);
-  replaceAccountData(serverCopyKeeping(r.reply.data, kept));
-  /* the versions of the lists just taken, which their next save names (serverSync.ts, listMerge.ts) */
-  adoptVersions(r.reply.data, r.reply.versions, kept);
-  /* the products and coupons just taken include the store's orders up to this one (serverSync.ts) */
-  setOnlineRev(r.reply.rev, ONLINE_KEYS.filter((k) => !kept.has(k)));
-  markSynced();
-  return true;
-}
+/* the sign-up's code is a long one, of letters and digits: many were asked for that email (server/longCodes.ts) */
+let signupLong = false;
+/* whose sign-up waits for its code */
+let signupEmail = "";
+export const signupCodeLong = () => signupLong;
 
 /** Signing up, step 1: sends the details. "code": a 6-digit code went to the email, and nothing is made until it is
     typed (signupCode); "ok": made and signed in at once (a server without email). "taken": that email already has an
@@ -128,30 +121,35 @@ async function loadStore(keep: Set<string> = new Set()): Promise<boolean> {
     "locked": too many wrong codes from here this hour, so no code was sent (wait an hour);
     "error": the server could not be reached or refused it. */
 export async function createAccount(a: { email: string; name: string; phone: string; password: string; lang?: "ar" | "en" }): Promise<"ok" | "code" | "taken" | "taken-phone" | "slow-down" | "email-slow-down" | "send-failed" | "locked" | "error"> {
-  const r = await call("/api/auth/signup", "POST", a);
+  signupEmail = a.email;
+  const r = await step("/api/auth/signup", a, a.email);
   const result = r?.reply.result;
+  /* made by the try whose answer was lost (a server without email makes it at once): it is his, with this password */
+  if (result === "taken" && r?.lost && (await logIn(a.email, a.password, a.lang)) === "ok") return "ok";
+  signupLong = r?.reply.long === true;
   if (result === "code" || result === "taken" || result === "taken-phone" || result === "slow-down" || result === "email-slow-down" || result === "send-failed" || result === "locked") return result;
   if (result !== "ok" || !r?.reply.account) return "error";
   madeAccount(r.reply.account);
   return "ok";
 }
 
-/* the brand-new account is this tab's now */
-function madeAccount(account: PublicAccount) {
-  dropSaves({ keepOutbox: true });
+/* This tab is the account's from here on: its pages read its store by themselves (store/memory.ts) */
+function enter(email: string) {
   dropPendingLogOut();
+  dropOtherDevice();
   /* a real account now: no longer a guest (guest.ts) */
   endGuest();
   const before = signedInAs() ?? (profileEmail() || null);
-  signInAs(account.email);
-  /* a new account starts with an empty store, even if this browser kept something under the same email before, and no
-     account's unsent changes from before are sent under it */
-  forgetOutboxes(null);
-  forgetOtherAccounts(account.email, before);
-  replaceAccountData({});
-  setOnlineRev(0);
-  markSynced();
+  /* signing in loads no page: what the session before stopped goes on */
+  leaving = false;
+  sendAgain();
+  signInAs(email);
+  /* nothing another account left here stays (signed out without a log out: forgetAccount.ts) */
+  forgetOtherAccounts(email, before);
   watchSession();
+}
+function madeAccount(account: PublicAccount) {
+  enter(account.email);
   askTwoStep();
 }
 
@@ -170,7 +168,7 @@ export const madeProfile = () => lastMade;
 
 /** Signing up, step 2: the code from the email. "ok": the account is made and signed in. */
 export async function signupCode(code: string): Promise<CodeAnswer> {
-  const r = await call("/api/auth/signup/code", "POST", { code });
+  const r = await step("/api/auth/signup/code", { code }, signupEmail);
   if (r?.reply.result !== "ok" || !r.reply.account) return codeAnswer(r?.reply.result);
   lastMade = r.reply.account;
   madeAccount(r.reply.account);
@@ -181,12 +179,15 @@ export async function signupCode(code: string): Promise<CodeAnswer> {
     loaded again during the code step, which comes back with no new code sent */
 export async function signupWaiting(): Promise<string | null> {
   const r = await call("/api/auth/signup/code", "GET");
-  return r?.status === 200 && r.reply.pending === true && typeof r.reply.email === "string" && r.reply.email ? r.reply.email : null;
+  signupLong = r?.reply.long === true;
+  if (r?.status !== 200 || r.reply.pending !== true || typeof r.reply.email !== "string" || !r.reply.email) return null;
+  return (signupEmail = r.reply.email);
 }
 
 /** A new sign-up code (the one before stops working) */
 export async function signupResend(lang: "ar" | "en"): Promise<CodeAnswer> {
   const r = await call("/api/auth/signup/code", "POST", { resend: true, lang });
+  if (r?.reply.result === "ok") signupLong = r.reply.long === true;
   return r?.reply.result === "ok" ? "ok" : codeAnswer(r?.reply.result);
 }
 
@@ -238,7 +239,7 @@ export async function logIn(id: string, password: string, lang?: "ar" | "en"): P
   if (result === "wrong" || result === "slow-down" || result === "suspended" || result === "code") return result;
   if (result === "error" && r && r.status >= 500) return "server";
   if (result !== "ok" || !r?.reply.account) return "error";
-  if (!(await signedIn(r.reply.account))) return "error";
+  signedIn(r.reply.account);
   askTwoStep();
   return "ok";
 }
@@ -246,52 +247,17 @@ export async function logIn(id: string, password: string, lang?: "ar" | "en"): P
 /** The 6-digit code emailed for 2-step sign-in (or a recovery code), after logIn answered "code". "gone": more than 15
     minutes went by (sign in again); "too-many" / "locked" / "slow-down": too many wrong codes. */
 export async function logInCode(code: string): Promise<CodeAnswer> {
-  const r = await call("/api/auth/totp", "POST", { code });
+  const r = await step("/api/auth/totp", { code }, null);
   const result = r?.reply.result;
   if (result !== "ok" || !r?.reply.account) return codeAnswer(result);
-  if (!(await signedIn(r.reply.account))) return "error";
+  signedIn(r.reply.account);
   return "ok";
 }
 
-/* False when the store could not be brought here: the sign-in does not hold (see below) */
-async function signedIn(a: PublicAccount): Promise<boolean> {
+function signedIn(a: PublicAccount) {
   forgetSuspension();
-  dropPendingLogOut();
-  /* a real account now: no longer a guest (guest.ts) */
-  endGuest();
-  /* this page's waiting changes were whoever was signed in before: forgotten here (their outbox is decided below) */
-  dropSaves({ keepOutbox: true });
-  const before = signedInAs() ?? (profileEmail() || null);
-  signInAs(a.email);
-  /* changes this same account left unsent in this browser (the page closed, or its session ended) go first, now that
-     the session is its own, so the copy loaded next has them; any other account's are dropped, never sent */
-  forgetOutboxes(a.email);
-  /* and nothing else another account left here either (signed out without a log out: forgetAccount.ts) */
-  forgetOtherAccounts(a.email, before);
+  enter(a.email);
   rememberProfile(a);
-  resumeSaves();
-  const keep = waitingKeys();
-  if (keep.size) await flushSaves();
-  /* Changes that still could not go keep this browser's value. This browser keeps no copy of the store once signed out
-     (forgetAccount.ts), so the sign-in holds only once the store is here: a page opening on an empty copy saves its
-     empty list, which would go over the server's store. Tried twice; otherwise this browser is signed out again, what
-     could not go stays in the outbox for the next try, and the sign-in form says the server could not be reached. */
-  if (!(await loadStore(keep)) && !(await loadStore(keep))) {
-    dropSaves({ keepOutbox: true });
-    releaseTab(true);
-    signInAs(null);
-    forgetProfile();
-    /* the session the server just made is ended on the next page load (told now, its answer could land after the
-       next sign-in and end that one); a sign-in before then takes its place */
-    try {
-      localStorage.setItem(LOGOUT_PENDING, "1");
-    } catch {
-      /* storage blocked */
-    }
-    return false;
-  }
-  watchSession();
-  return true;
 }
 
 /* Just signed in or up without 2-step codes: the first page asks to turn them on, before the setup steps, once per
@@ -301,31 +267,36 @@ export const TWO_STEP_ASK = "bastah-2fa-ask";
 export const TWO_STEP_BACK = "bastah-2fa-back";
 function askTwoStep() {
   try {
-    sessionStorage.setItem(TWO_STEP_ASK, "1");
+    pageTab.setItem(TWO_STEP_ASK, "1");
     /* (a tab's mark from before 15 Dec 2026, when a new account was not asked in its first minutes) */
-    sessionStorage.removeItem("bastah-2fa-new");
+    pageTab.removeItem("bastah-2fa-new");
   } catch {
     /* storage blocked */
   }
 }
 
-/** Before a log out (LogOut.tsx): sends everything of the account still waiting to go and waits for it, at most `waitMs`
-    (a slow connection never holds the log out: what is still on its way goes on by itself, and he is asked). `saved`:
-    none is left (false: some could not go, or not yet, and a log out now loses them); `drafts`: the account's support
-    ticket drafts in this browser, which a log out removes (they are never sent to Bastah, see ticketDrafts.ts). */
-export async function readyToLogOut(waitMs = 5_000): Promise<{ saved: boolean; drafts: number }> {
-  if (!signedInAs()) return { saved: true, drafts: 0 };
+/** Before a log out (LogOut.tsx): waits for the changes on their way, at most `waitMs` (a slow connection never holds the
+    log out: he is asked). `saved`: each of them was answered (false: `going`, one still is not, or one had no answer, and
+    a log out now loses it); `drafts`: the account's support ticket drafts in this browser, which a log out removes (they
+    are never sent to Bastah, see ticketDrafts.ts). */
+export async function readyToLogOut(waitMs = 5_000): Promise<{ saved: boolean; going: boolean; drafts: number }> {
+  if (!signedInAs()) return { saved: true, going: false, drafts: 0 };
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<boolean>((r) => (timer = setTimeout(() => r(false), waitMs)));
-  const saved = await Promise.race([sendAllWaiting(), late]);
+  const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), waitMs)));
+  /* an Undo still running puts something back: it ends first, so its change is waited for too */
+  const answered = Promise.all([callsDone(), undosDone().then(() => Promise.all([changesDone(), callsDone()]))]);
+  const saved = await Promise.race([answered.then((all) => all.flat().every(Boolean)), late]);
   clearTimeout(timer);
-  return { saved, drafts: signedInAs() ? loadDrafts().length : 0 };
+  return { saved: saved === true, going: saved === null, drafts: signedInAs() ? loadDrafts().length : 0 };
 }
 
 /** Logging out, chosen by the merchant (after readyToLogOut, and his answer when something could not be saved): the
-    session ends and this browser forgets the account: its store, its unsent changes, its drafts and this tab's notes of
-    it (forgetAccount.ts). The store comes back from the server at the next sign-in, here or anywhere. */
+    session ends and this browser forgets the account: its unsent work, its drafts and this tab's notes of it
+    (forgetAccount.ts). The store is on the server, for the next sign-in, here or anywhere. */
 export async function logOut(): Promise<void> {
+  /* in the tour it only ends the tour: the account signed in here for real is not the tour's to sign out. He is back in his
+     own dashboard then, and sees that he is still signed in. */
+  if (demoActive()) return endDemo(browserAccount() ? "/dashboard" : "/");
   forgetSuspension();
   /* a guest's log out ends guest mode: the dashboard sends him to sign in again (guest.ts). Before anything is awaited,
      so the guest button, which logs out first, sets its mark only after this. */
@@ -333,17 +304,13 @@ export async function logOut(): Promise<void> {
   const email = signedInAs();
   /* sends held for Undo as he logs out go as their pages close, for nobody by then (see forgetHeldSince) */
   const held = heldForNobody();
-  /* nothing more is sent: what was waiting went (readyToLogOut), or he chose to leave it */
-  dropSaves();
+  /* a page still closing sends nothing more, nor writes into the store a guest keeps in this browser: until the next
+     sign-in, or the guest button (SignupForm.tsx) */
+  if (email) stopSending();
   /* another tab of this account may take over at once; the tab lease cookies go with the account (oneTab.ts) */
   releaseTab(true);
   signInAs(null);
   forgetProfile();
-  try {
-    sessionStorage.removeItem(SYNCED);
-  } catch {
-    /* storage blocked */
-  }
   if (!email) return;
   forgetAccount(email, { keepUnsent: false });
   /* the dashboard's pages close after this, and a request still on its way may answer meanwhile (a send held for Undo
@@ -351,7 +318,7 @@ export async function logOut(): Promise<void> {
      forgotten too, unless the same account signed in again by then, in this tab or another (the browser's own mark) */
   setTimeout(() => {
     forgetHeldSince(held);
-    if (signedInAs() !== email && storedValue("local", ACCOUNT_MARK) !== email) forgetAccount(email, { keepUnsent: false });
+    if (signedInAs() !== email && browserAccount() !== email) forgetAccount(email, { keepUnsent: false });
   }, 4_000);
   /* at most 5 s: the browser has already forgotten the account, and a log out the server has not heard of yet is told
      later (endServerSession) */
@@ -362,7 +329,6 @@ export async function logOut(): Promise<void> {
    which the page can't read or remove, would still open the store on the server for whoever uses this browser next.
    A mark that names nobody is kept until it is told: when the connection comes back, and on the next page load
    (syncOnOpen). A sign-in here drops it: its new session takes the cookie's place. */
-const LOGOUT_PENDING = "bastah-logout-pending";
 async function endServerSession() {
   /* kept before asking: the page may close before the answer comes */
   try {
@@ -371,9 +337,9 @@ async function endServerSession() {
     /* storage blocked */
   }
   const r = await call("/api/auth/logout", "POST");
-  /* told (or there was no session): done. No answer, the server failing, or too many requests: later (the mark stays,
+  /* told (or there was no session): done. No answer, or any other (signedOut.ts): later (the mark stays,
      unless a sign-in here dropped it meanwhile: its own session counts then) */
-  if (r && r.status < 500 && r.status !== 429 && r.status !== 408) dropPendingLogOut();
+  if (sessionOver(r)) dropPendingLogOut();
   else window.addEventListener("online", () => void tellPendingLogOut(), { once: true });
 }
 async function tellPendingLogOut() {
@@ -396,64 +362,90 @@ const dropPendingLogOut = () => {
    The session cookie and the signed-in account (demoSandbox.ts keeps it under "bastah-account") are the browser's,
    shared by all its tabs. When another tab signs out or in as someone else, or the server answers "signed out", this
    tab stops saving at once (the cookie may now be another account's) and leaves for the sign-in page: it never shows
-   an empty store, nor saves the old account's data under the new session. What it still had waiting stays in that
-   account's outbox (serverSync.ts) and goes when the same account signs in again here (signedIn). */
+   an empty store, nor saves the old account's data under the new session. Work his pages had not sent stays in this
+   browser for the same account (store/unsent.ts). */
 
-/** Set in sessionStorage when a tab was sent to sign in because its session ended: the sign-in page says so (SaveNotice.tsx) */
-export const SIGNED_OUT_NOTE = "bastah-signed-out";
-/* the note's value when the tab was signed out because the account was signed in on another device */
-export const SIGNED_OUT_ELSEWHERE = "elsewhere";
-const ACCOUNT_MARK = "bastah-account";
+/* The account the browser is signed in to now, whichever tab did it. Null: none, or storage blocked. */
+function browserAccount(): string | null {
+  try {
+    return localStorage.getItem(ACCOUNT_MARK);
+  } catch {
+    return null;
+  }
+}
+/* When this browser was signed out by another device: the first tab to hear of it signs the whole browser out, and the
+   others (and a tab opened later) say the same reason. Names nobody; a sign-in here drops it, and it counts for a day,
+   as the server's answer does. */
+const OTHER_DEVICE = "bastah-other-device";
+const noteOtherDevice = () => {
+  try {
+    localStorage.setItem(OTHER_DEVICE, String(Date.now()));
+  } catch {
+    /* storage blocked */
+  }
+};
+const dropOtherDevice = () => {
+  try {
+    localStorage.removeItem(OTHER_DEVICE);
+  } catch {
+    /* storage blocked */
+  }
+};
+const otherDeviceLately = () => {
+  try {
+    return Date.now() - Number(localStorage.getItem(OTHER_DEVICE) ?? 0) < 24 * 60 * 60_000;
+  } catch {
+    return false;
+  }
+};
+/* the note for the sign-in page this tab is about to open */
+function noteWhySignedOut(otherAccount = false) {
+  try {
+    pageTab.setItem(SIGNED_OUT_NOTE, otherAccount ? SIGNED_OUT_OTHER_ACCOUNT : otherDeviceLately() ? SIGNED_OUT_OTHER_DEVICE : "1");
+  } catch {
+    /* storage blocked */
+  }
+}
+const byOtherDevice = (r: { status: number; reply: Reply } | null) => r?.status === 401 && r.reply.result === "other-device";
 
 /* A page of the dashboard: the ones a signed-out tab must not stay on (the public website is not: safe.ts isSitePage) */
 const onDashboard = (path: string) => !isSitePage(path) && path !== SUSPENDED_PATH && !path.startsWith("/signup") && !path.startsWith("/demo") && !path.startsWith("/diwan");
 
 let leaving = false;
-/* elsewhere: the account was signed in on another device (one device at a time: server/auth.ts), said on the sign-in page */
-function leaveForSignIn(elsewhere = false) {
+/* otherDevice: the server said the account was signed in on another device */
+function leaveForSignIn(otherDevice = false) {
   if (leaving) return;
   leaving = true;
-  stopSaves();
-  let mark: string | null = null;
-  try {
-    mark = localStorage.getItem(ACCOUNT_MARK);
-  } catch {
-    /* storage blocked */
-  }
+  /* before the browser is signed out below, which its other tabs hear of at once */
+  if (otherDevice) noteOtherDevice();
+  stopSending();
+  const mark = browserAccount();
   /* the browser still names this account, or none (another tab of it signed out): it is signed out for every tab, and
      this browser keeps only what the account had not sent yet, for its next sign-in here (forgetAccount.ts). Another
-     account's sign-in is left alone: that sign-in forgets this one (forgetOtherAccounts). */
+     account's sign-in is left alone: that sign-in forgot this one (forgetOtherAccounts), but this tab's own notes of it. */
   const mine = signedInAs() ?? profileEmail();
-  if (mine && (mark === null || mark === mine)) {
-    /* the pages keep their unsaved work first, as before a hand-over (oneTab.ts): the designer's goes in as its draft,
-       which waits in the outbox with the rest (kept below) and opens again, still unsaved, after signing in here */
+  const other = !!mine && mark !== null && mark !== mine;
+  if (mine && !other) {
+    /* the pages keep their unsaved work first, as before a hand-over (oneTab.ts): the designer opens on it again, still
+       unsaved, after signing in here */
     keepUnsavedWork();
     /* none: this tab still goes by the account until it has left, so a ticket being written as its page closes is kept
-       as the account's draft, never left for nobody; but its pages keep none of the store's data any more (a list saved
-       again as it closes, read from the copy just emptied, would be sent over the server's: demoSandbox.ts freezeAccount) */
+       as the account's draft, never left for nobody */
     if (mark !== null) {
       signInAs(null);
       releaseTab(true);
     }
     markTabHadAccount();
-    forgetAccount(mine, { keepUnsent: true });
   }
-  /* still going by the account (signed out, or another account signed in, in another tab): its pages write none of its
-     store back here while this tab leaves */
-  if (signedInAs()) freezeAccount();
+  if (mine) forgetAccount(mine, { keepUnsent: true });
   try {
     sessionStorage.removeItem("seen-signed-in");
-    sessionStorage.removeItem(SYNCED);
   } catch {
     /* storage blocked */
   }
   const path = window.location.pathname;
   if (onDashboard(path)) {
-    try {
-      sessionStorage.setItem(SIGNED_OUT_NOTE, elsewhere ? SIGNED_OUT_ELSEWHERE : "1");
-    } catch {
-      /* storage blocked */
-    }
+    noteWhySignedOut(other);
     window.location.replace(signInPage());
   } else if (path === "/") window.location.reload();
 }
@@ -463,6 +455,12 @@ function leaveForSignIn(elsewhere = false) {
 function signInPage(): string {
   const { pathname, search } = window.location;
   return pageAccess(pathname, search) === "merchant" ? signInAddress(`${pathname}${search}`) : "/signup";
+}
+
+/* The session is still this tab's account's after all: it sends again, and what its pages asked for meanwhile is read */
+function goOn() {
+  sendAgain();
+  void reload();
 }
 
 /* Asks the server whose session this browser has, and leaves when it is not this tab's account any more. `lost`: a save
@@ -479,80 +477,77 @@ async function checkSession(lost = false) {
   asking = false;
   if (leaving) return;
   if (signedInAs() !== email) {
-    /* this tab took the account's new email meanwhile (Settings.tsx) and the session is that account's: what stopped
-       waits in the outbox and goes now */
+    /* this tab took the account's new email meanwhile (Settings.tsx) and the session is that account's */
     const now = signedInAs();
-    if (lost && now && me?.status === 200 && me.reply.account?.email === now) {
-      dropSaves({ keepOutbox: true });
-      resumeSaves();
-    }
+    if (lost && now && me?.status === 200 && me.reply.account?.email === now) goOn();
     return;
   }
   const suspension = me ? asSuspension(me.reply) : null;
   if (suspension) {
     /* the store's own page says why (it signs the tab out, see syncOnOpen) */
-    stopSaves();
+    stopSending();
     rememberSuspension(suspension);
     if (window.location.pathname !== SUSPENDED_PATH) window.location.href = SUSPENDED_PATH;
     return;
   }
-  if (me && me.status === 200 && me.reply.account?.email === email) {
-    /* still (or again) this account's: what stopped waits in the outbox and goes now */
-    if (lost) {
-      dropSaves({ keepOutbox: true });
-      resumeSaves();
-    }
+  if (me?.status === 200 && (me.reply.account?.email === email || movedTo(email, me.reply.account))) {
+    /* still (or again) this account's */
+    if (lost) goOn();
     return;
   }
   /* can't tell (offline, the server restarting): carry on, unless a save was just refused for it */
   if (!lost && (!me || (me.status !== 401 && me.status !== 200))) return;
-  leaveForSignIn(me?.status === 401 && (me.reply as { why?: unknown }).why === "elsewhere");
+  leaveForSignIn(byOtherDevice(me));
+}
+
+const digitsOf = (v: unknown) => (typeof v === "string" ? v.replace(/\D/g, "") : "");
+/* The same account under its new email: this tab goes by it from here on, and so does what this browser keeps for it */
+function takeNewEmail(mine: string, account: PublicAccount) {
+  signInAs(account.email, { renamed: true });
+  renameKept(mine, account.email);
+  /* the settings page and setup show the profile's */
+  try {
+    pageTab.setItem("seen-account-profile", JSON.stringify({ ...(tabProfile() ?? account), email: account.email }));
+  } catch {
+    /* storage blocked */
+  }
+}
+/* The session names another email than this tab. With this tab's own mobile number it is the same account (a mobile belongs
+   to one account only): it moved to its new email, and the answer that said so was lost (Settings.tsx confirmNewEmail). The
+   tab takes the new one, and the same code typed again hears "ok". */
+function movedTo(mine: string, account?: PublicAccount): boolean {
+  const mark = browserAccount();
+  if (!account || (mark !== mine && mark !== account.email)) return false;
+  const phone = digitsOf(tabProfile()?.phone);
+  if (!phone || digitsOf(account.phone) !== phone) return false;
+  takeNewEmail(mine, account);
+  return true;
 }
 
 /* Another tab named a new email for the browser: someone else signed in there, or this same account took a new email
-   in that tab's Settings (confirmNewEmail, which already moved this browser's copy of the store and its waiting changes
-   to the new email). The server tells which: the session gives the new email and this tab's own mobile number (a
-   mobile belongs to one account only), so it is the same account: this tab follows it, still signed in, instead of
+   in that tab's Settings (confirmNewEmail, which already gave what this browser keeps for it the new name). The server
+   tells which: the session gives the new email and this tab's own mobile number (a mobile belongs to one account only), so
+   it is the same account: this tab follows it, still signed in, instead of
    saying it was signed out. A tab that is not the account's active one (oneTab.ts) never asked who it is, but it holds
    nothing and sends nothing, and "Use here" loads it again from the session: it follows whenever the session names the
    new email. Anything else (another account, no answer, a mobile also changed meanwhile): this tab leaves for sign-in,
-   as before. Nothing is sent while the server is asked (a save taken under the old email would be refused as another
+   as before. Nothing is sent while the server is asked (a change named by the old email would be refused as another
    account's). */
-const digitsOf = (v: unknown) => (typeof v === "string" ? v.replace(/\D/g, "") : "");
 async function followOrLeave(mine: string, now: string) {
-  const resume = pauseSaves();
+  const resume = pauseSending();
   try {
-    let profile: Partial<PublicAccount> | null = null;
-    try {
-      profile = JSON.parse(sessionStorage.getItem("seen-account-profile") ?? "null") as Partial<PublicAccount> | null;
-    } catch {
-      /* storage blocked */
-    }
-    const myPhone = digitsOf(profile?.phone);
+    const myPhone = digitsOf(tabProfile()?.phone);
     const idle = tabState() === "inactive";
     const me = myPhone || idle ? await call("/api/auth/me", "GET") : null;
     if (leaving || signedInAs() !== mine) return;
-    let still: string | null = null;
-    try {
-      still = localStorage.getItem(ACCOUNT_MARK);
-    } catch {
-      /* storage blocked */
-    }
     const account = me?.status === 200 ? me.reply.account : undefined;
-    if (still === now && account?.email === now && (myPhone ? digitsOf(account.phone) === myPhone : idle)) {
-      signInAs(now);
-      renameAccount(mine, now);
-      /* this tab's profile names the new email too (the settings page and setup show it) */
-      try {
-        sessionStorage.setItem("seen-account-profile", JSON.stringify(profile ? { ...profile, email: now } : account));
-      } catch {
-        /* storage blocked */
-      }
-      return;
+    if (browserAccount() === now && account?.email === now && (myPhone ? digitsOf(account.phone) === myPhone : idle)) {
+      return takeNewEmail(mine, account);
     }
     leaveForSignIn();
   } finally {
     resume();
+    void reload();
   }
 }
 
@@ -569,12 +564,7 @@ function watchSession() {
   window.addEventListener("storage", (e) => {
     if (e.storageArea !== window.localStorage || (e.key !== ACCOUNT_MARK && e.key !== null)) return;
     const mine = signedInAs();
-    let now: string | null = null;
-    try {
-      now = localStorage.getItem(ACCOUNT_MARK);
-    } catch {
-      return;
-    }
+    const now = browserAccount();
     if (!mine || now === mine || leaving) return;
     /* signed out: nobody is named any more */
     if (!now) return leaveForSignIn();
@@ -587,13 +577,13 @@ function watchSession() {
      tab left open here learns soon that the account was signed in elsewhere, also when it is only being looked at
      (a save would be refused at once anyway) */
   setInterval(() => document.visibilityState === "visible" && recheck(), 60_000);
-  /* a save or load answered "signed out" (serverSync.ts) */
+  /* a read or a change answered "signed out" (session.ts) */
   whenSignedOut(() => void checkSession(true));
+  /* any other change answered "other-device" (sendChange.ts): the page says so now, not at the next look */
+  window.addEventListener(OTHER_DEVICE_EVENT, () => void checkSession(true));
 }
 
-/* Once per tab, when a page opens with an account signed in: checks the session is still good and brings in what the
-   store has on the server, in case it was changed on another device. If anything differs, the page loads again with it,
-   unless only keys an open page takes live differ (serverSync.ts takeLive): those are taken without a reload. */
+/* Once per page load, with an account signed in: checks the session is still good (the pages read the store themselves) */
 let checked = false;
 export async function syncOnOpen() {
   /* Diwan's pages are staff pages: never a merchant's */
@@ -611,121 +601,54 @@ export async function syncOnOpen() {
     /* Nobody was ever signed in here: a dashboard page is for a signed-in merchant only (there is no store of no account
        to show). middleware.ts sends a visitor without a session cookie to sign in before the page is sent; this covers a
        browser that still has the cookie but names no account (its site data cleared). The tour never comes here (it
-       returns above), and it starts only after signing in or as a guest (app/demo). A guest ("Continue without an
+       returns above), and it starts only after signing in or as a guest (app/(merchant)/demo). A guest ("Continue without an
        account", guest.ts) stays: his dashboard is a store kept in this browser only. */
     else if (onDashboard(window.location.pathname) && pageAccess(window.location.pathname, window.location.search) === "merchant" && !isGuest()) {
       leaving = true;
+      if (otherDeviceLately()) noteWhySignedOut();
       window.location.replace(signInPage());
     }
     return;
   }
   watchSession();
-  /* not the account's active Bastah tab (oneTab.ts): it loads and sends nothing until "Use here", which loads it again */
+  /* not the account's active Bastah tab (oneTab.ts): it asks nothing until "Use here", which loads it again */
   if (tabState() === "inactive") return;
   lastCheck = Date.now();
-  /* this tab already has the store as the server has it (then only the session is asked) */
-  let mark: string | null = null;
-  try {
-    mark = sessionStorage.getItem(SYNCED);
-  } catch {
-    /* storage blocked */
-  }
-  /* The merchant reloaded the page: the store may have changed on another device since this tab took it, so it is taken
-     again. Not after the reload made below ("fresh": it already has the server's copy, and a store this browser can't
-     hold whole would reload forever). */
-  let reloaded = false;
-  try {
-    reloaded = (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
-  } catch {
-    /* an older browser: as before, a new tab takes it again */
-  }
-  if (mark === "fresh") markSynced();
-  const done = mark === "fresh" || (mark === "1" && !reloaded);
-  /* taken before asking: a change that lands while the answers come is not in them (the outbox's keys are in it too,
-     which resumeSaves below sends) */
-  const keep = waitingKeys();
-  /* both asked at once, neither needs the other's answer: the store's is used only once the session is known to be
-     this account's (and dropped otherwise) */
-  const [me, r] = await Promise.all([call("/api/auth/me", "GET"), done ? Promise.resolve(null) : call("/api/store", "GET")]);
-  /* the server can't be reached: carry on with this browser's copy */
+  /* what the page needs goes with the check (it names this tab's account, as the page's own asks do; a signed-out tab and
+     a suspended store are given none of it) */
+  askFirst(window.location.pathname);
+  const me = await call("/api/auth/me", "GET");
+  /* the server can't be reached: carry on, the pages say what they can't read */
   if (!me || me.status >= 500 || leaving) return;
   /* Bastah suspended the store while this tab was signed in: the tab is signed out like below, but goes to the page
      that says why rather than to the sign-in form, which would only refuse them */
   const suspension = asSuspension(me.reply);
   if (suspension) {
-    dropSaves();
+    stopSending();
     signInAs(null);
-    /* this browser forgets the store; the outbox was dropped above (a suspended store's saves are refused anyway), so
-       only his ticket drafts stay */
+    /* his unsent work and ticket drafts stay */
     markTabHadAccount();
     forgetAccount(email, { keepUnsent: true });
     try {
       sessionStorage.removeItem("seen-signed-in");
-      sessionStorage.removeItem(SYNCED);
-    } catch {
+      } catch {
       /* storage blocked */
     }
     rememberSuspension(suspension);
     if (window.location.pathname !== SUSPENDED_PATH) window.location.href = SUSPENDED_PATH;
     return;
   }
+  if (me.status === 200 && movedTo(email, me.reply.account)) return goOn();
   if (me.status === 401 || me.reply.account?.email !== email) {
     /* the session ran out or belongs to someone else: sign out here too, and on a dashboard page go sign in again
-       rather than show an empty store. This page's unsent changes stay in the outbox for this account's next sign-in. */
-    dropSaves({ keepOutbox: true });
-    leaveForSignIn();
+       rather than show an empty store */
+    leaveForSignIn(byOtherDevice(me));
     return;
   }
   /* a new tab: the settings page and setup need the profile (an open tab keeps the one it has) */
   try {
-    if (!sessionStorage.getItem("seen-account-profile")) rememberProfile(me.reply.account);
+    if (!pageTab.getItem("seen-account-profile")) rememberProfile(me.reply.account);
   } catch {
     /* storage blocked */
   }
-  /* the session is this account's: changes a page left unsent here go first (serverSync.ts outbox) */
-  resumeSaves();
-  /* This tab has the store as the server has it: pictures still kept inside it (saved before they went to the server as
-     files, or a page background kept only in this browser) are sent now, once. */
-  const pictures = () => void resendOldPictures(accountData());
-  /* not asked for the store on this load: its copy may be older than another device's saves since (only keys the
-     server still has as this browser does are sent) */
-  if (done) return void resendOldPictures(accountData(), { check: true });
-  if (r?.status === 401) return void checkSession(true);
-  if (r?.status !== 200 || !r.reply.data || leaving) return;
-  markSynced();
-  /* the server's copy, but a change this browser has not had confirmed yet is newer: it stays */
-  const kept = new Set([...Array.from(keep), ...Array.from(waitingKeys())]);
-  const local = accountData();
-  const server = serverCopyKeeping(r.reply.data, kept);
-  const same = Object.keys(local).length === Object.keys(server).length && Object.entries(server).every(([k, v]) => local[k] === v);
-  /* either way this browser now holds the server's copy of the products and coupons it took, and so the store orders
-     it includes (serverSync.ts) */
-  setOnlineRev(r.reply.rev, ONLINE_KEYS.filter((k) => !kept.has(k)));
-  /* and the versions of the lists it took, which their next save names (serverSync.ts, listMerge.ts) */
-  adoptVersions(r.reply.data, r.reply.versions, kept);
-  if (same) return pictures();
-  /* Only the products, coupons or the product and order numbers differ (as after an Instagram import, made on the
-     server: server/instagram.ts): taken while the page stays open, as pullOnlineKeys does. Loading the page again for
-     them threw away what the merchant had already done on it meanwhile: a product he pressed opened, and was gone a
-     moment later with the reload. */
-  const changed = Object.fromEntries(
-    Array.from(new Set([...Object.keys(local), ...Object.keys(server)]))
-      .filter((k) => local[k] !== server[k])
-      .map((k) => [k, server[k] ?? null]),
-  );
-  if (takeLive(changed, local)) return pictures();
-  replaceAccountData(server);
-  /* the page loads again with the server's copy: what he did meanwhile and has not saved (the designer opened while this
-     was asked: QA "designer jumped back to the default store mid-edit") is kept first, over that copy, as when another
-     tab takes over (the designer opens on it again, still unsaved) */
-  keepUnsavedWork();
-  /* the reload below has the server's copy: it does not take it again (see `reloaded` above) */
-  try {
-    sessionStorage.setItem(SYNCED, "fresh");
-  } catch {
-    /* storage blocked */
-  }
-  /* what is still on its way is in the outbox and goes on the next load: no "leave site?" for this reload */
-  leaveWithoutAsking();
-  window.location.reload();
 }

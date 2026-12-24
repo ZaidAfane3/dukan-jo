@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CopyGlyph, CopyStatus, CopyWords, copyWords, useCopyFeedback } from "../CopyButton";
 import { Dialog, tell } from "./dialogs";
 import { askOwnPassword, passwordAgainWords } from "./passwordAgain";
-import { Btn, send, useT } from "./ui";
+import { Btn, refusedWords, send, useT } from "./ui";
 
 /* A merchant's contact details stay out of sight on Diwan's cards: a "Contact" button opens them in a small pop-up that
    only lists them; clicking one copies it (no separate write, call, WhatsApp or copy buttons: the owner's call,
@@ -33,14 +33,14 @@ export async function askShopContacts(t: T, shopId: string, known: ContactInfo =
     confirm: t("Show", "إظهار"),
   });
   if (myPassword === null) return null;
-  const r = await send(`/api/diwan/shops/${encodeURIComponent(shopId)}/contacts`, "POST", { myPassword });
+  const r = await send(`/api/diwan/shops/${encodeURIComponent(shopId)}/contacts`, "POST", { myPassword }, { fresh: true });
   if (r.ok && r.data?.result === "ok") return { ...known, owner: known.owner || r.data.owner, email: r.data.email, phone: r.data.phone };
   if (r.status !== 401)
     await tell({
       title: t("Contacts not shown", "لم تظهر بيانات التواصل"),
       body:
         passwordAgainWords(t, r.data, { showing: true }) ??
-        (r.status === 404 ? t("This store was not found.", "لم يُعثر على هذا المتجر.") : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا.")),
+        (r.status === 404 ? t("This store was not found.", "لم يُعثر على هذا المتجر.") : (refusedWords(t, r) ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."))),
     });
   return null;
 }
@@ -124,7 +124,7 @@ export function ContactDialog({ info, onClose }: { info: ContactInfo; onClose: (
   );
 }
 
-/** The contact in a store row (the redesign mock-up's «التواصل» column, html:1312): the mobile hidden as «07••• ••••»
+/** The contact in a store row (the redesign mock-up's «التواصل» column): the mobile hidden as «07••• ••••»
     under a dashed line. A click asks for the staff member's own password (security F08: no list loads a merchant's
     mobile), then shows the number in its place and copies it, the mock-up's click-to-copy. The row's own click (which
     opens the store) is not triggered. */
@@ -149,7 +149,7 @@ export function ContactCell({ shopId, owner }: { shopId: string; owner?: string 
       type="button"
       onClick={(e) => void press(e)}
       disabled={busy}
-      title={shown ? t("Click to copy", "انقر للنسخ") : t("Full number after your password", "يظهر الرقم كاملاً بعد كلمة المرور")}
+      title={shown ? t("Click to copy", "انقر للنسخ") : t("Full number after your password", "يظهر الرقم كاملًا بعد كلمة المرور")}
       className="inline-flex items-center gap-1.5 border-b border-dashed border-dk-muted text-start [cursor:copy] disabled:opacity-60"
     >
       <span dir="ltr">{shown ?? "07••• ••••"}</span>

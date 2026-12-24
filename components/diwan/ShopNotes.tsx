@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { useSaveState } from "../StatefulButton";
+import { useSaid, useSending } from "../useSending";
 import { area, Busy, Empty, LoadMore, SaveBtn, send, useFmt, useMore, useT } from "./ui";
 import { NotesSkeleton } from "./skeletons";
+import { useUnsaved } from "./useUnsaved";
+import { STAFF_TEXT } from "../limits";
 
-/* The team's internal notes about one store (the redesign mock-up's store panel, html:1423 «ملاحظات داخلية»): each a
+/* The team's internal notes about one store («ملاحظات داخلية»): each a
    yellow sticky note with its writer's name after a dash («— رما»), newest first (50 at a time, then «عرض المزيد» /
    "Load more", as Diwan's other long lists), and a box to add one. Only Diwan reads
    them; the merchant never does (app/api/diwan/shops/[id]/notes). A note is written once and stays, like a ticket's
@@ -13,10 +15,10 @@ import { NotesSkeleton } from "./skeletons";
 
 type Note = { id: string; body: string; created_at: string; author: string | null };
 
-const MAX = 1000;
+const MAX = STAFF_TEXT.shopNote;
 
-/** One sticky note, the mock-up's .note (html:336): pale yellow paper, dark yellow words, a soft shadow, tilted a little */
-export function StickyNote({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+/** One sticky note, the mock-up's .note: pale yellow paper, dark yellow words, a soft shadow, tilted a little */
+function StickyNote({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
     <div className={`diwan-note ${className}`}>
       {children}
@@ -29,24 +31,26 @@ export function ShopNotes({ shopId }: { shopId: string }) {
   const f = useFmt();
   const s = useMore<{ rows: Note[]; next: string | null }>(`/api/diwan/shops/${encodeURIComponent(shopId)}/notes`, (d) => (d.next ? `before=${d.next}` : null));
   const [text, setText] = useState("");
-  const [err, setErr] = useState("");
+  const [err, setErr] = useSaid(text);
   /* the note just added, shown at once while the list loads again */
   const [added, setAdded] = useState<Note[]>([]);
-  const saving = useSaveState();
+  const saving = useSending(shopId);
+  useUnsaved(text.trim(), 0, saving.state === "loading", "note");
 
   const add = async () => {
-    const body = text.trim();
-    if (!body || saving.state === "loading") return;
+    const typed = text;
+    const body = typed.trim();
+    if (!body) return;
     setErr("");
-    saving.start();
-    const r = await send(`/api/diwan/shops/${encodeURIComponent(shopId)}/notes`, "POST", { body });
-    saving.finish(r.ok);
+    const r = await saving.send(() => send(`/api/diwan/shops/${encodeURIComponent(shopId)}/notes`, "POST", { body }));
+    if (!r) return;
     if (!r.ok || !r.data?.row) {
       if (r.status !== 401) setErr(t("The note was not saved. Try again.", "لم تُحفظ الملاحظة. حاول مجددًا."));
       return;
     }
-    setText("");
-    setAdded((a) => [r.data.row as Note, ...a]);
+    /* only what was sent goes: words typed since then stay */
+    setText((x) => (x === typed ? "" : x.startsWith(typed) ? x.slice(typed.length).trimStart() : x));
+    setAdded((a) => [r.data.row as Note, ...a.filter((x) => x.id !== r.data.row.id)]);
   };
 
   /* the new ones first, without the ones the fresh list already has */
@@ -67,7 +71,7 @@ export function ShopNotes({ shopId }: { shopId: string }) {
               <span dir="auto" className="whitespace-pre-line break-words">
                 {n.body}
               </span>
-              {n.author && <span className="opacity-75"> — {n.author}</span>}
+              {n.author && <span className="opacity-75"> - <bdi>{n.author}</bdi></span>}
               <span className="mt-1.5 block text-[11px] opacity-60">{f.dateTime(n.created_at)}</span>
             </StickyNote>
           ))}

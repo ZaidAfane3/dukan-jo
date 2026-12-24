@@ -21,13 +21,12 @@ const nextConfig = {
      so local development on http is not affected. No Content-Security-Policy yet: it can break pages (owner's decision). */
   /* old addresses of pages that are gone, so an old link, bookmark or notification still lands somewhere: Bastah no longer
      sells or connects domains ("Store domain" became "Store link", and Diwan's domains queue became the stores list, which
-     shows each store's link), and Diwan's "Plans and payments" became "Payments" (no plans or free trial). Not permanent,
-     so the names stay free to use again. */
+     shows each store's link). Not permanent, so the names stay free to use again (/diwan/plans is a page again since
+     22 Dec 2026). */
   async redirects() {
     return [
       { source: "/domain", destination: "/store-link", permanent: false },
       { source: "/diwan/domains", destination: "/diwan/shops", permanent: false },
-      { source: "/diwan/plans", destination: "/diwan/payments", permanent: false },
       /* Coupons and Free delivery became one page, Discounts (13 Dec 2026): their old addresses open it (a coupon the
          dashboard search links to keeps its ?open=, Next passes the query on) */
       { source: "/marketing/coupons", destination: "/marketing/discounts", permanent: false },
@@ -69,13 +68,13 @@ const nextConfig = {
           },
         ],
       },
-      /* Bastah's own pictures (theme screenshots, the demo stores' photos, payment logos, maps) were sent with
+      /* Bastah's own pictures (theme screenshots, the demo stores' photos, payment logos, maps, the website's pictures) were sent with
          max-age=0, so every page view asked for each again. Browsers keep them a day now and may use a copy up to a week
          old while they check for a newer one. Not "immutable": saved store designs point at /demo/... without a version,
          so a file changed in place must still reach visitors. Files only (a name with an extension): /themes, /themes/mine
          and /demo are pages too, and "/themes/:path*" gave them this day-long caching as well, so a browser could keep
          showing a page from before an update that asks for files the update removed ("This page couldn't load"). */
-      ...["themes", "demo", "logos", "maps"].map((dir) => ({
+      ...["themes", "demo", "logos", "maps", "landing"].map((dir) => ({
         source: `/${dir}/:file(.+\\.\\w+)`,
         headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
       })),
@@ -86,8 +85,8 @@ const nextConfig = {
          Pages only, never files (a last part with an extension): the theme screenshots in /themes and the demo stores'
          photos in /demo are pictures of the public landing page, not private screens. */
       ...["diwan", "dashboard", "onboarding", "orders", "products", "reports", "settings", "design", "themes", "pages", "marketing",
-        "delivery", "store-link", "support", "preview", "store", "demo", "from-bastah", "from-dukkan", "suspended", "unsubscribe", "invoice",
-        /* the Wallet (and /wallet/objection under it) and the dashboard's Store design page, as in app/robots.ts */
+        "delivery", "store-link", "support", "preview", "store", "demo", "from-bastah", "from-dukkan", "suspended", "unsubscribe", "invoice", "return",
+        /* the Wallet and the dashboard's Store design page, as in app/robots.ts */
         "wallet", "store-design"].flatMap((p) =>
         [`/${p}`, `/${p}/:path((?!.*\\.\\w+$).*)`].map((source) => ({ source, headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] })),
       ),

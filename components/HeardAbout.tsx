@@ -10,9 +10,16 @@ import { LIMITS } from "./diwan/platformSettings";
 import { isStaffPage } from "./diwan/nav";
 import { signedInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
-import { popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
+import { onPages, popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
+import { pageLocal, pageTab, type PageStorage } from "./pageStorage";
+import { PopStyle, usePopupKeys } from "./popupOver";
 import { usePrefs } from "./Prefs";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { StatefulButton } from "./StatefulButton";
+import { useSending } from "./useSending";
+import { guideOn } from "./welcomeGuideState";
+import { whyRefused } from "./whyRefused";
+import { DkIcon } from "./dash/Icon";
+import { DK_ICONS } from "./dash/iconData";
 
 /* «كيف سمعت عن بسطة؟» / "How did you hear about Bastah?" (owner, 15 Dec 2026): a small pop-up a new merchant gets once,
    the first time he is signed in, with a few big choices (one tap answers) and «تخطي» / "Skip". Answered or skipped, it
@@ -57,7 +64,6 @@ const words = {
 const LATE = 6000;
 /* pages it never shows on: the designer and the platform tour */
 const NOT_ON = ["/design", "/demo"];
-const notOn = (path: string) => NOT_ON.some((p) => path === p || path.startsWith(`${p}/`));
 
 /* this browser knows the account answered, skipped or was never to be asked: the server is not asked again ("bastah-"
    keys are never synced) */
@@ -68,16 +74,16 @@ const CHECKED = "bastah-heard-checked:";
 /* the same, for when the browser's storage is blocked */
 const settledHere = new Set<string>();
 
-const read = (store: () => Storage, key: string) => {
+const read = (store: PageStorage, key: string) => {
   try {
-    return store().getItem(key) === "1";
+    return store.getItem(key) === "1";
   } catch {
     return false;
   }
 };
-const write = (store: () => Storage, key: string) => {
+const write = (store: PageStorage, key: string) => {
   try {
-    store().setItem(key, "1");
+    store.setItem(key, "1");
   } catch {
     /* storage blocked: settledHere keeps it for this page */
   }
@@ -101,7 +107,7 @@ export function heardAboutPending(): boolean {
   if (typeof window === "undefined" || !onServer()) return false;
   if (isStaffPage(window.location.pathname, window.location.search)) return false;
   const who = signedInAs() ?? "";
-  return !settledHere.has(who) && !read(() => localStorage, DONE + who) && !read(() => sessionStorage, CHECKED + who);
+  return !settledHere.has(who) && !read(pageLocal, DONE + who) && !read(pageTab, CHECKED + who);
 }
 
 /** Settled for this account: `done` for good (this browser remembers it), else for this tab. The ones waiting are told
@@ -111,30 +117,19 @@ function settle(done: boolean) {
   if (settledHere.has(who)) return;
   settledHere.add(who);
   if (known?.who === who) known = null;
-  write(() => (done ? localStorage : sessionStorage), (done ? DONE : CHECKED) + who);
+  write(done ? pageLocal : pageTab, (done ? DONE : CHECKED) + who);
   flushSync(() => {
     for (const f of [...waiting]) f();
   });
 }
 
-/* the menu's two-tone megaphone (Dark line, its body in Lavender tint, no tile; same drawing as Campaigns.tsx), owner 15 Dec 2026:
-   decoration only */
-const MEGAPHONE_BODY = "M16 5.5C17.42 4.886 18.788 4.02 20 3.214C20.186 3.095 20.407 3.022 20.638 3.004C20.869 2.986 21.101 3.024 21.309 3.113C21.517 3.202 21.691 3.339 21.813 3.508C21.935 3.677 22 3.872 22 4.071V17.429C22 17.628 21.935 17.823 21.813 17.992C21.691 18.161 21.517 18.298 21.309 18.387C21.101 18.476 20.869 18.516 20.638 18.496C20.407 18.478 20.186 18.405 20 18.286C18.788 17.48 17.42 16.614 16 16C14.849 15.4 13.664 15 12.5 15H5C3.34315 15 2 13.6569 2 12V9.5C2 7.84315 3.34315 6.5 5 6.5H12.5C13.664 6.5 14.849 6.1 16 5.5Z";
-function MegaphoneIcon() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="var(--icon-line)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d={MEGAPHONE_BODY} fill="var(--icon-tint)" stroke="none" />
-      <path d={`${MEGAPHONE_BODY}M10 15V19C10 20.1046 9.10457 21 8 21C6.2 21 5.5 18.5 5.5 15M16 5.5V16`} />
-    </svg>
-  );
-}
-
-/* the same megaphone, huge, behind the page: its body in Lavender tint, its line Lavender (decoration only) */
+/* the menu's megaphone, huge, behind the page: its body in Lavender tint, its line Lavender (decoration only) */
+const [MEGAPHONE_BODY, MEGAPHONE] = [DK_ICONS.mega.t[1].d, DK_ICONS.mega.p[0][1].d];
 function BigMegaphone() {
   return (
     <svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="rgb(var(--lavender))" strokeWidth="0.6" strokeLinecap="round" strokeLinejoin="round">
       <path d={MEGAPHONE_BODY} fill="rgb(var(--lavender-tint))" stroke="none" />
-      <path d={`${MEGAPHONE_BODY}M10 15V19C10 20.1046 9.10457 21 8 21C6.2 21 5.5 18.5 5.5 15M16 5.5V16`} />
+      <path d={MEGAPHONE} />
     </svg>
   );
 }
@@ -144,15 +139,17 @@ export function HeardAbout() {
   const w = words[lang];
   const [ask, setAsk] = useState<Ask | null>(null);
   /* the choice being sent (its buttons wait), "other" while his own words are open, and a save that failed */
-  const [sending, setSending] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [otherOpen, setOtherOpen] = useState(false);
   const [note, setNote] = useState("");
-  const [failed, setFailed] = useState(false);
-  const button = useSaveState();
+  const [failed, setFailed] = useState("");
   const box = useRef<HTMLDivElement>(null);
   /* whether this one holds the tab's pop-up place (read when the page goes away, after the state may have moved on) */
   const holds = useRef({ on: false });
   const pathname = usePathname();
+  /* one answer at a time: Esc or «تخطي» while an answer is on its way sends nothing more */
+  const form = useSending(pathname);
+  const sending = form.busy ? picked : null;
   const here = useRef(pathname);
   useEffect(() => {
     here.current = pathname;
@@ -161,7 +158,8 @@ export function HeardAbout() {
   /* a layout effect: the pop-up place is taken before the other pop-ups' turn, as the page opens */
   useLayoutEffect(() => {
     const path = pathname || window.location.pathname;
-    if (!heardAboutPending() || notOn(path) || popupSlot.open) return;
+    /* (the welcome guide is open: asked on a page that opens after it) */
+    if (!heardAboutPending() || onPages(path, NOT_ON) || popupSlot.open || guideOn()) return;
     const who = signedInAs() ?? "";
     popupSlot.open = true;
     const h = holds.current;
@@ -218,55 +216,34 @@ export function HeardAbout() {
   };
 
   const answer = async (choice: string) => {
-    if (sending) return;
-    setSending(choice);
-    setFailed(false);
-    if (choice === "other") button.start();
-    const r = await merchantCall("/api/account/heard-about", "POST", { choice, ...(choice === "other" && note.trim() ? { note: note.trim() } : {}) });
-    setSending(null);
-    if (choice === "other") button.finish(r?.status === 200);
+    const from = here.current;
+    const r = await form.send(async () => {
+      setPicked(choice);
+      setFailed("");
+      const said = await merchantCall("/api/account/heard-about", "POST", { choice, ...(choice === "other" && note.trim() ? { note: note.trim() } : {}) });
+      /* he opened another page meanwhile: kept all the same, so it is not asked there. The place is freed only when this
+         one holds it there: another pop-up may have it by now */
+      if (said?.status === 200 && here.current !== from) {
+        if (holds.current.on) close(true);
+        else settle(true);
+      }
+      return said;
+    });
+    if (r === undefined) return;
     if (r?.status === 200) return close(true);
     /* Diwan switched it off meanwhile, or signed out: nothing more to ask in this tab */
     if (r && (r.status === 403 || r.status === 401)) return close(false);
     /* a skip the server could not keep (offline, busy, too many requests): it goes all the same, for this tab only, and
        is asked again at the next sign-in, so it never stays over the page. An answer stays open, to try again */
     if (choice === "skip") return close(false);
-    setFailed(true);
+    setFailed(whyRefused(lang, r) || w.failed);
   };
 
   /* while it is open: Esc is "Skip", Tab stays inside it, the page under it does not scroll, and the focus comes back */
-  useEffect(() => {
-    if (!ask) return;
-    const before = document.activeElement as HTMLElement | null;
-    const focusables = () => Array.from(box.current?.querySelectorAll<HTMLElement>("button:not([disabled]), input") ?? []);
-    focusables()[0]?.focus({ preventScroll: true });
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        return void answer("skip");
-      }
-      if (e.key !== "Tab") return;
-      const f = focusables();
-      if (!f.length) return;
-      const first = f[0], last = f[f.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", key);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", key);
-      document.body.style.overflow = overflow;
-      before?.focus?.({ preventScroll: true });
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ask]);
+  usePopupKeys(box, ask, (e) => {
+    e.preventDefault();
+    void answer("skip");
+  });
 
   if (!ask) return null;
   const choice = (id: string, label: string, wide = false) => (
@@ -287,7 +264,7 @@ export function HeardAbout() {
   const all = [...ask.choices.map((c) => ({ id: c.id, label: lang === "ar" ? c.ar : c.en })), ...(ask.other ? [{ id: "other", label: w.other }] : [])];
   return (
     /* the whole page, not a pop-up (owner, 16 Dec 2026), with a huge megaphone behind it; same questions and rules */
-    <div data-dukkan-popup data-heard-about className="fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden bg-page">
+    <div data-bastah-popup data-heard-about className="fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden bg-page">
       <div aria-hidden className="pointer-events-none fixed -bottom-[12vh] -end-[10vw] h-[95vh] w-[95vh] opacity-[0.16] rtl:-scale-x-100">
         <BigMegaphone />
       </div>
@@ -301,7 +278,7 @@ export function HeardAbout() {
           aria-describedby="heard-about-sub"
           className="dash dk-pop m-auto w-full max-w-xl py-10 text-fg"
         >
-        <MegaphoneIcon />
+        <DkIcon name="mega" size={40} />
         <h2 id="heard-about-title" className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">
           {w.title(brandName(lang))}
         </h2>
@@ -327,14 +304,15 @@ export function HeardAbout() {
                 id="heard-about-note"
                 autoFocus
                 value={note}
+                readOnly={!!sending}
                 maxLength={LIMITS.heardNote}
                 placeholder={w.otherHint}
-                onChange={(e) => setNote(e.target.value)}
+                onChange={(e) => (setNote(e.target.value), setFailed(""))}
                 className="h-11 min-w-0 flex-1 rounded-xl bg-page px-3 text-sm ring-1 ring-control placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary"
               />
               <StatefulButton
                 type="submit"
-                state={button.state}
+                state={picked === "other" ? form.state : "idle"}
                 className="h-11 shrink-0 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep"
               >
                 {w.send}
@@ -344,7 +322,7 @@ export function HeardAbout() {
         )}
         {failed && (
           <p role="alert" className="mt-3 text-sm text-red-600">
-            {w.failed}
+            {failed}
           </p>
         )}
         <button
@@ -357,7 +335,7 @@ export function HeardAbout() {
         </button>
         </div>
       </div>
-      <style>{`@keyframes dkPop{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}.dk-pop{animation:dkPop .25s ease-out}@media (prefers-reduced-motion: reduce){.dk-pop{animation:none}}`}</style>
+      <PopStyle />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { answer, currentAccount, guarded } from "@/server/auth";
+import { accountBusy, answer, currentAccount, guarded, signedOut } from "@/server/auth";
 import { readListings } from "@/server/catalog";
 import { currentStaff } from "@/server/staff";
 
@@ -15,7 +15,11 @@ export const dynamic = "force-dynamic";
     keep is decided on the server from the purchases it recorded (server/themeOwnership.ts). */
 export const GET = guarded(async (req: NextRequest) => {
   const staff = await currentStaff(req);
-  if (!staff?.verified && !(await currentAccount(req))) return answer({ result: "none" }, 401);
+  if (!staff?.verified) {
+    const a = await currentAccount(req);
+    if (!a) return signedOut(req);
+    if (accountBusy(a.id, req)) return answer({ result: "slow-down" }, 429);
+  }
   const themes = await readListings(`WHERE status = 'live' OR (status = 'hidden' AND released_at IS NOT NULL)`, [], true);
   /* only for whoever asked (it needs a sign-in), so never in a shared cache; his browser may keep it a minute, so the theme
      store and My themes don't fetch every design again on each visit */

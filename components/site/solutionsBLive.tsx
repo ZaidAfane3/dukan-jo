@@ -5,14 +5,26 @@ import { createPortal } from "react-dom";
 import type { Lang } from "@/components/content";
 import { DESIGNER_DEMO, type DesignerDemoData } from "./designerDemo";
 import { MARKETING } from "./marketingContent";
+import { calm } from "../playOnce";
 
 /* The moving parts of the store design and marketing pages (components/site/storeDesign.tsx, marketing.tsx), as the
    approved mock-up has them: the store designer at work, the coupons card, and the faded icons behind a page's title.
    Their styles are the landing page's (components/home.css .msd, .ui, .hero-art). Each one shows its first picture
    without script, and stays still when the visitor asks for less motion. */
 
+/* The designer's pictures come in two sizes, for a designer 1200 or 2160 pixels wide (it is drawn 1080 wide at most): the
+   small one is sharp on a phone and on a normal computer screen */
 const DIR = "/landing/pages/solutions-b/designer";
-const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const SMALL = "(max-width: 480px), (max-resolution: 1.1dppx)";
+const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+function Still({ at, className, style }: { at: (size: 1200 | 2160) => string; className?: string; style?: React.CSSProperties }) {
+  return (
+    <picture>
+      <source media={SMALL} srcSet={at(1200)} />
+      <img className={className} src={at(2160)} alt="" style={style} />
+    </picture>
+  );
+}
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
 /* ---------------- the store designer at work ---------------- */
@@ -20,54 +32,46 @@ const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 /** The designer with the Bastah Founders theme, working on its own: the cursor clicks something in the store, the side
     panel opens that part's settings, the text is typed in the panel while the store changes with it, then back to the
     list of sections. Four edits down the page, then it starts again (only while it is on screen). Every picture is a
-    capture of the real designer (components/site/designerDemo.ts). */
+    capture of the real designer (components/site/designerDemo.ts); the page brings the designer and the store under it, and
+    the script the rest, once the box comes near the screen. */
 export function DesignerDemo({ lang, label }: { lang: Lang; label: string }) {
   const X = DESIGNER_DEMO[lang];
   const { s: M, d: D, p: Q } = X;
-  const SD = `${DIR}/store/`, DD = `${DIR}/panel/`;
-  const designer = `/landing/themes/mada-designer/designer-${lang}.jpg`;
+  const designer = (size: number) => `/landing/themes/mada-designer/designer-${lang}-${size}.webp`;
   const box = useRef<HTMLDivElement>(null);
   const place = (r: { x: number; y: number; w: number }) => ({ left: pct(r.x, D.W), top: pct(r.y, D.H), width: pct(r.w, D.W) });
   const tb = D.toolbar;
 
   useEffect(() => {
     const el = box.current;
-    if (!el || reduced()) return;
-    return runDesigner(el, X, lang, SD, DD);
-  }, [X, lang, SD, DD]);
+    if (!el || calm()) return;
+    return runDesigner(el, X, lang);
+  }, [X, lang]);
 
   return (
     <div className="msd" role="img" aria-label={label} ref={box}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="msd__des" src={designer} alt="" />
+      <Still className="msd__des" at={designer} />
       <div className="msd__store" style={{ ...place(D.store), bottom: 0 }}>
         <div className="msd__page">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="msd__base" src={SD + M.base} alt="" />
+          <Still className="msd__base" at={(size) => `${DIR}/${size}/store/${M.base}`} />
           {M.edits.map((ed, i) => (
             <span key={i} className="msd__edit" style={{ left: pct(ed.clip.x, M.baseW), top: pct(ed.clip.y, M.baseH), width: pct(ed.clip.width, M.baseW) }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={SD + ed.frames[0]} alt="" />
+              <img src={BLANK} alt="" />
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {ed.kind === "image" && <img className="msd__new" src={SD + ed.frames[1]} alt="" />}
+              {ed.kind === "image" && <img className="msd__new" src={BLANK} alt="" />}
             </span>
           ))}
         </div>
       </div>
-      <span
-        className="msd__tb"
-        style={{
-          ...place(tb),
-          height: pct(tb.h, D.H),
-          backgroundImage: `url(${designer})`,
-          backgroundSize: `${pct(D.W, tb.w)} auto`,
-          backgroundPosition: `${pct(tb.x, D.W - tb.w)} ${pct(tb.y, D.H - tb.h)}`,
-        }}
-      />
+      {/* the designer's own toolbar again, over the store */}
+      <span className="msd__tb" style={{ ...place(tb), height: pct(tb.h, D.H) }}>
+        <Still at={designer} style={{ position: "absolute", left: pct(-tb.x, tb.w), top: pct(-tb.y, tb.h), width: pct(D.W, tb.w), height: pct(D.H, tb.h), maxWidth: "none" }} />
+      </span>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="msd__panel" src={`${DD}list-${lang}-0.jpg`} alt="" style={place(Q.panel)} />
+      <img className="msd__panel" src={BLANK} alt="" style={place(Q.panel)} />
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="msd__field" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+      <img className="msd__field" alt="" src={BLANK} />
       <span className="msd__cur" aria-hidden="true">
         <svg viewBox="0 0 24 24">
           <path d="M4 2.5l15 9.2-6.6 1.3 3.9 7.4-2.9 1.5-3.9-7.5L4 19z" className="fill-fg" stroke="#fff" strokeWidth="1.4" strokeLinejoin="round" />
@@ -78,16 +82,26 @@ export function DesignerDemo({ lang, label }: { lang: Lang; label: string }) {
 }
 
 /** The designer's show, on the drawn box: runs while the box is on screen; gives back what stops it */
-function runDesigner(box: HTMLDivElement, X: DesignerDemoData, lang: Lang, SD: string, DD: string): () => void {
+function runDesigner(box: HTMLDivElement, X: DesignerDemoData, lang: Lang): () => void {
   const { s: M, d: D, p: Q } = X;
+  const dir = `${DIR}/${matchMedia(SMALL).matches ? 1200 : 2160}`, SD = `${dir}/store/`, DD = `${dir}/panel/`;
   const ar = lang === "ar";
   const q = <T extends Element>(sel: string) => box.querySelector(sel) as T;
   const store = q<HTMLElement>(".msd__store"), page = q<HTMLElement>(".msd__page"), panel = q<HTMLImageElement>(".msd__panel");
   const field = q<HTMLImageElement>(".msd__field"), cur = q<HTMLElement>(".msd__cur");
   const spans = Array.from(box.querySelectorAll<HTMLElement>(".msd__edit"));
-  const pre = (f: string) => { new Image().src = f; };
-  M.edits.forEach((ed) => ed.frames.forEach((f) => pre(SD + f)));
-  Q.edits.forEach((ed) => [ed.open, ed.list, ed.swapped, ...ed.frames].forEach((f) => f && pre(DD + f)));
+  /* an edit's pictures are fetched while the one before it plays, and held here so each loop does not ask for them again */
+  const held = new Map<string, HTMLImageElement>();
+  const fetchEdit = (i: number) => {
+    const ed = M.edits[i], qe = Q.edits[i];
+    if (!ed) return;
+    for (const f of [...ed.frames.map((x) => SD + x), ...[qe.open, qe.list, qe.swapped, ...qe.frames].flatMap((x) => (x ? DD + x : []))]) {
+      if (held.has(f)) continue;
+      const pic = new Image();
+      pic.src = f;
+      held.set(f, pic);
+    }
+  };
 
   let timers: ReturnType<typeof setTimeout>[] = [], running = false, T = 0;
   const at = (ms: number, fn: () => void) => { timers.push(setTimeout(fn, ms)); };
@@ -116,15 +130,28 @@ function runDesigner(box: HTMLDivElement, X: DesignerDemoData, lang: Lang, SD: s
   const reset = () => {
     scrollTo(0, 0);
     spans.forEach((s, i) => { s.classList.remove("on", "swapped"); (s.firstChild as HTMLImageElement).src = SD + M.edits[i].frames[0]; });
-    panel.src = `${DD}list-${lang}-0.jpg`;
+    panel.src = `${DD}list-${lang}-0.webp`;
     field.style.display = "none";
   };
+  /* near the screen: the first pictures over the designer, and those of the first edit */
+  const near = new IntersectionObserver(
+    (es) => {
+      if (!es[0].isIntersecting) return;
+      near.disconnect();
+      reset();
+      spans.forEach((s, i) => { if (M.edits[i].kind === "image") (s.lastChild as HTMLImageElement).src = SD + M.edits[i].frames[1]; });
+      fetchEdit(0);
+    },
+    { rootMargin: "600px 0px" },
+  );
+  near.observe(box);
   const cycle = () => {
     reset();
     T = 0;
     toEl(store, ar ? 0.35 : 0.65, 0.3);
     M.edits.forEach((ed, i) => {
       const span = spans[i], qe = Q.edits[i];
+      at(T, () => fetchEdit(i + 1));
       if (i > 0) {
         at(T, () => toEl(store, 0.5, 0.5));
         at(T + 300, () => { wheel(4); scrollTo(ed.clip.y - viewH() * 0.3, 1500); });
@@ -170,7 +197,7 @@ function runDesigner(box: HTMLDivElement, X: DesignerDemoData, lang: Lang, SD: s
     { threshold: 0.25 },
   );
   io.observe(box);
-  return () => { io.disconnect(); stop(); };
+  return () => { near.disconnect(); io.disconnect(); stop(); };
 }
 
 /* ---------------- the coupons card ---------------- */
@@ -221,17 +248,8 @@ const ICONS: Record<string, string> = {
   bell: '<path d="M12 3C14.7614 3 17 5.23858 17 8C17 13 19 14 19 15C19 15.5523 18.5523 16 18 16H6C5.44772 16 5 15.5523 5 15C5 14 7 13 7 8C7 5.23858 9.23858 3 12 3ZM10.2679 20C10.6252 20.6188 11.2855 21 12 21C12.7145 21 13.3748 20.6188 13.7321 20M21 8C21 6.22 20.4722 4.48 19.4833 3M3 8C3 6.22 3.5278 4.48 4.5167 3" fill="none"/>',
   box: '<path d="M2.3084 7.0066L12 12M12 12L21.6916 7.0066M7 4.3017L17 9.4239M12 12L12 22C11.6888 22 11.3776 21.9274 11.0925 21.7822L3.0925 17.7086C2.4221 17.3672 2 16.6786 2 15.9263L2 8.0737C2 7.3214 2.4221 6.6328 3.0925 6.2914L11.0925 2.2178C11.6627 1.9274 12.3373 1.9274 12.9075 2.2178L20.9075 6.2914C21.5779 6.6328 22 7.3214 22 8.0737L22 12M16 19L18 21L22 17"/>',
   reports: '<path d="M4 9V22M12 2V22M20 16V22"/>',
-  store: '<path d="M2 7.5L2 6.362C2 6.1281 2.082 5.9016 2.2318 5.7219L4.2002 3.3598C4.3901 3.1318 4.6716 3 4.9684 3L19.0316 3C19.3284 3 19.6099 3.1318 19.7998 3.3598L21.7682 5.7219C21.918 5.9016 22 6.1281 22 6.362L22 7.5C22 8.8807 20.8807 10 19.5 10C18.8281 10 18.1845 9.7296 17.7143 9.2496C17.5262 9.0577 17.2688 8.9495 17 8.9495C16.7312 8.9495 16.4738 9.0577 16.2857 9.2496C15.8155 9.7296 15.1719 10 14.5 10C13.8281 10 13.1845 9.7296 12.7143 9.2496C12.5262 9.0577 12.2688 8.9495 12 8.9495C11.7312 8.9495 11.4738 9.0577 11.2857 9.2496C10.8155 9.7296 10.1719 10 9.5 10C8.8281 10 8.1845 9.7296 7.7143 9.2496C7.5262 9.0577 7.2688 8.9495 7 8.9495C6.7312 8.9495 6.4738 9.0577 6.2857 9.2496C5.8155 9.7296 5.1719 10 4.5 10C3.1193 10 2 8.8807 2 7.5ZM4 10L4 19C4 20.1046 4.8954 21 6 21L18 21C19.1046 21 20 20.1046 20 19L20 10M9 21L9 15C9 14.4477 9.4477 14 10 14L14 14C14.5523 14 15 14.4477 15 15L15 21M7 8.9495L7 6.362M12 8.9495L12 6.362M17 8.9495L17 6.362" fill="none"/>',
-  texts: '<path d="M4 6L4 5C4 3.8954 4.8954 3 6 3L18 3C19.1046 3 20 3.8954 20 5L20 6M12 3L12 21M8 21L16 21" fill="none"/>',
   palette: '<path d="M15.2184 21.4679C14.1819 21.8203 13.0947 22 12 22C6.4772 22 2 17.5228 2 12C2 6.4772 6.4772 2 12 2C17.5228 2 22 6.4772 22 12C22 13.7005 20.6215 15.079 18.921 15.079C18.7666 15.079 18.6124 15.0674 18.4598 15.0443C18.3111 15.0217 18.1608 15.0104 18.0104 15.0104C16.3536 15.0104 15.0104 16.3536 15.0104 18.0104C15.0104 18.6956 15.2449 19.3601 15.675 19.8935C15.8184 20.0713 15.8965 20.2928 15.8965 20.5212C15.8965 20.9494 15.6238 21.3301 15.2184 21.4679Z" fill="none"/><path d="M11.6189 17.1683C11.6189 17.9967 10.9473 18.6683 10.1189 18.6683C9.2905 18.6683 8.6189 17.9967 8.6189 17.1683C8.6189 16.3399 9.2905 15.6683 10.1189 15.6683C10.9473 15.6683 11.6189 16.3399 11.6189 17.1683ZM8.1304 13.1904C8.1304 14.0188 7.4588 14.6904 6.6304 14.6904C5.8019 14.6904 5.1304 14.0188 5.1304 13.1904C5.1304 12.362 5.8019 11.6904 6.6304 11.6904C7.4588 11.6904 8.1304 12.362 8.1304 13.1904ZM9.6109 8.1109C9.6109 8.9393 8.9393 9.6109 8.1109 9.6109C7.2825 9.6109 6.6109 8.9393 6.6109 8.1109C6.6109 7.2825 7.2825 6.6109 8.1109 6.6109C8.9393 6.6109 9.6109 7.2825 9.6109 8.1109ZM14.6904 6.6304C14.6904 7.4588 14.0188 8.1304 13.1904 8.1304C12.362 8.1304 11.6904 7.4588 11.6904 6.6304C11.6904 5.8019 12.362 5.1304 13.1904 5.1304C14.0188 5.1304 14.6904 5.8019 14.6904 6.6304ZM18.6683 10.1189C18.6683 10.9473 17.9967 11.6189 17.1683 11.6189C16.3399 11.6189 15.6683 10.9473 15.6683 10.1189C15.6683 9.2905 16.3399 8.6189 17.1683 8.6189C17.9967 8.6189 18.6683 9.2905 18.6683 10.1189Z" fill="currentColor" stroke="none"/>',
-  pages: '<path d="M14 2H8C5.79086 2 4 3.79086 4 6V18C4 20.2091 5.79086 22 8 22H16C18.2091 22 20 20.2091 20 18V8L14 2ZM14 2V5C14 6.65685 15.3431 8 17 8H20M8 13H12M8 17H16"/>',
   eye: '<path d="M2 12C3.0523 7.3229 7.206 4 12 4C16.794 4 20.9477 7.3229 22 12C20.9477 16.6771 16.794 20 12 20C7.206 20 3.0523 16.6771 2 12ZM15 12C15 13.6569 13.6569 15 12 15C10.3431 15 9 13.6569 9 12C9 10.3431 10.3431 9 12 9C13.6569 9 15 10.3431 15 12Z"/>',
-  undo: '<path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
-  redo: '<path d="M3 17.9998C3 13.9534 5.3726 10.283 9.0622 8.6216C12.7518 6.9602 17.0727 7.6166 20.1025 10.2987M21 6.0002V11H16"/>',
-  nav: '<path d="M4 3H9C9.55228 3 10 3.44772 10 4V11C10 11.55228 9.55228 12 9 12H4C3.44772 12 3 11.55228 3 11V4C3 3.44772 3.44772 3 4 3ZM4 16H9C9.55228 16 10 16.44772 10 17V20C10 20.55228 9.55228 21 9 21H4C3.44772 21 3 20.55228 3 20V17C3 16.44772 3.44772 16 4 16ZM15 3H20C20.55228 3 21 3.44772 21 4V7C21 7.55228 20.55228 8 20 8H15C14.44772 8 14 7.55228 14 7V4C14 3.44772 14.44772 3 15 3ZM15 12H20C20.55228 12 21 12.44772 21 13V20C21 20.55228 20.55228 21 20 21H15C14.44772 21 14 20.55228 14 20V13C14 12.44772 14.44772 12 15 12Z"/>',
-  upload: '<path d="M12 14V3M8 7L12 3L16 7M4 18V19C4 20.1046 4.89543 21 6 21H18C19.1046 21 20 20.1046 20 19V18"/>',
-  sidebar: '<path d="M6 3H18C19.6569 3 21 4.34315 21 6V18C21 19.6569 19.6569 21 18 21H6C4.34315 21 3 19.6569 3 18V6C3 4.34315 4.34315 3 6 3ZM9 3V21"/>',
-  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5L5 20"/>',
   droplet: '<path d="M12 3C9 7 6 10.2 6 14a6 6 0 0 0 12 0c0-3.8-3-7-6-11Z"/>',
   picker: '<path d="m15 6 3.4-3.4a2.12 2.12 0 0 1 3 3L18 9"/><path d="m12 6 6 6"/><path d="M14 8 4.5 17.5 3 21l3.5-1.5L16 10"/>',
   /* painting tools for the store design page (Lucide, ISC licence; owner 16 Dec 2026: "nothing related to painting") */
@@ -243,7 +261,6 @@ const ICONS: Record<string, string> = {
   eraser: '<path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/>',
   blend: '<circle cx="9" cy="9" r="7"/><circle cx="15" cy="15" r="7"/>',
   easel: '<rect x="4" y="3" width="16" height="11" rx="1.5"/><path d="M12 14v3M8 21l3-4M16 21l-3-4"/><path d="m8 11 3-3 2 2 3-3"/>',
-  card: '<path d="M3 4L3 9C3 9.5523 3.4477 10 4 10L11 10C11.5523 10 12 9.5523 12 9L12 4C12 3.4477 11.5523 3 11 3L4 3C3.4477 3 3 3.4477 3 4ZM16 4L16 9C16 9.5523 16.4477 10 17 10L20 10C20.5523 10 21 9.5523 21 9L21 4C21 3.4477 20.5523 3 20 3L17 3C16.4477 3 16 3.4477 16 4ZM3 15L3 20C3 20.5523 3.4477 21 4 21L7 21C7.5523 21 8 20.5523 8 20L8 15C8 14.4477 7.5523 14 7 14L4 14C3.4477 14 3 14.4477 3 15ZM12 15L12 20C12 20.5523 12.4477 21 13 21L20 21C20.5523 21 21 20.5523 21 20L21 15C21 14.4477 20.5523 14 20 14L13 14C12.4477 14 12 14.4477 12 15Z" fill="none"/>',
 };
 /* where each icon sits: start %, top %, size in px, turn in degrees */
 const SLOTS = [[3, 8, 112, -8], [27, 2, 84, 8], [49, 12, 104, -5], [72, 4, 78, 10], [9, 46, 88, 7], [33, 38, 124, -6], [59, 44, 92, 5], [84, 34, 70, -10], [19, 76, 80, -9], [45, 74, 104, 6], [73, 72, 86, -4]];
@@ -299,7 +316,7 @@ export function HeroArt({ kind }: { kind: "burst" | "draw" }) {
     }
     /* draw: icons in the faded edge draw in by themselves; the brush starts at the top visible icon and goes to the nearest next */
     const brush = box.querySelector<HTMLElement>(".hero-art__brush");
-    if (!brush || reduced()) { box.classList.add("hero-art--done"); return; }
+    if (!brush || calm()) { box.classList.add("hero-art--done"); return; }
     const STEP = 560, B = 60;
     const c0 = box.getBoundingClientRect(), cx = c0.left + c0.width / 2, cy = c0.top + c0.height / 2;
     const pts = its.map((el) => {

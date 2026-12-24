@@ -1,4 +1,5 @@
-import { cleanLines } from "./safe";
+import { cleanLines, noTags } from "./safe";
+import { isObj } from "./isObj";
 
 /* A store's automatic reminders of abandoned carts (owner, 16 Dec 2026: «تذكيرات تلقائية», not one button that sends to
    all, so it limits spam; he chooses the time and what to include, and sees the email). Plain TypeScript with no browser
@@ -21,7 +22,7 @@ import { cleanLines } from "./safe";
 /** The hours the first reminder can wait after the cart was left */
 export const FIRST_HOURS = [1, 3, 6, 12, 24] as const;
 /** The hours a later reminder can wait after the one before it (1, 2, 3, 5 and 7 days) */
-export const LATER_HOURS = [24, 48, 72, 120, 168] as const;
+const LATER_HOURS = [24, 48, 72, 120, 168] as const;
 /** The most characters of his message, per language */
 export const CART_MESSAGE_MAX = 300;
 /* a coupon id as records.ts cleanCoupon keeps it (at most 60 characters), with nothing that could break out of a value */
@@ -45,11 +46,9 @@ export type CartAuto = {
     cart was left and a second one a day later; the products shown; no message and no code */
 export const CART_AUTO_DEFAULT: CartAuto = { on: false, first: 3, second: 24, third: 0, items: true, message: false, text: { ar: "", en: "" }, coupon: "" };
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 /* room for a text over the limit to be kept long enough to be refused, never quietly cut */
 const ROOM = 2;
 /* a whole tag pasted in (<b>, <script>…</script>) goes, not just its brackets */
-const noTags = (v: unknown) => (typeof v === "string" ? v.replace(/<\/?[a-z][^<>]*>/gi, "") : v);
 
 /** His message cleaned as it is kept: plain text, a few short paragraphs (the email shows it as text, never as HTML) */
 export const cleanCartText = (v: unknown): CartAutoText => {

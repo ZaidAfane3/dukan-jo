@@ -4,13 +4,13 @@ import { useEffect, useState } from "react";
 import { field, useT } from "./ui";
 
 /* "Who sees it" for what Bastah's team sends merchants (announcements, pop-ups, pages): every store, new stores (the
-   stores that sign up while it is live), or chosen stores. Bastah has no plans, so there is no audience by plan. A row
+   stores that sign up while it is live), or chosen stores. There is no audience by plan. A row
    saved in any other shape (an old audience by plan) reaches no store: it opens here as chosen stores with none chosen,
    never as every store, so saving it can't send it to everyone by mistake. The same rules are checked by the server
    (server/audience.ts) and applied in SQL (server/announce.ts AUDIENCE_HAS). */
 
 export type Audience = { all: true } | { newStores: true } | { accounts: (number | string)[] };
-export type Who = "all" | "newStores" | "accounts";
+type Who = "all" | "newStores" | "accounts";
 /* a store is told apart by its link, never by its owner's email (security F08: the search would list them 20 at a time) */
 export type Shop = { id: string; name: string; slug?: string | null };
 export type ShopNames = Record<string, { name: string; slug?: string | null }>;
@@ -94,7 +94,10 @@ export function AudiencePicker({ value, onChange, name }: { value: AudienceForm;
               </span>
             ))}
           </div>
-          <input className={`${field} max-w-md`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search by store name or full email…", "ابحث باسم المتجر أو البريد كاملًا…")} />
+          <input className={`${field} max-w-md`} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => {
+            /* it sits inside the form of what is being written: Enter here is his search, never a press of its button */
+            if (e.key === "Enter") e.preventDefault();
+          }} placeholder={t("Search by store name or full email…", "ابحث باسم المتجر أو البريد كاملًا…")} />
           {!!found.length && (
             <ul className="max-w-md divide-y divide-fg/10 rounded-xl ring-1 ring-fg/10">
               {found.map((x) => (

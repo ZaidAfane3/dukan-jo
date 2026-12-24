@@ -15,7 +15,9 @@ close the site, and come back days later (in the same browser or on another devi
 The data lives in the Docker volume `dukkan-db`. Rebuilds, `docker compose up -d`, restarts and the auto-deploy
 (`deploy/deploy.sh`) all keep it. **`docker compose down -v` or `docker volume rm` deletes every account, so don't use them.**
 
-The tables are created by the app on its first request (`server/db.ts`), so there is no migration step.
+The tables are created by the app on its first request (`server/db.ts`), so there is no migration step. With
+`DATABASE_MUST_HAVE_DATA=on` it refuses an empty database instead; that and putting back an older copy are in
+[restore.md](restore.md).
 
 ## The database password
 
@@ -41,21 +43,21 @@ docker compose up -d
 
 | Table | What it holds |
 | --- | --- |
-| `accounts` | Email (unique), name, mobile (unique, `+9627XXXXXXXX`), the password hash (scrypt, salted), created date. |
-| `sessions` | Sign-ins. The browser holds a random token in an http-only cookie (`bastah-session`; `dukkan-session` before the rename, still read, components/legacyNames.ts); the table keeps only its SHA-256. Lasts 60 days and is renewed while it is used. |
+| `accounts` | Email (unique), name, mobile (unique, `+9627XXXXXXXX`), the password hash (scrypt, salted), created date; and how far the welcome guide got and that it ended (`guide_step`, `guide_end`, `guide_ended_at`), so it opens by itself once. |
+| `sessions` | Sign-ins. The browser holds a random token in an http-only cookie (`bastah-session`); the table keeps only its SHA-256. Lasts 60 days and is renewed while it is used. |
 | `store_data` | Everything a store saves, one row per key (`seen-setup`, `seen-themes`, the store design, products, orders...). |
+
+Every other table (stores, the orders customers place, returns, pictures, tickets, Diwan...) is in `server/schema.ts` and
+`server/shopperSchema.ts`, each with a note that says what it is for.
 
 ## How a store is saved
 
-The pages still save to the browser (`localStorage`) as before. While an account is signed in, the browser storage
-(`installAccounts` in `components/demoSandbox.ts`) also passes each change to `components/serverSync.ts`, which sends
-the changes to `PUT /api/store` in small batches (and right away when the tab is closed or hidden).
-
-- **Sign up:** the account is created on the server and the store starts empty.
-- **Log in:** the whole store is loaded from `GET /api/store` into the browser.
-- **Opening the site later:** once per tab, the session is checked (`/api/auth/me`) and the store is compared with the
-  server's copy. If it changed on another device, the page reloads with it. If the session ran out, the merchant is
-  sent to sign in again.
+The server's copy is the store. A page asks for the values it shows (`components/store/memory.ts`,
+`GET /api/store/kinds?of=`) and keeps them in memory only. A change says what the merchant did, not the whole value:
+`POST /api/store/change/<kind>/<id>` does it on the store's own copy, all or none, in one transaction
+(`server/store/change.ts`), and answers with the values as they are now. The page says "saved" after that answer. A
+guest's store and the tour are kept in the browser (`components/pageStorage.ts`), changed by the same rules
+(`components/store/backend.ts`).
 
 ## API
 
@@ -65,14 +67,8 @@ the changes to `PUT /api/store` in small batches (and right away when the tab is
 | `POST /api/auth/login` | `{ id, password }` (email or mobile) → `ok`, `none`, `wrong` |
 | `POST /api/auth/logout` | Ends the session |
 | `GET /api/auth/me` | The signed-in account, or 401 |
-| `GET /api/store` / `PUT /api/store` | The account's saved data / `{ set: { key: value }, remove: [key] }` |
+| `GET /api/store/kinds?of=<kind>,<kind>` | These values of the account's store, with their versions |
+| `POST /api/store/change/<kind>/<id>` | `{ do: [change, ...] }` → `ok` with the values now, or why not (`changed`, `invalid`, `plan`...) |
 
 Requests that change something must come from the site itself (checked against the `Origin` header). Sign-up and
 log-in are rate-limited per visitor. Store data is capped at 3 MB per key and 20 MB per account.
-
-## Not done yet
-
-- Uploaded videos and large pictures are kept in the browser's IndexedDB (`components/storefront/mediaStore.ts`) and
-  are not on the server yet. They need file storage (S3 or Cloudflare R2, see `security-checklist.md`).
-- The settings page's profile and password forms don't change the account on the server yet.
-- There is no "forgot password" yet.

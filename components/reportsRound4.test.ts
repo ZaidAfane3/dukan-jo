@@ -24,7 +24,6 @@ import { reportsCopy } from "./reportsContent";
 import { jordanDayNumber } from "./jordanTime";
 import { cleanOrder, cleanProduct, type Product } from "./records";
 
-const RATE = 500;
 const t = (d: string, hm = "12:00") => new Date(`${d}T${hm}:00+03:00`).getTime();
 const st = (from: string | null, to: string, at: number): HistoryRow => ({ field: "status", from, to, at });
 const pay = (from: string, to: string, at: number): HistoryRow => ({ field: "payment", from, to, at });
@@ -37,7 +36,7 @@ const at = (now: number) => {
   vi.setSystemTime(now);
 };
 const sp = (p: Period, now: number) => periodSpans(p, now).span;
-const input = (orders: ReportOrder[], now: number, extra = {}) => ({ lang: "en" as const, orders, products: [] as Product[], visits: null, carts: null, statement: null, rateBp: RATE, now: new Date(now), ...extra });
+const input = (orders: ReportOrder[], now: number, extra = {}) => ({ lang: "en" as const, orders, products: [] as Product[], visits: null, carts: null, now: new Date(now), ...extra });
 
 /* an order he added by hand (channel 0): its server facts (factsOf, JSON) through withHandFacts; no history: none yet */
 function hand(row: Record<string, unknown>, history: HistoryRow[] | null): ReportOrder[] {
@@ -49,7 +48,7 @@ function hand(row: Record<string, unknown>, history: HistoryRow[] | null): Repor
 function store(row: Record<string, unknown>, history: HistoryRow[], refunds: RefundRow[] = [], extra: Record<string, unknown> = {}): ReportOrder[] {
   const o = row as { status: string; pay: string; payment: string; created: number };
   const facts = { ...factsOf({ status: o.status as never, channel: 1, pay: o.pay as never, payment: o.payment as never, created: o.created }, history, refunds, true), ...extra };
-  return serverRows(JSON.parse(JSON.stringify([{ serverId: String(row.id), customer: "C", phone: "0790000000", fulfil: "delivery", commissionBp: RATE, delivery: 0, ...row, facts }]))) as unknown as ReportOrder[];
+  return serverRows(JSON.parse(JSON.stringify([{ serverId: String(row.id), customer: "C", phone: "0790000000", fulfil: "delivery", delivery: 0, ...row, facts }]))) as unknown as ReportOrder[];
 }
 
 describe("a hand order first saved after its month ended counts in the open month (closed months, owner 20 Dec 2026; was R30)", () => {
@@ -59,8 +58,8 @@ describe("a hand order first saved after its month ended counts in the open mont
     at(n2);
     /* the save lands 1 Dec 09:00: the only history row is null → processing then */
     const after = hand(row, [st(null, "processing", t("2026-12-01", "09:00"))]);
-    const nov = summaryFigures(after, [], sp(NOV, n2), RATE);
-    const dec = summaryFigures(after, [], sp(DEC, n2), RATE);
+    const nov = summaryFigures(after, [], sp(NOV, n2));
+    const dec = summaryFigures(after, [], sp(DEC, n2));
     expect([nov.figures.net, nov.figures.orders, nov.profit]).toEqual([0, 0, 0]);
     expect([dec.figures.net, dec.figures.orders, dec.profit]).toEqual([40, 1, 15]);
     expect(ordersReport(after, sp(NOV, n2)).all).toBe(0);
@@ -177,12 +176,12 @@ describe("costs and profit say 'estimated' only when the estimate is inside them
   const delivered = (placed: string, done: string) => [st(null, "pending", t(placed)), st("pending", "delivered", t(done))];
   const A = () => store({ id: 1, total: 100, status: "delivered", pay: "cash", payment: "paid", created: t("2026-12-02"), shipBy: "dukkan", items: [{ name: "Oud", qty: 1, price: 100, cost: 60 }] }, delivered("2026-12-02", "2026-12-03"), [], { waived: { fee: 3, exact: true } })[0];
   const B = (exact: boolean) => store({ id: 2, total: 40, status: "delivered", pay: "cash", payment: "paid", created: t("2026-12-03"), shipBy: exact ? "dukkan" : "own", items: [{ name: "Candle", qty: 1, price: 40 }] }, delivered("2026-12-03", "2026-12-04"), [], { waived: { fee: 2.5, exact } })[0];
-  const file = (orders: ReportOrder[]) => buildFile(0, ["day", "commission", "cogs", "freeDelivery", "vatDue", "costs", "profit"], DEC, input(orders, NOW));
+  const file = (orders: ReportOrder[]) => buildFile(0, ["day", "cogs", "freeDelivery", "vatDue", "costs", "profit"], DEC, input(orders, NOW));
   const money = (v: number) => v.toFixed(3);
 
   it("the only estimate is an unknown-cost order's: costs and profit are exact and not marked; the free delivery row is", () => {
-    const s = summaryFigures([A(), B(false)], [], sp(DEC, NOW), RATE);
-    expect([F(s.costs), F(s.profit)]).toEqual([68_000, 32_000]);
+    const s = summaryFigures([A(), B(false)], [], sp(DEC, NOW));
+    expect([F(s.costs), F(s.profit)]).toEqual([63_000, 37_000]);
     expect(s.estimated).toBe(true);
     expect(s.costsEstimated).toBe(false);
     const h = file([A(), B(false)]).rows[0];
@@ -193,16 +192,16 @@ describe("costs and profit say 'estimated' only when the estimate is inside them
   });
   it("an estimate on a costed order still marks them", () => {
     const own = store({ id: 3, total: 100, status: "delivered", pay: "cash", payment: "paid", created: t("2026-12-02"), shipBy: "own", items: [{ name: "Oud", qty: 1, price: 100, cost: 60 }] }, delivered("2026-12-02", "2026-12-03"), [], { waived: { fee: 3, exact: false } });
-    const s = summaryFigures(own, [], sp(DEC, NOW), RATE);
+    const s = summaryFigures(own, [], sp(DEC, NOW));
     expect(s.costsEstimated).toBe(true);
     expect(file(own).rows[0].find((x) => x.startsWith("Profit"))).toContain("estimated");
     expect(profitNoteOf(s, reportsCopy.en.sec, money)).toContain(reportsCopy.en.sec.withEstimate);
   });
   it("every cost column covering all orders says so, in the file and the Summary, Arabic and English (finding 7)", () => {
     const h = file([A(), B(true)]).rows[0];
-    for (const name of ["Bastah commission", "Free delivery you paid for", "Sales tax due"]) expect(h.find((x) => x.startsWith(name))).toContain("(all orders)");
+    for (const name of ["Free delivery you paid for", "Sales tax due"]) expect(h.find((x) => x.startsWith(name))).toContain("(all orders)");
     expect(h.find((x) => x.startsWith("Total costs"))).toContain("(orders with every cost known)");
-    for (const k of ["commission", "freeDelivery", "vat"] as const) {
+    for (const k of ["freeDelivery", "vat"] as const) {
       expect(reportsCopy.en.sec[k].title).toContain("(all orders)");
       expect(reportsCopy.ar.sec[k].title).toContain("(كل الطلبات)");
     }
@@ -213,11 +212,11 @@ describe("costs and profit say 'estimated' only when the estimate is inside them
   });
   it("a month whose only costed entry is an earlier sale's refund shows its profit note, not 'add cost prices' (finding 8)", () => {
     const oud = store({ id: 9, total: 100, status: "refunded", pay: "cash", payment: "paid", created: t("2026-11-09"), items: [{ name: "Oud", qty: 1, price: 100, cost: 60 }] }, [...delivered("2026-11-09", "2026-11-10"), st("delivered", "refunded", t("2026-12-05"))], [{ amount: 100, at: t("2026-12-05"), undoneAt: null }])[0];
-    const s = summaryFigures([oud, B(true)], [], sp(DEC, NOW), RATE);
-    expect([F(s.profit), F(s.unknownCost)]).toEqual([-35_000, 40_000]);
+    const s = summaryFigures([oud, B(true)], [], sp(DEC, NOW));
+    expect([F(s.profit), F(s.unknownCost)]).toEqual([-40_000, 40_000]);
     expect(profitNoteOf(s, reportsCopy.en.sec, money)).toBe(reportsCopy.en.sec.costless("40.000"));
     /* nothing costed at all: how to see a profit */
-    const only = summaryFigures([B(true)], [], sp(DEC, NOW), RATE);
+    const only = summaryFigures([B(true)], [], sp(DEC, NOW));
     expect(profitNoteOf(only, reportsCopy.en.sec, money)).toBe(reportsCopy.en.sec.addCosts);
   });
 });

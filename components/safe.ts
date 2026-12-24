@@ -182,8 +182,16 @@ export const isAnimatedWebp = (b: Uint8Array) => b.length > 20 && String.fromCha
 
 /** A vector picture (SVG) is text that starts with an <svg> tag. It is only ever turned into a normal picture, never kept. */
 export function looksLikeSvg(b: Uint8Array): boolean {
-  const head = String.fromCharCode(...Array.from(b.subarray(0, 1024))).replace(/^\xef\xbb\xbf/, "").trimStart();
-  return /^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype svg[^>]*>\s*)?<svg[\s>]/i.test(head);
+  let s = String.fromCharCode(...Array.from(b.subarray(0, 1024))).replace(/^\xef\xbb\xbf/, "").trimStart();
+  s = s.replace(/^<\?xml[^>]*>/i, "").trimStart();
+  /* its comments one by one, each looked at once: one pattern for all of them takes twice as long with every comment more,
+     and a small file full of them would freeze the page */
+  while (s.startsWith("<!--")) {
+    const end = s.indexOf("-->", 4);
+    if (end < 0) return false;
+    s = s.slice(end + 3).trimStart();
+  }
+  return /^(<!doctype svg[^>]*>\s*)?<svg[\s>]/i.test(s);
 }
 
 export type ImageRule = UploadRule & { /* an SVG is accepted and turned into a PNG */ svg?: boolean; /* a picture smaller than this on its shorter side is taken, with a warning that it may look blurry */ minSide?: number; /* the browser redraws a still picture smaller before keeping it: any still photo up to STILL_MAX is taken (a GIF keeps its own limit) */ shrink?: boolean; /* the biggest moving WebP kept moving here (none: a GIF's limit, GIF_MAX); a bigger one is drawn as its first frame */ movingMax?: number };
@@ -337,18 +345,25 @@ export function smallPictureNote(w: number | undefined, h: number | undefined, r
 
 /* ============================== text ============================== */
 
+/** Cut to a length, never leaving half a character: an emoji or a styled letter is two units, and one of them alone is
+    broken text the database refuses. A half already in the text goes too. */
+export function cutText(s: string, max: number): string {
+  const t = s.slice(0, max);
+  return /[\ud800-\udfff]/.test(t) ? t.replace(/[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g, (m) => (m.length === 2 ? m : "")) : t;
+}
+
 /** Removes control characters and angle brackets, and cuts to a length. Keeps spaces as typed. */
 export function cleanText(s: unknown, max = 200): string {
   if (typeof s !== "string") return "";
   // eslint-disable-next-line no-control-regex
-  return s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‎‏‪-‮⁦-⁩]/g, "").replace(/[<>]/g, "").slice(0, max);
+  return cutText(s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‎‏‪-‮⁦-⁩]/g, "").replace(/[<>]/g, ""), max);
 }
 
 /** Same as cleanText, but keeps line breaks (for longer texts). */
 export function cleanParagraph(s: unknown, max = 2000): string {
   if (typeof s !== "string") return "";
   /* each line is cleaned on its own: cleanText removes every control character, line breaks included */
-  return s.replace(/\r\n?/g, "\n").split("\n").map((line) => cleanText(line, max)).join("\n").slice(0, max);
+  return cutText(s.replace(/\r\n?/g, "\n").split("\n").map((line) => cleanText(line, max)).join("\n"), max);
 }
 
 export function cleanEmail(s: unknown): string {
@@ -388,11 +403,6 @@ export function safeUrl(s: unknown): string {
   }
 }
 
-/** A handle on a social network or messaging app: letters, digits, dots, dashes and underscores. */
-export function cleanHandle(s: unknown): string {
-  return typeof s === "string" ? s.trim().replace(/^@/, "").replace(/[^\w.-]/g, "").slice(0, 60) : "";
-}
-
 /* ============================== form fields ============================== */
 
 /* Characters that take no room on screen: zero-width space, word joiner, byte order mark, soft hyphen. The
@@ -403,8 +413,25 @@ const EDGE_BLANKS = /^[\s‌‍]+|[\s‌‍]+$/g;
 /** One line of text as it is saved: cleaned, without invisible characters, spaces collapsed, trimmed, cut to a length. */
 export function cleanLine(s: unknown, max = 200): string {
   if (typeof s !== "string") return "";
-  return cleanText(s.replace(NO_WIDTH, "").replace(/\s+/g, " "), max * 2).replace(EDGE_BLANKS, "").slice(0, max).replace(EDGE_BLANKS, "");
+  return cutText(cleanText(s.replace(NO_WIDTH, "").replace(/\s+/g, " "), max * 2).replace(EDGE_BLANKS, ""), max).replace(EDGE_BLANKS, "");
 }
+
+/** What stands for a name that is missing */
+export const NO_NAME = "-";
+/** A name as shown: older saved rows hold a long dash for a missing one, and no long dash is ever shown */
+export const shownName = (name: string) => (/^\u2014?$/.test(name) ? NO_NAME : name);
+
+/** Bastah's own words (Diwan's settings) without a long dash: a range reads "2 to 3", anything else takes a comma. Also
+    for a value saved before the rule. Anything that is not text is left for the caller's own check. */
+export function noLongDash(v: unknown, lang: "en" | "ar"): unknown {
+  if (typeof v !== "string") return v;
+  return v
+    .replace(/([0-9\u0660-\u0669])\s*[\u2013\u2014]\s*(?=[0-9\u0660-\u0669])/g, lang === "ar" ? "$1 إلى " : "$1 to ")
+    .replace(/\s*[\u2013\u2014]+\s*/g, lang === "ar" ? "، " : ", ");
+}
+
+/** What was typed, without its HTML tags (anything but text stays as it is, for the cleaners here) */
+export const noTags = (v: unknown) => (typeof v === "string" ? v.replace(/<\/?[a-z][^<>]*>/gi, "") : v);
 
 /** Same as cleanLine, but keeps line breaks (at most two empty lines in a row). */
 export function cleanLines(s: unknown, max = 2000): string {
@@ -415,7 +442,7 @@ export function cleanLines(s: unknown, max = 2000): string {
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  return kept.slice(0, max).trim();
+  return cutText(kept, max).trim();
 }
 
 /** How many characters of a text can be seen: spaces and invisible characters do not count. */
@@ -519,9 +546,12 @@ export function passwordProblem(s: unknown): "short" | "long" | "blank" | "commo
   return isWeakPassword(s) ? "common" : null;
 }
 
+/** The most any amount in a store can be, in JOD: a product's price (its form, the store, the checkout) and an order's total */
+export const MONEY_MAX = 1_000_000;
+
 /** An amount of money in JOD: at most 3 decimals (fils), never negative, at most `max`. "1.50" becomes "1.5".
     Gives "" when the amount is not one ("1.2.3", "1e9", "-5", "0.0001"). Arabic digits must be made Latin first. */
-export function cleanMoney(s: unknown, max = 1_000_000): string {
+export function cleanMoney(s: unknown, max = MONEY_MAX): string {
   const t = typeof s === "number" ? String(s) : typeof s === "string" ? s.trim() : "";
   if (!/^\d{1,9}(\.\d{1,3})?$/.test(t) && !/^\d{0,9}\.\d{1,3}$/.test(t)) return "";
   const n = Number(t);
@@ -568,7 +598,7 @@ export function typedSlug(s: unknown): string {
 }
 
 /** What the link box says when typing dropped letters (slugDropped) */
-export const slugDroppedText = { en: "Links can only use English letters (a–z), numbers and dashes.", ar: "يمكن أن يحتوي الرابط على حروف إنجليزية (a–z) وأرقام وشرطات فقط." };
+export const slugDroppedText = { en: "Links can only use English letters (a-z), numbers and dashes.", ar: "يمكن أن يحتوي الرابط على حروف إنجليزية (a-z) وأرقام وشرطات فقط." };
 
 /** Whether typing this dropped something a link can't hold (Arabic letters, symbols), so the page can say why */
 export const slugDropped = (s: string): boolean => /[^a-zA-Z0-9\s-]/.test(s);
@@ -602,15 +632,18 @@ const PAGES_ADDED_LATER = [
   /* the website's own pages (components/site/sitePages.ts), added 2026-12-07 ("guides": pages deleted
      16 Dec 2026, the name stays reserved) */
   "solutions", "industries", "guides", "faq", "about", "contact",
-  /* the merchant's Wallet (app/wallet), added 2026-12-12; its pages under it (/wallet/objection, the commission objection,
-     13 Dec) are covered by this one name, as a store's address is one path part */
+  /* the merchant's Wallet (app/(merchant)/wallet), added 2026-12-12 */
   "wallet",
-  /* the dashboard's Store design page (app/store-design), added 2026-12-13 */
+  /* the dashboard's Store design page (app/(merchant)/store-design), added 2026-12-13 */
   "store-design",
   /* the invoice page a store's customer opens from his invoice email (app/invoice), added 2026-12-14 */
   "invoice",
-  /* Bastah's pages for merchants at their Bastah name (app/from-bastah; /from-dukkan, above, still sends there), 2026-12-16 */
+  /* Bastah's pages for merchants at their Bastah name (app/(merchant)/from-bastah; /from-dukkan, above, still sends there), 2026-12-16 */
   "from-bastah",
+  /* the website's pricing page (components/site/pricing.tsx), added 2026-12-22 */
+  "pricing",
+  /* the page a return's emailed link opens (app/return), added 2026-12-23 */
+  "return",
 ];
 
 /* The platform's pages that really answer at a name of their own at the top of the site: each folder in app/ with a page
@@ -622,7 +655,7 @@ export const APP_PAGES = new Set([
   "dashboard", "delivery", "demo", "design", "diwan", "en", "from-bastah", "from-dukkan", "onboarding", "orders", "pages", "preview",
   "privacy", "products", "reports", "settings", "signup", "store", "store-link", "support", "suspended", "terms", "themes",
   "unsubscribe", "your-store", "solutions", "industries", "faq", "about", "contact", "wallet",
-  "store-design", "invoice",
+  "store-design", "invoice", "pricing", "return",
 ]);
 
 /** Bastah's public website, for anyone, signed in or not: the landing page (in Arabic and English), the privacy policy,
@@ -675,7 +708,8 @@ export function dashboardNext(raw: string | null | undefined): string | null {
     const base = "http://bastah.invalid";
     const u = new URL(raw, base);
     if (u.origin !== base || pageAccess(u.pathname, u.searchParams) !== "merchant") return null;
-    return `${u.pathname}${u.search}${u.hash}`;
+    /* never "//host", which the browser reads as another site ("/.//host" becomes it) */
+    return u.pathname.startsWith("//") ? null : `${u.pathname}${u.search}${u.hash}`;
   } catch {
     return null;
   }
@@ -697,8 +731,9 @@ export function isStoreAddress(pathname: string): boolean {
 /* the product's name since 16 Dec 2026 (Bastah): new stores can't take it, one that already has it keeps it */
 const RESERVED_FOR_NEW = new Set([...PAGES_ADDED_LATER, "bastah", "basta"]);
 /* Rude words a store link may not hold, in English and in Arabic written in Latin letters (Arabic letters can't be typed
-   at all: a link is English letters, digits and dashes). Long words are found anywhere in the link, dashes ignored
-   ("my-fuck-shop", "sharmoota"); short ones only as a whole part between dashes, so "glass" or "sussex" stay allowed. */
+   at all: a link is English letters, digits and dashes). Long words are found anywhere in a part between dashes, and
+   across dashes where the parts spell the word ("my-fuck-shop", "sharmoota", "s-h-i-t": spelledIn); short ones only as
+   a whole part, so "glass" or "sussex" stay allowed. */
 const BAD_ANYWHERE = [
   "fuck", "shit", "bitch", "bastard", "cunt", "pussy", "porn", "slut", "whore", "nigger", "nigga", "faggot", "asshole",
   "hentai", "dildo", "blowjob", "boobs", "horny", "nudes",
@@ -709,10 +744,53 @@ const BAD_PART = new Set([
   "sex", "xxx", "tits", "fag", "dick", "cock", "anal", "milf", "rape", "nazi", "isis", "nude",
   "kos", "kus", "kuss", "koss", "zeb", "zib", "zebi", "nik", "neek", "nayek", "tiz", "teez", "ayre", "ayri", "khara", "khra", "kalb",
 ]);
+/* Ordinary words that hold one of them by accident once written together ("freshitems", "thorny", "menudesserts",
+   "shopornaments", "kitchentailor", "sharmoutlet", "farahbalqa", "barakahbakery", «الأحباب» "2a7bab"): taken out before looking */
+const INNOCENT = new RegExp(
+  [
+    /* sh + it: "freshitems", "washit" (never "bullshit") */
+    "shit(?=ems|alian|aly|ouch)", "(?:fre|fle|cra|tra|spla|sma|cru|bru|blu|swi|poli|fini|furni|engli|turki|briti|iri)shit$", "^(?:wa|ma|ca|da|di|fi|wi|pu|me|fla|ru|carwa)shit$", "^(?:har|ak|ra)shit",
+    "thorny", "scunthorpe", "cunt(?=il|old)", "slut(?=f|h)", "menudes(?=s|i|k)", "porna(?=ment)", "kitchentai(?=l)", "whore(?=nt|sale|ad|al)", "opussy(?=r|l)", "(?:rab|or|ha)bitch", "(?:cu|fit)bitch(?=[ao])", "mandildo(?=k)",
+    "sharmout(?=l|d|f)", "sharmot(?=el)", "(?:far|sab|sal|min|rim|tim|ish)ahbal", "barakahba", "(?:siddi|shafi)qahba", "m[ei]tnak(?=hl|hee)", "manyak(?=out|in)", "2a7bab",
+  ].join("|"),
+  "g",
+);
+/* what may follow a word spelled across dashes ("shi-tty", "slu-ts") */
+const ENDINGS = /^(?:s|es|y|ty|ies|er|ing|ting|ed)?$/;
+/** Whether the parts of a link, joined, spell a word: from the start of a part, to the end of one (or its usual ending),
+    or with a part of one letter in it ("s-hitty", "bullshi-t"). Letters of two ordinary words that only happen to meet
+    ("fresh-items", "design-interiors", "barakah-bakery") don't. */
+function spelledIn(parts: readonly string[], word: string): boolean {
+  for (let i = 0; i < parts.length; i++) {
+    let run = "";
+    for (let j = i; j < parts.length; j++) {
+      run += parts[j];
+      if (j === i) continue;
+      if (run.startsWith(word) && ENDINGS.test(run.slice(word.length))) return true;
+      const at = run.indexOf(word);
+      if (at < 0) continue;
+      /* the parts the word itself runs over */
+      const over: string[] = [];
+      let from = 0;
+      for (const p of parts.slice(i, j + 1)) {
+        if (from + p.length > at && from < at + word.length) over.push(p);
+        from += p.length;
+      }
+      if (over.length > 1 && over.some((p) => p.length === 1)) return true;
+      break;
+    }
+  }
+  return false;
+}
+/* whether a link holds a word: in one part, or spelled across its parts */
+const holds = (parts: readonly string[], word: string, innocent: RegExp): boolean => parts.some((p) => p.replace(innocent, ".").includes(word)) || spelledIn(parts, word);
+/* the ones no two ordinary words make when they meet: found across dashes wherever they are ("motherf-ucker") */
+const NEVER_ORDINARY = new Set(["fuck", "nigger", "nigga", "faggot", "blowjob", "sharmoot", "sharmo6", "kosomak", "kosomk", "kusumak", "kosokht", "ibnelkalb", "ibnkalb"]);
 /** Whether a link holds a rude word */
 export const isRudeSlug = (s: string): boolean => {
-  const flat = s.replace(/-/g, "");
-  return BAD_ANYWHERE.some((w) => flat.includes(w)) || s.split("-").some((part) => BAD_PART.has(part));
+  const parts = s.split("-").filter(Boolean);
+  const flat = parts.join("");
+  return BAD_ANYWHERE.some((w) => (NEVER_ORDINARY.has(w) ? flat.includes(w) : holds(parts, w, INNOCENT))) || parts.some((part) => BAD_PART.has(part));
 };
 /* Links that would look like Bastah itself. Every store lives at Bastah's own address, so a store at
    ".../secure-login" or ".../dukkan-support" could pass for a page of the platform and ask people for their password.
@@ -726,7 +804,9 @@ const OFFICIAL_PART = new Set([
   "password", "account", "accounts", "payment", "payments", "support", "helpdesk", "helpcenter", "helpcentre", "staff", "moderator",
   "refund", "refunds",
 ]);
-const OFFICIAL_ANYWHERE = ["helpcenter", "helpcentre", "helpdesk", "customerservice", "customercare", "securelogin", "signin", "resetpassword"];
+const OFFICIAL_ANYWHERE = ["helpcenter", "helpcentre", "helpdesk", "customerservice", "customercare", "securelogin", "resetpassword"];
+/* "signin" is also inside ordinary words: "designing", "design-interiors", "signing" */
+const NOT_SIGN_IN = /(?:de|as|con|re)signin|signin(?=g|teri|nov)/g;
 const BRANDS = ["dukkan", "dukan", "dokkan", "diwan", "bastah", "basta"];
 const BRAND_COMPANION = new Set([
   ...Array.from(OFFICIAL_PART), "team", "help", "care", "service", "services", "pay", "app", "jo", "store", "shop", "online", "com", "net",
@@ -735,7 +815,8 @@ const BRAND_COMPANION = new Set([
 /** Whether a link could pass for a page of Bastah's own */
 export const isOfficialSlug = (s: string): boolean => {
   const flat = s.replace(/-/g, "");
-  if (s.split("-").some((part) => OFFICIAL_PART.has(part)) || OFFICIAL_ANYWHERE.some((w) => flat.includes(w))) return true;
+  const parts = s.split("-").filter(Boolean);
+  if (parts.some((part) => OFFICIAL_PART.has(part)) || OFFICIAL_ANYWHERE.some((w) => flat.includes(w)) || holds(parts, "signin", NOT_SIGN_IN)) return true;
   return BRANDS.some((b) => (flat.startsWith(b) && BRAND_COMPANION.has(flat.slice(b.length))) || (flat.endsWith(b) && BRAND_COMPANION.has(flat.slice(0, -b.length))));
 };
 /** A name the platform keeps, a rude one, or one that looks like Bastah's own, when a store chooses or changes its link. A

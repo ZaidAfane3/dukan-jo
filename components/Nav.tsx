@@ -2,44 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { onServer } from "./merchantApi";
+import { demoActive, signedInAs } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
 import { linkAttrs, withSupport, type MenuIcon, type SiteView } from "./siteContent";
 import { supportLinks, useSupportContact } from "./platformPublic";
 import { useHomeLink, useSite, useSiteLang } from "./useSiteContent";
 import { twinPath } from "./site/sitePages";
 import { BastahLogo } from "./BastahLogo";
-
-/** Bastah's logo as the sign-in and sign-up pages and the suspended-store notice show it, at the top of a light page: the
-    full logo (components/BastahLogo.tsx, on light; on dark with `light`), a link home. The link is named "Bastah" and the
-    drawing hidden, so it is read once. 56px tall: the logo spec's height for roomy pages (sign-in, splash, emails). */
-export function Logo({ light = false }: { light?: boolean }) {
-  return (
-    <a href="/" data-nav-item aria-label="Bastah" className="flex items-center">
-      <BastahLogo tone={light ? "on-dark" : "on-light"} height={56} hidden />
-    </a>
-  );
-}
+import { Icon } from "./siteIcon";
 
 /* ---------- what the website's header, sections and footer share ---------- */
 
-/** A line icon of the website (24 x 24, drawn with the text colour) */
-export function Icon({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {children}
-    </svg>
-  );
-}
-/* The website's icon drawings come from Keyline Icons (stroke set, https://github.com/keyline-icons/keyline-icons),
-   MIT licence, Copyright (c) 2026 Keyline Icons: full text in licenses/keyline-icons-LICENSE.txt. */
-/** The arrow after a button's words; `flip`: it turns to point the way the page reads (home.css) */
-export const Arrow = ({ flip = true }: { flip?: boolean }) => (
-  <Icon className={flip ? "flip" : undefined}>
-    <path d="M5 12H18.0587M12.1229 5L18.8261 11.5875C19.058 11.8153 19.058 12.1847 18.8261 12.4125L12.1229 19" />
-  </Icon>
-);
-
+export { Arrow, Icon } from "./siteIcon";
 /* The pictures of the header menus' links, named in components/siteContent.ts */
 export const menuIcons: Record<MenuIcon, React.ReactNode> = {
   card: <><path d="M5 3L15 3C16.6569 3 18 4.3431 18 6L18 7C19.6569 7 21 8.3431 21 10L21 18C21 19.6569 19.6569 21 18 21L6 21C4.3431 21 3 19.6569 3 18L3 5C3 3.8954 3.8954 3 5 3ZM3 5C3 6.1046 3.8954 7 5 7L18 7M21 12L18 12C16.8954 12 16 12.8954 16 14C16 15.1046 16.8954 16 18 16L21 16" fill="none" /></>,
@@ -56,7 +30,7 @@ export const menuIcons: Record<MenuIcon, React.ReactNode> = {
     Known only in the browser, so the server's page (and the first drawing) is the signed-out one. */
 export function useSignedIn(): boolean {
   const [on, setOn] = useState(false);
-  useEffect(() => setOn(onServer()), []);
+  useEffect(() => setOn(!demoActive() && !!signedInAs()), []);
   return on;
 }
 

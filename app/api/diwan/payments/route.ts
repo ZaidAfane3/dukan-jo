@@ -1,13 +1,15 @@
 import type { NextRequest } from "next/server";
 import { answer, readJson, tooManyFor } from "@/server/auth";
+import { EXPORT_MAX } from "@/components/diwan/exportCut";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
 import { lookupKeys } from "@/server/crypto";
 import { db } from "@/server/db";
 import { dayOf } from "@/server/shopActions";
-import { likeText } from "@/server/shops";
+import { foldLike, foldSql } from "@/server/foldSql";
 import { readStoreNumber } from "@/server/storeNumber";
 import { audit, staffRoute, type Staff } from "@/server/staff";
 import { passwordAgain } from "@/server/staffConfirm";
+import { jordanDate } from "@/server/jordanSql";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +29,7 @@ const MONEY = THEME_CHECKOUT_CHARGES ? "true" : "x.kind = 'payment'";
    payment's reference, the theme, or the store number the merchant wrote in his transfer note, server/storeNumber.ts). Gives the total of what matches, and how each method was used (payments, JOD and
    stores) over the same kind, dates and search but every method, so the summary shows the whole picture while the list
    is narrowed. The page's list has no owner's email (security F08: it could be paged through for every merchant's); the
-   same list for a CSV file (up to 20,000 rows, with every owner's email) is the POST below, behind the password. */
+   same list for a CSV file (up to EXPORT_MAX rows, `count` says how many match, with every owner's email) is the POST below, behind the password. */
 async function payments(req: NextRequest, staff: Staff, exporting: boolean) {
   const p = req.nextUrl.searchParams;
   const where: string[] = [];
@@ -42,26 +44,24 @@ async function payments(req: NextRequest, staff: Staff, exporting: boolean) {
   if (to) where.push(`x.paid_on <= ${add(to)}::date`);
   const q = (p.get("q") ?? "").trim().slice(0, 100);
   if (q) {
-    const like = add(likeText(q));
+    const like = add(foldLike(q));
     const [e, m] = lookupKeys(q);
     /* the owner's email and mobile are encrypted: found only when typed in full. A theme is found by its code name or
        the name the theme store gives it. */
     /* the store number, when what was typed is one (5 digits, «#48213» too) */
     const no = readStoreNumber(q);
-    where.push(`(s.name ILIKE ${like} OR s.slug ILIKE ${like} OR x.reference ILIKE ${like} OR x.theme_id ILIKE ${like}
-                 OR x.theme_name->>'en' ILIKE ${like} OR x.theme_name->>'ar' ILIKE ${like} OR a.email_hash = ${add(e)} OR a.phone_hash = ${add(m)}${
+    where.push(`(${["s.name", "s.slug", "x.reference", "x.theme_id", "x.theme_name->>'en'", "x.theme_name->>'ar'"].map((c) => `${foldSql(c)} LIKE ${like}`).join(" OR ")} OR a.email_hash = ${add(e)} OR a.phone_hash = ${add(m)}${
                    no === null ? "" : ` OR s.store_number = ${add(no)}`
                  })`);
   }
-  /* both kinds as one set of rows with the same columns; a purchase has no reference, note, staff member or purpose (a
-     marked payment's purpose is "commission" when it pays Bastah's commission, server/commission.ts) */
+  /* both kinds as one set of rows with the same columns; a purchase has no reference, note or staff member */
   const joins = `FROM (
         SELECT 'payment' AS kind, pay.id, pay.account_id, pay.amount, pay.method, pay.reference, pay.paid_on, pay.note,
-               st.name AS marked_by, pay.created_at, NULL::text AS theme_id, NULL::jsonb AS theme_name, pay.purpose
+               st.name AS marked_by, pay.created_at, NULL::text AS theme_id, NULL::jsonb AS theme_name
           FROM payments pay LEFT JOIN staff st ON st.id = pay.marked_by
         UNION ALL
-        SELECT 'theme', tp.id, tp.account_id, tp.price, tp.method, '', (tp.paid_at AT TIME ZONE 'Asia/Amman')::date, '',
-               NULL, tp.paid_at, tp.theme_id, ct.name, NULL
+        SELECT 'theme', tp.id, tp.account_id, tp.price, tp.method, '', ${jordanDate("tp.paid_at")}, '',
+               NULL, tp.paid_at, tp.theme_id, ct.name
           FROM theme_purchases tp LEFT JOIN catalog_themes ct ON ct.id = tp.theme_id
          WHERE tp.price > 0
       ) x JOIN accounts a ON a.id = x.account_id LEFT JOIN shops s ON s.account_id = x.account_id`;
@@ -86,9 +86,9 @@ async function payments(req: NextRequest, staff: Staff, exporting: boolean) {
   const [rows, sum, byMethod, byKind, shopRow] = await Promise.all([
     pool.query(
       `SELECT x.kind, x.id, x.account_id AS shop_id, s.name AS shop, s.store_number, a.name AS owner, ${exporting ? "a.email, " : ""}x.amount, x.method, x.reference,
-              x.paid_on::text AS paid_on, x.note, x.marked_by, x.theme_id, x.theme_name, x.purpose, x.created_at
+              x.paid_on::text AS paid_on, x.note, x.marked_by, x.theme_id, x.theme_name, x.created_at
          ${fromSql} ORDER BY x.paid_on DESC, x.created_at DESC, x.kind, x.id DESC
-         LIMIT ${exporting ? 20_000 : PAGE} OFFSET ${exporting ? 0 : (page - 1) * PAGE}`,
+         LIMIT ${exporting ? EXPORT_MAX : PAGE} OFFSET ${exporting ? 0 : (page - 1) * PAGE}`,
       params,
     ),
     /* n: every row (for the pages); paid and total: only what is money received */

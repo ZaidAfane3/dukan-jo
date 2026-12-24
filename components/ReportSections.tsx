@@ -12,61 +12,31 @@
    processing fees (customers pay the merchant directly) and what he pays his own courier for a paid delivery (the fee
    the customer paid passes on to it). Styled by components/reports.css (.rp-sec…). */
 
+import { usePlan } from "./planClient";
+import { PlanLock } from "./PlanLock";
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
-import { dateLocale } from "./content";
+import { useId, useState } from "react";
 import { EmptyState } from "./dash/EmptyState";
-import { merchantCall, onServer } from "./merchantApi";
-import { merchantMoney } from "./moneyText";
+import { jodText, MERCHANT_MONEY } from "./moneyText";
 import { ordersCopy, type StatusKey } from "./ordersContent";
-import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { useCategoryItems } from "./productFields";
-import { storeToday, type Product } from "./records";
-import { AnimatedNumber, Change, changeOf, InfoTip, Money, pctDecimals, type HelpInfo } from "./reportBits";
-import { promotionName, SECTION_TOP, summaryFigures, type Row, type Way } from "./sectionNumbers";
+import type { Product } from "./records";
+import { AnimatedNumber, Change, changeOf, InfoTip, Money, pctDecimals, pointed, type HelpInfo } from "./reportBits";
+import { addRows, promotionName, SECTION_TOP, sortOptions, sortRows, summaryFigures, type Row, type Way } from "./sectionNumbers";
 import { reportsCopy } from "./reportsContent";
 import { ReportsActivity, type ActivityData } from "./ReportsActivity";
-import { rateText } from "./commission";
 import { useCartSums } from "./storeCartsSummary";
 import { shownCategory } from "./storefront/categories";
-import { divFils, fromFils, ratePercent, toFils } from "./storeNumbers";
+import { divFils, fromFils, rateChange, ratePercent, sharesOf, toFils } from "./storeNumbers";
 import type { PageFigures } from "./closedMonths";
-import { JORDAN_TZ } from "./jordanTime";
+import { dateText } from "./jordanTime";
+import { countNum } from "./arCount";
+import { WAY_WORDS } from "./orderWords";
 
 export type SectionTab = "summary" | "sales" | "orders";
 export const SECTION_TABS: readonly SectionTab[] = ["summary", "sales", "orders"];
 
 type Lang = "ar" | "en";
-
-/** Bastah's commission rate for this store: its own (the Wallet's answer, GET /api/wallet, for a signed-in store: Bastah's
-    rate, or the store's own one set by Bastah's team), else Bastah's starting rate (the tour, a store not signed in: the
-    commission is not one of the public settings, and such a store owes none) */
-export function useCommissionRate(): number {
-  const all = SETTING_DEFAULTS.commission.rateBp;
-  const [own, setOwn] = useState<number | null>(null);
-  useEffect(() => {
-    if (!onServer()) return;
-    let live = true;
-    let timer = 0;
-    /* asked again every 20 seconds until it comes (a failed read would otherwise leave Bastah's starting rate in place of
-       the store's own for the whole visit) */
-    const ask = () => {
-      const day = storeToday();
-      void merchantCall(`/api/wallet?from=${day}&to=${day}`, "GET").then((r) => {
-        if (!live) return;
-        const v = r?.status === 200 ? Number(r.data.wallet?.settings?.rateBp) : NaN;
-        if (Number.isFinite(v) && v >= 0) setOwn(v);
-        else timer = window.setTimeout(ask, 20_000);
-      });
-    };
-    ask();
-    return () => {
-      live = false;
-      window.clearTimeout(timer);
-    };
-  }, []);
-  return own ?? all;
-}
 
 /* ---------------------------------------------------------------- small pieces */
 
@@ -118,7 +88,7 @@ function RateBlock({ value, labels, a, b, tone }: { value: number; labels: strin
         {[a, b].map((n, i) => (
           <li key={labels[i]}>
             <span>{labels[i]}</span>
-            <b dir="ltr">{n.toLocaleString("en-US")}</b>
+            <b dir="ltr">{countNum(n)}</b>
           </li>
         ))}
       </ul>
@@ -137,7 +107,7 @@ function List({ rows, empty, max = 6 }: { rows: { label: string; value: number; 
         <li key={`${r.label}-${i}`}>
           <div className="rp-best-row">
             <span dir="auto">{r.label}</span>
-            <b dir="ltr">{r.shown}</b>
+            <b>{r.shown}</b>
           </div>
           {r.sub && <small>{r.sub}</small>}
           <div className="rp-meter">
@@ -153,8 +123,9 @@ function List({ rows, empty, max = 6 }: { rows: { label: string; value: number; 
     a day's value */
 function Spark({ values, days, show, label, lang }: { values: number[]; days: number[]; show: (v: number) => string; label: string; lang: Lang }) {
   const gradient = useId();
-  const [hover, setHover] = useState<number | null>(null);
+  const [said, setHover] = useState<number | null>(null);
   const n = values.length;
+  const hover = pointed(said, n);
   const max = Math.max(...values, 0);
   const W = 300;
   const H = 90;
@@ -162,7 +133,7 @@ function Spark({ values, days, show, label, lang }: { values: number[]; days: nu
   const y = (v: number) => H - (max > 0 ? (v / max) * H * 0.9 : 0);
   const line = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
   /* each point is a Jordan day's first moment, so its name is written in Jordan time */
-  const dayName = (t: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short", timeZone: JORDAN_TZ }).format(new Date(t));
+  const dayName = (t: number) => dateText(t, lang, "dayMonthShort");
   const pick = (e: React.PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     setHover(Math.max(0, Math.min(n - 1, Math.round(((e.clientX - box.left) / box.width) * (n - 1)))));
@@ -176,7 +147,7 @@ function Spark({ values, days, show, label, lang }: { values: number[]; days: nu
         preserveAspectRatio="none"
         style={{ direction: "ltr" }}
         role="img"
-        aria-label={`${label}: ${dayName(days[0])} – ${dayName(days[n - 1])}`}
+        aria-label={`${label}: ${dayName(days[0])} - ${dayName(days[n - 1])}`}
         onPointerMove={pick}
         onPointerDown={pick}
         onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
@@ -242,14 +213,12 @@ export function profitNoteOf(
 export function ReportSections({ lang, tab, figures, prev, products, period, activity, activityOn }: Props) {
   const w = reportsCopy[lang];
   const s = w.sec;
-  const cur = w.currency;
-  const money = (n: number) => `${merchantMoney(n)} ${cur}`;
-  const rate = useCommissionRate();
+  const plan = usePlan();
+  const money = (n: number) => jodText(n, lang, MERCHANT_MONEY);
   const cats = useCategoryItems(products);
 
-  /* the Summary's money, every sales row by the day the order became a sale so they add up, refunds on their own day, and
-     the Wallet's commission for these days apart (sectionNumbers.ts summaryFigures), with the orders, customers and the
-     sections' rows, all in the period's figures */
+  /* the Summary's money, every sales row by the day the order became a sale so they add up, refunds on their own day
+     (sectionNumbers.ts summaryFigures), with the orders, customers and the sections' rows, all in the period's figures */
   const n = { f: figures.sum.figures, fp: prev.sum.figures, o: figures.o, op: prev.o, c: figures.c, cp: prev.c, x: figures.x, xp: prev.x, sum: figures.sum, sumPrev: prev.sum };
 
   const { f, fp, o, op, c, cp, x, xp, sum, sumPrev } = n;
@@ -258,6 +227,8 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
      rise is bad news (red) and a fall good (green) */
   const badge = (now: number | null, before: number | null, lowerIsBetter = false) => <Change value={changeOf(now, before)} none={w.noCompare} lowerIsBetter={lowerIsBetter} />;
   const pct = (a: number, b: number) => ratePercent(a, b);
+  /* a rate's change, from its counts and not from the rounded rates (storeNumbers.ts rateChange) */
+  const rateBadge = (a: number, b: number, aBefore: number, bBefore: number, lowerIsBetter = false) => <Change value={rateChange(a, b, aBefore, bBefore)} none={w.noCompare} lowerIsBetter={lowerIsBetter} />;
 
   const channelName = (key: string) => {
     if (key === "online") return s.online;
@@ -265,30 +236,20 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
     return s.manual;
   };
 
+  /* the costs and the profit are in a higher plan (components/plans.ts reportProfit): a locked card instead */
+  const noProfit = !!plan && !plan.features.reportProfit;
   if (tab === "summary") {
     /* every entry on its own day (sectionNumbers.ts summaryFigures): net sales after refunds − sales with unknown cost −
-       total costs = net profit, always, to the fils; the Wallet's commission for these days (by the day delivered) is a
-       note under the commission row when it differs */
-    const { commission: fee, wallet, costs: totalCosts, profit: netProfit, refunds, afterRefunds, unknownCost } = sum;
+       total costs = net profit, always, to the fils */
+    const { costs: totalCosts, profit: netProfit, refunds, afterRefunds, unknownCost } = sum;
     const profitNote = profitNoteOf(sum, s, money);
     /* the unknown-cost line shows whenever this period or the one before has some */
     const showUnknown = unknownCost !== 0 || sumPrev.unknownCost !== 0;
-    const feePrev = sumPrev.commission;
     const before = { costs: sumPrev.costs, profit: sumPrev.profit };
-    /* the rate the period's commission was worked out at: one rate when every order had it (none delivered yet: the
-       store's rate now), else each order's own; and when Bastah's answer to an objection set some of it (an answer given
-       in these days: how much it changed, on the answer's day) */
-    const rateLine = [
-      fee.rates.length > 1 ? s.rateMixed : s.rateNote(rateText(fee.rates[0] ?? rate)),
-      fee.adjusted ? s.rateAdjusted(money(fee.adjusted)) : fee.answered ? s.rateAnswered : "",
-      wallet.fee !== fee.fee ? s.walletNote(money(wallet.fee)) : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
     /* the free delivery he paid for: exact with Bastah Ship, an estimate with his own courier */
     const freeNote = f.freeDeliveryEstimated ? s.estimated : undefined;
     /* `tone` "bad": a cost, where lower is better (its change badge is red when it rises); `aside`: a line beside the
-       sums (the commission base), not one of them */
+       sums (refunds, sales with unknown cost), not one of them */
     const rows: { info: HelpInfo; value: number | null; before: number | null; tone?: "good" | "bad"; note?: string; href?: string; aside?: boolean }[] = [
       { info: s.gross, value: f.gross, before: fp.gross, note: f.totalOnly ? s.totalOnly(f.totalOnly) : undefined },
       { info: s.discounts, value: f.discounts, before: fp.discounts, tone: "bad" },
@@ -299,8 +260,6 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
       { info: s.delivery, value: f.delivery, before: fp.delivery },
       { info: s.charged, value: f.charged, before: fp.charged },
       { info: s.cogs, value: sum.cogs, before: sumPrev.cogs, tone: "bad", note: f.cogsUnknown ? s.unknownCost(f.cogsUnknown) : undefined },
-      { info: s.commission, value: fee.fee, before: feePrev.fee, tone: "bad", note: rateLine },
-      { info: s.commissionBase, value: fee.base, before: feePrev.base, aside: true },
       { info: s.freeDelivery, value: sum.freeDelivery, before: sumPrev.freeDelivery, tone: "bad", note: freeNote },
       /* a store with a tax number: the sales tax inside its sales, less the tax given back with refunds (not his money) */
       ...(sum.vat !== null || sumPrev.vat !== null ? [{ info: s.vat, value: sum.vat ?? 0, before: sumPrev.vat ?? 0, tone: "bad" as const }] : []),
@@ -313,27 +272,30 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
       <div key="summary" className="rp-sec rp-reveal">
         <Card info={s.gross} size={6} side={badge(f.gross, fp.gross)}>
           <Big>
-            <Money value={f.gross} currency={cur} />
+            <Money value={f.gross} lang={lang} />
           </Big>
         </Card>
         <Card info={s.net} size={6} side={badge(f.net, fp.net)}>
           <Big>
-            <Money value={f.net} currency={cur} />
+            <Money value={f.net} lang={lang} />
           </Big>
         </Card>
-        <Card info={s.costs} size={6} side={badge(totalCosts, before.costs, true)}>
+        {noProfit && plan && (
+          <PlanLock lang={lang} feature="reportProfit" plan={plan.from.reportProfit} text={lang === "ar" ? "ما كلّفتك مبيعاتك وما بقي لك منها، بعد تكلفة المنتجات والتوصيل المجاني." : "What your sales cost you and what is left for you, after product costs and free delivery."} style={{ gridColumn: "1 / -1" }} />
+        )}
+        {!noProfit && <Card info={s.costs} size={6} side={badge(totalCosts, before.costs, true)}>
           <Big tone="bad">
-            <Money value={totalCosts} currency={cur} />
+            <Money value={totalCosts} lang={lang} />
           </Big>
-        </Card>
-        <Card info={s.profit} size={6} side={badge(netProfit, before.profit)}>
+        </Card>}
+        {!noProfit && <Card info={s.profit} size={6} side={badge(netProfit, before.profit)}>
           <Big tone="good" note={profitNote ? <small className="rp-note">{profitNote}</small> : undefined}>
-            <Money value={netProfit} currency={cur} />
+            <Money value={netProfit} lang={lang} />
           </Big>
-        </Card>
+        </Card>}
         <Card info={s.summary} size={12}>
           <ul className="rp-sum">
-            {rows.map((r) => (
+            {rows.filter((r) => !noProfit || ![s.cogs, s.unknownLine, s.costs, s.profit].some((x) => x === r.info)).map((r) => (
               <li key={r.info.title}>
                 <span className="rp-sum-name">
                   <InfoTip info={r.info} />
@@ -350,7 +312,7 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
                   <span className="rp-sum-val">
                     {badge(r.value, r.before, r.tone === "bad")}
                     <b className={r.tone ?? (r.aside ? "aside" : "")}>
-                      <Money value={r.value} currency={cur} />
+                      <Money value={r.value} lang={lang} />
                     </b>
                   </span>
                 )}
@@ -365,16 +327,14 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
   if (tab === "sales") {
     const days = x.days.map((v) => v.day);
     const repeat = pct(c.repeat, c.customers);
-    const repeatBefore = pct(cp.repeat, cp.customers);
     const refunds = pct(o.byStatus.refunded, o.all);
-    const refundsBefore = pct(op.byStatus.refunded, op.all);
     const optionName = (r: (typeof x.options)[number]) => [r.colour?.[lang], r.size].filter(Boolean).join(" / ");
     const valueRow = (r: Row, label: string, sub?: string) => ({ label, value: r.amount, shown: money(r.amount), sub });
     return (
       <div key="sales" className="rp-sec rp-reveal">
         <Card info={s.sales} size={4} side={badge(f.net, fp.net)}>
           <Big>
-            <Money value={f.net} currency={cur} />
+            <Money value={f.net} lang={lang} />
           </Big>
           <Spark values={x.days.map((v) => v.sales)} days={days} show={money} label={s.sales.title} lang={lang} />
         </Card>
@@ -384,17 +344,17 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
           </Big>
           <Spark values={x.days.map((v) => v.orders)} days={days} show={(v) => s.ordersN(v)} label={s.orders.title} lang={lang} />
         </Card>
-        <Card info={s.average} size={4} side={badge(f.average, fp.average)}>
+        <Card info={s.average} size={4} side={rateBadge(f.net, f.orders, fp.net, fp.orders)}>
           <Big>
-            <Money value={f.average} currency={cur} />
+            <Money value={f.average} lang={lang} />
           </Big>
           {/* each day's average sold order, by the one rule (storeNumbers.ts divFils: half a fils up) */}
           <Spark values={x.days.map((v) => (v.sold ? fromFils(divFils(toFils(v.sales), v.sold)) : 0))} days={days} show={money} label={s.average.title} lang={lang} />
         </Card>
-        <Card info={s.repeat} size={4} side={badge(repeat, repeatBefore)}>
+        <Card info={s.repeat} size={4} side={rateBadge(c.repeat, c.customers, cp.repeat, cp.customers)}>
           <RateBlock value={repeat} labels={s.repeatItems} a={c.repeat} b={c.customers} tone="good" />
         </Card>
-        <Card info={s.refund} size={4} side={badge(refunds, refundsBefore, true)}>
+        <Card info={s.refund} size={4} side={rateBadge(o.byStatus.refunded, o.all, op.byStatus.refunded, op.all, true)}>
           <RateBlock value={refunds} labels={s.refundItems} a={o.byStatus.refunded} b={o.all} tone="bad" />
         </Card>
         <Recovery lang={lang} period={period} />
@@ -403,13 +363,13 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
         </Card>
         {activityOn && <ReportsActivity data={activity} lang={lang} start="hours" help={<InfoTip info={s.peak} />} campaignsHref="/marketing/campaigns" />}
         <Card info={s.topProducts} size={4}>
-          <List rows={x.products.slice(0, SECTION_TOP).map((r) => valueRow(r, r.key, s.units(r.orders)))} empty={s.noData} />
+          <List rows={addRows([x.products], (r) => sortRows(r)).slice(0, SECTION_TOP).map((r) => valueRow(r, r.key, s.units(r.orders)))} empty={s.noData} />
         </Card>
         <Card info={s.promotions} size={4}>
           <List rows={x.promotions.map((r) => valueRow(r, promotionName(r.key, lang), s.ordersN(r.orders)))} empty={s.noData} />
         </Card>
         <Card info={s.options} size={4}>
-          <List rows={x.options.slice(0, SECTION_TOP).map((r) => valueRow(r, `${r.name} · ${optionName(r)}`, s.units(r.orders)))} empty={s.noData} />
+          <List rows={addRows([x.options], sortOptions).slice(0, SECTION_TOP).map((r) => valueRow(r, `${r.name} · ${optionName(r)}`, s.units(r.orders)))} empty={s.noData} />
         </Card>
         <Card info={s.categories} size={4}>
           <List rows={x.categories.map((r) => valueRow(r, r.key ? shownCategory(r.key, cats, lang) : s.otherCategory, s.ordersN(r.orders)))} empty={s.noData} />
@@ -423,15 +383,17 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
 
   /* the orders section */
   const perCustomer = x.customers ? Math.round((x.customerOrders / x.customers) * 10) / 10 : 0;
-  const perCustomerBefore = xp.customers ? Math.round((xp.customerOrders / xp.customers) * 10) / 10 : 0;
-  const cancelBefore = op.cancelRate;
   const st = ordersCopy[lang].statuses;
   const WAYS: Way[] = ["dukkan", "own", "pickup", "nothing", "none"];
-  const WAITING: StatusKey[] = ["pending", "review", "processing"];
-  const countRow = (label: string, v: number, all: number) => ({ label, value: v, shown: `${v.toLocaleString("en-US")} · ${Math.round(pct(v, all))}%` });
+  const WAITING: StatusKey[] = ["pending", "processing"];
+  /* a list of counts with each one's share: together they are every order, so the shares add up to 100 */
+  const countRows = (rows: { label: string; v: number }[]) => {
+    const shares = sharesOf(rows.map((r) => r.v));
+    return rows.map(({ label, v }, i) => ({ label, value: v, shown: `${countNum(v)} · ${shares[i]}%` }));
+  };
   return (
     <div key="orders" className="rp-sec rp-reveal">
-      <Card info={s.perCustomer} size={4} side={badge(perCustomer, perCustomerBefore)}>
+      <Card info={s.perCustomer} size={4} side={rateBadge(x.customerOrders, x.customers, xp.customerOrders, xp.customers)}>
         <Big note={<small className="rp-note">{s.perCustomerFrom(x.customerOrders, x.customers)}</small>}>
           <span dir="ltr">
             <AnimatedNumber value={perCustomer} decimals={Number.isInteger(perCustomer) ? 0 : 1} />
@@ -454,17 +416,17 @@ export function ReportSections({ lang, tab, figures, prev, products, period, act
           <small> {s.orderUnit(x.noCourier)}</small>
         </Big>
       </Card>
-      <Card info={s.cancel} size={4} side={badge(o.cancelRate, cancelBefore, true)}>
+      <Card info={s.cancel} size={4} side={rateBadge(o.byStatus.cancelled, o.all, op.byStatus.cancelled, op.all, true)}>
         <RateBlock value={o.cancelRate} labels={s.cancelItems} a={o.byStatus.cancelled} b={o.all} tone="bad" />
       </Card>
       <Card info={s.ordersByChannel} size={4}>
-        <List rows={x.ordersByChannel.map((r) => countRow(channelName(r.key), r.orders, o.all))} empty={s.noData} />
+        <List rows={countRows(x.ordersByChannel.map((r) => ({ label: channelName(r.key), v: r.orders })))} empty={s.noData} />
       </Card>
       <Card info={s.ways} size={4}>
-        <List rows={WAYS.map((k) => countRow(s.wayNames[k], x.ways[k], o.all))} empty={s.noData} />
+        <List rows={countRows(WAYS.map((k) => ({ label: WAY_WORDS[k][lang], v: x.ways[k] })))} empty={s.noData} />
       </Card>
       <Card info={s.pending} size={4}>
-        <List rows={WAITING.map((k) => ({ label: st[k], value: o.byStatus[k], shown: o.byStatus[k].toLocaleString("en-US") }))} empty={s.noData} />
+        <List rows={WAITING.map((k) => ({ label: st[k], value: o.byStatus[k], shown: countNum(o.byStatus[k]) }))} empty={s.noData} />
       </Card>
     </div>
   );

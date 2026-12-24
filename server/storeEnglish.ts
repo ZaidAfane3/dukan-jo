@@ -1,5 +1,6 @@
 import { storeDesignLanguage, type StoreLanguage } from "@/components/storeEnglish";
 import { readSetting } from "./settings";
+import { savedDesigns } from "./store/read";
 
 type Queryable = { query: (text: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
 
@@ -13,12 +14,12 @@ export async function storeLangOf(c: Queryable, accountId: string): Promise<Stor
      while one is held can wait for good once every connection is held so (r3 PR #47, server/settings.ts Reader) */
   const { on } = await readSetting("store_english", c);
   if (!on) return "both";
-  const { rows } = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key IN ('seen-storefront', 'seen-design-draft')`, [accountId]);
+  const saved = await savedDesigns(c, accountId);
   const value = (key: string): unknown => {
-    const row = rows.find((r) => r.key === key);
-    if (!row || typeof row.value !== "string") return undefined;
+    const text = saved.get(key);
+    if (typeof text !== "string") return undefined;
     try {
-      return JSON.parse(row.value) as unknown;
+      return JSON.parse(text) as unknown;
     } catch {
       return null;
     }
@@ -27,10 +28,17 @@ export async function storeLangOf(c: Queryable, accountId: string): Promise<Stor
 }
 
 /** The language a customer's order or basket is kept in (his emails come in it: server/orderNotices.ts,
-    server/storeCarts.ts): the one his page sent, but the store's own for a store in one language (Arabic or English,
-    components/storeEnglish.ts), whatever a page sent. null when the page sent none in a store in both. */
-export async function customerLang(c: Queryable, accountId: string, asked: unknown): Promise<"en" | "ar" | null> {
-  const l = await storeLangOf(c, accountId);
+    server/storeCarts.ts), for a store in these languages (storeLangOf): the one his page sent, but the store's own for a
+    store in one language (Arabic or English, components/storeEnglish.ts), whatever a page sent. null when the page sent
+    none in a store in both. */
+export function langIn(l: StoreLanguage, asked: unknown): "en" | "ar" | null {
   if (l !== "both") return l;
   return asked === "en" || asked === "ar" ? asked : null;
+}
+
+/** The language an email to a store's customer goes in: worked out when it is sent, so a store that has one language now
+    writes in it, whatever was kept with the order, the sign-up or the message (`kept`). null when nothing was kept in a
+    store in both. */
+export async function mailLangOf(c: Queryable, accountId: string, kept: unknown): Promise<"en" | "ar" | null> {
+  return langIn(await storeLangOf(c, accountId), kept);
 }

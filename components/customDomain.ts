@@ -25,20 +25,17 @@ export const DEFAULT_DOMAIN_IP = "192.0.2.1";
 
 /** pending: no record found yet; found: the record points at Bastah, the certificate waits for the server (infra);
     active: the domain opens the store (set only by the server's own setup, never by a check); error: see DomainProblem */
-export const DOMAIN_STATES = ["pending", "found", "active", "error"] as const;
-export type DomainState = (typeof DOMAIN_STATES)[number];
+export type DomainState = "pending" | "found" | "active" | "error";
 
 /** What is wrong with a domain in the "error" state: its CNAME names another address (elsewhere), it has an address
     record (A or AAAA) of another server (other-server), another store connected it first (taken), or, for a root domain
     whose own records are right, its www name is wrong (www: wwwState says how) */
-export const DOMAIN_ERRORS = ["elsewhere", "other-server", "taken", "www"] as const;
-export type DomainError = (typeof DOMAIN_ERRORS)[number];
+export type DomainError = "elsewhere" | "other-server" | "taken" | "www";
 
 /** Where a root domain's www name stands at the last check (null for a sub-name): its CNAME names Bastah's target or its
     addresses are Bastah's (found), nothing there yet (none), a CNAME to another address (elsewhere), another server's
     address (other-server) */
-export const WWW_STATES = ["found", "none", "elsewhere", "other-server"] as const;
-export type WwwState = (typeof WWW_STATES)[number];
+export type WwwState = "found" | "none" | "elsewhere" | "other-server";
 
 /** Why a typed domain can't be used: nothing typed, not a domain's shape (a path, a port, spaces, symbols, or only an
     ending like com.jo), too long, one of Bastah's own addresses, or a name kept for tests and private networks (.local,

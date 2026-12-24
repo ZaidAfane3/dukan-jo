@@ -1,4 +1,4 @@
-/* The icons of My themes and the theme store (the redesign mock-up, redesign/wip/themes-account.js KL). The drawings come
+/* The icons of My themes and the theme store (from the redesign mock-up). The drawings come
    from Keyline Icons (stroke set, https://github.com/keyline-icons/keyline-icons), MIT licence, Copyright (c) 2026 Keyline
    Icons: full text in licenses/keyline-icons-LICENSE.txt.
 

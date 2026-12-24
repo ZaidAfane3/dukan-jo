@@ -2,17 +2,17 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ShopOnly, useUrlParam } from "./shopBits";
 import { Accent, Badge, Btn, Busy, Empty, field, Loaded, LoadMore, PageHead, useFmt, useMore, useT, chip } from "./ui";
 import { PRIORITY, PRIORITY_ORDER, STATUS, STATUS_ORDER } from "./ticketWords";
 import type { TicketRow } from "./TicketBits";
-import { TicketChat } from "./TicketChat";
+import { TicketChat, type TicketNow } from "./TicketChat";
 import { ChatPaneSkeleton, TicketListSkeleton } from "./skeletons";
 import { FilterBar } from "./Filters";
 import { oneOf, shaped, typedText, useListScroll, useListState } from "./useListState";
 
-/* Support tickets as the redesign mock-up's V.tickets (html:1323-1324, css html:323-336): one white box split in two,
+/* Support tickets as the redesign mock-up's V.tickets: one white box split in two,
    the tickets on one side (320px) and the chosen one's conversation beside it, so the team answers one after another
    without leaving the list. The app's tabs, search and filters stay above the box (they are extras the mock-up doesn't
    draw). The chosen ticket is in the address: /diwan/tickets?t=<n> while choosing in the list (the path stays the same,
@@ -41,6 +41,8 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
   const shop = /^\d+$/.test(shopParam) ? shopParam : "";
   const [filters, setFilters] = useListState(LIST, undefined, shop ? { status: "" } : undefined);
   const [q, setQ] = useState(filters.q);
+  /* the address changed by itself (Back, a link with other filters): the box says what the list is searched for */
+  useEffect(() => setQ(filters.q), [filters.q]);
   const sp = useSearchParams();
   const url = useMemo(() => {
     const p = new URLSearchParams();
@@ -65,7 +67,30 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
 
   /* the chosen ticket: the address's, else the first in the list (the mock-up opens on the first one) */
   const asked = fixed ?? sp?.get("t") ?? "";
-  const picked = /^\d{1,12}$/.test(asked) ? asked : s.data?.rows[0] ? String(s.data.rows[0].number) : "";
+  const top = s.data?.rows[0] ? String(s.data.rows[0].number) : "";
+  /* the first one stays open once shown: the list loading again with another ticket on top never takes a conversation
+     (and a reply being written) away. Other filters open their own first ticket, once their list is in. */
+  const [pin, setPin] = useState("");
+  const pinned = useRef<{ url: string; old: Data | null; done: boolean }>({ url: "", old: null, done: false });
+  useEffect(() => {
+    if (pinned.current.url !== url) pinned.current = { url, old: s.data, done: false };
+    const p = pinned.current;
+    if (p.done || !s.data || s.data === p.old) return;
+    p.done = !!top;
+    setPin(top);
+  }, [url, s.data, top]);
+  const picked = /^\d{1,12}$/.test(asked) ? asked : pin || top;
+  /* the open ticket changed (a reply, a status): the list loads again; one grown with "Load more" keeps its rows and
+     only this ticket's line changes, so the list is never cut short under the staff member */
+  const [fresh, setFresh] = useState<Record<number, TicketNow>>({});
+  const onChanged = (now: TicketNow) => {
+    if (s.data && s.data.rows.length > s.data.pageSize) setFresh((x) => ({ ...x, [now.number]: now }));
+    else s.reload();
+  };
+  const rowOf = (r: TicketRow): TicketRow => {
+    const now = fresh[r.number];
+    return now && now.updated > r.updated ? { ...r, status: now.status, priority: now.priority, updated: now.updated } : r;
+  };
   /* a ticket's address in the list: the list's own query (tabs, filters, store) with t=<n>, on /diwan/tickets */
   const hrefOf = (n: number) => {
     const p = new URLSearchParams(Array.from(sp?.entries() ?? []));
@@ -94,7 +119,6 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
       {/* the status tabs at the start of the row, the search and filters at its end (FilterBar) */}
       <FilterBar
         tabs={
-          // PARITY: use <Pill> (the gliding pill) around this chip row once build-shared-2026-12-13 has it
           <div role="tablist" className="flex flex-wrap gap-2">
             {tabs.map((x) => (
               <button key={x.key || "all"} role="tab" aria-selected={filters.status === x.key} onClick={() => set("status", x.key)} className={chip(filters.status === x.key)}>
@@ -118,7 +142,6 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
           </form>
         }
       >
-        {/* PARITY: use <Gooey> for these three lists once build-shared-2026-12-13 has it */}
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
             <label className={label} htmlFor="tp">{t("Priority", "الأولوية")}</label>
@@ -147,7 +170,7 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
         </div>
       </FilterBar>
 
-      {/* the split box (css html:323): the list beside the conversation; one column under 1100px wide (html:423) */}
+      {/* the split box: the list beside the conversation; one column under 1100px wide */}
       <div className="grid min-h-[560px] overflow-hidden rounded-[18px] border border-dk-line bg-white min-[1100px]:h-[max(560px,min(760px,calc(100dvh-300px)))] min-[1100px]:grid-cols-[320px_minmax(0,1fr)]">
         <div className="diwan-scroll min-h-0 overflow-y-auto border-dk-line max-[1099px]:max-h-[340px] max-[1099px]:border-b min-[1100px]:border-e" aria-label={t("Tickets", "التذاكر")}>
           <Loaded s={s} skeleton={<TicketListSkeleton />}>
@@ -155,7 +178,7 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
               d.rows.length ? (
                 <>
                   {d.rows.map((r) => (
-                    <Row key={r.number} r={r} on={String(r.number) === picked} href={hrefOf(r.number)} />
+                    <Row key={r.number} r={rowOf(r)} on={String(r.number) === picked} href={hrefOf(r.number)} />
                   ))}
                   <div className="px-3 pb-4">
                     <LoadMore s={s} total={d.total} />
@@ -171,7 +194,7 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
         </div>
         <div className="flex min-h-0 min-w-0 flex-col">
           {picked ? (
-            <TicketChat area="tickets" number={picked} embedded />
+            <TicketChat area="tickets" number={picked} embedded onChanged={onChanged} />
           ) : s.data ? (
             <p className="m-auto px-6 py-16 text-center text-[13px] text-dk-muted">{t("Choose a ticket to read it here.", "اختر تذكرة لتقرأها هنا.")}</p>
           ) : (
@@ -186,7 +209,7 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
   );
 }
 
-/* one ticket in the list (html:1323): the store in bold with the time since its last activity, the subject, the status
+/* one ticket in the list: the store in bold with the time since its last activity, the subject, the status
    pill and the number; the chosen one on the Lavender wash. Urgent and high priority add their pill (an app extra). The
    link replaces the address (the same page, a new ?t=) and keeps the window where it is. */
 function Row({ r, on, href }: { r: TicketRow; on: boolean; href: string }) {

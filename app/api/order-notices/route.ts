@@ -1,4 +1,4 @@
-import { answer, currentAccount, otherAccount, readJsonOr, tooManyFor, unreadable } from "@/server/auth";
+import { answer, currentAccount, readJsonOr, tooManyFor, unreadable } from "@/server/auth";
 import { orderNoticesOf, saveOrderNotice } from "@/server/orderNotices";
 import { merchantRoute } from "@/server/tickets";
 
@@ -18,7 +18,6 @@ const MAX_BODY = 16_000;
 export const GET = merchantRoute(async (_req, me) => answer({ result: "ok", notices: await orderNoticesOf(me.id) }));
 
 export const PUT = merchantRoute(async (req, me) => {
-  if (otherAccount(req, me)) return answer({ result: "other-account" }, 409);
   /* a store Bastah suspended changes nothing, like its other saves */
   if ((await currentAccount(req))?.suspended) return answer({ result: "suspended" }, 423);
   /* each switch flip and each Save is one call: room for a merchant trying things */

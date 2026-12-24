@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { onceByKey } from "@/server/onceKey";
 import { passwordProblem } from "@/components/safe";
 import { answer, guarded, readJson, sameOrigin, tooMany } from "@/server/auth";
 import { formOk } from "@/server/forms";
@@ -21,6 +22,6 @@ export const POST = guarded(async (req: NextRequest) => {
   if (typeof token !== "string" || token.length < 20 || token.length > 100 || typeof password !== "string" || passwordProblem(password)) {
     return answer({ result: "invalid" }, 400);
   }
-  const r = await setNewPassword(token, password);
-  return r === "ok" ? answer({ result: "ok" }) : answer({ result: "expired" }, 410);
+  /* (sent again after a lost answer it is still done, never "expired" by its own first try) */
+  return onceByKey("visitor", req, async () => ((await setNewPassword(token, password)) === "ok" ? answer({ result: "ok" }) : answer({ result: "expired" }, 410)));
 });

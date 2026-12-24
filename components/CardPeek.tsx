@@ -2,29 +2,33 @@
 
 import { useEffect, useState } from "react";
 import type { Lang } from "./content";
-import { focusStyle, type Focus } from "./FocusPicker";
+import { focusStyle, type Focus } from "./pictureFocus";
 import { moneyText } from "./moneyText";
 import { productsCopy } from "./productsContent";
 import { noPhotoHue, ProductPhoto, StoreToneContext } from "./storefront/NoPhoto";
 import { loadConfig } from "./storefront/storage";
 import { lightPage } from "./storefront/lightPage";
 import { legibleOn } from "./storefront/footerColors";
-import { loadSetup } from "./setup";
+import { useKind } from "./store/memory";
+import { Jod } from "./Jod";
 
 /* The colours of his store (its design's, as StorefrontTheme sets them: --sf-primary, --sf-bg, --sf-text), so the card's
    picture without a photo is the one his store really draws (NoPhoto StoreToneContext), never another brand's colour.
    Read in the browser once the page is there; Bastah's starting store colours until then. */
 function useStoreColours(): React.CSSProperties {
   const [c, setC] = useState({ primary: "#ae72ff", bg: "#f5f4f6", text: "#1f0433" });
+  const setup = useKind("setup");
+  const design = useKind("design").value.config;
   useEffect(() => {
+    if (setup.state === "loading") return;
     try {
       const d = lightPage(loadConfig());
       const bg = d.theme.background || "#f5f4f6";
-      setC({ primary: d.theme.primary || loadSetup()?.color || "#ae72ff", bg, text: legibleOn(d.theme.text, bg) });
+      setC({ primary: d.theme.primary || setup.value.color, bg, text: legibleOn(d.theme.text, bg) });
     } catch {
       /* storage blocked: the starting colours */
     }
-  }, []);
+  }, [setup, design]);
   return { "--sf-primary": c.primary, "--sf-bg": c.bg, "--sf-text": c.text } as React.CSSProperties;
 }
 
@@ -38,19 +42,18 @@ export function CardPreview({ lang, values }: { lang: Lang; values: { name: stri
   const colours = useStoreColours();
   /* his store's «سطر قصير تحت الاسم» / "Short line under the name" card switch: the short description shows on this card too */
   const [short, setShort] = useState(false);
+  const design = useKind("design").value.config;
   useEffect(() => {
     try {
       setShort(loadConfig().cards.showShort === true);
     } catch {
       /* storage blocked: off, as a new store has it */
     }
-  }, []);
+  }, [design]);
   const price = values.price.trim() === "" ? null : Number(values.price);
   const sale = values.sale.trim() === "" ? null : Number(values.sale);
   const amount = (n: number) => (
-    <span className="font-semibold">
-      {moneyText(n)} <small className="text-[10.5px] font-medium text-dk-muted">{p.currency}</small>
-    </span>
+    <Jod n={n} lang={lang} className="font-semibold" curClass="text-[10.5px] font-medium text-dk-muted" />
   );
   return (
     <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-[18px] rounded-[20px] bg-dk-soft p-4 max-sm:grid-cols-1 max-sm:justify-items-center">

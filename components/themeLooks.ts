@@ -10,9 +10,8 @@
    but a design that already uses one keeps it; the designer no longer offers them. */
 
 import { categoryLook, defaultConfig, relinkPages, withThemeLook, type PageRef, type StorefrontConfig } from "./storefront/config";
+import { isObj } from "./isObj";
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** His store design drawn with the look of another design (`base`: the free default theme), for the public store of a
     store whose theme in use is a paid one it did not buy (server/publicStore.ts). The same as putting a theme on in the

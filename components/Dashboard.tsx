@@ -2,45 +2,54 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { brandName, content, dateLocale } from "./content";
+import { brandName, content } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
-import { AnimatedNumber, RefreshButton } from "./reportBits";
-import { demoActive, storageEventIs } from "./demoSandbox";
-import { ordersCopy, type StatusKey } from "./ordersContent";
-import { defaultStoreName, loadSetup } from "./setup";
+import { AnimatedNumber, pointed, RefreshButton } from "./reportBits";
+import { demoActive } from "./demoSandbox";
+import { orderStatusName, ordersCopy, type StatusKey } from "./ordersContent";
+import { payWord } from "./orderWords";
+import { noticeWay, type NoticeWay } from "./orderNoticeRules";
+import { defaultStoreName } from "./setup";
 import { rowIcons } from "./setupIcons";
 import { LaunchRibbon, RIBBON_CUT_MS } from "./LaunchRibbon";
 import { shipServes, usePublicSettings } from "./platformPublic";
 import { liveMissing, SellNeeds, setupComesFirst, useSellReady } from "./ReadyToSell";
-import { cleanOrder, money, parseList, typedMoney } from "./records";
+import { MAX_MONEY, money, typedMoney } from "./records";
 import { Skeleton } from "./Skeleton";
-import { latestOrders, ordersReport, percentChange, previousSpan, rangeSpan, salesFigures, salesSeries } from "./storeNumbers";
-import { jordanDayStart, jordanParts, JORDAN_TZ } from "./jordanTime";
+import { latestOrders, ordersReport, percentChange, previousSpan, rangeSpan, rateChange, reachedPercent, salesFigures, salesSeries, toFils } from "./storeNumbers";
+import { jordanParts, dateText, monthName, storeTime } from "./jordanTime";
 import { useStoreOrders } from "./useStoreOrders";
 import { cutNote } from "./orderCut";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { ThemeAccessNotice } from "./ThemeAccessNotice";
+import { PlanNotice } from "./PlanCard";
+import { useHomeRoom } from "./keptRoom";
+import { usePlan, usePlanFailed } from "./planClient";
 import { useStoreVisits } from "./storeVisits";
 import { useCartSums } from "./storeCartsSummary";
+import { arNoun, ordersText, viewsText, visitsText, countNum } from "./arCount";
 import { dropUndos, offerUndo } from "./undo";
 import { storeIsLive } from "./storefront/storage";
-import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
-import { STORE_STATUS_EVENT } from "./StoreStatus";
-import { lastNotReady, sendNow } from "./serverSync";
-import { cleanWhy, type SellWhy } from "./sellWhy";
-import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
+import { PaymentMark } from "./PaymentMethodIcon";
+import { change as saveChange, kindNow, reload, undone, useKind } from "./store/memory";
+import { KindFailed, notKept } from "./store/words";
+import { useLeaveGuard } from "./leaveGuard";
+import type { SellWhy } from "./sellWhy";
+import { StatefulButton } from "./StatefulButton";
+import { useSaid, useSending } from "./useSending";
 import { openStore } from "./StoreStatus";
 import { usePageTitle } from "./pageTitle";
-import { MERCHANT_MONEY, merchantMoney, moneyDecimals } from "./moneyText";
+import { amountTooBig, MERCHANT_MONEY, merchantMoney, moneyDecimals, jodText, currencyWord } from "./moneyText";
 import { inLang, KNOWN_CITIES, type SellNeed } from "./safeOrder";
 import "./dashHome.css";
 import { EmptyState } from "./dash/EmptyState";
+import { Jod } from "./Jod";
 
 const TOTAL_TASKS = 6;
 
 /* the mock-up's cards: white with a hairline, the abandoned carts on a soft one (no border). Each rises in on the page's
-   first draw, one after another. PARITY: use the shared entrance animation (rise .7s) once it is merged. */
+   first draw, one after another. */
 const card = "min-w-0 rounded-[18px] border border-fg/10 bg-card p-5";
 const rise = "dh-rise";
 const head = "mb-3.5 flex items-center justify-between gap-2.5";
@@ -50,8 +59,7 @@ const head = "mb-3.5 flex items-center justify-between gap-2.5";
 const words = {
   en: {
     notTracked: "Not tracked yet", visitsNote: "{brand} counts the visitors of a store that is signed in and open at its link.", cartsNote: "{brand} keeps the carts customers leave on a store that is signed in and open at its link.",
-    cartsFailed: "Your abandoned carts couldn't be loaded.", open: "Open order {id}", ordersWord: "orders",
-    visitsViews: "{visits} visits · {views} page views",
+    cartsFailed: "Your abandoned carts couldn't be loaded.", open: "Open order {id}",
     noVisitors: "No visitors yet", shareHint: "Share your store's link on WhatsApp or Instagram. Visitors show here within a minute.",
     /* the server leaves out the merchant's own visits (signed in on that browser), Bastah's staff and programs */
     ownVisits: "Your own visits aren't counted",
@@ -66,8 +74,7 @@ const words = {
   },
   ar: {
     notTracked: "لا يُتتبّع بعد", visitsNote: "تحسب {brand} زوار المتجر المسجّل الدخول والمفتوح على رابطه.", cartsNote: "تحفظ {brand} السلات التي يتركها العملاء في المتجر المسجّل الدخول والمفتوح على رابطه.",
-    cartsFailed: "تعذّر تحميل السلات المتروكة.", open: "فتح الطلب {id}", ordersWord: "طلبات",
-    visitsViews: "{visits} زيارة · {views} مشاهدة صفحة",
+    cartsFailed: "تعذّر تحميل السلات المتروكة.", open: "فتح الطلب {id}",
     noVisitors: "لا زوار بعد", shareHint: "شارك رابط متجرك على واتساب أو إنستغرام. يظهر الزوار هنا خلال دقيقة.",
     ownVisits: "زياراتك أنت لا تُحتسب",
     loadFailed: "تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.", visitsFailed: "تعذّر تحميل أرقام الزوار.", retry: "حاول مرة أخرى",
@@ -78,17 +85,6 @@ const words = {
     cancel: "إلغاء", minsAgo: "قبل 60 د", now: "الآن", noPay: "غير مسجّلة",
   },
 };
-
-/* The monthly sales goal he sets on the home page. A "seen-" key, so it is kept on the server with the rest of his store */
-const GOAL_KEY = "seen-goal";
-
-function readGoal(): number {
-  try {
-    return money(localStorage.getItem(GOAL_KEY)) ?? 0;
-  } catch {
-    return 0;
-  }
-}
 
 /* the home page's widgets with nothing to show: the app's one empty state, compact (it sits inside a widget's card) */
 function NotTracked({ title, note }: { title: string; note: string }) {
@@ -152,28 +148,10 @@ function ChangeBadge({ d, up, down }: { d: number | null; up: string; down: stri
   );
 }
 
-/** How an order was paid, by its logo on a small outlined tile (cash has no brand: a drawn banknote) */
-function PayMark({ pay, label }: { pay?: "cliq" | "cash" | "card"; label: string }) {
-  return (
-    <span role="img" aria-label={label} title={label} className="inline-grid h-[22px] w-9 place-items-center overflow-hidden rounded-md border border-fg/15 bg-white">
-      {pay === "cliq" || pay === "card" ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={pay === "cliq" ? "/logos/cliq-tight.png" : "/logos/visa.png"} alt="" className={`${pay === "cliq" ? "h-[70%]" : "h-[45%]"} w-auto max-w-[80%] object-contain`} />
-      ) : pay === "cash" ? (
-        <svg viewBox="0 0 24 24" className="h-[70%] w-auto text-success" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5v5M18 9.5v5" />
-        </svg>
-      ) : (
-        <span className="text-[10px] font-bold text-muted">—</span>
-      )}
-    </span>
-  );
-}
-
 /** The goal's bar fills from empty to where the month has reached, 0.45 s after it shows, over 1.7 s, with the money and
-    the percent counting up with it (the mock-up's goal). Drawn straight into the page, not through React, so the
+    the percent (`percent`, a whole one) counting up with it (the mock-up's goal). Drawn straight into the page, not through React, so the
     whole home page is not drawn again on every frame. */
-function useGoalGrow(progress: number, sales: number, run: unknown) {
+function useGoalGrow(progress: number, percent: number, sales: number, run: unknown) {
   const bar = useRef<HTMLSpanElement>(null);
   const num = useRef<HTMLSpanElement>(null);
   const pct = useRef<HTMLSpanElement>(null);
@@ -187,12 +165,12 @@ function useGoalGrow(progress: number, sales: number, run: unknown) {
       const e = ease(k);
       if (bar.current) bar.current.style.width = `${progress * e}%`;
       if (num.current) num.current.textContent = merchantMoney(sales * e);
-      if (pct.current) pct.current.textContent = `${Math.round(progress * e)}%`;
+      if (pct.current) pct.current.textContent = `${Math.round(percent * e)}%`;
       if (k < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [progress, sales, run]);
+  }, [progress, percent, sales, run]);
   return { bar, num, pct };
 }
 
@@ -201,18 +179,18 @@ export function Dashboard() {
   const router = useRouter();
   const h = content[lang].home;
   const r = content[lang].reports;
-  const cur = r.currency;
+  const cur = currencyWord(lang);
   const w = words[lang];
   const tasks = content[lang].onboarding.tasks;
 
   /* In the platform tour everything is already made-up data */
   const [tour, setTour] = useState(false);
   /* In the tour the latest orders are the same orders the Orders page lists */
-  const [tourOrders, setTourOrders] = useState<{ n: number; name: string; city: string; pay?: "cliq" | "cash" | "card"; total: number; status: StatusKey }[]>([]);
+  const [tourOrders, setTourOrders] = useState<{ n: number; name: string; city: string; pay?: "cliq" | "cash" | "card"; total: number; status: StatusKey; way: NoticeWay; deletedWhy?: string }[]>([]);
   /* "Monthly" first and on when the page opens, as in the mock-up */
   const [mode, setMode] = useState<"daily" | "monthly">("monthly");
   /* the bar pointed at (or focused): its tooltip shows above it */
-  const [tip, setTip] = useState<{ i: number; x: number; y: number } | null>(null);
+  const [tipSaid, setTip] = useState<{ i: number; x: number; y: number } | null>(null);
   const stackRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState<Record<string, boolean>>({});
@@ -220,11 +198,12 @@ export function Dashboard() {
   const [updated, setUpdated] = useState<Record<string, string>>({});
   /* a refresh of the summary grows its bars again */
   const [replay, setReplay] = useState(0);
-  const [name, setName] = useState("");
-  const [done, setDone] = useState<boolean[]>(() => Array(TOTAL_TASKS).fill(false));
+  /* the store's setup: `setupRead` once it is known (until then neither the setup card nor the live card shows, so neither
+     flashes) */
+  const setup = useKind("setup");
+  const setupRead = setup.state === "ready";
+  const { name, done, slug } = setup.value;
   const doneCount = done.filter(Boolean).length;
-  /* the saved setup was read (until then neither the setup card nor the live card shows, so neither flashes) */
-  const [setupRead, setSetupRead] = useState(false);
   /* the last task was finished while the launch bar was on screen: the bar stays while its ribbon is cut, then goes, as
      it always did at 6 of 6 (LaunchRibbon.tsx RIBBON_CUT_MS). Decided as the page draws (not in an effect), so the bar
      is never taken away for a frame and drawn again already cut. A page opened at 6 of 6 has no bar, as before. */
@@ -236,56 +215,55 @@ export function Dashboard() {
     if (ribbonShows) setCutHold(false);
     else if (ribbonWas.shown && doneCount === TOTAL_TASKS) setCutHold(true);
   }
-  /* his store's link, once the setup gave it one */
-  const [slug, setSlug] = useState("");
+  const pause = useKind("pause");
+  const shut = pause.state === "ready" && pause.value.on && storeIsLive();
   /* closed since the setup ended, never opened (maintenance.ts `ready`): the banner above the date with «افتح متجرك» */
-  const [ready, setReady] = useState(false);
+  const ready = shut && pause.value.ready;
   /* «افتح متجرك» on its way to the server, or the server did not keep it */
   const [opening, setOpening] = useState(false);
   const [openFailed, setOpenFailed] = useState(false);
   /* what customers can't do yet: order delivery (no delivery choice: safeOrder storeDelivery, while pickup is on) */
-  const [noShipping, setNoShipping] = useState(false);
+  const { shipping } = setup.value.delivery;
+  const noShipping = !shipping;
   /* whether the store can sell (safeOrder readyToSell: a way to pay that is on, and pickup or a valid delivery choice),
      and whether customers can see it now (its design saved, not taken offline). His own courier counts once Bastah
      approved its proof, as on the server (useSellReady proof), so the list says when that is what is missing. */
   const sell = useSellReady({ proof: true });
   /* the store is published but taken offline (not live): said at the top, so he never forgets it is closed */
-  const [pausedSaved, setPaused] = useState(false);
   /* published only once the setup is done, or already on Bastah's server (ReadyToSell setupComesFirst, the account
      menu's rule too): a design kept only in this browser before the setup ended is not live, nor paused */
   const published = sell.read && !setupComesFirst(sell.missing);
-  const paused = pausedSaved && published;
+  const paused = shut && published;
   /* his Bastah Ship pickup city as saved ("" when he does not use Bastah Ship): a city Diwan took off the list is said here
      too, not only on Delivery options (the bell tells him once) */
-  const [shipCity, setShipCity] = useState("");
+  const shipCity = shipping?.mode === "seen" ? shipping.city : "";
   const platform = usePublicSettings();
   /* Diwan's switches for this page (platform setting home_options): his own goal colour, the change badges */
   const options = platform.home_options;
   /* «افتح متجرك» waits until the store can sell, by the rule the server opens a saved store with (safeOrder liveMissing) */
   const canOpen = sell.read && liveMissing(sell.missing).length === 0;
-  /* the server did not open it as not ready to sell (app/api/store PUT "not-ready", serverSync.ts lastNotReady) for
-     something this page did not know of (changed on another device or in Diwan): what it said is missing */
+  /* the server did not open it as not ready to sell for something this page did not know of (changed on another device or in Diwan): what it said is missing */
   const [openRefused, setOpenRefused] = useState<{ missing: SellNeed[]; why?: SellWhy } | null>(null);
   const openNow = async () => {
     if (opening || !canOpen) return;
     setOpening(true);
     setOpenFailed(false);
     setOpenRefused(null);
-    const before = lastNotReady();
-    const ok = await openStore();
+    const r = await openStore();
     setOpening(false);
     /* opened: the congratulations pop-up comes from the dashboard's bar (StoreOpenedPopup.tsx StoreOpenedGreeting), once */
-    if (ok && !loadMaintenance().on) return;
-    const r = lastNotReady();
-    const missing = r !== before && Array.isArray(r.missing) ? (r.missing as unknown[]).filter((m): m is SellNeed => m === "pay" || m === "delivery" || m === "setup") : [];
-    if (missing.length && missing.length === (r.missing as unknown[]).length) setOpenRefused({ missing, why: cleanWhy(r.why) });
+    if (r.result === "ok") return;
+    if (r.result === "refused" && r.missing) setOpenRefused({ missing: r.missing, why: r.why });
     else setOpenFailed(true);
   };
-  const [goal, setGoal] = useState(0);
+  /* The monthly sales goal he sets here, on the server with the rest of his store (0: none) */
+  const goalSaved = useKind("goal");
+  const goal = goalSaved.value.amount;
   const [goalOpen, setGoalOpen] = useState(false);
   /* "Save goal" shows the goal reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
-  const goalSaving = useSaveState();
+  const goalSaving = useSending();
   const [goalText, setGoalText] = useState("");
+  const [goalWhy, sayGoal] = useSaid(goalText);
   const [now, setNow] = useState<Date | null>(null);
   /* A signed-in store's visitors, from Bastah's server (read again every minute); the tour keeps its made-up ones */
   const visitors = useStoreVisits();
@@ -306,47 +284,16 @@ export function Dashboard() {
   usePageTitle(`${brandName(lang)} | ${h.pageTitle}`);
 
   useEffect(() => {
-    const s = loadSetup();
-    setNoShipping(!s?.shipping);
-    setShipCity(s?.shipping?.mode === "seen" ? s.shipping.city : "");
-    if (s) {
-      setName(s.name);
-      setDone(Array.from({ length: TOTAL_TASKS }, (_, i) => s.done[i] === true));
-      setSlug(s.slug ?? "");
-    }
-    setSetupRead(true);
     /* In the platform tour the home page counts the made-up store's own orders, visitors and carts (demoData.ts, read
        through the same hooks as a real store's), so its figures agree with the Orders, Reports and carts pages */
     if (demoActive()) {
       setTour(true);
-      try {
-        const list = parseList(localStorage.getItem("seen-orders"), cleanOrder);
-        setTourOrders(list.sort((a, b) => b.created - a.created).slice(0, 5).map((x) => ({ n: x.id, name: x.customer, city: x.city ?? "", pay: x.pay, total: x.total, status: x.status })));
-      } catch {
-        /* the latest orders stay empty */
-      }
-      /* The store in the tour already has a monthly target */
-      setGoal(2500);
-      setNow(new Date());
-    } else {
-      setGoal(readGoal());
-      setNow(new Date());
+      void reload(["orders"]).then(() => {
+        const list = [...(kindNow("orders") ?? [])];
+        setTourOrders(list.sort((a, b) => b.created - a.created).slice(0, 5).map((x) => ({ n: x.id, name: x.customer, city: x.city ?? "", pay: x.pay, total: x.total, status: x.status, way: noticeWay(x), deletedWhy: x.deletedWhy })));
+      });
     }
-  }, []);
-
-  /* the setup steps read again when they change (a step finished in another tab, or the product step ticked by a product
-     he added: setup.ts loadSetup), so the setup card and "steps left" follow at once */
-  useEffect(() => {
-    const again = () => {
-      const s = loadSetup();
-      if (s) setDone((d) => (d.every((v, i) => v === (s.done[i] === true)) ? d : Array.from({ length: TOTAL_TASKS }, (_, i) => s.done[i] === true)));
-    };
-    window.addEventListener("seen-setup", again);
-    window.addEventListener("storage", again);
-    return () => {
-      window.removeEventListener("seen-setup", again);
-      window.removeEventListener("storage", again);
-    };
+    setNow(new Date());
   }, []);
 
   /* the launch bar goes once the ribbon's cut has played */
@@ -356,23 +303,6 @@ export function Dashboard() {
     return () => window.clearTimeout(t);
   }, [cutHold]);
 
-  /* paused or opened from the profile menu (or in another tab): the home page follows */
-  useEffect(() => {
-    const read = () => {
-      const m = loadMaintenance();
-      setPaused(storeIsLive() && m.on);
-      setReady(storeIsLive() && m.on && m.ready === true);
-    };
-    read();
-    const onStorage = (e: StorageEvent) => (!e.key || storageEventIs(e, MAINTENANCE_KEY)) && read();
-    window.addEventListener(STORE_STATUS_EVENT, read);
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener(STORE_STATUS_EVENT, read);
-      window.removeEventListener("storage", onStorage);
-    };
-  }, []);
-
   /* The store's orders (and its visitors and carts) are read again: a real store's from Bastah's server, the tour's from
      its made-up store. Once done, the button's tooltip says when ("Updated at 14:05") and the summary's bars grow in again. */
   const reloadVisits = visitors.reload;
@@ -381,8 +311,7 @@ export function Dashboard() {
   const refresh = useCallback((id: string) => {
     setBusy((b) => ({ ...b, [id]: true }));
     const finished = () => {
-      const t = new Date();
-      setUpdated((u) => ({ ...u, [id]: `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}` }));
+      setUpdated((u) => ({ ...u, [id]: storeTime() }));
       if (id === "summary") setReplay((n) => n + 1);
       setBusy((b) => ({ ...b, [id]: false }));
     };
@@ -393,38 +322,8 @@ export function Dashboard() {
   }, [reloadOrders, reloadVisits, reloadCarts]);
   const refreshTitle = (id: string) => (updated[id] ? `${h.updatedAt} ${updated[id]}` : undefined);
 
-  /* the goal as it is now, for an undo (it checks the goal was not changed again since) */
-  const goalNow = useRef(0);
-  useEffect(() => {
-    goalNow.current = goal;
-  }, [goal]);
   /* only this page shows the goal: its undo goes when it closes */
   useEffect(() => () => dropUndos("home"), []);
-  /* A real store's goal is kept, so it is still there tomorrow and on his other devices */
-  const putGoal = (v: number) => {
-    goalNow.current = v;
-    setGoal(v);
-    if (tour) return;
-    try {
-      localStorage.setItem(GOAL_KEY, String(v));
-    } catch {
-      /* storage blocked: the goal lasts until the page closes */
-    }
-  };
-  /* with an Undo that puts the goal before back */
-  const keepGoal = (v: number) => {
-    const was = goalNow.current;
-    if (v === was) return;
-    putGoal(v);
-    offerUndo({
-      scope: "home",
-      label: (l) => (l === "ar" ? `تغيّر هدف المبيعات الشهري إلى ${v} د.أ` : `Monthly sales goal changed to ${v} JOD`),
-      undo: () => {
-        if (goalNow.current !== v) return false;
-        putGoal(was);
-      },
-    });
-  };
   const openGoal = () => {
     setGoalText(goal > 0 ? String(goal) : "");
     goalSaving.reset();
@@ -435,14 +334,24 @@ export function Dashboard() {
     setGoalText("");
   };
   const goalTyped = money(goalText) ?? 0;
-  const saveGoal = () => {
-    /* already saved and about to close */
-    if (goalSaving.state === "success") return;
+  const goalOver = Number(goalText) > MAX_MONEY;
+  const leaveGoal = useLeaveGuard(goalOpen && !goalSaving.saved && goalText !== (goal > 0 ? String(goal) : ""), goalSaving.busy);
+  const saveGoal = async () => {
     if (!(goalTyped > 0)) return;
-    keepGoal(goalTyped);
-    void goalSaving.run(async () => (await sendNow()) === "ok").then((ok) => {
-      if (!ok) return;
-      setTimeout(closeGoal, SAVED_CLOSE_MS);
+    const was = goalSaved.value;
+    const r = await goalSaving.send(() => saveChange("goal", was, { amount: goalTyped }), (x) => x.result === "ok");
+    if (r === undefined) return;
+    if (r.result !== "ok") return sayGoal(notKept[lang][r.result]);
+    goalSaving.afterSaved(closeGoal);
+    if (was.amount === goalTyped) return;
+    /* with an Undo that puts the goal before back, unless it was changed again since */
+    offerUndo({
+      scope: "home",
+      label: (l) => (l === "ar" ? `تغيّر هدف المبيعات الشهري إلى ${jodText(goalTyped, l, MERCHANT_MONEY)}` : `Monthly sales goal changed to ${jodText(goalTyped, l, MERCHANT_MONEY)}`),
+      undo: async () => {
+        const now = kindNow("goal");
+        return now?.amount === goalTyped ? undone(await saveChange("goal", now, was)) : false;
+      },
     });
   };
 
@@ -451,22 +360,18 @@ export function Dashboard() {
   const today = data.at || now || new Date(2026, 0, 1);
   /* every day and month here is a Jordan one (jordanTime.ts), wherever his browser is */
   const jo = jordanParts(today.getTime());
-  const year = jo.y;
   /* 0–11 */
   const month = jo.m - 1;
-  const locale = dateLocale(lang);
-  const monthYear = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: JORDAN_TZ }).format(today);
-  const monthLong = (m: number) => new Intl.DateTimeFormat(locale, { month: "long", timeZone: JORDAN_TZ }).format(new Date(jordanDayStart(year, m + 1, 15)));
+  const monthYear = dateText(today, lang, "month");
   /* today, as the mock-up's pill writes it: «الجمعة 4 ديسمبر» / "Friday 4 December" (no comma) */
-  const todayParts = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: JORDAN_TZ }).formatToParts(today);
-  const part = (t: string) => todayParts.find((p) => p.type === t)?.value ?? "";
-  const todayText = `${part("weekday")} ${part("day")} ${part("month")}`;
+  const todayText = `${dateText(today, lang, "weekday")} ${dateText(today, lang, "dayMonth")}`;
 
   const current = mode === "daily" ? jo.d - 1 : month;
   /* the store's numbers come from its own orders (storeNumbers.ts); the tour's made-up store's too */
   const real = salesSeries(data.orders, today, mode);
   const sales = real.sales;
   const orders = real.orders;
+  const tip = tipSaid && pointed(tipSaid.i, sales.length) !== null ? tipSaid : null;
   /* the figures under the chart are this month's in both views, like the title says (and the goal is a monthly one) */
   const thisMonth = salesFigures(data.orders, data.products, rangeSpan(2, today));
   /* the same days of last month (1 to 13 November beside 1 to 13 December), for each figure's change badge */
@@ -488,10 +393,10 @@ export function Dashboard() {
     /* whole percents, rounded once from the exact change (never a rounded one rounded again: 2.45% is 2%) */
     sales: percentChange(thisMonth.net, lastMonth.net, 0),
     orders: percentChange(monthOrders.all, lastMonthOrders.all, 0),
-    avg: percentChange(thisMonth.average, lastMonth.average, 0),
+    avg: rateChange(thisMonth.net, thisMonth.orders, lastMonth.net, lastMonth.orders),
   };
   const peak = Math.max(...sales, 1);
-  const tipLabel = (i: number) => (mode === "daily" ? `${i + 1} ${monthLong(month)}` : monthLong(i));
+  const tipLabel = (i: number) => (mode === "daily" ? `${i + 1} ${monthName(month + 1, lang)}` : monthName(i + 1, lang));
 
   /* the tooltip over the bar pointed at: centred on it, kept inside the chart */
   const showTip = (i: number, el: HTMLElement) => {
@@ -504,32 +409,40 @@ export function Dashboard() {
   };
 
   /* ---------- Smaller cards ---------- */
-  type Row = { n: number; id?: number; name: string; city: string; pay?: "cliq" | "cash" | "card"; status: StatusKey; total: string };
+  type Row = { n: number; id?: number; name: string; city: string; pay?: "cliq" | "cash" | "card"; status: StatusKey; way: NoticeWay; deletedWhy?: string; total: string };
   const latest: Row[] =
     tour && tourOrders.length
       ? tourOrders.map((x) => ({ ...x, total: fmt(x.total) }))
-      : latestOrders(data.orders, 5).map((o) => ({ id: o.id, n: o.id, name: o.customer, city: o.city ?? "", pay: o.pay, status: o.status, total: fmt(o.total) }));
+      : latestOrders(data.orders, 5).map((o) => ({ id: o.id, n: o.id, name: o.customer, city: o.city ?? "", pay: o.pay, status: o.status, way: noticeWay(o), deletedWhy: o.deletedWhy, total: fmt(o.total) }));
 
   const goalProgress = goal > 0 ? Math.min((netSales / goal) * 100, 100) : 0;
-  const grow = useGoalGrow(goalProgress, netSales, `${goal}-${goalOpen}`);
+  /* the percent written: 100 only once the goal is reached */
+  const goalPercent = reachedPercent(toFils(netSales), toFils(goal));
+  const grow = useGoalGrow(goalProgress, goalPercent, netSales, `${goal}-${goalOpen}`);
+
+  /* what stands over the cards is known: his plan's line and the setup's ribbon */
+  const planKnown = usePlan() !== null;
+  const planFailed = usePlanFailed();
+  const room = useHomeRoom(setupRead && (planKnown || planFailed), lang);
 
   /* ---------- The setup card ---------- */
   const storeName = name || defaultStoreName(lang);
   const [titlePre, titlePost = ""] = h.setupTitle.split("{name}");
 
   const reveal = (delay: string) => ({ animationDelay: delay });
-  const pay = ordersCopy[lang].payNames;
 
   return (
     <div className="dash dh min-h-screen bg-page">
-      {/* PARITY: the shared top bar shows the path «بسطة / الرئيسية» once it is merged */}
       <DashboardBar active="home" subtabs={[h.summaryTab]} activeSub={0} />
 
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-6 px-5 py-8 md:px-10">
+        {room.above}
         {/* Bastah's announcements meant for this shop (signed in only) */}
         <AnnouncementBanner />
         {/* a paid theme in use that was never bought: the store goes back to the free theme, and this says so once */}
         <ThemeAccessNotice />
+        {/* his free orders are used, or his plan's paid time has ended: a calm note, nothing locks */}
+        <PlanNotice lang={lang} />
 
         {/* The launch journey bar (the setup card), above the greeting, until every task is done (the tour shows a store
             already running, so it has none): the store's launch as a satin ribbon of its six setup tasks
@@ -560,7 +473,7 @@ export function Dashboard() {
 
         {/* The setup is done and the store is closed until he opens it himself (owner, 15 Dec 2026; Diwan's setup_auto_open
             off): said above the date, with «افتح متجرك», the same change as the account menu's switch (StoreStatus.tsx
-            openStore, checked by the server: app/api/store PUT). Opened, the congratulations pop-up shows once
+            openStore, checked by the server: server/store/rules/live.ts). Opened, the congratulations pop-up shows once
             (StoreOpenedPopup.tsx, from the dashboard's bar, wherever he opens it). What it still
             needs to sell is listed under the greeting (SellNeeds), and the button waits for it. */}
         {!tour && setupRead && ready && published && slug && (
@@ -608,9 +521,8 @@ export function Dashboard() {
           </p>
         )}
 
-        {/* Greeting: today's date in a pill, the store's name in the script font, and the Monthly / Daily switch.
-            PARITY: use <PageHead eyebrow={todayText} icon="home" title={…} accent={name} sub={h.welcomeSub} right={…} /> */}
-        <div className={rise}>
+        {/* Greeting: today's date in a pill, the store's name in the script font, and the Monthly / Daily switch. */}
+        <div {...room.greet} className={rise}>
           <span className="inline-flex items-center gap-2 rounded-full bg-brand-mist px-3.5 py-[7px] text-[12.5px] font-semibold text-brand-deep">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="dh-ic">
               <path className="tn" stroke="none" d="M4 9.15L12 3l8 6.15V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" />
@@ -633,7 +545,6 @@ export function Dashboard() {
               </h1>
               <p className="mt-1.5 text-muted">{h.welcomeSub}</p>
             </div>
-            {/* PARITY: use <Pill> (the gliding pill tabs) */}
             <div role="group" aria-label={h.summaryTitle.replace("{month}", monthYear)} className="inline-flex gap-0.5 rounded-full bg-soft p-[3px]">
               {(["monthly", "daily"] as const).map((m) => (
                 <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setTip(null); }} className={`rounded-full px-[13px] py-[5px] text-[12.5px] transition ${mode === m ? "bg-card text-fg shadow-sm" : "text-muted hover:text-fg"}`}>
@@ -682,8 +593,6 @@ export function Dashboard() {
               <h2 className="text-base font-semibold">{h.summaryTitle.replace("{month}", monthYear)}</h2>
               <div className="flex items-center gap-2.5">
                 <span className="text-xs text-muted">{h.monthNote}</span>
-                {/* PARITY: the mock-up's refresh is a grey icon in a round outlined button (shared with Reports: reportBits
-                    RefreshButton), restyled with the shared widgets */}
                 <RefreshButton busy={!!busy.summary} onClick={() => refresh("summary")} label={r.refresh} title={refreshTitle("summary")} />
               </div>
             </div>
@@ -708,7 +617,7 @@ export function Dashboard() {
                       onMouseEnter={(e) => showTip(i, e.currentTarget)}
                       onFocus={(e) => showTip(i, e.currentTarget)}
                       onBlur={() => setTip(null)}
-                      aria-label={`${tipLabel(i)}: ${fmt(v)} ${cur}, ${orders[i] ?? 0} ${w.ordersWord}`}
+                      aria-label={`${tipLabel(i)}: ${jodText(v, lang, MERCHANT_MONEY)}, ${ordersText(orders[i] ?? 0, lang === "ar")}`}
                       className={`${i === current ? "hi" : ""} ${v ? "" : "zero"} ${tip?.i === i ? "on" : ""}`}
                       style={{ height: `${v ? Math.max((v / peak) * 100, 6) : 4}%`, animationDelay: `${i * 0.025}s` }}
                     />
@@ -719,8 +628,8 @@ export function Dashboard() {
                 {tip && (
                   <>
                     <b>{tipLabel(tip.i)}</b>
-                    <span>{h.netSales}: <b dir="ltr">{fmt(sales[tip.i] ?? 0)} {cur}</b></span>
-                    <span>{h.totalOrders}: <b>{orders[tip.i] ?? 0}</b></span>
+                    <span>{h.netSales}: <b><Jod n={sales[tip.i] ?? 0} lang={lang} fixed curAs="span" /></b></span>
+                    <span>{h.totalOrders}: <b>{countNum(orders[tip.i] ?? 0)}</b></span>
                   </>
                 )}
               </div>
@@ -754,10 +663,10 @@ export function Dashboard() {
                     /* the same rule as Reports (storeNumbers.ts saleState): a sale is a delivered order; orders on their way
                        are not counted, and card or CliQ test orders (nothing charged) are not counted */
                     /* orders on their way are not listed under it here (owner, 19 Dec 2026); Reports still shows them */
-                    note: thisMonth?.notCharged ? w.notCharged.replace("{n}", String(thisMonth.notCharged)) : undefined,
+                    note: thisMonth?.notCharged ? w.notCharged.replace("{n}", countNum(thisMonth.notCharged)) : undefined,
                     d: change.sales,
                   },
-                  { k: "orders", title: h.orders, value: orderTotal, loading: numbersLoading, failed: numbersFailed, note: testOrders ? w.testOrders.replace("{n}", String(testOrders)) : undefined, d: change.orders },
+                  { k: "orders", title: h.orders, value: orderTotal, loading: numbersLoading, failed: numbersFailed, note: testOrders ? w.testOrders.replace("{n}", countNum(testOrders)) : undefined, d: change.orders },
                   { k: "avg", title: h.avgOrder, value: average, money: true, loading: numbersLoading, failed: numbersFailed, d: change.avg },
                 ] as { k: keyof typeof KPI_ICONS; title: string; value: number; money?: boolean; text?: string; loading?: boolean; failed?: boolean; note?: string; d: number | null }[]).map((m) => (
                   <div key={m.k} className="flex min-w-0 items-center gap-2">
@@ -770,16 +679,16 @@ export function Dashboard() {
                         <Skeleton className="mt-1 h-7 w-24" />
                       ) : m.failed ? (
                         /* not a 0: the number is not known */
-                        <p className="dk-kpi text-[22px] text-muted">—</p>
+                        <p className="dk-kpi text-[22px] text-muted">-</p>
                       ) : m.text ? (
                         <p className="mt-1 text-sm font-semibold text-muted">{m.text}</p>
                       ) : (
-                        <div className="flex items-center gap-1.5 whitespace-nowrap">
-                          {m.money && lang === "ar" && <small className="text-xs font-medium text-muted">{cur}</small>}
-                          <b dir="ltr" className="dk-kpi text-[22px] tabular-nums">
-                            <AnimatedNumber value={m.value} decimals={m.money ? moneyDecimals(m.value, MERCHANT_MONEY) : 0} />
-                          </b>
-                          {m.money && lang === "en" && <small className="text-xs font-medium text-muted">{cur}</small>}
+                        <div className="flex flex-wrap items-center gap-x-1.5 whitespace-nowrap">
+                          {m.money ? (
+                            <Jod num={<AnimatedNumber value={m.value} decimals={moneyDecimals(m.value, MERCHANT_MONEY)} />} lang={lang} className="flex items-center gap-x-1.5" numAs="b" numClass="dk-kpi text-[22px] tabular-nums" curClass="text-xs font-medium text-muted" />
+                          ) : (
+                            <b dir="ltr" className="dk-kpi text-[22px] tabular-nums"><AnimatedNumber value={m.value} /></b>
+                          )}
                           {options.changeBadges && <ChangeBadge d={m.d} up={h.up} down={h.down} />}
                         </div>
                       )}
@@ -792,13 +701,17 @@ export function Dashboard() {
 
             {/* Monthly goal: the bar (Lavender), the month's sales against it and the percent */}
             <div className="mt-4 border-t border-fg/10 pt-4">
-              {goal > 0 && !goalOpen ? (
+              {goalSaved.state === "loading" ? (
+                <Skeleton className="h-[70px] w-full" />
+              ) : goalSaved.state === "failed" ? (
+                <KindFailed lang={lang} />
+              ) : goal > 0 && !goalOpen ? (
                 <div>
                   <div className="flex flex-wrap items-baseline justify-between gap-2.5">
                     <h2 className="text-sm font-bold">{h.goalLabel}</h2>
-                    <span dir="ltr" className="text-xs text-muted"><span ref={grow.num}>{fmt(0)}</span> / {fmt(goal)} {cur}</span>
+                    <Jod num={<><span ref={grow.num}>{fmt(0)}</span> / {fmt(goal)}</>} lang={lang} curAs="span" className="text-xs text-muted" />
                   </div>
-                  <div className="dh-meter mt-2.5" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(goalProgress)} aria-label={h.goalLabel}>
+                  <div className="dh-meter mt-2.5" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={goalPercent} aria-label={h.goalLabel}>
                     <span ref={grow.bar} style={{ width: 0 }} />
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs text-muted">
@@ -810,31 +723,32 @@ export function Dashboard() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    saveGoal();
+                    void saveGoal();
                   }}
                   /* Escape gives up a change (the saved goal stays) */
                   onKeyDown={(e) => {
                     if (e.key === "Escape" && goal > 0) {
                       e.stopPropagation();
-                      closeGoal();
+                      leaveGoal(closeGoal);
                     }
                   }}
                 >
                   <label className="mb-2.5 block text-sm font-bold" htmlFor="goal">{h.goalLabel}</label>
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative min-w-0 flex-[1_1_140px]" dir="ltr">
-                      <input id="goal" autoFocus value={goalText} onChange={(e) => setGoalText(typedMoney(e.target.value))} inputMode="decimal" autoComplete="off" placeholder={cur} className="h-10 w-full rounded-xl border border-control bg-card pe-11 ps-3.5 text-sm outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
+                      <input id="goal" aria-invalid={goalOver} aria-describedby={goalOver || goalWhy ? "goal-e" : undefined} autoFocus value={goalText} readOnly={goalSaving.busy} onChange={(e) => setGoalText(typedMoney(e.target.value))} inputMode="decimal" autoComplete="off" placeholder={cur} className="h-10 w-full rounded-xl border border-control bg-card pe-11 ps-3.5 text-sm outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
                       <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted">{cur}</span>
                     </div>
-                    {/* the bar is always Bastah's colours: the colour option was removed (owner, 16 Dec 2026) */}
+                    {/* the bar is always Bastah's colours (owner, 16 Dec 2026) */}
                     <StatefulButton type="submit" state={goalSaving.state} disabled={!(goalTyped > 0)} className="dh-ink rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45">{h.goalSave}</StatefulButton>
                     {/* changing a saved goal can be given up: the old one stays */}
                     {goal > 0 && (
-                      <button type="button" onClick={closeGoal} className="rounded-full border border-fg/15 bg-card px-3 py-1.5 text-xs font-semibold transition hover:bg-soft">
+                      <button type="button" onClick={() => leaveGoal(closeGoal)} className="rounded-full border border-fg/15 bg-card px-3 py-1.5 text-xs font-semibold transition hover:bg-soft">
                         {w.cancel}
                       </button>
                     )}
                   </div>
+                  {(goalOver || goalWhy) && <p id="goal-e" role="alert" className="mt-1.5 text-xs text-rose-600">{goalOver ? amountTooBig[lang] : goalWhy}</p>}
                 </form>
               ) : (
                 <div>
@@ -878,11 +792,11 @@ export function Dashboard() {
                       <>
                         <b className="dk-kpi dk-kpi-lg mt-0.5 block text-[30px] leading-[1.1]"><AnimatedNumber value={count} /></b>
                         <p dir="auto" className="mt-0.5 text-xs text-muted">
-                          {w.visitsViews.replace("{visits}", vv.visits.toLocaleString("en-US")).replace("{views}", vv.views.toLocaleString("en-US"))}
+                          {visitsText(vv.visits, lang === "ar")} · {viewsText(vv.views, lang === "ar")}
                         </p>
                         <div key={`hour-${updated.hour ?? ""}`} className="dh-hour mt-3" role="img" aria-label={h.lastHourTitle}>
                           {steps.map((v, i) => (
-                            <span key={i} title={v.toLocaleString("en-US")}>
+                            <span key={i} title={countNum(v)}>
                               <em>{short(v)}</em>
                               <i style={{ height: `${Math.max((v / top) * 78, 6)}%`, animationDelay: `${i * 0.03}s` }} />
                             </span>
@@ -941,12 +855,11 @@ export function Dashboard() {
               ) : (
                 <div className={`transition-opacity duration-300 ${busy.carts ? "opacity-40" : ""}`}>
                   <b className="dk-kpi dk-kpi-lg block text-[34px] leading-tight text-primary"><AnimatedNumber value={carts.sums?.open ?? 0} /></b>
-                  <p className="mb-2.5 mt-0.5 text-muted">{h.cartsToday}</p>
+                  <p className="mb-2.5 mt-0.5 text-muted">{lang === "ar" ? arNoun(carts.sums?.open ?? 0, h.cartsToday) : (carts.sums?.open ?? 0) === 1 ? h.cartsToday.one : h.cartsToday.many}</p>
                   <div className="mb-3.5 flex items-baseline justify-between gap-2 border-t border-fg/10 py-2.5">
                     <span className="text-[13px] text-muted">{h.cartsWaiting}</span>
-                    <b dir="ltr" className="tabular-nums">{fmt(carts.sums?.openValue ?? 0)} {cur}</b>
+                    <b className="tabular-nums"><Jod n={carts.sums?.openValue ?? 0} lang={lang} fixed curAs="span" /></b>
                   </div>
-                  {/* PARITY: the shared dark ink button once merged (dashHome.css .dh-ink until then) */}
                   <a href="/marketing/abandoned-carts" className="dh-ink inline-flex items-center rounded-full px-4 py-[9px] text-[13px] font-semibold transition hover:-translate-y-px">{h.cartsRemind}</a>
                 </div>
               )}
@@ -974,7 +887,7 @@ export function Dashboard() {
                 </div>
               ) : latest.length ? (
                 <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-[13px]">
+                  <table className="dk-money-tbl w-full border-collapse text-[13px]">
                     <thead>
                       <tr>
                         {h.cols.map((c, i) => (
@@ -994,16 +907,16 @@ export function Dashboard() {
                             </td>
                             <td className="max-w-[14rem] border-b border-fg/10 px-1.5 py-[11px]">
                               {/* the name keeps its own direction, so an Arabic name in English (and the other way) is cut at its end */}
-                              <bdi dir="auto" title={o.name} className="block truncate">{o.name}</bdi>
+                              <bdi title={o.name} className="cut-end">{o.name}</bdi>
                               {city && <div className="truncate text-[11.5px] text-muted">{city}</div>}
                             </td>
                             <td className="border-b border-fg/10 px-1.5 py-[11px]">
-                              <PayMark pay={o.pay} label={o.pay ? pay[o.pay] : w.noPay} />
+                              {o.pay ? <PaymentMark method={o.pay} name={payWord(o.pay, o.way, lang)} short={ordersCopy[lang].cashShort} className="dk-way" /> : <span role="img" aria-label={w.noPay} title={w.noPay} className="text-muted">-</span>}
                             </td>
                             <td className="border-b border-fg/10 px-1.5 py-[11px]">
-                              <span className={`dh-st dh-st-${o.status}`}>{ordersCopy[lang].statuses[o.status]}</span>
+                              <span className={`dk-stage dh-st dh-st-${o.status}`}>{orderStatusName(o, lang)}</span>
                             </td>
-                            <td dir="ltr" className="whitespace-nowrap border-b border-fg/10 px-1.5 py-[11px] text-end rtl:text-start">{o.total} {cur}</td>
+                            <td className="whitespace-nowrap border-b border-fg/10 px-1.5 py-[11px] text-end"><Jod num={o.total} lang={lang} curAs="span" /></td>
                           </tr>
                         );
                       })}

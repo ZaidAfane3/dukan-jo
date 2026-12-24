@@ -16,7 +16,7 @@ export function MarketingPage() {
       <PageHero crumbs={[{ label: MARKETING_META.title }]} eyebrow={C.hero.eyebrow} title={C.hero.title} lead={C.hero.lead} />
       <HeroArt kind="burst" />
       <BrowserShot url="bastah.co/marketing">
-        <Pic name={`abandoned-carts-${lang}`} widths={[800, 1600]} webpOnly sizes="(max-width: 1240px) 100vw, 1200px" alt={C.hero.alt[lang]} width={1600} height={1000} eager />
+        <Pic name={`abandoned-carts-${lang}`} widths={[800, 1600]} sizes="(max-width: 1240px) 100vw, 1200px" alt={C.hero.alt[lang]} width={1600} height={1000} eager />
       </BrowserShot>
       <section className="sec sec--soft">
         <div className="wrap">
@@ -32,7 +32,7 @@ export function MarketingPage() {
             <RowText eyebrow={C.carts.eyebrow} title={C.carts.title} points={C.carts.points} side="l" />
             <div className="row__media" data-rv="r">
               <div className="frame frame--crop">
-                <Pic name={`abandoned-carts-${lang}`} widths={[800, 1600]} webpOnly sizes="(max-width: 900px) 100vw, 640px" alt={C.carts.alt[lang]} width={1600} height={1000} />
+                <Pic name={`abandoned-carts-${lang}`} widths={[800, 1600]} sizes="(max-width: 900px) 100vw, 640px" alt={C.carts.alt[lang]} width={1600} height={1000} />
               </div>
             </div>
           </div>

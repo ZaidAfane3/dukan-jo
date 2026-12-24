@@ -1,6 +1,6 @@
 /* The money rules settled on 19 Dec 2026 (refunds on their own day, every money figure by the day of the sale, profit of
    the orders whose every cost is known, VAT once per rate per order, no silent cut of long periods, free delivery with
-   his own courier marked as an estimate, preview orders with no commission), each with the case that showed it wrong.
+   his own courier marked as an estimate), each with the case that showed it wrong.
    Every case failed before its fix. */
 import { describe, expect, it, vi } from "vitest";
 
@@ -11,9 +11,8 @@ import type { OrderFacts } from "./orderFacts";
 import { buildFile, type FileInput, type ReportOrder } from "./reportColumns";
 import { reportCsv } from "./reportFiles";
 import { cleanPeriod, orderVat, paymentsReport, percentChange, periodSpans, refundsIn, salesFigures, splitFils, type CountedOrder, type Period } from "./storeNumbers";
-import { commissionIn, orderCommissionOf, promotionNames, summaryFigures } from "./sectionNumbers";
+import { promotionNames, summaryFigures } from "./sectionNumbers";
 import { localRows } from "./useStoreOrders";
-import { closeStatement } from "./commissionStatement";
 
 const J = (day: string, hm = "12:00") => new Date(`${day}T${hm}:00+03:00`).getTime();
 const NOW = new Date(J("2026-12-19", "15:00"));
@@ -25,7 +24,7 @@ const line = (price: number, qty = 1, extra: Partial<OrderItem> = {}): OrderItem
 const order = (o: Partial<ReportOrder> & { facts?: OrderFacts }): ReportOrder =>
   ({ id: id++, customer: "A", phone: "0790000001", total: 10, status: "delivered", channel: 0, pay: "cash", created: J("2026-12-10"), items: [line(10)], delivery: 0, ...o }) as ReportOrder;
 const input = (orders: ReportOrder[], extra: Partial<FileInput> = {}): FileInput =>
-  ({ lang: "en", orders, products: [], visits: null, carts: null, statement: null, rateBp: 250, now: NOW, ...extra }) as FileInput;
+  ({ lang: "en", orders, products: [], visits: null, carts: null, now: NOW, ...extra }) as FileInput;
 const fils = (s: string) => Math.round(Number(s) * 1000);
 const total = (rows: string[][]) => rows[rows.length - 1];
 const at = (rows: string[][], name: string) => rows[0].findIndex((h) => h.startsWith(name));
@@ -64,7 +63,7 @@ describe("long periods: never cut (R6)", () => {
     /* warm up once, as the page does when it opens */
     buildFile(0, ["day", "net"], { kind: "last7" }, input(many.slice(0, 100)));
     const t0 = performance.now();
-    buildFile(0, ["day", "sold", "gross", "net", "charged", "commission", "profit", "vat", "refundsCount"], { kind: "last365" }, input(many));
+    buildFile(0, ["day", "sold", "gross", "net", "charged", "profit", "vat", "refundsCount"], { kind: "last365" }, input(many));
     expect(performance.now() - t0).toBeLessThan(1000);
   });
 });
@@ -119,7 +118,7 @@ describe("refunds on their own day (R1)", () => {
     expect(salesFigures([refunded], [], span(DEC)).fils.net).toBe(0);
     expect(refundsIn([refunded], span(NOV)).count).toBe(0);
     expect(refundsIn([refunded], span(DEC))).toMatchObject({ count: 1, amount: 30, net: 30 });
-    const sum = summaryFigures([refunded], [], span(DEC), 250);
+    const sum = summaryFigures([refunded], [], span(DEC));
     expect(sum.afterRefunds).toBe(-30);
   });
 
@@ -180,7 +179,7 @@ describe("VAT: prices include it, once per rate per order (R5)", () => {
     expect([cell(quiet, "VAT"), cell(quiet, "Profit"), cell(quiet, "Sales with unknown cost")]).toEqual(["0.00", "0.00", "0.00"]);
     /* the profit of the costed order: 11.600 − 5.000 cost − 1.600 sales tax due (R14: not his money) = 5.000 */
     expect([cell(total(b.rows), "VAT"), cell(total(b.rows), "Profit"), cell(total(b.rows), "Sales with unknown cost")]).toEqual(["4.80", "5.00", "23.20"]);
-    const sum = summaryFigures(orders, [], span(p as Period), 250);
+    const sum = summaryFigures(orders, [], span(p as Period));
     expect(sum.profit).toBe(5);
     expect(sum.figures.vat).toBe(4.8);
   });
@@ -212,7 +211,7 @@ describe("free delivery he pays for (R7)", () => {
   });
 });
 
-describe("orders from his own store preview: no Bastah commission (R2)", () => {
+describe("orders from his own store preview (R2)", () => {
   const facts = new Map<number, OrderFacts>([[501, { soldAt: J("2026-12-02") }]]);
   const preview = { id: 501, customer: "Me", phone: "", total: 50, status: "delivered", channel: 1, pay: "cash", items: [line(50)], created: J("2026-11-30") } as CountedOrder;
 
@@ -220,13 +219,6 @@ describe("orders from his own store preview: no Bastah commission (R2)", () => {
     const [row] = localRows([preview], facts, false);
     expect(row.facts?.soldAt).toBe(J("2026-12-02"));
     expect(salesFigures([row], [], span(DEC)).orders).toBe(1);
-  });
-  it("it owes no commission, as in the Wallet; the tour's made-up store orders still do", () => {
-    const [row] = localRows([preview], facts, false);
-    expect(orderCommissionOf(row, 250)).toBeNull();
-    expect(commissionIn([row], span(DEC), 250, "sold").fee).toBe(0);
-    const [tour] = localRows([preview], facts, true);
-    expect(commissionIn([tour], span(DEC), 250, "sold").fee).toBe(1.25);
   });
 });
 
@@ -240,11 +232,11 @@ describe("small rules", () => {
     expect(percentChange(97.55, 100, 0)).toBe(-2);
     expect(percentChange(5, 0)).toBeNull();
   });
-  it("the statement's CSV writes a negative balance as a number, its currency in the label (R10)", async () => {
-    const st = closeStatement({ from: "2026-12-01", to: "2026-12-18", asOf: J("2026-12-18"), openingFils: 0, closingFils: -5000, orders: [], payments: [{ day: "2026-12-05", amount: 5, method: "cliq", reference: "" }] });
-    const b = buildFile(8, ["number", "fee"], { kind: "custom", from: "2026-12-01", to: "2026-12-18" }, input([], { statement: st }));
-    const csv = reportCsv({ meta: [], rows: b.rows, top: b.top, bottom: b.bottom, more: b.more } as never);
-    expect(csv).toContain("Closing balance (JOD),-5.00");
+  it("a file's CSV writes a negative amount as a number (R10)", () => {
+    const refunded = order({ status: "refunded", items: [line(30)], total: 30, created: J("2026-11-25"), facts: { soldAt: J("2026-11-25"), moves: [{ at: J("2026-12-05"), on: false }] } });
+    const b = buildFile(0, ["day", "afterRefunds"], DEC, input([refunded]));
+    const csv = reportCsv({ meta: [], rows: b.rows, top: b.top } as never);
+    expect(csv).toContain("Total,-30.00");
     expect(csv).not.toContain("'-");
   });
 });

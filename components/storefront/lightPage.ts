@@ -13,15 +13,15 @@ import { defaultConfig, type StorefrontConfig } from "./config";
 
 /* The darkest a page background can be: WCAG relative luminance (0 black … 1 white). #d3d6dc, the darkest of the designer's
    page swatches, is about 0.66; a mid grey (#b4b4b4) about 0.46. */
-export const PAGE_BG_MIN_LUMINANCE = 0.45;
+const PAGE_BG_MIN_LUMINANCE = 0.45;
 /* The lightest the page text can be. With the background above, text and page always differ by at least 3.3 : 1. */
-export const PAGE_TEXT_MAX_LUMINANCE = 0.1;
+const PAGE_TEXT_MAX_LUMINANCE = 0.1;
 /* The least of the page color laid over a picture or video behind the page (percent). 60 is the starter design's own. */
 export const PAGE_VEIL_MIN = 60;
 
 /* What a design that broke the rule is drawn with: the starter design's light page and dark text */
-export const LIGHT_PAGE_BG = defaultConfig.theme.background;
-export const DARK_PAGE_TEXT = defaultConfig.theme.text;
+const LIGHT_PAGE_BG = defaultConfig.theme.background;
+const DARK_PAGE_TEXT = defaultConfig.theme.text;
 
 const channel = (v: number) => {
   const c = v / 255;

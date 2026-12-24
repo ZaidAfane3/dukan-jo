@@ -2,15 +2,15 @@
    Plain JSON only: the designer edits this object, the storefront renders it. */
 
 import type { StoreLanguage } from "../storeEnglish";
+import { isObj } from "../isObj";
 
 export type Bi = { en: string; ar: string };
 /** The store's other pages that have blocks of their own (see StorefrontConfig.pageBlocks) */
-export const blockPages = ["product", "category", "search"] as const;
-export type BlockPage = (typeof blockPages)[number];
+export type BlockPage = "product" | "category" | "search";
 /** Words the store uses in small places, each in both languages (an empty one: the store's own wording). The keys after
     noProducts belong to the store's other pages: the category page, the search results, the page not found and the
     thank-you step of the checkout. */
-export const textKeys = ["search", "viewAll", "allFilter", "noProducts", "back", "catEmpty", "searchNone", "notFound", "notFoundText", "doneTitle", "doneText", "addToCart", "checkout"] as const;
+const textKeys = ["search", "viewAll", "allFilter", "noProducts", "back", "catEmpty", "searchNone", "notFound", "notFoundText", "doneTitle", "doneText", "addToCart", "checkout"] as const;
 /** The parts of the product page and of the cart a merchant can switch off: the "Ask about this product" button, the
     delivery and payment boxes, "You may also like"; the cart's suggestions and its coupon box */
 export const productPageParts = ["ask", "perks", "also", "share"] as const;
@@ -18,10 +18,10 @@ export type ProductPagePart = (typeof productPageParts)[number];
 export const cartParts = ["suggest", "coupon"] as const;
 /** What happens when a shopper presses "Add to cart" (StorefrontConfig.cart.after) */
 export const cartAfters = ["box", "open", "stay"] as const;
-export type CartAfter = (typeof cartAfters)[number];
+type CartAfter = (typeof cartAfters)[number];
 export type CartPart = (typeof cartParts)[number];
 export type TextKey = (typeof textKeys)[number];
-export type StoreTexts = Record<TextKey, Bi>;
+type StoreTexts = Record<TextKey, Bi>;
 /** The store's own wording for the words of its other pages (what an empty text of the merchant shows). doneText has none:
     his message under the order number shows only when he wrote one. */
 export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "searchNone" | "notFound" | "notFoundText" | "doneTitle", string>> = {
@@ -65,14 +65,14 @@ export function categoryLook(c: CategoryPageConfig | undefined): CategoryLook | 
 }
 /** The store's category page with a theme's look on it (none: the store's own, as it was). The look replaces his title
     and rows choices whole, so a theme with the theme's own title size never keeps his old size. */
-export function withCategoryLook(cur: CategoryPageConfig | undefined, look: CategoryLook | undefined): CategoryPageConfig | undefined {
+function withCategoryLook(cur: CategoryPageConfig | undefined, look: CategoryLook | undefined): CategoryPageConfig | undefined {
   if (!look) return cur;
   const { titleSize: _s, titleAlign: _a, rows: _r, ...own } = cur ?? {};
   return { ...own, ...categoryLook(look) };
 }
 /** The store's basket with a theme's basket look on it: only the look (style) is the theme's; his terms tick box, its
     words and page, the parts he switched off and what "Add to cart" does stay his (none of his: the side panel). */
-export function withCartLook(cur: StorefrontConfig["cart"], look: StorefrontConfig["cart"]): NonNullable<StorefrontConfig["cart"]> {
+function withCartLook(cur: StorefrontConfig["cart"], look: StorefrontConfig["cart"]): NonNullable<StorefrontConfig["cart"]> {
   return { ...cur, style: look?.style ?? cur?.style ?? "drawer" };
 }
 /* the sizes the category page's title can have, in px (on a phone it shrinks, like every big title) */
@@ -89,9 +89,9 @@ export const showsRatings = (s: { source?: "ratings" | "typed"; items?: Review[]
 
 /* One message of the bar above the header. Each has its own colors: "" for the text color means automatic. */
 /* lead: a few words in bold before the message ("Free delivery" | "on orders over 20 JOD"); empty: none */
-export type AnnouncementMessage = { text: Bi; link: string; color: string; textColor: string; lead?: Bi };
+type AnnouncementMessage = { text: Bi; link: string; color: string; textColor: string; lead?: Bi };
 /* A link at the side of the announcement bar («روابط على طرف الشريط» / "Links at the side of the bar"): its words and where it leads */
-export type BarLink = { text: Bi; link: string };
+type BarLink = { text: Bi; link: string };
 
 export type Perk = { title: Bi; desc: Bi; icon: PerkIcon | "image"; image?: string };
 
@@ -119,7 +119,7 @@ export type PatternKey = "none" | "stars" | "dots" | "lines" | "diamonds" | "wav
 
 /* The basket's look. "drawer": a panel at the side. "editorial": a sharp, all-caps bag like the big fashion stores.
    "luxe": a whole page with the summary beside the products. "pop": a floating card with bold outlines and hard shadows. */
-/* The biggest the hero title can be set (px). Bigger titles broke words and overflowed the cover; the title also shrinks to fit (FitTitle in sections.tsx). */
+/* The biggest the hero title can be set (px). Bigger titles broke words and overflowed the cover; the title also shrinks to fit (FitTitle in sectionBase.tsx). */
 export const HERO_TITLE_MAX = 120;
 /* and never smaller than this, so the cover's main words stay readable */
 export const HERO_TITLE_MIN = 20;
@@ -203,7 +203,7 @@ export type TextStyle = { align?: "right" | "center" | "left"; bold?: boolean; i
 /* Where a picture sits inside its frame: moved by x and y (percent of the frame) and zoomed. Set by dragging the picture in the designer. */
 export type PicPos = { x: number; y: number; zoom: number };
 
-/* moves: the words and pictures he slid sideways in the designer, by their place in the section ("h:0" its first title,
+/* moves: the words and pictures he slid sideways in the designer, by their item and place in it ("img@kabc:0", moveKeys.ts) or, outside a list and in older designs, by their place in the section ("h:0" its first title,
    "p:1" its second line of text, "img:0" its first picture, "btn:0" its first button, "box:0" its first picture made of several pieces, "card:1" the second card of such a group), as a share of the section's width
    (-100 to 100), so they keep their place on a phone and on a computer. Moved up or down too: { x, y } with x that share of the width and
    y in pixels (-600 to 600, + is down). A bare number (saved before he could move up and down) is { x: that, y: 0 }. */
@@ -218,7 +218,7 @@ export type PicEdit = { x: number; y: number; sx: number; sy: number; r: number 
 export type TitleLook = { size?: number; color?: string; font?: HeroFont };
 
 /* How many products a row of product cards holds on a computer (none: 4) */
-export type RowColumns = 2 | 3 | 4 | 5 | 6;
+type RowColumns = 2 | 3 | 4 | 5 | 6;
 /* «عدد المنتجات في الصف» (owner: "show more than 4 products in a row"): the products of a product block on a computer and on a
    phone, and whether they sit in one row that slides (default) or in as many rows as they need */
 export type ProductRows = { columns?: RowColumns; phoneColumns?: 1 | 2 | 3; arrange?: "slide" | "rows"; /* «حتى حافة الصفحة» (sliding row): the row runs off the page's edge, the next card peeking, with a page count ("1/3") instead of dots */ edge?: boolean };
@@ -231,7 +231,7 @@ export type FeaturedSource = "pinned" | "picked";
 export type ProductTab = { key?: string; label: Bi; source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[] };
 
 export type SectionConfig = (
-  | { id: string; type: "hero"; visible: boolean; settings: { title: Bi; subtitle: Bi; button: Bi; backgrounds: HeroBg[]; autoplay: boolean; seconds: number; showCards: boolean; layout?: "banner" | "split" | "pop" | "orbit"; photo?: string; photoSide?: "start" | "end"; photo2?: string; /* where the two buttons lead (see linkProps in sections.tsx) */ link?: string; link2?: string; photoPos?: PicPos; photo2Pos?: PicPos; sticker?: Bi; accentWord?: Bi; popColors?: { accent?: string; blob?: string; sticker?: string }; eyebrow?: Bi; price?: string; size?: Bi; button2?: Bi; panelColor?: string; fullWidth?: boolean; /* banner cover: where the words sit and how tall it is */ textPos?: "center" | "bottom-start" | "bottom-center"; height?: "normal" | "tall"; /* «تظليل الصور»: a dark fade over the pictures and videos so the words read (default on) */ shade?: boolean; /* «دوائر خفيفة»: the two soft circles of the usual cover (default on) */ orbs?: boolean; /* the cover's own size in px (none: as wide as the page and as tall as its words); unlinked: width and height change on their own, not together */ box?: { width?: number; height?: number; unlinked?: boolean }; titleFont?: HeroFont; /* the products on the cards beside the text (empty: the first ones) */ cardIds?: number[]; /* how those cards look: fanned (default), in a row or one big picture; a white frame or the picture alone; the picture shape; the name under it */ cardLook?: { arrange?: "fan" | "row" | "single"; frame?: "card" | "bare"; shape?: "portrait" | "square" | "round"; showName?: boolean }; styles?: { title?: TextStyle; subtitle?: TextStyle; eyebrow?: TextStyle }; colors?: { title?: string; subtitle?: string; eyebrow?: string; price?: string; detail?: string; button?: string }; sizes?: { title?: number; subtitle?: number; eyebrow?: number; price?: number; detail?: number; button?: number } } }
+  | { id: string; type: "hero"; visible: boolean; settings: { title: Bi; subtitle: Bi; button: Bi; backgrounds: HeroBg[]; autoplay: boolean; seconds: number; showCards: boolean; layout?: "banner" | "split" | "pop" | "orbit"; photo?: string; photoSide?: "start" | "end"; photo2?: string; /* where the two buttons lead (see linkProps in sectionBase.tsx) */ link?: string; link2?: string; photoPos?: PicPos; photo2Pos?: PicPos; sticker?: Bi; accentWord?: Bi; popColors?: { accent?: string; blob?: string; sticker?: string }; eyebrow?: Bi; price?: string; size?: Bi; button2?: Bi; panelColor?: string; fullWidth?: boolean; /* banner cover: where the words sit and how tall it is */ textPos?: "center" | "bottom-start" | "bottom-center"; height?: "normal" | "tall"; /* «تظليل الصور»: a dark fade over the pictures and videos so the words read (default on) */ shade?: boolean; /* «دوائر خفيفة»: the two soft circles of the usual cover (default on) */ orbs?: boolean; /* the cover's own size in px (none: as wide as the page and as tall as its words); unlinked: width and height change on their own, not together */ box?: { width?: number; height?: number; unlinked?: boolean }; titleFont?: HeroFont; /* the products on the cards beside the text (empty: the first ones) */ cardIds?: number[]; /* how those cards look: fanned (default), in a row or one big picture; a white frame or the picture alone; the picture shape; the name under it */ cardLook?: { arrange?: "fan" | "row" | "single"; frame?: "card" | "bare"; shape?: "portrait" | "square" | "round"; showName?: boolean }; styles?: { title?: TextStyle; subtitle?: TextStyle; eyebrow?: TextStyle }; colors?: { title?: string; subtitle?: string; eyebrow?: string; price?: string; detail?: string; button?: string }; sizes?: { title?: number; subtitle?: number; eyebrow?: number; price?: number; detail?: number; button?: number } } }
   | { id: string; type: "perks"; visible: boolean; settings: { items: Perk[]; /* where the icon and words sit in each box: in a row on the left or the right, or stacked in the middle ("start": the side the words begin on, the default) */ align?: "start" | "left" | "center" | "right"; /* the boxes' own background (a color or a gradient) and border (empty: the theme's white box with a faint line) */ cardBg?: string; border?: "none" | "thin" | "thick"; borderColor?: string } }
   | { id: string; type: "featured"; visible: boolean; settings: { title: Bi; count: number; /* the products he picked for it, in his order (none: the ones marked featured) */ productIds?: number[]; /* «أي المنتجات» / "Which products" (decision #38): the ones he pins on the Products page, or the ones he picks here (none: as before, the picked ones when he picked any, else the pinned ones) */ source?: FeaturedSource } & ProductRows }
   | { id: string; type: "discounts"; visible: boolean; settings: { title: Bi; count: number } & ProductRows }
@@ -330,7 +330,7 @@ export function dropNavHidden(drawer: StorefrontConfig["drawer"], gone: number[]
 }
 /** The side menu's groups with a theme's (or a saved look's) order and switches put on. His own heading for a group, the
     items he left out of it and a switch he used himself stay his; a group the look does not list keeps his at the end. */
-export function withDrawerLook(cur: DrawerItem[] | undefined, look: DrawerItem[]): DrawerItem[] {
+function withDrawerLook(cur: DrawerItem[] | undefined, look: DrawerItem[]): DrawerItem[] {
   const now = Array.isArray(cur) ? cur : [];
   const kinds = new Set(look.map((x) => x.kind));
   return [
@@ -543,7 +543,7 @@ const builtinColumns = ["about", "pages", "contact", "social", "licenses"] as co
 /* The built-in columns that show his own details: his about text, his info pages, his contact details and his social accounts.
    "Use this theme" tells him these stay (applyKeeps in themesContent.ts), so a theme never hides them: they follow his own switch
    (byHim) and are on when he never used it (themes.ts mergeFooter). Keep this list in step with that promise. */
-export const hisColumnKinds: readonly FooterColumn["kind"][] = ["about", "pages", "contact", "social"];
+const hisColumnKinds: readonly FooterColumn["kind"][] = ["about", "pages", "contact", "social"];
 export const isHisColumn = (kind: FooterColumn["kind"]) => hisColumnKinds.includes(kind);
 
 /** The columns of a footer in their order. A design saved before columns existed gets the usual five; a missing built-in one is added at the end. */
@@ -622,7 +622,7 @@ export type StorefrontConfig = {
   sections: SectionConfig[];
   /* A picture, GIF or looping video behind the whole page. The file itself is kept in the browser's
      media storage under `media`. `veil` is how much of the page color covers it, so text stays readable. */
-  pageBackground: { kind: "none" | "image" | "video"; media: string; name: string; size: number; veil: number; /* the part of the picture or video that stays in view */ pos?: PicPos };
+  pageBackground: { kind: "none" | "image" | "video"; media: string; name: string; size: number; veil: number; /* while the page shows its color ("none") and the file stays attached: what the file is */ was?: "image" | "video"; /* the part of the picture or video that stays in view */ pos?: PicPos };
   /* A thin bar above the header with a short message */
   announcement: { show: boolean; messages: AnnouncementMessage[]; motion: "fade" | "ticker"; seconds: number; /* how fast the ticker slides (none: normal) */ speed?: "slow" | "normal" | "fast";
     /* arrows: ‹ › buttons at the ends of the message, so a visitor can go to the next or the last one (one at a time, 2 messages or more).
@@ -670,7 +670,7 @@ export type StorefrontConfig = {
      الشروط» the shopper must tick before placing the order (off unless he turns it on), with his own words (empty: the
      store's own) and the page of his it opens (an info page id; none: no link) */
   cart?: { style: CartStyle; /* the parts of the cart he switched off (none: all show) */ off?: CartPart[]; after?: CartAfter; terms?: boolean; termsText?: Bi; termsPage?: number };
-  /* How the page of a product looks (see ProductPage in sections.tsx). A design saved before it was kept has none: the classic page. */
+  /* How the page of a product looks (see ProductPage.tsx). A design saved before it was kept has none: the classic page. */
   /* buyNow: a «اشترِ الآن» / "Buy it now" button under the add button (off unless he turns it on), with his own words
      for it (empty: the store's own "Buy it now"); off: the parts of the product page he switched off (none: all show) */
   /* few: «بقي N فقط» / "Only N left" under the price when the product (its chosen size or colour) has this many or fewer
@@ -857,7 +857,7 @@ export function newTiles(id: string): SectionConfig {
 }
 
 /* A new store-perks element added from "Add element": the usual secure payment (it follows the ways to pay the store
-   has, sections.tsx perkLineWith) and words that promise nothing the store didn't decide (designer notes: a new block
+   has, promises.ts perkLineWith) and words that promise nothing the store didn't decide (designer notes: a new block
    said "Easy returns – within 7 days"). The default design's perks stay as they were. */
 export function newPerks(id: string): SectionConfig {
   return {
@@ -880,6 +880,13 @@ export const newPerk = (): Perk => ({ icon: "chat", title: { en: "Here to help",
     with none leads to the products drawn at that moment (decision #39, sections.tsx ctx.shop), so it never keeps the id of
     a block he later switches off or shows at one size only */
 export const newBanner = (): Banner => ({ image: "", title: { en: "New collection", ar: "مجموعة جديدة" }, text: { en: "Discover what is new in our store.", ar: "اكتشف الجديد في متجرنا." }, button: { en: "Shop now", ar: "تسوّق الآن" }, link: "" });
+
+/** The pictures of a color card, each with its own place in its frame: the main one first (kept while it is empty), then the
+    extra ones that have a picture. An extra one left empty takes only itself out, never the next one's place. */
+export const bannerPics = (b: Pick<Banner, "image" | "pos" | "images" | "imagesPos">): { src: string; pos?: PicPos }[] => [
+  { src: b.image, pos: b.pos },
+  ...(b.images ?? []).map((src, k) => ({ src, pos: b.imagesPos?.[k] ?? undefined })).filter((x) => !!x.src),
+];
 
 /** The words and colors new colored buttons take in turn ("New", "Best sellers", "Offers", "Gifts") */
 const CHIP_SAMPLES: { label: Bi; color: string }[] = [
@@ -904,6 +911,10 @@ export function newBanners(id: string): SectionConfig {
   };
 }
 
+/** The usual size of the sections' titles: his, or the title style's own */
+export const sectionTitleSizeOf = (theme: Pick<StorefrontConfig["theme"], "sectionTitleSize" | "titleStyle">): number =>
+  theme.sectionTitleSize ?? (theme.titleStyle === "light" ? 34 : theme.titleStyle === "pop" || theme.titleStyle === "ornament" ? 44 : 24);
+
 /* The expressive fonts a banner title can use. "default" is the titles font of the store. */
 export const displayFamily: Record<DisplayFont, string> = {
   default: "var(--sf-heading)",
@@ -913,7 +924,7 @@ export const displayFamily: Record<DisplayFont, string> = {
 };
 
 /* A new words ribbon: a dark strip of short words about the store; starts with words that fit any kind of store, in Bastah's
-   Dark with Lavender tint words (it was near-black with gold) */
+   Dark with Lavender tint words */
 export function newRibbon(id: string): SectionConfig {
   return {
     id,
@@ -941,7 +952,7 @@ export function headingFamily(theme: Pick<StorefrontConfig["theme"], "font" | "h
    would fall back to another font. noAr: in Arabic it writes exactly like another font of the list, so the Arabic pickers
    leave it out. titles: a display font, for titles only (never the store's body text).
    A font already picked always shows, so it can be seen and changed. */
-export type FontKey = Exclude<HeroFont, "">;
+type FontKey = Exclude<HeroFont, "">;
 export type FontChoice = { key: FontKey; name: Bi; latin: boolean; noAr?: boolean; titles?: boolean };
 export const storeFonts: FontChoice[] = [
   { key: "readex", name: { en: "Readex (default)", ar: "ريديكس (الافتراضي)" }, latin: true },
@@ -976,7 +987,8 @@ export function newChips(id: string, /* where every chip leads at first (a theme
   };
 }
 
-/* A new newsletter block: a dark block with a title, a line of text and an email field. Nothing is sent in this prototype. */
+/* A new newsletter block: a dark block with a title, a line of text and an email field. The sign-ups are kept
+   for the merchant (server/storeSignups.ts). */
 export function newNewsletter(id: string): SectionConfig {
   const bi = (en: string, ar: string): Bi => ({ en, ar });
   return {
@@ -1001,6 +1013,14 @@ export function newNewsletter(id: string): SectionConfig {
 /** One row of «صفوف تُفتح وتُغلق» / "Rows that open and close": its heading and the text it opens to */
 export type FaqRow = { q: Bi; a: Bi };
 export const FAQ_ROWS_MAX = 30;
+/* The most a list holds, one number for the designer's control and for what is kept of a saved design (safeDesign.ts):
+   products picked for a row (Featured, Pinned), products and categories of a product grid or of one of its tabs, products
+   kept for the cover's cards (hidden ones included), and the blocks of a page */
+export const ROW_PICKS_MAX = 48;
+export const GRID_PICKS_MAX = 100;
+export const GRID_CATEGORIES_MAX = 30;
+export const HERO_PICKS_MAX = 24;
+export const SECTIONS_MAX = 60;
 /* A new block of rows that open and close: no title, one row whose heading he writes over and whose text is empty (an
    empty row is not shown to customers, and the designer says so), so nothing it says is promised before he writes it */
 export function newFaq(id: string): SectionConfig {
@@ -1047,7 +1067,7 @@ const pageTopics: [string, RegExp][] = [
   ["privacy", /privacy|خصوصية/i],
   ["terms", /terms|conditions|أحكام|شروط/i],
 ];
-export const pageTopicOf = (words: string[]) => pageTopics.find(([, re]) => words.some((w) => re.test(w)))?.[0] ?? null;
+const pageTopicOf = (words: string[]) => pageTopics.find(([, re]) => words.some((w) => re.test(w)))?.[0] ?? null;
 const sameWord = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** His page that a link with these words should lead to: one of the same title, then one of the same kind (a returns page for
@@ -1173,7 +1193,7 @@ export function hideDeadPageLinks<T>(v: T, shown: (id: number) => boolean): T {
   };
   /* the header's own links keep their places (each is walked on its own: one to a page that is gone loses its
      destination), as the side menu counts the ones he left out of it by place */
-  const isCfg = !!v && typeof v === "object" && !Array.isArray(v) && "nav" in v && "sections" in v;
+  const isCfg = isObj(v) && "nav" in v && "sections" in v;
   let next: unknown;
   if (isCfg) {
     const cfg = v as unknown as StorefrontConfig;

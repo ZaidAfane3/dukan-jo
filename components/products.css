@@ -1,5 +1,5 @@
-/* The merchant's Products page (components/Products.tsx): the owner-approved mock-up of 13 Dec 2026
-   (redesign/wip/products.js), in the mock-up's own tokens. Every rule stays inside .pp (the page) or .pp-ov (its pop-ups,
+/* The merchant's Products page (components/Products.tsx): the owner-approved mock-up of 13 Dec 2026,
+   in the mock-up's own tokens. Every rule stays inside .pp (the page) or .pp-ov (its pop-ups,
    which are drawn inside the page's .dash wrapper), so nothing here reaches another page. */
 
 .pp,
@@ -15,10 +15,10 @@
   --brand-tint: rgb(var(--lavender-wash));
   --brand-ink: rgb(var(--purple-text));
   --brand-deep: rgb(var(--purple-text));
-  --bad: #c0362c;
-  --bad-tint: #fbe6e4;
-  --warn: #8a6100;
-  --warn-tint: #fff4d6;
+  --bad: rgb(var(--dk-bad));
+  --bad-tint: rgb(var(--dk-bad-tint));
+  --warn: rgb(var(--dk-warn));
+  --warn-tint: rgb(var(--dk-warn-tint));
   --good: rgb(var(--success));
   --r: 18px;
   --r-lg: 28px;
@@ -39,7 +39,7 @@
 @keyframes ppscan { from { background-position: 0 100%; } to { background-position: 0 -120%; } }
 
 /* ---------- the head ---------- */
-/* PARITY: use PageHead (the eyebrow pill, the title with its accent word, the line under it, the button at the end) */
+/* the head: the eyebrow pill, the title with its accent word, the line under it, the button at the end */
 .pp-eyebrow { display: inline-flex; align-items: center; gap: 8px; background: var(--brand-tint); color: var(--brand-ink); border-radius: 999px; padding: 7px 14px; font: 600 12.5px/1 var(--display); }
 .pp-eyebrow svg { width: 15px; height: 15px; }
 /* an eyebrow without its own icon starts with the small Lavender eight-point star (the mock-up's .eyebrow::before) */
@@ -49,9 +49,9 @@
 .pp-phead p { margin: 6px 0 0; color: var(--muted); max-width: 620px; }
 .pp-accent { font-family: var(--font-ruqaa), var(--display); font-weight: 700; color: var(--brand-ink); font-size: 1.12em; }
 
-/* buttons: the dark pill and the light one (PARITY: use the shared button style) */
+/* buttons: the dark pill and the light one */
 .pp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font: 600 13px/1.2 var(--display); white-space: nowrap; transition: transform 0.2s var(--ease), background 0.25s, color 0.25s, border-color 0.25s; cursor: pointer; }
-.pp-btn--ink { background: rgb(var(--dk-btn-ink)); color: var(--page); }
+.pp-btn--ink { background: rgb(var(--dk-btn-ink)); color: rgb(var(--neutral)); } /* not --page: a pop-up's own .dash sets that one again, and the words went dark on dark */
 .pp-btn--ink:hover { background: rgb(var(--dk-btn-ink-hover)); }
 .pp-btn--ghost { border: 1px solid var(--line); background: var(--white); color: var(--ink); }
 .pp-btn--ghost:hover { border-color: var(--ink-2); }
@@ -62,24 +62,32 @@
 /* ---------- the two columns: the list at the start (right in Arabic), the editor beside it ---------- */
 .pp-grid { display: grid; grid-template-columns: minmax(0, 370px) minmax(0, 1fr); gap: 20px; align-items: start; }
 .pp-list { padding: 0; position: sticky; z-index: 2; top: 6rem; max-height: calc(100vh - var(--pp-top, 6rem) - 1.5rem); display: flex; flex-direction: column; animation: pprise 0.5s var(--ease) both; }
-.pp-lh { padding: 14px 14px 12px; display: grid; gap: 10px; border-bottom: 1px solid var(--line); }
+.pp-lh { padding: 14px 14px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; border-bottom: 1px solid var(--line); }
 .pp-search { position: relative; display: block; }
 .pp-search svg { position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .pp-field { width: 100%; border: 1px solid rgb(var(--control)); border-radius: 12px; padding: 10px 12px; background: var(--white); color: var(--ink); font-size: 14px; outline: none; transition: border-color 0.25s, box-shadow 0.25s; }
+/* a field with a set height centres its text by itself: with the padding too, the line had no room and the bottoms of
+   Arabic letters were cut (owner, 22 Dec 2026) */
+.pp-field:is([class~="h-9"], [class~="h-10"], [class~="h-11"]), .pp-search .pp-field { padding-block: 0; }
 .pp-field::placeholder { color: var(--muted); }
 .pp-field:focus { border-color: var(--brand-ink); box-shadow: 0 0 0 3px rgb(var(--purple-text) / .2); }
 .pp-field.bad { border-color: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 14%, transparent); }
 .pp-search .pp-field { border-radius: 999px; padding-inline-start: 40px; height: 42px; background: var(--soft); border-color: transparent; }
 .pp-search .pp-field:focus { background: var(--white); }
-.pp-row2 { display: flex; gap: 8px; align-items: center; }
-.pp-fw { position: relative; flex: 1; min-width: 0; }
+.pp-row2 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* a filter that is on takes a line of its own: beside the others there was no room for its name */
+.pp-fw { position: relative; flex: 1 0 100%; min-width: 0; }
 .pp-fbtn { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px solid var(--line); background: var(--white); border-radius: 999px; padding: 8px 12px; font: 600 12.5px/1.2 var(--display); color: var(--ink); transition: border-color 0.25s var(--ease); }
+.pp-fw.is-all { flex: none; }
+.pp-fw.is-all .pp-fbtn { width: 38px; height: 38px; padding: 0; justify-content: center; }
 .pp-fbtn:hover { border-color: var(--ink-2); }
 .pp-fbtn .pp-fl { flex: 1; min-width: 0; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-block: 0.2em; margin-block: -0.2em; }
 .pp-fbtn > svg:last-child { transition: transform 0.3s var(--ease); }
 .pp-fw.open .pp-fbtn > svg:last-child { transform: rotate(180deg); }
 .pp-fc { font: 600 11px/1 var(--display); background: var(--soft); color: var(--muted); border-radius: 999px; padding: 4px 8px; direction: ltr; }
-.pp-fpop { position: absolute; z-index: 30; top: calc(100% + 6px); inset-inline-start: 0; width: min(330px, 86vw); background: var(--white); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 18px 40px -12px rgb(var(--dark) / 0.25); padding: 6px; display: grid; gap: 2px; opacity: 0; transform: translateY(-6px) scale(0.98); transform-origin: top; pointer-events: none; visibility: hidden; transition: opacity 0.22s var(--ease), transform 0.3s var(--ease), visibility 0s 0.3s; max-height: min(430px, 62vh); overflow: auto; }
+.pp-fpop { position: absolute; z-index: 30; top: calc(100% + 6px); inset-inline-start: 0; width: min(330px, 86vw); background: var(--white); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 18px 40px -12px rgb(var(--dark) / 0.25); padding: 6px; display: grid; gap: 2px; opacity: 0; transform: translateY(-6px) scale(0.98); transform-origin: top; pointer-events: none; visibility: hidden; max-height: min(430px, 62vh); overflow: auto; }
+/* closed, it takes no height once it has faded: the page was that much longer on a phone */
+.pp-fw:not(.open) .pp-fpop { max-height: 0; padding-block: 0; border-block-width: 0; transition: opacity 0.22s var(--ease), transform 0.3s var(--ease), visibility 0s 0.3s, max-height 0s 0.3s, padding 0s 0.3s, border-width 0s 0.3s; }
 .pp-fw.open .pp-fpop { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition: opacity 0.22s var(--ease), transform 0.3s var(--ease); }
 .pp-fpop button { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; font-size: 13px; text-align: start; color: var(--ink-2); transition: background 0.2s; }
 .pp-fpop button span:first-child { flex: 1; }
@@ -88,7 +96,7 @@
 .pp-fpop button[aria-selected="true"] .pp-fc { background: var(--white); }
 .pp-fpop button.sep { margin-top: 4px; position: relative; }
 .pp-fpop button.sep::before { content: ""; position: absolute; top: -3px; inset-inline: 10px; border-top: 1px solid var(--line); }
-/* PARITY: use Gooey (the sort opens as the gooey menu) */
+/* the sort */
 .pp-sort { border: 1px solid rgb(var(--control)); background: var(--white); color: var(--ink); border-radius: 999px; padding: 8px 12px; font: 600 12.5px/1.2 var(--display); max-width: 46%; cursor: pointer; outline: none; }
 .pp-sort:focus { border-color: var(--brand-ink); }
 /* flex: none: in the list column (a column of fixed height) the bar must never shrink, or its second line of bulk
@@ -96,7 +104,7 @@
 .pp-tool { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); min-height: 46px; flex-wrap: wrap; flex: none; }
 .pp-all { display: flex; align-items: center; gap: 8px; font: 600 12.5px var(--display); cursor: pointer; }
 .pp-sp { flex: 1; }
-/* PARITY: use GlassCheck (select all and each row) */
+/* select all and each row */
 .pp-ck { width: 16px; height: 16px; accent-color: var(--brand-ink); cursor: pointer; flex: none; margin: 0; }
 .pp-ib { width: 32px; height: 32px; border-radius: 999px; display: grid; place-items: center; color: var(--muted); border: 1px solid var(--line); background: var(--white); transition: color 0.2s, border-color 0.2s, transform 0.3s var(--ease); flex: none; }
 .pp-ib:hover { color: var(--ink); border-color: var(--ink-2); }
@@ -106,6 +114,10 @@
 .pp-mini.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
 .pp-mini.bad:hover { background: var(--bad-tint); }
 .pp-mini svg { width: 16px; height: 16px; }
+/* «تحديد» at the end of the filter row */
+.pp-selbtn { margin-inline-start: auto; min-height: 36px; padding-inline: 14px; }
+.pp-selbtn[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--white); }
+.pp-selbtn:disabled { opacity: .45; cursor: default; }
 .pp-rows { list-style: none; margin: 0; padding: 6px; overflow: auto; flex: 1; min-height: 120px; border-radius: 0 0 var(--r) var(--r); }
 .pp-r { display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 14px; cursor: pointer; position: relative; transition: background 0.25s var(--ease); }
 .pp-r:hover { background: var(--soft); }
@@ -128,10 +140,9 @@
 .pp-tag.bad { background: var(--bad-tint); color: var(--bad); }
 .pp-tag.br { background: var(--brand-tint); color: var(--brand-ink); }
 .pp-none { padding: 14px; list-style: none; }
-.pp-arch { display: grid; place-items: center; margin-bottom: 4px; }
 
 /* ---------- the editor ---------- */
-.pp-ed { display: grid; gap: 14px; min-width: 0; animation: pprise 0.5s 0.08s var(--ease) both; }
+.pp-ed { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; animation: pprise 0.5s 0.08s var(--ease) both; }
 /* on a wide screen the form scrolls inside its own column, next to the list, not the whole page */
 @media (min-width: 1100px) {
   /* its scrollbar (DashScrollbars.tsx, at the box's inline end) gets its own lane beside the cards, never over their edge */
@@ -146,23 +157,32 @@ html[dir="ltr"] .pp-back svg { transform: scaleX(-1); }
 .pp-edtags { display: flex; gap: 6px; flex-wrap: wrap; }
 .pp-sec { padding: 22px; border-radius: var(--r-lg); }
 .pp-sec h3 { font: 600 16px/1.3 var(--display); margin: 0 0 4px; }
+/* a section's title opens and closes it (Products.tsx Sec) */
+.pp-fold { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 6px 0; margin: -6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; border-radius: 8px; }
+.pp-fold svg { flex: none; width: 18px; height: 18px; color: var(--muted); transition: transform 0.25s var(--ease); }
+.pp-fold[aria-expanded="true"] svg { transform: rotate(180deg); }
+.pp-fold:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 4px; }
+.pp-sec.shut { padding-block: 16px; }
+.pp-sec.shut h3 { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .pp-fold svg { transition: none; } }
 .pp-hint { font-size: 12.5px; color: var(--muted); margin: 4px 0 0; line-height: 1.65; }
 .pp-opt { font-weight: 400; font-size: 12px; color: var(--muted); }
 .pp-f { margin-top: 14px; min-width: 0; }
 .pp-lb { display: block; font: 600 13px/1.3 var(--display); margin: 0 0 7px; color: var(--ink); }
 .pp-req { color: var(--brand-ink); font-weight: 600; }
 .pp-f textarea.pp-field { resize: vertical; min-height: 90px; line-height: 1.7; }
-/* a unit inside the box at its right edge (the amount reads left to right) */
+/* the currency inside the box, after the number (its left edge in Arabic) */
 .pp-suf { position: relative; display: block; }
-.pp-suf .pp-field { padding-right: 56px; padding-left: 12px; }
-.pp-suf i { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font: 600 12px var(--display); color: var(--muted); font-style: normal; pointer-events: none; }
+.pp-suf .pp-field { padding-left: 12px; padding-right: 56px; }
+[dir="rtl"] .pp-suf .pp-field { padding-left: 56px; padding-right: 12px; text-align: right; }
+.pp-suf i { position: absolute; inset-inline-end: 14px; top: 50%; transform: translateY(-50%); font: 600 12px var(--display); color: var(--muted); font-style: normal; pointer-events: none; }
 .pp-err { color: var(--bad); font-size: 12.5px; margin: 6px 0 0; animation: ppin 0.35s var(--ease); }
 .pp-note { background: var(--warn-tint); color: var(--warn); border-radius: 12px; padding: 8px 12px; font-size: 12.5px; margin: 8px 0 0; animation: ppin 0.35s var(--ease); }
 .pp-off { background: var(--soft); border-radius: 12px; padding: 12px 14px; font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
 .pp-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 .pp-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 14px; }
 .pp-3 > .pp-f { margin-top: 12px; }
-/* PARITY: use Pill (the gliding pill between the product types) */
+/* the product types */
 .pp-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 10px; margin-top: 14px; }
 .pp-kinds button { display: grid; gap: 4px; align-content: start; text-align: start; border: 1px solid var(--line); background: var(--white); border-radius: 16px; padding: 12px 14px; transition: border-color 0.25s var(--ease), background 0.25s var(--ease); }
 .pp-kinds button:hover { border-color: var(--ink-2); }
@@ -173,7 +193,6 @@ html[dir="ltr"] .pp-back svg { transform: scaleX(-1); }
 .pp-kinds button[aria-checked="true"] { border-color: var(--brand-ink); background: var(--brand-tint); box-shadow: inset 0 0 0 1px var(--brand-ink); }
 .pp-kinds button[aria-checked="true"] b { color: var(--brand-ink); }
 /* pictures */
-.pp-imgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; margin-top: 10px; border-radius: 16px; }
 .pp-img { position: relative; aspect-ratio: 1; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: var(--soft); }
 .pp-img img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.4s var(--ease); }
 /* any picture opens the cropper when clicked: the pointer and a slight dim say so, with the crop button showing */
@@ -189,9 +208,6 @@ html[dir="ltr"] .pp-back svg { transform: scaleX(-1); }
 .pp-img:focus-within .pp-imx,
 .pp-img:focus-within .pp-imc { opacity: 1; transform: none; }
 @media (hover: none) { .pp-imx, .pp-imc { opacity: 1; transform: none; } }
-.pp-add { display: grid; place-items: center; align-content: center; gap: 6px; border: 1.5px dashed var(--line); background: transparent; color: var(--muted); cursor: pointer; text-align: center; padding: 10px; font: 600 11.5px/1.35 var(--display); transition: border-color 0.25s, color 0.25s; }
-.pp-add:hover { border-color: var(--brand); color: var(--brand-ink); }
-.pp-add.bad { border-color: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 14%, transparent); }
 .pp-img.up img { filter: blur(2px) saturate(0.6); }
 .pp-scan { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 0%, rgb(var(--lavender) / .33) 48%, rgb(var(--lavender)) 50%, transparent 52%); background-size: 100% 220%; animation: ppscan 0.9s linear infinite; }
 .pp-broken { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(192, 54, 44, 0.82); padding: 4px; text-align: center; font: 600 10px/1.3 var(--display); color: #fff; }
@@ -210,7 +226,7 @@ html[dir="ltr"] .pp-back svg { transform: scaleX(-1); }
 .pp-catx:hover { background: var(--bad-tint); color: var(--bad); }
 .pp-catnew { display: flex; gap: 8px; margin-top: 10px; }
 .pp-catnew .pp-field { flex: 1; }
-/* switches: PARITY: use GlassSwitch */
+/* switches */
 .pp-swr { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
 .pp-sec h3 + .pp-swr { border-top: 0; margin-top: 6px; }
 .pp-swr b { display: block; font: 600 13.5px/1.3 var(--display); }
@@ -224,7 +240,7 @@ html[dir="ltr"] .pp-back svg { transform: scaleX(-1); }
 [dir="rtl"] .pp-sw[aria-checked="true"]::after { transform: translateX(-16px); }
 .pp-sw:disabled { cursor: not-allowed; }
 .pp-sw:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
-/* the three alert choices: PARITY: use Pill */
+/* the three alert choices */
 .pp-seg { display: inline-flex; background: var(--soft); border-radius: 999px; padding: 3px; gap: 2px; flex-wrap: wrap; }
 .pp-seg button { padding: 6px 13px; border-radius: 999px; font-size: 12.5px; color: var(--muted); transition: background 0.25s var(--ease), color 0.25s; }
 .pp-seg button[aria-checked="true"] { background: var(--white); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(var(--dark) / 0.12); }
@@ -253,6 +269,24 @@ html[dir="ltr"] .pp-back svg { transform: scaleX(-1); }
 .pp-ov.on .pp-askb,
 .pp-ov.on .pp-cropb { transform: none; }
 .pp-askb p { margin: 0; font: 600 15px/1.6 var(--display); }
+/* the how-to's window (InstagramHowTo.tsx): the phone as tall as the screen leaves room for */
+.pp-askb.ig-how-win { width: min(500px, 100%); }
+.ig-how-pic img { max-height: max(300px, calc(100dvh - 274px)); }
+/* the phone as a big page: the whole screen; from 760px wide the words and buttons stand beside it */
+.pp-ov:has(.ig-how-big) { padding: 0; }
+.pp-ov .pp-askb.ig-how-big { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: 16px; border: 0; border-radius: 0; overflow: auto; }
+.ig-how-big .ig-how-pic img { max-height: max(300px, calc(100dvh - 236px)); }
+.pp-askb > #ig-how-t { padding: 6px 52px; text-align: center; }
+@media (min-width: 760px) {
+  .pp-ov .pp-askb.ig-how-big { display: grid; grid-template: 1fr auto auto auto auto 1fr / auto 300px; justify-content: center; align-items: center; column-gap: 40px; }
+  .ig-how-big .ig-how { display: contents; }
+  .ig-how-big .ig-how-pic { grid-area: 1 / 1 / 7 / 2; }
+  .ig-how-big .ig-how-pic img { max-height: calc(100dvh - 32px); }
+  .ig-how-big > #ig-how-t { grid-area: 2 / 2; padding: 0; font-size: 20px; }
+  .ig-how-big .ig-how-nav { grid-area: 3 / 2; margin-top: 20px; }
+  .ig-how-big .ig-how-at { grid-area: 4 / 2; }
+  .ig-how-big .ig-how-help { grid-area: 5 / 2; }
+}
 .pp-dbtn { background: var(--bad); color: #fff; }
 .pp-cropb { width: min(560px, 100%); }
 .pp-crh { display: flex; justify-content: space-between; align-items: center; }

@@ -6,6 +6,7 @@ import { content } from "@/components/content";
 import { LaunchStall } from "@/components/LaunchStall";
 import "./paySlide.css";
 import "./shipSlide.css";
+import { jodText } from "@/components/moneyText";
 
 /* The dark panel beside the sign-up form on wide screens (the redesign, owner 5-6 Dec 2026), the same as the approved
    mock-up (Desktop/Websites/Dukkan-Dashboard-Redesign/signup.html): three short pages that take turns, with story bars
@@ -153,7 +154,7 @@ function Race({ live, c, titles }: { live: boolean; c: (typeof content)["ar"]["s
    out left to right on purpose; only the words inside each label read right to left. `live` (this page is the one shown,
    on a wide screen) plays the entrance once, again every time the page comes back; only the trails' dots keep moving into the till (paySlide.css pt-march). With reduce motion
    on, the CSS shows the finished picture. */
-function Pay({ live, c, caption }: { live: boolean; c: (typeof content)["ar"]["signup"]["side"]["pay"]; caption: string }) {
+function Pay({ live, lang, c, caption }: { live: boolean; lang: "ar" | "en"; c: (typeof content)["ar"]["signup"]["side"]["pay"]; caption: string }) {
   const stage = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = stage.current;
@@ -162,9 +163,8 @@ function Pay({ live, c, caption }: { live: boolean; c: (typeof content)["ar"]["s
     void el.offsetWidth; // lets the entrance start again
     el.classList.add("is-playing");
   }, [live]);
-  const money = (n: number) => `${n.toFixed(2)} ${c.currency}`;
   /* English reads "23.00 JOD" left to right inside the spec's right-to-left label */
-  const amount = (n: number) => (c.currency === "JOD" ? <bdi dir="ltr">{money(n)}</bdi> : money(n));
+  const amount = (n: number) => <bdi>{jodText(n, lang, { fixed: true })}</bdi>;
   const total = c.orders.reduce((sum, o) => sum + o.amount, 0);
   /* where each amount sits under its object (the spec's positions, in the order of the objects in the drawing) */
   const at = [
@@ -264,7 +264,7 @@ function Ship({ live, c, caption }: { live: boolean; c: (typeof content)["ar"]["
       {/* the first three steps are done and the line is filled to the third tick: the order is on its way to the door */}
       <ol className="sd-steps" style={{ "--sd-fill": "62.5%" } as React.CSSProperties}>
         {c.steps.map((s, i) => (
-          <li key={i} className={`sd-step${i < last ? " is-done" : ""}`}><span className="sd-tick"></span><span className="sd-step-name">{s.label}</span><span className="sd-step-time">{i === last ? "—" : s.time}</span></li>
+          <li key={i} className={`sd-step${i < last ? " is-done" : ""}`}><span className="sd-tick"></span><span className="sd-step-name">{s.label}</span><span className="sd-step-time">{i === last ? "-" : s.time}</span></li>
         ))}
       </ol>
 
@@ -323,7 +323,7 @@ export function SignupPanel() {
             <section key={i} className={`sp-sl ${page === i ? "on" : ""}`}>
               {i === 1 ? (
                 /* the payments page draws its own heading, picture and caption (paySlide.css) */
-                <Pay key={run} live={live} c={c.pay} caption={p.caption} />
+                <Pay key={run} live={live} lang={lang} c={c.pay} caption={p.caption} />
               ) : i === 2 ? (
                 /* so does the shipping page (shipSlide.css) */
                 <Ship key={run} live={live} c={c.ship} caption={p.caption} />

@@ -1,51 +1,13 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { sendChange } from "./sendChange";
 import { flushSync } from "react-dom";
 
 import type { Lang } from "./content";
+import { dropLangParam, keepTabLang, tabLang } from "./langAddress";
 import { UP } from "./loadFailKeys";
 export type { Lang };
-
-/* The landing page's first words, kept as `t` for any page that still reads it. The landing page itself no longer reads
-   them from here: its words come from components/siteContent.ts (through useSiteContent.ts). */
-const en = {
-    solutions: "Solutions",
-    industries: "Industries",
-    resources: "Resources",
-    themes: "Themes",
-    login: "Log in",
-    start: "Start free",
-    h1a: "Commerce, made ",
-    h1b: "simple",
-    h1c: " and smart.",
-    sub: "Build your store in minutes and connect payments, shipping, inventory and marketing in one place. Your success shouldn't need complexity.",
-    cta1: "Create your store for free",
-    cta2: "Try the demo",
-    note: "Built for merchants in Jordan.",
-    industriesTitle: "Launch in any industry",
-};
-
-const ar: typeof en = {
-    solutions: "الحلول",
-    industries: "القطاعات",
-    resources: "الموارد",
-    themes: "الثيمات",
-    login: "تسجيل دخول",
-    start: "ابدأ مجانًا",
-    h1a: "التِّجارة، بشكلٍ ",
-    h1b: "بسيطٍ",
-    h1c: " وذكيٍّ.",
-    sub: "أنشئ متجرك الإلكتروني في دقائق، واربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد. نجاحك لا يحتاج إلى تعقيد.",
-    cta1: "أنشئ متجرك مجانًا",
-    cta2: "تجربة المنصة",
-    note: "مُصمّم للتجّار في الأردن.",
-    industriesTitle: "انطلق بتجارتك مهما كان قطاعك",
-};
-
-export type Copy = typeof en;
-
-export const dict: Record<Lang, Copy> = { en, ar };
 
 type Ctx = {
   lang: Lang;
@@ -55,7 +17,6 @@ type Ctx = {
       at /en: its links to sign-up, the legal pages and the rest of the site then open in English, not the first visit's
       Arabic); a choice he made stays */
   setLang: (l: Lang, o?: { quiet?: boolean; firstChoice?: boolean }) => void;
-  t: Copy;
 };
 
 const PrefsContext = createContext<Ctx & { ready: boolean } | null>(null);
@@ -71,9 +32,12 @@ export function usePrefs(): Ctx {
   const pageLang = useContext(PageLangContext);
   if (!ctx) throw new Error("usePrefs must be used inside <PrefsProvider>");
   /* once ready, the visitor's language wins (it is the page's own language then, unless he switched on this page) */
-  if (pageLang && !ctx.ready) return { ...ctx, lang: pageLang, t: dict[pageLang] };
+  if (pageLang && !ctx.ready) return { ...ctx, lang: pageLang };
   return ctx;
 }
+
+/** Whether the visitor's language has been read: until then every page is drawn in Arabic */
+export const usePrefsReady = () => !!useContext(PrefsContext)?.ready;
 
 function safeGet(key: string) {
   try {
@@ -104,7 +68,7 @@ function langCookie(l: Lang) {
 /* A switch is saved on the signed-in account and Diwan staff member right away (app/api/prefs/lang); nobody signed in:
    nothing is saved, and the cookie is read at the next sign-in */
 function saveLang(l: Lang) {
-  fetch("/api/prefs/lang", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang: l }), keepalive: true }).catch(() => {});
+  void sendChange("/api/prefs/lang", "POST", { lang: l }, { fresh: true, leaving: true });
 }
 
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -123,6 +87,7 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
      paints again, so the page hidden by app/layout.tsx is shown here, already switched. */
   useIsoLayoutEffect(() => {
     const savedLang = safeGet("seen-lang");
+    let asked: Lang | null = savedLang === "ar" || savedLang === "en" ? savedLang : null;
     /* an address in a language of its own (/en, components/PageLang.tsx) opens in it, quietly: the saved choice stays */
     const p = location.pathname;
     if (p === "/en" || p.startsWith("/en/")) {
@@ -131,21 +96,27 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
         safeSet("seen-lang", "en");
         quietLang.current = null;
       } else quietLang.current = "en";
-      setLangState("en");
+      asked = "en";
     } else if (/[?&]lang=(ar|en)/.test(location.search)) {
       /* ?lang=ar or ?lang=en (the language link opened in a new tab, components/Nav.tsx): shown in it quietly, the saved
          choice stays */
-      const asked = /[?&]lang=(ar|en)/.exec(location.search)![1] as Lang;
+      asked = /[?&]lang=(ar|en)/.exec(location.search)![1] as Lang;
       quietLang.current = asked;
-      setLangState(asked);
-    } else if (savedLang === "ar" || savedLang === "en") setLangState(savedLang);
+    }
     /* the dark mode is gone: a dark choice saved before is dropped, so the page is light */
     try {
       localStorage.removeItem("seen-theme");
     } catch {
       /* storage unavailable: nothing was saved */
     }
-    setReady(true);
+    const read = () => {
+      if (asked) setLangState(asked);
+      setReady(true);
+    };
+    /* A page already in view stays while the rest of its code comes: told at once, React takes off the parts it has not
+       reached yet and shows the loading screen in their place. A hidden one has nothing to lose, and shows sooner. */
+    if (document.documentElement.dataset.boot) read();
+    else startTransition(read);
     delete document.documentElement.dataset.boot;
     /* the page's code is running: a file that fails from now on is left to the pages' error pages (components/loadFailScript.ts) */
     (window as unknown as Record<string, unknown>)[UP] = true;
@@ -161,12 +132,28 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     if (quietLang.current !== lang) langCookie(lang);
   }, [lang, ready]);
 
+  /* Back to a page the browser kept whole (no load, so no script reads its address again): it takes the language chosen in
+     this tab since. A page that has a language of its own (/en, an email's page) stays in it. */
+  useEffect(() => {
+    const shown = (e: PageTransitionEvent) => {
+      const chose = e.persisted ? tabLang() : null;
+      const p = window.location.pathname;
+      if (!chose || p === "/en" || p.startsWith("/en/")) return;
+      if (quietLang.current && !/[?&]lang=(ar|en)/.test(window.location.search)) return;
+      quietLang.current = null;
+      dropLangParam();
+      setLangState(chose);
+    };
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, []);
+
   const switching = useRef(false);
   /* presses of a language switch made while the page is still moving from the last one: each asks for the other
      language, so once the move ends an odd number of them switches once more (a quick double press comes back) */
   const morePresses = useRef(0);
 
-  /* Switch language like Salla. The top bar items glide to the middle and
+  /* Switch language. The top bar items glide to the middle and
      bunch up while the page text fades out. The language changes behind the
      scenes, the bar spreads out toward the new reading side, and the text
      then settles in block by block, top to bottom, so it never pops in all
@@ -191,6 +178,10 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     safeSet("seen-lang", l);
     langCookie(l);
     saveLang(l);
+    /* an address that names a language (?lang=) no longer does: a reload would open that one again, not the one he
+       chose. The pages opened before keep theirs in the tab's history: langAddress.ts */
+    keepTabLang(l);
+    dropLangParam();
 
     const apply = () => {
       document.documentElement.lang = l;
@@ -354,7 +345,7 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
   setLangRef.current = setLang;
 
   return (
-    <PrefsContext.Provider value={{ lang, setLang, t: dict[lang], ready }}>
+    <PrefsContext.Provider value={{ lang, setLang, ready }}>
       {children}
     </PrefsContext.Provider>
   );

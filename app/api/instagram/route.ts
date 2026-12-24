@@ -16,15 +16,15 @@ export const dynamic = "force-dynamic";
    switched off). The token itself never comes back. He connects only through Meta's sign-in (app/api/instagram/connect
    and /callback, which keeps the token); there is no pasted token (owner, 16-17 Dec 2026).
    DELETE: forgets his token. The posts he imported stay remembered, so they are never imported twice.
-   Every call: see guard.ts (403 "off" while Diwan has it off; GET answers then with on false). */
+   Every call: see guard.ts. While Diwan has the import off, GET answers with on false and still says the account he
+   connected before, and DELETE still forgets it; nothing else opens. */
 
 export const GET = guarded(async (req: NextRequest) => {
   const g = await igCall(req, null, true);
   if (!("a" in g)) return g;
-  if (!g.set.on) return answer({ result: "ok", on: false, maxPosts: g.set.maxPosts, connected: false, login: false });
   const { rows } = await (await db()).query(`SELECT username FROM instagram_links WHERE account_id = $1`, [g.a.id]);
   const username = rows[0]?.username as string | undefined;
-  return answer({ result: "ok", on: true, maxPosts: g.set.maxPosts, connected: !!username, ...(username ? { username } : {}), login: loginReady() });
+  return answer({ result: "ok", on: g.set.on, maxPosts: g.set.maxPosts, connected: !!username, ...(username ? { username } : {}), login: g.set.on && loginReady() });
 });
 
 export const DELETE = guarded(async (req: NextRequest) => {

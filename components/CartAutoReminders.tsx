@@ -3,18 +3,27 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { brandName, content, type Lang } from "./content";
+import { arCount, spanText } from "./arCount";
 import { DashboardBar } from "./DashboardBar";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { usePageTitle } from "./pageTitle";
 import { SITE_HOST } from "./siteAddress";
-import { storeToday } from "./records";
 import { usePrefs } from "./Prefs";
-import { accountHeader } from "./serverSync";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { usePlan } from "./planClient";
+import { PlanLock } from "./PlanLock";
+import { useLeaveGuard } from "./leaveGuard";
+import { StatefulButton } from "./StatefulButton";
+import { loadSetup } from "./setup";
+import { useSaid, useSending } from "./useSending";
+import { whyRefused } from "./whyRefused";
 import { CART_REMINDER_DEFAULTS } from "./diwan/platformSettings";
 import type { StoreLanguage } from "./storeEnglish";
 import { CART_AUTO_DEFAULT, CART_MESSAGE_MAX, cartSteps, cartTextTooLong, cleanCartText, FIRST_HOURS, fitCartAuto, laterHours, type CartAuto } from "./cartReminderRules";
+import { storeToday } from "./jordanTime";
+import { kindNow, ready as known } from "./store/memory";
+import { roundFils } from "./moneyText";
+import { headChip } from "./dash/looks";
 
 /* Marketing > Automatic reminders (owner, 16 Dec 2026: «make it تذكيرات تلقائية, not one button that sends to all, so it
    limits spam; he chooses the time and what to include, and show him what the automatic reminder email looks like»).
@@ -49,7 +58,8 @@ const words = {
     what: "What's in it",
     items: "The cart's products, with their pictures and prices",
     message: "A short message from you",
-    messageHint: "Plain text, on top of the email. Each customer gets the one in the language he shopped in; leave a box empty to send none in that language.",
+    messageHint: "Plain text, on top of the email.",
+    messageHintBoth: "Plain text, on top of the email. Each customer gets the one in the language he shopped in. If you leave one box empty, customers in that language get the message in the other box.",
     messageAr: "In Arabic",
     messageEn: "In English",
     messagePhAr: "مثال: اخترنا لك أجمل ما عندنا، وما زالت سلتك محفوظة.",
@@ -70,6 +80,7 @@ const words = {
       third: "Pick a time for the third reminder, after a second one.",
       text: `Your message can be up to ${CART_MESSAGE_MAX} characters.`,
       coupon: "That discount code can't be used now. Pick another.",
+      plan: "Your plan doesn't have automatic reminders, so they can't be turned on. Upgrade your plan first.",
     } as Record<string, string>,
     suspended: "Your store is suspended, so nothing can be saved.",
     loadFail: "Your reminders couldn't load. Check your connection and try again.",
@@ -99,14 +110,15 @@ const words = {
     second: "التذكير الثاني (بعد الأول)",
     third: "التذكير الثالث (بعد الثاني)",
     none: "بدون",
-    hours: (n: number) => (n === 1 ? "ساعة" : n === 2 ? "ساعتين" : n <= 10 ? `${n} ساعات` : `${n} ساعة`),
-    days: (n: number) => (n === 1 ? "يوم" : n === 2 ? "يومين" : n <= 10 ? `${n} أيام` : `${n} يومًا`),
+    hours: (n: number) => spanText(n, "hour", "ar"),
+    days: (n: number) => spanText(n, "day", "ar"),
     whenNote: (max: number, gap: number) =>
-      `تحصل السلة على ${max === 1 ? "تذكير واحد" : max === 2 ? "تذكيرين" : `${max} تذكيرات`} كحد أقصى، بين كل تذكيرين ${gap === 24 ? "يوم" : `${gap} ساعة`} على الأقل. وتتوقف حين يكمل العميل طلبه أو يفرغ سلته.`,
+      `تحصل السلة على ${arCount(max, { one: "تذكير واحد", two: "تذكيرين", few: "تذكيرات", many: "تذكيرًا" })} كحد أقصى، بين كل تذكيرين ${gap === 24 ? "يوم" : spanText(gap, "hour", "ar", { subject: true })} على الأقل. وتتوقف حين يكمل العميل طلبه أو يفرغ سلته.`,
     what: "ماذا تتضمن الرسالة",
     items: "منتجات السلة مع صورها وأسعارها",
     message: "رسالة قصيرة منك",
-    messageHint: "نص عادي في أعلى الرسالة. يصل كل عميل النص بلغة تسوّقه؛ اترك المربع فارغًا كي لا تُرسل رسالة بتلك اللغة.",
+    messageHint: "نص عادي في أعلى الرسالة.",
+    messageHintBoth: "نص عادي في أعلى الرسالة. يصل كل عميل النص بلغة تسوّقه. إن تركت أحد المربعين فارغًا، يصل عملاء تلك اللغة النص المكتوب في المربع الآخر.",
     messageAr: "بالعربية",
     messageEn: "بالإنجليزية",
     messagePhAr: "مثال: اخترنا لك أجمل ما عندنا، وما زالت سلتك محفوظة.",
@@ -127,6 +139,7 @@ const words = {
       third: "اختر موعد التذكير الثالث بعد تذكير ثانٍ.",
       text: `يمكن أن تصل رسالتك إلى ${CART_MESSAGE_MAX} حرف.`,
       coupon: "لا يمكن استخدام كود الخصم هذا الآن. اختر غيره.",
+      plan: "باقتك لا تشمل التذكيرات التلقائية، فلا يمكن تشغيلها. رقِّ باقتك أولًا.",
     } as Record<string, string>,
     suspended: "متجرك موقوف، فلا يمكن حفظ شيء.",
     loadFail: "تعذّر تحميل تذكيراتك. تحقّق من اتصالك وحاول مجددًا.",
@@ -211,8 +224,11 @@ export function CartAutoReminders() {
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   /* the languages his store is in (server/storeEnglish.ts): the message is asked in those only */
   const [languages, setLanguages] = useState<StoreLanguage>("both");
-  const [problem, setProblem] = useState("");
-  const saving = useSaveState();
+  const [problem, setProblem] = useSaid(v);
+  /* his plan has no automatic reminders (the server says) */
+  const [locked, setLocked] = useState(false);
+  const plan = usePlan();
+  const saving = useSending();
 
   const read = useCallback(async () => {
     setFailed(false);
@@ -224,6 +240,7 @@ export function CartAutoReminders() {
       setV(s);
       setSaved(s);
       setLimits(l);
+      setLocked(r.data.locked === true);
       setCoupons(Array.isArray(r.data.coupons) ? (r.data.coupons as Coupon[]) : []);
       setLanguages(r.data.languages === "ar" || r.data.languages === "en" ? r.data.languages : "both");
       setReady(true);
@@ -232,29 +249,26 @@ export function CartAutoReminders() {
   useEffect(() => {
     if (demoActive()) {
       /* the tour store's reminders are on, with a short message and its welcome code (its code discounts, as kept) */
-      let list: Coupon[] = [];
-      try {
-        const raw: unknown = JSON.parse(localStorage.getItem("seen-coupons") ?? "[]");
+      let gone = false;
+      void known("discounts").then(() => {
+        if (gone) return;
         /* the ones a customer can use today: on, with a code, started and not ended */
         const today = storeToday();
-        const now = (c: Record<string, unknown>) => (typeof c.start !== "string" || !c.start || c.start <= today) && (typeof c.end !== "string" || !c.end || c.end >= today);
-        if (Array.isArray(raw)) list = raw.flatMap((c) => (c && typeof c === "object" && c.active === true && typeof c.code === "string" && c.code && typeof c.id === "string" && now(c) ? [{ id: c.id as string, code: c.code as string, name: typeof c.name === "string" ? c.name : "" }] : []));
-      } catch {
-        /* no codes to offer */
-      }
-      const tourAuto: CartAuto = {
-        ...CART_AUTO_DEFAULT,
-        on: true,
-        message: true,
-        text: { ar: "نسيت شيئًا جميلًا في سلتك! أكمل طلبك قبل أن تنفد الكمية.", en: "You left something lovely in your cart! Finish your order before it sells out." },
-        coupon: list[0]?.id ?? "",
-      };
-      setCoupons(list);
-      setV(tourAuto);
-      setSaved(tourAuto);
-      setTour(true);
-      setReady(true);
-      return;
+        const list: Coupon[] = (kindNow("discounts") ?? []).filter((c) => c.active && c.code && (!c.start || c.start <= today) && (!c.end || c.end >= today)).map(({ id, code, name }) => ({ id, code, name }));
+        const tourAuto: CartAuto = {
+          ...CART_AUTO_DEFAULT,
+          on: true,
+          message: true,
+          text: { ar: "نسيت شيئًا جميلًا في سلتك! أكمل طلبك قبل أن تنفد الكمية.", en: "You left something lovely in your cart! Finish your order before it sells out." },
+          coupon: list[0]?.id ?? "",
+        };
+        setCoupons(list);
+        setV(tourAuto);
+        setSaved(tourAuto);
+        setTour(true);
+        setReady(true);
+      });
+      return () => void (gone = true);
     }
     const on = onServer();
     setLive(on);
@@ -264,31 +278,35 @@ export function CartAutoReminders() {
 
   const set = (patch: Partial<CartAuto>) => {
     setV((x) => ({ ...x, ...patch }));
-    setProblem("");
-    saving.reset();
+    /* a save on its way goes on: the next one waits for its answer */
+    if (saving.state !== "loading") saving.reset();
   };
   const later = laterHours(limits.gapHours);
   const long = cartTextTooLong(cleanCartText(v.text));
   const codeGone = !!v.coupon && ready && live && !coupons.some((c) => c.id === v.coupon);
   const dirty = !same(v, saved);
+  useLeaveGuard(live && dirty);
 
   const save = async () => {
     if (!live || long.length) return;
-    saving.start();
     const sent = v;
-    const r = await merchantCall("/api/abandoned-carts/auto", "PUT", sent, accountHeader());
+    setProblem("");
+    const r = await saving.send(() => merchantCall("/api/abandoned-carts/auto", "PUT", sent), (x) => x?.status === 200 && !!x.data.settings);
+    if (r === undefined) return;
     if (r?.status === 200 && r.data.settings) {
       const s = r.data.settings as CartAuto;
       /* what he changed while it was saving stays (and the page shows it unsaved); otherwise the saved settings show */
       setV((cur) => (same(cur, sent) ? s : cur));
       setSaved(s);
-      saving.finish(true);
       return;
     }
-    saving.finish(false);
     if (r?.status === 400) return setProblem(t.problems[String(r.data.problem)] ?? t.saveFail);
     if (r?.status === 423) return setProblem(t.suspended);
-    setProblem(t.saveFail);
+    if (r?.status === 403 && r.data.result === "plan") {
+      setLocked(true);
+      return setProblem(t.problems.plan);
+    }
+    setProblem(whyRefused(lang, r) || t.saveFail);
   };
 
   const box = "rounded-[18px] border border-dk-line bg-card p-5";
@@ -296,11 +314,11 @@ export function CartAutoReminders() {
 
   return (
     <div className="dash min-h-screen bg-page">
-      <DashboardBar active="marketing" subtabs={m.tabs} subHrefs={["/marketing/abandoned-carts", "/marketing/reminders"]} activeSub={1} />
+      <DashboardBar active="marketing" subtabs={m.tabs} activeSub={1} />
 
       <main data-lang-fade className="mx-auto max-w-[1720px] px-5 py-8 md:px-10">
-        {/* the heading, as the other marketing pages draw it (PARITY: use PageHead) */}
-        <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
+        {/* the heading, as the other marketing pages draw it */}
+        <span className={headChip}>
           <Icon2 i={BELL} size={15} />
           {t.eyebrow}
         </span>
@@ -312,6 +330,16 @@ export function CartAutoReminders() {
           <p className="mt-1.5 max-w-[620px] text-muted">{t.sub}</p>
         </div>
 
+        {/* not in his plan: none goes out; he can still change them or turn them off, not on (server/storeCarts.ts) */}
+        {locked && (
+          <PlanLock
+            lang={lang}
+            feature="cartReminders"
+            plan={plan?.from.cartReminders ?? null}
+            text={lang === "ar" ? "لا يُرسل أي تذكير الآن. ما اخترته هنا محفوظ ويعود كما هو مع الترقية." : "No reminder goes out for now. What you chose here is kept and comes back as it is when you upgrade."}
+            className="mb-5"
+          />
+        )}
         {failed ? (
           <div className={`${box} text-center`}>
             <p className="text-sm text-muted">{t.loadFail}</p>
@@ -346,7 +374,7 @@ export function CartAutoReminders() {
                     <h2 className="text-base font-bold">{t.turnOn}</h2>
                     <p className="mt-1 text-[13px] leading-relaxed text-muted">{v.on ? t.onHint : t.offHint}</p>
                   </div>
-                  <Switch on={v.on} onChange={() => set({ on: !v.on })} label={t.turnOn} />
+                  <Switch on={v.on} onChange={() => set({ on: !v.on })} label={t.turnOn} disabled={locked && !v.on} />
                 </div>
                 <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted">
                   <span className="mt-px"><Icon2 i={INFO} size={16} /></span>
@@ -399,7 +427,7 @@ export function CartAutoReminders() {
                     </div>
                     {v.message && (
                       <div className="mt-3 space-y-3">
-                        <p className="text-xs leading-relaxed text-muted">{t.messageHint}</p>
+                        <p className="text-xs leading-relaxed text-muted">{languages === "both" ? t.messageHintBoth : t.messageHint}</p>
                         {(languages === "both" ? (["ar", "en"] as const) : [languages]).map((l) => {
                           const n = cleanCartText(v.text)[l].length;
                           const over = long.includes(l);
@@ -444,7 +472,7 @@ export function CartAutoReminders() {
                             {c.name ? `${c.code} · ${c.name}` : c.code}
                           </option>
                         ))}
-                        {codeGone && <option value={v.coupon}>—</option>}
+                        {codeGone && <option value={v.coupon}>-</option>}
                       </select>
                     ) : null}
                     {codeGone && <p className="mt-1.5 text-xs text-amber-700">{t.codeGone}</p>}
@@ -493,35 +521,19 @@ export function CartAutoReminders() {
 /* The platform tour's sample cart, as the server picks a real store's (server/storeCarts.ts previewCartAuto): its store's
    name and link, and its first two products for sale now, at their prices, with their pictures */
 function tourSample(): { store: string; slug: string; items: Record<string, unknown>[]; total: number } {
-  let store = "";
-  let slug = "";
-  let items: Record<string, unknown>[] = [];
-  try {
-    const setup = JSON.parse(localStorage.getItem("seen-setup") ?? "{}") as { name?: unknown; slug?: unknown };
-    store = typeof setup.name === "string" ? setup.name : "";
-    slug = typeof setup.slug === "string" ? setup.slug : "";
-    const list: unknown = JSON.parse(localStorage.getItem("seen-products") ?? "[]");
-    if (Array.isArray(list))
-      items = list
-        .filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && !x.hidden)
-        .map((x) => {
-          const sizes = Array.isArray(x.sizes) ? (x.sizes as { name?: unknown; quantity?: unknown }[]) : [];
-          const size = sizes.find((z) => Number(z.quantity) > 0);
-          return { x, size, left: sizes.length ? (size ? 1 : 0) : Number(x.quantity) || 0 };
-        })
-        .filter((r) => r.left > 0)
-        .slice(0, 2)
-        .map(({ x, size }, i) => ({
-          name: String(x.name ?? ""),
-          qty: i + 1,
-          price: Number(x.sale ?? x.price) || 0,
-          ...(size && typeof size.name === "string" ? { size: size.name } : {}),
-          ...(Array.isArray(x.images) && typeof x.images[0] === "string" ? { image: x.images[0] } : {}),
-        }));
-  } catch {
-    /* the email's own sample lines */
-  }
-  const total = Math.round(items.reduce((n, it) => n + Number(it.qty) * Number(it.price), 0) * 1000) / 1000;
+  const setup = loadSetup();
+  const store = setup?.name ?? "";
+  const slug = setup?.slug ?? "";
+  const items = (kindNow("products") ?? [])
+    .filter((x) => !x.hidden && !x.deletedAt)
+    .map((x) => {
+      const size = x.sizes?.find((z) => z.quantity > 0);
+      return { x, size, left: x.sizes?.length ? (size ? 1 : 0) : x.quantity };
+    })
+    .filter((r) => r.left > 0)
+    .slice(0, 2)
+    .map(({ x, size }, i) => ({ name: x.name, qty: i + 1, price: x.sale ?? x.price ?? 0, ...(size ? { size: size.name } : {}), ...(x.images?.[0] ? { image: x.images[0] } : {}) }));
+  const total = roundFils(items.reduce((n, it) => n + Number(it.qty) * Number(it.price), 0));
   return { store, slug, items, total };
 }
 
@@ -544,7 +556,8 @@ function Preview({ t, lang, v, live, tour, languages, steps, code }: { t: Words;
     const n = ++asking.current;
     setBusy(true);
     const id = window.setTimeout(async () => {
-      const r = await merchantCall("/api/abandoned-carts/auto/preview", "POST", { settings: v, lang: plang });
+      /* (`fresh`: it only draws; counted as a change it would let go of the key of a save whose answer was lost) */
+      const r = await merchantCall("/api/abandoned-carts/auto/preview", "POST", { settings: v, lang: plang }, { fresh: true });
       if (n !== asking.current) return;
       setBusy(false);
       if (r?.status === 200 && typeof r.data.html === "string") {
@@ -561,7 +574,7 @@ function Preview({ t, lang, v, live, tour, languages, steps, code }: { t: Words;
   useEffect(() => {
     if (!tour) return;
     let gone = false;
-    void Promise.all([import("@/server/emailWords"), import("@/server/emailLayout")]).then(([{ reminderEmail }, { htmlOf }]) => {
+    void Promise.all([import("@/server/emailWords"), import("@/server/emailLayout"), known("products")]).then(([{ reminderEmail }, { htmlOf }]) => {
       if (gone) return;
       const s = tourSample();
       const email = reminderEmail(plang, { store: s.store, slug: s.slug, url: `https://${SITE_HOST}/${s.slug}`, items: s.items, total: s.total, auto: v, code, max: steps });
@@ -613,7 +626,7 @@ function Preview({ t, lang, v, live, tour, languages, steps, code }: { t: Words;
           {/* the envelope: who it is from and its subject, as a mail app lists it */}
           <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-xl bg-dk-soft px-4 py-3 text-[13px]">
             <dt className="text-muted">{t.from}</dt>
-            <dd className="truncate font-semibold"><bdi>{mail?.from ?? ""}</bdi></dd>
+            <dd className="truncate font-semibold"><bdi className="cut-end">{mail?.from ?? ""}</bdi></dd>
             <dt className="text-muted">{t.subject}</dt>
             <dd className="truncate font-semibold" dir={plang === "ar" ? "rtl" : "ltr"}>{mail?.subject ?? ""}</dd>
           </dl>

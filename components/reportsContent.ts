@@ -1,49 +1,27 @@
 /* The words of the merchant Reports page (components/Reports.tsx, ReportsActivity.tsx, reportFiles.ts), in the
-   mock-up's own words (redesign: V.reports, wip/heatmap.js, wip/home-products-reports.js section 14), Arabic and English
-   in step. The older section reports (?section=) keep their words in content.ts reports and Reports.tsx. */
+   mock-up's own words, Arabic and English
+   in step. The older section reports (?section=) keep their words in content.ts reports and oldReportsWords.ts. */
 
+import { hourWords, dayRangeText, monthName } from "./jordanTime";
 import type { Period } from "./storeNumbers";
+import { arNoun, countNum, ordersText as orders, visitsText as visits, spanText } from "./arCount";
 import { arCount } from "./undo";
 
 /* Arabic counted nouns (1 طلب واحد · 2 طلبان · 3–10 طلبات · 11–99 طلبًا · 100 طلب), English one or many */
-const orders = (n: number, ar: boolean) =>
-  ar ? arCount(n, { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" }) : `${n.toLocaleString("en-US")} ${n === 1 ? "order" : "orders"}`;
-const visits = (n: number, ar: boolean) =>
-  ar ? arCount(n, { one: "زيارة واحدة", two: "زيارتان", few: "زيارات", many: "زيارة" }) : `${n.toLocaleString("en-US")} ${n === 1 ? "visit" : "visits"}`;
+/* the noun alone, under a big figure (an average too: «2.5 طلب») */
+const orderUnit = (n: number, ar: boolean) => (ar ? arNoun(n, { one: "طلب", few: "طلبات", many: "طلبًا" }) : n === 1 ? "order" : "orders");
 /* "in the last N months" (the calendar's span), with the Arabic dual and plural */
 const lastMonths = (n: number, ar: boolean) =>
-  ar ? (n === 1 ? "خلال آخر شهر" : n === 2 ? "خلال آخر شهرين" : n <= 10 ? `خلال آخر ${n} أشهر` : `خلال آخر ${n} شهرًا`) : `in the last ${n} month${n > 1 ? "s" : ""}`;
+  ar ? `خلال آخر ${spanText(n, "month", "ar")}` : `in the last ${n} month${n > 1 ? "s" : ""}`;
 
-/* month names for the custom range's text (the date picker's own, components/dash/DatePicker.tsx) */
-const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const AR_MONTHS_LONG = AR_MONTHS;
-const EN_MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const AR_QUARTERS = ["الربع الأول", "الربع الثاني", "الربع الثالث", "الربع الرابع"];
 
 function words(ar: boolean) {
   const t = (a: string, e: string) => (ar ? a : e);
-  const rangeText = (from: Date, to: Date) => {
-    const M = ar ? AR_MONTHS : EN_MONTHS;
-    const [d1, m1, y1, d2, m2, y2] = [from.getDate(), from.getMonth(), from.getFullYear(), to.getDate(), to.getMonth(), to.getFullYear()];
-    const one = y1 === y2 && m1 === m2 && d1 === d2;
-    if (ar) {
-      if (one) return `${d1} ${M[m1]} ${y1}`;
-      if (y1 === y2 && m1 === m2) return `${d1} – ${d2} ${M[m1]} ${y1}`;
-      if (y1 === y2) return `${d1} ${M[m1]} – ${d2} ${M[m2]} ${y1}`;
-      return `${d1} ${M[m1]} ${y1} – ${d2} ${M[m2]} ${y2}`;
-    }
-    if (one) return `${M[m1]} ${d1}, ${y1}`;
-    if (y1 === y2 && m1 === m2) return `${M[m1]} ${d1} – ${d2}, ${y1}`;
-    if (y1 === y2) return `${M[m1]} ${d1} – ${M[m2]} ${d2}, ${y1}`;
-    return `${M[m1]} ${d1}, ${y1} – ${M[m2]} ${d2}, ${y2}`;
-  };
+  const lang = ar ? "ar" : "en";
+  const rangeText = (from: string, to: string) => dayRangeText(from, to, lang);
   /* a period as it is written: its own name, the month, quarter or year, or the range */
   const periodName = (p: Period): string => {
-    const day = (k: string) => {
-      const [y, m, d] = k.split("-").map(Number);
-      return new Date(y, m - 1, d);
-    };
     switch (p.kind) {
       case "last7":
         return t("آخر 7 أيام", "Last 7 days");
@@ -54,13 +32,13 @@ function words(ar: boolean) {
       case "last365":
         return t("آخر 365 يومًا", "Last 365 days");
       case "month":
-        return `${(ar ? AR_MONTHS_LONG : EN_MONTHS_LONG)[p.month - 1]} ${p.year}`;
+        return `${monthName(p.month, lang)} ${p.year}`;
       case "quarter":
         return ar ? `${AR_QUARTERS[p.quarter - 1]} ${p.year}` : `Q${p.quarter} ${p.year}`;
       case "year":
         return String(p.year);
       case "custom":
-        return rangeText(day(p.from), day(p.to));
+        return rangeText(p.from, p.to);
     }
   };
   return {
@@ -80,9 +58,9 @@ function words(ar: boolean) {
     apply: t("عرض", "Show"),
     jordanTime: t("الأيام بتوقيت الأردن.", "Days are in Jordan time."),
     /* «ديسمبر 2026», «الربع الرابع 2026», «2026» */
-    monthText: (y: number, m: number) => `${(ar ? AR_MONTHS_LONG : EN_MONTHS_LONG)[m - 1]} ${y}`,
+    monthText: (y: number, m: number) => `${monthName(m, lang)} ${y}`,
     quarterText: (y: number, q: number) => (ar ? `${AR_QUARTERS[q - 1]} ${y}` : `Q${q} ${y}`),
-    monthName: (m: number) => (ar ? AR_MONTHS_LONG : EN_MONTHS_LONG)[m - 1],
+    monthName: (m: number) => monthName(m, lang),
     quarterName: (q: number) => (ar ? AR_QUARTERS[q - 1] : `Q${q}`),
     periodLabel: t("الفترة", "Period"),
     /* «1 – 15 ديسمبر 2026», «28 نوفمبر – 15 ديسمبر 2026», «28 ديسمبر 2025 – 3 يناير 2026»; English as the date picker
@@ -109,21 +87,16 @@ function words(ar: boolean) {
        when the file is made («آخر 7 أيام: 13 – 19 ديسمبر 2026», "Last 7 days: Dec 13 – 19, 2026"); a custom range is its
        days already */
     periodDays: (p: Period, from: string, to: string): string => {
-      const day = (k: string) => {
-        const [y, m, d] = k.split("-").map(Number);
-        return new Date(y, m - 1, d);
-      };
-      const days = rangeText(day(from), day(to));
+      const days = rangeText(from, to);
       return p.kind === "custom" ? days : `${periodName(p)}: ${days}`;
     },
     manage: t("إدارة التقارير", "Manage reports"),
     create: t("إنشاء تقرير", "Create report"),
     /* the ▾ beside «إنشاء تقرير»: its menu holds «إدارة التقارير» */
     moreFiles: t("خيارات التقارير", "Report options"),
-    /* the owner's decision (decisions-later.md, Reports 12): the old side menu's sections become one button; it opens
-       the three sections below (sec), the owner's model being a store-performance report (18 Dec 2026) */
+    /* the owner's decision (18 Dec 2026): the old side menu's sections become one button; it opens
+       the three sections below (sec), the owner's model being a store-performance report */
     sections: t("أقسام التقارير", "Report sections"),
-    currency: t("د.أ", "JOD"),
     kpis: [t("صافي المبيعات", "Net sales"), t("الطلبات", "Orders"), t("الزيارات", "Visits"), t("عملاء جدد", "New customers")],
     /* a change badge with nothing earlier to compare with */
     noCompare: t("لا توجد أرقام سابقة للمقارنة", "Nothing earlier to compare with"),
@@ -137,10 +110,14 @@ function words(ar: boolean) {
     sameDaysOf: (name: string) => t(`الأيام نفسها من ${name}`, `Same days of ${name}`),
     salesOn: (day: string, amount: string) => `${day} · ${amount}`,
     payments: t("طرق الدفع", "Payment methods"),
-    pays: { cash: t("الدفع عند الاستلام", "Cash on delivery"), cliq: t("كليك", "CliQ"), card: t("بطاقة", "Card"), none: t("غير مسجّلة", "Not recorded") },
+    /* its count is not the Orders card's (storeNumbers.ts paymentsReport beside ordersReport) */
+    paymentsNote: t(
+      "الطلبات التي دُفعت في الفترة، ومعها طلبات وصلت فيها ولم تُدفع بعد. لذلك قد يختلف العدد عن بطاقة «الطلبات» التي تحسب كل طلب وصل في الفترة.",
+      "Orders paid in the period, plus orders placed in it that are still to be paid. So the count can differ from the Orders card, which counts every order placed in the period.",
+    ),
     /* under the count in the ring's centre */
-    ordersUnit: t("طلب", "orders"),
-    best: t("الأكثر مبيعاً", "Best sellers"),
+    ordersUnit: (n: number) => orderUnit(n, ar),
+    best: t("الأكثر مبيعًا", "Best sellers"),
     noData: t("لا بيانات بعد", "No data yet"),
     loading: t("جارٍ تحميل أرقامك…", "Loading your numbers…"),
     failed: t("تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.", "Your orders couldn't be loaded. Check your connection and try again."),
@@ -148,7 +125,7 @@ function words(ar: boolean) {
     figuresFailed: t("تعذّر تحميل أرقام هذه الفترة. تحقق من الاتصال وحاول مرة أخرى.", "This period's figures couldn't be loaded. Check your connection and try again."),
     retry: t("حاول مرة أخرى", "Try again"),
 
-    /* «نشاط متجرك» (wip/heatmap.js) */
+    /* «نشاط متجرك» */
     heat: {
       title: t("نشاط متجرك", "Your store's activity"),
       hoursTitle: t("أوقات الذروة", "Busiest times"),
@@ -172,19 +149,14 @@ function words(ar: boolean) {
       aria: t("خريطة نشاط المتجر. ", "Store activity heatmap. "),
       ariaHours: t("خريطة أوقات الذروة. ", "Busiest times heatmap. "),
       empty: t("ستظهر هنا أيام نشاط متجرك بعد أول طلب", "Your store's activity shows here after your first order"),
-      days: ar ? ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"] : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-      daysShort: ar ? ["أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-      months: ar
-        ? ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
-        : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-      /* 12-hour times: «9 م» on the grid, «9 م» / "9 pm" in the tooltip, «8–10 مساءً» in sentences */
+      /* 12-hour times: «9 م» on the grid, «9 م» / "9 pm" in the tooltip, «8 إلى 10 مساءً» in sentences */
       hourShort: (h: number) => (ar ? `${h % 12 || 12} ${h < 12 ? "ص" : "م"}` : `${h % 12 || 12}${h < 12 ? "a" : "p"}`),
       hourLong: (h: number) => (ar ? `${h % 12 || 12} ${h < 12 ? "ص" : "م"}` : `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`),
       hourRange: (h1: number, h2: number) => {
-        const a = h1 % 12 || 12;
-        const b = h2 % 12 || 12;
-        if (ar) return `${a}–${b} ${h2 <= 12 ? "صباحًا" : h2 < 18 ? "ظهرًا" : "مساءً"}`;
-        return `${a}–${b} ${h2 >= 12 ? "pm" : "am"}`;
+        /* each end keeps its own part of the day ("10 pm to 12 am"), said once when both have the same ("8 to 10 pm") */
+        const a = hourWords(h1 % 24, ar ? "ar" : "en");
+        const b = hourWords(h2 % 24, ar ? "ar" : "en");
+        return `${a.split(" ")[1] === b.split(" ")[1] ? a.split(" ")[0] : a} ${ar ? "إلى" : "to"} ${b}`;
       },
     },
 
@@ -216,17 +188,17 @@ function words(ar: boolean) {
       costs: {
         title: t("إجمالي التكاليف (طلبات معروفة التكلفة)", "Total costs (orders with every cost known)"),
         desc: t(
-          "تكاليف الطلبات التي تُعرف تكلفة كل منتجاتها، وهي التي يُحسب منها الربح: تكلفة المنتجات المباعة (بعد طرح البضاعة المرتجعة)، وعمولة بسطة، والتوصيل المجاني الذي تحمّلته، وضريبة المبيعات المستحقة إن كان لمتجرك رقم ضريبي. عمولة الطلبات غير معروفة التكلفة وضريبتها وتوصيلها المجاني لا تدخل هنا (تظهر في سطورها، التي تشمل كل الطلبات). كل منها في يومه، فلا تتغير أرقام فترة انتهت. رسوم التوصيل التي دفعها العملاء ليست تكلفة: تمرّ إلى شركة التوصيل.",
-          "The costs of the orders whose every product has a known cost, the ones the profit is worked out from: the cost of the products sold (less the goods that came back), Bastah's commission, the free delivery you paid for, and the sales tax due when your store has a tax number. The commission, tax and free delivery of orders with an unknown cost aren't in it (they show in their own lines, which cover every order). Each on its own day, so a period that ended never changes. Delivery fees customers paid aren't a cost: they pass on to the courier.",
+          "تكاليف الطلبات التي تُعرف تكلفة كل منتجاتها، وهي التي يُحسب منها الربح: تكلفة المنتجات المباعة (بعد طرح البضاعة المرتجعة)، والتوصيل المجاني الذي تحمّلته، وضريبة المبيعات المستحقة إن كان لمتجرك رقم ضريبي. ضريبة الطلبات غير معروفة التكلفة وتوصيلها المجاني لا يدخلان هنا (يظهران في سطريهما، اللذين يشملان كل الطلبات). كل منها في يومه، فلا تتغير أرقام فترة انتهت. رسوم التوصيل التي دفعها العملاء ليست تكلفة: تمرّ إلى شركة التوصيل.",
+          "The costs of the orders whose every product has a known cost, the ones the profit is worked out from: the cost of the products sold (less the goods that came back), the free delivery you paid for, and the sales tax due when your store has a tax number. The tax and free delivery of orders with an unknown cost aren't in it (they show in their own lines, which cover every order). Each on its own day, so a period that ended never changes. Delivery fees customers paid aren't a cost: they pass on to the courier.",
         ),
-        /* of the orders whose every cost is known only: the Commission, Free delivery and Sales tax lines cover every order */
-        formula: [t("إجمالي التكاليف", "Total costs"), "=", t("تكلفة المنتجات", "Cost of goods"), "+", t("عمولتها", "Their Bastah commission"), "+", t("توصيلها المجاني", "Their free delivery"), "+", t("ضريبتها المستحقة", "Their sales tax due"), t("(للطلبات معروفة التكلفة فقط)", "(orders with every cost known only)")],
+        /* of the orders whose every cost is known only: the Free delivery and Sales tax lines cover every order */
+        formula: [t("إجمالي التكاليف", "Total costs"), "=", t("تكلفة المنتجات", "Cost of goods"), "+", t("توصيلها المجاني", "Their free delivery"), "+", t("ضريبتها المستحقة", "Their sales tax due"), t("(للطلبات معروفة التكلفة فقط)", "(orders with every cost known only)")],
       },
       profit: {
         title: t("صافي الربح", "Net profit"),
         desc: t(
-          "ما يبقى لك من الطلبات التي تُعرف تكلفة كل منتجاتها: صافي المبيعات بعد المرتجعات، ناقص مبيعات الطلبات غير معروفة التكلفة (تظهر وحدها في «مبيعات بتكلفة غير معروفة»، كي لا تظهر ربحًا كاملًا)، ناقص إجمالي التكاليف. الطلب المسترجع يُطرح ربحه في يوم استرجاعه، وتعود عمولته وضريبته وبضاعته في اليوم نفسه. رسوم التوصيل التي دفعها العملاء لا تدخل في الربح، وضريبة المبيعات ليست مالك.",
-          "What you keep from the orders whose every product has a known cost: net sales after refunds, less the sales of orders with an unknown cost (shown apart under “Sales with unknown cost”, so they never show as 100% profit), less total costs. A refunded order's profit is taken off on the day of the refund, with its commission, tax and goods coming back that day. Delivery fees customers paid aren't in the profit, and sales tax isn't your money.",
+          "ما يبقى لك من الطلبات التي تُعرف تكلفة كل منتجاتها: صافي المبيعات بعد المرتجعات، ناقص مبيعات الطلبات غير معروفة التكلفة (تظهر وحدها في «مبيعات بتكلفة غير معروفة»، كي لا تظهر ربحًا كاملًا)، ناقص إجمالي التكاليف. الطلب المسترجع يُطرح ربحه في يوم استرجاعه، وتعود ضريبته وبضاعته في اليوم نفسه. رسوم التوصيل التي دفعها العملاء لا تدخل في الربح، وضريبة المبيعات ليست مالك.",
+          "What you keep from the orders whose every product has a known cost: net sales after refunds, less the sales of orders with an unknown cost (shown apart under “Sales with unknown cost”, so they never show as 100% profit), less total costs. A refunded order's profit is taken off on the day of the refund, with its tax and goods coming back that day. Delivery fees customers paid aren't in the profit, and sales tax isn't your money.",
         ),
         formula: [t("صافي الربح", "Net profit"), "=", t("صافي المبيعات بعد المرتجعات", "Net sales after refunds"), "−", t("مبيعات بتكلفة غير معروفة", "Sales with unknown cost"), "−", t("إجمالي التكاليف", "Total costs")],
       },
@@ -283,42 +255,16 @@ function words(ar: boolean) {
           "The delivery fees a free delivery discount waived on your sold orders, on the day of the sale. You still pay the courier for them, so they're your cost, even if the order is refunded after it went out. A sold order cancelled before it went out gives it back on the day it was cancelled. Exact with Bastah Ship, an estimate with your own courier. Covers every order, those with an unknown cost too.",
         ),
       },
-      commission: {
-        title: t("عمولة بسطة (كل الطلبات)", "Bastah commission (all orders)"),
-        desc: t(
-          "نسبة بسطة من طلبات متجرك الإلكتروني التي سُلِّمت، على المنتجات بعد الخصم ودون رسوم التوصيل. الطلبات التي تضيفها بنفسك أو من معاينة متجرك بلا عمولة. تُحسب العمولة في يوم بدئها (التسليم والدفع)، والطلب الذي يُسترجع أو يُلغى أو يعود عن «تم التوصيل» بعدها تُعاد عمولته في يوم ذلك، فلا تتغير أرقام فترة انتهت. يشمل كل الطلبات، ومنها غير معروفة التكلفة. إن اختلف رقم المحفظة لهذه الأيام ظهر تحت هذا السطر.",
-          "Bastah's share of your delivered online-store orders, on the products after discounts and without the delivery fee. Orders you add yourself or from your store preview have none. It counts on the day it began (delivered and paid); an order refunded, cancelled or moved back after that gives its commission back on that day, so a period that ended never changes. Covers every order, those with an unknown cost too. When your Wallet's figure for these days differs, it shows under this line.",
-        ),
-        formula: [t("عمولة بسطة", "Bastah commission"), "=", t("أساس العمولة", "Commission base"), "×", t("نسبة العمولة", "Commission rate")],
-      },
-      commissionBase: {
-        title: t("أساس العمولة", "Commission base"),
-        desc: t(
-          "صافي مبيعات طلبات متجرك الإلكتروني المُسلَّمة التي تُحسب عليها العمولة: المنتجات بعد الخصم ودون رسوم التوصيل. لا يساوي صافي المبيعات بالضرورة: الطلبات التي تضيفها بنفسك بلا عمولة، وقد يُعفى طلب أو تُصحَّح عمولته بعد اعتراضك.",
-          "The net sales of your delivered online-store orders that owe commission: products after discounts, without delivery fees. It isn't always your net sales: orders you add yourself owe none, and Bastah's answer to an objection can waive or correct an order's commission.",
-        ),
-      },
-      /* under the commission line: the rate it was worked out at (each order keeps the rate it was placed at: one rate
-         when every order of the period had it, none delivered yet: the store's rate now), or that the orders had
-         different rates; and when Bastah's answer to an objection set some of it */
-      rateNote: (rate: string) => t(`بنسبة ${rate}% من كل طلب مُسلَّم`, `${rate}% of each delivered order`),
-      rateMixed: t("بنسبة كل طلب يوم طلبه", "At each order's rate from the day it was placed"),
-      /* the Wallet's commission for the same days (it counts an order on the day it was delivered), when it differs */
-      walletNote: (amount: string) => t(`في المحفظة لهذه الأيام: ${amount} (تُحسب يوم التسليم)`, `In your Wallet for these days: ${amount} (counted on the day delivered)`),
-      rateAnswered: t("مع ردّ بسطة على اعتراضك", "With Bastah's answer to your objection"),
-      /* Bastah's answers given in these days to objections (waived or corrected commission), on the day of the answer,
-         whichever day the order was delivered: already inside the commission line (below 0: taken off) */
-      rateAdjusted: (amount: string) => t(`يشمل ردود بسطة على اعتراضاتك في هذه الأيام: ${amount}`, `Includes Bastah's answers to your objections in these days: ${amount}`),
       /* no cost saved on anything sold: the profit is not known, and this says how to get it (the cost is saved with
          each order line when it sells, so it shows on orders placed after a cost price is added) */
       addCosts: t("أضف سعر التكلفة لمنتجاتك لترى الربح في الطلبات القادمة.", "Add cost prices to your products to see profit on your next orders."),
       /* net sales with no known cost: in net sales, not in the profit, so the cards add up */
       costless: (amount: string) => t(`لا يدخل في الربح: ${amount} من مبيعات بتكلفة غير معروفة (بعد المرتجعات)`, `Not in the profit: ${amount} of sales with unknown cost (after refunds)`),
       unknownCost: (n: number) =>
-        t(`${n === 1 ? "قطعة مباعة واحدة" : `${n} من القطع المباعة`} تكلفتها غير معروفة، فلم تُحسب`, `${n === 1 ? "1 sold item has" : `${n} sold items have`} no known cost, so ${n === 1 ? "it isn't" : "they aren't"} counted`),
+        t(`${arCount(n, { one: "قطعة مباعة واحدة", two: "قطعتان مباعتان", few: "قطع مباعة", many: "قطعة مباعة" })} ${n === 2 ? "تكلفتهما" : "تكلفتها"} غير معروفة، فلم ${n === 2 ? "تُحسبا" : "تُحسب"}`, `${n === 1 ? "1 sold item has" : `${countNum(n)} sold items have`} no known cost, so ${n === 1 ? "it isn't" : "they aren't"} counted`),
       /* orders he added himself with only a total (no products): counted as gross sales with no discount or delivery */
       totalOnly: (n: number) =>
-        t(`${n === 1 ? "طلب يدوي واحد" : `${n} من الطلبات اليدوية`} بلا منتجات، حُسب بإجماليه`, `${n === 1 ? "1 order you added" : `${n} orders you added`} with only a total, counted by ${n === 1 ? "its" : "their"} total`),
+        t(`${arCount(n, { one: "طلب يدوي واحد", two: "طلبان يدويان", few: "طلبات يدوية", many: "طلبًا يدويًا" })} بلا منتجات، ${n === 1 ? "حُسب بإجماليه" : n === 2 ? "حُسبا بإجماليهما" : "حُسبت بإجماليها"}`, `${n === 1 ? "1 order you added" : `${countNum(n)} orders you added`} with only a total, counted by ${n === 1 ? "its" : "their"} total`),
       /* refunds on their own day (a sale stays a sale on the day it became one), and net sales after them */
       refunds: {
         title: t("المرتجعات", "Refunds"),
@@ -380,10 +326,13 @@ function words(ar: boolean) {
       repeatItems: [t("عملاء اشتروا أكثر من مرة", "Customers who came back"), t("كل العملاء", "All customers")],
       refund: {
         title: t("معدل الاسترداد", "Refund rate"),
-        desc: t("نسبة طلبات الفترة التي أُعيد لعملائها مبلغها.", "The share of the period's orders whose money was given back to the customer."),
-        formula: [t("معدل الاسترداد", "Refund rate"), "=", t("الطلبات المستردة", "Refunded orders"), "÷", t("كل الطلبات", "All orders"), "×", "100"],
+        desc: t(
+          "نسبة طلبات الفترة التي أُعيد مبلغها كاملًا. الطلب الذي أُعيد جزء من مبلغه لا يُحسب هنا، ويظهر ما أُعيد منه في «المرتجعات».",
+          "The share of the period's orders that were refunded in full. An order with only part of its money given back isn't counted here; what was given back shows under “Refunds”.",
+        ),
+        formula: [t("معدل الاسترداد", "Refund rate"), "=", t("طلبات أُعيد مبلغها كاملًا", "Orders refunded in full"), "÷", t("كل الطلبات", "All orders"), "×", "100"],
       },
-      refundItems: [t("الطلبات المستردة", "Refunded orders"), t("كل الطلبات", "All orders")],
+      refundItems: [t("طلبات أُعيد مبلغها كاملًا", "Orders refunded in full"), t("كل الطلبات", "All orders")],
       recovery: {
         title: t("معدل استرجاع السلات المتروكة", "Abandoned cart recovery rate"),
         desc: t(
@@ -459,7 +408,7 @@ function words(ar: boolean) {
       },
       /* under the average: what it comes from */
       perCustomerFrom: (o: number, c: number) =>
-        ar ? `${orders(o, true)} من ${arCount(c, { one: "عميل واحد", two: "عميلين", few: "عملاء", many: "عميلًا" })}` : `${orders(o, false)} from ${c.toLocaleString("en-US")} ${c === 1 ? "customer" : "customers"}`,
+        ar ? `${orders(o, true)} من ${arCount(c, { one: "عميل واحد", two: "عميلين", few: "عملاء", many: "عميلًا" })}` : `${orders(o, false)} from ${countNum(c)} ${c === 1 ? "customer" : "customers"}`,
       noCourier: {
         title: t("طلبات بلا شركة توصيل", "Orders with no courier"),
         desc: t(
@@ -488,26 +437,25 @@ function words(ar: boolean) {
           "How the period's orders reach your customers: Bastah Ship, your own courier, or pickup from the store.",
         ),
       },
-      wayNames: { dukkan: t("شحن بسطة", "Bastah Ship"), own: t("مندوبك الخاص", "Your own courier"), pickup: t("استلام من المتجر", "Pickup from the store"), nothing: t("لا شيء للتوصيل", "Nothing to deliver"), none: t("لم تُختر بعد", "Not chosen yet") },
       pending: {
         title: t("طلبات بانتظار التجهيز", "Orders waiting to go out"),
         desc: t(
-          "طلبات الفترة التي لم تخرج إلى العميل بعد: جديدة، أو قيد المراجعة، أو قيد التجهيز.",
-          "The period's orders that haven't gone out to the customer yet: new, in review, or being prepared.",
+          "طلبات الفترة التي لم تخرج إلى العميل بعد: جديدة، أو قيد التجهيز.",
+          "The period's orders that haven't gone out to the customer yet: new, or being prepared.",
         ),
       },
       /* a channel: the online store, an order he added with no source saved */
       online: t("المتجر الإلكتروني", "Online store"),
       manual: t("أضفته بنفسك", "Added by you"),
       otherCategory: t("بلا تصنيف", "No category"),
-      units: (n: number) => (ar ? arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" }) : `${n.toLocaleString("en-US")} ${n === 1 ? "unit" : "units"}`),
+      units: (n: number) => (ar ? arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" }) : `${countNum(n)} ${n === 1 ? "unit" : "units"}`),
       ordersN: (n: number) => orders(n, ar),
-      /* under a big count: "order" / «طلب» (Arabic keeps «طلب» under any number) */
-      orderUnit: (n: number) => (ar ? "طلب" : n === 1 ? "order" : "orders"),
+      /* under a big count: "1 order", «3 طلبات» */
+      orderUnit: (n: number) => orderUnit(n, ar),
       noData: t("لا بيانات في هذه الفترة", "No data in this period"),
     },
 
-    /* «إدارة التقارير» and «إنشاء تقرير» (wip/home-products-reports.js section 14) */
+    /* «إدارة التقارير» and «إنشاء تقرير» */
     files: {
       /* the panels' titles (the same words as the buttons that open them) */
       manageTitle: t("إدارة التقارير", "Manage reports"),
@@ -526,10 +474,10 @@ function words(ar: boolean) {
       format: t("صيغة الملف", "File format"),
       formats: ["Excel (CSV)", "PDF"],
       /* by the saved section number (components/reportColumns.ts FILES); the form offers them in TYPE_ORDER */
-      types: [t("المبيعات", "Sales"), t("الطلبات", "Orders"), t("العملاء", "Customers"), t("الزوار", "Visitors"), t("السلات المتروكة", "Abandoned carts"), t("المدفوعات", "Payments"), t("المخزون", "Inventory"), t("الطلبات بالتفصيل", "Order lines"), t("كشف عمولة بسطة", "Bastah commission statement")],
+      types: [t("المبيعات", "Sales"), t("الطلبات", "Orders"), t("العملاء", "Customers"), t("الزوار", "Visitors"), t("السلات المتروكة", "Abandoned carts"), t("المدفوعات", "Payments"), t("المخزون", "Inventory"), t("الطلبات بالتفصيل", "Order lines")],
       /* the saved report's line in «إدارة التقارير» */
       columnsLine: (n: number, all: number) => (ar ? `الأعمدة: ${n} من ${all}` : `Columns: ${n} of ${all}`),
-      /* the column picker (owner, 20 Dec 2026: IDEA 2 «مجموعات جاهزة وأقسام» of Downloads/Dukkan-QA/column-picker-ideas.html,
+      /* the column picker (owner, 20 Dec 2026: «مجموعات جاهزة وأقسام»,
          components/reportPicker.ts); the sections' names and each column's «؟» are in reportColumnsContent.ts */
       picker: {
         /* the heading over the sections */
@@ -539,7 +487,7 @@ function words(ar: boolean) {
         /* a section's own switch */
         groupAll: (name: string) => (ar ? `كل أعمدة ${name}` : `All columns in ${name}`),
         /* the bar at the bottom: the count big, then these words */
-        inFile: (n: number) => (ar ? (n === 1 ? "عمود في الملف" : n === 2 ? "عمودان في الملف" : n % 100 >= 3 && n % 100 <= 10 ? "أعمدة في الملف" : "عمودًا في الملف") : n === 1 ? "column in the file" : "columns in the file"),
+        inFile: (n: number) => (ar ? `${arNoun(n, { one: "عمود", few: "أعمدة", many: "عمودًا" })} في الملف` : n === 1 ? "column in the file" : "columns in the file"),
         needOne: t("الملف يحتاج عمودًا واحدًا على الأقل", "The file needs at least one column"),
       },
       edit: t("تعديل", "Edit"),

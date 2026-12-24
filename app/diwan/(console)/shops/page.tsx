@@ -5,11 +5,16 @@ import { useEffect, useState } from "react";
 import { Select, statusOptions, storeLink } from "@/components/diwan/shopBits";
 import { Accent, Btn, card, chip, downloadCsv, Empty, field, Loaded, PageHead, send, LoadMore, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { tell } from "@/components/diwan/dialogs";
+import { cutNote } from "@/components/diwan/exportCut";
+import { PLAN_STATES, type FreeStart, type PlanId } from "@/components/plans";
+import { PLAN_STATE_WORDS, PlanCell } from "@/components/diwan/planBits";
 import { StoresTable } from "@/components/diwan/overviewBits";
 import { askOwnPassword, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { ShopsSkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
 import { oneOf, typedText, useListScroll, useListState } from "@/components/diwan/useListState";
+import { storeToday } from "@/components/jordanTime";
+import { SEARCH_BOX_MAX } from "@/components/limits";
 
 type Row = {
   id: string;
@@ -38,11 +43,17 @@ type Row = {
   created_at: string;
   theme_id: string | null;
   theme_name: { en?: string; ar?: string } | null;
+  /* its plan (null: none given, the free start), its last paid day and whether that has passed */
+  plan: PlanId | null;
+  plan_paid_until: string | null;
+  overdue: boolean;
+  /* where it is on the free start (components/plans.ts freeStart), null once it has a plan; not in the export's rows */
+  free?: FreeStart | null;
 };
 type List = { rows: Row[]; total: number; page: number; pages: number; canExport: boolean };
 
-const FILTERS = ["status", "setup", "published", "ship", "sort"] as const;
-type Filters = Record<(typeof FILTERS)[number], string>;
+type FilterKey = "status" | "setup" | "published" | "ship" | "plan" | "sort";
+type Filters = Record<FilterKey, string>;
 /* the search, filters and sort, kept in the address so Back from a store brings the list back as it was */
 const LIST = {
   q: typedText(100),
@@ -50,10 +61,11 @@ const LIST = {
   setup: oneOf(["", "done", "partial", "none"]),
   published: oneOf(["", "yes", "no"]),
   ship: oneOf(["", "yes", "no"]),
+  plan: oneOf(["", ...PLAN_STATES]),
   sort: oneOf(["newest", "seen", "name", "products", "orders", "sales"]),
 };
 
-/* Every shop, searched and filtered by the server (the redesign mock-up's Stores, html:1319): the heading, the status
+/* Every shop, searched and filtered by the server (the redesign mock-up's Stores): the heading, the status
    chips, then the mock-up's table (store, contact, theme, status, steps). The app's own figures (products, orders, sales,
    dates) stay as columns after those five, and the search, filters, sort, CSV and Load more stay as they were. A click
    anywhere on a row opens the store's page. */
@@ -65,7 +77,7 @@ export default function ShopsPage() {
   const typed = list.q;
   const setTyped = (q: string) => setList({ q });
   const [q, setQ] = useState(typed.trim());
-  const filters: Filters = { status: list.status, setup: list.setup, published: list.published, ship: list.ship, sort: list.sort };
+  const filters: Filters = { status: list.status, setup: list.setup, published: list.published, ship: list.ship, plan: list.plan, sort: list.sort };
   const [exporting, setExporting] = useState(false);
 
   /* the search runs a moment after typing stops */
@@ -97,8 +109,8 @@ export default function ShopsPage() {
       if (r.status !== 401) await tell({ title: t("Not exported", "لم يتم التصدير"), body: passwordAgainWords(t, j, { exporting: true }) ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا.") });
       return;
     }
-    downloadCsv(`bastah-stores-${new Date().toISOString().slice(0, 10)}.csv`, [
-      ["id", "store number", "store", "link", "owner", "email", "phone", "status", "setup", "published", "bastah ship", "products", "store page orders", "store page sales JOD", "orders added by merchant", "sales added by merchant JOD", "last seen", "signed up"],
+    downloadCsv(`bastah-stores-${storeToday()}.csv`, [
+      ["id", "store number", "store", "link", "owner", "email", "phone", "status", "plan", "paid until", "setup", "published", "bastah ship", "products", "store page orders", "store page sales JOD", "orders added by merchant", "sales added by merchant JOD", "last seen", "signed up"],
       ...(j.rows as Row[]).map((r) => [
         r.id,
         r.store_number ?? "",
@@ -108,6 +120,8 @@ export default function ShopsPage() {
         r.email,
         r.phone,
         r.status,
+        r.plan ?? "free start",
+        r.plan_paid_until ?? "",
         `${r.setup_done}/6`,
         r.opened ? "yes" : "no",
         r.ship_mode === "seen" ? "yes" : "no",
@@ -120,6 +134,8 @@ export default function ShopsPage() {
         r.created_at,
       ]),
     ]);
+    const cut = cutNote(t, j.rows.length, j.total);
+    if (cut) await tell(cut);
   };
 
   const all = t("All", "الكل");
@@ -147,10 +163,9 @@ export default function ShopsPage() {
         }
       />
 
-      {/* the status chips (html:1319). The states stay the app's three (open, under maintenance, suspended): the mock-up's
+      {/* the status chips. The states stay the app's three (open, under maintenance, suspended): the mock-up's
           «مباشر / بانتظار الإثبات / قيد التجهيز / متوقف» mix publishing and setup, which waits for the owner's decision.
           They set the same status filter as the list in «التصفية». */}
-      {/* PARITY: use <Pill> (the gliding pill, wip/pill-nav.js) once build-shared-2026-12-13 has it */}
       {!nothingAtAll && (
       <>
       <div role="group" aria-label={t("Status", "الحالة")} className="mb-3.5 flex flex-wrap gap-2">
@@ -163,23 +178,23 @@ export default function ShopsPage() {
 
       <FilterBar
         className="mb-4"
-        count={(["status", "setup", "published", "ship"] as const).filter((k) => filters[k]).length}
+        count={(["status", "setup", "published", "ship", "plan"] as const).filter((k) => filters[k]).length}
         onClear={() => {
-          setList({ status: "", setup: "", published: "", ship: "" });
+          setList({ status: "", setup: "", published: "", ship: "", plan: "" });
         }}
         search={
           <input
             type="search"
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            maxLength={100}
+            maxLength={SEARCH_BOX_MAX}
             placeholder={t("Store name, link or number, owner's name, or the full email or mobile", "اسم المتجر أو رابطه أو رقمه، اسم المالك، أو البريد أو الجوال كاملًا")}
             aria-label={t("Search stores", "البحث في المتاجر")}
             className={field}
           />
         }
       >
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         <Select label={t("Status", "الحالة")} value={filters.status} onChange={setFilter("status")} options={[{ value: "", label: `${t("Status", "الحالة")}: ${all}` }, ...statusOptions(t)]} />
         <Select
           label={t("Setup", "الإعداد")}
@@ -210,6 +225,15 @@ export default function ShopsPage() {
             { value: "", label: `${t("Bastah Ship", "شحن بسطة")}: ${all}` },
             { value: "yes", label: t("Uses Bastah Ship", "يستخدم شحن بسطة") },
             { value: "no", label: t("Own delivery", "توصيل خاص") },
+          ]}
+        />
+        <Select
+          label={t("Plan", "الباقة")}
+          value={filters.plan}
+          onChange={setFilter("plan")}
+          options={[
+            { value: "", label: `${t("Plan", "الباقة")}: ${all}` },
+            ...PLAN_STATES.map((x) => ({ value: x, label: t(PLAN_STATE_WORDS[x].en, PLAN_STATE_WORDS[x].ar) })),
           ]}
         />
       </div>
@@ -246,8 +270,9 @@ export default function ShopsPage() {
                   rows={d.rows}
                   onOpen={(id) => router.push(`/diwan/shops/${id}`)}
                   more={{
-                    head: [t("Products", "المنتجات"), t("Orders (store page / added)", "الطلبات (صفحة المتجر / مضافة)"), t("Sales (store page / added)", "المبيعات (صفحة المتجر / مضافة)"), t("Dates", "التواريخ")],
+                    head: [t("Plan", "الباقة"), t("Products", "المنتجات"), t("Orders (store page / added)", "الطلبات (صفحة المتجر / مضافة)"), t("Sales (store page / added)", "المبيعات (صفحة المتجر / مضافة)"), t("Dates", "التواريخ")],
                     cells: (r) => [
+                      <PlanCell key="plan" plan={r.plan} free={r.free ?? null} paidUntil={r.plan_paid_until} overdue={r.overdue} />,
                       f.num(r.product_count),
                       /* through the store page, and under it what the merchant added himself */
                       <>

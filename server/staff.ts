@@ -1,26 +1,27 @@
-import { readCookie, setCookie } from "@/components/legacyNames";
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { answer, guarded, sameOrigin, secureCookies, tooManyFor, visitorIp } from "./auth";
+import { seal } from "./crypto";
 import { db } from "./db";
+import { onceByKey, type Still } from "./onceKey";
 import { cookieLang } from "./lang";
 import { releaseHeldProofs } from "./courierProof";
+import { tokenHash } from "./tokenHash";
 
 /* Diwan's staff: their sign-in, roles and the activity log. Staff accounts are separate from merchant accounts: their
-   own table, their own cookie (dukkan-diwan, SameSite=Strict), 12 hours at most and 60 minutes idle. A session is made
+   own table, their own cookie (bastah-diwan, SameSite=Strict), 12 hours at most and 60 minutes idle. A session is made
    only once the emailed 2-step code was given (server/staffSignin.ts), always verified. Sessions left unverified from
    before (the authenticator app, retired on 2026-11-22) never open anything and can't become verified any more. Every
    Diwan route goes through staffRoute(). */
 
 import { can, type Perm, type Role } from "@/components/diwan/perms";
-export { can, type Perm, type Role };
+export { can, type Perm };
 export type Staff = { id: string; email: string; name: string; role: Role };
 
 export const STAFF_COOKIE = "bastah-diwan";
 const HOURS = 12;
 /** minutes without use after which a staff session counts as ended (staffFromToken) */
 export const IDLE_MIN = 60;
-const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
 export const ipOf = (req: NextRequest) => visitorIp(req);
 
 /* ---------------- sessions ---------------- */
@@ -37,31 +38,30 @@ export async function startStaffSession(res: NextResponse, req: NextRequest, sta
   const r = await pool.query(
     `INSERT INTO staff_sessions (token_hash, staff_id, ip, verified, expires_at)
      SELECT $1, id, $3, $4, now() + make_interval(hours => $5) FROM staff WHERE id = $2 AND password_hash = $6 AND active FOR SHARE`,
-    [tokenHash(token), staffId, ipOf(req), verified, HOURS, passwordHash],
+    [tokenHash(token), staffId, seal(ipOf(req)), verified, HOURS, passwordHash],
   );
   if (!r.rowCount) return false;
   /* the session this browser held before ends: its cookie is replaced now, so a token the browser brought never lives on
      beside the new one */
-  const brought = readCookie(req.cookies, STAFF_COOKIE);
+  const brought = req.cookies.get(STAFF_COOKIE)?.value;
   if (brought && brought.length <= 100) await pool.query(`DELETE FROM staff_sessions WHERE token_hash = $1`, [tokenHash(brought)]);
   /* the language the sign-in page is in, for the staff emails (server/lang.ts) */
   const lang = cookieLang(req);
   if (lang) await pool.query(`UPDATE staff SET lang = $2 WHERE id = $1 AND lang IS DISTINCT FROM $2`, [staffId, lang]);
-  if (Math.random() < 0.1) pool.query(`DELETE FROM staff_sessions WHERE expires_at < now()`).catch(() => {});
-  setCookie(req, res, STAFF_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: "/", maxAge: HOURS * 3600 });
+  res.cookies.set(STAFF_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: "/", maxAge: HOURS * 3600 });
   return true;
 }
 
 export async function endStaffSession(res: NextResponse, req: NextRequest): Promise<void> {
-  const token = readCookie(req.cookies, STAFF_COOKIE);
+  const token = req.cookies.get(STAFF_COOKIE)?.value;
   if (token) await (await db()).query(`DELETE FROM staff_sessions WHERE token_hash = $1`, [tokenHash(token)]);
-  setCookie(req, res, STAFF_COOKIE, "", { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: "/", maxAge: 0 });
+  res.cookies.set(STAFF_COOKIE, "", { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: "/", maxAge: 0 });
 }
 
 /** Ends every session of this staff member except the one this request comes from ("Sign out my other browsers", the
     Staff page; owner decision 2026-11-23: a lost laptop is signed out at once). Answers how many were ended. */
 export async function endOtherStaffSessions(req: NextRequest, staffId: string): Promise<number> {
-  const token = readCookie(req.cookies, STAFF_COOKIE) ?? "";
+  const token = req.cookies.get(STAFF_COOKIE)?.value ?? "";
   const r = await (await db()).query(`DELETE FROM staff_sessions WHERE staff_id = $1 AND token_hash <> $2`, [staffId, tokenHash(token)]);
   return r.rowCount ?? 0;
 }
@@ -104,7 +104,7 @@ const gDev = globalThis as unknown as { diwanDevOwner?: Promise<Staff & { verifi
 /** The local dev owner (a real staff row, so the activity log can name it; it has no password, so it can't sign in) */
 function devOwner(): Promise<Staff & { verified: boolean }> {
   gDev.diwanDevOwner ??= (async () => {
-    const { emailKey, seal } = await import("./crypto");
+    const { emailKey } = await import("./crypto");
     const { rows } = await (await db()).query(
       `INSERT INTO staff (email, email_hash, name, role, password_hash) VALUES ($1, $2, 'Local dev', 'owner', 'none')
        ON CONFLICT (email_hash) DO UPDATE SET role = 'owner', active = true RETURNING id`,
@@ -122,15 +122,15 @@ function devOwner(): Promise<Staff & { verified: boolean }> {
    ticket stream (server/ticketEvents.ts) can't send headers of its own, so asking for one (Accept: text/event-stream,
    which the browser sends by itself) counts as a background load too. */
 export const currentStaff = (req: NextRequest) =>
-  staffFromToken(readCookie(req.cookies, STAFF_COOKIE), {
+  staffFromToken(req.cookies.get(STAFF_COOKIE)?.value, {
     touch: req.headers.get("x-diwan-background") !== "1" && !(req.headers.get("accept") ?? "").includes("text/event-stream"),
   });
 
 /* ---------------- routes ---------------- */
 
 /** Wraps a Diwan API route: signed-in staff who passed the 2-step code, with the permission, and (for changes) from
-    Bastah's own pages. Database errors become a 503 like the other routes. */
-export function staffRoute(perm: Perm | null, fn: (req: NextRequest, staff: Staff, ctx: { params: Record<string, string> }) => Promise<NextResponse>) {
+    Bastah's own pages, done once per request key (server/onceKey.ts, `still` too). Database errors become a 503 like the other routes. */
+export function staffRoute(perm: Perm | null, fn: (req: NextRequest, staff: Staff, ctx: { params: Record<string, string> }) => Promise<NextResponse>, still?: Still<Staff>) {
   /* Next 16 hands a route its URL parts as a promise; the routes inside get them already read */
   return async (req: NextRequest, ctx?: { params?: Promise<Record<string, string>> }) =>
     guarded(async (r: NextRequest) => {
@@ -142,7 +142,8 @@ export function staffRoute(perm: Perm | null, fn: (req: NextRequest, staff: Staf
       if (tooManyFor(`diwan:${s.id}`, 900, 10)) return answer({ result: "slow-down" }, 429);
       /* proofs whose merchant closed the page during the Undo countdown reach the Documents queue and its count */
       await releaseHeldProofs();
-      return fn(r, s, { params: (await ctx?.params) ?? {} });
+      const params = (await ctx?.params) ?? {};
+      return onceByKey(`staff:${s.id}`, r, () => fn(r, s, { params }), still && ((kept) => still(JSON.parse(kept), s, params, r)));
     })(req);
 }
 
@@ -161,7 +162,7 @@ export async function audit(
 ): Promise<void> {
   /* the reason, the address and the details' texts are private (notes, emails, reasons...): sealed like the tables they
      come from (server/crypto.ts), opened again when read */
-  const { seal, sealDeep } = await import("./crypto");
+  const { sealDeep } = await import("./crypto");
   await (q ?? (await db())).query(
     `INSERT INTO audit_log (staff_id, action, target_type, target_id, reason, ip, meta) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
     [staffId, action, target?.type ?? null, target ? String(target.id) : null, seal(reason ?? null), seal(ipOf(req)), meta ? JSON.stringify(sealDeep(meta)) : null],
@@ -196,7 +197,7 @@ function totpAt(secret: string, step: number): string {
 }
 
 /** The 30-second step a code belongs to (now, or one step either side for clock drift), or null when it matches none */
-export function totpStep(secret: string, code: string): number | null {
+function totpStep(secret: string, code: string): number | null {
   const c = code.replace(/\s/g, "");
   if (!/^\d{6}$/.test(c)) return null;
   const step = Math.floor(Date.now() / 30_000);

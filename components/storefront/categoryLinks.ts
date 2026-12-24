@@ -15,7 +15,7 @@ import { listShowsAll, matchCategory, renamedCategories, renamedCategory, type C
    browser for his own preview). Nothing saved is changed, so turning it back on brings them back.
    Plain TypeScript, read by the server and the browser alike. */
 
-export const CATEGORY_LINK = "cat:";
+const CATEGORY_LINK = "cat:";
 /** The longest category name a link keeps (the store's address reads at most this much: StorefrontTheme viewInAddress) */
 export const CATEGORY_LINK_MAX = 120;
 
@@ -34,7 +34,7 @@ export function categoryOfLink(link: string | null | undefined): string | null {
    (any link of the design, like a category). The store opens that product's own page; a product he deleted since (or
    hid from customers) shows all the products instead, and the designer marks it. Not tied to Diwan's mega_menu switch:
    a product page is a plain page of every store. */
-export const PRODUCT_LINK = "product:";
+const PRODUCT_LINK = "product:";
 /** The link that leads to a product */
 export const productLink = (id: number) => `${PRODUCT_LINK}${id}`;
 /** The product a link names ("product:12" → 12), or null when it is not a product link */
@@ -52,10 +52,10 @@ export const isPhoneLink = (link: string | null | undefined): boolean => {
 
 /** THE one rule for a link to a block of the home page, read by every list of links customers see (the header, the side
     menu with its own links, the footer: StorefrontTheme partShows) and by the designer's notes beside those links
-    (panels.tsx useLinkUnseen), so they can never say different things again. Such a link shows unless the block is one
+    (linkForms.tsx useLinkUnseen), so they can never say different things again. Such a link shows unless the block is one
     customers don't see (`partHidden`: switched off, nothing in it, or drawn only at the other screen size) AND its words
     name none of the store's categories: a link whose words name one ("Women" to the products) opens that category's
-    own page instead (sections.tsx nameOpensCategory, StorefrontTheme linkCategory), so customers do see it. Any other
+    own page instead (sectionBase.tsx nameOpensCategory, StorefrontTheme linkCategory), so customers do see it. Any other
     link (a page, a category, a product, a web address) is not about a block: `partHidden` says no for it. */
 export function partLinkShows(link: string | null | undefined, labels: (string | undefined)[], partHidden: (id: string) => boolean, categories: string[], list: CategoryItem[] | undefined): boolean {
   const l = (link ?? "").trim();

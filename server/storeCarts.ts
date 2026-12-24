@@ -7,18 +7,28 @@ import { cleanCoupon, couponDates, nextOrderEnded, parseList, type Coupon } from
 import { cleanText } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { maskEmail } from "@/components/safeEmail";
-import { colourIdOf, ORDER_LIMITS, priceCart, toFils, visitorEmail } from "@/components/safeOrder";
+import { colourIdOf, linesNow, ORDER_LIMITS, priceCart, sameLines, sizeName, visitorEmail, type Sellable } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
+import { ratePercent } from "@/components/storeNumbers";
 import { blind, emailKey, plainDeep, seal } from "./crypto";
 import { db } from "./db";
+import { isDev, masked } from "./devMail";
 import { emailOn, sendEmail } from "./email";
 import { htmlOf } from "./emailLayout";
 import { reminderEmail } from "./emailWords";
 import { resendTurn } from "./resendPace";
 import { readSetting } from "./settings";
 import { catalogOf, findShop, isOpen } from "./storeOrders";
-import { customerLang, storeLangOf } from "./storeEnglish";
+import { langIn, storeLangOf } from "./storeEnglish";
 import type { StoreLanguage } from "@/components/storeEnglish";
+import { ordersPaused, planHas, planOf, planRefusal, planRemindersSql } from "./plans";
+import { ordersPausedSql } from "./planRenewals";
+import { savedValue } from "./store/values";
+import { parsed } from "./rowValues";
+import { roundFils } from "@/components/moneyText";
+import { jordanStart, jordanMoment, jordanDate } from "./jordanSql";
+import { langOr } from "@/components/langs";
+import { isObj } from "@/components/isObj";
 
 /* Carts customers leave on a store (table store_carts, server/schema.ts), for Marketing > Abandoned carts.
 
@@ -33,7 +43,8 @@ import type { StoreLanguage } from "@/components/storeEnglish";
      may go to it. It
      still does when he comes back to it later (abandoned_at), so an order then counts as recovered.
    - Placing an order ends it (cartsRecovered, from server/storeOrders.ts in the order's own transaction): the cart of
-     the checkout's key, and any open cart in this store with the same email or mobile, are marked recovered.
+     the checkout's key, and any open cart in this store with the same email or mobile, are marked recovered. A "Buy it
+     now" order leaves the basket as it is, so it ends only the carts whose products are all in it.
    - Emptying the basket (or clearing both email and mobile) deletes the open cart.
    - Carts untouched for CART_KEEP_DAYS are deleted.
 
@@ -51,7 +62,7 @@ import type { StoreLanguage } from "@/components/storeEnglish";
 /** A cart with no change for this long counts as abandoned */
 export const CART_IDLE_MINUTES = 60;
 /** Carts untouched for this long are deleted */
-export const CART_KEEP_DAYS = 30;
+const CART_KEEP_DAYS = 30;
 /* the most carts one store keeps: a script can't fill the database through one store (its open carts still update) */
 const CARTS_MAX = 20_000;
 /* one page of the merchant's list (the next ones come with "Show more") */
@@ -66,15 +77,6 @@ const CITY_MAX = 60;
 const KEY = /^[A-Za-z0-9-]{16,64}$/;
 const LINK = /^(\d{1,18})-([0-9a-f]{32})$/;
 
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
-const parse = (v: string | undefined): unknown => {
-  if (v == null) return null;
-  try {
-    return JSON.parse(v);
-  } catch {
-    return null;
-  }
-};
 
 /* fingerprints made for one shop only, so a copy of the database can't tell that the same person shopped in two stores */
 const keyHash = (accountId: string, key: string) => blind(`cart:${accountId}:${key}`);
@@ -84,7 +86,7 @@ const phoneHash = (accountId: string, phone: string) => blind(`cart-phone:${acco
 const linkSig = (accountId: string, cartId: string) => blind(`cart-link:${accountId}:${cartId}`).slice(0, 32);
 
 /** The address in a reminder that opens the store with this cart in the basket */
-export const cartLink = (slug: string, accountId: string, cartId: string) => `https://${SITE_HOST}/${slug}?cart=${cartId}-${linkSig(accountId, cartId)}`;
+const cartLink = (slug: string, accountId: string, cartId: string) => `https://${SITE_HOST}/${slug}?cart=${cartId}-${linkSig(accountId, cartId)}`;
 
 /* the cart a reminder's link names (<id>-<signature>), when the signature is this store's own for that cart; else null */
 function linkedCart(accountId: string, link: unknown): string | null {
@@ -116,10 +118,24 @@ export type CartSaveResult =
 
 /* the same products, sizes and quantities (names, prices and pictures may have changed since). Compared with the basket
    as priced now and as sent: the order just placed may have taken the stock that cut a quantity */
-function sameLines(stored: unknown, items: { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[]): boolean {
-  const fp = (list: { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[]) =>
-    JSON.stringify(list.map((it) => [Number(it.id), Number(it.qty), typeof it.size === "string" ? it.size : "", colourIdOf(it.colour)]).sort());
-  return Array.isArray(stored) && stored.length > 0 && fp(stored.filter(isObj)) === fp(items);
+const sameCart = (stored: unknown, items: Record<string, unknown>[], catalog: Sellable[]): boolean => Array.isArray(stored) && stored.length > 0 && sameLines(stored.filter(isObj), items, catalog);
+
+/** Whether everything in a kept cart is in an order: each product, size and colour as they are now, at least as many */
+export function cartInOrder(stored: unknown, order: { id?: unknown; qty?: unknown; size?: unknown; colour?: unknown }[], catalog: Sellable[]): boolean {
+  if (!Array.isArray(stored) || !stored.length || !stored.every(isObj)) return false;
+  const bought = linesNow(order, catalog);
+  return [...linesNow(stored, catalog)].every(([k, n]) => (bought.get(k) ?? 0) >= n);
+}
+
+/* a cart's lines as the store sells them now (priceCart), each with its picture (a colour with its own shows that one) */
+type Shelf = Pick<ReturnType<typeof catalogOf>, "catalog" | "images">;
+function onShelf(lines: unknown, { catalog, images }: Shelf): { items: Record<string, unknown>[]; subtotal: number } {
+  const priced = priceCart((Array.isArray(lines) ? lines : []) as { id: unknown; qty: unknown; size?: unknown; colour?: unknown }[], catalog);
+  const items = priced.items.map((it) => {
+    const image = (it.colour ? images.get(`${it.id}|${it.colour.id}`) : undefined) ?? images.get(it.id);
+    return { ...it, ...(image ? { image } : {}) };
+  });
+  return { items, subtotal: priced.subtotal };
 }
 
 /** A visitor's basket, from the public store: { key, lines: [{ id, qty, size? }], email?, phone?, name?, lang }. Kept
@@ -155,7 +171,8 @@ export async function saveStoreCart(
   if (!isOpen(shop)) return { status: 409, body: { result: "closed" } };
   const id = shop.account_id;
   /* the language he shops in (his reminder's), the store's own for a store in one language (server/storeEnglish.ts) */
-  const lang = (await customerLang(pool, id, body.lang)) ?? "ar";
+  const languages = await storeLangOf(pool, id);
+  const lang = langIn(languages, body.lang) ?? "ar";
   const kh = keyHash(id, key);
   purgeSometimes(pool);
   const drop = async () => {
@@ -179,16 +196,15 @@ export async function saveStoreCart(
   if (!lines.length || (!email && !phone && !keepEmail && !keepPhone)) return drop();
 
   /* priced from the store's saved products, as an order is (server/storeOrders.ts): what it sells now, at its prices */
-  const saved = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [id]);
+  const saved = await savedValue(pool, id, "seen-products");
   /* (with Diwan's product colours off, every product as having none, as the order is priced) */
-  const { catalog, images } = catalogOf(parse(saved.rows[0]?.value as string | undefined), { colours: (await readSetting("product_colours")).on });
-  const priced = priceCart(lines as { id: unknown; qty: unknown; size?: unknown; colour?: unknown }[], catalog);
+  const shelf = catalogOf(parsed(saved), { colours: (await readSetting("product_colours")).on });
+  const { catalog } = shelf;
+  const priced = onShelf(lines, shelf);
   if (!priced.items.length) return drop();
-  /* a colour with its own picture shows it */
-  const items = priced.items.map((it) => {
-    const image = (it.colour ? images.get(`${it.id}|${it.colour.id}`) : undefined) ?? images.get(it.id);
-    return { ...it, ...(image ? { image } : {}) };
-  });
+  /* worth more than one order can be: it can't be ordered as it is (the checkout says so), so no reminder of it either */
+  if (priced.subtotal > ORDER_LIMITS.total) return drop();
+  const { items } = priced;
 
   const values = [
     id, kh, email ? seal(email) : null, email ? emailHash(id, email) : null, phone ? seal(phone) : null, phone ? phoneHash(id, phone) : null,
@@ -248,7 +264,7 @@ export async function saveStoreCart(
          same email or mobile ends this one too). The browser then keeps it as sent under its new key, and sends again
          only once the basket or contact changes, so the products bought don't come back as an abandoned cart */
       const sent = lines.filter(isObj);
-      if (ended.rowCount) return { status: 409, body: { result: "ended", bought: ended.rows.some((r: { items: unknown }) => sameLines(r.items, items) || sameLines(r.items, sent)) } };
+      if (ended.rowCount) return { status: 409, body: { result: "ended", bought: ended.rows.some((r: { items: unknown }) => sameCart(r.items, items, catalog) || sameCart(r.items, sent, catalog)) } };
     }
   }
   return { status: 200, body: { result: "ok" } };
@@ -335,8 +351,11 @@ export async function cartFromLink(slug: unknown, link: unknown): Promise<{ stat
     device took over from that key (moved_from: it holds this browser's basket). A key with no cart yet gets one
     already ended, so a save of that basket still on its way can't open it again afterwards. `link`: the reminder's link
     this basket was brought back with (visitorCart.ts), if any: the open cart it names ends too once its signature is
-    this store's own (an order on another device, with only a mobile, still ends the cart that was reminded). */
-export async function cartsRecovered(c: { query: PoolClient["query"] }, accountId: string, o: { key: unknown; link?: unknown; email: string; phone: string; number: number }): Promise<void> {
+    this store's own (an order on another device, with only a mobile, still ends the cart that was reminded).
+    `quick`: a "Buy it now" order, which takes nothing out of his basket: an open cart with his email or mobile ends only
+    when all of it is in the order (`items`). The browser says so, and a wrong word only leaves or ends that customer's own
+    cart; a page from before it says nothing, and every such cart ends as for any order. */
+export async function cartsRecovered(c: { query: PoolClient["query"] }, accountId: string, o: { key: unknown; link?: unknown; email: string; phone: string; number: number; quick?: unknown; items: { id: unknown; qty: unknown; size?: unknown; colour?: unknown }[]; /* what the store sells now */ catalog: Sellable[] }): Promise<void> {
   if (typeof o.key === "string" && KEY.test(o.key)) {
     const kh = keyHash(accountId, o.key);
     await c.query(
@@ -346,12 +365,22 @@ export async function cartsRecovered(c: { query: PoolClient["query"] }, accountI
     );
     await c.query(`UPDATE store_carts SET recovered_at = now(), order_number = $3 WHERE account_id = $1 AND recovered_at IS NULL AND ${MOVED_FROM}`, [accountId, kh, o.number]);
   }
-  if (o.email || o.phone)
-    await c.query(
-      `UPDATE store_carts SET recovered_at = now(), order_number = $4
-        WHERE account_id = $1 AND recovered_at IS NULL AND (email_hash = $2 OR phone_hash = $3)`,
-      [accountId, o.email ? emailHash(accountId, o.email) : null, o.phone ? phoneHash(accountId, o.phone) : null, o.number],
-    );
+  if (o.email || o.phone) {
+    const his = [accountId, o.email ? emailHash(accountId, o.email) : null, o.phone ? phoneHash(accountId, o.phone) : null];
+    if (o.quick === true) {
+      const { rows } = await c.query(
+        `SELECT id, items FROM store_carts WHERE account_id = $1 AND recovered_at IS NULL AND (email_hash = $2 OR phone_hash = $3) ORDER BY id FOR UPDATE`,
+        his,
+      );
+      const bought = rows.filter((r) => cartInOrder(r.items, o.items, o.catalog)).map((r) => r.id);
+      if (bought.length) await c.query(`UPDATE store_carts SET recovered_at = now(), order_number = $3 WHERE account_id = $1 AND id = ANY($2)`, [accountId, bought, o.number]);
+    } else
+      await c.query(
+        `UPDATE store_carts SET recovered_at = now(), order_number = $4
+          WHERE account_id = $1 AND recovered_at IS NULL AND (email_hash = $2 OR phone_hash = $3)`,
+        [...his, o.number],
+      );
+  }
   const linked = linkedCart(accountId, o.link);
   if (linked) await c.query(`UPDATE store_carts SET recovered_at = now(), order_number = $3 WHERE id = $1 AND account_id = $2 AND recovered_at IS NULL`, [linked, accountId, o.number]);
 }
@@ -395,7 +424,7 @@ export type CartRow = {
    it was left before the store turned them on ("before"), or because its next one's time passed more than LATE_HOURS
    ago while reminders were held ("missed": the sweep never sends one that late; a change he makes starts it again);
    ended by an order ("recovered") */
-export type AutoState = "next" | "soon" | "full" | "closed" | "done" | "phone" | "off" | "before" | "missed" | "recovered";
+type AutoState = "next" | "soon" | "full" | "closed" | "done" | "phone" | "off" | "before" | "missed" | "recovered";
 
 /* a cart was abandoned: reminded, left an hour with no change and then saved again (abandoned_at: he came back to
    it), or left an hour with no change (still open, or ordered only after that hour) */
@@ -406,10 +435,9 @@ const ABANDONED = `(reminders > 0 OR abandoned_at IS NOT NULL OR (recovered_at I
     days before today, this month at 00:00 on its 1st. `range`: the SQL of the range's number; `now`: the SQL of now
     (a test gives a fixed moment). */
 export const cartsSince = (range: string, now = "now()") => {
-  const today = `date_trunc('day', ${now} AT TIME ZONE 'Asia/Amman')`;
-  return `CASE ${range} WHEN 0 THEN (${today} - interval '6 days') AT TIME ZONE 'Asia/Amman'
-               WHEN 1 THEN (${today} - interval '29 days') AT TIME ZONE 'Asia/Amman'
-               ELSE date_trunc('month', ${now} AT TIME ZONE 'Asia/Amman') AT TIME ZONE 'Asia/Amman' END`;
+  return `CASE ${range} WHEN 0 THEN ${jordanMoment(`${jordanDate(now)} - 6`)}
+               WHEN 1 THEN ${jordanMoment(`${jordanDate(now)} - 29`)}
+               ELSE ${jordanStart("month", now)} END`;
 };
 const SINCE = cartsSince("$2::int");
 
@@ -422,7 +450,7 @@ export async function listStoreCarts(
   accountId: string,
   range: number,
   before: string | null = null,
-): Promise<{ carts: CartRow[]; next: string | null; count: number; recovered: number; average: number; open: number; openValue: number; recoveredCarts: number; remindersSent: number; reminded: number; notReminded: number; auto: { on: boolean; closed: boolean; full: boolean } }> {
+): Promise<{ carts: CartRow[]; next: string | null; count: number; recovered: number; average: number; open: number; openValue: number; recoveredCarts: number; remindersSent: number; reminded: number; notReminded: number; auto: { on: boolean; closed: boolean; paused: boolean; full: boolean; plan: boolean } }> {
   const pool = await db();
   kickCartReminders();
   const [limits, mine, shop, today] = await Promise.all([
@@ -431,11 +459,15 @@ export async function listStoreCarts(
     storeOf(pool, accountId),
     pool.query(`SELECT count(*)::int AS n FROM store_cart_reminder_sends WHERE account_id = $1 AND sent_at > now() - interval '24 hours'`, [accountId]),
   ]);
-  const steps = mine ? cartSteps(mine, limits) : [];
-  const autoOn = limits.on && !!mine?.on;
+  /* his plan's reminders a cart (server/plans.ts): 0, and they wait like switched off (the page says his plan is why) */
+  const plan = await planOf(accountId);
+  const most = Math.min(limits.max, plan.limits.cartReminders);
+  const steps = mine ? cartSteps(mine, { ...limits, max: most }) : [];
+  const autoOn = limits.on && most > 0 && !!mine?.on;
   /* what holds them back while they are on, as the sweep does: the store closed (paused, not opened yet, suspended), or
      it sent its most for these 24 hours (Diwan's storeDay) */
-  const closed = autoOn && !shop?.open;
+  /* (or its new orders are paused: a reminder would bring the customer to a cart he can't order) */
+  const closed = autoOn && (!shop?.open || ordersPaused(plan));
   const full = autoOn && !closed && (Number(today.rows[0]?.n) || 0) >= limits.storeDay;
   const r = range === 1 || range === 2 ? range : 0;
   const where = `account_id = $1 AND updated_at >= ${SINCE} AND jsonb_array_length(items) > 0 AND ${ABANDONED}`;
@@ -476,7 +508,7 @@ export async function listStoreCarts(
       products: items.map((it) => String(it.name ?? "")).filter(Boolean),
       image: typeof items[0]?.image === "string" ? (items[0].image as string) : "",
       lines: items
-        .map((it) => ({ name: String(it.name ?? ""), qty: Number(it.qty) || 0, image: typeof it.image === "string" ? it.image : "", ...(typeof it.size === "string" && it.size ? { size: it.size.slice(0, 12) } : {}) }))
+        .map((it) => ({ name: String(it.name ?? ""), qty: Number(it.qty) || 0, image: typeof it.image === "string" ? it.image : "", ...(typeof it.size === "string" && it.size ? { size: sizeName(it.size) } : {}) }))
         .filter((l) => l.name && l.qty > 0),
       city: String(x.city ?? ""),
       total: Number(x.subtotal) || 0,
@@ -496,10 +528,10 @@ export async function listStoreCarts(
     carts,
     next,
     count,
-    recovered: count ? Math.round((Number(s.back) / count) * 1000) / 10 : 0,
-    average: toFils(Number(s.avg)),
+    recovered: ratePercent(Number(s.back) || 0, count),
+    average: roundFils(Number(s.avg)),
     open: Number(s.open) || 0,
-    openValue: toFils(Number(s.open_value)),
+    openValue: roundFils(Number(s.open_value)),
     recoveredCarts: Number(s.back) || 0,
     remindersSent: Number(s.sent) || 0,
     /* the carts reminded at least once, and the open ones never reminded */
@@ -507,7 +539,8 @@ export async function listStoreCarts(
     notReminded: Number(s.not_yet) || 0,
     /* whether the store's automatic reminders are on (its switch and Diwan's), and while on, whether they wait because
        the store is closed, or sent its most for today */
-    auto: { on: autoOn, closed, full },
+    /* paused: the store is open and only its new orders are paused, by his plan */
+    auto: { on: autoOn, closed, paused: closed && !!shop?.open, full, plan: limits.on && !!mine?.on && most === 0 },
   };
 }
 
@@ -535,9 +568,6 @@ const dueAt = (updated: Date, remindedAt: Date | null, reminders: number, steps:
 
 /* ---------------- automatic reminders: the store's choice ---------------- */
 
-const isDev = () => process.env.NODE_ENV !== "production";
-/* what the development console shows of the address: enough to tell tries apart */
-const masked = (to: string) => `${to.split("@")[0]?.slice(0, 1) ?? ""}…@${to.split("@")[1] ?? ""}`;
 type Q = { query: PoolClient["query"] };
 
 /* the store's saved choice (none: never saved, so off), and when it was last turned on */
@@ -568,22 +598,26 @@ export type ReminderCoupon = { id: string; code: string; name: string };
 /* a code anyone can type now: on, typed (not automatic), inside its dates, not used up, not a next-order coupon (those
    are given to one customer after his order), and allowed by Diwan's discount switches */
 async function usableCoupons(q: Q, accountId: string): Promise<Coupon[]> {
-  const [saved, features] = await Promise.all([q.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-coupons'`, [accountId]), readSetting("discount_features")]);
-  const list = parseList((saved.rows[0]?.value as string | undefined) ?? null, cleanCoupon);
+  const [saved, features] = await Promise.all([savedValue(q, accountId, "seen-coupons"), readSetting("discount_features")]);
+  const list = parseList(saved, cleanCoupon);
   return list.filter((c) => c.active && c.method !== "auto" && !!c.code && c.type !== 3 && couponDates(c) === "now" && !nextOrderEnded(c) && !(c.limit > 0 && c.used >= c.limit) && discountAllowed(c, features));
 }
 
 /** The merchant's page: his choice (a new store: CART_AUTO_DEFAULT, off), Diwan's switch and limits (the steps he can
     pick), the codes he can put in, and the languages his store is in (the message boxes he is asked: server/storeEnglish.ts) */
-export async function cartAutoOf(accountId: string): Promise<{ settings: CartAuto; limits: { on: boolean; max: number; gapHours: number }; coupons: ReminderCoupon[]; languages: StoreLanguage }> {
+export async function cartAutoOf(accountId: string): Promise<{ settings: CartAuto; limits: { on: boolean; max: number; gapHours: number }; locked: boolean; coupons: ReminderCoupon[]; languages: StoreLanguage }> {
   const pool = await db();
   kickCartReminders();
-  const [limits, mine, coupons, languages] = await Promise.all([readSetting("cart_reminders"), autoRow(pool, accountId), usableCoupons(pool, accountId), storeLangOf(pool, accountId)]);
+  const [limits, mine, coupons, languages, plan] = await Promise.all([readSetting("cart_reminders"), autoRow(pool, accountId), usableCoupons(pool, accountId), storeLangOf(pool, accountId), planOf(accountId)]);
+  /* the most a cart: Diwan's, or his plan's when that is less (one, while his plan has none: the page is locked then) */
+  const fit = { ...limits, max: Math.min(limits.max, Math.max(1, plan.limits.cartReminders)) };
   const { onSince: _since, ...settings } = mine ?? { ...CART_AUTO_DEFAULT, onSince: null };
   return {
     /* his steps as Diwan allows them now (fitCartAuto): a step past Diwan's most has no picker, and a save keeps these */
-    settings: fitCartAuto(settings, limits),
-    limits: { on: limits.on, max: limits.max, gapHours: limits.gapHours },
+    settings: fitCartAuto(settings, fit),
+    limits: { on: limits.on, max: fit.max, gapHours: limits.gapHours },
+    /* the plan that has them, when his has none (then nothing goes out: he can change them or switch them off, not on) */
+    locked: plan.limits.cartReminders === 0,
     coupons: coupons.map((c) => ({ id: c.id, code: c.code, name: c.name })),
     languages,
   };
@@ -591,19 +625,27 @@ export async function cartAutoOf(accountId: string): Promise<{ settings: CartAut
 
 export type CartAutoSave =
   | { status: 200; body: { result: "ok"; settings: CartAuto } }
-  | { status: 400; body: { result: "invalid"; problem: CartAutoProblem; long?: ("ar" | "en")[] } };
+  | { status: 400; body: { result: "invalid"; problem: CartAutoProblem; long?: ("ar" | "en")[] } }
+  /* turning them on while his plan has none */
+  | { status: 403; body: ReturnType<typeof planRefusal> };
 
 /** Saves the merchant's choice (checked again here, refused when anything is off: components/cartReminderRules.ts
     checkCartAuto; his steps fitted to Diwan's limits now, so a step past Diwan's most never stops a save). A code must be one he can use now, unless it is the one already saved (it may have ended since: it
-    is then just left out of the emails). Turning them on starts the clock: only carts left from now get reminders. */
+    is then just left out of the emails). Turning them on starts the clock: only carts left from now get reminders. A plan without them
+    refuses turning them on (403 "plan"), not changing ones that are on already. */
 export async function saveCartAuto(accountId: string, body: unknown): Promise<CartAutoSave> {
   const limits = await readSetting("cart_reminders");
   const c = checkCartAuto(body, limits);
   if (!c.ok) return { status: 400, body: { result: "invalid", problem: c.problem, ...(c.long ? { long: c.long } : {}) } };
-  const v = c.value;
   const pool = await db();
+  const plan = await planOf(accountId);
+  const before = await autoRow(pool, accountId);
+  /* on already (he had a bigger plan): still his to change, and none goes out until his plan has them (the sweep) */
+  if (c.value.on && !before?.on && !planHas(plan, "cartReminders")) return { status: 403, body: planRefusal(plan, "cartReminders") };
+  /* the steps his plan doesn't have now stay as he saved them before: they wait for a bigger plan, never erased */
+  const most = plan.limits.cartReminders;
+  const v = { ...c.value, ...(most < 2 ? { second: before?.second ?? 0 } : {}), ...(most < 3 ? { third: before?.third ?? 0 } : {}) };
   if (v.coupon) {
-    const before = await autoRow(pool, accountId);
     if (before?.coupon !== v.coupon && !(await usableCoupons(pool, accountId)).some((x) => x.id === v.coupon)) return { status: 400, body: { result: "invalid", problem: "coupon" } };
   }
   await pool.query(
@@ -615,7 +657,7 @@ export async function saveCartAuto(accountId: string, body: unknown): Promise<Ca
     [accountId, v.on, v.first, v.second, v.third, v.items, v.message, v.text.ar ? seal(v.text.ar) : null, v.text.en ? seal(v.text.en) : null, v.coupon || null],
   );
   if (v.on) kickCartReminders();
-  return { status: 200, body: { result: "ok", settings: v } };
+  return { status: 200, body: { result: "ok", settings: fitCartAuto(v, { ...limits, max: Math.min(limits.max, Math.max(1, most)) }) } };
 }
 
 /* the store's name as its emails say it, and its link name */
@@ -623,8 +665,8 @@ async function storeOf(q: Q, accountId: string): Promise<{ slug: string; store: 
   const shop = await q.query(`SELECT slug, name, status, paused, published FROM shops WHERE account_id = $1`, [accountId]);
   const s = shop.rows[0] as { slug: string; name: string; status: string; paused: boolean; published: boolean } | undefined;
   if (!s) return null;
-  const setupRow = await q.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]);
-  const store = cleanSetup(parse(setupRow.rows[0]?.value as string | undefined))?.name || s.name || s.slug;
+  const setup = await savedValue(q, accountId, "seen-setup");
+  const store = cleanSetup(parsed(setup))?.name || s.name || s.slug;
   return { slug: s.slug, store, open: isOpen(s) };
 }
 
@@ -634,7 +676,7 @@ async function storeOf(q: Q, accountId: string): Promise<{ slug: string; store: 
     relative, so the pictures load from this same server (the preview runs on a copy that has them). */
 export async function previewCartAuto(accountId: string, body: unknown): Promise<{ status: 200; body: { result: "ok"; subject: string; from: string; html: string } } | { status: 400; body: { result: "invalid"; problem: CartAutoProblem } } | { status: 404; body: { result: "none" } }> {
   const o = isObj(body) ? body : {};
-  const lang = o.lang === "en" ? "en" : "ar";
+  const lang = langOr(o.lang);
   const limits = await readSetting("cart_reminders");
   const c = checkCartAuto(o.settings, limits);
   if (!c.ok) return { status: 400, body: { result: "invalid", problem: c.problem } };
@@ -642,8 +684,8 @@ export async function previewCartAuto(accountId: string, body: unknown): Promise
   const shop = await storeOf(pool, accountId);
   if (!shop) return { status: 404, body: { result: "none" } };
   /* a sample cart: his first two products he sells now, at their prices, with their pictures */
-  const saved = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
-  const { catalog, images } = catalogOf(parse(saved.rows[0]?.value as string | undefined), { colours: false });
+  const saved = await savedValue(pool, accountId, "seen-products");
+  const { catalog, images } = catalogOf(parsed(saved), { colours: false });
   const picked = catalog.slice(0, 2);
   const priced = priceCart(picked.map((p, i) => ({ id: p.id, qty: i + 1, ...(p.sizes?.length ? { size: p.sizes[0].name } : {}) })), catalog);
   const items: Record<string, unknown>[] = priced.items.length
@@ -687,9 +729,11 @@ const SWEEP_BATCH = 200;
 const SENDS_KEEP_HOURS = 48;
 /* the advisory lock's number (server/db.ts holds 71001 for the schema) */
 const LOCK = 71_020;
-/* how long a cart rests before it is tried again: its address had its most for 24 hours; its email failed */
+/* how long a cart rests before it is tried again: its address had its most for 24 hours; its email failed;
+   the store sells nothing of it now */
 const REST_ADDRESS_MS = 60 * 60_000;
 const REST_FAILED_MS = 15 * 60_000;
+const REST_GONE_MS = 60 * 60_000;
 /* the most carts resting at once (the oldest rest ends first past it) */
 const REST_MAX = 10_000;
 /* a step this long past its time is missed, not sent (see the due query) */
@@ -744,7 +788,7 @@ async function runSweep(): Promise<void> {
 }
 
 /* what one store's reminders need during a sweep */
-type ShopCtx = { accountId: string; slug: string; store: string; auto: AutoRow; code: string; steps: number[] };
+type ShopCtx = { accountId: string; slug: string; store: string; languages: StoreLanguage; /* what it sells now */ shelf: Shelf; auto: AutoRow; code: string; steps: number[] };
 
 /** One sweep: every due step of every store with reminders on, oldest carts first. Gives how many went out. */
 export async function sweepCartReminders(): Promise<number> {
@@ -761,6 +805,7 @@ export async function sweepCartReminders(): Promise<number> {
     try {
       await pool.query(`DELETE FROM store_cart_reminder_sends WHERE sent_at < now() - make_interval(hours => ${SENDS_KEEP_HOURS})`);
       const shops = new Map<string, ShopCtx | null>();
+      const plans = await readSetting("plans");
       /* first the steps that may have gone out on an earlier try (unsure), under their same key */
       const again = await retryUnsure(pool, shops, limits);
       sent += again.sent;
@@ -769,7 +814,8 @@ export async function sweepCartReminders(): Promise<number> {
          fitted to Diwan's gap as cartSteps does (the shortest later choice, laterHours, that is at least the saved
          hours); at most Diwan's most; only carts left after the store turned reminders on. Only open stores, each with
          no more carts than it may still send in these 24 hours (Diwan's storeDay less what it sent), and no cart that
-         is resting. */
+         is resting; and at most as many a cart as the store's plan has (none: the store is left out, so its carts never
+         fill the batch; they go on once its plan has them again). */
       const laterList = laterHours(limits.gapHours);
       const fit = (col: string) => `COALESCE((SELECT min(h) FROM unnest($2::int[]) h WHERE h >= ${col}), (SELECT max(h) FROM unnest($2::int[]) h))`;
       /* a step whose time (as dueAt says it: never within an hour of his last change) passed more than LATE_HOURS ago is
@@ -783,9 +829,9 @@ export async function sweepCartReminders(): Promise<number> {
                   row_number() OVER (PARTITION BY c.account_id ORDER BY c.updated_at, c.id) AS nth
              FROM store_carts c JOIN store_cart_auto a ON a.account_id = c.account_id JOIN shops s ON s.account_id = c.account_id
             WHERE a.enabled AND a.on_since IS NOT NULL AND c.updated_at >= a.on_since
-              AND s.status <> 'suspended' AND s.published AND NOT s.paused
+              AND s.status <> 'suspended' AND s.published AND NOT s.paused AND NOT ${ordersPausedSql(plans, "s")}
               AND c.recovered_at IS NULL AND c.email IS NOT NULL AND jsonb_array_length(c.items) > 0
-              AND c.updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES}) AND c.reminders < $1
+              AND c.updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES}) AND c.reminders < LEAST($1, ${planRemindersSql(plans, "s")})
               AND (c.promised IS NULL OR c.reminders < c.promised)
               AND NOT (c.id = ANY($4::bigint[]))
               AND ((c.reminders = 0 AND c.updated_at < now() - make_interval(hours => a.first_hours)
@@ -827,14 +873,17 @@ export async function sweepCartReminders(): Promise<number> {
 async function shopCtx(q: Q, accountId: string, limits: { max: number; gapHours: number }): Promise<ShopCtx | null> {
   const [shop, auto] = await Promise.all([storeOf(q, accountId), autoRow(q, accountId)]);
   if (!shop?.open || !auto?.on) return null;
+  const most = Math.min(limits.max, (await planOf(accountId)).limits.cartReminders);
+  if (most < 1) return null;
   /* a code that ended (or was deleted) since he picked it is left out */
   const code = auto.coupon ? ((await usableCoupons(q, accountId)).find((x) => x.id === auto.coupon)?.code ?? "") : "";
-  return { accountId, slug: shop.slug, store: shop.store, auto, code, steps: cartSteps(auto, limits) };
+  const shelf = catalogOf(parsed(await savedValue(q, accountId, "seen-products")), { colours: (await readSetting("product_colours")).on });
+  return { accountId, slug: shop.slug, store: shop.store, languages: await storeLangOf(q, accountId), shelf, auto, code, steps: cartSteps(auto, { ...limits, max: most }) };
 }
 
-/* one step of one cart: "sent" (or written to the console in development), "skip" (taken meanwhile, the address had its
-   most for 24 hours, or the email failed: the cart rests, then is tried again), "store-full", or "busy" (Resend's "too
-   many") */
+/* one step of one cart: "sent" (or written to the console in development), "skip" (taken meanwhile, nothing of it is sold
+   any more, the address had its most for 24 hours, or the email failed: the cart rests, then is tried again),
+   "store-full", or "busy" (Resend's "too many") */
 async function sendAutoReminder(pool: Q, ctx: ShopCtx, cartId: string, step: number, limits: { storeDay: number; addressDay: number }): Promise<"sent" | "skip" | "store-full" | "busy"> {
   const day = await pool.query(`SELECT count(*)::int AS n FROM store_cart_reminder_sends WHERE account_id = $1 AND sent_at > now() - interval '24 hours'`, [ctx.accountId]);
   if (Number(day.rows[0]?.n) >= limits.storeDay) return "store-full";
@@ -850,16 +899,22 @@ async function sendAutoReminder(pool: Q, ctx: ShopCtx, cartId: string, step: num
         FOR UPDATE SKIP LOCKED)
      UPDATE store_carts c SET reminders = c.reminders + 1, reminded_at = now(), promised = CASE WHEN c.reminders = 0 THEN $4 ELSE c.promised END
        FROM old WHERE c.id = old.id
-     RETURNING c.email, c.lang, c.items, c.subtotal, c.promised, old.reminded_at AS before`,
+     RETURNING c.email, c.lang, c.items, c.promised, old.reminded_at AS before`,
     [cartId, ctx.accountId, step - 1, ctx.steps.length],
   );
-  const row = claimed.rows[0] as { email: string; lang: string; items: unknown; subtotal: string; promised: number | null; before: string | null } | undefined;
+  const row = claimed.rows[0] as { email: string; lang: string; items: unknown; promised: number | null; before: string | null } | undefined;
   if (!row) return "skip";
   let sendId: string | null = null;
   const giveBack = async () => {
     await pool.query(`UPDATE store_carts SET reminders = GREATEST(reminders - 1, 0), reminded_at = $3 WHERE id = $1 AND account_id = $2 AND reminders = $4`, [cartId, ctx.accountId, row.before, step]).catch((e) => console.error("[carts] giving a reminder back", e));
     if (sendId) await pool.query(`DELETE FROM store_cart_reminder_sends WHERE id = $1`, [sendId]).catch(() => {});
   };
+  /* all of it sold out or gone: there is nothing to come back for, unless it is sold again while the step is still in time */
+  if (!onShelf(row.items, ctx.shelf).items.length) {
+    await giveBack();
+    restCart(cartId, REST_GONE_MS);
+    return "skip";
+  }
   const address = emailKey(row.email);
   const most = await pool.query(`SELECT count(*)::int AS n FROM store_cart_reminder_sends WHERE address_key = $1 AND sent_at > now() - interval '24 hours'`, [address]);
   if (Number(most.rows[0]?.n) >= limits.addressDay) {
@@ -893,12 +948,14 @@ async function sendAutoReminder(pool: Q, ctx: ShopCtx, cartId: string, step: num
 /* One try at one step's email (the step already taken and counted): "sent" (or written to the console in development);
    "busy": Resend's "too many for now" (429), nothing went; "refused": a clear refusal (another 4xx, or nothing reached
    Resend), nothing went; "unsure": it may have gone (timed out, no connection, Resend's 5xx) */
-async function deliver(ctx: ShopCtx, cartId: string, step: number, row: { email: string; lang: string; items: unknown; subtotal: string; promised?: number | null }): Promise<"sent" | "busy" | "refused" | "unsure"> {
-  const lang = row.lang === "en" ? "en" : "ar";
-  const items = (Array.isArray(row.items) ? row.items : []).filter(isObj);
+async function deliver(ctx: ShopCtx, cartId: string, step: number, row: { email: string; lang: string; items: unknown; promised?: number | null }): Promise<"sent" | "busy" | "refused" | "unsure"> {
+  /* the store's own language when it has one only now, whatever the basket was kept in */
+  const lang = langIn(ctx.languages, row.lang) ?? "ar";
+  /* what of it the store still sells, at today's prices */
+  const { items, subtotal } = onShelf(row.items, ctx.shelf);
   /* the most it can still get: what its first reminder promised, or fewer if the store has fewer steps now */
   const max = row.promised ? Math.min(Number(row.promised), ctx.steps.length) : ctx.steps.length;
-  const email = reminderEmail(lang, { store: ctx.store, slug: ctx.slug, url: cartLink(ctx.slug, ctx.accountId, cartId), items, total: Number(row.subtotal) || 0, auto: ctx.auto, code: ctx.code, max });
+  const email = reminderEmail(lang, { store: ctx.store, slug: ctx.slug, url: cartLink(ctx.slug, ctx.accountId, cartId), items, total: subtotal, auto: ctx.auto, code: ctx.code, max });
   /* whether the request left for Resend (before that, nothing can have gone) */
   let asked = false;
   try {
@@ -967,11 +1024,11 @@ async function retryUnsure(pool: Q, shops: Map<string, ShopCtx | null>, limits: 
     if (waiting.has(cartId)) continue;
     /* still this step, still open and with an email: else there is nothing to settle (it stays counted) */
     const { rows } = await pool.query(
-      `SELECT account_id, email, lang, items, subtotal, promised FROM store_carts
+      `SELECT account_id, email, lang, items, promised FROM store_carts
         WHERE id = $1 AND reminders = $2 AND recovered_at IS NULL AND email IS NOT NULL AND jsonb_array_length(items) > 0`,
       [cartId, u.step],
     );
-    const row = rows[0] as { account_id: string; email: string; lang: string; items: unknown; subtotal: string; promised: number | null } | undefined;
+    const row = rows[0] as { account_id: string; email: string; lang: string; items: unknown; promised: number | null } | undefined;
     if (!row) {
       unsure.delete(cartId);
       continue;
@@ -981,6 +1038,11 @@ async function retryUnsure(pool: Q, shops: Map<string, ShopCtx | null>, limits: 
     const ctx = shops.get(accountId);
     /* the store closed or turned reminders off meanwhile: it waits (until KEY_HOURS) */
     if (!ctx) continue;
+    /* sold out since: not sent again (the step stays counted) */
+    if (!onShelf(row.items, ctx.shelf).items.length) {
+      unsure.delete(cartId);
+      continue;
+    }
     const out = await deliver(ctx, cartId, u.step, row);
     if (out === "busy") return { sent, busy: true };
     if (out === "unsure") {

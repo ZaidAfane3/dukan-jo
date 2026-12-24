@@ -3,12 +3,20 @@ import { stockMoves } from "@/components/reportFacts";
 import { noteStockMoves } from "./reportData";
 import { fallbackName, productFromCaption } from "@/components/instagramCaption";
 import { MEDIA_LIMITS } from "@/components/mediaRules";
+import { cutText } from "@/components/safe";
 import { cleanProduct, INSTAGRAM_ID, type Product } from "@/components/records";
+import { PRODUCT_LAST_ID } from "@/components/productIds";
+import { LISTS, rowsOf } from "@/components/store/kinds";
+import { nextProductIds } from "@/components/store/products";
 import { editedFields, IMPORTED_QUANTITY, pickPictures, type ImportEdit } from "@/components/instagramEdits";
 import { seal } from "./crypto";
 import { keepMediaInUse, putMedia, type MediaProblem } from "./media";
-import { syncShop } from "./shops";
+import { syncShopLocked } from "./shops";
 import { shopLock } from "./storeOrders";
+import { planOf, productsIn } from "./plans";
+import { MAX_VALUE } from "@/components/store/item";
+import { productStep } from "./store/rules/setup";
+import { bumpRev, MAX_TOTAL, putValue, savedSize, savedValue, savedValues, saveLock } from "./store/values";
 
 /* «استيراد من إنستغرام» / "Import from Instagram" (owner, 15 Dec 2026). A merchant connects his Instagram
    business or creator account with Meta's sign-in (app/api/instagram/connect and /callback, server/instagramLogin.ts),
@@ -40,9 +48,6 @@ import { shopLock } from "./storeOrders";
      …/instagram-api-with-unified-login/authentication, …/instagram-api-with-instagram-login/migration-guide,
      …/instagram-graph-api/reference/ig-user/media, …/reference/instagram-media,
      …/instagram-api-with-facebook-login/get-started. */
-/* The stock an imported product starts with (owner, 16 Dec 2026: 100): components/instagramEdits.ts, shared with the
-   page's review and its import without an account */
-export { IMPORTED_QUANTITY };
 const IG_GRAPH = "https://graph.instagram.com";
 const FB_GRAPH = "https://graph.facebook.com";
 /* the Graph API version asked at graph.facebook.com (the version Meta's Instagram docs use, Dec 2026) */
@@ -95,6 +100,9 @@ function logFail(step: string, k: Kind, token: string, what: string) {
   console.error(`[instagram] ${step} (${k === "fb" ? "graph.facebook.com" : "graph.instagram.com"}) failed: ${clean.slice(0, 400)}`);
 }
 
+/** Whether Meta's error is a passing fault of its own, whatever type it gives */
+export const passing = (status: number, code: number, transient: unknown): boolean => status >= 500 || code === 1 || code === 2 || transient === true;
+
 /* One call to Instagram. The token goes in the address (Meta's way); the address is never written to a log. `step`:
    what the call is for, named in the log when it fails. */
 async function graph(url: URL, token: string, step: string, wait = GRAPH_WAIT): Promise<Record<string, unknown>> {
@@ -110,13 +118,16 @@ async function graph(url: URL, token: string, step: string, wait = GRAPH_WAIT): 
   }
   const j = (await r.json().catch(() => null)) as Record<string, unknown> | null;
   if (r.ok && j && typeof j === "object") return j;
-  const e = (j?.error ?? {}) as { code?: unknown; type?: unknown; error_subcode?: unknown; message?: unknown; fbtrace_id?: unknown };
+  const e = (j?.error ?? {}) as { code?: unknown; type?: unknown; error_subcode?: unknown; message?: unknown; fbtrace_id?: unknown; is_transient?: unknown };
   const code = Number(e.code);
   logFail(step, k, token, `HTTP ${r.status}, code ${String(e.code ?? "-")}, subcode ${String(e.error_subcode ?? "-")}, type ${String(e.type ?? "-")}, trace ${String(e.fbtrace_id ?? "-")}: ${typeof e.message === "string" ? e.message : "(no message)"}`);
   /* 4, 17, 32, 613, 80001-80014: the app or the account made too many calls; 190 and OAuth errors: the token does not
      work; 10 and 200-299: it has no permission to read this; 100 (a 400): it can't read this (a field or an edge this
      kind of token does not have, or a post that is not his) */
   if ([4, 17, 32, 613].includes(code) || (code >= 80001 && code <= 80014) || r.status === 429) throw new IgError("limit");
+  /* a passing fault on Meta's side (its codes 1 and 2, is_transient, a 5xx) also comes as an "OAuthException": the token is
+     fine, so he is told to try again, not to connect again */
+  if (code !== 190 && passing(r.status, code, e.is_transient)) throw new IgError("down");
   if (code === 190 || e.type === "OAuthException" || code === 10 || (code >= 200 && code < 300) || r.status === 400 || r.status === 401 || r.status === 403) throw new IgError("token");
   throw new IgError("down");
 }
@@ -196,7 +207,7 @@ export type IgPost = { id: string; caption: string; type: "IMAGE" | "VIDEO" | "C
 
 /** Whether an address is one of Instagram's picture servers: https, a host ending in .cdninstagram.com or .fbcdn.net,
     no name or password in it, the usual port */
-export function igPictureUrl(v: unknown): v is string {
+function igPictureUrl(v: unknown): v is string {
   if (typeof v !== "string" || v.length > 4000) return false;
   let u: URL;
   try {
@@ -232,7 +243,7 @@ function postOf(x: unknown): IgPost | null {
   }
   const at = Date.parse(typeof o.timestamp === "string" ? o.timestamp : "");
   const link = typeof o.permalink === "string" && /^https:\/\/(www\.)?instagram\.com\//.test(o.permalink) ? o.permalink.slice(0, 300) : "";
-  return { id, caption: typeof o.caption === "string" ? o.caption.slice(0, 2200) : "", type, pictures: pictures.slice(0, MAX_PICTURES), thumb: pictures[0] ?? "", permalink: link, at: Number.isFinite(at) ? at : 0 };
+  return { id, caption: typeof o.caption === "string" ? cutText(o.caption, 2200) : "", type, pictures: pictures.slice(0, MAX_PICTURES), thumb: pictures[0] ?? "", permalink: link, at: Number.isFinite(at) ? at : 0 };
 }
 
 /** His newest posts, at most `max`, newest first, and whether he has more than that. Pages through Instagram's list
@@ -279,7 +290,7 @@ export async function listPosts(token: string, max: number, igUserId: string): P
 
 /** One post of his, read again from Instagram (a post the list did not keep, see rememberPosts), or null when it is not
     his. `wait`: the most to wait for Instagram. */
-export async function readPost(token: string, id: string, wait = GRAPH_WAIT): Promise<IgPost | null> {
+async function readPost(token: string, id: string, wait = GRAPH_WAIT): Promise<IgPost | null> {
   if (!INSTAGRAM_ID.test(id)) return null;
   const u = new URL(`${baseOf(kindOf(token))}/${id}`);
   u.searchParams.set("fields", POST_FIELDS);
@@ -360,7 +371,7 @@ export async function importedOf(pool: Pick<Pool, "query">, accountId: string, i
 
 /** One picture's bytes from Instagram's picture servers, or null. A redirect is followed only to another of those
     servers (at most 3); at most MEDIA_LIMITS.picture bytes; never longer than `wait` (PICTURE_WAIT) in all. */
-export async function fetchPicture(url: string, wait = PICTURE_WAIT): Promise<Uint8Array | null> {
+async function fetchPicture(url: string, wait = PICTURE_WAIT): Promise<Uint8Array | null> {
   const signal = AbortSignal.timeout(wait);
   let at = url;
   try {
@@ -420,21 +431,16 @@ async function eachLimited<T>(items: T[], n: number, fn: (x: T) => Promise<void>
 /* ---------------- the import ---------------- */
 
 /** Why one post was not imported: none of its pictures could be fetched or kept ("pictures"), the store's room for
-    files is used up ("full"), the post is not there (deleted, or not his: "gone"), or his products are too big to add
-    more to ("too-big") */
-export type ImportFail = "pictures" | "full" | "gone" | "too-big";
+    files is used up ("full") or what it may send in a day is ("day"), the post is not there (deleted, or not his: "gone"), his products are too big to add
+    more to ("too-big"), or his plan has no room for more products ("plan") */
+type ImportFail = "pictures" | "full" | "day" | "gone" | "too-big" | "plan";
 export type ImportResult = { added: string[]; skipped: string[]; failed: { id: string; why: ImportFail }[] };
-
-/* the most his saved products may take (app/api/store MAX_VALUE), and all his saved data (MAX_TOTAL) */
-const MAX_VALUE = 3_000_000;
-const MAX_TOTAL = 20_000_000;
 
 /** Imports these posts (one call of the page: a few at a time) as hidden products. Each post on its own: one whose
     pictures fail fails alone. Posts already imported are skipped. The products are added in one transaction, under the
-    same locks a save of the products takes (the store-order lock, then the save lock: app/api/store), so a save or a
-    store order at the same moment waits and then sees them; the page then fetches the products again
-    (serverSync.ts pullOnlineKeys), and a page still holding an older list merges them in on its next save
-    (components/listMerge.ts: an item only the server added is kept). `created`: the time each new product gets, newest
+    same locks a change of the products takes (the store-order lock, then the save lock: server/store/change.ts), so a change or a
+    store order at the same moment waits and then sees them; the page then reads the products again. A post that is a
+    product now, from this import or an earlier one, leaves the review's kept draft in the same transaction. `created`: the time each new product gets, newest
     post first (the page gives the start of the import and each post's place in it). `edits`: what he changed on a
     post's product in the review (components/instagramEdits.ts): only the pictures he kept are fetched, in his order,
     and the product gets his name, prices, stock, description and categories. Reading the posts and fetching their
@@ -452,16 +458,27 @@ export async function importPosts(
   const left = (most: number) => Math.min(most, until - Date.now());
   const done = await importedOf(pool, accountId, ids);
   for (const id of ids) if (done.has(id)) result.skipped.push(id);
+  /* his plan's number of products, before any picture is fetched and kept in his store's space: the posts past it fail as
+     "plan" now (counted again under the store's lock below) */
+  const fresh = ids.filter((id) => !done.has(id));
+  if (!fresh.length) {
+    await afterDraft(pool, accountId, result.skipped);
+    return result;
+  }
+  const stored = await savedValue(pool, accountId, "seen-products");
+  const space = Math.max(0, (await planOf(accountId, pool)).limits.products - productsIn(stored));
+  for (const id of fresh.slice(space)) result.failed.push({ id, why: "plan" });
+  if (!space) return result;
   /* each post with only the pictures he kept, in his order (read again from Instagram when the list he picked from is
      gone, so a picture's address is never an old one) */
-  const todo = (await postsToImport(accountId, token, ids.filter((id) => !done.has(id)), left, result.failed)).map((p) => ({ ...p, pictures: pickPictures(p.pictures, o.edits?.get(p.id)?.pictures) }));
+  const todo = (await postsToImport(accountId, token, fresh.slice(0, space), left, result.failed)).map((p) => ({ ...p, pictures: pickPictures(p.pictures, o.edits?.get(p.id)?.pictures) }));
 
   /* every picture of every post, fetched and kept a few at a time; a post keeps the ones that worked, in order */
   const kept = new Map<string, (string | null)[]>(todo.map((p) => [p.id, p.pictures.map(() => null)]));
   const problem = new Map<string, MediaProblem>();
   const jobs = todo.flatMap((p) => p.pictures.map((url, i) => ({ post: p.id, i, url })));
   await eachLimited(jobs, PICTURES_AT_ONCE, async (j) => {
-    if (problem.get(j.post) === "full" || problem.get(j.post) === "space") return;
+    if (problem.get(j.post) === "full" || problem.get(j.post) === "day" || problem.get(j.post) === "space") return;
     /* out of time: the rest of the pictures are left (a post with none fails as "pictures") */
     if (left(PICTURE_WAIT) < MIN_WAIT) return;
     const bytes = await fetchPicture(j.url, left(PICTURE_WAIT));
@@ -475,7 +492,7 @@ export async function importPosts(
   for (const p of todo) {
     const images = kept.get(p.id)!.filter((u): u is string => !!u);
     if (images.length) ready.push({ post: p, images });
-    else result.failed.push({ id: p.id, why: problem.get(p.id) === "full" || problem.get(p.id) === "space" ? "full" : "pictures" });
+    else result.failed.push({ id: p.id, why: problem.get(p.id) === "full" || problem.get(p.id) === "space" ? "full" : problem.get(p.id) === "day" ? "day" : "pictures" });
   }
   if (!ready.length) return result;
 
@@ -484,46 +501,45 @@ export async function importPosts(
   try {
     await c.query("BEGIN");
     await shopLock(c, accountId);
-    await c.query(`SELECT pg_advisory_xact_lock(71004, ($1::bigint % 2147483647)::int)`, [accountId]);
+    await saveLock(c, accountId);
     /* another tab importing the same posts went first: those are skipped now */
     const already = await importedOf(c, accountId, ready.map((r) => r.post.id));
-    const fresh = ready.filter((r) => {
+    let adding = ready.filter((r) => {
       if (!already.has(r.post.id)) return true;
       result.skipped.push(r.post.id);
       return false;
     });
-    if (fresh.length) {
-      const { rows } = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[]) FOR UPDATE`, [accountId, ["seen-products", "seen-product-last-id"]]);
-      const saved = new Map<string, string>(rows.map((r) => [r.key as string, r.value as string]));
-      const ord = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-orders'`, [accountId]);
-      let list: unknown[] = [];
-      try {
-        const parsed = JSON.parse(saved.get("seen-products") ?? "[]");
-        if (Array.isArray(parsed)) list = parsed;
-      } catch {
-        /* not a list: the pages read it as none, and so does this */
+    if (adding.length) {
+      const saved = await savedValues(c, accountId, ["seen-products", PRODUCT_LAST_ID], "hold");
+      const ord = await savedValue(c, accountId, "seen-orders");
+      const list = rowsOf(saved.get("seen-products") ?? null);
+      /* his plan's number of products (server/plans.ts), counted under the store's lock: the first posts that fit are
+         added, the rest fail as "plan" */
+      const room = Math.max(0, (await planOf(accountId, c)).limits.products - productsIn(JSON.stringify(list)));
+      for (const r of adding.slice(room)) result.failed.push({ id: r.post.id, why: "plan" });
+      adding = adding.slice(0, room);
+      if (!adding.length) {
+        await c.query("ROLLBACK");
+        return result;
       }
       /* a product's id is never given twice (components/productIds.ts): above every product, every id an order names
          and the highest id given before */
-      let last = Math.max(0, Number(saved.get("seen-product-last-id")) || 0, highestId(list), highestOrderedId(ord.rows[0]?.value));
-      added = fresh.map((r) => {
-        last += 1;
-        return { post: r.post, product: productOf(last, r.post, r.images, o, o.edits?.get(r.post.id)) };
-      });
+      const next = nextProductIds(saved.get(PRODUCT_LAST_ID) ?? null, list, ord, adding.length);
+      added = adding.map((r, i) => ({ post: r.post, product: productOf(next[i], r.post, r.images, o, o.edits?.get(r.post.id)) }));
       const value = JSON.stringify([...added.map((a) => a.product), ...list]);
       if (value.length > MAX_VALUE) {
         await c.query("ROLLBACK");
-        for (const r of fresh) result.failed.push({ id: r.post.id, why: "too-big" });
+        for (const r of adding) result.failed.push({ id: r.post.id, why: "too-big" });
         return result;
       }
-      await writeKey(c, accountId, "seen-products", value);
+      await putValue(c, accountId, "seen-products", value);
       /* the new products' stock, in the stock history (server/reportData.ts) */
       await noteStockMoves(c, accountId, stockMoves(list, [...added.map((a) => a.product), ...list], new Set(added.map((a) => a.product.id))), "import");
-      await writeKey(c, accountId, "seen-product-last-id", String(last));
-      const total = await c.query(`SELECT COALESCE(SUM(length(key) + COALESCE(plain_len, length(value))), 0)::bigint AS total FROM store_data WHERE account_id = $1`, [accountId]);
-      if (Number(total.rows[0].total) > MAX_TOTAL) {
+      await putValue(c, accountId, PRODUCT_LAST_ID, String(next[next.length - 1]));
+      await productStep(c, { id: accountId }, value);
+      if ((await savedSize(c, accountId)) > MAX_TOTAL) {
         await c.query("ROLLBACK");
-        for (const r of fresh) result.failed.push({ id: r.post.id, why: "too-big" });
+        for (const r of adding) result.failed.push({ id: r.post.id, why: "too-big" });
         return result;
       }
       await c.query(
@@ -533,6 +549,8 @@ export async function importPosts(
       /* the new pictures are in use from now (server/media.ts keepMediaInUse) */
       await keepMediaInUse(c, accountId, [value]);
     }
+    const left = await leaveDraft(c, accountId, [...result.skipped, ...added.map((a) => a.post.id)]);
+    if (adding.length || left) await bumpRev(c, accountId);
     await c.query("COMMIT");
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});
@@ -541,8 +559,36 @@ export async function importPosts(
     c.release();
   }
   result.added.push(...added.map((a) => a.post.id));
-  if (added.length) await syncCounts(pool, accountId);
+  /* the shops row Diwan reads (the product count) worked out again. Already saved: a problem here only leaves Diwan's
+     numbers behind until the next save. */
+  if (added.length) await syncShopLocked(accountId).catch((e) => console.error("[instagram] shop sync", accountId, e));
   return result;
+}
+
+/* These posts out of the review's kept draft (components/store/igDraft.ts), inside a transaction under the save lock */
+async function leaveDraft(c: PoolClient, accountId: string, ids: string[]): Promise<boolean> {
+  const { key } = LISTS.igDraft;
+  const rows = rowsOf(await savedValue(c, accountId, key, "hold"));
+  const stay = rows.filter((r) => !ids.includes(String(r.id)));
+  if (stay.length === rows.length) return false;
+  await putValue(c, accountId, key, JSON.stringify(stay));
+  return true;
+}
+/* The same when nothing is imported: the posts were products already */
+async function afterDraft(pool: Pool, accountId: string, ids: string[]): Promise<void> {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    await shopLock(c, accountId);
+    await saveLock(c, accountId);
+    if (await leaveDraft(c, accountId, ids)) await bumpRev(c, accountId);
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
 }
 
 /* The posts to import, as listed (rememberPosts under `listKey`) or read again from Instagram. A post that is not
@@ -579,49 +625,6 @@ async function postsToImport(listKey: string, token: string, ids: string[], left
     }
   }
   return todo;
-}
-
-/* the shops row Diwan reads (the product count) worked out again, under the save lock as app/api/store does. Already
-   saved: a problem here only leaves Diwan's numbers behind until the next save. */
-async function syncCounts(pool: Pool, accountId: string) {
-  const sc = await pool.connect();
-  let locked = false;
-  try {
-    await sc.query(`SELECT pg_advisory_lock(71004, ($1::bigint % 2147483647)::int)`, [accountId]);
-    locked = true;
-    await syncShop(accountId, sc);
-  } catch (e) {
-    console.error("[instagram] shop sync", accountId, e);
-  } finally {
-    if (locked) await sc.query(`SELECT pg_advisory_unlock(71004, ($1::bigint % 2147483647)::int)`, [accountId]).catch(() => {});
-    sc.release();
-  }
-}
-
-/* saves one key the way PUT /api/store does: sealed, with its plain length for the size limit */
-async function writeKey(c: PoolClient, accountId: string, key: string, value: string) {
-  await c.query(
-    `INSERT INTO store_data (account_id, key, value, plain_len) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (account_id, key) DO UPDATE SET value = EXCLUDED.value, plain_len = EXCLUDED.plain_len, updated_at = now()`,
-    [accountId, key, seal(value), value.length],
-  );
-}
-
-const idOf = (x: unknown) => {
-  const id = (x as { id?: unknown } | null)?.id;
-  return typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? id : 0;
-};
-const highestId = (list: unknown[]) => list.reduce<number>((n, x) => Math.max(n, idOf(x)), 0);
-function highestOrderedId(orders: unknown): number {
-  try {
-    const list = JSON.parse(typeof orders === "string" ? orders : "[]");
-    if (!Array.isArray(list)) return 0;
-    let n = 0;
-    for (const o of list) for (const i of Array.isArray((o as { items?: unknown })?.items) ? (o as { items: unknown[] }).items : []) n = Math.max(n, idOf(i));
-    return n;
-  } catch {
-    return 0;
-  }
 }
 
 /* A post as a product: hidden (not on the store until he shows it), 100 in stock (IMPORTED_QUANTITY, owner 16 Dec 2026), the caption's name, description

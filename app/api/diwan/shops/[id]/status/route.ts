@@ -1,3 +1,4 @@
+import type { NextRequest } from "next/server";
 import { answer } from "@/server/auth";
 import { seal } from "@/server/crypto";
 import { db } from "@/server/db";
@@ -64,4 +65,8 @@ export const POST = staffRoute("shops.status", async (req, staff, ctx) => {
     return answer({ result: "ok" });
   }
   return answer({ result: "invalid" }, 400);
+  /* suspended (or brought back) by somebody else since: done now, never the old "ok" */
+}, async (_kept, _staff, { id }, req) => {
+  const { rows } = await (await db()).query(`SELECT status = 'suspended' AS off FROM shops WHERE account_id = $1`, [id]);
+  return rows[0]?.off === ((await body(req.clone() as NextRequest))?.action === "suspend");
 });

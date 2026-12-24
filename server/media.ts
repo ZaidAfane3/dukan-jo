@@ -1,11 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import { checkImageBytes } from "@/components/safe";
-import { dataUrlBytes, isMovablePicture, MEDIA_ID, MEDIA_LIMITS, mediaIdsIn, mediaRule, mediaUrl, PICTURE_KEYS, swapInSaved, type MediaKind } from "@/components/mediaRules";
+import { MEDIA_ID, MEDIA_LIMITS, mediaIdsIn, mediaRule, mediaUrl, PICTURE_KEYS, type MediaKind } from "@/components/mediaRules";
 import { MEDIA_WIDTHS } from "@/components/picture";
 import { SITE_HOST } from "@/components/siteAddress";
 import { openBytes, seal, sealBytes } from "./crypto";
 import { kindOfMime, stripMetadata, stripPdf, videoLooksReal } from "./mediaBytes";
+import { planHas, planOf } from "./plans";
+import { pictureBytes } from "@/components/plans";
+import { everySavedValue, savedValues } from "./store/values";
 
 /* The pictures and videos of the merchants' stores: product photos, logos, the designer's pictures and the page
    background. Each file is kept once, under the account that sent it, and served to anyone at /media/<id>
@@ -19,10 +22,12 @@ import { kindOfMime, stripMetadata, stripPdf, videoLooksReal } from "./mediaByte
    the bytes in the media row itself) or, later, "s3" (any S3-compatible storage such as Cloudflare R2). The media row
    always stays in Postgres with what the file is, whose it is and which backend holds it, so the limits, the
    de-duplication and the serving route never change, and files kept before a switch are still served from where they
-   are. Callers only use putMedia, mediaInfo, readMedia, deleteMedia and the helpers after them.
+   are. Callers only use putMedia, mediaInfo, readMedia and the helpers after them.
 
-   Every function takes the pool (server/db.ts db()), so db.ts can start the move of old pictures (moveOldPictures)
+   Every function takes the pool (server/db.ts db()), so db.ts can start the cleaning of old files (cleanOldFiles)
    without this file importing it back. */
+
+const sha256Of = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
 type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[]; rowCount?: number | null }> };
 
@@ -30,7 +35,7 @@ type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: Query
 export type ByteRange = { start: number; end: number };
 
 /** Where the bytes of the files live. The media row is written by the caller; a backend only keeps the bytes. */
-export interface MediaBlobs {
+interface MediaBlobs {
   readonly name: "postgres" | "s3";
   /** Keeps the bytes of a new file. Called inside the transaction that adds its row: if this throws, the row goes too. */
   put(tx: Query, id: string, bytes: Buffer, mime: string): Promise<void>;
@@ -87,7 +92,7 @@ const s3Blobs: MediaBlobs = {
 const BACKENDS: Record<MediaBlobs["name"], MediaBlobs> = { postgres: postgresBlobs, s3: s3Blobs };
 
 /** The backend new files go to (MEDIA_BACKEND, postgres when unset) */
-export function mediaBackend(): MediaBlobs {
+function mediaBackend(): MediaBlobs {
   const name = (process.env.MEDIA_BACKEND ?? "postgres").trim().toLowerCase();
   if (name === "s3") return s3Blobs;
   if (name !== "postgres" && name !== "") console.warn(`[media] unknown MEDIA_BACKEND "${name}": using postgres`);
@@ -103,20 +108,28 @@ const MIME = { png: "image/png", jpeg: "image/jpeg", webp: "image/webp", gif: "i
 export const SERVED_MIME: ReadonlySet<string> = new Set(Object.values(MIME));
 
 /** "space": the platform as a whole has no room left (storageFull), whatever this account keeps */
-export type MediaProblem = "invalid" | "too-big" | "full" | "space";
+export type MediaProblem = "invalid" | "too-big" | "full" | "day" | "space" | "plan";
 
 /** What a file really is, from its bytes: a picture (or, for the page background, a video) of a kind and size the
     kind accepts, complete, and not a huge picture. Its type comes from those bytes, never from a name or a header. A
     video must be built like a real one (its boxes fit from the first byte to the last and it has a video track,
     server/mediaBytes.ts): "ftyp" at byte 4 is not enough. An HEIC or AVIF photo, which starts like an MP4, is
     refused by checkImageBytes (its brand). */
-export function checkMedia(bytes: Uint8Array, kind: MediaKind): { mime: string } | { problem: Exclude<MediaProblem, "full" | "space"> } {
+export function checkMedia(bytes: Uint8Array, kind: MediaKind): { mime: string } | { problem: Exclude<MediaProblem, "full" | "day" | "space"> } {
   const check = checkImageBytes(bytes, mediaRule(kind));
   if ("problem" in check) return { problem: check.problem === "size" ? "too-big" : "invalid" };
   if (check.kind === "svg" || check.kind === "pdf") return { problem: "invalid" };
   if ((check.kind === "mp4" || check.kind === "webm") && !videoLooksReal(bytes, check.kind)) return { problem: "invalid" };
   return { mime: MIME[check.kind] };
 }
+
+/* whether a file starts like a video its kind takes (only the page background's does), without reading it through
+   (checkMedia does) */
+const isVideo = (bytes: Uint8Array, kind: MediaKind): boolean => {
+  if (kind !== "background") return false;
+  const check = checkImageBytes(bytes, mediaRule(kind));
+  return "kind" in check && (check.kind === "mp4" || check.kind === "webm");
+};
 
 /* ---------------- the room left on the platform ---------------- */
 
@@ -170,12 +183,20 @@ async function inTx<T>(pool: Pool, fn: (c: PoolClient) => Promise<T>): Promise<T
 
 /** Keeps one file for an account. The same bytes sent again by the same account give the file it already has. Refused:
     "invalid" (not a picture or video this kind takes, or a file Diwan took down), "too-big" (over the file's limit),
-    "full" (the account would go over its total, or over what it may send in a day, even after files no page uses any
-    more were cleared), "space" (the platform has no room left, storageFull).
+    "plan" (a video, and his plan has no background video), "full" (the account would go over its plan's total, even after files no page uses any
+    more were cleared), "day" (over what it may send in a day, the same way), "space" (the platform has no room left, storageFull).
     The file's hidden data (EXIF with GPS, XMP, comments; a video's place and device) is taken out first
     (server/mediaBytes.ts), whichever way it came: a page redraws most pictures, but a GIF, an animated WebP, a video
-    or a file sent straight to the API arrive as they were made. */
-export async function putMedia(pool: Pool, accountId: string, kind: MediaKind, data: Uint8Array): Promise<PutResult> {
+    or a file sent straight to the API arrive as they were made.
+    accountId null: a file staff send for a platform design (app/api/diwan/media). It is the platform's from the start,
+    so no store's plan, room or day counts it, and no store's sweep or closing takes it. */
+export async function putMedia(pool: Pool, accountId: string | null, kind: MediaKind, data: Uint8Array): Promise<PutResult> {
+  /* a video (known from its first bytes) his plan does not have is refused before it is read through: that is the most
+     work a file asks for. One he already keeps goes on, and is given back below. Asked again under the lock. */
+  if (accountId !== null && isVideo(data, kind) && !planHas(await planOf(accountId, pool), "backgroundVideo")) {
+    const { rows } = await pool.query(`SELECT 1 FROM media WHERE account_id = $1 AND sha256 = $2`, [accountId, sha256Of(data)]);
+    if (!rows.length) return { ok: false, problem: "plan" };
+  }
   const sent = checkMedia(data, kind);
   if ("problem" in sent) return { ok: false, problem: sent.problem };
   const fileKind = kindOfMime(sent.mime);
@@ -185,33 +206,45 @@ export async function putMedia(pool: Pool, accountId: string, kind: MediaKind, d
   const checked = checkMedia(clean, kind);
   if ("problem" in checked) return { ok: false, problem: checked.problem };
   const bytes = Buffer.from(clean.buffer, clean.byteOffset, clean.byteLength);
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const sha256 = sha256Of(bytes);
   const blobs = mediaBackend();
   /* a file Diwan took down can't come back under another address: checked as kept and as sent (a file kept before
      hidden data was taken out was blocked under the hash of the bytes as sent) */
-  const sentHash = createHash("sha256").update(data).digest("hex");
+  const sentHash = sha256Of(data);
   if ((await pool.query(`SELECT 1 FROM media_blocked WHERE sha256 = ANY($1::text[])`, [[sha256, sentHash]])).rows.length) return { ok: false, problem: "invalid" };
 
   const attempt = () =>
     inTx(pool, async (c): Promise<PutResult> => {
       /* one file at a time per account, so two sent together can't both slip under the limit */
-      await c.query(`SELECT id FROM accounts WHERE id = $1 FOR UPDATE`, [accountId]);
-      const same = await c.query(`SELECT id, bytes FROM media WHERE account_id = $1 AND sha256 = $2`, [accountId, sha256]);
+      if (accountId === null) await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('media-platform', 0))`);
+      else await c.query(`SELECT id FROM accounts WHERE id = $1 FOR UPDATE`, [accountId]);
+      const same = await c.query(`SELECT id, bytes FROM media WHERE ${accountId === null ? "account_id IS NULL AND sha256 = $1" : "sha256 = $1 AND account_id = $2"} LIMIT 1`, accountId === null ? [sha256] : [sha256, accountId]);
       if (same.rows[0]) {
-        givenAgainNow(accountId, same.rows[0].id);
-        /* in use again from now: the sweep starts counting its unused time again, also after a restart of this server */
-        await c.query(`UPDATE media SET unused_since = NULL WHERE id = $1 AND unused_since IS NOT NULL`, [same.rows[0].id]);
+        if (accountId !== null) givenAgainNow(accountId, same.rows[0].id);
+        /* in use again from now: the sweep starts counting its unused time again, also after a restart of this server, and
+           it waits for its page like a new file */
+        /* (a file of the platform's stays one a design has named: stores may have copied that design. Its date is the
+           last time it was sent: sweepPlatformMedia) */
+        if (accountId === null) await c.query(`UPDATE media SET unused_since = now() WHERE id = $1`, [same.rows[0].id]);
+        else await c.query(`UPDATE media SET unused_since = NULL, was_used = false WHERE id = $1 AND (unused_since IS NOT NULL OR was_used)`, [same.rows[0].id]);
         return { ok: true, id: same.rows[0].id, url: mediaUrl(same.rows[0].id), bytes: same.rows[0].bytes, existed: true };
       }
-      const used = await c.query(
-        `SELECT count(*)::int AS n, COALESCE(sum(bytes), 0)::bigint AS total,
-                COALESCE(sum(bytes) FILTER (WHERE created_at > now() - interval '1 day'), 0)::bigint AS day
-           FROM media WHERE account_id = $1`,
-        [accountId],
-      );
-      const u = used.rows[0];
-      if (u.n + 1 > MEDIA_LIMITS.accountFiles || Number(u.total) + bytes.length > MEDIA_LIMITS.accountBytes || Number(u.day) + bytes.length > MEDIA_LIMITS.accountDayBytes) {
-        return { ok: false, problem: "full" };
+      if (accountId !== null) {
+        /* his plan, through this transaction's own connection: a page background's video only on a plan that has it, and
+           the room his plan gives (server/plans.ts) */
+        const plan = await planOf(accountId, c);
+        if (checked.mime.startsWith("video/") && !planHas(plan, "backgroundVideo")) return { ok: false, problem: "plan" };
+        const used = await c.query(
+          `SELECT count(*)::int AS n, COALESCE(sum(bytes), 0)::bigint AS total,
+                  COALESCE(sum(bytes) FILTER (WHERE created_at > now() - interval '1 day'), 0)::bigint AS day
+             FROM media WHERE account_id = $1`,
+          [accountId],
+        );
+        const u = used.rows[0];
+        if (u.n + 1 > MEDIA_LIMITS.accountFiles || Number(u.total) + bytes.length > pictureBytes(plan.setting, plan.active)) {
+          return { ok: false, problem: "full" };
+        }
+        if (Number(u.day) + bytes.length > MEDIA_LIMITS.accountDayBytes) return { ok: false, problem: "day" };
       }
       if (await storageFull(c, bytes.length)) return { ok: false, problem: "space" };
       const id = newId();
@@ -222,12 +255,17 @@ export async function putMedia(pool: Pool, accountId: string, kind: MediaKind, d
 
   const first = await attempt();
   /* a store that keeps sending: what its pages no longer use is cleared now and then, not only once it is full */
+  if (accountId === null) {
+    if (first.ok && !first.existed && sweepDue("platform", BACKGROUND_SWEEP_EVERY)) void sweepPlatformMedia(pool).catch((e) => console.error("[media] platform sweep", e));
+    return first;
+  }
   if (first.ok && !first.existed) sweepSoon(pool, accountId);
-  if (first.ok || first.problem !== "full") return first;
+  if (first.ok || (first.problem !== "full" && first.problem !== "day")) return first;
   /* full: files no saved page uses any more (a replaced photo, a cut picture tried before the last one) are cleared,
      at most every few minutes (otherwise each next picture of a full store reads all its saved data again). Here the
      wait is FULL_UNUSED_HOURS, not UNUSED_DAYS: a store at its limit that removed photos to make room would otherwise
-     be refused for two days. An hour is still longer than any Undo keeps a removed photo to bring back. */
+     be refused for two days. An hour is still longer than any Undo keeps a removed photo to bring back. A file no saved
+     page has named yet (was_used) is work not saved: it keeps the UNUSED_DAYS here too. */
   if (!sweepDue(accountId, FULL_SWEEP_EVERY)) return first;
   return (await sweepUnusedMedia(pool, accountId, FULL_UNUSED_HOURS)) > 0 ? attempt() : first;
 }
@@ -294,15 +332,6 @@ export async function streamMedia(pool: Pool, file: Pick<MediaFile, "id" | "back
   });
 }
 
-/** Forgets some of an account's files (only that account's: an id of another store is ignored). Gives how many went. */
-export async function deleteMedia(pool: Pool, accountId: string, ids: string[]): Promise<number> {
-  const list = ids.filter((id) => MEDIA_ID.test(id));
-  if (!list.length) return 0;
-  const { rows } = await pool.query(`DELETE FROM media WHERE account_id = $1 AND id = ANY($2::text[]) RETURNING id, backend`, [accountId, list]);
-  await removeBlobs(rows);
-  return rows.length;
-}
-
 async function removeBlobs(rows: { id: string; backend: string }[]) {
   const by = new Map<string, string[]>();
   for (const r of rows) by.set(r.backend, [...(by.get(r.backend) ?? []), r.id]);
@@ -356,9 +385,10 @@ export function sweepSoon(pool: Pool, accountId: string): void {
 
 /* How long a file no saved page mentions is kept before it is cleared: time for a picture just sent whose page has not
    been saved yet (a product being written, a design being made). It used to be a week. */
-export const UNUSED_DAYS = 2;
-/* the same wait for a store that is full and is sending a file (putMedia): it can't send anything until room is made */
-export const FULL_UNUSED_HOURS = 1;
+const UNUSED_DAYS = 2;
+/* the same wait for a store that is full and is sending a file (putMedia): it can't send anything until room is made.
+   Only for a file a saved page used and dropped. */
+const FULL_UNUSED_HOURS = 1;
 
 /** Clears an account's files that none of its saved data mentions any more (a photo replaced or removed, a picture cut
     again), once they have gone unused for `hours` (UNUSED_DAYS, or FULL_UNUSED_HOURS for a full store) and are at
@@ -395,24 +425,56 @@ export async function keepMediaInUse(c: Query, accountId: string, values: string
   if (!ids.size) return;
   /* waits for a sweep that is running, so its marks don't come after these */
   await sweepLock(c, accountId);
-  await c.query(`UPDATE media SET unused_since = NULL WHERE account_id = $1 AND unused_since IS NOT NULL AND id = ANY($2::text[])`, [accountId, Array.from(ids)]);
+  await c.query(`UPDATE media SET unused_since = NULL, was_used = true WHERE account_id = $1 AND (unused_since IS NOT NULL OR NOT was_used) AND id = ANY($2::text[])`, [accountId, Array.from(ids)]);
+}
+
+/** The pictures a save names that no longer exist and that its saved copy did not name (that was said then), by key:
+    a file cleared while its page waited to be saved. Called inside the save's transaction, before its keys are written;
+    a sweep that is running is waited for. An order's copies of
+    old photos are not looked at (PICTURE_KEYS has no orders). */
+export async function mediaGone(c: Query, accountId: string, set: [string, string][]): Promise<Record<string, string[]>> {
+  const named = set.flatMap(([k, v]) => ((PICTURE_KEYS[k] || k === "seen-design-draft") && v.includes("/media/") ? [[k, Array.from(new Set(mediaIdsIn(v)))] as const] : []));
+  if (!named.length) return {};
+  await sweepLock(c, accountId);
+  const all = await c.query(`SELECT id FROM media WHERE id = ANY($1::text[])`, [named.flatMap(([, ids]) => ids)]);
+  const here = new Set(all.rows.map((r) => r.id as string));
+  const gone = named.map(([k, ids]) => [k, ids.filter((id) => !here.has(id))] as const).filter(([, ids]) => ids.length);
+  if (!gone.length) return {};
+  const was = await savedValues(c, accountId, gone.map(([k]) => k));
+  const before = new Map<string, Set<string>>(Array.from(was, ([k, v]) => [k, new Set(mediaIdsIn(String(v)))]));
+  return Object.fromEntries(gone.map(([k, ids]) => [k, ids.filter((id) => !before.get(k)?.has(id))] as const).filter(([, ids]) => ids.length));
+}
+
+/* the files the platform's own designs, settings and pop-ups name now */
+async function platformIds(c: Query): Promise<string[]> {
+  const { rows } = await c.query(
+    `SELECT design::text AS v FROM catalog_themes WHERE design::text LIKE '%/media/%'
+     UNION ALL SELECT value::text FROM platform_settings WHERE value::text LIKE '%/media/%'
+     UNION ALL SELECT image || ' ' || slots::text FROM popups WHERE image LIKE 'http%/media/%' OR slots::text LIKE '%/media/%'`,
+  );
+  return rows.flatMap((r) => mediaIdsIn(String(r.v)));
 }
 
 async function sweepInTx(c: Query, accountId: string, hours: number): Promise<{ id: string; backend: string }[]> {
   /* every saved key, not only the picture keys: an address copied anywhere keeps its file */
-  const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1`, [accountId]);
   const used = new Set<string>();
-  for (const r of rows) if (typeof r.value === "string" && r.value.includes("/media/")) mediaIdsIn(r.value).forEach((id) => used.add(id));
-  /* the orders customers placed keep the photo each product had then, long after the product changed it */
-  const orders = await c.query(`SELECT items::text AS v FROM store_orders WHERE account_id = $1 AND items::text LIKE '%/media/%'`, [accountId]);
-  for (const r of orders.rows) mediaIdsIn(String(r.v)).forEach((id) => used.add(id));
-  /* a staff member signed in as a merchant uploads the pictures of the theme store's designs and the starter design
-     under that merchant's account, but saves them outside it: whatever the platform's designs and settings use stays */
-  const platform = await c.query(
-    `SELECT design::text AS v FROM catalog_themes WHERE design::text LIKE '%/media/%'
-     UNION ALL SELECT value::text FROM platform_settings WHERE value::text LIKE '%/media/%'`,
-  );
-  for (const r of platform.rows) mediaIdsIn(String(r.v)).forEach((id) => used.add(id));
+  for (const v of await everySavedValue(c, accountId)) if (typeof v === "string" && v.includes("/media/")) mediaIdsIn(v).forEach((id) => used.add(id));
+  /* the orders customers placed keep the photo each product had then, long after the product changed it; so do the
+     baskets customers left (kept 30 days): their reminder emails and the Abandoned carts page show them. Only the
+     addresses are read, each once: a busy store has thousands of orders and baskets */
+  for (const table of ["store_orders", "store_carts"]) {
+    const { rows } = await c.query(
+      `SELECT DISTINCT line->>'image' AS v FROM ${table}, jsonb_array_elements(CASE WHEN jsonb_typeof(items) = 'array' THEN items ELSE '[]' END) AS line
+        WHERE account_id = $1 AND line->>'image' LIKE '%/media/%'`,
+      [accountId],
+    );
+    for (const r of rows) mediaIdsIn(String(r.v)).forEach((id) => used.add(id));
+  }
+  /* a theme store design copied from this store names its files, saved outside it: whatever the platform's designs and
+     settings use stays */
+  (await platformIds(c)).forEach((id) => used.add(id));
+  /* named by a saved page: once it no longer is, a full store may clear it sooner */
+  await c.query(`UPDATE media SET was_used = true WHERE account_id = $1 AND NOT was_used AND id = ANY($2::text[])`, [accountId, Array.from(used)]);
   /* and a file just given again for a picture sent once more, whose page is not saved yet */
   givenAgainSince(accountId, hours).forEach((id) => used.add(id));
   const ids = Array.from(used);
@@ -421,24 +483,48 @@ async function sweepInTx(c: Query, accountId: string, hours: number): Promise<{ 
   /* found unused now: the wait starts here (a file already marked keeps its first date) */
   await c.query(`UPDATE media SET unused_since = now() WHERE account_id = $1 AND unused_since IS NULL AND NOT (id = ANY($2::text[]))`, [accountId, ids]);
   const gone = await c.query(
-    `DELETE FROM media WHERE account_id = $1 AND created_at < now() - make_interval(hours => $2::int)
-        AND unused_since < now() - make_interval(hours => $2::int) AND NOT (id = ANY($3::text[])) RETURNING id, backend`,
-    [accountId, hours, ids],
+    `DELETE FROM media WHERE account_id = $1 AND created_at < now() - make_interval(hours => CASE WHEN was_used THEN $2::int ELSE $4::int END)
+        AND unused_since < now() - make_interval(hours => CASE WHEN was_used THEN $2::int ELSE $4::int END) AND NOT (id = ANY($3::text[])) RETURNING id, backend`,
+    [accountId, hours, ids, Math.max(hours, UNUSED_DAYS * 24)],
   );
   return gone.rows as { id: string; backend: string }[];
 }
 
 /* ---------------- files the platform owns ---------------- */
 
-/** Hands the files a platform design uses (a theme store design, the starter design) to the platform. Staff upload them
-    from the designer while signed in as some merchant, so they were kept under that merchant's account: they used up
-    its room and would go with it if it were deleted. Owned by no account (account_id NULL), they count against no one
-    and no account's sweep touches them. Gives how many files moved. */
+/** Hands the files a platform design uses (a theme store design, the starter design) to the platform. The designer sends
+    staff's new pictures as the platform's own (app/api/diwan/media), but a design copied from a merchant's store, or
+    made before that, names files kept under his account: they would go with it if it were deleted. Owned by no account
+    (account_id NULL), they count against no one and no account's sweep touches them. Gives how many files moved. */
 export async function adoptPlatformMedia(pool: Query, text: string): Promise<number> {
   const ids = Array.from(new Set(mediaIdsIn(text)));
   if (!ids.length) return 0;
   const { rowCount } = await pool.query(`UPDATE media SET account_id = NULL WHERE id = ANY($1::text[]) AND account_id IS NOT NULL`, [ids]);
+  /* a saved design has named them: never cleared (sweepPlatformMedia) */
+  await pool.query(`UPDATE media SET was_used = true WHERE id = ANY($1::text[]) AND account_id IS NULL AND NOT was_used`, [ids]);
   return rowCount ?? 0;
+}
+
+/* How long a picture staff sent waits for its design to be saved (their designer can stay open for days) */
+const PLATFORM_UNUSED_DAYS = 30;
+const PLATFORM_MARKED = "media-platform-marked-1";
+/** Clears the pictures staff sent for a platform design and never saved in one. One a saved design has ever named stays
+    for good (was_used): stores that took the design name it too. The files that were there before this was kept may be
+    such ones, so the first time marks them all. Gives how many files went. */
+export async function sweepPlatformMedia(pool: Pool): Promise<number> {
+  const gone = await inTx(pool, async (c) => {
+    await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('media-platform', 0))`);
+    const first = await c.query(`INSERT INTO start_seeds (key) VALUES ($1) ON CONFLICT (key) DO NOTHING`, [PLATFORM_MARKED]);
+    if (first.rowCount) await c.query(`UPDATE media SET was_used = true WHERE account_id IS NULL AND NOT was_used`);
+    const { rows } = await c.query(
+      `DELETE FROM media WHERE account_id IS NULL AND NOT was_used AND COALESCE(unused_since, created_at) < now() - make_interval(days => $1) AND NOT (id = ANY($2::text[])) RETURNING id, backend`,
+      [PLATFORM_UNUSED_DAYS, await platformIds(c)],
+    );
+    return rows as { id: string; backend: string }[];
+  });
+  await removeBlobs(gone);
+  if (gone.length) console.log(`[media] platform: cleared ${gone.length} pictures never saved in a design`);
+  return gone.length;
 }
 
 /* ---------------- taking a file down (Diwan) ---------------- */
@@ -455,7 +541,7 @@ export async function takeDownMedia(pool: Pool, id: string, staffId: string): Pr
   const kept = await readMedia(pool, file).catch(() => null);
   const kind = kindOfMime(file.mime);
   const clean = kept && kind ? stripMetadata(kept, kind) : null;
-  if (clean) hashes.add(createHash("sha256").update(clean).digest("hex"));
+  if (clean) hashes.add(sha256Of(clean));
   for (const h of hashes)
     await pool.query(`INSERT INTO media_blocked (sha256, media_id, staff_id) VALUES ($1, $2, $3) ON CONFLICT (sha256) DO NOTHING`, [h, file.id, staffId]);
   const { rows } = await pool.query(`DELETE FROM media WHERE sha256 = ANY($1::text[]) RETURNING id, backend`, [Array.from(hashes)]);
@@ -469,7 +555,7 @@ export async function takeDownMedia(pool: Pool, id: string, staffId: string): Pr
     CLOUDFLARE_API_TOKEN are set (a token allowed only "Zone > Cache Purge" on Bastah's zone is enough). The address
     is the site's own (components/siteAddress.ts SITE_HOST) on https. A failure is logged and nothing more: the file is
     already gone from Bastah, and Cloudflare's copy ends within a day anyway. */
-export async function purgeFromCache(ids: string[]): Promise<void> {
+async function purgeFromCache(ids: string[]): Promise<void> {
   const zone = process.env.CLOUDFLARE_ZONE_ID?.trim();
   const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
   if (!zone || !token || !ids.length) return;
@@ -489,69 +575,6 @@ export async function purgeFromCache(ids: string[]): Promise<void> {
     } catch (e) {
       console.error("[media] Cloudflare purge failed:", e instanceof Error ? e.message : e);
     }
-  }
-}
-
-/* ---------------- moving picture data out of saved data ---------------- */
-
-/** A saved key's value with every large picture data in it kept as a file and replaced by the file's address, or null
-    when there is nothing to change (not a picture key, no picture data, not JSON). A picture that can't be kept (not a
-    real picture, or the account is full) stays as it was. */
-export async function movePicturesOut(pool: Pool, accountId: string, key: string, value: string): Promise<string | null> {
-  const kind = PICTURE_KEYS[key];
-  if (!kind || !value.includes("data:image/")) return null;
-  let full = false;
-  return swapInSaved(value, async (text) => {
-    if (full || !isMovablePicture(text)) return null;
-    const bytes = dataUrlBytes(text);
-    if (!bytes) return null;
-    const r = await putMedia(pool, accountId, kind, bytes);
-    if (!r.ok && (r.problem === "full" || r.problem === "space")) full = true;
-    return r.ok ? r.url : null;
-  });
-}
-
-/* The one-time move of the pictures already saved before files existed. Each saved key is read, its pictures kept as
-   files, and the key written back only if nobody saved it in the meantime (else the merchant's newer save, which
-   PUT /api/store already moved, wins). It runs in the background once the database is ready (server/db.ts), on one
-   server at a time (an advisory lock), a batch of keys at a time, and is marked done in start_seeds once a whole pass
-   went through, so later starts skip it. Running it again is harmless: keys without picture data are left alone. */
-const MOVE_DONE = "media-moved-1";
-const MOVE_LOCK = 71002;
-
-export async function moveOldPictures(pool: Pool): Promise<{ keys: number; changed: number } | null> {
-  const lockClient = await pool.connect();
-  let locked = false;
-  try {
-    locked = (await lockClient.query(`SELECT pg_try_advisory_lock($1) AS ok`, [MOVE_LOCK])).rows[0]?.ok === true;
-    /* another server is doing it */
-    if (!locked) return null;
-    const done = await pool.query(`SELECT 1 FROM start_seeds WHERE key = $1`, [MOVE_DONE]);
-    if (done.rows.length) return null;
-    /* only the keys' names first: the values are read (and opened) one at a time */
-    const { rows: list } = await pool.query(`SELECT account_id, key FROM store_data WHERE key = ANY($1::text[]) ORDER BY account_id, key`, [Object.keys(PICTURE_KEYS)]);
-    let changed = 0;
-    for (let i = 0; i < list.length; i += 50) {
-      for (const { account_id, key } of list.slice(i, i + 50)) {
-        const id = String(account_id);
-        const cur = await pool.query(`SELECT value, updated_at::text AS stamp FROM store_data WHERE account_id = $1 AND key = $2`, [id, key]);
-        const row = cur.rows[0];
-        if (!row || typeof row.value !== "string") continue;
-        const next = await movePicturesOut(pool, id, key, row.value);
-        if (next === null) continue;
-        const up = await pool.query(
-          `UPDATE store_data SET value = $3, plain_len = $4, updated_at = now() WHERE account_id = $1 AND key = $2 AND updated_at::text = $5`,
-          [id, key, seal(next), next.length, row.stamp],
-        );
-        if (up.rowCount) changed++;
-      }
-    }
-    await pool.query(`INSERT INTO start_seeds (key) VALUES ($1) ON CONFLICT (key) DO NOTHING`, [MOVE_DONE]);
-    if (changed) console.log(`[media] moved the pictures of ${changed} saved keys into files`);
-    return { keys: list.length, changed };
-  } finally {
-    if (locked) await lockClient.query(`SELECT pg_advisory_unlock($1)`, [MOVE_LOCK]).catch(() => {});
-    lockClient.release();
   }
 }
 
@@ -576,7 +599,6 @@ type CleanCount = { checked: number; cleaned: number; skipped: number; removed: 
 type Cleaned = "same" | "cleaned" | "skipped" | "removed";
 
 const DOCUMENT_KIND: Record<string, "jpeg" | "png" | "webp" | "pdf"> = { "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
-const sha256Of = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
 
 /** One store file: "same", "cleaned", "skipped" (it can't be cleaned, or the account keeps its cleaned form already),

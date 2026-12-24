@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { tooMany } from "@/server/auth";
+import { storeClock } from "@/components/publicStore";
 import { publicStore } from "@/server/publicStore";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
     const store = await publicStore(p.slug);
     if (!store) return NextResponse.json({ result: "none" }, { status: 404, headers });
     /* a store Bastah suspended answers 200 "unavailable": an open store page reads it to show the notice */
-    return NextResponse.json({ result: "ok", store }, { headers });
+    /* `clock`: right only as it is answered, so only for a page asking for a fresh copy (`fresh`, its own address each
+       time: no cache in between answers it) */
+    return NextResponse.json({ result: "ok", store, ...(req.nextUrl.searchParams.has("fresh") ? { clock: storeClock() } : {}) }, { headers });
   } catch (e) {
     console.error("[public store]", p.slug, e);
     return NextResponse.json({ result: "error" }, { status: 503, headers: { "Cache-Control": "no-store" } });

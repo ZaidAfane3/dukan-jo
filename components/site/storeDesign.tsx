@@ -1,5 +1,6 @@
 "use client";
 
+import { landingPicture } from "@/components/landingPicture";
 import { useSiteLang } from "@/components/useSiteContent";
 import { PageCta, PageFaq, PageHero } from "./parts";
 import { BrowserShot, RowText } from "./solutionsB";
@@ -24,7 +25,7 @@ export function StoreDesignPage() {
             <div className="row__media" data-rv="l">
               <div className="frame frame--crop">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/landing/themes/lamma-store-${lang}.jpg`} alt={C.designer.alt[lang]} loading="lazy" decoding="async" width={2360} height={1622} />
+                <img {...landingPicture(`/landing/themes/lamma-store-${lang}`, [800, 1200, 1600, 2360], "(max-width: 900px) 100vw, 640px")} alt={C.designer.alt[lang]} loading="lazy" decoding="async" width={2360} height={1622} />
               </div>
             </div>
           </div>
@@ -33,7 +34,7 @@ export function StoreDesignPage() {
             <div className="row__media" data-rv="r">
               <div className="frame frame--crop">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/landing/themes/atelier-card.jpg" alt={C.themes.alt[lang]} loading="lazy" decoding="async" width={1440} height={900} />
+                <img {...landingPicture("/landing/themes/atelier-card", [800, 1200, 1440], "(max-width: 900px) 100vw, 640px")} alt={C.themes.alt[lang]} loading="lazy" decoding="async" width={1440} height={900} />
               </div>
             </div>
           </div>

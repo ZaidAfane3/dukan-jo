@@ -14,7 +14,7 @@ export type Align = "left" | "center" | "right";
 /** A run of text with the same marks. "\n" inside the text is a line break (Shift+Enter). */
 export type Run = { t: string; b?: true; i?: true; u?: true; href?: string };
 export type Line = { a?: Align; r: Run[] };
-export type TextBlock = { k: "p" | "h2" | "h3"; a?: Align; r: Run[] };
+type TextBlock = { k: "p" | "h2" | "h3"; a?: Align; r: Run[] };
 export type ListBlock = { k: "ul" | "ol"; li: Line[] };
 export type Block = TextBlock | ListBlock;
 /** A bulleted or numbered list (the other blocks are a paragraph or a heading) */
@@ -31,7 +31,7 @@ export const RICH_ITEMS_MAX = 300;
 export const RICH_RUNS_MAX = 300;
 
 /** The links a page may have: a web address, an email or a phone number. Anything else is dropped (the words stay). */
-export const RICH_LINK = /^(https?:\/\/[^\s"'<>]+\.[^\s"'<>]+|mailto:[^\s"'<>]+@[^\s"'<>]+|tel:\+?[\d\s-]{6,})$/i;
+const RICH_LINK = /^(https?:\/\/[^\s"'<>]+\.[^\s"'<>]+|mailto:[^\s"'<>]+@[^\s"'<>]+|tel:\+?[\d\s-]{6,})$/i;
 export const okRichLink = (h: unknown): h is string => typeof h === "string" && h.length <= 500 && RICH_LINK.test(h.trim());
 
 /** The lines of a block (a paragraph or heading has one; a list has one per item) */

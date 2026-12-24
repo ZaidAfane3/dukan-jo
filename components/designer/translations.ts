@@ -4,7 +4,8 @@ import { loadTemplate } from "../storefront/storage";
 import { findTheme } from "../themes";
 import { sampleTexts as readyTexts } from "./copy";
 import type { Lang } from "../Prefs";
-import type { Draft, Update } from "./panels";
+import type { Draft, Update } from "./panelParts";
+import { isObj } from "../isObj";
 
 /* Every word of the store is written twice, in English and in Arabic, and the designer edits the one of the language it is in.
    These find the texts written in one language only, so the designer can say the other one still shows the old words: the ones
@@ -48,14 +49,14 @@ function walk(v: unknown, path: string, key: string, out: Texts) {
   else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, path ? `${path}.${k}` : k, key ? `${key}.${k}` : k, out);
 }
 
-export function storeTexts(config: unknown): Texts {
+function storeTexts(config: unknown): Texts {
   const out: Texts = new Map();
   walk(config, "", "", out);
   return out;
 }
 
 /** The sample words of the designs the store can have started from (Bastah's, its theme's, a new block's) */
-export function sampleTexts(configs: unknown[]): Samples {
+function sampleTexts(configs: unknown[]): Samples {
   const out: Samples = new Map();
   for (const c of configs)
     storeTexts(c).forEach(({ key, text }) => {
@@ -196,14 +197,14 @@ export function needsTexts(config: StorefrontConfig, lang: Lang): Set<object> {
   }
   return out;
 }
-/* given by the designer around its panels; the boxes' character count shows the tag (panels.tsx CharCount, given its text) */
+/* given by the designer around its panels; the boxes' character count shows the tag (panelParts.tsx CharCount, given its text) */
 export const NeedsTexts = createContext<Set<object>>(new Set());
 export const NEEDS_WORDS = {
   en: { tag: "Needs English", why: "You changed the Arabic of this text. The English keeps its old words until you write it again." },
   ar: { tag: "يحتاج ترجمة", why: "غيّرت هذا النص بالإنجليزية. يبقى النص العربي بكلماته القديمة حتى تكتبه من جديد." },
 };
 
-const arCount = (n: number) => (n === 1 ? "نصًا واحدًا" : n === 2 ? "نصّين" : `${n} من النصوص`);
+const arTexts = (n: number) => (n === 1 ? "نصًا واحدًا" : n === 2 ? "نصّين" : `${n} من النصوص`);
 
 export const TRANSLATE_WORDS = {
   en: {
@@ -222,8 +223,8 @@ export const TRANSLATE_WORDS = {
     oneLang: "Your store is in Arabic only: the preview shows it as your customers see it, and the boxes here change its Arabic texts. To write English texts too, choose Arabic and English as the Store language in Store identity.",
   },
   ar: {
-    here: (n: number) => `متجرك بلغتين. عدّلت ${arCount(n)} بالعربية فقط، فالزوار الذين يتصفحون متجرك بالإنجليزية سيرون النص القديم.`,
-    there: (n: number) => `متجرك بلغتين. عدّلت ${arCount(n)} بالإنجليزية فقط، ف${n === 1 ? "اكتبه" : n === 2 ? "اكتبهما" : "اكتبها"} هنا بالعربية أيضًا ليراه الزوار بالعربية.`,
+    here: (n: number) => `متجرك بلغتين. عدّلت ${arTexts(n)} بالعربية فقط، فالزوار الذين يتصفحون متجرك بالإنجليزية سيرون النص القديم.`,
+    there: (n: number) => `متجرك بلغتين. عدّلت ${arTexts(n)} بالإنجليزية فقط، ف${n === 1 ? "اكتبه" : n === 2 ? "اكتبهما" : "اكتبها"} هنا بالعربية أيضًا ليراه الزوار بالعربية.`,
     go: "افتح النسخة الإنجليزية",
     ignore: "تجاهل",
     nowIn: "المصمّم الآن بالعربية لتكتب النصوص بها. لم يضِع شيء من تعديلاتك.",
@@ -338,7 +339,7 @@ function unswapped(v: unknown, was: unknown, shown: Set<string>): unknown {
     if (!back && !rest.length) return v;
     const o = (back ? swapBi(v) : { ...v }) as Record<string, unknown>;
     /* the rest of it (a header link's dropdown) is put back like any other part */
-    const w = was && typeof was === "object" && !Array.isArray(was) ? (was as Record<string, unknown>) : {};
+    const w = isObj(was) ? was : {};
     for (const [k, x] of rest) o[k] = unswapped(x, w[k], shown);
     return o;
   }
@@ -354,7 +355,7 @@ function unswapped(v: unknown, was: unknown, shown: Set<string>): unknown {
       return unswapped(x, n !== null ? named.get(n) : old[i], shown);
     });
   }
-  const w = was && typeof was === "object" && !Array.isArray(was) ? (was as Record<string, unknown>) : {};
+  const w = isObj(was) ? was : {};
   const o: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(v)) o[k] = unswapped(x, w[k], shown);
   return o;

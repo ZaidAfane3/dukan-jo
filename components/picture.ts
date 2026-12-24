@@ -23,12 +23,12 @@ const MEDIA = /^\/media\/[A-Za-z0-9_-]{24}$/;
 const MEDIA_FILE_WIDTH = 2400;
 
 /** The srcset of a picture, or undefined when it has no smaller copies */
-export function pictureSrcSet(src: string | null | undefined): string | undefined {
+function pictureSrcSet(src: string | null | undefined): string | undefined {
   const url = typeof src === "string" ? src.trim() : "";
   if (!url) return undefined;
   const own = PICTURE_WIDTHS[url];
   if (own) {
-    const stem = url.replace(/\.(jpe?g|webp)$/i, "");
+    const stem = url.replace(/\.(jpe?g|webp|png)$/i, "");
     return own.map((w) => `${stem}.w${w}.webp ${w}w`).join(", ");
   }
   if (MEDIA.test(url)) return [...MEDIA_WIDTHS.map((w) => `${url}?w=${w} ${w}w`), `${url} ${MEDIA_FILE_WIDTH}w`].join(", ");
@@ -44,16 +44,18 @@ export const PIC_SIZES = {
   half: "(min-width: 768px) 590px, 100vw",
   /** a tile or a small photo: a quarter of the store on a computer, half the screen on a phone (a product card's is cardSizes) */
   card: "(min-width: 768px) 300px, 50vw",
-  /** the product page's big picture: half the store, drawn 1.6 times bigger under the mouse on a computer (sections.tsx
+  /** the product page's big picture: half the store, drawn 1.6 times bigger under the mouse on a computer (ProductPage.tsx
       Gallery), so it asks for a copy that is still sharp at that size */
   zoom: "(min-width: 768px) 944px, 100vw",
   /** a small round picture or thumbnail */
   small: "160px",
+  /** a dashboard list's tiny picture (30 to 60px): with "small" the sharpest phones took the 640 copy for a 48px box */
+  thumb: "60px",
 } as const;
 
-/** How wide a product card is in a row of `cols` (sections.tsx Grid, cardRows): the merchant picks 2, 3 or 4 columns, and
+/** How wide a product card is in a row of `cols` (ProductCard.tsx Grid, cardRows): the merchant picks 2, 3 or 4 columns, and
     a card in a row of two is twice as wide as the 300px a quarter needs, so it would have taken a copy too small and
-    looked blurry. The store's content is 1180px less 32px each side (sections.tsx `section`), cards 20px apart; a store
+    looked blurry. The store's content is 1180px less 32px each side (sectionBase.tsx `section`), cards 20px apart; a store
     narrower than 720px is a phone's (StorefrontTheme `compact`): the cards a row he chose for a phone (1 to 3, 2 when he
     chose none), each that share of the screen. */
 export function cardSizes(cols: number): string {
@@ -62,7 +64,7 @@ export function cardSizes(cols: number): string {
   return `(min-width: 1180px) ${Math.ceil((1180 - gaps) / n)}px, (min-width: 720px) calc((100vw - ${gaps}px) / ${n}), ${Math.round(100 / Math.min(n, 3))}vw`;
 }
 
-/** How wide a picture is in a row of `cols` equal columns across the store (sections.tsx picture tiles), `span` of them wide
+/** How wide a picture is in a row of `cols` equal columns across the store (Banners.tsx picture tiles), `span` of them wide
     (a big tile takes two): a tile in a row of three is 361px wide on a computer, and the 300px of PIC_SIZES.card made the
     browser take the 320px copy, so it looked soft. The store's content is 1180px less 32px each side; on a phone 16px. */
 export function gridSizes(cols: number, span = 1): string {

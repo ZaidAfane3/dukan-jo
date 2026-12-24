@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { tooMany } from "@/server/auth";
 import { db } from "@/server/db";
 import { mediaInfo, SERVED_MIME, streamMedia, type ByteRange } from "@/server/media";
-import { mediaAtWidth, mediaWidth } from "@/server/mediaSizes";
+import { DRAWN_AS, mediaAtWidth, mediaWidth } from "@/server/mediaSizes";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +59,7 @@ async function serve(req: NextRequest, id: string, head: boolean): Promise<NextR
     /* a smaller copy for a phone: the whole copy, never in parts (only videos are asked for in parts) */
     const w = mediaWidth(req.nextUrl.searchParams.get("w"));
     const small = w ? await mediaAtWidth(pool, file, w) : null;
-    const etag = small ? `"${file.sha256}-w${w}"` : `"${file.sha256}"`;
+    const etag = small ? `"${file.sha256}-w${w}-v${DRAWN_AS}"` : `"${file.sha256}"`;
     const base = headersFor(small ? "image/webp" : file.mime, etag);
     /* the browser (or Cloudflare) already holds these bytes: the tag is the file's sha256, so it matches only them */
     const tags = req.headers.get("if-none-match");

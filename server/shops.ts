@@ -4,11 +4,21 @@ import { cleanSetup } from "@/components/safeAccount";
 import { isTestOrder, saleState } from "@/components/storeNumbers";
 import { lookupKeys, NAME_KEYS_VERSION, nameKeys, nameSearchKeys, plainText, seal } from "./crypto";
 import { db } from "./db";
+import { foldLike, foldSql } from "./foldSql";
 import { logMerchant, type MerchantAction, type MerchantMeta } from "./merchantLog";
 import { holdOldSlug } from "./slugHolds";
 import { giveStoreNumber, readStoreNumber } from "./storeNumber";
-import { SETUP_STEPS } from "@/components/safeOrder";
+import { inBin, SETUP_STEPS } from "@/components/safeOrder";
 import { ownValue } from "@/components/ownValue";
+import { freeStart, isPlanId, PLANS_DEFAULT, type FreeStart, type PlanId, type PlansSetting } from "@/components/plans";
+import { freePausedSql, freeUsedSql } from "./freeStart";
+import { ordersPausedSql, planEndingSql } from "./planRenewals";
+import { savedValues } from "./store/values";
+import { JORDAN_TODAY } from "./jordanSql";
+import { STORE_ORDERS_SQL } from "./orderSql";
+import { parsed } from "./rowValues";
+import { keptMoney } from "@/components/moneyText";
+import { isObj } from "@/components/isObj";
 
 /* The shops table: one row per merchant account, worked out on the server from what the merchant's pages sync to
    store_data. Diwan reads only this row (names, counts and totals), never the products, orders or customers
@@ -21,11 +31,12 @@ import { ownValue } from "@/components/ownValue";
    - paused: seen-maintenance says {on: true}
    - opened_at: the first time it was open to customers (published and not paused); never cleared. Published, paused and
      never opened is a store its setup left closed until he opens it (owner, 15 Dec 2026): STATUS_SQL 'ready'
-   - product_count: products in seen-products that are not in the bin (no deletedAt)
+   - product_count: products in seen-products that are not in the bin (components/safeOrder.ts inBin)
    - order_count: every order in seen-orders with a real id, whatever its status, but a card or CliQ test order
      (components/storeNumbers.ts isTestOrder)
    - total_sales: the totals of those that are sales by the merchant's own rule (storeNumbers.ts saleState: not
-     cancelled or refunded, not a test order, and paid: one he added past "pending", one from his store delivered)
+     cancelled or refunded, not a test order, and paid: one he added past "pending", one from his store delivered), less
+     what returns gave back; of one whose every piece came back, what he kept (keptOf)
    These are the orders kept in store_data only. The orders customers placed on the store's page (store_orders) are
    added when Diwan reads the row (STORE_ORDERS_SQL below), so Diwan's numbers are the ones the merchant's Home shows.
    - first_product_at / first_order_at: the date of the oldest product (bin included: it was added) / order, from their
@@ -40,15 +51,6 @@ type Q = Pick<PoolClient, "query">;
 /* The counts, worked out here from the opened values (store_data is encrypted, so SQL can't read inside it). Only
    the numbers leave this function. */
 type Counts = { product_count: number; order_count: number; total_sales: string; first_at: Date | null; first_product: Date | null; published: boolean; paused: boolean; theme_id: string };
-const parse = (v: string | undefined): unknown => {
-  if (v == null) return null;
-  try {
-    return JSON.parse(v);
-  } catch {
-    return null;
-  }
-};
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 /* The theme in use: seen-themes.active, or for a design he saved from a theme ("mine-..."), the theme it came from. Only an
    id from a fixed shape is kept (it is shown in Diwan and counted); anything else counts as Bastah's default design. */
 function themeOf(v: unknown): string {
@@ -58,11 +60,19 @@ function themeOf(v: unknown): string {
   return /^[a-z0-9-]{1,40}$/.test(id) && !id.startsWith("mine-") ? id : "dukkan";
 }
 
-export function countShop(data: Map<string, string>): Counts {
-  const products = parse(data.get("seen-products"));
-  const orders = parse(data.get("seen-orders"));
-  const maint = parse(data.get("seen-maintenance"));
-  const productCount = Array.isArray(products) ? products.filter((x) => isObj(x) && x.deletedAt == null).length : 0;
+/** What the merchant keeps of an order, the one rule of every sales figure in Diwan (KEPT_SQL is the same for the store
+    page's orders), as his own figures count it (storeNumbers.ts backEntries): a sale keeps its total less what its returns
+    gave back; one whose every piece came back (order_returns.full_return) keeps the rest too (its delivery fee, say),
+    whatever its status became; any other refund or a cancel keeps nothing. */
+const keptOf = (sale: boolean, total: number, back?: Back): number => (sale || back?.all ? Math.max(0, total - (back?.amount ?? 0)) : 0);
+type Back = { amount: number; all: boolean };
+
+/* `back`: what was given back of the orders in it through returns, by order number (JOD), and whether every piece came back */
+export function countShop(data: Map<string, string>, back: ReadonlyMap<number, Back> = new Map()): Counts {
+  const products = parsed(data.get("seen-products"));
+  const orders = parsed(data.get("seen-orders"));
+  const maint = parsed(data.get("seen-maintenance"));
+  const productCount = Array.isArray(products) ? products.filter((x) => isObj(x) && !inBin(x)).length : 0;
   /* a real time: milliseconds between 2000 and 2100 (an old product saved without one reads as 0) */
   const when = (c: unknown): c is number => typeof c === "number" && /^[0-9]{12,13}(\.[0-9]+)?$/.test(String(c)) && c >= 946684800000 && c <= 4102444800000;
   let firstProduct: number | null = null;
@@ -81,47 +91,42 @@ export function countShop(data: Map<string, string>): Counts {
     const pay: "card" | "cliq" | "cash" | undefined = o.pay === undefined ? undefined : o.pay === "card" || o.pay === "cliq" ? o.pay : "cash";
     const read = { status, channel: o.channel === 1 ? (1 as const) : (0 as const), pay };
     if (!isTestOrder(read)) counted += 1;
-    if (saleState(read) === "sale" && /^[0-9]{1,7}(\.[0-9]{1,3})?$/.test(total)) sales += Math.min(Number(total), 1_000_000);
+    if (/^[0-9]{1,7}(\.[0-9]{1,3})?$/.test(total)) sales += keptOf(saleState(read) === "sale", Math.min(Number(total), 1_000_000), back.get(o.id as number));
     const c = o.created;
     if (when(c)) first = first == null ? c : Math.min(first, c);
   }
   return {
     product_count: productCount,
     order_count: counted,
-    total_sales: sales.toFixed(3),
+    total_sales: keptMoney(sales),
     first_at: first == null ? null : new Date(first),
     first_product: firstProduct == null ? null : new Date(firstProduct),
     published: data.has("seen-storefront"),
     paused: isObj(maint) && maint.on === true,
-    theme_id: themeOf(parse(data.get("seen-themes"))),
+    theme_id: themeOf(parsed(data.get("seen-themes"))),
   };
 }
 
 /** The rule order_count and total_sales are counted by (schema.ts shops.counts_v): a row counted by an older one is
     counted again by prepareShops. 1: the merchant's own rule (storeNumbers.ts isTestOrder / saleState); also fills
-    ship_name and pickup. */
-export const SHOP_COUNTS_VERSION = 1;
+    ship_name and pickup. 2: what he kept of an order whose every piece came back (keptOf). */
+const SHOP_COUNTS_VERSION = 2;
 
 /** Works the shops row out again from the account's saved data, and saves it. `fresh`: what a save just wrote (the
-    values, plain) and removed, so those keys are not read and opened again (the products and orders can be megabytes).
-    Gives the saved setup (plain) when it took the store link out of it (another shop took that link in the same second:
-    dropSetupSlug), so the save's answer can hand the browser that setup at once; otherwise null. */
+    values, plain) and removed, so those keys are not read and opened again (the products and orders can be megabytes). */
 export async function syncShop(
   accountId: string | number,
   q?: Q,
   fresh?: { set: Map<string, string>; removed: Set<string> },
   /* the merchant's own save: what changed goes to the merchant log (not a recount or Diwan opening the store) */
   opts?: { log?: boolean },
-): Promise<string | null> {
+): Promise<void> {
   const c: Q = q ?? (await db());
-  const was = opts?.log
-    ? ((await c.query(`SELECT name, slug, setup_done, published, paused, opened_at IS NOT NULL AS opened, ship_mode, theme_id, product_count, order_count FROM shops WHERE account_id = $1`, [accountId])).rows[0] as ShopWas | undefined)
-    : undefined;
+  const was = opts?.log ? ((await c.query(SHOP_WAS, [accountId])).rows[0] as ShopWas | undefined) : undefined;
   const known = (k: string) => !!fresh && (fresh.set.has(k) || fresh.removed.has(k));
   const ask = Array.from(SHOP_KEYS).filter((k) => !known(k));
   /* the values come back opened by db() */
-  const { rows } = ask.length ? await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [accountId, ask]) : { rows: [] };
-  const data = new Map<string, string>(rows.map((r: { key: string; value: string }) => [r.key, r.value]));
+  const data = ask.length ? await savedValues(c, accountId, ask) : new Map<string, string>();
   if (fresh) for (const [k, v] of fresh.set) if (SHOP_KEYS.has(k)) data.set(k, v);
   let setup = null;
   try {
@@ -129,7 +134,12 @@ export async function syncShop(
   } catch {
     setup = null;
   }
-  const k = countShop(data);
+  const returned = await c.query(
+    `SELECT r.order_no, sum(r.amount) AS n, EXISTS (SELECT 1 FROM order_returns q WHERE q.account_id = $1 AND q.source = 'hand' AND q.order_no = r.order_no AND q.full_return AND q.status = 'refunded') AS all_back
+       FROM order_refunds r WHERE r.account_id = $1 AND r.source = 'hand' AND r.lines IS NOT NULL AND r.undone_at IS NULL GROUP BY 1`,
+    [accountId],
+  );
+  const k = countShop(data, new Map(returned.rows.map((r: { order_no: number; n: string; all_back: boolean }) => [Number(r.order_no), { amount: Number(r.n), all: r.all_back }])));
   const ship = setup?.shipping;
   const values = [
     accountId,
@@ -180,23 +190,21 @@ export async function syncShop(
       updated_at = now()
     RETURNING store_number`;
   let slugKept = values[2] as string | null;
-  let dropped: string | null = null;
   let saved: { rows: { store_number: number | null }[] };
   try {
     saved = await c.query(sql, values);
   } catch (e) {
-    /* the link belongs to another shop (saved before links were checked, or two saves at once): kept without it */
+    /* the saved setup names another shop's link (a new link is written on the row before it is saved: store/rules/setup.ts):
+       this shop keeps the link its row has */
     if ((e as { code?: string }).code !== "23505") throw e;
-    saved = await c.query(sql, [...values.slice(0, 2), null, ...values.slice(3)]);
-    slugKept = null;
-    dropped = await dropSetupSlug(c, accountId, values[2] as string).catch((e) => {
-      console.error("[shops] dropping a taken link", accountId, e);
-      return null;
-    });
+    console.error("[shops] a setup with another shop's link", accountId);
+    slugKept = ((await c.query(`SELECT slug FROM shops WHERE account_id = $1`, [accountId])).rows[0]?.slug as string | null | undefined) || null;
+    saved = await c.query(sql, [...values.slice(0, 2), slugKept, ...values.slice(3)]);
   }
   /* a shop row made just now (or one that somehow has none): its store number (server/storeNumber.ts) */
   if (saved.rows[0] && saved.rows[0].store_number == null) await giveStoreNumber(c, accountId);
-  /* a live store's old link is held for it for a while (server/slugHolds.ts): a problem there never fails the save */
+  /* a live store's old link is held for it for a while (server/slugHolds.ts), also when the row had another one than the
+     setup: a problem there never fails the save */
   if (was?.published && (was.slug ?? "").toLowerCase() !== (slugKept ?? "").toLowerCase())
     await holdOldSlug(c, accountId, was.slug ?? "", slugKept).catch((e) => console.error("[shops] holding old link", accountId, e));
   if (was)
@@ -212,29 +220,58 @@ export async function syncShop(
       product_count: Number(values[11]),
       order_count: Number(values[12]),
     });
-  return dropped;
 }
 
-/* The link went to another shop (two accounts chose it in the same second): it comes out of this account's saved setup
-   too. Left there, the setup would name a link that is not its own: every later save of the setup would be refused
-   "slug-taken", and his pages would show a link that opens another store. With none, his pages ask him for a new one
-   (StoreLink.tsx, Onboarding.tsx). Only while the setup still names that link and no save changed it since it was read
-   (its row's xmin): a newer setup is never written over. Gives the setup written (plain), or null when none was. */
-async function dropSetupSlug(c: Q, accountId: string | number, slug: string): Promise<string | null> {
-  const { rows } = await c.query(`SELECT value, xmin::text AS x FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]);
-  if (!rows[0] || typeof rows[0].value !== "string") return null;
-  let setup: unknown;
+/** The pause of a published store, set on its row in the change's own transaction (server/store/change.ts): its pages and
+    Diwan never have open a store he closed, also when the server stops right after. Nothing else of the row is worked
+    out, so updated_at stays (Diwan reads by it whether the rest is behind). Gives what to run once it is kept (its line
+    in the merchant log); null: there is no row that counts the store as published, so all of it is to be worked out
+    (syncShopLocked). */
+export async function pauseShop(c: Q, accountId: string | number, paused: boolean): Promise<(() => void) | null> {
+  const was = (await c.query(`${SHOP_WAS} FOR UPDATE`, [accountId])).rows[0] as ShopWas | undefined;
+  if (!was?.published) return null;
+  if (was.paused === paused && (paused || was.opened)) return () => {};
+  await c.query(`UPDATE shops SET paused = $2, opened_at = COALESCE(opened_at, CASE WHEN NOT $2 THEN now() END) WHERE account_id = $1`, [accountId, paused]);
+  return () => logShopChanges(accountId, was, { ...was, paused, done: [] });
+}
+
+/* the syncs of one account waiting in this process, one after the other (on globalThis: the start-up code and the routes
+   are bundled apart), so many at once hold one connection of the pool between them, not one each */
+const syncLine = ((globalThis as { __bastahShopSync?: Map<string, Promise<unknown>> }).__bastahShopSync ??= new Map());
+
+/** syncShop under the account's save lock (71004, the one every change of its values takes): the way to call it. It reads the saved
+    values and writes the row with no other sync of the account in between, so a slow one never writes an older link, pause or
+    published state over a newer save's. Call it after the COMMIT and with no connection held: it takes one of its own. */
+export async function syncShopLocked(accountId: string | number, opts?: { log?: boolean }): Promise<void> {
+  const key = String(accountId);
+  const run = (syncLine.get(key) ?? Promise.resolve()).then(() => syncUnderLock(accountId, opts));
+  const tail = run.then(() => {}, () => {});
+  syncLine.set(key, tail);
   try {
-    setup = JSON.parse(rows[0].value);
-  } catch {
-    return null;
+    await run;
+  } finally {
+    if (syncLine.get(key) === tail) syncLine.delete(key);
   }
-  if (!isObj(setup) || typeof setup.slug !== "string" || setup.slug.toLowerCase() !== slug.toLowerCase()) return null;
-  const next = JSON.stringify({ ...setup, slug: "" });
-  const done = await c.query(`UPDATE store_data SET value = $3, plain_len = $4, updated_at = now() WHERE account_id = $1 AND key = 'seen-setup' AND xmin::text = $5`, [accountId, seal(next), next.length, rows[0].x]);
-  return done.rowCount ? next : null;
+}
+async function syncUnderLock(accountId: string | number, opts?: { log?: boolean }): Promise<void> {
+  const c = await (await db()).connect();
+  /* the lock is held by the connection, not a transaction, so syncShop's own retry after a link another shop just took
+     (23505) still runs: in a transaction that error would undo it */
+  let free = false;
+  try {
+    await c.query(`SELECT pg_advisory_lock(71004, ($1::bigint % 2147483647)::int)`, [accountId]);
+    try {
+      await syncShop(accountId, c, undefined, opts);
+    } finally {
+      free = await c.query(`SELECT pg_advisory_unlock(71004, ($1::bigint % 2147483647)::int)`, [accountId]).then(() => true, () => false);
+    }
+  } finally {
+    /* not surely unlocked: the connection is closed, which frees the lock, never put back in the pool holding it */
+    c.release(!free);
+  }
 }
 
+const SHOP_WAS = `SELECT name, slug, setup_done, published, paused, opened_at IS NOT NULL AS opened, ship_mode, theme_id, product_count, order_count FROM shops WHERE account_id = $1`;
 type ShopWas = { name: string; slug: string | null; setup_done: number; published: boolean; paused: boolean; opened?: boolean; ship_mode: string; theme_id: string | null; product_count: number; order_count: number };
 
 /* what a merchant's save changed in his store, as merchant log lines (server/merchantLog.ts) */
@@ -263,9 +300,10 @@ function logShopChanges(id: string | number, was: ShopWas, now: Omit<ShopWas, "s
   if (!Number(was.order_count) && now.order_count > 0) log("store.first-order");
 }
 
-/** True when another shop already uses this store link (case does not matter) */
-export async function slugTaken(slug: string, accountId: string | number | null): Promise<boolean> {
-  const { rows } = await (await db()).query(`SELECT 1 FROM shops WHERE lower(slug) = lower($1) AND account_id IS DISTINCT FROM $2 LIMIT 1`, [
+/** True when another shop already uses this store link (case does not matter). `q`: the caller's own connection, when it
+    holds one. */
+export async function slugTaken(slug: string, accountId: string | number | null, q?: Q): Promise<boolean> {
+  const { rows } = await (q ?? (await db())).query(`SELECT 1 FROM shops WHERE lower(slug) = lower($1) AND account_id IS DISTINCT FROM $2 LIMIT 1`, [
     slug,
     accountId,
   ]);
@@ -276,8 +314,8 @@ export async function slugTaken(slug: string, accountId: string | number | null)
    one), older accounts get their name's fingerprints, and rows counted by an older rule are counted again. They run once
    when the server starts (instrumentation.ts), not inside staff requests: Diwan's pages still call prepareShops, which
    costs nothing once they are done, and runs them (once, shared) only when the start-up run has not finished or failed
-   (the database was not reachable yet). Bastah has no plans and no free trial, so nothing about a subscription is made
-   here. */
+   (the database was not reachable yet). A store starts with no
+   plan (server/freeStart.ts), so nothing about one is made here. */
 /* kept on the process, not this module: the start-up code and the routes are bundled apart, each with its own copy */
 const prep = ((globalThis as { __dukkanShopsPrep?: { done: boolean; running: Promise<void> | null } }).__dukkanShopsPrep ??= { done: false, running: null });
 /** Gets the shops table ready for Diwan (see above) */
@@ -299,7 +337,7 @@ async function prepareBatch(): Promise<boolean> {
   for (const r of rows) {
     await pool.query(`INSERT INTO shops (account_id, created_at) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [r.id, r.created_at]);
     await giveStoreNumber(pool, r.id);
-    await syncShop(r.id, pool);
+    await syncShopLocked(r.id);
   }
   /* accounts from before owners could be found by name: the fingerprints of their name's words, 500 at a time (the
      names come back opened by db()) */
@@ -308,7 +346,7 @@ async function prepareBatch(): Promise<boolean> {
     await pool.query(`UPDATE accounts SET name_keys = $2, name_keys_v = $3 WHERE id = $1 AND name_keys_v < $3`, [r.id, nameKeys(r.name ?? ""), NAME_KEYS_VERSION]);
   /* rows counted by an older rule (SHOP_COUNTS_VERSION): counted again, 200 at a time */
   const stale = await pool.query(`SELECT account_id FROM shops WHERE counts_v < $1 LIMIT 200`, [SHOP_COUNTS_VERSION]);
-  for (const r of stale.rows) await syncShop(r.account_id, pool).catch((e) => console.error("[shops] recount", r.account_id, e));
+  for (const r of stale.rows) await syncShopLocked(r.account_id).catch((e) => console.error("[shops] recount", r.account_id, e));
   return rows.length === 500 || named.rows.length === 500 || stale.rows.length === 200;
 }
 
@@ -325,26 +363,11 @@ export function touchShop(accountId: string | number): void {
 
 /* ---------------- what Diwan shows ---------------- */
 
-/** A shop's status for Diwan. Bastah has no plans and no free trial, so it says nothing about paying: suspended (by
+/** A shop's status for Diwan. It says nothing about paying (its plan is its own column): suspended (by
     Bastah) wins, then ready (its setup left it closed and he has not opened it yet: opened_at), then paused (the
     merchant closed the store for a while), else open */
 export const STATUS_SQL = `CASE WHEN s.status = 'suspended' THEN 'suspended' WHEN s.paused AND s.published AND s.opened_at IS NULL THEN 'ready' WHEN s.paused THEN 'paused' ELSE 'open' END`;
 
-/** Escapes % _ and \ so a search finds them as typed */
-export const likeText = (s: string) => `%${s.replace(/[\u0000-\u001f\u007f]/g, "").replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-
-/** The orders customers placed on the store's page (store_orders) of the shop `s`, as a LATERAL subquery: counted the
-    way the merchant's Home counts them (components/storeNumbers.ts). Every one is a store order, so one paid by card or
-    CliQ is a test order (no payment is taken online yet: isTestOrder) and is not counted, until the merchant marks its
-    payment received (payment_status 'paid'): then it is an order, and a sale while not cancelled or refunded; a cash one
-    is an order whatever its status, and a sale once delivered (saleState). n: its orders; test: the test orders left
-    out; sales: what the sales brought in. Only counts and a total leave the database, never the orders. */
-export const REAL_STORE_ORDER = (o = "o") => `(${o}.payment_method NOT IN ('card', 'cliq') OR ${o}.payment_status = 'paid')`;
-export const STORE_ORDERS_SQL = (s = "s") => `(SELECT count(*) FILTER (WHERE ${REAL_STORE_ORDER()})::int AS n,
-         count(*) FILTER (WHERE NOT ${REAL_STORE_ORDER()})::int AS test,
-         COALESCE(sum(o.total) FILTER (WHERE (o.payment_method NOT IN ('card', 'cliq') AND o.status = 'delivered')
-           OR (o.payment_method IN ('card', 'cliq') AND o.payment_status = 'paid' AND o.status NOT IN ('cancelled', 'refunded'))), 0) AS sales
-    FROM store_orders o WHERE o.account_id = ${s}.account_id)`;
 /** A shop's orders and sales as the merchant's Home shows them: the shops row's (the orders kept in store_data) and its
     store page's (STORE_ORDERS_SQL, joined as `so`) together */
 export const ORDERS_SQL = `(s.order_count + so.n)`;
@@ -369,17 +392,17 @@ const SORTS: Record<string, string> = {
   orders: `so.n DESC, s.order_count DESC`,
   sales: `so.sales DESC, s.total_sales DESC`,
 };
-export const SHOP_STATUSES = ["open", "ready", "paused", "suspended"] as const;
+const SHOP_STATUSES = ["open", "ready", "paused", "suspended"] as const;
 
-/** The WHERE and ORDER BY of the shop list from the page's search and filters. Only values from fixed lists are put in
+/** The WHERE and ORDER BY of the shop list from the page's search and filters. `plans`: Diwan's plans (the free start's orders and days). Only values from fixed lists are put in
     the SQL; everything typed goes in as a parameter. */
-export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[]; order: string } {
+export function shopListSql(p: URLSearchParams, plans: PlansSetting = PLANS_DEFAULT): { sql: string; params: unknown[]; order: string } {
   const where: string[] = [];
   const params: unknown[] = [];
   const add = (v: unknown) => `$${params.push(v)}`;
   const q = (p.get("q") ?? "").trim().slice(0, 100);
   if (q) {
-    const like = add(likeText(q));
+    const like = add(foldLike(q));
     const [e, m] = lookupKeys(q);
     /* the owner's name, email and mobile are encrypted: email and mobile are found only when typed in full, the name by
        its full words (every word typed must be one of the name's words, in any order) */
@@ -388,7 +411,7 @@ export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[
     /* the store number (server/storeNumber.ts) when what was typed is one: 5 digits, «#48213» too */
     const no = readStoreNumber(q);
     const byNumber = no === null ? "" : ` OR s.store_number = ${add(no)}`;
-    where.push(`(s.name ILIKE ${like} OR s.slug ILIKE ${like} OR a.email_hash = ${add(e)} OR a.phone_hash = ${add(m)}${byName}${byNumber})`);
+    where.push(`(${foldSql("s.name")} LIKE ${like} OR s.slug LIKE ${like} OR a.email_hash = ${add(e)} OR a.phone_hash = ${add(m)}${byName}${byNumber})`);
   }
   const status = p.get("status");
   if (status && (SHOP_STATUSES as readonly string[]).includes(status)) where.push(`(${STATUS_SQL}) = ${add(status)}`);
@@ -405,6 +428,17 @@ export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[
   const ship = p.get("ship");
   if (ship === "yes") where.push(SHIP_SQL("s"));
   else if (ship === "no") where.push(`NOT ${SHIP_SQL("s")}`);
+  /* where it stands with its plan (components/plans.ts PLAN_STATES): on one of the three, near or past its last paid day,
+     or with none: free orders left, or its days to choose a plan running; or with its new orders paused */
+  const plan = p.get("plan");
+  /* its free orders are used: saved, or not saved yet (a suspended store is told nothing), as freeStart counts them */
+  const freeDone = `(COALESCE(${freeUsedSql(plans, "s")}, false) OR so.n >= ${Number(plans.freeOrders)})`;
+  if (plan === "free") where.push(`s.plan IS NULL AND NOT ${freeDone}`);
+  else if (plan === "choosing") where.push(`s.plan IS NULL AND ${freeDone} AND NOT COALESCE(${freePausedSql(plans, "s")}, false)`);
+  else if (plan === "paused") where.push(ordersPausedSql(plans, "s"));
+  else if (plan === "ending") where.push(planEndingSql(plans, "s"));
+  else if (plan === "overdue") where.push(`s.plan IS NOT NULL AND s.plan_paid_until < ${JORDAN_TODAY}`);
+  else if (isPlanId(plan)) where.push(`s.plan = ${add(plan)}`);
   const sql = `FROM shops s JOIN accounts a ON a.id = s.account_id LEFT JOIN LATERAL ${STORE_ORDERS_SQL("s")} so ON true ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`;
   return { sql, params, order: ownValue(SORTS, p.get("sort")) ?? SORTS.newest };
 }
@@ -415,9 +449,12 @@ export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[
     search still finds an owner by the full email or mobile typed (their fingerprints, shopListSql). */
 export const SHOP_LIST_COLUMNS = `s.account_id AS id, s.name, s.slug, s.store_number, a.name AS owner,
   (${STATUS_SQL}) AS status, s.setup_done, s.published, (s.opened_at IS NOT NULL) AS opened, s.paused, s.ship_mode, s.product_count, ${STORE_PAGE_SQL},
-  s.last_seen_at, s.created_at,
+  s.last_seen_at, s.created_at, s.plan, s.plan_paid_until::text AS plan_paid_until, s.free_used_at, s.free_used_of, COALESCE(s.plan_paid_until < ${JORDAN_TODAY}, false) AS overdue,
   /* the theme the store uses, for the list's «الثيم» column (the redesign mock-up, html:1312): its id, and the theme
      store's name when it is a theme made in Diwan (Bastah's built-in ones are named by the page) */
   s.theme_id, (SELECT ct.name FROM catalog_themes ct WHERE ct.id = s.theme_id) AS theme_name`;
+/** Where a listed store is on its free start (components/plans.ts freeStart), or null with a plan */
+export const freeStartOf = (r: { plan: PlanId | null; free_used_at: Date | null; free_used_of: number | null; store_orders: number }, plans: PlansSetting, now: number): FreeStart | null =>
+  freeStart(plans, { plan: r.plan, since: null, paidUntil: null, freeUsedAt: r.free_used_at?.toISOString() ?? null, freeUsedOf: r.free_used_of }, Number(r.store_orders), now);
 /** The same with the owner's email and mobile, for the password-protected CSV export only */
 export const SHOP_EXPORT_COLUMNS = `${SHOP_LIST_COLUMNS}, a.email, a.phone`;

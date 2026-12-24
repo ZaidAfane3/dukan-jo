@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
    Limits: the same as the newsletter (app/api/public/store/[slug]/newsletter): Bastah's own pages only, a small body, a
    few per visitor and a ceiling per store from every visitor together.
    Answers: 200 "ok" (also for an email already on the list: the answer never tells), 400 "invalid", 404 "none",
-   409 "closed" / "in-stock" (it can be bought now), 403 "forbidden", 413 "too-big", 429 "slow-down". */
+   409 "closed" / "in-stock" (it can be bought now) / "gone" (the product, size or colour is not in the store any more), 403 "forbidden", 413 "too-big", 429 "slow-down". */
 
 const MAX_BODY = 600;
 

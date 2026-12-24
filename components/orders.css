@@ -1,5 +1,5 @@
 /* The merchant's Orders board, its Archive page and the order panel (components/Orders.tsx): the owner-approved mock-up of
-   13 Dec 2026 (redesign/work-in-progress-dashboard-diwan.html V.orders, V.archive, ord-confirm; wip/manual-order.js),
+   13 Dec 2026,
    on the dashboard's own tokens (app/globals.css). The colours the tokens don't have are --o-* here. Everything stays
    inside .ob (the page) so the rest of the dashboard looks as it did. Light only. */
 
@@ -14,7 +14,7 @@
   --o-brand-ink: rgb(var(--purple-text));
   --o-brand-tint: rgb(var(--lavender-wash));
   --o-good: rgb(var(--success));
-  --o-bad: #c0362c;
+  --o-bad: rgb(var(--dk-bad));
   --o-r: 18px;
   --o-shadow: 0 1px 2px rgb(var(--dark) / 0.06), 0 12px 40px -12px rgb(var(--dark) / 0.18);
   --o-shadow-lg: 0 2px 4px rgb(var(--dark) / 0.06), 0 40px 80px -24px rgb(var(--dark) / 0.28);
@@ -28,7 +28,7 @@
 .ob .i2 { stroke: var(--o-stroke); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .ob .i2 .tn { fill: var(--o-tint); stroke: none; }
 
-/* ---------- the page heading (PARITY: use <PageHead> from the shared branch) ---------- */
+/* ---------- the page heading ---------- */
 .ob-eyebrow { display: inline-flex; align-items: center; gap: 8px; background: var(--o-brand-tint); color: var(--o-brand-ink); border-radius: 999px; padding: 7px 14px; font-weight: 600; font-size: 12.5px; line-height: 1; }
 .ob-eyebrow svg { width: 15px; height: 15px; }
 .ob-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 10px 0 22px; flex-wrap: wrap; position: relative; z-index: 30; }
@@ -42,10 +42,12 @@ html[lang="ar"] .ob-accent { font-style: normal; font-size: 1.12em; }
 .ob-tip { position: absolute; top: calc(100% + 10px); inset-inline-start: 0; width: 300px; padding: 12px 14px; border-radius: 14px; background: var(--o-ink); color: #fff; font-size: 12.5px; line-height: 1.7; font-weight: 400; opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity 0.2s, transform 0.2s; z-index: 30; box-shadow: 0 12px 30px rgb(var(--dark) / 0.18); }
 .ob-tip b { display: block; margin-bottom: 2px; font-weight: 600; }
 .ob-help:hover .ob-tip, .ob-help:focus-within .ob-tip { opacity: 1; transform: none; }
+/* a phone: under the title, from edge to edge of it, never past the screen */
+@media (max-width: 620px) { .ob-head h1 { position: relative; } .ob-help { position: static; } .ob-tip { inset-inline: 0; width: auto; } }
 
-/* ---------- buttons (PARITY: use the dark <Button> from the shared branch) ---------- */
-.ob-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13px; white-space: nowrap; transition: transform 0.2s var(--o-ease), background 0.25s, color 0.25s, box-shadow 0.25s, border-color 0.25s; }
-.ob-btn:active { transform: scale(0.97); }
+/* ---------- buttons ---------- */
+.ob-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13px; white-space: nowrap; transition: transform 0.2s var(--o-ease), scale 0.16s var(--o-ease), filter 0.12s, background 0.25s, color 0.25s, box-shadow 0.25s, border-color 0.25s; }
+.ob-btn:active { transform: none; }
 .ob-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .ob-btn--ink { background: rgb(var(--dk-btn-ink)); color: #fff; }
 .ob-btn--ink:hover:not(:disabled) { background: rgb(var(--dk-btn-ink-hover)); }
@@ -55,7 +57,7 @@ html[lang="ar"] .ob-accent { font-style: normal; font-size: 1.12em; }
 .ob-btn--on { background: var(--o-ink); color: #fff; border-color: var(--o-ink); }
 .ob-btn svg { width: 18px; height: 18px; }
 .ob-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--o-brand); color: var(--o-ink); font-size: 11px; display: inline-grid; place-items: center; }
-/* Board / Table and the table's chips (PARITY: use <GlidingPill>) */
+/* Board / Table and the table's chips */
 .ob-tabs { display: inline-flex; background: var(--o-soft); border-radius: 999px; padding: 3px; gap: 2px; }
 .ob-tabs button { padding: 5px 13px; border-radius: 999px; font-size: 12.5px; color: var(--o-muted); transition: background 0.25s, color 0.25s; }
 .ob-tabs button[aria-pressed="true"] { background: var(--o-white); color: var(--o-ink); box-shadow: 0 1px 2px rgb(var(--dark) / 0.1); }
@@ -68,10 +70,16 @@ html[lang="ar"] .ob-accent { font-style: normal; font-size: 1.12em; }
 
 /* ---------- the board ---------- */
 .ob-reveal { animation: obRise 0.7s var(--o-ease) both; }
-.ob-board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; padding-bottom: 6px; }
+/* --board-rest: what is over and under the columns, until the page has measured it (Orders.tsx --board-h) */
+.ob-board { --board-rest: 342px; }
+[dir=rtl] .ob-board { --board-rest: 357px; }
+@media (max-width: 520px) { .ob-board, [dir=rtl] .ob-board { --board-rest: 620px; } }
+.ob-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; padding-bottom: 6px; }
+/* a narrow screen: the stages keep a width their cards can be read in and slide sideways, the next one peeking in */
+@media (max-width: 900px) { .ob-board { grid-template-columns: repeat(4, minmax(min(250px, 74vw), 1fr)); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; } .ob-board > .ob-col { scroll-snap-align: start; } }
 /* moving an order card never selects the page text (owner, 8 Dec) */
 .ob-board, .ob-board * { -webkit-user-select: none; user-select: none; }
-.ob-col { position: relative; background: var(--o-soft); border-radius: var(--o-r); padding: 12px; min-height: 0; height: var(--board-h, max(240px, calc(100vh - 470px))); overflow-y: auto; overscroll-behavior: contain; outline: 2px dashed transparent; outline-offset: -6px; transition: background 0.25s, outline-color 0.25s, opacity 0.25s, filter 0.25s, box-shadow 0.25s; }
+.ob-col { position: relative; background: var(--o-soft); border-radius: var(--o-r); padding: 12px; min-height: 0; height: var(--board-h, clamp(240px, calc(100vh - var(--board-rest)), 640px)); overflow-y: auto; overscroll-behavior: contain; outline: 2px dashed transparent; outline-offset: -6px; transition: background 0.25s, outline-color 0.25s, opacity 0.25s, filter 0.25s, box-shadow 0.25s; }
 .ob-col > h3 { position: sticky; top: -12px; z-index: 2; background: var(--o-soft); margin: -12px -12px 10px; padding: 14px 16px 10px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
 .ob-col > h3 .n { margin-inline-start: auto; color: var(--o-muted); font-weight: 500; }
 .ob-col.over { outline-color: var(--o-brand); background: var(--o-brand-tint); }
@@ -98,10 +106,6 @@ html[lang="ar"] .ob-accent { font-style: normal; font-size: 1.12em; }
 .ob-sel .ob-card { cursor: pointer; }
 .ob-sel .ob-card.on { border-color: var(--o-brand); box-shadow: 0 0 0 2px rgb(var(--lavender) / 0.25); background: rgb(var(--lavender-wash) / .5); }
 
-/* the payment's logo (cash: a drawn note) */
-.ob-pay { display: inline-grid; place-items: center; width: 43px; height: 24px; padding: 3px 6px; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.07); flex: none; }
-.ob-pay img { max-height: 100%; max-width: 100%; object-fit: contain; }
-.ob-pay svg { height: 70%; width: auto; color: var(--o-good); }
 
 /* the round tick circles of the selection mode */
 .ob-ck { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid rgb(var(--control)); background: var(--o-white); display: inline-grid; place-items: center; flex: none; transition: background 0.2s, border-color 0.2s, transform 0.3s var(--o-spring); }
@@ -141,6 +145,16 @@ html[dir="rtl"] .ob-selbar { padding: 8px 18px 8px 8px; }
 .ob-selbar button.next:hover { background: rgb(var(--deep)); }
 .ob-selbar button.x { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; color: rgb(var(--muted-on-dark)); }
 
+/* a phone: as wide as the screen, how many and ✕ on the first line, what to do with them under it */
+@media (max-width: 560px) {
+  .ob-selbar, html[dir="rtl"] .ob-selbar { left: 12px; right: 12px; flex-wrap: wrap; border-radius: 24px; padding: 8px; transform: translate(0, 140%); }
+  .ob-selbar.on, html[dir="rtl"] .ob-selbar.on { transform: none; }
+  .ob-selbar b { flex: 1 0 calc(100% - 40px); padding-inline-start: 12px; }
+  .ob-selbar .sep { display: none; }
+  .ob-selbar button { order: 2; flex: 1 1 auto; }
+  .ob-selbar button.x { order: 1; flex: none; }
+}
+
 /* ---------- the filter pop-up ---------- */
 .ob-filter { position: fixed; z-index: 95; width: min(380px, calc(100vw - 16px)); overflow-y: auto; background: var(--o-white); border: 1px solid var(--o-line); border-radius: 18px; box-shadow: var(--o-shadow-lg); padding: 16px 16px 12px; animation: obPop 0.3s var(--o-spring) both; }
 .ob-filter .hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
@@ -179,7 +193,6 @@ html[dir="rtl"] .ob-drawer { animation-name: obSlideR; }
 .ob-av { width: 28px; height: 28px; border-radius: 8px; background: var(--o-ink); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; }
 .ob-me { width: 32px; height: 32px; border-radius: 50%; background: var(--o-soft); display: grid; place-items: center; font-weight: 700; flex: none; }
 .ob-soft { background: var(--o-soft); border-radius: var(--o-r); }
-.ob-copy { border-bottom: 1px dashed var(--o-muted); cursor: copy; }
 .ob-h3 { margin: 22px 0 10px; font-size: 14px; font-weight: 600; }
 .ob-sum { border-top: 1px solid var(--o-line); padding-top: 10px; margin-top: 6px; display: grid; gap: 6px; }
 .ob-row { display: flex; justify-content: space-between; gap: 14px; font-size: 13px; }
@@ -215,23 +228,50 @@ html[dir="ltr"] .ob-dlg .ft .ar svg { transform: scaleX(-1); }
 .ob-arch-pill { background: rgb(var(--silver)); color: rgb(var(--royal)); }
 
 /* ---------- the Archive page ---------- */
-.ob-archset { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 14px; background: var(--o-white); border: 1px solid var(--o-line); margin-bottom: 14px; }
-.ob-archset > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.ob-archset b { font-weight: 700; font-size: 13.5px; }
-.ob-archset small { font-size: 12px; color: var(--o-muted); line-height: 1.55; }
-.ob-archset select { width: auto; min-width: 190px; }
+.ob-archset { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 14px; background: var(--o-white); border: 1px solid var(--o-line); }
+/* on the board: the archive box, and beside it the small button of when orders go there by themselves */
+.ob-archrow { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.ob-archrow > .ob-strip { flex: 1; width: auto; min-width: 0; margin-top: 0; }
+.ob-archtime { display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 38px; padding: 0 14px; border: 1px solid var(--o-line); border-radius: 999px; background: var(--o-white); color: var(--o-ink); font-weight: 600; font-size: 12.5px; cursor: pointer; transition: border-color 0.2s; }
+.ob-archtime:hover { border-color: rgb(var(--divider)); }
+/* its pop-up: one short list, the time now in Lavender with a tick */
+.ob-archpick { display: grid; gap: 6px; margin-top: 16px; }
+.ob-archpick button { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 8px 16px; border: 1px solid var(--o-line); border-radius: 14px; background: var(--o-white); color: var(--o-ink); font-weight: 500; font-size: 14px; text-align: start; cursor: pointer; }
+.ob-archpick button:hover { background: var(--o-soft); }
+.ob-archpick button[aria-pressed="true"] { background: var(--o-brand-tint); border-color: var(--o-brand); font-weight: 700; }
+.ob-archpick svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--o-brand-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+/* why an order was deleted: on its card in the archive (two lines at most) and in its panel */
+.ob-why { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 0 0 12px; padding: 8px 12px; border-radius: 12px; background: var(--o-soft); font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .ob-archrow { flex-direction: column; align-items: stretch; } .ob-archtime { align-self: flex-start; } }
 .ob-field { width: 100%; height: 44px; border: 1px solid rgb(var(--control)); background: var(--o-white); border-radius: 12px; padding: 0 14px; font-size: 13.5px; outline: none; transition: border-color 0.2s, box-shadow 0.2s; color: var(--o-ink); }
 .ob-field:focus { border-color: var(--o-brand-ink); box-shadow: 0 0 0 3px rgb(var(--purple-text) / 0.18); }
 .ob-field[aria-invalid="true"] { border-color: var(--o-bad); }
 .ob-archq { max-width: 420px; }
 .ob-archgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 14px; }
 .ob-archgrid .ob-card { margin: 0; cursor: pointer; animation: none; padding: 12px; }
-.ob-archgrid .ob-card b.nm { display: block; margin: 4px 0 6px; font-weight: 600; }
+.ob-archgrid .ob-card { padding: 14px; border-radius: 18px; }
+.ob-archgrid .ob-card .who { display: flex; align-items: center; gap: 10px; min-height: 64px; margin: 10px 0 12px; }
+.ob-archgrid .ob-card b.nm { display: block; font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 0.15em; }
+.ob-archgrid .ob-card small { display: block; font-size: 12px; line-height: 1.6; color: var(--o-muted); }
+.ob-archgrid .ob-card .row2 { padding-top: 12px; border-top: 1px dashed rgb(var(--divider)); }
+/* the products' pictures, one over the other, fanning out when the card is pointed at */
+.ob-archgrid .pics { display: flex; flex: none; padding-inline-end: 2px; }
+.ob-archgrid .pics > * { box-shadow: 0 0 0 2px var(--o-white), 0 4px 10px -4px rgb(var(--dark) / 0.3); transition: transform 0.35s var(--o-spring); }
+.ob-archgrid .pics > * + * { margin-inline-start: -30px; }
+.ob-archgrid .pics > :nth-child(2) { transform: rotate(5deg); }
+.ob-archgrid .pics > :nth-child(3) { transform: rotate(-5deg); }
+.ob-archgrid .ob-card:is(:hover, :focus-visible) .pics > :first-child:not(:only-child) { transform: translateY(-2px) rotate(-6deg); }
+.ob-archgrid .ob-card:is(:hover, :focus-visible) .pics > :nth-child(2) { transform: translateY(-2px) rotate(9deg); }
+/* the month the orders under it were placed in */
+.ob-archmonth { display: flex; align-items: center; gap: 12px; margin: 26px 0 0; font-weight: 700; font-size: 14px; color: var(--o-brand-ink); }
+.ob-archmonth span { padding: 5px 13px; border-radius: 999px; background: var(--o-brand-tint); }
+.ob-archmonth::after { content: ""; flex: 1; height: 1px; background: var(--o-line); }
+.ob-archopen { flex: none; animation: obArchOpen 1s ease-in-out 0.25s 1 both; }
 .ob-archgrid .row2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .ob-back { font-weight: 600; font-size: 12px; color: var(--o-brand-ink); padding: 5px 10px; border-radius: 999px; border: 1px solid rgb(var(--lavender-tint)); background: var(--o-brand-tint); transition: background 0.2s; }
 .ob-back:hover { background: rgb(var(--lavender-tint)); }
 
-/* ---------- the manual order (wip/manual-order.js) ---------- */
+/* ---------- the manual order ---------- */
 .ob-mo { display: flex; flex-direction: column; gap: 14px; }
 .ob-mo-g { padding: 14px 16px 16px; background: var(--o-soft); border-radius: var(--o-r); }
 .ob-mo-g h3, .ob-mo-lbl { display: block; margin: 0 0 6px; font-weight: 600; font-size: 14px; color: var(--o-ink); }
@@ -249,25 +289,19 @@ button.ob-mo-x:hover { background: var(--o-line); color: var(--o-ink); }
 .ob-mo-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 2px; }
 .ob-mo-chips button { border: 1px solid var(--o-line); background: var(--o-white); border-radius: 999px; padding: 7px 13px; font-size: 13px; color: var(--o-ink); transition: border-color 0.25s var(--o-ease), background 0.25s var(--o-ease); }
 .ob-mo-chips button[aria-checked="true"] { border-color: var(--o-ink); box-shadow: inset 0 0 0 1px var(--o-ink); font-weight: 600; }
+.ob-mo-chips button:disabled > span { opacity: 0.5; }
 .ob-mo-chips button:disabled { color: var(--o-muted); cursor: not-allowed; background: transparent; }
-.ob-mo-chips small { font-size: 11px; color: var(--o-brand-ink); font-weight: 600; }
+.ob-mo-chips small { margin-inline-start: 6px; font-size: 11px; color: var(--o-brand-ink); font-weight: 600; }
 .ob-mo-two { display: grid; grid-template-columns: 1fr 120px; gap: 10px; }
 .ob-mo-note { margin: 8px 0 0; font-size: 12.5px; color: var(--o-muted); }
 .ob-mo-err { display: block; margin-top: 5px; font-size: 11.5px; color: var(--o-bad); }
 .ob-mo-sum { display: grid; gap: 6px; padding: 4px 2px 0; }
 
-/* ---------- the corner toasts (PARITY: use the shared <Toast> from the build-shared branch) ---------- */
-.ob-toasts { position: fixed; bottom: 22px; inset-inline-end: 22px; display: flex; flex-direction: column; gap: 10px; z-index: 130; pointer-events: none; }
-.ob-toast { background: var(--o-white); border: 1px solid var(--o-line); border-radius: var(--o-r); box-shadow: var(--o-shadow-lg); padding: 12px 16px; display: flex; gap: 12px; align-items: center; min-width: 260px; max-width: 380px; animation: obPop 0.6s var(--o-spring) both; pointer-events: auto; }
-.ob-toast .ic { width: 36px; height: 36px; border-radius: 10px; background: rgb(var(--emerald-tint)); color: var(--o-good); display: grid; place-items: center; font-weight: 700; flex: none; }
-.ob-toast.warn .ic { background: #fbeeec; color: var(--o-bad); }
-.ob-toast b { display: block; font-weight: 600; font-size: 13.5px; }
-.ob-toast small { display: block; font-size: 12px; color: var(--o-muted); margin-top: 1px; }
 /* a filter that is on: its button says so */
 .ob-btn--onf { border-color: var(--o-ink); }
 .ob-table td.ck, .ob-table th.ck { text-align: center; }
 .ob-tip > span { display: block; }
-@media (prefers-reduced-motion: reduce) { .ob-toast { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ob-archopen { animation: none !important; } .ob-archgrid .pics > * { transition: none; } }
 
 @keyframes obRise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes obPop { from { opacity: 0; transform: translateY(16px) scale(0.96); } }
@@ -281,3 +315,59 @@ button.ob-mo-x:hover { background: var(--o-line); color: var(--o-ink); }
 @media (prefers-reduced-motion: reduce) {
   .ob-reveal, .ob-card, .ob-filter, .ob-drawer, .ob-scrim, .ob-dlg, .ob-dlg .box, .ob-strip, .ob-strip .as-ic svg, .ob-col { animation: none !important; transition: none !important; }
 }
+
+/* ---------- return requests (components/OrderReturns.tsx, OrderReturnOpen.tsx), on the archive's cards ---------- */
+.ret-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); }
+.ret-grid .ret-card { display: flex; flex-direction: column; position: relative; overflow: hidden; animation: obRise 0.5s var(--o-ease) both; }
+/* the state's colour along the card's top edge */
+.ret-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: var(--ret, var(--o-line)); }
+.ret-card .row1, .ret-card .who { width: 100%; }
+.ret-card .row2 { margin-top: 12px; width: 100%; }
+.ret-card .row2 small { min-width: 0; }
+.ret-card .who > span:first-child { display: block; }
+.ret-requested { --ret: #f0b429; }
+.ret-accepted { --ret: rgb(var(--lavender)); }
+.ret-received { --ret: rgb(var(--royal)); }
+.ret-refunded { --ret: rgb(var(--emerald)); }
+.ret-refused { --ret: #e5a19b; }
+.ret-pill { background: var(--ret, var(--o-line)); color: var(--o-ink); }
+.ret-pill.ret-received { color: #fff; }
+.ret-track { display: flex; gap: 5px; width: 100%; }
+.ret-track i { flex: 1; height: 6px; border-radius: 99px; background: rgb(var(--silver)); }
+.ret-track i.on { background: var(--ret, var(--o-brand)); transform-origin: left; animation: retGrow 0.5s var(--o-ease) both; }
+html[dir="rtl"] .ret-track i.on { transform-origin: right; }
+.ret-track.off i.on { background: rgb(var(--divider)); }
+@keyframes retGrow { from { transform: scaleX(0); } }
+.ret-why { padding: 6px 11px; border-radius: 12px; background: var(--o-white); font-size: 12.5px; font-weight: 600; max-width: 48%; text-align: center; }
+.ret-note { margin: 12px 0 0; padding: 12px 14px; border-inline-start: 4px solid var(--o-brand); border-radius: 12px; background: var(--o-brand-tint); font-size: 13.5px; }
+.ret-note small { display: block; color: var(--o-muted); font-size: 12px; }
+.ret-note p { margin: 2px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.ret-photos { display: flex; gap: 10px; flex-wrap: wrap; }
+.ret-photos a { display: block; width: 104px; height: 104px; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px var(--o-line); transition: transform 0.3s var(--o-spring); }
+.ret-photos a:hover { transform: scale(1.04) rotate(-1.5deg); }
+.ret-photos img { width: 100%; height: 100%; object-fit: cover; }
+.ret-line { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--o-line); border-radius: 18px; background: var(--o-white); font-size: 13.5px; }
+.ret-line.on { border-color: var(--o-brand); background: var(--o-brand-tint); }
+.ret-line small { display: block; font-size: 12px; color: var(--o-muted); }
+.ret-line small.text-success { color: var(--o-good); }
+.ret-qty { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.ret-qty > span { min-width: 24px; text-align: center; font-weight: 700; }
+.ret-qty button { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgb(var(--control)); background: var(--o-white); font-size: 17px; line-height: 1; }
+.ret-qty button:disabled { opacity: 0.35; }
+.ret-area { height: auto; padding: 10px 14px; line-height: 1.6; resize: vertical; }
+.ret-money { margin-top: 20px; padding: 16px; border-radius: 18px; background: var(--o-brand-tint); display: grid; gap: 6px; }
+.ret-money h3 { font-weight: 700; font-size: 16px; }
+.ret-money p, .ret-money small { font-size: 12.5px; color: var(--o-muted); }
+.ret-money label, .ret-money .lb { margin-top: 8px; font-size: 13px; font-weight: 600; }
+.ret-amount { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.ret-amount input { width: 150px; font-size: 18px; font-weight: 700; }
+.ret-pays { display: flex; gap: 10px; }
+.ret-pays button { display: inline-flex; align-items: center; justify-content: center; min-width: 96px; height: 48px; padding: 0 14px; border-radius: 14px; border: 1px solid rgb(var(--control)); background: var(--o-white); }
+.ret-pays button[aria-checked="true"] { border-color: var(--o-brand-ink); box-shadow: 0 0 0 1px var(--o-brand-ink); }
+.ret-done { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 14px 16px; border-radius: 16px; background: rgb(var(--emerald-tint)); font-size: 15px; }
+.ret-except { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 10px; max-height: 260px; overflow: auto; padding: 3px; }
+.ret-except button { display: grid; justify-items: center; gap: 6px; padding: 8px 4px; border-radius: 16px; font-size: 12px; line-height: 1.35; border: 1px solid transparent; }
+.ret-except button span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ret-except button[aria-pressed="true"] { border-color: var(--o-bad); background: rgb(var(--neutral)); text-decoration: line-through; }
+.ret-except button[aria-pressed="true"] > :first-child { filter: grayscale(1); opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) { .ret-card, .ret-track i.on { animation: none !important; } .ret-photos a { transition: none; } }

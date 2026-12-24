@@ -1,6 +1,6 @@
 /* The "store not found" page (components/StoreNotice.tsx MissingPage, no store at the address): a big 404 whose 0 is a
-   magnifying glass looking at the dashed outline of a missing stall, and the one link «سجل متجرك الآن» drawn as a
-   raised Lavender key. The owner's brief Bastah-store-not-found-prompt.md (19 Dec 2026), its styles as given, with the
+   magnifying glass looking at the dashed outline of a missing stall, and the one link «سجّل متجرك الآن» drawn as a
+   raised Lavender key. The owner's brief (19 Dec 2026), its styles as given, with the
    colours taken from the tokens of app/globals.css. Only this page uses these classes. Light only. */
 .nf {
   container-type: inline-size;

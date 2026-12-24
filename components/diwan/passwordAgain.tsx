@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { askText } from "./dialogs";
 import { field } from "./ui";
+import { PASSWORD } from "../safe";
 
 /* The staff member's own password, typed again with a change that needs it (server/staffConfirm.ts passwordAgain):
    another member's password or 2-step code reset, a member's access taken away, a member added, a store suspended or
@@ -43,7 +44,7 @@ export function OwnPasswordField({ t, value, onChange }: { t: T; value: string; 
         type="password"
         dir="ltr"
         autoComplete="current-password"
-        maxLength={128}
+        maxLength={PASSWORD.max}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className={field}

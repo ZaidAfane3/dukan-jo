@@ -17,8 +17,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = `https://${SITE_HOST}`;
   /* Bastah's own public pages. A new public page at the top of the site (one robots.txt leaves open) is added here. */
   const home: MetadataRoute.Sitemap = [
-    { url: `${base}/`, changeFrequency: "weekly", priority: 1, alternates: { languages: { ar: `${base}/`, en: `${base}/en` } } },
-    { url: `${base}/en`, changeFrequency: "weekly", priority: 0.9, alternates: { languages: { ar: `${base}/`, en: `${base}/en` } } },
+    { url: `${base}/`, changeFrequency: "weekly", priority: 1, alternates: { languages: { ar: `${base}/`, en: `${base}/en`, "x-default": `${base}/` } } },
+    { url: `${base}/en`, changeFrequency: "weekly", priority: 0.9, alternates: { languages: { ar: `${base}/`, en: `${base}/en`, "x-default": `${base}/` } } },
     { url: `${base}/signup`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${base}/privacy`, changeFrequency: "yearly", priority: 0.3 },
     { url: `${base}/terms`, changeFrequency: "yearly", priority: 0.3 },
@@ -26,7 +26,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/your-store`, changeFrequency: "monthly", priority: 0.4 },
     /* the website's pages (components/site/sitePages.ts), each in Arabic and at its English twin under /en */
     ...SITE_PAGES.flatMap((p) => {
-      const languages = { ar: `${base}${p.path}`, en: `${base}${enPath(p.path)}` };
+      /* the same three the page itself names (pageLanguages) */
+      const languages = { ar: `${base}${p.path}`, en: `${base}${enPath(p.path)}`, "x-default": `${base}${p.path}` };
       return [
         { url: languages.ar, changeFrequency: "monthly" as const, priority: p.priority, alternates: { languages } },
         { url: languages.en, changeFrequency: "monthly" as const, priority: Math.round((p.priority - 0.1) * 10) / 10, alternates: { languages } },

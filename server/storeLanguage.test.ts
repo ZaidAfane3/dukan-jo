@@ -17,14 +17,14 @@ const both = { header: { storeLanguage: "both" } };
 
 describe("storeLangOf: the merchant's pages' rule (storeDesignLanguage)", () => {
   it("a store not live yet: the server's copy of the draft", async () => {
-    expect(await storeLangOf(rowsOf({ "seen-design-draft": { config: en } }), "a")).toBe("en");
+    expect(await storeLangOf(rowsOf({ "seen-design-draft": { kept: { config: en }, work: null, language: null } }), "a")).toBe("en");
     expect(await storeLangOf(rowsOf({ "seen-design-draft": { language: "en" } }), "a")).toBe("en");
     expect(await storeLangOf(rowsOf({}), "a")).toBe("ar");
   });
   it("a live store: its own design, whatever the draft says", async () => {
-    expect(await storeLangOf(rowsOf({ "seen-storefront": both, "seen-design-draft": { config: en } }), "a")).toBe("both");
+    expect(await storeLangOf(rowsOf({ "seen-storefront": both, "seen-design-draft": { kept: { config: en }, work: null, language: null } }), "a")).toBe("both");
     /* a design that can't be read: Arabic only, as before */
-    expect(await storeLangOf(rowsOf({ "seen-storefront": "{not json", "seen-design-draft": { config: en } }), "a")).toBe("ar");
+    expect(await storeLangOf(rowsOf({ "seen-storefront": "{not json", "seen-design-draft": { kept: { config: en }, work: null, language: null } }), "a")).toBe("ar");
   });
 });
 

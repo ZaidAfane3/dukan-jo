@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Nav";
-import { merchantMoney } from "@/components/moneyText";
+import { jodText } from "@/components/moneyText";
 import { useSiteLang } from "@/components/useSiteContent";
 import { PageCta, PageFaq, PageHero } from "./parts";
 import { PAYMENTS } from "./paymentsContent";
@@ -44,15 +44,23 @@ function PayPicker({ logo }: { logo: (k: Way) => React.ReactNode }) {
   const opts = useRef<Record<Way, HTMLSpanElement | null>>({ visa: null, ap: null, cliq: null, cod: null });
   const [hl, setHl] = useState<React.CSSProperties | null>(null);
 
-  /* the highlight sits on the chosen way, and moves with the window's size */
+  /* the highlight sits on the chosen way. It is measured from the box of the ways itself, and again whenever that box
+     changes (the page's styles or fonts arriving, the window's size): measured once, too early, it stood beside its way
+     until the choice moved (owner, 22 Dec 2026) */
   useLayoutEffect(() => {
+    const o = opts.current[sel];
+    const box = o?.parentElement;
+    if (!o || !box) return;
     const place = () => {
-      const o = opts.current[sel];
-      if (o) setHl({ width: o.offsetWidth, height: o.offsetHeight, transform: `translate(${o.offsetLeft}px,${o.offsetTop}px)` });
+      const b = box.getBoundingClientRect(), r = o.getBoundingClientRect();
+      setHl({ width: o.offsetWidth, height: o.offsetHeight, transform: `translate(${r.left - b.left - box.clientLeft}px,${r.top - b.top - box.clientTop}px)` });
     };
     place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
+    if (!("ResizeObserver" in window)) return;
+    const ro = new ResizeObserver(place);
+    ro.observe(box);
+    ro.observe(o);
+    return () => ro.disconnect();
   }, [sel]);
 
   /* the choice moving by itself while the card is on screen */
@@ -168,7 +176,7 @@ export function PaymentsPage() {
   const p = PAYMENTS;
   const r = p.report;
   const total = r.rows.reduce((a, x) => a + x.amount, 0);
-  const amount = (n: number) => (lang === "ar" ? `${merchantMoney(n)} ${r.currency.ar}` : `${merchantMoney(n)} ${r.currency.en}`);
+  const amount = (n: number) => jodText(n, lang, { fixed: true });
   const logo = (k: Way) => {
     if (k === "cod") return CASH;
     const l = LOGO[k];
@@ -200,12 +208,10 @@ export function PaymentsPage() {
                   <span className="pdash__lbl">{r.label[lang]}</span>
                 </div>
                 {/* everything under the title is the owner's printed receipt (16 Dec 2026: replaces the total, the split
-                    bar and the four rows); the amounts are still ./paymentsContent.ts's, and cash on delivery is the
-                    line waiting for confirmation */}
+                    bar and the four rows); the amounts are still ./paymentsContent.ts's */}
                 <PaymentsReceipt
                   dir={lang === "ar" ? "rtl" : "ltr"}
-                  rows={r.rows.map((x) => ({ kind: x.kind, name: r.names[x.kind][lang], amount: amount(x.amount), pending: x.kind === "cod" }))}
-                  stamp={r.toConfirm[lang]}
+                  rows={r.rows.map((x) => ({ kind: x.kind, name: r.names[x.kind][lang], amount: amount(x.amount) }))}
                   totalLabel={r.sub[lang]}
                   total={amount(total)}
                 />

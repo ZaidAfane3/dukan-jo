@@ -3,14 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
-import { merchantCall, onServer } from "./merchantApi";
-import { NOTIFY_CHANNELS, NOTIFY_EVENTS, OLD_LOCAL_KEY, fromOldLocal, fullNotifyPrefs, defaultNotifyPrefs, notifyLive, type NotifyChannel, type NotifyEvent, type NotifyPrefs } from "./notifyPrefs";
+import { merchantCall, onServer, type Said } from "./merchantApi";
+import { pageLocal } from "./pageStorage";
+import { whyRefused } from "./whyRefused";
+import { NOTIFY_CHANNELS, NOTIFY_EVENTS, LOCAL_KEY, fromLocal, fullNotifyPrefs, defaultNotifyPrefs, notifyLive, type NotifyChannel, type NotifyEvent, type NotifyPrefs } from "./notifyPrefs";
 import { usePrefs } from "./Prefs";
 import { bounceIfSuspended } from "./suspended";
 import { usePageTitle } from "./pageTitle";
 import { SET_ICONS, SettingsTop, TwoTone } from "./Settings";
 
-/* each event's two-tone icon at the start of its row (mock-up themes-account.js:733-734): new orders, the store, a star,
+/* each event's two-tone icon at the start of its row: new orders, the store, a star,
    the truck, a question, the alert badge, the empty box */
 const rowIcons: Record<NotifyEvent, keyof typeof SET_ICONS> = {
   newOrder: "orders",
@@ -37,7 +39,7 @@ const channelIcons: Record<NotifyChannel, React.ReactNode> = {
     </svg>
   ),
 };
-/* the switch columns: 120px and 140px, 62px each on a phone (mock-up themes-account.js:603, 613) */
+/* the switch columns: 120px and 140px, 62px each on a phone */
 const colW: Record<NotifyChannel, string> = { whatsapp: "w-[62px] sm:w-[120px]", email: "w-[62px] sm:w-[140px]" };
 
 /* Which events should reach him by email (and, later, by WhatsApp: each one has its own switch).
@@ -46,10 +48,9 @@ const colW: Record<NotifyChannel, string> = { whatsapp: "w-[62px] sm:w-[120px]",
    today can be flipped (notifyPrefs.ts notifyLive: new orders and the two stock alerts, by email). WhatsApp is not built,
    and customers can't send ratings or questions to Bastah yet, so those switches are shown off, can't be flipped and
    say "Coming soon"; what was saved for them before stays saved as it was. Each switch is saved as it is flipped (shown
-   at once, put back if the server refuses it). Choices this browser kept before that are handed to the server once, if
-   it has none yet, then forgotten here. In the tour (or signed out) nothing is sent: the choices stay in this browser's
-   storage, as before (the tour's storage is its own copy, demoSandbox.ts). The bell shows every event whatever he
-   chose here: it is his record of what happened. */
+   at once, put back if the server refuses it). In the tour (or signed out) nothing is sent: the choices stay in this
+   browser (the tour's own copy, pageStorage.ts), and are never taken for an account's. The bell shows every event
+   whatever he chose here: it is his record of what happened. */
 
 const rows: Record<"en" | "ar", Record<NotifyEvent, string>> = {
   en: {
@@ -109,7 +110,7 @@ const API = "/api/notification-prefs";
 
 function readLocal(): string | null {
   try {
-    return localStorage.getItem(OLD_LOCAL_KEY);
+    return pageLocal.getItem(LOCAL_KEY);
   } catch {
     return null;
   }
@@ -118,15 +119,7 @@ function readLocal(): string | null {
 /* kept in the shape the page always used: { whatsapp: [...], email: [...] } in the events' order */
 function writeLocal(p: NotifyPrefs) {
   try {
-    localStorage.setItem(OLD_LOCAL_KEY, JSON.stringify({ whatsapp: NOTIFY_EVENTS.map((e) => p[e].whatsapp), email: NOTIFY_EVENTS.map((e) => p[e].email) }));
-  } catch {
-    /* storage unavailable */
-  }
-}
-
-function forgetLocal() {
-  try {
-    localStorage.removeItem(OLD_LOCAL_KEY);
+    pageLocal.setItem(LOCAL_KEY, JSON.stringify({ whatsapp: NOTIFY_EVENTS.map((e) => p[e].whatsapp), email: NOTIFY_EVENTS.map((e) => p[e].email) }));
   } catch {
     /* storage unavailable */
   }
@@ -145,6 +138,8 @@ export function NotificationPrefs() {
   const [phase, setPhase] = useState<Phase>("loading");
   const [prefs, setPrefsState] = useState<NotifyPrefs>(defaultNotifyPrefs);
   const [status, setStatus] = useState<Status>(null);
+  /* the answer that did not keep the last switch: it says why */
+  const [refused, setRefused] = useState<Said>(null);
   const [attempt, setAttempt] = useState(0);
   const server = useRef(false);
   /* the switches as shown, for the saves queued behind each other */
@@ -176,7 +171,7 @@ export function NotificationPrefs() {
     let alive = true;
     server.current = onServer();
     if (!server.current) {
-      setPrefs(fromOldLocal(readLocal()) ?? defaultNotifyPrefs());
+      setPrefs(fromLocal(readLocal()) ?? defaultNotifyPrefs());
       setPhase("ready");
       return;
     }
@@ -186,21 +181,7 @@ export function NotificationPrefs() {
       if (!alive) return;
       if (r?.status === 401) void bounceIfSuspended();
       if (r?.status !== 200 || r.data.result !== "ok") return void setPhase("failed");
-      let loaded = fullNotifyPrefs(r.data.prefs);
-      /* what this browser kept before the choices lived on the server: handed over once, only while the server has none */
-      const raw = readLocal();
-      if (raw !== null) {
-        const old = fromOldLocal(raw);
-        if (old && r.data.saved !== true) {
-          const m = await merchantCall(API, "PUT", { prefs: old, first: true });
-          if (!alive) return;
-          /* not handed over: kept here for the next visit, and the page waits for the server rather than show a guess */
-          if (m?.status !== 200 || m.data.result !== "ok") return void setPhase("failed");
-          loaded = fullNotifyPrefs(m.data.prefs);
-        }
-        forgetLocal();
-      }
-      setPrefs(loaded);
+      setPrefs(fullNotifyPrefs(r.data.prefs));
       setPhase("ready");
     })();
     return () => {
@@ -235,6 +216,7 @@ export function NotificationPrefs() {
       if (r?.status === 401) void bounceIfSuspended();
       /* refused or offline: this switch goes back, unless he has flipped it again since */
       setPrefs((p) => (p[event][ch] === !was ? { ...p, [event]: { ...p[event], [ch]: was } } : p));
+      setRefused(r);
       show("failed");
     });
   };
@@ -247,11 +229,11 @@ export function NotificationPrefs() {
       <main data-lang-fade className="mx-auto max-w-[860px] px-5 py-8 md:px-10">
         <SettingsTop page="notif" />
 
-        {/* the mock-up's table card (themes-account.js:599-613): 28px corners, a thin line, rising in as the page opens */}
+        {/* the mock-up's table card: 28px corners, a thin line, rising in as the page opens */}
         <section className="overflow-hidden rounded-[28px] border border-fg/10 bg-card animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both]">
           <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-4 sm:px-[22px] sm:py-5">
             <p className="text-[13px] text-muted">{c.hint}</p>
-            {status === "failed" && <p role="alert" className="text-sm font-semibold text-rose-600">{c.failed}</p>}
+            {status === "failed" && <p role="alert" className="text-sm font-semibold text-rose-600">{whyRefused(lang, refused) || c.failed}</p>}
           </div>
 
           <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5 border-t border-fg/10 bg-soft px-3.5 py-[11px] text-[12.5px] font-semibold text-muted sm:gap-2 sm:px-[22px]">
@@ -291,7 +273,7 @@ export function NotificationPrefs() {
           ) : (
             <ul aria-busy={phase === "loading"}>
               {phase === "loading" && <li className="sr-only" role="status">{c.loading}</li>}
-              {/* the delivery company rating row was removed on the owner's word (16 Dec 2026); its id stays in NOTIFY_EVENTS
+              {/* the delivery company rating has no row (owner, 16 Dec 2026); its id stays in NOTIFY_EVENTS
                   because saved choices use it */}
               {NOTIFY_EVENTS.filter((e) => e !== "shippingRating").map((event, i) => (
                 /* rows fade in one after another, 0.04s apart, and shade on hover */
@@ -321,9 +303,7 @@ export function NotificationPrefs() {
                         </span>
                       </span>
                     ) : (
-                      /* the mock-up's switch: Lavender when on (its Liquid Glass switch, wip/glass-switch.js), 42 by 24, the knob
-                         springs across.
-                         PARITY: use <Switch> (the shared glass switch, build-shared-2026-12-13) once merged. */
+                      /* the mock-up's switch: Lavender when on, 42 by 24, the knob springs across */
                       <label key={ch} className={`grid ${colW[ch]} cursor-pointer place-items-center`}>
                         <input type="checkbox" role="switch" checked={prefs[event][ch]} onChange={() => toggle(event, ch)} className="peer sr-only" aria-label={`${labels[event]}: ${c[ch]}`} />
                         <span aria-hidden className="relative h-6 w-[42px] rounded-full bg-dk-line transition-colors duration-300 peer-checked:bg-ink peer-focus-visible:shadow-[0_0_0_3px_rgb(var(--primary)/.3)] peer-checked:[&>span]:translate-x-[18px] rtl:peer-checked:[&>span]:-translate-x-[18px]">

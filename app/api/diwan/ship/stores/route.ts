@@ -1,8 +1,9 @@
 import { cleanSetting, SETTING_DEFAULTS, shipCityOf, type BastahShip } from "@/components/diwan/platformSettings";
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
-import { ORDERS_SQL, prepareShops, REAL_STORE_ORDER, shopListSql, STATUS_SQL } from "@/server/shops";
+import { ORDERS_SQL, prepareShops, shopListSql, STATUS_SQL } from "@/server/shops";
 import { staffRoute } from "@/server/staff";
+import { REAL_STORE_ORDER } from "@/server/orderSql";
 
 export const dynamic = "force-dynamic";
 

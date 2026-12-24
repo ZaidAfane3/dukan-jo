@@ -1,11 +1,12 @@
 import type { NextRequest } from "next/server";
 import { sanitizeDesign } from "@/components/safeDesign";
-import { cleanBi, LISTING_LIMITS, themeIdOk } from "@/components/themeListing";
+import { cleanBi, LISTING_LIMITS, listingProblem, themeIdOk } from "@/components/themeListing";
 import { answer, readJson } from "@/server/auth";
 import { readListings } from "@/server/catalog";
 import { db } from "@/server/db";
 import { audit, staffRoute } from "@/server/staff";
 import { plainParams } from "@/server/crypto";
+import { stillThere } from "@/server/onceKey";
 import { adoptPlatformMedia } from "@/server/media";
 
 export const dynamic = "force-dynamic";
@@ -30,10 +31,12 @@ export const GET = staffRoute("marketplace", async () => {
 });
 
 /** A new theme, made from a copy of a design: { id, name: {en, ar}, design }. It starts hidden (only staff see it), free, at the end of
-    the list. Answers "ok", "invalid", "taken" (the code name is used). */
+    the list. Answers "ok", "invalid" (a name over its limit: with the field and the limit), "taken" (the code name is used). */
 export const POST = staffRoute("marketplace", async (req: NextRequest, me) => {
   const body = await readJson(req, MAX);
   const id = body?.id;
+  const over = listingProblem({ name: body?.name });
+  if (over) return answer({ result: "invalid", ...over }, 400);
   const name = cleanBi(body?.name, LISTING_LIMITS.name);
   const design = body?.design && typeof body.design === "object" && !Array.isArray(body.design) ? sanitizeDesign(body.design) : null;
   if (!themeIdOk(id) || !name || !design || !Array.isArray(design.sections)) return answer({ result: "invalid" }, 400);
@@ -48,4 +51,4 @@ export const POST = staffRoute("marketplace", async (req: NextRequest, me) => {
   await adoptPlatformMedia(await db(), JSON.stringify(design));
   await audit(req, me.id, "theme.create", { type: "theme", id }, null, { name: name.en || name.ar });
   return answer({ result: "ok", id });
-});
+}, stillThere("catalog_themes"));

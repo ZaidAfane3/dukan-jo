@@ -1,4 +1,4 @@
-import { cleanLine, emailOf, isWeakPassword, visibleLength } from "../safe";
+import { cleanLine, emailOf, isWeakPassword, PASSWORD, visibleLength } from "../safe";
 
 /* The rules for a staff member's details, shared by the sign-in page, the staff page and their routes. Staff passwords are
    longer than merchants' (they open every shop). */
@@ -7,7 +7,7 @@ import { cleanLine, emailOf, isWeakPassword, visibleLength } from "../safe";
    (server/staffSignin.ts; the authenticator app it replaced, and its switch, are gone since 2026-11-22). */
 
 export const STAFF_PASSWORD_MIN = 10;
-export const STAFF_PASSWORD_MAX = 128;
+export const STAFF_PASSWORD_MAX = PASSWORD.max;
 export const STAFF_NAME_MAX = 60;
 
 /* "common": easy to guess (only digits, a run such as 1234567890, a common word; safe.ts isWeakPassword) */

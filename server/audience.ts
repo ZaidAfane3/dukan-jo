@@ -9,11 +9,11 @@ export function cleanWhen(v: unknown): Date | null | undefined {
   if (v === null || v === undefined || v === "") return null;
   if (typeof v !== "string" || v.length > 40) return undefined;
   const d = new Date(v);
-  return Number.isNaN(d.getTime()) || d.getFullYear() < 2020 || d.getFullYear() > 2100 ? undefined : d;
+  return Number.isNaN(d.getTime()) || d.getUTCFullYear() < 2020 || d.getUTCFullYear() > 2100 ? undefined : d;
 }
 
 /** Who it is for, as Diwan's pickers send it: every store, the stores that sign up while it is out ("new stores": made at
-    or after its start), or chosen stores (checked to exist). Null when it is none of these: Bastah has no plans, so
+    or after its start), or chosen stores (checked to exist). Null when it is none of these: there is no audience by plan, so
     "stores on chosen plans" is not an option. Shared by announcements, pop-ups and pages. */
 export async function cleanAudience(v: unknown): Promise<Audience | null> {
   const aud = v && typeof v === "object" ? (v as Record<string, unknown>) : null;

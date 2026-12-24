@@ -1,9 +1,12 @@
 import type { QueryResultRow } from "pg";
 import { NextResponse, type NextRequest } from "next/server";
 import { imageSize, isComplete, MAX_PIXELS, MAX_SIDE, TICKET_PICTURE_BYTES } from "@/components/safe";
-import { answer, currentAccount, guarded, sameOrigin, tooManyFor } from "./auth";
+import { accountBusy, answer, currentAccount, guarded, isChange, otherAccount, sameOrigin, signedOut, type SessionAccount } from "./auth";
 import { lookupKeys, seal } from "./crypto";
+import { onceByKey, type Still } from "./onceKey";
 import { db } from "./db";
+import { foldLike, foldSql } from "./foldSql";
+import { latin } from "@/components/digits";
 import { storageFull } from "./media";
 import { stripMetadata } from "./mediaBytes";
 import { ownValue } from "@/components/ownValue";
@@ -21,6 +24,11 @@ export type MerchantStatus = "open" | "reply" | "solved" | "closed";
 export const merchantStatus = (s: string): MerchantStatus =>
   s === "waiting_merchant" ? "reply" : s === "resolved" ? "solved" : s === "closed" ? "closed" : "open";
 
+/** The ticket's last activity as the merchant sees it, as SQL: its newest message that is not internal, or staff's last
+    change of the status he sees. tickets.updated_at also moves with internal notes, priority and assignee: Diwan's only. */
+export const merchantActivitySql = (t: string) =>
+  `GREATEST(${t}.created_at, ${t}.status_seen_at, (SELECT max(m.created_at) FROM ticket_messages m WHERE m.ticket_id = ${t}.id AND NOT m.internal))`;
+
 /** A ticket number from the URL (1001 or #1001), or null */
 export function ticketNumber(v: string | undefined): number | null {
   let text = v ?? "";
@@ -37,8 +45,8 @@ export function ticketNumber(v: string | undefined): number | null {
 /* ---------------- pictures ---------------- */
 
 /* the pages' pickers keep to the same number (components/safe.ts imageRules.ticket) */
-export const PICTURE_BYTES = TICKET_PICTURE_BYTES;
-export const PICTURES_MAX = 5;
+const PICTURE_BYTES = TICKET_PICTURE_BYTES;
+const PICTURES_MAX = 5;
 type Mime = "image/jpeg" | "image/png" | "image/webp";
 export type Picture = { data: string; mime: Mime; bytes: number };
 
@@ -81,7 +89,7 @@ export function checkPictures(v: unknown): Picture[] | null {
    sent in the last 30 days, 50 MB (counted before encryption). Plenty for real tickets (the page shrinks each picture,
    usually to a few hundred KB), while one account can't pour gigabytes in. Above it the platform's own ceiling
    applies (server/media.ts storageFull), counted at the size the database really keeps (about 1.8 times bigger). */
-export const ACCOUNT_PICTURE_BYTES = 50_000_000;
+const ACCOUNT_PICTURE_BYTES = 50_000_000;
 const PICTURE_DAYS = 30;
 
 /** Whether an account may keep these pictures now: "ok", "full" (its 30-day ceiling) or "space" (the platform has no
@@ -185,28 +193,39 @@ export async function inTransaction<T>(fn: (client: { query: (sql: string, param
 
 export type Merchant = { id: string; email: string; name: string };
 
-/** Wraps a merchant route: signed in, and (for changes) from Bastah's own pages. Database errors become a 503. */
-export function merchantRoute(fn: (req: NextRequest, me: Merchant, ctx: { params: Record<string, string> }) => Promise<NextResponse>) {
+/** The account a merchant's route works for, or the refusal: signed in, within the merchant routes' ceiling, and for
+    changes: from Bastah's own pages, for the account the page shows (409 "other-account") */
+export async function merchantAsking(r: NextRequest): Promise<SessionAccount | NextResponse> {
+  const change = isChange(r);
+  if (change && !sameOrigin(r)) return answer({ result: "forbidden" }, 403);
+  const a = await currentAccount(r);
+  if (!a) return signedOut(r);
+  if (change && otherAccount(r, a)) return answer({ result: "other-account" }, 409);
+  if (accountBusy(a.id, r)) return answer({ result: "slow-down" }, 429);
+  return a;
+}
+
+/** Wraps a merchant route: its checks (merchantAsking), and a change done once per request key (server/onceKey.ts, `still`
+    too). Database errors become a 503. */
+export function merchantRoute(fn: (req: NextRequest, me: Merchant, ctx: { params: Record<string, string> }) => Promise<NextResponse>, still?: Still<Merchant>) {
   /* Next 16 hands a route its URL parts as a promise; the routes inside get them already read */
   return async (req: NextRequest, ctx?: { params?: Promise<Record<string, string>> }) =>
     guarded(async (r: NextRequest) => {
-      if (r.method !== "GET" && r.method !== "HEAD" && !sameOrigin(r)) return answer({ result: "forbidden" }, 403);
-      const a = await currentAccount(r);
-      if (!a) return answer({ result: "signed-out" }, 401);
-      /* a ceiling per account for every merchant route, far above what the pages ask for */
-      if (tooManyFor(`merchant:${a.id}`, 600, 10)) return answer({ result: "slow-down" }, 429);
-      return fn(r, { id: a.id, email: a.email, name: a.name }, { params: (await ctx?.params) ?? {} });
+      const a = await merchantAsking(r);
+      if (a instanceof NextResponse) return a;
+      const params = (await ctx?.params) ?? {};
+      const me = { id: a.id, email: a.email, name: a.name };
+      return onceByKey(`acct:${a.id}`, r, () => fn(r, me, { params }), still && ((kept) => still(JSON.parse(kept), me, params, r)));
     })(req);
 }
 
-/** A LIKE pattern that matches the text as typed (its % and _ are not wildcards) */
-export const likeOf = (s: string) => `%${s.replace(/[\u0000-\u001f\u007f]/g, "").replace(/[\\%_]/g, (c) => "\\" + c)}%`;
-
 /* ---------------- Diwan's lists ---------------- */
 
-export const PAGE_SIZE = 25;
+const PAGE_SIZE = 25;
+/* a Pro store's open ticket comes first (app/api/tickets sets plan_priority), until staff lower its priority or close it */
+const PLAN_FIRST = `(t.plan_priority AND t.priority IN ('high', 'urgent') AND t.status NOT IN ('resolved', 'closed')) DESC`;
 const SORTS: Record<string, string> = {
-  updated: "t.updated_at DESC",
+  updated: `${PLAN_FIRST}, t.updated_at DESC`,
   created: "t.created_at DESC",
   priority: "CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, t.updated_at DESC",
 };
@@ -231,11 +250,11 @@ export async function listTickets(sp: URLSearchParams, kinds: string[], staffId:
   if (/^\d{1,18}$/.test(shop)) where.push(`t.account_id = ${p(shop)}`);
   const q = (sp.get("q") ?? "").trim().slice(0, 100);
   if (q) {
-    const num = /^#?\d{1,12}$/.test(q) ? Number(q.replace("#", "")) : null;
-    const like = p(likeOf(q));
+    const num = /^#?\d{1,12}$/.test(latin(q)) ? Number(latin(q).replace("#", "")) : null;
+    const like = p(foldLike(q));
     const [e, m] = lookupKeys(q);
     /* emails, mobiles and subjects are encrypted: an email or mobile is found only when typed in full */
-    where.push(`(s.name ILIKE ${like} OR s.slug ILIKE ${like} OR a.email_hash = ${p(e)} OR a.phone_hash = ${p(m)}${num ? ` OR t.number = ${p(num)}` : ""})`);
+    where.push(`(${foldSql("s.name")} LIKE ${like} OR s.slug LIKE ${like} OR a.email_hash = ${p(e)} OR a.phone_hash = ${p(m)}${num ? ` OR t.number = ${p(num)}` : ""})`);
   }
   const base = `FROM tickets t JOIN accounts a ON a.id = t.account_id LEFT JOIN shops s ON s.account_id = t.account_id`;
   const pool = await db();

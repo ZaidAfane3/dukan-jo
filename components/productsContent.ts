@@ -1,5 +1,11 @@
 import type { Lang } from "./content";
+import { arCount, arFew, arManyAt, countNum, arProducts } from "./arCount";
 import type { ProductKind } from "./safeOrder";
+
+/* a count of products as the subject («حُذف منتجان»), and after a word that governs it («حذف منتجين») */
+const arProductsObject = (n: number) => arCount(n, { one: "منتج واحد", two: "منتجين", few: "منتجات", many: "منتجًا" });
+
+const arPieces = (n: number) => arCount(n, { one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" });
 
 export type FilterKey =
   | "all"
@@ -42,7 +48,6 @@ type Copy = {
   newProduct: string;
   searchPh: string;
   filters: Record<FilterKey, string>;
-  currency: string;
   empty: string;
   emptyHint: string;
   noMatch: string;
@@ -51,6 +56,8 @@ type Copy = {
   pickOne: string;
   sort: string;
   sorts: string[];
+  /* the button that shows the checkboxes */
+  select: string;
   selectAll: string;
   refresh: string;
   deleteSelected: string;
@@ -90,12 +97,13 @@ type Copy = {
   /* a rate the product has that Bastah took off Diwan's list: the form moved it to the standard rate, which its orders use */
   vatGone: (rate: string, standard: string) => string;
   category: string;
-  categoryPh: string;
   catHint: string;
   costAbove: string;
   catNewPh: string;
   catAdd: string;
   catNone: string;
+  /* more categories picked, or typed, than a product may have */
+  catFull: (max: number) => string;
   catRemove: string;
   /* the small grey word after a heading that is not required */
   optional: string;
@@ -119,11 +127,11 @@ type Copy = {
   shipping: string;
   shippingHint: string;
   stock: string;
-  quantity: string;
   quantityHint: string;
-  /* the unit after a count of pieces: in the list and the quantity boxes ("pcs"), and after a total ("pieces") */
+  /* the unit beside a quantity box ("pcs"), and a count of pieces: in the list ("5 pcs"), and a total ("5 pieces") */
   piece: string;
-  piecesWord: string;
+  pcs: (n: number) => string;
+  pieces: (n: number) => string;
   alerts: string;
   /* the section's own switch: this product's notifications on or off */
   alertsSwitch: string;
@@ -148,15 +156,11 @@ type Copy = {
   errName: string;
   errPrice: string;
   priceZero: string;
-  discardAsk: string;
-  discardYes: string;
   errSale: string;
   errImages: string;
   imagesUploading: string;
   imageBroken: string;
   errQuantity: string;
-  unlimited: string;
-  unlimitedHint: string;
   unlimitedShort: string;
   /* in the list (and a size row), for a product with none left */
   soldOut: string;
@@ -174,13 +178,12 @@ type Copy = {
   otherCategory: string;
   requiredNote: string;
   untitled: string;
-  inStock: string;
   noPrice: string;
   edit: string;
   restore: string;
   deletedNote: string;
   deleteForever: string;
-  foreverAsk: string;
+  foreverAsk: (n: number) => string;
   /* the links of the store design that stop showing (menu test #5) */
   linksLost: (names: string[], count: number) => string;
   linksAsk: string;
@@ -189,7 +192,6 @@ type Copy = {
   hideAsk: (n: number) => string;
   hideAnyway: string;
   foreverYes: string;
-  unsavedPhoto: string;
   /* the note at the bottom after a change (UndoToast.tsx), in the mock-up's words */
   undoBin: (n: number) => string;
   undoRestored: (n: number) => string;
@@ -228,7 +230,6 @@ export const productsCopy: Record<Lang, Copy> = {
       instagram: "From Instagram",
       deleted: "Deleted products",
     },
-    currency: "JOD",
     empty: "No products yet",
     emptyHint: "Add your first product and it will show up in your store.",
     noMatch: "No products match your search",
@@ -236,6 +237,7 @@ export const productsCopy: Record<Lang, Copy> = {
     pickOne: "Select a product to edit it, or add a new one",
     sort: "Sort",
     sorts: ["Newest first", "Name", "Price: low to high", "Price: high to low"],
+    select: "Select",
     selectAll: "Select all",
     refresh: "Refresh",
     deleteSelected: "Delete selected",
@@ -271,12 +273,12 @@ export const productsCopy: Record<Lang, Copy> = {
     vatHint: "Your prices include the tax. Each order keeps the rate it was sold at.",
     vatGone: (rate, standard) => `${rate}% is no longer offered: the standard ${standard}% is used`,
     category: "Category",
-    categoryPh: "For example: Clothing",
-    catHint: "Optional. Pick one or more of your categories, or make a new one. Your store uses them in its menu and filters, and shows products without one under Other. A category a product uses can't be deleted.",
+    catHint: "Optional. Pick one or more of your categories, or make a new one. Your store uses them in its menu and filters, and shows products without one under Other. To delete a category a product uses, open Categories.",
     costAbove: "The cost is higher than the price: you lose money on every sale",
     catNewPh: "e.g. Men, Women, Boys, Girls",
     catAdd: "Add",
     catNone: "No categories yet. Add your first one below.",
+    catFull: (max) => `Up to ${max} categories for a product. Unpick one to add another.`,
     catRemove: "Remove this category",
     optional: "(optional)",
     brand: "Brand",
@@ -298,10 +300,10 @@ export const productsCopy: Record<Lang, Copy> = {
     shipping: "Needs shipping",
     shippingHint: "Turn off for digital products and services.",
     stock: "Quantity",
-    quantity: "Available quantity",
     quantityHint: "The number of pieces you have in stock. It goes down by itself with every order from your store.",
     piece: "pcs",
-    piecesWord: "pieces",
+    pcs: (n) => (n === 1 ? "1 piece" : `${countNum(n)} pcs`),
+    pieces: (n) => (n === 1 ? "1 piece" : `${countNum(n)} pieces`),
     alerts: "Alerts",
     alertsSwitch: "Notifications for this product",
     alertsSwitchHint: "Turn them off if you don't want notifications about this product.",
@@ -319,19 +321,15 @@ export const productsCopy: Record<Lang, Copy> = {
     delete: "Delete product",
     deleteAsk: "Delete this product? You can restore it from Deleted products.",
     deleteYes: "Yes, delete",
-    bulkAsk: (n) => `Delete ${n} products? You can restore them from Deleted products.`,
+    bulkAsk: (n) => `Delete ${countNum(n)} products? You can restore them from Deleted products.`,
     errName: "Enter the product name",
     errPrice: "Enter a price from 0 to 1,000,000 JOD",
     priceZero: "The price is zero. Is this product free?",
-    discardAsk: "You have changes that are not saved. Leave without saving?",
-    discardYes: "Yes",
     errSale: "The discounted price must be lower than the price",
     errImages: "Add at least one product photo. Customers need to see what they are buying.",
     imagesUploading: "Wait for the photo to finish uploading, then save.",
     imageBroken: "This photo could not be loaded. Remove it and upload it again.",
     errQuantity: "Enter how many you have (up to 999), or choose Unlimited quantity.",
-    unlimited: "Unlimited quantity",
-    unlimitedHint: "For products you can always make or order again. They never sell out in your store.",
     unlimitedShort: "Unlimited",
     soldOut: "Sold out",
     deletedTag: "Deleted",
@@ -345,30 +343,27 @@ export const productsCopy: Record<Lang, Copy> = {
     otherCategory: "Other",
     requiredNote: "Fields with * must be filled",
     untitled: "Untitled product",
-    inStock: "in stock",
     noPrice: "No price",
     edit: "Edit product",
     restore: "Restore product",
     deletedNote: "This product is deleted. Restore it to bring it back with all its details.",
     deleteForever: "Delete permanently",
-    foreverAsk: "Delete this product for good? It cannot be restored.",
+    foreverAsk: (n) => (n === 1 ? "Delete this product for good? It cannot be restored." : `Delete ${countNum(n)} products for good? They cannot be restored.`),
     linksLost: (names, count) => `Your store design links here${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : ""}${count > names.length ? (names.length ? ` and ${count - names.length} more` : ` (${count === 1 ? "1 link" : `${count} links`})`) : ""}. Customers won't see ${count === 1 ? "that link" : "those links"} in the menus any more, and buttons will show all the products. Change them in the store designer.`,
     linksAsk: "Save this product?",
     saveAnyway: "Save anyway",
-    hideAsk: (n) => (n === 1 ? "Hide this product?" : `Hide ${n} products?`),
+    hideAsk: (n) => (n === 1 ? "Hide this product?" : `Hide ${countNum(n)} products?`),
     hideAnyway: "Hide anyway",
     foreverYes: "Yes, delete for good",
-    unsavedPhoto: "Photos are not saved with the product in this prototype",
-    undoBin: (n) => (n === 1 ? "Product deleted" : `${n} products deleted`),
-    undoRestored: (n) => (n === 1 ? "Product restored" : `${n} products restored`),
+    undoBin: (n) => (n === 1 ? "Product deleted" : `${countNum(n)} products deleted`),
+    undoRestored: (n) => (n === 1 ? "Product restored" : `${countNum(n)} products restored`),
     showSelected: "Show",
-    noPriceStaysHidden: (n) => (n === 1 ? "1 without a price stays hidden" : `${n} without a price stay hidden`),
+    noPriceStaysHidden: (n) => (n === 1 ? "1 without a price stays hidden" : `${countNum(n)} without a price stay hidden`),
     hideSelected: "Hide",
-    undoHidden: (n) => (n === 1 ? "Product hidden from your store" : `${n} products hidden from your store`),
-    undoShown: (n) => (n === 1 ? "Product shown on your store" : `${n} products shown on your store`),
-    /* PARITY: the shared toast shows the name on its own line under «Saved»; until then it follows the title */
+    undoHidden: (n) => (n === 1 ? "Product hidden from your store" : `${countNum(n)} products hidden from your store`),
+    undoShown: (n) => (n === 1 ? "Product shown on your store" : `${countNum(n)} products shown on your store`),
     undoSaved: (name) => `Saved · ${name}`,
-    undoForever: (n) => `${n} deleted for good`,
+    undoForever: (n) => (n === 1 ? "Product deleted for good" : `${countNum(n)} products deleted for good`),
     undoCat: (c) => `Category “${c}” removed`,
   },
   ar: {
@@ -387,13 +382,12 @@ export const productsCopy: Record<Lang, Copy> = {
       soldOut: "منتجات نفدت",
       forSale: "منتجات للبيع",
       uncategorized: "منتجات بلا تصنيف (تظهر تحت أخرى)",
-      shipping: "منتجات تتطلب شحن",
+      shipping: "منتجات تتطلب شحنًا",
       nearSoldOut: "منتجات قاربت على النفاد",
       noDescription: "منتجات بدون وصف",
       instagram: "من إنستغرام",
       deleted: "منتجات محذوفة",
     },
-    currency: "د.أ",
     empty: "لا توجد منتجات بعد",
     emptyHint: "أضف أول منتج لك وسيظهر في متجرك.",
     noMatch: "لا توجد منتجات مطابقة لبحثك",
@@ -401,6 +395,7 @@ export const productsCopy: Record<Lang, Copy> = {
     pickOne: "اختر منتجًا لتعديله، أو أضف منتجًا جديدًا",
     sort: "ترتيب",
     sorts: ["الأحدث أولًا", "الاسم", "السعر: من الأقل", "السعر: من الأعلى"],
+    select: "تحديد",
     selectAll: "تحديد الكل",
     refresh: "تحديث",
     deleteSelected: "حذف المحدد",
@@ -436,12 +431,12 @@ export const productsCopy: Record<Lang, Copy> = {
     vatHint: "أسعارك شاملة الضريبة. يحفظ كل طلب النسبة التي بيع بها.",
     vatGone: (rate, standard) => `نسبة ${rate}% لم تعد متاحة، تُستخدم النسبة الأساسية ${standard}%`,
     category: "التصنيف",
-    categoryPh: "مثال: ملابس",
-    catHint: "اختياري. اختر تصنيفًا أو أكثر من تصنيفاتك، أو أنشئ تصنيفًا جديدًا. يستخدمها متجرك في القائمة والفلاتر، ويعرض المنتجات التي بلا تصنيف تحت «أخرى». لا يمكن حذف تصنيف يستخدمه منتج.",
+    catHint: "اختياري. اختر تصنيفًا أو أكثر من تصنيفاتك، أو أنشئ تصنيفًا جديدًا. يستخدمها متجرك في القائمة والفلاتر، ويعرض المنتجات التي بلا تصنيف تحت «أخرى». لحذف تصنيف يستخدمه منتج، افتح «التصنيفات».",
     costAbove: "سعر التكلفة أعلى من سعر البيع، ستخسر في كل بيعة",
     catNewPh: "مثال: رجالي، نسائي، أولاد، بنات",
     catAdd: "إضافة",
     catNone: "لا توجد تصنيفات بعد. أضف أول تصنيف بالأسفل.",
+    catFull: (max) => `حتى ${arCount(max, { one: "تصنيف واحد", two: "تصنيفين", few: "تصنيفات", many: "تصنيفًا" })} للمنتج. أزل واحدًا لتضيف غيره.`,
     catRemove: "حذف هذا التصنيف",
     optional: "(اختياري)",
     brand: "العلامة التجارية",
@@ -463,10 +458,10 @@ export const productsCopy: Record<Lang, Copy> = {
     shipping: "يتطلب شحنًا",
     shippingHint: "أوقفه للمنتجات الرقمية والخدمات.",
     stock: "الكميات",
-    quantity: "الكمية المتوفرة",
     quantityHint: "عدد القطع الموجودة لديك في المخزون. تنقص تلقائيًا مع كل طلب من متجرك.",
     piece: "قطعة",
-    piecesWord: "قطعة",
+    pcs: (n) => arPieces(n),
+    pieces: (n) => arPieces(n),
     alerts: "الإشعارات",
     alertsSwitch: "إشعارات هذا المنتج",
     alertsSwitchHint: "أوقفها إن كنت لا تريد إشعارات عن هذا المنتج.",
@@ -484,19 +479,15 @@ export const productsCopy: Record<Lang, Copy> = {
     delete: "حذف المنتج",
     deleteAsk: "هل تريد حذف هذا المنتج؟ يمكنك استعادته من المنتجات المحذوفة.",
     deleteYes: "نعم، احذف",
-    bulkAsk: (n) => `هل تريد حذف ${n} من المنتجات؟ يمكنك استعادتها من المنتجات المحذوفة.`,
+    bulkAsk: (n) => `هل تريد حذف ${arProductsObject(n)}؟ يمكنك ${n === 2 ? "استعادتهما" : "استعادتها"} من المنتجات المحذوفة.`,
     errName: "أدخل اسم المنتج",
     errPrice: "أدخل سعرًا من 0 إلى 1,000,000 دينار",
     priceZero: "السعر صفر، هل المنتج مجاني؟",
-    discardAsk: "لديك تعديلات لم تُحفظ. هل تريد الخروج دون حفظ؟",
-    discardYes: "نعم",
     errSale: "يجب أن يكون السعر بعد الخصم أقل من السعر",
     errImages: "أضف صورة واحدة للمنتج على الأقل، ليرى العملاء ما يشترونه.",
     imagesUploading: "انتظر حتى ينتهي رفع الصورة، ثم احفظ.",
     imageBroken: "تعذّر تحميل هذه الصورة. احذفها وارفعها من جديد.",
     errQuantity: "أدخل الكمية المتوفرة لديك (حتى 999)، أو اختر «كمية غير محدودة».",
-    unlimited: "كمية غير محدودة",
-    unlimitedHint: "للمنتجات التي يمكنك دائمًا صنعها أو طلبها من جديد. لا تنفد أبدًا في متجرك.",
     unlimitedShort: "غير محدود",
     soldOut: "نفد",
     deletedTag: "محذوف",
@@ -510,36 +501,34 @@ export const productsCopy: Record<Lang, Copy> = {
     otherCategory: "أخرى",
     requiredNote: "الحقول التي عليها * مطلوبة",
     untitled: "منتج بدون اسم",
-    inStock: "متوفر",
     noPrice: "بدون سعر",
     edit: "تعديل المنتج",
     restore: "استعادة المنتج",
     deletedNote: "هذا المنتج محذوف. استعده ليعود بكل تفاصيله.",
     deleteForever: "حذف نهائي",
-    foreverAsk: "هل تريد حذف المنتج نهائيًا؟ لا يمكن استعادته بعد ذلك.",
-    linksLost: (names, count) => `تصميم متجرك فيه روابط إلى هنا${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}${count > names.length ? (names.length ? ` و${count - names.length} غيرها` : ` (${count === 1 ? "رابط واحد" : `${count} روابط`})`) : ""}. لن يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"} في القوائم بعد الآن، وستعرض الأزرار كل المنتجات. غيّرها من مصمم المتجر.`,
+    foreverAsk: (n) => (n === 1 ? "هل تريد حذف المنتج نهائيًا؟ لا يمكن استعادته بعد ذلك." : `هل تريد حذف ${arProductsObject(n)} نهائيًا؟ لا يمكن ${n === 2 ? "استعادتهما" : "استعادتها"} بعد ذلك.`),
+    linksLost: (names, count) => `تصميم متجرك فيه روابط إلى هنا${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : ""}${count > names.length ? (names.length ? ` و${count - names.length} غيرها` : ` (${arCount(count, { one: "رابط واحد", two: "رابطان", few: "روابط", many: "رابطًا" })})`) : ""}. لن يرى العملاء ${count === 1 ? "هذا الرابط" : "هذه الروابط"} في القوائم بعد الآن، وستعرض الأزرار كل المنتجات. غيّرها من مصمّم المتجر.`,
     linksAsk: "هل تريد حفظ هذا المنتج؟",
     saveAnyway: "احفظ على أي حال",
-    hideAsk: (n) => (n === 1 ? "هل تريد إخفاء هذا المنتج؟" : `هل تريد إخفاء ${n} من المنتجات؟`),
+    hideAsk: (n) => (n === 1 ? "هل تريد إخفاء هذا المنتج؟" : `هل تريد إخفاء ${arProductsObject(n)}؟`),
     hideAnyway: "أخفِ على أي حال",
     foreverYes: "نعم، احذف نهائيًا",
-    unsavedPhoto: "لا تُحفظ الصور مع المنتج في هذه النسخة التجريبية",
-    undoBin: (n) => (n === 1 ? "حُذف المنتج" : `حُذف ${n} من المنتجات`),
-    undoRestored: (n) => (n === 1 ? "تمت استعادة المنتج" : `استُعيد ${n} من المنتجات`),
+    undoBin: (n) => (n === 1 ? "حُذف المنتج" : `${arFew(n) ? "حُذفت" : "حُذف"} ${arProducts(n)}`),
+    undoRestored: (n) => (n === 1 ? "تمت استعادة المنتج" : `${arFew(n) ? "استُعيدت" : "استُعيد"} ${arProducts(n)}`),
     showSelected: "إظهار",
-    noPriceStaysHidden: (n) => (n === 1 ? "منتج بلا سعر يبقى مخفيًا" : n === 2 ? "منتجان بلا سعر يبقيان مخفيين" : n <= 10 ? `${n} منتجات بلا سعر تبقى مخفية` : `${n} منتجًا بلا سعر يبقى مخفيًا`),
+    noPriceStaysHidden: (n) => (n === 1 ? "منتج بلا سعر يبقى مخفيًا" : n === 2 ? "منتجان بلا سعر يبقيان مخفيين" : arFew(n) ? `${countNum(n)} منتجات بلا سعر تبقى مخفية` : `${countNum(n)} ${arManyAt(n, "منتجًا")} بلا سعر يبقى مخفيًا`),
     hideSelected: "إخفاء",
-    undoHidden: (n) => (n === 1 ? "أُخفي المنتج من متجرك" : n === 2 ? "أُخفي منتجان من متجرك" : n <= 10 ? `أُخفيت ${n} منتجات من متجرك` : `أُخفي ${n} منتجًا من متجرك`),
-    undoShown: (n) => (n === 1 ? "ظهر المنتج في متجرك" : n === 2 ? "ظهر منتجان في متجرك" : n <= 10 ? `ظهرت ${n} منتجات في متجرك` : `ظهر ${n} منتجًا في متجرك`),
+    undoHidden: (n) => (n === 1 ? "أُخفي المنتج من متجرك" : n === 2 ? "أُخفي منتجان من متجرك" : arFew(n) ? `أُخفيت ${countNum(n)} منتجات من متجرك` : `أُخفي ${countNum(n)} ${arManyAt(n, "منتجًا")} من متجرك`),
+    undoShown: (n) => (n === 1 ? "ظهر المنتج في متجرك" : n === 2 ? "ظهر منتجان في متجرك" : arFew(n) ? `ظهرت ${countNum(n)} منتجات في متجرك` : `ظهر ${countNum(n)} ${arManyAt(n, "منتجًا")} في متجرك`),
     undoSaved: (name) => `تم الحفظ · ${name}`,
-    undoForever: (n) => `حُذف ${n} نهائيًا`,
+    undoForever: (n) => (n === 1 ? "حُذف المنتج نهائيًا" : `${arFew(n) ? "حُذفت" : "حُذف"} ${arProducts(n)} نهائيًا`),
     undoCat: (c) => `حُذف التصنيف «${c}»`,
   },
 };
 
 /* What kind of product it is, and the sizes of clothing and shoes: the product form (Products.tsx) and the setup's
    first product (Onboarding.tsx) both read these, so the two always offer the same kinds with the same words */
-export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Record<ProductKind, string>; about: Record<ProductKind, string>; chart: string; optional: string; chartHint: string; chartUpload: string; chartBusy: string; chartChange: string; chartRemove: string; chartBad: string; sizes: string; sizesHint: string; quick: string; addSize: string; sizeName: string; sizeQty: string; removeSize: string; total: string; errSizes: string; errSizesTwice: (name: string) => string; shipOff: (k: string) => string; sizesOff: (k: string) => string; stockTotal: string; stockBySize: { before: string; link: string; after: string } }> = {
+export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Record<ProductKind, string>; about: Record<ProductKind, string>; chart: string; optional: string; chartHint: string; chartUpload: string; chartBad: string; sizes: string; sizesHint: string; quick: string; addSize: string; sizeName: string; sizeQty: string; removeSize: string; total: string; errSizes: string; errSizesTwice: (name: string) => string; shipOff: (k: string) => string; sizesOff: (k: string) => string; stockTotal: string; stockBySize: { before: string; link: string; after: string } }> = {
   ar: {
     kind: "نوع المنتج",
     kindHint: "يحدد ما يحتاجه المنتج: المقاسات والشحن والكمية.",
@@ -555,9 +544,6 @@ export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Re
     optional: "(اختياري)",
     chartHint: "صورة لجدول مقاساتك، يفتحها العميل من صفحة المنتج بجانب المقاسات.",
     chartUpload: "ارفع صورة الجدول",
-    chartBusy: "جارٍ الرفع…",
-    chartChange: "تغيير",
-    chartRemove: "حذف",
     chartBad: "هذا الملف ليس صورة أو أكبر من 50 ميجابايت. استخدم PNG أو JPG أو WebP.",
     sizes: "المقاسات",
     sizesHint: "أضف المقاسات المتوفرة وكمية كل مقاس. المقاس الذي كميته صفر يظهر للعميل «نفد».",
@@ -592,9 +578,6 @@ export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Re
     optional: "(optional)",
     chartHint: "A picture of your size chart. Customers open it from the product page, beside the sizes.",
     chartUpload: "Upload the chart picture",
-    chartBusy: "Uploading…",
-    chartChange: "Change",
-    chartRemove: "Remove",
     chartBad: "This file is not a picture, or it is bigger than 50 MB. Use PNG, JPG or WebP.",
     sizes: "Sizes",
     sizesHint: "Add the sizes you have and how many of each. A size with 0 shows to customers as sold out.",

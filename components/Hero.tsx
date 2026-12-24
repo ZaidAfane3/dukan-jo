@@ -58,7 +58,7 @@ export function Hero() {
           </div>
           {/* the two cards carry the real marks: CliQ's logo for the CliQ payment, Bastah's B for Bastah Ship (owner, 18 Dec 2026) */}
           <div className="chip chip--a">
-            <span className="chip__ic chip__ic--logo">
+            <span className="chip__ic chip__ic--bare">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/logos/cliq-tight.png" alt="CliQ" width={515} height={229} />
             </span>
@@ -83,8 +83,8 @@ export function Hero() {
   );
 }
 
-/* The registration line's map pin: a pin pushed into a wall map, flying a waving Jordanian flag (owner brief
-   Bastah-registration-pin-prompt.md, 19 Dec 2026). Decorative (the line beside it says the same), never mirrored in
+/* The registration line's map pin: a pin pushed into a wall map, flying a waving Jordanian flag (owner's brief,
+   19 Dec 2026). Decorative (the line beside it says the same), never mirrored in
    Arabic, and played once by CSS alone (home.css .rgp). The cloth's four shapes come from one wavy top edge; the star is
    Jordan's seven-pointed star, one point straight up, in the red triangle where the real flag has it. */
 const PIN_WAVE = [0, 0.4, 0.8, 1.1, 1.4, 1.6, 1.7, 1.7, 1.5, 1.2, 0.7, 0.1, -0.6, -1.3, -2.1, -2.8, -3.4, -3.8, -4.1, -4.1, -4, -3.6, -2.9, -2.1, -1.1];

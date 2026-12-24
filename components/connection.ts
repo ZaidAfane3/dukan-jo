@@ -1,5 +1,5 @@
 /* Requests that never reached the server: no connection, the line dropped, or no answer in time. The places that send
-   saves (serverSync.ts, merchantApi.ts, diwan/ui.tsx send, storefront/storage.ts) count each one here, so a Save button
+   saves (merchantApi.ts, sendChange.ts, diwan/ui.tsx send, storefront/storage.ts) count each one here, so a Save button
    that failed (StatefulButton.tsx) can tell "no connection" apart from the server saying no: it then reads
    «تحقّق من الاتصال» / "Check connection" instead of "Try again". */
 let missed = 0;

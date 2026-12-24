@@ -1,3 +1,5 @@
+import { MONEY_Q, DELIVERY_Q } from "@/components/siteContent";
+import { TECHNICAL_Q } from "./questions";
 import { bi, type Bi } from "./words";
 
 /* The words of the Shipping page (/solutions/shipping and /en/solutions/shipping, components/site/shipping.tsx), in both
@@ -63,25 +65,8 @@ export const SHIPPING = {
   /* the price and cities set in Diwan, put after the delivery answer in place of "to confirm" once they're known */
   livePrice: bi("{price}, {cities}", "{price}، {cities}"),
   faq: [
-    {
-      q: bi("How are orders delivered?", "كيف يتم توصيل الطلبات؟"),
-      a: bi(
-        "Bastah Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep. The flat price and the cities covered",
-        "شحن بسطة هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت. سعر الشحن الثابت والمدن المشمولة",
-      ),
-      /* the mock-up's last sentence, its price and cities marked "to confirm" (owner, 7 Dec) */
-      pending: bi("To confirm with Bastah", "بانتظار التأكيد من بسطة"),
-    },
-    {
-      q: bi("When do I get my sales money?", "متى تصلني المبيعات؟"),
-      a: bi("After the customer’s return period ends, or after one day.", "بعد انتهاء فترة الإرجاع لدى الزبون، أو بعد يوم واحد."),
-    },
-    {
-      q: bi("Do I need technical experience?", "هل أحتاج إلى خبرة تقنية؟"),
-      a: bi(
-        "No. Setup is guided step by step: store identity, customer service number, store link, first product, shipping method and store design. In the store designer you click any element and edit it live.",
-        "لا. الإعداد موجَّه خطوة بخطوة: هوية المتجر، ورقم خدمة العملاء، ورابط المتجر، وأول منتج، وطريقة الشحن، وتصميم المتجر. وفي مصمّم المتجر تضغط على أي عنصر وتعدّله مباشرة.",
-      ),
-    },
+    DELIVERY_Q,
+    MONEY_Q,
+    TECHNICAL_Q,
   ],
 };

@@ -3,8 +3,9 @@ import { db } from "@/server/db";
 import { cleanPopup } from "@/server/popups";
 import { audit, staffRoute } from "@/server/staff";
 import { plainParams } from "@/server/crypto";
+import { stillThere } from "@/server/onceKey";
+import { chosenShops } from "../chosenShops";
 import { onePopup, POPUP_PAST, popupRow, popupRowsSql } from "./rows";
-import { onceByKey } from "@/server/onceKey";
 
 export const dynamic = "force-dynamic";
 
@@ -29,13 +30,9 @@ export const GET = staffRoute("announce", async (req) => {
       : `${popupRowsSql(`WHERE NOT ${POPUP_PAST}`)} ORDER BY a.created_at DESC LIMIT 200`,
   );
   const total = past ? (await pool.query(`SELECT count(*)::int AS n FROM popups a WHERE ${POPUP_PAST}`)).rows[0].n : list.rows.length;
-  const ids = Array.from(new Set(list.rows.flatMap((r) => (Array.isArray(r.audience?.accounts) ? r.audience.accounts : []).map(String))));
-  const shops = ids.length
-    ? (await pool.query(`SELECT a.id, COALESCE(NULLIF(s.name, ''), a.name) AS name, s.slug FROM accounts a LEFT JOIN shops s ON s.account_id = a.id WHERE a.id = ANY($1::bigint[])`, [ids])).rows
-    : [];
   return answer({
     result: "ok",
-    shops: Object.fromEntries(shops.map((s) => [String(s.id), { name: s.name, slug: s.slug ?? null }])),
+    shops: await chosenShops(list.rows),
     /* the past list grows with "Load more" (rows, page, pages); the current one is all in one */
     ...(past ? { rows: list.rows.map(popupRow), page, pages: Math.max(1, Math.ceil(total / PAST_PAGE)) } : { popups: list.rows.map(popupRow) }),
   });
@@ -48,16 +45,13 @@ export const POST = staffRoute("announce", async (req, me) => {
   const p = await cleanPopup(body);
   if ("bad" in p) return answer({ result: "bad", field: p.bad }, 400);
   const c = p.columns;
-  /* sent twice (a double click, a retry) with the same key: made once (server/onceKey.ts) */
-  return onceByKey(`popup:${me.id}`, body.requestKey, async () => {
-    const { rows } = await (await db()).query(
-      `INSERT INTO popups (template, slots, placement, title_en, title_ar, body_en, body_ar, image, button_en, button_ar, button_link, audience, starts_at, ends_at, priority, created_by, updated_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16) RETURNING id`,
-      plainParams([p.template, JSON.stringify(p.slots), p.placement, c.titleEn, c.titleAr, c.bodyEn, c.bodyAr, c.image, c.buttonEn, c.buttonAr, c.buttonLink, JSON.stringify(p.audience), p.startsAt, p.endsAt, p.priority, me.id]),
-    );
-    const id = String(rows[0].id);
-    await audit(req, me.id, "popup.create", { type: "popup", id }, null, { title: c.titleEn, template: p.template, placement: p.placement, audience: p.audience });
-    /* the new row as the list shows it, so Diwan can put it in the list at once */
-    return answer({ result: "ok", id, row: await onePopup(id) });
-  });
-});
+  const { rows } = await (await db()).query(
+    `INSERT INTO popups (template, slots, placement, title_en, title_ar, body_en, body_ar, image, button_en, button_ar, button_link, audience, starts_at, ends_at, priority, created_by, updated_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16) RETURNING id`,
+    plainParams([p.template, JSON.stringify(p.slots), p.placement, c.titleEn, c.titleAr, c.bodyEn, c.bodyAr, c.image, c.buttonEn, c.buttonAr, c.buttonLink, JSON.stringify(p.audience), p.startsAt, p.endsAt, p.priority, me.id]),
+  );
+  const id = String(rows[0].id);
+  await audit(req, me.id, "popup.create", { type: "popup", id }, null, { title: c.titleEn, template: p.template, placement: p.placement, audience: p.audience });
+  /* the new row as the list shows it, so Diwan can put it in the list at once */
+  return answer({ result: "ok", id, row: await onePopup(id) });
+}, stillThere("popups"));

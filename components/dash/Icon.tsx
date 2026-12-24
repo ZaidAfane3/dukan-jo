@@ -6,7 +6,7 @@ export type { DkIconName };
 const piece = ([tag, attrs]: IconPiece, key: number, tint = false) =>
   createElement(tag, { key, ...attrs, ...(tint ? { className: "dk-tn", stroke: "none" } : null) });
 
-/** A two-tone dashboard icon (mock-up TT/I2, html:1119-1129): the Dark outline at 1.5 over one Lavender-tint shape,
+/** A two-tone dashboard icon: the Dark outline at 1.5 over one Lavender-tint shape,
     nothing behind it. `size` in px (the mock-up uses 20 in the menu, 22 in lists, 48 in empty states). `plain` draws the
     outline only, in the text colour (for icons on dark or coloured grounds). */
 export function DkIcon({ name, size = 20, className = "", plain = false }: { name: DkIconName; size?: number; className?: string; plain?: boolean }) {

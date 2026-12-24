@@ -5,7 +5,7 @@ import { fillColors, gradientOf, isGradient, onColor } from "./parts";
 
 const DEFAULT_PRIMARY = "#ae72ff";
 const SOFT_LIGHT = "#f4efe6";
-/* the dark words on a light or mid color: Dark, the same dark as onColor in parts.tsx (it was espresso, before that a teal-black) */
+/* the dark words on a light or mid color: Dark, the same dark as onColor in parts.tsx */
 const SOFT_DARK = "#1f0433";
 
 /** "#abc" / "#aabbcc" as "#aabbcc", anything else "" */
@@ -21,7 +21,7 @@ const rgb = (h: string) => {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 /** WCAG relative luminance (0 black … 1 white) */
-export const luminance = (h: string) => {
+const luminance = (h: string) => {
   const [r, g, b] = rgb(h).map((v) => {
     const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -62,7 +62,7 @@ export function legibleOn(color: string, bg: string, fallback?: string): string 
 }
 
 /* A promo banner's frosted panel: its color and how much of it covers what is behind (the rest shows through), as the store
-   draws it (Banners in sections.tsx), and the words color that panel has by default */
+   draws it (Banners.tsx), and the words color that panel has by default */
 const bannerPanel = (b: Banner): { color: string; cover: number; ink: string } => {
   const own = hex(b.panelColor);
   if (own) return { color: own, cover: 0.72, ink: onColor(own) === "#ffffff" ? "#f4efe6" : "#2a1f16" };

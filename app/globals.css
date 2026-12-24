@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* Colors are stored as RGB channels so Tailwind opacity modifiers work.
-   Bastah's colours (purple rebrand, 16 Dec 2026; the spec is Bastah-brand-colours-prompt.md): Lavender on a light
+   Bastah's colours (purple rebrand, 16 Dec 2026): Lavender on a light
    Neutral page. Neutral and white are most of the screen, Lavender carries the main buttons, the chosen items and the
    charts' highlight, the text is Dark. Lavender and Emerald are light colours: never text on a light surface (Purple
    text and Success text are for that), and the words on a Lavender or Emerald fill are Dark, never white. There is no
@@ -45,7 +45,6 @@
   --soft: var(--lavender-wash); /* very light purple panels on the website (the dashboard sets its own, below) */
   --card: 255 255 255;
   --page: var(--neutral);
-  --bar: var(--lavender); /* the open section of the dashboard sidebar */
   --on-ink: var(--dark); /* text on --ink (Lavender) fills: Dark, never white (white on Lavender is 3.16:1) */
   /* The brand's fixed shades for drawings, mock-ups and glows. (The logo mark and the app icon have their own files:
      public/brand/bastah-*.svg, components/BastahLogo.tsx.) */
@@ -58,10 +57,9 @@
   --brand-ink: var(--dark);
   --brand-dark: var(--dark); /* the dark strips (tour bar, store preview bar, maintenance note) */
 
-  /* The merchant dashboard's set (the redesign mock-up, 13 Dec 2026: work-in-progress-dashboard-diwan.html :root),
-     recoloured to the purple palette on 16 Dec 2026. Their own names (dk-*), so the older tokens above keep meaning what
-     every other page expects: `ink` there is the Lavender fill of the website's buttons, while the mock-up's "ink" is
-     Dark. Tailwind: bg-dk-ink, text-dk-muted, border-dk-line, bg-dk-tint… */
+  /* The merchant dashboard's set (redesign 13 Dec 2026, recoloured to the purple palette on 16 Dec 2026). Their own
+     names (dk-*), so the older tokens above keep meaning what every other page expects: `ink` there is the Lavender fill
+     of the website's buttons, while the dashboard's "ink" is Dark. Tailwind: bg-dk-ink, text-dk-muted, border-dk-line, bg-dk-tint… */
   --dk-ink: var(--dark); /* text, the main pill button */
   --dk-ink-2: var(--royal); /* menu rows, softer text (14:1 on white) */
   /* The main dark buttons («التالي», «حفظ», «ادفع», «إنشاء…») in the dashboard and Diwan: Dark with white words, going
@@ -99,7 +97,7 @@
    site. */
 /* .dash-mock: Diwan's small copy of the merchant dashboard (components/diwan/MerchantPreview.tsx) takes the same colors,
    without making the Diwan page around it denser (html:has(.dash) below) */
-/* The redesign (mock-up 13 Dec 2026, html:11-18; purple 16 Dec 2026): Dark text, Muted words, Neutral for hovers and
+/* The redesign (13 Dec 2026; purple 16 Dec 2026): Dark text, Muted words, Neutral for hovers and
    panels, and a white page under white cards with thin Silver lines. The brand purple stays for links and chosen
    items. */
 .dash, .dash-mock {
@@ -108,10 +106,10 @@
   --muted: var(--dk-muted); /* Muted text #6A5C78 */
   --page: 255 255 255;
   color: rgb(var(--fg));
-  /* body text in IBM Plex Sans Arabic, titles and buttons in Readex Pro (mock-up html:17-19) */
+  /* body text in IBM Plex Sans Arabic, titles and buttons in Readex Pro */
   font-family: var(--font-plex), var(--font-sans), system-ui, sans-serif;
 }
-/* buttons keep the body face, as in the mock-up (its .btn pills set Readex themselves: .dk-btn) */
+/* buttons keep the body face (the .dk-btn pills set Readex themselves) */
 .dash :is(h1, h2, h3, .font-display):not(.store-preview *), .dash-mock :is(h1, h2, h3, .font-display) {
   font-family: var(--font-sans), var(--font-plex), system-ui, sans-serif;
 }
@@ -119,18 +117,20 @@
 /* Dashboard pages: slightly denser, with lighter weights (a heavy bold
    everywhere makes data screens look big and clumsy). */
 /* Width of the dashboard sidebar (the page makes room for it on large screens). */
-/* 268px open, a 76px rail folded (mock-up html:43, sidebar-fold.js) */
+/* 268px open, a 76px rail folded */
 html { --side-w: 268px; }
 html[data-side="collapsed"] { --side-w: 76px; }
 @media (min-width: 1024px) {
-  /* Only the page itself makes room for the sidebar, not popups that reuse the .dash colors. */
-  .dash.min-h-screen {
+  /* Only a dashboard page itself makes room for the sidebar: not popups that reuse the .dash colors, and not a
+     customer's page with no sidebar (the invoice and return links: a <main>). */
+  div.dash.min-h-screen {
     padding-inline-start: var(--side-w);
     transition: padding-inline-start .35s cubic-bezier(.22, 1, .36, 1);
   }
 }
 
-html:has(.dash) {
+/* ...and so are the website and Bastah's other pages (Boot.tsx marks them); a store and Diwan keep 16px */
+html:has(.dash, .lp, [data-bastah-page]) {
   font-size: 15px;
 }
 /* The store preview inside the designer keeps the store's own weights, so it looks like the live store */
@@ -141,7 +141,7 @@ html:has(.dash) {
 /* Other big bold text reads best light (the headline numbers are .dk-kpi below) */
 .dash .font-bold:is(.text-3xl, .text-4xl, .text-5xl, .text-6xl):not(.store-preview *) { font-weight: 450; }
 /* Headline numbers (the few big figures a merchant reads at a glance: visitors, sales, orders, carts, the reports' totals)
-   are Readex Pro at its real weight, as in the mock-up (html .display: 600, the largest 700). They don't take the
+   are Readex Pro at its real weight (600, the largest 700). They don't take the
    thinning above: that is for words and table data, which stay IBM Plex (owner, 14 Dec 2026: each font for its own job) */
 .dash .dk-kpi:not(.store-preview *), .dash-mock .dk-kpi { font-family: var(--font-sans), var(--font-plex), system-ui, sans-serif; font-weight: 600; }
 .dash .dk-kpi.dk-kpi-lg:not(.store-preview *), .dash-mock .dk-kpi.dk-kpi-lg { font-weight: 700; }
@@ -158,35 +158,8 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-@keyframes marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-
-@keyframes floaty {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
-}
-
-.animate-marquee {
-  animation: marquee 40s linear infinite;
-}
-.animate-marquee-slow {
-  animation: marquee 60s linear infinite reverse;
-}
-.animate-floaty {
-  animation: floaty 6s ease-in-out infinite;
-}
-
-/* Keep the marquee direction consistent in RTL */
-[dir="rtl"] .animate-marquee,
-[dir="rtl"] .animate-marquee-slow {
-  direction: ltr;
-}
-
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .animate-marquee, .animate-marquee-slow, .animate-floaty { animation: none; }
 }
 
 /* Skeleton loading shimmer */
@@ -346,6 +319,7 @@ html[data-demo-strip] .demo-pill { display: none; }
 
 /* The tour's forms: shown, but locked, with a note on top */
 form[data-demo-lock][data-demo-note]::before {
+  grid-column: 1 / -1; /* a form laid out in columns (the page editor): a row of its own, not the first column */
   content: attr(data-demo-note);
   display: block;
   margin-bottom: 1rem;
@@ -357,154 +331,6 @@ form[data-demo-lock][data-demo-note]::before {
   font-weight: 600;
 }
 form[data-demo-lock] :disabled { cursor: not-allowed; opacity: 0.6; }
-
-/* The reliability section: a floating emblem, a moving glowing border, a light that sweeps over the pills */
-@keyframes dk-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
-.dk-float { animation: dk-float 8s ease-in-out infinite; }
-@keyframes dk-slide {
-  to { background-position: 200% 0; }
-}
-.dk-glow {
-  background: linear-gradient(90deg, rgb(var(--primary)), rgb(var(--soft)), rgb(var(--deep)), rgb(var(--primary)));
-  background-size: 200% 100%;
-  animation: dk-slide 10s linear infinite;
-  box-shadow: 0 30px 60px -35px rgb(var(--primary) / 0.55);
-}
-@keyframes dk-sweep {
-  0% { background-position: 150% 0; }
-  60%, 100% { background-position: -50% 0; }
-}
-.dk-shimmer {
-  background-image: linear-gradient(110deg, transparent 35%, rgb(255 255 255 / 0.6) 50%, transparent 65%);
-  background-size: 250% 100%;
-  background-repeat: no-repeat;
-  animation: dk-sweep 6s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .dk-float, .dk-glow, .dk-shimmer { animation: none; }
-}
-
-/* The final banner: drifting glows, floating tiles and a ring around the button */
-@keyframes dk-drift-a {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(90px, 50px) scale(1.15); }
-}
-@keyframes dk-drift-b {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(-80px, -40px) scale(1.1); }
-}
-.dk-drift-a { animation: dk-drift-a 9s ease-in-out infinite; }
-.dk-drift-b { animation: dk-drift-b 11s ease-in-out infinite; }
-@keyframes dk-bob {
-  0%, 100% { transform: translate(0, 0) rotate(0deg); }
-  30% { transform: translate(var(--dx, 0px), var(--dy, -14px)) rotate(var(--r, 8deg)); }
-  65% { transform: translate(calc(var(--dx, 0px) * -0.7), calc(var(--dy, -14px) * -0.8)) rotate(calc(var(--r, 8deg) * -0.8)); }
-}
-.dk-bob { animation: dk-bob 7s ease-in-out infinite; }
-@keyframes dk-ring {
-  0% { transform: scale(1); opacity: 0.7; }
-  80%, 100% { transform: scale(1.12, 1.3); opacity: 0; }
-}
-.dk-ring { animation: dk-ring 2.4s ease-out infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .dk-drift-a, .dk-drift-b, .dk-bob, .dk-ring { animation: none; }
-}
-
-/* A ray of light that slowly crosses a line of text. The text is white, and the ray is Lavender. */
-@keyframes dk-text-sweep {
-  0% { background-position: 160% 0; }
-  55%, 100% { background-position: -60% 0; }
-}
-.dk-text-sweep {
-  background-image: linear-gradient(105deg, #ffffff 0%, #ffffff 38%, rgb(var(--brand-light)) 50%, #ffffff 62%, #ffffff 100%);
-  background-size: 260% 100%;
-  background-position: 160% 0;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: dk-text-sweep 7s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .dk-text-sweep { animation: none; background-position: 0 0; }
-}
-
-/* A backdrop that wanders by itself: each one gets its own distance, tilt, speed and start from the page */
-@keyframes dk-plate {
-  0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); }
-  50% { transform: translate(var(--dx, 16px), var(--dy, 12px)) rotate(var(--r, 2deg)) scale(1.06); }
-}
-.dk-plate { animation: dk-plate 9s ease-in-out infinite; }
-
-/* The phone menu (components/Nav.tsx PhoneMenu): the sheet rises from the bottom and the page behind dims, only for
-   visitors who allow motion (for the others both are simply there) */
-@keyframes dk-sheet { from { transform: translateY(100%); } to { transform: none; } }
-@keyframes dk-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes dk-sheet-out { to { transform: translateY(100%); } }
-@keyframes dk-fade-out { to { opacity: 0; } }
-@media (prefers-reduced-motion: no-preference) {
-  .dk-sheet { animation: dk-sheet 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); will-change: transform; }
-  .dk-fade { animation: dk-fade 0.25s ease; }
-  /* closing: back down, a little quicker; the sheet is removed when its animation ends */
-  .dk-sheet-out { animation: dk-sheet-out 0.22s cubic-bezier(0.4, 0, 1, 1) forwards; }
-  .dk-fade-out { animation: dk-fade-out 0.22s ease forwards; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .dk-plate { animation: none; }
-}
-
-/* An invitation to press: the arrow pulses with a soft ring until the first press */
-@keyframes dk-nudge {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgb(var(--primary) / 0.55); }
-  50% { transform: scale(1.14); box-shadow: 0 0 0 12px rgb(var(--primary) / 0); }
-}
-.dk-nudge { animation: dk-nudge 1.8s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .dk-nudge { animation: none; }
-}
-
-/* The finale of the industries: a wave that runs through the icons, and rings that spread out from the middle */
-@keyframes dk-wave {
-  0%, 100% { transform: translateY(0) scale(1); }
-  35% { transform: translateY(-9px) scale(1.35); }
-  70% { transform: translateY(0) scale(1.05); }
-}
-.dk-wave { animation: dk-wave 1.3s ease-in-out infinite; }
-@keyframes dk-halo {
-  0% { transform: translate(-50%, -50%) scale(0.3); opacity: 0.8; }
-  100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
-}
-.dk-halo { animation: dk-halo 1.8s ease-out infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .dk-wave, .dk-halo { animation: none; }
-}
-
-/* The finale line of the industries: it pops up bigger, settles, and a ray of brand color crosses it */
-@keyframes dk-pop {
-  0% { opacity: 0; transform: scale(0.7); }
-  45% { opacity: 1; transform: scale(1.18); }
-  70% { transform: scale(0.97); }
-  100% { opacity: 1; transform: scale(1); }
-}
-.dk-pop { animation: dk-pop 0.9s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
-@keyframes dk-text-flow {
-  0% { background-position: 0% 50%; }
-  100% { background-position: 300% 50%; }
-}
-/* The colors of the line flow slowly from Purple text through Lavender to Lavender tint and back */
-.dk-text-brand {
-  background-image: linear-gradient(90deg, rgb(var(--brand-deep)), rgb(var(--brand)), rgb(var(--brand-2)), rgb(var(--brand)), rgb(var(--brand-deep)));
-  background-size: 300% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: dk-pop 0.9s cubic-bezier(0.2, 0.8, 0.3, 1) both, dk-text-flow 7s linear 0.9s infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .dk-pop, .dk-text-brand { animation: none; }
-}
 
 /* In the platform tour an upload box is switched off and says so: its content is dimmed and a small tag sits on its top edge,
    so the tag never squeezes the text beside it */
@@ -526,18 +352,12 @@ label[data-demo-off]::after {
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
 }
 
-/* A theme's picture in the theme store scrolls down its whole page once, at a gentle steady speed
-   (--dur is worked out from the page's length: about 28 px a second), and stays at the end. */
-@keyframes dk-scroll {
-  from { transform: translateY(0); }
-  to { transform: translateY(calc(var(--dist) * -1)); }
-}
-.dk-scroll { animation: dk-scroll var(--dur, 30s) linear 1.2s 1 forwards; will-change: transform; }
-@media (prefers-reduced-motion: reduce) { .dk-scroll { animation: none; } }
-
 /* A switch or an upload box hides its real input (sr-only, absolutely positioned). The input must live inside its label, or a scrolling panel
    leaves it far below the page: pressing the switch then scrolls the whole page down, and the page grows an empty screen. */
 label:has(> .sr-only) { position: relative; }
+/* The same for hidden words in a table's cells (a payment logo's name): placed on the page instead, they made the whole page
+   as wide as the table on a phone. :where, so a cell's own class still places it. */
+:where(table :has(> .sr-only)) { position: relative; }
 
 /* A store's whole page inside a window on the home page: it glides down to the end and back up, slowly and without ever stopping
    (each turn is one smooth curve, there is no rest at the ends).
@@ -548,18 +368,7 @@ label:has(> .sr-only) { position: relative; }
 }
 .dk-shot { animation: dk-shot 50s cubic-bezier(0.45, 0, 0.55, 1) infinite; will-change: transform; }
 .group:hover .dk-shot { animation-play-state: paused; }
-/* One store of a few taking turns in the same window: it fades in and scrolls down its whole page at a steady pace, without
-   stopping (not even under the mouse), and the next store takes over right away */
-@keyframes dk-appear { from { opacity: 0; } to { opacity: 1; } }
-@keyframes dk-shot-once {
-  from { transform: translateY(0); }
-  to { transform: translateY(calc(-100% + var(--box))); }
-}
-.dk-shot-once { animation: dk-appear 1.2s ease, dk-shot-once 24s linear both; will-change: transform; }
-/* the store that just finished stays where it ended and fades away over the next one, so the change is soft */
-@keyframes dk-vanish { from { opacity: 1; } to { opacity: 0; } }
-.dk-shot-gone { transform: translateY(calc(-100% + var(--box))); animation: dk-vanish 1.2s ease forwards; }
-@media (prefers-reduced-motion: reduce) { .dk-shot, .dk-shot-once { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dk-shot { animation: none; } }
 
 /* A moving gradient the merchant chose for a background (written at -45deg, see flowingOf in storefront/parts.tsx):
    the colors flow slowly from one side to the other and back. */
@@ -575,12 +384,16 @@ label:has(> .sr-only) { position: relative; }
   [style*="linear-gradient(-45deg"] { animation: none; }
 }
 
-/* The usual cover with no color and no picture (storefront/sections.tsx): its gradient drifts slowly from the store
+/* The usual cover with no color and no picture (storefront/Hero.tsx): its gradient drifts slowly from the store
    color through Lavender to the pale Lavender tint and back, and its two soft circles float gently. Still for a
    visitor who asked for less motion. */
 .sf-hero-drift {
   background-size: 220% 220% !important;
   animation: sf-hero-drift 22s ease-in-out infinite;
+}
+/* the check of a sent return request (ReturnRequest.tsx): once */
+@keyframes sfRetPop {
+  from { transform: scale(0.4); opacity: 0; }
 }
 @keyframes sf-hero-drift {
   0%, 100% { background-position: 0% 30%; }
@@ -600,7 +413,7 @@ label:has(> .sr-only) { position: relative; }
   .sf-hero-drift, .sf-orb-a, .sf-orb-b { animation: none; }
 }
 
-/* The designer: words and pictures that can be slid sideways (Movers in storefront/sections.tsx). A text shows its box
+/* The designer: words and pictures that can be slid sideways (Movers in storefront/MoveTools.tsx). A text shows its box
    under the mouse, unless the box that is clicked to edit it already draws one */
 .sf-movers :is(h1, h2, h3, h4, p, img, [data-move]) { cursor: grab; user-select: none; }
 /* the main cover: its pieces only slide sideways, and the pointer says so */
@@ -619,9 +432,6 @@ label:has(> .sr-only) { position: relative; }
    header never covers the part's top, however tall he made it */
 .store-preview [data-sf] { scroll-margin-top: calc(var(--sf-head, 0px) + 0.5rem); }
 
-/* a "saved" card dropping in from the top (Products) */
-@keyframes savedIn { from { opacity: 0; transform: translateY(-12px) scale(0.97); } to { opacity: 1; transform: none; } }
-
 /* a section's subtitle in the font chosen for it in the designer */
 [data-subfont] [data-sub] { font-family: var(--sub-font); }
 
@@ -636,10 +446,10 @@ label:has(> .sr-only) { position: relative; }
 .diwan-scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
 .diwan-scroll:hover::-webkit-scrollbar-thumb, .diwan-scroll:focus-within::-webkit-scrollbar-thumb { background: rgb(var(--fg) / 0.18); }
 
-/* ---------------- Diwan's look (redesign mock-up, 13 Dec 2026: work-in-progress-dashboard-diwan.html) ----------------
-   The staff console (components/diwan/Shell.tsx .diwan-frame) takes the mock-up's words and fonts: Dark text, Muted
+/* ---------------- Diwan's look (redesign, 13 Dec 2026) ----------------
+   The staff console (components/diwan/Shell.tsx .diwan-frame) takes the dashboard's colours and fonts: Dark text, Muted
    words, the Neutral grey (purple palette, 16 Dec 2026), body text in IBM Plex Sans Arabic and titles and buttons in
-   Readex Pro (html:11-19). */
+   Readex Pro. */
 .diwan-frame {
   --fg: var(--dk-ink); /* Dark #1F0433 */
   --muted: var(--dk-muted); /* Muted text #6A5C78 */
@@ -650,7 +460,7 @@ label:has(> .sr-only) { position: relative; }
   line-height: 1.55;
 }
 .diwan-frame :is(h1, h2, h3, button, .font-display) { font-family: var(--font-sans), var(--font-plex), system-ui, sans-serif; }
-/* every block of a page rises in when the page opens (html:194-197 .reveal), one after another, .05s apart; cards in a
+/* every block of a page rises in when the page opens, one after another, .05s apart; cards in a
    grid marked .diwan-stagger come in one after another too */
 .diwan-page > *, .diwan-stagger > * { animation: dk-rise .7s var(--dk-ease) both; }
 .diwan-page > :nth-child(2), .diwan-stagger > :nth-child(2) { animation-delay: .05s; }
@@ -658,22 +468,21 @@ label:has(> .sr-only) { position: relative; }
 .diwan-page > :nth-child(4), .diwan-stagger > :nth-child(4) { animation-delay: .15s; }
 .diwan-page > :nth-child(5), .diwan-stagger > :nth-child(5) { animation-delay: .2s; }
 .diwan-page > :nth-child(n+6), .diwan-stagger > :nth-child(n+6) { animation-delay: .25s; }
-/* the bell rings when the pointer comes over it (html:84-90) */
+/* the bell rings when the pointer comes over it */
 #diwan-bell:hover .diwan-bell-ic { animation: diwan-bell-ring .95s cubic-bezier(.37, 0, .63, 1) both; transform-origin: 50% 10%; }
 @keyframes diwan-bell-ring { 0% { transform: rotate(0); } 12% { transform: rotate(16deg); } 26% { transform: rotate(-13deg); } 40% { transform: rotate(9deg); } 54% { transform: rotate(-6deg); } 68% { transform: rotate(3.5deg); } 82% { transform: rotate(-1.5deg); } 100% { transform: rotate(0); } }
-/* the onboarding funnel's bars fill in one after another (html:408-411) */
+/* the onboarding funnel's bars fill in one after another */
 @keyframes diwan-fill { from { width: 0; } }
 .diwan-fill { animation: diwan-fill 1s var(--dk-ease) both; }
-/* the sales card's bars grow up from the bottom (html:154-160) */
+/* the sales card's bars grow up from the bottom */
 @keyframes diwan-grow { from { transform: scaleY(0); } }
 .diwan-grow { transform-origin: bottom; animation: diwan-grow .8s var(--dk-ease) both; }
-/* the dark card's pattern (html:131 .pattern): the eight-point star of lines, faint, behind the words */
+/* the dark card's pattern: the eight-point star of lines, faint, behind the words */
 .diwan-pattern { position: relative; isolation: isolate; overflow: hidden; }
 .diwan-pattern::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .09; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72' fill='none' stroke='%23fff' stroke-width='1'%3E%3Cg transform='translate(36 36)'%3E%3Crect x='-14' y='-14' width='28' height='28'/%3E%3Crect x='-14' y='-14' width='28' height='28' transform='rotate(45)'/%3E%3Ccircle r='5'/%3E%3C/g%3E%3Cpath d='M0 36h16M56 36h16M36 0v16M36 56v16M0 0l8 8M72 0l-8 8M0 72l8-8M72 72l-8-8'/%3E%3C/svg%3E") center/72px repeat; -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 20%, transparent 80%); mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 20%, transparent 80%); }
-/* Diwan's internal note (html:336 .note): pale yellow paper, dark yellow words, a soft shadow, tilted a little; no tape
-   and no folded corner (those are the old .sticky-note's) */
+/* Diwan's internal note: pale yellow paper, dark yellow words, a soft shadow, tilted a little */
 .diwan-note { background: #fff6c9; color: #5c4a00; border-radius: 4px 14px 14px 14px; padding: 12px 14px; font-size: 13px; box-shadow: 0 8px 20px -12px rgba(0, 0, 0, .3); transform: rotate(-.6deg); }
-/* a soft card's message bubbles pop in (html:330) */
+/* a soft card's message bubbles pop in */
 .diwan-pop { animation: dk-pop .45s var(--dk-spring) both; }
 @media (prefers-reduced-motion: reduce) {
   .diwan-page > *, .diwan-stagger > *, .diwan-fill, .diwan-grow, .diwan-pop, #diwan-bell:hover .diwan-bell-ic { animation: none; }
@@ -704,7 +513,7 @@ html.dsb-on::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .dsb:hover > i, .dsb.drag > i { width: 6px; left: 3px; border-radius: 3px; }
 @media (prefers-reduced-motion: reduce) { .dsb > i { transition: none; } }
 /* boxes that scroll sideways keep their native bar, see-through until the pointer comes near it or the box scrolls
-   (data-dsr, set by DashScrollbars.tsx useNearBars; mock-up scroll-reveal.js). The storefront preview and Diwan's copy of
+   (data-dsr, set by DashScrollbars.tsx useNearBars). The storefront preview and Diwan's copy of
    the dashboard keep their own bars. */
 html.dsb-on body :not(.store-preview, .store-preview *, .dash-mock, .dash-mock *) { scrollbar-color: transparent transparent; }
 html.dsb-on body [data-dsr]:not(.store-preview *, .dash-mock *) { scrollbar-color: rgb(var(--control) / .6) transparent; }
@@ -776,89 +585,34 @@ input[type="radio"]:not(.sr-only):checked::before { transform: scale(1); }
 input[type="radio"]:not(.sr-only):focus-visible { outline: none; box-shadow: 0 0 0 2px rgb(var(--primary)); }
 input[type="radio"]:not(.sr-only):disabled { opacity: 0.5; cursor: not-allowed; }
 
-/* Diwan's internal notes on a ticket look like a sticky note, so nobody mistakes one for a reply the merchant reads:
-   yellow paper with ruled lines, a strip of tape on top and a folded corner (components/diwan/TicketChat.tsx). The
-   note being written drops in like a note stuck on the desk when "Internal note" is picked. */
-.sticky-note {
-  --note-paper: 255 241 168;
-  --note-ink: 59 47 6;
-  --note-line: 176 136 20;
-  --note-fold: 233 214 122;
-  --note-shade: 214 190 92;
-  position: relative;
-  background-color: rgb(var(--note-paper));
-  color: rgb(var(--note-ink));
-  border-radius: 3px 3px 3px 3px;
-  box-shadow: 0 1px 1px rgb(0 0 0 / 0.05), 0 10px 20px -10px rgb(120 90 0 / 0.45);
-}
-/* the strip of tape that holds it */
-.sticky-note::before {
-  content: "";
-  position: absolute;
-  top: -8px;
-  left: 50%;
-  width: 64px;
-  height: 16px;
-  transform: translateX(-50%) rotate(-2deg);
-  background: rgb(255 255 255 / 0.55);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
-  border-radius: 2px;
-  pointer-events: none;
-}
-/* the folded corner (a dog-ear drawn on the paper, so it looks right on any background), at the end of the last line */
-.sticky-note::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  inset-inline-end: 0;
-  width: 18px;
-  height: 18px;
-  background: linear-gradient(315deg, rgb(var(--note-shade)) 50%, rgb(var(--note-fold)) 50%);
-  border-start-start-radius: 4px;
-  box-shadow: -1px -1px 2px rgb(0 0 0 / 0.08);
-  pointer-events: none;
-}
-[dir="rtl"] .sticky-note::after {
-  background: linear-gradient(45deg, rgb(var(--note-shade)) 50%, rgb(var(--note-fold)) 50%);
-  box-shadow: 1px -1px 2px rgb(0 0 0 / 0.08);
-}
-/* ruled lines that move with the text when it scrolls */
-.sticky-note-lines {
-  line-height: 1.75rem;
-  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.75rem - 1px), rgb(var(--note-line) / 0.28) calc(1.75rem - 1px), rgb(var(--note-line) / 0.28) 1.75rem);
-  background-attachment: local;
-  background-position: 0 0.5rem;
-}
-@keyframes sticky-note-in {
-  from { opacity: 0; transform: translateY(-8px) rotate(-2.5deg) scale(0.97); }
-  to { opacity: 1; transform: none; }
-}
-.sticky-note-in { animation: sticky-note-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
-@media (prefers-reduced-motion: reduce) {
-  .sticky-note-in { animation: none; }
-}
-
-/* Press feedback: every button shrinks a little while it is held, so a tap is felt at once (scale 0.97, 160 ms, a strong
-   ease-out). It uses the `scale` property, which adds to a hover lift (transform) instead of replacing it, and it eases
-   where the element already has a transition (tailwind.config.ts adds scale to "transition"). Not for disabled buttons;
-   kept for people who ask for less motion, as a 3% press is feedback, not movement across the screen. */
-:where(button, [role="button"], input[type="submit"], input[type="button"], summary):not(:disabled):not([aria-disabled="true"]):active {
+/* Press feedback: every button shrinks a little while it is held, so a tap is felt at once. components/PressFeel.tsx does
+   it by the button's size, with a spring back; these rules are the plain 3% press under it (before the scripts arrive,
+   from the keyboard, and for people who ask for less motion, as a 3% press is feedback, not movement across the screen)
+   and the shade while pressed. It uses the `scale` property, which adds to a hover lift (transform) instead of replacing
+   it: so no button gets a `transform: scale` of its own on press (it would shrink twice). A link drawn as a button with
+   Tailwind classes gets it with the class dk-press. Not for disabled buttons; a button that opens a menu or a dialog
+   keeps its size and changes shade only; a merchant's store keeps its theme's colours. */
+:where(:is(button, [role="button"], input[type="submit"], input[type="button"], summary, a.dk-btn, a.ob-btn, .dk-press):active:not(:disabled, [aria-disabled="true"], [aria-haspopup]:not([aria-haspopup="false"]))) {
   scale: 0.97;
 }
+:where(:is(button, [role="button"], input[type="submit"], input[type="button"], summary, a.dk-btn, a.ob-btn, .dk-press):active:not(:disabled, [aria-disabled="true"], .store-preview *)) {
+  filter: brightness(0.94);
+}
+/* the Dark buttons go a step lighter: darker would not show on them */
+:where(:is(.dk-btn--ink, .ob-btn--ink, [class*="bg-btn-ink"]):active:not(:disabled, [aria-disabled="true"])) {
+  filter: brightness(1.25);
+}
 :where(button, [role="button"], input[type="submit"], input[type="button"], summary):not([class*="transition"]) {
-  transition: scale 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition: scale 160ms cubic-bezier(0.23, 1, 0.32, 1), filter 120ms;
 }
 
-/* The 2-step sign-in page (components/TwoStepPrompt.tsx): fades over the dashboard, its text rises a little, and it fades
-   away when closed. Plain CSS so the dashboard does not load an animation library for it. Reduced motion: the fade only. */
+/* The 2-step sign-in page (components/TwoStepPrompt.tsx): fades over the dashboard and fades away when closed. Plain CSS so the
+   dashboard does not load an animation library for it. */
 @keyframes two-step-fade-in {
   from { opacity: 0; }
 }
 @keyframes two-step-fade-out {
   to { opacity: 0; }
-}
-@keyframes two-step-rise {
-  from { opacity: 0; transform: translateY(16px); }
 }
 .two-step-in {
   animation: two-step-fade-in 200ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
@@ -867,25 +621,14 @@ input[type="radio"]:not(.sr-only):disabled { opacity: 0.5; cursor: not-allowed; 
   animation: two-step-fade-out 150ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
   pointer-events: none;
 }
-.two-step-rise {
-  animation: two-step-rise 250ms cubic-bezier(0.23, 1, 0.32, 1) 50ms backwards;
-}
-@media (prefers-reduced-motion: reduce) {
-  .two-step-rise { animation-name: two-step-fade-in; }
-}
 
 /* ---- the sign-up page's dark panel (components/signup/SignupPanel.tsx): only what Tailwind can't say, the moving
    parts, their states and keyframes. Every rule is inside .sp. ---- */
-.sp { --sp-ease: cubic-bezier(.22, 1, .36, 1); --sp-spring: cubic-bezier(.34, 1.56, .64, 1);
-  /* green: Success text for words and lines on the light cards, the Emerald fill (with Dark on it) for done marks */
-  --sp-good: rgb(var(--success)); --sp-good-fill: rgb(var(--emerald)); --sp-on-good: rgb(var(--dark));
+.sp { --sp-ease: cubic-bezier(.22, 1, .36, 1);
   /* The panel is a dark design of its own (owner, 7 Dec 2026; purple 16 Dec 2026), not a dark mode: its tokens are set
      here, as .dash does, so bg-page, text-fg, text-muted and text-primary inside it read Dark, Neutral and Lavender
      (Lavender is readable on Dark: 5.92:1). */
-  --page: var(--dark); --card: var(--dark-card); --soft: var(--royal); --fg: var(--neutral); --muted: var(--muted-on-dark); --primary: var(--lavender);
-  /* the cards inside stay light: Neutral for their fills, Silver for lines and Muted text for small text (6.15:1 on
-     white) */
-  --sp-paper: rgb(var(--neutral)); --sp-line: rgb(var(--silver)); --sp-sub: rgb(var(--muted-text)); }
+  --page: var(--dark); --card: var(--dark-card); --soft: var(--royal); --fg: var(--neutral); --muted: var(--muted-on-dark); --primary: var(--lavender); }
 .sp::after { content: ""; position: absolute; z-index: -1; left: 50%; bottom: -260px; width: 720px; height: 420px; margin-left: -360px; border-radius: 50%; background: radial-gradient(closest-side, rgb(var(--brand) / .55), rgb(var(--brand) / 0)); pointer-events: none; }
 .sp-pat { position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .1; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72' fill='none' stroke='%23ae72ff' stroke-width='1'><g transform='translate(36 36)'><rect x='-14' y='-14' width='28' height='28'/><rect x='-14' y='-14' width='28' height='28' transform='rotate(45)'/><circle r='5'/></g><path d='M0 36h16M56 36h16M36 0v16M36 56v16M0 0l8 8M72 0l-8 8M0 72l8-8M72 72l-8-8'/></svg>") 0 0 / 72px 72px; -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 20%, transparent 78%); mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 20%, transparent 78%); }
 .sp-h2 { font-size: clamp(26px, 2.3vw, 34px); line-height: 1.18; }
@@ -895,11 +638,11 @@ html[lang=en] .sp-calli { font-family: var(--font-elegant-ar), Georgia, serif; f
 /* a page and its entrance */
 .sp-sl { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; visibility: hidden; transition: opacity .5s var(--sp-ease), visibility 0s .5s; }
 .sp-sl.on { opacity: 1; visibility: visible; transition: opacity .6s .15s var(--sp-ease), visibility 0s; }
-.sp-sl .sp-in, .sp-sl .sp-card, .sp-sl .sp-rise { opacity: 0; }
+.sp-sl .sp-in, .sp-sl .sp-card { opacity: 0; }
 .sp-sl.on .sp-in { animation: sp-up .6s .15s var(--sp-ease) both; }
 .sp-sl.on .sp-h2 { animation-duration: .7s; animation-delay: .25s; }
 .sp-sl.on .sp-cap { animation-delay: .5s; }
-.sp-sl.on .sp-card, .sp-sl.on .sp-rise { animation: sp-rise .8s .3s var(--sp-ease) both; }
+.sp-sl.on .sp-card { animation: sp-rise .8s .3s var(--sp-ease) both; }
 .sp-art { position: relative; display: flex; flex-direction: column; justify-content: center; width: 100%; max-width: 400px; min-height: 300px; margin-top: 32px; }
 @media (max-width: 1180px) { .sp-art { transform: scale(.9); transform-origin: 50% 0; } }
 .sp-card { width: 100%; padding: 18px 18px 16px; border-radius: 22px; background: #fff; color: rgb(var(--brand-ink)); text-align: start; box-shadow: 0 30px 60px -20px rgba(0,0,0,.6); }
@@ -916,20 +659,20 @@ html[lang=en] .sp-calli { font-family: var(--font-elegant-ar), Georgia, serif; f
 @keyframes sp-bar { to { transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .sp *, .sp *::before, .sp *::after { animation: none !important; transition: none !important; }
-  .sp-sl .sp-in, .sp-sl .sp-card, .sp-sl .sp-rise { opacity: 1; transform: none; }
+  .sp-sl .sp-in, .sp-sl .sp-card { opacity: 1; transform: none; }
 }
 /* ---- end of the sign-up panel ---- */
 
-/* ================= The merchant dashboard's shared look (redesign mock-up, 13 Dec 2026) =================
+/* ================= The merchant dashboard's shared look (redesign, 13 Dec 2026) =================
    One set for every merchant page, drawn by the shared pieces in components/dash/ (Button, PageHead, Drawer, toasts…).
-   Each rule names the mock-up line it follows (work-in-progress-dashboard-diwan.html). Light only. */
+   Light only. */
 
-/* buttons (html:91-98): a round pill in Readex Pro that lifts on hover and shrinks a little while pressed. The main one
+/* buttons: a round pill in Readex Pro that lifts on hover and shrinks a little while pressed. The main one
    is Dark with white words (--dk-btn-ink, Royal on hover); ghost is white with a Line border and Dark words; good is
    the Emerald fill with Dark words; bad is the soft red; sm is the small size. Focus rings are Purple text. */
-.dk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font: 600 13px/1.55 var(--font-sans), system-ui, sans-serif; white-space: nowrap; transition: transform .2s var(--dk-ease), background-color .25s, color .25s, box-shadow .25s, border-color .25s; cursor: pointer; border: 1px solid transparent; }
+.dk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font: 600 13px/1.55 var(--font-sans), system-ui, sans-serif; white-space: nowrap; transition: transform .2s var(--dk-ease), scale .16s var(--dk-ease), filter .12s, background-color .25s, color .25s, box-shadow .25s, border-color .25s; cursor: pointer; border: 1px solid transparent; }
 .dk-btn:hover:not(:disabled) { transform: translateY(-1px); }
-.dk-btn:active:not(:disabled) { transform: scale(.97); }
+.dk-btn:active:not(:disabled) { transform: none; }
 .dk-btn:disabled { opacity: .5; cursor: not-allowed; }
 .dk-btn:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }
 .dk-btn svg { flex: none; }
@@ -938,14 +681,14 @@ html[lang=en] .sp-calli { font-family: var(--font-elegant-ar), Georgia, serif; f
 .dk-btn--ghost { border-color: rgb(var(--divider)); background: #fff; color: rgb(var(--dk-ink)); }
 .dk-btn--good { background: rgb(var(--emerald)); color: rgb(var(--dk-ink)); }
 .dk-btn--bad { background: rgb(var(--dk-bad-tint)); color: rgb(var(--dk-bad)); }
-/* the Lavender-outline pill of a row's second action («إغلاق التذكرة», «إعادة فتح»: mps.js:447-449): Purple text words */
+/* the Lavender-outline pill of a row's second action («إغلاق التذكرة», «إعادة فتح»): Purple text words */
 .dk-btn--line { border-color: rgb(var(--brand)); background: #fff; color: rgb(var(--brand-deep)); }
 .dk-btn--line:hover:not(:disabled) { background: rgb(var(--dk-tint)); }
 .dk-btn--sm { padding: 6px 12px; font-size: 12px; }
-/* the row size (34px, mps.js:447) */
+/* the row size (34px) */
 .dk-btn--row { height: 34px; padding: 0 14px; font-size: 12.5px; }
 
-/* a text link (html:99-105): Purple text words, an underline in the same colour that grows on hover, an arrow that slides */
+/* a text link: Purple text words, an underline in the same colour that grows on hover, an arrow that slides */
 .dk-link { color: rgb(var(--brand-deep)); font: 600 13px/1.55 var(--font-sans), system-ui, sans-serif; display: inline-flex; gap: 6px; align-items: center; position: relative; cursor: pointer; }
 .dk-link::after { content: ""; position: absolute; inset-inline: 0; bottom: -3px; height: 2px; background: rgb(var(--brand-deep)); transform: scaleX(0); transform-origin: left; transition: transform .45s var(--dk-ease); }
 [dir=rtl] .dk-link::after { transform-origin: right; }
@@ -955,17 +698,15 @@ html[lang=en] .sp-calli { font-family: var(--font-elegant-ar), Georgia, serif; f
 [dir=rtl] .dk-link .dk-ar { transform: scaleX(-1); }
 [dir=rtl] .dk-link:hover .dk-ar { transform: scaleX(-1) translateX(4px); }
 
-/* a card (html:118): white, a thin Silver line, 18px corners (28px large) and the soft Dark shadow when it lifts */
+/* a card: white, a thin Silver line and 18px corners */
 .dk-card { background: #fff; border: 1px solid rgb(var(--dk-line)); border-radius: 18px; padding: 20px; transition: box-shadow .35s var(--dk-ease), transform .35s var(--dk-ease); }
-.dk-card--lg { border-radius: 28px; }
-.dk-card--hov:hover { box-shadow: var(--dk-shadow); transform: translateY(-3px); }
 
-/* the accent word of a title (html:27-29): Aref Ruqaa in Arabic, Amiri italic in English, in Purple text (Lavender is
+/* the accent word of a title: Aref Ruqaa in Arabic, Amiri italic in English, in Purple text (Lavender is
    too light for words on a light page; on a dark panel --primary is Lavender) */
 .dk-accent { font-family: var(--font-ruqaa), var(--font-elegant-ar), serif; font-weight: 700; color: rgb(var(--primary)); font-size: 1.12em; font-style: normal; }
 [lang=en] .dk-accent { font-family: var(--font-lp-calli), var(--font-elegant-ar), Georgia, serif; font-style: italic; font-size: 1em; }
 
-/* the page header (html:108-114): the Lavender-wash eyebrow pill with the page's icon, then the 32px title and its line */
+/* the page header: the Lavender-wash eyebrow pill with the page's icon, then the 32px title and its line */
 .dk-eyebrow { display: inline-flex; align-items: center; gap: 8px; background: rgb(var(--dk-tint)); color: rgb(var(--dk-brand-ink)); border-radius: 999px; padding: 7px 14px; font: 600 12.5px/1 var(--font-sans), system-ui, sans-serif; }
 .dk-eyebrow svg { width: 15px; height: 15px; flex: none; }
 .dk-phead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 10px 0 22px; flex-wrap: wrap; }
@@ -973,22 +714,22 @@ html[lang=en] .sp-calli { font-family: var(--font-elegant-ar), Georgia, serif; f
 [dir=rtl] .dk-phead h1 { line-height: 1.35; letter-spacing: 0; }
 .dk-phead p { margin: 6px 0 0; color: rgb(var(--dk-muted)); max-width: 620px; font-size: 14px; line-height: 1.55; }
 
-/* two-tone icons (html:665-666): the outline in Dark, the one tinted shape in Lavender tint */
+/* two-tone icons: the outline in Dark, the one tinted shape in Lavender tint */
 .dk-i2 { stroke: var(--icon-line); flex: none; }
 .dk-i2 .dk-tn { fill: var(--icon-tint); }
 .dk-i2 [fill="currentColor"] { fill: var(--icon-line); }
 
-/* a page's entrance (html:194-195, :1344-1346): the header, cards and sections rise 14px and fade in, a little apart */
+/* a page's entrance: the header, cards and sections rise 14px and fade in, a little apart */
 @keyframes dk-rise { from { opacity: 0; transform: translateY(14px); } }
 .dk-reveal { animation: dk-rise .7s var(--dk-ease) both; }
-/* a changed row flashes Lavender wash and fades over 2.4s (mps.js:464) */
+/* a changed row flashes Lavender wash and fades over 2.4s */
 @keyframes dk-flash { 0%, 30% { background-color: rgb(var(--dk-tint)); } 100% { background-color: transparent; } }
 .dk-flash { animation: dk-flash 2.4s var(--dk-ease) both; }
 
-/* the solid status tags (mps.js:462-463, html «st-d»): 7px corners, no dot, 12px */
+/* the solid status tags: 7px corners, no dot, 12px */
 .dk-tag { display: inline-block; padding: 2px 9px; border-radius: 7px; font: 600 12px/18px var(--font-sans), system-ui, sans-serif; white-space: nowrap; }
 
-/* the side drawer and the blurred page behind it (html:220-228) */
+/* the side drawer and the blurred page behind it */
 .dk-scrim { position: fixed; inset: 0; background: rgb(var(--dark) / .4); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity .35s var(--dk-ease); z-index: 70; }
 .dk-scrim.on { opacity: 1; pointer-events: auto; }
 .dk-drawer { position: fixed; top: 0; bottom: 0; inset-inline-end: 0; width: min(520px, 94vw); background: #fff; z-index: 71; box-shadow: var(--dk-shadow-lg); transform: translateX(105%); transition: transform .5s var(--dk-ease); display: flex; flex-direction: column; color: rgb(var(--dk-ink)); }
@@ -1004,41 +745,19 @@ html[lang=en] .sp-calli { font-family: var(--font-elegant-ar), Georgia, serif; f
 .dk-drawer > .dk-drawer-body { padding: 20px 22px; overflow: auto; flex: 1; }
 .dk-drawer > footer { padding: 14px 22px; border-top: 1px solid rgb(var(--dk-line)); display: flex; gap: 8px; justify-content: flex-end; }
 
-/* the bottom-corner toasts (html:225-237): a white card with a rounded icon square that pops in on a spring */
+/* a small panel or a message pops in on a spring (Diwan's top bar and message bubbles) */
 @keyframes dk-pop { from { opacity: 0; transform: translateY(16px) scale(.96); } }
-.dk-toasts { position: fixed; bottom: 22px; inset-inline-end: 22px; display: flex; flex-direction: column; gap: 10px; z-index: 80; }
-/* while a side drawer is open the toasts move to the other side, so they never cover its buttons (owner, 9 Dec) */
-body:has(.dk-drawer.on) .dk-toasts { inset-inline-end: auto; inset-inline-start: 22px; }
-.dk-toast { background: #fff; border: 1px solid rgb(var(--dk-line)); border-radius: 18px; box-shadow: var(--dk-shadow-lg); padding: 12px 16px; display: flex; gap: 12px; align-items: center; animation: dk-pop .6s var(--dk-spring) both; min-width: 260px; color: rgb(var(--dk-ink)); transition: opacity .4s, transform .4s; }
-.dk-toast.out { opacity: 0; transform: translateY(10px); }
-.dk-toast .dk-toast-ic { width: 36px; height: 36px; border-radius: 10px; background: rgb(var(--dk-good-tint)); color: rgb(var(--dk-good)); display: grid; place-items: center; font-weight: 700; flex: none; }
-.dk-toast b { font: 600 14px/1.4 var(--font-sans), system-ui, sans-serif; }
-.dk-toast .dk-toast-sub { color: rgb(var(--dk-muted)); font-size: 12px; }
+
 /* the notes that pop up at the bottom with an action («أُزيل الشعار · تراجع», «تغييرات غير محفوظة · حفظ», a session note):
    light, never black (owner, 15 Dec 2026; purple 16 Dec 2026): Neutral, Dark words, a thin Silver line and a soft
    shadow. The action in them is Purple text (text-primary, 6.19:1 on Neutral). Used by components/UndoToast.tsx,
    Invoices.tsx and diwan/signInAgain.tsx. */
 .dk-snack { background: rgb(var(--dk-cream)); color: rgb(var(--dk-ink)); border: 1px solid rgb(var(--dk-line)); box-shadow: var(--dk-shadow-lg); }
-/* the new-order pop-up (html:199-210): slides in from the screen edge, the B mark (Purple text on a Lavender tint) bounces
-   and rings twice, a thin Lavender bar
-   runs down its 5 seconds (held while the mouse is on it), × closes it, then it fades and sinks a little */
-.dk-toast--order { position: relative; overflow: hidden; --tx: 120%; animation: dk-toast-in .75s var(--dk-spring) both; }
-[dir=rtl] .dk-toast--order { --tx: -120%; }
-@keyframes dk-toast-in { from { opacity: 0; transform: translateX(var(--tx)) scale(.92); } 60% { opacity: 1; } }
-.dk-toast--order .dk-toast-ic { position: relative; background: rgb(var(--brand) / .14); color: rgb(var(--primary)); animation: dk-bounce .9s .55s var(--dk-spring) both; }
-.dk-toast--order .dk-toast-ic::after { content: ""; position: absolute; inset: -4px; border-radius: inherit; border: 2px solid rgb(var(--brand)); opacity: 0; animation: dk-ring2 1.3s .7s ease-out 2; }
+/* an info note fades in (dash/InfoNote.tsx) */
+@keyframes dk-fade { from { opacity: 0; } to { opacity: 1; } }
+/* the new-order note's icon bounces and rings twice (dash/toastStack.css) */
 @keyframes dk-bounce { 0%, 100% { transform: none; } 30% { transform: scale(1.18) rotate(-8deg); } 55% { transform: scale(.95) rotate(4deg); } 75% { transform: scale(1.04); } }
 @keyframes dk-ring2 { 0% { opacity: .7; transform: scale(.85); } 100% { opacity: 0; transform: scale(1.55); } }
-.dk-toast-bar { position: absolute; inset-inline: 0; bottom: 0; height: 3px; background: rgb(var(--brand)); transform-origin: left; animation: dk-toast-bar var(--ms, 5000ms) linear both; }
-[dir=rtl] .dk-toast-bar { transform-origin: right; }
-@keyframes dk-toast-bar { to { transform: scaleX(0); } }
-.dk-toast--order:hover .dk-toast-bar { animation-play-state: paused; }
-.dk-toast-x { flex: none; align-self: flex-start; margin-inline-start: auto; width: 24px; height: 24px; margin-top: -4px; margin-inline-end: -8px; border-radius: 8px; color: rgb(var(--dk-muted)); display: grid; place-items: center; transition: background .15s, color .15s; }
-.dk-toast-x:hover { background: rgb(var(--dk-ink) / .08); color: rgb(var(--dk-ink)); }
-.dk-toast--order.leaving { animation: dk-toast-out .26s cubic-bezier(.4, 0, .2, 1) both; pointer-events: none; }
-.dk-toast--order.leaving .dk-toast-ic, .dk-toast--order.leaving .dk-toast-ic::after { animation: none; }
-.dk-toast--order.leaving .dk-toast-bar { animation-play-state: paused; }
-@keyframes dk-toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(.97); } }
 
 /* THE empty state, the only one in the app (components/dash/EmptyState.tsx; owner 16 Dec 2026: «when the page is empty
    for anything use this»), drawn as the Discounts page's empty page: a big rounded Silver card filling the width, a
@@ -1058,9 +777,9 @@ body:has(.dk-drawer.on) .dk-toasts { inset-inline-end: auto; inset-inline-start:
 .dk-empty--compact p { font-size: 13px; line-height: 1.6; margin-bottom: 6px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .dk-btn, .dk-link::after, .dk-reveal, .dk-flash, .dk-toast, .dk-toast--order, .dk-toast--order .dk-toast-ic, .dk-toast--order .dk-toast-ic::after, .dk-drawer, .dk-scrim { animation: none !important; transition: none !important; }
+  .dk-btn, .dk-link::after, .dk-reveal, .dk-flash, .dk-drawer, .dk-scrim { animation: none !important; transition: none !important; }
 }
-/* ---- the sidebar (mock-up renderSide html:1180-1188, html:43-69, sidebar-fold.js) ---- */
+/* ---- the sidebar ---- */
 .dk-side { background: #fff; border-inline-end: 1px solid rgb(var(--dk-line)); padding: 18px 14px; gap: 3px; overflow-x: hidden; transition: width .35s var(--dk-ease), padding .35s var(--dk-ease), transform .3s ease; }
 .dk-logo { display: flex; align-items: center; padding: 4px 8px 14px; position: relative; }
 /* Bastah's full logo (components/BastahLogo.tsx, on light) on the white sidebar, 40px tall; folded, the B alone in Purple,
@@ -1076,13 +795,13 @@ body:has(.dk-drawer.on) .dk-toasts { inset-inline-end: auto; inset-inline-start:
 .dk-nav .dk-chev { margin-inline-start: auto; width: 14px; height: 14px; flex: none; transition: transform .3s var(--dk-ease), opacity .22s ease .14s; }
 .dk-nav .dk-nav-badge + .dk-chev { margin-inline-start: 6px; }
 .dk-nav.open .dk-chev { transform: rotate(180deg); }
-/* sub-pages slide open and shut (html:61-65) */
+/* sub-pages slide open and shut */
 .dk-subs { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .35s var(--dk-ease); }
 .dk-subs.open { grid-template-rows: 1fr; }
 .dk-subs > ul { overflow: hidden; min-height: 0; }
 .dk-subs a, .dk-subs li > span { display: flex; align-items: center; gap: 6px; width: 100%; text-align: start; padding: 6px 10px; padding-inline-start: 38px; color: rgb(var(--dk-muted)); border-radius: 8px; font-size: 13px; line-height: 1.55; position: relative; transition: color .2s, background-color .2s; }
 .dk-subs a:hover { color: rgb(var(--dk-ink)); background: rgb(var(--dk-soft)); }
-/* the chosen sub-page: no fill, Purple text words and a small Lavender diamond before the name (html:66-69) */
+/* the chosen sub-page: no fill, Purple text words and a small Lavender diamond before the name */
 .dk-subs a.on { color: rgb(var(--dk-brand-ink)); font-weight: 600; }
 .dk-subs a.on::before { content: ""; position: absolute; inset-inline-start: 22px; top: 50%; width: 6px; height: 6px; margin-top: -3px; background: rgb(var(--brand)); transform: rotate(45deg); }
 /* the bottom: Help above Settings, a line, the fold button on the far side of its own row */
@@ -1109,15 +828,18 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
   html[data-side=collapsed] .dk-nav .dk-nav-badge { position: absolute; top: 5px; inset-inline-end: 12px; min-width: 9px; width: 9px; height: 9px; padding: 0; font-size: 0; border: 2px solid #fff; box-sizing: content-box; }
 }
 
-/* ---- the top bar (mock-up renderTop, html:75-90) ---- */
+/* ---- the top bar ---- */
 .dk-top { border-bottom: 1px solid rgb(var(--dk-line)); background: color-mix(in srgb, #fff 86%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .dk-crumbs { font-size: 13px; color: rgb(var(--dk-muted)); display: flex; gap: 6px; align-items: center; white-space: nowrap; min-width: 0; }
 .dk-crumbs b { color: rgb(var(--dk-ink)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; padding-block: 0.2em; margin-block: -0.2em; }
+/* the room of the courier proof's mark until it is known (keptRoom.tsx) */
+.dk-proof-room { display: none; flex: none; }
+html[data-proof-room] .dk-proof-room { display: block; }
 /* the round buttons: a 38px white circle with a line that lifts 1px on hover */
 .dk-ibtn { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgb(var(--dk-line)); background: #fff; position: relative; transition: transform .2s var(--dk-ease), border-color .2s; flex: none; color: rgb(var(--dk-ink)); }
 .dk-ibtn:hover { transform: translateY(-1px); }
 .dk-ibtn[aria-expanded=true] { border-color: rgb(var(--brand)); }
-/* the bell rings when the cursor comes over it and its badge pops; pressing adds nothing (html:85-90) */
+/* the bell rings when the cursor comes over it and its badge pops; pressing adds nothing */
 .dk-bell svg { display: block; transform-origin: 50% 10%; will-change: transform; backface-visibility: hidden; }
 .dk-bell:hover svg { animation: dk-bell-ring .95s cubic-bezier(.37, 0, .63, 1) both; }
 .dk-bell:hover .dk-bell-badge { animation: dk-bell-dot .5s var(--dk-spring) both; }
@@ -1128,9 +850,10 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 @media (prefers-reduced-motion: reduce) {
   .dk-side, .dk-nav, .dk-subs, .dk-nav-label, .dk-bell svg, .dk-bell-badge, .dk-ibtn { animation: none !important; transition: none !important; }
 }
-/* ---- the top bar's search pill (mock-up html:1646-1673, easyui IOSSearchBar, MIT, Suraj Maurya: licenses/easyui-LICENSE.txt) ---- */
+/* ---- the top bar's search pill (easyui IOSSearchBar, MIT, Suraj Maurya: licenses/easyui-LICENSE.txt) ---- */
 /* a field, so its edge is the Control border (3.69:1 on white), darker under the mouse; Purple text with a soft Lavender
    glow while typing */
+.dk-isb { flex: none; }
 .dk-isb-pill { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-radius: 999px; background: #fff; border: 1px solid rgb(var(--control)); transition: border-color .2s, box-shadow .2s; cursor: text; }
 .dk-isb-pill:hover { border-color: rgb(var(--dk-muted)); }
 .dk-isb.on .dk-isb-pill { border-color: rgb(var(--primary)); box-shadow: 0 0 0 3px rgb(var(--brand) / .18), var(--dk-shadow); }
@@ -1146,9 +869,10 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 .dk-isb.on .dk-isb-k, .dk-isb.has .dk-isb-k { display: none; }
 .dk-isb-res { position: absolute; top: calc(100% + 8px); inset-inline: 0; z-index: 60; background: #fff; border: 1px solid rgb(var(--dk-line)); border-radius: 18px; box-shadow: var(--dk-shadow-lg); padding: 6px; max-height: min(380px, 60vh); overflow: auto; opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: 50% 0; pointer-events: none; transition: opacity .18s, transform .25s var(--dk-ease); }
 .dk-isb.on .dk-isb-res { opacity: 1; transform: none; pointer-events: auto; }
-@media (max-width: 760px) { .dk-isb-k { display: none; } }
+/* a phone: the whole row under the bar's buttons, known before any code runs, so the page under it never moves */
+@media (max-width: 760px) { .dk-isb { order: 9999; flex: 0 1 100%; min-width: 0; width: auto !important; padding-bottom: .25rem; } .dk-isb-k { display: none; } }
 @media (prefers-reduced-motion: reduce) { .dk-isb-res, .dk-isb-x { transition: none; } }
-/* ---- the bell's panel (mock-up hpr.js section 1): it drops in 8px and grows from .98; its tabs on a 16px track ---- */
+/* ---- the bell's panel: it drops in 8px and grows from .98; its tabs on a 16px track ---- */
 @keyframes dk-pop-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
 .dk-bellpop { box-shadow: var(--dk-shadow-lg); animation: dk-pop-in .35s var(--dk-ease) both; }
 .dk-bell-tabs.dk-pill--tabs { display: flex; border-radius: 16px; padding: 4px; gap: 3px; }
@@ -1156,7 +880,7 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 .dk-bell-tabs .dk-pill-ind { border-radius: 12px; box-shadow: 0 1px 3px rgb(var(--dark) / .12); }
 .dk-bell-tabs .dk-pill-it.is-on { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .dk-bellpop { animation: none; } }
-/* ---- the account chip and its menu (mock-up hpr.js section 3, gooey.js:58-66): the chip is a Silver pill (the gooey
+/* ---- the account chip and its menu: the chip is a Silver pill (the gooey
    colour) with the store's first letter on Dark; the menu is drawn on the liquid panel (components/dash/Select.tsx
    GooeyMenu), its first and last parts with the panel's 22px corners ---- */
 .dk-acct { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 3px; padding-inline-end: 10px; border-radius: 999px; border: 1px solid transparent; background: var(--gx-bg, rgb(var(--silver))); color: var(--gx-fg, rgb(var(--dark))); font: 600 13px/1 var(--font-sans), system-ui, sans-serif; flex: none; transition: border-color .25s, transform .2s var(--dk-ease); }
@@ -1208,7 +932,7 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 .dk-out:hover { background: rgb(var(--dk-bad-tint)); }
 /* ---- end of the merchant dashboard's shared look ---- */
 
-/* ---- the Store link page's QR code card: the download pill (mock-up html:1681-1731), drawn by components/StoreQrCard.tsx.
+/* ---- the Store link page's QR code card: the download pill, drawn by components/StoreQrCard.tsx.
    While the file is made the stripes drift and the arrow drops into the tray; then the tick pops in and draws itself. */
 @keyframes dlp-drift { to { transform: translateX(-16px); } }
 @keyframes dlp-drop { 0% { transform: translateY(-12px); opacity: 0; } 60% { transform: none; opacity: 1; } 100% { transform: translateY(3px); opacity: 0; } }
@@ -1259,8 +983,6 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 :is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go, .spd-opt.on):not(.spd-off) .spd-mh { animation: spd-spin 1.2s linear infinite; }
 :is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go):not(.spd-off) .spd-hh { animation: spd-spin 14.4s linear infinite; }
 :is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go):not(.spd-off) .spd-ray { animation: spd-ray 1.2s ease-in-out infinite; }
-/* a price and time just picked come in from a blur */
-.spd-morph { animation: spd-morph .55s cubic-bezier(.2, .8, .2, 1) both; }
 /* the checkout's highlight slides to the speed picked (--k: its place in the list) */
 .spd-hl { transform: translateY(calc(var(--k, 0) * (3.5rem + .5rem))); transition: transform .5s cubic-bezier(.34, 1.56, .64, 1); }
 @keyframes spd-spin { to { transform: rotate(360deg); } }
@@ -1269,9 +991,8 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 @keyframes spd-lean { from { transform: translateX(0); } to { transform: translateX(2.5px); } }
 @keyframes spd-line { 0% { stroke-dashoffset: 7; opacity: 0; } 30% { opacity: 1; } 100% { stroke-dashoffset: -16; opacity: 0; } }
 @keyframes spd-ray { 0%, 100% { opacity: 0; } 50% { opacity: .9; } }
-@keyframes spd-morph { 0% { opacity: .15; filter: blur(4px); transform: translateY(7px) scale(.94); } 100% { opacity: 1; filter: none; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .spd-svg *, .spd-morph, .spd-hl { animation: none !important; transition: none !important; }
+  .spd-svg *, .spd-hl { animation: none !important; transition: none !important; }
 }
 /* ---- end of the delivery speeds ---- */
 
@@ -1311,3 +1032,29 @@ button[data-save-state="offline"] {
    e-mail or a code typed on an Arabic page still reads left to right. */
 :dir(rtl) > :is(input, textarea)[dir="auto"]:placeholder-shown { direction: rtl; }
 :dir(ltr) > :is(input, textarea)[dir="auto"]:placeholder-shown { direction: ltr; }
+
+/* the designer's way to the theme store: a small stall whose awning drops a little under the pointer (owner, 22 Dec 2026) */
+.dz-stall { flex: none; display: grid; place-items: center; width: 42px; height: 38px; border-radius: 10px; transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
+.dz-awning { transform-origin: 17px 2px; transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); }
+.dz-stall:hover { transform: translateY(-1px); }
+.dz-stall:hover .dz-awning { transform: scaleY(1.18); }
+.dz-stall:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .dz-stall, .dz-awning { transition: none; } }
+
+/* A name inside a line cut with "…" (truncate), in the other language than the page's: cut at the name's own end, and kept
+   on the line's side. Without it an Arabic name on an English page lost its first letters instead. On the name's <bdi>. */
+.cut-end { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: -webkit-match-parent; text-align: match-parent; }
+
+/* A dashboard table that ends in an amount (the Wallet's payments, the latest orders, the Orders list) on a phone: every
+   column fits, so the amount and its status show without sliding; a way to pay is its mark alone (its name is still read
+   out), and a status may take two lines */
+@media (max-width: 560px) {
+  .dk-money-tbl :is(th, td) { padding-inline: 2px !important; }
+  .dk-money-tbl th { font-size: 11px !important; white-space: normal !important; }
+  .dk-money-tbl td { font-size: 12.5px !important; overflow-wrap: anywhere; }
+  .dk-money-tbl td bdi { overflow-wrap: break-word; }
+  .dk-money-tbl td:first-child { white-space: nowrap; }
+  .dk-money-tbl :is(td:last-child, .dk-stage) { overflow-wrap: normal; white-space: normal !important; }
+  .dk-money-tbl .dk-way > span ~ span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .dk-money-tbl .dk-stage { padding-inline: 5px; font-size: 11px; line-height: 16px; }
+}

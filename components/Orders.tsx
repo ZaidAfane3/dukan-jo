@@ -1,180 +1,76 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { merchantCall } from "./merchantApi";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { brandName, dateLocale } from "./content";
+import { countNum } from "./arCount";
+import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
-import { BOARD_STAGES, INVOICE_KEY, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey } from "./ordersContent";
+import { shipShown } from "./orderWords";
+import { BOARD_STAGES, archiveNote, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey, orderStatusName } from "./ordersContent";
 import { usePrefs } from "./Prefs";
-import { cleanInvoice, cleanOrder, cleanProduct, countCouponUse, orderMatches, parseList, type Order, type OrderItem } from "./records";
-import { handOrderTax, taxNumberAtSale, taxRegistered } from "./reportFacts";
-import { countDiscountUses, LEGACY_FD_ID } from "./discounts";
-import { cleanLine } from "./safe";
+import { orderMatches, type Order } from "./records";
 import { maskEmail } from "./safeEmail";
-import { CONFIRMED_STATUSES, colourName, holdsStockAfter, lineColour, ownCities, stockNotBack, stockTaken, takeStock } from "./safeOrder";
-import { nextOrderNumber } from "./orderNumbers";
-import { publicSettings, refreshPublicSettings, shipCityLists, usePublicSettings, useSettingsHeard } from "./platformPublic";
-import { loadSetup } from "./setup";
+import { ownCities } from "./safeOrder";
+import { OrderReturnOpen } from "./OrderReturnOpen";
+import { returnsCopy } from "./returnsContent";
+import { usePublicSettings } from "./platformPublic";
 import { RequiredMark } from "./Required";
-import { DELETE_REASON, afterDeleteCheck, cleanDeleteReason, deleteReasonOk, everSale, handFactsNow, logDeletion, unlogDeletion } from "./orderDeletions";
+import { DELETE_REASON, cleanDeleteReason, deleteReasonOk, everSale } from "./orderDeleteRule";
 import type { OrderFacts } from "./orderFacts";
 import { serverMode } from "./notifications";
-import { onlineRev, pullOnlineKeys, SAVES_CONFIRMED } from "./serverSync";
-import { dropUndos, listUndo, offerUndo } from "./undo";
-import { serverRows, type StoreOrderRow } from "./useStoreOrders";
+import { useLeaveGuard } from "./leaveGuard";
+import { dropUndos, offerUndo } from "./undo";
+import { handFactsNow, serverRows, type StoreOrderRow } from "./useStoreOrders";
+import { listStep } from "./storeOrderRows";
+import { changeLog, countMove, gone, moveHolds, placeMoved, restart, settle, upsert } from "./orderRows";
+import { STEP_OF_STATUS, noticeWay } from "./orderNoticeRules";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
-import { JORDAN_TZ } from "./jordanTime";
+import { dateText } from "./jordanTime";
 import { Skeleton } from "./Skeleton";
 import { SpeedBadge } from "./ShipSpeed";
 import { EmptyState } from "./dash/EmptyState";
 import { OrderInvoice } from "./InvoiceSheet";
-import { merchantMoney } from "./moneyText";
-import { archivedAtOnce, inArchive, type ArchiveSetting } from "./orderArchive";
-import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
+import { jodText, MERCHANT_MONEY } from "./moneyText";
+import { ArchiveTime } from "./ArchiveTime";
+import { firstAnswer } from "./firstAnswers";
+import { useOrderFilter } from "./OrderFilter";
+import { ARCHIVE_BATCH, archivedAtOnce, archiveInBatches, inArchive, type ArchiveSetting } from "./orderArchive";
+import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayMark, StagePill, Toasts, TwoTone, canMove, dialOf, keyOf, nextStage, placeOf, useToasts, type ConfirmAsk, Money } from "./OrderBoard";
+import { PayReceived, orderNow, sendPaid } from "./OrderPaid";
+import { whyRefused } from "./whyRefused";
+import { itemsText, shortText, undoShortText, stockLines } from "./orderStock";
+import { sumLines, type StockLine } from "./stockLines";
+import { dismissToast, toast as showToast } from "./dash/Toast";
 import "./orders.css";
-import { demoActive, storageEventIs, useDemo } from "./demoSandbox";
-import { dropTourMove, noteTourMove } from "./tourMoves";
+import { useDemo } from "./demoSandbox";
+import type { Outcome } from "./store/backend";
+import type { ManualForm } from "./store/manualOrder";
+import { changedOutside, reload as reloadKinds, send, undone, useKind } from "./store/memory";
+import { MOVE_BATCH, notMoved, ownArchive, ownMove } from "./store/ownOrders";
+import { MANY } from "./store/products";
+import { KindFailed, notKept } from "./store/words";
 import { createPortal } from "react-dom";
 import { OrderMessageDialog } from "./CustomerMail";
+import { field } from "./dash/looks";
 
 
-/* Kept in this browser so orders are still there when he comes back. */
-const KEY = "seen-orders";
-const field =
-  "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
-/* the undo note at the bottom (UndoToast.tsx); {status} is the status's name as the page shows it */
-const undoWords: Record<Lang, { added: (n: number) => string; deleted: (n: number) => string; status: (n: number, st: string) => string }> = {
-  en: {
-    added: (n) => `Order #${n} added`,
-    deleted: (n) => `Order #${n} deleted`,
-    status: (n, st) => `Order #${n} marked “${st}”`,
-  },
-  ar: {
-    added: (n) => `أُضيف الطلب #${n}`,
-    deleted: (n) => `حُذف الطلب #${n}`,
-    status: (n, st) => `صارت حالة الطلب #${n}: «${st}»`,
-  },
+/* the corner note about pieces that could not go back to stock (one at a time) */
+const NOT_BACK = "orders-not-back";
+/* the undo note at the bottom (UndoToast.tsx) */
+const undoWords: Record<Lang, { deleted: (n: number) => string }> = {
+  en: { deleted: (n) => `Order #${n} deleted` },
+  ar: { deleted: (n) => `حُذف الطلب #${n}` },
 };
-/* An order on the list: one kept in this browser (added by hand, or from his own store preview), or one a customer
+/* An order on the list: one he keeps himself (added by hand, or from his own store preview), or one a customer
    placed on his public store, kept on the server (serverId: its id there; payment "test": no payment is taken yet).
    Both look the same; a store order says how it is paid (OrderBoard.tsx payLine) and the server's status changes go
-   there. The server's answer is checked like the orders read from storage (serverRows, shared with the home page and
+   there. The server's answer is checked like his own orders are (serverRows, shared with the home page and
    Reports). */
 type Row = StoreOrderRow;
 const contactBtn =
   "inline-flex items-center rounded-lg border border-fg/20 px-3 py-1 text-xs font-semibold text-fg transition hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
-/* the filter pop-up's choices (the mock-up's «تصفية»): within a group any choice matches, across groups all must */
-type OrderFilter = { city: Set<string>; prod: Set<string>; pay: Set<string>; pcs: Set<string> };
-const noFilter = (): OrderFilter => ({ city: new Set(), prod: new Set(), pay: new Set(), pcs: new Set() });
-
-/* The server's rows added to those already loaded: a row loaded again replaces its older copy, and none is dropped here
-   (the newest page moves on as new orders come in, and the older pages loaded stay). The board's check takes out the
-   ones that left the board since (`gone`, below). */
-const upsert = (list: Row[], rows: Row[]): Row[] => {
-  const fresh = new Map(rows.map((r) => [r.serverId, r]));
-  return [...list.map((x) => fresh.get(x.serverId) ?? x), ...rows.filter((r) => !list.some((x) => x.serverId === r.serverId))];
-};
-
-/* The board's check read every board order from the newest down to its last page (`more`: older pages are still there):
-   a store order loaded before, in that stretch, still on the board here and missing from the answer has left the board
-   (archived when his time passed, or from another tab or device), so it goes, and its card with it. Orders older than
-   the stretch, and ones already in the archive here (a cancelled one the status picked shows), are kept. */
-const gone = (list: Row[], fetched: Row[], more: boolean): Row[] => {
-  const seen = new Set(fetched.flatMap((x) => (x.serverId ? [x.serverId] : [])));
-  const floor = more && seen.size ? [...seen].map((id) => BigInt(id)).reduce((a, b) => (b < a ? b : a)) : null;
-  const kept = list.filter((x) => !x.serverId || !!x.archived || seen.has(x.serverId) || (floor !== null && BigInt(x.serverId) < floor));
-  return kept.length === list.length ? list : kept;
-};
-
-/* What is saved is checked again when it is read: storage can hold old, broken or hand-changed orders */
-function loadOrders(): Order[] {
-  try {
-    return parseList(localStorage.getItem(KEY), cleanOrder);
-  } catch {
-    return [];
-  }
-}
-
-/* a product line as the page names it to the merchant (one short of stock, or pieces that could not go back) */
-type StockLine = { name: string; qty: number; size?: string; /* the colour's names */ colour?: { ar: string; en: string } };
-const stockLines = (v: unknown): StockLine[] =>
-  Array.isArray(v)
-    ? v.flatMap((x) => (x && typeof x === "object" && typeof (x as StockLine).name === "string" && typeof (x as StockLine).qty === "number" ? [{ name: cleanLine((x as StockLine).name, 80), qty: (x as StockLine).qty, ...(typeof (x as StockLine).size === "string" ? { size: cleanLine((x as StockLine).size, 12) } : {}), ...(lineColour({ ...(x as StockLine).colour, id: "x", hex: "#000000" }) ? { colour: { ar: cleanLine((x as StockLine).colour?.ar, 24), en: cleanLine((x as StockLine).colour?.en, 24) } } : {}) }] : [])).slice(0, 20)
-    : [];
-
-/* the products and coupons as saved in this browser, every part kept as it is */
-function savedList(key: string): unknown[] | null {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
-    return Array.isArray(v) ? v : null;
-  } catch {
-    return null;
-  }
-}
-
-/** An order from his own store preview takes its products out of the stock saved in this browser by the same rule as
-    the server's store orders (safeOrder holdsStockAfter): a cash order once he confirms it, never when it is placed
-    (storefront/Cart.tsx saveOrder; older preview orders took it then, `held` left out). Taking it (`take` true) is
-    refused ("short") when a product still in the store no longer has enough; giving it back (`take` false: cancelled,
-    refunded, or a cash order moved back to New) gives exactly what each line took. `dry`: only says whether it can.
-    Gives the order's lines as they are after it (each with what it took this time) and the pieces that could not go
-    back (their size no longer exists). */
-function moveLocalStock(order: Order, take: boolean, dry = false): { ok: true; items?: OrderItem[]; notBack: StockLine[] } | { ok: false; short: StockLine[] } {
-  const items = order.items ?? [];
-  /* a line with no colour keeps what each colour gave (stockTaken), so a cancel gives each colour back its own */
-  const lines = items.flatMap((it, at) => (it.id !== undefined ? [{ at, id: it.id, name: it.name, qty: it.qty, took: it.took ?? it.qty, ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: it.colour } : {}), ...(!it.colour && it.tookColours ? { tookColours: it.tookColours } : {}) }] : []));
-  const told = (it: StockLine): StockLine => ({ name: it.name, qty: it.qty, ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: { ar: it.colour.ar, en: it.colour.en } } : {}) });
-  const products = savedList("seen-products");
-  let next: OrderItem[] | undefined;
-  let notBack: StockLine[] = [];
-  try {
-    if (products && lines.length) {
-      if (take) {
-        /* a new take records anew what each colour gives (none kept from an earlier take). While Diwan has colours off,
-           a product in colours is left alone (took 0): the server keeps its colours' stock as it is then
-           (server/productColours.ts), so a take here would never reach it, and a later cancel would give back pieces
-           never taken */
-        const coloursOff = publicSettings().product_colours?.on === false;
-        const inColours = (id: unknown) => products.some((x) => { const o = x as { id?: unknown; colours?: unknown }; return o?.id === id && Array.isArray(o.colours) && o.colours.length > 0; });
-        const t = stockTaken(products, lines.map(({ tookColours: _was, ...it }) => (coloursOff && inColours(it.id) ? { ...it, qty: 0 } : it)));
-        if (t.short.length) return { ok: false, short: t.short.map(told) };
-        if (dry) return { ok: true, notBack };
-        localStorage.setItem("seen-products", JSON.stringify(takeStock(products, t.lines.map((it) => ({ ...it, qty: it.took })))));
-        next = items.map((it, at) => {
-          const x = t.lines.find((l) => l.at === at);
-          if (!x) return it;
-          const { tookColours: _was, ...line } = it;
-          return { ...line, took: x.took, ...(x.tookColours ? { tookColours: x.tookColours } : {}) };
-        });
-      } else {
-        if (dry) return { ok: true, notBack };
-        notBack = stockNotBack(products, lines).map((it) => told({ ...it, qty: it.took }));
-        localStorage.setItem("seen-products", JSON.stringify(takeStock(products, lines.map((it) => ({ ...it, qty: -it.took })))));
-      }
-    }
-  } catch {
-    /* storage full or blocked: the status still changes */
-  }
-  if (dry) return { ok: true, notBack };
-  return { ok: true, items: next, notBack };
-}
-
-/** An order from his own store preview counted its coupon's use when it was placed: cancelling or refunding it gives
-    that back (`by` -1), bringing it back counts it again (1) */
-function moveLocalCoupon(order: Order, by: 1 | -1) {
-  try {
-    /* an order kept with its discounts (the Discounts page): each one's use, by its id; an older one: its coupon code */
-    const ids = order.discounts?.filter((x) => x !== LEGACY_FD_ID);
-    const coupons = (ids ? ids.length : order.coupon) ? savedList("seen-coupons") : null;
-    if (coupons) localStorage.setItem("seen-coupons", JSON.stringify(ids ? countDiscountUses(coupons, ids, { by }) : countCouponUse(coupons, order.coupon?.code ?? "", { by })));
-  } catch {
-    /* storage full or blocked: the status still changes */
-  }
-}
-
-/** Whether an order from his own store preview holds its stock now (one he added by hand never took any) */
-const localHeld = (x: Order) => x.channel === 1 && x.held !== false && x.status !== "cancelled" && x.status !== "refunded";
 
 /* ?open=<number> in the address (a notification, the search or the home page link here): read every time it changes,
    also while the page is already open, and then taken out of the address, so the same link opens it again later and a
@@ -200,12 +96,13 @@ export function Orders() {
   const { lang } = usePrefs();
   const o = ordersCopy[lang];
   const b = boardCopy[lang];
-  const locale = dateLocale(lang);
   const router = useRouter();
 
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [ready, setReady] = useState(false);
-  /* the board (five stages) or the table; the table's chip: every order, one status, or the archived ones */
+  /* the orders he keeps himself, with what a move on its way shows at once */
+  const own = useKind("orders");
+  const orders = own.shown;
+  const ready = own.state === "ready";
+  /* the board (four stages) or the table; the table's chip: every order, one status, or the archived ones */
   const [layout, setLayout] = useState<"board" | "table">("board");
   const [chip, setChip] = useState<StatusKey | "all" | "arch">("all");
   /* the status the server is asked for (the table's chip; the board shows every stage) */
@@ -217,11 +114,6 @@ export function Orders() {
   /* selection mode: «تحديد», or Ctrl/⌘+click on an order; the orders picked (their keyOf) */
   const [selMode, setSelMode] = useState(false);
   const [sel, setSel] = useState<Set<string>>(() => new Set());
-  /* the filter pop-up and its choices */
-  const [of, setOf] = useState<OrderFilter>(noFilter);
-  const [ofAt, setOfAt] = useState<{ x: number; y: number; h: number } | null>(null);
-  const ofBtn = useRef<HTMLButtonElement>(null);
-  const ofPop = useRef<HTMLDivElement>(null);
   /* the confirm box every move asks first */
   const [ask, setAsk] = useState<ConfirmAsk | null>(null);
   /* the card being dragged, and the column (or "arch": the archive box) it is over */
@@ -253,6 +145,8 @@ export function Orders() {
   const serverReady = serverState !== "loading";
   /* "Try again" after the first list did not come: set by the effect that loads the store orders */
   const retryServer = useRef<() => void>(() => {});
+  /* the same without the loading screen: the board follows a new archive time */
+  const refreshServer = useRef<() => void>(() => {});
   /* the "Load more" request on its way (one at a time, aborted when the page closes or the list starts again) */
   const moreReq = useRef<AbortController | null>(null);
   /* a page at a time: how many store orders there are, where the next older page starts (null: none), and the
@@ -261,10 +155,16 @@ export function Orders() {
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [moreLoading, setMoreLoading] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
+  /* which button asked last (an empty column's own, or null: the one under the list), and where each stage's older
+     pages go on, for a column that asked for its own orders */
+  const [moreOf, setMoreOf] = useState<Stage | null>(null);
+  const [stageNext, setStageNext] = useState<Partial<Record<Stage, string>>>({});
   /* while a status or a search is picked and not every store order is loaded, the server's pages of only those orders
      (GET /api/orders?status=&q=): which status and search they are for (`key`, see viewKey), where their next older
      page starts (null: none) and how many there are in all. "Load more" and the count under the list follow them then,
      not every order (testing PERF-013) */
+  /* goes up each time the list starts again: the server's pages of a status, a search or the archive are read again */
+  const [listTurn, setListTurn] = useState(0);
   const [found, setFound] = useState<{ key: string; next: string | null; total: number } | null>(null);
   /* what the last status change of an order left to say (it failed, was refused, or some stock could not go back), kept
      with that order (its keyOf) and shown only on it */
@@ -280,118 +180,55 @@ export function Orders() {
   const [handFacts, setHandFacts] = useState<Map<number, OrderFacts> | "failed" | null>(null);
   /* why the order is deleted: required, and sent to Bastah with the deletion */
   const [reason, setReason] = useState("");
-  /* the order's history could not be read again when he pressed «حذف»: the dialog stays open with his reason and says so */
-  const [deleteFailed, setDeleteFailed] = useState(false);
+  /* why it was not deleted: the dialog stays open with his reason and says so */
+  const [deleteFailed, setDeleteFailed] = useState("");
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   /* one deletion per dialog, even on a double click */
   const deleting = useRef(false);
-  /* the delete dialog's opening: a new number each time it opens or closes, so a history read on its way when he
-     closed it (or opened it again) deletes nothing (orderDeleteRule.ts afterDeleteCheck) */
-  const deleteTurn = useRef(0);
-  /* «حذف» pressed and the order's history being read again: the dialog's buttons wait, and it says so */
+  /* «حذف» pressed and its answer waited for: the dialog's buttons wait, it can't close, and it says so */
   const [deleteChecking, setDeleteChecking] = useState(false);
-  /* "Payment received" is asked first (it takes the stock); `paying`: the order (its server id) on its way */
-  const [askPaid, setAskPaid] = useState(false);
   /* «راسل العميل»: the order (its keyOf) whose message form is open (components/CustomerMail.tsx) */
   const [mailing, setMailing] = useState<string | null>(null);
   const tour = useDemo();
-  const [paying, setPaying] = useState<string | null>(null);
   /* the order's A4 invoice open in front of the page (components/InvoiceSheet.tsx OrderInvoice) */
   const [invoiceOpen, setInvoiceOpen] = useState(false);
 
   const platform = usePublicSettings();
-  /* the server answered with Bastah's settings since this page opened (a hand order's tax rates wait for it: R33) */
-  const settingsHeard = useSettingsHeard();
   /* the archive's rule: Diwan's switch and the store's time (the server's answer; in the tour, Diwan's default) */
   const setting: ArchiveSetting = archive ?? platform.order_archive;
-  /* an order is on the board until it is in the archive: a store order's place the server worked out, one kept in this
-     browser by the same rule (components/orderArchive.ts) */
+  /* an order is on the board until it is in the archive: a store order's place the server worked out, one of
+     his own by the same rule (components/orderArchive.ts) */
   const onBoard = (x: Row) => (x.serverId ? !(setting.on && x.archived) : !inArchive(x, setting));
 
   usePageTitle(`${brandName(lang)} | ${o.title}`);
 
-  /* the orders kept in this browser as they are now, for an undo (it checks nothing changed since) */
-  const ordersNow = useRef<Order[]>([]);
-  useEffect(() => {
-    ordersNow.current = orders;
-  }, [orders]);
+  /* his own orders as they are now (the confirm box may have waited) */
+  const ordersNow = useRef(orders);
+  ordersNow.current = orders;
+  /* the newest store order as the last check gave it: another one, and his stock is asked for */
+  const stockRev = useRef<number | null>(null);
   /* the store orders as they are now: an undo of a status sends the old one back only while the order still has the new one */
   const serverNow = useRef<Row[]>([]);
   useEffect(() => {
     serverNow.current = serverOrders;
   }, [serverOrders]);
+  /* the store orders changed here, so a list read before a change never puts the old status or payment back (orderRows.ts) */
+  const [changes] = useState(changeLog);
+  /* one move of an order at a time (a double click on «نقل إلى: X» would move it two stages) */
+  const [holds] = useState(moveHolds);
   /* only this page can put its orders back: its undos go when it closes */
   useEffect(() => () => dropUndos("orders"), []);
-  /** A change to the orders kept in this browser, saved like any edit (below), with an Undo at the bottom that puts back
-      exactly the orders it changed, unless one of them changed again since */
-  /* `afterUndo`: runs after an undo was tried, whether or not it put the orders back (a deletion takes its record back) */
-  /* `guard`: checked before the undo puts anything back (false: it can't, nothing changes) */
-  /* `noUndo`: saved with no Undo (a move the confirm box asked about first, a manual order the mock-up confirms with its
-     own toast) */
-  const change = (next: Order[], label: (l: Lang) => string, afterUndo?: (undone: boolean) => void, guard?: () => boolean, noUndo = false) => {
-    const before = ordersNow.current;
-    ordersNow.current = next;
-    setOrders(next);
-    if (noUndo) return;
-    const back = listUndo({
-      before,
-      after: next,
-      key: (x: Order) => x.id,
-      now: () => ordersNow.current,
-      put: (list: Order[]) => {
-        ordersNow.current = list;
-        setOrders(list);
-      },
-    });
-    offerUndo({
-      scope: "orders",
-      label,
-      undo: () => {
-        if (guard && !guard()) return false;
-        const ok = back();
-        afterUndo?.(ok);
-        return ok;
-      },
-    });
-  };
-
-  /* the list as read from storage: not saved back (only a change he makes is), so opening the page on a device with an
-     older copy never sends that copy over a newer one */
-  const loadedList = useRef<Order[] | null>(null);
+  /* his own orders' facts: read when the page opens and again each time his orders changed (a change may have made one a
+     sale) */
   useEffect(() => {
-    const read = () => {
-      const list = loadOrders();
-      loadedList.current = list;
-      setOrders(list);
-    };
-    read();
-    setReady(true);
-    /* A new order from the store, or a change in another tab: take that list, so this tab never writes back an old one */
-    const onStorage = (e: StorageEvent) => storageEventIs(e, KEY) && read();
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
-
-  /* his own orders' facts: read when the page opens and again each time a change of his orders reached the server (it
-     may have made one a sale) */
-  useEffect(() => {
-    if (!serverMode()) {
-      setHandFacts(new Map());
-      return;
-    }
+    if (!serverMode()) return setHandFacts(new Map());
+    if (own.state === "loading") return;
     let stop = false;
-    const read = () => void handFactsNow().then((f) => !stop && setHandFacts((was) => f ?? (was instanceof Map ? was : "failed")));
-    read();
-    const onSaved = (e: Event) => {
-      const keys = (e as CustomEvent<string[]>).detail;
-      if (Array.isArray(keys) && keys.includes(KEY)) read();
-    };
-    window.addEventListener(SAVES_CONFIRMED, onSaved);
+    void handFactsNow().then((f) => !stop && setHandFacts((was) => f ?? (was instanceof Map ? was : "failed")));
     return () => {
       stop = true;
-      window.removeEventListener(SAVES_CONFIRMED, onSaved);
     };
-  }, []);
+  }, [own.state, own.value]);
   /* the read did not come: tried again when he opens an order */
   useEffect(() => {
     if (selected === null || handFacts !== "failed" || !serverMode()) return;
@@ -421,6 +258,23 @@ export function Orders() {
        first list came in, even an empty one: from then on every check goes back as far as it must */
     const known = new Set<string>();
     let loaded = false;
+    /* the archive's rule the list was read with (Diwan's switch and his time) */
+    let rule: string | null = null;
+    /* the list starts again from these rows, "Load more" from `next`. A "Load more" on its way belongs to the list being
+       replaced: it is stopped, its button ends loading. The orders of the status or search picked are asked for again. */
+    const startOver = (rows: Row[], next: string | null, newer: (id: string | undefined) => boolean) => {
+      known.clear();
+      rows.forEach((x) => x.serverId && known.add(x.serverId));
+      moreReq.current?.abort();
+      moreReq.current = null;
+      setMoreLoading(false);
+      setMoreFailed(false);
+      setServerOrders((list) => restart(list, rows, newer));
+      setCursor(next);
+      setStageNext({});
+      setFound(null);
+      setListTurn((n) => n + 1);
+    };
     /* the check on its way, with its own AbortController: one at a time (the minute timer and coming back to the tab
        never pile requests up behind a slow server), aborted when the page closes or "Try again" starts a new one. An
        answer that is no longer the current check's is dropped, and only the current check ends the loading. */
@@ -432,6 +286,8 @@ export function Orders() {
       live = req;
       const current = () => !stop && live === req;
       let ok = false;
+      const began = changes.now();
+      const newer = changes.since(began);
       try {
         /* only the orders on the board (the archive has its own page): GET /api/orders?view=board */
         let url = "/api/orders?view=board";
@@ -440,8 +296,11 @@ export function Orders() {
            missed even when more than a page arrived while the tab was hidden. After 20 pages (2,000 new orders) the
            list starts again from what was just read, and "Load more" goes on from there, so it never has a hole */
         const fetched: Row[] = [];
+        /* the archive's rule changed since the list was read (here or on another device): orders came back to the board or
+           left it anywhere in the list, so it starts again */
+        let newRule = false;
         for (let page = 0; ; page++) {
-          const r = await fetch(url, { credentials: "same-origin", cache: "no-store", signal: req.signal });
+          const r = await (firstAnswer(url) ?? fetch(url, { credentials: "same-origin", cache: "no-store", signal: req.signal }));
           if (!r.ok || !current()) return;
           const got = (await r.json()) as typeof j;
           if (!current()) return;
@@ -449,41 +308,42 @@ export function Orders() {
             j = got;
             /* the store's archive as the server has it (Diwan's switch, the time he chose) */
             const a = got.archive as { on?: unknown; hours?: unknown } | undefined;
-            if (a && typeof a.on === "boolean" && typeof a.hours === "number") setArchive({ on: a.on, hours: a.hours });
-            if (typeof got.archived === "number") setServerArchived(got.archived);
-            if (got.counts && typeof got.counts === "object") setServerCounts(Object.fromEntries(STATUS_KEYS.map((k) => [k, Number((got.counts as Record<string, unknown>)[k]) || 0])) as Record<StatusKey, number>);
+            if (a && typeof a.on === "boolean" && typeof a.hours === "number") {
+              setArchive({ on: a.on, hours: a.hours });
+              newRule = rule !== null && rule !== `${a.on}:${a.hours}`;
+              rule = `${a.on}:${a.hours}`;
+            }
+            /* (read before a change made here since: the counts that change left stay until the next check) */
+            if (!changes.anySince(began) && typeof got.archived === "number") setServerArchived(got.archived);
+            if (!changes.anySince(began) && got.counts && typeof got.counts === "object") setServerCounts(Object.fromEntries(STATUS_KEYS.map((k) => [k, Number((got.counts as Record<string, unknown>)[k]) || 0])) as Record<StatusKey, number>);
           }
           const rows = serverRows(got.orders);
           const first = !loaded;
           const meets = rows.some((x) => !!x.serverId && known.has(x.serverId));
-          rows.forEach((x) => x.serverId && known.add(x.serverId));
+          rows.forEach((x) => x.serverId && !newer(x.serverId) && known.add(x.serverId));
           fetched.push(...rows);
-          if (!first && !meets && typeof got.next === "string" && page === 19) {
-            known.clear();
-            fetched.forEach((x) => x.serverId && known.add(x.serverId));
-            /* a "Load more" on its way belongs to the list being replaced: it is stopped, its button ends loading */
-            moreReq.current?.abort();
-            moreReq.current = null;
-            setMoreLoading(false);
-            setServerOrders(fetched.slice());
-            setCursor(got.next);
+          const step = listStep({ first, meets, more: typeof got.next === "string", page, newRule });
+          if (step === "over") {
+            startOver(fetched, typeof got.next === "string" ? got.next : null, newer);
             break;
           }
-          setServerOrders((list) => upsert(list, rows));
+          setServerOrders((list) => upsert(list, rows, newer));
           /* where the older pages start: taken from the first answer only (the pages loaded after go on from their own) */
           if (first) setCursor((c) => (c === undefined ? (typeof got.next === "string" ? got.next : null) : c));
           loaded = true;
-          if (first || meets || typeof got.next !== "string") {
-            setServerOrders((list) => gone(list, fetched, typeof got.next === "string"));
+          if (step === "done") {
+            setServerOrders((list) => gone(list, fetched, typeof got.next === "string", newer));
             break;
           }
-          url = `/api/orders?view=board&before=${encodeURIComponent(got.next)}`;
+          url = `/api/orders?view=board&before=${encodeURIComponent(String(got.next))}`;
         }
         ok = true;
-        if (typeof j.total === "number") setServerTotal(j.total);
+        if (!changes.anySince(began) && typeof j.total === "number") setServerTotal(j.total);
         /* those orders took stock on the server: this browser's copy of the products is brought up to date */
-        const mine = onlineRev();
-        if (typeof j.rev === "number" && (mine === null || j.rev > mine)) void pullOnlineKeys();
+        if (typeof j.rev === "number" && j.rev !== stockRev.current) {
+          void reloadKinds(["products"]);
+          stockRev.current = j.rev;
+        }
       } catch {
         /* offline or aborted: the list keeps what it has */
       } finally {
@@ -498,6 +358,7 @@ export function Orders() {
       setServerState("loading");
       void load(true);
     };
+    refreshServer.current = () => void load(true);
     void load();
     const inView = () => document.visibilityState === "visible" && void load();
     const timer = setInterval(inView, 60_000);
@@ -507,10 +368,11 @@ export function Orders() {
       live?.abort();
       live = null;
       retryServer.current = () => {};
+      refreshServer.current = () => {};
       clearInterval(timer);
       document.removeEventListener("visibilitychange", inView);
     };
-  }, []);
+  }, [changes]);
 
   /* the page closes: a "Load more" on its way is stopped */
   useEffect(
@@ -531,50 +393,44 @@ export function Orders() {
     const hit = serverOrders.find((x) => x.id === id) ?? orders.find((x) => x.id === id);
     if (hit) setSelected(keyOf(hit));
     /* a store order older than the pages loaded: asked for by its number */
-    else if (id && serverMode())
+    else if (id && serverMode()) {
+      const newer = changes.since(changes.now());
       fetch(`/api/orders?number=${id}`, { credentials: "same-origin", cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((j: { orders?: unknown } | null) => {
           const rows = serverRows(j?.orders);
           if (!rows.length) return;
-          setServerOrders((list) => upsert(list, rows));
+          setServerOrders((list) => upsert(list, rows, newer));
           setSelected(keyOf(rows[0]));
         })
         .catch(() => {
           /* offline: the order is not opened */
         });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, serverReady, wantOpen]);
 
   useEffect(() => {
-    if (!ready || orders === loadedList.current) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify(orders));
-    } catch {
-      /* storage unavailable */
-    }
-  }, [orders, ready]);
-
-  useEffect(() => {
     setConfirmDelete(false);
-    setAskPaid(false);
     setInvoiceOpen(false);
   }, [selected]);
 
+  /* a reason he typed is not lost by a stray press (leaveGuard.ts) */
+  const leaveDelete = useLeaveGuard(confirmDelete && reason.trim() !== "");
+  const closeDelete = () => !deleting.current && leaveDelete(() => setConfirmDelete(false));
+  const closeDeleteNow = useRef(closeDelete);
+  closeDeleteNow.current = closeDelete;
   useEffect(() => {
     setReason("");
-    setDeleteFailed(false);
-    setDeleteChecking(false);
-    deleting.current = false;
-    deleteTurn.current += 1;
+    setDeleteFailed("");
     if (!confirmDelete) return;
     reasonRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setConfirmDelete(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeDeleteNow.current();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [confirmDelete]);
 
-  /* every order in each status: the ones kept in this browser, and all of his store orders as the server counted them
+  /* every order in each status: the ones he keeps himself, and all of his store orders as the server counted them
      (not only the pages loaded) */
   const counts = useMemo(() => {
     const c = Object.fromEntries(STATUS_KEYS.map((k) => [k, 0])) as Record<StatusKey, number>;
@@ -587,7 +443,9 @@ export function Orders() {
 
   /* a search or a status picked while not every store order is loaded: the server finds them among all of them, and
      they join the list (a moment after the last key press) */
-  const allLoaded = serverOrders.length >= serverTotal && !cursor;
+  /* (the board's own: one archived since, or found by an archive status, is not counted among them) */
+  const boardLoaded = serverOrders.filter(onBoard).length;
+  const allLoaded = boardLoaded >= serverTotal && !cursor;
   /* the status and search picked now, as the server is asked for them (none: every order) */
   const viewQuery = (): URLSearchParams | null => {
     const q = query.trim().slice(0, 60);
@@ -604,11 +462,12 @@ export function Orders() {
     const key = sp.toString();
     const req = new AbortController();
     const t = window.setTimeout(() => {
+      const newer = changes.since(changes.now());
       fetch(`/api/orders?${sp}`, { credentials: "same-origin", cache: "no-store", signal: req.signal })
         .then((r) => (r.ok ? r.json() : null))
         .then((j: { orders?: unknown; next?: unknown; total?: unknown } | null) => {
           const rows = serverRows(j?.orders);
-          if (rows.length) setServerOrders((list) => upsert(list, rows));
+          if (rows.length) setServerOrders((list) => upsert(list, rows, newer));
           if (!j || typeof j.total !== "number") return;
           const total = j.total;
           const next = typeof j.next === "string" ? j.next : null;
@@ -625,14 +484,18 @@ export function Orders() {
       req.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, filter, serverState, allLoaded]);
+  }, [query, filter, serverState, allLoaded, listTurn]);
 
   /* "Load more": the next older page of his store orders, added below. With a status or a search picked (and their
      pages from the server in: `view`), the next older page of those orders only, so each click adds orders the list
      shows (before, it went on with every order, and a click could add none of them: testing PERF-013) */
-  const loadMore = () => {
-    const key = view?.key ?? "";
-    const from = view ? view.next : cursor;
+  /* (`stage`: only that stage's orders, for an empty column: its newest page when none of them is loaded; with a filter
+     on, some are, and it goes on from `cursor`, or from its own last page when that is older) */
+  const loadMore = (stage: Stage | null = null) => {
+    const key = stage ? "" : (view?.key ?? "");
+    const at = stage && stageNext[stage];
+    const top = !!stage && !serverOrders.some((x) => x.status === stage && onBoard(x));
+    const from = stage ? (at && cursor && Number(at) < Number(cursor) ? at : cursor) : view ? view.next : cursor;
     if (!from || moreReq.current) return;
     /* its own AbortController: an answer for a list that was replaced meanwhile (or after the page closed) is dropped */
     const req = new AbortController();
@@ -640,15 +503,20 @@ export function Orders() {
     const current = () => moreReq.current === req;
     setMoreLoading(true);
     setMoreFailed(false);
+    setMoreOf(stage);
     const sp = new URLSearchParams(key || "view=board");
-    sp.set("before", from);
+    if (stage) sp.set("status", stage);
+    if (!top) sp.set("before", from);
+    const newer = changes.since(changes.now());
     fetch(`/api/orders?${sp}`, { credentials: "same-origin", cache: "no-store", signal: req.signal })
       .then(async (r) => {
         const j = (r.ok ? await r.json() : null) as { orders?: unknown; next?: unknown; total?: unknown } | null;
         if (!current()) return;
         if (!j || !Array.isArray(j.orders)) return setMoreFailed(true);
-        setServerOrders((list) => upsert(list, serverRows(j.orders)));
+        setServerOrders((list) => upsert(list, serverRows(j.orders), newer));
         const next = typeof j.next === "string" ? j.next : null;
+        /* the column's place only: the whole list's stays, its other orders in between are not loaded */
+        if (stage) return setStageNext((s) => ({ ...s, [stage]: next ?? undefined }));
         /* the status or search may have changed meanwhile: its orders are added, but its place goes only with its own pages */
         if (key) return setFound((f) => (f && f.key === key ? { ...f, next } : f));
         if (typeof j.total === "number") setServerTotal(j.total);
@@ -665,7 +533,8 @@ export function Orders() {
      only ("Showing 100 of 399 orders: Delivered"), null until their count came (or once every order is loaded) */
   const pager = viewKey
     ? view && (() => {
-        const n = serverOrders.filter((x) => (filter === "all" || x.status === filter) && orderMatches(x, query)).length;
+        const closed = filter !== "all" && archivedAtOnce(filter);
+        const n = serverOrders.filter((x) => (filter === "all" || x.status === filter) && (closed || onBoard(x)) && orderMatches(x, query)).length;
         const words = query.trim() || filter === "all" ? o.storeShownFound : o.storeShownStatus.replace("{status}", o.statuses[filter]);
         /* a status alone: the count of its tab (serverCounts, which every list check brings again), so an order moved
            by Bastah Ship, another tab or another device leaves it right too; with a search, the server's count of it.
@@ -674,84 +543,116 @@ export function Orders() {
         const counted = !query.trim() && filter !== "all" && !archivedAtOnce(filter) && serverCounts ? serverCounts[filter] : view.total;
         return { n, total: Math.max(counted, n), more: view.next, words };
       })()
-    : { n: serverOrders.length, total: serverTotal, more: cursor, words: o.storeShown };
-  const dateOf =(t: number, time = false) => {
-    const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: JORDAN_TZ }).format(new Date(t));
-    if (!time) return day;
-    /* Date and time side by side, without the word "at" that some languages add between them */
-    return `${day} ${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: JORDAN_TZ }).format(new Date(t))}`;
-  };
+    : { n: boardLoaded, total: Math.max(serverTotal, boardLoaded), more: cursor, words: o.storeShown };
+  /* Date and time side by side, without the word "at" that some languages add between them */
+  const dateOf = (t: number, time = false) => `${dateText(t, lang, "day")}${time ? ` ${dateText(t, lang, "time")}` : ""}`;
 
-  /* «إنشاء الطلب» in the manual order panel: a new order kept like the others he adds himself, numbered after every
-     number in use (his store's orders too) and every number given before (orderNumbers.ts). It starts as «جديد». */
-  const createManual = (m: ManualOrder) => {
-    if (serverState !== "ready") return;
-    const id = nextOrderNumber(all);
-    change([{ id, ...m, status: "pending", channel: 0, created: Date.now() }, ...ordersNow.current], (l) => undoWords[l].added(id), undefined, undefined, true);
+  /* «إنشاء الطلب» in the manual order panel: Bastah gives it its number, after every one ever given. It starts as «جديد». */
+  /* its last try had no answer: the order may be there all the same, so his orders are read again as the form closes */
+  const manualUnsure = useRef(false);
+  const closeManual = () => {
     setCreating(false);
-    toast(`${b.created} #${id}`, `${m.customer} · ${merchantMoney(m.total)} ${lang === "ar" ? "د.أ" : "JOD"}`);
+    if (manualUnsure.current) void reloadKinds(["orders", "products"]);
+    manualUnsure.current = false;
+  };
+  const createManual = async (form: ManualForm, id: string, total: number): Promise<Outcome> => {
+    const r = await send([{ op: "add", kind: "orders", id, value: form, expect: total }]);
+    manualUnsure.current = r.result === "offline" || r.result === "failed";
+    /* a product he saw is not as it was: the panel shows it as it is now */
+    if (r.result === "changed") await reloadKinds(["products"]);
+    if (r.result !== "ok") return r;
+    setCreating(false);
+    toast(`${b.created} #${r.data.number}`, `${form.customer.trim()} · ${jodText(total, lang, MERCHANT_MONEY)}`);
+    return r;
   };
 
-  const statusLabel = (n: number, st: StatusKey) => (l: Lang) => undoWords[l].status(n, ordersCopy[l].statuses[st]);
-  /* the lines named in a message: "Shirt (size M) ×2, Cap ×1" */
-  const itemsText = (lines: StockLine[]) => lines.map((l) => {
-    const extra = [l.size ? `${o.size}: ${l.size}` : "", l.colour ? `${o.colour}: ${colourName(l.colour, lang)}` : ""].filter(Boolean).join(lang === "ar" ? "، " : ", ");
-    return `${l.name}${extra ? ` (${extra})` : ""} ×${l.qty}`;
-  }).join(lang === "ar" ? "، " : ", ");
+  /* pieces that could not go back to stock: said in the order's open panel (`notice`), else in the corner, once for
+     every order moved together. It stays longer than the other notes: the stock has to be put right by hand */
+  const panelOf = useRef<string | null>(null);
+  const sayNotBack = (lines: StockLine[], key?: string) => {
+    if (!lines.length || (key && panelOf.current === key)) return;
+    showToast({ key: NOT_BACK, tone: "warn", title: notBackText(lines), duration: 12_000, closable: true, closeLabel: b.close });
+  };
+  const notBackText = (lines: StockLine[]) => o.notBack.replace("{items}", itemsText(sumLines(lines), lang));
   /* each store order's latest status change: an older one that fails never puts its status back over a newer one */
   const changeSeq = useRef(new Map<string, number>());
   const off = (st: StatusKey) => st === "cancelled" || st === "refunded";
-  const setOrderStatus = (row: Row, s: StatusKey) => {
-    if (row.status === s) return;
+  /* why the order `id` of his own was not moved, itself of the many moved with it; null: it was */
+  const ownWhy = (r: Outcome, id: number): string | null => {
+    const not = notMoved(r, id);
+    if (!not) return null;
+    const { why, short } = not;
+    if (why === "no-stock") return shortText(short, lang);
+    return why === "offline" ? notKept[lang].offline : why === "changed" ? o.statusChanged : why === "returned" ? o.statusReturned : why === "return-open" ? o.statusReturnOpen : o.statusFailed;
+  };
+  /* His own orders moved, all in one change (parts of MOVE_BATCH). An order from his store preview takes its stock once he
+     confirms it and gives it back when he cancels it, in the same change (store/ownOrders.ts). Gives what setOrderStatus
+     does, for each. */
+  const moveOwn = async (asked: { x: Row; nx: StatusKey }[], stuck: StockLine[]): Promise<{ x: Row; why: string | null }[]> => {
+    const out: { x: Row; why: string | null }[] = [];
+    const going = asked.filter(({ x }) => {
+      const busy = holds.busy(keyOf(x));
+      if (busy) out.push({ x, why: "" });
+      return !busy;
+    });
+    going.forEach(({ x }) => holds.take(keyOf(x), true));
+    setNotice(null);
+    for (let i = 0; i < going.length; i += MOVE_BATCH) {
+      const part = going.slice(i, i + MOVE_BATCH);
+      const at = Date.now();
+      const r = await send([{ op: "move", kind: "orders", id: part.length === 1 ? String(part[0].x.id) : MANY, moves: part.map(({ x, nx }) => ({ id: x.id, from: x.status, to: nx })) }], {
+        wait: 30_000,
+        show: (now) =>
+          (now as Order[]).map((x) => {
+            const m = part.find((y) => y.x.id === x.id);
+            return m && x.status === m.x.status ? ownMove(x, m.nx, at).next : x;
+          }) as never,
+      });
+      const notBack = r.result === "ok" ? stockLines(r.data.notBack) : [];
+      stuck.push(...notBack);
+      for (const { x } of part) {
+        const why = ownWhy(r, x.id);
+        holds.answered(keyOf(x), why === null);
+        out.push({ x, why });
+        if (why) setNotice({ key: keyOf(x), text: why });
+      }
+      /* the server moved their stock with them: his products as they are now */
+      if (part.some(({ x }) => x.channel === 1)) void reloadKinds(["products"]);
+      if (notBack.length && part.length === 1) setNotice({ key: keyOf(part[0].x), text: notBackText(notBack), warn: true });
+    }
+    return out;
+  };
+  /* gives why the order was not moved (his own orders: a return on it, not enough stock, or changed in another tab since
+     `asked` was drawn), null when it was, "" when an earlier move of it is still held (orderRows.ts moveHolds: nothing
+     done). A store order shows its new status at once, and the answer here is the server's (or that it was not reached):
+     the caller says it in the corner, so each move gets one toast, true either way. `stuck` gets the pieces that could not
+     go back to stock, for the caller to say too (sayNotBack). */
+  const setOrderStatus = async (asked: Row, s: StatusKey, stuck: StockLine[] = []): Promise<string | null> => {
+    /* one of his own as it is now: the confirm box may have waited while another tab moved or deleted it, and moving the
+       old copy would take its stock twice (a store order's `from` is checked by the server) */
+    const now: Row | undefined = asked.serverId ? asked : ordersNow.current.find((x) => x.id === asked.id);
+    const row = now ?? asked;
+    if (now?.status === asked.status && row.status === s) return null;
+    const refuse = (text: string) => {
+      setNotice({ key, text });
+      return text;
+    };
     const serverId = row.serverId;
     const was = row.status;
     const key = keyOf(row);
+    if (holds.busy(key)) return "";
     if (!serverId) {
-      /* an order from his own store preview: its stock is in this browser (moveLocalStock), taken once he confirms it and
-         given back when he cancels it; its coupon's use goes with cancelling. One he added by hand took none. */
-      const local = row.channel === 1;
-      const heldNow = localHeld(row);
-      const holdsNext = local && holdsStockAfter({ pay: row.pay }, heldNow, was, s);
-      const stockGo = heldNow !== holdsNext;
-      const couponGo = local && off(was) !== off(s);
-      const m = stockGo ? moveLocalStock(row, holdsNext) : null;
-      if (m && !m.ok) return setNotice({ key, text: o.noStock.replace("{items}", itemsText(m.short)) });
-      setNotice(m?.notBack.length ? { key, text: o.notBack.replace("{items}", itemsText(m.notBack)), warn: true } : null);
-      if (couponGo) moveLocalCoupon(row, off(s) ? -1 : 1);
-      /* the archive's marks go with any status change; delivered, it keeps when (the archive's time counts from it) */
-      const { archived: _a, boardAt: _b, doneAt: _d, ...rest } = row;
-      const after: Order = { ...rest, status: s, ...(s === "delivered" ? { doneAt: Date.now() } : {}), ...(local ? { held: holdsNext } : {}), ...(m?.items ? { items: m.items } : {}) };
-      /* the tour has no server history: its change is kept in its own status log (tourMoves.ts), so its reports date it
-         as a real store's (a change after a month closed counts in the open month) */
-      const logged = demoActive() ? noteTourMove({ id: row.id, from: was, to: s, at: Date.now(), ...(row.doneAt ? { doneAt: row.doneAt } : {}) }) : null;
-      return change(
-        ordersNow.current.map((x) => (x.id === row.id ? after : x)),
-        statusLabel(row.id, s),
-        (undone) => {
-          if (undone && logged) dropTourMove(logged);
-          if (!undone || !local) return;
-          if (couponGo) moveLocalCoupon(row, off(s) ? 1 : -1);
-          if (!stockGo) return;
-          /* the stock goes back the other way; taken again, each line keeps what it took this time */
-          const back = moveLocalStock(after, heldNow);
-          if (back.ok && back.items) {
-            const next = ordersNow.current.map((x) => (x.id === row.id ? { ...x, items: back.items } : x));
-            ordersNow.current = next;
-            setOrders(next);
-          }
-        },
-        /* an undo that would take the stock again only while there is enough */
-        () => !stockGo || moveLocalStock(after, heldNow, true).ok,
-        /* asked first in the confirm box (or moved on from the panel or the selection bar): no Undo */
-        true,
-      );
+      if (!now || now.status !== asked.status) return refuse(o.statusChanged);
+      return (await moveOwn([{ x: row, nx: s }], stuck))[0].why;
     }
     /* an order from his public store: shown at once, saved on the server, and put back if the server did not take it.
        `back`: putting it back, with the archive's marks it had (the row before the change), or the server's row whole
        (after a refusal), so an archived order whose move failed goes back into the archive instead of off every list */
     const put = (st: StatusKey, back?: { row: Row; whole?: boolean }) => {
-      const was = serverNow.current.find((x) => x.serverId === serverId);
-      const from = was?.status;
+      const listed = serverNow.current.find((x) => x.serverId === serverId);
+      /* one opened from the archive's chips is not among the board's pages: it joins them when it comes back on the board */
+      const was = listed ?? row;
+      const from = was.status;
       /* a status change takes it off the archive (the server clears the marks too: storeOrders.ts archiveSet); cancelled
          or refunded, it goes into the archive at once (components/orderArchive.ts), as the server's next list says too */
       const closes = back ? setting.on && !!back.row.archived : setting.on && archivedAtOnce(st);
@@ -761,19 +662,22 @@ export function Orders() {
           : back
             ? back.whole
               ? back.row
-              : { ...x, status: st, archived: back.row.archived, boardAt: back.row.boardAt }
-            : { ...x, status: st, ...(x.status !== st ? { archived: closes ? Date.now() : undefined, boardAt: undefined } : {}) };
-      serverNow.current = serverNow.current.map(moved);
-      setServerOrders((list) => list.map(moved));
+              : { ...x, status: st, statusAt: back.row.statusAt, archived: back.row.archived, boardAt: back.row.boardAt }
+            : { ...x, status: st, ...(x.status !== st ? { statusAt: Date.now(), archived: closes ? Date.now() : undefined, boardAt: undefined } : {}) };
+      const after = moved(was);
+      serverNow.current = placeMoved(serverNow.current, after);
+      setServerOrders((list) => placeMoved(list, moved(list.find((x) => x.serverId === serverId) ?? was)));
+      /* the total is the board's too: an order that leaves it or comes back to it counts */
+      const step = Number(onBoard(after)) - (listed ? Number(onBoard(listed)) : 0);
+      if (step) setServerTotal((n) => Math.max(0, n + step));
       /* one opened from the table's archive lists (not in the board's pages) shows its new status there too */
       setArch((a) => a && { ...a, rows: a.rows.map(moved) });
       /* the counts follow at once (the next list brings the server's own) */
       /* (the counts are the board's: one in the archive, before or after, is not counted in its status) */
-      const left = !!was && !(setting.on && was.archived);
-      if (from && from !== st) setServerCounts((c) => (c ? { ...c, [from]: Math.max(0, c[from] - (left ? 1 : 0)), [st]: c[st] + (closes ? 0 : 1) } : c));
+      setServerCounts((c) => c && countMove(c, { status: from, onBoard: !(setting.on && was.archived) }, { status: st, onBoard: !closes }));
       /* and so does the count of the status picked (the server's, fetched once): an order moved out of it no longer
          counts, one moved into it does, so "Showing 147 of 150" can't promise orders "Load more" will never bring */
-      if (was && from && from !== st)
+      if (from !== st)
         setFound((f) => {
           if (!f) return f;
           const p = new URLSearchParams(f.key);
@@ -784,58 +688,60 @@ export function Orders() {
         });
     };
     /* the order as the server has it now, after a refusal: the page shows its real status */
-    const reload = () =>
-      fetch(`/api/orders?number=${row.id}`, { credentials: "same-origin", cache: "no-store" })
+    const reload = () => {
+      const newer = changes.since(changes.now());
+      return fetch(`/api/orders?number=${row.id}`, { credentials: "same-origin", cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((j: { orders?: unknown } | null) => {
           const got = serverRows(j?.orders).find((x) => x.serverId === serverId);
-          if (got) put(got.status, { row: got, whole: true });
+          /* (moved again here meanwhile: that move decides) */
+          if (got && !newer(serverId)) put(got.status, { row: got, whole: true });
         })
         .catch(() => {
           /* offline: the next list brings it */
         });
+    };
     /* `moved`: the order took its stock or gave it back (confirming, cancelling...): the products are fetched again */
-    type Sent = { ok: true; notBack: StockLine[]; moved: boolean } | { ok: false; why: "offline" | "changed" | "no-stock" | "failed"; short?: StockLine[] };
+    type Sent = { ok: true; notBack: StockLine[]; moved: boolean } | { ok: false; why: "offline" | "changed" | "no-stock" | "returned" | "return-open" | "failed"; short?: StockLine[]; text?: string };
     /* `from`: always the status the page showed, so the server changes it only while the order still has it (a change
        or an undo never overwrites a newer change made elsewhere) */
     const send = async (st: StatusKey, from: StatusKey): Promise<Sent> => {
-      let r: Response;
-      try {
-        r = await fetch(`/api/orders/${serverId}`, { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: st, from }) });
-      } catch {
-        return { ok: false, why: "offline" };
-      }
-      const j = (await r.json().catch(() => null)) as { result?: unknown; notBack?: unknown; short?: unknown; moved?: unknown } | null;
-      if (r.ok) return { ok: true, notBack: stockLines(j?.notBack), moved: j?.moved === true };
-      if (r.status === 409 && j?.result === "no-stock") return { ok: false, why: "no-stock", short: stockLines(j.short) };
-      if (r.status === 409 && j?.result === "changed") return { ok: false, why: "changed" };
-      return { ok: false, why: "failed" };
+      const r = await merchantCall(`/api/orders/${serverId}`, "PATCH", { status: st, from }, { wait: 30_000 });
+      if (!r) return { ok: false, why: "offline", text: whyRefused(lang, r) };
+      const j = r.data;
+      if (r.status === 200) return { ok: true, notBack: stockLines(j.notBack), moved: j.moved === true };
+      if (r.status === 409 && j.result === "no-stock") return { ok: false, why: "no-stock", short: stockLines(j.short) };
+      if (r.status === 409 && (j.result === "changed" || j.result === "returned" || j.result === "return-open")) return { ok: false, why: j.result };
+      return { ok: false, why: "failed", text: whyRefused(lang, r) };
     };
     const refusal = (x: Extract<Sent, { ok: false }>) =>
-      x.why === "no-stock" ? o.noStock.replace("{items}", itemsText(x.short ?? [])) : x.why === "changed" ? o.statusChanged : o.statusFailed;
+      x.why === "no-stock" ? shortText(x.short ?? [], lang) : x.why === "changed" ? o.statusChanged : x.why === "returned" ? o.statusReturned : x.why === "return-open" ? o.statusReturnOpen : x.text || o.statusFailed;
     const seq = (changeSeq.current.get(serverId) ?? 0) + 1;
     changeSeq.current.set(serverId, seq);
     const latest = () => changeSeq.current.get(serverId) === seq;
     /* the order before the change, its archive's marks with it (put back if the server is not reached) */
     const before = serverNow.current.find((x) => x.serverId === serverId) ?? row;
+    holds.take(key, true);
+    changes.start([serverId]);
     put(s);
     setNotice(null);
-    void send(s, was).then((r) => {
-      if (!r.ok) {
-        /* a newer change of this order is on its way: it decides what shows */
-        if (!latest()) return;
-        setNotice({ key, text: refusal(r) });
-        /* said in the corner too: the move may have been made on the board, with no panel open */
-        toast(refusal(r), "", true);
-        /* refused: the order as the server has it; not reached: the status it had */
-        if (r.why === "offline") put(was, { row: before });
-        else void reload();
-        return;
-      }
-      if (r.moved) void pullOnlineKeys();
-      if (r.notBack.length) setNotice({ key, text: o.notBack.replace("{items}", itemsText(r.notBack)), warn: true });
-      /* asked first in the confirm box (the customer may be told by email of the new step), so not undone */
-    });
+    const r = await send(s, was);
+    changes.end([serverId]);
+    holds.answered(key, r.ok);
+    if (!r.ok) {
+      /* a newer change of this order is on its way: it decides what shows */
+      if (!latest()) return "";
+      setNotice({ key, text: refusal(r) });
+      /* refused: the order as the server has it; not reached: the status it had */
+      if (r.why === "offline") put(before.status, { row: before });
+      else void reload();
+      return refusal(r);
+    }
+    if (r.moved) changedOutside(["products"]);
+    if (r.notBack.length) setNotice({ key, text: notBackText(r.notBack), warn: true });
+    stuck.push(...r.notBack);
+    /* asked first in the confirm box (the customer may be told by email of the new step), so not undone */
+    return null;
   };
   /* "Payment received" on a card or CliQ order from his public store (canMarkPaid): the server marks it paid and takes
      its stock then (POST /api/orders/<id>/paid), or refuses when a product no longer has enough (nothing changes). Paid,
@@ -843,162 +749,79 @@ export function Orders() {
      when he cancels or refunds the order. */
   const markPaid = async (row: Row) => {
     const serverId = row.serverId;
-    if (!serverId || paying) return;
+    if (!serverId) return;
     const key = keyOf(row);
-    setPaying(serverId);
     setNotice(null);
-    let r: Response | null = null;
-    try {
-      r = await fetch(`/api/orders/${serverId}/paid`, { method: "POST", credentials: "same-origin" });
-    } catch {
-      r = null;
-    }
-    const j = r ? ((await r.json().catch(() => null)) as { result?: unknown; moved?: unknown; short?: unknown } | null) : null;
-    setPaying(null);
-    setAskPaid(false);
-    if (r?.ok) {
-      const paid = (x: Row): Row => (x.serverId === serverId ? { ...x, payment: "paid" } : x);
-      serverNow.current = serverNow.current.map(paid);
-      setServerOrders((list) => list.map(paid));
-      setArch((a) => a && { ...a, rows: a.rows.map(paid) });
-      if (j?.moved === true) void pullOnlineKeys();
+    changes.start([serverId]);
+    const r = await sendPaid(serverId, lang);
+    changes.end([serverId]);
+    const take = (to: (x: Row) => Row) => {
+      const one = (x: Row): Row => (x.serverId === serverId ? to(x) : x);
+      serverNow.current = serverNow.current.map(one);
+      setServerOrders((list) => list.map(one));
+      setArch((a) => a && { ...a, rows: a.rows.map(one) });
+    };
+    if (r.ok) {
+      take((x) => ({ ...x, payment: "paid" }));
+      if (r.moved) changedOutside(["products"]);
       return;
     }
-    if (r?.status === 409 && j?.result === "no-stock") return setNotice({ key, text: o.noStock.replace("{items}", itemsText(stockLines(j.short))) });
-    if (r?.status === 400 || r?.status === 404) {
-      /* changed elsewhere (cancelled meanwhile, or gone): the order as the server has it now */
-      setNotice({ key, text: o.statusChanged });
-      fetch(`/api/orders?number=${row.id}`, { credentials: "same-origin", cache: "no-store" })
-        .then((x) => (x.ok ? x.json() : null))
-        .then((g: { orders?: unknown } | null) => {
-          const got = serverRows(g?.orders).find((x) => x.serverId === serverId);
-          if (!got) return;
-          const take = (x: Row): Row => (x.serverId === serverId ? got : x);
-          serverNow.current = serverNow.current.map(take);
-          setServerOrders((list) => list.map(take));
-          setArch((a) => a && { ...a, rows: a.rows.map(take) });
-        })
-        .catch(() => {
-          /* offline: the next list brings it */
-        });
-      return;
-    }
-    setNotice({ key, text: o.payFailed });
+    if (r.why === "no-stock") return setNotice({ key, text: shortText(r.short, lang) });
+    if (r.why === "failed") return setNotice({ key, text: r.text });
+    /* changed elsewhere (cancelled meanwhile, or gone): the order as the server has it now */
+    setNotice({ key, text: o.statusChanged });
+    const newer = changes.since(changes.now());
+    void orderNow(row).then((got) => got && !newer(serverId) && take(() => got));
   };
-  /* Deleting needs a reason; the reason is kept with the deletion (orderDeletions.ts). An order that was ever a sale is
-     never deleted (R31: deleteBlock, whatever button or path asked), nor one whose history could not be read. */
-  const remove = (id: number, facts: Map<number, OrderFacts> | "failed" | null = handFacts) => {
-    if (deleting.current || !deleteReasonOk(reason)) return;
-    const was = ordersNow.current.find((x) => x.id === id);
-    if (!was || deleteBlock(was, facts)) return setConfirmDelete(false);
-    deleting.current = true;
-    logDeletion(id, cleanDeleteReason(reason));
-    /* an order from his own store preview that still holds its stock (it took it and is not cancelled or refunded,
-       which gave it back already) gives it back, once, the way a cancel does (moveLocalStock: the saved products, which
-       go to the server like any change); one not cancelled or refunded gives its coupon's use back too */
-    const row = ordersNow.current.find((x) => x.id === id);
-    const held = !!row && localHeld(row);
-    const couponOn = !!row && row.channel === 1 && !off(row.status);
-    const m = held && row ? moveLocalStock(row, false) : null;
-    if (couponOn && row) moveLocalCoupon(row, -1);
-    const gone: Order | undefined = row && m?.ok && m.items ? { ...row, items: m.items } : row;
-    /* an Undo puts the order back and takes the deletion's record back with it. The record also goes when the undo had
-       nothing to do because the order is in the list again anyway (another device's copy brought it back). An order
-       that gave its stock back takes it again, so the undo waits while a product no longer has enough. */
-    change(
-      ordersNow.current.filter((x) => x.id !== id),
-      (l) => undoWords[l].deleted(id),
-      (undone) => {
-        if (undone && couponOn && row) moveLocalCoupon(row, 1);
-        if (undone && held && gone) {
-          const back = moveLocalStock(gone, true);
-          if (back.ok && back.items) {
-            const next = ordersNow.current.map((x) => (x.id === id ? { ...x, items: back.items } : x));
-            ordersNow.current = next;
-            setOrders(next);
-          }
-        }
-        if (ordersNow.current.some((x) => x.id === id)) unlogDeletion(id);
-      },
-      () => !held || !gone || moveLocalStock(gone, true, true).ok,
-    );
-    setSelected(null);
-    setConfirmDelete(false);
-  };
-  const reasonOk = deleteReasonOk(reason);
-  /* «حذف» in the dialog: its history is read again first (a change he just made may have made it a sale), then the
-     order is deleted only if it was never a sale (remove) */
-  const removeChecked = async (id: number) => {
+  /* Deleting needs a reason, kept with the order. It leaves the board for the archive as a cancelled one with the reason on
+     it (records.ts deletedWhy; owner, 23 Dec 2026), so it is never lost, and gives back the stock it holds. An order that
+     was ever a sale is never deleted: Bastah reads its history first (R31). */
+  const remove = async (row: Order) => {
     if (deleting.current || !deleteReasonOk(reason)) return;
     deleting.current = true;
-    setDeleteFailed(false);
+    setDeleteFailed("");
     setDeleteChecking(true);
-    const got = await afterDeleteCheck(deleteTurn.current, () => deleteTurn.current, async () => (serverMode() ? await handFactsNow() : new Map<number, OrderFacts>()));
-    /* he closed the dialog (or opened it again) while the read was on its way: nothing deleted; closing reset the
-       dialog's state already (r3 PR #47) */
-    if (got.kind === "gone") return;
+    const r = await send([{ op: "delete", kind: "orders", id: String(row.id), from: row.status, reason: cleanDeleteReason(reason) }], { wait: 30_000 });
     deleting.current = false;
     setDeleteChecking(false);
-    /* not read (offline, a slow or busy server): nothing deleted, and the dialog stays open with his reason and says why,
-       so he can try again (r2 PR #47: it closed with no word, and every try failed the same way) */
-    if (got.kind === "failed") return setDeleteFailed(true);
-    setHandFacts(got.facts);
-    remove(id, got.facts);
+    if (r.result !== "ok") {
+      const sold = r.result === "refused" && r.code === "sold";
+      /* it was a sale once, which this page did not know: read again, so it is no longer offered to be deleted */
+      if (sold) void reloadKinds(["orders"]);
+      return setDeleteFailed(sold ? o.deleteSold : r.result === "changed" ? o.statusChanged : r.result === "refused" ? o.deleteCheckFailed : notKept[lang][r.result]);
+    }
+    setSelected(null);
+    setConfirmDelete(false);
+    /* (before the Undo note, which stays in front) */
+    sayNotBack(stockLines(r.data.notBack));
+    /* the stock it held goes back on the server: his products as they are now */
+    const stock = () => void (row.channel === 1 && reloadKinds(["products"]));
+    stock();
+    offerUndo({
+      scope: "orders",
+      label: (l) => undoWords[l].deleted(row.id),
+      undo: async () => {
+        const back = await send([{ op: "undelete", kind: "orders", id: String(row.id) }], { wait: 30_000 });
+        if (back.result === "ok") {
+          dismissToast(NOT_BACK);
+          stock();
+        }
+        return undone(back, { "no-stock": (l) => undoShortText(stockLines(back.result === "refused" ? back.said?.short : null), l) });
+      },
+    });
   };
+  const reasonOk = deleteReasonOk(reason);
 
   /* ---------------- the board (the owner's mock-up of 13 Dec 2026, V.orders) ---------------- */
 
-  /* the filter pop-up's choices, worked out from the orders on the board */
-  const ofN = of.city.size + of.prod.size + of.pay.size + of.pcs.size;
-  const pcsKey = (x: Row) => (piecesOf(x) >= 3 ? "3" : String(piecesOf(x)));
-  const ofMatch = (x: Row) =>
-    (!of.city.size || of.city.has(placeOf(x, lang))) &&
-    (!of.pay.size || (!!x.pay && of.pay.has(x.pay))) &&
-    (!of.pcs.size || of.pcs.has(pcsKey(x))) &&
-    (!of.prod.size || (x.items ?? []).some((it) => of.prod.has(it.name)));
   const live = all.filter((x) => onBoard(x) && (BOARD_STAGES as readonly StatusKey[]).includes(x.status));
+  /* «تصفية» (OrderFilter.tsx, shared with the archive), its choices worked out from the orders on the board */
+  const filterBox = useOrderFilter(lang, live);
+  const { n: ofN, match: ofMatch } = filterBox;
   const byNew = (a: Row, z: Row) => z.created - a.created;
   const columns = BOARD_STAGES.map((k) => ({ k, list: live.filter((x) => x.status === k && ofMatch(x)).sort(byNew) }));
-  const ofCities = [...new Set(live.map((x) => placeOf(x, lang)).filter(Boolean))].sort((a, z) => a.localeCompare(z, lang));
-  const ofProducts = [...new Set(live.flatMap((x) => (x.items ?? []).map((it) => it.name)))].sort((a, z) => a.localeCompare(z, lang));
-  const toggleOf = (g: keyof OrderFilter, v: string) =>
-    setOf((f) => {
-      const next = new Set(f[g]);
-      if (next.has(v)) next.delete(v);
-      else next.add(v);
-      return { ...f, [g]: next };
-    });
-  /* the pop-up sits under its button, inside the window; Esc or a click outside closes it */
-  const placeOf_ = () => {
-    const r = ofBtn.current?.getBoundingClientRect();
-    if (!r) return null;
-    const w = Math.min(380, window.innerWidth - 16);
-    const rtl = document.documentElement.dir === "rtl";
-    const x = Math.max(8, Math.min(rtl ? r.left : r.right - w, window.innerWidth - w - 8));
-    return { x, y: r.bottom + 8, h: window.innerHeight - r.bottom - 20 };
-  };
-  useEffect(() => {
-    if (!ofAt) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!ofPop.current?.contains(t) && !ofBtn.current?.contains(t)) setOfAt(null);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOfAt(null);
-      ofBtn.current?.focus();
-    };
-    const onResize = () => setOfAt(placeOf_());
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    window.addEventListener("resize", onResize);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [ofAt]);
-
+  /* a stage with orders the page has not loaded yet (its count is every order's, not only the loaded ones) */
+  const hasOlder = (k: Stage) => !!cursor && counts[k] > live.filter((x) => x.status === k).length;
   /* the table: every order on the board, one status, or the archived ones. Cancelled and refunded orders are in the
      archive (components/orderArchive.ts), so their chips show them from there (that status's own archive pages), with
      any he put back on the board. With Diwan's archive off there is no archive: they are board orders like the others,
@@ -1010,6 +833,7 @@ export function Orders() {
      the latter), so clicking one opens it, the selection bar prints it and a status change shows on it */
   const pageRows = archRows ? [...all, ...archRows.filter((x) => !all.some((y) => keyOf(y) === keyOf(x)))] : all;
   const current = pageRows.find((x) => keyOf(x) === selected) ?? null;
+  panelOf.current = current && keyOf(current);
   /* (one moved off the archive from here is on the board again: it leaves «المؤرشفة») */
   const archivedList = useMemo(
     () => [...orders.filter((x) => !onBoard(x)), ...(archRows ?? []).filter((x) => !!x.archived)].sort(byNew),
@@ -1023,23 +847,45 @@ export function Orders() {
         ? [...all.filter((x) => x.status === chip), ...(archRows ?? []).filter((x) => x.status === chip && !all.some((y) => keyOf(y) === keyOf(x)))].sort(byNew)
         : all.filter((x) => onBoard(x) && (chip === "all" || x.status === chip)).sort(byNew)
   ).filter(ofMatch);
+  /* that list on its way for the first time, and one that did not come (its key), with "Try again" */
+  const [archFailed, setArchFailed] = useState("");
+  const [archTry, setArchTry] = useState(0);
+  const archBad = !!archKey && archFailed === archKey;
+  const archLoading = !!archKey && serverMode() && !archRows && !archBad;
   useEffect(() => {
     setArchMore("idle");
+    setArchFailed("");
     if (!archKey || !serverMode()) return;
     const req = new AbortController();
+    const newer = changes.since(changes.now());
     fetch(`/api/orders?${archKey}`, { credentials: "same-origin", cache: "no-store", signal: req.signal })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { orders?: unknown; next?: unknown } | null) => j && setArch({ key: archKey, rows: serverRows(j.orders), next: typeof j.next === "string" ? j.next : null }))
+      .then((j: { orders?: unknown; next?: unknown } | null) => {
+        if (req.signal.aborted) return;
+        if (!j || !Array.isArray(j.orders)) return setArchFailed(archKey);
+        const rows = serverRows(j.orders);
+        const next = typeof j.next === "string" ? j.next : null;
+        setArch((a) => ({ key: archKey, rows: restart(a?.key === archKey ? a.rows : [], rows, newer), next }));
+        /* an older copy among the board's pages (closed elsewhere since) never stands in for the server's row */
+        setServerOrders((list) => settle(list, rows, inArch(archKey), !!next, newer));
+      })
       .catch(() => {
-        /* offline: the ones kept in this browser */
+        /* offline: the ones kept in this browser, and a word that the others did not come */
+        if (!req.signal.aborted) setArchFailed(archKey);
       });
     return () => req.abort();
-  }, [archKey]);
+  }, [archKey, archTry, listTurn, changes]);
+  /* whether an order, by its copy here, is in the archive list with this key */
+  const inArch = (key: string) => {
+    const st = new URLSearchParams(key).get("status");
+    return (x: Row) => !!x.archived && (!st || x.status === st);
+  };
   /* "Load more" under the archive's chips: the next older page of that list, added below */
   const loadArchMore = () => {
     if (!arch || arch.key !== archKey || !arch.next || archMore === "busy") return;
     const { key, next } = arch;
     setArchMore("busy");
+    const newer = changes.since(changes.now());
     fetch(`/api/orders?${key}&before=${encodeURIComponent(next)}`, { credentials: "same-origin", cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j: { orders?: unknown; next?: unknown } | null) => {
@@ -1047,13 +893,14 @@ export function Orders() {
         const more = serverRows(j.orders);
         const after = typeof j.next === "string" ? j.next : null;
         /* another chip picked meanwhile: its own list is left as it is */
-        setArch((a) => (a && a.key === key ? { key, rows: upsert(a.rows, more), next: after } : a));
+        setArch((a) => (a && a.key === key ? { key, rows: upsert(a.rows, more, newer), next: after } : a));
+        setServerOrders((list) => settle(list, more, inArch(key), !!after, newer, next));
         setArchMore("idle");
       })
       .catch(() => setArchMore("failed"));
   };
 
-  /* the board fits the window with no page scroll (wip/fit-board.js): the columns take the height left under the title,
+  /* the board fits the window with no page scroll: the columns take the height left under the title,
      the archive box and the line under it; a stage with many orders scrolls inside its own column */
   useEffect(() => {
     if (layout !== "board") return;
@@ -1084,22 +931,36 @@ export function Orders() {
     };
   }, [layout, serverState]);
 
-  /* a move asks first (the confirm box); the customer is told by email when his store order has one */
-  const askMove = (row: Row, to: StatusKey) =>
-    setAsk({
+  /* a move asks first (the confirm box). Its line about the customer's email comes from the server's own rule for this
+     order and step (GET /api/orders/<id>?status=, server/orderNotices.ts orderNoticeGoes); not reached: no line */
+  const askMove = (row: Row, to: StatusKey) => {
+    const box: ConfirmAsk = {
       title: b.changeTitle,
       number: row.id,
       customer: row.customer,
-      from: { status: row.status, label: o.statuses[row.status] },
+      from: { status: row.status, label: orderStatusName(row, lang) },
       to: { status: to, label: o.statuses[to] },
-      /* PARITY: the order-step emails (build-notify) send it; the line shows for store orders with an email */
-      mail: !!row.serverId && !!row.email,
+      mail: false,
       yes: b.proceed,
-      onYes: () => {
-        setOrderStatus(row, to);
-        toast(b.updated.replace("{n}", String(row.id)), o.statuses[to]);
+      onYes: async () => {
+        const stuck: StockLine[] = [];
+        const no = await setOrderStatus(row, to, stuck);
+        /* an earlier move of it is still on its way: not made, and said */
+        if (no === "") toast(o.statusFailed, "", true);
+        else if (no) toast(no, "", true);
+        else toast(b.updated.replace("{n}", String(row.id)), o.statuses[to]);
+        sayNotBack(stuck, keyOf(row));
       },
-    });
+    };
+    setAsk(box);
+    if (!row.serverId || !row.email || !STEP_OF_STATUS[to]) return;
+    fetch(`/api/orders/${row.serverId}?status=${to}`, { credentials: "same-origin", cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { mail?: unknown } | null) => j?.mail === true && setAsk((a) => (a === box ? { ...box, mail: true } : a)))
+      .catch(() => {
+        /* offline: nothing is promised */
+      });
+  };
   const shakeAt = (at: string) => setShake((x) => ({ at, n: (x?.n ?? 0) + 1 }));
   const skipText = (row: Row) => {
     const nx = nextStage(row.status);
@@ -1107,32 +968,79 @@ export function Orders() {
   };
 
   /* Archiving: only delivered orders, and only while Diwan has the archive on. A store order goes through the server
-     (POST /api/orders/archive); one kept in this browser keeps its mark there. It stays a delivered order everywhere
-     else (home page, Reports, Bastah's commission). */
-  const archiveRows = async (rows: Row[]): Promise<boolean> => {
-    if (!setting.on || !rows.length || rows.some((x) => x.status !== "delivered")) return false;
+     (POST /api/orders/archive), one of his own through its own change. It stays a delivered order everywhere else (home
+     page, Reports). */
+  /* (only the ones on the board: one in the archive already is not counted there, and has nowhere to go). Gives the rows
+     that did not move */
+  /* (gives the ones to try again, and whether it already said what happened) */
+  const archiveRows = async (asked: Row[]): Promise<{ left: Row[]; said: boolean }> => {
+    const rows = asked.filter(onBoard);
+    if (!setting.on || !rows.length || rows.some((x) => x.status !== "delivered")) return { left: asked, said: true };
     const now = Date.now();
-    const locals = rows.filter((x) => !x.serverId).map((x) => x.id);
-    if (locals.length) change(ordersNow.current.map((x) => (locals.includes(x.id) ? { ...x, archived: now, boardAt: undefined } : x)), (l) => undoWords[l].added(0), undefined, undefined, true);
-    const ids = rows.flatMap((x) => (x.serverId ? [x.serverId] : []));
-    if (!ids.length) return true;
-    const mark = (on: boolean) => {
-      const put = (x: Row): Row => (x.serverId && ids.includes(x.serverId) ? { ...x, archived: on ? now : undefined } : x);
-      serverNow.current = serverNow.current.map(put);
-      setServerOrders((list) => list.map(put));
-      setArch((a) => a && { ...a, rows: a.rows.map(put) });
-      setServerCounts((c) => (c ? { ...c, delivered: Math.max(0, c.delivered + (on ? -ids.length : ids.length)) } : c));
-    };
-    mark(true);
-    try {
-      const r = await fetch("/api/orders/archive", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, archived: true }) });
-      if (r.ok) return true;
-    } catch {
-      /* offline: put back below */
+    /* why the ones left were not moved */
+    let why = "";
+    const [own, theirs] = await Promise.all([archiveOwn(rows.filter((x) => !x.serverId)), archiveStore(rows.flatMap((x) => (x.serverId ? [x.serverId] : [])))]);
+    const left = [...own.left, ...rows.filter((x) => x.serverId && theirs.left.includes(x.serverId))];
+    const stayed = [...own.stayed, ...theirs.stayed];
+    if (!left.length && !stayed.length) return { left: [], said: false };
+    const said = archiveNote(lang, { total: rows.length, left: left.length, stayed: stayed.map((x) => x.id) });
+    toast(said.title === o.statusFailed && why ? why : said.title, said.hint, true);
+    return { left, said: true };
+
+    /* his own: the ones not reached, and the ones moved elsewhere meanwhile */
+    async function archiveOwn(mine: Row[]): Promise<{ left: Row[]; stayed: Row[] }> {
+      const not = { left: [] as Row[], stayed: [] as Row[] };
+      for (let i = 0; i < mine.length; i += ARCHIVE_BATCH) {
+        const part = mine.slice(i, i + ARCHIVE_BATCH);
+        const ids = part.map((x) => x.id);
+        const r = await send([{ op: "archive", kind: "orders", id: ids.length === 1 ? String(ids[0]) : MANY, ids, on: true }], {
+          show: (list) => (list as Order[]).map((x) => (ids.includes(x.id) ? (ownArchive(x, true, setting, now) ?? x) : x)) as never,
+        });
+        if (r.result === "ok") not.stayed.push(...part.filter((x) => r.outcomes?.[x.id]));
+        else if (r.result === "changed") not.stayed.push(...part);
+        else {
+          not.left.push(...part);
+          why = r.result === "offline" ? notKept[lang].offline : "";
+        }
+      }
+      return not;
     }
-    mark(false);
-    toast(o.statusFailed, "", true);
-    return false;
+    async function archiveStore(ids: string[]): Promise<{ left: string[]; stayed: Row[] }> {
+      if (!ids.length) return { left: [], stayed: [] };
+      const mark = (on: boolean, part: string[]) => {
+        const these = new Set(part);
+        const put = (x: Row): Row => (x.serverId && these.has(x.serverId) ? { ...x, archived: on ? now : undefined } : x);
+        serverNow.current = serverNow.current.map(put);
+        setServerOrders((list) => list.map(put));
+        setArch((a) => a && { ...a, rows: a.rows.map(put) });
+        setServerCounts((c) => (c ? { ...c, delivered: Math.max(0, c.delivered + (on ? -part.length : part.length)) } : c));
+        setServerTotal((n) => Math.max(0, n + (on ? -part.length : part.length)));
+      };
+      changes.start(ids);
+      mark(true, ids);
+      /* the ones moved elsewhere meanwhile, as the server has them now */
+      const stayed: Row[] = [];
+      const left = await archiveInBatches(ids, async (part) => {
+        const r = await merchantCall("/api/orders/archive", "POST", { ids: part, archived: true });
+        if (r?.status !== 200) {
+          why = whyRefused(lang, r);
+          return false;
+        }
+        stayed.push(...serverRows(r.data.stayed));
+        return true;
+      });
+      changes.end(ids);
+      if (!left.length && !stayed.length) return { left, stayed };
+      /* the parts that did not move are back on the board, and each one moved elsewhere where it is now */
+      mark(false, [...left, ...stayed.flatMap((x) => x.serverId ?? [])]);
+      if (stayed.length) {
+        const newer = changes.since(changes.now());
+        serverNow.current = upsert(serverNow.current, stayed, newer);
+        setServerOrders((list) => upsert(list, stayed, newer));
+        setServerCounts((c) => c && stayed.filter((x) => !newer(x.serverId)).reduce((n, x) => countMove(n, { status: "delivered", onBoard: true }, { status: x.status, onBoard: onBoard(x) }), c));
+      }
+      return { left, stayed };
+    }
   };
   /* the delivered card flies into the archive box's icon, the box gulps it (wip mock-up archBind) */
   const flyToArchive = (row: Row, done: () => void) => {
@@ -1168,8 +1076,8 @@ export function Orders() {
       return toast(b.archiveNope, b.archiveFirst, true);
     }
     flyToArchive(row, () => {
-      void archiveRows([row]).then((ok) => {
-        if (!ok) return;
+      void archiveRows([row]).then(({ said }) => {
+        if (said) return;
         setGulp((n) => n + 1);
         toast(b.archivedOne.replace("{n}", String(row.id)), b.archivedOneHint);
       });
@@ -1207,68 +1115,81 @@ export function Orders() {
   const allPicked = (rows: Row[]) => rows.length > 0 && rows.every((x) => sel.has(keyOf(x)));
   const picked = pageRows.filter((x) => sel.has(keyOf(x)));
   const anyNext = picked.some((x) => nextStage(x.status));
-  const allDone = picked.length > 0 && picked.every((x) => x.status === "delivered") && setting.on;
+  const allDone = picked.length > 0 && picked.every((x) => x.status === "delivered" && onBoard(x)) && setting.on;
   const endSelection = () => {
     setSelMode(false);
     setSel(new Set());
   };
-  const bulkNext = () => {
-    let moved = 0;
-    picked.forEach((x) => {
+  const bulkNext = async () => {
+    const going = picked.flatMap((x) => {
       const nx = nextStage(x.status);
-      if (!nx) return;
-      setOrderStatus(x, nx);
-      moved += 1;
+      return nx ? [{ x, nx }] : [];
     });
-    toast(b.movedNext.replace("{x}", String(moved)), moved < picked.length ? b.movedNextKept : b.movedNextEach);
+    const kept = going.length < picked.length;
+    /* unpicked at once, so a second press never moves them another stage; said once they are all answered */
     setSel(new Set());
+    const stuck: StockLine[] = [];
+    /* (his own ones in one change) */
+    const answers = (
+      await Promise.all([
+        moveOwn(going.filter(({ x }) => !x.serverId), stuck),
+        ...going.filter(({ x }) => x.serverId).map(async ({ x, nx }) => {
+          const why = await setOrderStatus(x, nx, stuck);
+          return [{ x, why }];
+        }),
+      ])
+    ).flat();
+    const refused = answers.flatMap(({ x, why }) => (why === null ? [] : [{ x, why }]));
+    const moved = answers.length - refused.length;
+    if (moved) toast(b.movedNext.replace("{x}", String(moved)), refused.length ? "" : kept ? b.movedNextKept : b.movedNextEach);
+    refused.filter(({ why }) => why).slice(0, 3).forEach(({ x, why }) => toast(`${b.order} \u2066#${x.id}\u2069`, why, true));
+    sayNotBack(stuck);
+    if (!refused.length) return;
+    /* the ones that did not move are selected again, so he sees which */
+    setSelMode(true);
+    setSel((s0) => new Set([...s0, ...refused.map(({ x }) => keyOf(x))]));
   };
   const bulkArchive = () => {
     const rows = picked;
-    void archiveRows(rows).then((ok) => ok && toast(rows.length === 1 ? b.archivedOne.replace("{n}", String(rows[0].id)) : b.archivedMany.replace("{x}", String(rows.length)), rows.length === 1 ? b.archivedOneHint : b.archivedManyHint));
     endSelection();
+    void archiveRows(rows).then(({ left, said }) => {
+      if (!said) return toast(rows.length === 1 ? b.archivedOne.replace("{n}", String(rows[0].id)) : b.archivedMany(rows.length), rows.length === 1 ? b.archivedOneHint : b.archivedManyHint);
+      if (!left.length) return;
+      /* the ones that did not move are selected again, so he sees which and can try them once more */
+      setSelMode(true);
+      setSel(new Set(left.map(keyOf)));
+    });
   };
 
   /* the archive's rule, as the board's «?» and the table's «المؤرشفة» say it */
   const whenWords = (h: number) => (lang === "en" ? b.archiveWhen(h).replace(/^After/, "after") : b.archiveWhen(h));
   const rule = !setting.on ? "" : setting.hours > 0 ? b.ruleAuto(whenWords(setting.hours)) : b.ruleManual;
 
-  /* the manual order panel's lists, read when it opens: his products, each way's cities and fees */
+  const { shown: products, state: productsRead } = useKind("products");
+  const { value: setup, state: setupRead } = useKind("setup");
+  /* the manual order panel's lists, read when it opens: his products, his own delivery's cities and fee. It fills its
+     first product and its fee once, so it waits for both */
+  const listsRead = productsRead === "ready" && setupRead === "ready";
   const manual = useMemo(() => {
-    if (!creating) return null;
-    const ship = loadSetup()?.shipping;
-    let products: ReturnType<typeof parseList<NonNullable<ReturnType<typeof cleanProduct>>>> = [];
-    /* a store registered for sales tax (its invoice settings): each line keeps its product's VAT rate, from Diwan's list
-       only once this page heard it from the server (R33: never the starting values or an old copy kept in this browser),
-       and the order keeps the store's tax number as it is now */
-    let invoice: ReturnType<typeof cleanInvoice> | null = null;
-    try {
-      products = parseList(localStorage.getItem("seen-products"), cleanProduct);
-      invoice = cleanInvoice(JSON.parse(localStorage.getItem(INVOICE_KEY) ?? "null"));
-    } catch {
-      /* storage blocked: no products to pick */
-    }
-    const tax = handOrderTax(taxRegistered(invoice), settingsHeard, platform.sales_tax);
+    if (!creating || !listsRead) return null;
+    const { shipping: ship } = setup.delivery;
     return {
       products,
-      tax: tax.tax,
-      taxWaiting: tax.unheard,
-      taxNumber: taxNumberAtSale(invoice),
-      cities: { dukkan: shipCityLists(platform), own: ownCities(ship?.cities) },
-      fees: { dukkan: platform.dukkan_ship.price, own: typeof ship?.fee === "number" ? ship.fee : null },
-      way: ship?.mode === "own" ? ("own" as const) : ("dukkan" as const),
+      cities: ownCities(ship?.cities),
+      fee: typeof ship?.fee === "number" ? ship.fee : null,
     };
-  }, [creating, platform, settingsHeard]);
-  /* the panel opens before Bastah's settings came (or the last ask failed): ask again now, so its lines can keep a rate */
-  useEffect(() => {
-    if (creating && !settingsHeard) void refreshPublicSettings(true);
-  }, [creating, settingsHeard]);
-
-  const loading = serverState === "loading";
-  /* no orders at all (none on the board, none in the archive on the server or in this browser): the app's one empty
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creating, products, setup, listsRead]);
+  /* his store's orders and his own: the board waits for both */
+  const states = [serverState, own.state];
+  const failed = states.includes("failed");
+  const loading = states.includes("loading");
+  const listsFailed = productsRead === "failed" || setupRead === "failed";
+  const canAddOrder = !failed && !loading && listsRead;
+  /* no orders at all (none on the board, none in the archive): the app's one empty
      state instead of the board or the table, with «+ طلب جديد» in it; the filter, «تحديد» and board/table switch are
      gone too, nothing to sort through (owner, 16 Dec 2026) */
-  const noOrders = !loading && serverState !== "failed" && all.length === 0 && archivedList.length === 0 && serverArchived === 0;
+  const noOrders = !loading && !failed && all.length === 0 && archivedList.length === 0 && serverArchived === 0;
   /* under the archive's chips: their own "Load more" (the board's pages are not theirs) */
   const archLine = archRows && (!!arch?.next || archMore === "failed") && (
     <div className="mt-3 flex flex-col items-center gap-2 text-sm">
@@ -1282,13 +1203,13 @@ export function Orders() {
   );
   const moreLine = pager && pager.total > 0 && (pager.n < pager.total || !!pager.more) && (
     <div className="mt-3 flex flex-col items-center gap-2 text-sm">
-      <p className="text-xs text-muted">{pager.words.replace("{n}", String(pager.n)).replace("{total}", String(pager.total))}</p>
+      <p className="text-xs text-muted">{pager.words.replace("{n}", countNum(pager.n)).replace("{total}", countNum(pager.total))}</p>
       {pager.more && (
-        <button type="button" onClick={loadMore} disabled={moreLoading} className="ob-btn ob-btn--ghost ob-btn--sm">
-          {moreLoading ? o.loadingMore : o.loadMore}
+        <button type="button" onClick={() => loadMore()} disabled={moreLoading} className="ob-btn ob-btn--ghost ob-btn--sm">
+          {moreLoading && !moreOf ? o.loadingMore : o.loadMore}
         </button>
       )}
-      {moreFailed && <p role="alert" className="text-xs text-rose-600">{o.moreFailed}</p>}
+      {moreFailed && !moreOf && <p role="alert" className="text-xs text-rose-600">{o.moreFailed}</p>}
     </div>
   );
 
@@ -1297,10 +1218,9 @@ export function Orders() {
       <Suspense fallback={null}>
         <OpenFromAddress onOpen={setWantOpen} />
       </Suspense>
-      <DashboardBar active="orders" subtabs={o.tabs} subHrefs={["/orders", "/orders/invoices"]} activeSub={0} />
+      <DashboardBar active="orders" subtabs={o.tabs} activeSub={0} />
 
       <main data-lang-fade className="ob mx-auto max-w-[1720px] px-5 py-8 md:px-10">
-        {/* PARITY: use <PageHead> (eyebrow pill + icon, title with the accent word, the line under it) */}
         <span className="ob-eyebrow ob-reveal">
           <TwoTone {...IC.orders} size={15} />
           {b.eyebrow}
@@ -1324,41 +1244,33 @@ export function Orders() {
           </div>
           {!noOrders && (
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              ref={ofBtn}
-              type="button"
-              className={`ob-btn ob-btn--ghost${ofN ? " ob-btn--onf" : ""}`}
-              aria-haspopup="dialog"
-              aria-expanded={!!ofAt}
-              onClick={() => setOfAt((x) => (x ? null : placeOf_()))}
-            >
-              <TwoTone {...IC.filter} size={18} />
-              <span>{b.filter}</span>
-              {ofN > 0 && <span className="ob-count">{ofN}</span>}
-            </button>
+            {filterBox.button}
             <button type="button" className={`ob-btn ob-btn--ghost${selMode ? " ob-btn--on" : ""}`} aria-pressed={selMode} onClick={() => (selMode ? endSelection() : setSelMode(true))}>
               {selMode ? b.doneSelecting : b.select}
             </button>
-            {/* PARITY: use <GlidingPill> (the shared gliding pill) */}
             <div className="ob-tabs" role="group">
               <button type="button" aria-pressed={layout === "board"} onClick={() => setLayout("board")}>{b.board}</button>
               <button type="button" aria-pressed={layout === "table"} onClick={() => setLayout("table")}>{b.table}</button>
             </div>
-            {/* a new order's number follows his store's orders: it waits until they are in */}
-            <button type="button" className="ob-btn ob-btn--ink" onClick={() => setCreating(true)} disabled={serverState !== "ready"} title={serverState !== "ready" ? o.newOrderWait : undefined}>
+            <button type="button" className="ob-btn ob-btn--ink" onClick={() => setCreating(true)} disabled={!canAddOrder} title={canAddOrder ? undefined : o.newOrderWait}>
               + {o.newOrder}
             </button>
           </div>
           )}
         </div>
 
-        {/* the first list of his store orders did not come: said, with "Try again" */}
-        {serverState === "failed" && (
+        {/* the first list of his store orders, or his own, did not come: said, with "Try again" */}
+        {failed && (
           <p role="alert" className="mb-3 text-sm text-rose-600">
             {o.loadFailed}{" "}
-            <button type="button" onClick={() => retryServer.current()} className="font-semibold underline">{o.retry}</button>
+            <button type="button" onClick={() => {
+              if (serverState === "failed") retryServer.current();
+              if (own.state === "failed") void reloadKinds(["orders"]);
+            }} className="font-semibold underline">{o.retry}</button>
           </p>
         )}
+        {/* what a new order needs did not come: only its button waits */}
+        {listsFailed && !failed && <KindFailed lang={lang} kinds={["products", "setup"]} className="mb-3" />}
 
         {noOrders ? (
           <EmptyState
@@ -1366,7 +1278,7 @@ export function Orders() {
             title={o.listEmpty}
             hint={o.listEmptyHint}
             className="ob-reveal"
-            action={{ label: <>+ {o.newOrder}</>, onClick: () => setCreating(true), disabled: serverState !== "ready" }}
+            action={{ label: <>+ {o.newOrder}</>, onClick: () => setCreating(true), disabled: !canAddOrder }}
           />
         ) : layout === "board" ? (
           <div ref={wrapRef}>
@@ -1437,6 +1349,14 @@ export function Orders() {
                           }}
                         />
                       ))
+                    ) : hasOlder(k) ? (
+                      <div className="ob-empty-col">
+                        <p className="mb-3">{ofN ? o.stageNoMatch : o.stageOlder}</p>
+                        <button type="button" onClick={() => loadMore(k)} disabled={moreLoading} className="ob-btn ob-btn--ghost ob-btn--sm">
+                          {moreLoading && moreOf === k ? o.loadingMore : o.loadMore}
+                        </button>
+                        {moreFailed && moreOf === k && <p role="alert" className="mt-2 text-rose-600">{o.moreFailed}</p>}
+                      </div>
                     ) : (
                       <div className="ob-empty-col">{b.dropHere}</div>
                     )}
@@ -1447,6 +1367,7 @@ export function Orders() {
             {/* the archive box under the board: drop a delivered order on it, or click it to open the Archive page.
                 Gone while Diwan has the archive switched off (platform setting order_archive). */}
             {setting.on && (
+              <div className="ob-archrow">
               <button
                 key={`arch-${shake?.at === "arch" ? shake.n : 0}-${gulp}`}
                 type="button"
@@ -1475,19 +1396,28 @@ export function Orders() {
                   {b.archiveOpen} <span aria-hidden>{lang === "ar" ? "←" : "→"}</span>
                 </span>
               </button>
+              <ArchiveTime
+                lang={lang}
+                setting={setting}
+                toast={toast}
+                onSaved={(s) => {
+                  setArchive(s);
+                  refreshServer.current();
+                }}
+              />
+              </div>
             )}
             {moreLine}
           </div>
         ) : (
           <div className="ob-cardbox ob-reveal">
-            {/* PARITY: use <GlidingPill> for the chips */}
             <div className="ob-chips mb-3" role="group">
               {([["all", b.all], ...BOARD_STAGES.map((k) => [k, o.statuses[k]]), ...(setting.on ? [["arch", b.archived]] : []), ["cancelled", o.statuses.cancelled], ["refunded", o.statuses.refunded]] as [StatusKey | "all" | "arch", string][]).map(([k, l]) => (
                 <button key={k} type="button" className="ob-chip" aria-pressed={chip === k} onClick={() => setChip(k)}>{l}</button>
               ))}
             </div>
             {chip === "arch" && <p className="ob-note">{rule}</p>}
-            <table className="ob-table">
+            <table className="ob-table dk-money-tbl">
               <thead>
                 <tr>
                   {selMode && (
@@ -1505,7 +1435,7 @@ export function Orders() {
                 </tr>
               </thead>
               <tbody>
-                {loading
+                {loading || (archLoading && !tableRows.length)
                   ? [0, 1, 2].map((i) => (
                       <tr key={i}>
                         <td colSpan={selMode ? 6 : 5}><Skeleton className="h-5 w-full" /></td>
@@ -1535,16 +1465,23 @@ export function Orders() {
                           <span dir="auto">{x.customer}</span>
                           <div className="text-[11.5px] text-[var(--o-muted)]">{placeOf(x, lang)}</div>
                         </td>
-                        <td><PayLogo pay={x.pay} lang={lang} /></td>
-                        <td><StagePill status={x.status} label={o.statuses[x.status]} /></td>
+                        <td><PayMark pay={x.pay} way={noticeWay(x)} lang={lang} short className="dk-way" /></td>
+                        <td><StagePill status={x.status} label={orderStatusName(x, lang)} className="dk-stage" /></td>
                         <td style={{ textAlign: "end" }}>
-                          <span dir="ltr" className="font-semibold">{merchantMoney(x.total)} {lang === "ar" ? "د.أ" : "JOD"}</span>
+                          <Money n={x.total} lang={lang} />
                         </td>
                       </tr>
                     ))}
               </tbody>
             </table>
-            {!loading && !tableRows.length && <EmptyState compact live icon={<TwoTone {...IC.orders} size={32} />} hint={all.length === 0 ? o.listEmpty : o.noMatch} className="mt-3" />}
+            {archLoading && !!tableRows.length && <p role="status" className="mt-3 text-center text-sm text-muted">{o.loadingMore}</p>}
+            {archBad && (
+              <p role="alert" className="mt-3 text-sm text-rose-600">
+                {o.loadFailed}{" "}
+                <button type="button" onClick={() => setArchTry((n) => n + 1)} className="font-semibold underline">{o.retry}</button>
+              </p>
+            )}
+            {!loading && !archLoading && !archBad && !failed && !tableRows.length && <EmptyState compact live icon={<TwoTone {...IC.orders} size={32} />} hint={ofN ? o.noMatch : chip === "arch" ? b.archiveEmpty : all.length === 0 && !archKey ? o.listEmpty : b.chipEmpty} className="mt-3" />}
             {archKey ? archLine : moreLine}
           </div>
         )}
@@ -1554,9 +1491,9 @@ export function Orders() {
       <div className={`ob ob-selbar${selMode && picked.length ? " on" : ""}`} role="region" aria-label={b.selectedRegion}>
         {picked.length > 0 && (
           <>
-            <b>{picked.length === 1 ? b.selectedOne : b.selectedMany.replace("{x}", String(picked.length))}</b>
+            <b>{picked.length === 1 ? b.selectedOne : b.selectedMany(picked.length)}</b>
             <span className="sep" />
-            {anyNext && <button type="button" className="next" onClick={bulkNext}>{b.nextStage}</button>}
+            {anyNext && <button type="button" className="next" onClick={() => void bulkNext()}>{b.nextStage}</button>}
             {allDone && <button type="button" onClick={bulkArchive}>{b.toArchive}</button>}
             {platform.invoice_printing.on && <button type="button" onClick={() => setPrintQueue(picked)}>{b.printAll}</button>}
             <button type="button" className="x" aria-label={b.clearSelection} onClick={() => setSel(new Set())}>✕</button>
@@ -1564,36 +1501,7 @@ export function Orders() {
         )}
       </div>
 
-      {/* the filter pop-up */}
-      {ofAt && (
-        <div ref={ofPop} className="ob ob-filter" role="dialog" aria-label={b.filterTitle} style={{ left: ofAt.x, top: ofAt.y, maxHeight: ofAt.h }}>
-          <div className="hd">
-            <b>{b.filterTitle}</b>
-            {ofN > 0 && <button type="button" className="clear" onClick={() => setOf(noFilter())}>{b.clearAll}</button>}
-          </div>
-          {([
-            ["city", b.city, ofCities.map((c) => [c, c])],
-            ["prod", b.product, ofProducts.map((p) => [p, p])],
-            ["pay", b.payment, (["cliq", "cash", "card"] as const).map((k) => [k, o.payNames[k]])],
-            ["pcs", b.pieces, b.pieceChoices.map((l, i) => [String(i + 1), l])],
-          ] as [keyof OrderFilter, string, string[][]][]).map(([g, h, list]) => (
-            <section key={g}>
-              <h4>{h}</h4>
-              <div className="chips">
-                {list.map(([v, l]) => (
-                  <button key={v} type="button" className="chip" aria-pressed={of[g].has(v)} onClick={() => toggleOf(g, v)}>
-                    <span dir="auto">{l}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          ))}
-          <div className="ft">
-            <span>{ofN ? b.showing.replace("{x}", String(live.filter(ofMatch).length)).replace("{y}", String(live.length)) : b.allShown}</span>
-            <button type="button" className="ob-btn ob-btn--ink ob-btn--sm" onClick={() => setOfAt(null)}>{b.done}</button>
-          </div>
-        </div>
-      )}
+      {filterBox.pop}
 
       {current && (
         <OrderPanel
@@ -1601,9 +1509,14 @@ export function Orders() {
           lang={lang}
           onClose={() => setSelected(null)}
           /* «نقل إلى: X» moves it on one stage at once (the mock-up's panel asks nothing), with the toast */
-          onMove={(to) => {
-            setOrderStatus(current, to);
-            toast(b.updatedPanel, o.statuses[to]);
+          onMove={async (to) => {
+            const stuck: StockLine[] = [];
+            const no = await setOrderStatus(current, to, stuck);
+            /* the second press of a double click */
+            if (no === "") return;
+            if (no) toast(no, "", true);
+            else toast(b.updatedPanel, o.statuses[to]);
+            sayNotBack(stuck, keyOf(current));
           }}
           invoice={
             /* «الفاتورة»: the order's A4 invoice, to print (owner's mock-up, 13 Dec 2026). Diwan can switch invoice
@@ -1621,7 +1534,7 @@ export function Orders() {
               </button>
             )
           }
-          payAction={payAction(current)}
+          payAction={<PayReceived key={keyOf(current)} row={current} lang={lang} onPay={markPaid} />}
           extras={panelExtras(current)}
         />
       )}
@@ -1633,21 +1546,19 @@ export function Orders() {
       {printQueue.length > 0 && <OrderInvoice key={keyOf(printQueue[0])} order={printQueue[0]} lang={lang} onClose={() => setPrintQueue((q) => q.slice(1))} />}
 
       {confirmDelete && current && (
-        <div className="fixed inset-0 z-[96] grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setConfirmDelete(false)}>
+        <div className="ob-over fixed inset-0 z-[96] grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && closeDelete()}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void removeChecked(current.id);
+              void remove(current);
             }}
             noValidate
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="d-title"
-            aria-describedby="d-ask"
             className="dash my-8 w-full max-w-lg rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10"
           >
             <h2 id="d-title" className="text-lg font-bold">{o.delete} <span dir="ltr">#{current.id}</span></h2>
-            <p id="d-ask" className="mt-2 text-sm text-rose-600">{o.deleteAsk}</p>
             <label htmlFor="d-reason" className="mb-2 mt-5 block text-sm font-semibold">{o.deleteReason}<RequiredMark /></label>
             <textarea
               id="d-reason"
@@ -1667,53 +1578,28 @@ export function Orders() {
               <span>{o.deleteReasonHint.replace("{min}", String(DELETE_REASON.min))}</span>
               <span dir="ltr">{reason.length}/{DELETE_REASON.max}</span>
             </p>
-            {deleteFailed && <p role="alert" className="mt-4 text-sm text-rose-600">{o.deleteCheckFailed}</p>}
+            {deleteFailed && <p role="alert" className="mt-4 text-sm text-rose-600">{deleteFailed}</p>}
             {deleteChecking && <p role="status" className="mt-4 text-sm text-muted">{o.deleteChecking}</p>}
             <div className="mt-6 flex gap-3">
               <button type="submit" disabled={!reasonOk || deleteChecking} aria-busy={deleteChecking || undefined} className="h-12 flex-1 rounded-xl bg-rose-600 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-rose-600">{o.deleteYes}</button>
-              <button type="button" onClick={() => setConfirmDelete(false)} disabled={deleteChecking} className="h-12 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{o.cancel}</button>
+              <button type="button" onClick={closeDelete} disabled={deleteChecking} className="h-12 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{o.cancel}</button>
             </div>
           </form>
         </div>
       )}
 
-      {creating && manual && <ManualOrderPanel lang={lang} products={manual.products} tax={manual.tax} taxWaiting={manual.taxWaiting} taxNumber={manual.taxNumber} cities={manual.cities} fees={manual.fees} way={manual.way} onClose={() => setCreating(false)} onCreate={createManual} />}
+      {creating && manual && <ManualOrderPanel lang={lang} products={manual.products} cities={manual.cities} fee={manual.fee} way="own" onClose={closeManual} onCreate={createManual} />}
 
       <Toasts list={toasts} />
     </div>
   );
-
-  /* «تم استلام الدفع» in the order summary, under the payment's status (OrderBoard.tsx OrderPanel): card and CliQ take
-     nothing yet, so he marks the payment received once the customer paid him (it takes the stock then); moved on before
-     that, the order says it takes no stock yet */
-  function payAction(row: Row) {
-    if (!canMarkPaid(row)) return null;
-    return (
-      <div className="mt-1 grid gap-2">
-        {!askPaid ? (
-          <div>
-            <button type="button" onClick={() => setAskPaid(true)} className="rounded-lg bg-success-fill px-4 py-2 text-sm font-semibold text-fg transition hover:brightness-95">{o.payReceived}</button>
-          </div>
-        ) : (
-          <div role="alert" className="flex flex-wrap items-center gap-3">
-            <p className="text-sm font-semibold">{o.payReceivedAsk}</p>
-            <button type="button" disabled={!!paying} onClick={() => void markPaid(row)} className="rounded-lg bg-success-fill px-4 py-2 text-sm font-semibold text-fg transition hover:brightness-95 disabled:opacity-60">
-              {paying === row.serverId ? o.paySaving : o.payReceivedYes}
-            </button>
-            <button type="button" disabled={!!paying} onClick={() => setAskPaid(false)} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft disabled:opacity-60">{o.payReceivedNo}</button>
-          </div>
-        )}
-        {CONFIRMED_STATUSES.includes(row.status) && row.ship?.state !== "delivered" && <p role="status" className="text-sm font-semibold text-amber-700">{o.payNotYet}</p>}
-      </div>
-    );
-  }
 
   /* What the order panel keeps that the mock-up has no place for (owner, 13 Dec 2026: they stay): reaching the customer,
      the Bastah Ship state, the customer's note, where a manual order came from, cancelling or refunding (and bringing one
      back), and deleting an order he added himself. How it is paid sits in the panel's order summary. */
   function panelExtras(row: Row) {
     const dial = row.phone ? dialOf(row.phone) : null;
-    const store = loadSetup()?.name?.trim() ?? "";
+    const store = setup.name.trim();
     const waText = (store ? o.waText.replace("{store}", store) : o.waTextNoStore).replace("{n}", String(row.id));
     const offNow = off(row.status);
     /* cancelling and refunding stay statuses of their own, off the board; a cancelled or refunded order can go back */
@@ -1746,7 +1632,7 @@ export function Orders() {
         {row.channel === 0 && row.source !== undefined && (
           <p className="text-xs text-[var(--o-muted)]">{o.channel}: {o.channels[0]} · {o.sources[row.source]}</p>
         )}
-        {row.ship && (
+        {row.ship && shipShown(row.status, row.ship.state) && (
           <div className={`rounded-xl px-4 py-3 ${row.ship.state === "delivered" ? "bg-success-tint" : row.ship.state === "failed" ? "bg-rose-500/10" : "ob-soft"}`}>
             <p className="flex flex-wrap items-center gap-2 text-xs text-muted">{o.shipTitle}<SpeedBadge level={row.ship.level} lang={lang} /></p>
             <p className={`mt-1 text-sm font-semibold ${row.ship.state === "delivered" ? "text-success" : row.ship.state === "failed" ? "text-rose-700" : ""}`}>
@@ -1769,6 +1655,10 @@ export function Orders() {
             <p dir="auto" className="mt-1 whitespace-pre-line text-sm">{row.deliveryNote}</p>
           </div>
         )}
+        {/* a return the merchant opens for the customer (OrderReturnOpen.tsx): any delivered order with products */}
+        {!tour && row.status === "delivered" && !!row.items?.length && (row.serverId || row.channel === 0) && platform.order_returns.on && (
+          <OrderReturnOpen key={keyOf(row)} lang={lang} source={row.serverId ? "store" : "hand"} number={row.id} onOpened={() => toast(returnsCopy[lang].opened, returnsCopy[lang].openedHint)} />
+        )}
         <div className="max-w-xs">
           <label htmlFor="o-status" className="mb-1.5 block text-xs font-semibold text-[var(--o-muted)]">{o.changeStatus}</label>
           <select id="o-status" value={row.status} onChange={(e) => askMove(row, e.target.value as StatusKey)} className="ob-field">
@@ -1778,7 +1668,7 @@ export function Orders() {
         {notice?.key === keyOf(row) && <p role={notice.warn ? "status" : "alert"} className={`text-sm ${notice.warn ? "text-amber-700" : "text-rose-600"}`}>{notice.text}</p>}
         {/* an order from his public store stays on the server: it is cancelled, not deleted. One of his own that was ever
             a sale stays too (R31): Delete is off, with why */}
-        {!row.serverId && (() => {
+        {!row.serverId && !row.deletedWhy && (() => {
           const why = deleteBlock(row);
           const whyText = why === "sold" ? o.deleteSold : why === "checking" ? o.deleteChecking : why === "failed" ? o.deleteCheckFailed : "";
           return (

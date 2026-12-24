@@ -19,27 +19,28 @@ const client = {
     fake.asked.push({ sql, values });
     if (/FROM store_orders WHERE id = \$1 AND account_id = \$2 FOR UPDATE/.test(sql)) return { rows: fake.order ? [fake.order] : [] };
     if (/FROM store_orders WHERE id = \$1 AND ship_by = 'dukkan'/.test(sql)) return { rows: fake.order ? [fake.order] : [] };
-    if (/key = 'seen-products' FOR UPDATE/.test(sql)) return { rows: [{ value: fake.products }] };
+    if (/FROM store_data WHERE account_id = \$1 AND key = \$2 FOR UPDATE/.test(sql) && values[1] === "seen-products") return { rows: [{ value: fake.products }] };
     if (/^\s*UPDATE store_orders SET/.test(sql) && /RETURNING payment_status/.test(sql)) return { rows: [{ payment_status: fake.paidAfter }], rowCount: 1 };
     if (/SELECT key, value FROM store_data WHERE account_id = \$1 AND key = ANY/.test(sql)) {
       const keys = (values[1] as string[]) ?? [];
       return { rows: keys.filter((k) => k in fake.stored).map((k) => ({ key: k, value: fake.stored[k] })) };
     }
+    if (/SELECT value FROM store_data WHERE account_id = \$1 AND key = \$2$/.test(sql)) return { rows: String(values[1]) in fake.stored ? [{ value: fake.stored[String(values[1])] }] : [] };
+    if (/INSERT INTO store_rev/.test(sql)) return { rows: [{ rev: 1 }], rowCount: 1 };
     return { rows: [], rowCount: 0 };
   },
   release: () => {},
 };
 vi.mock("./db", () => ({ db: async () => ({ connect: async () => client, query: client.query }) }));
-vi.mock("./settings", () => ({ readSetting: async () => ({ on: true, hours: 48 }), readSettings: async () => ({ payment_methods: {}, commission: undefined }) }));
+vi.mock("./settings", () => ({ readSetting: async () => ({ on: true, hours: 48 }), readSettings: async () => ({ payment_methods: {} }) }));
 vi.mock("./notify", () => ({ notify: async () => {}, emailNotice: () => {}, emailStockNotices: () => {} }));
 vi.mock("./orderNotices", () => ({ orderNoticeSoon: () => {}, orderReceivedSoon: () => {} }));
 vi.mock("./invoiceEmails", () => ({ invoiceEmailSoon: () => {} }));
 vi.mock("./stockAlerts", () => ({ noteStockAlerts: async () => {}, stockCrossings: () => [] }));
 vi.mock("./nextOrderCodes", async (orig) => ({ ...(await orig<object>()), giveNextCode: async () => {}, nextCodesFollowOrder: async () => {} }));
-vi.mock("./commission", async (orig) => ({ ...(await orig<object>()), cliqOpenFor: async () => false, keepCliqIfOnlyWay: async () => {} }));
 
 const { setStoreOrderStatus, confirmStoreOrderPayment } = await import("./storeOrders");
-const { noteMerchantSave, noteStatusMove, storeTax } = await import("./reportData");
+const { noteStatusMove, storeTax } = await import("./reportData");
 const { SALES_TAX_DEFAULTS } = await import("@/components/diwan/platformSettings");
 
 const inserts = (table: string) => fake.asked.filter((q: Asked) => new RegExp(`INSERT INTO ${table}\\b`).test(q.sql));
@@ -115,7 +116,7 @@ describe("store orders: every status change is kept, in its transaction", () => 
 
   it("nothing is written when the change is refused (the order changed meanwhile)", async () => {
     fake.order = cashOrder("pending");
-    expect(await setStoreOrderStatus("7", "55", "processing", "review")).toEqual({ result: "changed" });
+    expect(await setStoreOrderStatus("7", "55", "processing", "shipping")).toEqual({ result: "changed" });
     expect(history()).toEqual([]);
   });
 
@@ -128,31 +129,11 @@ describe("store orders: every status change is kept, in its transaction", () => 
   });
 });
 
-describe("the merchant's own orders and products (his saves)", () => {
-  it("a new hand order, a status change and a refund, each by the merchant", async () => {
-    fake.stored["seen-orders"] = JSON.stringify([{ id: 2001, status: "pending", total: 20 }, { id: 2002, status: "delivered", total: 15.5 }]);
-    const set = [["seen-orders", JSON.stringify([{ id: 2001, status: "processing", total: 20 }, { id: 2002, status: "refunded", total: 15.5 }, { id: 2003, status: "pending", total: 9 }])]] as const;
-    await noteMerchantSave(client as never, "7", set);
-    expect(history()).toEqual([
-      { orderNo: 2001, store: null, source: "hand", field: "status", from: "pending", to: "processing", actor: "merchant" },
-      { orderNo: 2002, store: null, source: "hand", field: "status", from: "delivered", to: "refunded", actor: "merchant" },
-      { orderNo: 2003, store: null, source: "hand", field: "status", from: null, to: "pending", actor: "merchant" },
-    ]);
+describe("the merchant's own orders", () => {
+  it("a hand order refunded, by the merchant: its status and one refund of its total", async () => {
+    await noteStatusMove(client as never, { accountId: "7", orderNo: 2002, from: "delivered", to: "refunded", actor: "merchant", total: 15.5 });
+    expect(history()).toEqual([{ orderNo: 2002, store: null, source: "hand", field: "status", from: "delivered", to: "refunded", actor: "merchant" }]);
     expect(inserts("order_refunds").map((q) => q.values)).toEqual([["7", 2002, null, "hand", 15.5, "merchant"]]);
-  });
-
-  it("his product edits: each changed stock, a new product as new", async () => {
-    fake.stored["seen-products"] = JSON.stringify([oud(10)]);
-    await noteMerchantSave(client as never, "7", [["seen-products", JSON.stringify([oud(14), { id: 2, name: "Musk", price: 9, quantity: 3 }])]]);
-    expect(stock()).toEqual([
-      { product: 1, size: "", change: 4, after: 14, reason: "edit", orderNo: null },
-      { product: 2, size: "", change: 3, after: 3, reason: "new", orderNo: null },
-    ]);
-  });
-
-  it("a save without orders or products reads and writes nothing", async () => {
-    await noteMerchantSave(client as never, "7", [["seen-setup", "{}"]]);
-    expect(fake.asked).toEqual([]);
   });
 
   it("no status change: no row", async () => {

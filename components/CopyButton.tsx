@@ -4,20 +4,19 @@
    Built on Arc's Copy button, the one shown on https://uiarc.dev/components/button ("Feedback and states"); source:
    https://uiarc.dev/components/copy-button (registry: https://uiarc.dev/r/copy-button.json). MIT License,
    Copyright (c) 2026 Elia Kuratli (licenses/uiarc-LICENSE.txt). Rebuilt here with framer-motion (Arc uses "motion",
-   the same library under its new name), Tailwind, our two-tone icon colours and Arabic + English words. The original
-   files and the licence are kept in Downloads/Dukkan-QA/animations/copy-button.
+   the same library under its new name), Tailwind, our two-tone icon colours and Arabic + English words.
 
    Two sizes, as the owner asked: "icon", a small icon-only button for tight places (beside a value, in a table row, a
    menu), and "big", the icon with a word ("Copy" rolls to "Copied") where there is room. Rows that are themselves the
    button (a coupon code, a contact detail, a menu item) use the pieces instead: useCopyFeedback, CopyGlyph, CopyWords
-   and CopyStatus. */
+   and CopyStatus (the copy itself is copyFeedback.tsx, for a page that must not load the animation). */
 
-import { useCallback, useEffect, useRef, useState } from "react";
 import type { ButtonHTMLAttributes } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { CopyStatus, GlyphDrawing, GlyphFrame, TICK, useCopyFeedback, type CopyState } from "./copyFeedback";
 import { usePrefs } from "./Prefs";
 
-export type CopyState = "idle" | "copied" | "error";
+export { copyToClipboard, CopyStatus, useCopyFeedback, type CopyState } from "./copyFeedback";
 
 /* Arc's motion presets (registry/motion-tokens.ts): exits are quicker than entries, nothing overshoots */
 const ease = [0.22, 1, 0.36, 1] as [number, number, number, number];
@@ -25,8 +24,6 @@ const INSTANT = 0.1;
 const STANDARD = 0.2;
 const snappy = { type: "spring", visualDuration: 0.2, bounce: 0 } as const;
 const none = { duration: 0 } as const;
-/* how long "Copied" stays before the button goes back to "Copy" */
-const RESET_MS = 1800;
 
 /** The words every copy control says, in both languages. `failed` is short, for the button; `couldNot` is what a
     screen reader hears when the browser refused. */
@@ -34,99 +31,6 @@ export const copyWords = {
   en: { copy: "Copy", copied: "Copied", failed: "Not copied", couldNot: "Couldn't copy" },
   ar: { copy: "نسخ", copied: "تم النسخ", failed: "لم يُنسخ", couldNot: "تعذّر النسخ" },
 };
-
-/** Copies text. When the browser refuses the clipboard (an http address, an embedded page, an old browser) it tries the
-    older way with a hidden box (Arc's lib/use-copy-feedback writeClipboard, which also works on an iPhone). Resolves to
-    whether it worked, so no page ever claims a copy that didn't happen. Call it from a press. */
-export async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    /* refused: the older way below */
-  }
-  try {
-    const active = document.activeElement as HTMLElement | null;
-    const selection = document.getSelection();
-    const ranges = selection ? Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i)) : [];
-    const box = document.createElement("textarea");
-    box.value = text;
-    /* off screen but drawn (an iPhone won't select inside a hidden box), where the page is scrolled to so nothing jumps,
-       and 16px so an iPhone doesn't zoom */
-    box.style.cssText = `position:absolute;left:-9999px;top:${window.scrollY || document.documentElement.scrollTop}px;width:1px;height:1px;font-size:16px;border:0;padding:0;margin:0;`;
-    document.body.appendChild(box);
-    /* an iPhone ignores select() on a text box, so it gets a selection over an editable box for an instant (too short
-       for the keyboard to open); other browsers take select() */
-    box.contentEditable = "true";
-    box.readOnly = false;
-    const range = document.createRange();
-    range.selectNodeContents(box);
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-    box.select();
-    box.setSelectionRange(0, text.length);
-    box.contentEditable = "false";
-    box.readOnly = true;
-    let ok = false;
-    try {
-      ok = document.execCommand("copy");
-    } catch {
-      ok = false;
-    }
-    box.remove();
-    /* put back what was selected and focused before, so the keyboard stays on the button that was pressed */
-    if (selection) {
-      selection.removeAllRanges();
-      ranges.forEach((r) => selection.addRange(r));
-    }
-    active?.focus?.({ preventScroll: true });
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
-/** The copy state for a control that draws its own button: "copied" or "error" for a moment, then "idle" again.
-    `key` tells which of many rows was copied (a table of coupons); `pulse` counts the copies, so copying the same
-    thing twice draws the tick again. */
-export function useCopyFeedback(duration = RESET_MS) {
-  const [state, setState] = useState<CopyState>("idle");
-  const [activeKey, setActiveKey] = useState<string | null>(null);
-  const [pulse, setPulse] = useState(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const reset = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    setState("idle");
-    setActiveKey(null);
-  }, []);
-
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-
-  const copy = useCallback(
-    async (value: string, key = "default") => {
-      if (timer.current) clearTimeout(timer.current);
-      const ok = await copyToClipboard(value);
-      setActiveKey(key);
-      setState(ok ? "copied" : "error");
-      if (ok) setPulse((n) => n + 1);
-      timer.current = setTimeout(reset, duration);
-      return ok;
-    },
-    [duration, reset],
-  );
-
-  return { state, activeKey, pulse, copy, reset };
-}
-
-/* The icon's two colours, as every Bastah icon (two-tone: an outline and one pale shape under it), set here so the
-   glyph looks the same in every button: outline Dark / tint Lavender tint (the root tokens) */
-const TWO_TONE = "[--icon-line:rgb(var(--dark))] [--icon-tint:rgb(var(--lavender-tint))]";
 
 /** The glyph of a copy control: two sheets at rest; when copied they give way to a tick drawn inside a circle, and when
     the browser refused, a short alert mark. Only the HTML layers scale, never the SVG inside (Safari scales SVG groups
@@ -141,43 +45,25 @@ export function CopyGlyph({ state, pulse = 0, size = 20, className = "" }: { sta
         exit: { opacity: 0, scale: 0.7, transition: { duration: INSTANT, ease } },
         transition: { ...snappy, opacity: { duration: INSTANT, ease } },
       };
-  const svg = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   return (
-    <span
-      aria-hidden="true"
-      data-state={state}
-      style={{ width: size, height: size }}
-      className={`relative grid shrink-0 place-items-center ${TWO_TONE} ${state === "error" ? "text-rose-600" : "text-[color:var(--icon-line)]"} ${className}`}
-    >
+    <GlyphFrame state={state} size={size} className={className}>
       <AnimatePresence initial={false}>
         <motion.span key={state === "copied" ? `copied-${pulse}` : state} className="grid place-items-center [grid-area:1/1]" {...layer}>
-          {state === "copied" ? (
-            <svg {...svg} className="block overflow-visible">
-              <circle cx="12" cy="12" r="9" stroke="none" className="fill-[var(--icon-tint)]" />
-              <circle cx="12" cy="12" r="9" />
+          <GlyphDrawing
+            state={state}
+            size={size}
+            tick={
               <motion.path
-                d="M8 12.4l2.8 2.8L16.2 9.6"
+                d={TICK}
                 initial={reduced ? false : { pathLength: 0 }}
                 animate={{ pathLength: 1 }}
                 transition={reduced ? none : { duration: STANDARD, ease, delay: 0.06 }}
               />
-            </svg>
-          ) : state === "error" ? (
-            <svg {...svg} className="block overflow-visible">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7.5v5" />
-              <path d="M12 16.2h.01" />
-            </svg>
-          ) : (
-            <svg {...svg} className="block overflow-visible">
-              <rect x="9" y="9" width="12" height="12" rx="2.5" stroke="none" className="fill-[var(--icon-tint)]" />
-              <rect x="9" y="9" width="12" height="12" rx="2.5" />
-              <path d="M5 15c-1.1 0-2-.9-2-2V5c0-1.1.9-2 2-2h8c1.1 0 2 .9 2 2" />
-            </svg>
-          )}
+            }
+          />
         </motion.span>
       </AnimatePresence>
-    </span>
+    </GlyphFrame>
   );
 }
 
@@ -204,15 +90,6 @@ export function CopyWords({ state, idle, copied, failed, className = "" }: { sta
           {text}
         </motion.span>
       </AnimatePresence>
-    </span>
-  );
-}
-
-/** What a screen reader hears after a copy, said politely once (the button's own name stays "Copy ..."). */
-export function CopyStatus({ state, copied, failed }: { state: CopyState; copied: string; failed: string }) {
-  return (
-    <span role="status" aria-live="polite" className="sr-only">
-      {state === "copied" ? copied : state === "error" ? failed : ""}
     </span>
   );
 }

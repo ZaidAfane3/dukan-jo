@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { onceByKey } from "@/server/onceKey";
 import { cleanLine, cleanLines, visibleLength } from "@/components/safe";
 import { REPORT_LIMITS, REPORT_REASONS, reportContact, type ReportReason } from "@/components/storeReports";
 import { answer, guarded, readJson, reserveTry, sameOrigin, tooMany } from "@/server/auth";
@@ -24,6 +25,10 @@ const STORE_CAP = 30;
 export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "store-report", 5, 60)) return answer({ result: "slow-down" }, 429);
+  return onceByKey("visitor", req, () => keep(req));
+});
+
+async function keep(req: NextRequest) {
   const body = await readJson(req, 6_000);
   if (!formOk("storeReport", body)) return answer({ result: "invalid" }, 400);
   const slug = typeof body?.slug === "string" ? body.slug.trim().toLowerCase() : "";
@@ -54,4 +59,4 @@ export const POST = guarded(async (req: NextRequest) => {
     throw e;
   }
   return answer({ result: "ok" });
-});
+}
