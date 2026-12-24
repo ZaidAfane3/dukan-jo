@@ -198,12 +198,12 @@ describe("the orders he keeps himself, with no server", () => {
   const cart = { name: "Sara Ali", phone: "0791112223", email: "", fulfil: "pickup", city: "", address: "", note: "", deliveryNote: "", pay: "cash", lines: [{ id: 1, qty: 2, sample: { name: "Oud", price: 10, cats: [] } }] };
   const stock = () => JSON.parse(localStorage.getItem("seen-products")!)[0].quantity as number;
   const move = (id: number, from: string, to: string) => ({ op: "move" as const, kind: "orders" as const, id: String(id), moves: [{ id, from, to }] });
-  async function guest() {
-    const s = await browser({ kept: { ...kept, "seen-setup": JSON.stringify(setup) } });
+  async function guest(more: Record<string, string> = {}) {
+    const s = await browser({ kept: { ...kept, "seen-setup": JSON.stringify(setup), ...more } });
     s.useKind("orders");
     await settle();
     const { placeInPreview, tempId } = await import("../storefront/previewCheckout");
-    const place = (id: string, shown = 20, form: object = {}) => placeInPreview(id, { ...cart, ...form } as never, shown, {} as never);
+    const place = (id: string, shown = 20, form: object = {}, page: object = {}) => placeInPreview(id, { ...cart, ...form } as never, shown, page as never);
     return { s, place, tempId, now: () => (s.kindNow("orders") ?? []).map((o) => [o.id, o.status, !!o.archived, o.deletedWhy ?? ""]) };
   }
 
@@ -222,6 +222,46 @@ describe("the orders he keeps himself, with no server", () => {
     expect((await s.send([move(1001, "pending", "cancelled") as never])).result).not.toBe("ok");
     expect((await s.send([move(1001, "processing", "cancelled") as never])).result).toBe("ok");
     expect(stock()).toBe(5);
+  });
+
+  it("one from a made-up store stays on the page, priced as the page shows it, whatever number its product has", async () => {
+    const sale = JSON.stringify([{ id: "c1", code: "TEN10", kind: "percent", value: 10, minOrder: 0, active: true, used: 0 }]);
+    const { s, place, tempId, now } = await guest({ "seen-coupons": sale });
+    expect(await s.ready("products", "discounts")).toBe(true);
+    const before = Object.fromEntries(win.localStorage.kept);
+    const page = { madeUp: true, categories: [], terms: { fee: 0, feeAsk: false, covered: false }, to: { customer: "Sara Ali", phone: "+962791112223", email: "", fulfil: "pickup", city: "", address: "", note: "", deliveryNote: "", pay: "cash" } };
+    /* his own product 1 is another thing, at another price */
+    const line = { id: 1, qty: 2, sample: { name: "Theme sample", price: 7.5, cats: [] } };
+    expect(await place(tempId(), 13.5, { lines: [line], code: "TEN10" }, page)).toMatchObject({ result: "ok", data: { placed: { total: 13.5, items: [{ name: "Theme sample", qty: 2, price: 7.5 }] } } });
+    expect(await place(tempId(), 15, { lines: [{ ...line, id: -1 }] }, page)).toMatchObject({ result: "ok", data: { placed: { total: 15 } } });
+    expect([now(), Object.fromEntries(win.localStorage.kept)]).toEqual([[], before]);
+  });
+
+  it.each([["in Deleted products", { deletedAt: 5 }], ["hidden", { hidden: true }]])("samples ordered in his preview while his only product is %s", async (_, x) => {
+    const { s, place, tempId, now } = await guest({ "seen-products": JSON.stringify([{ id: 1, name: "Oud", price: 10, quantity: 5, kind: "standard", ...x }]) });
+    expect(await s.ready("products")).toBe(true);
+    expect(await place(tempId(), 14, { lines: [{ id: -1, qty: 2, sample: { name: "Sample", price: 7, cats: [] } }] })).toMatchObject({ result: "ok", data: { placed: { total: 14, items: [{ name: "Sample" }] } } });
+    expect(now()).toHaveLength(1);
+  });
+
+  it("one added by hand keeps a tax rate only once Bastah's settings were heard, never one from an old copy", async () => {
+    const { SALES_TAX_DEFAULTS } = await import("../diwan/platformSettings");
+    const tax = (standard: number) => ({ sales_tax: { rates: [standard, 0], standard } });
+    const { s, tempId } = await guest({ "bastah-platform": JSON.stringify(tax(400)), "seen-invoice": JSON.stringify({ taxOn: true, taxNumber: "12345678" }) });
+    const add = async () => {
+      const r = await s.send([{ op: "add", kind: "orders", id: tempId(), value: { customer: "Ali Ahmad", phone: "0791234567", way: "pickup", pay: "cash", lines: [{ id: 1, qty: 1 }] }, expect: 10 } as never]);
+      expect(r.result).toBe("ok");
+      return s.kindNow("orders")![0];
+    };
+    const { publicSettings, refreshPublicSettings } = await import("../platformPublic");
+    expect(publicSettings().sales_tax.standard).toBe(400);
+    const early = await add();
+    expect(early.taxNumber).toBe("12345678");
+    expect(early.items![0]).not.toHaveProperty("vatBp");
+    vi.stubGlobal("fetch", async () => Response.json(tax(800)));
+    await refreshPublicSettings(true);
+    expect((await add()).items![0]).toMatchObject({ vatBp: 800 });
+    expect(SALES_TAX_DEFAULTS.standard).not.toBe(800);
   });
 
   it("a move shows at once, and goes back when it is refused", async () => {

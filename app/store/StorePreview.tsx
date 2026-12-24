@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePageTitle } from "@/components/pageTitle";
 import { usePrefs } from "@/components/Prefs";
+import { MadeUpStore } from "@/components/storefront/Cart";
 import { StorefrontTheme } from "@/components/storefront/StorefrontTheme";
 import { defaultConfig, type StorefrontConfig } from "@/components/storefront/config";
 import { loadConfig, loadTemplate, refreshTemplate, storeIsLive, TEMPLATE_EVENT } from "@/components/storefront/storage";
@@ -268,12 +269,16 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
       {/* Like a real website, the store fills the browser; its content keeps a comfortable width in the middle
           (StorefrontTheme STORE_COLUMN) */}
       <div className="bg-white">
-        {showcase ? (
-          <StorefrontTheme addressed config={config} products={showcase.products} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
-        ) : (
-          /* his store in one language shows here as his customers see it (components/storeEnglish.ts) */
-          <StorefrontTheme addressed config={config} owner={!demo} sample={demo} onlyLang={onlyLang ?? undefined} store={storeNow} />
-        )}
+        {/* a ready theme's store, the sample one, and staff's: never his, so an order placed there is not kept. The one the
+            designer handed over is his, with samples while he has no product. */}
+        <MadeUpStore.Provider value={!his || !!showcase?.products || (demo && !now)}>
+          {showcase ? (
+            <StorefrontTheme addressed config={config} products={showcase.products} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
+          ) : (
+            /* his store in one language shows here as his customers see it (components/storeEnglish.ts) */
+            <StorefrontTheme addressed config={config} owner={!demo} sample={demo} onlyLang={onlyLang ?? undefined} store={storeNow} />
+          )}
+        </MadeUpStore.Provider>
       </div>
     </div>
   );

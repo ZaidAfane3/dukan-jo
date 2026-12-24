@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { sendChange } from "../sendChange";
 import type { Lang } from "../content";
 import type { FreeDelivery } from "../freeDeliveryStore";
@@ -552,6 +552,10 @@ function keepCoupon(slug: string, code: string) {
   }
 }
 
+/** The page shows a made-up store, not the merchant's: a ready theme's own, or Bastah's sample one (app/store/StorePreview.tsx).
+    An order placed there stays on the page. */
+export const MadeUpStore = createContext(false);
+
 /* `pickup`: the merchant lets customers collect the order, so checkout offers it and then asks no city or address */
 /* `orderTo`: the public store (app/[slug]) at this link name. The order is sent to Bastah's server
    (POST /api/public/store/<link>/orders), which prices it again from the store's saved products (the stock is taken once it is confirmed) and
@@ -591,6 +595,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* the public store: after an order (or a "changed" answer) the store's products are read again, so what just sold out shows as sold out */
   const refreshStore = useVisitorRefresh();
   const ordersPaused = useVisitorStore()?.ordersPaused === true;
+  const madeUp = useContext(MadeUpStore);
   /* Each checkout's own view: the step it is on, the lines the server (or the catalog) could not keep as they were at
      its last try (named for him), what changed, what stopped its last press and its thank-you. The basket's and "Buy it
      now"'s are kept apart (`which`), so nothing one does (a switch, an answer that comes back late) touches the other's.
@@ -1479,7 +1484,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           };
         }),
       };
-      return m.placeInPreview(id, form, total, { to, categories: catList ?? [], terms: { cities, delivers: canDeliver, pickup, pays, fulfils, fulfil, speeds, speed, fee: DELIVERY_FEE, feeAsk, covered } });
+      return m.placeInPreview(id, form, total, { madeUp, to, categories: catList ?? [], terms: { cities, delivers: canDeliver, pickup, pays, fulfils, fulfil, speeds, speed, fee: DELIVERY_FEE, feeAsk, covered } });
     }).catch(() => ({ result: "offline" }) as const);
     placing.current = false;
     setSending(false);
@@ -1488,7 +1493,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       previewIds.current[mine] = undefined;
       const got = asked.data.placed as PlacedPreview;
       const items = got.items.map((it) => ({ ...it, id: it.id ?? 0 }));
-      pushNotification("orderCreated", { id: String(got.number), name: to.customer, total: amount(got.total) });
+      /* (his bell never tells of an order that was not kept) */
+      if (!madeUp) pushNotification("orderCreated", { id: String(got.number), name: to.customer, total: amount(got.total) });
       /* the same thank-you as on the public store (this checkout starts again: its notes go) */
       const placedNow: Placed = {
         nextLater: got.nextLater,
