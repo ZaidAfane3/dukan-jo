@@ -12,7 +12,7 @@ import { GooeyMenu, Select } from "./dash/Select";
 import { brandName, content, type Content, type ReportWidget } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
-import { cleanProduct, parseList, type Product } from "./records";
+import { type Product } from "./records";
 import { merchantCall, onServer } from "./merchantApi";
 import { useKind } from "./store/memory";
 import { storeAddress, storeUrl } from "./siteAddress";
@@ -126,17 +126,8 @@ function abandonedFigures(range: number, seed: number, sample: boolean): Abandon
 /** Counts smoothly from the old value to the new one. */
 /** In the platform tour, lists of products use the products of the made-up store (empty outside the tour). */
 function useTourProducts(): string[] {
-  const [names, setNames] = useState<string[]>([]);
-  useEffect(() => {
-    if (!demoActive()) return;
-    try {
-      const list = parseList(localStorage.getItem("seen-products"), cleanProduct);
-      setNames(list.filter((p) => !p.deletedAt && !p.hidden).map((p) => p.name).slice(0, 10));
-    } catch {
-      /* the sample names stay */
-    }
-  }, []);
-  return names;
+  const his = useKind("products").shown;
+  return useMemo(() => (demoActive() ? his.filter((p) => !p.deletedAt && !p.hidden).map((p) => p.name).slice(0, 10) : []), [his]);
 }
 
 /** A button that opens a long list in full, and closes it again. */

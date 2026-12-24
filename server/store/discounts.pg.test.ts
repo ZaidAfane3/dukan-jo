@@ -6,6 +6,7 @@ import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Coupon } from "@/components/records";
 import { REQUEST_KEY } from "@/components/sendChange";
+import { LIST, rowsToSend } from "@/components/store/categories";
 import type { Row } from "@/components/store/kinds";
 
 vi.mock("../email", async (real) => ({ ...(await real<typeof import("../email")>()), emailOn: () => false, sendEmail: async () => {}, sendEmailSoon: () => {}, sendEmailBatch: async () => 200 }));
@@ -14,17 +15,17 @@ const url = process.env.DATABASE_URL ?? "";
 const ok = process.env.LOCAL_PG === "1" && /@(127\.0\.0\.1|localhost)(:\d+)?\/\w*_test$/.test(url);
 const HOST = "localhost:3999";
 
-/* the next change is written, but the answer of its COMMIT is lost on the way back. (Not that of work going on beside it, as
-   the sweep of the pictures: it keeps no answer.) */
-let lose = false;
-const keeps = new WeakSet<object>();
+/* the next query whose words match is done, but its answer is lost on the way back. A COMMIT: only of a change that kept
+   its answer, never of a sweep that runs beside it. */
+let lose: RegExp | null = null;
+const answered = new WeakSet<pg.Client>();
 const send = pg.Client.prototype.query as (...a: unknown[]) => unknown;
 (pg.Client.prototype as { query: unknown }).query = function (this: pg.Client, ...a: unknown[]) {
   const text = String(typeof a[0] === "string" ? a[0] : ((a[0] as { text?: string })?.text ?? ""));
-  if (/^BEGIN/.test(text)) keeps.delete(this);
-  if (/^INSERT INTO request_answers/.test(text)) keeps.add(this);
-  if (!lose || !/^COMMIT/.test(text) || !keeps.has(this)) return send.apply(this, a);
-  lose = false;
+  if (/^BEGIN/.test(text)) answered.delete(this);
+  if (/INSERT INTO request_answers/.test(text)) answered.add(this);
+  if (!lose?.test(text) || (/^COMMIT/.test(text) && !answered.has(this))) return send.apply(this, a);
+  lose = null;
   return (send.apply(this, a) as Promise<unknown>).then(() => Promise.reject(new Error("lost")));
 };
 
@@ -59,9 +60,16 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
   const recode = (rid: string, was: string, to: string) => op("set", rid, { was: { method: null, code: was, name: "" }, set: { method: null, code: to, name: "" } });
   const route = () => import("@/app/api/store/change/[kind]/[id]/route");
   async function ask(s: Store, ops: Asked[], key?: string, via = route()): Promise<{ status: number; body: Body }> {
-    const r = await (await via).POST(req(s, `/api/store/change/discounts/${ops[0].id}`, "POST", JSON.stringify({ do: ops }), key ? { [REQUEST_KEY]: key } : {}));
+    const r = await (await via).POST(req(s, `/api/store/change/${String(ops[0].kind)}/${ops[0].id}`, "POST", JSON.stringify({ do: ops }), key ? { [REQUEST_KEY]: key } : {}));
     return { status: r.status, body: await r.json() };
   }
+  /* two categories of his change names, in the window of them: his discounts follow */
+  const CATS = [{ id: "w", ar: "", en: "Women" }, { id: "k", ar: "", en: "Kids" }];
+  const swap = { op: "list", kind: "categories", id: LIST, rows: rowsToSend(CATS, [{ ...CATS[0], en: "Kids" }, { ...CATS[1], en: "Women" }]) };
+  const withCats = async (s: Store) => {
+    await pool.query(`INSERT INTO store_data (account_id, key, value) VALUES ($1, 'seen-categories', $2)`, [s.id, JSON.stringify(CATS)]);
+    return s;
+  };
   const saved = async (s: Store): Promise<Row[]> => JSON.parse((await (await import("./values")).savedValue(pool, s.id, "seen-coupons")) ?? "[]");
   const list = async (s: Store): Promise<Body[]> => (await (await (await import("@/app/api/store/kinds/route")).GET(req(s, "/api/store/kinds?of=discounts", "GET"))).json()).values.discounts;
   const one = async (s: Store, rid: string) => (await list(s)).find((c) => c.id === rid);
@@ -78,13 +86,13 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
   beforeAll(async () => {
     pool = await (await import("../db")).db();
   }, 60_000);
-  beforeEach(() => void (lose = false));
+  beforeEach(() => void (lose = null));
   afterAll(() => pool?.end());
 
   it("each change sent twice, one after the other or both at once, is done once and answered the same", async () => {
     const [a, b] = [id(), id()];
-    const s = await store([row(a, "AAA", { applies: "cats", cats: ["Women", "Kids"] })]);
-    const steps: Asked[] = [add(b, "BBB"), off(a, 10, 20), op("remove", a), op("restore", a), op("categories", "categories", { renames: [["women", "Kids"], ["kids", "Women"]] })];
+    const s = await withCats(await store([row(a, "AAA", { applies: "cats", cats: ["Women", "Kids"] })]));
+    const steps: Asked[] = [add(b, "BBB"), off(a, 10, 20), op("remove", a), op("restore", a), swap];
     for (const [i, x] of steps.entries()) {
       const key = `twice-key-${n}-${i}`;
       const first = await Promise.all([ask(s, [x], key), ask(s, [x], key)]);
@@ -100,7 +108,7 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
     const a = id();
     const s = await store();
     const make = add(a, "AAA");
-    lose = true;
+    lose = /^COMMIT/;
     expect((await ask(s, [make], "lost-key-0001")).status).toBe(503);
     vi.resetModules();
     const r = await ask(s, [make], "lost-key-0001");
@@ -113,9 +121,8 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
 
   it("names swapped, the answer lost, sent again hours later and after a restart: swapped once", async () => {
     const a = id();
-    const s = await store([row(a, "AAA", { applies: "cats", cats: ["Women"] }), { ...row(id(), "BBB", { applies: "cats", cats: ["Kids"] }), removed: Date.now() }]);
-    const swap = op("categories", "categories", { renames: [["women", "Kids"], ["kids", "Women"]] });
-    lose = true;
+    const s = await withCats(await store([row(a, "AAA", { applies: "cats", cats: ["Women"] }), { ...row(id(), "BBB", { applies: "cats", cats: ["Kids"] }), removed: Date.now() }]));
+    lose = /^COMMIT/;
     expect((await ask(s, [swap], "swap-key-0001")).status).toBe(503);
     await pool.query(`UPDATE request_answers SET made_at = made_at - interval '20 hours'`);
     vi.resetModules();
@@ -193,7 +200,7 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
     expect([await used(), await rev(s)]).toEqual([0, 2]);
     await move(s, oid, "pending");
     expect([await used(), await rev(s)]).toEqual([1, 3]);
-    /* (confirmed, it takes its stock: his products changed) */
+    /* confirmed, it takes its pieces: his products changed */
     await move(s, oid, "processing");
     expect([await used(), await rev(s)]).toEqual([1, 4]);
     /* an edit from a page that saw it unused lowers nothing */
@@ -264,9 +271,9 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
   it("the old way in is shut: a save naming the discounts is refused whole, one without them goes through", async () => {
     const s = await store([row(id(), "AAA")]);
     const before = await saved(s);
-    for (const body of [{ set: { "seen-coupons": "[]", "seen-categories": "[]" } }, { remove: ["seen-coupons"] }]) expect(await put(s, body)).toEqual({ status: 400, body: { result: "invalid" } });
+    for (const body of [{ set: { "seen-coupons": "[]", "seen-reports": "[]" } }, { remove: ["seen-coupons"] }]) expect(await put(s, body)).toEqual({ status: 400, body: { result: "invalid" } });
     expect(await saved(s)).toEqual(before);
-    expect((await put(s, { set: { "seen-categories": "[]" }, base: { "seen-categories": "" } })).status).toBe(200);
+    expect((await put(s, { set: { "seen-reports": "[]" }, base: { "seen-reports": "" } })).status).toBe(200);
   });
 
   it("a long Save whose answer was lost, then only its code changed: the new code is kept", async () => {
@@ -275,7 +282,7 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
     const picks = Array.from({ length: 20_000 }, (_, i) => 1_000_000_000 + i);
     const make = add(a, "AAA", { dtype: "prod", picks });
     expect(JSON.stringify(make).length).toBeGreaterThan(200_000);
-    lose = true;
+    lose = /^COMMIT/;
     expect((await ask(s, [make], "long-key-0002")).status).toBe(503);
     /* the page sends the first one again, then what he changed on it (memory.ts addItem) */
     expect((await ask(s, [make], "long-key-0002")).status).toBe(200);

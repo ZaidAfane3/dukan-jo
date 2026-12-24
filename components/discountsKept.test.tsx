@@ -80,7 +80,7 @@ describe("a signed-in store", () => {
     await settle();
     expect(kinds()).toHaveLength(1);
     const was = loadDiscounts()[0].used;
-    window.dispatchEvent(new CustomEvent(SAVES_CONFIRMED, { detail: ["seen-products"] }));
+    window.dispatchEvent(new CustomEvent(SAVES_CONFIRMED, { detail: ["seen-pages"] }));
     await settle();
     expect(kinds()).toHaveLength(1);
     const before = drawn;

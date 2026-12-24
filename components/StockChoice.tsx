@@ -3,7 +3,7 @@
 /* How much of a product there is: two choices, "Limited quantity" (then the number of pieces is asked) or "Unlimited".
    A set number goes up to LIMITED_STOCK_MAX (999): more than that means "I don't run out" (owner, 14 Dec 2026), so the
    moment he types a bigger number the choice turns to Unlimited by itself, with a short note saying why. The server does
-   the same with a save (server/storeOrders.ts bigStockUnlimited). Used in the product form and in the setup's first
+   the same with a save (store/products.ts). Used in the product form and in the setup's first
    product. */
 
 import { useState } from "react";

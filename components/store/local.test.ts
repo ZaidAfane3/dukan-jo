@@ -97,7 +97,7 @@ describe("a guest's store", () => {
     s.useKind("goal");
     await settle();
     win.localStorage.kept.set("seen-goal", "80");
-    win.dispatchEvent(Object.assign(new Event("storage"), { key: "seen-products", storageArea: win.localStorage }));
+    win.dispatchEvent(Object.assign(new Event("storage"), { key: "seen-orders", storageArea: win.localStorage }));
     await settle();
     expect(s.kindNow("goal")).toEqual({ amount: 70 });
     win.dispatchEvent(Object.assign(new Event("storage"), { key: "seen-goal", storageArea: win.localStorage }));

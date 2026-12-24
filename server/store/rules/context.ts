@@ -28,8 +28,8 @@ export type Save = {
   refused: Record<string, { result: "not-ready"; missing: SellNeed[]; why: SellWhy; value: string | null }>;
   /** keys changed on the server since the page's copy, as they are now, for the page to merge or take */
   stale: Record<string, { value: string | null; v: string }>;
-  /** what his plan did not let in (server/plans.ts), said by the page (SaveNotice.tsx): how many products went to the bin. The rest of the save is kept. */
-  planHeld: { products?: number; limit?: number };
+  /** what his plan did not let in, said by the page: nothing left of what is saved this way */
+  planHeld: Record<string, never>;
   /** his own courier's phone in the setup as saved before this save, read under the save lock (rules/live.ts); undefined
       until read */
   courierBefore?: string | null;

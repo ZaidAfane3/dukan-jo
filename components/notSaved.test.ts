@@ -136,16 +136,15 @@ describe("the note of a save the server refused", () => {
     expect(gone).toEqual(["too-big"]);
   });
 
-  it("over his plan: stays while the product is held back, goes once it is let in", async () => {
-    const a = { id: 1, name: "A" };
-    const b = { id: 2, name: "B" };
-    const held = [a, { ...b, deletedAt: 5 }];
-    await save("seen-products", [a, b], { body: { result: "ok", planHeld: { products: 1, limit: 1 }, rewritten: { "seen-products": JSON.stringify(held) } } });
-    expect(said).toEqual(["plan-products"]);
-    await save("seen-products", [{ ...a, name: "A2" }, held[1]]);
+  it("over his plan: stays while the video is held back, goes once it is let in", async () => {
+    const video = { kind: "video", media: `/media/${"a".repeat(24)}` };
+    const none = { kind: "none", media: "" };
+    await save("seen-storefront", { pageBackground: video, tone: "a" }, { body: { result: "ok", planHeld: { backgroundVideo: true }, rewritten: { "seen-storefront": JSON.stringify({ pageBackground: none, tone: "a" }) } } });
+    expect(said).toEqual(["plan-video"]);
+    await save("seen-storefront", { pageBackground: none, tone: "b" });
     expect(gone).toEqual([]);
-    await save("seen-products", [{ ...a, name: "A2" }, b]);
-    expect(gone).toEqual(["plan-products"]);
+    await save("seen-storefront", { pageBackground: video, tone: "b" });
+    expect(gone).toEqual(["plan-video"]);
   });
 
   it("a paid theme: goes once a design of his is saved", async () => {

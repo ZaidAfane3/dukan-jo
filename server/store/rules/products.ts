@@ -1,60 +1,14 @@
-import { lastOrderNumber } from "@/components/orderNumbers";
-import { PRODUCT_LAST_ID } from "@/components/productIds";
 import { productProblems, type Product, type ProductProblem } from "@/components/records";
 import { stockMoves } from "@/components/reportFacts";
 import { inBin } from "@/components/safeOrder";
 import { same } from "@/components/store/item";
 import type { Op } from "@/components/store/ops";
 import type { ProductFacts } from "@/components/store/products";
-import { planOf, productsWithin, type StorePlan } from "@/server/plans";
-import { keepAlertsWhenOff } from "@/server/productAlerts";
-import { keepProductColours } from "@/server/productColours";
+import { setupAfterProducts } from "@/components/store/setup";
+import { planOf } from "@/server/plans";
 import { noteStockMoves } from "@/server/reportData";
 import { readSetting } from "@/server/settings";
-import { bigStockUnlimited, mergeOnlineSales, sizesNamedTwice } from "@/server/storeOrders";
 import type { No, Tx } from "../change";
-import { savedValue } from "../values";
-import type { Client, Entry, Refusal, Save } from "./context";
-
-/** His products, inside the transaction under the store-order lock */
-export async function productsRule({ a, rewritten, planHeld }: Save, client: Client, entry: Entry, plan: StorePlan): Promise<Refusal | null> {
-  /* a product with two sizes of the same name ("M" and "m") is not kept: one of them would lose its stock. The page
-     says it was not saved (the product form refuses it before it is sent) */
-  if (await sizesNamedTwice(client, a.id, entry[1])) return { status: 400, body: { result: "invalid", why: "size-twice" } };
-  const asSent = entry[1];
-  /* more products than his plan has go to the bin (server/plans.ts productsWithin) */
-  const held = productsWithin(await savedValue(client, a.id, "seen-products"), entry[1], plan.limits.products);
-  if (held) {
-    entry[1] = held.value;
-    planHeld.products = held.held;
-    planHeld.limit = plan.limits.products;
-  }
-  /* the product Alerts switched off in Diwan: each product keeps the alert values the server has */
-  entry[1] = await keepAlertsWhenOff(client, a.id, entry[1]);
-  /* product colours cleaned and the totals made from them; Diwan's switch off: the colours the server has stay */
-  entry[1] = await keepProductColours(client, a.id, entry[1]);
-  /* a set number above 999 pieces is kept as unlimited (only for products not already saved that way) */
-  entry[1] = await bigStockUnlimited(client, a.id, entry[1]);
-  /* what the store sold online that this copy has not seen, taken from it again */
-  entry[1] = await mergeOnlineSales(client, a.id, "seen-products", entry[1]);
-  if (entry[1] !== asSent) rewritten["seen-products"] = entry[1];
-  return null;
-}
-
-/** The highest product id given (components/productIds.ts): an Instagram import raises it on the server too, so a save
-    never lowers it. Inside the transaction. */
-export async function productIdRule({ a, sent, rewritten }: Save, client: Client): Promise<void> {
-  const productIdEntry = sent.get(PRODUCT_LAST_ID);
-  if (productIdEntry) {
-    const stored = lastOrderNumber(await savedValue(client, a.id, PRODUCT_LAST_ID));
-    if (stored > lastOrderNumber(productIdEntry[1])) {
-      productIdEntry[1] = String(stored);
-      rewritten[PRODUCT_LAST_ID] = String(stored);
-    }
-  }
-}
-
-/* ---------------- one change at a time (server/store/change.ts) ---------------- */
 
 /** What Diwan has off: the fields a page sends of it are left out (components/store/products.ts applyProduct) */
 export async function productAhead(): Promise<ProductFacts> {
@@ -89,7 +43,7 @@ function wrongIn(before: Product | null, next: Product): ProductProblem | null {
   return found[0] ?? (before?.hidden && !next.hidden && next.price === null ? "price" : null);
 }
 
-/** His products after a request: what his plan has room for, and what the form asks of each */
+/** His products after a request: what his plan has room for, what the form asks of each, and the setup's product step */
 export async function productRule(t: Tx): Promise<No | null> {
   const touched = t.touched("products");
   /* only what comes into the store needs room: a plan with less takes nothing away */
@@ -103,6 +57,7 @@ export async function productRule(t: Tx): Promise<No | null> {
     const why = next && wrongIn(before, next);
     if (why) return { status: 400, body: { result: "invalid", id, why } };
   }
+  await setupAfterProducts(t.held);
   return null;
 }
 

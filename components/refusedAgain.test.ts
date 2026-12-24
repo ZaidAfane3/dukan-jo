@@ -97,14 +97,6 @@ describe("Save again after the server refused it", () => {
   });
 });
 
-describe("the forms saved with the account's data", () => {
-  it.each(["Products"])("%s knows its last save was refused (useSendSave.ts)", (f) => {
-    const code = readFileSync(path.join(__dirname, `${f}.tsx`), "utf8");
-    expect(code).toContain("useSendSave()");
-    expect(code).not.toContain('(await sendNow()) === "ok"');
-  });
-});
-
 describe("the forms that send one change (store/memory.ts)", () => {
   /* the copy refused above goes first, so nothing of the account's own saves is left */
   beforeAll(async () => {

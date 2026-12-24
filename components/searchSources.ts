@@ -8,7 +8,6 @@ import { signedInAs } from "./demoSandbox";
 import { serverMode } from "./notifications";
 import { kindNow } from "./store/now";
 import { cleanOrder, type Order } from "./records";
-import { cleanCategoryList, type CategoryItem } from "./storefront/categories";
 
 /** Fired on window when a search result is picked for the page already open (its address got a new ?open=ID): that
     page opens the item, as it does when it opens with ?open (Products, Coupons, Info pages) */
@@ -158,13 +157,4 @@ const bi = (v: unknown, max: number): Bi => {
 export function readInfoPages(): SearchPage[] {
   /* (the search asks for them as it is used: GlobalSearch.tsx) */
   return (kindNow("pages")?.list ?? []).slice(0, 200).map((p) => ({ id: p.id, type: p.type, published: p.published, title: bi(p.title, 200), content: bi(p.content, 20000) }));
-}
-
-/** His categories list, as the Products page keeps it (both names of each) */
-export function readCategories(): CategoryItem[] {
-  try {
-    return cleanCategoryList(JSON.parse(localStorage.getItem("seen-categories") ?? "[]"));
-  } catch {
-    return [];
-  }
 }

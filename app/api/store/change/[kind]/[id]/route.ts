@@ -16,10 +16,10 @@ const LIMITS: Readonly<Record<string, { body?: number; rate?: readonly [string, 
   "draft/kept": { body: 8_000_000 },
   "draft/work": { body: 8_000_000, rate: ["store-work", 120, 10] },
   "themes/undo": { body: 8_000_000 },
+  /* the review sends what he changed by itself while he goes through it */
+  igDraft: { rate: ["store-ig-draft", 120, 10] },
   themes: { body: 1_500_000 },
   pages: { body: 1_500_000 },
-  /* sent as he types, so it can't use up what his other changes have */
-  igDraft: { rate: ["draft-save", 120, 10] },
 };
 /* one account's changes running at the same time, at most: each holds one of the server's few database connections while
    it waits for the store's lock (app/api/store PUT, SAVES_AT_ONCE). A page sends one a kind at a time. */

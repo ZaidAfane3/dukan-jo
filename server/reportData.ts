@@ -1,7 +1,7 @@
 import type { PoolClient, QueryResultRow } from "pg";
 import { STATUS_KEYS } from "@/components/ordersContent";
 import { cleanInvoice } from "@/components/records";
-import { handOrderMoves, stockLeaves, stockMoves, taxRegistered, type StockMove } from "@/components/reportFacts";
+import { handOrderMoves, stockLeaves, taxRegistered, type StockMove } from "@/components/reportFacts";
 import { cleanOrder, type Order } from "@/components/records";
 import { sizeName } from "@/components/safeOrder";
 import { isRemoved, rowsOf } from "@/components/store/kinds";
@@ -128,23 +128,14 @@ const parse = (v: unknown): unknown => {
 };
 
 /** A merchant's save (app/api/store PUT), inside its transaction and before it is written: the status changes of his own
-    orders and the stock changes of his products, found against what the server has now (read here, in the same
+    orders, found against what the server has now (read here, in the same
     transaction, under the shop's lock the save already holds). `set`: the keys and values the save keeps, as it will
     write them. */
 export async function noteMerchantSave(c: Q, accountId: string | number, set: readonly (readonly [string, unknown])[]): Promise<void> {
   const orders = set.find(([k]) => k === "seen-orders");
-  const products = set.find(([k]) => k === "seen-products");
-  if (!orders && !products) return;
-  const keys = [...(orders ? ["seen-orders"] : []), ...(products ? ["seen-products"] : [])];
-  const stored = await savedValues(c, accountId, keys);
-  if (orders) {
-    for (const m of handOrderMoves(parse(stored.get("seen-orders")), parse(orders[1]), STATUS_KEYS)) {
-      await noteStatusMove(c, { accountId, orderNo: m.orderNo, from: m.from, to: m.to, actor: "merchant", total: m.total });
-    }
-  }
-  if (products) {
-    /* a first save of his products (nothing kept yet) counts every product as new */
-    await noteStockMoves(c, accountId, stockMoves(parse(stored.get("seen-products")) ?? [], parse(products[1]) ?? []), "edit");
+  if (!orders) return;
+  for (const m of handOrderMoves(parse((await savedValues(c, accountId, ["seen-orders"])).get("seen-orders")), parse(orders[1]), STATUS_KEYS)) {
+    await noteStatusMove(c, { accountId, orderNo: m.orderNo, from: m.from, to: m.to, actor: "merchant", total: m.total });
   }
 }
 

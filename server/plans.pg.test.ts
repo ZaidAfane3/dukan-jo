@@ -6,6 +6,8 @@ import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanProduct, type Product } from "@/components/records";
+import { addOf, productDiff } from "@/components/store/products";
 import { PLANS_DEFAULT, type PlanId, type PlansSetting } from "@/components/plans";
 
 const mails = vi.hoisted(() => [] as { subject: string; to: string }[]);
@@ -271,22 +273,24 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
 
   /* ---------- the limits ---------- */
 
-  it("products: over the plan they go to the bin, two saves at once never pass the limit, a lower plan takes nothing", async () => {
+  it("products: past the plan one is not added, two at once never pass the limit, a lower plan takes nothing", async () => {
     await setPlans({ plans: { ...PLANS_DEFAULT.plans, basic: { ...PLANS_DEFAULT.plans.basic, products: 3 } } });
     const s = await store("basic", products(2));
     const cookie = await signIn(s.id);
-    const both = await Promise.all([save(cookie, { "seen-products": [...products(2), ...products(1, 10)] }), save(cookie, { "seen-products": [...products(2), ...products(2, 20)] })]);
-    expect(both.map((r) => r.status)).toEqual([200, 200]);
-    expect(live(await stored(s.id, "seen-products"))).toBeLessThanOrEqual(3);
-    const r = await save(cookie, { "seen-products": [...products(3), ...products(2, 30)] });
-    expect(r.body.planHeld).toMatchObject({ limit: 3 });
+    const { POST } = await import("@/app/api/store/change/[kind]/[id]/route");
+    const change = async (op: { id: string }) => {
+      const r = await POST(req(`/api/store/change/products/${op.id}`, "POST", { do: [{ kind: "products", ...op }] }, cookie));
+      return { status: r.status, body: await r.json() };
+    };
+    const add = (name: string) => change({ op: "add", id: `n${name.padEnd(12, "0")}`, ...addOf(cleanProduct({ id: 1, name: `Oud ${name}`, price: 5, quantity: 1, kind: "standard", images: [`/media/${"a".repeat(24)}`] }) as Product) } as { id: string });
+    const both = await Promise.all([add("a"), add("b")]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(both.find((r) => r.status === 409)!.body).toMatchObject({ result: "plan", limit: 3 });
     expect(live(await stored(s.id, "seen-products"))).toBe(3);
-    /* 6 products, then Basic: all stay, edits too, only a new one is held */
+    /* 6 products, then Basic: all stay, edits too, only a new one is refused */
     await pool.query(`UPDATE store_data SET value = $2 WHERE account_id = $1 AND key = 'seen-products'`, [s.id, JSON.stringify(products(6))]);
-    const edited = products(6).map((p) => ({ ...p, price: 7 }));
-    expect((await save(cookie, { "seen-products": edited })).body.planHeld).toBeUndefined();
-    expect(live(await stored(s.id, "seen-products"))).toBe(6);
-    expect((await save(cookie, { "seen-products": [...edited, ...products(1, 50)] })).body.planHeld).toMatchObject({ products: 1 });
+    expect((await change({ op: "set", id: "1", ...productDiff(cleanProduct(products(1)[0]) as Product, { ...(cleanProduct(products(1)[0]) as Product), price: 7 }) } as { id: string })).status).toBe(200);
+    expect((await add("c")).status).toBe(409);
     expect(live(await stored(s.id, "seen-products"))).toBe(6);
     expect((await order(s.slug)).status).toBe(200);
   });

@@ -8,7 +8,7 @@
    change its pictures, name, prices, stock, description and categories), and adds them in one go as hidden products:
    the caption's first line the name, the rest the description, a clear price in it the price, the post's pictures the
    pictures (components/instagramCaption.ts, server/instagram.ts), unless he changed them. The review is a draft kept as
-   he goes (components/instagramDraft.ts): he can close the pop-up or leave the page and come back to «أكمل المسودة».
+   he goes (components/store/igDraft.ts): he can close the pop-up or leave the page and come back to «أكمل المسودة».
    Posts made into products before are marked and left out. The import goes a few posts per call (IMPORT_BATCH) with
    each post shown becoming a product, and ends with what was added, skipped and failed (the failed ones stay in the
    draft).
@@ -35,14 +35,16 @@ import { merchantCall, onServer } from "./merchantApi";
 import { whyRefused } from "./whyRefused";
 import { demoActive, demoOffText } from "./demoSandbox";
 import { isGuest } from "./guest";
-import { reload } from "./store/memory";
-import { pullOnlineKeys, takeServerCopy } from "./serverSync";
+import { changedOutside, reload, send, useKind } from "./store/memory";
+import type { Op } from "./store/ops";
+import { notKept } from "./store/words";
+import { toast } from "./dash/Toast";
 import { merchantMoney } from "./moneyText";
 import { productsCopy } from "./productsContent";
 import { Skeleton } from "./Skeleton";
 import { CountUp } from "./ShipSpeed";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
-import { DRAFT_KEY, editOf, itemOf, readDraft, withFreshPost, writeDraft, type DraftItem, type Post } from "./instagramDraft";
+import { DRAFT, draftParts, editOf, itemOf, withFreshPost, type DraftItem, type Post } from "./store/igDraft";
 import { PostPic, ReviewCard, ReviewEditor, Tick } from "./InstagramReview";
 import { CONNECT_PATH, connectButton, connectCopy, connectReturn, type ConnectReturn } from "./instagramConnect";
 import type { Lang } from "./content";
@@ -59,6 +61,8 @@ const IMPORT_BATCH = 5;
 const WAIT = 90_000;
 /* how long a card that became a product shows its tick before it flies up and leaves the review */
 const FLY_MS = 650;
+/* how long after his last change in the review the draft is sent */
+const KEEP_MS = 1_500;
 
 /* login: "Connect with Instagram" (Meta's sign-in) can be offered: the server has its Meta settings
    (components/instagramConnect.ts) */
@@ -120,7 +124,6 @@ const copy = {
     draftDeleteYes: "حذف",
     cancel: "إلغاء",
     draftSaved: "حُفظت المسودة",
-    draftFull: "تعذّر حفظ المسودة: مساحة التخزين في المتصفح ممتلئة.",
     reconnect: "اربط حسابك مجددًا لتستورد مسودتك.",
     connectToImport: "اربط الحساب للاستيراد",
     run: (n: number) => (n === 0 ? "استيراد" : `استيراد ${arProductsGen(n)}`),
@@ -197,7 +200,6 @@ const copy = {
     draftDeleteYes: "Delete",
     cancel: "Cancel",
     draftSaved: "Draft saved",
-    draftFull: "The draft couldn't be saved: this browser's storage is full.",
     reconnect: "Connect your account again to import your draft.",
     connectToImport: "Connect to import",
     run: (n: number) => (n === 0 ? "Import" : `Import ${enProducts(n)}`),
@@ -250,9 +252,8 @@ const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia
 const postsOf = (data: Record<string, any>): Post[] =>
   (data.posts as Post[]).map((p) => ({ ...p, urls: Array.isArray(p.urls) ? p.urls.filter((u) => typeof u === "string") : [], description: typeof p.description === "string" ? p.description : "" }));
 
-/** The Products page's button and its pop-up. `onImported`: the page reads its products again (they are on this
-    browser by then). */
-export function InstagramImport({ lang, onImported, onShowHidden, onShowImported }: { lang: Lang; onImported: () => void; onShowHidden: () => void; onShowImported: () => void }) {
+/** The Products page's button and its pop-up */
+export function InstagramImport({ lang, onShowHidden, onShowImported }: { lang: Lang; onShowHidden: () => void; onShowImported: () => void }) {
   const t = copy[lang];
   const [status, setStatus] = useState<Status | null>(null);
   const [open, setOpen] = useState(false);
@@ -294,7 +295,7 @@ export function InstagramImport({ lang, onImported, onShowHidden, onShowImported
         <InstagramIcon />
         {t.open}
       </button>
-      {open && <ImportBox lang={lang} status={status} setStatus={setStatus} back={back} onClose={() => { setOpen(false); setBack(null); }} onImported={onImported} onShowHidden={() => { setOpen(false); setBack(null); onShowHidden(); }} onShowImported={() => { setOpen(false); setBack(null); onShowImported(); }} />}
+      {open && <ImportBox lang={lang} status={status} setStatus={setStatus} back={back} onClose={() => { setOpen(false); setBack(null); }} onShowHidden={() => { setOpen(false); setBack(null); onShowHidden(); }} onShowImported={() => { setOpen(false); setBack(null); onShowImported(); }} />}
     </>
   );
 }
@@ -337,18 +338,17 @@ export function InstagramLinked({ lang }: { lang: Lang }) {
 /** The posts just made into products, marked; a list that was never read stays unread (null), never an empty one */
 export const markImported = <T extends { id: string; imported?: boolean }>(posts: T[] | null, done: ReadonlySet<string>): T[] | null => posts && posts.map((p) => (done.has(p.id) ? { ...p, imported: true } : p));
 
-function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowHidden, onShowImported }: { lang: Lang; status: Status; setStatus: (s: Status) => void; back: ConnectReturn | null; onClose: () => void; onImported: () => void; onShowHidden: () => void; onShowImported: () => void }) {
+function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onShowImported }: { lang: Lang; status: Status; setStatus: (s: Status) => void; back: ConnectReturn | null; onClose: () => void; onShowHidden: () => void; onShowImported: () => void }) {
   const t = copy[lang];
   const cc = connectCopy[lang];
   /* Meta's sign-in came back without connecting: why (connected: the posts just load) */
   const [connectProblem] = useState<Exclude<ConnectReturn, "connected"> | null>(back && back !== "connected" ? back : null);
   /* "Connect with Instagram": a live link, or switched off in the tour (it links nothing) or without Meta's settings */
   const connect = connectButton({ tour: demoActive(), guest: guestMode(), signedIn: onServer(), login: !!status.login });
-  const pc = productsCopy[lang];
   const [problem, setProblem] = useState<string | null>(null);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [more, setMore] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const importing = useSaveState();
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -361,8 +361,21 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   /* ---- the review and its draft ---- */
   /* the tour keeps no draft (nothing of it is the merchant's) */
   const keepsDraft = onServer() || guestMode();
-  const [items, setItems] = useState<DraftItem[]>(() => (keepsDraft ? readDraft(DRAFT_KEY) : []));
+  const draft = useKind("igDraft", keepsDraft);
+  /* the posts wait for it: his changes to a post are never taken for a new one */
+  const known = !keepsDraft || draft.state !== "loading";
+  const loading = asking || !known;
+  const [items, setItems] = useState<DraftItem[]>([]);
   const itemsNow = useRef(items);
+  /* the draft as the server has it, which what is sent is told from (null: not known yet) */
+  const kept = useRef<DraftItem[] | null>(null);
+  useEffect(() => {
+    if (!keepsDraft || draft.state !== "ready" || kept.current) return;
+    kept.current = draft.value;
+    const mine = itemsNow.current;
+    itemsNow.current = [...mine, ...draft.value.filter((x) => !mine.some((y) => y.id === x.id))];
+    setItems(itemsNow.current);
+  }, [keepsDraft, draft]);
   const [view, setView] = useState<"pick" | "review">("pick");
   /* in the review without a connection (not connected yet, or a token that stopped working): connecting first */
   const [needConnect, setNeedConnect] = useState(false);
@@ -372,25 +385,66 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   const [cards, setCards] = useState<Record<string, "wait" | "work" | "done" | "fail">>({});
   /* "Draft saved" shows again after each change (its key replays the motion) */
   const [savedTick, setSavedTick] = useState(0);
-  const [storageFull, setStorageFull] = useState(false);
+  /* why the last change of it was not kept */
+  const [notSaved, setNotSaved] = useState<keyof (typeof notKept)["en"] | null>(null);
+  const later = useRef<{ timer: ReturnType<typeof setTimeout>; quiet: boolean } | null>(null);
 
-  /** The review changed: shown, and kept as the draft at once (false: the browser's storage refused it) */
-  const updateItems = (fn: (cur: DraftItem[]) => DraftItem[], quiet = false): boolean => {
+  /** Sends what changed in the review since the draft the server has. Gives why it was not kept: it then goes with the
+      next change. */
+  const keepDraft = async (quiet = false, leaving = false): Promise<typeof notSaved> => {
+    if (later.current) clearTimeout(later.current.timer);
+    later.current = null;
+    if (!keepsDraft) return null;
+    const [was, now] = [kept.current, itemsNow.current];
+    if (!was) {
+      setNotSaved("offline");
+      return "offline";
+    }
+    const ops = (now.length ? draftParts(was, now) : was.length ? [{ clear: true as const }] : []).map((part): Op => ({ op: "draft", kind: "igDraft", id: DRAFT, ...part }));
+    if (!ops.length) return null;
+    kept.current = now;
+    /* as many requests as it takes; all in one when the page closes */
+    for (const [first, ...rest] of leaving ? [ops] : ops.map((op) => [op])) {
+      const r = await send([first, ...rest], { leaving });
+      if (r.result === "ok") continue;
+      /* it may be there all the same: each of them is sent again, or taken out */
+      const had = kept.current ?? [];
+      kept.current = [...was, ...[...now, ...had].filter((x, i, all) => !was.some((y) => y.id === x.id) && all.findIndex((y) => y.id === x.id) === i).map((x) => ({ ...x, type: "" }))];
+      setNotSaved(r.result);
+      return r.result;
+    }
+    setNotSaved(null);
+    if (!quiet && now.length) setSavedTick((n) => n + 1);
+    return null;
+  };
+  const keepNow = useRef(keepDraft);
+  keepNow.current = keepDraft;
+  /* what waits goes as the pop-up closes, or the page */
+  useEffect(() => {
+    const leaves = () => void (later.current && keepNow.current(true, true));
+    window.addEventListener("pagehide", leaves);
+    return () => {
+      window.removeEventListener("pagehide", leaves);
+      if (later.current) void keepNow.current(true);
+    };
+  }, []);
+
+  /** The review changed: shown, and kept as the draft a moment after the last change */
+  const updateItems = (fn: (cur: DraftItem[]) => DraftItem[], quiet = false) => {
     const next = fn(itemsNow.current);
-    if (next === itemsNow.current) return true;
+    if (next === itemsNow.current) return;
     itemsNow.current = next;
     setItems(next);
-    if (!keepsDraft) return true;
-    const ok = writeDraft(DRAFT_KEY, next);
-    setStorageFull(!ok);
-    if (ok && !quiet && next.length) setSavedTick((n) => n + 1);
-    return ok;
+    if (!keepsDraft) return;
+    const still = quiet && (later.current?.quiet ?? true);
+    if (later.current) clearTimeout(later.current.timer);
+    later.current = { quiet: still, timer: setTimeout(() => void keepNow.current(still), KEEP_MS) };
   };
-  /* his categories window renamed or deleted categories (maybe in another tab): the review takes the same names in
-     memory only, so its next change never writes the old ones back into the draft. It never writes the draft for it: that
-     window already renamed the kept draft, and this tab's copy may be older than one another tab kept since
+  /* his categories window renamed or deleted categories (maybe in another tab): the review takes the same names, and so
+     does the draft it goes by, which the server renamed itself, so the next change never puts the old ones back
      (categoryChanges.ts) */
   useEffect(() => onCategoryRenames((r) => {
+    if (kept.current) kept.current = kept.current.map((x) => withRenamedCategories(x, "categories", r));
     const cur = itemsNow.current;
     const next = cur.map((x) => withRenamedCategories(x, "categories", r));
     if (next.every((x, i) => x === cur[i])) return;
@@ -413,10 +467,10 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   };
 
   const load = async () => {
-    setLoading(true);
+    setAsking(true);
     setProblem(null);
     const r = await call(`/api/instagram/posts?lang=${lang}`, "GET");
-    setLoading(false);
+    setAsking(false);
     if (r?.status === 200 && Array.isArray(r.data.posts)) return showPosts(postsOf(r.data), r.data.more === true);
     const why = problemOf(r);
     /* the saved token stopped working (expired or taken back): he connects again */
@@ -431,7 +485,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   useEffect(() => {
     if (status.connected && posts === null && !loading) void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status.connected]);
+  }, [status.connected, known]);
 
   const disconnect = async () => {
     setProblem(null);
@@ -498,6 +552,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
   const discardDraft = () => {
     setAskDelete(false);
     updateItems(() => [], true);
+    void keepDraft(true);
     setChosen(new Set(open.map((p) => p.id)));
     toPicking();
   };
@@ -561,7 +616,8 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
         const gone = [...added, ...skipped];
         gone.forEach((id) => done.add(id));
         setCards((cur) => ({ ...cur, ...Object.fromEntries(gone.map((id) => [id, "done" as const])), ...Object.fromEntries(failed.map((f) => [f.id, "fail" as const])) }));
-        /* the products made leave the draft once their card has flown */
+        /* the products made left the draft on the server; here once their card has flown */
+        kept.current = kept.current?.filter((x) => !gone.includes(x.id)) ?? null;
         setTimeout(() => updateItems((cur) => cur.filter((x) => !gone.includes(x.id)), true), fly);
         /* his plan has no room for more products: the rest can't go either, and stays in the draft */
         if (failed.some((f) => f.why === "plan")) {
@@ -589,13 +645,10 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
     setChosen((cur) => new Set([...cur].filter((id) => !done.has(id))));
     /* a call with no answer (cut off, no connection) may still have added its products on the server: fetched too */
     if (s.added || s.stopped === "offline") {
-      /* the new products onto this browser: fetched as the server has them (a browser with no products yet takes the
-         server's copy), then the page reads them */
-      await pullOnlineKeys();
-      /* and the setup, whose product step they may have finished */
-      void reload();
-      if (localStorage.getItem("seen-products") === null) await takeServerCopy("seen-products");
-      onImported();
+      /* the new products, and the setup, whose product step they may have finished */
+      const kinds = ["products", "setup", "igDraft"] as const;
+      changedOutside(kinds);
+      await reload(kinds);
     }
     await wait(fly);
     /* the connection stopped working on the way (expired or taken back), or the account was unlinked meanwhile (PR #41
@@ -668,7 +721,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
       <button type="button" onClick={backToPosts} disabled={!!progress} className={ghost}>{t.backToPosts}</button>
       {!progress && (
         <span className="ms-auto flex items-center gap-3 max-sm:ms-0">
-          {storageFull ? <span className="text-xs font-semibold text-rose-700">{t.draftFull}</span> : savedTick > 0 && <span key={savedTick} className="ig-saved"><Tick size={13} /> {t.draftSaved}</span>}
+          {notSaved ? <span className="text-xs font-semibold text-rose-700">{notKept[lang][notSaved]}</span> : savedTick > 0 && <span key={savedTick} className="ig-saved"><Tick size={13} /> {t.draftSaved}</span>}
           <button type="button" onClick={() => setAskDelete(true)} className="pp-link pp-danger">{t.draftDiscard}</button>
         </span>
       )}
@@ -815,7 +868,12 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowH
         lang={lang}
         item={editing ? items.find((x) => x.id === editing) ?? null : null}
         origin={origin}
-        onSave={(it) => updateItems((cur) => cur.map((x) => (x.id === it.id ? it : x)))}
+        onSave={async (it) => {
+          updateItems((cur) => cur.map((x) => (x.id === it.id ? it : x)));
+          const why = await keepDraft();
+          if (why) toast({ key: "ig-draft", tone: "bad", title: notKept[lang][why] });
+          return !why;
+        }}
         onClose={() => {
           const id = editing;
           setEditing(null);

@@ -16,16 +16,18 @@ import { usePrefs } from "./Prefs";
 import { shipCityShown, shipServes, shipWords, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
 import { storeUrl } from "./siteAddress";
 import { DashSkeleton } from "./DashSkeleton";
-import { onTop, withFields } from "./store/apply";
+import { changed, onTop, withFields } from "./store/apply";
 import type { Outcome } from "./store/backend";
-import type { Fields } from "./store/kinds";
+import { ONE, type Fields } from "./store/kinds";
 import { change, kindNow, send, useKind } from "./store/memory";
+import type { Op } from "./store/ops";
 import { deliveryOnTop, linkOp, STEP, stepOp, type SetupValue } from "./store/setup";
 import { KindFailed, notKept } from "./store/words";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
 import { pushNotification } from "./notifications";
 import { SeenShipLogo, SeenShipMark } from "./SeenShip";
-import { loadSetup, setupProductNow, setupProductSaver, stepDoneHere, type SavedSetup } from "./setup";
+import { loadSetup, type SavedSetup } from "./setup";
+import { setupProductNow, setupProductSaver } from "./setupProduct";
 import { leaveFirst, useChanged, useLeaveGuard } from "./leaveGuard";
 import { sendNow } from "./serverSync";
 import { useSaveHold } from "./saveHold";
@@ -127,7 +129,8 @@ const fieldsOf = ({ logo: _logo, logoData, whatsapp, slug: _slug, product, shipp
 
 /* `then`: what the step saves elsewhere (his design), done once the setup is kept; false when this browser could not.
    Gives what became of it (nothing: another Save is on its way). */
-type StepProps = { store: Store; /* `also`: what goes with the step's save, in one */ onSave: (patch: Partial<Store>, also?: DesignOp[]) => Promise<Outcome | undefined> };
+/* `also`: what goes with the step's save, in one. `by`: sends the setup's own change itself, with more in the same request */
+type StepProps = { store: Store; onSave: (patch: Partial<Store>, also?: DesignOp[], by?: (setup: Op[]) => Promise<Outcome>) => Promise<Outcome | undefined> };
 
 const inputClass =
   "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
@@ -1052,7 +1055,16 @@ function LinkStep({ store, onSave }: StepProps) {
    Step 4: First product
    ==================================================================== */
 
-function ProductStep({ store, onSave }: StepProps) {
+/* the product made here before is one of his list: the step waits for it */
+function ProductStep(props: StepProps) {
+  const { lang } = usePrefs();
+  const { state } = useKind("products");
+  if (props.store.product?.id && state === "failed") return <KindFailed lang={lang} kinds={["products"]} className="mt-6" />;
+  if (props.store.product?.id && state === "loading") return <Skeleton className="mt-6 h-64 w-full" />;
+  return <ProductForm {...props} />;
+}
+
+function ProductForm({ store, onSave }: StepProps) {
   const { lang } = usePrefs();
   const c = content[lang].onboarding;
   const p = c.product;
@@ -1132,7 +1144,7 @@ function ProductStep({ store, onSave }: StepProps) {
   const physical = kindShips(kind);
   const sized = kindHasSizes(kind);
   /* the product has colours (added on the Products page): its stock is kept colour by colour, so its kind, sizes and stock
-     are shown and not changed here (syncSetupProduct never writes them either); the same notes as Products.tsx's */
+     are shown and not changed here (setupProductOver never changes them either); the same notes as Products.tsx's */
   const held = !!saved && "colours" in saved && saved.colours === true;
   const toProducts = <a href="/products" className="font-semibold text-primary hover:underline">{lang === "ar" ? "صفحة المنتجات" : "the Products page"}</a>;
   const heldKindNote = lang === "ar" ? "لهذا المنتج ألوان، لذلك لا يتغير نوعه من هنا. يمكنك تغييره من " : "This product has colours, so its kind can't be changed here. You can change it on ";
@@ -1230,16 +1242,12 @@ function ProductStep({ store, onSave }: StepProps) {
       image: sentPhoto,
       description: cleanLines(description, PRODUCT_MAX.description),
     };
-    /* it becomes a real product, with its cropped picture, so the store shows it */
-    const id = keepProduct(product);
-    /* its sizes go on from the names just saved, for the next rename in this step */
-    if (!id) return void saving?.finish(false);
-    stepDoneHere(STEP.product);
-    if (sized) setSizes((v) => v.map((z) => { const h = savedSizes.find((x) => x.name === sizeName(z.name)); return h ? { ...z, from: h.name, was: h.was } : z; }));
-    /* the product first: the setup names it, and the step is done with it */
-    saving?.start();
-    if ((await sendNow()) !== "ok") return void saving?.finish(false);
-    void onSave({ product: { ...product, id } });
+    /* it becomes a real product, with its cropped picture, so the store shows it: both in one request, and the server gives
+       a new one's id to the setup's copy */
+    const from = sizes.flatMap((z) => (z.from ? [[sizeName(z.name), z.from] as const] : []));
+    const withFrom = { ...product, ...(sized ? { sizes: savedSizes.map((z) => ({ ...z, from: new Map(from).get(z.name) })) } : {}) };
+    const id = saved?.id !== undefined && setupProductNow(saved.id) ? saved.id : undefined;
+    void onSave({ product: { ...product, ...(id !== undefined ? { id } : {}) } }, undefined, (setup) => keepProduct(withFrom, setup));
   };
 
   return (
@@ -2035,14 +2043,15 @@ function SetupTasks({ now }: { now: SetupValue }) {
     });
   };
 
-  const finish = async (index: number, patch: Partial<Store>, also: DesignOp[] = []): Promise<Outcome | undefined> => {
+  const finish = async (index: number, patch: Partial<Store>, also: DesignOp[] = [], by?: (setup: Op[]) => Promise<Outcome>): Promise<Outcome | undefined> => {
     const was = saw.current;
     const mine = withFields("setup", was, fieldsOf(patch));
     let r: Outcome | undefined;
     setWhy("");
     const ok = await stepSave.run(async () => {
       const step = ({ [STEP.store]: 1, [STEP.contact]: 2, [STEP.delivery]: 5 } as const)[index];
-      r = await (index === STEP.link ? send([linkOp(was.slug, patch.slug ?? "")]) : change("setup", was, mine, { also: [...(step ? [stepOp(step)] : []), ...also] }));
+      const diff = changed("setup", was, mine);
+      r = await (by ? by(diff ? [{ op: "set", kind: "setup", id: ONE, ...diff }] : []) : index === STEP.link ? send([linkOp(was.slug, patch.slug ?? "")]) : change("setup", was, mine, { also: [...(step ? [stepOp(step)] : []), ...also] }));
       /* kept, or changed elsewhere: his next Save goes from what is there now, and the step shows it with what he changed */
       if (r.result === "ok" || r.result === "changed") {
         const there = kindNow("setup") ?? was;
@@ -2083,7 +2092,7 @@ function SetupTasks({ now }: { now: SetupValue }) {
     i === 0 ? <IdentityStep store={store} onSave={(p, also) => finish(0, p, also)} />
     : i === 1 ? <ServiceStep store={store} onSave={(p, also) => finish(1, p, also)} />
     : i === 2 ? <LinkStep store={store} onSave={(p) => finish(2, p)} />
-    : i === 3 ? <ProductStep store={store} onSave={(p) => finish(3, p)} />
+    : i === 3 ? <ProductStep store={store} onSave={(p, also, by) => finish(3, p, also, by)} />
     : <ShippingStep store={store} onSave={(p) => finish(4, p)} />;
 
   return (

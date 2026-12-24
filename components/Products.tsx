@@ -21,21 +21,21 @@ import { ColoursEditor, colourTotal, colourWords, moveCells, type ColourDraft } 
 import { moveSizeSkus } from "./sizeMoves";
 import { usePrefs } from "./Prefs";
 import { cleanSku, cleanSkus, cleanVatBp, colourSkuKey, sizeSkuKey, SKU_MAX, taxRegistered, typedSku } from "./reportFacts";
-import { kindNow, ready as known, reload, send, useKind } from "./store/memory";
-import { CATEGORIES } from "./store/categoryNames";
-import { notKept } from "./store/words";
+import { addItem, kindNow, ready as known, reload, removeItem, send, setItem, undone, useKind } from "./store/memory";
+import { LIST, productsWithCategories, rowsToSend } from "./store/categories";
+import { amountText } from "./store/igDraft";
+import { tempId, type Op } from "./store/ops";
+import { MANY, MANY_MAX, productDiff, productOnForm, undoAddOf, undoOf, type Moved } from "./store/products";
+import { KindFailed, notKept } from "./store/words";
 import { toast } from "./dash/Toast";
 import { keptInBrowser, readPhoto } from "./designer/image";
-import { demoActive, storageEventIs } from "./demoSandbox";
-import { nextProductId } from "./productIds";
-import { stepDoneHere } from "./setup";
-import { STEP } from "./store/setup";
+import { demoActive } from "./demoSandbox";
 import { FocusPicker } from "./FocusPicker";
 import { cutKeptAs, ImageCropper } from "./ImageCropper";
 import { keepNewPicture, uploadImage } from "./media";
 import { pictureLimitWords, type PictureLimit } from "./mediaRules";
 import { onServer } from "./merchantApi";
-import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanProduct, cleanProductWords, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type ProductColour, type SendBy } from "./records";
+import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanProductWords, productCategories, money, productProblems, typedCount, typedMoney, type Product, type ProductColour, type SendBy } from "./records";
 import { cleanLine, cleanLines, imageRules, mostBytes } from "./safe";
 import { RudeNote } from "./RudeNote";
 import { StockChoice } from "./StockChoice";
@@ -43,30 +43,27 @@ import { CardPreview } from "./CardPeek";
 import { KIND_ICONS } from "./kindIcons";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { categoryOfLink, designLinksTo, productOfLink } from "./storefront/categoryLinks";
-import { categoryRenames, categorySearchNames, matchCategory, renamedCategory, shownCategory, storeCategories, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
-import { readCategoryList } from "./storefront/useStoreData";
+import { categoryItemOf, categoryRenames, categorySearchNames, matchCategory, renamedCategory, shownCategory, storeCategories, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { foldText, searchWords } from "./storefront/search";
 import { loadConfig } from "./storefront/storage";
-import { PRODUCT_KINDS, colourHex, colourWord, kindHasSizes, kindShips, renamedSizes, sizeKey, sizeName, sizeOf, sizeTwice, unitPrice, type ProductKind, type SizeStock } from "./safeOrder";
+import { PRODUCT_KINDS, colourHex, colourWord, kindHasSizes, kindShips, renamedSizes, sizeName, sizeOf, sizeTwice, unitPrice, type ProductKind } from "./safeOrder";
 import type { Lang } from "./content";
 import { arCount, countNum } from "./arCount";
-import { dropUndos, listUndo, offerUndo } from "./undo";
+import { dropUndos, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
 import { useLeaveGuard } from "./leaveGuard";
-import { pullOnlineKeys } from "./serverSync";
 import { StatefulButton } from "./StatefulButton";
-import { useBoxErrors } from "./useSending";
-import { useSendSave } from "./useSendSave";
+import { useBoxErrors, useSending } from "./useSending";
 import { merchantMoney, currencyWord } from "./moneyText";
 import { publicSettings, usePublicSettings, useSettingsHeard } from "./platformPublic";
 import { InstagramImport, InstagramLinked } from "./InstagramImport";
-import { amountText, categoryOver, CategoryPicker, IC, Ico, Lbl, loadCategoryList, useCategoryItems, XIcon } from "./productFields";
+import { addCategory, categoryOver, CategoryPicker, IC, Ico, Lbl, useCategoryItems, XIcon } from "./productFields";
 import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
 import { MissingChip, MissingNote, missingCopy } from "./MissingWords";
 import { knownLabel, missingWords, otherLang, unusedWords, wordKey, type WordField } from "./productWords";
-import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
-import { applyCategoryChanges, categoriesAsk, categoriesButtonWords, discountsLosing, listsLosing, ProductCategories, productsWithCategories } from "./ProductCategories";
+import { announceCategoryRenames, onCategoryRenames, withRenamedCategories } from "./categoryChanges";
+import { categoriesAsk, categoriesButtonWords, discountsLosing, listsLosing, ProductCategories } from "./ProductCategories";
 import { EmptyState } from "./dash/EmptyState";
 import type { SalesTax } from "./diwan/platformSettings";
 import { Jod } from "./Jod";
@@ -119,7 +116,6 @@ type Draft = {
   alertsOn: boolean;
 };
 
-const KEY = "seen-products";
 /* the most pictures a product has (OWNER DECIDES, gap 24: the mock-up has 8) */
 const MAX_PHOTOS = 6;
 
@@ -157,7 +153,7 @@ const blank: Draft = {
   featured: false,
   shipping: true,
   /* the mock-up's starting alerts: warn him at 3 pieces by WhatsApp, tell customers by email once more than 15 are back
-     (server/productAlerts.ts ALERT_START has the same, for when Diwan has the section off) */
+     (store/products.ts ALERT_START has the same, for when Diwan has the section off) */
   lowAt: "3",
   restockMin: "15",
   restockPct: "100",
@@ -172,69 +168,6 @@ const num = (v: string) => (v.trim() === "" ? null : money(v) ?? NaN);
 const digits = (v: string) => typedMoney(v);
 /* A whole number as he types it: digits only, no extra zeros in front, and never above `max` */
 const whole = (v: string, max?: number) => typedCount(v, max);
-
-/** The stock to save for a product he edited: what he changed in the editor (each size on its own), added to the stock
-    the product has now. Pieces sold (or given back) since the editor was opened, on the store or in another tab, stay
-    counted, so his save never puts sold pieces back on sale. A size that is new gets what he typed, one he renamed
-    is counted from the name it had (`before`, sizesBefore), and a product that had no limit, or now has none, gets what
-    he typed too. */
-function stockSince(typed: { quantity: number; sizes: SizeStock[] }, opened: Product | null, now: Product | undefined, before: (name: string) => string) {
-  if (!opened || !now) return typed;
-  const keep = (n: number) => Math.max(0, Math.min(MAX_COUNT, n));
-  if (typed.sizes.length) {
-    const was = opened.sizes ?? [];
-    const has = now.sizes ?? [];
-    const sizes = typed.sizes.map((z) => {
-      const a = sizeOf(was, before(z.name));
-      const b = sizeOf(has, before(z.name));
-      return a && b ? { ...z, quantity: keep(b.quantity + z.quantity - a.quantity) } : z;
-    });
-    return { quantity: sizes.reduce((n, z) => n + z.quantity, 0), sizes };
-  }
-  if (opened.unlimited || now.unlimited || (opened.sizes ?? []).length || (now.sizes ?? []).length) return typed;
-  return { ...typed, quantity: keep(now.quantity + typed.quantity - opened.quantity) };
-}
-
-/** The name each size of the form had when it opened: a renamed row's old one, its own name for the others, and "" (none) for
-    a size he added under a name another row had */
-function sizesBefore(rows: SizeRow[]): (name: string) => string {
-  const from = new Map(rows.filter((z) => z.from).map((z) => [sizeKey(z.name), z.from as string]));
-  const taken = new Set([...from.values()].map(sizeKey));
-  return (name) => from.get(sizeKey(name)) ?? (taken.has(sizeKey(name)) ? "" : name);
-}
-
-/** The same for a product in colours: each colour's stock (of each size) he changed in the editor, added to what that
-    colour has now, so pieces sold meanwhile stay sold; a new colour (or size) gets what he typed. Then the product's
-    totals (each size's and its quantity) are all its colours together. */
-function coloursSince(typed: NonNullable<Product["colours"]>, sizes: SizeStock[], opened: Product | null, now: Product | undefined, before: (name: string) => string) {
-  const keep = (n: number) => Math.max(0, Math.min(MAX_COUNT, n));
-  const colours = typed.map((c) => {
-    const a = opened?.colours?.find((x) => x.id === c.id);
-    const b = now?.colours?.find((x) => x.id === c.id);
-    if (!a || !b) return c;
-    if (c.sizes) {
-      const cells = Object.fromEntries(Object.entries(c.sizes).map(([k, v]) => {
-        const x = sizeOf(opened?.sizes ?? [], before(k))?.name;
-        const y = sizeOf(now?.sizes ?? [], before(k))?.name;
-        return [k, a.sizes && b.sizes && x !== undefined && y !== undefined && x in a.sizes && y in b.sizes ? keep(b.sizes[y] + v - a.sizes[x]) : v];
-      }));
-      return { ...c, sizes: cells };
-    }
-    return a.quantity !== undefined && b.quantity !== undefined ? { ...c, quantity: keep(b.quantity + (c.quantity ?? 0) - a.quantity) } : c;
-  });
-  const sizesOut = sizes.map((z) => ({ ...z, quantity: colours.reduce((n, c) => n + (c.sizes?.[z.name] ?? 0), 0) }));
-  const quantity = sizes.length ? sizesOut.reduce((n, z) => n + z.quantity, 0) : colours.reduce((n, c) => n + (c.quantity ?? 0), 0);
-  return { colours, sizes: sizesOut, quantity };
-}
-
-/* What is saved is checked again when it is read: storage can hold old, broken or hand-changed products */
-function load(): Product[] {
-  try {
-    return parseList(localStorage.getItem(KEY), cleanProduct);
-  } catch {
-    return [];
-  }
-}
 
 const matches: Record<FilterKey, (p: Product) => boolean> = {
   all: () => true,
@@ -353,9 +286,9 @@ type Ask = { msg: string; yes: string; danger: boolean; then: () => void; note?:
 
 /** What the store design loses when the products become `after` (menu test #5): the links to a category no product
     shows any more, or to a product that is deleted or hidden, said in one sentence; "" when nothing links there.
-    `renames`: the categories window's renames and deletes, which the design takes too (applyCategoryChanges): a link to
+    `renames`: the categories window's renames and deletes, which the design takes too (renameInDesign): a link to
     a renamed category still leads there, so only a deleted one (or one left with no product) is said. */
-function linksLost(before: Product[], after: Product[], lang: "en" | "ar", listBefore: CategoryItem[] = readCategoryList(), listAfter: CategoryItem[] = listBefore, renames: CategoryRenames = new Map()): string {
+function linksLost(before: Product[], after: Product[], lang: "en" | "ar", listBefore: CategoryItem[] = kindNow("categories") ?? [], listAfter: CategoryItem[] = listBefore, renames: CategoryRenames = new Map()): string {
   const shown = (list: Product[]) => list.filter((x) => !x.deletedAt && !x.hidden);
   /* his categories list's categories stay in the store with no product in them (storeCategories), named as the store
      names them (a link may name one in either language) */
@@ -413,7 +346,7 @@ export function Products() {
   /* Diwan's switch for the editor's Alerts section (platform setting product_alerts) */
   const alertsOn = usePublicSettings().product_alerts.on;
   /* Diwan's switch for product colours (platform setting product_colours): off, the form hides them and a save keeps
-     the colours the product already has (the server does the same: server/productColours.ts) */
+     the colours the product already has (the server does the same: store/products.ts) */
   const coloursFeature = usePublicSettings().product_colours?.on !== false;
   /* Diwan's sales tax rates, and whether this store is registered for sales tax (its invoice settings): only then the
      form asks a product's VAT rate */
@@ -423,15 +356,19 @@ export function Products() {
   const taxed = taxRegistered(useKind("invoice").value);
   const cw = colourWords[lang];
 
-  const [items, setItems] = useState<Product[]>([]);
-  const [ready, setReady] = useState(false);
+  /* his products, with what is on its way, and the categories they name */
+  const products = useKind("products");
+  const categories = useKind("categories");
+  const items = products.shown;
+  const failed = products.state === "failed" || categories.state === "failed";
+  const ready = products.state === "ready" && categories.state === "ready";
   const [filter, setFilter] = useState<FilterKey>("all");
   const [filterOpen, setFilterOpen] = useState(false);
   const filterBox = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState(0);
   const [editing, setEditing] = useState<number | "new" | null>(null);
-  /* the product open now, for an undo that runs later (its put, below) */
+  /* the product open now, for an undo that runs later */
   const editingNow = useRef<number | "new" | null>(null);
   editingNow.current = editing;
   const [draft, setDraft] = useState<Draft>(blank);
@@ -452,11 +389,12 @@ export function Products() {
   const [askShown, askOn] = useLinger(ask);
   /* «التصنيفات»: his categories list in its window (ProductCategories.tsx), and its Save */
   const [catsOpen, setCatsOpen] = useState(false);
-  const catSaving = useSendSave();
   /* which opening of the window it is: the answer of a save from an earlier one closes nothing */
-  const catsTurn = useRef(0);
-  /* the list whose renames were sent to his discounts with no answer: they may be done, so the same go first next time */
-  const catsUnsure = useRef<CategoryItem[] | null>(null);
+  const [catsTurn, setCatsTurn] = useState(0);
+  const catSaving = useSending(catsTurn);
+  /* the categories made in the open form: they go on his list with the product's Save, and leave with the form */
+  const made = useState<CategoryItem[]>([]);
+  const setMade = made[1];
   /* his discounts, his pages and his saved themes name categories: read as the page opens */
   useKind("discounts");
   useKind("pages");
@@ -488,47 +426,50 @@ export function Products() {
   /* his list, so a product's categories are named in the page's language (read again whenever it changes, here or in
      another tab) */
   const catNames = useCategoryItems();
-  /* the list as it is now, for an undo (it checks nothing changed since) and for changes made one after the other */
-  const itemsNow = useRef<Product[]>([]);
+  const hisList = useCategoryItems(items);
+  /* the list as it is now, for what runs later */
+  const itemsNow = useRef<Product[]>(items);
+  itemsNow.current = items;
+  const here = useRef(true);
   useEffect(() => {
-    itemsNow.current = items;
-  }, [items]);
-  /* only this page can put its list back: its undos go when it closes */
-  useEffect(() => () => dropUndos("products"), []);
-  /** A change to the products: saved like any edit (the list is saved below), with an Undo that puts back exactly the
-      products it changed, the same way, unless one of them changed again since. */
-  const change = (next: Product[], label: (l: Lang) => string) => {
-    const before = itemsNow.current;
-    itemsNow.current = next;
-    setItems(next);
-    const live = new Set(before.filter((x) => !x.deletedAt).map((x) => x.id));
+    here.current = true;
+    return () => {
+      here.current = false;
+      dropUndos("products");
+    };
+  }, []);
+  const notSaved = (why: keyof (typeof notKept)["en"], key = "products") => toast({ key, tone: "bad", title: notKept[lang][why] });
+  /** Offers to undo what was just done to these products */
+  const offer = (label: (l: Lang) => string, ids: number[], undo: () => ReturnType<typeof send>) => {
+    if (!here.current) return;
     offerUndo({
       scope: "products",
       label,
-      adds: next.filter((x) => !x.deletedAt && !live.has(x.id)).map((x) => x.id),
-      undo: listUndo({
-        before,
-        after: next,
-        key: (x) => x.id,
-        now: () => itemsNow.current,
-        put: (list) => {
-          const was = itemsNow.current;
-          itemsNow.current = list;
-          setItems(list);
-          /* the editor does not stay open on a product the undo changed or took away; one whose only change is shown/hidden
-             (a bulk «إظهار»/«إخفاء» undone) stays open with his unsaved changes, taking the state back as setShown does */
-          const e = editingNow.current;
-          const a = typeof e === "number" ? was.find((x) => x.id === e) : undefined;
-          const b = typeof e === "number" ? list.find((x) => x.id === e) : undefined;
-          if (a && b && JSON.stringify({ ...a, hidden: b.hidden }) === JSON.stringify(b)) {
-            if (!!a.hidden !== !!b.hidden) {
-              if (dirtyNow.current) takeHidden(!!b.hidden);
-              else openEdit(b);
-            }
-          } else setEditing((cur) => (typeof cur === "number" && JSON.stringify(was.find((x) => x.id === cur)) !== JSON.stringify(list.find((x) => x.id === cur)) ? null : cur));
-        },
-      }),
+      undo: async () => {
+        const r = await undo();
+        /* the editor does not stay open on a product the undo changed or took away; one only shown or hidden by it stays
+           open with his unsaved changes, taking the state back as setShown does */
+        const e = editingNow.current;
+        const now = typeof e === "number" && ids.includes(e) ? kindNow("products")?.find((x) => x.id === e) : undefined;
+        if (r.result === "ok" && typeof e === "number" && ids.includes(e)) {
+          if (now && opened.current && !productDiff(opened.current, { ...now, hidden: opened.current.hidden })) takeHidden(now);
+          else setEditing(null);
+        }
+        return undone(r);
+      },
     });
+  };
+  /** Does `op` to these products, shown at once, with its Undo */
+  const act = async (op: string, ids: number[], show: (x: Product) => Product | null, label: (l: Lang) => string, back: string, set?: { hidden: boolean }) => {
+    const ops = (name: string, more: object = {}) => {
+      const parts = Array.from({ length: Math.ceil(ids.length / MANY_MAX) }, (_, i) => ids.slice(i * MANY_MAX, (i + 1) * MANY_MAX));
+      return parts.map((part): Op => ({ op: name, kind: "products", id: MANY, ids: part, ...more })) as [Op, ...Op[]];
+    };
+    const r = await send(ops(op, set && { set }), { show: ((now: Product[]) => now.flatMap((x) => (ids.includes(x.id) ? show(x) ?? [] : x))) as never });
+    if (r.result === "ok") offer(label, ids, () => send(ops(back, set && { set: { hidden: !set.hidden } })));
+    else if (r.result === "refused" && r.code === "plan") sayPlan();
+    else notSaved(r.result);
+    return r.result === "ok";
   };
   const editorBox = useRef<HTMLElement>(null);
   /* On a wide screen the list and the form each scroll inside a column as tall as the screen below the bar (products.css).
@@ -555,7 +496,6 @@ export function Products() {
       window.removeEventListener("resize", later);
     };
   }, [editing]);
-  const formRef = useRef<HTMLFormElement>(null);
   /* The product's photos: shrunk and saved with the product, so the store shows them */
   const [photos, setPhotos] = useState<string[]>([]);
   /* what went wrong with the last photos picked: a file refused ("bad"), more than fit ("max"), or no room for pictures
@@ -576,7 +516,11 @@ export function Products() {
   const [opening, setOpening] = useState(0);
   /* Save shows the product reaching the server (StatefulButton.tsx); once the server kept it the editor shows "Saved" a
      moment and closes, back to the list (owner, 15 Dec); a save that failed stays open with its "Try again" */
-  const saving = useSendSave();
+  const saving = useSending(opening);
+  const openingNow = useRef(opening);
+  openingNow.current = opening;
+  /* a new product's own id while its form is open: sent twice, it is one product */
+  const newId = useRef("");
   /* which opening of the editor photos were picked in: a photo that finishes after another product (or a new one) was
      opened is dropped, not added to whichever product is open then */
   const photoRound = useRef(0);
@@ -591,7 +535,8 @@ export function Products() {
   /* the photo as it is being cropped, shown in its place right away (back to the old one on Cancel) */
   const [photoLive, setPhotoLive] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ x: number; y: number; zoom?: number }>({ x: 50, y: 50 });
-  /* the product as it was when the editor opened (null for a new one): its stock then, so a save keeps what sold since */
+  /* the product as the form goes by it (null for a new one): what he changed is told from it, so a save keeps what sold
+     since */
   const opened = useRef<Product | null>(null);
   /* The editor as it was when opened or last saved, to know if there are unsaved changes */
   const [clean, setClean] = useState("");
@@ -611,8 +556,7 @@ export function Products() {
     sizes: [draft.sizes, chartBusy, kindHasSizes(draft.kind)],
     colours: [draft.colourOn, draft.colours, colourBusy > 0],
   });
-  const dirty = editing !== null && (saving.refused || sending || snapshot(draft, photos, focus) !== clean || cleanLine(typedCat, NEW_CATEGORY_MAX) !== cleanCat);
-  /* for the close after "Saved": a change typed during that moment keeps the editor open */
+  const dirty = editing !== null && (sending || snapshot(draft, photos, focus) !== clean || cleanLine(typedCat, NEW_CATEGORY_MAX) !== cleanCat);
   const dirtyNow = useRef(false);
   useEffect(() => {
     dirtyNow.current = dirty;
@@ -620,25 +564,13 @@ export function Products() {
 
   usePageTitle(`${brandName(lang)} | ${p.title}`);
 
-  /* the list as read from storage: not saved back (only a change he makes is), so opening the page on a device with an
-     older copy never sends that copy over a newer one */
-  const loadedList = useRef<Product[] | null>(null);
-  const read = () => {
-    const list = load();
-    loadedList.current = list;
-    setItems(list);
-  };
   useEffect(() => {
-    read();
-    setReady(true);
-    /* orders on the public store took stock on the server since this browser last looked: bring its count in */
-    void pullOnlineKeys();
-    /* Another tab changed the products (or the store sold some): take its list, so this tab never writes back an old one */
-    const onStorage = (e: StorageEvent) => storageEventIs(e, KEY) && read();
-    window.addEventListener("storage", onStorage);
+    /* orders on the public store took stock since this browser last looked */
+    void reload(["products", "categories"]);
     /* his categories window renamed or deleted categories (here or in another tab): the product open in the form takes
        the same names, keeping what he typed, so its Save never brings an old one back (categoryChanges.ts) */
-    const stop = onCategoryRenames((r) => {
+    return onCategoryRenames((r) => {
+      if (opened.current) opened.current = withRenamedCategories(opened.current, "categories", r);
       setDraft((d) => withRenamedCategories(d, "categories", r));
       /* the form as opened takes them too: the renames alone are no unsaved change */
       setClean((c) => {
@@ -648,10 +580,6 @@ export function Products() {
         return n === d ? c : JSON.stringify([n, ...rest]);
       });
     });
-    return () => {
-      window.removeEventListener("storage", onStorage);
-      stop();
-    };
   }, []);
 
   /* A search result links here with ?open=ID. */
@@ -673,20 +601,6 @@ export function Products() {
     return () => window.removeEventListener(SEARCH_OPEN, onOpen);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
-
-  useEffect(() => {
-    if (!ready || items === loadedList.current) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify(items));
-      /* a guest's first product finishes the setup's product step, as the server does for a merchant */
-      if (!onServer() && items.some((x) => !x.deletedAt)) {
-        stepDoneHere(STEP.product);
-        void reload(["setup"]);
-      }
-    } catch {
-      /* storage unavailable */
-    }
-  }, [items, ready]);
 
   const test = (k: FilterKey) => (x: Product) => (k === "deleted" ? !!x.deletedAt : !x.deletedAt && matches[k](x));
   const counts = useMemo(() => Object.fromEntries(FILTER_KEYS.map((k) => [k, items.filter(test(k)).length])) as Record<FilterKey, number>, [items]);
@@ -713,16 +627,17 @@ export function Products() {
 
   /* Unsaved changes are only thrown away after he says so: what he was about to do waits until he answers «نعم», on every
      way out of the page too (leaveGuard.ts) */
-  const leave = useLeaveGuard(dirty);
+  const leave = useLeaveGuard(!saving.saved && dirty, saving.busy);
   const askYes = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (ask) askYes.current?.focus();
   }, [ask]);
 
-  const openEdit = (x: Product) => {
+  /* a product as the form shows it */
+  const draftOf = (x: Product): Draft => {
     /* known sizes smallest first, as the editor lists them (a product saved in another order opens in this one) */
     const sizesD = sortSizes((x.sizes ?? []).map((z): SizeRow => ({ name: z.name, quantity: String(z.quantity), from: z.name, ...(z.was ? { was: z.was } : {}) })));
-    const d: Draft = {
+    return {
       kind: x.kind ?? "standard",
       sizes: sizesD,
       sizeChart: x.sizeChart ?? "",
@@ -762,6 +677,9 @@ export function Products() {
       restockMin: String(x.restockMin),
       restockPct: String(x.restockPct),
     };
+  };
+  const openEdit = (x: Product) => {
+    const d = draftOf(x);
     setEditing(x.id);
     vatTouched.current = false;
     setVatGone(vatOnOpen(x.vatBp !== undefined ? String(x.vatBp) : "", salesTax).removed);
@@ -779,31 +697,35 @@ export function Products() {
     setClean(snapshot(d, x.images ?? [], x.focus ?? { x: 50, y: 50 }));
     setPhotoBad(false);
     setBroken([]);
-    saving.reset();
+    setMade([]);
     setTypedCat("");
     setCleanCat("");
   };
 
   /* his plan's number of products (components/plans.ts): at it, a new or restored product has no room. Said on a card over
-     the list, which a press on «+ منتج جديد» shows; the server keeps what goes over it in the bin (app/api/store). */
+     the list, which a press on «+ منتج جديد» shows; the server refuses what goes over it. */
   const plan = usePlan();
   const planNote = useRef<HTMLDivElement>(null);
   const inStore = items.filter((x) => !x.deletedAt).length;
   const planFull = !!plan && ready && inStore >= plan.limits.products;
   const roomFor = (n: number) => {
     if (!plan || itemsNow.current.filter((x) => !x.deletedAt).length + n <= plan.limits.products) return true;
+    sayPlan();
+    return false;
+  };
+  function sayPlan() {
     setPlanSaid(true);
     requestAnimationFrame(() => {
       planNote.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       planNote.current?.focus({ preventScroll: true });
     });
-    return false;
-  };
+  }
   const [planSaid, setPlanSaid] = useState(false);
 
   const openNew = () => {
     if (!roomFor(1)) return;
     setEditing("new");
+    newId.current = tempId();
     vatTouched.current = false;
     setVatGone(null);
     opened.current = null;
@@ -819,7 +741,7 @@ export function Products() {
     setClean(snapshot(blank, [], { x: 50, y: 50 }));
     setPhotoBad(false);
     setBroken([]);
-    saving.reset();
+    setMade([]);
     setTypedCat("");
     setCleanCat("");
     /* the name gets the keyboard, without the page jumping */
@@ -844,7 +766,7 @@ export function Products() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && editing !== null && !isDeleted) {
         e.preventDefault();
-        formRef.current?.requestSubmit();
+        (saving.hold.current as HTMLFormElement | null)?.requestSubmit();
         return;
       }
       /* (one a colour's swatch box already used closes only that box: ColoursEditor.tsx) */
@@ -947,10 +869,9 @@ export function Products() {
   /* a saved product that leaves a category (or is hidden now) the store design links to: he is told first */
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    /* (just saved and about to close, with nothing new typed: the second press of the same one) */
-    if (saving.state === "loading" || (saving.state === "success" && !dirty)) return;
+    if (saving.busy) return;
     /* a category typed with no room for it: the picker says so under its box, and nothing typed is lost */
-    if (categoryOver(draft.categories, typedCat, loadCategoryList(itemsNow.current))) {
+    if (categoryOver(draft.categories, typedCat, [...hisList, ...made[0]])) {
       folds.set("category", false);
       setTimeout(() => {
         const el = document.getElementById("p-category");
@@ -963,12 +884,12 @@ export function Products() {
       const categories = productCategories({ categories: [...draft.categories, cleanLine(typedCat, NEW_CATEGORY_MAX)] });
       const after = itemsNow.current.map((x) => (x.id === editing ? { ...x, categories, category: categories[0] ?? "", hidden: draft.hidden } : x));
       const note = linksLost(itemsNow.current, after, lang);
-      if (note) return setAsk({ msg: p.linksAsk, yes: p.saveAnyway, danger: false, then: () => saveNow(), note });
+      if (note) return setAsk({ msg: p.linksAsk, yes: p.saveAnyway, danger: false, then: () => void saveNow(), note });
     }
-    saveNow();
+    void saveNow();
   };
-  const saveNow = () => {
-    if (saving.state === "loading") return;
+  const saveNow = async () => {
+    if (saving.busy) return;
     const next: typeof errors = {};
     const price = num(draft.price);
     const sale = num(draft.sale);
@@ -997,15 +918,9 @@ export function Products() {
           ...(sized ? { sizes: Object.fromEntries(namedSizes.map((x) => [x.name, cnt(c.cells[x.i])])) } : { quantity: cnt(c.qty) }),
         }))
       : [];
-    /* a size another device renamed since the form opened: the name it has there stays among its old ones */
-    const sizesNow = (typeof editing === "number" && itemsNow.current.find((x) => x.id === editing)?.sizes) || [];
-    const oldNames = (z: SizeRow) => {
-      const n = z.from ? sizeOf(sizesNow, z.from) : undefined;
-      return n && n.name !== z.from ? [...(z.was ?? []), ...(n.was ?? []), n.name] : z.was;
-    };
     const sizes = sortSizes(renamedSizes(
       draft.sizes
-        .map((z) => ({ from: z.from, was: oldNames(z), name: sizeName(z.name), quantity: byColour ? colours.reduce((n, c) => n + (c.sizes?.[sizeName(z.name)] ?? 0), 0) : Math.max(0, Math.floor(Number(z.quantity) || 0)) }))
+        .map((z) => ({ from: z.from, was: z.was, name: sizeName(z.name), quantity: byColour ? colours.reduce((n, c) => n + (c.sizes?.[sizeName(z.name)] ?? 0), 0) : Math.max(0, Math.floor(Number(z.quantity) || 0)) }))
         .filter((z) => z.name),
     ));
     const colourSum = colours.reduce((n, c) => n + (c.quantity ?? 0), 0);
@@ -1097,119 +1012,99 @@ export function Products() {
       focus,
     };
 
-    const list = itemsNow.current;
     const name = base.name || p.untitled;
-    /* the product saved: the editor goes on with it (a new one is now this product, so Save again after "Try again"
-       never makes a second one) */
-    let savedId = editing as number;
-    if (editing === "new") {
-      const id = nextProductId(list);
-      savedId = id;
-      change([{ id, created: Date.now(), ...base }, ...list], (l) => productsCopy[l].undoSaved(name));
-    } else {
-      /* the stock he typed, as a change from what the editor opened with: what sold meanwhile is not put back */
-      const now = list.find((x) => x.id === editing);
-      /* a product in colours: each colour (and size) on its own, then the totals from them */
-      if (!base.unlimited && byColour) Object.assign(base, coloursSince(base.colours ?? [], base.sizes, opened.current, now, sizesBefore(draft.sizes)));
-      else if (!base.unlimited) Object.assign(base, stockSince({ quantity: base.quantity, sizes: base.sizes }, opened.current, now, sizesBefore(draft.sizes)));
-      /* if the product was removed meanwhile (in another tab), his edits bring it back instead of being lost */
-      change(
-        now ? list.map((x) => (x.id === editing ? { ...x, ...base } : x)) : [{ id: editing as number, created: Date.now(), ...base }, ...list],
-        (l) => productsCopy[l].undoSaved(name),
-      );
+    const mine = openingNow.current;
+    const saw = opened.current;
+    /* the sizes he renamed: the name each had when the form opened, its new one */
+    const more = Object.fromEntries(draft.sizes.filter((z) => z.from && sizeName(z.name)).map((z) => [z.from as string, sizeName(z.name)]));
+    const also = made[0].filter((c) => base.categories.some((n) => !!categoryItemOf(n, [c]))).map(addCategory);
+    const wants: Product | null = saw && { ...saw, ...base };
+    const r = await saving.send(
+      async () => {
+        const o = await (saw && wants ? setItem("products", saw, wants, { more, also }) : addItem("products", newId.current, base, { also }));
+        if (o.result === "ok") {
+          const kept = o.items?.products?.[0]?.value;
+          const diff = saw && wants && productDiff(saw, wants, more);
+          const back = kept && diff ? undoOf(diff, kept, (o.data.moved ?? []) as Moved[]) : null;
+          if (kept && !saw) offer((l) => productsCopy[l].undoSaved(name), [kept.id], () => removeItem("products", kept.id, undoAddOf(kept)));
+          else if (kept && back) offer((l) => productsCopy[l].undoSaved(name), [kept.id], () => send([{ op: "set", kind: "products", id: String(kept.id), ...back }]));
+        } else if (openingNow.current !== mine) notSaved(o.result);
+        return o;
+      },
+      (o) => o.result === "ok",
+    );
+    if (!r) return;
+    if (r.result === "ok") {
+      const saved = r.items?.products?.[0]?.value ?? kindNow("products")?.find((x) => x.id === saw?.id);
+      if (saved) {
+        show(saved, saved);
+        setEditing(saved.id);
+        /* its row flashes and comes into view; a filter it no longer fits goes back to all */
+        if (filter !== "all" && !test(filter)(saved)) {
+          setFilter("all");
+          setPicked([]);
+        }
+        setFlash(saved.id);
+      }
+      return saving.afterSaved(() => setEditing((e) => (e === (saved?.id ?? "new") ? null : e)));
     }
-    const saved = itemsNow.current.find((x) => x.id === savedId);
-    setEditing(savedId);
-    opened.current = saved ?? null;
-    /* The editor now shows the stock that was saved (what he typed, less what sold meanwhile), each size on its own, so
-       the next save (Try again, Ctrl+S, a change before it closes) starts from the same stock as `opened` and never
-       puts those sold pieces back. */
-    const after: Draft = !saved || saved.unlimited
-      ? draft
-      : byColour && saved.colours?.length
-        ? {
-            ...draft,
-            colours: draft.colours.map((c) => {
-              const hit = saved.colours?.find((x) => x.id === c.id);
-              if (!hit) return c;
-              return { ...c, qty: hit.quantity !== undefined ? String(hit.quantity) : c.qty, cells: hit.sizes ? draft.sizes.map((z, i) => (sizeName(z.name) ? String(hit.sizes?.[sizeName(z.name)] ?? 0) : c.cells[i] ?? "")) : c.cells };
-            }),
-            ...(sized ? { sizes: draft.sizes.map((z) => { const h = (saved.sizes ?? []).find((x) => x.name.toLowerCase() === sizeName(z.name).toLowerCase()); return h ? { ...z, quantity: String(h.quantity), from: h.name, was: h.was } : z; }) } : { quantity: String(saved.quantity) }),
-          }
-      : sized
-        ? {
-            ...draft,
-            sizes: draft.sizes.map((z) => {
-              const hit = (saved.sizes ?? []).find((x) => x.name.toLowerCase() === sizeName(z.name).toLowerCase());
-              /* (its name now is the one the next rename keeps) */
-              return hit ? { ...z, quantity: String(hit.quantity), from: hit.name, was: hit.was } : z;
-            }),
-          }
-        : { ...draft, quantity: String(saved.quantity) };
-    if (after !== draft) setDraft(after);
-    setClean(snapshot(after, photos, focus));
-    setCleanCat(cleanLine(typedCat, NEW_CATEGORY_MAX));
-    /* saved: its row flashes and comes into view; a filter it no longer fits goes back to all */
-    if (saved && filter !== "all" && !test(filter)(saved)) {
-      setFilter("all");
-      setPicked([]);
+    if (r.result === "refused" && r.code === "plan") return sayPlan();
+    if (r.result === "refused" && (r.picture === "full" || r.picture === "day")) return setPhotoBad(r.picture);
+    const there = r.result === "changed" && saw && wants ? r.items?.products?.find((x) => x.id === String(saw.id)) : undefined;
+    if (there?.value && saw && wants) {
+      /* changed elsewhere meanwhile: his own changes on what it is now, for him to check and save again */
+      const { item, renamed } = productOnForm(saw, wants, there.value, more);
+      const now = there.value.sizes ?? [];
+      const from = (n: string) => Object.keys(renamed).find((x) => renamed[x] === n) ?? sizeOf(now, n)?.name;
+      show(item, there.value, (z) => ({ ...z, from: from(z.name) }));
+    } else if (there) {
+      /* deleted for good elsewhere: saved again, it is a new one */
+      opened.current = null;
+      newId.current = tempId();
+      setEditing("new");
     }
-    setFlash(savedId);
-    /* kept by the server: "Saved" shows a moment, then the editor closes (unless another product was opened or he
-       changed something meanwhile) */
-    void saving.send().then((ok) => {
-      if (ok) saving.afterSaved(() => setEditing((e) => (e === savedId && !dirtyNow.current ? null : e)));
-    });
+    notSaved(r.result);
+  };
+  /* the form goes on with the product as `x`, over what is there now */
+  const show = (x: Product, now: Product, size: (z: SizeRow) => SizeRow = (z) => z) => {
+    const f = (y: Product) => y.focus ?? { x: 50, y: 50 };
+    const d = draftOf(x);
+    opened.current = now;
+    setDraft({ ...d, sizes: d.sizes.map(size) });
+    setPhotos(x.images ?? []);
+    setFocus(f(x));
+    setClean(snapshot(draftOf(now), now.images ?? [], f(now)));
+    setBroken([]);
+    setMade((l) => (x === now ? [] : l));
+    setTypedCat("");
+    setCleanCat("");
   };
 
-  /* His categories list saved (ProductCategories.tsx): the list, and each product in a category he renamed or deleted;
-     links of his store design that would lead nowhere then are said first (linksLost) */
-  const saveCategories = async (list: CategoryItem[], before: CategoryItem[], applied: (list: CategoryItem[]) => void) => {
-    const turn = catsTurn.current;
-    const mine = () => turn === catsTurn.current;
-    const notSaved = (why: keyof (typeof notKept)["en"]) => {
-      if (!mine()) return;
-      catSaving.finish(false);
-      toast({ key: "categories", tone: "bad", title: notKept[lang][why] });
-    };
+  /* His categories list saved (ProductCategories.tsx): the server puts each rename and delete on everything that names a
+     category, his store design too; links of the design that would lead nowhere then are
+     said first (linksLost) */
+  const saveCategories = async (list: CategoryItem[], before: CategoryItem[]) => {
     const renames = categoryRenames(before, list);
     /* what a delete takes from his discounts and his store design is said before it: they have to be known */
-    const named = ["discounts", "design", "draft", "pages", "themes"] as const;
-    if (renames.size && named.some((k) => !kindNow(k))) {
-      catSaving.start();
-      if (!(await known(...named))) return notSaved("offline");
-      if (!mine()) return;
-      catSaving.reset();
-    }
-    const was = itemsNow.current;
-    const after = productsWithCategories(was, renames);
+    if (renames.size && !(await known("discounts", "design", "draft", "pages", "themes"))) return notSaved("offline", "categories");
     const go = async () => {
-      catSaving.start();
-      let from = before;
-      for (const to of [catsUnsure.current, list]) {
-        if (!to) continue;
-        const changed = categoryRenames(from, to);
-        /* his discounts and his store design first: not kept, nothing is renamed anywhere */
-        if (changed.size) {
-          const r = await send([{ op: "categories", kind: "discounts", id: CATEGORIES, renames: [...changed] }]);
-          if (mine()) catsUnsure.current = r.result === "offline" ? to : null;
-          if (r.result !== "ok") return notSaved(r.result);
-        }
-        /* then the list and the products all at once, once: the window's next Save
-           (a "Try again" too) starts from this list */
-        const now = applyCategoryChanges(to, from, itemsNow.current);
-        applied(to);
-        if (now !== itemsNow.current) {
-          itemsNow.current = now;
-          setItems(now);
-        }
-        from = to;
-      }
-      if (!mine()) return;
-      if (await catSaving.send()) catSaving.afterSaved(() => mine() && setCatsOpen(false));
+      const gone = before.filter((c) => !list.some((x) => x.id === c.id)).map((c) => ({ ...c, gone: true }));
+      const r = await catSaving.send(
+        async () => {
+          const o = await send([{ op: "list", kind: "categories", id: LIST, rows: rowsToSend(before, [...list, ...gone]) }]);
+          /* (also when the window was closed meanwhile) */
+          if (o.result === "ok") announceCategoryRenames(new Map((o.data.renames ?? []) as [string, string | null][]));
+          else notSaved(o.result, "categories");
+          return o;
+        },
+        (o) => o.result === "ok",
+      );
+      if (r?.result === "ok") catSaving.afterSaved(() => setCatsOpen(false));
     };
     /* a rename changes every place that names the category, so only a delete is said: the links, the product lists (a
        Product grid or its tab, by its title) and the discounts it leaves without it */
+    const was = itemsNow.current;
+    const after = productsWithCategories(was, renames);
     const note = [linksLost(was, after, lang, before, list, renames), listsLosing(renames, lang, myOnlyLang(englishFeature), after, list), discountsLosing(renames, lang)].filter(Boolean).join(" ");
     if (note) setAsk({ ...categoriesAsk(lang), danger: false, note, then: () => void go() });
     else void go();
@@ -1221,15 +1116,18 @@ export function Products() {
     const hit = ids.filter((id) => list.some((x) => x.id === id && !x.deletedAt));
     if (hit.length) {
       const at = Date.now();
-      change(list.map((x) => (hit.includes(x.id) ? { ...x, deletedAt: at } : x)), (l) => productsCopy[l].undoBin(hit.length));
+      void act("bin", hit, (x) => ({ ...x, deletedAt: at }), (l) => productsCopy[l].undoBin(hit.length), "unbin");
     }
     setPicked((cur) => cur.filter((id) => !ids.includes(id)));
     if (typeof editing === "number" && ids.includes(editing)) setEditing(null);
   };
 
-  /* his unsaved changes stay, and the editor takes the new shown/hidden state too (as already saved), so his Save
-     doesn't put the old one back */
-  function takeHidden(hidden: boolean) {
+  /* The open product was shown or hidden outside its form: with no unsaved changes it opens as it is now, else his
+     changes stay and the form takes only that state (as already saved), so his Save doesn't put the old one back */
+  function takeHidden(now: Product) {
+    if (!dirtyNow.current) return openEdit(now);
+    const { hidden } = now;
+    if (opened.current) opened.current = { ...opened.current, hidden };
     setDraft((d) => ({ ...d, hidden }));
     setClean((c) => {
       try {
@@ -1240,42 +1138,39 @@ export function Products() {
       }
     });
   }
-
-  /* «إظهار»: the picked hidden products go on the store at once (with an Undo, like every change here); one without a
-     price stays hidden (a product on show needs a price) */
-  /* «إظهار» / «إخفاء»: the picked products shown on the store, or hidden from it, at once */
-  const setShown = (ids: number[], show: boolean) => {
-    const list = itemsNow.current;
-    const hit = ids.filter((id) => list.some((x) => x.id === id && !x.deletedAt && !!x.hidden === show && !(show && x.price === null)));
-    if (hit.length) change(list.map((x) => (hit.includes(x.id) ? { ...x, hidden: !show } : x)), (l) => (show ? productsCopy[l].undoShown(hit.length) : productsCopy[l].undoHidden(hit.length)));
-    setPicked((cur) => cur.filter((id) => !ids.includes(id)));
-    /* the open one shows its new state (as restore does), unless he has unsaved changes there */
-    if (typeof editing === "number" && hit.includes(editing)) {
-      if (!dirty) {
-        const back = itemsNow.current.find((x) => x.id === editing);
-        if (back) openEdit(back);
-      } else takeHidden(!show);
-    }
+  /* the open product as it is now, when it is one of these */
+  const openOne = (ids: number[]) => {
+    const e = editingNow.current;
+    return typeof e === "number" && ids.includes(e) ? kindNow("products")?.find((x) => x.id === e) : undefined;
   };
 
-  const restore = (ids: number[]) => {
+  /* «إظهار» / «إخفاء»: the picked products shown on the store, or hidden from it, at once (with an Undo, like every change
+     here); one without a price stays hidden (a product on show needs a price) */
+  const setShown = async (ids: number[], on: boolean) => {
+    const list = itemsNow.current;
+    const hit = ids.filter((id) => list.some((x) => x.id === id && !x.deletedAt && !!x.hidden === on && !(on && x.price === null)));
+    setPicked((cur) => cur.filter((id) => !ids.includes(id)));
+    if (!hit.length || !(await act("set", hit, (x) => ({ ...x, hidden: !on }), (l) => (on ? productsCopy[l].undoShown(hit.length) : productsCopy[l].undoHidden(hit.length)), "set", { hidden: !on }))) return;
+    const now = openOne(hit);
+    if (now) takeHidden(now);
+  };
+
+  const restore = async (ids: number[]) => {
     const list = itemsNow.current;
     const hit = ids.filter((id) => list.some((x) => x.id === id && x.deletedAt));
     if (!roomFor(hit.length)) return;
-    if (hit.length) change(list.map((x) => (hit.includes(x.id) ? { ...x, deletedAt: undefined } : x)), (l) => productsCopy[l].undoRestored(hit.length));
     setPicked((cur) => cur.filter((id) => !ids.includes(id)));
+    if (!hit.length || !(await act("unbin", hit, (x) => ({ ...x, deletedAt: undefined }), (l) => productsCopy[l].undoRestored(hit.length), "bin"))) return;
     /* the restored product opens with all its details (the mock-up) */
-    if (typeof editing === "number" && ids.includes(editing)) {
-      const back = itemsNow.current.find((x) => x.id === editing);
-      if (back) openEdit(back);
-    }
+    const back = openOne(hit);
+    if (back) openEdit(back);
   };
 
   /* For good: it asks first (it can't be restored from "Deleted products"), then an Undo still puts it back for a moment */
   const remove = (ids: number[]) => {
     const list = itemsNow.current;
-    const n = ids.filter((id) => list.some((x) => x.id === id)).length;
-    change(list.filter((x) => !ids.includes(x.id)), (l) => productsCopy[l].undoForever(n));
+    const hit = ids.filter((id) => list.some((x) => x.id === id));
+    if (hit.length) void act("remove", hit, () => null, (l) => productsCopy[l].undoForever(hit.length), "restore");
     setPicked((cur) => cur.filter((id) => !ids.includes(id)));
     if (typeof editing === "number" && ids.includes(editing)) setEditing(null);
   };
@@ -1286,15 +1181,14 @@ export function Products() {
   /* the bulk «إخفاء»: asked first only when the store design links to what it hides (as saving a hidden product does) */
   const askHide = (ids: number[]) => {
     const note = linksLost(itemsNow.current, itemsNow.current.map((x) => (ids.includes(x.id) ? { ...x, hidden: true } : x)), lang);
-    if (!note) return setShown(ids, false);
-    setAsk({ msg: p.hideAsk(ids.length), yes: p.hideAnyway, danger: false, then: () => setShown(ids, false), note });
+    if (!note) return void setShown(ids, false);
+    setAsk({ msg: p.hideAsk(ids.length), yes: p.hideAnyway, danger: false, then: () => void setShown(ids, false), note });
   };
   const askForever = (ids: number[]) => setAsk({ msg: p.foreverAsk, yes: p.foreverYes, danger: true, then: () => remove(ids) });
 
-  /* Refresh: the list read again (another tab may have changed it) and the store's online sales brought in */
+  /* Refresh: the list read again (it may have changed elsewhere, and orders on the store took stock) */
   const refresh = () => {
-    read();
-    void pullOnlineKeys().then(read);
+    void reload(["products", "categories"]);
     setSpin(true);
     setTimeout(() => setSpin(false), 700);
   };
@@ -1331,11 +1225,11 @@ export function Products() {
   /* colours on in the editor: the sizes' stock and the product's come from the colours */
   const coloursNow = coloursFeature && kindShips(draft.kind) && draft.colourOn;
   /* Diwan's switch off and the product has colours: the colours are hidden but still hold its stock, so the stock fields
-     show their totals and can't be typed in (the server keeps the totals from its colours: server/productColours.ts) */
+     show their totals and can't be typed in (the server keeps the totals from its colours: store/products.ts) */
   const coloursHeld = !coloursFeature && draft.colourOn && draft.colours.length > 0;
   const heldNote = lang === "ar" ? "كمية هذا المنتج محفوظة لكل لون. ألوان المنتجات متوقفة الآن، لذلك لا تتغير الكمية من هنا." : "This product's stock is kept colour by colour. Product colours are paused for now, so its stock can't be changed here.";
   /* its colours keep their stock by each size's name and by its kind: a renamed or removed size, a new one or another
-     kind would leave pieces out of the totals (server/productColours.ts keeps the stored colours), so those are held too */
+     kind would leave pieces out of the totals (store/products.ts keeps the stored colours), so those are held too */
   const heldSizesNote = lang === "ar" ? "مقاسات هذا المنتج وكمياتها محفوظة لكل لون. ألوان المنتجات متوقفة الآن، لذلك لا تتغير المقاسات ولا الكمية من هنا." : "This product's sizes and their stock are kept colour by colour. Product colours are paused for now, so its sizes and stock can't be changed here.";
   const heldKindNote = lang === "ar" ? "لهذا المنتج ألوان. ألوان المنتجات متوقفة الآن، لذلك لا يتغير نوعه من هنا." : "This product has colours. Product colours are paused for now, so its kind can't be changed here.";
   const colourCells = (coloursNow || coloursHeld) && sizedNow ? draft.sizes.map((_, i) => draft.colours.reduce((n, c) => n + Math.max(0, Math.floor(Number(c.cells[i]) || 0)), 0)) : undefined;
@@ -1374,7 +1268,7 @@ export function Products() {
           <div className="flex flex-wrap items-center gap-2">
             {/* «استيراد من إنستغرام»: his posts as hidden products, in one go (Diwan's switch instagram_import hides it) */}
             {/* his categories list: add, rename, delete (the editor closes first: a product open keeps no old name) */}
-            <button type="button" onClick={() => leave(() => { setEditing(null); catSaving.reset(); catsTurn.current++; catsUnsure.current = null; setCatsOpen(true); })} className="pp-btn pp-btn--ghost">{categoriesButtonWords(lang)}</button>
+            <button type="button" onClick={() => leave(() => { setEditing(null); setCatsTurn((n) => n + 1); setCatsOpen(true); })} disabled={!ready} className="pp-btn pp-btn--ghost">{categoriesButtonWords(lang)}</button>
             {plan && !plan.features.instagram ? (
               <>
               <Link href={askPlanHref("instagram", plan.from.instagram)} className="pp-btn pp-btn--ghost" title={planLockWords[lang].title("instagram", plan.from.instagram)}>
@@ -1386,7 +1280,7 @@ export function Products() {
               <InstagramLinked lang={lang} />
               </>
             ) : (
-            <InstagramImport lang={lang} onImported={read} onShowHidden={() => { setFilter("hidden"); setPicked([]); setFilterOpen(false); }} onShowImported={() => { setFilter("instagram"); setPicked([]); setFilterOpen(false); }} />
+            <InstagramImport lang={lang} onShowHidden={() => { setFilter("hidden"); setPicked([]); setFilterOpen(false); }} onShowImported={() => { setFilter("instagram"); setPicked([]); setFilterOpen(false); }} />
             )}
             {/* with no product at all, «+ منتج جديد» is in the empty card instead (as Discounts) */}
             {!(noProducts && editing === null) && <button type="button" onClick={() => leave(openNew)} className="pp-btn pp-btn--ink">+ {p.newProduct}</button>}
@@ -1475,7 +1369,7 @@ export function Products() {
               {picked.length > 0 &&
                 (filter === "deleted" ? (
                   <>
-                    <button type="button" onClick={() => restore(picked)} className="pp-mini">{p.restore} ({picked.length})</button>
+                    <button type="button" onClick={() => void restore(picked)} className="pp-mini">{p.restore} ({picked.length})</button>
                     <button type="button" onClick={() => askForever(picked)} className="pp-mini bad">{p.deleteForever} ({picked.length})</button>
                   </>
                 ) : (
@@ -1487,7 +1381,7 @@ export function Products() {
                       const vis = picked.filter((id) => items.some((x) => x.id === id && !x.hidden && !x.deletedAt));
                       return (
                         <>
-                          {hid.length > 0 && <button type="button" onClick={() => setShown(hid, true)} className="pp-mini">{p.showSelected} ({hid.length})</button>}
+                          {hid.length > 0 && <button type="button" onClick={() => void setShown(hid, true)} className="pp-mini">{p.showSelected} ({hid.length})</button>}
                           {vis.length > 0 && <button type="button" onClick={() => askHide(vis)} className="pp-mini">{p.hideSelected} ({vis.length})</button>}
                           {unpriced > 0 && <span className="text-xs text-muted">{p.noPriceStaysHidden(unpriced)}</span>}
                         </>
@@ -1503,7 +1397,9 @@ export function Products() {
             )}
 
             {/* still loading: rows of placeholders, not "No products yet" for a moment */}
-            {!ready ? (
+            {failed ? (
+              <KindFailed lang={lang} className="px-5 py-5" />
+            ) : !ready ? (
               <div className="space-y-3 px-5 py-5" aria-busy="true">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
             ) : (
               <ul className="pp-rows">
@@ -1568,7 +1464,7 @@ export function Products() {
                     <h2 dir="auto">{deletedItem.name || p.untitled}</h2>
                     <p className="pp-hint">{p.deletedNote}</p>
                     <div className="pp-acts">
-                      <button type="button" onClick={() => restore([deletedItem.id])} className="pp-btn pp-btn--ink">{p.restore}</button>
+                      <button type="button" onClick={() => void restore([deletedItem.id])} className="pp-btn pp-btn--ink">{p.restore}</button>
                       <button type="button" onClick={() => askForever([deletedItem.id])} className="pp-btn pp-btn--ghost pp-danger">{p.deleteForever}</button>
                     </div>
                   </div>
@@ -1590,7 +1486,7 @@ export function Products() {
                   </div>
                 </div>
 
-                <form ref={formRef} onSubmit={save} noValidate className="contents">
+                <form ref={saving.hold} onSubmit={save} noValidate className="contents">
                   {/* what kind of product: it decides whether it has sizes and whether it is shipped */}
                   <Sec k="kind" folds={folds} title={<>{kw.kind}</>}>
                     <p className="pp-hint">{kw.kindHint}</p>
@@ -1746,7 +1642,7 @@ export function Products() {
 
                   <Sec k="category" folds={folds} title={<>{p.category} <span className="pp-opt">{p.optional}</span></>}>
                     <p className="pp-hint">{p.catHint}</p>
-                    <CategoryPicker key={opening} forgetUnsaved lang={lang} value={draft.categories} products={items} words={p} onChange={(v) => set("categories", v)} onTyped={setTypedCat} />
+                    <CategoryPicker key={opening} made={made} lang={lang} value={draft.categories} products={items} words={p} onChange={(v) => set("categories", v)} onTyped={setTypedCat} />
                     <RudeNote lang={lang} text={draft.categories.join(" ")} />
                     <div className="pp-f">
                       <Lbl id="p-brand">{p.brand}</Lbl>
@@ -1977,7 +1873,7 @@ export function Products() {
           </section>
         </div>
         )}
-        {catsOpen && <ProductCategories lang={lang} languages={catsLangs} products={items} state={catSaving.state} refused={catSaving.refused} asking={!!ask} onClose={() => setCatsOpen(false)} onSave={saveCategories} />}
+        {catsOpen && <ProductCategories lang={lang} languages={catsLangs} products={items} state={catSaving.state} asking={!!ask} onClose={() => setCatsOpen(false)} onSave={saveCategories} />}
       </main>
 
       {/* the box that asks first: fades and scales in (the mock-up's own, never the browser's window) */}

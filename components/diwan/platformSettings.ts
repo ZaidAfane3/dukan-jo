@@ -215,7 +215,7 @@ export type PlatformSettings = {
   home_options: HomeOptions;
   /* The product editor's «الإشعارات» / "Alerts" section (Products.tsx): the low-stock number and how the warning reaches
      the merchant, and the back-in-stock number and how customers are told. Off: the section is hidden and the server
-     keeps each product's saved alert values as they were (server/productAlerts.ts). */
+     keeps each product's saved alert values as they were (store/products.ts). */
   product_alerts: { on: boolean };
   cart_reminders: CartReminders;
   /* the QR code card on the merchant's Store link page (its logo switch, black or purple, PNG / SVG download). Off: the
@@ -277,7 +277,7 @@ export type PlatformSettings = {
      the one product, each with its swatch, its own pictures if he wants and its own stock (per size for clothing and
      shoes). Off: the product form hides colours, the store shows no colour and sells every product as having none
      (server/storeOrders.ts catalogOf, server/publicStore.ts), and a save keeps the colours the server has
-     (server/productColours.ts): nothing saved is deleted. Starts on. */
+     (store/products.ts): nothing saved is deleted. Starts on. */
   product_colours: { on: boolean };
   /* «القائمة الكبيرة والروابط للتصنيفات» / "Mega menu and category links" (owner, 16 Dec 2026; components/storefront/
      categoryLinks.ts, MegaMenu.tsx): a header link can be a dropdown (all the categories, or links he picks) and any link of

@@ -21,17 +21,11 @@ import {
   speedKey,
   type SpeedOffer,
   holdsStockAfter,
-  isUnlimited,
-  kindHasSizes,
   lineColour,
   productColours,
   tookColoursOf,
   type LineColour,
-  LIMITED_STOCK_MAX,
-  mergeSoldOnline,
-  newSizeTwice,
   orderPays,
-  productKind,
   storeDelivery,
   ORDER_LIMITS,
   priceCart,
@@ -93,10 +87,8 @@ import { isPaid } from "@/components/storeNumbers";
    confirmStoreOrderPayment). It is checked again then, under a lock per shop, so two orders can't both take the last
    piece: the second confirmation is refused. store_orders.stock_taken says whether an order took its stock (orders
    placed before this rule took it when they were placed: true). A coupon's use is still counted when the order is
-   placed. Each product an order took from counts how many the store sold online (soldOnline). The
-   merchant's browser keeps its own copy of the products and sends it back whole on every save
-   (components/serverSync.ts); the counts in that copy say which orders it has seen, so a save from an older copy
-   (another tab, a page left open) gets the orders it has not seen taken again (mergeOnlineSales below), and his save
+   placed. Each product an order took from counts how many the store sold online (soldOnline). His own changes
+   of a product go one field group at a time, on the product as it is then (components/store/products.ts), so they
    can't put back stock that was sold in the meantime.
 
    A checkout sends a key of its own (`attempt`) and keeps it until it is told the order is in: sent again (the answer
@@ -105,10 +97,6 @@ import { isPaid } from "@/components/storeNumbers";
 /* the per-shop lock shared by placing an order and the merchant's saves of his products and discounts (two int keys) */
 export const shopLock = (q: { query: PoolClient["query"] }, accountId: string | number) =>
   q.query(`SELECT pg_advisory_xact_lock(71002, ($1::bigint % 2147483647)::int)`, [accountId]);
-
-/* the keys whose saved copy an order changes */
-export const ONLINE_KEYS = ["seen-products"] as const;
-export type OnlineKey = (typeof ONLINE_KEYS)[number];
 
 const parse = (v: string | null | undefined): unknown => {
   if (v == null) return null;
@@ -1263,45 +1251,10 @@ export async function confirmStoreOrderPayment(accountId: string, serverId: stri
   return done;
 }
 
-/** The newest store order of the shop (0 for none): the merchant's browser keeps the number its copy of the products
-    already includes (see mergeOnlineSales) */
+/** The newest store order of the shop (0 for none): another one than before, and his stock may have changed */
 export async function onlineRev(q: { query: PoolClient["query"] }, accountId: string): Promise<number> {
   const { rows } = await q.query(`SELECT COALESCE(MAX(id), 0) AS rev FROM store_orders WHERE account_id = $1`, [accountId]);
   return Number(rows[0].rev);
-}
-
-/** A save of the products that names a size twice in a product (safeOrder.ts newSizeTwice): refused, since one of the
-    two sizes would lose its stock. A product already saved that way and left as it is does not stop the save. Run inside
-    the save's transaction, before mergeOnlineSales. */
-export async function sizesNamedTwice(c: { query: PoolClient["query"] }, accountId: string, value: string): Promise<boolean> {
-  const incoming = parse(value);
-  if (!Array.isArray(incoming)) return false;
-  const stored = parse(await savedValue(c, accountId, "seen-products"));
-  return newSizeTwice(incoming, Array.isArray(stored) ? stored : []);
-}
-
-/** A product with a set number of pieces above LIMITED_STOCK_MAX (999): it counts as unlimited (owner, 14 Dec 2026).
-    The product form already turns it as he types; this keeps the rule for any save that still sends one (an old tab,
-    a hand-made request). A product the server already keeps as a set number above 999 (saved before the rule) is left
-    as it is, so no existing product changes by itself; one that is new, was 999 or less, or was unlimited becomes
-    unlimited. Clothing and shoes count their sizes and are never unlimited, so they are not touched. A product in colours
-    is not touched either: its quantity is all its colours together (Black 600 + White 500 = 1100), and unlimited would
-    let a colour with none left still sell. Run inside the save's transaction, after keepProductColours (its colours as
-    kept). Gives the value to keep (the same text when nothing changed). */
-export async function bigStockUnlimited(c: { query: PoolClient["query"] }, accountId: string, value: string): Promise<string> {
-  const incoming = parse(value);
-  if (!Array.isArray(incoming)) return value;
-  const big = (p: Record<string, unknown>) => !kindHasSizes(productKind(p.kind)) && !productColours(p).length && !isUnlimited(p) && Number(p.quantity) > LIMITED_STOCK_MAX;
-  if (!incoming.some((p) => isObj(p) && big(p))) return value;
-  const stored = parse(await savedValue(c, accountId, "seen-products"));
-  const bigBefore = new Set((Array.isArray(stored) ? stored : []).filter((p): p is Record<string, unknown> => isObj(p) && big(p)).map((p) => p.id));
-  let turned = false;
-  const out = incoming.map((p) => {
-    if (!isObj(p) || !big(p) || bigBefore.has(p.id)) return p;
-    turned = true;
-    return { ...p, unlimited: true, quantity: 0 };
-  });
-  return turned ? JSON.stringify(out) : value;
 }
 
 /** A merchant's save of his own orders ("seen-orders"): an order he added (by hand, or from his store preview) takes its
@@ -1336,17 +1289,4 @@ export async function renumberHandOrders(c: { query: PoolClient["query"] }, acco
     return { ...(x as Record<string, unknown>), id: last };
   });
   return { value: JSON.stringify(out), last };
-}
-
-/** A merchant's save of his products: the online sales his copy has not seen yet are taken again from it, from the
-    counts the copy carries and those of the copy the server has (safeOrder.ts mergeSoldOnline). Run under shopLock, inside the save's transaction. Gives the value to keep. A value that
-    is not a list, or a key the server has no list for, is kept as it is. */
-export async function mergeOnlineSales(c: { query: PoolClient["query"] }, accountId: string, key: OnlineKey, value: string): Promise<string> {
-  const incoming = parse(value);
-  if (!Array.isArray(incoming)) return value;
-  const stored = parse(await savedValue(c, accountId, key, "hold"));
-  if (!Array.isArray(stored)) return value;
-  const out = JSON.stringify(mergeSoldOnline(incoming, stored));
-  /* nothing to take again: the value exactly as he sent it */
-  return out === JSON.stringify(incoming) ? value : out;
 }

@@ -336,7 +336,7 @@ export function isUnlimited(p: { unlimited?: unknown; quantity?: unknown }): boo
 
 /** The most pieces a product can be given as a set number (owner, 14 Dec 2026). A merchant who types more than this is
     selling something he doesn't run out of, so the product becomes unlimited: the stock box does it as he types
-    (StockChoice.tsx) and the server does it again when it keeps a save (server/storeOrders.ts bigStockUnlimited).
+    (StockChoice.tsx) and the server does it again when it keeps a product (store/products.ts).
     Products saved with more before this rule keep their number. */
 export const LIMITED_STOCK_MAX = 999;
 
@@ -378,23 +378,6 @@ export function sizeTwice(sizes: unknown): string {
     seen.add(sizeKey(name));
   }
   return "";
-}
-/** A save of the products (`incoming`) that names a size twice in a product sold in sizes, where the server's copy of
-    that product (`stored`) does not already have exactly those sizes (an old product saved that way before this rule is
-    not held against a save that leaves it as it is). The server refuses such a save. */
-export function newSizeTwice(incoming: unknown[], stored: unknown[]): boolean {
-  const before = new Map<number, string>();
-  for (const s of stored) {
-    const id = s && typeof s === "object" && !Array.isArray(s) ? productId((s as Record<string, unknown>).id) : null;
-    if (id !== null) before.set(id, JSON.stringify((s as Record<string, unknown>).sizes ?? null));
-  }
-  return incoming.some((raw) => {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
-    const p = raw as Record<string, unknown>;
-    if (!kindHasSizes(productKind(p.kind)) || !sizeTwice(p.sizes)) return false;
-    const id = productId(p.id);
-    return id === null || before.get(id) !== JSON.stringify(p.sizes ?? null);
-  });
 }
 /* each size's old names as they are kept: never one a size of the product has now (that size is the one it names), nor one
    an earlier size of the list keeps; the last few */
@@ -485,7 +468,7 @@ export function sizeOf(sizes: SizeStock[], size: unknown): SizeStock | undefined
    English, one is enough), its swatch, optionally its own pictures (`colourPics` on the product), and its own stock:
    one number for a product without sizes, or one per size (a grid: colours × sizes) for clothing and shoes. The
    product's `quantity` (and each size's) is then all its colours together, kept so by every writer (the form,
-   takeStock, the server's save: server/productColours.ts), so whatever reads only the totals stays right. A product
+   takeStock, the server's save: store/products.ts), so whatever reads only the totals stays right. A product
    with no limit keeps its colours with no count of their own. Diwan can switch colours off (platform setting
    product_colours): the store then treats every product as having none, without deleting them. */
 
@@ -1028,15 +1011,12 @@ export function stockNotBack<T extends { id?: unknown; size?: string; colour?: u
 
 /* ============================== stock sold on the public store ==============================
    SOLD_ONLINE: every product an order from the public store took stock from carries `soldOnline`, how many the store
-   sold online, per size ("" for a product without sizes). The merchant's own copy of his products (in his browser)
-   keeps that count as it was when his copy was made, so when he saves a copy older than some orders, the server sees
-   by how much its count is behind and takes that many again from the copy (mergeSoldOnline): his save never puts back
-   stock that was sold since, however old the screen he saved from, and a copy that already has them is kept as it is. */
+   sold online, per size ("" for a product without sizes). The server alone counts it: no change of a
+   page sets it (store/products.ts). */
 
 /* how many keys a product's online-sales count keeps: every key a product can have at once (each of its sizes, or none,
    alone or with each of its colours: 31 x 13 = 403), and as many again for sizes and colours renamed or removed since
-   whose orders can still be cancelled. Only a bound on what a page can send: a key past it would lose its sales on read,
-   and a stale save would put those pieces back on sale. */
+   whose orders can still be cancelled. */
 const SOLD_KEYS_MAX = 2 * (SIZE_MAX.count + 1) * (COLOUR_MAX.count + 1);
 
 /** A product's online sales as saved: size (or "") -> a whole count */
@@ -1050,86 +1030,4 @@ export function soldOnline(v: unknown): Record<string, number> {
     if ((key || k === "") && typeof n === "number" && Number.isSafeInteger(n) && n > 0) out[key] = Math.min((out[key] ?? 0) + n, 1_000_000_000);
   }
   return out;
-}
-
-/** The merchant's products as he saves them (`incoming`), with what the store sold online since his copy was made taken
-    out of their stock, from the products as the server has them (`stored`). Every other part of his copy is kept. */
-export function mergeSoldOnline(incoming: unknown[], stored: unknown[]): unknown[] {
-  const server = new Map<number, Record<string, number>>();
-  const storedById = new Map<number, Record<string, unknown>>();
-  for (const s of stored) {
-    if (!s || typeof s !== "object" || Array.isArray(s)) continue;
-    const id = productId((s as Record<string, unknown>).id);
-    const sold = soldOnline((s as Record<string, unknown>).soldOnline);
-    /* every product the server has, also one with no online sales left (all of them cancelled since) */
-    if (id !== null) {
-      server.set(id, sold);
-      storedById.set(id, s as Record<string, unknown>);
-    }
-  }
-  if (!server.size) return incoming;
-  return incoming.map((raw) => {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
-    const p = raw as Record<string, unknown>;
-    const id = productId(p.id);
-    const known = id !== null ? server.get(id) : undefined;
-    if (!known) return p;
-    const mine = soldOnline(p.soldOnline);
-    /* the server's count is the one that holds. Where his copy is behind it (orders placed since), that many are taken
-       again; where it is ahead of it (orders cancelled or refunded since, whose stock went back), that many are given
-       back. Either way his copy ends on the server's count, so saving it again changes nothing more. */
-    const sizes = Array.from(new Set([...Object.keys(known), ...Object.keys(mine)]));
-    /* each key read against his copy of the product: a size named "Ring #2" is that size, not "Ring" in colour "2" */
-    const diff = sizes.map((k) => ({ id, size: variantOf(p, k).size || undefined, colour: variantOf(p, k).colour || undefined, qty: (known[k] ?? 0) - (mine[k] ?? 0) })).filter((x) => x.qty !== 0);
-    if (!diff.length) return p;
-    const { soldOnline: _was, ...moved } = takeSince(p, storedById.get(id as number), diff);
-    return Object.keys(known).length ? { ...moved, soldOnline: known } : moved;
-  });
-}
-
-/* What mergeSoldOnline does to one product of his copy: each count's change taken (or given back) with takeStock. The
-   one case it can't read from the counts alone: a product in colours given back pieces a line with no colour took (an
-   order placed while Diwan had colours off, cancelled since his copy). The cancel gave each colour back what it gave
-   (`tookColours`, on the order line, not in the count), so here each colour of that size gets back what the server's
-   copy has more of it than his (after the other counts' changes), up to the pieces given back; any left over (he raised
-   a colour himself, which hides its share) goes to the first colour he has less of than the server, else the first
-   colour, as for an older line. The changes are then taken in one go, in their order, as before: only where those
-   pieces go changes. Every other product, and every other change, is taken exactly as before. */
-function takeSince(p: Record<string, unknown>, stored: Record<string, unknown> | undefined, diff: { id: number | null; size?: string; colour?: string; qty: number }[]): Record<string, unknown> {
-  const sizes = productSizes(p);
-  const back = (x: (typeof diff)[number]) => !x.colour && x.qty < 0;
-  if (!stored || !productColours(p).length || (isUnlimited(p) && !sizes.length) || !diff.some(back)) return takeStock([p], diff)[0] as Record<string, unknown>;
-  /* the copy with every other change taken: what each colour has before the pieces come back */
-  let out = takeStock([p], diff.filter((x) => !back(x)))[0] as Record<string, unknown>;
-  const split = new Map<(typeof diff)[number], { id: number | null; size?: string; colour: string; qty: number }[]>();
-  /* the server's colours, when they hold its stock (with no limit and no sizes no sale moves them) */
-  const theirs = isUnlimited(stored) && !productSizes(stored).length ? [] : productColours(stored);
-  for (const x of diff.filter(back)) {
-    const z = sizes.length ? sizeOf(sizes, x.size) : undefined;
-    /* a size he no longer has: takeStock gives it nowhere either */
-    if (sizes.length && !z) continue;
-    const size = z?.name ?? "";
-    const cell = (c: ColourStock) => (c.sizes ? stock(cellOf(c.sizes, size, z?.was)) : c.quantity);
-    const room = productColours(out).map((c) => {
-      const t = theirs.find((y) => y.id === c.id);
-      return { id: c.id, n: t ? cell(t) - cell(c) : 0 };
-    });
-    let rest = -x.qty;
-    const give = new Map<string, number>();
-    for (const r of room) {
-      const n = Math.min(rest, Math.max(0, r.n));
-      if (n > 0) give.set(r.id, n);
-      rest -= n;
-      if (rest <= 0) break;
-    }
-    if (rest > 0) {
-      const to = (room.find((r) => r.n < 0) ?? room[0]).id;
-      give.set(to, (give.get(to) ?? 0) + rest);
-    }
-    /* given back to each colour as its own line (takeStock: a line in a colour gives back to that colour only) */
-    const lines = Array.from(give, ([colour, n]) => ({ id: x.id, size: x.size, colour, qty: -n }));
-    split.set(x, lines);
-    out = takeStock([out], lines)[0] as Record<string, unknown>;
-  }
-  return takeStock([p], diff.flatMap((x) => split.get(x) ?? [x]))[0] as Record<string, unknown>;
 }

@@ -1,10 +1,13 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { stockMoves } from "@/components/reportFacts";
 import { noteStockMoves } from "./reportData";
 import { fallbackName, productFromCaption } from "@/components/instagramCaption";
 import { MEDIA_LIMITS } from "@/components/mediaRules";
 import { cutText } from "@/components/safe";
 import { cleanProduct, INSTAGRAM_ID, type Product } from "@/components/records";
+import { PRODUCT_LAST_ID } from "@/components/productIds";
+import { LISTS, rowsOf } from "@/components/store/kinds";
+import { nextProductIds } from "@/components/store/products";
 import { editedFields, IMPORTED_QUANTITY, pickPictures, type ImportEdit } from "@/components/instagramEdits";
 import { seal } from "./crypto";
 import { keepMediaInUse, putMedia, type MediaProblem } from "./media";
@@ -441,10 +444,9 @@ const MAX_TOTAL = 20_000_000;
 
 /** Imports these posts (one call of the page: a few at a time) as hidden products. Each post on its own: one whose
     pictures fail fails alone. Posts already imported are skipped. The products are added in one transaction, under the
-    same locks a save of the products takes (the store-order lock, then the save lock: app/api/store), so a save or a
-    store order at the same moment waits and then sees them; the page then fetches the products again
-    (serverSync.ts pullOnlineKeys), and a page still holding an older list merges them in on its next save
-    (components/listMerge.ts: an item only the server added is kept). `created`: the time each new product gets, newest
+    same locks a save of the products takes (the store-order lock, then the save lock: app/api/store), so a change or a
+    store order at the same moment waits and then sees them; the page then reads the products again. A post that is a
+    product now, from this import or an earlier one, leaves the review's kept draft in the same transaction. `created`: the time each new product gets, newest
     post first (the page gives the start of the import and each post's place in it). `edits`: what he changed on a
     post's product in the review (components/instagramEdits.ts): only the pictures he kept are fetched, in his order,
     and the product gets his name, prices, stock, description and categories. Reading the posts and fetching their
@@ -465,7 +467,10 @@ export async function importPosts(
   /* his plan's number of products, before any picture is fetched and kept in his store's space: the posts past it fail as
      "plan" now (counted again under the store's lock below) */
   const fresh = ids.filter((id) => !done.has(id));
-  if (!fresh.length) return result;
+  if (!fresh.length) {
+    await afterDraft(pool, accountId, result.skipped);
+    return result;
+  }
   const stored = await savedValue(pool, accountId, "seen-products");
   const space = Math.max(0, (await planOf(accountId, pool)).limits.products - productsIn(stored));
   for (const id of fresh.slice(space)) result.failed.push({ id, why: "plan" });
@@ -511,15 +516,9 @@ export async function importPosts(
       return false;
     });
     if (adding.length) {
-      const saved = await savedValues(c, accountId, ["seen-products", "seen-product-last-id"], "hold");
+      const saved = await savedValues(c, accountId, ["seen-products", PRODUCT_LAST_ID], "hold");
       const ord = await savedValue(c, accountId, "seen-orders");
-      let list: unknown[] = [];
-      try {
-        const parsed = JSON.parse(saved.get("seen-products") ?? "[]");
-        if (Array.isArray(parsed)) list = parsed;
-      } catch {
-        /* not a list: the pages read it as none, and so does this */
-      }
+      const list = rowsOf(saved.get("seen-products") ?? null);
       /* his plan's number of products (server/plans.ts), counted under the store's lock: the first posts that fit are
          added, the rest fail as "plan" */
       const room = Math.max(0, (await planOf(accountId, c)).limits.products - productsIn(JSON.stringify(list)));
@@ -531,11 +530,8 @@ export async function importPosts(
       }
       /* a product's id is never given twice (components/productIds.ts): above every product, every id an order names
          and the highest id given before */
-      let last = Math.max(0, Number(saved.get("seen-product-last-id")) || 0, highestId(list), highestOrderedId(ord));
-      added = adding.map((r) => {
-        last += 1;
-        return { post: r.post, product: productOf(last, r.post, r.images, o, o.edits?.get(r.post.id)) };
-      });
+      const next = nextProductIds(saved.get(PRODUCT_LAST_ID) ?? null, list, ord, adding.length);
+      added = adding.map((r, i) => ({ post: r.post, product: productOf(next[i], r.post, r.images, o, o.edits?.get(r.post.id)) }));
       const value = JSON.stringify([...added.map((a) => a.product), ...list]);
       if (value.length > MAX_VALUE) {
         await c.query("ROLLBACK");
@@ -545,7 +541,7 @@ export async function importPosts(
       await putValue(c, accountId, "seen-products", value);
       /* the new products' stock, in the stock history (server/reportData.ts) */
       await noteStockMoves(c, accountId, stockMoves(list, [...added.map((a) => a.product), ...list], new Set(added.map((a) => a.product.id))), "import");
-      await putValue(c, accountId, "seen-product-last-id", String(last));
+      await putValue(c, accountId, PRODUCT_LAST_ID, String(next[next.length - 1]));
       await productStep(c, { id: accountId }, value);
       if ((await savedSize(c, accountId)) > MAX_TOTAL) {
         await c.query("ROLLBACK");
@@ -558,8 +554,9 @@ export async function importPosts(
       );
       /* the new pictures are in use from now (server/media.ts keepMediaInUse) */
       await keepMediaInUse(c, accountId, [value]);
-      await bumpRev(c, accountId);
     }
+    const left = await leaveDraft(c, accountId, [...result.skipped, ...added.map((a) => a.post.id)]);
+    if (adding.length || left) await bumpRev(c, accountId);
     await c.query("COMMIT");
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});
@@ -572,6 +569,32 @@ export async function importPosts(
      numbers behind until the next save. */
   if (added.length) await syncShopLocked(accountId).catch((e) => console.error("[instagram] shop sync", accountId, e));
   return result;
+}
+
+/* These posts out of the review's kept draft (components/store/igDraft.ts), inside a transaction under the save lock */
+async function leaveDraft(c: PoolClient, accountId: string, ids: string[]): Promise<boolean> {
+  const { key } = LISTS.igDraft;
+  const rows = rowsOf(await savedValue(c, accountId, key, "hold"));
+  const stay = rows.filter((r) => !ids.includes(String(r.id)));
+  if (stay.length === rows.length) return false;
+  await putValue(c, accountId, key, JSON.stringify(stay));
+  return true;
+}
+/* The same when nothing is imported: the posts were products already */
+async function afterDraft(pool: Pool, accountId: string, ids: string[]): Promise<void> {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    await shopLock(c, accountId);
+    await saveLock(c, accountId);
+    if (await leaveDraft(c, accountId, ids)) await bumpRev(c, accountId);
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
 }
 
 /* The posts to import, as listed (rememberPosts under `listKey`) or read again from Instagram. A post that is not
@@ -608,23 +631,6 @@ async function postsToImport(listKey: string, token: string, ids: string[], left
     }
   }
   return todo;
-}
-
-const idOf = (x: unknown) => {
-  const id = (x as { id?: unknown } | null)?.id;
-  return typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? id : 0;
-};
-const highestId = (list: unknown[]) => list.reduce<number>((n, x) => Math.max(n, idOf(x)), 0);
-function highestOrderedId(orders: unknown): number {
-  try {
-    const list = JSON.parse(typeof orders === "string" ? orders : "[]");
-    if (!Array.isArray(list)) return 0;
-    let n = 0;
-    for (const o of list) for (const i of Array.isArray((o as { items?: unknown })?.items) ? (o as { items: unknown[] }).items : []) n = Math.max(n, idOf(i));
-    return n;
-  } catch {
-    return 0;
-  }
 }
 
 /* A post as a product: hidden (not on the store until he shows it), 100 in stock (IMPORTED_QUANTITY, owner 16 Dec 2026), the caption's name, description

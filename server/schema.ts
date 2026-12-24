@@ -231,7 +231,7 @@ export const DIWAN_SCHEMA = `
      stock_taken: whether the order took its stock (server/storeOrders.ts: an order placed since 2026-11-22 takes it only
      once it is confirmed or paid, and is saved with false until then; every order placed before took it when it was
      placed, so the default true is right for them). What an order took is counted on each product too
-     (soldOnline), and that is what server/storeOrders.ts mergeOnlineSales uses. */
+     (soldOnline). */
   CREATE TABLE IF NOT EXISTS store_orders (
     id               BIGSERIAL PRIMARY KEY,
     account_id       BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,

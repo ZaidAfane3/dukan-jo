@@ -4,12 +4,14 @@ import { PICTURE_KEYS, swapTexts } from "../mediaRules";
 import { merchantCall, onServer } from "../merchantApi";
 import type { SellNeed } from "../safeOrder";
 import { cleanWhy, type SellWhy } from "../sellWhy";
+import { publicSettings } from "../platformPublic";
 import { decides } from "../sendChange";
 import { lostSession } from "../serverSync";
 import { bounceIfSuspended } from "../suspended";
 import { isObject } from "./item";
 import { checkKind, EVERY_KIND, isKind, isList, itemOf, keyOf, readKind, type Kind, type Kinds, type ListKind, type Row } from "./kinds";
 import { holdOver, itemsOf, kindIn, runOps, savedNow, type Facts, type Items, type Op } from "./ops";
+import { setupAfterProducts } from "./setup";
 
 /* Where the store's values are (memory.ts asks here, the pages never do): Bastah's server for a signed-in merchant, or
    this browser's own storage for a guest and for the tour's made-up store, which send nothing. */
@@ -165,10 +167,12 @@ function writeHere(all: readonly { key: string; was: string | null; text: string
 }
 /* What Bastah has on, as this page knows it (ops.ts Facts) */
 async function factsHere(ops: readonly Op[]): Promise<Facts> {
-  if (!ops.some((o) => DESIGNS.includes(o.kind))) return {};
-  const [{ findTheme, notBought }, { lightPage }, { publicSettings }] = await Promise.all([import("../themes"), import("../storefront/lightPage"), import("../platformPublic")]);
+  const { product_alerts, product_colours, setup_auto_open } = publicSettings();
+  const switches = { alertsOff: !product_alerts.on, coloursOff: !product_colours.on };
+  if (!ops.some((o) => DESIGNS.includes(o.kind))) return switches;
+  const [{ findTheme, notBought }, { lightPage }] = await Promise.all([import("../themes"), import("../storefront/lightPage")]);
   const { owned } = readKind("themes", textHere(keyOf("themes")));
-  return { design: { known: (id) => !!findTheme(id), owns: (id) => !notBought(id, owned), right: lightPage, opens: publicSettings().setup_auto_open.on } };
+  return { ...switches, design: { known: (id) => !!findTheme(id), owns: (id) => !notBought(id, owned), right: lightPage, opens: setup_auto_open.on } };
 }
 const DESIGNS: readonly Kind[] = ["design", "draft", "pages", "themes"];
 /* a version here is the text itself */
@@ -189,6 +193,7 @@ const local: Backend = {
       const there = { values: {}, items: {}, ...(await savedNow(held, op, did.id ?? op.id)) };
       return { outcome: { result: "changed", ...withItems(there.items) }, said: { rev: 0, now, versions: { [op.kind]: { from: v, to: v } }, ...there } };
     }
+    if (ops.some((o) => o.kind === "products")) await setupAfterProducts(held);
     const written = await held.written();
     if (!writeHere(written)) return { outcome: { result: "refused" } };
     const told = EVERY_KIND.filter((k) => ops.some((o) => o.kind === k) || written.some((w) => w.key === keyOf(k)));

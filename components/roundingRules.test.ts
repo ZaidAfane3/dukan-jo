@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { closeMonth, mergeFileParts, periodFile, savedPart, type ClosedMonthData, type MonthInput, type MonthKey } from "./closedMonths";
 import { hk, order, srcOf, t, TEA } from "./closedMonthsFixtures";
-import { amountText } from "./productFields";
+import { amountText } from "./store/igDraft";
 import { buildFile, columnsOf, pickedColumns, type FileInput, type ReportOrder } from "./reportColumns";
 import { sectionNumbers } from "./sectionNumbers";
 import { ordersReport, rateChange, ratePercent, reachedPercent, salePercent, sharesOf, toFils, type Period } from "./storeNumbers";

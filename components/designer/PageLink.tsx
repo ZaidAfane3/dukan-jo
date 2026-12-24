@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useLeaveGuard } from "../leaveGuard";
 import type { Lang } from "../content";
 import { editLocked } from "../demoSandbox";
@@ -14,7 +14,7 @@ import { returnDaysNow } from "../storeReturnsNow";
 import { safeDesignLink } from "../safeDesign";
 import { usePublicSettings } from "../platformPublic";
 import { categoryLink, categoryOfLink, isPhoneLink, productLink, productOfLink } from "../storefront/categoryLinks";
-import { matchCategory, readCategoryList, readProducts, storeCategoriesNow } from "../storefront/useStoreData";
+import { matchCategory, readCategoryList, readProducts, storeCategoriesNow, useStoreLists } from "../storefront/useStoreData";
 import { nameOpensCategory } from "../storefront/sections";
 import { designerCategoryName, menuCategories, type CategoryItem } from "../storefront/categories";
 import { samplePageId } from "../storefront/config";
@@ -133,28 +133,18 @@ export const pageLinksNote = (lang: Lang, names: string[]) =>
 
 /** The store's categories, as its visitors see them (read again when the products change in another tab) */
 export function useStoreCategories(lang: Lang) {
-  const [list, setList] = useState<string[]>([]);
-  useEffect(() => {
-    /* the categories the store shows: a category whose products are all hidden isn't one (publicStore lists shown ones) */
-    const read = () => setList(storeCategoriesNow(lang));
-    read();
-    window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
-  }, [lang]);
-  return list;
+  const lists = useStoreLists();
+  /* the categories the store shows: a category whose products are all hidden isn't one (publicStore lists shown ones) */
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `lists`: what it reads
+  return useMemo(() => storeCategoriesNow(lang), [lang, lists]);
 }
 
 /** His categories list (the Products page), read again when it changes in another tab: a category a link or a block
     names in the other language is still that category (categories.ts sameCategory) */
 export function useCategoryList() {
-  const [list, setList] = useState<CategoryItem[]>([]);
-  useEffect(() => {
-    const read = () => setList(readCategoryList());
-    read();
-    window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
-  }, []);
-  return list;
+  const lists = useStoreLists();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `lists`: what it reads
+  return useMemo((): CategoryItem[] => readCategoryList(), [lists]);
 }
 
 /** Under a link whose words name one of the store's categories (a tile called "Women" sent to the product grid): the live
@@ -178,14 +168,9 @@ export function NameOpensCategory({ lang, labels, link, onLink }: { lang: Lang; 
 /** The store's products customers see (not deleted, not hidden), by name: to pick one a link leads to (read again when
     the products change in another tab) */
 export function useStoreProducts() {
-  const [list, setList] = useState<{ id: number; name: string }[]>([]);
-  useEffect(() => {
-    const read = () => setList(readProducts(true).filter((p) => p.name.trim()).map((p) => ({ id: p.id, name: p.name.trim() })));
-    read();
-    window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
-  }, []);
-  return list;
+  const lists = useStoreLists();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `lists`: what it reads
+  return useMemo(() => readProducts(true).filter((p) => p.name.trim()).map((p) => ({ id: p.id, name: p.name.trim() })), [lists]);
 }
 
 /** Where a link to one of his pages stands for customers */

@@ -28,7 +28,7 @@ import { checkImage, cleanFileName, hasStoreContact, imageRules, normalizeHex, P
 import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
-import { categoriesOf, countDiscounted, matchCategory, readProducts, useStoreData, type StoreProduct } from "../storefront/useStoreData";
+import { categoriesOf, countDiscounted, matchCategory, readProducts, useStoreData, useStoreLists, type StoreProduct } from "../storefront/useStoreData";
 import { designerCategoryName, isOther, menuCategories, sameCategory, type CategoryItem } from "../storefront/categories";
 import { categoryOfLink, isPhoneLink, partLinkShows, productOfLink } from "../storefront/categoryLinks";
 import { deleteMedia, getMedia, markMedia, putMedia, setLiveMedia, useMediaMissing, useMediaUrl } from "../storefront/mediaStore";
@@ -3900,8 +3900,9 @@ type HeroSettings = Extract<SectionConfig, { type: "hero" }>["settings"];
 /* `ids` undefined: never picked, so the cards show the first products. Picked and then all taken off: no cards. */
 function HeroCards({ lang, ids, onChange }: { lang: Lang; ids?: number[]; onChange: (ids: number[] | undefined) => void }) {
   const w = popT[lang];
+  const lists = useStoreLists();
   const [products, setProducts] = useState<{ id: number; name: string; category: string }[]>([]);
-  useEffect(() => setProducts(readProducts(true)), []);
+  useEffect(() => setProducts(readProducts(true)), [lists]);
   /* a picked product he hid or that is out of the list for now stays picked (the store skips it and shows the next one, up
      to 3: sections.tsx Hero), so it comes back when he shows it again; only the shown ones count toward the 3. When it
      comes back with 3 others picked, the store shows the first 3 in his order: the ones after them are marked as not shown. */
@@ -4268,13 +4269,14 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
   const ids = s.settings.productIds ?? [];
   /* the store's categories as they are now (renamed or deleted in another tab: read again) */
   const cats = useStoreCategories(lang);
+  const lists = useStoreLists();
   const [live, setLive] = useState(0);
   const idsKey = ids.join(",");
   useEffect(() => {
     const products = readProducts(true);
     setLive(ids.filter((id) => products.some((p) => p.id === id)).length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lang, idsKey]);
+  }, [lang, idsKey, lists]);
   /* one category, also when ticked while the designer was in the other language (his list's two names) */
   const catList = useCategoryList();
   const same = (a: string, b: string) => sameCategory(a, b, catList);
@@ -4415,17 +4417,10 @@ function WhichProducts({ lang, value, onChange, children }: { lang: Lang; value:
 function ProductsPageNote({ lang, kind }: { lang: Lang; kind: "discounts" | "featured" }) {
   const w = productsNote[lang];
   const [onSale, setOnSale] = useState<number | null>(null);
+  const lists = useStoreLists(kind === "discounts");
   useEffect(() => {
-    if (kind !== "discounts") return;
-    const read = () => setOnSale(countDiscounted());
-    read();
-    window.addEventListener("storage", read);
-    window.addEventListener("focus", read);
-    return () => {
-      window.removeEventListener("storage", read);
-      window.removeEventListener("focus", read);
-    };
-  }, [kind]);
+    if (kind === "discounts" && !lists.wait) setOnSale(countDiscounted());
+  }, [kind, lists]);
   return (
     <div className="mb-4 space-y-2">
       <p className="text-xs leading-relaxed text-muted">
@@ -4443,8 +4438,11 @@ function ProductChecklist({ lang, ids, onChange, max, hint, empty, title, shows 
   const t = dc[lang].form;
   const a = dc[lang].actions;
   const [q, setQ] = useState("");
+  const lists = useStoreLists();
   const [products, setProducts] = useState<{ id: number; name: string; category: string }[] | null>(null);
-  useEffect(() => setProducts(readProducts(true)), []);
+  useEffect(() => {
+    if (!lists.wait) setProducts(readProducts(true));
+  }, [lists]);
   const list = products ?? [];
   const atMax = ids.length >= max;
   const toggle = (id: number) => onChange(ids.includes(id) ? ids.filter((x) => x !== id) : atMax ? ids : [...ids, id]);

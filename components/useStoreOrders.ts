@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { demoActive, storageEventIs } from "./demoSandbox";
 import { serverMode } from "./notifications";
 import { SAVES_CONFIRMED } from "./serverSync";
-import { cleanOrder, cleanProduct, parseList, type Product } from "./records";
+import { cleanOrder, parseList, type Product } from "./records";
+import { reload as reloadKinds, useKind } from "./store/memory";
 import type { CountedOrder } from "./storeNumbers";
 import { timeoutSignal } from "./timeoutSignal";
 import type { OrderFacts } from "./orderFacts";
@@ -45,12 +46,12 @@ export async function fetchStoreOrders(signal: AbortSignal, get: typeof fetch = 
   return { rows, hand, cutBefore: Number.isFinite(oldest) ? oldest : null };
 }
 
-function readLocal(): { orders: CountedOrder[]; products: Product[] } {
+function readLocal(): CountedOrder[] {
   try {
-    return { orders: parseList(localStorage.getItem("seen-orders"), cleanOrder), products: parseList(localStorage.getItem("seen-products"), cleanProduct) };
+    return parseList(localStorage.getItem("seen-orders"), cleanOrder);
   } catch {
     /* storage blocked: nothing to count */
-    return { orders: [], products: [] };
+    return [];
   }
 }
 
@@ -76,7 +77,8 @@ export type StoreOrders = {
     view, when he comes back to the tab, and when another tab changes them. Does nothing in the platform tour (its pages
     show their made-up numbers). */
 export function useStoreOrders(): StoreOrders {
-  const [local, setLocal] = useState<{ orders: CountedOrder[]; products: Product[] }>({ orders: [], products: [] });
+  const [local, setLocal] = useState<CountedOrder[]>([]);
+  const products = useKind("products");
   const [server, setServer] = useState<StoreOrderRow[]>([]);
   const [handFacts, setHandFacts] = useState<Map<number, OrderFacts>>(() => new Map());
   const [state, setState] = useState<StoreOrders["state"]>("loading");
@@ -125,17 +127,15 @@ export function useStoreOrders(): StoreOrders {
     const inView = () => document.visibilityState === "visible" && void load(false);
     const timer = window.setInterval(inView, 60_000);
     document.addEventListener("visibilitychange", inView);
-    /* an order or product changed in another tab (a new order from his store preview, a cost price added) */
+    /* an order changed in another tab (a new one from his store preview) */
     let later = 0;
     const onStorage = (e: StorageEvent) => {
-      if (!storageEventIs(e, "seen-orders", "seen-products")) return;
+      if (!storageEventIs(e, "seen-orders")) return;
       setLocal(readLocal());
       /* an order he keeps himself changed elsewhere: its facts (the server's, from its status history) are read again
          once that tab has had time to save it; until then the numbers count what it is now (storeNumbers.ts saleEntries) */
-      if (storageEventIs(e, "seen-orders")) {
-        window.clearTimeout(later);
-        later = window.setTimeout(() => void load(true), 3_000);
-      }
+      window.clearTimeout(later);
+      later = window.setTimeout(() => void load(true), 3_000);
     };
     /* this tab's change of his orders reached the server: read their facts again at once (finding: a hand order moved
        past "New" was in no figure while its facts were behind) */
@@ -158,10 +158,10 @@ export function useStoreOrders(): StoreOrders {
 
   const reload = useCallback(async () => {
     if (!loaded.current) setState("loading");
-    await load(true);
+    await Promise.all([load(true), reloadKinds(["products"])]);
   }, [load]);
 
   /* the tour's orders dated by the status changes made in it (its status log, read with the orders it changed) */
-  const orders = useMemo<StoreOrderRow[]>(() => [...localRows(local.orders, handFacts, demoActive(), demoActive() ? readTourMoves() : []), ...server], [local.orders, handFacts, server]);
-  return { orders, products: local.products, state, at, reload, cutBefore };
+  const orders = useMemo<StoreOrderRow[]>(() => [...localRows(local, handFacts, demoActive(), demoActive() ? readTourMoves() : []), ...server], [local, handFacts, server]);
+  return { orders, products: products.shown, state: products.state === "ready" ? state : products.state, at, reload, cutBefore };
 }

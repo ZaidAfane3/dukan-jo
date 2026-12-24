@@ -24,8 +24,6 @@ export type UndoOffer = {
   undo: () => Undone | Promise<Undone>;
   /** the page that made it, to drop its undos when that page closes */
   scope: string;
-  /** the ids of what this change puts in the list (new or restored), for changeHeld */
-  adds?: number[];
   /** called once when its toast goes away without an undo (countdown over, closed, replaced by a newer one, its page
       closed, or he signed out): the change is final now (a proof upload is sent to Bastah then), Ctrl+Z included */
   onSettle?: () => void;
@@ -107,14 +105,6 @@ let notKeptAt = 0;
 export function changeNotKept() {
   notKeptAt = Date.now();
   dropPress(notKeptAt);
-}
-
-/** The server kept these out of the list (over his plan's number of products: they wait in Deleted products): the undo of
-    the change that put them in goes, with its "Saved" or "restored" (SaveNotice.tsx says what happened) */
-export function changeHeld(scope: string, ids: number[]) {
-  const gone = (e: Entry) => e.scope === scope && !e.undoing && !!e.adds?.some((id) => ids.includes(id));
-  stack = stack.filter((e) => !gone(e));
-  if (state.toast && gone(state.toast)) hideUndo();
 }
 
 /** Whether the toast of this offer still shows (its countdown not over, not closed, not undone or replaced) */

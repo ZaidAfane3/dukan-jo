@@ -21,7 +21,7 @@ import { phoneDigits } from "../records";
 import { nextOrderNumber } from "../orderNumbers";
 import type { CartPart, CartStyle } from "./config";
 import { basketMost, freeWord, icons, mostWords, priceOf, ProductImage } from "./parts";
-import { categoriesOf, type StoreProduct } from "./useStoreData";
+import { categoriesOf, productsNow, type StoreProduct } from "./useStoreData";
 import { anyCategoryOf, type CategoryItem } from "./categories";
 import { lineStock } from "./basketKeys";
 import { attemptRefused, DETAILS, keepAttempt, keepNow, keptAttempt, onForgotten, orderAnswered, type Checkout } from "./checkoutAttempt";
@@ -442,7 +442,7 @@ function readList(key: string): Record<string, unknown>[] {
 /** The catalog as it is right now: the stock and prices the merchant saved (maybe changed in another tab since the
     page opened) win over the ones on screen. Sample products are not saved, so they keep theirs. */
 function currentCatalog(products: StoreProduct[]): Sellable[] {
-  const saved = new Map(readList("seen-products").filter((p) => !p.deletedAt && !p.hidden).map((p) => [Number(p.id), p]));
+  const saved = new Map(productsNow().filter((p) => !p.deletedAt && !p.hidden).map((p) => [Number(p.id), p]));
   return products.map((p) => {
     const s = saved.get(p.id);
     return s ? { ...p, name: p.mainName ?? p.name, price: typeof s.price === "number" ? s.price : null, sale: typeof s.sale === "number" ? s.sale : null, quantity: sellableStock(s), sizes: productSizes(s), ...(p.colours ? { colours: productColours(s) } : {}) } : p.mainName ? { ...p, name: p.mainName } : p;

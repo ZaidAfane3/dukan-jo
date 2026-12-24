@@ -26,7 +26,7 @@ import {
 } from "./records";
 import { inBin, ORDER_LIMITS } from "./safeOrder";
 import { countShop } from "@/server/shops";
-import { productsIn, productsWithin } from "@/server/plans";
+import { productsIn } from "@/server/plans";
 import { storeToday, storeTime } from "./jordanTime";
 
 const TODAY = "2026-12-17";
@@ -43,10 +43,6 @@ describe("a product in the bin", () => {
     expect(list.map((x) => cleanProduct(x)?.deletedAt)).toEqual([undefined, undefined, undefined, undefined, undefined, 1_760_000_000_000]);
     expect(productsIn(JSON.stringify(list))).toBe(5);
     expect(countShop(new Map([["seen-products", JSON.stringify(list)]])).product_count).toBe(5);
-    /* products sent with deletedAt 0 are held like any other over the limit */
-    const held = productsWithin(JSON.stringify([p]), JSON.stringify(inStore), 3);
-    expect(held?.held).toBe(2);
-    expect(productsIn(held!.value)).toBe(3);
   });
 });
 

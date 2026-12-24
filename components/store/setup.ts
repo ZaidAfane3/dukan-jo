@@ -3,7 +3,7 @@ import { SLUG_RULE, visibleLength } from "../safe";
 import type { SavedSetup } from "../setup";
 import { hasExactly, isObject, same } from "./item";
 import type { KindRule } from "./kinds";
-import type { Op, OpRule } from "./ops";
+import type { Holding, Op, OpRule } from "./ops";
 
 /* THE STORE'S SETUP. His fields go one change at a time. His link and a step he finished are ops of their own: a page
    never sends `slug` or `done` as a field. */
@@ -52,6 +52,19 @@ export const stepOp = (step: StepOp["step"]): StepOp => ({ op: "step", kind: "se
 /* whether the setup has what the step asks for */
 const stepFilled = (s: SetupValue, step: StepOp["step"]): boolean =>
   step === 1 ? visibleLength(s.name) >= 2 : step === 2 ? !!(s.phone || s.whatsapp) : s.delivery.pickup || !!s.delivery.shipping;
+
+/** After a request that changed his products: the setup's product step is done once one of his own is in the store,
+    wherever he added it (owner, 16 Dec 2026), and stays done when he deletes it; and the product the step's own Save made
+    in this request is named in the setup by the id it was given. The same for the server and this browser's own store. */
+export async function setupAfterProducts(held: Holding): Promise<void> {
+  const there = held.touched("products").filter((x) => x.next && !x.next.deletedAt);
+  if (!there.length) return;
+  const [saved, now] = [await held.was("setup"), await held.value("setup")];
+  if (same(saved, now) && (await held.text(setupKind.key)) === null) return;
+  const made = there.find((x) => !x.before)?.next;
+  const next = withStep(made && now.product && !now.product.id && !same(now.product, saved.product) ? { ...now, product: { ...now.product, id: made.id } } : now, STEP.product);
+  if (next !== now) held.setValue("setup", next);
+}
 
 export const setupOps: Readonly<Record<string, OpRule>> = {
   link: {

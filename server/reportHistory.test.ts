@@ -128,7 +128,7 @@ describe("store orders: every status change is kept, in its transaction", () => 
   });
 });
 
-describe("the merchant's own orders and products (his saves)", () => {
+describe("the merchant's own orders (his saves)", () => {
   it("a new hand order, a status change and a refund, each by the merchant", async () => {
     fake.stored["seen-orders"] = JSON.stringify([{ id: 2001, status: "pending", total: 20 }, { id: 2002, status: "delivered", total: 15.5 }]);
     const set = [["seen-orders", JSON.stringify([{ id: 2001, status: "processing", total: 20 }, { id: 2002, status: "refunded", total: 15.5 }, { id: 2003, status: "pending", total: 9 }])]] as const;
@@ -141,16 +141,7 @@ describe("the merchant's own orders and products (his saves)", () => {
     expect(inserts("order_refunds").map((q) => q.values)).toEqual([["7", 2002, null, "hand", 15.5, "merchant"]]);
   });
 
-  it("his product edits: each changed stock, a new product as new", async () => {
-    fake.stored["seen-products"] = JSON.stringify([oud(10)]);
-    await noteMerchantSave(client as never, "7", [["seen-products", JSON.stringify([oud(14), { id: 2, name: "Musk", price: 9, quantity: 3 }])]]);
-    expect(stock()).toEqual([
-      { product: 1, size: "", change: 4, after: 14, reason: "edit", orderNo: null },
-      { product: 2, size: "", change: 3, after: 3, reason: "new", orderNo: null },
-    ]);
-  });
-
-  it("a save without orders or products reads and writes nothing", async () => {
+  it("a save without orders reads and writes nothing", async () => {
     await noteMerchantSave(client as never, "7", [["seen-setup", "{}"]]);
     expect(fake.asked).toEqual([]);
   });

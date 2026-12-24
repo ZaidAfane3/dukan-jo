@@ -18,122 +18,55 @@
 import { accountData, accountFrozen, accountValue, replaceAccountData, replaceAccountValue, restoreAccountValue, signedInAs, storageEventKey } from "./demoSandbox";
 import { oldName } from "./legacyNames";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "./orderNumbers";
-import { PRODUCT_LAST_ID } from "./productIds";
 import { fitList, LIST_KEYS, listMarks, marksOf, mergeList, textMark, VALUE_MAX, VERSION_KEYS, withItemsOf, type ListMarks, deletionsUndone } from "./listMerge";
 import { bounceIfSuspended } from "./suspended";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
-import { changeHeld, changeNotKept } from "./undo";
+import { changeNotKept } from "./undo";
 import { forgetNotSaved, noteGone, noteNotSaved, notePutBack, noteSaved, stamp } from "./notSaved";
 import { browserOnlyKey } from "./browserKeys";
 
-/* ---------------- store orders and the saved stock ----------------
-   Customers' orders on the public store take their products out of the saved stock on the server
-   (server/storeOrders.ts). Each product in this browser's copy carries how many the store sold online as that copy
-   knows it (soldOnline), so whatever page saves them, however old its list, the server
-   takes again what that list has not seen, and answers with the value it kept: this browser keeps it, and the pages
-   showing it read it again (a page left open never goes on from its older list).
+/* ---------------- the last order number ---------------- */
 
-   The "rev" kept here (per account, in a dukkan- key: never sent as store data) is only the newest store order this
-   browser has fetched the products after, so the Orders page knows when to fetch them again (pullOnlineKeys). */
-
-export const ONLINE_KEYS = ["seen-products"];
-const revsKey = () => `bastah-revs:${signedInAs() ?? ""}`;
-
-function readRevs(): Record<string, number> {
-  try {
-    const v = JSON.parse(localStorage.getItem(revsKey()) ?? "{}") as Record<string, unknown>;
-    return Object.fromEntries(Object.entries(v).filter(([, n]) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0)) as Record<string, number>;
-  } catch {
-    return {};
-  }
-}
-
-/** Notes that this browser fetched these keys after the store orders up to `rev` */
-export function setOnlineRev(rev: unknown, keys: string[] = ONLINE_KEYS) {
-  if (!signedInAs() || typeof rev !== "number" || !Number.isSafeInteger(rev) || rev < 0) return;
-  try {
-    const revs = readRevs();
-    keys.forEach((k) => ONLINE_KEYS.includes(k) && (revs[k] = rev));
-    localStorage.setItem(revsKey(), JSON.stringify(revs));
-  } catch {
-    /* storage blocked: the Orders page fetches them again next time */
-  }
-}
-
-/** The newest store order this browser fetched its products and coupons after (the Orders page compares it with the server's) */
-export const onlineRev = (): number | null => {
-  const r = readRevs();
-  return ONLINE_KEYS.every((k) => typeof r[k] === "number") ? Math.min(...ONLINE_KEYS.map((k) => r[k])) : null;
-};
-
-/** Brings in the products and coupons as the server has them, after store orders took stock from them (unless this
-    browser has a change of them waiting to go or on its way: the server takes the orders again from that save, and its
-    answer brings the kept value). */
-export async function pullOnlineKeys(): Promise<void> {
+/** Brings in the last order number given: store orders raise it on the server, and this browser's next order (his own, or
+    one from his preview) goes on from the higher one (components/orderNumbers.ts). Not while this browser's own waits to
+    go or is on its way. */
+export async function pullOrderNumber(): Promise<void> {
   if (!signedInAs() || running || paused || !gate()) return;
-  const before = Object.fromEntries(ONLINE_KEYS.map((k) => [k, accountValue(k)]));
-  const changedSince = watchChanges();
   try {
-    const r = await fetch(`/api/store?keys=${[...ONLINE_KEYS, ORDER_NUMBER_KEY, PRODUCT_LAST_ID].join(",")}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
+    const r = await fetch(`/api/store?keys=${ORDER_NUMBER_KEY}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
     if (r.status === 401 || r.status === 409) return lostSession();
     /* another tab signed this browser out or in as someone else meanwhile: the answer is not this tab's account's */
     if (!r.ok || halted) return;
-    const j = (await r.json()) as { data?: Record<string, unknown>; rev?: unknown; versions?: Record<string, unknown> };
-    const mineNewer = changedSince();
-    for (const k of ONLINE_KEYS) {
-      const v = j.data?.[k];
-      const was = before[k];
-      if (typeof v !== "string" || was === null || pending.has(k) || inOutbox(k) || running || mineNewer.has(k)) continue;
-      if (replaceAccountValue(k, v, was)) {
-        setOnlineRev(j.rev, [k]);
-        const ver = j.versions?.[k];
-        const me = signedInAs();
-        if (me && typeof ver === "string") writeBases(me, { [k]: baseOf(k, ver, v) });
-        showAgain(k);
-      }
-    }
-    /* the last order number given: store orders raised it on the server, and this browser's next order (his own, or one
-       from his preview) goes on from the higher one (components/orderNumbers.ts). The same for the highest product id
-       (components/productIds.ts), which an Instagram import raises there. */
-    for (const k of [ORDER_NUMBER_KEY, PRODUCT_LAST_ID]) {
-      const num = j.data?.[k];
-      const mine = accountValue(k);
-      if (typeof num === "string" && lastOrderNumber(num) > lastOrderNumber(mine) && !pending.has(k) && !inOutbox(k) && !running) restoreAccountValue(k, num, mine);
-    }
+    const num = ((await r.json()) as { data?: Record<string, unknown> }).data?.[ORDER_NUMBER_KEY];
+    const mine = accountValue(ORDER_NUMBER_KEY);
+    if (typeof num === "string" && lastOrderNumber(num) > lastOrderNumber(mine) && !pending.has(ORDER_NUMBER_KEY) && !inOutbox(ORDER_NUMBER_KEY) && !running) restoreAccountValue(ORDER_NUMBER_KEY, num, mine);
   } catch {
-    /* offline: the next page load tries again */
-  } finally {
-    changedSince();
+    /* offline: the next check tries again */
   }
 }
 
-/* The pages that show the products or coupons (Products, Coupons, the store preview) read them again: the same event a
-   change made in another tab sends. Called once this browser holds the server's kept copy, so a page left open never
-   saves its older list over it. Sent with no storageArea, it names the key as the pages do (demoSandbox.ts
-   storageEventKey); another tab's change names it with the account in front, and every page hears both through
-   storageEventIs. */
+/* The pages that show a key read it again: the same event a change made in another tab sends. Called once this browser
+   holds the server's kept copy, so a page left open never saves its older one over it. Sent with no storageArea, it names
+   the key as the pages do (demoSandbox.ts storageEventKey); another tab's change names it with the account in front, and
+   every page hears both through storageEventIs. */
 const showAgain = (k: string) => window.dispatchEvent(new StorageEvent("storage", { key: k }));
 
-/* The keys an open page can take from the server while it stays open: the products and coupons (every page showing
-   them reads them again on showAgain, as after pullOnlineKeys) and the two numbers read only when one is given (the
-   highest product id, components/productIds.ts; the last order number, components/orderNumbers.ts). An Instagram
-   import changes only these on the server (server/instagram.ts: the products and the highest product id). */
-const LIVE_KEYS = new Set<string>([...ONLINE_KEYS, PRODUCT_LAST_ID, ORDER_NUMBER_KEY]);
+/* The key an open page can take from the server while it stays open: the last order number, read only when one is given
+   (components/orderNumbers.ts) */
+const LIVE_KEYS = new Set<string>([ORDER_NUMBER_KEY]);
 
 /** Takes the server's copy of the keys in `changed` (null: the server has none) into this browser while the page stays
-    open, nothing sent back, and the pages showing them read them again: only when each of them is one an open page takes
+    open, nothing sent back: only when each of them is one an open page takes
     live (LIVE_KEYS). False otherwise, or when one did not fit in this browser: the page has to load again to show the
     rest (accounts.ts syncOnOpen). A key the
-    page changed meanwhile (no longer `was`) keeps that change, which goes with its own save, as in pullOnlineKeys. */
+    page changed meanwhile (no longer `was`) keeps that change, which goes with its own save. */
 export function takeLive(changed: Record<string, string | null>, was: Record<string, string | null | undefined>): boolean {
   const keys = Object.keys(changed);
   if (!keys.every((k) => LIVE_KEYS.has(k))) return false;
   let all = true;
   for (const k of keys) {
-    if (restoreAccountValue(k, changed[k], was[k] ?? null)) {
-      if (ONLINE_KEYS.includes(k)) showAgain(k);
-    } else if (accountValue(k) === (was[k] ?? null)) all = false;
+    if (!restoreAccountValue(k, changed[k], was[k] ?? null) && accountValue(k) === (was[k] ?? null)) all = false;
   }
   return all;
 }
@@ -197,7 +130,6 @@ const CLIENT_HEADER = "X-Dukkan-Client";
    email belongs to the same account under its new one: `follow` gives the email it goes by now. */
 const renamed = new Map<string, string>();
 const follow = (owner: string | null): string | null => (owner ? renamed.get(owner) ?? owner : null);
-const revsKeyOf = (owner: string) => `bastah-revs:${owner}`;
 
 /* the other "bastah-<name>:<email>" keys kept beside the store (forgetAccount.ts has the whole list): the support ticket
    drafts (ticketDrafts.ts), when this browser first saw the account (TwoStepPrompt.tsx: the 2-step reminder's clock),
@@ -248,7 +180,7 @@ export function renameAccount(from: string, to: string) {
     dropKey(basesKey(from));
     keepBases(to, bases);
   }
-  for (const name of [outboxKey, revsKeyOf, ...NAMED_BESIDE.map((p) => (owner: string) => p + owner)])
+  for (const name of [outboxKey, ...NAMED_BESIDE.map((p) => (owner: string) => p + owner)])
     for (let short = 1; !moveKey(name(from), name(to)) && short <= 2; short++) keepBases(to, bases, short);
   try {
     const ss = window.sessionStorage;
@@ -700,7 +632,7 @@ type Stale = { value: string | null; v: string };
 /* a key the server did not keep while it kept the rest: a paid theme put on the store without a purchase
    (app/api/store PUT), with the server's copy of the key to put back */
 type Held = { result?: string; theme?: string; value?: string | null; missing?: unknown; why?: unknown };
-type Reply = { status: number; result: string; key?: unknown; planHeld?: { products?: number; limit?: number }; rewritten?: Record<string, string>; versions?: Record<string, string>; stale?: Record<string, Stale>; refused?: Record<string, Held>; gone?: Record<string, unknown>; missing?: unknown; why?: unknown } | null;
+type Reply = { status: number; result: string; key?: unknown; rewritten?: Record<string, string>; versions?: Record<string, string>; stale?: Record<string, Stale>; refused?: Record<string, Held>; gone?: Record<string, unknown>; missing?: unknown; why?: unknown } | null;
 
 /* ---------------- the lists' versions (listMerge.ts) ----------------
    Per account, for each list of LIST_KEYS: the version of the server's copy this browser's copy goes on from, and the
@@ -1056,8 +988,8 @@ async function request(set: Record<string, string>, remove: string[], owner: str
     /* a save with no answer in 90 s counts as not sent (it stays in the outbox and goes again), so one that hangs never
        holds up every save after it; 90 s leaves room for a big save on a slow line, under Cloudflare's 100 s */
     const r = await fetch("/api/store", { method: "PUT", headers: { "Content-Type": "application/json", [CLIENT_HEADER]: "1", ...accountHeader(me) }, body, keepalive, credentials: "same-origin", signal: timeoutSignal(90_000) });
-    const j = ((await r.json().catch(() => null)) ?? {}) as { result?: string; key?: unknown; rewritten?: unknown; versions?: unknown; stale?: unknown; refused?: unknown; planHeld?: unknown; gone?: unknown; missing?: unknown; why?: unknown };
-    return { status: r.status, result: j.result ?? (r.ok ? "ok" : "refused"), key: j.key, rewritten: asObject(j.rewritten), versions: asObject(j.versions), stale: asObject(j.stale), refused: asObject(j.refused), planHeld: asObject(j.planHeld), gone: asObject(j.gone), missing: j.missing, why: j.why };
+    const j = ((await r.json().catch(() => null)) ?? {}) as { result?: string; key?: unknown; rewritten?: unknown; versions?: unknown; stale?: unknown; refused?: unknown; gone?: unknown; missing?: unknown; why?: unknown };
+    return { status: r.status, result: j.result ?? (r.ok ? "ok" : "refused"), key: j.key, rewritten: asObject(j.rewritten), versions: asObject(j.versions), stale: asObject(j.stale), refused: asObject(j.refused), gone: asObject(j.gone), missing: j.missing, why: j.why };
   } catch {
     /* offline or the server is restarting (a Save button then says "Check connection": connection.ts) */
     noteNoConnection();
@@ -1076,20 +1008,6 @@ let keptAlive = 0;
 type Outcome = "ok" | "retry" | "stop";
 
 const asObject = <T,>(v: unknown): T | undefined => (v && typeof v === "object" && !Array.isArray(v) ? (v as T) : undefined);
-
-/** The products his plan sent to the bin: for sale in the list sent, deleted in the one the server kept */
-function heldIds(sent: string | undefined, kept: string | undefined): number[] {
-  const read = (v: string | undefined) => {
-    try {
-      const l: unknown = JSON.parse(v ?? "[]");
-      return Array.isArray(l) ? (l.filter((x) => x && typeof x === "object") as { id?: unknown; deletedAt?: unknown }[]) : [];
-    } catch {
-      return [];
-    }
-  };
-  const live = new Set(read(sent).filter((x) => !x.deletedAt).map((x) => x.id));
-  return read(kept).filter((x) => x.deletedAt && live.has(x.id)).map((x) => Number(x.id));
-}
 
 /* `keep` gets the keys that must stay waiting in the outbox although the server answered (a "changed elsewhere" answer
    that came after this tab's account signed out); `removed`: the keys the save removed */
@@ -1142,12 +1060,9 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
        changed the key again since */
     for (const [k, v] of Object.entries(r.rewritten ?? {})) {
       if (typeof v !== "string" || typeof sent[k] !== "string" || !replaceAccountValue(k, v, sent[k])) continue;
-      /* the server took again from the products or coupons what the store sold online since this copy: the pages
-         showing them take the kept list, so their next save goes on from it */
-      if (ONLINE_KEYS.includes(k)) showAgain(k);
       /* his orders, where one he just added got another number (a store order took its number first: app/api/store):
          the Orders page shows the kept list */
-      else if (k === "seen-orders") showAgain(k);
+      if (k === "seen-orders") showAgain(k);
     }
     for (const k of Object.keys(sent)) withPictureData.delete(k);
     /* saved, but naming pictures the server no longer has (app/api/store "gone"): customers would see an empty place, so he
@@ -1155,27 +1070,10 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
     for (const [k, list] of Object.entries(r.gone ?? {})) {
       const ids = Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
       if (!ids.length || typeof sent[k] !== "string") continue;
-      const why = k === "seen-products" ? "picture-gone-product" : "picture-gone";
+      const why = "picture-gone";
       noteGone(why, k, r.rewritten?.[k] ?? sent[k], ids);
       refused(why);
       void import("./media").then((m) => m.forgetSent(ids));
-    }
-    /* what his plan did not let in (app/api/store planHeld): this browser took the kept copy above; the page shows it and
-       says why (SaveNotice.tsx), and the plan's numbers are read again */
-    const held = r.planHeld;
-    if (held && typeof held === "object") {
-      if (held.products) showAgain("seen-products");
-      /* one save can hold back more than one thing: each is said */
-      const say = (why: string, k: string) => {
-        noteNotSaved(why, k, { mine: sent[k], kept: r.rewritten?.[k] ?? accountValue(k) });
-        refused(why);
-      };
-      if (held.products) {
-        /* not said "Saved" too: what went to the bin is known from the list sent and the one kept */
-        changeHeld("products", heldIds(sent["seen-products"], r.rewritten?.["seen-products"]));
-        say("plan-products", "seen-products");
-      }
-      void import("./planClient").then((m) => m.refreshPlan());
     }
     return "ok";
   }

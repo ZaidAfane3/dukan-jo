@@ -34,7 +34,9 @@ import { RET_ICON } from "./returnIcons";
 import { RETURN_EXCEPT_MAX, RETURN_NOTE_MAX, RETURN_REASONS, RETURN_STATES, type ReturnPay, type ReturnState, type StoreReturns } from "./returnRules";
 import { daysWords, RETURN_REASON_WORDS, RETURN_STATE_WORDS, returnsCopy } from "./returnsContent";
 import { visibleLength } from "./safe";
-import { colourName, productId } from "./safeOrder";
+import { colourName } from "./safeOrder";
+import type { Kinds } from "./store/kinds";
+import { useKind } from "./store/memory";
 import { Skeleton } from "./Skeleton";
 import { useLeaveGuard } from "./leaveGuard";
 import { StatefulButton } from "./StatefulButton";
@@ -479,26 +481,16 @@ function ReturnPanel({ r, lang, onClose, onChange, reload, toast }: { r: Merchan
 /* ---------------- the settings ---------------- */
 
 type Product = { id: number; name: string; names: string[]; image?: string };
-/* his products as this browser has them (the same list the Products page shows) */
-function readProducts(): Product[] {
-  try {
-    const list = JSON.parse(localStorage.getItem("seen-products") ?? "[]") as Record<string, unknown>[];
-    return (Array.isArray(list) ? list : []).flatMap((p) => {
-      const id = productId(p?.id);
-      if (id === null || p.deletedAt || typeof p.name !== "string") return [];
-      const image = Array.isArray(p.images) ? p.images.find((x) => typeof x === "string") : p.image;
-      return [{ id, name: p.name, names: [p.name, p.nameAr, p.nameEn].filter((x): x is string => typeof x === "string"), ...(typeof image === "string" ? { image } : {}) }];
-    });
-  } catch {
-    return [];
-  }
-}
+/* his products (the same list the Products page shows) */
+const productsOf = (list: Kinds["products"]): Product[] =>
+  list.flatMap((p) => (p.deletedAt ? [] : [{ id: p.id, name: p.name, names: [p.name, p.nameAr, p.nameEn].filter((x): x is string => typeof x === "string"), ...(p.images?.[0] ? { image: p.images[0] } : {}) }]));
 const DAY_CHOICES = [1, 3, 5, 7, 10, 14, 30, 60];
 
 function ReturnSettings({ lang, settings, onSaved, onClose }: { lang: Lang; settings: Settings; onSaved: (s: Settings) => void; onClose: () => void }) {
   const c = returnsCopy[lang];
   const [s, setS] = useState<StoreReturns>({ ask: settings.ask, days: settings.days, except: settings.except, digital: settings.digital });
-  const [products] = useState(readProducts);
+  const his = useKind("products").shown;
+  const products = useMemo(() => productsOf(his), [his]);
   const [q, setQ] = useState("");
   const [error, setError] = useSaid(s);
   const save = useSending();

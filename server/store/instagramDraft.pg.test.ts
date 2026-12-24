@@ -4,13 +4,10 @@
      LOCAL_PG=1 DATABASE_URL=postgres://.../bastah_draft_test npx vitest run server/store/instagramDraft.pg.test.ts */
 import { NextRequest, NextResponse } from "next/server";
 import type pg from "pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { REQUEST_KEY } from "@/components/sendChange";
 import { DRAFT, draftParts, type DraftItem, type DraftPart } from "@/components/store/igDraft";
 import { readKind } from "@/components/store/kinds";
-
-/* the draft is still saved the old way too: here its new way is open */
-vi.mock("@/components/store/kinds", async (real) => ({ ...(await real<object>()), SOON: [] }));
 
 const url = process.env.DATABASE_URL ?? "";
 const ok = process.env.LOCAL_PG === "1" && /@(127\.0\.0\.1|localhost)(:\d+)?\/\w*_test$/.test(url);

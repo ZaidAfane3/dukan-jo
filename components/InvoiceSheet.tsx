@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useKind } from "./store/memory";
+import { kindNow, useKind } from "./store/memory";
 import { KindFailed } from "./store/words";
 import { createPortal } from "react-dom";
 import { type Lang } from "./content";
@@ -9,7 +9,7 @@ import { invoiceCopy, invoiceWords, type InvoiceSettings, type Pos } from "./ord
 import { feeIsOpen, feeOpenWords } from "./feeOpen";
 import { payWord } from "./orderWords";
 import { noticeWay } from "./orderNoticeRules";
-import { cleanProduct, parseList, type Order } from "./records";
+import type { Order } from "./records";
 import { colourName, KNOWN_CITIES, inLang } from "./safeOrder";
 import { initialOf } from "./safe";
 import { loadSetup } from "./setup";
@@ -80,14 +80,8 @@ export type SheetData = {
   storeAddress?: string;
 };
 
-/* the store's products, for the sample's product names and an order's product descriptions */
-function products() {
-  try {
-    return parseList(localStorage.getItem("seen-products"), cleanProduct).filter((p) => !p.deletedAt);
-  } catch {
-    return [];
-  }
-}
+/* the store's products, for the sample's product names and an order's product descriptions (none while they are not known) */
+const products = () => (kindNow("products") ?? []).filter((p) => !p.deletedAt);
 
 /* the store's own return policy (its published return page), in the invoice's language, without the title line the
    page's text starts with; "" when there is none */
@@ -444,7 +438,9 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
   const kind = useKind("invoice");
   /* the store's phone and address are from its setup */
   const setup = useKind("setup");
-  const ready = kind.state === "ready" && setup.state === "ready";
+  /* and the lines' descriptions from his products */
+  const his = useKind("products");
+  const ready = kind.state === "ready" && setup.state === "ready" && his.state !== "loading";
   const s = kind.value;
   const printBtn = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element | null>(null);
