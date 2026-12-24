@@ -1,8 +1,10 @@
 import type { Lang } from "./content";
 import type { GuideKey } from "./welcomeGuidePages";
 
-/* The welcome guide's words (WelcomeGuideCard.tsx). They say nothing that hangs on a plan or a Diwan number, so a changed
-   setting never makes them wrong. A page renamed in the menu has its title changed here too. */
+/* The welcome guide's words (WelcomeGuideCard.tsx). They say nothing that hangs on a plan or a Diwan number. Two of them name
+   something Diwan can switch off (both are on by default), so change the card with the switch: "pages" the policies
+   Bastah fills (info_pages.auto), "marketing" free delivery (discount_features.ship). A page renamed in the menu has its
+   title changed here too. */
 
 type Step = { title: string; text: string };
 const steps: Record<Lang, Record<GuideKey, Step>> = {
