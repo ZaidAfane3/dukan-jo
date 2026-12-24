@@ -6,7 +6,8 @@ import { discountAllowed, discountTerms, freeDeliveryShown, priceDiscounts, runn
 import { cleanLine, cutText, safeStoredImage, shownName, SLUG_RULE } from "@/components/safe";
 import { storeClock } from "@/components/publicStore";
 import { latin } from "@/components/digits";
-import { isRemoved, readKind } from "@/components/store/kinds";
+import { savedCategories } from "@/components/store/categories";
+import { isRemoved } from "@/components/store/kinds";
 import { cleanSetup } from "@/components/safeAccount";
 import { maskEmail } from "@/components/safeEmail";
 import { roundFils, keptMoney } from "@/components/moneyText";
@@ -498,7 +499,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       code: couponCode.trim() || undefined,
       lines: priced.items.map((it) => ({ id: it.id, qty: it.qty, price: it.price, cats: cats.get(it.id) ?? [] })),
       /* his categories list: a discount on categories covers a product saved with either name of one (as the cart reads it) */
-      catList: readKind("categories", data.get("seen-categories") ?? null),
+      catList: savedCategories(data.get("seen-categories")),
       /* free delivery covers the standard speed, and those of his own courier's options he chose (safeOrder freeKeys);
          another speed is charged its price, so its free delivery discounts don't apply and count no use */
       delivery: ships && v.fulfil === "delivery" && freeCovers(freeKeys(checkoutShipMode(setup), setup?.shipping, ship.rules), speed),

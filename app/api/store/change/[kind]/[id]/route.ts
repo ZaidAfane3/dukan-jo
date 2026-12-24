@@ -18,6 +18,8 @@ const LIMITS: Readonly<Record<string, { body?: number; rate?: readonly [string, 
   "themes/undo": { body: 8_000_000 },
   themes: { body: 1_500_000 },
   pages: { body: 1_500_000 },
+  /* sent as he types, so it can't use up what his other changes have */
+  igDraft: { rate: ["draft-save", 120, 10] },
 };
 /* one account's changes running at the same time, at most: each holds one of the server's few database connections while
    it waits for the store's lock (app/api/store PUT, SAVES_AT_ONCE). A page sends one a kind at a time. */
@@ -44,8 +46,9 @@ export const POST = guarded(async (req: NextRequest) => {
   if (a.suspended) return answer({ result: "suspended" }, 423);
   const [kind, id] = req.nextUrl.pathname.split("/").slice(-2).map(decoded);
   const own = [`${kind}/${id}`, kind].map((x) => (Object.hasOwn(LIMITS, x) ? LIMITS[x] : {}));
-  const rate = own.find((x) => x.rate)?.rate;
-  if (tooManyFor(`store-change:${a.id}`, 300, 10) || (rate && tooManyFor(`${rate[0]}:${a.id}`, rate[1], rate[2]))) return answer({ result: "slow-down" }, 429);
+  /* one with a rate of its own uses up none of the others' */
+  const [name, most, minutes] = own.find((x) => x.rate)?.rate ?? (["store-change", 300, 10] as const);
+  if (tooManyFor(`${name}:${a.id}`, most, minutes)) return answer({ result: "slow-down" }, 429);
   return onceByKey(`acct:${a.id}`, req, async (kept) => {
     const done = startRunning(`store-change:${a.id}`, AT_ONCE);
     if (!done) return answer({ result: "slow-down" }, 429);

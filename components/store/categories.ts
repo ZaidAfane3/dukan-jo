@@ -16,6 +16,7 @@ export type CategoryHolder = { kind: Kind; rename: (held: Held, renames: Categor
 const [PRODUCTS, CATEGORIES] = ["products", "categories"] as unknown as [ListKind, ListKind];
 const isRemoved = (r: Row) => typeof r.removed === "number";
 const fold = (s: string) => s.trim().toLowerCase();
+const words = (c: CategoryItem) => [c.ar, c.en].filter(Boolean).map(fold);
 
 /** For LISTS in kinds.ts. Changed by the ops below only: a new name has to reach everything that has the old one. */
 export const categoryList: ListRule<CategoryItem> = {
@@ -32,17 +33,37 @@ export const categoryList: ListRule<CategoryItem> = {
 const listIn = async (held: Held) => cleanCategoryList((await held.rows(CATEGORIES)).filter((r) => !isRemoved(r)));
 
 /** His list with the categories only his products name (not the ones in the bin), each with the same id wherever this is
-    asked */
+    asked. There may be thousands of names: none is looked for by going through them all. */
 export function withProductCategories(list: readonly CategoryItem[], products: readonly (Row | Product)[]): CategoryItem[] {
   const out = [...list];
+  const [names, ids] = [new Set(list.flatMap(words)), new Set(list.map((c) => c.id))];
+  /* the last number given to ids that start the same */
+  const last = new Map<string, number>();
   for (const n of products.flatMap((p) => (inBin(p) || isRemoved(p as Row) ? [] : productCategories(p)))) {
-    if (categoryItemOf(n, out)) continue;
-    const base = `n:${fold(n)}`;
-    let id = base.slice(0, 60);
-    for (let k = 2; out.some((c) => c.id === id); k++) id = `${base.slice(0, 55)}~${k}`;
+    const name = fold(n);
+    if (names.has(name)) continue;
+    const start = `n:${name}`.slice(0, 55);
+    let id = `n:${name}`.slice(0, 60);
+    for (let k = (last.get(start) ?? 1) + 1; ids.has(id); k++) {
+      id = `${start}~${k}`;
+      last.set(start, k);
+    }
+    names.add(name);
+    ids.add(id);
     out.push(categoryOfName(n, id));
   }
   return out;
+}
+
+/** His categories from the text they are saved as, for the readers on the server. A list still saved as names alone is
+    read too (storefront/categories.ts cleanCategoryList). */
+export function savedCategories(text: string | null | undefined): CategoryItem[] {
+  try {
+    const list: unknown = JSON.parse(text ?? "[]");
+    return cleanCategoryList(Array.isArray(list) ? list.filter((r) => !(isObject(r) && isRemoved(r))) : []);
+  } catch {
+    return [];
+  }
 }
 
 /** The products after categories were renamed or deleted: a new name in place of the old one, a deleted one taken off
@@ -90,18 +111,18 @@ export type CategoryNames = { ar: string; en: string; main: string | null };
 /** One row of the window, in his order: as it was; changed (`was`, `set`); deleted (`was`, `gone`); or new (`set`) */
 export type CategoryRow = { id: string; was?: CategoryNames; set?: CategoryNames; gone?: true };
 const namesOf = (c: CategoryItem): CategoryNames => ({ ar: c.ar, en: c.en, main: c.main ?? null });
-const words = (c: CategoryItem) => [c.ar, c.en].filter(Boolean).map(fold);
 
 /** What the window sends. `start`: the list it goes by; `rows`: what is in it, the deleted ones marked. */
 export function rowsToSend(start: readonly CategoryItem[], rows: readonly (CategoryItem & { gone?: boolean })[]): CategoryRow[] {
-  const live = rows.filter((r) => !r.gone);
+  const live = new Map(rows.filter((r) => !r.gone).map((r) => [r.id, r]));
+  const there = new Map(start.map((c) => [c.id, c]));
   /* a main category that is deleted, or is under another itself, is none */
   const mainOf = (r: CategoryItem): string | null => {
-    const m = live.find((o) => o.id === r.main);
-    return m && !live.some((o) => o.id === m.main) ? m.id : null;
+    const m = live.get(r.main ?? "");
+    return m && !live.has(m.main ?? "") ? m.id : null;
   };
   return rows.flatMap((r): CategoryRow[] => {
-    const c = start.find((x) => x.id === r.id);
+    const c = there.get(r.id);
     if (r.gone) return c ? [{ id: r.id, was: namesOf(c), gone: true }] : [];
     const typed = (f: "ar" | "en") => (c && r[f] === c[f] ? c[f] : cleanLine(r[f], NEW_CATEGORY_MAX));
     const set: CategoryNames = { ar: typed("ar"), en: typed("en"), main: mainOf(r) };
@@ -114,8 +135,9 @@ export function rowsToSend(start: readonly CategoryItem[], rows: readonly (Categ
     "twice": two of his have one name; "full": more than a list has. */
 export function applyRows(list: readonly CategoryItem[], rows: readonly CategoryRow[]): CategoryItem[] | "changed" | "invalid" | "twice" | "full" {
   const out: CategoryItem[] = [];
+  const there = new Map(list.map((c) => [c.id, c]));
   for (const { id, was, set, gone } of rows) {
-    const c = list.find((x) => x.id === id);
+    const c = there.get(id);
     if (!set) {
       /* one he left as it was, or wants gone, may be gone already */
       if (c && gone && !same(namesOf(c), was)) return "changed";
@@ -127,17 +149,19 @@ export function applyRows(list: readonly CategoryItem[], rows: readonly Category
     for (const f of ["ar", "en"] as const) if (set[f] !== c?.[f] && set[f] !== cleanLine(set[f], NEW_CATEGORY_MAX)) return "invalid";
     out.push({ id, ar: set.ar, en: set.en, ...(set.main ? { main: set.main } : {}), ...(!c || c.made ? { made: true as const } : {}) });
   }
-  const his = out.flatMap((c) => [...new Set(words(c))]);
-  if (new Set(his).size !== his.length) return "twice";
+  const each = out.flatMap((c) => [...new Set(words(c))]);
+  const his = new Set(each);
+  if (his.size !== each.length) return "twice";
   /* made elsewhere since: they stay, at the end */
-  const others = list.filter((c) => !rows.some((r) => r.id === c.id));
-  if (others.some((c) => words(c).some((n) => his.includes(n)))) return "changed";
+  const named = new Set(rows.map((r) => r.id));
+  const others = list.filter((c) => !named.has(c.id));
+  if (others.some((c) => words(c).some((n) => his.has(n)))) return "changed";
   out.push(...others);
   if (out.length > CATEGORY_LIST_MAX && out.length > list.length) return "full";
   /* one level only: a main category is one that is there and under none */
-  const top = (id: string) => out.some((c) => c.id === id && !c.main);
-  if (rows.some((r) => r.set?.main && r.set.main !== r.was?.main && !top(r.set.main))) return "changed";
-  return out.map((c) => (c.main && !top(c.main) ? { id: c.id, ar: c.ar, en: c.en, ...(c.made ? { made: c.made } : {}) } : c));
+  const tops = new Set(out.filter((c) => !c.main).map((c) => c.id));
+  if (rows.some((r) => r.set?.main && r.set.main !== r.was?.main && !tops.has(r.set.main))) return "changed";
+  return out.map((c) => (c.main && !tops.has(c.main) ? { id: c.id, ar: c.ar, en: c.en, ...(c.made ? { made: c.made } : {}) } : c));
 }
 
 const isNames = (v: unknown): v is CategoryNames => isObject(v) && hasExactly(v, ["ar", "en", "main"]) && typeof v.ar === "string" && typeof v.en === "string" && (v.main === null || (typeof v.main === "string" && !!v.main));
@@ -205,7 +229,8 @@ export const categoryOps = (holders: readonly CategoryHolder[]): Readonly<Record
       const after = applyRows(before, op.rows);
       if (typeof after === "string") return { no: after };
       /* those taken off before do not come back: their name may be another one's now */
-      const kept = after.filter((c) => keptInList(c, after)).map((c) => rows.find((r) => !isRemoved(r) && same(r, c)) ?? { ...c });
+      const [mains, saved] = [new Set(after.map((c) => c.main)), new Map(rows.filter((r) => !isRemoved(r)).map((r) => [r.id, r]))];
+      const kept = after.filter((c) => mains.has(c.id) || keptInList(c, [])).map((c) => (same(saved.get(c.id), c) ? (saved.get(c.id) as Row) : { ...c }));
       if (!same(rows, kept)) held.setRows(CATEGORIES, kept);
       const renames = categoryRenames(before, after);
       if (renames.size) for (const h of holders) await h.rename(held, renames);
