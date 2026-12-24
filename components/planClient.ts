@@ -15,6 +15,8 @@ let known: Known | null = null;
 let asking: Promise<void> | null = null;
 const CHANGED = "bastah-plan-changed";
 const STALE_MS = 60_000;
+/* read this moment by another part of the same page: fresh enough */
+const JUST_MS = 3_000;
 
 const whoNow = () => (demoActive() ? "tour" : onServer() ? (signedInAs() ?? "") : "");
 
@@ -68,7 +70,7 @@ export function usePlan(fresh = false): MerchantPlan | null {
     show();
     window.addEventListener(CHANGED, show);
     document.addEventListener("visibilitychange", back);
-    if (fresh || !known || known.who !== whoNow() || Date.now() - known.at > STALE_MS) void refreshPlan();
+    if (!known || known.who !== whoNow() || Date.now() - known.at > (fresh ? JUST_MS : STALE_MS)) void refreshPlan();
     return () => {
       window.removeEventListener(CHANGED, show);
       document.removeEventListener("visibilitychange", back);
