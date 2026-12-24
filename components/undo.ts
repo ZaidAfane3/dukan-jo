@@ -221,43 +221,11 @@ const subscribe = (l: () => void) => {
 const empty: State = { toast: null, note: null };
 export const useUndo = (): State => useSyncExternalStore(subscribe, () => state, () => empty);
 
-/* ---------------- lists ---------------- */
+/* ---------------- saved values ---------------- */
 
 /** A value written the same way whatever the order of its keys, to tell whether a saved item changed */
 export const sameJson = (v: unknown): string =>
   JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
-
-/** The undo of a change to a list kept by a page: every item the change added, removed or changed goes back to how it
-    was in `before`, and every other item stays as it is now. It does nothing (and answers false) when one of those items
-    changed since (`now()` no longer has it as `after` left it). `put` saves the list the way the page saves any change. */
-export function listUndo<T, K extends string | number>(o: { before: T[]; after: T[]; key: (x: T) => K; now: () => T[]; put: (list: T[]) => void }): () => boolean {
-  const { before, after, key } = o;
-  const was = new Map(before.map((x) => [key(x), x] as const));
-  const became = new Map(after.map((x) => [key(x), x] as const));
-  const touched = [...new Set([...was.keys(), ...became.keys()])].filter((k) => {
-    const a = was.get(k);
-    const b = became.get(k);
-    return !a || !b || sameJson(a) !== sameJson(b);
-  });
-  return () => {
-    const cur = o.now();
-    const curBy = new Map(cur.map((x) => [key(x), x] as const));
-    for (const k of touched) {
-      const c = curBy.get(k);
-      const b = became.get(k);
-      if (!c !== !b || (c && b && sameJson(c) !== sameJson(b))) return false;
-    }
-    const gone = new Set(touched.filter((k) => !was.has(k)));
-    let next = cur.filter((x) => !gone.has(key(x))).map((x) => (touched.includes(key(x)) && was.has(key(x)) ? (was.get(key(x)) as T) : x));
-    /* the ones the change took out come back where they were */
-    before.forEach((x, i) => {
-      const k = key(x);
-      if (touched.includes(k) && !curBy.has(k)) next = [...next.slice(0, i), x, ...next.slice(i)];
-    });
-    o.put(next);
-    return true;
-  };
-}
 
 /** The undo of a saved value (a settings form, a switch): `put` saves `before` again the way the page saves it, unless
     the value changed since (`now()` is no longer `after`). Null when the save changed nothing (no undo is offered). */
