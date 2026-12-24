@@ -107,6 +107,7 @@ describe("a change whose answer never came", () => {
   let store: DesignValues;
   let v: { design: string; draft: string };
   let lose = 0;
+  let how: "offline" | "failed" = "offline";
   let sent: string[] = [];
   const named = (name: string) => designFrom({ ...defaultConfig, footer: { ...defaultConfig.footer, about: { en: name, ar: name } } });
   const nameOf = (c?: { footer: { about: { en: string } } } | null) => c?.footer.about.en;
@@ -133,12 +134,13 @@ describe("a change whose answer never came", () => {
     store = Object.fromEntries((["design", "draft", "themes", "setup", "pause", "pages"] as const).map((k) => [k, readKind(k, null)])) as unknown as DesignValues;
     v = { design: "", draft: "d" };
     lose = 0;
+    how = "offline";
     sent = [];
     onNewest();
     next = hook.inTurn(async (op) => {
       sent.push(said(op));
       const r = serve(op);
-      return lose-- > 0 ? { result: "offline" } : r;
+      return lose-- > 0 ? { result: how } : r;
     });
   });
 
@@ -162,6 +164,27 @@ describe("a change whose answer never came", () => {
     expect(sent).toEqual(["publish one"]);
     expect([await save("three"), nameOf(store.design.config)]).toEqual(["ok", "three"]);
     expect(sent).toEqual(["publish one", "publish one", "publish three"]);
+  });
+  it("the server's own error as it goes again: the next Save waits too, and is kept when all is well", async () => {
+    await save("open");
+    how = "failed";
+    lose = 2;
+    expect([await save("one"), await save("two")]).toEqual(["failed", "failed"]);
+    expect(sent).toEqual(["publish open", "publish one", "publish one"]);
+    expect([await save("two"), nameOf(store.design.config)]).toEqual(["ok", "two"]);
+  });
+  it("a Save with no answer stays owed, also when his work is taken back, until one is answered", async () => {
+    await save("open");
+    lose = 1;
+    await save("one");
+    expect(next.owed()).toBe(true);
+    await change(() => ({ op: "drop", kind: "draft", id: "work" }));
+    expect(next.owed()).toBe(true);
+    /* he saves what he took it back to */
+    expect([await save("open"), nameOf(store.design.config), next.owed()]).toEqual(["ok", "open", false]);
+    lose = 1;
+    await work("three");
+    expect(next.owed()).toBe(false);
   });
   it("still no answer: nothing newer is sent before it, and his work taken back goes at once", async () => {
     lose = 2;

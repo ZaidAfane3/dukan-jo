@@ -700,7 +700,10 @@ export function Designer() {
 
   /* Kept from one render to the next: the whole design is turned into text only when it changes */
   const savedText = useMemo(() => (saved ? designText(JSON.parse(saved)) : ""), [saved]);
-  const dirty = useMemo(() => draft !== null && designText(draft) !== savedText, [draft, savedText]);
+  /* a Save had no answer: his store may show it, so also with his changes taken back something is not saved until one is
+     answered (Save stays pressable, and leaving asks) */
+  const [saveOwed, setSaveOwed] = useState(false);
+  const dirty = useMemo(() => draft !== null && (saveOwed || designText(draft) !== savedText), [draft, savedText, saveOwed]);
   /* the brought-back changes were saved (or undone by hand): the bar about them is done, and never comes back with a later edit */
   /* (not before the design is here: the first look, with no design yet, would take back the bar as it is put up) */
   useEffect(() => {
@@ -948,6 +951,7 @@ export function Designer() {
   const leftKept = (d: Draft) => {
     workKept.isKept(designText(d));
     setSaved(JSON.stringify(d));
+    setSaveOwed(false);
     savedIsLeft.current = true;
   };
   /* that work with a picture's address, or a category's new name, in it (nothing of his): not kept again from here, where
@@ -1635,6 +1639,7 @@ export function Designer() {
       );
     }, (x) => x.result === "ok");
     if (!r) return false;
+    setSaveOwed(sendInTurn.owed());
     if (r.result !== "ok") {
       await notSaved(r);
       return false;

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { Outcome } from "../store/backend";
+import { unsure, type Outcome } from "../store/backend";
 import type { DesignOp } from "../store/design";
 import { same } from "../store/item";
 
@@ -49,24 +49,26 @@ export const isSave = (op: DesignOp) => op.op === "publish" || op.op === "keep";
 /** Sends his changes of the design, each naming the version the one before it made. One whose answer never came may be done
     all the same, and the next would be refused as changed elsewhere, though only he changed it: so that one is sent again
     first, as it was (the server answers with what it did, or does it now), and the next is made on it. `make` gives the
-    change as of now; `kept` hears of the earlier one that turned out to be kept. */
+    change as of now; `kept` hears of the earlier one that turned out to be kept. `owed`: a Save has no answer yet, so the
+    store may show it. */
 export function inTurn(send: (op: DesignOp) => Promise<Outcome>) {
   let lost: DesignOp | null = null;
   const go = async (op: DesignOp): Promise<Outcome> => {
     const r = await send(op);
     /* (his work taken back says nothing of a Save before it) */
-    if (op.op !== "drop" || !lost || !isSave(lost)) lost = r.result === "offline" || r.result === "failed" ? op : null;
+    if (op.op !== "drop" || !lost || !isSave(lost)) lost = unsure(r) ? op : null;
     return r;
   };
-  return async (make: () => DesignOp, kept: (op: DesignOp) => void): Promise<Outcome> => {
+  const next = async (make: () => DesignOp, kept: (op: DesignOp) => void): Promise<Outcome> => {
     const op = make();
     if (!lost || op.op === "drop" || same(lost, op)) return go(op);
     const before = lost;
     /* a Save goes again with his own press only */
     if (isSave(before) && !isSave(op)) return { result: "offline" };
     const r = await go(before);
-    if (r.result === "offline") return r;
+    if (unsure(r)) return r;
     if (r.result === "ok") kept(before);
     return go(make());
   };
+  return Object.assign(next, { owed: () => !!lost && isSave(lost) });
 }
