@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { arNoun } from "../arCount";
 import { latin } from "../digits";
 import { normalizeHex } from "../safe";
 import { usePrefs } from "../Prefs";
@@ -269,7 +270,9 @@ export function NumberBox({ value, min, max, onChange, onBlank, onFocus, live = 
 }
 
 /** How many seconds between changes: quick choices, or any number from 1 to 60 typed in. */
-export function SecondsPicker({ value, onChange, unit, presets = [3, 5, 8, 12] }: { value: number; onChange: (n: number) => void; unit: string; presets?: number[] }) {
+export function SecondsPicker({ value, onChange, presets = [3, 5, 8, 12] }: { value: number; onChange: (n: number) => void; presets?: number[] }) {
+  const { lang } = usePrefs();
+  const unit = lang === "ar" ? arNoun(value, { one: "ثانية", few: "ثوانٍ", many: "ثانية" }) : value === 1 ? "second" : "seconds";
   return (
     <div className="space-y-2">
       <div className="flex gap-2">

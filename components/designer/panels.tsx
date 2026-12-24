@@ -4241,7 +4241,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
           <Toggle on={settings.autoplay ?? true} onChange={(autoplay) => onChange({ ...settings, autoplay })} label={t.autoplay} />
           <Blocked when={!(settings.autoplay ?? true)} why={why(lang, `يعمل فقط عند تشغيل «${t.autoplay}».`, `Works only when “${t.autoplay}” is on.`)}>
             <Field label={t.every}>
-              <SecondsPicker value={settings.seconds || 5} onChange={(n) => onChange({ ...settings, seconds: n })} unit={t.seconds} />
+              <SecondsPicker value={settings.seconds || 5} onChange={(n) => onChange({ ...settings, seconds: n })} />
             </Field>
           </Blocked>
         </div>
@@ -5522,7 +5522,7 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
 
       <Blocked when={a.motion !== "fade" || a.messages.length < 2} why={a.motion !== "fade" ? why(lang, `يعمل فقط مع «${t.fade}» (من «${t.motion}»).`, `Works only with “${t.fade}” (in “${t.motion}”).`) : why(lang, "يعمل فقط مع رسالتين أو أكثر.", "Works only with two messages or more.")}>
         <Part lang={lang} label={t.every}>
-          <SecondsPicker value={a.seconds} onChange={(seconds) => set({ seconds })} unit={t.sec} presets={[3, 4, 6, 8]} />
+          <SecondsPicker value={a.seconds} onChange={(seconds) => set({ seconds })} presets={[3, 4, 6, 8]} />
         </Part>
       </Blocked>
       <Blocked when={a.motion !== "fade" || a.messages.length < 2} why={a.motion !== "fade" ? why(lang, `يعمل فقط مع «${t.fade}» (من «${t.motion}»).`, `Works only with “${t.fade}” (in “${t.motion}”).`) : why(lang, "يعمل فقط مع رسالتين أو أكثر.", "Works only with two messages or more.")}>
@@ -6260,7 +6260,7 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
           <Toggle on={s.settings.autoplay ?? true} onChange={(autoplay) => set({ autoplay })} label={t.slidesAutoplay} />
           <Blocked when={!(s.settings.autoplay ?? true)} why={why(lang, `يعمل فقط عند تشغيل «${t.slidesAutoplay}».`, `Works only when “${t.slidesAutoplay}” is on.`)}>
             <Part lang={lang} label={t.every}>
-              <SecondsPicker value={s.settings.seconds || 5} onChange={(n) => set({ seconds: n })} unit={t.seconds} />
+              <SecondsPicker value={s.settings.seconds || 5} onChange={(n) => set({ seconds: n })} />
             </Part>
           </Blocked>
         </div>
