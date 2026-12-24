@@ -32,7 +32,7 @@ export function InvoiceLink({ settings, data, marks, store }: {
       <div className="invoice-page-chrome mx-auto mb-4 flex max-w-[600px] flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <b className="block truncate text-base font-bold">
-            {title} · {store.name}
+            <bdi>{title}</bdi> · <bdi>{store.name}</bdi>
           </b>
           <small className="text-[12px] text-muted">{c.printHint}</small>
         </div>
@@ -75,10 +75,10 @@ export function InvoiceGone({ why, store }: { why: GoneWhy; store?: { name: stri
               </span>
               {store.url ? (
                 <a href={store.url} rel="noopener" className="font-semibold underline-offset-2 hover:underline">
-                  {store.name}
+                  <bdi>{store.name}</bdi>
                 </a>
               ) : (
-                <b className="font-semibold">{store.name}</b>
+                <b className="font-semibold"><bdi>{store.name}</bdi></b>
               )}
             </p>
             {store.contact && (

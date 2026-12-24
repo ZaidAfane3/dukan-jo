@@ -673,7 +673,6 @@ type InvoiceCopy = {
   qr: string;
   qrHint: string;
   saved: string;
-  customPh: string;
   sendWhen: string;
   sendWhenHint: string;
   pickStatuses: string;
@@ -730,7 +729,6 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     qr: "Store QR code on the invoice",
     qrHint: "The same code as on the store link page, with “Scan to shop again”.",
     saved: "Saved",
-    customPh: "Invoice",
     sendWhen: "When is the invoice sent",
     sendWhenHint: "Pick the order status at which the invoice is emailed to the customer automatically (when they gave an email).",
     pickStatuses: "Choose a status",
@@ -810,7 +808,6 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     qr: "رمز QR لمتجرك على الفاتورة",
     qrHint: "نفس رمز صفحة رابط المتجر، مع «امسح للتسوق مرة أخرى».",
     saved: "تم الحفظ",
-    customPh: "فاتورة",
     sendWhen: "متى تُرسل الفاتورة",
     sendWhenHint: "اختر حالة الطلب التي تُرسل عندها الفاتورة تلقائيًا إلى بريد الزبون (إن كتب بريده).",
     pickStatuses: "اختر الحالة",

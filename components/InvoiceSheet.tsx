@@ -253,7 +253,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                   {initialOf(shop)}
                 </span>
               ))}
-            <p className="mt-[6px] text-[15px] leading-[1.3] tracking-[.02em] opacity-55" style={main}>{title}</p>
+            <p className="mt-[6px] text-[15px] leading-[1.3] tracking-[.02em] opacity-55" style={main}><bdi>{title}</bdi></p>
           </div>
         </div>
 
@@ -267,15 +267,15 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
         <div className="grid grid-cols-2 gap-4 max-[620px]:gap-2.5">
           <div>
             <p className={h} style={main}>{w.to}</p>
-            <p style={sub}>{data.customer}</p>
-            {s.address && data.customerAddress && <p style={sub}>{data.customerAddress}</p>}
-            {s.receiver && data.receiver && <p style={sub}>{w.receiver}: {data.receiver}</p>}
+            <p style={sub}><bdi>{data.customer}</bdi></p>
+            {s.address && data.customerAddress && <p style={sub}><bdi>{data.customerAddress}</bdi></p>}
+            {s.receiver && data.receiver && <p style={sub}>{w.receiver}: <bdi>{data.receiver}</bdi></p>}
           </div>
           <div>
             <p className={h} style={main}>{w.from}</p>
-            <p style={sub}>{shop}</p>
+            <p style={sub}><bdi>{shop}</bdi></p>
             {tax.number && <p style={sub}>{w.taxNo}: <span dir="ltr">{tax.number}</span></p>}
-            {s.address && data.storeAddress && <p style={sub}>{w.storeAddress}: {data.storeAddress}</p>}
+            {s.address && data.storeAddress && <p style={sub}>{w.storeAddress}: <bdi>{data.storeAddress}</bdi></p>}
           </div>
         </div>
         <hr className={`my-[14px] border-0 border-t-[1.5px] border-dashed border-silver`} />
@@ -284,7 +284,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
           {!data.noShip && (
             <div>
               <p className={grey}>{w.shipping}</p>
-              {data.carrier && <p>{w.carrier}: {data.carrier}</p>}
+              {data.carrier && <p>{w.carrier}: <bdi>{data.carrier}</bdi></p>}
               {data.weight && <p>{w.weight}: <bdi>{data.weight}</bdi></p>}
               {data.eta && <p>{w.eta}: {data.eta}</p>}
             </div>
@@ -313,8 +313,8 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                   <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[7px] bg-fg text-[13px] font-bold text-white">{initialOf(it.name)}</span>
                 ))}
               <div className="min-w-0">
-                <p style={main}>{it.name}</p>
-                {s.description && it.desc && <p>{it.desc}</p>}
+                <p style={main}><bdi>{it.name}</bdi></p>
+                {s.description && it.desc && <p><bdi>{it.desc}</bdi></p>}
               </div>
             </div>
             <span className="text-center">{it.qty}</span>
@@ -355,7 +355,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
             {s.contact ? (
               <div>
                 <p className={h} style={main}>{w.contact}</p>
-                <p>{shop}</p>
+                <p><bdi>{shop}</bdi></p>
                 {data.phone && <p dir="ltr" className={rtl ? "text-end" : "text-start"}>{data.phone}</p>}
               </div>
             ) : (
@@ -366,13 +366,13 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                 {data.note && (
                   <div>
                     <p className={h} style={main}>{w.notes}</p>
-                    <p className="whitespace-pre-line">{data.note}</p>
+                    <p className="whitespace-pre-line"><bdi>{data.note}</bdi></p>
                   </div>
                 )}
                 {data.deliveryNote && (
                   <div>
                     <p className={h} style={main}>{w.deliveryNotes}</p>
-                    <p className="whitespace-pre-line">{data.deliveryNote}</p>
+                    <p className="whitespace-pre-line"><bdi>{data.deliveryNote}</bdi></p>
                   </div>
                 )}
               </div>
@@ -383,13 +383,13 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
         {s.policy && data.policy && (
           <div className="mt-3" style={sub}>
             <p className={h} style={main}>{w.returns}</p>
-            <p>{data.policy}</p>
+            <p><bdi>{data.policy}</bdi></p>
           </div>
         )}
 
         {(s.thanks || qr) && (
           <div className={`mt-4 flex items-center justify-between gap-[14px] pt-3 ${DASH}`}>
-            {s.thanks ? <p className="text-[13px] font-semibold">{thanks}</p> : <span />}
+            {s.thanks ? <p className="text-[13px] font-semibold"><bdi>{thanks}</bdi></p> : <span />}
             {qr && (
               <div className="flex items-center gap-2">
                 <svg viewBox={`0 0 ${qr.length + 8} ${qr.length + 8}`} className="block h-[62px] w-[62px]" shapeRendering="crispEdges" role="img" aria-label={w.scan}>

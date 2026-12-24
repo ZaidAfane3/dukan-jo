@@ -240,7 +240,7 @@ function OrderCard({ o, open, onToggle, onChanged, onStale }: { o: ShipOrder; op
         <div className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
           <div className="min-w-0">
             <p className="text-xs text-muted">{t("Pick up from", "الاستلام من")}</p>
-            <Link href={`/diwan/shops/${o.store.id}`} className="font-semibold text-primary [overflow-wrap:anywhere] hover:underline">{storeName}</Link>
+            <Link href={`/diwan/shops/${o.store.id}`} className="font-semibold text-primary [overflow-wrap:anywhere] hover:underline"><bdi>{storeName}</bdi></Link>
             <p className="text-xs text-muted">{o.store.pickupCity || "-"}</p>
             {/* the merchant's note for the courier, on every pickup of his store (read-only) */}
             {o.store.courierNote && (
@@ -300,7 +300,7 @@ function Details({ o }: { o: ShipOrder }) {
         <h3 className={head}>{t("Pick up", "الاستلام")}</h3>
         <dl>
           <Row label={t("Store", "المتجر")}>
-            <Link href={`/diwan/shops/${o.store.id}`} className="text-primary hover:underline">{o.store.name || t("Store with no name", "متجر بلا اسم")}</Link>
+            <Link href={`/diwan/shops/${o.store.id}`} className="text-primary hover:underline"><bdi>{o.store.name || t("Store with no name", "متجر بلا اسم")}</bdi></Link>
             {o.store.slug && <code dir="ltr" className="ms-2 text-xs text-muted">/{o.store.slug}</code>}
           </Row>
           <Row label={t("Phone", "الهاتف")}>{o.store.phone ? <a dir="ltr" href={tel(o.store.phone)} className="text-primary hover:underline">{o.store.phone}</a> : dash}</Row>

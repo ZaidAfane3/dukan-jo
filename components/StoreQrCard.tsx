@@ -206,7 +206,7 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
             </svg>
           )}
           <b className="text-[15px] font-bold leading-snug">{w.scan}</b>
-          <span className="text-[13px] font-semibold leading-snug text-dk-ink-2">{name || w.storeName}</span>
+          <span className="text-[13px] font-semibold leading-snug text-dk-ink-2"><bdi>{name || w.storeName}</bdi></span>
           <small dir="ltr" className="text-[11px] text-dk-muted">{STORE_PREFIX}{slug}</small>
         </div>
 

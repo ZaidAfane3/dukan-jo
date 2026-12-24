@@ -78,3 +78,12 @@ it("the sheet is drawn the same from the cut facts as from the whole ones, whate
     expect(draw(shownInvoiceSettings(s, marks), shownSheet(s, data), marks)).toBe(draw(s, data, marks));
   }));
 }, 30_000);
+
+it("a name that mixes Arabic, Latin letters and numbers keeps its own order on an invoice of the other language", () => {
+  const name = "متجر 5th Avenue";
+  const s = cleanInvoice({ invoiceLang: "en", contact: true, address: true, receiver: true, notes: true, policy: true, thanks: true, thanksText: name, customTitle: name });
+  const data: SheetData = { invoiceNo: "5", orderNo: "5", date: "d", customer: name, customerAddress: name, receiver: name, carrier: name, storeAddress: name, note: name, deliveryNote: name, policy: name, items: [{ name, qty: 1, price: 1, desc: name }], subtotal: 1, delivery: 0, total: 1 };
+  const html = renderToStaticMarkup(createElement(InvoiceSheet, { s, data, marks: false, store: { ...face, name } }));
+  expect(html.split(name).length - 1).toBeGreaterThanOrEqual(12);
+  expect(html.replaceAll(`<bdi>${name}</bdi>`, "")).not.toContain(name);
+});

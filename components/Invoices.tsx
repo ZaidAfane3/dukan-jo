@@ -283,7 +283,8 @@ export function Invoices() {
   };
 
   const sendAt = s.sendStatuses[s.sendStatuses.length - 1] ?? "delivered";
-  const thanksPh = invoiceWords[s.invoiceLang].thanks;
+  /* the invoice's own words, in its language, never the page's */
+  const { thanks: thanksPh, title: titlePh } = invoiceWords[s.invoiceLang];
 
   return (
     <div className="dash min-h-screen bg-page">
@@ -339,9 +340,9 @@ export function Invoices() {
                 <p className={hint}>{c.invoiceTitleHint}</p>
                 <input
                   id="iv-title"
-                  value={typed.title ? s.customTitle : s.customTitle || c.customPh}
+                  value={typed.title ? s.customTitle : s.customTitle || titlePh}
                   onChange={(e) => { setTyped((t) => ({ ...t, title: true })); set("customTitle", e.target.value); }}
-                  placeholder={c.customPh}
+                  placeholder={titlePh}
                   maxLength={INVOICE_MAX.title}
                   className={field}
                 />
