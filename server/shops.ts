@@ -246,7 +246,7 @@ export async function pauseShop(c: Q, accountId: string | number, paused: boolea
    are bundled apart), so many at once hold one connection of the pool between them, not one each */
 const syncLine = ((globalThis as { __bastahShopSync?: Map<string, Promise<unknown>> }).__bastahShopSync ??= new Map());
 
-/** syncShop under the account's save lock (71004, the one PUT /api/store takes): the way to call it. It reads the saved
+/** syncShop under the account's save lock (71004, the one every change of its values takes): the way to call it. It reads the saved
     values and writes the row with no other sync of the account in between, so a slow one never writes an older link, pause or
     published state over a newer save's. Call it after the COMMIT and with no connection held: it takes one of its own. */
 export async function syncShopLocked(accountId: string | number, opts?: { log?: boolean }): Promise<void> {

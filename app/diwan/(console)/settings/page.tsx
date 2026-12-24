@@ -1162,7 +1162,7 @@ function NewOrderPopup({ e }: { e: Entry<"new_order_popup"> }) {
 
 /* Whether a store opens to customers by itself when its merchant finishes the setup (the designer's first save). Off
    (owner, 15 Dec 2026): it is saved closed and waits for him to open it (his home page's «افتح متجرك», or the account
-   menu's switch); the server keeps it closed on that save (app/api/store PUT). */
+   menu's switch); the server keeps it closed on that save (components/store/design.ts). */
 function SetupAutoOpen({ e }: { e: Entry<"setup_auto_open"> }) {
   const t = useT();
   return (
@@ -1474,7 +1474,7 @@ function ProductAlerts({ e }: { e: Entry<"product_alerts"> }) {
 
 /* Whether merchants have the QR code card on their Store link page (their logo in the middle, black or purple, PNG or SVG
    download: components/StoreQrCard.tsx). Off: the card is gone from every store's Store link page, and a save of the
-   card's choices is left out by the server (app/api/store, key "seen-store-qr"). Owner's rule (13 Dec 2026): every new
+   card's choices is refused by the server (server/store/rules/settings.ts). Owner's rule (13 Dec 2026): every new
    option can be switched on and off here. */
 function StoreQr({ e }: { e: Entry<"store_qr"> }) {
   const t = useT();
@@ -2286,7 +2286,7 @@ function CampaignTracking({ e }: { e: Entry<"campaign_tracking"> }) {
 }
 
 /* The merchant Reports page's newer parts (components/Reports.tsx), each on or off for every store. Off: the merchant
-   doesn't see it, and the server refuses it (GET /api/visits leaves out the visits by hour; PUT /api/store keeps no
+   doesn't see it, and the server refuses it (GET /api/visits leaves out the visits by hour; server/store/rules/reports.ts keeps no
    saved report list) */
 function ReportsSwitches({ e }: { e: Entry<"reports_features"> }) {
   const t = useT();

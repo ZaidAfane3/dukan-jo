@@ -1,5 +1,5 @@
 import type { NextResponse } from "next/server";
-import { EVERY_KIND, isList, KINDS, keyOf, SOON, type Kind, type Kinds, type ListKind, type Lists, type One, type OneKind, type Row } from "@/components/store/kinds";
+import { EVERY_KIND, isList, KINDS, keyOf, type Kind, type Kinds, type ListKind, type Lists, type One, type OneKind, type Row } from "@/components/store/kinds";
 import { holdOver, itemsOf, kindIn, readOp, runOps, savedNow, type Ctx, type Facts, type Holding, type Not, type Op } from "@/components/store/ops";
 import { same } from "@/components/store/item";
 import { MAINTENANCE_KEY } from "@/components/maintenance";
@@ -10,7 +10,7 @@ import { SHOP_KEYS, syncShopLocked, touchShop } from "@/server/shops";
 import { shopLock } from "@/server/storeOrders";
 import { valueVersion } from "@/server/storeVersion";
 import { designServer, looksServer } from "./design";
-import { MAX_VALUE, tooBig, type Client } from "./rules/context";
+import { MAX_VALUE, type Client } from "./rules/context";
 import { ordersServer } from "./ownOrders";
 import { discountRule } from "./rules/discounts";
 import { draftAhead, draftCheck } from "./rules/igDraft";
@@ -19,9 +19,8 @@ import { reportsServer } from "./rules/reports";
 import { productAhead, productCheck, productKept, productRule } from "./rules/products";
 import { invoiceRule, storeQrRule } from "./rules/settings";
 import { setupRule } from "./rules/setup";
-import { MAX_TOTAL } from "./save";
 import { FILL } from "./read";
-import { bumpRev, putValues, revNow, savedSize, savedValue, saveLock } from "./values";
+import { bumpRev, MAX_TOTAL, putValues, revNow, savedSize, savedValue, saveLock } from "./values";
 
 /* CHANGES OF A STORE (POST /api/store/change/<kind>/<id>, which checks who is asking first). The page says what the
    merchant did, as ops (components/store/ops.ts); they are done here on the store's own copy, all or none, in one
@@ -138,7 +137,7 @@ export async function finishChange(accountId: string, said: string): Promise<voi
 
 export async function changeStore(a: { id: string; email: string }, at: { kind: string; id: string }, body: Record<string, unknown>, kept: InTx): Promise<{ status: number; body: Record<string, unknown> } | { again: NextResponse }> {
   const asked = Array.isArray(body.do) && body.do.length <= MOST ? body.do.map(readOp) : [];
-  if (!asked.length || asked.some((o) => !o || SOON.includes(o.kind))) return invalid;
+  if (!asked.length || asked.includes(null)) return invalid;
   const ops = asked as Op[];
   if (ops[0].kind !== at.kind || ops[0].id !== at.id) return invalid;
   if (holdsPicture(ops)) return { status: 400, body: { result: "picture" } };
@@ -212,7 +211,7 @@ export async function changeStore(a: { id: string; email: string }, at: { kind: 
       }
       written = await held.written();
       const long = written.find((w) => w.text.length > MAX_VALUE);
-      if (long) return tooBig(long.key);
+      if (long) return { status: 413, body: { result: "too-big", key: long.key } };
       const set = written.map((w): [string, string] => [w.key, w.text]);
       const gone = Object.values(await mediaGone(client, a.id, set)).flat();
       await putValues(client, a.id, set);

@@ -168,7 +168,7 @@ export function storePaysFrom(methods: Record<string, { on: boolean }>): Payment
 }
 
 /** What Diwan has on now that decides whether a store can sell (safeOrder readyToSell): the ways to pay and the cities
-    Bastah Ship serves. Read by the store save (app/api/store PUT, "not-ready") and Diwan's store page. */
+    Bastah Ship serves. Read by a change of the store (server/store/rules/live.ts, "not-ready") and Diwan's store page. */
 export async function sellPlatform(): Promise<{ pays: Payment[]; shipCities: { en: string[]; ar: string[] } }> {
   const s = await readSettings(["payment_methods", "dukkan_ship"] as const);
   return {

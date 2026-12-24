@@ -1,7 +1,7 @@
 # Every input the server takes, and how each is checked
 
 Security round of 17 Dec 2026 (branch cleanup-2026-12-17). Read with `docs/security-checklist.md` and
-`docs/forms-and-uploads-notes.md`. The table at the bottom lists all 184 API routes; the sections above it cover the
+`docs/forms-and-uploads-notes.md`. The table at the bottom lists all 185 API routes; the sections above it cover the
 inputs that are not API routes, and the checks every route shares.
 
 ## The checks every route shares
@@ -241,7 +241,8 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/store-reports` | POST | anyone | yes | own | JSON max 6_000 B | - | zod + own |
 | `/api/store-signups/back-in-stock` | POST, DELETE | merchant, own data | yes | own + account ceiling | JSON max 300 B | - | own |
 | `/api/store-signups` | GET | merchant, own data | read only | account ceiling | - | query | own |
-| `/api/store` | GET, PUT | merchant, own data | yes | own | JSON max 8_000_000 B | query | own |
+| `/api/store/change/[kind]/[id]` | POST | merchant, own data | yes | own | JSON max 256_000 B, 2_000_000 B for a list, 8_000_000 B for the design | URL part | own (`readOp`: each change field by field) |
+| `/api/store/kinds` | GET | merchant, own data | read only | own | - | query | own |
 | `/api/themes/access` | GET | merchant, own data | read only | account ceiling | - | - | own |
 | `/api/themes/catalog` | GET | merchant, own data | read only | account ceiling | - | - | own |
 | `/api/themes/purchase` | POST | merchant, own data | yes | own | JSON max 1_000 B | - | own |

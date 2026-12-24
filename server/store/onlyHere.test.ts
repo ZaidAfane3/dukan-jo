@@ -38,6 +38,10 @@ it("no file outside server/store names the table of the saved values", () => {
   for (const f of Object.keys(ALLOWED)) expect(/store_data/.test(code(read(f))), f).toBe(true);
 });
 
+it("no way to save a whole copy of the store comes back: a page says what the merchant did (app/api/store/change)", () => {
+  expect(files().filter((f) => /^app\/api\/store\/route\.tsx?$/.test(f) && read(f))).toEqual([]);
+});
+
 it("the parts of a query it gives take only plain names", () => {
   expect(joinSaved("d", "s.account_id", "seen-setup")).toBe("LEFT JOIN store_data d ON d.account_id = s.account_id AND d.key = 'seen-setup'");
   expect(() => joinSaved("d", "s.account_id", "x' OR '1'='1")).toThrow();

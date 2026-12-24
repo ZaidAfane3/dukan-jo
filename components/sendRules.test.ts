@@ -83,8 +83,6 @@ const ONCE_BY_ITSELF = [
   "POST instagram/import",
   /* the order keeps its own keys (attempt, previous) */
   "POST public/store/[slug]/orders",
-  /* the saves are numbered and merged (app/api/store) */
-  "PUT store",
   /* one return is open for an order: asked again it says so with the return, and the page shows it */
   "POST public/store/[slug]/return",
   /* only the first owner can be made */

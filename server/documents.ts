@@ -149,7 +149,7 @@ async function purgeRemovedFiles(): Promise<void> {
 
 /** Wraps a merchant documents route (the Wallet too). Signed in, within the merchant routes' ceiling, and for changes: from
     Bastah's own pages, for the account the page shows and not a suspended store (the same refusals as saving the store,
-    app/api/store), done once per request key (server/onceKey.ts). Database errors become a 503. */
+    app/api/store/change), done once per request key (server/onceKey.ts). Database errors become a 503. */
 export function documentsRoute(fn: (req: NextRequest, me: SessionAccount, ctx: { params: Record<string, string> }) => Promise<NextResponse>) {
   /* Next 16 hands a route its URL parts as a promise; the routes inside get them already read */
   return async (req: NextRequest, ctx?: { params?: Promise<Record<string, string>> }) =>
