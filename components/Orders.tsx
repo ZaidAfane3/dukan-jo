@@ -47,7 +47,7 @@ import type { ManualForm } from "./store/manualOrder";
 import { changedOutside, reload as reloadKinds, send, undone, useKind } from "./store/memory";
 import { MOVE_BATCH, ownArchive, ownMove } from "./store/ownOrders";
 import { MANY } from "./store/products";
-import { notKept } from "./store/words";
+import { KindFailed, notKept } from "./store/words";
 import { createPortal } from "react-dom";
 import { OrderMessageDialog } from "./CustomerMail";
 
@@ -1150,12 +1150,13 @@ export function Orders() {
   const whenWords = (h: number) => (lang === "en" ? b.archiveWhen(h).replace(/^After/, "after") : b.archiveWhen(h));
   const rule = !setting.on ? "" : setting.hours > 0 ? b.ruleAuto(whenWords(setting.hours)) : b.ruleManual;
 
-  const products = useKind("products").shown;
+  const { shown: products, state: productsRead } = useKind("products");
   const { value: setup, state: setupRead } = useKind("setup");
   /* the manual order panel's lists, read when it opens: his products, his own delivery's cities and fee. It fills its
-     fee once, so it waits for the setup */
+     first product and its fee once, so it waits for both */
+  const listsRead = productsRead === "ready" && setupRead === "ready";
   const manual = useMemo(() => {
-    if (!creating || setupRead === "loading") return null;
+    if (!creating || !listsRead) return null;
     const { shipping: ship } = setup.delivery;
     return {
       products,
@@ -1163,12 +1164,13 @@ export function Orders() {
       fee: typeof ship?.fee === "number" ? ship.fee : null,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [creating, products, setup, setupRead]);
+  }, [creating, products, setup, listsRead]);
   /* his store's orders and his own: the board waits for both */
   const states = [serverState, own.state];
   const failed = states.includes("failed");
   const loading = states.includes("loading");
-  const canAddOrder = !failed && !loading;
+  const listsFailed = productsRead === "failed" || setupRead === "failed";
+  const canAddOrder = !failed && !loading && listsRead;
   /* no orders at all (none on the board, none in the archive): the app's one empty
      state instead of the board or the table, with «+ طلب جديد» in it; the filter, «تحديد» and board/table switch are
      gone too, nothing to sort through (owner, 16 Dec 2026) */
@@ -1254,6 +1256,8 @@ export function Orders() {
             }} className="font-semibold underline">{o.retry}</button>
           </p>
         )}
+        {/* what a new order needs did not come: only its button waits */}
+        {listsFailed && !failed && <KindFailed lang={lang} kinds={["products", "setup"]} className="mb-3" />}
 
         {noOrders ? (
           <EmptyState

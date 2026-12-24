@@ -854,9 +854,10 @@ export function ManualOrderPanel({
           <div className="ob-row"><span>{b.delivery}</span>{way === "pickup" ? <span>{b.noCharge}</span> : <Money n={feeNow} lang={lang} />}</div>
           <div className="ob-row ob-tot"><b>{b.total}</b><b><Money n={total} lang={lang} /></b></div>
         </div>
-        {why && <small role="alert" className="ob-mo-err">{why}</small>}
       </form>
       <footer>
+        {/* why it was not made: here, over the buttons, it is in sight wherever the form is scrolled to */}
+        {why && <small role="alert" className="ob-mo-err w-full">{why}</small>}
         <button type="button" className="ob-btn ob-btn--ghost" onClick={close}>{o.cancel}</button>
         <StatefulButton type="submit" form="mo-form" state={form.state} className="ob-btn ob-btn--ink">{o.create}</StatefulButton>
       </footer>
