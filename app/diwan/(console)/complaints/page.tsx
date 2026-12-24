@@ -210,7 +210,7 @@ function ReportRow({ row, statusName, open, onToggle, onDone }: { row: Row; stat
                   {f.dateTime(row.createdAt)} · {row.from === "staff" ? t("Found by staff", "وجده الفريق") : t("From a customer", "من عميل")}
                   {row.contact && <> · <span dir="ltr">{row.contact}</span></>}
                 </span>
-                {row.shopReports > 1 && <span>{t(`${f.num(row.shopReports)} reports about this store in all`, `${f.num(row.shopReports)} بلاغات عن هذا المتجر في المجموع`)}</span>}
+                {row.shopReports > 1 && <span>{f.count(row.shopReports, ["report", "reports"], { one: "بلاغ واحد", two: "بلاغان", few: "بلاغات", many: "بلاغًا" })} {t("about this store in all", "عن هذا المتجر في المجموع")}</span>}
                 {suspended && <Badge tone="red">{t("Store suspended", "المتجر موقوف")}</Badge>}
                 {/* the link says what can still be done there: suspend it, or nothing more when it is already suspended */}
                 <ShopLink id={row.shopId} className="dk-link text-[12.5px]">

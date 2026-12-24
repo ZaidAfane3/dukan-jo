@@ -75,7 +75,7 @@ export default function DocumentsPage() {
   }, [s.data, jumped]);
 
   const statusName = (x: (typeof FILTERS)[number]) =>
-    ({ waiting: t("To review", "بانتظار المراجعة"), approved: t("Approved", "مقبول"), rejected: t("Rejected", "مرفوض"), removed: t("Removed", "محذوفة"), all: t("All", "الكل") })[x];
+    ({ waiting: t("To review", "بانتظار المراجعة"), approved: t("Approved", "مقبول"), rejected: t("Rejected", "مرفوض"), removed: t("Removed", "محذوف"), all: t("All", "الكل") })[x];
   const kindName = (k: Kind) =>
     ({ courier_proof: t("Proof of delivery", "إثبات التوصيل"), commercial_registration: t("Commercial registration", "سجل تجاري"), other: t("Other document", "مستند آخر") })[k];
 
