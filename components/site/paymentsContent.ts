@@ -1,3 +1,5 @@
+import { PAY_Q, MONEY_Q } from "@/components/siteContent";
+import { COST_Q, NO_ACCOUNT_Q } from "./questions";
 import { bi, type Bi } from "./words";
 
 /* The words of the Payments page (/solutions/payments and /en/solutions/payments, components/site/payments.tsx), in both
@@ -72,30 +74,9 @@ export const PAYMENTS = {
     ],
   },
   faq: [
-    {
-      q: bi("Which payment methods can my customers use?", "ما طرق الدفع التي يستطيع عملائي استخدامها؟"),
-      a: bi(
-        "Visa, Apple Pay, CliQ and cash on delivery: cards, wallets and local payment methods your customers already know and trust.",
-        "فيزا وآبل باي وكليك والدفع عند الاستلام، أي بطاقات ومحافظ إلكترونية ووسائل دفع محلية يعرفها عملاؤك ويثقون بها.",
-      ),
-    },
-    {
-      q: bi("When do I get my sales money?", "متى تصلني المبيعات؟"),
-      a: bi("Right away. Customers pay you directly: a CliQ transfer goes to your own account, and cash is paid on delivery.", "مباشرةً. يدفع لك الزبون دون وسيط: تحويل كليك يصل إلى حسابك أنت، والنقد يُدفع عند الاستلام."),
-    },
-    {
-      q: bi("How much does it cost to create a store on Bastah?", "كم تكلفة إنشاء متجر على بسطة؟"),
-      a: bi(
-        "You can start free, and your first 5 orders are free. After that, plans start at 9.99 JOD a month. Some ready made themes in the theme store are paid; for example the Misk theme is 19.99 JOD.",
-        "يمكنك أن تبدأ مجانًا، وأول 5 طلبات مجانية. بعدها تبدأ الباقات من 9.99 د.أ شهريًا. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة، فمثلًا ثيم «مِسك» سعره 19.99 د.أ.",
-      ),
-    },
-    {
-      q: bi("Can my customers buy without creating an account?", "هل يستطيع عملائي الشراء بدون إنشاء حساب؟"),
-      a: bi(
-        "Yes. Customers buy directly, with no account needed, and can sign in with their mobile number or email.",
-        "نعم. الشراء مباشر دون تعقيد أو إنشاء حساب، ويمكن للعميل تسجيل الدخول برقم جواله أو ببريده الإلكتروني.",
-      ),
-    },
+    PAY_Q,
+    MONEY_Q,
+    COST_Q,
+    NO_ACCOUNT_Q,
   ],
 };

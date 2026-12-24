@@ -1,16 +1,9 @@
-/* The resource pages' own styles (guides, FAQ, about, contact: components/site/{guides,faq,about,contact}.tsx), beside
+/* The resource pages' own styles (FAQ, about, contact: components/site/{faq,about,contact}.tsx), beside
    the landing page's (components/home.css). Every rule is inside .lp and uses its palette. */
 
-/* a hero with no paragraph under the title (the guides) leaves no empty line */
+/* a hero with no paragraph under the title leaves no empty line */
 .lp .phero .lead:empty{display:none}
 
-/* guides: links inside a guide's text */
-.lp .prose a{color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
-.lp .prose ol{list-style:decimal}
-.lp .prose ul{list-style:disc}
-.lp .prose li::marker{color:var(--ink-2)}
-.lp .prose a:hover{color:var(--brand-deep)}
-.lp .prose strong{color:var(--ink)}
 .lp .card .tile__more{margin-top:auto;padding-top:8px;color:var(--brand-deep)}
 
 /* FAQ page: the questions come straight under the title, without the landing section's own heading */

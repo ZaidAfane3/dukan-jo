@@ -1,3 +1,5 @@
+import { WHAT_Q } from "@/components/siteContent";
+import { TECHNICAL_Q, TRY_Q } from "./questions";
 import { bi } from "./words";
 
 /* The words of the marketing page (/solutions/marketing and /en/solutions/marketing), in both languages. Plain data,
@@ -52,26 +54,8 @@ export const MARKETING = {
     alt: bi("The abandoned carts page in Bastah: who left a cart and whether a reminder was sent", "صفحة السلات المتروكة في بسطة: من ترك سلته وحالة التذكير"),
   },
   faq: [
-    {
-      q: bi("What is Bastah?", "ما هي بسطة؟"),
-      a: bi(
-        "Bastah is a Jordanian platform for building online stores. You build your store in minutes and connect payments, shipping, inventory and marketing in one place, with no technical fuss.",
-        "بسطة منصة أردنية لإنشاء المتاجر الإلكترونية. تنشئ متجرك في دقائق، وتربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد، بدون أي تعقيد تقني.",
-      ),
-    },
-    {
-      q: bi("Do I need technical experience?", "هل أحتاج إلى خبرة تقنية؟"),
-      a: bi(
-        "No. Setup is guided step by step: store identity, customer service number, store link, first product, shipping method and store design. In the store designer you click any element and edit it live.",
-        "لا. الإعداد موجَّه خطوة بخطوة: هوية المتجر، ورقم خدمة العملاء، ورابط المتجر، وأول منتج، وطريقة الشحن، وتصميم المتجر. وفي مصمّم المتجر تضغط على أي عنصر وتعدّله مباشرة.",
-      ),
-    },
-    {
-      q: bi("Can I try Bastah before signing up?", "هل أستطيع تجربة بسطة قبل التسجيل؟"),
-      a: bi(
-        "Yes. Open the demo and choose “Continue without an account” to explore a sample dashboard and store with demo data.",
-        "نعم. افتح تجربة المنصة واختر «المتابعة بدون حساب» لتتجول في لوحة تحكم ومتجر تجريبيين ببيانات وهمية.",
-      ),
-    },
+    WHAT_Q,
+    TECHNICAL_Q,
+    TRY_Q,
   ],
 };

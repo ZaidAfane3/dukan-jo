@@ -146,7 +146,7 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
      language, so once the move ends an odd number of them switches once more (a quick double press comes back) */
   const morePresses = useRef(0);
 
-  /* Switch language like Salla. The top bar items glide to the middle and
+  /* Switch language. The top bar items glide to the middle and
      bunch up while the page text fades out. The language changes behind the
      scenes, the bar spreads out toward the new reading side, and the text
      then settles in block by block, top to bottom, so it never pops in all

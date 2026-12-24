@@ -1,10 +1,8 @@
-/* The words, links and pictures of Bastah's own landing page (the page at "/"), its nav and its footer. Since 2026-11-16
-   this file is the only source of the website's copy: to change the website, edit SITE_DEFAULTS below and ship the code.
-   Diwan no longer has a Website page, and the old platform_settings row 'site_content' it saved is gone (server/schema.ts),
-   so nothing in the database can change what the public site says.
-   Since the redesign (PR #33, Dec 2026) the page is the approved new landing: its sections, in order, are drawn by
-   components/Nav.tsx (header and phone menu), Hero.tsx, and Sections.tsx (payment strip, features, buying / delivery /
-   dashboard, themes, industries, the registration, FAQ, final banner, footer), styled by components/home.css.
+/* The words, links and pictures of Bastah's own landing page (the page at "/"), its nav and its footer. This
+   file is the only source of the website's copy (nothing in the database or Diwan changes it): to change the website, edit
+   SITE_DEFAULTS below and ship the code. The page's sections, in order, are drawn by components/Nav.tsx (header and phone
+   menu), Hero.tsx, and Sections.tsx (payment strip, features, buying / delivery / dashboard, themes, industries, the
+   registration, FAQ, final banner, footer), styled by components/home.css.
 
    Plain TypeScript with no browser or server APIs, so the server and the browser draw the same page
    (components/useSiteContent.ts reads it for the landing page's sections). */
@@ -162,6 +160,35 @@ const CREATE = link("Create your store for free", "أنشئ متجرك مجان�
 const DEMO = link("Try the demo", "تجربة المنصة", "/demo");
 const THEMES = link("Themes", "الثيمات", "/solutions/themes");
 const PRICING = link("Pricing", "الأسعار", "/pricing");
+
+/* Questions the FAQ page and the solutions pages ask too (components/site). The ones the landing page doesn't ask are in
+   components/site/questions.ts, so it doesn't load them. */
+export const WHAT_Q = {
+  q: bi("What is Bastah?", "ما هي بسطة؟"),
+  a: bi(
+    "Bastah is a Jordanian platform for building online stores. You build your store in minutes and connect payments, shipping, inventory and marketing in one place, with no technical fuss.",
+    "بسطة منصة أردنية لإنشاء المتاجر الإلكترونية. تنشئ متجرك في دقائق، وتربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد، بدون أي تعقيد تقني.",
+  ),
+};
+export const PAY_Q = {
+  q: bi("Which payment methods can my customers use?", "ما طرق الدفع التي يستطيع عملائي استخدامها؟"),
+  a: bi(
+    "Visa, Apple Pay, CliQ and cash on delivery: cards, wallets and local payment methods your customers already know and trust.",
+    "فيزا وآبل باي وكليك والدفع عند الاستلام، أي بطاقات ومحافظ إلكترونية ووسائل دفع محلية يعرفها عملاؤك ويثقون بها.",
+  ),
+};
+export const MONEY_Q = {
+  q: bi("When do I get my sales money?", "متى تصلني المبيعات؟"),
+  a: bi("Right away. Customers pay you directly: a CliQ transfer goes to your own account, and cash is paid on delivery.", "مباشرةً. يدفع لك الزبون دون وسيط: تحويل كليك يصل إلى حسابك أنت، والنقد يُدفع عند الاستلام."),
+};
+export const DELIVERY_Q = {
+  q: bi("How are orders delivered?", "كيف يتم توصيل الطلبات؟"),
+  a: bi(
+    "Bastah Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep. The flat price and the cities covered",
+    "شحن بسطة هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت. سعر الشحن الثابت والمدن المشمولة",
+  ),
+  pending: bi("To confirm with Bastah", "بانتظار التأكيد من بسطة"),
+};
 
 /** Today's landing page, word for word. Links that pointed nowhere ("#") have an empty address, so they stay hidden until
     an address is added here. */
@@ -367,13 +394,7 @@ export const SITE_DEFAULTS: SiteContent = {
     eyebrow: bi("FAQ", "الأسئلة الشائعة"),
     title: bi("Straight answers before you start.", "إجابات مباشرة قبل أن تبدأ."),
     items: [
-      {
-        q: bi("What is Bastah?", "ما هي بسطة؟"),
-        a: bi(
-          "Bastah is a Jordanian platform for building online stores. You build your store in minutes and connect payments, shipping, inventory and marketing in one place, with no technical fuss.",
-          "بسطة منصة أردنية لإنشاء المتاجر الإلكترونية. تنشئ متجرك في دقائق، وتربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد، بدون أي تعقيد تقني.",
-        ),
-      },
+      WHAT_Q,
       {
         q: bi("Do I need technical skills?", "هل أحتاج إلى خبرة تقنية؟"),
         a: bi(
@@ -388,25 +409,9 @@ export const SITE_DEFAULTS: SiteContent = {
           "يمكنك أن تبدأ مجانًا، وأول 5 طلبات مجانية. بعدها تبدأ الباقات من 9.99 د.أ شهريًا. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة.",
         ),
       },
-      {
-        q: bi("Which payment methods can my customers use?", "ما طرق الدفع التي يستطيع عملائي استخدامها؟"),
-        a: bi(
-          "Visa, Apple Pay, CliQ and cash on delivery: cards, wallets and local payment methods your customers already know and trust.",
-          "فيزا وآبل باي وكليك والدفع عند الاستلام، أي بطاقات ومحافظ إلكترونية ووسائل دفع محلية يعرفها عملاؤك ويثقون بها.",
-        ),
-      },
-      {
-        q: bi("When do I get my sales money?", "متى تصلني المبيعات؟"),
-        a: bi("Right away. Customers pay you directly: a CliQ transfer goes to your own account, and cash is paid on delivery.", "مباشرةً. يدفع لك الزبون دون وسيط: تحويل كليك يصل إلى حسابك أنت، والنقد يُدفع عند الاستلام."),
-      },
-      {
-        q: bi("How are orders delivered?", "كيف يتم توصيل الطلبات؟"),
-        a: bi(
-          "Bastah Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep. The flat price and the cities covered",
-          "شحن بسطة هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت. سعر الشحن الثابت والمدن المشمولة",
-        ),
-        pending: bi("To confirm with Bastah", "بانتظار التأكيد من بسطة"),
-      },
+      PAY_Q,
+      MONEY_Q,
+      DELIVERY_Q,
     ],
     all: link("All questions", "كل الأسئلة", "/faq"),
   },
