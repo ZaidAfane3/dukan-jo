@@ -9,7 +9,7 @@ import { noPhotoHue, ProductPhoto, StoreToneContext } from "./storefront/NoPhoto
 import { loadConfig } from "./storefront/storage";
 import { lightPage } from "./storefront/lightPage";
 import { legibleOn } from "./storefront/footerColors";
-import { loadSetup } from "./setup";
+import { useKind } from "./store/memory";
 import { Jod } from "./Jod";
 
 /* The colours of his store (its design's, as StorefrontTheme sets them: --sf-primary, --sf-bg, --sf-text), so the card's
@@ -17,15 +17,17 @@ import { Jod } from "./Jod";
    Read in the browser once the page is there; Bastah's starting store colours until then. */
 function useStoreColours(): React.CSSProperties {
   const [c, setC] = useState({ primary: "#ae72ff", bg: "#f5f4f6", text: "#1f0433" });
+  const setup = useKind("setup");
   useEffect(() => {
+    if (setup.state === "loading") return;
     try {
       const d = lightPage(loadConfig());
       const bg = d.theme.background || "#f5f4f6";
-      setC({ primary: d.theme.primary || loadSetup()?.color || "#ae72ff", bg, text: legibleOn(d.theme.text, bg) });
+      setC({ primary: d.theme.primary || setup.value.color, bg, text: legibleOn(d.theme.text, bg) });
     } catch {
       /* storage blocked: the starting colours */
     }
-  }, []);
+  }, [setup]);
   return { "--sf-primary": c.primary, "--sf-bg": c.bg, "--sf-text": c.text } as React.CSSProperties;
 }
 

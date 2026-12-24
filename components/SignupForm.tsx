@@ -17,7 +17,8 @@ import { cleanLine, dashboardNext, emailOf, isBlank, passwordProblem, visibleLen
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { ACCOUNT_LIMITS, passwordError } from "./safeAccount";
 import { LengthCounter, lineLength, nameTooLong } from "./LengthCounter";
-import { loadSetup, saveSetup } from "./setup";
+import { loadSetup } from "./setup";
+import { ready as kindsReady } from "./store/memory";
 import { SETUP_STEPS } from "./safeOrder";
 import { resetToStarterDesign } from "./storefront/storage";
 import { SUSPENDED_PATH } from "./suspended";
@@ -282,10 +283,15 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
   const loginValid = !isBlank(form.loginId) && !isBlank(form.password);
 
   /* Where a sign-in goes (with or without the 2-step code, and after a password reset), once logIn brought his store
-     here: the store setup every time until its six tasks are done (owner, 12 Dec 2026), even when he was sent to sign in
+     here (its setup is waited for; not known, the setup page says so): the store setup every time until its six tasks are done (owner, 12 Dec 2026), even when he was sent to sign in
      from another dashboard page; once they are, that page (?next=) or the dashboard. A new account always starts with
      its setup. A visit with a session still open is not a sign-in: the dashboard never sends him to the setup by itself. */
-  const afterSignIn = () => ((loadSetup()?.done ?? []).filter((d) => d === true).length >= SETUP_STEPS ? nextPage ?? "/dashboard" : "/onboarding");
+  const afterSignIn = async () => {
+    setBusy(true);
+    const known = await kindsReady("setup");
+    setBusy(false);
+    return known && (loadSetup()?.done ?? []).filter(Boolean).length >= SETUP_STEPS ? nextPage ?? "/dashboard" : "/onboarding";
+  };
 
   /* Creates the account (or signs in) on the server, then goes to first-time setup or the dashboard */
   const onSubmit = async (e: React.FormEvent) => {
@@ -351,7 +357,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
         document.getElementById("s-password")?.focus();
         return;
       }
-      goTo = afterSignIn();
+      goTo = await afterSignIn();
     }
     if (valid) enter(tab, { name, email, phone }, goTo);
   };
@@ -368,25 +374,6 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
         sessionStorage.setItem("seen-account-phone", p.phone);
         /* Never the password, only what the settings page can show. */
         sessionStorage.setItem("seen-account-profile", JSON.stringify({ name: p.name, email: p.email, phone: p.phone }));
-        /* The number he registered with is the starting contact number of his store, until he changes it in setup or the
-           designer. His own name is the account's name only: the store name starts empty in setup, for him to type. */
-        const prev = loadSetup();
-        if (!prev?.phone) {
-          saveSetup({
-            name: prev?.name ?? "",
-            description: prev?.description ?? "",
-            color: prev?.color ?? "#ae72ff",
-            phone: prev?.phone || p.phone,
-            slug: prev?.slug ?? "",
-            done: prev?.done ?? Array.from({ length: SETUP_STEPS }, () => false),
-            pickup: prev?.pickup,
-            logo: prev?.logo,
-            product: prev?.product ?? null,
-            shipping: prev?.shipping ?? null,
-            /* a new store takes no way to pay until he turns one on (setup or Delivery options); an older one keeps its choice */
-            pays: prev ? prev.pays : [],
-          });
-        }
       }
       else sessionStorage.removeItem("seen-account-phone");
     } catch {
@@ -429,7 +416,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
     } catch {
       /* storage unavailable */
     }
-    router.push(tour ? "/demo" : afterSignIn());
+    router.push(tour ? "/demo" : await afterSignIn());
   };
 
   const creating = tab === "create";

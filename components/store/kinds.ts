@@ -2,6 +2,7 @@ import { MAINTENANCE_KEY, maintenanceText } from "../maintenance";
 import { INVOICE_KEY, type InvoiceSettings } from "../ordersContent";
 import { cleanInvoice, cleanReminder, money, recordId, type Reminder } from "../records";
 import { cleanQrPrefs, STORE_QR_KEY, type StoreQrPrefs } from "../storeQr";
+import { setupKind, type SetupValue } from "./setup";
 
 /* THE KINDS A STORE SAVES, the ones that go one change at a time (POST /api/store/change/<kind>/<id>): what each looks
    like, how it is read from the saved text and written back, and which of its fields a page may set. The server, the
@@ -18,6 +19,7 @@ export type One = {
   /** the store closed to customers. `ready`: closed since the setup ended and never opened yet (maintenance.ts), which
       only the server sets */
   pause: { on: boolean; ready: boolean };
+  setup: SetupValue;
 };
 /** Lists of items, each with its id */
 export type Lists = {
@@ -87,6 +89,7 @@ export const KINDS: { readonly [K in OneKind]: KindRule<One[K]> } = {
     write: (v) => maintenanceText({ on: v.on, ready: v.ready, message: { en: "", ar: "" } }),
     fields: ["on"],
   },
+  setup: setupKind,
 };
 
 const reminderList = (key: string): ListRule<Reminder> => ({

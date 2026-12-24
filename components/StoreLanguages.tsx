@@ -70,7 +70,7 @@ export function useStoreLanguagesRow(lang: Lang, closeMenu: () => void): { row: 
       return;
     }
     /* a send that did not go through is said by SaveNotice.tsx */
-    void sendNow({ linkAside: true }).then((r) => r === "ok" && toast({ title: w.done[l], key: "store-languages" }));
+    void sendNow().then((r) => r === "ok" && toast({ title: w.done[l], key: "store-languages" }));
   };
 
   const row = allowed ? (

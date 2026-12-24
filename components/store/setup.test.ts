@@ -1,0 +1,47 @@
+/* The setup as the pages have it and as it is saved, and which changes of its link and steps are ones a page may send
+   (setup.ts). What they do on the server: server/store/setup.pg.test.ts. */
+import { describe, expect, it } from "vitest";
+import { KINDS, readKind } from "./kinds";
+import { readOp } from "./ops";
+import { flatSetup, linkOp, STEP, stepOp, withStep } from "./setup";
+
+const { read, write } = KINDS.setup;
+const saved = (o: object) => write(read(o));
+
+describe("the setup read and written", () => {
+  const own = { mode: "own", kind: 1, name: "Sami", phone: "+962791234567", city: "Amman", address: "Street 1", fee: 2, cities: ["Amman"], courierNote: "Ring twice" };
+  const full = JSON.parse(saved({ name: "Olive", description: "زيت", descriptionEn: "Oil", color: "#004956", phone: "0791234567", whatsapp: "", slug: "olive", done: [true, true, true, false, true, false], pickup: true, logo: `/media/${"a".repeat(24)}`, product: { id: 4, kind: "standard", name: "Oud", price: "10", quantity: 3 }, shipping: own, pays: ["cash"] }));
+
+  it("keeps the text it is saved in, with pickup and shipping beside the other fields", () => {
+    expect(full).toMatchObject({ name: "Olive", slug: "olive", pickup: true, shipping: own, pays: ["cash"] });
+    expect(full).not.toHaveProperty("delivery");
+    for (const text of [JSON.stringify(full), saved({ name: "Old", shipping: { mode: "seen", city: "Amman", address: "A" } }), saved({})]) {
+      expect(write(readKind("setup", text))).toBe(text);
+      const once = read(JSON.parse(text));
+      expect(read(once)).toEqual(once);
+      expect(flatSetup(once)).toEqual(JSON.parse(text));
+    }
+  });
+  it("a store that never chose its ways to pay stays so, a new one starts with none", () => {
+    expect(read({ name: "Old" })).not.toHaveProperty("pays");
+    expect(readKind("setup", null)).toMatchObject({ name: "", slug: "", pays: [], done: [false, false, false, false, false, false], delivery: { pickup: false, shipping: null } });
+  });
+  it("a step once done stays so", () => {
+    const s = withStep(read(full), STEP.product);
+    expect(s.done).toEqual([true, true, true, true, true, false]);
+    expect(withStep(s, STEP.product)).toBe(s);
+  });
+});
+
+describe("what a page may send", () => {
+  it("its link and the three steps it finishes itself, with nothing more in them", () => {
+    for (const op of [linkOp("", "olive"), linkOp("olive", "green"), linkOp("", "api"), stepOp(1), stepOp(2), stepOp(5)]) expect(readOp(op)).toEqual(op);
+    const [link, step] = [linkOp("", "olive"), stepOp(1)];
+    for (const no of [{ ...link, slug: "" }, { ...link, slug: "Not A Link" }, { ...link, was: null }, { ...link, id: "main" }, { ...link, held: true }, { ...step, step: 3 }, { ...step, step: 4 }, { ...step, step: 6 }, { ...step, step: "1" }, { ...step, id: "link" }, { ...step, done: true }]) expect(readOp(no)).toBeNull();
+  });
+  it("never its link or its steps as fields", () => {
+    const set = (to: object) => readOp({ op: "set", kind: "setup", id: "main", was: Object.fromEntries(Object.keys(to).map((k) => [k, ""])), set: to });
+    expect(set({ name: "Green" })).toBeTruthy();
+    expect([set({ slug: "green" }), set({ done: [true] }), set({ pickup: true }), set({ shipping: null })]).toEqual([null, null, null, null]);
+  });
+});

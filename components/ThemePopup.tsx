@@ -3,7 +3,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePrefs } from "./Prefs";
-import { loadSetup } from "./setup";
+import { useKind } from "./store/memory";
 import { storeAddress } from "./siteAddress";
 import { Glyph, TwoTone } from "./themeIcons";
 import { EASE, roundBtn, shadowLg } from "./themeLook";
@@ -39,8 +39,8 @@ export function PreviewWindow({ theme, onClose, details }: { theme: ThemeInfo; o
   const [leaving, setLeaving] = useState(false);
   const closeBtn = useRef<HTMLButtonElement>(null);
   /* the address chip: his store's own address, as on the store cards */
-  const [address, setAddress] = useState("");
-  useEffect(() => setAddress(storeAddress(loadSetup()?.slug || "your-store")), []);
+  const setup = useKind("setup");
+  const address = setup.state === "ready" ? storeAddress(setup.value.slug || "your-store") : "";
 
   const close = useCallback(() => {
     if (reduced) return onClose();

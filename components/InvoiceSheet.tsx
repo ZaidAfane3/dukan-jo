@@ -212,11 +212,12 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
   const title = s.customTitle.trim() || w.title;
   /* the store's name and logo, and its link for the QR code, read after the page loads (they are in this browser) */
   const [mine, setMine] = useState<SheetStore | null>(null);
+  const setup = useKind("setup", !given);
   useEffect(() => {
-    if (given) return;
-    const setup = loadSetup();
-    setMine({ name: setup?.name ?? "", logo: resolveLogo(loadConfig().identity.logo, setup?.logo ?? ""), color: setup?.color || "#ae72ff" /* a store with no colour yet: the brand's Lavender, as the store colour's hex */, url: setup?.slug ? storeUrl(setup.slug) : "" });
-  }, [given]);
+    if (given || setup.state !== "ready") return;
+    const { name, logo, color, slug } = setup.value;
+    setMine({ name, logo: resolveLogo(loadConfig().identity.logo, logo ?? ""), color, url: slug ? storeUrl(slug) : "" });
+  }, [given, setup]);
   const store = given ?? mine;
   const watermark = marks && s.watermarkOn ? s.watermarkImage : "";
   const stamp = marks && s.stampOn ? s.stampImage : "";
@@ -438,7 +439,9 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
   useReturnDaysSure();
   const on = platform.invoice_printing.on;
   const kind = useKind("invoice");
-  const ready = kind.state === "ready";
+  /* the store's phone and address are from its setup */
+  const setup = useKind("setup");
+  const ready = kind.state === "ready" && setup.state === "ready";
   const s = kind.value;
   const printBtn = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element | null>(null);
@@ -474,7 +477,7 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
     window.print();
   };
 
-  if (kind.state === "loading" || !on || typeof document === "undefined") return null;
+  if (kind.state === "loading" || setup.state === "loading" || !on || typeof document === "undefined") return null;
   const label = `${c.orderInvoice}${order.id}`;
   return createPortal(
     <div

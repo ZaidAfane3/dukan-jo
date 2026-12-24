@@ -39,19 +39,23 @@ describe.skipIf(!ok)("a store link two stores choose at once, on a local Postgre
     return { id, setup, cookie: res.cookies.getAll().map((c) => `${c.name}=${c.value}`).join("; ") };
   }
   type Store = Awaited<ReturnType<typeof store>>;
-  const put = async (s: Store, set: Record<string, unknown>, base?: Record<string, string>) => {
-    const r = await (await import("@/app/api/store/route")).PUT(req("/api/store", "PUT", { set: Object.fromEntries(Object.entries(set).map(([k, v]) => [k, JSON.stringify(v)])), remove: [], ...(base ? { base } : {}) }, s.cookie));
-    return { status: r.status, body: (await r.json()) as { result: string; refused?: Record<string, unknown>; stale?: Record<string, unknown>; rewritten?: Record<string, string>; versions?: Record<string, string> } };
+  const link = async (s: Store, was: string, slug: string) => {
+    const { POST } = await import("@/app/api/store/change/[kind]/[id]/route");
+    const r = await POST(req("/api/store/change/setup/link", "POST", { do: [{ op: "link", kind: "setup", id: "link", was, slug }] }, s.cookie));
+    return { status: r.status, result: ((await r.json()) as { result: string }).result };
   };
-  const get = async (s: Store) => (await (await import("@/app/api/store/route")).GET(req("/api/store?keys=seen-setup", "GET", undefined, s.cookie))).json() as Promise<{ data: Record<string, string>; versions: Record<string, string> }>;
+  const setupSlug = async (s: Store) => {
+    const j = (await (await (await import("@/app/api/store/kinds/route")).GET(req("/api/store/kinds?of=setup", "GET", undefined, s.cookie))).json()) as { values: { setup: { slug: string } } };
+    return j.values.setup.slug;
+  };
   const rowSlug = async (s: Store) => (await pool.query(`SELECT slug FROM shops WHERE account_id = $1`, [s.id])).rows[0].slug as string | null;
-  /* `loser` passes the link check, then waits for its save lock while `winner` takes the link */
-  async function lose(loser: Store, winner: Store, slug: string, name: string) {
+  /* `loser` waits for its save lock while `winner` takes the link */
+  async function lose(loser: Store, winner: Store, slug: string) {
     await other.query(`SELECT pg_advisory_lock${LOCK}`, [loser.id]);
-    const late = put(loser, { "seen-setup": { ...loser.setup, name, slug } });
+    const late = link(loser, loser.setup.slug, slug);
     try {
       await vi.waitFor(async () => expect((await other.query(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND classid = 71004 AND objid = $1 AND NOT granted`, [loser.id])).rows[0].n).toBe(1), { timeout: 5_000 });
-      expect((await put(winner, { "seen-setup": { ...winner.setup, slug } })).body).toMatchObject({ result: "ok" });
+      expect(await link(winner, winner.setup.slug, slug)).toEqual({ status: 200, result: "ok" });
     } finally {
       await other.query(`SELECT pg_advisory_unlock${LOCK}`, [loser.id]);
     }
@@ -68,64 +72,19 @@ describe.skipIf(!ok)("a store link two stores choose at once, on a local Postgre
     await pool?.end();
   });
 
-  it("a new store that lost it is told in the same save, keeps the rest, and its next save goes through", async () => {
-    const [a, b] = [await store(), await store()];
+  it.each([["a new store", false], ["a live store", true]] as const)("a setup never names a link its row has not: %s that lost one keeps what it had, and can take another", async (_who, live) => {
+    const old = live ? `old-${++n}` : "";
+    const [a, b] = [await store(), await store(old, live)];
     const slug = `race-${++n}`;
-    const r = await lose(b, a, slug, "New name");
-    expect(r.status).toBe(200);
-    expect(r.body.refused).toEqual({ "seen-setup": { result: "slug-taken" } });
-    const kept = await get(b);
-    expect(JSON.parse(kept.data["seen-setup"])).toMatchObject({ name: "New name", slug: "" });
-    expect(r.body.rewritten?.["seen-setup"]).toBe(kept.data["seen-setup"]);
-    expect(r.body.versions?.["seen-setup"]).toBe(kept.versions["seen-setup"]);
-    expect([await rowSlug(a), await rowSlug(b)]).toEqual([slug, null]);
-    expect((await put(b, { "seen-setup": { ...b.setup, slug: `${slug}-b` } })).body.refused).toBeUndefined();
-    expect(await rowSlug(b)).toBe(`${slug}-b`);
-  }, 20_000);
-
-  it("a live store that lost a new link keeps the one it had, open at it", async () => {
-    const old = `old-${++n}`;
-    const [a, b] = [await store(), await store(old, true)];
-    const slug = `race-${++n}`;
-    const r = await lose(b, a, slug, "Live");
-    expect(r.body.refused).toEqual({ "seen-setup": { result: "slug-taken" } });
-    expect(JSON.parse(r.body.rewritten!["seen-setup"])).toMatchObject({ name: "Live", slug: old });
-    expect(await rowSlug(b)).toBe(old);
+    expect(await lose(b, a, slug)).toEqual({ status: 409, result: "slug-taken" });
+    expect([await rowSlug(a), await setupSlug(a)]).toEqual([slug, slug]);
+    expect([await rowSlug(b), await setupSlug(b)]).toEqual([old || null, old]);
     expect((await pool.query(`SELECT 1 FROM slug_holds WHERE account_id = $1`, [b.id])).rowCount).toBe(0);
     const { publicStore } = await import("./publicStore");
-    expect(await publicStore(old)).toMatchObject({ status: "open", setup: { name: "Live", slug: old } });
+    if (live) expect(await publicStore(old)).toMatchObject({ status: "open", setup: { slug: old } });
+    expect(await link(b, old, `${slug}-b`)).toEqual({ status: 200, result: "ok" });
+    expect([await rowSlug(b), await setupSlug(b)]).toEqual([`${slug}-b`, `${slug}-b`]);
   }, 20_000);
-
-  it.each<[string, Record<string, unknown>, Record<string, string> | undefined]>([
-    ["his products", { "seen-products": [] }, undefined],
-    ["his products and a setup from a tab left behind", { "seen-products": [], "seen-setup": { name: "Late", slug: "" } }, { "seen-setup": "old" }],
-  ])("a setup already naming another store's link is put right by a save of %s", async (_what, set, base) => {
-    const slug = `race-${++n}`;
-    await store(slug);
-    const b = await store();
-    await pool.query(`UPDATE store_data SET value = $2 WHERE account_id = $1 AND key = 'seen-setup'`, [b.id, JSON.stringify({ ...b.setup, slug })]);
-    const r = await put(b, set, base);
-    expect(r.body.stale).toBeUndefined();
-    expect(r.body.refused).toEqual({ "seen-setup": { result: "slug-taken" } });
-    const kept = await get(b);
-    expect(JSON.parse(kept.data["seen-setup"]).slug).toBe("");
-    expect(r.body.versions?.["seen-setup"]).toBe(kept.versions["seen-setup"]);
-  }, 20_000);
-
-  it("saved at the same moment, one store has it and every other one is told", async () => {
-    for (let round = 0; round < 6; round++) {
-      const all = await Promise.all(Array.from({ length: 4 }, () => store()));
-      const slug = `many-${++n}`;
-      const got = await Promise.all(all.map((s) => put(s, { "seen-setup": { ...s.setup, slug } })));
-      const rows = await Promise.all(all.map(rowSlug));
-      expect(rows.filter(Boolean)).toEqual([slug]);
-      for (const [i, r] of got.entries()) {
-        const told = r.body.result === "slug-taken" || !!r.body.refused?.["seen-setup"];
-        expect(told).toBe(rows[i] === null);
-        expect(JSON.parse((await get(all[i])).data["seen-setup"]).slug).toBe(rows[i] ?? "");
-      }
-    }
-  }, 40_000);
 
   it("an order number no order can have is no order, never an error", async () => {
     const s = await store();

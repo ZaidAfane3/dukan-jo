@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { onAccountChange } from "./accountChange";
 import { merchantCall, onServer } from "./merchantApi";
-import { loadSetup } from "./setup";
+import { useKind } from "./store/memory";
 import { proofStateOf, type ProofLike, type ProofState } from "./sellWhy";
 
 /* His own courier's proofs as Bastah's server has them (GET /api/documents), shared by every part of the page that asks
@@ -79,9 +79,10 @@ export function useProofs(on = true): { read: boolean; docs: ProofDoc[]; state: 
       }
     };
   }, [on]);
-  const ship = s.read ? loadSetup()?.shipping : null;
+  const setup = useKind("setup", on);
+  const ship = s.read && setup.state === "ready" ? setup.value.delivery.shipping : null;
   const own = ship?.mode === "own";
   const state = proofStateOf(s.docs, own ? ship.phone : null);
   /* not on his own courier now: an approval is an approval (it is checked against a courier only once he uses one) */
-  return { read: s.read, docs: s.docs, state: !own && state === "other" ? "approved" : state };
+  return { read: s.read && setup.state !== "loading", docs: s.docs, state: !own && state === "other" ? "approved" : state };
 }

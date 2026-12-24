@@ -17,14 +17,10 @@ export const dynamic = "force-dynamic";
    account's own rows are ever read or written. The pages already clean every value they read back (safeAccount.ts and
    the other clean* functions), so a bad value can't break them.
 
-   After a save that touches the setup, products, orders, design or pause, the shop's row for Diwan (server/shops.ts) is
-   worked out again. Refused saves: 423 "suspended" (Bastah suspended the store), 409 "slug-taken" (the setup's store
-   link belongs to another shop), 409 "not-ready" with `missing` and `why` (components/sellWhy.ts: which setup steps,
-   and why delivery is missing, his own courier's proof included) (a save that would open a store not ready to sell, or
-   leave a live one without a way to pay or to get orders: safeOrder readyToSell). A refused save changes nothing.
-   A link another store took in the same second, found only once this save is kept: the save is "ok" with
-   "refused": { "seen-setup": { result: "slug-taken" } }, and the setup as kept (with the link the store had before, or
-   none) comes back in "rewritten".
+   After a save that touches the products, orders or design, the shop's row for Diwan (server/shops.ts) is worked out
+   again. Refused saves: 423 "suspended" (Bastah suspended the store), 409 "not-ready" with `missing` and `why`
+   (components/sellWhy.ts: which setup steps, and why delivery is missing, his own courier's proof included) (a first
+   design of a store not ready to sell: safeOrder readyToSell). A refused save changes nothing.
 
    Pictures: a key that can hold pictures (components/mediaRules.ts PICTURE_KEYS) and still carries picture data (a page
    from before, or a picture the browser could not send on its own) has each picture kept as a file first

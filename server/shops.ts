@@ -13,7 +13,7 @@ import { ownValue } from "@/components/ownValue";
 import { freeStart, isPlanId, PLANS_DEFAULT, type FreeStart, type PlanId, type PlansSetting } from "@/components/plans";
 import { freePausedSql, freeUsedSql } from "./freeStart";
 import { ordersPausedSql, planEndingSql } from "./planRenewals";
-import { markedValue, replaceValue, savedValues } from "./store/values";
+import { savedValues } from "./store/values";
 import { JORDAN_TODAY } from "./jordanSql";
 import { STORE_ORDERS_SQL } from "./orderSql";
 import { keptMoney } from "@/components/moneyText";
@@ -120,16 +120,14 @@ export function countShop(data: Map<string, string>, back: ReadonlyMap<number, B
 export const SHOP_COUNTS_VERSION = 2;
 
 /** Works the shops row out again from the account's saved data, and saves it. `fresh`: what a save just wrote (the
-    values, plain) and removed, so those keys are not read and opened again (the products and orders can be megabytes).
-    Gives the saved setup (plain) when it took the store link out of it, or put back the one it had (another shop took that link in the same second:
-    dropSetupSlug), so the save's answer can hand the browser that setup at once; otherwise null. */
+    values, plain) and removed, so those keys are not read and opened again (the products and orders can be megabytes). */
 export async function syncShop(
   accountId: string | number,
   q?: Q,
   fresh?: { set: Map<string, string>; removed: Set<string> },
   /* the merchant's own save: what changed goes to the merchant log (not a recount or Diwan opening the store) */
   opts?: { log?: boolean },
-): Promise<string | null> {
+): Promise<void> {
   const c: Q = q ?? (await db());
   const was = opts?.log ? ((await c.query(SHOP_WAS, [accountId])).rows[0] as ShopWas | undefined) : undefined;
   const known = (k: string) => !!fresh && (fresh.set.has(k) || fresh.removed.has(k));
@@ -199,24 +197,21 @@ export async function syncShop(
       updated_at = now()
     RETURNING store_number`;
   let slugKept = values[2] as string | null;
-  let dropped: string | null = null;
   let saved: { rows: { store_number: number | null }[] };
   try {
     saved = await c.query(sql, values);
   } catch (e) {
-    /* the link belongs to another shop (saved before links were checked, or two saves at once): kept with the link this
-       shop had until now, still its own (as a refused save leaves it), or with none */
+    /* the saved setup names another shop's link (a new link is written on the row before it is saved: store/rules/setup.ts):
+       this shop keeps the link its row has */
     if ((e as { code?: string }).code !== "23505") throw e;
+    console.error("[shops] a setup with another shop's link", accountId);
     slugKept = ((await c.query(`SELECT slug FROM shops WHERE account_id = $1`, [accountId])).rows[0]?.slug as string | null | undefined) || null;
     saved = await c.query(sql, [...values.slice(0, 2), slugKept, ...values.slice(3)]);
-    dropped = await dropSetupSlug(c, accountId, values[2] as string, slugKept ?? "").catch((e) => {
-      console.error("[shops] dropping a taken link", accountId, e);
-      return null;
-    });
   }
   /* a shop row made just now (or one that somehow has none): its store number (server/storeNumber.ts) */
   if (saved.rows[0] && saved.rows[0].store_number == null) await giveStoreNumber(c, accountId);
-  /* a live store's old link is held for it for a while (server/slugHolds.ts): a problem there never fails the save */
+  /* a live store's old link is held for it for a while (server/slugHolds.ts), also when the row had another one than the
+     setup: a problem there never fails the save */
   if (was?.published && (was.slug ?? "").toLowerCase() !== (slugKept ?? "").toLowerCase())
     await holdOldSlug(c, accountId, was.slug ?? "", slugKept).catch((e) => console.error("[shops] holding old link", accountId, e));
   if (was)
@@ -232,7 +227,6 @@ export async function syncShop(
       product_count: Number(values[11]),
       order_count: Number(values[12]),
     });
-  return dropped;
 }
 
 /** The pause of a published store, set on its row in the change's own transaction (server/store/change.ts): its pages and
@@ -255,18 +249,18 @@ const syncLine = ((globalThis as { __bastahShopSync?: Map<string, Promise<unknow
 /** syncShop under the account's save lock (71004, the one PUT /api/store takes): the way to call it. It reads the saved
     values and writes the row with no other sync of the account in between, so a slow one never writes an older link, pause or
     published state over a newer save's. Call it after the COMMIT and with no connection held: it takes one of its own. */
-export async function syncShopLocked(accountId: string | number, opts?: { log?: boolean }): Promise<string | null> {
+export async function syncShopLocked(accountId: string | number, opts?: { log?: boolean }): Promise<void> {
   const key = String(accountId);
   const run = (syncLine.get(key) ?? Promise.resolve()).then(() => syncUnderLock(accountId, opts));
   const tail = run.then(() => {}, () => {});
   syncLine.set(key, tail);
   try {
-    return await run;
+    await run;
   } finally {
     if (syncLine.get(key) === tail) syncLine.delete(key);
   }
 }
-async function syncUnderLock(accountId: string | number, opts?: { log?: boolean }): Promise<string | null> {
+async function syncUnderLock(accountId: string | number, opts?: { log?: boolean }): Promise<void> {
   const c = await (await db()).connect();
   /* the lock is held by the connection, not a transaction, so syncShop's own retry after a link another shop just took
      (23505) still runs: in a transaction that error would undo it */
@@ -274,7 +268,7 @@ async function syncUnderLock(accountId: string | number, opts?: { log?: boolean 
   try {
     await c.query(`SELECT pg_advisory_lock(71004, ($1::bigint % 2147483647)::int)`, [accountId]);
     try {
-      return await syncShop(accountId, c, undefined, opts);
+      await syncShop(accountId, c, undefined, opts);
     } finally {
       free = await c.query(`SELECT pg_advisory_unlock(71004, ($1::bigint % 2147483647)::int)`, [accountId]).then(() => true, () => false);
     }
@@ -282,30 +276,6 @@ async function syncUnderLock(accountId: string | number, opts?: { log?: boolean 
     /* not surely unlocked: the connection is closed, which frees the lock, never put back in the pool holding it */
     c.release(!free);
   }
-}
-
-/* The link went to another shop (two accounts chose it in the same second): it comes out of this account's saved setup
-   too, which goes back to `had`, the link its shop keeps ("": none). Left there, the setup would name a link that is not its own: every later save of the setup would be refused
-   "slug-taken", and his pages would show a link that opens another store. With no link, his pages ask him for a new one
-   (StoreLink.tsx, Onboarding.tsx). Only while the setup still names that link and no save changed it since it was read
-   (its row's xmin): a newer setup is never written over, it is read again. Gives the setup written (plain), or null when
-   none was. */
-async function dropSetupSlug(c: Q, accountId: string | number, slug: string, had: string): Promise<string | null> {
-  for (let i = 0; i < 3; i++) {
-    const saved = await markedValue(c, accountId, "seen-setup");
-    if (!saved) return null;
-    let setup: unknown;
-    try {
-      setup = JSON.parse(saved.value);
-    } catch {
-      return null;
-    }
-    /* compared as the shops row took it (cleanSetup) */
-    if (!isObj(setup) || (cleanSetup(setup)?.slug ?? "").toLowerCase() !== slug.toLowerCase()) return null;
-    const next = JSON.stringify({ ...setup, slug: had });
-    if (await replaceValue(c, accountId, "seen-setup", next, saved.mark)) return next;
-  }
-  return null;
 }
 
 const SHOP_WAS = `SELECT name, slug, setup_done, published, paused, opened_at IS NOT NULL AS opened, ship_mode, theme_id, product_count, order_count FROM shops WHERE account_id = $1`;
@@ -337,9 +307,10 @@ function logShopChanges(id: string | number, was: ShopWas, now: Omit<ShopWas, "s
   if (!Number(was.order_count) && now.order_count > 0) log("store.first-order");
 }
 
-/** True when another shop already uses this store link (case does not matter) */
-export async function slugTaken(slug: string, accountId: string | number | null): Promise<boolean> {
-  const { rows } = await (await db()).query(`SELECT 1 FROM shops WHERE lower(slug) = lower($1) AND account_id IS DISTINCT FROM $2 LIMIT 1`, [
+/** True when another shop already uses this store link (case does not matter). `q`: the caller's own connection, when it
+    holds one. */
+export async function slugTaken(slug: string, accountId: string | number | null, q?: Q): Promise<boolean> {
+  const { rows } = await (q ?? (await db())).query(`SELECT 1 FROM shops WHERE lower(slug) = lower($1) AND account_id IS DISTINCT FROM $2 LIMIT 1`, [
     slug,
     accountId,
   ]);

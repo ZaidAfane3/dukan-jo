@@ -3,7 +3,7 @@ import { db } from "./db";
 
 /* A live store that changes its link keeps the old one for HOLD_DAYS (slug_holds, server/schema.ts; owner decision,
    testing S-2): no other store can take it meanwhile (the link checks below: app/api/shop/slug answers "reserved", and a
-   save with it is refused "slug-reserved"), and a visit to it shows "this store moved" with the new address
+   change to it is refused "slug-reserved"), and a visit to it shows "this store moved" with the new address
    (app/[slug]), so the links and QR codes his customers have still lead to him for a while. Then it is free again. The
    store itself may take its old link back at any time. */
 
@@ -25,9 +25,10 @@ export async function holdOldSlug(q: Query, accountId: string | number, from: st
   );
 }
 
-/** True when this link is still held for another store that gave it up less than HOLD_DAYS ago */
-export async function slugHeld(slug: string, accountId: string | number | null): Promise<boolean> {
-  const { rows } = await (await db()).query(`SELECT 1 FROM slug_holds WHERE slug = lower($1) AND until > now() AND account_id IS DISTINCT FROM $2 LIMIT 1`, [slug, accountId]);
+/** True when this link is still held for another store that gave it up less than HOLD_DAYS ago. `q`: the caller's own
+    connection, when it holds one. */
+export async function slugHeld(slug: string, accountId: string | number | null, q?: Query): Promise<boolean> {
+  const { rows } = await (q ?? (await db())).query(`SELECT 1 FROM slug_holds WHERE slug = lower($1) AND until > now() AND account_id IS DISTINCT FROM $2 LIMIT 1`, [slug, accountId]);
   return rows.length > 0;
 }
 

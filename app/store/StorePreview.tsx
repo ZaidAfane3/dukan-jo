@@ -7,7 +7,7 @@ import { usePrefs } from "@/components/Prefs";
 import { StorefrontTheme } from "@/components/storefront/StorefrontTheme";
 import { defaultConfig, type StorefrontConfig } from "@/components/storefront/config";
 import { loadConfig, loadTemplate, refreshTemplate, storeIsLive, TEMPLATE_EVENT } from "@/components/storefront/storage";
-import { defaultStoreName, loadSetup } from "@/components/setup";
+import { defaultStoreName } from "@/components/setup";
 import { useCatalog } from "@/components/catalog";
 import { designNow, findTheme, loadThemeState, onHisStore, previewProducts } from "@/components/themes";
 import { safeStoredImage } from "@/components/safe";
@@ -69,6 +69,9 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   const pause = useKind("pause");
   /* his own store as visitors get it, not a preview of it */
   const [own, setOwn] = useState(false);
+  /* his store's own words and choices, in his preview and on his own store */
+  const mine = preview || own;
+  const setup = useKind("setup", mine);
   const shut = own && pause.value.on;
   const paused = shut && !pause.value.ready;
   /* closed since its setup ended and never opened yet (maintenance.ts `ready`): visitors get "coming soon", not the
@@ -199,7 +202,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
        opened (`ready`), visitors get "coming soon" too, so that is the page he sees. */
     setOwn(!preview && !original && !starter && q.get("demo") !== "1" && !demoActive() && storeIsLive());
     setReady(true);
-  }, [lang, preview, catalog, templateRev]);
+  }, [lang, preview, catalog, templateRev, setup]);
 
   useEffect(() => {
     /* only picture data or the site's own file: never a link to another site or a javascript: address */
@@ -222,7 +225,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
      storefront's own code with its words and pictures held back (StorefrontTheme `skeleton`), when the server could tell
      which (a ready theme, the original design); his own design lives in this browser only, so nothing is drawn for it
      (no made-up store shape). The preview's bar is drawn as it will be, so nothing moves when the store comes. */
-  if (!ready || (own && pause.state === "loading")) {
+  if (!ready || (own && pause.state === "loading") || (mine && setup.state === "loading")) {
     return (
       <div role="status" aria-label="Loading" className="min-h-screen bg-white">
         {early && <StorefrontTheme skeleton config={early.config} products={early.products} store={early.store} />}
@@ -230,19 +233,20 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
     );
   }
 
-  /* open or closed could not be read: neither his store nor its closed page would be sure to be what visitors see */
-  if (own && pause.state === "failed") return <div className="grid min-h-screen place-items-center bg-white px-5 text-center"><KindFailed lang={lang} /></div>;
+  /* what it needs could not be read: neither his store nor its closed page would be sure to be what visitors see */
+  if ((own && pause.state === "failed") || (mine && setup.state === "failed")) return <div className="grid min-h-screen place-items-center bg-white px-5 text-center"><KindFailed lang={lang} /></div>;
 
+  const name = setup.value.name.trim() || defaultStoreName(lang);
   if (soon) {
     /* the "coming soon" page his visitors get (app/[slug]/PublicStore.tsx), with his bar on top and "Open your store now" */
-    return <Notice kind="soon" lang={lang} name={loadSetup()?.name?.trim() || defaultStoreName(lang)} ownerAction={<OpenStoreButton lang={lang} onOpened={() => setOpened(true)} />} />;
+    return <Notice kind="soon" lang={lang} name={name} ownerAction={<OpenStoreButton lang={lang} onOpened={() => setOpened(true)} />} />;
   }
 
-  const title = <TabTitle title={preview ? `${b.preview} | ${loadSetup()?.name?.trim() || defaultStoreName(lang)}` : loadSetup()?.name?.trim() || defaultStoreName(lang)} />;
+  const title = <TabTitle title={preview ? `${b.preview} | ${name}` : name} />;
   if (paused) {
     /* the visitors' page as they see it (no logo: Bastah's maintenance mark), with his bar on top and "Open your store
        now", which makes it live by the profile menu switch's rules and then shows his store here */
-    return <>{title}<MaintenancePage lang={lang} name={loadSetup()?.name?.trim() || defaultStoreName(lang)} message="" owner ownerAction={<OpenStoreButton lang={lang} onOpened={() => setOpened(true)} />} /></>;
+    return <>{title}<MaintenancePage lang={lang} name={name} message="" owner ownerAction={<OpenStoreButton lang={lang} onOpened={() => setOpened(true)} />} /></>;
   }
 
   return (

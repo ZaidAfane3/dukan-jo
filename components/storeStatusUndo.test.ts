@@ -1,5 +1,5 @@
 /* Undoing a pause or an opening says why it can't: no connection (it can be tried again), refused, or really changed
-   somewhere else. And saveNow answers its callers true or false as before, whatever the reason. */
+   somewhere else. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Change } from "./store/apply";
 import "./oldEngineKeys";
@@ -63,7 +63,7 @@ vi.stubGlobal("fetch", async (url: string, o?: { method?: string; body?: string 
 });
 
 const { installAccounts, signInAs } = await import("./demoSandbox");
-const { dropSaves, saveNow, saveNowWhy } = await import("./serverSync");
+const { dropSaves } = await import("./serverSync");
 const { undoStatus } = await import("./StoreStatus");
 const { change, kindNow, ready, reload } = await import("./store/memory");
 const { offerUndo, runUndo, undoShowing } = await import("./undo");
@@ -130,27 +130,5 @@ describe("undoing a pause", () => {
     expect(kindNow("pause")?.on).toBe(false);
     expect(sent).toEqual([sent[0], sent[0]]);
     expect(server.rev).toBe(2);
-  });
-});
-
-describe("saveNow's callers", () => {
-  const value = (amount: number) => JSON.stringify({ on: true, amount });
-  it.each([
-    ["up", "ok", true],
-    ["down", "offline", false],
-    ["busy", "offline", false],
-    ["refuse", "refused", false],
-    ["stale", "changed", true],
-  ] as const)("%s: %s, and saveNow answers %s", async (m, why, took) => {
-    for (const run of [saveNowWhy, saveNow]) {
-      theirs = value(10);
-      localStorage.setItem(KEY, theirs);
-      dropSaves();
-      localStorage.setItem(KEY, value(20));
-      mode = m;
-      expect(await run(KEY, value(10))).toBe(run === saveNow ? took : why);
-      mode = "up";
-      dropSaves();
-    }
   });
 });

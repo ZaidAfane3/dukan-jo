@@ -6,10 +6,11 @@ import { usePrefs } from "./Prefs";
 import { brandName } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { merchantCall, onServer } from "./merchantApi";
-import { loadSetup, saveSetup, type SavedSetup } from "./setup";
+import { loadSetup } from "./setup";
+import { change, kindNow, ready } from "./store/memory";
+import { notKept } from "./store/words";
 import { PAYMENTS } from "./safeOrder";
 import { storePays, usePublicSettings } from "./platformPublic";
-import { sendNow } from "./serverSync";
 import { useSending } from "./useSending";
 import { cleanOrder, parseList } from "./records";
 import { demoActive } from "./demoSandbox";
@@ -376,13 +377,13 @@ export function Wallet() {
   /* false when the change was not kept */
   const keepFlip = async (k: "cash" | "cliq", on: boolean, name: string): Promise<boolean> => {
     if (!d) return false;
-    const cur = loadSetup();
-    const base: SavedSetup = cur ?? { name: "", description: "", color: "#ae72ff", phone: "", slug: "", done: Array.from({ length: 6 }, () => false), product: null, shipping: null };
-    const chosen = base.pays ?? storePays(platform);
-    if (!saveSetup({ ...base, pays: PAYMENTS.filter((p) => (p === k ? !on : chosen.includes(p))) })) {
-      say({ title: t("لم يُحفظ التغيير", "The change wasn't saved"), sub: t("مساحة التخزين في هذا المتصفح ممتلئة.", "This browser's storage is full."), bad: true });
+    const known = await ready("setup");
+    const saw = kindNow("setup");
+    if (!known || !saw) {
+      say({ title: t("لم يُحفظ التغيير", "The change wasn't saved"), sub: notKept[lang].offline, bad: true });
       return false;
     }
+    const chosen = saw.pays ?? storePays(platform);
     const was = d.pays;
     setData((x) => (x ? { ...x, pays: on ? x.pays.filter((p) => p !== k) : PAYMENTS.filter((p) => p === k || x.pays.includes(p)) } : x));
     say(
@@ -390,16 +391,13 @@ export function Wallet() {
         ? { title: `${t("أُوقفت ", "Turned off: ")}${name}`, sub: t("لن تظهر لعملائك عند الدفع.", "Customers won't see it at checkout.") }
         : { title: `${t("فُعّلت ", "Turned on: ")}${name}`, sub: t("تظهر لعملائك عند الدفع.", "Customers see it at checkout.") },
     );
-    const sent = await sendNow({ linkAside: true });
-    if (sent !== "refused") return true;
-    /* the server kept the old ways to pay: put them back here too */
-    const now = loadSetup() ?? base;
-    const rest: SavedSetup = { ...now };
-    delete rest.pays;
-    saveSetup(base.pays ? { ...rest, pays: base.pays } : rest);
-    setData((x) => (x ? { ...x, pays: was } : x));
-    /* (turning one off is refused because none would be left; turning one on for another reason, which SaveNotice.tsx says) */
-    say({ title: t("لم يُحفظ التغيير", "The change wasn't saved"), sub: on ? t("وإلا لن يستطيع عملاؤك الدفع.", "Otherwise your customers can't pay.") : "", bad: true });
+    const r = await change("setup", saw, { ...saw, pays: PAYMENTS.filter((p) => (p === k ? !on : chosen.includes(p))) });
+    if (r.result === "ok") return true;
+    /* changed elsewhere meanwhile: the ways to pay as they are there now */
+    const now = r.result === "changed" ? kindNow("setup")?.pays : null;
+    setData((x) => (x ? { ...x, pays: now ? PAYMENTS.filter((p): p is WalletPay => p !== "card" && now.includes(p)) : was } : x));
+    /* (turning one off is refused when none would be left for a live store's customers) */
+    say({ title: t("لم يُحفظ التغيير", "The change wasn't saved"), sub: r.result === "refused" && r.missing ? t("وإلا لن يستطيع عملاؤك الدفع.", "Otherwise your customers can't pay.") : notKept[lang][r.result], bad: true });
     return false;
   };
 

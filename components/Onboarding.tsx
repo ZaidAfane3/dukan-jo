@@ -15,27 +15,32 @@ import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { shipCityShown, shipServes, shipWords, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
 import { storeUrl } from "./siteAddress";
-import { useKind } from "./store/memory";
-import { KindFailed } from "./store/words";
+import { DashSkeleton } from "./DashSkeleton";
+import { withFields } from "./store/apply";
+import type { Outcome } from "./store/backend";
+import type { Fields } from "./store/kinds";
+import { change, kindNow, send, useKind } from "./store/memory";
+import { linkOp, STEP, stepOp, type SetupValue } from "./store/setup";
+import { KindFailed, notKept } from "./store/words";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
 import { pushNotification } from "./notifications";
 import { SeenShipLogo, SeenShipMark } from "./SeenShip";
-import { loadSetup, PRODUCT_STEP, saveSetup, SETUP_KEY, setupProductNow, setupProductSaver, type SavedSetup } from "./setup";
+import { loadSetup, setupProductNow, setupProductSaver, stepDoneHere, type SavedSetup } from "./setup";
 import { leaveFirst, useChanged, useLeaveGuard } from "./leaveGuard";
-import { SAVE_REFUSED, sendNow } from "./serverSync";
+import { sendNow } from "./serverSync";
 import { useSaveHold } from "./saveHold";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { Tilt } from "./ui";
 import { latin } from "./digits";
 import { isJordanMobile, jordanMobile, savedMobile, shownMobile, typedPhone } from "./phone";
-import { cleanFileName, cleanLine, cleanLines, cleanMoney, imageRules, mostBytes, initialOf, isMediaUrl, isNewSlug, isPickupAddress, isSlug, normalizeHex, slugDropped, slugDroppedText, SLUG_RULE, typedSlug, uploadProblemFor, visibleLength, type UploadProblem } from "./safe";
+import { cleanFileName, cleanLine, cleanLines, cleanMoney, imageRules, mostBytes, initialOf, isNewSlug, isPickupAddress, isSlug, normalizeHex, slugDropped, slugDroppedText, SLUG_RULE, typedSlug, uploadProblemFor, visibleLength, type UploadProblem } from "./safe";
 import { ACCOUNT_LIMITS, reservedSlugError } from "./safeAccount";
 import { pickPicture, pictureWaitWords, toSavedLogo } from "./designer/image";
 import { ImageCropper } from "./ImageCropper";
 import { keepNewPicture } from "./media";
 import { pictureLimitWords, type PictureLimit } from "./mediaRules";
 import { FileDrop, PictureDrop } from "./FileDrop";
-import { merchantCall, onServer } from "./merchantApi";
+import { onServer } from "./merchantApi";
 import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, ProofsUnread, syncProofPartner, unreadWords, usePartnerProofs, type ProofFile } from "./partnerProofs";
 import { loadConfig, saveConfig, storeIsLive } from "./storefront/storage";
 import { MissingNote, missingCopy } from "./MissingWords";
@@ -43,7 +48,7 @@ import { saveMyStoreLanguage, useStoreLanguage } from "./storefront/storeLanguag
 import { formLangs, STORE_LANGUAGE_WORDS, STORE_LANGUAGES, type StoreLanguage } from "./storeEnglish";
 import { EnglishNotice } from "./designer/EnglishNotice";
 import { StorefrontTheme } from "./storefront/StorefrontTheme";
-import { useSellReady } from "./ReadyToSell";
+import { notSavedText, useSellReady } from "./ReadyToSell";
 import { ProductPhoto } from "./storefront/NoPhoto";
 import { dropUndos, offerUndo } from "./undo";
 import { MAX_MONEY, PRODUCT_MAX, typedMoney } from "./records";
@@ -54,7 +59,6 @@ import { PRODUCT_KINDS, kindHasSizes, kindShips, renamedSizes, sizeName, sizeTwi
 import { RudeNote } from "./RudeNote";
 import { usePageTitle } from "./pageTitle";
 import { amountTooBig, currencyWord } from "./moneyText";
-import { storageEventIs } from "./demoSandbox";
 import { Jod } from "./Jod";
 
 /* ====================================================================
@@ -93,23 +97,36 @@ type Store = {
   pays?: Payment[];
 };
 
-const EMPTY_STORE: Store = {
-  name: "",
-  description: "",
-  descriptionEn: "",
-  logo: null,
-  logoData: "",
-  color: "#ae72ff", /* a new store's colour: the brand's Lavender (saved as hex) */
-  phone: "",
-  whatsapp: null,
-  slug: "",
-  product: null,
-  shipping: null,
-  pickup: false,
-  pays: [],
-};
+/* what only this page has: the name of the logo's file, and the courier proofs he picked */
+type Here = { logo: LogoFile | null; proofs: ProofFile[] };
+/** The setup as the steps show it */
+const storeOf = (s: SetupValue, here: Here): Store => ({
+  name: s.name,
+  description: s.description,
+  descriptionEn: s.descriptionEn ?? "",
+  color: s.color,
+  phone: s.phone,
+  whatsapp: s.whatsapp ?? null,
+  slug: s.slug,
+  product: s.product ? { ...s.product, image: s.product.image ?? null } : null,
+  logoData: s.logo ?? "",
+  logo: !s.logo ? null : here.logo?.url === s.logo ? here.logo : { url: s.logo, name: "logo", size: "" },
+  shipping: s.delivery.shipping && { ...s.delivery.shipping, proofs: here.proofs },
+  pickup: s.delivery.pickup,
+  pays: s.pays,
+});
+/** What a step's Save changes of the setup */
+const fieldsOf = ({ logo: _logo, logoData, whatsapp, slug: _slug, product, shipping, pickup, ...rest }: Partial<Store>): Fields<"setup"> => ({
+  ...rest,
+  ...(logoData !== undefined ? { logo: logoData } : {}),
+  ...(typeof whatsapp === "string" ? { whatsapp } : {}),
+  ...(product ? { product: { ...product, image: product.image ?? undefined } } : {}),
+  ...(shipping ? { delivery: { pickup: pickup === true, shipping: { ...shipping, ...keptShipChoices(shipping.mode) } } } : {}),
+});
 
-type StepProps = { store: Store; onSave: (patch: Partial<Store>) => void };
+/* `then`: what the step saves elsewhere (his design), done once the setup is kept; false when this browser could not.
+   Gives what became of it (nothing: another Save is on its way). */
+type StepProps = { store: Store; onSave: (patch: Partial<Store>, then?: () => boolean) => Promise<Outcome | undefined> };
 
 const inputClass =
   "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
@@ -224,13 +241,15 @@ function ChoiceMark({ on }: { on: boolean }) {
 
 /* The open task's Save: it shows the save reaching the server (StatefulButton.tsx). The page holds its state (a task's
    form closes once it says "Saved"); a task that does slow work before it saves (the logo upload, the link check) starts
-   it itself, and puts it back when it stops before saving. */
-const StepSave = createContext<ReturnType<typeof useSaveState> | null>(null);
+   it itself, and puts it back when it stops before saving. `why`: why the last one was not kept, said above the button. */
+const StepSave = createContext<(ReturnType<typeof useSaveState> & { why: string }) | null>(null);
 
 function SaveButton({ disabled = false, onClick, children }: { disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
   const saving = useContext(StepSave);
   const state = saving?.state ?? "idle";
   return (
+    <>
+    {saving?.why && <p role="alert" className="text-xs text-rose-600">{saving.why}</p>}
     <StatefulButton
       type="button"
       state={state}
@@ -242,6 +261,7 @@ function SaveButton({ disabled = false, onClick, children }: { disabled?: boolea
     >
       {children}
     </StatefulButton>
+    </>
   );
 }
 
@@ -626,8 +646,8 @@ function IdentityStep({ store, onSave }: StepProps) {
             }
             /* the store's language goes into its design (the draft while the store is not live yet: storeLanguageNow.ts),
                sent with the step's save; only when he changed it (a new store left on Arabic keeps a design without it) */
-            if (languageAsked && storeLang !== savedLanguage && !saveMyStoreLanguage(storeLang)) return void saving?.finish(false);
-            onSave({ name: cleanLine(name, ACCOUNT_LIMITS.storeName), description: cleanLines(descriptions.ar, ACCOUNT_LIMITS.description), descriptionEn: cleanLines(descriptions.en, ACCOUNT_LIMITS.description), logo: kept, logoData, color });
+            const language = languageAsked && storeLang !== savedLanguage ? () => saveMyStoreLanguage(storeLang) : undefined;
+            void onSave({ name: cleanLine(name, ACCOUNT_LIMITS.storeName), description: cleanLines(descriptions.ar, ACCOUNT_LIMITS.description), descriptionEn: cleanLines(descriptions.en, ACCOUNT_LIMITS.description), logo: kept && { ...kept, url: logoData }, logoData, color }, language);
           }}
         >
           {c.save}
@@ -813,11 +833,11 @@ function ServiceStep({ store, onSave }: StepProps) {
     }
     const whatsapp = waOk ? savedMobile(waNumber) : "";
     /* A store that is already open shows the design's own WhatsApp, so it changes there too */
-    if (storeIsLive()) {
+    const footer = () => {
       const cfg = loadConfig();
-      saveConfig({ ...cfg, footer: { ...cfg.footer, whatsapp: whatsapp ? `+962 ${jordanMobile(whatsapp)}` : "" } });
-    }
-    onSave({ whatsapp, phone: isJordanMobile(callNumber) ? savedMobile(callNumber) : "" });
+      return saveConfig({ ...cfg, footer: { ...cfg.footer, whatsapp: whatsapp ? `+962 ${jordanMobile(whatsapp)}` : "" } });
+    };
+    void onSave({ whatsapp, phone: isJordanMobile(callNumber) ? savedMobile(callNumber) : "" }, storeIsLive() ? footer : undefined);
   };
 
   const box = "mt-0.5 h-5 w-5 shrink-0 accent-[rgb(var(--primary))]";
@@ -903,7 +923,7 @@ function LinkStep({ store, onSave }: StepProps) {
   useLeaveGuard(saving?.state !== "success" && slug !== store.slug);
   const [touched, setTouched] = useState(false);
   const [tried, setTried] = useState(false);
-  /* the link Bastah said belongs to another store (asked on Save, like the Store link page) */
+  /* the link Bastah said belongs to another store */
   const [taken, setTaken] = useState("");
   /* the link Bastah said can't be newly chosen (a reserved name): shown with the reserved-name message below */
   const [reserved, setReserved] = useState("");
@@ -968,24 +988,16 @@ function LinkStep({ store, onSave }: StepProps) {
               focusFirst(["ob-link"]);
               return;
             }
-            /* a store link belongs to one store: a signed-in account asks Bastah first (the save is refused anyway if taken) */
-            if (onServer() && slug !== store.slug) {
-              saving?.start();
-              const r = await merchantCall(`/api/shop/slug?slug=${encodeURIComponent(slug)}`, "GET");
-              if (r?.data.result === "taken" || r?.data.result === "reserved") {
-                /* not saved: the field says why */
-                saving?.reset();
-                if (r.data.result === "taken") setTaken(slug);
-                else {
-                  setReserved(slug);
-                  setHeld(!!r.data.held);
-                }
-                /* a moment later: the step lets go of its fields first (saveHold.ts) */
-                setTimeout(() => focusFirst(["ob-link"]), 60);
-                return;
-              }
+            /* a store link belongs to one store: not his to take, the field says why */
+            const r = await onSave({ slug });
+            if (r?.result !== "refused" || (r.code !== "slug-taken" && r.code !== "slug-reserved")) return;
+            if (r.code === "slug-taken") setTaken(slug);
+            else {
+              setReserved(slug);
+              setHeld(r.said?.held === true);
             }
-            onSave({ slug });
+            /* a moment later: the step lets go of its fields first (saveHold.ts) */
+            setTimeout(() => focusFirst(["ob-link"]), 60);
           }}
         >
           {c.save}
@@ -1214,8 +1226,13 @@ function ProductStep({ store, onSave }: StepProps) {
     /* it becomes a real product, with its cropped picture, so the store shows it */
     const id = keepProduct(product);
     /* its sizes go on from the names just saved, for the next rename in this step */
-    if (sized && id) setSizes((v) => v.map((z) => { const h = savedSizes.find((x) => x.name === sizeName(z.name)); return h ? { ...z, from: h.name, was: h.was } : z; }));
-    onSave({ product: { ...product, ...(id ? { id } : {}) } });
+    if (!id) return void saving?.finish(false);
+    stepDoneHere(STEP.product);
+    if (sized) setSizes((v) => v.map((z) => { const h = savedSizes.find((x) => x.name === sizeName(z.name)); return h ? { ...z, from: h.name, was: h.was } : z; }));
+    /* the product first: the setup names it, and the step is done with it */
+    saving?.start();
+    if ((await sendNow()) !== "ok") return void saving?.finish(false);
+    void onSave({ product: { ...product, id } });
   };
 
   return (
@@ -1577,9 +1594,7 @@ function ShippingStep({ store, onSave }: StepProps) {
         focusFirst([next.pays && "ob-ship-pays", next.city && "ob-ship-city", next.address && "ob-ship-address"].filter(Boolean) as string[]);
         return;
       }
-      /* his note for Bastah Ship's courier (Delivery page «ملاحظات لمندوب التوصيل») stays as it is: this step doesn't ask about it */
-      const courierNote = loadSetup()?.shipping?.courierNote;
-      onSave({ pickup, pays, shipping: { mode: "seen", kind: 0, name: s.seenName, phone: "", proofs: [], city, address: cleanLine(address, ACCOUNT_LIMITS.address), ...(courierNote ? { courierNote } : {}) } });
+      void onSave({ pickup, pays, shipping: { mode: "seen", kind: 0, name: s.seenName, phone: "", proofs: [], city, address: cleanLine(address, ACCOUNT_LIMITS.address) } });
     };
     return (
       <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
@@ -1673,7 +1688,7 @@ function ShippingStep({ store, onSave }: StepProps) {
   const phoneError = errors.phone ?? (phone.trim() !== "" && !phoneOk ? s.phoneInvalid : "");
 
   /* Who delivers: their name and a working number must be filled */
-  const saveOwn = () => {
+  const saveOwn = async () => {
     const next: typeof errors = {};
     if (visibleLength(name) < 2) next.name = s.errName;
     if (!phoneOk) next.phone = s.phoneInvalid;
@@ -1693,11 +1708,13 @@ function ShippingStep({ store, onSave }: StepProps) {
       focusFirst(wrong.map((k) => `ob-ship-${k}`));
       return;
     }
-    keepProofs();
-    syncProofPartner(cleanLine(name, ACCOUNT_LIMITS.shipName), kind);
     /* the Bastah Ship pickup city and address saved before stay with it (only used while Bastah Ship is chosen), so
        switching back to Bastah Ship finds them filled */
-    onSave({ pickup, pays, shipping: { mode: "own", kind, name: cleanLine(name, ACCOUNT_LIMITS.shipName), phone: savedMobile(phone), proofs, city: saved?.city ?? "", address: saved?.address ?? "", fee: Number(amount) || 0, cities: savedCities(cities) } });
+    const r = await onSave({ pickup, pays, shipping: { mode: "own", kind, name: cleanLine(name, ACCOUNT_LIMITS.shipName), phone: savedMobile(phone), proofs, city: saved?.city ?? "", address: saved?.address ?? "", fee: Number(amount) || 0, cities: savedCities(cities) } });
+    /* the proofs still waiting for a check follow the partner's new name, also when a live store waits for one of them */
+    if (r?.result !== "ok" && !(r?.result === "refused" && r.missing)) return;
+    keepProofs();
+    syncProofPartner(cleanLine(name, ACCOUNT_LIMITS.shipName), kind);
   };
 
   return (
@@ -1887,7 +1904,7 @@ function LiveMoment({ slug }: { slug: string }) {
 
 /* What the Delivery page saved that the setup's shipping step doesn't ask about (his
    own courier's options, the speeds his free delivery covers): kept as saved while the way he delivers stays the same, so
-   opening this page or finishing a setup step never drops them. His note for Bastah Ship's courier stays whichever way he
+   finishing the step never drops them. His note for Bastah Ship's courier stays whichever way he
    picks, as his pickup city and address do: going back to Bastah Ship finds it. */
 export function keptShipChoices(mode: "own" | "seen"): Partial<NonNullable<SavedSetup["shipping"]>> {
   const was = loadSetup()?.shipping;
@@ -1901,139 +1918,67 @@ export function keptShipChoices(mode: "own" | "seen"): Partial<NonNullable<Saved
   };
 }
 
+/* the task that is open when he comes: the one the address asks for (a step of the home page's setup card opens its own
+   here: /onboarding?task=N, N its place in the list; the design, the last one, is its own page); the first one, Store
+   identity, for a new store; none for someone who has already started, who sees his task list */
+function firstOpen(done: boolean[]): number | null {
+  const asked = Number(new URLSearchParams(window.location.search).get("task") ?? NaN);
+  if (Number.isInteger(asked) && asked >= 0 && asked < TOTAL_TASKS - 1 && !done.every(Boolean)) return asked;
+  return done.some(Boolean) ? null : 0;
+}
+
 export function Onboarding() {
+  const { lang } = usePrefs();
+  const c = content[lang].onboarding;
+  const setup = useKind("setup");
+  if (setup.state === "loading") return <DashSkeleton variant="onboarding" />;
+  if (setup.state === "failed")
+    return (
+      <div className="dash min-h-screen bg-page">
+        <DashboardBar active="home" subtabs={[c.summary]} activeSub={0} />
+        <KindFailed lang={lang} className="px-5 py-10 md:px-10" />
+      </div>
+    );
+  return <SetupTasks now={setup.value} />;
+}
+
+/** `now`: the setup as it is saved now */
+function SetupTasks({ now }: { now: SetupValue }) {
   const router = useRouter();
   const { lang } = usePrefs();
   const c = content[lang].onboarding;
+  const { done, slug } = now;
 
-  const [store, setStore] = useState<Store>(EMPTY_STORE);
-  const [done, setDone] = useState<boolean[]>(() => Array(TOTAL_TASKS).fill(false));
-  /* He lands on the first task, Store identity, already open. */
-  const [view, setView] = useState<number | null>(0);
-  /* the open task's Save button (StepSave above); `sendAfter`: the task just saved, sent to the server once the setup
-     below has it */
+  const [here, setHere] = useState<Here>({ logo: null, proofs: [] });
+  const [view, setView] = useState<number | null>(() => firstOpen(done));
+  /* the setup as the open task's form started from it (what he types stays when it is changed elsewhere meanwhile), and as
+     its next Save goes from it */
+  const [opened, setOpened] = useState(now);
+  const saw = useRef(now);
+  /* the open task's Save button (StepSave above), and why its last Save was not kept */
   const stepSave = useSaveState();
+  const [why, setWhy] = useState("");
   /* nothing typed in a step while it saves, or as it closes, is lost: its fields wait */
   /* and no other task opens under it: its answer (a logo still going up) would save the closed task and say "Saved" on
      the open one */
   useLeaveGuard(false, stepSave.state === "loading");
   const stepBox = useSaveHold(stepSave.state === "loading" || stepSave.state === "success");
-  const sendAfter = useRef<number | null>(null);
 
   usePageTitle(`${brandName(lang)} | ${view === null ? (done.every(Boolean) ? c.summary : c.title) : c.tasks[view].title}`);
 
-  /* Pick up where he left off: restore saved answers and progress for this session. Read again when the server did not
-     keep a save (serverSync.ts: a refused link is taken back, a setup the store can't sell with comes back as the server
-     has it): this page sends its whole setup with every step, so going on from its own older copy would send the refused
-     part again with each one. */
-  const [restored, setRestored] = useState(false);
   const viewNow = useRef(view);
   useEffect(() => {
     viewNow.current = view;
   }, [view]);
-  useEffect(() => {
-    const read = (first: boolean) => {
-      const s = loadSetup();
-      if (s && Array.isArray(s.done) && s.done.length === TOTAL_TASKS) {
-        setStore((prev) => ({
-          ...prev,
-          name: s.name,
-          description: s.description,
-          descriptionEn: s.descriptionEn ?? "",
-          color: s.color,
-          phone: s.phone,
-          whatsapp: s.whatsapp ?? null,
-          slug: s.slug,
-          product: s.product ? { ...s.product, image: s.product.image ?? null } : null,
-          pickup: s.pickup === true,
-          logoData: s.logo ?? "",
-          logo: s.logo ? { url: s.logo, name: "logo", size: "" } : null,
-          /* the courier proofs are not in the saved setup: the ones he picked stay */
-          shipping: s.shipping ? { ...s.shipping, mode: s.shipping.mode ?? "own", city: s.shipping.city ?? "", address: s.shipping.address ?? "", proofs: prev.shipping?.proofs ?? [] } : null,
-          /* none saved: an older store, every way Bastah has on */
-          pays: s.pays,
-        }));
-        setDone(s.done);
-        /* the link step done but no link (it was refused, or another store took it at the same moment): that step opens
-           to ask for a new one, on his way in or from the task list (never over a step he is filling in) */
-        const noLink = s.done[2] === true && !s.slug;
-        if (noLink && (first || viewNow.current === null)) setView(2);
-        /* Someone who has already started sees their task list, not the first step. */
-        else if (first && s.done.some(Boolean)) setView(null);
-      }
-      /* a step of the home page's setup card opens its own task here (/onboarding?task=N, N the task's place in the list;
-         the design, the last one, is its own page and never comes here) */
-      const asked = first ? Number(new URLSearchParams(window.location.search).get("task") ?? NaN) : NaN;
-      if (Number.isInteger(asked) && asked >= 0 && asked < TOTAL_TASKS - 1 && !s?.done.every(Boolean) && !(s?.done[2] === true && !s.slug)) setView(asked);
-    };
-    read(true);
-    setRestored(true);
-    const again = () => read(false);
-    const changed = (e: StorageEvent) => storageEventIs(e, SETUP_KEY) && again();
-    window.addEventListener(SAVE_REFUSED, again);
-    window.addEventListener("storage", changed);
-    return () => {
-      window.removeEventListener(SAVE_REFUSED, again);
-      window.removeEventListener("storage", changed);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!restored) return;
-    const kept = saveSetup({
-      name: store.name,
-      description: store.description,
-      ...(store.descriptionEn ? { descriptionEn: store.descriptionEn } : {}),
-      color: store.color,
-      phone: store.phone,
-      ...(store.whatsapp !== null ? { whatsapp: store.whatsapp } : {}),
-      slug: store.slug,
-      done,
-      pickup: store.pickup,
-      logo: store.logoData,
-      product: store.product ? { kind: store.product.kind, ...(store.product.sizes?.length ? { sizes: store.product.sizes } : {}), ...(store.product.shipping === false ? { shipping: false } : {}), name: store.product.name, price: store.product.price, ...(store.product.quantity !== undefined ? { quantity: store.product.quantity } : {}), ...(store.product.description ? { description: store.product.description } : {}), ...(store.product.image && (store.product.image.startsWith("data:") || isMediaUrl(store.product.image)) ? { image: store.product.image } : {}), ...(store.product.id ? { id: store.product.id } : {}) } : null,
-      ...(store.pays ? { pays: store.pays } : {}),
-      shipping: store.shipping ? { mode: store.shipping.mode, kind: store.shipping.kind, name: store.shipping.name, phone: store.shipping.phone, city: store.shipping.city, address: store.shipping.address, ...(store.shipping.fee !== undefined ? { fee: store.shipping.fee } : {}), ...(store.shipping.cities ? { cities: store.shipping.cities } : {}), ...keptShipChoices(store.shipping.mode) } : null,
-    });
-    /* a task was saved: kept here now, so it goes to the server, and its form closes once its button says "Saved" */
-    const i = sendAfter.current;
-    if (i === null) return;
-    sendAfter.current = null;
-    void stepSave.run(async () => kept && (await sendNow()) === "ok").then((ok) => {
-      if (!ok) return;
-      setTimeout(() => {
-        if (viewNow.current !== i) return;
-        reveal.current = i;
-        setView(null);
-      }, SAVED_CLOSE_MS);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restored, store, done]);
-
-  /* The product step is done once he has a product of his own, wherever he added it (setup.ts loadSetup): one added on
-     the Products page or imported from Instagram (in another tab, or marked while this page was open) ticks it here too.
-     Only that step is taken from the saved setup, so nothing he is filling in is overwritten. */
-  useEffect(() => {
-    const i = PRODUCT_STEP - 1;
-    const tick = () => {
-      if (loadSetup()?.done[i] !== true) return;
-      setDone((d) => (d[i] === true ? d : d.map((v, n) => (n === i ? true : v))));
-    };
-    window.addEventListener("seen-setup", tick);
-    window.addEventListener("storage", tick);
-    return () => {
-      window.removeEventListener("seen-setup", tick);
-      window.removeEventListener("storage", tick);
-    };
-  }, []);
 
   /* His own courier saved with no proof sent for it (a store from before the proof was asked, or one whose proof was
      undone or not accepted since): the shipping step shows as not finished, saying what it needs. His saved Done stays
      as it is, so a live store is never taken offline for it; a store not live yet goes live only once a proof is sent
      (safeOrder readyToSell `courierProof`, the same on the server). Signed in only: the tour has no proofs to read. */
-  const ownShip = store.shipping?.mode === "own";
+  const { shipping } = now.delivery;
+  const ownShip = shipping?.mode === "own";
   const shipProofs = useProofs(ownShip);
-  const needsProof = ownShip && shipProofs.read && done[SHIP_STEP - 1] === true && !proofSent(shipProofs.docs, store.shipping?.phone);
+  const needsProof = ownShip && shipProofs.read && done[SHIP_STEP - 1] === true && !proofSent(shipProofs.docs, shipping?.phone);
   const shown = needsProof ? done.map((d, i) => (i === SHIP_STEP - 1 ? false : d)) : done;
 
   /* the row whose form was just opened, closed or saved: brought into view once it is drawn (never a jump to the top) */
@@ -2060,17 +2005,41 @@ export function Onboarding() {
       reveal.current = i;
       /* a task opened or closed: its Save starts fresh */
       stepSave.reset();
+      setWhy("");
+      saw.current = kindNow("setup") ?? now;
+      setOpened(saw.current);
       setView((v) => (v === i ? null : i));
     });
   };
 
-  const finish = (index: number, patch: Partial<Store>) => {
+  const finish = async (index: number, patch: Partial<Store>, then?: () => boolean): Promise<Outcome | undefined> => {
+    const was = saw.current;
+    let r: Outcome | undefined;
+    setWhy("");
+    const ok = await stepSave.run(async () => {
+      const step = ({ [STEP.store]: 1, [STEP.contact]: 2, [STEP.delivery]: 5 } as const)[index];
+      r = await (index === STEP.link ? send([linkOp(was.slug, patch.slug ?? "")]) : change("setup", was, withFields("setup", was, fieldsOf(patch)), step ? { also: [stepOp(step)] } : {}));
+      /* kept, or changed elsewhere: his next Save goes from what is there now */
+      if (r.result === "ok" || r.result === "changed") saw.current = kindNow("setup") ?? was;
+      if (r.result !== "ok") return false;
+      return !then || (then() && (await sendNow()) === "ok");
+    });
+    if (r && r.result !== "ok") {
+      const taken = r.result === "refused" && (r.code === "slug-taken" || r.code === "slug-reserved");
+      /* the link's own field says it */
+      if (taken) stepSave.reset();
+      else setWhy((r.result === "refused" && r.missing && notSavedText(lang, r.missing, r.why)) || notKept[lang][r.result]);
+    }
+    if (!ok) return r;
     pushNotification("taskDone", { task: String(index) });
-    setStore((s) => ({ ...s, ...patch }));
-    setDone((d) => d.map((v, i) => (i === index ? true : v)));
-    /* its form stays open until the server has it (the setup's save above sends it) */
-    stepSave.start();
-    sendAfter.current = index;
+    setHere((x) => ({ logo: patch.logo ?? x.logo, proofs: patch.shipping?.proofs ?? x.proofs }));
+    /* its form closes once its button says "Saved" */
+    setTimeout(() => {
+      if (viewNow.current !== index) return;
+      reveal.current = index;
+      setView(null);
+    }, SAVED_CLOSE_MS);
+    return r;
   };
 
   const doneCount = shown.filter(Boolean).length;
@@ -2079,14 +2048,13 @@ export function Onboarding() {
      store designer, Store link, Products, Delivery options, Wallet). Something still missing to sell: the steps stay, as
      that is where he fixes it. A step still open (its save on its way, or refused) keeps the page until it closes. */
   const sell = useSellReady({ proof: true });
-  const over = doneCount >= TOTAL_TASKS && !!store.slug && !(sell.read && !sell.ok) && view === null;
+  const over = doneCount >= TOTAL_TASKS && !!slug && !(sell.read && !sell.ok) && view === null;
 
-  /* Wait for the saved setup (his phone, from signup) to load before mounting the steps: they copy "store" into their own state once, on mount. */
-  if (!restored) return null;
-
+  /* the steps copy it into their own state once, as they open */
+  const store = useMemo(() => storeOf(opened, here), [opened, here]);
   const stepBody = (i: number) =>
-    i === 0 ? <IdentityStep store={store} onSave={(p) => finish(0, p)} />
-    : i === 1 ? <ServiceStep store={store} onSave={(p) => finish(1, p)} />
+    i === 0 ? <IdentityStep store={store} onSave={(p, then) => finish(0, p, then)} />
+    : i === 1 ? <ServiceStep store={store} onSave={(p, then) => finish(1, p, then)} />
     : i === 2 ? <LinkStep store={store} onSave={(p) => finish(2, p)} />
     : i === 3 ? <ProductStep store={store} onSave={(p) => finish(3, p)} />
     : <ShippingStep store={store} onSave={(p) => finish(4, p)} />;
@@ -2097,7 +2065,7 @@ export function Onboarding() {
 
       <main data-lang-fade className={`mx-auto max-w-[1720px] px-5 py-10 md:px-10 ${TWO_TONE}`}>
         {over ? (
-          <LiveMoment slug={store.slug} />
+          <LiveMoment slug={slug} />
         ) : (
           <>
         <div className="flex items-end justify-between gap-4">
@@ -2148,7 +2116,7 @@ export function Onboarding() {
                     aria-labelledby={`ob-row-${i}`}
                     className="animate-[fadeIn_0.35s_ease] rounded-b-2xl border border-t-0 border-brand bg-card px-4 pb-6 pt-5 sm:px-7 [&>*:first-child]:mt-0"
                   >
-                    <StepSave.Provider value={stepSave}>{stepBody(i)}</StepSave.Provider>
+                    <StepSave.Provider value={{ ...stepSave, why }}>{stepBody(i)}</StepSave.Provider>
                   </div>
                 )}
               </li>

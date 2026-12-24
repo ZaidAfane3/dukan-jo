@@ -11,7 +11,8 @@ import { keepMediaInUse, putMedia, type MediaProblem } from "./media";
 import { syncShopLocked } from "./shops";
 import { shopLock } from "./storeOrders";
 import { planOf, productsIn } from "./plans";
-import { putValue, savedSize, savedValue, savedValues, saveLock } from "./store/values";
+import { productStep } from "./store/rules/setup";
+import { bumpRev, putValue, savedSize, savedValue, savedValues, saveLock } from "./store/values";
 
 /* «استيراد من إنستغرام» / "Import from Instagram" (owner, 15 Dec 2026). A merchant connects his Instagram
    business or creator account with Meta's sign-in (app/api/instagram/connect and /callback, server/instagramLogin.ts),
@@ -545,6 +546,7 @@ export async function importPosts(
       /* the new products' stock, in the stock history (server/reportData.ts) */
       await noteStockMoves(c, accountId, stockMoves(list, [...added.map((a) => a.product), ...list], new Set(added.map((a) => a.product.id))), "import");
       await putValue(c, accountId, "seen-product-last-id", String(last));
+      await productStep(c, { id: accountId }, value);
       if ((await savedSize(c, accountId)) > MAX_TOTAL) {
         await c.query("ROLLBACK");
         for (const r of adding) result.failed.push({ id: r.post.id, why: "too-big" });
@@ -556,6 +558,7 @@ export async function importPosts(
       );
       /* the new pictures are in use from now (server/media.ts keepMediaInUse) */
       await keepMediaInUse(c, accountId, [value]);
+      await bumpRev(c, accountId);
     }
     await c.query("COMMIT");
   } catch (e) {

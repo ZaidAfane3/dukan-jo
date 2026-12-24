@@ -23,7 +23,7 @@ import { useSaveHold } from "./saveHold";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { onServer } from "./merchantApi";
-import { loadSetup } from "./setup";
+import { useKind } from "./store/memory";
 import { storeUrl } from "./siteAddress";
 import { keptOldAddresses, keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
 import { PillGroup } from "./dash/PillGroup";
@@ -696,7 +696,8 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
      in (storefront/pageLanguage.ts, the store's own rule): a store in one language does not have a page with no title in it */
   const isShown = (p: InfoPage) => p.published && shownLangs(storeLang).some((l) => pageMissingIn(p, [l]) === null);
   usePageTitle(`${brandName(lang)} | ${screen === "policies" ? c.policies : c.pagesTab}`);
-  useEffect(() => setLiveSlug(onServer() && storeIsLive() ? loadSetup()?.slug ?? "" : ""), []);
+  const { slug } = useKind("setup").value;
+  useEffect(() => setLiveSlug(onServer() && storeIsLive() ? slug : ""), [slug]);
 
   /* a policy: one of Bastah's three, or his own (while Diwan has his own policies on) */
   const isPol = (p: InfoPage) => !!legalOf(p) || (sw.ownPolicies && p.pol === true);
@@ -1054,7 +1055,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   };
   /* the new order goes to the server now, and he is told once it is kept there (the shared toast stack; not kept: SaveNotice.tsx) */
   const orderKept = () => {
-    void sendNow({ linkAside: true }).then((r) => r === "ok" && toast({ key: "pg-order", title: c.orderSaved }));
+    void sendNow().then((r) => r === "ok" && toast({ key: "pg-order", title: c.orderSaved }));
   };
   const moveMine = (i: number, by: -1 | 1) => {
     const j = i + by;

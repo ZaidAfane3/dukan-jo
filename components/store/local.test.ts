@@ -160,6 +160,22 @@ describe("a guest's store", () => {
     expect(s.kindNow("pause")).toEqual({ on: false, ready: false });
   });
 
+  it("its setup: a field, the link and a finished step are changed as a merchant's are, and nothing is sent", async () => {
+    const s = await browser({ kept: { "seen-setup": JSON.stringify({ name: "Olive", phone: "0791234567", pickup: true, pays: ["cash"] }) } });
+    const { linkOp, STEP, stepOp } = await import("./setup");
+    const { loadSetup, stepDoneHere } = await import("../setup");
+    await s.ready("setup");
+    const was = s.kindNow("setup")!;
+    expect(await s.change("setup", was, { ...was, name: "Green", delivery: { pickup: false, shipping: null } }, { also: [stepOp(1)] })).toEqual({ result: "ok", data: {} });
+    expect(await s.send([linkOp("", "green")])).toEqual({ result: "ok", data: {} });
+    /* the steps the server finishes for a merchant: the first product and the first design */
+    stepDoneHere(STEP.product);
+    stepDoneHere(STEP.design);
+    await s.reload();
+    expect(JSON.parse(win.localStorage.kept.get("seen-setup")!)).toMatchObject({ name: "Green", slug: "green", pickup: false, shipping: null, pays: ["cash"], done: [true, false, true, true, false, true] });
+    expect(loadSetup()).toMatchObject({ name: "Green", slug: "green", done: [true, false, true, true, false, true] });
+  });
+
   it("is never carried to an account that signs in", async () => {
     const s = await browser({ kept: { "seen-goal": "70" } });
     await s.reload();

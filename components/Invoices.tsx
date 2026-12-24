@@ -9,7 +9,6 @@ import { pickPicture } from "./designer/image";
 import { PictureDrop } from "./FileDrop";
 import { imageRules, uploadProblemFor, type UploadProblem } from "./safe";
 import { cleanInvoice, taxNumber } from "./records";
-import { loadSetup } from "./setup";
 import { dropUndos, offerUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
@@ -191,7 +190,8 @@ export function Invoices() {
 
   const [saved, setSaved] = useState<InvoiceSettings>(defaultInvoice);
   const [s, setS] = useState<InvoiceSettings>(defaultInvoice);
-  const [store, setStore] = useState("");
+  const setup = useKind("setup");
+  const store = setup.value.name;
   const kind = useKind("invoice");
   /* the settings are on the form (the ones he saw when he started changing them are `saved`) */
   const [ready, setReady] = useState(false);
@@ -211,10 +211,6 @@ export function Invoices() {
 
   usePageTitle(`${brandName(lang)} | ${c.title}`);
 
-  useEffect(() => {
-    setStore(loadSetup()?.name ?? "");
-  }, []);
-
   const dirty = ready && JSON.stringify(s) !== JSON.stringify(saved);
   const dirtyNow = useRef(dirty);
   dirtyNow.current = dirty;
@@ -231,7 +227,7 @@ export function Invoices() {
   /* the sample's return line says his days */
   const returnDays = useReturnDays();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const sample = useMemo(() => (ready ? sampleSheet(s.invoiceLang) : null), [ready, s.invoiceLang, returnDays]);
+  const sample = useMemo(() => (ready ? sampleSheet(s.invoiceLang) : null), [ready, s.invoiceLang, returnDays, setup]);
 
   /* only this page can put its settings back: its undo goes when it closes */
   useEffect(() => () => dropUndos("invoices"), []);

@@ -11,6 +11,7 @@ import { salesRanks, type PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import { pageOpensIn } from "./pageLanguage";
 import { useProofs } from "../proofStatus";
+import { useKind } from "../store/memory";
 import type { ReturnDays } from "../returnsPromise";
 import { useReturnDays } from "../storeReturnsNow";
 import type { SectionConfig } from "./config";
@@ -259,7 +260,7 @@ export { categoriesOf, inCategory, matchCategory } from "./categories";
    StoreShownIn). Exported for its tests. */
 export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"], shownIn: Lang = lang, /* his own preview: his return days now (storeReturnsNow.ts) */ ownDays?: ReturnDays): StoreData {
   const returnDays: ReturnDays = visitor ? (visitor.returns ? visitor.returnDays : null) : ownDays;
-  const setup = visitor ? visitor.setup : read<{ name?: string; description?: string; descriptionEn?: string; color?: string; phone?: string; whatsapp?: string; slug?: string; logo?: string; pickup?: unknown }>("seen-setup");
+  const setup = visitor ? visitor.setup : loadSetup();
   /* Only products with a real id, each id once (a damaged list must not break the store or sell twice) */
   const seen = new Set<number>();
   const list = visitor ? visitor.products.filter((p): p is Record<string, unknown> => !!p && typeof p === "object") : savedList("seen-products");
@@ -339,16 +340,16 @@ export function buildStoreData(lang: Lang, sample: boolean, visitor: PublicStore
     pickup: setup?.pickup === true,
     /* read through the setup's own checks (a fee that is not a valid amount is dropped: the store confirms it) */
     ownFee: (() => {
-      const ship = visitor ? visitor.setup.shipping : loadSetup()?.shipping;
+      const ship = setup?.shipping;
       return ship?.mode === "own" ? ship.fee ?? "ask" : null;
     })(),
-    ownCities: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.cities,
-    freeSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.free,
-    ownOptions: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.options,
+    ownCities: setup?.shipping?.cities,
+    freeSpeeds: setup?.shipping?.free,
+    ownOptions: setup?.shipping?.options,
     /* his own preview goes by the same rule as its checkout: no choice saved, no home delivery (checkoutShipMode) */
     shipMode: visitor ? visitor.setup.shipping?.mode ?? null : checkoutShipMode(loadSetup()),
     ...(() => {
-      const pays = visitor ? visitor.setup.pays : loadSetup()?.pays;
+      const pays = setup?.pays;
       return pays ? { pays } : {};
     })(),
     ...(visitor ? { ratings: cleanRatings(visitor.ratings) } : {}),
@@ -378,6 +379,8 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
   const coloursOn = platform.product_colours?.on !== false;
   /* his return settings, for what his own preview promises */
   const returnDays = useReturnDays(!visitor);
+  /* his setup: the store is built again when it comes or changes */
+  const setup = useKind("setup", !visitor && !staffStorePage());
   /* The public store has its data at once, from what the server sent: the server draws the store's products in the
      page's first HTML, and the browser's first drawing is the same, so a visitor sees the products before the page's
      code has even run. Everywhere else it is read from this browser's storage once the page is in the browser. */
@@ -398,7 +401,7 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
     const onStorage = () => setData(buildStoreData(lang, sample, null, undefined, shownIn, returnDays));
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [lang, sample, visitor, legal, coloursOn, shownIn, returnDays]);
+  }, [lang, sample, visitor, legal, coloursOn, shownIn, returnDays, setup]);
   /* His own courier is offered on the live store only once Bastah approved its proof (server/publicStore.ts): his own
      preview (the designer, the dashboard's view of the store) goes by the same rule, so it never promises a delivery
      the live store hides. Until the server answered, it shows what is saved. */

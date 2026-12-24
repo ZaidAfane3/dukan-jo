@@ -10,7 +10,7 @@ import { demoActive } from "./demoSandbox";
 import { orderStatusName, ordersCopy, type StatusKey } from "./ordersContent";
 import { payWord } from "./orderWords";
 import { noticeWay, type NoticeWay } from "./orderNoticeRules";
-import { defaultStoreName, loadSetup } from "./setup";
+import { defaultStoreName } from "./setup";
 import { rowIcons } from "./setupIcons";
 import { LaunchRibbon, RIBBON_CUT_MS } from "./LaunchRibbon";
 import { shipServes, usePublicSettings } from "./platformPublic";
@@ -196,11 +196,12 @@ export function Dashboard() {
   const [updated, setUpdated] = useState<Record<string, string>>({});
   /* a refresh of the summary grows its bars again */
   const [replay, setReplay] = useState(0);
-  const [name, setName] = useState("");
-  const [done, setDone] = useState<boolean[]>(() => Array(TOTAL_TASKS).fill(false));
+  /* the store's setup: `setupRead` once it is known (until then neither the setup card nor the live card shows, so neither
+     flashes) */
+  const setup = useKind("setup");
+  const setupRead = setup.state === "ready";
+  const { name, done, slug } = setup.value;
   const doneCount = done.filter(Boolean).length;
-  /* the saved setup was read (until then neither the setup card nor the live card shows, so neither flashes) */
-  const [setupRead, setSetupRead] = useState(false);
   /* the last task was finished while the launch bar was on screen: the bar stays while its ribbon is cut, then goes, as
      it always did at 6 of 6 (LaunchRibbon.tsx RIBBON_CUT_MS). Decided as the page draws (not in an effect), so the bar
      is never taken away for a frame and drawn again already cut. A page opened at 6 of 6 has no bar, as before. */
@@ -212,8 +213,6 @@ export function Dashboard() {
     if (ribbonShows) setCutHold(false);
     else if (ribbonWas.shown && doneCount === TOTAL_TASKS) setCutHold(true);
   }
-  /* his store's link, once the setup gave it one */
-  const [slug, setSlug] = useState("");
   const pause = useKind("pause");
   const shut = pause.state === "ready" && pause.value.on && storeIsLive();
   /* closed since the setup ended, never opened (maintenance.ts `ready`): the banner above the date with «افتح متجرك» */
@@ -222,7 +221,8 @@ export function Dashboard() {
   const [opening, setOpening] = useState(false);
   const [openFailed, setOpenFailed] = useState(false);
   /* what customers can't do yet: order delivery (no delivery choice: safeOrder storeDelivery, while pickup is on) */
-  const [noShipping, setNoShipping] = useState(false);
+  const { shipping } = setup.value.delivery;
+  const noShipping = !shipping;
   /* whether the store can sell (safeOrder readyToSell: a way to pay that is on, and pickup or a valid delivery choice),
      and whether customers can see it now (its design saved, not taken offline). His own courier counts once Bastah
      approved its proof, as on the server (useSellReady proof), so the list says when that is what is missing. */
@@ -234,7 +234,7 @@ export function Dashboard() {
   const paused = shut && published;
   /* his Bastah Ship pickup city as saved ("" when he does not use Bastah Ship): a city Diwan took off the list is said here
      too, not only on Delivery options (the bell tells him once) */
-  const [shipCity, setShipCity] = useState("");
+  const shipCity = shipping?.mode === "seen" ? shipping.city : "";
   const platform = usePublicSettings();
   /* Diwan's switches for this page (platform setting home_options): his own goal colour, the change badges */
   const options = platform.home_options;
@@ -282,15 +282,6 @@ export function Dashboard() {
   usePageTitle(`${brandName(lang)} | ${h.pageTitle}`);
 
   useEffect(() => {
-    const s = loadSetup();
-    setNoShipping(!s?.shipping);
-    setShipCity(s?.shipping?.mode === "seen" ? s.shipping.city : "");
-    if (s) {
-      setName(s.name);
-      setDone(Array.from({ length: TOTAL_TASKS }, (_, i) => s.done[i] === true));
-      setSlug(s.slug ?? "");
-    }
-    setSetupRead(true);
     /* In the platform tour the home page counts the made-up store's own orders, visitors and carts (demoData.ts, read
        through the same hooks as a real store's), so its figures agree with the Orders, Reports and carts pages */
     if (demoActive()) {
@@ -303,21 +294,6 @@ export function Dashboard() {
       }
     }
     setNow(new Date());
-  }, []);
-
-  /* the setup steps read again when they change (a step finished in another tab, or the product step ticked by a product
-     he added: setup.ts loadSetup), so the setup card and "steps left" follow at once */
-  useEffect(() => {
-    const again = () => {
-      const s = loadSetup();
-      if (s) setDone((d) => (d.every((v, i) => v === (s.done[i] === true)) ? d : Array.from({ length: TOTAL_TASKS }, (_, i) => s.done[i] === true)));
-    };
-    window.addEventListener("seen-setup", again);
-    window.addEventListener("storage", again);
-    return () => {
-      window.removeEventListener("seen-setup", again);
-      window.removeEventListener("storage", again);
-    };
   }, []);
 
   /* the launch bar goes once the ribbon's cut has played */

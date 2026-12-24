@@ -1,13 +1,14 @@
-/* What he has filled in during setup, kept in this browser so the
-   home page can greet him by store name and show how far along he is.
-   Nothing is sent anywhere, and uploaded files are never stored. */
+/* What he has filled in during setup, and the rest of his store's own settings, as the pages read them. It is one of the
+   store's kinds (store/setup.ts): the server has it, and a page changes it through store/memory.ts. */
 
 import { cleanProfile, cleanSetup, savedPhone } from "./safeAccount";
 import { nextProductId } from "./productIds";
 import { cleanProduct, money, parseList, productProblems, type Product } from "./records";
 import { kindHasSizes, kindShips, type OwnSpeed, type ProductKind, type SizeStock } from "./safeOrder";
-import { demoActive } from "./demoSandbox";
+import { demoActive, signedInAs } from "./demoSandbox";
 import { staffStorePage } from "./staffStore";
+import { kindNow } from "./store/now";
+import { flatSetup, setupKind, withStep } from "./store/setup";
 
 export type SavedSetup = {
   name: string;
@@ -22,7 +23,7 @@ export type SavedSetup = {
   slug: string;
   done: boolean[];
   pickup?: boolean;
-  /* The store logo he uploaded in setup, shrunk to a small data URL kept in this browser */
+  /* The store logo he uploaded in setup: its address on Bastah's server (a guest's: a small data URL) */
   logo?: string;
   /* `quantity`: how many are for sale; left out when the stock is unlimited */
   /* `image`: its cropped picture (a small data URL); `id`: the product it became in the product list */
@@ -46,8 +47,6 @@ export type SavedSetup = {
 };
 
 const KEY = "seen-setup";
-/** The key the setup is kept under (serverSync saveNow sends it on its own) */
-export const SETUP_KEY = KEY;
 
 /* The name he signed up with, kept for this browser session by the sign-up page. */
 export function accountName(): string {
@@ -75,7 +74,8 @@ export function accountPhone(): string {
   }
 }
 
-function readSetup(): SavedSetup | null {
+/* a guest's and the tour's: in this browser only */
+function readHere(): SavedSetup | null {
   try {
     const raw = localStorage.getItem(KEY);
     /* anything can be written into this browser storage: a wrong or missing field becomes a safe empty one */
@@ -85,58 +85,25 @@ function readSetup(): SavedSetup | null {
   }
 }
 
-/** The setup step "Add your first product" (Onboarding's 4th task), by its number (1 to SETUP_STEPS) */
-export const PRODUCT_STEP = 4;
-
-/** Whether he has a product of his own in his product list, however it got there (the Products page, an Instagram
-    import, the setup's own step). In the bin or deleted doesn't count, nor the tour's made-up products. */
-export function hasOwnProduct(): boolean {
-  if (demoActive()) return false;
+/* A step a guest finished outside the setup page is marked done in his own copy, as the server does for a merchant: the
+   first product he adds (the product step), his first design (the design step). Like every setup step, once done it stays
+   done. */
+export function stepDoneHere(step: number) {
+  if (demoActive() || signedInAs()) return;
   try {
-    return parseList(localStorage.getItem(PRODUCTS_KEY), cleanProduct).some((p) => !p.deletedAt);
+    localStorage.setItem(KEY, setupKind.write(withStep(setupKind.read(readHere()), step)));
   } catch {
-    return false;
+    /* no room, or storage blocked */
   }
 }
 
-/* The one rule for the product step (owner, 16 Dec 2026): it is done once he has a product of his own, wherever he
-   added it, not only one added inside the setup screen. Like every setup step, once done it stays done: deleting his
-   products later never takes it back. Every page reads the steps through loadSetup, so the home page's list, "setup
-   steps left" (ReadyToSell), the designer's Save and the setup page all agree; the mark is also written into the saved
-   setup (a moment later, never while a page is drawing), so the server's own check before a store opens (app/api/store
-   PUT "not-ready") sees it too. */
-const withProductStep = (s: SavedSetup): SavedSetup => {
-  const i = PRODUCT_STEP - 1;
-  if (s.done.length <= i || s.done[i] === true || !hasOwnProduct()) return s;
-  keepProductStep();
-  return { ...s, done: s.done.map((d, n) => (n === i ? true : d)) };
-};
-let keeping = false;
-function keepProductStep() {
-  if (keeping || typeof window === "undefined") return;
-  keeping = true;
-  window.setTimeout(() => {
-    keeping = false;
-    const s = readSetup();
-    if (!s || s.done[PRODUCT_STEP - 1] === true || !hasOwnProduct()) return;
-    /* no room for it: not tried again on this page (each try would say so) */
-    keeping = !saveSetup({ ...s, done: s.done.map((d, n) => (n === PRODUCT_STEP - 1 ? true : d)) });
-  }, 0);
-}
-
+/** The setup as this page knows it. Null: not known yet, or there is none (a page that waits for it: useKind("setup")). */
 export function loadSetup(): SavedSetup | null {
   /* Bastah's own design (the starter template, a Diwan theme): never the setup of the merchant signed in here */
   if (staffStorePage()) return null;
-  const s = readSetup();
-  return s ? withProductStep(s) : null;
-}
-
-/** After his product list changed (a product saved on the Products page, an Instagram import): the product step is
-    marked done when it now has one of his own, and the pages showing his steps (the account menu's switch, "setup steps
-    left") hear it at once ("seen-setup") */
-export function checkProductStep() {
-  const s = readSetup();
-  if (s) withProductStep(s);
+  if (demoActive() || !signedInAs()) return readHere();
+  const s = kindNow("setup");
+  return s && flatSetup(s);
 }
 
 /** The setup step's product, as the step fills its fields. `colours`: the product in the list has colours (added on the
@@ -229,15 +196,4 @@ export function setupProductSaver(opened: (SetupProduct & { id?: number }) | nul
     if (id) last = { ...p, id };
     return last?.id;
   };
-}
-
-/** False when this browser could not keep it (its storage is full, which it says itself: serverSync.ts storageFull) */
-export function saveSetup(setup: SavedSetup): boolean {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(cleanSetup(setup, setup.done.length) ?? setup));
-    window.dispatchEvent(new Event("seen-setup"));
-    return true;
-  } catch {
-    return false;
-  }
 }

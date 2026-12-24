@@ -102,7 +102,7 @@ it("no page keeps a kind in the browser itself", () => {
   const consts: Record<string, string> = { MAINTENANCE_KEY, INVOICE_KEY, STORE_QR_KEY };
   const names = [...KIND_KEYS.map((k) => `["'\`]${k}["'\`]`), ...Object.keys(consts).filter((c) => KIND_KEYS.includes(consts[c]))].join("|");
   /* localStorage or the engine's own calls, with one of the names as the first thing given */
-  const uses = new RegExp(`\\b(getItem|setItem|removeItem|saveNow|saveNowWhy|accountValue|restoreAccountValue|replaceAccountValue|queueSave|takeServerCopy)\\(\\s*(${names})`);
+  const uses = new RegExp(`\\b(getItem|setItem|removeItem|accountValue|restoreAccountValue|replaceAccountValue|queueSave|takeServerCopy)\\(\\s*(${names})`);
   expect(uses.test('localStorage.setItem("seen-goal", x)') && uses.test("loadX(localStorage.getItem(INVOICE_KEY))")).toBe(true);
   const found = files.filter((f) => {
     try {

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "./Prefs";
-import { loadSetup } from "./setup";
+import { useKind } from "./store/memory";
 import { StorefrontTheme } from "./storefront/StorefrontTheme";
 import { DEFAULT_THEME_ID, lookOf, onHisStore, previewProducts, themeAddress, type ThemeInfo } from "./themes";
 import { storeAddress } from "./siteAddress";
@@ -50,10 +50,8 @@ export function ThemePreview({
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(380);
   /* The address of the merchant's own store: his store link (every store lives at Bastah's address) */
-  const [address, setAddress] = useState("");
-  useEffect(() => {
-    setAddress(storeAddress(sample ? themeAddress(theme.id) : loadSetup()?.slug || "your-store"));
-  }, [sample, theme.id]);
+  const setup = useKind("setup", !sample);
+  const address = sample ? storeAddress(themeAddress(theme.id)) : setup.state === "ready" ? storeAddress(setup.value.slug || "your-store") : "";
 
   /* React 18 does not know the inert attribute yet, so it is set by hand */
   const inertRef = useRef<HTMLDivElement>(null);
