@@ -41,7 +41,7 @@ vi.mock("./searchSources", async (real) => ({ ...(await real<object>()), useStor
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("framer-motion", async (real) => ({ ...(await real<object>()), useMotionValue: () => ({ set: () => {} }), useReducedMotion: () => true }));
 vi.stubGlobal("window", Object.assign(new EventTarget(), { location: new URL("https://x.test/marketing/discounts"), history: { replaceState: () => {} }, scrollTo: () => {}, setTimeout, clearTimeout, matchMedia: () => Object.assign(new EventTarget(), { matches: true }) }));
-vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }));
+vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible", querySelector: () => null }));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 vi.stubGlobal("requestAnimationFrame", () => 0);
 

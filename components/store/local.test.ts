@@ -198,8 +198,8 @@ describe("the orders he keeps himself, with no server", () => {
   const cart = { name: "Sara Ali", phone: "0791112223", email: "", fulfil: "pickup", city: "", address: "", note: "", deliveryNote: "", pay: "cash", lines: [{ id: 1, qty: 2, sample: { name: "Oud", price: 10, cats: [] } }] };
   const stock = () => JSON.parse(guest.get("seen-products")!)[0].quantity as number;
   const move = (id: number, from: string, to: string) => ({ op: "move" as const, kind: "orders" as const, id: String(id), moves: [{ id, from, to }] });
-  async function opened(more: Record<string, string> = {}) {
-    const s = await browser({ guest: { ...kept, "seen-setup": JSON.stringify(setup), ...more } });
+  async function opened(more: Record<string, string> = {}, beside: Record<string, string> = {}) {
+    const s = await browser({ guest: { ...kept, "seen-setup": JSON.stringify(setup), ...more }, kept: beside });
     s.useKind("orders");
     await settle();
     const { placeInPreview, tempId } = await import("../storefront/previewCheckout");
@@ -247,7 +247,7 @@ describe("the orders he keeps himself, with no server", () => {
   it("one added by hand keeps a tax rate only once Bastah's settings were heard, never one from an old copy", async () => {
     const { SALES_TAX_DEFAULTS } = await import("../diwan/platformSettings");
     const tax = (standard: number) => ({ sales_tax: { rates: [standard, 0], standard } });
-    const { s, tempId } = await opened({ "bastah-platform": JSON.stringify(tax(400)), "seen-invoice": JSON.stringify({ taxOn: true, taxNumber: "12345678" }) });
+    const { s, tempId } = await opened({ "seen-invoice": JSON.stringify({ taxOn: true, taxNumber: "12345678" }) }, { "bastah-platform": JSON.stringify(tax(400)) });
     const add = async () => {
       const r = await s.send([{ op: "add", kind: "orders", id: tempId(), value: { customer: "Ali Ahmad", phone: "0791234567", way: "pickup", pay: "cash", lines: [{ id: 1, qty: 1 }] }, expect: 10 } as never]);
       expect(r.result).toBe("ok");
