@@ -25,8 +25,8 @@ vi.mock("./orderEmailData", () => ({ orderForEmail: async () => ({ ...order(who.
 const { orderReceivedSoon, orderNoticeSoon } = await import("./orderNotices");
 
 const order = (name: string): ReceiptOrder => ({ number: 7, store: "Shop", name, at: new Date("2026-12-20T10:00:00Z"), items: [{ name: "Oud", qty: 1, price: 10 }], subtotal: 10, discount: 0, delivery: 0, total: 10, pay: "cash", fulfil: "delivery" });
-const LINKS = ["evil.example/gift", "https://evil.example", "evil.co", "EVIL.EXAMPLE.", "evil．example", "evil。example", "me@evil", "0791234567", "٠٧٩١٢٣٤٥٦٧", "079-12-34", "1.1.1.1", "د.evil.co", "شبكة.موقع", "a:b", "a\\b"];
-const NAMES = ["Sara", "سارة", "Dr.", "د.", "M.A.", "د.محمد", "أ.د.سارة", "Jean-Luc", "O'Neil", "Sara2020", "J."];
+const LINKS = ["evil.example/gift", "https://evil.example", "evil.co", "EVIL.EXAMPLE.", "evil．example", "evil。example", "me@evil", "0791234567", "٠٧٩١٢٣٤٥٦٧", "079-12-34", "1.1.1.1", "د.evil.co", "شبكة.موقع", "شبكة.موقع/هدية", "هدية/شبكة.موقع", "م/evil.co", "م/٠٧٩١٢٣٤", "۰۷۹/۱۲۳", "//موقع", "a/b", "a:b", "a\\b"];
+const NAMES = ["Sara", "سارة", "Dr.", "د.", "M.A.", "د.محمد", "أ.د.سارة", "د.مُحمد", "آ.ليلى", "م/أحمد", "أ/سارة", "د/محمد", "أ.د/سارة", "ام/احمد", "السيد/مُحمد", "Jean-Luc", "O'Neil", "Sara2020", "J."];
 
 describe("the first name in an email", () => {
   it.each(LINKS)("%s is left out", (w) => expect(firstName(`${w} Ali`)).toBe(""));

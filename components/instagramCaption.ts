@@ -75,11 +75,17 @@ const BEFORE_OTHER = new RegExp(
 const BEFORE_DELIVERY = new RegExp(`(?:^|[^\\p{L}])(\\p{L}*${H})(?:و?(?:ال|لل)?(?:توصيل|شحن)|delivery|shipping)([^\\d\\r\\n.،,|!]{0,30})$`, "iu");
 const WITH_PRICE = /شامل|مع|مجان|سعر|بدون|including|includes|incl|with|free|price|only/iu;
 
+/* how many letters on each side of an amount say what it is: more than any of the patterns above reads. Each amount is
+   then little work, however long the caption and however many amounts are in it */
+const NEAR = 80;
+
 /* whether the amount of this match may be something other than the price */
 function doubted(text: string, m: RegExpMatchArray): boolean {
   const start = m.index ?? 0;
-  const line = text.slice(text.lastIndexOf("\n", start - 1) + 1, start);
-  const after = text.slice(start + m[0].length);
+  const before = text.slice(Math.max(0, start - NEAR), start);
+  const line = before.slice(before.lastIndexOf("\n") + 1);
+  const end = start + m[0].length;
+  const after = text.slice(end, end + NEAR);
   const raw = priceAmount(m);
   if (UNSURE.test(raw) || AFTER_ANY.test(after) || AFTER_FEE.test(after)) return true;
   if (m[1] !== undefined) return /\d$/.test(m[0]) && AFTER_BARE.test(after);
@@ -137,13 +143,11 @@ export function doubtfulPrice(caption: string): boolean {
    («١٥،٢٠،٢٥», «١٠،١٥»): it stays a «،», and AMOUNT reads no price out of such a run. A run of spaces is one space: the
    patterns try every split of a run, so a caption full of spaces would hold the server (200 posts are read in one go) */
 const DIGIT = "[\\d٠-٩۰-۹]";
+const ARABIC_COMMA = new RegExp(`(?<=${DIGIT})[،٬](?=${DIGIT})`, "g");
+const THREE_DIGITS = new RegExp(`^${DIGIT}{3}(?!${DIGIT})`);
 const oneSpace = (s: string) => s.replace(/[^\S\r\n]+/g, " ");
 const plain = (s: string) =>
-  latin(
-    oneSpace(s).replace(new RegExp(`(?<=${DIGIT})[،٬](?=${DIGIT})`, "g"), (_, at: number, all: string) =>
-      new RegExp(`^${DIGIT}{3}(?!${DIGIT})`).test(all.slice(at + 1)) ? "," : "،",
-    ),
-  );
+  latin(oneSpace(s).replace(ARABIC_COMMA, (_, at: number, all: string) => (THREE_DIGITS.test(all.slice(at + 1, at + 5)) ? "," : "،")));
 
 /** The price the caption gives, when it gives one clearly: every amount written as a price is the same one. Two
     different ones ("was 20 JD, now 15 JD"), none, one Bastah does not accept, one that may be dinars or fils ("2,500
@@ -156,8 +160,9 @@ export function captionPrice(caption: string): number | null {
     if (doubted(text, m)) return null;
     const n = amountOf(priceAmount(m));
     if (n !== null && n > 0) found.add(n);
+    if (found.size > 1) return null;
   }
-  return found.size === 1 ? [...found][0] : null;
+  return [...found][0] ?? null;
 }
 
 /* a line as a name: no hashtags, no emoji, no separators left hanging at its ends, and no price written in it when the
@@ -190,6 +195,7 @@ export function productFromCaption(caption: string): { name: string; description
   const price = captionPrice(text);
   let name = "";
   for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
     const n = nameOf(lines[i], price !== null);
     if (visibleLength(n) < 2) continue;
     name = shorten(n, IG_NAME_MAX);

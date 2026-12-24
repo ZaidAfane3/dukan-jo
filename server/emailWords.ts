@@ -85,10 +85,11 @@ const line = (s: unknown, max = 200) => {
 };
 
 /* a word a mail app may turn into a link or a number to call: a web or email address, or five digits or more. A dot
-   counts when two letters or a digit follow it ("shop.com", not "Dr." nor "M.A."); the dots of an Arabic title are no
-   address («د.محمد», «أ.د.سارة») */
+   counts when two letters or a digit follow it ("shop.com", not "Dr." nor "M.A."). An Arabic title is no address when
+   everything after it is Arabic letters: one letter and a dot («د.محمد», «أ.د.سارة») or any word and a slash
+   («م/أحمد», «السيد/محمد»). A longer word and a dot may be one («شبكة.موقع») */
 const LINK_WORD = /[/\\:@。]|\.(?:\p{L}\p{M}*\p{L}|\p{Nd})|(?:\p{Nd}\P{Nd}*){5}/u;
-const ARABIC_TITLE = /^(?:[أادم]\.)+(?=[\p{Script=Arabic}،]+$)/u;
+const ARABIC_TITLE = /^(?:[أإآادم]\.|(?:(?!\p{Nd})[\p{Script=Arabic}\p{M}])+\/)+(?=[\p{Script=Arabic}\p{M}،]+$)/u;
 
 /** A customer's first name as every email writes it: the first word of what was typed at checkout, at most 40 letters.
     Anyone can type anything there, and the email goes to an address nobody checked, so a word that may become a link is

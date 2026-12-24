@@ -1,9 +1,9 @@
 /* scripts/after-restore.mjs, run as a person runs it, on a real Postgres. It makes and drops a database of its own beside
    DATABASE_URL's, so it runs only with LOCAL_PG=1 and a DATABASE_URL given in the environment (never read from
    .env.local) of a database on this computer whose name ends in _test. */
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const given = process.env.DATABASE_URL ?? "";
 const ok = (() => {
@@ -27,10 +27,17 @@ describe.skipIf(!ok)("after a restore", () => {
       await c.end();
     }
   }
-  const script = (...args: string[]) => {
-    const r = spawnSync(process.execPath, [path.resolve(__dirname, "../scripts/after-restore.mjs"), ...args], { env: { ...process.env, DATABASE_URL: at(own) }, encoding: "utf8" });
-    return { code: r.status, out: r.stdout, err: r.stderr };
-  };
+  /* `said`: called with everything it said so far, each time it says more */
+  const script = (args: string[], said?: (out: string) => void) =>
+    new Promise<{ code: number | null; out: string; err: string }>((done, failed) => {
+      const p = spawn(process.execPath, [path.resolve(__dirname, "../scripts/after-restore.mjs"), ...args], { env: { ...process.env, DATABASE_URL: at(own) } });
+      let out = "";
+      let err = "";
+      p.stdout.setEncoding("utf8").on("data", (d: string) => ((out += d), said?.(out)));
+      p.stderr.setEncoding("utf8").on("data", (d: string) => (err += d));
+      p.on("error", failed);
+      p.on("close", (code) => done({ code, out, err }));
+    });
   const SIGNINS = ["sessions", "shopper_sessions", "staff_sessions", "staff_devices", "staff_signins", "email_codes", "password_resets", "signup_pending"];
   /* everything the script may change, as text */
   const state = async () => {
@@ -75,7 +82,7 @@ describe.skipIf(!ok)("after a restore", () => {
 
   it("on its own it only says what it would do, and what to check by hand", async () => {
     const before = await state();
-    const r = script();
+    const r = await script([]);
     expect(r.code, r.err).toBe(0);
     expect(r.out).toContain("Nothing was written");
     expect(r.out).toContain(`Database "${own}": 2 accounts`);
@@ -87,18 +94,55 @@ describe.skipIf(!ok)("after a restore", () => {
 
   it("refuses a wrong option, and to write while the app is connected", async () => {
     const before = await state();
-    expect(script("--wrtie").code).toBe(2);
+    expect((await script(["--wrtie"])).code).toBe(2);
     const app = new (await import("pg")).Client({ connectionString: at(own) });
     await app.connect();
-    const r = script("--write");
+    const r = await script(["--write"]);
     await app.end();
     expect(r.code).toBe(1);
     expect(r.err).toContain("stop the app first");
     expect(await state()).toBe(before);
   }, 60_000);
 
+  it("refuses while the app runs on a quiet site: its pool closed its idle connections, and its next sweep opens one", async () => {
+    const before = await state();
+    const app = new (await import("pg")).Pool({ connectionString: at(own), idleTimeoutMillis: 5_000 });
+    let sweep: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await app.query("SELECT 1");
+      await vi.waitFor(() => expect(app.totalCount).toBe(0), { timeout: 20_000 });
+      sweep = setTimeout(() => void app.query("SELECT 1").catch(() => {}), 12_000);
+      const r = await script(["--write"]);
+      expect(r.code, r.out).toBe(1);
+      expect(r.err).toContain("stop the app first");
+      expect(await state()).toBe(before);
+    } finally {
+      clearTimeout(sweep);
+      await app.end();
+    }
+  }, 120_000);
+
+  it("writes nothing when the app comes while the changes are made", async () => {
+    const before = await state();
+    await sql(`CREATE FUNCTION slowly() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(4); RETURN NULL; END $$;
+      CREATE TRIGGER slowly BEFORE DELETE ON signup_pending FOR EACH STATEMENT EXECUTE FUNCTION slowly()`);
+    const app = new (await import("pg")).Client({ connectionString: at(own) });
+    let came: Promise<unknown> | undefined;
+    const r = await script(["--write"], (out) => {
+      if (out.includes("password reset codes dropped")) came ??= app.connect();
+    });
+    await came;
+    await app.end();
+    await sql(`DROP TRIGGER slowly ON signup_pending; DROP FUNCTION slowly()`);
+    expect(r.code, r.out).toBe(1);
+    expect(r.err).toContain("nothing was written: 1 other connections are open");
+    expect(await state()).toBe(before);
+  }, 150_000);
+
   it("--write: nothing is left to send twice and everyone is signed out", async () => {
-    const r = script("--write");
+    /* the database's own "is it up" check comes and goes meanwhile (docker-compose.yml): it is not the app */
+    const up = setInterval(() => void sql("SELECT 1").catch(() => {}), 5_000);
+    const r = await script(["--write"]).finally(() => clearInterval(up));
     expect(r.code, r.err).toBe(0);
     expect(r.out).toContain("Written.");
     expect(await sql(`SELECT id::int, status, note, sent, skipped, finished_at IS NOT NULL AS ended FROM store_campaigns ORDER BY id`)).toEqual([
@@ -114,5 +158,5 @@ describe.skipIf(!ok)("after a restore", () => {
     for (const t of SIGNINS) expect(await sql(`SELECT 1 FROM ${t}`), t).toEqual([]);
     /* people and stores are as they were */
     expect(await sql(`SELECT (SELECT count(*)::int FROM accounts) AS a, (SELECT count(*)::int FROM shopper_accounts) AS s, (SELECT count(*)::int FROM staff) AS t`)).toEqual([{ a: 2, s: 1, t: 2 }]);
-  }, 60_000);
+  }, 150_000);
 });

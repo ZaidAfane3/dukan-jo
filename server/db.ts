@@ -119,11 +119,17 @@ const pool = (g.dukkanPool ??= (() => {
 /* DATABASE_MUST_HAVE_DATA=on (off when not set): this server's database already has accounts, so one without any is a
    lost disk or a wrong address, never a new installation. Nothing is made in it then: every request fails as when the
    database can't be reached, the health check answers 503 (app/api/health), and the log says why, once. It is looked at
-   again on each request, so a database put back is used without a restart. */
-async function stopOnEmpty(): Promise<void> {
+   when the app sets itself up (setUp) and on every health check, so a database that comes back empty while the app runs
+   is noticed too. From then on each request looks again, so a database put back is set up and used without a restart. */
+export async function stopOnEmpty(): Promise<void> {
   if (process.env.DATABASE_MUST_HAVE_DATA?.trim().toLowerCase() !== "on") return;
   const { rows } = await pool.query(`SELECT to_regclass('accounts') IS NOT NULL AS made`);
-  if (rows[0]?.made && (await pool.query(`SELECT 1 FROM accounts LIMIT 1`)).rows.length) return;
+  if (rows[0]?.made && (await pool.query(`SELECT 1 FROM accounts LIMIT 1`)).rows.length) {
+    g.dukkanEmptySaid = false;
+    return;
+  }
+  /* what was set up is gone: the next request starts over (db below) */
+  g.dukkanReady = undefined;
   if (!g.dukkanEmptySaid)
     console.error(
       "[db] REFUSING TO START ON AN EMPTY DATABASE: DATABASE_MUST_HAVE_DATA is on and there is no account in it (a lost disk or a wrong address?). " +

@@ -65,4 +65,24 @@ describe.skipIf(!ok)("a database that must have data", () => {
     await outside(own, `INSERT INTO accounts (name, email, phone, password_hash) VALUES ('T', 'a@example.test', '1', 'none')`);
     expect(await health()).toBe(200);
   }, 60_000);
+
+  it("the database comes back empty while the app runs: closed, the log says so once, and open again with the data back", async () => {
+    vi.stubEnv("DATABASE_MUST_HAVE_DATA", "on");
+    const running = async () => (await (await import("@/app/api/health/route")).GET()).status;
+    const account = `INSERT INTO accounts (name, email, phone, password_hash) VALUES ('T', 'a@example.test', '1', 'none')`;
+    expect(await running()).toBe(200);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await outside("postgres", `DROP DATABASE ${own} WITH (FORCE)`);
+    await outside("postgres", `CREATE DATABASE ${own}`);
+    /* the connections the drop closed are out of the pool */
+    await vi.waitFor(() => expect(g.dukkanPool?.totalCount).toBe(0), { timeout: 10_000 });
+    for (let i = 0; i < 3; i++) expect(await running()).toBe(503);
+    expect(await tables()).toBe(0);
+    expect(log.mock.calls.filter((c) => String(c[0]).includes("DATABASE_MUST_HAVE_DATA"))).toHaveLength(1);
+    /* a copy put back, older than the newest tables: they are made */
+    await outside(own, `CREATE TABLE accounts (id BIGSERIAL PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()); ${account}`);
+    expect(await running()).toBe(200);
+    expect(await tables()).toBeGreaterThan(50);
+    log.mockRestore();
+  }, 120_000);
 });

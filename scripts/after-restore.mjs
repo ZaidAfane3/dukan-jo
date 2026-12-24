@@ -12,8 +12,12 @@
    - signs everyone out (merchants, shoppers, Diwan's staff and their remembered browsers) and drops the open codes and
      unfinished sign-ups.
    Then it lists what a person has to check, as nothing in the copy can tell what was done after it: who can sign in to
-   Diwan, the suspended stores and the pictures last taken down. All changes are saved together or not at all, and
-   running it again is harmless. It refuses to write while anything else is connected to the database. */
+   Diwan, the suspended stores and the pictures last taken down.
+   Not covered: the notices about a plan or the free start (server/planRenewals.ts, server/freeStart.ts). The copy
+   doesn't know the ones sent after it was made, so a store may get its last one once more.
+   All changes are saved together or not at all. Running it again is harmless only until the app is started: after that
+   it would sign everyone out again and end what is really being sent. So before it writes it watches the database for
+   WATCH_S seconds, and refuses when anything else is connected to it. */
 import pg from "pg";
 
 /* a campaign still sending ends, and its readers not reached yet are counted on it, in one statement. `address`: the
@@ -62,6 +66,19 @@ const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
 /* a table the copy doesn't have yet (it is older than the table) has nothing to change */
 const there = async (table) => (await db.query(`SELECT to_regclass($1) IS NOT NULL AS yes`, [table])).rows[0].yes;
 
+/* The app closes a connection it hasn't used for 30 s (server/db.ts) and its sweeps come once a minute, so on a quiet site
+   there are moments without any: only a watch longer than a minute sees it. A connection stays open for those 30 s, so a
+   look every LOOK_S seconds misses none. One that is not a second old is left for the next look: the database's own
+   "is it up" check (docker-compose.yml) opens and closes one every few seconds. */
+const WATCH_S = 70;
+const LOOK_S = 2;
+const sleep = (seconds) => new Promise((r) => setTimeout(r, seconds * 1000));
+async function stopIfUsed() {
+  const { rows } = await db.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()
+     AND backend_type = 'client backend' AND backend_start < clock_timestamp() - interval '1 second'`);
+  if (rows[0].n) throw new Error(`${rows[0].n} other connections are open to this database: stop the app first (docs/restore.md)`);
+}
+
 let saved = false;
 try {
   await db.connect();
@@ -70,8 +87,11 @@ try {
   const { name, accounts, newest } = about.rows[0];
   console.log(`Database "${name}": ${accounts} accounts, the newest made ${newest ? newest.toISOString() : "never"}`);
   if (write) {
-    const others = await db.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_type = 'client backend'`);
-    if (others.rows[0].n) throw new Error(`${others.rows[0].n} other connections are open to this database: stop the app first (docs/restore.md)`);
+    console.log(`Watching for ${WATCH_S} seconds that nothing else uses this database...`);
+    for (let s = 0; s < WATCH_S; s += LOOK_S) {
+      await sleep(LOOK_S);
+      await stopIfUsed();
+    }
   }
 
   /* the dry run does the very same work and undoes it, so its numbers are the real ones */
@@ -79,6 +99,11 @@ try {
   for (const s of STEPS) {
     const n = (await there(s.table)) ? (await db.query(s.sql)).rowCount : 0;
     console.log(`  ${String(n).padStart(6)}  ${s.what}`);
+  }
+  /* and nothing came while the changes were made */
+  if (write) {
+    await sleep(1);
+    await stopIfUsed();
   }
   await db.query(write ? "COMMIT" : "ROLLBACK");
   saved = write;

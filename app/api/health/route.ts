@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { db } from "@/server/db";
+import { db, stopOnEmpty } from "@/server/db";
 import { dataKeyWorks } from "@/server/dataKey";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +12,7 @@ export async function GET() {
   try {
     const pool = await db();
     await pool.query("SELECT 1");
+    await stopOnEmpty();
     if (!(await dataKeyWorks(pool))) throw new Error("data key");
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
   } catch {
