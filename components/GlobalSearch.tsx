@@ -10,7 +10,7 @@ import { leaveFirst } from "./leaveGuard";
 import { usePrefs } from "./Prefs";
 import { cleanOrder, cleanProduct, discountType, parseList, phoneDigits, productCategories, type Order } from "./records";
 import { emailMatches } from "./safeEmail";
-import { findStoreOrder, loadStoreOrders, readCategories, readInfoPages, SEARCH_OPEN, useStoreOrders, type SearchPage } from "./searchSources";
+import { findStoreOrder, loadStoreOrders, readCategories, readInfoPages, SEARCH_OPEN, useStoreOrders } from "./searchSources";
 import { loadSetup } from "./setup";
 import { reload, useKind } from "./store/memory";
 import { categorySearchNames, shownCategory, type CategoryItem } from "./storefront/categories";
@@ -115,8 +115,8 @@ export const productIndex = (products: Record<string, unknown>[], list: Category
       return { id: String(p.id), name: String(p.name ?? ""), cats, hay: norm(`${p.name ?? ""}\n${p.nameAr ?? ""}\n${p.nameEn ?? ""}\n${categorySearchNames(cats, list).join("\n")}\n${p.brand ?? ""}`) };
     });
 
-type Local = { orders: Record<string, unknown>[]; products: Record<string, unknown>[]; infoPages: SearchPage[]; cats: CategoryItem[] };
-const noLocal: Local = { orders: [], products: [], infoPages: [], cats: [] };
+type Local = { orders: Record<string, unknown>[]; products: Record<string, unknown>[]; cats: CategoryItem[] };
+const noLocal: Local = { orders: [], products: [], cats: [] };
 
 function Spinner() {
   return (
@@ -140,6 +140,9 @@ export function GlobalSearch() {
   /* his discounts, asked for once the search is used */
   const [used, setUsed] = useState(false);
   const { shown: discounts } = useKind("discounts", used);
+  /* and his pages */
+  const pagesKept = useKind("pages", used).value;
+  const infoPages = useMemo(() => (used ? readInfoPages() : []), [used, pagesKept]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
@@ -147,7 +150,7 @@ export function GlobalSearch() {
      store's orders start loading now (not on the first key), and the list fetched is used again for the rest of the
      visit, refreshed in the background. */
   const refresh = () => {
-    setData({ orders: read("seen-orders"), products: read("seen-products"), infoPages: readInfoPages(), cats: readCategories() });
+    setData({ orders: read("seen-orders"), products: read("seen-products"), cats: readCategories() });
     loadStoreOrders();
     setUsed(true);
     void reload(["discounts"]);
@@ -177,9 +180,9 @@ export function GlobalSearch() {
       }));
     const products = productIndex(data.products, data.cats);
     const coupons = discounts.map((x) => ({ x, hay: norm(`${x.code}\n${x.name}`) }));
-    const infoPages = data.infoPages.map((p) => ({ p, title: norm(`${p.title.en}\n${p.title.ar}`), body: norm(`${p.content.en}\n${p.content.ar}`) }));
-    return { orders, products, coupons, infoPages };
-  }, [data, store.orders, store.numbers]);
+    const pagesIndex = infoPages.map((p) => ({ p, title: norm(`${p.title.en}\n${p.title.ar}`), body: norm(`${p.content.en}\n${p.content.ar}`) }));
+    return { orders, products, coupons, infoPages: pagesIndex };
+  }, [data, discounts, infoPages, store.orders, store.numbers]);
 
   const t = norm(q);
   /* a number typed (with or without "#"): an order older than those fetched is asked for by it */

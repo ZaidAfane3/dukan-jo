@@ -457,8 +457,10 @@ export function Products() {
   const catsTurn = useRef(0);
   /* the list whose renames were sent to his discounts with no answer: they may be done, so the same go first next time */
   const catsUnsure = useRef<CategoryItem[] | null>(null);
-  /* his discounts name categories: read as the page opens */
+  /* his discounts, his pages and his saved themes name categories: read as the page opens */
   useKind("discounts");
+  useKind("pages");
+  useKind("themes");
   /* his store in both languages (its English on): each category gets an Arabic and an English name */
   const englishFeature = usePublicSettings().store_english.on;
   /* the languages his store is in (storeEnglish.ts): the categories window and the colours ask names in those only */
@@ -1180,10 +1182,11 @@ export function Products() {
       toast({ key: "categories", tone: "bad", title: notKept[lang][why] });
     };
     const renames = categoryRenames(before, list);
-    /* what a delete takes from his discounts is said before it: they have to be known */
-    if (renames.size && !kindNow("discounts")) {
+    /* what a delete takes from his discounts and his store design is said before it: they have to be known */
+    const named = ["discounts", "design", "draft", "pages", "themes"] as const;
+    if (renames.size && named.some((k) => !kindNow(k))) {
       catSaving.start();
-      if (!(await known("discounts"))) return notSaved("offline");
+      if (!(await known(...named))) return notSaved("offline");
       if (!mine()) return;
       catSaving.reset();
     }
@@ -1195,13 +1198,13 @@ export function Products() {
       for (const to of [catsUnsure.current, list]) {
         if (!to) continue;
         const changed = categoryRenames(from, to);
-        /* his discounts first: not kept, nothing is renamed anywhere */
+        /* his discounts and his store design first: not kept, nothing is renamed anywhere */
         if (changed.size) {
           const r = await send([{ op: "categories", kind: "discounts", id: CATEGORIES, renames: [...changed] }]);
           if (mine()) catsUnsure.current = r.result === "offline" ? to : null;
           if (r.result !== "ok") return notSaved(r.result);
         }
-        /* then the list, the products and his store design (saved and draft) all at once, once: the window's next Save
+        /* then the list and the products all at once, once: the window's next Save
            (a "Try again" too) starts from this list */
         const now = applyCategoryChanges(to, from, itemsNow.current);
         applied(to);

@@ -291,20 +291,6 @@ describe.skipIf(!ok)("plans on a local Postgres", () => {
     expect((await order(s.slug)).status).toBe(200);
   });
 
-  it("the background video: refused new, kept when already there (the next-order code: store/discounts.pg.test.ts)", async () => {
-    const s = await store("basic");
-    const cookie = await signIn(s.id);
-    const pageBackground = { kind: "video", media: `/media/${"a".repeat(24)}`, color: "" };
-    const r = await save(cookie, { "seen-storefront": { pageBackground } });
-    expect(r.body.planHeld).toEqual({ backgroundVideo: true });
-    expect((await stored(s.id, "seen-storefront")).pageBackground.kind).toBe("none");
-    await pool.query(`UPDATE shops SET plan = 'growth' WHERE account_id = $1`, [s.id]);
-    expect((await save(cookie, { "seen-storefront": { pageBackground } })).body.planHeld).toBeUndefined();
-    await pool.query(`UPDATE shops SET plan = 'basic' WHERE account_id = $1`, [s.id]);
-    expect((await save(cookie, { "seen-storefront": { pageBackground, tone: "x" } })).body.planHeld).toBeUndefined();
-    expect((await stored(s.id, "seen-storefront")).pageBackground.kind).toBe("video");
-  });
-
   it("pictures: the plan's room, also with two uploads at once", async () => {
     await setPlans({ plans: { ...PLANS_DEFAULT.plans, basic: { ...PLANS_DEFAULT.plans.basic, pictureMb: 1 } } });
     const s = await store("basic");

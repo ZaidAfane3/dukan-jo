@@ -152,13 +152,18 @@ describe("a guest's store", () => {
 
   it("its first design closes it, kept in this browser", async () => {
     const s = await browser();
-    s.closedByFirstDesign();
+    await s.ready("pause", "design");
+    const { defaultConfig } = await import("../storefront/config");
+    const { designFrom } = await import("../storefront/designFrom");
+    const { designMine } = await import("./design");
+    const op = { op: "publish" as const, kind: "design" as const, id: "main" as const, v: "", config: designFrom(defaultConfig) };
+    expect((await s.send([op], { mine: designMine(op) })).result).toBe("ok");
     expect(s.kindNow("pause")).toEqual({ on: true, ready: true });
     await s.reload();
     expect(s.kindNow("pause")).toEqual({ on: true, ready: true });
     expect(await s.change("pause", { on: true, ready: true }, { on: false, ready: true })).toEqual({ result: "ok", data: {} });
     expect(s.kindNow("pause")).toEqual({ on: false, ready: false });
-  });
+  }, 20_000);
 
   it("its setup: a field, the link and a finished step are changed as a merchant's are, and nothing is sent", async () => {
     const s = await browser({ kept: { "seen-setup": JSON.stringify({ name: "Olive", phone: "0791234567", pickup: true, pays: ["cash"] }) } });

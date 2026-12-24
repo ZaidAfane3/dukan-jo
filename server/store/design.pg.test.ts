@@ -6,27 +6,15 @@ import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import pg from "pg";
 import sharp from "sharp";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { InfoPage } from "@/components/InfoPages";
 import { pageChanges } from "@/components/pageChanges";
 import { REQUEST_KEY } from "@/components/sendChange";
 import { pageDiff, type DesignOp, type ThemesValue } from "@/components/store/design";
-import type { Kind } from "@/components/store/kinds";
 import { defaultConfig, type StorefrontConfig } from "@/components/storefront/config";
 import { designFrom } from "@/components/storefront/designFrom";
 import { lookOf, type CustomTheme } from "@/components/themes";
 import { valueVersion } from "../storeVersion";
-
-/* Every kind goes one change at a time here, also those whose pages still save the old way (SOON). The setup is one of
-   the values a design's Save writes: a kind of its own step. */
-vi.mock("@/components/store/kinds", async (real) => {
-  const kinds = await real<typeof import("@/components/store/kinds")>();
-  const { cleanSetup } = await import("@/components/safeAccount");
-  const all = kinds.KINDS as unknown as Record<string, object>;
-  all.setup ??= { key: "seen-setup", fields: [], read: (v: unknown) => cleanSetup(v ?? {}), write: JSON.stringify };
-  (kinds.SOON as Kind[]).length = 0;
-  return kinds;
-});
 
 const url = process.env.DATABASE_URL ?? "";
 const ok = process.env.LOCAL_PG === "1" && /@(127\.0\.0\.1|localhost)(:\d+)?\/\w*_test$/.test(url);
@@ -617,17 +605,8 @@ describe.skipIf(!ok)("the design, its draft, its pages and its themes on a local
     expect((await whole(s)).shop).toMatchObject({ published: true, paused: false });
   });
 
-  it("a kind whose pages still save the old way is refused here, asked for or changed", async () => {
-    const { SOON } = await import("@/components/store/kinds");
+  it("the themes filters he hid are kept as a change too", async () => {
     const s = await live();
-    (SOON as Kind[]).push("design", "draft", "pages", "themes", "themeFilters");
-    try {
-      await refused(s, await publish(s), 400, { result: "invalid" });
-      await refused(s, { op: "set", kind: "themeFilters", id: "main", was: { hidden: false }, set: { hidden: true } }, 400, { result: "invalid" });
-      expect(await kinds(s, "design,draft,pages,themes")).toEqual({ result: "invalid" });
-    } finally {
-      (SOON as Kind[]).length = 0;
-    }
     await did(s, { op: "set", kind: "themeFilters", id: "main", was: { hidden: false }, set: { hidden: true } });
     expect(await text(s, "seen-theme-filters-hidden")).toBe("1");
   });

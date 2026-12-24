@@ -12,7 +12,7 @@
 import { onAccountChange } from "./accountChange";
 import { sendChange } from "./sendChange";
 import { checkImage, type FileKind, type UploadProblem } from "./safe";
-import { isMovablePicture, MEDIA_SIDE, mediaRule, PICTURE_KEYS, picturesIn, swapInSaved, type MediaKind, type PictureLimit } from "./mediaRules";
+import { isMovablePicture, MEDIA_SIDE, mediaRule, PICTURE_KEYS, swapInSaved, type MediaKind, type PictureLimit } from "./mediaRules";
 import { onServer } from "./merchantApi";
 import { accountHeader, lostSession, SAVE_REFUSED } from "./serverSync";
 import { decode } from "./designer/image";
@@ -323,16 +323,6 @@ export async function picturesOutOf(key: string, value: string, waits?: (why: Ba
   if (!waits) return withoutBackground(out, lost);
   waits("gone");
   return out;
-}
-
-/** Whether all a saved value still holds inside it is a background whose file is on another device: there is nothing
-    this browser could send */
-export async function onlyElsewhere(value: string): Promise<boolean> {
-  if (picturesIn(value).length) return false;
-  const { mediaHere } = await import("./storefront/mediaStore");
-  const ids = Array.from(value.matchAll(/"media":"(bg-[a-z0-9]+)"/gi), (m) => m[1]);
-  const places = await Promise.all(ids.map(mediaHere));
-  return ids.length > 0 && places.every((p) => p === "elsewhere" || p === "unknown");
 }
 
 /* The store's design is never saved naming a background nobody can see: it goes without one, and he is told

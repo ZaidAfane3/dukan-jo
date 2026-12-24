@@ -85,7 +85,7 @@ export async function seed(load) {
     });
     const values = { "seen-setup": setup, "seen-products": products, "seen-coupons": JSON.parse(kv["seen-coupons"]), "seen-pages": JSON.parse(kv["seen-pages"]), ...(design ? { "seen-storefront": design } : {}), ...extra };
     if (theme) {
-      values["seen-themes"] = { owned: [{ id: theme, at: Date.now(), paid: 0 }], custom: [], active: theme };
+      values["seen-themes"] = { owned: [], custom: [], active: theme };
       await q(`INSERT INTO theme_purchases (account_id, theme_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [id, theme]);
     }
     for (const [key, value] of Object.entries(values)) await q(`INSERT INTO store_data (account_id, key, value) VALUES ($1, $2, $3)`, [id, key, JSON.stringify(value)]);

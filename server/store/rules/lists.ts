@@ -1,6 +1,6 @@
 import { LIST_KEYS, listMarks, mergeList, VERSION_KEYS } from "@/components/listMerge";
 import { valueVersion } from "@/server/storeVersion";
-import { savedValue, savedValues } from "../values";
+import { savedValues } from "../values";
 import { MAX_VALUE, tooBig, touchedKeys, type Client, type Entry, type Refusal, type Save } from "./context";
 
 /* The versions of the lists and settings a page saves: a value changed on the server since the page's copy is never written
@@ -11,9 +11,8 @@ export const VERSIONED = (k: string) => LIST_KEYS.has(k) || VERSION_KEYS.has(k);
 
 /* the version each list's copy came from ("" when the browser had none on the server): a list changed since is not
    saved, and the answer gives it as it is now ("stale"), for the browser to merge with its own and send again. The
-   other VERSION_KEYS (the setup, the pause, the invoice settings, ...) name one only when the browser sends a change
-   it kept waiting from before (its outbox), the design on every save (serverSync.ts request): one another window or device saved since is not
-   kept either, and the browser takes the server's copy (the designer says so and lets him choose). */
+   other VERSION_KEYS name one only when the browser sends a change it kept waiting from before (its outbox): one another
+   window or device saved since is not kept either, and the browser takes the server's copy. */
 export function basesOf(sentBase: unknown): Record<string, string> {
   const base: Record<string, string> = {};
   if (sentBase && typeof sentBase === "object" && !Array.isArray(sentBase))
@@ -37,14 +36,6 @@ export async function staleRule({ a, set, remove, base, rewritten, stale }: Save
     const v = cur === null ? "" : valueVersion(cur);
     /* (removed, and none here any more: nothing to keep) */
     if (v !== base[k] && !(cur === null && remove.includes(k))) stale[k] = { value: cur, v };
-  }
-  /* the theme in use goes with the design it was put on with (My themes "Use this theme", or a theme tried in the
-     designer and saved): a design not kept because another window or device saved one since keeps the themes sent
-     with it from being kept too, so the store never says it uses a theme its design is not (QA EDGE-035). They come
-     back "stale" with the server's copy, which the browser takes back, as for the design. */
-  if (stale["seen-storefront"] && !stale["seen-themes"] && set.some(([k]) => k === "seen-themes")) {
-    const cur = await savedValue(client, a.id, "seen-themes", "hold");
-    stale["seen-themes"] = { value: cur, v: cur === null ? "" : valueVersion(cur) };
   }
   for (let i = set.length - 1; i >= 0; i--) if (Object.hasOwn(stale, set[i][0])) set.splice(i, 1);
   /* a list removed by a page that has not seen it as it is now stays, and goes back to that page */

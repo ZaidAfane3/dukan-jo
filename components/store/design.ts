@@ -17,7 +17,7 @@ import { THEME_ID } from "../themeListing";
 import { stripPaidLooks } from "../themeLooks";
 import type { CustomTheme, OwnedTheme, ThemeLook } from "../themes";
 import { hasExactly, isObject, same } from "./item";
-import type { KindRule, One, Row } from "./kinds";
+import type { KindRule, Kinds, One, Row } from "./kinds";
 import type { Did, Held, Not, Op, OpRule } from "./ops";
 
 /* THE STORE'S DESIGN, ITS DRAFT, ITS PAGES AND ITS THEMES: how each is saved, and everything that can be done to them. A
@@ -249,7 +249,7 @@ const inLanguage = (c: StorefrontConfig, l: StoreLanguage): StorefrontConfig => 
 function putOn(now: DesignValues, config: StorefrontConfig, f: Doing): Partial<DesignValues> {
   if (isLive(now, f)) return { design: { config: f.fit(config) } };
   const { theme: _theme, ...kept } = now.draft.kept ?? {};
-  const l = draftLanguage({ config: now.draft.kept?.config, language: now.draft.language });
+  const l = draftLanguage(now.draft);
   const next = f.fit(config, true);
   return { draft: { ...now.draft, kept: { ...kept, config: l && designLanguage(next) !== l ? inLanguage(next, l) : next }, language: null } };
 }
@@ -478,7 +478,7 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
       read: (v) => hasExactly(v, ["op", "kind", "id", "was", "set"]) && v.id === "main" && isLanguage(v.was) && isLanguage(v.set),
       needs: () => ["design", "draft"],
       run({ design, draft }, { was, set }) {
-        const is = storeDesignLanguage(design.config ?? undefined, { config: draft.kept?.config, language: draft.language });
+        const is = storeDesignLanguage(design.config ?? undefined, draft);
         if (is !== set && is !== was) return changed(design.config ? "design" : "draft");
         const body = (b: DraftBody | null) => b && { ...b, config: inLanguage(b.config, set) };
         /* his unsaved work too, or its Save would put the old one back */
@@ -776,7 +776,7 @@ export const pagesOps = opsOf("pages");
 
 /** What his op made of the values this page has, once it is kept (`mine` of memory.ts send): the answer says only what the
     server put right. Nothing when the page lacks a value the op goes by: it is read again. */
-export function designMine(op: DesignOp): (had: Partial<DesignValues>, r: { now: number; data: Row }) => Partial<DesignValues> {
+export function designMine(op: DesignOp): (had: Partial<DesignValues>, r: { now: number; data: Row }) => Partial<Kinds> {
   return (had, { now, data }) => {
     /* that one goes by the setup as the change beside it left it */
     if (op.op === "whatsapp" || data.fixed === null || !ruleOf(op as unknown as Row)?.needs(op as unknown as Row).every((k) => had[k])) return {};
@@ -785,7 +785,7 @@ export function designMine(op: DesignOp): (had: Partial<DesignValues>, r: { now:
     if ("no" in done) return {};
     /* only the server knows whether the first design leaves the store closed */
     const { pause: _pause, ...mine } = done.next;
-    return mine;
+    return mine as Partial<Kinds>;
   };
 }
 

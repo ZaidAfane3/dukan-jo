@@ -129,8 +129,8 @@ vi.stubGlobal("fetch", async (url: string, o: { method?: string; body?: string; 
 });
 
 const { installAccounts, signInAs } = await import("../demoSandbox");
-const { DESIGN_KEPT, dropSaves, SAVE_REFUSED, waitingKeys, whenSignedOut } = await import("../serverSync");
-const { addItem, change, changedOutside, changesDone, changing, closedByFirstDesign, kindNow, listen, onItsWay, ready, reload, removeItem, restoreItem, send, setItem, undone, useKind } = await import("./memory");
+const { SAVE_REFUSED, whenSignedOut } = await import("../serverSync");
+const { addItem, change, changedOutside, changesDone, changing, kindNow, listen, onItsWay, ready, reload, removeItem, restoreItem, send, setItem, undone, useKind } = await import("./memory");
 installAccounts();
 const signedOut = vi.fn();
 whenSignedOut(signedOut);
@@ -290,61 +290,6 @@ describe("reading", () => {
     expect(calls).toEqual([]);
   });
 
-  it("the first design kept closes the store: shown at once, then asked for, also when a read was on its way", async () => {
-    const p = open("pause");
-    await settle();
-    closedByFirstDesign();
-    expect(p().value).toEqual({ on: true, ready: true });
-    const letGo = held();
-    void reload();
-    elsewhere("pause", { on: true, ready: true });
-    win.dispatchEvent(new Event(DESIGN_KEPT));
-    letGo();
-    await settle();
-    expect(reads()).toBe(3);
-    expect(p().value).toEqual({ on: true, ready: true });
-  });
-});
-
-/* the design is still on its way (or waits for the connection): the server says the store is open, as it was */
-it("the first design closes the store also for a read answered before the server has that design", async () => {
-  const p = open("pause");
-  await settle();
-  win.localStorage.setItem("seen-storefront", "{}");
-  expect(waitingKeys().has("seen-storefront")).toBe(true);
-  closedByFirstDesign();
-  elsewhere("goal", goal(300));
-  await reload();
-  expect(kindNow("goal")).toEqual(goal(300));
-  expect(p().value).toEqual({ on: true, ready: true });
-  /* no longer waiting: what the server says is what it is */
-  dropSaves();
-  await reload();
-  expect(p().value).toEqual({ on: false, ready: false });
-});
-
-/* the page loaded again before the design was sent: nothing of the last page is left but what the browser keeps */
-it("the first design closes the store also on a page that loads again before the server has that design", async () => {
-  await ready("pause");
-  win.localStorage.setItem("seen-storefront", "{}");
-  closedByFirstDesign();
-  const me = `m${n}@x.com`;
-  signInAs("other@x.com");
-  await ready("pause");
-  expect(kindNow("pause")).toEqual({ on: false, ready: false });
-  signInAs(me);
-  expect(waitingKeys().has("seen-storefront")).toBe(true);
-  const p = open("pause");
-  next = [noAnswer];
-  await settle();
-  expect(p()).toMatchObject({ state: "ready", value: { on: true, ready: true } });
-  await reload();
-  expect(p().value).toEqual({ on: true, ready: true });
-  /* the server has it: what it says is what it is, and nothing is left here */
-  dropSaves();
-  await reload();
-  expect(p().value).toEqual({ on: false, ready: false });
-  expect(win.localStorage.getItem(`bastah-first-design:${me}`)).toBeNull();
 });
 
 describe("a change", () => {

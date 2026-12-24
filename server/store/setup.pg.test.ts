@@ -269,16 +269,24 @@ describe.skipIf(!ok)("the setup of a store on a local Postgres", () => {
     });
 
     it("of the design is finished by a design that is kept", async () => {
+      const [{ defaultConfig }, { designFrom }, { valueVersion }] = await Promise.all([import("@/components/storefront/config"), import("@/components/storefront/designFrom"), import("../storeVersion")]);
+      const design = async (s: Store) => {
+        const { POST } = await import("@/app/api/store/change/[kind]/[id]/route");
+        const v = await text(s, "seen-storefront");
+        const r = await POST(req(s, "/api/store/change/design/main", "POST", { do: [{ op: "publish", kind: "design", id: "main", v: v === null ? "" : valueVersion(v), config: designFrom(defaultConfig) }] }));
+        return { status: r.status, body: await r.json() };
+      };
       const s = await store({ ...SELLS, slug: named("design"), done: [true, true, true, true, true, false] });
-      expect((await put(s, { "seen-storefront": {} })).status).toBe(200);
+      expect((await design(s)).status).toBe(200);
       expect((await saved(s)).done).toEqual(DONE);
       const no = await store({ ...SELLS, slug: named("design"), done: [true, true, true, true, true, false], pays: [] });
-      expect(await put(no, { "seen-storefront": {} })).toMatchObject({ status: 409, body: { result: "not-ready", missing: ["pay"] } });
+      expect(await design(no)).toMatchObject({ status: 409, body: { result: "not-ready", missing: ["pay"] } });
       expect((await saved(no)).done[5]).toBe(false);
-      /* both of the last two in one save */
+      /* both of the last two, his first product before it */
       const both = await store({ ...SELLS, slug: named("design"), done: [true, true, true, false, true, false] });
-      expect(await put(both, { "seen-storefront": {}, "seen-products": [PRODUCT] })).toMatchObject({ status: 200, body: { result: "ok" } });
-      expect([(await saved(both)).done, await text(both, "seen-storefront")]).toEqual([DONE, "{}"]);
+      expect(await put(both, { "seen-products": [PRODUCT] })).toMatchObject({ status: 200, body: { result: "ok" } });
+      expect((await design(both)).status).toBe(200);
+      expect((await saved(both)).done).toEqual(DONE);
       expect(await row(both)).toMatchObject({ setup_done: 6, published: true, paused: true });
     });
   });

@@ -15,6 +15,7 @@ Object.assign(globalThis, {
   window: { dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {} },
 });
 
+const { putSlot } = await import("../store/now");
 const { buildStoreData } = await import("./useStoreData");
 const { sellsOf } = await import("./sections");
 const { SETTING_DEFAULTS } = await import("../diwan/platformSettings");
@@ -23,7 +24,7 @@ const returnsEnOnly = { id: 1, type: 1, created: 1, legal: "returns", published:
 
 beforeEach(() => {
   store.clear();
-  store.set("seen-pages", JSON.stringify([returnsEnOnly]));
+  putSlot("pages", { state: "ready", value: { list: [returnsEnOnly], saved: true } as never });
 });
 
 describe("his pages in the language his store is shown in", () => {

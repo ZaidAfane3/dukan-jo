@@ -85,10 +85,10 @@ describe.skipIf(!ok)("files no page uses", () => {
     const p = await put(m.id);
     const dead = "x".repeat(24);
     expect((await save(m.cookie, { "seen-products": products(p.url) })).gone).toBeUndefined();
-    const design = JSON.stringify({ pageBackground: { kind: "image", media: `/media/${dead}` } });
-    const r = await save(m.cookie, { "seen-products": products(p.url, `/media/${dead}`), "seen-design-draft": design });
+    const cats = JSON.stringify([{ id: 1, name: "A", image: `/media/${dead}` }]);
+    const r = await save(m.cookie, { "seen-products": products(p.url, `/media/${dead}`), "seen-categories": cats });
     expect(r.result).toBe("ok");
-    expect(r.gone).toEqual({ "seen-products": [dead], "seen-design-draft": [dead] });
+    expect(r.gone).toEqual({ "seen-products": [dead], "seen-categories": [dead] });
     expect((await save(m.cookie, { "seen-products": products(`/media/${dead}`, p.url) })).gone).toBeUndefined();
   });
 });

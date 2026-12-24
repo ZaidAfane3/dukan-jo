@@ -42,9 +42,10 @@ import { pictureLimitWords, type PictureLimit } from "./mediaRules";
 import { FileDrop, PictureDrop } from "./FileDrop";
 import { onServer } from "./merchantApi";
 import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, ProofsUnread, syncProofPartner, unreadWords, usePartnerProofs, type ProofFile } from "./partnerProofs";
-import { loadConfig, saveConfig, storeIsLive } from "./storefront/storage";
+import { loadConfig, storeIsLive } from "./storefront/storage";
 import { MissingNote, missingCopy } from "./MissingWords";
-import { saveMyStoreLanguage, useStoreLanguage } from "./storefront/storeLanguageNow";
+import { myDesignLanguage, useStoreLanguage } from "./storefront/storeLanguageNow";
+import type { DesignOp } from "./store/design";
 import { formLangs, STORE_LANGUAGE_WORDS, STORE_LANGUAGES, type StoreLanguage } from "./storeEnglish";
 import { EnglishNotice } from "./designer/EnglishNotice";
 import { StorefrontTheme } from "./storefront/StorefrontTheme";
@@ -126,7 +127,7 @@ const fieldsOf = ({ logo: _logo, logoData, whatsapp, slug: _slug, product, shipp
 
 /* `then`: what the step saves elsewhere (his design), done once the setup is kept; false when this browser could not.
    Gives what became of it (nothing: another Save is on its way). */
-type StepProps = { store: Store; onSave: (patch: Partial<Store>, then?: () => boolean) => Promise<Outcome | undefined> };
+type StepProps = { store: Store; /* `also`: what goes with the step's save, in one */ onSave: (patch: Partial<Store>, also?: DesignOp[]) => Promise<Outcome | undefined> };
 
 const inputClass =
   "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
@@ -646,7 +647,7 @@ function IdentityStep({ store, onSave }: StepProps) {
             }
             /* the store's language goes into its design (the draft while the store is not live yet: storeLanguageNow.ts),
                sent with the step's save; only when he changed it (a new store left on Arabic keeps a design without it) */
-            const language = languageAsked && storeLang !== savedLanguage ? () => saveMyStoreLanguage(storeLang) : undefined;
+            const language: DesignOp[] = languageAsked && storeLang !== savedLanguage ? [{ op: "language", kind: "design", id: "main", was: myDesignLanguage(), set: storeLang }] : [];
             void onSave({ name: cleanLine(name, ACCOUNT_LIMITS.storeName), description: cleanLines(descriptions.ar, ACCOUNT_LIMITS.description), descriptionEn: cleanLines(descriptions.en, ACCOUNT_LIMITS.description), logo: kept && { ...kept, url: logoData }, logoData, color }, language);
           }}
         >
@@ -714,10 +715,12 @@ function FooterPreview({ name, lang, description, color, whatsapp, phone }: { na
   const [scale, setScale] = useState(0.5);
   /* the footer's height in the drawn store (unscaled): from its top to the store's end */
   const [tall, setTall] = useState(320);
+  const design = useKind("design").value.config;
   const config = useMemo(() => {
     const cfg = loadConfig();
     return { ...cfg, footer: { ...cfg.footer, showContact: true, whatsapp: whatsapp ? `+962 ${whatsapp}` : "" } };
-  }, [whatsapp]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [whatsapp, design]);
   const shown = useMemo(() => ({ name, description, color, phone }), [name, description, color, phone]);
   useEffect(() => {
     page.current?.setAttribute("inert", "");
@@ -833,11 +836,7 @@ function ServiceStep({ store, onSave }: StepProps) {
     }
     const whatsapp = waOk ? savedMobile(waNumber) : "";
     /* A store that is already open shows the design's own WhatsApp, so it changes there too */
-    const footer = () => {
-      const cfg = loadConfig();
-      return saveConfig({ ...cfg, footer: { ...cfg.footer, whatsapp: whatsapp ? `+962 ${jordanMobile(whatsapp)}` : "" } });
-    };
-    void onSave({ whatsapp, phone: isJordanMobile(callNumber) ? savedMobile(callNumber) : "" }, storeIsLive() ? footer : undefined);
+    void onSave({ whatsapp, phone: isJordanMobile(callNumber) ? savedMobile(callNumber) : "" }, storeIsLive() ? [{ op: "whatsapp", kind: "design", id: "main" }] : []);
   };
 
   const box = "mt-0.5 h-5 w-5 shrink-0 accent-[rgb(var(--primary))]";
@@ -2012,17 +2011,16 @@ function SetupTasks({ now }: { now: SetupValue }) {
     });
   };
 
-  const finish = async (index: number, patch: Partial<Store>, then?: () => boolean): Promise<Outcome | undefined> => {
+  const finish = async (index: number, patch: Partial<Store>, also: DesignOp[] = []): Promise<Outcome | undefined> => {
     const was = saw.current;
     let r: Outcome | undefined;
     setWhy("");
     const ok = await stepSave.run(async () => {
       const step = ({ [STEP.store]: 1, [STEP.contact]: 2, [STEP.delivery]: 5 } as const)[index];
-      r = await (index === STEP.link ? send([linkOp(was.slug, patch.slug ?? "")]) : change("setup", was, withFields("setup", was, fieldsOf(patch)), step ? { also: [stepOp(step)] } : {}));
+      r = await (index === STEP.link ? send([linkOp(was.slug, patch.slug ?? "")]) : change("setup", was, withFields("setup", was, fieldsOf(patch)), { also: [...(step ? [stepOp(step)] : []), ...also] }));
       /* kept, or changed elsewhere: his next Save goes from what is there now */
       if (r.result === "ok" || r.result === "changed") saw.current = kindNow("setup") ?? was;
-      if (r.result !== "ok") return false;
-      return !then || (then() && (await sendNow()) === "ok");
+      return r.result === "ok";
     });
     if (r && r.result !== "ok") {
       const taken = r.result === "refused" && (r.code === "slug-taken" || r.code === "slug-reserved");
@@ -2053,8 +2051,8 @@ function SetupTasks({ now }: { now: SetupValue }) {
   /* the steps copy it into their own state once, as they open */
   const store = useMemo(() => storeOf(opened, here), [opened, here]);
   const stepBody = (i: number) =>
-    i === 0 ? <IdentityStep store={store} onSave={(p, then) => finish(0, p, then)} />
-    : i === 1 ? <ServiceStep store={store} onSave={(p, then) => finish(1, p, then)} />
+    i === 0 ? <IdentityStep store={store} onSave={(p, also) => finish(0, p, also)} />
+    : i === 1 ? <ServiceStep store={store} onSave={(p, also) => finish(1, p, also)} />
     : i === 2 ? <LinkStep store={store} onSave={(p) => finish(2, p)} />
     : i === 3 ? <ProductStep store={store} onSave={(p) => finish(3, p)} />
     : <ShippingStep store={store} onSave={(p) => finish(4, p)} />;

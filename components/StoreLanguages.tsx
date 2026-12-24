@@ -8,7 +8,7 @@ import { DkIcon } from "./dash/Icon";
 import { toast } from "./dash/Toast";
 import { demoOffText, useDemo } from "./demoSandbox";
 import { usePublicSettings } from "./platformPublic";
-import { sendNow } from "./serverSync";
+import { notKept } from "./store/words";
 import type { StoreLanguage } from "./storeEnglish";
 import { saveMyStoreLanguage, useStoreLanguage } from "./storefront/storeLanguageNow";
 
@@ -63,14 +63,10 @@ export function useStoreLanguagesRow(lang: Lang, closeMenu: () => void): { row: 
   const on = now === "both";
   const next: Lang = now === "en" ? "ar" : "en";
 
-  const choose = (l: StoreLanguage) => {
+  const choose = async (l: StoreLanguage) => {
     setAsking(false);
-    if (!saveMyStoreLanguage(l)) {
-      toast({ title: w.failed, key: "store-languages" });
-      return;
-    }
-    /* a send that did not go through is said by SaveNotice.tsx */
-    void sendNow().then((r) => r === "ok" && toast({ title: w.done[l], key: "store-languages" }));
+    const r = await saveMyStoreLanguage(l);
+    toast(r.result === "ok" ? { title: w.done[l], key: "store-languages" } : { title: r.result === "refused" ? w.failed : notKept[lang][r.result], key: "store-languages", tone: "bad" });
   };
 
   const row = allowed ? (
@@ -109,13 +105,13 @@ export function useStoreLanguagesRow(lang: Lang, closeMenu: () => void): { row: 
             footer={
               on ? (
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => choose("ar")} className={quiet}>{w.keep.ar}</button>
-                  <button type="button" onClick={() => choose("en")} className={quiet}>{w.keep.en}</button>
+                  <button type="button" onClick={() => void choose("ar")} className={quiet}>{w.keep.ar}</button>
+                  <button type="button" onClick={() => void choose("en")} className={quiet}>{w.keep.en}</button>
                   <button type="button" onClick={() => setAsking(false)} className={main}>{w.both}</button>
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => choose("both")} className={main}>{w.yes[next]}</button>
+                  <button type="button" onClick={() => void choose("both")} className={main}>{w.yes[next]}</button>
                   <button type="button" onClick={() => setAsking(false)} className={quiet}>{w.no}</button>
                 </div>
               )

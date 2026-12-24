@@ -55,21 +55,18 @@ vi.stubGlobal("fetch", async (url: string, o?: { method?: string; body?: string 
 });
 
 const { installAccounts, signInAs } = await import("./demoSandbox");
-const { DESIGN_KEPT, dropSaves, flushSaves, SAVE_REFUSED, SAVE_WAITING, sendNow } = await import("./serverSync");
+const { dropSaves, flushSaves, SAVE_REFUSED, SAVE_WAITING, sendNow } = await import("./serverSync");
 const { words } = await import("./SaveNotice");
 installAccounts();
 signInAs(ME);
 
 const said: string[] = [];
 let note = false;
-/* the pages ask for the open or closed state again: the server closes the store at its first design */
-let designKept = 0;
-win.addEventListener(DESIGN_KEPT, () => designKept++);
 win.addEventListener(SAVE_REFUSED, (e) => said.push((e as CustomEvent<string>).detail));
 win.addEventListener(SAVE_WAITING, (e) => (note = (e as CustomEvent<boolean>).detail));
-const both = ["seen-example", "seen-storefront"];
-const saveDesign = () => {
-  localStorage.setItem("seen-storefront", '{"d":1}');
+const both = ["seen-example", "seen-ig-draft"];
+const saveBoth = () => {
+  localStorage.setItem("seen-ig-draft", '{"d":1}');
   localStorage.setItem("seen-example", '{"on":true}');
 };
 
@@ -81,24 +78,22 @@ beforeEach(async () => {
   await sendNow();
   dropSaves();
   db.clear();
-  said.length = sent.length = designKept = 0;
+  said.length = sent.length = 0;
 });
 
 describe("one key at fault in a request", () => {
-  it("a design too big does not take another setting with it, and is kept once it fits", async () => {
-    big = "seen-storefront";
-    saveDesign();
+  it("a draft too big does not take another setting with it, and is kept once it fits", async () => {
+    big = "seen-ig-draft";
+    saveBoth();
     expect(await sendNow()).toBe("refused");
     expect(sent[0]).toEqual(both);
     expect([...db.keys()]).toEqual(["seen-example"]);
-    expect(designKept).toBe(0);
-    expect(said).toEqual(["design-too-big"]);
+    expect(said).toEqual(["too-big"]);
     big = "";
-    saveDesign();
-    localStorage.setItem("seen-storefront", '{"d":2}');
+    saveBoth();
+    localStorage.setItem("seen-ig-draft", '{"d":2}');
     expect(await sendNow()).toBe("ok");
-    expect(db.get("seen-storefront")).toBe('{"d":2}');
-    expect(designKept).toBe(1);
+    expect(db.get("seen-ig-draft")).toBe('{"d":2}');
   });
   it("a refusal with no words of its own is still said", async () => {
     const f = globalThis.fetch;
@@ -121,7 +116,7 @@ describe("the note that changes are not saved yet", () => {
     /* another change made while the quick save is on its way: still waiting */
     onPut = () => {
       onPut = null;
-      localStorage.setItem("seen-design-draft", "X");
+      localStorage.setItem("seen-ig-draft", "X");
     };
     await flushSaves({ quick: true });
     expect(note).toBe(true);

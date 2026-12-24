@@ -1,11 +1,11 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { onAccountChange, onTourWritten } from "../accountChange";
 import type { Lang } from "../content";
-import { signedInAs, storageEventIs } from "../demoSandbox";
+import { storageEventIs } from "../demoSandbox";
 import { onServer } from "../merchantApi";
-import { DESIGN_KEPT, SAVE_REFUSED, waitingKeys } from "../serverSync";
+import { SAVE_REFUSED } from "../serverSync";
 import { changed, withFields } from "./apply";
-import { backend, closeHere, type Done, type Outcome, type Read, type Said } from "./backend";
+import { backend, type Done, type Outcome, type Read, type Said } from "./backend";
 import { same } from "./item";
 import { EVERY_KIND, isKind, isList, KIND_KEYS, KIND_NAMES, KINDS, LISTS, ONE, SOON, type ItemSet, type Kind, type Kinds, type ListKind, type ListRule, type Lists, type One, type OneKind } from "./kinds";
 import { clearSlots, kindNow, putSlot, slot, START, type Slot } from "./now";
@@ -22,7 +22,7 @@ import { itemDiff, opRule, withItems, type Op } from "./ops";
 
    A page draws its placeholder until `state` is "ready"; "failed" has reload(), and is asked again by itself. */
 
-export { kindNow, type Slot };
+export { kindNow, type Outcome, type Slot };
 
 /* the number of the last change each value is from: an answer that took longer never puts an older one back */
 let revs: Partial<Record<Kind, number>> = {};
@@ -72,24 +72,8 @@ function forget() {
 /* it may be done all the same */
 const unsure = (o: Outcome) => o.result === "offline" || o.result === "failed";
 
-/* Closed here by his first design, which the server may not have yet: until then it would say the store is open. Kept in
-   this browser beside the design that waits (serverSync.ts outbox), for a page that loads again meanwhile. */
-const FIRST_DESIGN = "bastah-first-design:";
-const CLOSED: Kinds["pause"] = { on: true, ready: true };
-function pauseWaits(): boolean {
-  const me = onServer() ? signedInAs() : null;
-  if (!me) return false;
-  try {
-    if (window.localStorage.getItem(FIRST_DESIGN + me) === null) return false;
-    if (waitingKeys().has("seen-storefront")) return true;
-    window.localStorage.removeItem(FIRST_DESIGN + me);
-  } catch {
-    /* storage blocked */
-  }
-  return false;
-}
 /* an answer of this number says something of the kind that this page did not know already */
-const newer = (k: Kind, rev: number) => rev >= (revs[k] ?? 0) && !(k === "pause" && pauseWaits());
+const newer = (k: Kind, rev: number) => rev >= (revs[k] ?? 0);
 
 /* ---------------- reading ---------------- */
 
@@ -132,10 +116,6 @@ async function readThese(kinds: Set<Kind>): Promise<void> {
   await null;
   if (mine !== turn) return;
   together = null;
-  if (kinds.has("pause") && slot("pause").state !== "ready" && pauseWaits()) {
-    set("pause", { state: "ready", value: CLOSED, v: null });
-    tell();
-  }
   const have = Object.fromEntries([...kinds].flatMap((k) => (slot(k).state === "ready" && slot(k).v !== null ? [[k, slot(k).v]] : []))) as Partial<Record<Kind, string>>;
   const read = await backend().read([...kinds], have);
   if (mine !== turn) return;
@@ -211,7 +191,6 @@ function watch() {
     others = new BroadcastChannel("bastah-store");
     others.onmessage = (e: MessageEvent<unknown>) => void (onServer() && Array.isArray(e.data) && again(e.data.filter((k): k is Kind => isKind(k) && asked.has(k))));
   }
-  window.addEventListener(DESIGN_KEPT, () => void again());
   window.addEventListener("online", () => anyOpen() && void reload());
   /* a guest's store is this browser's own */
   window.addEventListener("storage", (e) => !onServer() && storageEventIs(e, ...KIND_KEYS) && void again());
@@ -520,6 +499,8 @@ export function removeItem(kind: ListKind, id: string | number, was?: object): P
 }
 export const restoreItem = (kind: ListKind, id: string | number): Promise<Outcome> => send([{ op: "restore", kind, id: String(id) }]);
 
+/** The version of what the page has of this kind, for an op that names the one he saw ("": nothing is saved) */
+export const versionNow = (kind: Kind): string => slot(kind).v ?? "";
 /** The change of this kind still on its way, for a page opened again meanwhile that shows what became of it */
 export const onItsWay = (kind: Kind): Promise<Outcome> | null => queue.get(kind) ?? null;
 /** A change is on its way */
@@ -532,18 +513,3 @@ export async function changesDone(): Promise<void> {
 /** What an Undo made of a change says (undo.ts). `said`: a kind's own words for a refusal, by its code. */
 export const undone = (o: Outcome, said?: Record<string, (l: Lang) => string>): boolean | "offline" | "failed" | "refused" | { why: (l: Lang) => string } =>
   o.result === "ok" ? true : o.result === "changed" ? false : o.result === "refused" && o.code && said && Object.hasOwn(said, o.code) ? { why: said[o.code] } : o.result;
-
-/** The design is saved for the first time (Designer.tsx): the store is closed until he opens it, shown so at once. For a
-    real store the server says so itself, once it kept the design (DESIGN_KEPT). */
-export function closedByFirstDesign() {
-  closeHere();
-  const me = onServer() ? signedInAs() : null;
-  try {
-    if (me) window.localStorage.setItem(FIRST_DESIGN + me, "1");
-  } catch {
-    /* no room: a page that loads again before the server has the design shows what the server says */
-  }
-  asked.add("pause");
-  set("pause", { state: "ready", value: CLOSED, v: null });
-  tell();
-}

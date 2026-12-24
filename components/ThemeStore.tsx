@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
@@ -13,7 +13,8 @@ import { Glyph, KL, TwoTone } from "./themeIcons";
 import { btnGhost, btnInk, buyBtn, EASE, line, ownedBtn, pillFeatured, pillSoft, roundBtn, shadowLg, shine, SPRING, ThemesHead } from "./themeLook";
 import { refreshCatalog, useCatalog } from "./catalog";
 import { payNote, themePays, usePublicSettings, type ThemePay } from "./platformPublic";
-import { buyTheme, catalogKnown, findTheme, isFeatured, themeFromAddress, themeReleasedAt, isFreeTheme, loadThemeState, storeThemes, type ThemeInfo, type ThemeState } from "./themes";
+import { change, useKind } from "./store/memory";
+import { buyTheme, catalogKnown, findTheme, isFeatured, themeFromAddress, themeReleasedAt, isFreeTheme, storeThemes, type ThemeInfo } from "./themes";
 import { applyFilters, countOf, filtersFrom, NO_FILTERS, pickedCount, PRICE_KEYS, writeFilters, type FilterItem, type ThemeFilters } from "./themeFilters";
 import { Drawer } from "./dash/Drawer";
 import { DkIcon } from "./dash/Icon";
@@ -42,7 +43,7 @@ export function ThemeStore() {
   const w = themeWords[lang];
   const fw = w.filters;
   const reduced = useReducedMotion() ?? false;
-  const [state, setState] = useState<ThemeState>({ owned: [], custom: [], active: "" });
+  const { value: state } = useKind("themes");
   const [buying, setBuying] = useState<ThemeInfo | null>(null);
   const [previewing, setPreviewing] = useState<ThemeInfo | null>(null);
   /* the theme being bought as the store's list has it now (its price and name follow Diwan while the checkout is open);
@@ -55,7 +56,6 @@ export function ThemeStore() {
   usePublicSettings();
 
   usePageTitle(`${brandName(lang)} | ${w.store.title}`);
-  useEffect(() => setState(loadThemeState()), []);
   /* The themes are drawn once this browser has the theme store's list (its saved copy, or the server's answer), so the page
      never shows a theme staff took out, or an old price, for a moment, and its first draw is the server's (the server can't
      know the list in this browser). With no answer at all (no server), the code's own list is shown. */
@@ -83,29 +83,22 @@ export function ThemeStore() {
   };
   const clear = () => setAndKeep({ ...NO_FILTERS, sort: filters.sort });
   const [drawer, setDrawer] = useState(false);
-  /* the side column folded away on a wide screen, remembered in this browser */
-  const [hidden, setHidden] = useState(false);
-  /* read before the first paint and applied without motion, so a folded column never shows and slides shut on opening */
+  /* the side column folded away on a wide screen: kept for his account, and shown as he pressed it at once */
+  const folded = useKind("themeFilters");
+  const [pressed, setPressed] = useState<boolean | null>(null);
+  const hidden = pressed ?? folded.value.hidden;
+  /* motion only once it is known, so a folded column never slides shut on opening */
   const [hideKnown, setHideKnown] = useState(false);
-  useLayoutEffect(() => {
-    try {
-      setHidden(localStorage.getItem(HIDE_KEY) === "1");
-    } catch {
-      /* storage unavailable: the column starts open */
-    }
-    /* motion only from the next frame on: the first change above is drawn at once */
+  useEffect(() => {
+    if (folded.state !== "ready") return;
     const r = requestAnimationFrame(() => setHideKnown(true));
     return () => cancelAnimationFrame(r);
-  }, []);
+  }, [folded.state]);
   const toggleColumn = () => {
     const next = !hidden;
-    setHidden(next);
-    try {
-      if (next) localStorage.setItem(HIDE_KEY, "1");
-      else localStorage.removeItem(HIDE_KEY);
-    } catch {
-      /* storage unavailable: the choice lasts until the page is left */
-    }
+    setPressed(next);
+    /* not kept: the choice lasts until the page is left */
+    void change("themeFilters", { ...folded.value, hidden: !next }, { ...folded.value, hidden: next });
   };
 
   /* every theme in the store with what the filter and sort ask about it; a free design (Mada) is every merchant's already */
@@ -374,7 +367,6 @@ export function ThemeStore() {
             onClose={() => setBuying(null)}
             onDone={async (method) => {
               const r = await buyTheme(buyingNow, method);
-              if (r.ok) setState(loadThemeState());
               if (r.ok) return null;
               /* staff changed the price since this page got the theme store's list: the list is asked again so every card
                  shows it, and the checkout stays open at the server's price (a free theme made paid now asks how to pay) */
@@ -396,9 +388,6 @@ export function ThemeStore() {
     </div>
   );
 }
-
-/* the side column folded away on a wide screen ("1"), kept in this browser */
-const HIDE_KEY = "seen-theme-filters-hidden";
 
 /** The panel button's icon: a window with a Lavender-tint side panel and a chevron. Open, the panel is drawn and the
     chevron points to fold it; pressed, the panel slides shut into the edge and the chevron turns to bring it back. Drawn

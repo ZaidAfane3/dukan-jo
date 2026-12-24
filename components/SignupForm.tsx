@@ -20,7 +20,7 @@ import { LengthCounter, lineLength, nameTooLong } from "./LengthCounter";
 import { loadSetup } from "./setup";
 import { ready as kindsReady } from "./store/memory";
 import { SETUP_STEPS } from "./safeOrder";
-import { resetToStarterDesign } from "./storefront/storage";
+import { refreshTemplate } from "./storefront/storage";
 import { SUSPENDED_PATH } from "./suspended";
 import { ForgotPassword } from "./ForgotPassword";
 import { usePageTitle } from "./pageTitle";
@@ -370,7 +370,7 @@ export function SignupForm({ initialTab = "create" }: { initialTab?: Tab } = {})
       if (kind === "create") {
         /* A new account starts from the starter template (the default design). The tour was ended before this page
            could sign up (see above), so this is his real store. */
-        resetToStarterDesign();
+        void refreshTemplate(true);
         sessionStorage.setItem("seen-account-phone", p.phone);
         /* Never the password, only what the settings page can show. */
         sessionStorage.setItem("seen-account-profile", JSON.stringify({ name: p.name, email: p.email, phone: p.phone }));

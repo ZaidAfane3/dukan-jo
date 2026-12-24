@@ -1,7 +1,7 @@
 import type { StorefrontConfig } from "../storefront/config";
 
 /* His plan has no background video, so the server kept the store's own background instead of the video a save sent, or the
-   file he chose can never be sent (serverSync.ts VIDEO_HELD): the open designer takes that background too, in what is on screen and in every Undo and Redo
+   file he chose can never be sent (publish.ts picturesReady): the open designer takes that background too, in what is on screen and in every Undo and Redo
    step, with his other changes as they are. */
 
 type Background = StorefrontConfig["pageBackground"];

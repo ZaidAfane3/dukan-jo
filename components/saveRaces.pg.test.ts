@@ -527,7 +527,7 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect(await s.sendNow()).toBe("waiting");
   }, 60_000);
 
-  it.each(["seen-example", "seen-design-draft"])("%s: a change left waiting never goes over a newer one of another device, and says so", async (k) => {
+  it.each(["seen-example", "seen-ig-draft"])("%s: a change left waiting never goes over a newer one of another device, and says so", async (k) => {
     const v = (x: string) => JSON.stringify({ on: true, x });
     for (const how of ["other", "own", "gone", "old", "open"] as const) {
       const s = await signedIn({ "seen-setup": setupOf(), [k]: v("first") });
@@ -655,22 +655,16 @@ describe.skipIf(!ok)("saves that meet something else, on a local Postgres", () =
     expect(ns.stillNotSaved()).toEqual(["too-big"]);
   }, 60_000);
 
-  it("the draft that did not fit: its note goes with the design saved from it, or with the draft dropped", async () => {
-    for (const how of ["saved", "dropped"] as const) {
-      const s = await signedIn({ "seen-setup": setupOf({ done: [true, true, true] }), "seen-storefront": '{"a":0}' });
-      const ns = await import("@/components/notSaved");
-      roomFor(20);
-      expect(() => localStorage.setItem("seen-design-draft", "x".repeat(300))).toThrow();
-      expect(ns.stillNotSaved()).toEqual(["too-big"]);
-      room = Infinity;
-      await sleep(1_100);
-      if (how === "dropped") localStorage.removeItem("seen-design-draft");
-      else {
-        localStorage.setItem("seen-storefront", '{"a":1}');
-        expect(await s.sendNow()).toBe("ok");
-      }
-      expect(ns.stillNotSaved()).toEqual([]);
-    }
+  it("the draft that did not fit: its note goes with the draft dropped", async () => {
+    await signedIn({ "seen-setup": setupOf() });
+    const ns = await import("@/components/notSaved");
+    roomFor(20);
+    expect(() => localStorage.setItem("seen-ig-draft", "x".repeat(300))).toThrow();
+    expect(ns.stillNotSaved()).toEqual(["too-big"]);
+    room = Infinity;
+    await sleep(1_100);
+    localStorage.removeItem("seen-ig-draft");
+    expect(ns.stillNotSaved()).toEqual([]);
   }, 60_000);
 
   it("every synced key has a rule: a list, a version, one change at a time, or a reason", async () => {

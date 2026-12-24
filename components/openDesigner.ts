@@ -9,13 +9,16 @@ import { stepAside } from "./oneTab";
 /** Where the designer lives */
 export const DESIGNER_PATH = "/design";
 
-/** Opens the designer in a new tab. False when the browser blocked the new tab: then nothing changed here. */
-export function openDesigner(): boolean {
+/** Opens the designer in a new tab. `once`: a change the designer opens on, on its way: the tab waits for it, and closes when
+    it was not kept. False when the browser blocked the new tab: then nothing changed here. */
+export function openDesigner(once: Promise<boolean> = Promise.resolve(true)): boolean {
   const w = window.open("", "_blank");
   if (!w) return false;
   /* the designer gets no handle on this page (what "noopener" would do; with it the browser gives back no window to send on) */
   w.opener = null;
-  void stepAside().then(() => {
+  void once.then(async (kept) => {
+    if (!kept) return w.close();
+    await stepAside();
     w.location.href = DESIGNER_PATH;
   });
   return true;

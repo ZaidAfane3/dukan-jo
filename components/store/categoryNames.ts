@@ -1,5 +1,6 @@
 import { renamedCats } from "../discounts";
 import type { CategoryRenames } from "../storefront/categories";
+import { designHolders } from "./design";
 import { hasExactly } from "./item";
 import type { Kind, Row } from "./kinds";
 import type { Held, Op, OpRule } from "./ops";
@@ -15,6 +16,7 @@ export const HOLDERS: readonly { kind: Kind; rename: (held: Held, renames: Categ
       if (next.some((r, i) => r !== rows[i])) held.setRows("discounts", next);
     },
   },
+  ...designHolders,
 ];
 
 /** The id of the command: it names no discount */

@@ -61,7 +61,11 @@ const save = async (key: string, v: unknown, a: Answer = ok) => {
   put(key, v);
   return sendNow();
 };
-const notReady = (key: string, value: unknown): Answer => ({ status: 409, body: { result: "not-ready", missing: ["delivery"], refused: { [key]: { result: "not-ready", missing: ["delivery"], value: value === null ? null : JSON.stringify(value) } } } });
+const notReady: Answer = { status: 409, body: { result: "not-ready", missing: ["delivery"] } };
+
+/* another device saved it since: the server keeps that one */
+const stale = (key: string, value: unknown): Answer => ({ body: { result: "ok", stale: { [key]: { value: JSON.stringify(value), v: `v${++n}` } } } });
+let n = 0;
 
 describe("the note of a save the server refused", () => {
   beforeEach(async () => {
@@ -71,31 +75,31 @@ describe("the note of a save the server refused", () => {
     gone.length = said.length = 0;
   });
 
-  it("not ready to sell: goes when the part refused is saved, not when another is", async () => {
-    expect(await save("seen-storefront", { d: 1, t: 2 }, notReady("seen-storefront", { d: 0, t: 2 }))).toBe("refused");
-    expect(JSON.parse(localStorage.getItem("seen-storefront")!)).toEqual({ d: 0, t: 2 });
-    await save("seen-storefront", { d: 0, t: 3 });
+  it("changed elsewhere: goes when the part refused is saved, not when another is", async () => {
+    await save("seen-ig-draft", { d: 1, t: 2 }, stale("seen-ig-draft", { d: 0, t: 2 }));
+    expect(JSON.parse(localStorage.getItem("seen-ig-draft")!)).toEqual({ d: 0, t: 2 });
+    await save("seen-ig-draft", { d: 0, t: 3 });
     await save("seen-example-list", [{ id: 1, name: "A" }]);
     expect(gone).toEqual([]);
-    expect(await save("seen-storefront", { d: 1, t: 3 })).toBe("ok");
-    expect(said).toEqual(["not-ready"]);
-    expect(gone).toEqual(["not-ready"]);
+    expect(await save("seen-ig-draft", { d: 1, t: 3 })).toBe("ok");
+    expect(said).toEqual(["stale"]);
+    expect(gone).toEqual(["stale"]);
   });
 
-  it("not ready to sell: goes when he puts it back himself and saves on that page, not on another", async () => {
-    await save("seen-storefront", { d: 1 }, notReady("seen-storefront", { d: 0 }));
+  it("changed elsewhere: goes when he puts it back himself and saves on that page, not on another", async () => {
+    await save("seen-ig-draft", { d: 1 }, stale("seen-ig-draft", { d: 0 }));
     win.location = new URL("https://x.test/settings");
-    expect(await save("seen-storefront", { d: 0 })).toBe("ok");
+    expect(await save("seen-ig-draft", { d: 0 })).toBe("ok");
     expect(gone).toEqual([]);
     win.location = new URL("https://x.test/delivery");
-    expect(await save("seen-storefront", { d: 0 })).toBe("ok");
-    expect(gone).toEqual(["not-ready"]);
+    expect(await save("seen-ig-draft", { d: 0 })).toBe("ok");
+    expect(gone).toEqual(["stale"]);
   });
 
   it("two things refused for the same reason: stays until both are saved", async () => {
-    await save("seen-example", { a: 2 }, notReady("seen-example", { a: 1 }));
-    await save("seen-storefront", { d: 1 }, notReady("seen-storefront", null));
-    await save("seen-storefront", { d: 1 });
+    await save("seen-example", { a: 2 }, notReady);
+    await save("seen-ig-draft", { d: 1 }, notReady);
+    await save("seen-ig-draft", { d: 1 });
     expect(gone).toEqual([]);
     await save("seen-example", { a: 3 });
     expect(gone).toEqual(["not-ready"]);
@@ -106,7 +110,7 @@ describe("the note of a save the server refused", () => {
     const open = () => change("pause", { on: true, ready: false }, { on: false, ready: false });
     expect(await open()).toMatchObject({ result: "refused", missing: ["delivery"] });
     expect(said).toEqual([]);
-    await save("seen-example", { a: 2 }, notReady("seen-example", { a: 1 }));
+    await save("seen-example", { a: 2 }, notReady);
     await open();
     expect([said, gone]).toEqual([["not-ready"], []]);
   });
@@ -144,12 +148,12 @@ describe("the note of a save the server refused", () => {
     expect(gone).toEqual(["plan-products"]);
   });
 
-  it("a paid theme: goes once his theme is saved", async () => {
-    const free = { active: "", saved: [] };
-    await save("seen-themes", { active: "misk", saved: [] }, { body: { result: "ok", refused: { "seen-themes": { result: "theme-not-bought", theme: "misk", value: JSON.stringify(free) } } } });
+  it("a paid theme: goes once a design of his is saved", async () => {
+    const { noteSaved, noteShown, stamp } = await import("./notSaved");
+    noteShown("theme-not-bought");
     await save("seen-example", { a: 2 });
     expect(gone).toEqual([]);
-    await save("seen-themes", { active: "misk", saved: [] });
+    noteSaved("seen-storefront", "{}", stamp());
     expect(gone).toEqual(["theme-not-bought"]);
   });
 });

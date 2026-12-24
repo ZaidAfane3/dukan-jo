@@ -42,7 +42,7 @@ vi.stubGlobal("fetch", async (url: string) => {
 });
 
 const { installAccounts, signInAs } = await import("./demoSandbox");
-const { SAVE_REFUSED, sendNow, VIDEO_HELD } = await import("./serverSync");
+const { SAVE_REFUSED, sendNow } = await import("./serverSync");
 const { joinPlan, PLAN_ASK, words } = await import("./SaveNotice");
 const { dropUndos, offerUndo, undoShowing } = await import("./undo");
 installAccounts();
@@ -65,10 +65,7 @@ describe("what the plan held back is said", () => {
   beforeEach(() => {
     said.length = shown.length = asked.length = 0;
   });
-  for (const [kind, key, planHeld, why, about] of [
-    ["products over the limit", "seen-products", { products: 1, limit: 3 }, "plan-products", "products"],
-    ["a background video", "seen-storefront", { backgroundVideo: true }, "plan-video", "backgroundVideo"],
-  ] as const)
+  for (const [kind, key, planHeld, why, about] of [["products over the limit", "seen-products", { products: 1, limit: 3 }, "plan-products", "products"]] as const)
     it(kind, async () => {
       /* the rest of the save was kept: the button says Saved, the note says what was not */
       expect(await save(key, { result: "ok", planHeld })).toBe("ok");
@@ -84,21 +81,13 @@ describe("what the plan held back is said", () => {
     expect([words.en["plan-next"], words.ar["plan-next"]].every(Boolean)).toBe(true);
     expect(PLAN_ASK["plan-next"]).toBe("nextOrder");
   });
-  it("two or three things held are all said, each once", async () => {
-    expect(await save("seen-products", { result: "ok", planHeld: { products: 2, limit: 3, backgroundVideo: true } })).toBe("ok");
-    expect(said).toEqual(["plan-products", "plan-video"]);
+  it("a background video: said by the designer, with the way to ask for it", () => {
+    expect([words.en["plan-video"], words.ar["plan-video"]].every(Boolean)).toBe(true);
+    expect(PLAN_ASK["plan-video"]).toBe("backgroundVideo");
+  });
+  it("two or three things held are all said, each once", () => {
     const all = ["plan-products", "plan-next", "plan-video"];
     expect([...all, "plan-next", "stale"].reduce<ReturnType<typeof joinPlan>>(joinPlan, [])).toEqual(all);
-  });
-  it("the open designer is given the design as the server kept it", async () => {
-    const got: unknown[] = [];
-    const on = (e: Event) => got.push((e as CustomEvent).detail);
-    win.addEventListener(VIDEO_HELD, on);
-    const kept = JSON.stringify({ pageBackground: { kind: "none" } });
-    await save("seen-storefront", { result: "ok", planHeld: { backgroundVideo: true }, rewritten: { "seen-storefront": kept } });
-    win.removeEventListener(VIDEO_HELD, on);
-    expect(got).toEqual([{ sent: JSON.stringify([{ id: n }]), kept }]);
-    expect(localStorage.getItem("seen-storefront")).toBe(kept);
   });
   it("the product that went to the bin is not also said saved; another product's undo stays", async () => {
     const kept = JSON.stringify([{ id: 7, deletedAt: 5 }, { id: 8 }]);

@@ -74,7 +74,7 @@ export async function enforcedPaidThemes(q: Query): Promise<Set<string>> {
 /** THE RULE (owner's decision, QA 94), for one account, read once and asked as often as needed (one call per request):
     whether it may use a theme. A free theme, a theme not for sale at a price now, and a design of his own ("mine-...")
     always; a paid theme only with a purchase recorded for this account. Used by every path that puts a theme on a store:
-    the save of the merchant's data (app/api/store PUT, through cleanThemeState), the public store
+    the changes of his themes and design (server/store/design.ts), the public store
     (server/publicStore.ts), the merchant pages (app/api/themes/access) and Diwan's "theme in use". */
 export async function themeOwner(q: Query, accountId: string | number): Promise<(themeId: string) => boolean> {
   if (!(await purchasesRecorded(q))) return () => true;
@@ -104,28 +104,6 @@ export function themeInUse(value: unknown): string {
   const copy = Array.isArray(s.custom) ? s.custom.find((c): c is Record<string, unknown> => isObj(c) && c.id === active) : undefined;
   const id = typeof copy?.from === "string" ? copy.from : active;
   return THEME_ID.test(id) && !id.startsWith("mine-") ? id : "";
-}
-
-/** A seen-themes value the merchant's page sent, checked with the rule (`owns`):
-    - notBought: the paid theme it puts on the store without a purchase (the theme in use, or the theme under the copy in
-      use), or "" when there is none. Such a save is refused for this key (app/api/store PUT): the store stays on the
-      theme it had.
-    - value: the value with the paid themes he did not buy taken out of his "owned" list (the list can't make up a
-      purchase), or null when there is nothing to change or it is not such a value. His copies of a paid theme keep the
-      theme they came from: they stay in My themes as drafts of his work, and can be used once he buys it. */
-export function cleanThemeState(value: string, owns: (themeId: string) => boolean): { value: string | null; notBought: string } {
-  let s: unknown;
-  try {
-    s = JSON.parse(value);
-  } catch {
-    return { value: null, notBought: "" };
-  }
-  if (!isObj(s)) return { value: null, notBought: "" };
-  const inUse = themeInUse(s);
-  const notBought = inUse && !owns(inUse) ? inUse : "";
-  if (!Array.isArray(s.owned)) return { value: null, notBought };
-  const kept = s.owned.filter((o) => !isObj(o) || typeof o.id !== "string" || owns(o.id));
-  return { value: kept.length !== s.owned.length ? JSON.stringify({ ...s, owned: kept }) : null, notBought };
 }
 
 /* Run once, when the server first starts with this rule (from db(), marked done in start_seeds): every theme a store
