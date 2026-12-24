@@ -1,4 +1,6 @@
 import { KIND_KEYS, SERVER_KEYS, type Kind, type Kinds } from "@/components/store/kinds";
+import { startPages } from "../infoPages";
+import { ownedThemes } from "../themeOwnership";
 import type { Reader } from "./values";
 
 /* The reads of the stores' saved values that go with other tables, or over many stores (values.ts: one store's own). The
@@ -58,7 +60,10 @@ export async function savedAtRev(q: Reader, accountId: string, keys: readonly st
 }
 
 /** What only the server knows of a kind, put in its value as it is read (GET /api/store/kinds). `saved`: the store has one. */
-export const FILL: { readonly [K in Kind]?: (q: Reader, accountId: string, value: Kinds[K], saved: boolean) => Promise<Kinds[K]> } = {};
+export const FILL: { readonly [K in Kind]?: (q: Reader, accountId: string, value: Kinds[K], saved: boolean) => Promise<Kinds[K]> } = {
+  pages: async (q, id, value, saved) => (saved ? value : { list: await startPages(q, id), saved: false }),
+  themes: async (q, id, value) => ({ ...value, owned: await ownedThemes(q, id) }),
+};
 
 /** What GET /api/store answers from: all a store saved (or only these keys), when each was last saved, and the newest
     store order (`rev`), read in the same query so it always matches the products and coupons. `rev` null: nothing saved.

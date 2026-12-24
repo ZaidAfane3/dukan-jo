@@ -2,6 +2,7 @@ import { VALUE_MAX } from "../listMerge";
 import type { readyToSell } from "../safeOrder";
 import { applyChange, readChange, type Change } from "./apply";
 import { renameCategories } from "./categoryNames";
+import { designOps, draftOps, pagesOps, themesOps, type DesignFacts } from "./design";
 import { applySet, groupsDiff, hasExactly, isObject, same, TEMP_ID, tempId, wholeGroups, withSet } from "./item";
 import { isKind, isList, isRemoved, itemOf, keyOf, KINDS, LISTS, listOf, readKind, rowsOf, type ItemSet, type Kind, type Kinds, type ListKind, type ListRule, type Lists, type One, type OneKind, type Row } from "./kinds";
 import { setupOps } from "./setup";
@@ -31,7 +32,7 @@ export type Held = {
 /** What decides whether a store can sell (safeOrder.ts readyToSell) */
 export type SellPlatform = Parameters<typeof readyToSell>[1];
 /** What Bastah has on, read before the change starts. Each step adds its lines. */
-export type Facts = { platform?: SellPlatform };
+export type Facts = { platform?: SellPlatform; design?: DesignFacts };
 export type Ctx = { now: number; facts: Facts };
 /** `outcomes`: only the ids that were not simply done, each with a word (sent as { word: ids }) */
 export type Did = { outcomes?: Record<string, string>; data?: Record<string, unknown> };
@@ -53,6 +54,10 @@ export type OpRule = {
 export const OPS: { readonly [K in Kind]?: Readonly<Record<string, OpRule>> } = {
   setup: setupOps,
   discounts: { categories: renameCategories },
+  design: designOps,
+  draft: draftOps,
+  pages: pagesOps,
+  themes: themesOps,
 };
 
 const setOne: OpRule = {

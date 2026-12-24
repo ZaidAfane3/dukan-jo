@@ -1,8 +1,11 @@
 import { cleanRichBi } from "@/components/safeDesign";
 import type { InfoPagesSwitches } from "@/components/diwan/platformSettings";
+import type { InfoPage } from "@/components/InfoPages";
+import { pagesRule } from "@/components/store/design";
 import type { PoolClient } from "pg";
 import { open } from "./crypto";
-import { savedValue } from "./store/values";
+import { startingPages } from "./legalPages";
+import { savedKeys, savedValue, type Reader } from "./store/values";
 
 /* A save of the store's info pages ("seen-pages", app/api/store) as the server keeps it. The browser's copy is never
    trusted: each page's formatted text is cleaned again by the same rules the store reads it with
@@ -84,4 +87,11 @@ export async function enforcePagesSave(c: PoolClient, raw: string, sw: InfoPages
     return next;
   });
   return changed ? JSON.stringify(out) : null;
+}
+
+/** The pages of a store that saved none of its own: a live one has the policies its customers see (server/legalPages.ts),
+    one not live yet starts with none (components/InfoPages.tsx starterPages) */
+export async function startPages(q: Reader, accountId: string): Promise<InfoPage[]> {
+  if (!(await savedKeys(q, accountId, ["seen-storefront"])).size) return [];
+  return pagesRule.read(JSON.parse(await startingPages(q as Parameters<typeof startingPages>[0], accountId))).list;
 }

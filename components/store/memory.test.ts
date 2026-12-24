@@ -57,7 +57,9 @@ const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
 Object.assign(globalThis, { Storage: FakeStorage, localStorage: local, sessionStorage: win.sessionStorage, window: win, document: doc, BroadcastChannel: FakeChannel });
 
 const { holdOver, itemsOf, kindIn, OPS, readOp, runOps, savedNow, tempId } = await import("./ops");
-const { KIND_KEYS, KIND_NAMES, isList, keyOf, KINDS, LISTS, readKind } = await import("./kinds");
+const { KIND_KEYS, KIND_NAMES, isList, keyOf, KINDS, LISTS, readKind, SOON } = await import("./kinds");
+/* the ones a page asks for together */
+const SMALL = KIND_NAMES.filter((k) => !KINDS[k].asked && !SOON.includes(k));
 const { REQUEST_KEY } = await import("../sendChange");
 
 /* ---------------- the server ---------------- */
@@ -184,7 +186,7 @@ describe("reading", () => {
     expect(kindNow("goal")).toEqual(goal(100));
     open("qr");
     await settle();
-    expect(calls.map((c) => c.path)).toEqual([`/api/store/kinds?of=${KIND_NAMES.join(",")}`]);
+    expect(calls.map((c) => c.path)).toEqual([`/api/store/kinds?of=${SMALL.join(",")}`]);
   });
 
   it.each([
@@ -787,7 +789,7 @@ it("the same change made again after a lost answer is done, not answered from be
 
 describe("which kinds are asked for", () => {
   const paths = () => calls.map((c) => c.path.replace(/&have=.*/, " +have"));
-  const small = `/api/store/kinds?of=${KIND_NAMES.join(",")}`;
+  const small = `/api/store/kinds?of=${SMALL.join(",")}`;
 
   it("a small one brings the small ones, a list comes alone, and those of one moment go together", async () => {
     const l = open("reminders");
