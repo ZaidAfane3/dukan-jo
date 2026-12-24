@@ -12,6 +12,7 @@ import { popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { merchantCall, onServer } from "./merchantApi";
 import { LangSwitch, usePrefs } from "./Prefs";
 import { BastahLogo } from "./BastahLogo";
+import { holdScroll } from "./scrollLock";
 import "./twoStep.css";
 
 /* Right after signing up or in (accounts.ts marks the tab with TWO_STEP_ASK; signing in with a 2-step code does not), a
@@ -368,11 +369,10 @@ export function TwoStepPrompt() {
       }
     };
     window.addEventListener("keydown", key);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const freeScroll = holdScroll();
     return () => {
       window.removeEventListener("keydown", key);
-      document.body.style.overflow = overflow;
+      freeScroll();
       before?.focus?.({ preventScroll: true });
     };
   }, [show]);

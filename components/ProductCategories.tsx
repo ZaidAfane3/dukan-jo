@@ -15,12 +15,12 @@ import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { DashModal } from "./DashModal";
 import { StatefulButton, type SaveState } from "./StatefulButton";
-import { NEW_CATEGORY_MAX, productCategories, type Product } from "./records";
+import { cleanCategory, NEW_CATEGORY_MAX, productCategories, type Product } from "./records";
 import { cleanLine } from "./safe";
 import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, madeCategory, renamedCategories, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { designListsLosing, designWithCategoryRenames } from "./storefront/categoryLinks";
 import { arCount, sameJson } from "./undo";
-import { loadCategoryList, newCategoryId, saveCategoryList, useCategoryItems, XIcon } from "./productFields";
+import { CategoryNameFull, loadCategoryList, newCategoryId, saveCategoryList, useCategoryItems, XIcon } from "./productFields";
 import { DRAFT_KEY as IMPORT_DRAFT_KEY } from "./instagramDraft";
 import { announceCategoryRenames } from "./categoryChanges";
 import { oneNameField, type StoreLanguage } from "./storeEnglish";
@@ -113,6 +113,22 @@ type Row = { id: string; ar: string; en: string; main?: string; made?: true; gon
 const withoutGone = ({ gone: _gone, ...r }: Row): Row => r;
 /* a category as the window's row shows it, untouched */
 const rowOf = (c: CategoryItem): Row => ({ id: c.id, ar: c.ar, en: c.en, ...(c.main ? { main: c.main } : {}), ...(c.made ? { made: true as const } : {}) });
+
+/** The rows still in the list (not deleted), as Save keeps them. A name keeps the letters it has: one saved before the
+    30-letter box (NEW_CATEGORY_MAX) can be up to 40 (cleanCategory) and must not be cut, and so renamed on every product
+    in it, by a Save that changed something else. The boxes themselves stop at 30. */
+export function listOfRows(rows: Row[]): CategoryItem[] {
+  const live = rows.filter((r) => !r.gone);
+  return live.map((r) => {
+    const main = mainIn(live, r);
+    return { id: r.id, ar: cleanCategory(r.ar), en: cleanCategory(r.en), ...(main ? { main } : {}), ...(r.made ? { made: true as const } : {}) };
+  });
+}
+/* a row's main category while that one stays (deleted, or under another itself: none) */
+const mainIn = (live: Row[], r: Row) => {
+  const m = r.main ? live.find((o) => o.id === r.main) : undefined;
+  return m && !m.main ? m.id : "";
+};
 
 /* what he can change on a row: its Arabic name, its English name, its main category (`gone`, his delete, is not a change
    of the category: it is kept as he marked it) */
@@ -337,8 +353,8 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
   const [typed, setTyped] = useState("");
   const [tried, setTried] = useState(false);
   const live = rows.filter((r) => !r.gone);
-  const clean = (v: string) => cleanLine(v, NEW_CATEGORY_MAX);
-  /* its names as they will be saved, and the one it is called by here */
+  /* its names as they will be saved (listOfRows), and the one it is called by here */
+  const clean = cleanCategory;
   const namesOf = (r: Row) => [clean(r.ar), clean(r.en)].filter(Boolean).map((n) => n.toLowerCase());
   const nameOf = (r: Row) => (lang === "ar" ? clean(r.ar) || clean(r.en) : clean(r.en) || clean(r.ar));
   /* each name once in the whole list (any case); its own two names may be the same word */
@@ -350,11 +366,7 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
   const pins = useRef({ languages, map: new Map<string, "ar" | "en">() });
   if (pins.current.languages !== languages) pins.current = { languages, map: new Map() };
   const oneField = (r: Row): "ar" | "en" => oneNameField(pins.current.map, languages === "en" ? "en" : "ar", r);
-  /* its main category while that one stays (deleted, or under another itself: none) */
-  const mainOf = (r: Row) => {
-    const m = r.main ? live.find((o) => o.id === r.main) : undefined;
-    return m && !m.main ? m.id : "";
-  };
+  const mainOf = (r: Row) => mainIn(live, r);
   /* the categories under it: it can't go under another (one level) */
   const hasSubs = (r: Row) => live.some((o) => o.id !== r.id && mainOf(o) === r.id);
   const count = (id: string) => {
@@ -375,7 +387,7 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
     if (live.some((r) => problem(r))) return;
     /* not again while it is sending or has just been saved (the window then closes) */
     if (state === "loading" || state === "success") return;
-    onSave(live.map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}), ...(r.made ? { made: true as const } : {}) })), start, applied);
+    onSave(listOfRows(rows), start, applied);
   };
   /* The list his Save put on everything (`list`; the products, his discounts and his store design took it already, even
      when sending it then fails): the window goes on from it, so it only offers what can still be undone. A category it
@@ -421,26 +433,35 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
                       {both ? (
                         /* the Arabic name and the English one, side by side (one under the other on a phone) */
                         <div className="grid gap-2 sm:grid-cols-2">
-                          <label className="block">
-                            <span className="mb-1 block text-[12px] text-dk-muted">{w.nameAr}</span>
-                            <input value={r.ar} onChange={(e) => edit(r.id, { ar: e.target.value })} maxLength={NEW_CATEGORY_MAX} aria-invalid={!!bad} dir="rtl" lang="ar" className={`pp-field ${bad ? "bad" : ""}`} />
-                          </label>
-                          <label className="block">
-                            <span className="mb-1 block text-[12px] text-dk-muted">{w.nameEn}</span>
-                            <input value={r.en} onChange={(e) => edit(r.id, { en: e.target.value })} maxLength={NEW_CATEGORY_MAX} aria-invalid={!!bad} dir="ltr" lang="en" className={`pp-field ${bad ? "bad" : ""}`} />
-                          </label>
+                          <div>
+                            <label className="block">
+                              <span className="mb-1 block text-[12px] text-dk-muted">{w.nameAr}</span>
+                              <input value={r.ar} onChange={(e) => edit(r.id, { ar: e.target.value })} maxLength={NEW_CATEGORY_MAX} aria-invalid={!!bad} dir="rtl" lang="ar" className={`pp-field ${bad ? "bad" : ""}`} />
+                            </label>
+                            <CategoryNameFull lang={lang} name={r.ar} />
+                          </div>
+                          <div>
+                            <label className="block">
+                              <span className="mb-1 block text-[12px] text-dk-muted">{w.nameEn}</span>
+                              <input value={r.en} onChange={(e) => edit(r.id, { en: e.target.value })} maxLength={NEW_CATEGORY_MAX} aria-invalid={!!bad} dir="ltr" lang="en" className={`pp-field ${bad ? "bad" : ""}`} />
+                            </label>
+                            <CategoryNameFull lang={lang} name={r.en} />
+                          </div>
                         </div>
                       ) : (
-                        <label className="block">
-                          <span className="sr-only">{w.name}</span>
-                          <input value={r[oneField(r)]} onChange={(e) => edit(r.id, { [oneField(r)]: e.target.value })} maxLength={NEW_CATEGORY_MAX} aria-label={w.name} aria-invalid={!!bad} dir="auto" className={`pp-field ${bad ? "bad" : ""}`} />
-                        </label>
+                        <>
+                          <label className="block">
+                            <span className="sr-only">{w.name}</span>
+                            <input value={r[oneField(r)]} onChange={(e) => edit(r.id, { [oneField(r)]: e.target.value })} maxLength={NEW_CATEGORY_MAX} aria-label={w.name} aria-invalid={!!bad} dir="auto" className={`pp-field ${bad ? "bad" : ""}`} />
+                          </label>
+                          <CategoryNameFull lang={lang} name={r[oneField(r)]} />
+                        </>
                       )}
                       {/* the main category it sits under (the ones that are under none, never itself) */}
                       {live.length > 1 && (
                         <label className="mt-2 flex flex-wrap items-center gap-2">
                           <span className="text-[12px] text-dk-muted">{w.main}</span>
-                          <select value={mainOf(r)} disabled={hasSubs(r)} onChange={(e) => edit(r.id, { main: e.target.value || undefined })} className="pp-field h-9 min-w-0 flex-1 py-1 text-[13px] disabled:opacity-60">
+                          <select value={mainOf(r)} disabled={hasSubs(r)} onChange={(e) => edit(r.id, { main: e.target.value || undefined })} className="pp-field sm min-w-0 flex-1 disabled:opacity-60">
                             <option value="">{w.mainNone}</option>
                             {live.filter((o) => o.id !== r.id && !mainOf(o) && nameOf(o)).map((o) => (
                               <option key={o.id} value={o.id}>{nameOf(o)}</option>
@@ -463,25 +484,28 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
         </ul>
       )}
       {live.length < CATEGORY_LIST_MAX ? (
-        <div className="mt-4 flex items-center gap-2">
-          <input
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                add();
-              }
-            }}
-            placeholder={w.newPh}
-            aria-label={w.newPh}
-            maxLength={NEW_CATEGORY_MAX}
-            dir="auto"
-            data-autofocus
-            className="pp-field"
-          />
-          <button type="button" onClick={add} className="pp-btn pp-btn--ghost pp-btn--sm shrink-0">{w.add}</button>
-        </div>
+        <>
+          <div className="mt-4 flex items-center gap-2">
+            <input
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  add();
+                }
+              }}
+              placeholder={w.newPh}
+              aria-label={w.newPh}
+              maxLength={NEW_CATEGORY_MAX}
+              dir="auto"
+              data-autofocus
+              className="pp-field"
+            />
+            <button type="button" onClick={add} className="pp-btn pp-btn--ghost pp-btn--sm shrink-0">{w.add}</button>
+          </div>
+          <CategoryNameFull lang={lang} name={typed} />
+        </>
       ) : (
         <p className="mt-4 text-[12.5px] text-dk-muted">{w.max(CATEGORY_LIST_MAX)}</p>
       )}

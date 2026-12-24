@@ -123,6 +123,16 @@ export function loadCategoryList(products: Product[]): CategoryItem[] {
   return out;
 }
 
+/** Under a category's name box, once the name in it is as long as a new one can be: the box takes no more letters
+    (and cuts a longer pasted name), so it says why. `name`: what is in the box. */
+export function CategoryNameFull({ lang, name }: { lang: Lang; name: string }) {
+  return (
+    <span role="status" className="block text-[12px] leading-relaxed text-dk-muted">
+      {name.length >= NEW_CATEGORY_MAX ? (lang === "ar" ? `الاسم حتى ${NEW_CATEGORY_MAX} حرفًا.` : `A name can be up to ${NEW_CATEGORY_MAX} characters.`) : null}
+    </span>
+  );
+}
+
 /** The categories of a product: his categories as chips to pick (as many as he wants; a picked one is tinted with ✓), a
     box to make a new one, and × only on the ones no product uses, not picked here and named only by his list (not made
     in the categories window, in no discount or store design: listOnlyCategories), so deleting one loses nothing; any
@@ -244,6 +254,7 @@ export function CategoryPicker({ lang, value, onChange, onTyped, products, words
         />
         <button type="button" onClick={add} className="pp-btn pp-btn--ghost pp-btn--sm">{words.catAdd}</button>
       </div>
+      <CategoryNameFull lang={lang} name={typed} />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { decideTab, subscribeTab, tabState, tabTaking, takeThisTab, type TabState } from "./oneTab";
 import { usePrefs } from "./Prefs";
+import { holdScroll } from "./scrollLock";
 
 const words = {
   en: {
@@ -49,11 +50,10 @@ export function OtherTabScreen() {
     if (state !== "inactive") return;
     const others = Array.from(document.body.children).filter((el) => el !== box.current) as HTMLElement[];
     others.forEach((el) => el.setAttribute("inert", ""));
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const freeScroll = holdScroll();
     return () => {
       others.forEach((el) => el.removeAttribute("inert"));
-      document.body.style.overflow = overflow;
+      freeScroll();
     };
   }, [state]);
 

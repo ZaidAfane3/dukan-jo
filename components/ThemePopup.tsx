@@ -9,6 +9,7 @@ import { Glyph, TwoTone } from "./themeIcons";
 import { EASE, roundBtn, shadowLg } from "./themeLook";
 import { themeWords } from "./themesContent";
 import { themeAddress, type ThemeInfo } from "./themes";
+import { holdScroll } from "./scrollLock";
 
 /* Theme previews in a window over the page (not a new tab). The founders' gift that was here is a pop-up run from Diwan
    now (the "theme-gift" template, components/popupTemplates.tsx). */
@@ -53,11 +54,10 @@ export function PreviewWindow({ theme, onClose, details }: { theme: ThemeInfo; o
     closeBtn.current?.focus({ preventScroll: true });
     const key = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("keydown", key);
-    const was = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const freeScroll = holdScroll();
     return () => {
       window.removeEventListener("keydown", key);
-      document.body.style.overflow = was;
+      freeScroll();
       before?.focus?.({ preventScroll: true });
     };
   }, [close]);

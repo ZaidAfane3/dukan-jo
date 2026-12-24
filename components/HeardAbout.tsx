@@ -12,6 +12,7 @@ import { signedInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { usePrefs } from "./Prefs";
+import { holdScroll } from "./scrollLock";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 
 /* «كيف سمعت عن بسطة؟» / "How did you hear about Bastah?" (owner, 15 Dec 2026): a small pop-up a new merchant gets once,
@@ -258,11 +259,10 @@ export function HeardAbout() {
       }
     };
     window.addEventListener("keydown", key);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const freeScroll = holdScroll();
     return () => {
       window.removeEventListener("keydown", key);
-      document.body.style.overflow = overflow;
+      freeScroll();
       before?.focus?.({ preventScroll: true });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

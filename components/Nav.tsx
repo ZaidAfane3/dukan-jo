@@ -9,6 +9,7 @@ import { supportLinks, useSupportContact } from "./platformPublic";
 import { useHomeLink, useSite, useSiteLang } from "./useSiteContent";
 import { twinPath } from "./site/sitePages";
 import { BastahLogo } from "./BastahLogo";
+import { holdScroll } from "./scrollLock";
 
 /** Bastah's logo as the sign-in and sign-up pages and the suspended-store notice show it, at the top of a light page: the
     full logo (components/BastahLogo.tsx, on light; on dark with `light`), a link home. The link is named "Bastah" and the
@@ -294,7 +295,7 @@ export function Nav() {
     if (!sheet) return;
     /* once the sheet has started to show: a hidden button takes no focus */
     const f = window.setTimeout(() => closeBtn.current?.focus(), 60);
-    document.body.style.overflow = "hidden";
+    const freeScroll = holdScroll();
     /* Tab goes round the sheet's own buttons and links, not to the page hidden behind it */
     const onTab = (e: KeyboardEvent) => {
       if (e.key !== "Tab" || !sheetBox.current) return;
@@ -315,7 +316,7 @@ export function Nav() {
     wide.addEventListener("change", onWide);
     return () => {
       window.clearTimeout(f);
-      document.body.style.overflow = "";
+      freeScroll();
       document.removeEventListener("keydown", onTab);
       wide.removeEventListener("change", onWide);
     };

@@ -16,7 +16,7 @@ Object.assign(globalThis, {
   },
 });
 
-const { applyCategoryChanges, discountsLosing, oneNameField, productsWithCategories } = await import("./ProductCategories");
+const { applyCategoryChanges, discountsLosing, listOfRows, oneNameField, productsWithCategories } = await import("./ProductCategories");
 const { onCategoryRenames } = await import("./categoryChanges");
 
 const product = (id: number, categories: string[], x: Partial<Product> = {}): Product => ({
@@ -40,6 +40,23 @@ describe("productsWithCategories", () => {
   });
   it("an empty product list stays empty", () => {
     expect(productsWithCategories([], new Map([["a", null]]))).toEqual([]);
+  });
+});
+
+describe("listOfRows", () => {
+  it("a name saved before the 30-letter box stays whole when something else is saved", () => {
+    const long = "Handmade ceramic plates and bowls set"; /* 37 letters */
+    const list: CategoryItem[] = [{ id: "l", ar: "", en: long, made: true }, ...before];
+    const saved = listOfRows(list.map((c) => (c.id === "k" ? { ...c, en: "Children" } : c)));
+    expect(saved[0]).toEqual(list[0]);
+    const out = applyCategoryChanges(saved, list, [product(1, [long]), product(2, ["Kids"])]);
+    expect(out.map((p) => p.categories)).toEqual([[long], ["Children"]]);
+  });
+  it("a deleted row goes, and what was under it is under none", () => {
+    expect(listOfRows([{ id: "a", ar: "", en: "A", gone: true }, { id: "b", ar: "", en: " B ", main: "a" }, { id: "c", ar: "", en: "C", main: "b" }])).toEqual([
+      { id: "b", ar: "", en: "B" },
+      { id: "c", ar: "", en: "C" },
+    ]);
   });
 });
 

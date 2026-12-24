@@ -1,12 +1,10 @@
 /* «استيراد من إنستغرام» (components/InstagramImport.tsx, components/InstagramReview.tsx): its motion and the parts the
    Products page's own look (components/products.css) does not have. Brand tokens only (app/globals.css); every rule
    starts with .ig-, and the pop-up is drawn inside the Products page (.pp), so its variables (--ease, --spring, --line…)
-   are there, except the few the dashboard's pop-up (.dash) sets again as colour channels (--muted, --soft, --page,
-   --fg): those are named by their palette token here. The big editor is its own layer (.pp-ov) with the Products
-   page's variables. Everything that moves stops for reduced motion (at the end). */
+   are there; the app's colours are named by their palette token here. The big editor is its own layer (.pp-ov) with the
+   Products page's variables. Everything that moves stops for reduced motion (at the end). */
 
-/* the pop-up's main button: Lavender with Dark words (the brand's primary button; the dashboard's bg-ink class can't be
-   used inside the Products page, which gives --ink a colour of its own) */
+/* the pop-up's main button: Lavender with Dark words (the brand's primary button) */
 .ig-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 999px; background: rgb(var(--lavender)); color: rgb(var(--dark)); font: 600 14px/1.2 var(--display); white-space: nowrap; cursor: pointer; transition: background 0.25s, transform 0.2s var(--ease), box-shadow 0.25s; }
 .ig-cta:hover:not(:disabled) { background: rgb(var(--lavender-hover)); box-shadow: 0 10px 22px -14px rgb(var(--royal) / 0.8); }
 .ig-cta:disabled { opacity: 0.5; cursor: default; }
