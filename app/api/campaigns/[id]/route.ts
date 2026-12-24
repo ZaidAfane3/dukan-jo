@@ -26,7 +26,7 @@ export const PUT = merchantRoute(async (req, me, ctx) => {
   return answer(r.body, r.status);
 });
 
-export const DELETE = merchantRoute(async (req, me, ctx) => {
+export const DELETE = merchantRoute(async (_req, me, ctx) => {
   const r = await deleteDraft(me.id, String(ctx.params.id ?? ""));
   return r === "ok" ? answer({ result: "ok" }) : answer({ result: r }, r === "none" ? 404 : 409);
 });

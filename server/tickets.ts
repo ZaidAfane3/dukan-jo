@@ -211,9 +211,6 @@ export function merchantRoute(fn: (req: NextRequest, me: Merchant, ctx: { params
     })(req);
 }
 
-/** A LIKE pattern that matches the text as typed (its % and _ are not wildcards) */
-export { likeOf } from "./foldSql";
-
 /* ---------------- Diwan's lists ---------------- */
 
 export const PAGE_SIZE = 25;

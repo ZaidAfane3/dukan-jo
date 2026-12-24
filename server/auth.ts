@@ -147,13 +147,10 @@ export async function endSession(res: NextResponse, req: NextRequest): Promise<v
   res.cookies.set(COOKIE, "", cookieOptions(req, 0));
 }
 
-/* suspended: never true any more, since a merchant's own session of a suspended shop counts as none (it was only true in
-   a staff member's "log in as merchant" session, removed on 2026-11-16). */
+/* suspended: never true, since the session of a suspended shop counts as none (sessionRow) */
 export type SessionAccount = PublicAccount & { id: string; totpOn: boolean; suspended: boolean };
 
-/* The session behind the cookie, whatever its state. A merchant session of a suspended shop counts as none, and so does
-   a session left from a staff member's "log in as merchant" (removed on 2026-11-16), so one of those can never act as
-   the merchant's own. */
+/* The session behind the cookie, whatever its state. The session of a suspended shop counts as none. */
 async function sessionRow(req: NextRequest) {
   const token = req.cookies.get(COOKIE)?.value;
   if (!token || token.length > 100) return null;

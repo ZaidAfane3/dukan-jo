@@ -24,7 +24,7 @@ const TIMEOUT_MS = 10_000;
 
 export const emailOn = (): boolean => !!process.env.RESEND_API_KEY?.trim() && !!process.env.EMAIL_FROM?.trim();
 
-export type { Email, EmailPart } from "./emailLayout";
+export type { Email } from "./emailLayout";
 
 /* Who the email is from: EMAIL_FROM, or with `sender` the same address under the store's name ("Store name"
    <no-reply@…>). The name loses the characters that would break the line (quotes, brackets, line breaks). */

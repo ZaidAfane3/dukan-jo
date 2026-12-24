@@ -91,9 +91,6 @@ export type Email = {
   cart?: EmailCart;
   /* one button, to where the email asks the reader to go (an https address on Bastah's site) */
   button?: Button;
-  /* a two-language email (emailWords.ts bothLangs): each language in its own block with its own reading direction,
-     Arabic first. heading/text/button above are then only a fallback. */
-  parts?: EmailPart[];
   /* who the reader can turn to for help (the help line at the card's foot): "dashboard" a signed-in merchant (Support),
      "staff" Diwan's team (an owner on the team, no link); none: Bastah's contact page. A store's email (`sender`) always
      points to the store instead. */
@@ -112,8 +109,6 @@ export type Email = {
      site, server/campaigns.ts; Bastah's own campaigns to merchants too, server/merchantCampaigns.ts) */
   pixel?: string;
 };
-
-export type EmailPart = { lang: EmailLang; heading: string; text: string; button?: Button; details?: EmailDetail[]; receipt?: EmailReceipt };
 
 /* Bastah's purple palette (the same colours as the tokens in app/globals.css). Email HTML can't read CSS variables, so the
    palette's hex values live here, once. */
@@ -176,9 +171,8 @@ const FOOT = {
 };
 /* the centred line at the very bottom of every email (owner, 15 Dec 2026), stores' own emails too */
 const POWERED = { ar: "مدعوم من بسطة", en: "Powered by Bastah" };
-/* Bastah's website in the email's language (the English pages are under /en); both languages: the main page */
-const poweredUrl = (langs: EmailLang[]) => `https://${SITE_HOST}${langs.length === 1 && langs[0] === "en" ? "/en" : ""}`;
-const poweredWords = (langs: EmailLang[]) => langs.map((l) => POWERED[l]).filter((x, i, a) => a.indexOf(x) === i).join(" · ");
+/* Bastah's website in the email's language (the English pages are under /en) */
+const poweredUrl = (lang: EmailLang) => `https://${SITE_HOST}${lang === "en" ? "/en" : ""}`;
 
 /* a merchant's notice says why it came; a code says only who sent it (where to get help is the help line's job) */
 const footLine = (lang: EmailLang, help: Email["help"]) => (help === "dashboard" ? `${FOOT[lang].sent} ${FOOT[lang].why}` : FOOT[lang].sent);
@@ -262,9 +256,9 @@ const eyebrow = `<table role="presentation" cellpadding="0" cellspacing="0" styl
 
 /* a heading in the display font. Letters are spaced a touch tighter in English only: spacing would pull Arabic's joined
    letters apart. */
-function headingOf(lang: EmailLang, heading: string, size: number): string {
+function headingOf(lang: EmailLang, heading: string): string {
   const tight = lang === "en" ? "letter-spacing:-0.3px;" : "";
-  return `<h1 dir="${dirOf(lang)}" style="margin:0;font-family:${DISPLAY};font-size:${size}px;line-height:1.35;font-weight:700;${tight}color:${INK};text-align:${startOf(lang)}">${escapeHtml(heading)}</h1>`;
+  return `<h1 dir="${dirOf(lang)}" style="margin:0;font-family:${DISPLAY};font-size:26px;line-height:1.35;font-weight:700;${tight}color:${INK};text-align:${startOf(lang)}">${escapeHtml(heading)}</h1>`;
 }
 
 /* the details box: a row per fact, its name on the reading side and its value across from it */
@@ -389,12 +383,10 @@ function buttonOf(lang: EmailLang, button: Button | undefined): string {
 </td></tr></table>`;
 }
 
-/* one language's block: its heading (unless the card's top row already shows it), the code, its paragraphs, its details
-   and its button, in its own direction */
-function blockOf(lang: EmailLang, heading: string | undefined, text: string, button: Button | undefined, code?: string, details?: EmailDetail[], receipt?: EmailReceipt): string {
+/* what flows under the heading: the code, the paragraphs, the details and the button */
+function blockOf({ lang, text, button, code, details, receipt }: Omit<Email, "to">): string {
   const dir = dirOf(lang);
   const align = startOf(lang);
-  const h = heading ? `${eyebrow}<div style="margin:0 0 16px">${headingOf(lang, heading, 22)}</div>` : "";
   const codeBox = code
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 22px"><tr>
 <td align="center" dir="ltr" bgcolor="${PALE_SOFT}" style="padding:18px 8px;border:1px solid ${PALE};border-radius:12px;background:${PALE_SOFT}">
@@ -407,12 +399,12 @@ function blockOf(lang: EmailLang, heading: string | undefined, text: string, but
     .map((l) => `<p dir="${dir}" style="margin:0 0 14px;font-family:${FONT};font-size:15px;line-height:1.75;color:${INK};text-align:${align}">${escapeHtml(l)}</p>`)
     .join("");
   const box = (details?.length ? detailsBox(lang, details) : "") + (receipt ? receiptBox(lang, receipt) : "");
-  return `<div dir="${dir}" lang="${lang}" style="text-align:${align}">${h}${codeBox}${lines}${box}${buttonOf(lang, button)}</div>`;
+  return `<div dir="${dir}" lang="${lang}" style="text-align:${align}">${codeBox}${lines}${box}${buttonOf(lang, button)}</div>`;
 }
 
 /* the header: Bastah's full logo (its name drawn in it, so the picture's alt text is the only name read), Diwan's logo on
    the emails Diwan sends its team, or a store's name on its own emails */
-function headerOf(lang: EmailLang, sender: string | undefined, both: boolean, help?: Email["help"]): string {
+function headerOf(lang: EmailLang, sender: string | undefined, help?: Email["help"]): string {
   const dir = dirOf(lang);
   if (sender)
     return `<td dir="${dir}" style="padding:0 4px 18px;font-family:${DISPLAY};font-size:19px;font-weight:700;line-height:1.3;color:${INK};text-align:${startOf(lang)}">${escapeHtml(sender)}</td>`;
@@ -422,10 +414,9 @@ function headerOf(lang: EmailLang, sender: string | undefined, both: boolean, he
 <table role="presentation" dir="${dir}" cellpadding="0" cellspacing="0" align="${startOf(lang)}"><tr>
 <td style="padding:0;vertical-align:middle"><img src="${escapeHtml(EMAIL_DIWAN_LOGO_URL)}" width="240" height="93" alt="ديوان Diwan" style="display:block;width:240px;height:93px;border:0"></td>
 </tr></table></td>`;
-  const name = both ? `${NAME.ar} · ${NAME.en}` : NAME[lang];
   return `<td dir="${dir}" style="padding:0 4px 18px;text-align:${startOf(lang)}">
 <table role="presentation" dir="${dir}" cellpadding="0" cellspacing="0" align="${startOf(lang)}"><tr>
-<td style="padding:0;vertical-align:middle"><img src="${escapeHtml(EMAIL_LOGO_URL)}" width="101" height="56" alt="${escapeHtml(name)}" style="display:block;width:101px;height:56px;border:0"></td>
+<td style="padding:0;vertical-align:middle"><img src="${escapeHtml(EMAIL_LOGO_URL)}" width="101" height="56" alt="${escapeHtml(NAME[lang])}" style="display:block;width:101px;height:56px;border:0"></td>
 </tr></table></td>`;
 }
 
@@ -625,7 +616,7 @@ ${[top, ...items, more, total, code, button, note, help].filter(Boolean).join("\
 </tbody>
 </table>
 <table ${full} style="max-width: 600px;">
-<tr><td align="center" style="padding: 20px 0 26px;"><a href="${escapeHtml(poweredUrl([lang]))}" target="_blank" style="color: ${MUTED}; text-decoration: none;"><img src="${escapeHtml(EMAIL_CART_MARK_URL)}" width="30" height="30" alt="${escapeHtml(NAME[lang])}" style="display: block; border: 0;"></a></td></tr>
+<tr><td align="center" style="padding: 20px 0 26px;"><a href="${escapeHtml(poweredUrl(lang))}" target="_blank" style="color: ${MUTED}; text-decoration: none;"><img src="${escapeHtml(EMAIL_CART_MARK_URL)}" width="30" height="30" alt="${escapeHtml(NAME[lang])}" style="display: block; border: 0;"></a></td></tr>
 ${foot}
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
@@ -636,30 +627,22 @@ ${foot}
 </html>`;
 }
 
-/** The email's HTML (see the top of this file). A two-language email shows each language in its own block; a store's cart
-    reminder has its own look (cartHtmlOf). */
+/** The email's HTML (see the top of this file). A store's cart reminder has its own look (cartHtmlOf). */
 export function htmlOf(e: Omit<Email, "to">): string {
   if (e.cart) return cartHtmlOf(e, e.cart);
-  const parts = e.parts?.length ? e.parts : null;
-  const langs: EmailLang[] = parts ? parts.map((x) => x.lang) : [e.lang];
-  const first = langs[0];
-  const dir = dirOf(first);
-  const rule = `<div style="height:1px;line-height:1px;font-size:1px;background:${LINE};margin:26px 0">&nbsp;</div>`;
-  /* the first heading sits in the card's top row, beside the upper corner piece; the rest flows under it */
-  const topHeading = parts ? parts[0].heading : e.heading;
-  const body = parts
-    ? parts.map((x, n) => (n ? rule : "") + blockOf(x.lang, n ? x.heading : undefined, x.text, x.button, n === 0 ? e.code : undefined, x.details, x.receipt)).join("")
-    : blockOf(e.lang, undefined, e.text, e.button, e.code, e.details, e.receipt);
+  const { lang } = e;
+  const dir = dirOf(lang);
 
+  /* the heading sits in the card's top row, beside the upper corner piece; the rest flows under it */
   const top = `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td class="${sideClass(first, "start")}" valign="top" dir="${dir}" style="${padOf(first, 34, 32, 18, 12)};vertical-align:top;text-align:${startOf(first)}">${eyebrow}${topHeading ? headingOf(first, topHeading, 26) : ""}</td>
-<td class="dk-ornc" width="${CORNER}" valign="top" align="${endOf(first)}" style="width:${CORNER}px;padding:0;vertical-align:top;font-size:0;line-height:0">${cornerImg("top", first)}</td>
+<td class="${sideClass(lang, "start")}" valign="top" dir="${dir}" style="${padOf(lang, 34, 32, 18, 12)};vertical-align:top;text-align:${startOf(lang)}">${eyebrow}${e.heading ? headingOf(lang, e.heading) : ""}</td>
+<td class="dk-ornc" width="${CORNER}" valign="top" align="${endOf(lang)}" style="width:${CORNER}px;padding:0;vertical-align:top;font-size:0;line-height:0">${cornerImg("top", lang)}</td>
 </tr></table>`;
-  const middle = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="dk-l dk-r" style="padding:0 32px 10px">${body}</td></tr></table>`;
+  const middle = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="dk-l dk-r" style="padding:0 32px 10px">${blockOf(e)}</td></tr></table>`;
   const help = `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td class="dk-l dk-r" colspan="2" style="padding:0 32px"><div style="height:1px;line-height:1px;font-size:1px;background:${LINE}">&nbsp;</div></td></tr><tr>
-<td class="dk-ornc" width="${CORNER}" valign="bottom" style="width:${CORNER}px;padding:0;vertical-align:bottom;font-size:0;line-height:0">${cornerImg("bottom", first)}</td>
-<td class="${sideClass(first, "end")}" valign="middle" style="${padOf(first, 22, 8, 16, 32)};vertical-align:middle">${langs.map((l) => helpBlock(l, e)).join("")}</td>
+<td class="dk-ornc" width="${CORNER}" valign="bottom" style="width:${CORNER}px;padding:0;vertical-align:bottom;font-size:0;line-height:0">${cornerImg("bottom", lang)}</td>
+<td class="${sideClass(lang, "end")}" valign="middle" style="${padOf(lang, 22, 8, 16, 32)};vertical-align:middle">${helpBlock(lang, e)}</td>
 </tr></table>`;
 
   const footP = (l: EmailLang, inner: string) =>
@@ -669,19 +652,19 @@ export function htmlOf(e: Omit<Email, "to">): string {
   const foot = own
     ? footP(own.lang, escapeHtml(own.text)) +
       (own.link && ownUrl ? footP(own.lang, `<a href="${escapeHtml(ownUrl)}" target="_blank" style="color:${MUTED};text-decoration:underline">${escapeHtml(own.link.label)}</a>`) : "")
-    : langs.map((l) => footP(l, escapeHtml(footLine(l, e.help)))).join("");
-  const site = `<p dir="ltr" style="margin:6px 0 0;font-family:${FONT};font-size:12px;line-height:1.6;color:${MUTED};text-align:${startOf(first)}"><a href="https://${escapeHtml(SITE_HOST)}" target="_blank" style="color:${MUTED};text-decoration:none">${escapeHtml(SITE_HOST)}</a></p>`;
+    : footP(lang, escapeHtml(footLine(lang, e.help)));
+  const site = `<p dir="ltr" style="margin:6px 0 0;font-family:${FONT};font-size:12px;line-height:1.6;color:${MUTED};text-align:${startOf(lang)}"><a href="https://${escapeHtml(SITE_HOST)}" target="_blank" style="color:${MUTED};text-decoration:none">${escapeHtml(SITE_HOST)}</a></p>`;
   /* Bastah's B alone + "Powered by Bastah", centred under everything; the B is 42×42, drawn 14×14 */
-  const powered = `<p dir="${dir}" style="margin:0;font-family:${FONT};font-size:12px;line-height:14px;color:${MUTED};text-align:center"><a href="${escapeHtml(poweredUrl(langs))}" target="_blank" style="color:${MUTED};text-decoration:none"><img src="${escapeHtml(EMAIL_MARK_URL)}" width="14" height="14" alt="" style="display:inline-block;width:14px;height:14px;border:0;vertical-align:middle;margin:0 0 2px">&nbsp;&nbsp;<span style="vertical-align:middle;color:${MUTED}">${escapeHtml(poweredWords(langs))}</span></a></p>`;
+  const powered = `<p dir="${dir}" style="margin:0;font-family:${FONT};font-size:12px;line-height:14px;color:${MUTED};text-align:center"><a href="${escapeHtml(poweredUrl(lang))}" target="_blank" style="color:${MUTED};text-decoration:none"><img src="${escapeHtml(EMAIL_MARK_URL)}" width="14" height="14" alt="" style="display:inline-block;width:14px;height:14px;border:0;vertical-align:middle;margin:0 0 2px">&nbsp;&nbsp;<span style="vertical-align:middle;color:${MUTED}">${escapeHtml(POWERED[lang])}</span></a></p>`;
 
   /* the line mail apps show next to the subject in the inbox: the text's first paragraph */
-  const preview = (parts ? parts[0].text : e.text).split("\n").find((l) => l.trim()) ?? "";
+  const preview = e.text.split("\n").find((l) => l.trim()) ?? "";
   const pixelUrl = e.pixel ? safeUrl(e.pixel) : null;
   const pixel = pixelUrl ? `<img src="${escapeHtml(pixelUrl)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;margin:0;padding:0">` : "";
 
   /* on a phone: narrower sides, and the corner pieces shrink so the heading and the help line keep their room */
   return `<!doctype html>
-<html lang="${first}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting">
+<html lang="${lang}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting">
 <meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escapeHtml(e.subject)}</title>
 <link href="${DISPLAY_LINK}" rel="stylesheet">
 <style>@media (max-width:620px){.dk-l{padding-left:20px!important}.dk-r{padding-right:20px!important}.dk-wrap{padding:20px 10px!important}.dk-ornc{width:76px!important}.dk-orn{width:76px!important;height:76px!important}.dk-slip{padding:8px 16px 18px!important}}</style></head>
@@ -689,7 +672,7 @@ export function htmlOf(e: Omit<Email, "to">): string {
 <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(preview)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${PAGE}" style="background:${PAGE}"><tr><td class="dk-wrap" align="center" style="padding:32px 16px">
 <table role="presentation" dir="${dir}" align="center" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin:0 auto">
-<tr>${headerOf(first, e.sender, !!parts && langs.length > 1, e.help)}</tr>
+<tr>${headerOf(lang, e.sender, e.help)}</tr>
 <tr><td bgcolor="${CARD}" style="background:${CARD};border:1px solid ${LINE};border-radius:16px;overflow:hidden">
 ${top}${middle}${help}
 </td></tr>
@@ -698,31 +681,24 @@ ${top}${middle}${help}
 </table></td></tr></table>${pixel}</body></html>`;
 }
 
-/** The plain-text copy: per language its heading, the code, its text, its details and its button's address; then the
-    help line and the footer */
+/** The plain-text copy: the heading, the code, the text, the details and the button's address; then the help line and the
+    footer */
 export function textOf(e: Omit<Email, "to">): string {
-  const parts: EmailPart[] = e.parts?.length ? e.parts : [{ lang: e.lang, heading: e.heading ?? "", text: e.text, button: e.button, details: e.details, receipt: e.receipt }];
-  const blocks = parts.map((x, n) =>
-    [
-      x.heading,
-      n === 0 ? e.code : null,
-      x.text,
-      x.details?.length ? x.details.map((d) => (d.long ? `${d.label}:\n${d.value}` : `${d.label}: ${d.value}`)).join("\n") : null,
-      x.receipt ? receiptText(x.receipt) : null,
-      x.button && safeUrl(x.button.url) ? `${x.button.label}: ${linkIn(x.button.url, x.lang)}` : null,
-    ]
-      .filter(Boolean)
-      .join("\n\n"),
-  );
-  const help = parts
-    .map((x) => {
-      const h = helpOf(x.lang, e);
-      return [`${h.title} ${h.text}`, h.link ? `${h.link.label}: ${h.link.url}` : null, h.report ? `${h.report.text} ${h.report.link.label}: ${h.report.link.url}` : null].filter(Boolean).join("\n");
-    })
+  const { lang } = e;
+  const block = [
+    e.heading,
+    e.code,
+    e.text,
+    e.details?.length ? e.details.map((d) => (d.long ? `${d.label}:\n${d.value}` : `${d.label}: ${d.value}`)).join("\n") : null,
+    e.receipt ? receiptText(e.receipt) : null,
+    e.button && safeUrl(e.button.url) ? `${e.button.label}: ${linkIn(e.button.url, lang)}` : null,
+  ]
+    .filter(Boolean)
     .join("\n\n");
+  const h = helpOf(lang, e);
+  const help = [`${h.title} ${h.text}`, h.link ? `${h.link.label}: ${h.link.url}` : null, h.report ? `${h.report.text} ${h.report.link.label}: ${h.report.link.url}` : null].filter(Boolean).join("\n");
   const own = e.foot;
   const ownUrl = own?.link ? safeUrl(own.link.url) : null;
-  const foot = own ? [own.text, own.link && ownUrl ? `${own.link.label}: ${ownUrl}` : null].filter(Boolean).join("\n") : parts.map((x) => footLine(x.lang, e.help)).join("\n");
-  const langs = parts.map((x) => x.lang);
-  return [...blocks, help, foot, `${SITE_HOST}\n${poweredWords(langs)}: ${poweredUrl(langs)}`].join("\n\n---\n\n");
+  const foot = own ? [own.text, own.link && ownUrl ? `${own.link.label}: ${ownUrl}` : null].filter(Boolean).join("\n") : footLine(lang, e.help);
+  return [block, help, foot, `${SITE_HOST}\n${POWERED[lang]}: ${poweredUrl(lang)}`].join("\n\n---\n\n");
 }

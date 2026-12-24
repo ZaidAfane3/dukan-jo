@@ -58,7 +58,6 @@ export type EmailWords = {
   /* a cart reminder's sentences one by one, for its own look (cartReminderEmail) */
   cart?: EmailCart;
   button?: Button;
-  parts?: { lang: EmailLang; heading: string; text: string; details?: EmailDetail[]; button?: Button }[];
 };
 
 const link = (path: string) => `https://${SITE_HOST}${path}`;
@@ -103,23 +102,6 @@ export function firstName(name: unknown): string {
 /* "متجر عطور" and not "متجر متجر عطور": an Arabic sentence names a store as «متجر X», unless its name already starts with
    «متجر» (the name as `line` gave it, inside its isolate marks) */
 const arStore = (name: string) => (/^\u2068?\s*متجر(\s|\u2069|$)/.test(name) ? name : `متجر ${name}`);
-
-/** One email in both languages: the Arabic first, the English under it */
-export function bothLangs(words: (lang: EmailLang) => EmailWords): EmailWords {
-  const ar = words("ar");
-  const en = words("en");
-  return {
-    subject: `${ar.subject} | ${en.subject}`,
-    heading: `${ar.heading} · ${en.heading}`,
-    text: `${ar.text}\n---\n${en.text}`,
-    ...(ar.button && en.button ? { button: { label: `${ar.button.label} · ${en.button.label}`, url: en.button.url } } : {}),
-    /* the email itself shows each language in its own block, right to left then left to right (email.ts) */
-    parts: [
-      { lang: "ar", heading: ar.heading, text: ar.text, ...(ar.details ? { details: ar.details } : {}), ...(ar.button ? { button: ar.button } : {}) },
-      { lang: "en", heading: en.heading, text: en.text, ...(en.details ? { details: en.details } : {}), ...(en.button ? { button: en.button } : {}) },
-    ],
-  };
-}
 
 /** One email in one language only (owner decision 2026-11-24: never both): the reader's saved language (`lang` as read
     from the database, the language they use the site in), else `fallback` (the language of the page that caused it, when

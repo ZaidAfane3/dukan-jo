@@ -489,12 +489,6 @@ export async function returnsOf(accountId: string, limit = RETURNS_LISTED, only?
   return { list, total: Number(all.rows[0].n), next: last ? `${isOpenReturn(last.status as ReturnState) ? 1 : 0}-${last.id}` : null };
 }
 
-/** How many wait for his answer or his next step (the menu's and Diwan's number) */
-export async function openReturns(accountId: string | number): Promise<{ asked: number; open: number }> {
-  const { rows } = await (await db()).query(`SELECT count(*) FILTER (WHERE status = 'requested')::int AS asked, count(*) FILTER (WHERE status IN ('requested', 'accepted', 'received'))::int AS open FROM order_returns WHERE account_id = $1`, [accountId]);
-  return { asked: rows[0].asked, open: rows[0].open };
-}
-
 /** One order's lines for the merchant opening a return himself: what is still the customer's of each */
 export async function orderToReturn(accountId: string, source: Source, number: number): Promise<(CustomerOrder & { nets: number[] }) | null> {
   const c = (await db()) as unknown as Q;

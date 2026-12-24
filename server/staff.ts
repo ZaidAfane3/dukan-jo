@@ -8,7 +8,7 @@ import { cookieLang } from "./lang";
 import { releaseHeldProofs } from "./courierProof";
 
 /* Diwan's staff: their sign-in, roles and the activity log. Staff accounts are separate from merchant accounts: their
-   own table, their own cookie (dukkan-diwan, SameSite=Strict), 12 hours at most and 60 minutes idle. A session is made
+   own table, their own cookie (bastah-diwan, SameSite=Strict), 12 hours at most and 60 minutes idle. A session is made
    only once the emailed 2-step code was given (server/staffSignin.ts), always verified. Sessions left unverified from
    before (the authenticator app, retired on 2026-11-22) never open anything and can't become verified any more. Every
    Diwan route goes through staffRoute(). */

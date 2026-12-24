@@ -11,14 +11,14 @@ import { staffEmailApproveEmail, staffEmailChangedEmail, staffEmailCodeEmail, st
    unread). The codes themselves are the merchants' (server/emailVerify.ts: 10 minutes, 5 tries each, one use, a new
    one ends the ones before it, locks per sign-in and per address and visitor, caps on sending), with their own kinds
    ("staff-login", "staff-change": their own allowances, server/email.ts CODE_LIMITS) and Diwan's words
-   (server/emailWords.ts), in the member's saved language (staff.lang) or both while none is saved.
+   (server/emailWords.ts), in the member's saved language (staff.lang), else Arabic.
 
    1. app/api/diwan/auth/login: the right password makes a waiting sign-in (staff_signins), NOT a staff session: its
-      browser gets only the dukkan-diwan-wait cookie, sent to /api/diwan/auth/* alone, and a code goes to the member's
+      browser gets only the bastah-diwan-wait cookie, sent to /api/diwan/auth/* alone, and a code goes to the member's
       email on file. The address is never typed or changed at sign-in, so whoever saw a temporary password can't send
       the code to a mailbox of his own.
    2. app/api/diwan/auth/code: the right code ends the waiting sign-in (once) and starts the staff session, verified,
-      with the dukkan-diwan cookie (server/staff.ts startStaffSession). A temporary password is replaced in the same
+      with the bastah-diwan cookie (server/staff.ts startStaffSession). A temporary password is replaced in the same
       step. Typing the code also confirms the email (staff.email_confirmed_at).
    A waiting sign-in lasts 15 minutes and finishes only while the account still has the password it was made with
    and is active.
@@ -183,7 +183,7 @@ export function noticeOldStaffEmail(oldEmail: string, newEmail: string, lang: un
 
 /* ---------------- remembered browsers (owner decision, 2026-11-22) ----------------
    Once the member typed the emailed code on a browser, that browser is remembered: a random token in the
-   dukkan-diwan-device cookie (httpOnly, SameSite=Strict, sent to /api/diwan/auth/* only, 365 days), its hash in
+   bastah-diwan-device cookie (httpOnly, SameSite=Strict, sent to /api/diwan/auth/* only, 365 days), its hash in
    staff_devices. At a later sign-in there (app/api/diwan/auth/login), the right password alone starts the session, but
    only for the member it was made for, before it runs out, while the account still has the password and the email it
    had then, and not with a temporary password. The password is always asked. A password change, an email change and

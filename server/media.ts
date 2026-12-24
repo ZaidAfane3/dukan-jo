@@ -22,7 +22,7 @@ import { everySavedValue, savedValues } from "./store/values";
    the bytes in the media row itself) or, later, "s3" (any S3-compatible storage such as Cloudflare R2). The media row
    always stays in Postgres with what the file is, whose it is and which backend holds it, so the limits, the
    de-duplication and the serving route never change, and files kept before a switch are still served from where they
-   are. Callers only use putMedia, mediaInfo, readMedia, deleteMedia and the helpers after them.
+   are. Callers only use putMedia, mediaInfo, readMedia and the helpers after them.
 
    Every function takes the pool (server/db.ts db()), so db.ts can start the cleaning of old files (cleanOldFiles)
    without this file importing it back. */
@@ -322,15 +322,6 @@ export async function streamMedia(pool: Pool, file: Pick<MediaFile, "id" | "back
       if (at > end) controller.close();
     },
   });
-}
-
-/** Forgets some of an account's files (only that account's: an id of another store is ignored). Gives how many went. */
-export async function deleteMedia(pool: Pool, accountId: string, ids: string[]): Promise<number> {
-  const list = ids.filter((id) => MEDIA_ID.test(id));
-  if (!list.length) return 0;
-  const { rows } = await pool.query(`DELETE FROM media WHERE account_id = $1 AND id = ANY($2::text[]) RETURNING id, backend`, [accountId, list]);
-  await removeBlobs(rows);
-  return rows.length;
 }
 
 async function removeBlobs(rows: { id: string; backend: string }[]) {

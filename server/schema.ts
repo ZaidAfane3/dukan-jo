@@ -891,7 +891,7 @@ export const DIWAN_SCHEMA = `
      new_email: for "c:", the address the account moves to (sealed). confirmed_at: the code was right (a second tab
      sending the same code at once is answered "ok" too). cancelled_at: the email change was given up.
      signup_pending: a sign-up whose email code isn't typed yet. Nothing in accounts until it is, so an address
-     nobody confirmed holds nothing. Its browser holds the token (cookie dukkan-signup). It
+     nobody confirmed holds nothing. Its browser holds the token (cookie bastah-signup). It
      works for an hour; one never finished is deleted a day after that, as ended codes are (server/endedRows.ts).
      two_step_method: how a merchant with 2-step on (totp_on) gets the code: 'email', or 'phone' (two_step_phone below). The authenticator
      app is gone: accounts that used it get their codes by email. */
@@ -998,8 +998,8 @@ export const DIWAN_SCHEMA = `
      totp_last_step stay but are no longer read or written.
      email_confirmed_at: when the member typed a code sent to their email (at a sign-in, or when they changed it). NULL:
      not confirmed yet (an owner typed it when adding them, or they haven't signed in since this came).
-     staff_signins: a password that was right, waiting for its emailed code. No staff session (no dukkan-diwan cookie)
-     exists until the code is typed; the browser holds this row's token (cookie dukkan-diwan-wait). password_hash: the
+     staff_signins: a password that was right, waiting for its emailed code. No staff session (no bastah-diwan cookie)
+     exists until the code is typed; the browser holds this row's token (cookie bastah-diwan-wait). password_hash: the
      hash the password matched; the sign-in finishes only while the account still has it. Kept 15 minutes. */
   ALTER TABLE staff ADD COLUMN IF NOT EXISTS email_confirmed_at TIMESTAMPTZ;
   CREATE TABLE IF NOT EXISTS staff_signins (
@@ -1012,7 +1012,7 @@ export const DIWAN_SCHEMA = `
   CREATE INDEX IF NOT EXISTS staff_signins_staff ON staff_signins (staff_id);
   /* ---------- Diwan: remembered browsers (server/staffSignin.ts, owner decision 2026-11-22) ----------
      staff_devices: a browser where the member typed the emailed code; there the password alone signs them in later.
-     The browser holds the token (cookie dukkan-diwan-device, sent only to the /api/diwan/auth routes); only its hash is kept.
+     The browser holds the token (cookie bastah-diwan-device, sent only to the /api/diwan/auth routes); only its hash is kept.
      password_hash / email_hash: the account's when it was remembered; the row works only while the account still has
      both. A password change, an email change and taking access away delete the member's rows. 365 days, 10 a member. */
   CREATE TABLE IF NOT EXISTS staff_devices (

@@ -115,7 +115,7 @@ export async function campaignEmailsUsed(accountId: string, q: Reader): Promise<
 }
 
 /** The orders that use up the free start: the ones customers placed on the store's page, counted as Diwan and the
-    merchant's Home count them (server/shops.ts REAL_STORE_ORDER): a cash order whatever its status, a cancelled one too;
+    merchant's Home count them (server/orderSql.ts REAL_STORE_ORDER): a cash order whatever its status, a cancelled one too;
     a card or CliQ one once its payment was received. Never the orders the merchant added himself. */
 export async function customerOrders(accountId: string, q: Reader): Promise<number> {
   const { rows } = await q.query(`SELECT count(*)::int AS n FROM store_orders o WHERE o.account_id = $1 AND ${REAL_STORE_ORDER()}`, [accountId]);

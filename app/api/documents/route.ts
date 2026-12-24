@@ -33,7 +33,7 @@ export const GET = documentsRoute(async (_req, me) => {
       ORDER BY created_at, id LIMIT ${PER_ACCOUNT * 2 + REJECTED_SHOWN}`,
     [me.id],
   );
-  return answer({ result: "ok", documents: rows.map(merchantDocument), limits: { perPartner: PER_PARTNER, perAccount: PER_ACCOUNT } });
+  return answer({ result: "ok", documents: rows.map(merchantDocument) });
 });
 
 /* What an account keeps in play, of every kind and of the kind $2, and the next number of that kind. The counts are of

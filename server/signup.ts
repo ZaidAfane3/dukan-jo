@@ -12,7 +12,7 @@ import { logMerchant } from "./merchantLog";
 import { giveStoreNumber } from "./storeNumber";
 
 /* A sign-up waits in signup_pending until its email code is typed (server/emailVerify.ts "s:" refs,
-   app/api/auth/signup and app/api/auth/signup/code). Its browser holds a random token in the dukkan-signup cookie;
+   app/api/auth/signup and app/api/auth/signup/code). Its browser holds a random token in the bastah-signup cookie;
    only its hash is kept. It lasts PENDING_MINUTES. The account is made only once the code is right, so an address
    nobody confirmed never holds an account. */
 

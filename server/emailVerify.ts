@@ -4,7 +4,7 @@ import type { NextRequest } from "next/server";
 import { countTry, limitReached, tooMany, visitorIp } from "./auth";
 import { blind, emailKey, phoneKey, seal } from "./crypto";
 import { db } from "./db";
-import { codeMailLimited, type EmailPart, emailOn, freshCodeMail, noteCodeMail, sendEmail } from "./email";
+import { codeMailLimited, emailOn, freshCodeMail, noteCodeMail, sendEmail } from "./email";
 import { codeEmail } from "./emailWords";
 import { cookieLang } from "./lang";
 import { isLong, LONG_LEFT, LONG_MINUTES, newLongCode, shownLong } from "./longCodes";
@@ -82,15 +82,15 @@ const isShopperRef = (ref: string) => ref.startsWith("sh:") || ref.startsWith("r
 
 /* "change-old": with 2-step sign-in on, a new email is first approved from the current one (app/api/account/email).
    "staff-login" / "staff-change": Diwan staff's sign-in code and a new email in Diwan (server/staffSignin.ts); their
-   words come with them (CodeEmailWords), in the member's saved language or both. */
+   words come with them (CodeEmailWords), in the member's saved language. */
 /* "close": asking Bastah to close the account (app/api/account/close), so a session someone else got hold of can't. */
 export type MerchantCodePurpose = "signup" | "login" | "change" | "twostep" | "change-old" | "close";
 /* "shopper-login": a shopper signing in to his account on the stores (server/shoppers.ts), always by phone, with its own words */
 export type CodePurpose = MerchantCodePurpose | "staff-login" | "staff-change" | "staff-change-old" | "shopper-login" | "order-return";
 /** The approvals from the current email (merchants' and staff's): each code row names the new address it approves */
 const isApproval = (purpose: string) => purpose === "change-old" || purpose === "staff-change-old";
-/** An email's own words, for codes whose words aren't in codeWords (parts: both languages, server/emailWords.ts bothLangs) */
-export type CodeEmailWords = { subject: string; heading: string; text: string; parts?: EmailPart[] };
+/** An email's own words, for codes whose words aren't in codeWords */
+export type CodeEmailWords = { subject: string; heading: string; text: string };
 export type CodeLang = "ar" | "en";
 
 /** The language of the email: what the page asked for, else the page's saved language (server/lang.ts), else the
@@ -382,7 +382,7 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
     /* a shopper's code takes only the shoppers' share of the day's WhatsApp messages (server/whatsapp.ts) */
     else if (dest.by === "phone") await sendWhatsAppCode(email, code, lang, purpose === "shopper-login" ? { shopper: visitorIp(req) } : undefined);
     /* a staff member's code points to the owners on the team for help, a merchant's to Bastah's contact page */
-    else await sendEmail({ to: email, subject: w.subject, heading: w.heading, text: w.text, lang, code, parts: words?.parts, ...(purpose.startsWith("staff-") ? { help: "staff" as const } : {}) });
+    else await sendEmail({ to: email, subject: w.subject, heading: w.heading, text: w.text, lang, code, ...(purpose.startsWith("staff-") ? { help: "staff" as const } : {}) });
   } catch (e) {
     /* logged without the code. Nobody got this code, so it stays ended. The ones before it stay good when they went to
        this same address (the person still has that email); one sent to another address ends, since the person moved on

@@ -18,7 +18,7 @@ import { REAL_STORE_ORDER } from "./orderSql";
    A suspended store is told none of it: its page is closed, so "your store is still visible" would be untrue. What it was
    not told waits: once staff open it again, the next sweep tells it what is true then, once.
 
-   Counted: the orders customers placed, as everywhere else (server/shops.ts REAL_STORE_ORDER): a cash order when it is
+   Counted: the orders customers placed, as everywhere else (server/orderSql.ts REAL_STORE_ORDER): a cash order when it is
    placed, whatever happens to it later; a card or CliQ one once its payment was received. Orders the merchant adds
    himself are never counted and never stopped. A store that already had them all before this existed gets its days from
    the first time it is seen here (an order, his dashboard, or the sweep), so no store stops at once.
