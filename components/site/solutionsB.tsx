@@ -1,6 +1,7 @@
 "use client";
 
 import { Icon } from "@/components/Nav";
+import { Shot } from "@/components/Sections";
 import { useSiteLang } from "@/components/useSiteContent";
 import type { Bi } from "./words";
 import "./solutions-b.css";
@@ -43,18 +44,16 @@ export function RowText({ eyebrow, title, points, lead, side, children }: { eyeb
   );
 }
 
-/** A picture of public/landing/pages/solutions-b in the widths it was made in (<name>-<width>.avif / .webp; `webpOnly`
-    when there is no AVIF), so a phone loads a small one */
-export function Pic({ name, widths, sizes, alt, width, height, eager = false, webpOnly = false }: { name: string; widths: number[]; sizes: string; alt: string; width: number; height: number; eager?: boolean; webpOnly?: boolean }) {
-  const set = (ext: string) => widths.map((w) => `${DIR}/${name}-${w}.${ext} ${w}w`).join(", ");
-  const fallback = widths[Math.min(widths.length - 1, 2)];
+/** A picture of public/landing/pages/solutions-b in the widths it was made in (<name>-<width>.webp), so a phone
+    loads a small one */
+export function Pic({ name, widths, sizes, alt, width, height, eager = false }: { name: string; widths: number[]; sizes: string; alt: string; width: number; height: number; eager?: boolean }) {
+  const set = widths.map((w) => `${DIR}/${name}-${w}.webp ${w}w`).join(", ");
   return (
     <picture>
-      {!webpOnly && <source srcSet={set("avif")} type="image/avif" sizes={sizes} />}
-      <source srcSet={set("webp")} type="image/webp" sizes={sizes} />
+      <source srcSet={set} type="image/webp" sizes={sizes} />
       <img
-        src={`${DIR}/${name}-${fallback}.webp`}
-        srcSet={set("webp")}
+        src={`${DIR}/${name}-${widths[widths.length - 1]}.webp`}
+        srcSet={set}
         alt={alt}
         sizes={sizes}
         loading={eager ? "eager" : "lazy"}
@@ -67,11 +66,11 @@ export function Pic({ name, widths, sizes, alt, width, height, eager = false, we
   );
 }
 
-/** A phone screenshot laid over the corner of a row's picture (home.css .phone.float-a) */
+/** A phone screenshot (public/landing/shots) laid over the corner of a row's picture (home.css .phone.float-a) */
 export function FloatPhone({ name, alt }: { name: string; alt: string }) {
   return (
     <div className="phone float-a">
-      <Pic name={name} widths={[300, 500, 700]} sizes="260px" alt={alt} width={1170} height={2532} />
+      <Shot name={name} widths={[300, 500, 700]} fallback={700} sizes="260px" alt={alt} width={1170} height={2532} />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { useHomeLink, useSite } from "./useSiteContent";
 import type { IndustrySlug } from "./site/sitePages";
 import { BuyingPhone, OrderTracking, ReceiptPrinter } from "./LiveCards";
 import { DashMenuPicture } from "./DashMenuPicture";
+import { useEntrance } from "./useEntrance";
 import "./glassCertificate.css";
 
 /* The landing page's sections under the hero, in order (components/HomePage.tsx): the payment methods strip, the
@@ -399,34 +400,8 @@ function Certificate({ reg }: { reg: { number: string; url: string; verified: st
   const medalRef = useRef<SVGSVGElement>(null);
   const red = `gc-medal-red-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage || !("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let timer = 0;
-    const show = () => stage.classList.remove("is-waiting", "is-playing");
-    stage.classList.add("is-waiting");
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((x) => x.isIntersecting)) return;
-        io.disconnect();
-        void stage.offsetWidth;
-        stage.classList.remove("is-waiting");
-        stage.classList.add("is-playing");
-        /* the class goes when the entrance is over, so the medal can be nudged afterwards */
-        timer = window.setTimeout(() => stage.classList.remove("is-playing"), 3300);
-      },
-      { threshold: 0.35 },
-    );
-    io.observe(stage);
-    /* printed before it was reached: shown as it ends */
-    window.addEventListener("beforeprint", show);
-    return () => {
-      io.disconnect();
-      window.clearTimeout(timer);
-      window.removeEventListener("beforeprint", show);
-      show();
-    };
-  }, []);
+  /* its classes go when the entrance is over, so the medal can be nudged afterwards */
+  useEntrance(stageRef, 3300);
 
   /** the pointer touches the medal after the entrance: it swings gently once */
   const nudge = () => {

@@ -52,7 +52,7 @@ export function ThemesPage() {
             </RowText>
             <div className="row__media sb-media" data-rv="l">
               <div className="frame frame--crop">
-                <Pic name="mada-store-d" widths={[800, 1600]} webpOnly sizes="(max-width: 900px) 100vw, 640px" alt={C.founders.alt[lang]} width={1600} height={1100} />
+                <Pic name="mada-store-d" widths={[800, 1600]} sizes="(max-width: 900px) 100vw, 640px" alt={C.founders.alt[lang]} width={1600} height={1100} />
               </div>
               <FloatPhone name="store-mada-m" alt={C.founders.phoneAlt[lang]} />
             </div>

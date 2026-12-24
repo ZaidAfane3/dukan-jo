@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import { usePlayOnceSeen } from "./usePlayOnceSeen";
 import "./shipSignpost.css";
 
 /* The Shipping page's «طرق الشحن» card picture (owner's spec, 16 Dec 2026): a signpost with one sign for each way to
@@ -19,55 +20,7 @@ type Props = {
 
 export function ShipSignpost({ ship, price, own, pickup }: Props) {
   const stage = useRef<HTMLDivElement>(null);
-  /* the spec's spWatch: hidden until mostly on screen, then the entrance plays once per page load; reduce motion (or no
-     IntersectionObserver) shows the finished picture. One addition: on the site the card itself fades and slides in
-     (home.css [data-rv], 0.9 s), so the entrance waits until that is mostly done (half a second after it starts);
-     otherwise the pole and the signs would open while the card is still faint. */
-  useEffect(() => {
-    const el = stage.current;
-    if (!el) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce || !("IntersectionObserver" in window)) return;
-    el.classList.add("is-waiting");
-    const reveal = el.closest<HTMLElement>("[data-rv]");
-    const revealing = () => !!reveal && document.documentElement.hasAttribute("data-rv-on");
-    let shownAt = reveal?.classList.contains("in") ? 0 : -1;
-    const mo = new MutationObserver(() => {
-      if (shownAt < 0 && reveal?.classList.contains("in")) shownAt = performance.now();
-    });
-    if (reveal) mo.observe(reveal, { attributes: true, attributeFilter: ["class"] });
-    let timer = 0;
-    let waiting = false;
-    const play = () => {
-      el.classList.remove("is-waiting");
-      el.classList.add("is-playing");
-      io.disconnect();
-      mo.disconnect();
-    };
-    const tryPlay = () => {
-      if (!revealing()) return play();
-      if (shownAt < 0) return void (timer = window.setTimeout(tryPlay, 100));
-      const wait = shownAt + 500 - performance.now();
-      if (wait <= 0) play();
-      else timer = window.setTimeout(play, wait);
-    };
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting || waiting) return;
-          waiting = true;
-          tryPlay();
-        });
-      },
-      { threshold: 0.4 },
-    );
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      mo.disconnect();
-      window.clearTimeout(timer);
-    };
-  }, []);
+  usePlayOnceSeen(stage);
   return (
     <div ref={stage} className="sp-stage">
       <svg className="sp-art" viewBox="0 0 560 314" aria-hidden="true" focusable="false">
