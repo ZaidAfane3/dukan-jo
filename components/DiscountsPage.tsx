@@ -1059,13 +1059,14 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
     return w.defName + (i >= 0 ? others.length - i : others.length + 1);
   };
 
-  /* the first marked field comes into view with the cursor in it */
+  /* the first marked field comes into view with the cursor in it, once the toast is up: as it comes in, framer-motion
+     measures it and puts the page back where it was, which stops a scroll on its way */
   const toMarked = () =>
-    requestAnimationFrame(() => {
+    setTimeout(() => {
       const first = document.querySelector<HTMLElement>('#dz-form [aria-invalid="true"], #dz-form [data-dz-err]');
       first?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       first?.focus?.({ preventScroll: true });
-    });
+    }, 60);
   const submit = async () => {
     if (form.busy || removing) return;
     const e = validate(d, others, w);
