@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanOrder, cleanProduct } from "./records";
 import { SALES_TAX_DEFAULTS } from "./diwan/platformSettings";
-import { cleanSku, handOrderTax, lineFacts, lineSku, productVat, stockLeaves, stockMoves, taxNumberAtSale, taxRegistered, typedSku, waivedFee } from "./reportFacts";
+import { cleanSku, lineFacts, lineSku, productVat, stockLeaves, stockMoves, taxNumberAtSale, taxRegistered, typedSku, waivedFee } from "./reportFacts";
 
 const tax = SALES_TAX_DEFAULTS;
 
@@ -114,40 +114,11 @@ describe("stockMoves (every change of a counted stock)", () => {
   });
 });
 
-/* R33 (finding 14 of 20 Dec 2026): a hand order's lines take their VAT rate only from Diwan's list as the server sent it
-   to this page. Before it answered, the page has only the starting values or an old copy kept in this browser, which
-   may give a rate Diwan does not (a product's 12% missing from an old list became 16%, kept for good). */
-describe("handOrderTax: a hand order's rates only from the settings the server sent", () => {
-  const live = { rates: [1600, 1200, 0], standard: 1600 };
-  const stale = [SALES_TAX_DEFAULTS, { rates: [1600, 400], standard: 1000 }];
-  const products = [{ id: 1, name: "Oud", vatBp: 1200 }, { id: 2, name: "Box", vatBp: 400 }, { id: 3, name: "Musk" }, { id: 4, name: "Bread", vatBp: 0 }];
-
-  it("a hand order made before the settings answer never keeps a rate the live Diwan list would not give", () => {
-    for (const copy of stale)
-      for (const p of products) {
-        const got = handOrderTax(true, false, copy);
-        expect(got.unheard).toBe(true);
-        const vat = lineFacts(p, {}, got.tax).vatBp;
-        /* no rate at all, never one from the old copy */
-        expect(vat === undefined || vat === productVat(p, live)).toBe(true);
-        expect(vat).toBeUndefined();
-      }
-  });
-  it("once heard, each line keeps the rate the live list gives", () => {
-    const got = handOrderTax(true, true, live);
-    expect(got.unheard).toBe(false);
-    expect(products.map((p) => lineFacts(p, {}, got.tax).vatBp)).toEqual([1200, 1600, 1600, 0]);
-  });
-  it("a store not registered keeps no rate and has nothing to wait for", () => {
-    expect(handOrderTax(false, false, live)).toEqual({ tax: null, unheard: false });
-    expect(handOrderTax(false, true, live)).toEqual({ tax: null, unheard: false });
-  });
-  it("the tax number an order keeps: the store's while registered, else \"\"", () => {
-    expect(taxNumberAtSale({ taxOn: true, taxNumber: "123456789" })).toBe("123456789");
-    expect(taxNumberAtSale({ taxOn: false, taxNumber: "123456789" })).toBe("");
-    expect(taxNumberAtSale({ taxOn: true, taxNumber: "" })).toBe("");
-    expect(taxNumberAtSale(null)).toBe("");
-  });
+it("the tax number an order keeps: the store's while registered, else \"\"", () => {
+  expect(taxNumberAtSale({ taxOn: true, taxNumber: "123456789" })).toBe("123456789");
+  expect(taxNumberAtSale({ taxOn: false, taxNumber: "123456789" })).toBe("");
+  expect(taxNumberAtSale({ taxOn: true, taxNumber: "" })).toBe("");
+  expect(taxNumberAtSale(null)).toBe("");
 });
 
 describe("the SKU box never shows a code that is saved empty (r1 PR #47)", () => {

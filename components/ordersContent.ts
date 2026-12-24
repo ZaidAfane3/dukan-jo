@@ -555,7 +555,6 @@ const boardEn = {
   note: "Note (optional)",
   created: "Order created",
   noProducts: "Add products on the Products page first.",
-  /* a store registered for sales tax whose page has not heard Bastah's tax rates yet (reportFacts.ts handOrderTax) */
 };
 export type BoardCopy = typeof boardEn;
 

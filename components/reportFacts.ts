@@ -79,15 +79,6 @@ export const taxRegistered = (inv: { taxOn?: unknown; taxNumber?: unknown } | nu
 export const taxNumberAtSale = (inv: { taxOn?: unknown; taxNumber?: unknown } | null | undefined): string =>
   taxRegistered(inv) ? (inv?.taxNumber as string) : "";
 
-/** The sales tax rates the lines of an order he adds by hand keep (R33, finding 14): Diwan's list only once this page has
-    heard it from the server (components/platformPublic.ts useSettingsHeard). Before that the page has only the starting
-    values or an old copy kept in this browser, which may offer a rate Diwan no longer gives: then the lines keep no rate
-    (`tax` null) and `unheard` says so, for the panel to tell him. A store not registered for sales tax keeps none. */
-export function handOrderTax(registered: boolean, heard: boolean, tax: SalesTax): { tax: SalesTax | null; unheard: boolean } {
-  if (!registered) return { tax: null, unheard: false };
-  return heard ? { tax, unheard: false } : { tax: null, unheard: true };
-}
-
 /** A product's VAT rate in hundredths of a percent (1600 = 16%): the one he chose when it is one of Diwan's rates now,
     else Diwan's standard rate (a product with none chosen, or one Bastah took off the list) */
 export function productVat(p: { vatBp?: unknown }, tax: SalesTax): number {
