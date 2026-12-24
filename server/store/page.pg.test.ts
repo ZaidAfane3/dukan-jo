@@ -91,14 +91,18 @@ describe.skipIf(!ok)("a page against a local Postgres", () => {
     meets = ["lost"];
     expect(await change(4)).toBe("ok");
     await both(4);
-    /* lost twice: kept, but he was told it is not. Another choice first hears what is there */
+    /* lost twice: kept, but he was told it may not be. Another choice goes on from it */
     meets = ["lost", "lost"];
     expect(await change(5)).toBe("offline");
     expect(await saved("goal")).toEqual({ amount: 5 });
-    expect(await change(6)).toBe("changed");
-    await both(5);
     expect(await change(6)).toBe("ok");
     await both(6);
+    /* the same, and another device chose since: that one stays, and he hears of it */
+    meets = ["lost", "lost"];
+    expect(await change(7)).toBe("offline");
+    await otherDevice("goal", { amount: 7 }, { amount: 8 });
+    expect(await change(9)).toBe("changed");
+    await both(8);
   });
 
   it("a new item whose answers get lost is there once, with his last words, and deleted and back it is as he left it", async () => {
