@@ -100,4 +100,24 @@ describe("the setup's product step", () => {
     await save({ ...mug, name: "Cup" });
     expect(list().map((x) => [x.name, x.quantity])).toEqual([["Cup", 1]]);
   });
+
+  it("one size changed after another one sold: the pieces sold stay sold", async () => {
+    const s = await step();
+    const shirt = { kind: "clothing" as const, name: "Shirt", price: "5", image: photo, description: "" };
+    const sizes = (M: number, L: number) => [{ name: "M", quantity: M, from: "M" }, { name: "L", quantity: L, from: "L" }];
+    const id = (await s.save(null)({ ...shirt, sizes: sizes(10, 5) })) as number;
+    const save = s.save(s.now(id));
+    const sold = async (M: number, L: number) => {
+      guestStore().set("seen-products", JSON.stringify(list().map((x) => ({ ...x, quantity: M + L, sizes: [{ name: "M", quantity: M }, { name: "L", quantity: L }] }))));
+      await s.store.reload(["products"]);
+    };
+    const now = () => (list() as unknown as { sizes: { quantity: number }[] }[])[0].sizes.map((z) => z.quantity);
+    await sold(8, 5);
+    expect(await save({ ...shirt, sizes: sizes(10, 7) })).toBe(id);
+    expect(now()).toEqual([8, 7]);
+    /* the step still open: another press goes from what it kept */
+    await sold(6, 7);
+    await save({ ...shirt, sizes: sizes(10, 9) });
+    expect(now()).toEqual([6, 9]);
+  });
 });
