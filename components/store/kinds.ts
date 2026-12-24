@@ -1,7 +1,8 @@
 import { MAINTENANCE_KEY, maintenanceText } from "../maintenance";
 import { INVOICE_KEY, type InvoiceSettings } from "../ordersContent";
-import { cleanInvoice, cleanReminder, money, recordId, type Reminder } from "../records";
+import { cleanInvoice, cleanReminder, money, recordId, type Coupon, type Reminder } from "../records";
 import { cleanQrPrefs, STORE_QR_KEY, type StoreQrPrefs } from "../storeQr";
+import { discountList } from "./discounts";
 import { setupKind, type SetupValue } from "./setup";
 
 /* THE KINDS A STORE SAVES, the ones that go one change at a time (POST /api/store/change/<kind>/<id>): what each looks
@@ -27,6 +28,7 @@ export type Lists = {
   reminders: Reminder;
   /** the reminders to buy again */
   repurchase: Reminder;
+  discounts: Coupon;
 };
 export type OneKind = keyof One;
 export type ListKind = keyof Lists;
@@ -101,6 +103,7 @@ const reminderList = (key: string): ListRule<Reminder> => ({
 export const LISTS: { readonly [K in ListKind]: ListRule<Lists[K]> } = {
   reminders: reminderList("seen-reminders"),
   repurchase: reminderList("seen-repurchase"),
+  discounts: discountList,
 };
 
 /** Written here already, still saved the old way: the whole save (PUT /api/store) takes them, the two routes of the kinds

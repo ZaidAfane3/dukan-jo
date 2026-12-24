@@ -67,7 +67,6 @@ describe("what the plan held back is said", () => {
   });
   for (const [kind, key, planHeld, why, about] of [
     ["products over the limit", "seen-products", { products: 1, limit: 3 }, "plan-products", "products"],
-    ["a next-order code", "seen-coupons", { nextOrder: true }, "plan-next", "nextOrder"],
     ["a background video", "seen-storefront", { backgroundVideo: true }, "plan-video", "backgroundVideo"],
   ] as const)
     it(kind, async () => {
@@ -81,11 +80,15 @@ describe("what the plan held back is said", () => {
       /* and his plan's numbers are read again */
       await vi.waitFor(() => expect(asked.some((u) => u.startsWith("/api/plan"))).toBe(true));
     });
-  it("two or three things held by one save are all said, each once", async () => {
-    expect(await save("seen-products", { result: "ok", planHeld: { products: 2, limit: 3, nextOrder: true, backgroundVideo: true } })).toBe("ok");
+  it("a next-order code: said by the Discounts page, with the way to ask for it", () => {
+    expect([words.en["plan-next"], words.ar["plan-next"]].every(Boolean)).toBe(true);
+    expect(PLAN_ASK["plan-next"]).toBe("nextOrder");
+  });
+  it("two or three things held are all said, each once", async () => {
+    expect(await save("seen-products", { result: "ok", planHeld: { products: 2, limit: 3, backgroundVideo: true } })).toBe("ok");
+    expect(said).toEqual(["plan-products", "plan-video"]);
     const all = ["plan-products", "plan-next", "plan-video"];
-    expect(said).toEqual(all);
-    expect([...said, "plan-next", "stale"].reduce<ReturnType<typeof joinPlan>>(joinPlan, [])).toEqual(all);
+    expect([...all, "plan-next", "stale"].reduce<ReturnType<typeof joinPlan>>(joinPlan, [])).toEqual(all);
   });
   it("the open designer is given the design as the server kept it", async () => {
     const got: unknown[] = [];

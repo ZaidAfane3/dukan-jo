@@ -35,7 +35,6 @@ const TAB_NOTES = withOld([
   "bastah-theme-back",
   "seen-notifications",
   "seen-tickets",
-  "seen-coupons",
 ]);
 
 /* The keys that must outlive a sign-out the merchant did not choose, so his next sign-in here can still send what he

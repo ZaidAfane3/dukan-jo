@@ -8,9 +8,9 @@ import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { BOARD_STAGES, archiveNote, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey, orderStatusName } from "./ordersContent";
 import { usePrefs } from "./Prefs";
-import { cleanOrder, cleanProduct, countCouponUse, orderMatches, parseList, type Order, type OrderItem } from "./records";
+import { cleanOrder, cleanProduct, orderMatches, parseList, type Order, type OrderItem } from "./records";
 import { handOrderTax, taxNumberAtSale, taxRegistered } from "./reportFacts";
-import { countDiscountUses, LEGACY_FD_ID } from "./discounts";
+import { noteUses } from "./freeDeliveryStore";
 import { maskEmail } from "./safeEmail";
 import { holdsStockAfter, ownCities, stockNotBack, stockTaken, takeStock } from "./safeOrder";
 import { nextOrderNumber } from "./orderNumbers";
@@ -91,7 +91,7 @@ function loadOrders(): Order[] {
   }
 }
 
-/* the products and coupons as saved in this browser, every part kept as it is */
+/* the products and orders as saved in this browser, every part kept as it is */
 function savedList(key: string): unknown[] | null {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
@@ -152,19 +152,6 @@ function moveLocalStock(order: Order, take: boolean, dry = false): { ok: true; i
 
 /** Whether an Undo can take the stock again, or the words that say why not */
 const undoStock = (m: ReturnType<typeof moveLocalStock>): true | ((l: Lang) => string) => m.ok || ((l) => undoShortText(m.short, l));
-
-/** An order from his own store preview counted its coupon's use when it was placed: cancelling or refunding it gives
-    that back (`by` -1), bringing it back counts it again (1) */
-function moveLocalCoupon(order: Order, by: 1 | -1) {
-  try {
-    /* an order kept with its discounts (the Discounts page): each one's use, by its id; an older one: its coupon code */
-    const ids = order.discounts?.filter((x) => x !== LEGACY_FD_ID);
-    const coupons = (ids ? ids.length : order.coupon) ? savedList("seen-coupons") : null;
-    if (coupons) localStorage.setItem("seen-coupons", JSON.stringify(ids ? countDiscountUses(coupons, ids, { by }) : countCouponUse(coupons, order.coupon?.code ?? "", { by })));
-  } catch {
-    /* storage full or blocked: the status still changes */
-  }
-}
 
 /** Whether an order from his own store preview holds its stock now (one he added by hand never took any) */
 const localHeld = (x: Order) => x.channel === 1 && x.held !== false && x.status !== "cancelled" && x.status !== "refunded";
@@ -581,7 +568,10 @@ export function Orders() {
   useEffect(() => {
     if (!ready || orders === loadedList.current) return;
     try {
+      const before = savedList(KEY) ?? [];
       localStorage.setItem(KEY, JSON.stringify(orders));
+      /* the uses of the discounts his store preview's orders got go with their status */
+      noteUses(before, orders);
     } catch {
       /* storage unavailable */
     }
@@ -773,18 +763,16 @@ export function Orders() {
       const hold = demoActive() ? tourReturnHold(row, s) : null;
       if (hold) return refuse(hold === "returned" ? o.statusReturned : o.statusReturnOpen);
       /* an order from his own store preview: its stock is in this browser (moveLocalStock), taken once he confirms it and
-         given back when he cancels it; its coupon's use goes with cancelling. One he added by hand took none. */
+         given back when he cancels it. One he added by hand took none. */
       const local = row.channel === 1;
       const heldNow = localHeld(row);
       const holdsNext = local && holdsStockAfter({ pay: row.pay }, heldNow, was, s);
       const stockGo = heldNow !== holdsNext;
-      const couponGo = local && off(was) !== off(s);
       const m = stockGo ? moveLocalStock(row, holdsNext) : null;
       if (m && !m.ok) return refuse(shortText(m.short, lang));
       holds.take(key, false);
       setNotice(m?.notBack.length ? { key, text: notBackText(m.notBack), warn: true } : null);
       if (m) stuck.push(...m.notBack);
-      if (couponGo) moveLocalCoupon(row, off(s) ? -1 : 1);
       /* the archive's marks go with any status change; delivered, it keeps when (the archive's time counts from it) */
       const { archived: _a, boardAt: _b, doneAt: _d, deletedWhy: _w, ...rest } = row;
       if (row.deletedWhy) unlogDeletion(row.id);
@@ -798,7 +786,6 @@ export function Orders() {
         (undone) => {
           if (undone && logged) dropTourMove(logged);
           if (!undone || !local) return;
-          if (couponGo) moveLocalCoupon(row, off(s) ? 1 : -1);
           if (!stockGo) return;
           /* the stock goes back the other way; taken again, each line keeps what it took this time */
           const back = moveLocalStock(after, heldNow);
@@ -955,12 +942,10 @@ export function Orders() {
     logDeletion(id, why);
     /* an order from his own store preview that still holds its stock (it took it and is not cancelled or refunded,
        which gave it back already) gives it back, once, the way a cancel does (moveLocalStock: the saved products, which
-       go to the server like any change); one not cancelled or refunded gives its coupon's use back too */
+       go to the server like any change) */
     const row = ordersNow.current.find((x) => x.id === id);
     const held = !!row && localHeld(row);
-    const couponOn = !!row && row.channel === 1 && !off(row.status);
     const m = held && row ? moveLocalStock(row, false) : null;
-    if (couponOn && row) moveLocalCoupon(row, -1);
     /* (before the Undo note, which stays in front) */
     if (m?.ok) sayNotBack(m.notBack);
     const gone: Order | undefined = row && m?.ok && m.items ? { ...row, items: m.items } : row;
@@ -976,7 +961,6 @@ export function Orders() {
       (l) => undoWords[l].deleted(id),
       (undone) => {
         if (undone) dismissToast(NOT_BACK);
-        if (undone && couponOn && row) moveLocalCoupon(row, 1);
         if (undone && held && gone) {
           const back = moveLocalStock(gone, true);
           if (back.ok && back.items) {

@@ -10,6 +10,7 @@ import { SHOP_KEYS, syncShopLocked, touchShop } from "@/server/shops";
 import { shopLock } from "@/server/storeOrders";
 import { valueVersion } from "@/server/storeVersion";
 import { MAX_VALUE, tooBig, type Client } from "./rules/context";
+import { discountRule } from "./rules/discounts";
 import { pauseRules, sellAhead } from "./rules/live";
 import { invoiceRule, storeQrRule } from "./rules/settings";
 import { setupRule } from "./rules/setup";
@@ -96,6 +97,7 @@ export const SERVER: { readonly [K in Kind]?: KindServer } = {
   invoice: { rule: oneRule("invoice", invoiceRule) },
   pause: pauseRules,
   setup: { ahead: sellAhead, rule: setupRule },
+  discounts: { rule: itemRule("discounts", discountRule) },
 };
 const each = <P extends keyof KindServer>(kinds: readonly Kind[], part: P) => [...new Set(kinds.flatMap((k) => SERVER[k]?.[part] ?? []))] as NonNullable<KindServer[P]>[];
 

@@ -28,8 +28,8 @@ import { orderForEmail } from "./orderEmailData";
 import { handAllBackSql, notePartRefund, noteStockMoves } from "./reportData";
 import { readSetting } from "./settings";
 import { syncShopLocked } from "./shops";
-import { changeStatusIn, inTransaction, merchantRow, returnedOf, shopLock, type StockLine } from "./storeOrders";
-import { changeValue, savedValue } from "./store/values";
+import { changeStatusIn, inTransaction, merchantRow, returnedOf, shopLock, type StatusWas, type StockLine } from "./storeOrders";
+import { bumpRev, changeValue, savedValue } from "./store/values";
 import { roundFils } from "@/components/moneyText";
 import { langOr } from "@/components/langs";
 
@@ -627,8 +627,10 @@ export async function refundReturn(accountId: string, id: string, body: Record<s
     await c.query(`UPDATE order_returns SET status = 'refunded', amount = $2, pay = $3, full_return = $4, refund_id = $5, refunded_at = now(), updated_at = now() WHERE id = $1`, [id, amount, pay, full, refund]);
     /* the order's last piece: it is refunded now, its coupon's use and next-order code going with it as with any refund */
     if (full && o.storeOrderId) {
-      const s = await changeStatusIn(c, accountId, o.storeOrderId, "refunded", { alerts: [], was: { status: "" }, byReturn: true });
+      const was: StatusWas = { status: "" };
+      const s = await changeStatusIn(c, accountId, o.storeOrderId, "refunded", { alerts: [], was, byReturn: true });
       if (s.result !== "ok") throw new Error(`the returned order could not become refunded (${s.result})`);
+      if (was.uses) await bumpRev(c, accountId);
     }
     return { result: "ok", full };
   });

@@ -1,46 +1,76 @@
-/* The "free delivery above ..." line of the store (its bar, its cart) in this browser: the merchant's own preview.
+/* The discounts of the merchant's own store as its preview reads them (its cart, its "free delivery above ..." line), and
+   the uses the orders of that preview count. */
 
-   Free delivery is a kind of discount on the Discounts page since 13 Dec 2026 (components/discounts.ts). The offer the
-   old Free delivery page saved here ("seen-freedelivery" { on, min }) still works: it is read as one automatic free
-   delivery discount until he edits it on the Discounts page, which then moves it into the list and marks the old one
-   `moved` (it is never rewritten otherwise). */
-
-import { cleanCoupon, money, parseList, type Coupon } from "./records";
-import { freeDeliveryShown, legacyFreeDelivery } from "./discounts";
+import { cleanOrder, type Coupon } from "./records";
+import { freeDeliveryShown, usesCounted, usesMoved } from "./discounts";
 import { staffStorePage } from "./staffStore";
+import { onServer } from "./merchantApi";
+import { keyOf, rowsOf } from "./store/kinds";
+import { kindNow } from "./store/now";
 import type { DiscountFeatures } from "./diwan/platformSettings";
 
 export type FreeDelivery = { on: boolean; min: number };
 
-export const FD_KEY = "seen-freedelivery";
+/* only a merchant's page needs what asks for them: a visitor's page never loads it */
+const memory = () => import("./store/memory");
 
-/** The old offer as saved (null: never saved), with its minimum read as before */
-export function savedFreeDelivery(): { on: boolean; min: number; moved: boolean } | null {
-  try {
-    const raw = localStorage.getItem(FD_KEY);
-    if (!raw) return null;
-    const v = JSON.parse(raw) as Record<string, unknown>;
-    const min = money(v?.min);
-    return { on: v?.on === true, min: min !== null && min > 0 ? min : 25, moved: v?.moved === true };
-  } catch {
-    return null;
-  }
-}
-
-/** The store's discounts as saved in this browser, with the old free delivery offer when it still counts (none on
-    Bastah's own designs: staffStore.ts) */
-export function loadDiscounts(): Coupon[] {
-  if (staffStorePage()) return [];
-  try {
-    const list = parseList(localStorage.getItem("seen-coupons"), cleanCoupon);
-    const fd = legacyFreeDelivery(JSON.parse(localStorage.getItem(FD_KEY) ?? "null"));
-    return fd ? [...list, fd] : list;
-  } catch {
-    return [];
-  }
-}
+/** The store's discounts as this page knows them: none before they are read (onDiscounts), and none on Bastah's own
+    designs (staffStore.ts) */
+export const loadDiscounts = (): Coupon[] => (staffStorePage() ? [] : (kindNow("discounts") ?? []));
 
 /** The "free delivery above N" line for the preview, from the discounts (see discounts.ts freeDeliveryShown) */
 export function loadFreeDelivery(features?: DiscountFeatures): FreeDelivery {
   return freeDeliveryShown(loadDiscounts(), features);
+}
+
+/** Reads the discounts again each time his own orders are saved: the server counts their uses with them */
+export function freshUses(): () => void {
+  let stop = () => {};
+  let gone = false;
+  void Promise.all([memory(), import("./serverSync")]).then(([m, { SAVES_CONFIRMED }]) => {
+    if (gone) return;
+    const on = (e: Event) => {
+      const keys = (e as CustomEvent<unknown>).detail;
+      if (Array.isArray(keys) && keys.includes("seen-orders")) void m.reload(["discounts"]);
+    };
+    window.addEventListener(SAVES_CONFIRMED, on);
+    stop = () => window.removeEventListener(SAVES_CONFIRMED, on);
+  });
+  return () => {
+    gone = true;
+    stop();
+  };
+}
+
+/** Asks for the discounts and calls `f` when they are there or change. Nothing on Bastah's own designs. Gives the function
+    that stops it. */
+export function onDiscounts(f: () => void): () => void {
+  if (staffStorePage()) return () => {};
+  const stops = [freshUses()];
+  let gone = false;
+  void memory().then((m) => {
+    if (gone) return;
+    stops.push(m.listen("discounts", f));
+    f();
+  });
+  return () => {
+    gone = true;
+    stops.forEach((stop) => stop());
+  };
+}
+
+/** His own orders were written in this browser, `before` and `after`: in the tour and for a guest, the uses their
+    discounts count follow. A signed-in store's are counted by the server when it keeps the orders (server/store/save.ts). */
+export function noteUses(before: readonly unknown[], after: readonly unknown[]) {
+  if (onServer()) return;
+  const orders = (list: readonly unknown[]) => list.flatMap((x) => (x && typeof x === "object" ? (cleanOrder(x as Record<string, unknown>) ?? []) : []));
+  const moves = usesMoved(orders(before), orders(after));
+  if (!moves.length) return;
+  try {
+    const key = keyOf("discounts");
+    localStorage.setItem(key, JSON.stringify(usesCounted(rowsOf(localStorage.getItem(key)), moves)));
+  } catch {
+    /* storage full or blocked: the order stays */
+  }
+  void memory().then((m) => m.reload(["discounts"]));
 }

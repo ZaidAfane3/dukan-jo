@@ -15,8 +15,8 @@ import { jordanMobile } from "../phone";
 import { lineName } from "../productWords";
 import { checkCheckout, isCity, pickedIn, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, priceCart, productColours, productSizes, sellableStock, colourName, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
 import { cleanCoupon, COUPON_CODE, discountType, type Coupon, type CouponRefusal } from "../records";
-import { appliedLabel, countDiscountUses, LEGACY_FD_ID, moreForFree, priceDiscounts, runningNextCoupon, sentDiscounts, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
-import { loadDiscounts } from "../freeDeliveryStore";
+import { appliedLabel, moreForFree, priceDiscounts, runningNextCoupon, sentDiscounts, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
+import { loadDiscounts, noteUses } from "../freeDeliveryStore";
 import { phoneDigits } from "../records";
 import { nextOrderNumber } from "../orderNumbers";
 import type { CartPart, CartStyle } from "./config";
@@ -449,8 +449,7 @@ function currentCatalog(products: StoreProduct[]): Sellable[] {
   });
 }
 
-/* The merchant's discounts as saved (checked before use, see records.ts), with the old free delivery offer if it
-   still counts (freeDeliveryStore.ts) */
+/* The merchant's discounts, as this page knows them */
 const storeCoupons = (): Coupon[] => loadDiscounts();
 
 /* The preview's customer, from the orders saved in this browser with his mobile or email (the server does the same with
@@ -471,10 +470,10 @@ function saveOrder(o: { customer: string; phone: string; total: number; items: (
     const id = nextOrderNumber(list);
     /* no stock is taken yet, as for an order on the public store (server/storeOrders.ts): it is taken once he confirms it
        on the Orders page (`held`, safeOrder holdsStockAfter), and each line then keeps what it took */
-    localStorage.setItem("seen-orders", JSON.stringify([{ id, ...o, status: "pending", channel: 1, held: false, created: Date.now() }, ...list]));
-    /* each discount it got counts one more use, by its id (its limit is checked against this) */
-    const ids = (o.discounts ?? []).map((d) => d.id).filter((x) => x !== LEGACY_FD_ID);
-    if (ids.length) localStorage.setItem("seen-coupons", JSON.stringify(countDiscountUses(readList("seen-coupons"), ids)));
+    const next = [{ id, ...o, status: "pending", channel: 1, held: false, created: Date.now() }, ...list];
+    localStorage.setItem("seen-orders", JSON.stringify(next));
+    /* each discount it got counts one more use (its limit is checked against this) */
+    noteUses(list, next);
     return id;
   } catch {
     return null;

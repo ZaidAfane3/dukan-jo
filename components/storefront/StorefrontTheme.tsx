@@ -21,7 +21,7 @@ import { SEARCH_MAX, searchCopy, searchIndex, searchProducts } from "./search";
 import { useMediaUrl } from "./mediaStore";
 import { StoreToneContext } from "./NoPhoto";
 import { storeVars } from "./storeVars";
-import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
+import { loadFreeDelivery, onDiscounts, type FreeDelivery } from "../freeDeliveryStore";
 import { pageWords } from "./config";
 import { storeLinkLang } from "./pageLanguage";
 import { lostGoesHome } from "./partWay";
@@ -317,7 +317,13 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   useEffect(() => setReduceMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches), []);
   /* What is in the basket: how many of each product (by product id) */
   const [fd, setFd] = useState<FreeDelivery>({ on: false, min: 25 });
-  useEffect(() => setFd(visitor ? visitor.freeDelivery : loadFreeDelivery()), [visitor]);
+  /* his own preview: again when his discounts come or change (a new object each time, so the cart draws again too) */
+  useEffect(() => {
+    if (visitor) return setFd(visitor.freeDelivery);
+    const show = () => setFd(loadFreeDelivery());
+    show();
+    return onDiscounts(show);
+  }, [visitor]);
   /* by product id, or "id|size" for clothing and shoes (one entry per size) */
   const [qty, setQtyMap] = useState<Record<string, number>>({});
   const qtyNow = useRef(qty);

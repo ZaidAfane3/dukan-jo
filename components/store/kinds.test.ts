@@ -13,7 +13,7 @@ import { STORE_QR_KEY } from "@/components/storeQr";
 import { ONLINE_KEYS as SERVER_ONLINE_KEYS } from "@/server/storeOrders";
 import { VERSIONED } from "@/server/store/rules/lists";
 import { applyChange, onTop, readChange, type Change } from "./apply";
-import { KIND_KEYS, KIND_NAMES, keyOf, KINDS, LISTS, ONE, readKind, SOON, type Kind, type ListKind, type Row } from "./kinds";
+import { KIND_KEYS, KIND_NAMES, keyOf, KINDS, LISTS, ONE, readKind, SOON, type Kind, type ListKind, type ListRule, type Lists, type Row } from "./kinds";
 import "@/components/oldEngineKeys";
 
 /* a save let through its first checks asks the database: no test here has one */
@@ -77,7 +77,7 @@ describe("read twice gives the same", () => {
   });
 
   it.each(LIST_NAMES)("%s", (kind) => {
-    const { clean, tidy, groups } = LISTS[kind];
+    const { clean, tidy, groups } = LISTS[kind] as ListRule<Lists[ListKind]>;
     const rows = saved(kind).flat() as Row[];
     expect(rows.length, "the tour shows one").toBeGreaterThan(0);
     const fields = new Set([...rows.flatMap((r) => Object.keys(r)), ...groups.flat()]);

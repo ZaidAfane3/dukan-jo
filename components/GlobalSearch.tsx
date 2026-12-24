@@ -8,10 +8,11 @@ import { foldText } from "./foldText";
 import { discountWords } from "./discountsContent";
 import { leaveFirst } from "./leaveGuard";
 import { usePrefs } from "./Prefs";
-import { cleanOrder, cleanProduct, discountType, parseList, phoneDigits, productCategories, type Coupon, type Order } from "./records";
+import { cleanOrder, cleanProduct, discountType, parseList, phoneDigits, productCategories, type Order } from "./records";
 import { emailMatches } from "./safeEmail";
-import { findStoreOrder, loadStoreOrders, readCategories, readCoupons, readInfoPages, SEARCH_OPEN, useStoreOrders, type SearchPage } from "./searchSources";
+import { findStoreOrder, loadStoreOrders, readCategories, readInfoPages, SEARCH_OPEN, useStoreOrders, type SearchPage } from "./searchSources";
 import { loadSetup } from "./setup";
+import { reload, useKind } from "./store/memory";
 import { categorySearchNames, shownCategory, type CategoryItem } from "./storefront/categories";
 
 /* The groups, in the order they are shown: products, orders, discounts, his own info pages, the dashboard's pages */
@@ -114,8 +115,8 @@ export const productIndex = (products: Record<string, unknown>[], list: Category
       return { id: String(p.id), name: String(p.name ?? ""), cats, hay: norm(`${p.name ?? ""}\n${p.nameAr ?? ""}\n${p.nameEn ?? ""}\n${categorySearchNames(cats, list).join("\n")}\n${p.brand ?? ""}`) };
     });
 
-type Local = { orders: Record<string, unknown>[]; products: Record<string, unknown>[]; coupons: Coupon[]; infoPages: SearchPage[]; cats: CategoryItem[] };
-const noLocal: Local = { orders: [], products: [], coupons: [], infoPages: [], cats: [] };
+type Local = { orders: Record<string, unknown>[]; products: Record<string, unknown>[]; infoPages: SearchPage[]; cats: CategoryItem[] };
+const noLocal: Local = { orders: [], products: [], infoPages: [], cats: [] };
 
 function Spinner() {
   return (
@@ -136,15 +137,20 @@ export function GlobalSearch() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [data, setData] = useState<Local>(noLocal);
   const store = useStoreOrders();
+  /* his discounts, asked for once the search is used */
+  const [used, setUsed] = useState(false);
+  const { shown: discounts } = useKind("discounts", used);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  /* Fresh data every time the field is focused, since orders, products, coupons and pages change on other pages. The
+  /* Fresh data every time the field is focused, since orders, products, discounts and pages change on other pages. The
      store's orders start loading now (not on the first key), and the list fetched is used again for the rest of the
      visit, refreshed in the background. */
   const refresh = () => {
-    setData({ orders: read("seen-orders"), products: read("seen-products"), coupons: readCoupons(), infoPages: readInfoPages(), cats: readCategories() });
+    setData({ orders: read("seen-orders"), products: read("seen-products"), infoPages: readInfoPages(), cats: readCategories() });
     loadStoreOrders();
+    setUsed(true);
+    void reload(["discounts"]);
   };
 
   /* Every record with the text it is searched by, worked out once per load and not on every key */
@@ -170,7 +176,7 @@ export function GlobalSearch() {
         phone: phoneDigits(String(o.phone ?? "")),
       }));
     const products = productIndex(data.products, data.cats);
-    const coupons = data.coupons.map((x) => ({ x, hay: norm(`${x.code}\n${x.name}`) }));
+    const coupons = discounts.map((x) => ({ x, hay: norm(`${x.code}\n${x.name}`) }));
     const infoPages = data.infoPages.map((p) => ({ p, title: norm(`${p.title.en}\n${p.title.ar}`), body: norm(`${p.content.en}\n${p.content.ar}`) }));
     return { orders, products, coupons, infoPages };
   }, [data, store.orders, store.numbers]);

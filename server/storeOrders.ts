@@ -1,8 +1,8 @@
 import type { PoolClient, QueryResultRow } from "pg";
 import { STATUS_KEYS, type StatusKey } from "@/components/ordersContent";
 import { SHIP_LEVELS, type Bi, type ShipLevel } from "@/components/diwan/platformSettings";
-import { checkCoupon, cleanCoupon, cleanInvoice, cleanProductWords, countCouponUse, taxNumber as cleanTaxNumber, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, type Coupon, type CouponRefusal } from "@/components/records";
-import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, LEGACY_FD_ID, legacyFreeDelivery, priceDiscounts, runningNextCoupon, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
+import { checkCoupon, cleanCoupon, cleanInvoice, cleanProductWords, taxNumber as cleanTaxNumber, orderMatches, parseList, productCategories, PRODUCT_MAX, type Coupon, type CouponRefusal } from "@/components/records";
+import { discountAllowed, discountTerms, freeDeliveryShown, priceDiscounts, runningNextCoupon, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
 import { cleanLine, cutText, safeStoredImage, shownName, SLUG_RULE } from "@/components/safe";
 import { storeClock } from "@/components/publicStore";
 import { latin } from "@/components/digits";
@@ -72,7 +72,8 @@ import type { OrderFacts } from "@/components/orderFacts";
 import { ordersPaused, planHas, planOf } from "./plans";
 import { freeUsedNotice, noteFreeUsed, type FreeNotice } from "./freeStart";
 import { storeToday } from "@/components/jordanTime";
-import { changeValue, putValue, savedValue, savedValues } from "./store/values";
+import { bumpRev, changeValue, putValue, savedValue, savedValues } from "./store/values";
+import { countUses } from "./store/uses";
 import { isPaid } from "@/components/storeNumbers";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
@@ -90,9 +91,8 @@ import { isPaid } from "@/components/storeNumbers";
    confirmStoreOrderPayment). It is checked again then, under a lock per shop, so two orders can't both take the last
    piece: the second confirmation is refused. store_orders.stock_taken says whether an order took its stock (orders
    placed before this rule took it when they were placed: true). A coupon's use is still counted when the order is
-   placed. Each product an order took from counts how many the store sold online (soldOnline) and each coupon its
-   online uses (usedOnline). The
-   merchant's browser keeps its own copy of the products and coupons and sends it back whole on every save
+   placed. Each product an order took from counts how many the store sold online (soldOnline). The
+   merchant's browser keeps its own copy of the products and sends it back whole on every save
    (components/serverSync.ts); the counts in that copy say which orders it has seen, so a save from an older copy
    (another tab, a page left open) gets the orders it has not seen taken again (mergeOnlineSales below), and his save
    can't put back stock that was sold in the meantime.
@@ -100,12 +100,12 @@ import { isPaid } from "@/components/storeNumbers";
    A checkout sends a key of its own (`attempt`) and keeps it until it is told the order is in: sent again (the answer
    was lost on the way), the order already saved for it is answered, and nothing is placed or taken twice. */
 
-/* the per-shop lock shared by placing an order and the merchant's saves of his products and coupons (two int keys) */
+/* the per-shop lock shared by placing an order and the merchant's saves of his products and discounts (two int keys) */
 export const shopLock = (q: { query: PoolClient["query"] }, accountId: string | number) =>
   q.query(`SELECT pg_advisory_xact_lock(71002, ($1::bigint % 2147483647)::int)`, [accountId]);
 
 /* the keys whose saved copy an order changes */
-export const ONLINE_KEYS = ["seen-products", "seen-coupons"] as const;
+export const ONLINE_KEYS = ["seen-products"] as const;
 export type OnlineKey = (typeof ONLINE_KEYS)[number];
 
 const parse = (v: string | null | undefined): unknown => {
@@ -398,7 +398,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
 
     /* the discounts always: automatic ones apply with no code typed */
     /* (the invoice settings: whether the store is registered for sales tax, for its lines' VAT) */
-    const keys = ["seen-setup", "seen-products", "seen-freedelivery", "seen-orders", ORDER_NUMBER_KEY, "seen-coupons", "seen-categories", INVOICE_KEY];
+    const keys = ["seen-setup", "seen-products", "seen-orders", ORDER_NUMBER_KEY, "seen-coupons", "seen-categories", INVOICE_KEY];
     const data = await savedValues(c, id, keys, "hold");
 
     /* the customer's details, checked with the same rules as the cart: a Jordan mobile or an email (the mobile always for a
@@ -448,12 +448,10 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const speed = bastahDelivers || ownDelivers ? speeds.find((x) => speedKey(x) === asked) : undefined;
     if ((bastahDelivers || ownDelivers) && !speed) return { status: 400, body: { result: "invalid", fields: ["speed"], choices: { ...choices, speeds } } };
 
-    /* delivery: free for pickup and with a free delivery discount (the Discounts page, or the old free delivery offer
-       read as one: components/discounts.ts); otherwise the merchant's own fee (his own courier) or Bastah Ship's price
+    /* delivery: free for pickup and with a free delivery discount (the Discounts page); otherwise the merchant's own fee (his own courier) or Bastah Ship's price
        from Diwan */
     const features = settings.discount_features;
-    const legacyFd = legacyFreeDelivery(parse(data.get("seen-freedelivery")));
-    const discountList = [...parseList(data.get("seen-coupons") ?? null, cleanCoupon), ...(legacyFd ? [legacyFd] : [])];
+    const discountList = parseList(data.get("seen-coupons") ?? null, cleanCoupon);
     const freeDelivery = freeDeliveryShown(discountList, features);
     /* his own courier with no fee ever set (setup leaves it out): no fee is charged and the checkout says the store
        confirms it, never "Free"; a fee he set (0 included) is charged as set */
@@ -603,11 +601,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
 
     /* each discount it got counts one more use, by its id, in this same transaction (an online use too, see above); the
        stock is taken only once the order is confirmed */
-    const usedIds = applied.map((a) => a.id).filter((x) => x !== LEGACY_FD_ID);
-    if (usedIds.length) {
-      const list = parse(data.get("seen-coupons"));
-      if (Array.isArray(list)) await changeValue(c, id, "seen-coupons", JSON.stringify(countDiscountUses(list, usedIds, { online: true })));
-    }
+    const counted = await countUses(c, id, applied.length ? [{ ids: applied.map((a) => a.id), by: 1 }] : []);
 
     await putValue(c, id, ORDER_NUMBER_KEY, String(number));
 
@@ -638,6 +632,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        switches for it, once per order) */
     const orderId = inserted.rows[0]?.id;
     if (v.email && orderId) after.received = () => orderReceivedSoon(id, orderId);
+    /* his discounts changed: the number of it last, as every other change of the store waits for it */
+    if (counted) await bumpRev(c, id);
 
     return { status: 200, body: { result: "ok", order: { number, items: priced.items, subtotal: priced.subtotal, discount, delivery, total, coupon: couponUsed, ...(applied.length ? { discounts: applied } : {}), fulfil, pay: v.pay, feeOpen, ...(shipBy === "dukkan" && speed ? { speed: speed.level } : {}), ...(ownOption ? { speed: ownOption.id, speedName: ownOption.name } : {}), ...(nextFrom ? { nextLater: true } : {}) } } };
   });
@@ -1136,7 +1132,7 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
     product still in the shop no longer has enough (per size) for it; the same when an order brought back out of
     cancelled or refunded takes its stock again. Cancelling or refunding an order that took its stock gives back exactly
     what each line took (moveOrderStock), once; one that took none gives nothing back. The coupon it used gives its use
-    back when it is cancelled or refunded and counts it again when it is brought back (records.ts countCouponUse). Done
+    back when it is cancelled or refunded and counts it again when it is brought back (store/uses.ts). Done
     in one transaction with the status, under the shop's order lock, so an order confirmed at the same moment sees the
     stock either before or after it, never half. */
 export async function setStoreOrderStatus(accountId: string, serverId: string, status: unknown, from?: unknown): Promise<StatusResult> {
@@ -1146,10 +1142,12 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
   /* the products this confirmation took down to their low-stock number or to none: emailed once it is committed */
   const alerts: StockAlert[] = [];
   /* the status the order had: a step's email goes to the customer only when the status really changed */
-  const was = { status: "" };
+  const was: StatusWas = { status: "" };
   const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
-    return changeStatusIn(c, accountId, serverId, status as StatusKey, { from, alerts, was });
+    const r = await changeStatusIn(c, accountId, serverId, status as StatusKey, { from, alerts, was });
+    if (was.uses) await bumpRev(c, accountId);
+    return r;
   });
   if (done.result === "ok") {
     emailStockNotices(accountId, alerts);
@@ -1162,9 +1160,12 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
   return done;
 }
 
+/** The status the order had. `uses`: its discounts' uses were counted, so the caller gives the change its number, last of
+    all (store/values.ts bumpRev). */
+export type StatusWas = { status: string; uses?: boolean };
 /** The change itself, in the caller's transaction, under shopLock (setStoreOrderStatus; server/returns.ts when the last
     piece of an order came back, `byReturn`). The caller sends the emails after its COMMIT. */
-export async function changeStatusIn(c: PoolClient, accountId: string, serverId: string, status: StatusKey, x: { from?: unknown; alerts: StockAlert[]; was: { status: string }; byReturn?: boolean }): Promise<StatusResult> {
+export async function changeStatusIn(c: PoolClient, accountId: string, serverId: string, status: StatusKey, x: { from?: unknown; alerts: StockAlert[]; was: StatusWas; byReturn?: boolean }): Promise<StatusResult> {
     const { from, alerts } = x;
     const cur = await c.query(`SELECT number, status, items, coupon, discounts, total, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
     const o = cur.rows[0] as { number: number; status: string; items: unknown; coupon: string | null; discounts: unknown; total: string; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;
@@ -1191,12 +1192,8 @@ export async function changeStatusIn(c: PoolClient, accountId: string, serverId:
     }
     /* the coupon's use goes with the order being on or off (it was counted when the order was placed): each discount
        the order kept (by its id), or the coupon code of an order from before discounts were kept */
-    const ids = Array.isArray(o.discounts) ? o.discounts.flatMap((d) => (d && typeof d === "object" && typeof (d as { id?: unknown }).id === "string" && (d as { id: string }).id !== LEGACY_FD_ID ? [(d as { id: string }).id] : [])) : null;
-    if ((ids ? ids.length > 0 : !!o.coupon) && holdsStock(o.status) !== holdsStock(status)) {
-      const list = parse(await savedValue(c, accountId, "seen-coupons", "hold"));
-      const by = holdsStock(status) ? 1 : -1;
-      if (Array.isArray(list)) await changeValue(c, accountId, "seen-coupons", JSON.stringify(ids ? countDiscountUses(list, ids, { online: true, by }) : countCouponUse(list, o.coupon ?? "", { online: true, by })));
-    }
+    const ids = Array.isArray(o.discounts) ? o.discounts.flatMap((d) => (d && typeof d === "object" && typeof (d as { id?: unknown }).id === "string" ? [(d as { id: string }).id] : [])) : null;
+    if ((ids ? ids.length > 0 : !!o.coupon) && holdsStock(o.status) !== holdsStock(status)) x.was.uses = await countUses(c, accountId, [{ ...(ids ? { ids } : { code: o.coupon ?? "" }), by: holdsStock(status) ? 1 : -1 }]);
     /* the next-order code it used goes with it too (server/nextOrderCodes.ts): given back or spent again (the code it came
        with works only while it is delivered, read from the order itself) */
     if (holdsStock(o.status) !== holdsStock(status)) await nextCodesFollowOrder(c, accountId, Number(o.number), o.coupon, holdsStock(status));
@@ -1261,7 +1258,7 @@ export async function confirmStoreOrderPayment(accountId: string, serverId: stri
 }
 
 /** The newest store order of the shop (0 for none): the merchant's browser keeps the number its copy of the products
-    and coupons already includes (see mergeOnlineSales) */
+    already includes (see mergeOnlineSales) */
 export async function onlineRev(q: { query: PoolClient["query"] }, accountId: string): Promise<number> {
   const { rows } = await q.query(`SELECT COALESCE(MAX(id), 0) AS rev FROM store_orders WHERE account_id = $1`, [accountId]);
   return Number(rows[0].rev);
@@ -1335,17 +1332,15 @@ export async function renumberHandOrders(c: { query: PoolClient["query"] }, acco
   return { value: JSON.stringify(out), last };
 }
 
-/** A merchant's save of his products or coupons: the online sales (or coupon uses) his copy has not seen yet are taken
-    again from it, from the counts the copy carries and those of the copy the server has (safeOrder.ts mergeSoldOnline,
-    records.ts mergeUsedOnline). Run under shopLock, inside the save's transaction. Gives the value to keep. A value that
+/** A merchant's save of his products: the online sales his copy has not seen yet are taken again from it, from the
+    counts the copy carries and those of the copy the server has (safeOrder.ts mergeSoldOnline). Run under shopLock, inside the save's transaction. Gives the value to keep. A value that
     is not a list, or a key the server has no list for, is kept as it is. */
 export async function mergeOnlineSales(c: { query: PoolClient["query"] }, accountId: string, key: OnlineKey, value: string): Promise<string> {
   const incoming = parse(value);
   if (!Array.isArray(incoming)) return value;
   const stored = parse(await savedValue(c, accountId, key, "hold"));
   if (!Array.isArray(stored)) return value;
-  const merged = key === "seen-products" ? mergeSoldOnline(incoming, stored) : mergeUsedOnline(incoming, stored);
-  const out = JSON.stringify(merged);
+  const out = JSON.stringify(mergeSoldOnline(incoming, stored));
   /* nothing to take again: the value exactly as he sent it */
   return out === JSON.stringify(incoming) ? value : out;
 }

@@ -14,6 +14,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { DashModal } from "./DashModal";
+import { renamedCats } from "./discounts";
+import { kindNow } from "./store/now";
 import { useLeaveGuard } from "./leaveGuard";
 import { useSaveHold } from "./saveHold";
 import { StatefulButton, type SaveState } from "./StatefulButton";
@@ -170,8 +172,6 @@ export function productsWithCategories(products: Product[], r: CategoryRenames):
   return changed ? next : products;
 }
 
-/* his saved discounts as kept (any fields), or null */
-const COUPONS = "seen-coupons";
 function readKey(key: string): unknown {
   try {
     const raw = localStorage.getItem(key);
@@ -180,33 +180,12 @@ function readKey(key: string): unknown {
     return null;
   }
 }
-/* his discounts on categories with the categories renamed (a deleted one left out); the same list when none changed */
-function discountsWithCategories(v: unknown, r: CategoryRenames): unknown {
-  if (!Array.isArray(v) || !r.size) return v;
-  let changed = false;
-  const next = v.map((c) => {
-    if (!c || typeof c !== "object" || !Array.isArray((c as { cats?: unknown }).cats)) return c;
-    const cats = (c as { cats: unknown[] }).cats;
-    if (!cats.every((x) => typeof x === "string")) return c;
-    const now = renamedCategories(cats as string[], r);
-    if (now === cats) return c;
-    changed = true;
-    return { ...(c as object), cats: now };
-  });
-  return changed ? next : v;
-}
-
 /** What his discounts lose when the categories window deletes categories, said in one sentence ("" when none): each
-    discount on categories that loses one of its categories */
+    discount on categories that loses one of its categories. They have to be known (store/memory.ts ready). */
 export function discountsLosing(r: CategoryRenames, lang: Lang): string {
-  const list = readKey(COUPONS);
-  if (!Array.isArray(list)) return "";
-  const hit = list.filter((c): c is { name?: unknown; code?: unknown; cats: string[] } => {
-    const cats = c && typeof c === "object" ? (c as { cats?: unknown }).cats : null;
-    return Array.isArray(cats) && cats.some((x) => typeof x === "string" && r.has(x.trim().toLowerCase()) && r.get(x.trim().toLowerCase()) === null);
-  });
+  const hit = (kindNow("discounts") ?? []).filter((c) => c.cats?.some((x) => r.get(x.trim().toLowerCase()) === null));
   if (!hit.length) return "";
-  const names = hit.map((c) => (typeof c.name === "string" && c.name.trim()) || (typeof c.code === "string" && c.code.trim()) || "").filter(Boolean);
+  const names = hit.map((c) => c.name.trim() || c.code.trim()).filter(Boolean);
   return words[lang].discountsLose(Array.from(new Set(names)).slice(0, 5), hit.length);
 }
 
@@ -243,11 +222,10 @@ function importDraftWithCategories(v: unknown, r: CategoryRenames): unknown {
 }
 
 /** EVERY key of this browser (each sent to the server with the next save: serverSync) that keeps a category by its
-    words, besides his products, with how it takes a rename or a delete. The one list: a new place that keeps a category
-    name goes here, so the categories window reaches it too and nothing brings an old name back later. */
+    words, besides his products, with how it takes a rename or a delete. A new place that keeps a category name goes
+    here, or, saved one change at a time, in store/categoryNames.ts HOLDERS, so the categories window reaches it too and
+    nothing brings an old name back later. */
 const CATEGORY_KEYS: [string, (v: unknown, r: CategoryRenames) => unknown][] = [
-  /* his discounts on categories */
-  [COUPONS, discountsWithCategories],
   /* his store design: the store's, the designer's draft (its design and its unsaved pages) and his pages (their blocks) */
   ...DESIGN_KEYS.map((k): [string, typeof designWithCategoryRenames] => [k, designWithCategoryRenames]),
   /* his saved themes (My themes): each look is a whole design, put on the store again later */
@@ -257,28 +235,29 @@ const CATEGORY_KEYS: [string, (v: unknown, r: CategoryRenames) => unknown][] = [
 ];
 
 /** The ids of the categories of `cands` that only his list names: not made on purpose in this window (the store lists
-    those, so a menu can link to them) and named by no key of CATEGORY_KEYS (no discount, store design, saved theme or
-    Instagram import draft). Only such a category, with no product in it either, may go without this window (the × under
+    those, so a menu can link to them) and named by no discount and no key of CATEGORY_KEYS (no store design, saved theme
+    or Instagram import draft). While his discounts are not known, one of them may name it: none is given. Only such a category, with no product in it either, may go without this window (the × under
     a product's categories, a product form closed unsaved: productFields.tsx): taking it out of the list loses nothing,
     so there is nothing to warn about. Any other delete goes through this window, its warnings and applyCategoryChanges. */
 export function listOnlyCategories(cands: CategoryItem[]): Set<string> {
   const out = new Set<string>();
   const loose = cands.filter((c) => !madeCategory(c));
-  if (!loose.length) return out;
+  const discounts = kindNow("discounts");
+  if (!loose.length || !discounts) return out;
   const kept = CATEGORY_KEYS.map(([k, fn]) => [readKey(k), fn] as const).filter(([v]) => v !== null);
   for (const c of loose) {
     const r = categoryRenames([c], []);
-    if (kept.every(([v, fn]) => fn(v, r) === v)) out.add(c.id);
+    if (discounts.every((d) => renamedCats(d, r) === d) && kept.every(([v, fn]) => fn(v, r) === v)) out.add(c.id);
   }
   return out;
 }
 
 /** His categories list saved from the window (`list`; `before`: as the window opened): the ONE place a rename or a delete
     reaches everything that keeps a category by its words, so nothing still names the old one: the list itself, his
-    products (returned, for the Products page to show) and every key of CATEGORY_KEYS (his discounts on categories, his
-    store design saved and in the designer's draft: links to a category, product blocks and their tabs, the menus'
+    products (returned, for the Products page to show) and every key of CATEGORY_KEYS (his store design saved and in the designer's draft: links to a category, product blocks and their tabs, the menus'
     left-out categories, categoryLinks.ts designWithCategoryRenames; his saved themes; the Instagram import's draft).
-    Each is written to this browser's storage, which sends it with the next save (serverSync). */
+    Each is written to this browser's storage, which sends it with the next save (serverSync). His discounts took the
+    names before it: the Products page asks for that first (store/categoryNames.ts). */
 export function applyCategoryChanges(list: CategoryItem[], before: CategoryItem[], products: Product[]): Product[] {
   const r = categoryRenames(before, list);
   saveCategoryList(list);

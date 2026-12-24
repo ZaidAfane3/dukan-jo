@@ -31,15 +31,20 @@ Object.assign(globalThis, { Storage: FakeStorage, localStorage: local, sessionSt
 const ME = "a@x.com";
 local.setItem("bastah-account", ME);
 
+let discount: object = { id: "a", code: "AAA", kind: "percent", value: 5 };
 let status = 413;
 const sent: Record<string, string>[] = [];
 /* the changes that go one at a time (store/memory.ts) */
 const changes: unknown[] = [];
 vi.stubGlobal("fetch", async (url: string, o?: { body?: string }) => {
-  if (url.startsWith("/api/store/kinds")) return new Response(JSON.stringify({ result: "ok", rev: 0, values: { goal: { amount: 0 }, invoice: {} }, versions: { goal: "", invoice: "" } }), { status: 200 });
+  if (url.startsWith("/api/store/kinds")) return new Response(JSON.stringify({ result: "ok", rev: 0, values: { goal: { amount: 0 }, invoice: {}, discounts: [discount] }, versions: { goal: "", invoice: "", discounts: "d0" } }), { status: 200 });
   if (url.startsWith("/api/store/change/")) {
-    const [c] = (JSON.parse(o?.body ?? "{}") as { do: { kind: string; set: object }[] }).do;
+    const [c] = (JSON.parse(o?.body ?? "{}") as { do: { kind: string; id?: string; set: object }[] }).do;
     changes.push(c.set);
+    if (c.kind === "discounts" && status === 200) {
+      discount = { ...discount, ...c.set };
+      return new Response(JSON.stringify({ result: "ok", rev: changes.length, values: {}, versions: { discounts: { from: "d0", to: "d1" } }, items: { discounts: [{ id: c.id, at: 0, value: discount }] } }), { status });
+    }
     return new Response(JSON.stringify(status === 200 ? { result: "ok", rev: changes.length, values: { [c.kind]: c.set }, versions: { [c.kind]: { from: "", to: "v1" } } } : { result: "too-big" }), { status });
   }
   if (url !== "/api/store") return new Response("{}", { status: 200 });
@@ -93,7 +98,7 @@ describe("Save again after the server refused it", () => {
 });
 
 describe("the forms saved with the account's data", () => {
-  it.each(["DiscountsPage", "InfoPages", "MyThemes", "Products", "designer/Designer"])("%s knows its last save was refused (useSendSave.ts)", (f) => {
+  it.each(["InfoPages", "MyThemes", "Products", "designer/Designer"])("%s knows its last save was refused (useSendSave.ts)", (f) => {
     const code = readFileSync(path.join(__dirname, `${f}.tsx`), "utf8");
     expect(code).toContain("useSendSave()");
     expect(code).not.toContain('(await sendNow()) === "ok"');
@@ -129,6 +134,38 @@ describe("the forms that send one change (store/memory.ts)", () => {
     /* nothing of it went with the account's own saves, nor will */
     expect(await sendNow()).toBe("ok");
     expect(sent).toEqual([]);
+  });
+  it("a discount refused: Save again sends it again, and it is changed only once the server kept it", async () => {
+    const { kindNow, ready, setItem } = await import("./store/memory");
+    await ready("discounts");
+    const [was] = kindNow("discounts")!;
+    const mine = { ...was, value: 8 };
+    changes.length = sent.length = 0;
+    for (status of [413, 400]) {
+      expect(await setItem("discounts", was, mine)).toEqual({ result: "refused", code: "too-big" });
+      expect(kindNow("discounts")).toEqual([was]);
+    }
+    status = 200;
+    expect(await setItem("discounts", was, mine)).toMatchObject({ result: "ok" });
+    expect(kindNow("discounts")![0].value).toBe(8);
+    expect(changes).toHaveLength(3);
+    expect(changes[1]).toEqual(changes[0]);
+    expect(changes[2]).toEqual(changes[0]);
+    expect(await sendNow()).toBe("ok");
+    expect(sent).toEqual([]);
+  });
+  it("DiscountsPage says on the form that its save was refused, and why", () => {
+    const code = readFileSync(path.join(__dirname, "DiscountsPage.tsx"), "utf8").replace(/\r\n/g, "\n");
+    const at = ["const r = await form.send(() => onSave(", "form.afterSaved(onClose)", "setErr({ code: w.errDup });\n      return toMarked();", "setWhy(notKept[lang][r.result]);"].map((x) => code.indexOf(x));
+    expect(at.every((x) => x > 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(code.slice(at[0], at[1])).toContain('(o) => o.result === "ok")');
+    expect(code.slice(at[0], at[1])).toContain('if (r.result === "ok") return');
+    /* no Undo is offered for one that was not kept */
+    expect(code.indexOf('offer("saved"')).toBeGreaterThan(code.indexOf('if (o.result !== "ok") return o;'));
+    expect(code).toMatch(/\{why && <p role="alert"[^>]*>\{why\}/);
+    expect(code).toContain("useLeaveGuard(!form.saved && key(d) !== key(from), form.busy)");
+    expect(code).not.toMatch(/useSendSave|sendNow/);
   });
   /* the button never says "Saved", nothing closes and no Undo is offered before the answer is "ok"; why it is not is said
      on the form, and leaving asks while what is typed is not what is saved */

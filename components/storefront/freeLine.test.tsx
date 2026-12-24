@@ -2,7 +2,7 @@
    really gets free delivery (components/discounts.ts moreForFree) */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ALL_FEATURES, legacyCoupon, moreForFree, priceDiscounts, type DiscountInput } from "../discounts";
+import { ALL_FEATURES, moreForFree, priceDiscounts, type DiscountInput } from "../discounts";
 import type { Coupon } from "../records";
 import { CartPanel } from "./Cart";
 import { cartStyles, defaultConfig } from "./config";
@@ -17,7 +17,7 @@ const more = (list: Coupon[], price: number) => moreForFree(input(list, price));
 describe("moreForFree", () => {
   it("no other discount: what is missing, and 0 once it has it", () => {
     expect([more([free()], 0), more([free()], 18), more([free()], 20), more([free()], 50)]).toEqual([20, 2, 0, 0]);
-    expect(more([legacyCoupon(20, true)], 12.5)).toBe(7.5);
+    expect(more([free({ comb: { prod: true, order: true } })], 12.5)).toBe(7.5);
   });
   it("20% off that doesn't combine keeps it away at any amount: none is promised", () => {
     for (const p of [0, 14, 18, 24, 25, 50]) expect(more([coupon({ value: 20 }), free()], p), String(p)).toBeNull();

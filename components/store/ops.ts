@@ -1,6 +1,7 @@
 import { VALUE_MAX } from "../listMerge";
 import type { readyToSell } from "../safeOrder";
 import { applyChange, readChange, type Change } from "./apply";
+import { renameCategories } from "./categoryNames";
 import { applySet, groupsDiff, hasExactly, isObject, same, TEMP_ID, tempId, wholeGroups, withSet } from "./item";
 import { isKind, isList, isRemoved, itemOf, keyOf, KINDS, LISTS, listOf, readKind, rowsOf, type ItemSet, type Kind, type Kinds, type ListKind, type ListRule, type Lists, type One, type OneKind, type Row } from "./kinds";
 import { setupOps } from "./setup";
@@ -51,6 +52,7 @@ export type OpRule = {
     add, set, remove, restore. */
 export const OPS: { readonly [K in Kind]?: Readonly<Record<string, OpRule>> } = {
   setup: setupOps,
+  discounts: { categories: renameCategories },
 };
 
 const setOne: OpRule = {
