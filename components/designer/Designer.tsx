@@ -59,7 +59,7 @@ import type { Lang } from "../content";
 import { withSetupFill } from "./setupFill";
 import { identityFromDraft, identityKeptHere, setupIdentity } from "./keptIdentity";
 import { keepOp, picturesReady, publishOp, workBody } from "./publish";
-import { useWorkDraft } from "./workDraft";
+import { useWorkDraft, workToKeep } from "./workDraft";
 import { noteSaved, stamp } from "../notSaved";
 import { canSendPictures, keepPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
@@ -934,16 +934,23 @@ export function Designer() {
     const op: DesignOp = { op: "drop", kind: "draft", id: "work" };
     void send([op], { mine: designMine(op) }).then((r) => r.result === "ok" && (madeFrom.current.draft = versionNow("draft")));
   };
+  /* the work this page let go of with it kept (workDraft.ts workToKeep) */
+  const leftWith = useRef<string | null>(null);
+  const leftKept = (d: Draft) => {
+    leftWith.current = designText(d);
+    workKept.isKept(leftWith.current);
+    setSaved(JSON.stringify(d));
+  };
   const workKept = useWorkDraft(
-    his && !elsewhere && edited ? (dirty ? designText(draft) : "") : null,
+    his && !elsewhere && edited && draft ? workToKeep(dirty, designText(draft), leftWith.current) : null,
     () => pictureSavesHeld() || picturesReading() || saving.state === "loading",
-    async () => void (dirtyNow.current ? await keepWork() : dropWork()),
+    async () => void (dirtyNow.current || (draftRef.current && designText(draftRef.current) === leftWith.current) ? await keepWork() : dropWork()),
   );
   /* Another tab takes over this account's Bastah (oneTab.ts): his unsaved work is kept in this browser and the designer
      there opens on it, so nothing is lost and this tab's own warning about leaving no longer applies */
   useEffect(() => onHandOver(() => {
     /* the starter template or a Diwan theme is never kept as the merchant's own draft */
-    if (dirty && draft && his && edited && keepHere(draft)) setSaved(JSON.stringify(draft));
+    if (dirty && draft && his && edited && keepHere(draft)) leftKept(draft);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [dirty, draft, his, edited]);
 
@@ -1740,7 +1747,8 @@ export function Designer() {
     /* kept on the server, or at least in this browser: the designer opens on it next time */
     const ok = notReadyToOpen ? await sendDesign(true) : (await keepWork()).result === "ok" || keepHere(draft);
     if (!ok) return setExiting(false);
-    setSaved(JSON.stringify(draft));
+    if (notReadyToOpen) setSaved(JSON.stringify(draft));
+    else leftKept(draft);
     leave();
   };
   const exitLeave = () => {

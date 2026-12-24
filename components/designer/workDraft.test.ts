@@ -61,6 +61,27 @@ describe("his unsaved work", () => {
     vi.advanceTimersByTime(10_000);
     expect(kept).toEqual([]);
   });
+  it("work handed over to another tab, or left with it kept, is never dropped after it; changes he took back are", () => {
+    const work = (dirty: boolean, text: string, left: string | null) => draw(hook.workToKeep(dirty, text, left));
+    work(true, "a", null);
+    vi.advanceTimersByTime(3_100);
+    expect(kept).toEqual(["a"]);
+    /* typed on, then handed over before that was sent: kept in this browser, and it counts as saved here */
+    work(true, "b", null).isKept("b");
+    work(false, "b", "b");
+    vi.advanceTimersByTime(20_000);
+    expect(kept).toEqual(["a"]);
+    /* the tab goes on: his next work is kept, and back at the work handed over that is kept again */
+    work(true, "c", "b");
+    vi.advanceTimersByTime(3_100);
+    work(false, "b", "b");
+    vi.advanceTimersByTime(3_100);
+    expect(kept).toEqual(["a", "c", "b"]);
+    /* nothing was handed over: taken back is dropped */
+    work(false, "saved", "b");
+    vi.advanceTimersByTime(3_100);
+    expect(kept).toEqual(["a", "c", "b", ""]);
+  });
   it("what the page opened on is kept already", () => {
     react.at = 0;
     hook.useWorkDraft(null, () => held, async () => void kept.push("x")).isKept("a");
