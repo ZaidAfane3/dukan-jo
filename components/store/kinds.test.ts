@@ -13,7 +13,7 @@ import { STORE_QR_KEY } from "@/components/storeQr";
 import { ONLINE_KEYS as SERVER_ONLINE_KEYS } from "@/server/storeOrders";
 import { VERSIONED } from "@/server/store/rules/lists";
 import { applyChange, onTop, readChange, type Change } from "./apply";
-import { KIND_KEYS, KIND_NAMES, keyOf, KINDS, LISTS, ONE, readKind, SOON, type Kind, type ListKind, type Row } from "./kinds";
+import { KIND_KEYS, KIND_NAMES, keyOf, KINDS, LISTS, ONE, readKind, SOON, type Kind, type ListKind, type ListRule, type Lists, type Row } from "./kinds";
 import "@/components/oldEngineKeys";
 
 /* a save let through its first checks asks the database: no test here has one */
@@ -63,7 +63,11 @@ describe("read twice gives the same", () => {
   /* what a field may hold that is not one for it, or not as it is kept */
   const ODD: unknown[] = [null, true, false, 0, -1, 3.7, 1e12, "", "abc", "  a \u00a0 b ", "12", "x".repeat(5000), "ض ".repeat(3000), [], ["a", "a", null, 5], [{}], {}, { id: 1 }, "data:image/png;base64,AAAA", "/media/1", "#ABCDEF"];
   const seeds = [demoSeed("ar").local, demoSeed("en").local];
-  const saved = (kind: Kind) => seeds.flatMap((s) => (s[keyOf(kind)] ? [JSON.parse(s[keyOf(kind)]) as unknown] : []));
+  /* the tour has no import going on, and its categories are the ones its products name */
+  const POST = { id: "17900000000000001", urls: ["https://scontent.cdninstagram.com/a.jpg", "https://scontent.cdninstagram.com/b.jpg"], order: [1, 0], type: "CAROUSEL_ALBUM", name: "Oud", price: "12.50", sale: "", quantity: "5", unlimited: false, description: "Two\nlines", categories: ["Oud"], edited: true };
+  const CATEGORIES = [{ id: "n:oud", ar: "عود", en: "Oud", made: true }, { id: "naaaaaaaaa", ar: "", en: "Musk", main: "n:oud" }];
+  const MORE: Partial<Record<Kind, unknown[]>> = { igDraft: [[POST]], categories: [CATEGORIES] };
+  const saved = (kind: Kind) => MORE[kind] ?? seeds.flatMap((s) => (s[keyOf(kind)] ? [JSON.parse(s[keyOf(kind)]) as unknown] : []));
 
   it.each(KIND_NAMES)("%s", (kind) => {
     const { read, write } = KINDS[kind] as { read: (v: unknown) => unknown; write: (v: unknown) => string };
@@ -77,7 +81,7 @@ describe("read twice gives the same", () => {
   });
 
   it.each(LIST_NAMES)("%s", (kind) => {
-    const { clean, tidy, groups } = LISTS[kind];
+    const { clean, tidy, groups } = LISTS[kind] as ListRule<Lists[ListKind]>;
     const rows = saved(kind).flat() as Row[];
     expect(rows.length, "the tour shows one").toBeGreaterThan(0);
     const fields = new Set([...rows.flatMap((r) => Object.keys(r)), ...groups.flat()]);
