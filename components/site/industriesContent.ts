@@ -26,7 +26,7 @@ export type Industry = {
 };
 
 /* What every store gets, whatever it sells */
-const PAY = bi("Visa, Apple Pay, CliQ and cash on delivery.", "فيزا وابل باي وكليك والدفع عند الاستلام.");
+const PAY = bi("Visa, Apple Pay, CliQ and cash on delivery.", "فيزا وآبل باي وكليك والدفع عند الاستلام.");
 const SHIP = bi("Bastah Ship at a flat price per order, or your own courier.", "شحن بسطة بسعر ثابت لكل طلب، أو شركة التوصيل التي تعمل معها.");
 const DESIGN = bi("Click any element in your store and edit it live.", "اضغط على أي عنصر في متجرك وعدّله مباشرة.");
 const MARKETING = bi("Coupons, offers and abandoned cart recovery.", "كوبونات وعروض واسترجاع السلات المتروكة.");

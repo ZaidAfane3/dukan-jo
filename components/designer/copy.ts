@@ -235,7 +235,7 @@ export const dc = {
       headingFont: "خط العناوين", sameAsFont: "نفس خط المتجر", accent: "لون التمييز", sameAsStore: "نفس لون المتجر", titleStyle: "شكل العناوين", titleAlign: "مكان العناوين", alignStart: "في البداية", alignCenter: "في المنتصف", titleBold: "عريض", titleLight: "خفيف",
       spacing: "المسافة بين الأقسام", spaceNormal: "عادية", spaceAiry: "واسعة",
       cardInfo: "الاسم والسعر", infoStack: "فوق بعض", infoRow: "جنبًا إلى جنب", showNotes: "الوصف",
-      texture: "نقوشات", pattern: "نقش نجوم خافت خلف الصفحة", patternTitle: "نقش خلف الصفحة", patNone: "بدون", patStars: "نجوم", patDots: "نقاط", patLines: "خطوط", patDiamonds: "معينات", patWaves: "موجات", watermark: "كلمة كبيرة خلف معرض الصور (اختياري)", watermarkPh: "",
+      texture: "نقوش", pattern: "نقش نجوم خافت خلف الصفحة", patternTitle: "نقش خلف الصفحة", patNone: "بدون", patStars: "نجوم", patDots: "نقاط", patLines: "خطوط", patDiamonds: "معينات", patWaves: "موجات", watermark: "كلمة كبيرة خلف معرض الصور (اختياري)", watermarkPh: "",
       navStyle: "شكل التنقل", navButton: "شريط تحت رأس الصفحة", navLinks: "روابط داخل رأس الصفحة", navLink: "اسم الرابط", navAdd: "إضافة رابط", navRemove: "إزالة هذا الرابط", navHint: "كل رابط يأخذ الزائر إلى المكان الذي تختاره.", navTarget: "يذهب إلى", navNone: "لا شيء", navFooter: "التواصل (التذييل)",
       langOk: "حسنًا", langButton: "زر اللغة في هيدر المتجر", langHint: "يستطيع الزوار تحويل متجرك بين العربية والإنجليزية. عليك كتابة عناوينك ونصوصك باللغة الجديدة بنفسك: بدّل اللغة من أعلى الصفحة واملأها.", langMissing: "{n} نصوص ليس لها نسخة بالإنجليزية بعد. بدّل اللغة من الأعلى واكتبها.",
       footerColors: "ألوان التذييل", footerBg: "الخلفية", footerText: "النص", footerAuto: "تلقائي (اضغط لاختيار لون)", footerAutoBack: "العودة إلى التلقائي",
