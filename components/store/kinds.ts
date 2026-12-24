@@ -2,6 +2,7 @@ import { MAINTENANCE_KEY, maintenanceText } from "../maintenance";
 import { INVOICE_KEY, type InvoiceSettings } from "../ordersContent";
 import { cleanInvoice, cleanReminder, money, recordId, type Reminder } from "../records";
 import { cleanQrPrefs, STORE_QR_KEY, type StoreQrPrefs } from "../storeQr";
+import { designRule, draftRule, pagesRule, themeFiltersRule, themesRule, type DesignValue, type DraftValue, type PagesValue, type ThemeFilters, type ThemesValue } from "./design";
 
 /* THE KINDS A STORE SAVES, the ones that go one change at a time (POST /api/store/change/<kind>/<id>): what each looks
    like, how it is read from the saved text and written back, and which of its fields a page may set. The server, the
@@ -18,6 +19,14 @@ export type One = {
   /** the store closed to customers. `ready`: closed since the setup ended and never opened yet (maintenance.ts), which
       only the server sets */
   pause: { on: boolean; ready: boolean };
+  /** the design customers see (none: the store is not live), and what he keeps of one they don't */
+  design: DesignValue;
+  draft: DraftValue;
+  /** his info pages */
+  pages: PagesValue;
+  themes: ThemesValue;
+  /** the theme store's filters column folded away */
+  themeFilters: ThemeFilters;
 };
 /** Lists of items, each with its id */
 export type Lists = {
@@ -84,6 +93,11 @@ export const KINDS: { readonly [K in OneKind]: KindRule<One[K]> } = {
     write: (v) => maintenanceText({ on: v.on, ready: v.ready, message: { en: "", ar: "" } }),
     fields: ["on"],
   },
+  design: designRule,
+  draft: draftRule,
+  pages: pagesRule,
+  themes: themesRule,
+  themeFilters: themeFiltersRule,
 };
 
 const reminderList = (key: string): ListRule<Reminder> => ({
@@ -99,7 +113,7 @@ export const LISTS: { readonly [K in ListKind]: ListRule<Lists[K]> } = {
 
 /** Written here already, still saved the old way: the whole save (PUT /api/store) takes them, the two routes of the kinds
     refuse them */
-export const SOON: readonly Kind[] = [];
+export const SOON: readonly Kind[] = ["design", "draft", "pages", "themes", "themeFilters"];
 /** The server's own numbers: no kind, refused by the whole save, never sent to a page */
 export const SERVER_KEYS: readonly string[] = [];
 

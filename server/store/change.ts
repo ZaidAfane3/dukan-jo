@@ -9,6 +9,7 @@ import type { InTx } from "@/server/onceKey";
 import { SHOP_KEYS, syncShopLocked, touchShop } from "@/server/shops";
 import { shopLock } from "@/server/storeOrders";
 import { valueVersion } from "@/server/storeVersion";
+import { designServer, looksServer } from "./design";
 import { MAX_VALUE, tooBig, type Client } from "./rules/context";
 import { pauseRules } from "./rules/live";
 import { invoiceRule, storeQrRule } from "./rules/settings";
@@ -79,6 +80,10 @@ export const SERVER: { readonly [K in Kind]?: KindServer } = {
   qr: { rule: oneRule("qr", storeQrRule) },
   invoice: { rule: oneRule("invoice", invoiceRule) },
   pause: pauseRules,
+  design: designServer,
+  draft: looksServer,
+  pages: looksServer,
+  themes: looksServer,
 };
 const each = <P extends keyof KindServer>(kinds: readonly Kind[], part: P) => [...new Set(kinds.flatMap((k) => SERVER[k]?.[part] ?? []))] as NonNullable<KindServer[P]>[];
 

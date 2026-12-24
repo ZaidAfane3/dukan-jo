@@ -1,8 +1,10 @@
 import type { Pool, QueryResultRow } from "pg";
 import { FREE_THEME_IDS } from "@/components/platformDefaults";
-import { THEME_ID } from "@/components/themeListing";
+import { CODE_THEME_IDS, THEME_ID } from "@/components/themeListing";
 import { THEME_PRICES } from "@/components/themePrices";
+import type { OwnedTheme } from "@/components/themes";
 import { savedOfAll } from "./store/read";
+import type { Reader } from "./store/values";
 import { roundFils } from "@/components/moneyText";
 
 /* Which themes a store really has. The purchases Bastah recorded (theme_purchases, written by app/api/themes/purchase) are
@@ -31,6 +33,20 @@ export async function paidThemes(q: Query): Promise<Set<string>> {
 export async function boughtThemes(q: Query, accountId: string | number): Promise<Set<string>> {
   const { rows } = await q.query(`SELECT theme_id FROM theme_purchases WHERE account_id = $1`, [accountId]);
   return new Set(rows.map((r) => String(r.theme_id)));
+}
+
+/** The same as the pages have them (`owned` of the themes, components/store/design.ts): when he bought each and for how much */
+export async function ownedThemes(q: Reader, accountId: string | number): Promise<OwnedTheme[]> {
+  const { rows } = await q.query(`SELECT theme_id, price::float AS price, paid_at FROM theme_purchases WHERE account_id = $1 ORDER BY paid_at, id`, [accountId]);
+  return rows.map((r) => ({ id: String(r.theme_id), at: new Date(r.paid_at as string).getTime(), paid: Number(r.price) }));
+}
+
+/** Whether there is such a theme: one of the code's or a free one, or one Diwan has live, or hidden after it was released
+    (app/api/themes/catalog gives the pages the same ones) */
+export async function knownThemes(q: Query): Promise<(themeId: string) => boolean> {
+  const { rows } = await q.query(`SELECT id FROM catalog_themes WHERE status = 'live' OR (status = 'hidden' AND released_at IS NOT NULL)`);
+  const known = new Set([...CODE_THEME_IDS, ...FREE_THEME_IDS, ...rows.map((r) => String(r.id))]);
+  return (id) => known.has(id);
 }
 
 /* true once the themes stores already held were recorded as purchases (recordSavedThemes below). Until then nothing is
@@ -62,7 +78,9 @@ export async function enforcedPaidThemes(q: Query): Promise<Set<string>> {
     (server/publicStore.ts), the merchant pages (app/api/themes/access) and Diwan's "theme in use". */
 export async function themeOwner(q: Query, accountId: string | number): Promise<(themeId: string) => boolean> {
   if (!(await purchasesRecorded(q))) return () => true;
-  const [paid, bought] = await Promise.all([paidThemes(q), boughtThemes(q, accountId)]);
+  /* one after the other: `q` may be one connection, inside a transaction */
+  const paid = await paidThemes(q);
+  const bought = await boughtThemes(q, accountId);
   return (id) => !paid.has(id) || bought.has(id);
 }
 

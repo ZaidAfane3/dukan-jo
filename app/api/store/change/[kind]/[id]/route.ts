@@ -10,7 +10,15 @@ export const dynamic = "force-dynamic";
 const MAX_BODY = 256_000;
 const MAX_LIST_BODY = 2_000_000;
 /* Other limits of one address ("<kind>/<id>") or kind. `rate`: a name, how many, in how many minutes. */
-const LIMITS: Readonly<Record<string, { body?: number; rate?: readonly [string, number, number] }>> = {};
+const LIMITS: Readonly<Record<string, { body?: number; rate?: readonly [string, number, number] }>> = {
+  /* a whole design, or two of them, with his page changes; his unsaved work is sent by itself while he designs */
+  "design/main": { body: 8_000_000 },
+  "draft/kept": { body: 8_000_000 },
+  "draft/work": { body: 8_000_000, rate: ["store-work", 120, 10] },
+  "themes/undo": { body: 8_000_000 },
+  themes: { body: 1_500_000 },
+  pages: { body: 1_500_000 },
+};
 /* one account's changes running at the same time, at most: each holds one of the server's few database connections while
    it waits for the store's lock (app/api/store PUT, SAVES_AT_ONCE). A page sends one a kind at a time. */
 const AT_ONCE = 4;
