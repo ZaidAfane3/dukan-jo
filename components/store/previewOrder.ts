@@ -273,7 +273,7 @@ export function placedPreview(o: OwnOrder, nextLater: boolean): PlacedPreview {
 
 /** What the checkout sends: its details as typed, the key of the speed picked, the lines and the code */
 export type PreviewForm = { name: string; phone: string; email: string; contact?: "phone" | "email"; fulfil: Fulfil; city: string; address: string; note: string; deliveryNote: string; pay: string; speed?: string; lines: PreviewLine[]; code?: string };
-export type PreviewOp = { op: "preview"; kind: "orders"; id: string; value: PreviewForm; expect: number };
+export type PreviewOp = { op: "preview"; kind: "orders"; id: string; value: PreviewForm; expect: number; feeOpen?: boolean };
 
 const text = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
 const isSample = (v: unknown): v is PreviewSample =>
@@ -307,13 +307,20 @@ const isForm = (v: unknown): v is PreviewForm =>
   v.lines.length <= ORDER_LIMITS.lines &&
   v.lines.every(isLine);
 
-/** For OPS. `expect`: the total the checkout showed. `data.placed`: the thank-you's. Sent again by the same checkout it
-    is the order as it was placed. */
+/** For OPS. `expect`: the total the checkout showed, `feeOpen`: whether it said the store confirms the delivery fee.
+    `data.placed`: the thank-you's. Sent again by the same checkout it is the order as it was placed. */
 export const previewOrder = {
   once: true as const,
   read: (v: Row): PreviewOp | null =>
-    hasExactly(v, ["op", "kind", "id", "value", "expect"]) && TEMP_ID.test(String(v.id)) && typeof v.expect === "number" && Number.isFinite(v.expect) && isForm(v.value) ? (v as PreviewOp) : null,
-  async run(held: OrderHeld, { id, value: form, expect }: PreviewOp, ctx: OrderCtx): Promise<Did | Not> {
+    hasExactly(v, ["op", "kind", "id", "value", "expect"], ["feeOpen"]) &&
+    TEMP_ID.test(String(v.id)) &&
+    typeof v.expect === "number" &&
+    Number.isFinite(v.expect) &&
+    (v.feeOpen === undefined || typeof v.feeOpen === "boolean") &&
+    isForm(v.value)
+      ? (v as PreviewOp)
+      : null,
+  async run(held: OrderHeld, { id, value: form, expect, feeOpen }: PreviewOp, ctx: OrderCtx): Promise<Did | Not> {
     const s = ctx.facts.preview;
     if (!s) throw new Error("what Bastah has on was not read");
     const rows = await held.rows("discounts");
@@ -333,6 +340,8 @@ export const previewOrder = {
     const r = pricePreview({ lines: form.lines, code: form.code, to: checked.value, catalog, terms, discounts, categories, features: s.features, orders: await held.rows("orders"), now: ctx.now });
     if ("no" in r) return { no: r.no, more: r.no === "lines" ? { items: r.items } : r.no === "coupon" ? { why: r.why } : {} };
     if (Math.abs(r.made.total - expect) > 0.0005) return { no: "changed" };
+    /* free delivery and a fee the store confirms have the same total: the one he was shown (server/storeOrders.ts) */
+    if (feeOpen !== undefined && feeOpen !== r.made.feeOpen) return { no: "delivery", more: { ask: r.made.feeOpen, fee: r.made.delivery } };
     if (r.uses.length) held.setRows("discounts", countDiscountUses([...rows], r.uses) as Row[]);
     return placed(await addOwnOrder(held, id, r.made, ctx));
   },

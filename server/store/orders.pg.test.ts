@@ -85,7 +85,7 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
   const WORDS = { customer: "Ali Hasan", phone: "0791234567", way: "own", city: "Amman", address: "Street 5", fee: "2", pay: "cash", lines: [{ id: 1, qty: 2 }] };
   const add = (s: Store, o: { id?: string; value?: object; expect?: number; key?: string } = {}) => ask(s, "add", o.id ?? form(), { value: { ...WORDS, ...o.value }, expect: o.expect ?? 22 }, o.key);
   const CART = { name: "Sara Ali", phone: "0791112223", email: "", fulfil: "pickup", city: "", address: "", note: "", deliveryNote: "", pay: "cash", lines: [{ id: 1, qty: 2 }] };
-  const preview = (s: Store, o: { id?: string; value?: object; expect?: number; key?: string } = {}) => ask(s, "preview", o.id ?? form(), { value: { ...CART, ...o.value }, expect: o.expect ?? 20 }, o.key);
+  const preview = (s: Store, o: { id?: string; value?: object; expect?: number; feeOpen?: boolean; key?: string } = {}) => ask(s, "preview", o.id ?? form(), { value: { ...CART, ...o.value }, expect: o.expect ?? 20, ...(o.feeOpen === undefined ? {} : { feeOpen: o.feeOpen }) }, o.key);
   const numbered = async (r: Promise<Answer>): Promise<number> => {
     const { status, body } = await r;
     expect(status, JSON.stringify(body)).toBe(200);
@@ -200,6 +200,15 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     await pool.query(`INSERT INTO documents (account_id, kind, name, status) VALUES ($1, 'courier_proof', 'x', 'approved')`, [s.id]);
     expect(await preview(s, { value, expect: 22 })).toMatchObject({ status: 200, body: { data: { placed: { delivery: 2, total: 22 } } } });
     expect(await order(s, 1001)).toMatchObject({ fulfil: "delivery", city: "Amman" });
+  });
+
+  it("a preview order shown with free delivery is not placed with a fee to be confirmed, though the total is the same", async () => {
+    const s = await store({ "seen-setup": { name: "x", pays: ["cash"], shipping: { mode: "own", phone: "790000001", cities: ["Amman"] } } });
+    await pool.query(`INSERT INTO documents (account_id, kind, name, status) VALUES ($1, 'courier_proof', 'x', 'approved')`, [s.id]);
+    const value = { fulfil: "delivery", city: "Amman", address: "Street 5" };
+    expect(await preview(s, { value, feeOpen: false })).toMatchObject({ status: 409, body: { result: "delivery", ask: true } });
+    expect(await orders(s)).toEqual([]);
+    expect(await preview(s, { value, feeOpen: true })).toMatchObject({ status: 200, body: { data: { placed: { feeOpen: true, total: 20 } } } });
   });
 
   it("Diwan's tax rates and its colours switch count as they are now", async () => {

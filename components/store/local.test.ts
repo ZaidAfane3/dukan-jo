@@ -230,6 +230,14 @@ describe("the orders he keeps himself, with no server", () => {
     expect(stock()).toBe(5);
   });
 
+  it("one shown with free delivery is not placed with a fee to be confirmed", async () => {
+    const { place, tempId, now } = await opened({ "seen-setup": JSON.stringify({ ...setup, shipping: { mode: "own" } }) });
+    const to = { fulfil: "delivery", city: "Amman", address: "Street 5" };
+    expect(await place(tempId(), 20, to, { terms: {}, feeOpen: false })).toMatchObject({ result: "refused", code: "delivery", said: { ask: true } });
+    expect(now()).toEqual([]);
+    expect(await place(tempId(), 20, to, { terms: {}, feeOpen: true })).toMatchObject({ result: "ok", data: { placed: { feeOpen: true } } });
+  });
+
   it("one from a made-up store stays on the page, priced as the page shows it, whatever number its product has", async () => {
     const sale = JSON.stringify([{ id: "c1", code: "TEN10", kind: "percent", value: 10, minOrder: 0, active: true, used: 0 }]);
     const { s, place, tempId, now } = await opened({ "seen-coupons": sale });

@@ -16,7 +16,7 @@ const settings: PreviewSettings = {
   emailOnly: true,
 };
 const form: PreviewForm = { name: "Sara Ali", phone: "0791234567", email: "", fulfil: "delivery", city: "Amman", address: "Gardens street", note: "", deliveryNote: "", pay: "cash", lines: [{ id: 1, qty: 2 }] };
-const place = (part: Partial<PreviewForm>, expect: number, facts: OrderFacts = {}, id = FORM) => ask("preview", id, { value: { ...form, ...part }, expect }, { preview: settings, ...facts });
+const place = (part: Partial<PreviewForm>, expect: number, facts: OrderFacts = {}, id = FORM, more: object = {}) => ask("preview", id, { value: { ...form, ...part }, expect, ...more }, { preview: settings, ...facts });
 const placed = (r: Awaited<ReturnType<typeof ask>>) => ("data" in r ? r.data?.placed : r) as PlacedPreview;
 const setup = (shipping: object | null, more: object = {}) => (saved["seen-setup"] = JSON.stringify({ shipping, ...more }));
 const coupon = (id: string, more: object): Row => ({ id, type: "discount", name: id, code: "", kind: "percent", value: 10, minOrder: 0, start: "", end: "", limit: 0, validDays: 0, used: 0, active: true, ...more });
@@ -111,6 +111,21 @@ describe("the delivery", () => {
     expect(order(1005).feeOpen).toBe(true);
     /* its proof is not in yet: no delivery */
     expect(await place({}, 20, { preview: { ...preview, courierApproved: false } }, "nabcdefgh6")).toMatchObject({ no: "invalid", more: { fields: expect.arrayContaining(["fulfil"]) } });
+  });
+
+  it("shown free, or to be confirmed by the store: placed only when it still is, though the total is the same", async () => {
+    setup({ mode: "own" });
+    const shown = (feeOpen: unknown, id = FORM) => place({}, 20, {}, id, { feeOpen });
+    const before = { ...saved };
+    expect(await shown(false)).toMatchObject({ no: "delivery", more: { ask: true, fee: 0 } });
+    expect(saved).toEqual(before);
+    expect(await shown("no")).toEqual({ no: "not an op" });
+    expect(placed(await shown(true))).toMatchObject({ feeOpen: true, total: 20 });
+    saved["seen-coupons"] = JSON.stringify([FREE]);
+    expect(await shown(true, "nabcdefgh2")).toMatchObject({ no: "delivery", more: { ask: false, fee: 0 } });
+    expect(placed(await shown(false, "nabcdefgh2"))).toMatchObject({ feeOpen: false, delivery: 0 });
+    /* another total too: that is what changed */
+    expect(await place({}, 22, {}, "nabcdefgh3", { feeOpen: true })).toMatchObject({ no: "changed" });
   });
 
   it("what the checkout offers", () => {

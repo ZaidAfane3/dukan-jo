@@ -1147,7 +1147,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           };
         }),
       };
-      return m.placeInPreview(id, form, total, { madeUp, to, categories: catList ?? [], terms: { cities, delivers: canDeliver, pickup, pays, fulfils, fulfil, speeds, speed, fee: DELIVERY_FEE, feeAsk, covered } });
+      return m.placeInPreview(id, form, total, { madeUp, feeOpen, to, categories: catList ?? [], terms: { cities, delivers: canDeliver, pickup, pays, fulfils, fulfil, speeds, speed, fee: DELIVERY_FEE, feeAsk, covered } });
     }).catch(() => ({ result: "offline" }) as const);
     placing.current = false;
     setSending(false);
@@ -1200,6 +1200,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       if (mine === "quick") return dropQuickCode(refusal);
       setCoupon("");
       setCouponErr(refusal);
+      setStep("cart");
+    } else if (why === "delivery") {
+      setChanged({ why: "delivery", ask: said?.ask === true, fee: Number(said?.fee) || 0 });
       setStep("cart");
     } else if (asked.result === "changed") {
       setChanged({ why: "total" });
