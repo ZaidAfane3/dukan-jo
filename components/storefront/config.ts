@@ -6,8 +6,7 @@ import { isObj } from "../isObj";
 
 export type Bi = { en: string; ar: string };
 /** The store's other pages that have blocks of their own (see StorefrontConfig.pageBlocks) */
-const blockPages = ["product", "category", "search"] as const;
-export type BlockPage = (typeof blockPages)[number];
+export type BlockPage = "product" | "category" | "search";
 /** Words the store uses in small places, each in both languages (an empty one: the store's own wording). The keys after
     noProducts belong to the store's other pages: the category page, the search results, the page not found and the
     thank-you step of the checkout. */

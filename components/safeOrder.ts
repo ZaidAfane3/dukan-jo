@@ -55,8 +55,7 @@ export const KNOWN_CITIES = {
 export const isKnownCity = (s: unknown): s is string => typeof s === "string" && (KNOWN_CITIES.en.includes(s) || KNOWN_CITIES.ar.includes(s));
 
 /** How the order reaches the customer. Pickup is offered only when the store allows it. */
-const FULFILS = ["delivery", "pickup"] as const;
-export type Fulfil = (typeof FULFILS)[number];
+export type Fulfil = "delivery" | "pickup";
 
 /** The cities a merchant with his own courier delivers to, from the list he saved (the English names of KNOWN_CITIES, as
     the Delivery page and the setup save them), in both languages. Nothing saved (stores from before he could choose), or

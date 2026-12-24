@@ -24,18 +24,14 @@ export const withSupport = (href: string, mailto: string) => (href === SUPPORT_E
 
 /* The pictures each menu item, feature, industry and social link can have. They are drawn in code (components/Nav.tsx,
    components/Sections.tsx), and each item below picks one by name. */
-const MENU_ICONS = ["card", "truck", "brush", "megaphone", "help", "book", "building", "mail"] as const;
-export type MenuIcon = (typeof MENU_ICONS)[number];
-const INDUSTRY_ICONS = ["fashion", "perfume", "jewelry", "digital", "electronics", "beauty", "home"] as const;
-export type IndustryIcon = (typeof INDUSTRY_ICONS)[number];
+export type MenuIcon = "card" | "truck" | "brush" | "megaphone" | "help" | "book" | "building" | "mail";
+export type IndustryIcon = "fashion" | "perfume" | "jewelry" | "digital" | "electronics" | "beauty" | "home";
 /** The features grid's tiles; each kind has its own picture or live card (Sections.tsx Features) */
-const FEATURE_KINDS = ["launch", "design", "payments", "shipping", "marketing", "reports", "invoices"] as const;
-export type FeatureKind = (typeof FEATURE_KINDS)[number];
+export type FeatureKind = "launch" | "design" | "payments" | "shipping" | "marketing" | "reports" | "invoices";
 /** Bastah's commercial registration number: written once here, used by the hero's note and the footer and legal line */
 const REGISTRATION_NUMBER = "016703";
 
-const SOCIAL_KINDS = ["tiktok", "x", "youtube", "instagram", "facebook", "linkedin"] as const;
-export type SocialKind = (typeof SOCIAL_KINDS)[number];
+export type SocialKind = "tiktok" | "x" | "youtube" | "instagram" | "facebook" | "linkedin";
 export const SOCIAL_NAMES: Record<SocialKind, Bi> = {
   tiktok: { en: "TikTok", ar: "تيك توك" },
   x: { en: "X", ar: "إكس" },
