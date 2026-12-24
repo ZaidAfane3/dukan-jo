@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { isKind, isList } from "@/components/store/kinds";
 import { answer, currentAccount, guarded, otherAccount, readJsonOr, sameOrigin, signedOut, startRunning, tooManyFor, unreadable } from "@/server/auth";
 import { onceByKey } from "@/server/onceKey";
-import { changeStore } from "@/server/store/change";
+import { changeStore, finishChange } from "@/server/store/change";
 
 export const dynamic = "force-dynamic";
 
@@ -45,9 +45,11 @@ export const POST = guarded(async (req: NextRequest) => {
       const read = await readJsonOr(req, own.find((x) => x.body)?.body ?? (isKind(kind) && isList(kind) ? MAX_LIST_BODY : MAX_BODY));
       if (!("body" in read)) return unreadable(read.why);
       const r = await changeStore(a, { kind, id }, read.body, kept);
-      return "again" in r ? r.again : answer(r.body, r.status);
+      if (!("again" in r)) return answer(r.body, r.status);
+      await finishChange(a.id, await r.again.clone().text());
+      return r.again;
     } finally {
       done();
     }
-  });
+  }, (body) => finishChange(a.id, body));
 });

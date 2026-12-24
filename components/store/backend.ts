@@ -4,6 +4,7 @@ import { PICTURE_KEYS, swapTexts } from "../mediaRules";
 import { merchantCall, onServer } from "../merchantApi";
 import type { SellNeed } from "../safeOrder";
 import { cleanWhy, type SellWhy } from "../sellWhy";
+import { decides } from "../sendChange";
 import { lostSession } from "../serverSync";
 import { bounceIfSuspended } from "../suspended";
 import { isObject } from "./item";
@@ -25,13 +26,14 @@ export type Said = { rev: number; now: number; versions: Partial<Record<Kind, { 
     - changed: the same thing was changed elsewhere since he saw it; nothing was kept, and the page has the newer value now;
     - refused: not kept. `code`: the server's word for why, `said`: what it says with it. `missing` and `why`: the store
       can't open yet, and what it needs. `picture`: why a picture in it could not be sent;
-    - offline: there was no answer, twice. */
+    - offline: there was no answer, twice. It may be done all the same. */
 export type Outcome =
   | { result: "ok"; gone?: string[]; items?: Items; outcomes?: Record<string, string>; data: Record<string, unknown> }
   | { result: "changed"; items?: Items }
   | { result: "refused"; code?: string; said?: Record<string, unknown>; missing?: SellNeed[]; why?: SellWhy; picture?: Exclude<MediaProblem, "offline"> }
   | { result: "offline" };
-export type Done = { outcome: Outcome; said?: Said };
+/** `before`: an earlier press sent this same request, so this may be its answer, from then */
+export type Done = { outcome: Outcome; said?: Said; before?: true };
 
 export type Backend = {
   read: (kinds: readonly Kind[], have: Partial<Record<Kind, string>>) => Promise<Read | null>;
@@ -45,6 +47,8 @@ function itemsIn(v: unknown): Items {
     (Array.isArray(list) ? list : []).flatMap((x: Row) => (typeof x?.id === "string" && typeof x.at === "number" ? [{ id: x.id, at: x.at, value: isObject(x.value) ? itemOf(kind, x.value) : null }] : []));
   return Object.fromEntries(Object.entries(isObject(v) ? v : {}).flatMap(([k, list]) => (isKind(k) && isList(k) ? [[k, items(k, list)]] : [])));
 }
+/* said as { word: ids } */
+const outcomesIn = (v: unknown): Record<string, string> => Object.fromEntries(Object.entries(isObject(v) ? v : {}).flatMap(([word, ids]) => (Array.isArray(ids) ? ids : []).map((id) => [String(id), word])));
 const kindsIn = <T>(v: unknown, is: (x: unknown) => x is T): Partial<Record<Kind, T>> => Object.fromEntries(Object.entries(isObject(v) ? v : {}).filter((x): x is [string, T & {}] => isKind(x[0]) && is(x[1])));
 const isText = (x: unknown): x is string => typeof x === "string";
 const isStep = (x: unknown): x is { from: string; to: string } => isObject(x) && isText(x.from) && isText(x.to);
@@ -99,22 +103,26 @@ const server: Backend = {
     const who = signedInAs();
     const ops = await picturesFirst(asked);
     if ("problem" in ops) return { outcome: ops.problem === "offline" ? { result: "offline" } : { result: "refused", picture: ops.problem } };
+    let before: true | undefined;
     const go = async (again: boolean) => {
       /* signed out, or another account, while a picture went or an answer was waited for */
       if (signedInAs() !== who) return "refused" as const;
-      const r = await merchantCall(`/api/store/change/${ops[0].kind}/${encodeURIComponent(ops[0].id)}`, "POST", { do: ops }, { wait: wait ?? (ops.some((o) => isList(o.kind)) ? LIST_WAIT : WAIT), leaving, anew: anew && !again });
+      const r = await merchantCall(`/api/store/change/${ops[0].kind}/${encodeURIComponent(ops[0].id)}`, "POST", { do: ops }, { wait: wait ?? (ops.some((o) => isList(o.kind)) ? LIST_WAIT : WAIT), leaving, anew: anew && !again, retry: again });
+      before = r?.before;
       return r && r.status < 500 ? r : null;
     };
     /* no answer: it may have been done all the same. The same request again is answered with what it did, or done now
        (server/onceKey.ts). */
-    const r = (await go(false)) ?? (leaving ? null : await go(true));
+    const first = await go(false);
+    const r = first ?? (leaving ? null : await go(true));
     if (r === "refused") return { outcome: { result: "refused" } };
-    if (!r) return { outcome: { result: "offline" } };
+    /* (an answer that says nothing of the change is none, when it was sent before) */
+    if (!r || ((!first || before) && !decides(r))) return { outcome: { result: "offline" } };
     const d = r.data;
     const said = saidIn(d);
     if (r.status === 200) {
-      const outcomes = isObject(d.outcomes) ? { outcomes: d.outcomes as Record<string, string> } : {};
-      return { outcome: { result: "ok", ...(Array.isArray(d.gone) ? { gone: d.gone.filter(isText) } : {}), ...withItems(said?.items), ...outcomes, data: isObject(d.data) ? d.data : {} }, said };
+      const outcomes = d.outcomes === undefined ? {} : { outcomes: outcomesIn(d.outcomes) };
+      return { outcome: { result: "ok", ...(Array.isArray(d.gone) ? { gone: d.gone.filter(isText) } : {}), ...withItems(said?.items), ...outcomes, data: isObject(d.data) ? d.data : {} }, said, before };
     }
     if (r.status === 401 || d.result === "other-account") lostSession();
     if (r.status === 423) void bounceIfSuspended();

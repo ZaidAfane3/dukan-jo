@@ -47,6 +47,16 @@ describe("onceByKey (duplicate submissions)", () => {
     expect([...table.values()].every((r) => isSealed(r.body))).toBe(true);
   });
 
+  it("a repeat does what may be left over before it gets the first answer; the first one doesn't", async () => {
+    const m = made();
+    const seen: string[] = [];
+    const go = () => onceByKey("a:1", req("key-leftover"), m.make, async (body) => void seen.push(body));
+    await go();
+    expect(seen).toEqual([]);
+    expect(await (await go()).json()).toEqual({ result: "ok", n: 1 });
+    expect(seen).toEqual(['{"result":"ok","n":1}']);
+  });
+
   it("another person, address, method or body with the same key is another request", async () => {
     const m = made();
     const k = "key-bbbbbbbb";
