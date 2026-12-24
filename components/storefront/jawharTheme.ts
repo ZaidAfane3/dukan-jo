@@ -11,8 +11,8 @@ import { jawharFaq, jawharLink } from "./jawharPages";
    Everything of this theme is in this file, jawharPages.ts and public/demo/jawhar: a fix for it never touches the designer,
    the default design or another theme.
 
-   Its pictures are real photos under CC0, listed in public/demo/jawhar/SOURCES.md. The pieces of one row stand on one ground
-   (blush, off-white, blue-grey or white), so a new sample piece belongs in the row of its own ground. With `samples` the products, the types, the numbers, the reviews
+   The sample's pictures are made by AI and a merchant's are real photos under CC0, all listed in
+   public/demo/jawhar/SOURCES.md. With `samples` the products, the types, the numbers, the reviews
    and the words of a made-up jewelry store are filled in, and its menu opens its sample pages (ThemeInfo opensPages).
    Without them the cover and the photo blocks come along for him to replace, no words name a product, and every link leads to
    a part of the home page. */
@@ -128,8 +128,8 @@ export function jawharConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     settings: { layout: "banner", fullWidth: true, height: "tall", textPos, orbs: false, title, subtitle, button: NONE, button2: button, link2: link, backgrounds: [{ kind: "image", color: "", image, pos: { x: 0, y: 0, zoom: 1 } }], autoplay: false, seconds: 6, showCards: false, colors: { title: WHITE, subtitle: WHITE, button: WHITE }, sizes: { title: 32, subtitle: 16, button: 15 } },
   });
   /* a title in both languages, never a copy of the store name (that would stay behind when he renames the store) */
-  const hero = cover("hero", photo("cover-hand"), S ? bi("A piece that stays with you", "قطعة تبقى معك") : bi("Pieces chosen with care", "قطع مختارة بعناية"), S ? bi("Light pieces for every day, and one for the big day.", "قطع خفيفة لكل يوم، وقطعة لليوم الكبير.") : bi("Take your time and look around.", "تصفّح على مهل."), S ? bi("See the collection", "شاهد المجموعة") : see, "products", "middle");
-  const day = cover("day", sided("lace-hand"), S ? bi("A ring for the big day", "خاتم لليوم الكبير") : bi("For the days you remember", "للأيام التي نتذكرها"), S ? bi("Come and choose it together. We help you with the size.", "اختاراه معًا، ونساعدكما في المقاس.") : bi("Have a question? Write to us.", "لديك سؤال؟ اكتب لنا."), S ? bi("See the rings", "شاهد الخواتم") : see, S ? type(TYPES.rings) : "products", "center");
+  const hero = cover("hero", S ? sided("cover-look") : photo("cover-hand"), S ? bi("A piece that stays with you", "قطعة تبقى معك") : bi("Pieces chosen with care", "قطع مختارة بعناية"), S ? bi("Light pieces for every day, and one for the big day.", "قطع خفيفة لكل يوم، وقطعة لليوم الكبير.") : bi("Take your time and look around.", "تصفّح على مهل."), S ? bi("See the collection", "شاهد المجموعة") : see, "products", "middle");
+  const day = cover("day", sided(S ? "bride-look" : "lace-hand"), S ? bi("A ring for the big day", "خاتم لليوم الكبير") : bi("For the days you remember", "للأيام التي نتذكرها"), S ? bi("Come and choose it together. We help you with the size.", "اختاراه معًا، ونساعدكما في المقاس.") : bi("Have a question? Write to us.", "لديك سؤال؟ اكتب لنا."), S ? bi("See the rings", "شاهد الخواتم") : see, S ? type(TYPES.rings) : "products", S ? "middle" : "center");
 
   /* ---- square pictures for the types. On his store the row shows his own categories, each with a photo of one of its products ---- */
   const tile = (f: string, t: Bi): Tile => ({ image: photo(f), label: t, link: type(t) });
@@ -215,7 +215,7 @@ export function jawharConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     type: "tiles",
     visible: true,
     titleLook: { size: 28 },
-    settings: { title: bi("Look closer, every part is finished by hand", "انظر عن قرب، كل جزء نُنهيه باليد"), columns: 4, style: "classic", nameLook: "under", items: [look("look-necklace", bi("Green stones on a gold chain", "أحجار خضراء على سلسلة ذهب"), TYPES.necklaces), look("look-bracelet", bi("Twisted gold and one warm stone", "ذهب مجدول وحجر دافئ"), TYPES.bracelets), look("look-ring", bi("One ring that says it all", "خاتم واحد يكفي"), TYPES.rings), look("look-earrings", bi("Long earrings with pearls", "أقراط طويلة باللؤلؤ"), TYPES.earrings)] },
+    settings: { title: bi("Look closer, every part is finished by hand", "انظر عن قرب، كل جزء نُنهيه باليد"), columns: 4, style: "classic", nameLook: "under", items: [look("look-necklace", bi("Small drops on a gold chain", "قطرات صغيرة على سلسلة ذهب"), TYPES.necklaces), look("look-bracelet", bi("Gold leaves around the wrist", "أوراق ذهبية حول المعصم"), TYPES.bracelets), look("look-ring", bi("One ring that says it all", "خاتم واحد يكفي"), TYPES.rings), look("look-earrings", bi("Long earrings with pearls", "أقراط طويلة باللؤلؤ"), TYPES.earrings)] },
   };
 
   /* ---- a wide black photo, its words at the start on a panel of the same black, with a white outlined button (the store
@@ -224,7 +224,7 @@ export function jawharConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     id: "black",
     type: "banners",
     visible: true,
-    settings: { height: "normal", items: [{ image: sided("night"), title: S ? bi("For a long evening", "لسهرة طويلة") : bi("Something for the evening", "قطع للمساء"), text: S ? bi("Necklaces that need nothing beside them.", "قلائد لا تحتاج شيئًا بجانبها.") : bi("Take a look at what we have.", "ألقِ نظرة على ما لدينا."), button: S ? shop : see, link: S ? type(TYPES.necklaces) : "products", variant: "photo", panel: "dark", panelColor: "#0d0d0e", position: "bottom-start", titleColor: WHITE, titleSize: 34, textSize: 16, accent: WHITE, buttonStyle: "outline" }] },
+    settings: { height: "normal", items: [{ image: sided(S ? "night-look" : "night"), title: S ? bi("For a long evening", "لسهرة طويلة") : bi("Something for the evening", "قطع للمساء"), text: S ? bi("Necklaces that need nothing beside them.", "قلائد لا تحتاج شيئًا بجانبها.") : bi("Take a look at what we have.", "ألقِ نظرة على ما لدينا."), button: S ? shop : see, link: S ? type(TYPES.necklaces) : "products", variant: "photo", panel: "dark", panelColor: "#0d0d0e", position: "bottom-start", titleColor: WHITE, titleSize: 34, textSize: 16, accent: WHITE, buttonStyle: "outline" }] },
   };
 
   /* ---- the makers he sells (sample only: names made up for this store) ---- */
@@ -235,7 +235,7 @@ export function jawharConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   const numbers: SectionConfig = { id: "numbers", type: "perks", visible: true, settings: { align: "center", cardBg: CREAM, border: "none", items: [mark("icon-star", bi("4.8", "٤٫٨"), bi("Average rating", "متوسط التقييم")), mark("icon-medal", bi("12", "١٢"), bi("Years at the bench", "سنة في الصنعة")), mark("icon-pin", bi("9", "٩"), bi("Cities we deliver to", "مدن نوصل إليها"))] } };
 
   /* ---- one rose card with a group of photos ---- */
-  const card: Banner = { image: photo("gift-links"), images: [photo("gift-hoops"), photo("gift-ring")], title: S ? bi("A gift she will wear", "هدية ستلبسها") : bi("Looking for a gift?", "تبحث عن هدية؟"), text: S ? bi("Small pieces under 150 dinars.", "قطع صغيرة بأقل من ١٥٠ دينارًا.") : bi("Tell us who it is for and we will help you choose.", "أخبرنا لمن الهدية ونساعدك في الاختيار."), button: shop, link: "products", variant: "card", bg: "#d69d9d", titleSize: 34, textSize: 16 };
+  const card: Banner = { image: photo(S ? "gift-look" : "gift-links"), images: S ? [photo("gift-chain"), photo("gift-moon")] : [photo("gift-hoops"), photo("gift-ring")], title: S ? bi("A gift she will wear", "هدية ستلبسها") : bi("Looking for a gift?", "تبحث عن هدية؟"), text: S ? bi("Small pieces under 150 dinars.", "قطع صغيرة بأقل من ١٥٠ دينارًا.") : bi("Tell us who it is for and we will help you choose.", "أخبرنا لمن الهدية ونساعدك في الاختيار."), button: shop, link: "products", variant: "card", bg: "#d69d9d", titleSize: 34, textSize: 16 };
   const gift: SectionConfig = { id: "gift", type: "banners", visible: true, settings: { height: "normal", items: [card] } };
 
   /* ---- the types once more, the name in the middle of a dark veil (sample only) ---- */
@@ -293,49 +293,41 @@ export function jawharProducts(lang: Lang): StoreProduct[] {
     notes: L(made),
     description: L(about),
     image: `/demo/jawhar/${photo}.jpg`,
-    images: [`/demo/jawhar/${photo}.jpg`, `/demo/jawhar/${photo}-2.jpg`],
+    images: [`/demo/jawhar/${photo}.jpg`],
     ...extra,
   });
   const fresh = { badge: L(bi("New", "جديد")) };
   /* the sizes of a ring; its stock is their sum */
   const ring = (a: number, b: number, c: number, d: number, extra: Partial<StoreProduct> = {}): Partial<StoreProduct> => ({ quantity: a + b + c + d, sizes: [12, 14, 16, 18].map((s, i) => ({ name: String(s), quantity: [a, b, c, d][i] })), ...extra });
   return [
-    /* on blush */
-    mk(1, "long-links", T.necklaces, 620, bi("Long link chain", "سلسلة الحلقات الطويلة"), bi("Gold", "ذهب"), bi("Flat oval links with a small round disc in the middle. 41 cm, with a hook clasp.", "حلقات بيضوية مسطحة في وسطها قرص دائري صغير. الطول ٤١ سم وتُغلق بخطّاف."), fresh),
+    mk(1, "long-links", T.necklaces, 620, bi("Long link chain", "سلسلة الحلقات الطويلة"), bi("Gold", "ذهب"), bi("Flat links with a small round disc in the middle. 41 cm, with a hook clasp.", "حلقات مسطحة في وسطها قرص دائري صغير. الطول ٤١ سم وتُغلق بخطّاف."), fresh),
     mk(2, "twist-bangle", T.bracelets, 890, bi("Twisted bangle with a red stone", "إسوارة مجدولة بحجر أحمر"), bi("Gold, carnelian", "ذهب وعقيق أحمر"), bi("A thick twist of gold that closes on an oval stone. The pin at the side opens it.", "جديلة ذهب سميكة تُغلق عند حجر بيضوي. تُفتح بمسمار صغير على الجانب."), fresh),
     mk(3, "red-hoops", T.earrings, 260, bi("Hoops with red stones", "حلقتان بأحجار حمراء"), bi("Gold, garnet", "ذهب وعقيق ناري"), bi("Round hoops, each ending in a small cut ball set with red stones. 3.5 cm across.", "حلقتان دائريتان تنتهي كل منهما بكرة صغيرة مرصّعة بأحجار حمراء. القطر ٣٫٥ سم."), fresh),
-    mk(4, "fringe", T.necklaces, 740, bi("Fringe necklace", "قلادة الشراشيب"), bi("Gold", "ذهب"), bi("A soft band of gold with a row of tiny drops that move when you do.", "شريط ذهب ليّن تتدلى منه قطرات صغيرة تتحرك معك.")),
-    /* on off-white */
+    mk(4, "fringe", T.necklaces, 740, bi("Fringe necklace", "قلادة الشراشيب"), bi("Gold", "ذهب"), bi("A fine gold chain with a row of tiny drops that move when you do.", "سلسلة ذهب رفيعة تتدلى منها قطرات صغيرة تتحرك معك.")),
     mk(5, "spike-collar", T.necklaces, 1150, bi("Golden petals necklace", "قلادة البتلات الذهبية"), bi("Gold", "ذهب"), bi("Small pointed petals side by side, all the way around. 50 cm.", "بتلات صغيرة مدببة متجاورة على طول القلادة. الطول ٥٠ سم.")),
-    /* on blush */
-    mk(6, "fine-hoops", T.earrings, 140, bi("Small twisted hoops", "حلقتان صغيرتان مجدولتان"), bi("Gold", "ذهب"), bi("Little hoops wound like rope on the lower half. 2 cm across, light enough for every day.", "حلقتان صغيرتان ملفوفتان كالحبل في نصفهما السفلي. القطر ٢ سم، خفيفتان لكل يوم."), { sale: 119 }),
+    mk(6, "fine-hoops", T.earrings, 140, bi("Small twisted hoops", "حلقتان صغيرتان مجدولتان"), bi("Gold", "ذهب"), bi("Little hoops wound like rope. 2 cm across, light enough for every day.", "حلقتان صغيرتان ملفوفتان كالحبل. القطر ٢ سم، خفيفتان لكل يوم."), { sale: 119 }),
     mk(7, "plain-hoops", T.earrings, 195, bi("Plain gold hoops", "حلقتان ذهب سادة"), bi("Gold", "ذهب"), bi("Round, smooth and nothing more. 3 cm across.", "دائريتان ناعمتان ولا شيء أكثر. القطر ٣ سم.")),
-    mk(8, "lace-earrings", T.earrings, 430, bi("Gold lace earrings", "قرطا الدانتيل الذهبي"), bi("Gold", "ذهب"), bi("Fine wire and tiny beads of gold laid out like lace, with a small fan on top. 3.5 cm long.", "أسلاك رفيعة وحبيبات ذهب مرتبة كالدانتيل، وفوقها مروحة صغيرة. الطول ٣٫٥ سم.")),
-    /* on off-white */
-    mk(9, "wrap-bangle", T.bracelets, 980, bi("Open gold bangle", "إسوارة ذهب مفتوحة"), bi("Gold", "ذهب"), bi("One round bar of gold, its two ends passing each other. A line of old signs is cut into the inside.", "قضيب ذهب دائري واحد يلتف طرفاه أحدهما فوق الآخر. في الداخل سطر من رموز قديمة محفورة.")),
-    mk(10, "green-beads", T.necklaces, 690, bi("Green stone necklace", "قلادة الأحجار الخضراء"), bi("Gold, emerald", "ذهب وزمرد"), bi("Green stones left close to their natural shape, one by one along a fine gold chain. It sits high on the neck.", "أحجار خضراء قريبة من شكلها الطبيعي، موزعة على سلسلة ذهب رفيعة. تستقر عاليًا على العنق."), fresh),
-    /* on white */
-    mk(11, "green-gold", T.rings, 520, bi("Green stone ring in gold", "خاتم ذهب بحجر أخضر"), bi("Gold, emerald, enamel", "ذهب وزمرد ومينا"), bi("A flat eight-sided stone in a wide gold frame, with a small pale stone on the shoulder.", "حجر مسطح بثمانية أضلاع في إطار ذهبي عريض، وعلى جانب الخاتم حجر صغير فاتح."), ring(1, 2, 2, 1)),
-    /* on off-white */
-    mk(12, "green-leaf", T.bracelets, 1350, bi("Two leaves bracelet", "إسوارة الورقتين"), bi("Gold, emerald, diamond, enamel", "ذهب وزمرد وألماس ومينا"), bi("Two green stones carved like leaves meet at a third one, on a narrow jeweled band.", "حجران أخضران منحوتان كورقتين يلتقيان عند حجر ثالث، على سوار ضيق مرصّع.")),
-    mk(13, "chandeliers", T.earrings, 640, bi("Pearl chandelier earrings", "قرطا ثريا باللؤلؤ"), bi("Gold, pearl, emerald", "ذهب ولؤلؤ وزمرد"), bi("Six pearls in a gold triangle, with small drops of pearl and green stone below. 10 cm long.", "ست لآلئ في مثلث من الذهب، تحته قطرات صغيرة من اللؤلؤ والحجر الأخضر. الطول ١٠ سم."), fresh),
+    mk(8, "lace-earrings", T.earrings, 430, bi("Gold lace earrings", "قرطا الدانتيل الذهبي"), bi("Gold", "ذهب"), bi("Fine wire and tiny beads of gold laid out like lace, on a thin hook. 5 cm long.", "أسلاك رفيعة وحبيبات ذهب مرتبة كالدانتيل، على خطّاف رفيع. الطول ٥ سم.")),
+    mk(9, "wrap-bangle", T.bracelets, 980, bi("Open gold bangle", "إسوارة ذهب مفتوحة"), bi("Gold", "ذهب"), bi("One round bar of gold, its two ends passing each other.", "قضيب ذهب دائري واحد يلتف طرفاه أحدهما فوق الآخر.")),
+    mk(10, "green-beads", T.necklaces, 690, bi("Green stone necklace", "قلادة الأحجار الخضراء"), bi("Gold, emerald", "ذهب وزمرد"), bi("Green stones left close to their natural shape, one by one along a fine gold chain.", "أحجار خضراء قريبة من شكلها الطبيعي، موزعة على سلسلة ذهب رفيعة."), fresh),
+    mk(11, "green-gold", T.rings, 520, bi("Green stone ring in gold", "خاتم ذهب بحجر أخضر"), bi("Gold, emerald, enamel", "ذهب وزمرد ومينا"), bi("A flat eight-sided stone in a wide gold frame.", "حجر مسطح بثمانية أضلاع في إطار ذهبي عريض."), ring(1, 2, 2, 1)),
+    mk(12, "green-leaf", T.bracelets, 1350, bi("Two leaves bracelet", "إسوارة الورقتين"), bi("Gold, emerald", "ذهب وزمرد"), bi("Two green stones carved like leaves face each other on a narrow gold band.", "حجران أخضران منحوتان كورقتين متقابلتين على سوار ذهب ضيق.")),
+    mk(13, "chandeliers", T.earrings, 640, bi("Pearl chandelier earrings", "قرطا ثريا باللؤلؤ"), bi("Gold, pearl, emerald", "ذهب ولؤلؤ وزمرد"), bi("Pearls in tiers of fine gold, with small green stones that hang below. 10 cm long.", "لآلئ في طبقات من الذهب الرفيع، تتدلى منها أحجار خضراء صغيرة. الطول ١٠ سم."), fresh),
     mk(14, "lace-cuff", T.bracelets, 1120, bi("Openwork cuff", "إسوارة عريضة مفرّغة"), bi("Gold", "ذهب"), bi("A wide cuff of leaves and curls, cut through so the skin shows between them.", "إسوارة عريضة من أوراق ولفائف مفرّغة تظهر البشرة بينها.")),
     mk(15, "crescents", T.earrings, 480, bi("Crescent earrings", "قرطا الهلال"), bi("Gold", "ذهب"), bi("Two crescents edged with little gold beads. 3 cm across.", "هلالان تحيط بهما حبيبات ذهب صغيرة. القطر ٣ سم.")),
     mk(16, "fine-chain", T.necklaces, 320, bi("Fine gold chain", "سلسلة ذهب رفيعة"), bi("Gold", "ذهب"), bi("Thin enough to wear on its own, or under another necklace. 45 cm.", "رفيعة تلبسها وحدها أو تحت قلادة أخرى. الطول ٤٥ سم."), { sale: 285 }),
-    mk(17, "blue-beads", T.necklaces, 38, bi("Blue bead necklace", "قلادة الخرز الأزرق"), bi("Glazed ceramic beads", "خرز خزفي مزجّج"), bi("Small discs in blues and greens, no two quite alike.", "أقراص صغيرة بدرجات الأزرق والأخضر، لا تتشابه اثنتان منها تمامًا.")),
+    mk(17, "blue-beads", T.necklaces, 38, bi("Blue bead necklace", "قلادة الخرز الأزرق"), bi("Glazed ceramic beads", "خرز خزفي مزجّج"), bi("Round beads in blues and greens, no two quite alike.", "حبات دائرية بدرجات الأزرق والأخضر، لا تتشابه اثنتان منها تمامًا.")),
     mk(18, "night-beads", T.necklaces, 45, bi("Night and amber beads", "قلادة الليل والكهرمان"), bi("Glass and coral beads", "خرز زجاج ومرجان"), bi("Dark blue beads between warm orange ones, on one strand.", "حبات زرقاء داكنة بين حبات برتقالية دافئة في خيط واحد."), { quantity: 0 }),
-    mk(19, "tube-bracelet", T.bracelets, 360, bi("Gold bars bracelet", "إسوارة القضبان الذهبية"), bi("Gold, shell", "ذهب وصدف"), bi("Thin gold tubes side by side, strung top and bottom with tiny beads. It bends with the wrist.", "أنابيب ذهب رفيعة متجاورة، تربطها حبيبات صغيرة من الأعلى والأسفل. تنثني مع المعصم."), { sale: 315 }),
-    /* on blue-grey */
+    mk(19, "tube-bracelet", T.bracelets, 360, bi("Gold bars bracelet", "إسوارة القضبان الذهبية"), bi("Gold", "ذهب"), bi("Thin gold tubes, one after the other, with a tiny bead between them. It bends with the wrist.", "أنابيب ذهب رفيعة متتالية، بين كل اثنين منها حبيبة صغيرة. تنثني مع المعصم."), { sale: 315 }),
     mk(20, "drop-beads", T.necklaces, 95, bi("Silver drops necklace", "قلادة القطرات الفضية"), bi("Silver alloy", "سبيكة فضة"), bi("Silver beads on a dark cord, with a row of small drops along the front.", "حبات فضية على خيط داكن، وفي الأمام صف من القطرات الصغيرة.")),
     mk(21, "ball-bangle", T.bracelets, 85, bi("Silver bangle with four balls", "إسوارة فضة بأربع كرات"), bi("Silver", "فضة"), bi("A round bangle with four hollow silver balls that hang from it and move with your hand.", "إسوارة دائرية تتدلى منها أربع كرات فضية مجوفة تتحرك مع يدك."), { sale: 72 }),
     mk(22, "flower-links", T.necklaces, 1240, bi("Twelve flowers necklace", "قلادة الأزهار الاثنتي عشرة"), bi("Gold, enamel, stones, pearl", "ذهب ومينا وأحجار ولؤلؤ"), bi("Twelve small flowers of stones and pearls, joined by two fine chains.", "اثنتا عشرة زهرة صغيرة من الأحجار واللؤلؤ تربطها سلسلتان رفيعتان.")),
     mk(23, "bird-bangle", T.bracelets, 870, bi("Bangle with white birds", "إسوارة الطيور البيضاء"), bi("Gold, glass mosaic", "ذهب وفسيفساء زجاج"), bi("White birds on blue between white flowers on red, all made of tiny pieces of glass.", "طيور بيضاء على أزرق وأزهار بيضاء على أحمر، كلها من قطع زجاج دقيقة."), fresh),
-    /* on white */
     mk(24, "green-octagon", T.rings, 460, bi("Eight-sided green ring", "خاتم أخضر بثمانية أضلاع"), bi("Gold, green glass, red stones", "ذهب وزجاج أخضر وأحجار حمراء"), bi("A deep green step-cut stone with a small red one on each side.", "حجر أخضر عميق بقصّة متدرجة، وعلى كل جانب حجر أحمر صغير."), ring(1, 2, 2, 1)),
     mk(25, "green-square", T.rings, 440, bi("Green pyramid ring", "خاتم الهرم الأخضر"), bi("Gold, green glass, enamel", "ذهب وزجاج أخضر ومينا"), bi("A wide green stone cut like a low pyramid, so it catches light from every side.", "حجر أخضر عريض مقصوص كهرم منخفض، يلتقط الضوء من كل جهة."), ring(1, 1, 2, 1)),
     mk(26, "clear-dome", T.rings, 510, bi("Moonstone ring", "خاتم حجر القمر"), bi("Gold, moonstone, ruby", "ذهب وحجر القمر وياقوت"), bi("A clear round stone with a soft glow, held by gold leaves and small red flowers.", "حجر دائري صافٍ بلمعة هادئة، تحمله أوراق ذهبية وأزهار حمراء صغيرة."), ring(1, 2, 1, 1, fresh)),
     mk(27, "flower-band", T.rings, 380, bi("Flower band", "محبس الأزهار"), bi("Gold, garnet, enamel", "ذهب وعقيق ناري ومينا"), bi("A band with a flower of red stones and a pale blue leaf, joined by curling gold stems.", "محبس عليه زهرة من أحجار حمراء وورقة زرقاء فاتحة، تصل بينهما سيقان ذهبية ملتفة."), ring(2, 2, 2, 1)),
-    mk(28, "round-top", T.rings, 410, bi("Wide gold ring", "خاتم ذهب عريض"), bi("Gold", "ذهب"), bi("A heavy ring with a raised shape on its oval face, made of gold and nothing else.", "خاتم ثقيل على وجهه البيضوي نقش بارز، من الذهب وحده."), ring(1, 2, 2, 2)),
+    mk(28, "round-top", T.rings, 410, bi("Wide gold ring", "خاتم ذهب عريض"), bi("Gold", "ذهب"), bi("A heavy ring with a smooth round face, made of gold and nothing else.", "خاتم ثقيل بوجه دائري أملس، من الذهب وحده."), ring(1, 2, 2, 2)),
     mk(29, "honey-ring", T.rings, 35, bi("Honey glass ring", "خاتم زجاج عسلي"), bi("Glass", "زجاج"), bi("Clear honey-colored glass with pale swirls and a round green top.", "زجاج شفاف بلون العسل فيه خطوط فاتحة، وفوقه فص أخضر دائري."), ring(2, 3, 2, 1, { sale: 28 })),
     mk(30, "three-finger", T.rings, 590, bi("Three-finger ring", "خاتم لثلاث أصابع"), bi("Gold, glass", "ذهب وزجاج"), bi("Three rings joined side by side, with green, blue and clear stones along the top. 6 cm wide.", "ثلاث حلقات متصلة جنبًا إلى جنب، فوقها أحجار خضراء وزرقاء وشفافة. العرض ٦ سم."), { quantity: 2 }),
   ];

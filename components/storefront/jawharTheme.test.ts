@@ -59,8 +59,8 @@ describe("Jawhar", () => {
     expect(all.length).toBeGreaterThan(3);
     for (const p of all) expect(existsSync(path.join(process.cwd(), "public", p)), p).toBe(true);
   });
-  it("every sample piece has a second, closer picture", () => {
-    for (const p of jawharProducts("en")) expect(p.images).toEqual([p.image, String(p.image).replace(".jpg", "-2.jpg")]);
+  it("every sample piece has one picture", () => {
+    for (const p of jawharProducts("en")) expect(p.images).toEqual([p.image]);
   });
   it("the sample shop names each of its types, and each has something in it, in both languages", () => {
     for (const lang of ["en", "ar"] as const) {

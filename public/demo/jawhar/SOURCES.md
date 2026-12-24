@@ -1,71 +1,33 @@
 # Pictures of the Jawhar theme
 
-## Real photos (everything the theme shows)
+## Made by AI: for the sample preview only
+
+Made in Canva's image generator on 24 Dec 2026 from a description in words. No picture of another shop was given to it, any people are
+made up, and there is no logo or brand. They are never put on a merchant's store.
+Before publishing: check that the Canva plan used allows commercial use of its AI pictures.
+
+| Our files | Made by |
+|---|---|
+| `long-links`, `twist-bangle`, `red-hoops`, `fringe`, `spike-collar`, `fine-hoops`, `plain-hoops`, `lace-earrings`, `wrap-bangle`, `green-beads`, `green-gold`, `green-leaf`, `chandeliers`, `lace-cuff`, `crescents`, `fine-chain`, `blue-beads`, `night-beads`, `tube-bracelet`, `drop-beads`, `ball-bangle`, `flower-links`, `bird-bangle`, `green-octagon`, `green-square`, `clear-dome`, `flower-band`, `round-top`, `honey-ring`, `three-finger`, `cover-look-en`, `cover-look-ar`, `bride-look-en`, `bride-look-ar`, `night-look-en`, `night-look-ar`, `gift-look`, `gift-chain`, `gift-moon`, `rings-hand`, `earrings-brown`, `bracelets-brown`, `look-necklace`, `look-bracelet`, `look-ring`, `look-earrings`, `kind-necklaces`, `kind-rings`, `kind-bracelets`, `kind-earrings`, `own-hand`, `own-lace`, `own-bands`, `own-pendant`, `old-brooch`, `old-stone`, `old-earring`, `chandeliers-2`, `green-gold-2` | made by AI (Canva) |
+
+## Real photos (what a merchant's store and some sample pages show)
 
 All are CC0 (free for commercial use, no credit needed). None comes from another store or theme.
 The museum pieces are old: the photos show them as they are, and the sample products take their material and size from the museum's own record.
 What we did to them on 23 Dec 2026: cut to size, the museum's grey ground replaced by one plain ground for each row (blush, off-white, blue-grey, white, brown or black), a soft shadow, and warmer or cooler light on the photos of hands and of the parcel. The pieces themselves were not redrawn.
-A name ending in -2 is a closer cut of the same photo. night-ar and lace-hand-ar are the same picture turned round, so the words sit on its quiet side.
+night-ar and lace-hand-ar are the same picture turned round, so the words sit on its quiet side.
 The Unsplash photos were published there before 5 June 2017, when its licence was CC0.
 
 | Files | Title of the photo | Whose photo | Licence | Page |
 |---|---|---|---|---|
-| long-links.jpg, long-links-2.jpg | Gold necklace | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/243093 |
-| twist-bangle.jpg, twist-bangle-2.jpg | Gold bracelet with a carnelian stone | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/256240 |
-| red-hoops.jpg, red-hoops-2.jpg | Earrings (pair) | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1975.48 |
-| fringe.jpg, fringe-2.jpg | Gold necklace | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/248817 |
-| spike-collar.jpg, spike-collar-2.jpg | Gold necklace | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/242828 |
-| fine-hoops.jpg, fine-hoops-2.jpg | Pair of gold earrings | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/246760 |
-| plain-hoops.jpg, plain-hoops-2.jpg | Pair of gold earrings | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/246762 |
-| lace-earrings.jpg, lace-earrings-2.jpg | Pair of gold "a bauletto" earrings | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/254994 |
-| wrap-bangle.jpg, wrap-bangle-2.jpg | Gold copy of a bracelet | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/242990 |
-| green-beads.jpg, green-beads-2.jpg | Gold and emerald necklace | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/251020 |
-| green-gold.jpg, green-gold-2.jpg | Ring | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1944.68 |
-| green-leaf.jpg, green-leaf-2.jpg | Bracelet | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1966.516 |
-| chandeliers.jpg, chandeliers-2.jpg | Earrings (pair) | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1947.178 |
-| lace-cuff.jpg, lace-cuff-2.jpg | Gold Bracelet | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/468419 |
-| crescents.jpg, crescents-2.jpg | Earrings | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/327506 |
-| fine-chain.jpg, fine-chain-2.jpg | Gold necklace | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/251238 |
-| blue-beads.jpg, blue-beads-2.jpg | String of Beads | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/552514 |
-| night-beads.jpg, night-beads-2.jpg | String of Beads | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/477067 |
-| tube-bracelet.jpg, tube-bracelet-2.jpg | Bracelet | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1951.154 |
-| drop-beads.jpg, drop-beads-2.jpg | Necklace with beads (sadi?) | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/2025.153 |
-| ball-bangle.jpg, ball-bangle-2.jpg | Bracelet | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1916.390 |
-| flower-links.jpg, flower-links-2.jpg | Twelve Medallions Mounted as a Necklace | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1947.507 |
-| bird-bangle.jpg, bird-bangle-2.jpg | Bangle | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/2009.84 |
-| green-octagon.jpg, green-octagon-2.jpg | Ring | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1944.67 |
-| green-square.jpg, green-square-2.jpg | Ring | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1944.69 |
-| clear-dome.jpg, clear-dome-2.jpg | Ring | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1944.73 |
-| flower-band.jpg, flower-band-2.jpg | Ring | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1916.123 |
-| round-top.jpg, round-top-2.jpg | Gold finger ring | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/243464 |
-| honey-ring.jpg, honey-ring-2.jpg | Glass finger ring | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/249583 |
-| three-finger.jpg, three-finger-2.jpg | Gold triple-finger ring | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/257579 |
 | cover-hand.jpg | Engagement ring on Vancouver bride | Wesley Tingey | CC0 1.0 (Unsplash, before 5 June 2017) | https://commons.wikimedia.org/wiki/File:Engagement_ring_on_Vancouver_bride_(Unsplash).jpg |
-| rings-hand.jpg | Engagement ring on Vancouver bride | Wesley Tingey | CC0 1.0 (Unsplash, before 5 June 2017) | https://commons.wikimedia.org/wiki/File:Engagement_ring_on_Vancouver_bride_(Unsplash).jpg |
-| earrings-brown.jpg | Earrings | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/327506 |
-| bracelets-brown.jpg | Gold Bracelet | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/468419 |
-| look-necklace.jpg | Gold and emerald necklace | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/251020 |
-| look-bracelet.jpg | Gold bracelet with a carnelian stone | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/256240 |
-| look-ring.jpg | Bride with big ring | Sweet Ice Cream Photography | CC0 1.0 (Unsplash, before 5 June 2017) | https://commons.wikimedia.org/wiki/File:Bride_with_big_ring_(Unsplash).jpg |
-| look-earrings.jpg | Earrings (pair) | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1947.178 |
 | night-en.jpg, night-ar.jpg | Necklace | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1964.35 |
 | lace-hand-en.jpg, lace-hand-ar.jpg | Bride with big ring | Sweet Ice Cream Photography | CC0 1.0 (Unsplash, before 5 June 2017) | https://commons.wikimedia.org/wiki/File:Bride_with_big_ring_(Unsplash).jpg |
 | gift-hoops.jpg | Earrings (pair) | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1975.48 |
 | gift-links.jpg | Gold necklace | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/243093 |
 | gift-ring.jpg | Ring | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1944.73 |
-| kind-necklaces.jpg | Gold necklace | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/242828 |
-| kind-rings.jpg | Ring | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1944.69 |
-| kind-bracelets.jpg | Gold copy of a bracelet | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/242990 |
-| kind-earrings.jpg | Pair of gold "a bauletto" earrings | The Metropolitan Museum of Art | CC0 1.0 | https://www.metmuseum.org/art/collection/search/254994 |
-| old-brooch.jpg | Pendant Brooch | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/2009.359 |
-| old-earring.jpg | Crescent-Shaped Earring | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1946.493 |
 | parcel.jpg | Brown paper gift | Annie Spratt | CC0 1.0 (Unsplash, before 5 June 2017) | https://commons.wikimedia.org/wiki/File:Brown_paper_gift_(Unsplash).jpg |
 | parcel-tag.jpg | Brown paper gift | Annie Spratt | CC0 1.0 (Unsplash, before 5 June 2017) | https://commons.wikimedia.org/wiki/File:Brown_paper_gift_(Unsplash).jpg |
-| old-stone.jpg | Ring | The Cleveland Museum of Art | CC0 1.0 | https://clevelandart.org/art/1944.67 |
-| own-hand.jpg | Engagement ring on Vancouver bride | Wesley Tingey | CC0 1.0 (Unsplash, before 5 June 2017) | https://commons.wikimedia.org/wiki/File:Engagement_ring_on_Vancouver_bride_(Unsplash).jpg |
-| own-lace.jpg | Bride with big ring | Sweet Ice Cream Photography | CC0 1.0 (Unsplash, before 5 June 2017) | https://commons.wikimedia.org/wiki/File:Bride_with_big_ring_(Unsplash).jpg |
-| own-bands.jpg | Wedding rings 2017 | Melinda Pack | CC0 1.0 (Unsplash, before 5 June 2017) | https://commons.wikimedia.org/wiki/File:Wedding_rings_2017_(Unsplash).jpg |
-| own-pendant.jpg | Twisted wire jewelry | Michael Kelly | CC0 1.0 (Unsplash, before 5 June 2017) | https://commons.wikimedia.org/wiki/File:Twisted_wire_jewelry_(Unsplash).jpg |
 
 ## Still our own drawings
 

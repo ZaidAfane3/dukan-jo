@@ -6330,6 +6330,11 @@ button[data-save-state="offline"] {
 @media (max-width: 767px) {
   [data-sf-fx~="anaqa"] img[src*="/anaqa/cover-look."] { object-position: 7% 50% !important; }
   [data-sf-fx~="anaqa"] img[src*="/anaqa/cover-look-en."] { object-position: 93% 50% !important; }
+  [data-sf="hero"] .justify-center:has(> * img[src*="/demo/jawhar/cover-look"], > img[src*="/demo/jawhar/cover-look"]) { justify-content: flex-end; }
+  img[src*="/demo/jawhar/cover-look-en."] { object-position: 82% 50% !important; }
+  img[src*="/demo/jawhar/cover-look-ar."] { object-position: 18% 50% !important; }
+  img[src*="/demo/jawhar/bride-look-en."] { object-position: 80% 50% !important; }
+  img[src*="/demo/jawhar/bride-look-ar."] { object-position: 20% 50% !important; }
   img[src*="/demo/hadiya/cover."] { object-position: 88% 50% !important; }
   img[src*="/demo/haqiba/cover-look."] { object-position: 84% 50% !important; }
   img[src*="/demo/haqiba/band-soft."] { object-position: 88% 50% !important; }
