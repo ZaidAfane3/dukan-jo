@@ -238,43 +238,6 @@ export function valueUndo<T>(o: { before: T; after: T; now: () => T; put: (v: T)
   };
 }
 
-/** What this browser's storage holds under each key (null: nothing), for storageUndo */
-export function snapshot(keys: string[]): Record<string, string | null> {
-  const out: Record<string, string | null> = {};
-  for (const k of keys) {
-    try {
-      out[k] = localStorage.getItem(k);
-    } catch {
-      out[k] = null;
-    }
-  }
-  return out;
-}
-
-/** The undo of a change a page saved straight into this browser's storage (several keys at once, as My themes does): every
-    key goes back to what it held `before`, unless one of them changed since the change (`after`). `then` lets the page
-    show it again. Null when the change wrote nothing. */
-export function storageUndo(before: Record<string, string | null>, after: Record<string, string | null>, then?: () => void): (() => boolean) | null {
-  const keys = Object.keys(before);
-  if (keys.every((k) => before[k] === after[k])) return null;
-  return () => {
-    const now = snapshot(keys);
-    if (keys.some((k) => now[k] !== after[k])) return false;
-    try {
-      for (const k of keys) {
-        if (before[k] === after[k]) continue;
-        const v = before[k];
-        if (v === null) localStorage.removeItem(k);
-        else localStorage.setItem(k, v);
-      }
-    } catch {
-      return false;
-    }
-    then?.();
-    return true;
-  };
-}
-
 /* ---------------- words ---------------- */
 
 /* the counted nouns live in arCount.ts, which the server can read too */
