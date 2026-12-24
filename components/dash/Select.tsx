@@ -47,6 +47,21 @@ const MAXH = 340;
 
 const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+/** The row the arrows are on stays in sight in an open list */
+function useRowInSight(list: React.RefObject<HTMLUListElement | null>, act: number, open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    const ul = list.current;
+    const li = ul?.children[act] as HTMLElement | undefined;
+    const sc = ul?.parentElement;
+    if (!li || !sc) return;
+    const top = li.offsetTop;
+    const bot = top + li.offsetHeight;
+    if (top < sc.scrollTop + PAD) sc.scrollTop = top - PAD;
+    else if (bot > sc.scrollTop + sc.clientHeight - PAD) sc.scrollTop = bot - sc.clientHeight + PAD;
+  }, [list, act, open]);
+}
+
 /** The chevron of the pill; it turns half a circle while the panel is open */
 export function GooeyChevron() {
   return (
@@ -443,18 +458,7 @@ export function Select({
     if (o.value !== value) onChange(o.value);
   };
 
-  /* the chosen row stays in sight while the arrows move */
-  useEffect(() => {
-    if (!open) return;
-    const ul = list.current;
-    const li = ul?.children[act] as HTMLElement | undefined;
-    const sc = ul?.parentElement;
-    if (!li || !sc) return;
-    const top = li.offsetTop;
-    const bot = top + li.offsetHeight;
-    if (top < sc.scrollTop + PAD) sc.scrollTop = top - PAD;
-    else if (bot > sc.scrollTop + sc.clientHeight - PAD) sc.scrollTop = bot - sc.clientHeight + PAD;
-  }, [act, open]);
+  useRowInSight(list, act, open);
 
   const onListKey = (e: React.KeyboardEvent) => {
     const n = options.length;
@@ -601,17 +605,7 @@ export function MultiSelect({
     if (refocus) window.setTimeout(() => trig.current?.focus({ preventScroll: true }), reduced() ? 0 : 90);
   };
 
-  useEffect(() => {
-    if (!open) return;
-    const ul = list.current;
-    const li = ul?.children[act] as HTMLElement | undefined;
-    const sc = ul?.parentElement;
-    if (!li || !sc) return;
-    const top = li.offsetTop;
-    const bot = top + li.offsetHeight;
-    if (top < sc.scrollTop + PAD) sc.scrollTop = top - PAD;
-    else if (bot > sc.scrollTop + sc.clientHeight - PAD) sc.scrollTop = bot - sc.clientHeight + PAD;
-  }, [act, open]);
+  useRowInSight(list, act, open);
 
   const onListKey = (e: React.KeyboardEvent) => {
     const n = rows.length;

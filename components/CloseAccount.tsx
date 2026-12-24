@@ -14,7 +14,7 @@ import { useLeaveGuard } from "./leaveGuard";
 import { useSaveHold } from "./saveHold";
 import { useSaveState } from "./saveState";
 import { StatefulButton } from "./StatefulButton";
-import { CodeInput } from "./TwoStepSettings";
+import { CodeInput, useMinuteWait } from "./TwoStepSettings";
 
 /* "Close my account", on the settings page. The privacy policy and the terms (legalContent.ts) say a merchant can ask
    Bastah to close his account and delete his data. Closing it is not done by the app yet: Bastah's support team does it
@@ -127,18 +127,7 @@ export function CloseAccount({ email }: { email?: string }) {
   const hold = useSaveHold<HTMLFormElement>(busy || saving.state === "success");
   const leave = useLeaveGuard(asking && saving.state !== "success" && (reason !== null || note.trim() !== "" || code !== ""), busy);
   /* the one-minute wait after a code: kept across Cancel, so opening the dialog again never sends another at once */
-  const [until, setUntil] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
-  const wait = Math.max(0, Math.ceil((until - now) / 1000));
-  useEffect(() => {
-    if (!wait) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [wait]);
-  const startWait = () => {
-    setUntil(Date.now() + 60_000);
-    setNow(Date.now());
-  };
+  const { wait, startWait } = useMinuteWait();
 
   useEffect(() => {
     const on = onServer();

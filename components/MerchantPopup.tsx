@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { refreshCatalog } from "./catalog";
 import { isStaffPage } from "./diwan/nav";
 import { serverMode } from "./notifications";
+import { PopStyle, usePopupKeys } from "./popupOver";
 import type { PopupView } from "./popupRules";
 import { isTemplateId, valueOf } from "./popupTemplateRules";
 import { PopupTemplate, type PopupAction } from "./popupTemplates";
@@ -42,6 +43,9 @@ export function onPopupSlot(f: () => void): () => void {
 export function popupSlotChanged() {
   for (const f of [...waiting]) f();
 }
+
+/** Whether an address is one of these pages, or under one */
+export const onPages = (path: string, pages: readonly string[]) => pages.some((p) => path === p || path.startsWith(`${p}/`));
 
 /* A pop-up never lands on something the merchant has started: each one, when its turn comes, checks that nothing was
    started on this page since it opened (watchStarted) and that the page is calm (pageIsCalm); if not, it waits for a
@@ -185,36 +189,10 @@ export function MerchantPopup() {
   };
 
   /* while it is open: Esc closes it, Tab stays inside it, the page under it does not scroll, and the focus comes back after */
-  useEffect(() => {
-    if (!popup) return;
-    const before = document.activeElement as HTMLElement | null;
-    const el = box.current;
-    const focusables = () => Array.from(el?.querySelectorAll<HTMLElement>("a[href], button:not([disabled])") ?? []);
-    focusables()[0]?.focus();
-    const key = (e: KeyboardEvent) => {
-      /* the theme preview window closes itself first */
-      if (e.key === "Escape") return !document.querySelector("[data-theme-preview]") && close();
-      if (e.key !== "Tab") return;
-      const f = focusables();
-      if (!f.length) return;
-      const first = f[0], last = f[f.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", key);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", key);
-      document.body.style.overflow = overflow;
-      before?.focus?.();
-    };
-  }, [popup]);
+  usePopupKeys(box, popup, () => {
+    /* the theme preview window closes itself first */
+    if (!document.querySelector("[data-theme-preview]")) close();
+  });
 
   if (!popup) return null;
   return (
@@ -227,7 +205,7 @@ export function MerchantPopup() {
           <PreviewWindow theme={previewing} onClose={() => setPreviewing(null)} />
         </div>
       )}
-      <style>{`@keyframes dkPop{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}.dk-pop{animation:dkPop .25s ease-out}@media (prefers-reduced-motion: reduce){.dk-pop{animation:none}}`}</style>
+      <PopStyle />
     </div>
   );
 }

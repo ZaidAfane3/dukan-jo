@@ -8,7 +8,7 @@ import { TWO_STEP_ASK, TWO_STEP_BACK } from "./accounts";
 import { DashSkeleton } from "./DashSkeleton";
 import { heardAboutPending, onHeardAboutChange } from "./HeardAbout";
 import { isStaffPage } from "./diwan/nav";
-import { popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
+import { onPages, popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { merchantCall, onServer } from "./merchantApi";
 import { pageTab } from "./pageStorage";
 import { LangSwitch, usePrefs } from "./Prefs";
@@ -77,9 +77,8 @@ const LATE = 6000;
 /* pages it never shows on (the settings page has the setup itself; the designer is work in progress). The setup page
    (/onboarding) is not one of them: the ask comes before its steps. */
 const NOT_ON = ["/settings", "/design", "/demo"];
-const notOn = (path: string) => NOT_ON.some((p) => path === p || path.startsWith(`${p}/`));
 /* whether it may ask on this page now; when not, the ask stays for a later page */
-const mayAsk = (path: string) => !notOn(path);
+const mayAsk = (path: string) => !onPages(path, NOT_ON);
 
 /* the tab's mark: "1" asked after signing in, the server not asked yet; "off" the server said the code is off */
 const readMark = () => {
@@ -241,7 +240,7 @@ export function TwoStepPrompt() {
     const path = pathname || window.location.pathname;
     if (!onServer() || isStaffPage(path, window.location.search)) return;
     const mark = readMark();
-    if (notOn(path)) {
+    if (!mayAsk(path)) {
       /* the code may be turned on here: the next page asks the server again instead of trusting "off" */
       if (path.startsWith("/settings") && mark === "off") setMark("1");
       return;

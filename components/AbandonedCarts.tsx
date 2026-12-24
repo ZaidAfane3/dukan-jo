@@ -25,6 +25,7 @@ import { cartRangeStart, wholePercent } from "./storeNumbers";
 import { EmptyState } from "./dash/EmptyState";
 import { ArtLeft, ArtReminded, ArtReturned, Arrow, Cog, Tick } from "./cartsFramesArt";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
+import { calm, usePlay } from "./playOnce";
 import { Jod } from "./Jod";
 
 /* Marketing > Abandoned carts, as the owner's mock-up of 8 Dec 2026 draws it, with the
@@ -293,7 +294,6 @@ export const money = (n: number) => merchantMoney(Number(n) || 0);
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => { const x = v[k] ?? ""; return typeof x === "number" ? countNum(x) : x; });
 /** A count in its counted form (the page's words), {n} filled with it, and any other {name} from `v` */
 const counted = (w: Record<Form, string>, n: number, v: Record<string, string | number> = {}) => fill(w[arForm(n)], { n: countNum(n), ...v });
-const calm = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* «?» beside the title: opens the list of limits under it; Esc or a press outside closes it */
 function LimitsHelp({ label, lines }: { label: string; lines: readonly string[] }) {
@@ -354,26 +354,7 @@ function HeroFrames({ lang, top, rate, line, status, statusOn, autoLabel, replay
 }) {
   const t = words[lang];
   const ref = useRef<HTMLElement>(null);
-  const [phase, setPhase] = useState<"" | "is-waiting" | "is-playing">("");
-  const [go, setGo] = useState(0);
-  const pending = useRef(false);
-  const timer = useRef(0);
-  const play = useCallback(() => {
-    if (calm()) return;
-    pending.current = true;
-    setPhase("is-waiting");
-    setGo((n) => n + 1);
-  }, []);
-  /* afPlay: from waiting (nothing shown) to playing, with a layout read between, so the animations start again */
-  useLayoutEffect(() => {
-    if (!pending.current || phase !== "is-waiting") return;
-    pending.current = false;
-    void ref.current?.getBoundingClientRect();
-    setPhase("is-playing");
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setPhase(""), 2500);
-  }, [phase, go]);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const { phase, setPhase, play } = usePlay(ref, 2500);
   /* afWatch: hidden until the card is 40% on screen the first time, then played once */
   useLayoutEffect(() => {
     const root = ref.current;
@@ -389,7 +370,7 @@ function HeroFrames({ lang, top, rate, line, status, statusOn, autoLabel, replay
     );
     io.observe(root);
     return () => io.disconnect();
-  }, [play]);
+  }, [play, setPhase]);
   /* a new period's numbers: played again */
   const firstReplay = useRef(replay);
   useEffect(() => {
@@ -462,27 +443,7 @@ function CartsList({ lang, carts, counts, ago, pieces, hoursOf, footer }: {
   const ar = lang === "ar";
   const [filter, setFilter] = useState<Filter>("all");
   const ref = useRef<HTMLElement>(null);
-  const [phase, setPhase] = useState<"" | "is-waiting" | "is-playing">("");
-  const [go, setGo] = useState(0);
-  const pending = useRef(false);
-  const timer = useRef(0);
-  /* clPlay */
-  const play = useCallback(() => {
-    if (calm()) return;
-    pending.current = true;
-    setPhase("is-waiting");
-    setGo((n) => n + 1);
-  }, []);
-  /* from waiting to playing, with a layout read between, so the transitions start again */
-  useLayoutEffect(() => {
-    if (!pending.current || phase !== "is-waiting") return;
-    pending.current = false;
-    void ref.current?.getBoundingClientRect();
-    setPhase("is-playing");
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setPhase(""), 1600);
-  }, [phase, go]);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const { phase, setPhase, play } = usePlay(ref, 1600);
   /* clWatch: hidden until the list is 10% on screen the first time, then played once */
   useLayoutEffect(() => {
     const root = ref.current;
@@ -502,7 +463,7 @@ function CartsList({ lang, carts, counts, ago, pieces, hoursOf, footer }: {
     );
     io.observe(root);
     return () => io.disconnect();
-  }, [play]);
+  }, [play, setPhase]);
 
   const shown = filter === "all" ? carts : carts.filter((c) => stageOf(c) === filter);
   const name = (f: Filter) => (f === "all" ? t.all : t.steps[STAGES.indexOf(f)][0]);

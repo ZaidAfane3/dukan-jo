@@ -28,6 +28,7 @@ import { whyRefused } from "./whyRefused";
 import { EmptyState } from "./dash/EmptyState";
 import { useStoreLanguage } from "./storefront/storeLanguageNow";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
+import { accent } from "./headAccent";
 import { dateText } from "./jordanTime";
 
 /* Marketing > Customer notifications (the mock-up's «إشعارات العملاء»). On top, the emails each customer gets after each
@@ -503,10 +504,6 @@ export function CustomerEmails() {
 }
 
 /* ---------------- the head's pieces ---------------- */
-
-/* the purple script words at the end of a page title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English */
-const accent = (lang: Lang) =>
-  lang === "ar" ? "font-[family-name:var(--font-ruqaa)] text-[1.12em] font-bold text-primary" : "font-[family-name:var(--font-lp-calli)] font-bold italic text-primary";
 
 /* two-tone icons (--icon-line, one --icon-tint shape, no tile): the page's envelope in its chip, a document on each card */
 const mailIcon = (

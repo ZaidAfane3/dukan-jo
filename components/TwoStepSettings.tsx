@@ -251,6 +251,23 @@ export const turnOnUnsure = (r: Answer, was: boolean): boolean => !r || (r.statu
 /** The words for a wrong code when turning it off or on */
 export const wrongCodeWord = (recovery: boolean, phone: boolean): "wrongRecovery" | "wrongCodePhone" | "wrongCode" => (recovery ? "wrongRecovery" : phone ? "wrongCodePhone" : "wrongCode");
 
+/** The one-minute wait after a code was sent: `wait` counts its seconds down to 0 */
+export function useMinuteWait() {
+  const [until, setUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const wait = Math.max(0, Math.ceil((until - now) / 1000));
+  useEffect(() => {
+    if (!wait) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [wait]);
+  const startWait = () => {
+    setUntil(Date.now() + 60_000);
+    setNow(Date.now());
+  };
+  return { wait, startWait, endWait: () => setUntil(0) };
+}
+
 /** The settings page section. email: the account's address, named when a code is sent to it. */
 export function TwoStepSettings({ email }: { email?: string }) {
   const { lang } = usePrefs();
@@ -303,27 +320,11 @@ export function TwoStepSettings({ email }: { email?: string }) {
   const [numberTo, setNumberTo] = useState("");
   /* the one-minute wait after a code: kept across Cancel, so closing and opening the form again never sends another
      code at once. Turning off and checking a new number each have their own. */
-  const [until, setUntil] = useState(0);
-  const [phoneUntil, setPhoneUntil] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
+  const { wait, startWait, endWait } = useMinuteWait();
+  const { wait: phoneWait, startWait: startPhoneWait } = useMinuteWait();
   const passwordBox = useRef<HTMLInputElement>(null);
   const numberBox = useRef<HTMLInputElement>(null);
   const codeBox = useRef<HTMLDivElement>(null);
-  const wait = Math.max(0, Math.ceil((until - now) / 1000));
-  const phoneWait = Math.max(0, Math.ceil((phoneUntil - now) / 1000));
-  useEffect(() => {
-    if (!wait && !phoneWait) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [wait, phoneWait]);
-  const startWait = () => {
-    setUntil(Date.now() + 60_000);
-    setNow(Date.now());
-  };
-  const startPhoneWait = () => {
-    setPhoneUntil(Date.now() + 60_000);
-    setNow(Date.now());
-  };
 
   /* the codes go (or would go) by phone: the words say "WhatsApp" instead of "email" */
   const phoneOn = state === "on" && method === "phone";
@@ -371,7 +372,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
   /* it is off: the code sent to turn it off is over, so turning it off again later asks for a new one at once */
   const nowOff = () => {
     reset();
-    setUntil(0);
+    endWait();
     setOffSent(false);
     setOffInstead(false);
     setOffAsked(false);

@@ -30,6 +30,8 @@ import { PLANS_DEFAULT } from "./plans";
 import { usePlan } from "./planClient";
 import { PlanLock } from "./PlanLock";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
+import { accent } from "./headAccent";
+import { calm, usePlay } from "./playOnce";
 import { cmFunnelPath, sharePct } from "./campaignFunnel";
 import "./campaignsList.css";
 import { dateText } from "./jordanTime";
@@ -619,27 +621,8 @@ export function Campaigns() {
      asked for, nothing moves. */
   const ready = !!shown && !!info;
   const cmRef = useRef<HTMLElement>(null);
-  const [phase, setPhase] = useState<"" | "is-waiting" | "is-playing">("");
-  const [go, setGo] = useState(0);
-  const pending = useRef(false);
+  const { phase, setPhase, play } = usePlay(cmRef, 2200);
   const watched = useRef(false);
-  const timer = useRef(0);
-  const play = useCallback(() => {
-    if (calm()) return;
-    pending.current = true;
-    setPhase("is-waiting");
-    setGo((n) => n + 1);
-  }, []);
-  /* cmPlay: from waiting to playing, with a layout read between, so the transitions start */
-  useLayoutEffect(() => {
-    if (!pending.current || phase !== "is-waiting") return;
-    pending.current = false;
-    void cmRef.current?.getBoundingClientRect();
-    setPhase("is-playing");
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setPhase(""), 2200);
-  }, [phase, go]);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
   /* cmWatch: the first time the campaigns are in, hidden until 5% of the page is on screen, then played once */
   useLayoutEffect(() => {
     const root = cmRef.current;
@@ -666,7 +649,7 @@ export function Campaigns() {
         setPhase("");
       }
     };
-  }, [ready, play]);
+  }, [ready, play, setPhase]);
 
   return (
     <div className="dash min-h-screen bg-page">
@@ -796,7 +779,7 @@ export function Campaigns() {
           {/* who stopped his emails: alone on the lower row (owner, 19 Dec 2026) */}
           {shown && stats && (!!stats.unsubscribed || !!stats.paused || UNSUB_REASONS.some((x) => stats.reasons?.[x])) && (
             <div className="cm-lower is-single">
-              <LeftCard stats={stats} c={c} lang={lang} />
+              <LeftCard stats={stats} c={c} />
             </div>
           )}
         </section>
@@ -829,12 +812,10 @@ export function Campaigns() {
 
 /* ---------------- who stopped his emails ---------------- */
 
-const calm = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /* how many unsubscribed and paused now (unsubscribing is one click since 19 Dec 2026 and the pause is no longer offered,
    but people who paused before still count), and how many times each reason was given, as bars: counts only, never an
    address. Each bar is its count as a share of the largest. */
-function LeftCard({ stats, c, lang }: { stats: Stats; c: Copy; lang: Lang }) {
+function LeftCard({ stats, c }: { stats: Stats; c: Copy }) {
   const l = c.left;
   const counts = UNSUB_REASONS.map((x) => stats.reasons?.[x] ?? 0);
   const most = Math.max(0, ...counts);
@@ -975,10 +956,6 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
   );
 }
 /* ---------------- the head's pieces ---------------- */
-
-/* the purple script words at the end of the title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English */
-const accent = (lang: Lang) =>
-  lang === "ar" ? "font-[family-name:var(--font-ruqaa)] text-[1.12em] font-bold text-primary" : "font-[family-name:var(--font-lp-calli)] font-bold italic text-primary";
 
 /* the menu's two-tone megaphone (--icon-line, its body in --icon-tint, no tile): small in the chip, big on the empty list */
 const MEGAPHONE_BODY = "M16 5.5C17.42 4.886 18.788 4.02 20 3.214C20.186 3.095 20.407 3.022 20.638 3.004C20.869 2.986 21.101 3.024 21.309 3.113C21.517 3.202 21.691 3.339 21.813 3.508C21.935 3.677 22 3.872 22 4.071V17.429C22 17.628 21.935 17.823 21.813 17.992C21.691 18.161 21.517 18.298 21.309 18.387C21.101 18.476 20.869 18.516 20.638 18.496C20.407 18.478 20.186 18.405 20 18.286C18.788 17.48 17.42 16.614 16 16C14.849 15.4 13.664 15 12.5 15H5C3.34315 15 2 13.6569 2 12V9.5C2 7.84315 3.34315 6.5 5 6.5H12.5C13.664 6.5 14.849 6.1 16 5.5Z";

@@ -6,6 +6,7 @@ import { UNSUB_REASONS, type UnsubReason } from "./campaignRules";
 import { BastahLogo } from "./BastahLogo";
 import { brandName } from "./content";
 import { usePageTitle } from "./pageTitle";
+import { noteUndone, Problem, ReasonLine, undoneHere, useReason } from "./unsubscribeParts";
 
 /* The page a store's campaign email links to for "Unsubscribe" (app/unsubscribe, server/campaigns.ts), and where a mail
    app's own "Unsubscribe" leads when it opens the address in a browser. One click (owner, 19 Dec 2026): the server's
@@ -73,23 +74,8 @@ const words = {
 
 type State = "working" | "unsubscribed" | "back";
 type Action = "unsubscribe" | "undo";
-/* this tab's note that its reader pressed "Undo" for a link (sessionStorage: this tab only, gone when it closes) */
+/* this tab's note that its reader pressed "Undo" for a link (unsubscribeParts.tsx) */
 const undoneKey = (t: string) => `unsub-undone:${t}`;
-const note = (t: string, on: boolean) => {
-  try {
-    if (on) sessionStorage.setItem(undoneKey(t), "1");
-    else sessionStorage.removeItem(undoneKey(t));
-  } catch {
-    /* storage off: a reload unsubscribes again, as the link says */
-  }
-};
-const undoneHere = (t: string) => {
-  try {
-    return sessionStorage.getItem(undoneKey(t)) === "1";
-  } catch {
-    return false;
-  }
-};
 
 export function Unsubscribe({ token, store, logo, lang: first }: { token: string; store: string; logo: string; lang: "ar" | "en" }) {
   const [lang, setLang] = useState(first);
@@ -98,28 +84,21 @@ export function Unsubscribe({ token, store, logo, lang: first }: { token: string
   const [state, setState] = useState<State>("working");
   const [busy, setBusy] = useState<Action | null>(null);
   const [problem, setProblem] = useState<{ what: "fail" | "slow" | "bad"; retry: Action } | null>(null);
-  const [reason, setReason] = useState<UnsubReason | "">("");
-  const [thanked, setThanked] = useState(false);
-  /* a reason on its way, and how many times the subscription changed: an answer from before an "Undo" thanks for nothing */
-  const [telling, setTelling] = useState(false);
-  const turn = useRef(0);
 
   const post = (body: Record<string, unknown>) =>
     sendChange("/api/public/unsubscribe", "POST", { t: token, ...body });
+  const why = useReason<UnsubReason>(post);
 
   const send = async (action: Action) => {
-    turn.current++;
+    why.changing();
     setBusy(action);
     setProblem(null);
     const r = await post({ action });
     setBusy(null);
     if (!r.ok) return setProblem({ what: r.status === 429 ? "slow" : r.status === 404 ? "bad" : "fail", retry: action });
-    note(token, action === "undo");
+    noteUndone(undoneKey(token), action === "undo");
     setState(action === "undo" ? "back" : "unsubscribed");
-    if (action === "undo") {
-      setReason("");
-      setThanked(false);
-    }
+    if (action === "undo") why.clear();
   };
 
   /* the one click: as the page opens, once (React's second run in development included) */
@@ -127,21 +106,10 @@ export function Unsubscribe({ token, store, logo, lang: first }: { token: string
   useEffect(() => {
     if (!token || started.current) return;
     started.current = true;
-    if (undoneHere(token)) setState("back");
+    if (undoneHere(undoneKey(token))) setState("back");
     else void send("unsubscribe");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
-
-  const pick = async (v: UnsubReason | "") => {
-    setReason(v);
-    if (!v || thanked) return;
-    /* kept once by the server; a failure here is not worth troubling the reader with */
-    const mine = turn.current;
-    setTelling(true);
-    const r = await post({ action: "reason", reason: v });
-    setTelling(false);
-    if (r.ok && mine === turn.current) setThanked(true);
-  };
 
   /* the other language in place, and in the address too (a reload or a shared tab keeps it) */
   const other = lang === "ar" ? "en" : "ar";
@@ -192,33 +160,11 @@ export function Unsubscribe({ token, store, logo, lang: first }: { token: string
                 {busy ? w.busy : state === "back" ? w.again : w.undo}
               </button>
             </div>
-            {state === "unsubscribed" && (
-              <div className="mt-4 flex items-center gap-2 text-sm">
-                <label htmlFor="unsub-reason" className="shrink-0 text-muted">{w.reason}</label>
-                <select
-                  id="unsub-reason"
-                  value={reason}
-                  onChange={(e) => void pick(e.target.value as UnsubReason | "")}
-                  disabled={thanked || telling}
-                  className="h-9 min-w-0 flex-1 rounded-lg border border-control bg-page px-2 text-sm text-fg outline-none focus:border-primary disabled:opacity-70"
-                >
-                  <option value="">{w.reasonNone}</option>
-                  {UNSUB_REASONS.map((x) => <option key={x} value={x}>{w.reasons[x]}</option>)}
-                </select>
-                {thanked && <span role="status" className="shrink-0 text-success">{w.thanks}</span>}
-              </div>
-            )}
+            {state === "unsubscribed" && <ReasonLine why={why} reasons={UNSUB_REASONS.map((x) => ({ id: x, label: w.reasons[x] }))} w={w} box="bg-page" />}
           </>
         )}
         {problem && (
-          <div className="mt-3">
-            <p role="alert" className="text-sm text-rose-600">{w[problem.what]}</p>
-            {state === "working" && problem.what !== "bad" && (
-              <button type="button" onClick={() => void send(problem.retry)} disabled={!!busy} className={`${plain} mt-3`}>
-                {busy ? w.busy : w.retry}
-              </button>
-            )}
-          </div>
+          <Problem text={w[problem.what]} again={state === "working" && problem.what !== "bad" ? () => void send(problem.retry) : undefined} busy={!!busy} button={plain} w={w} />
         )}
         <p className="mt-6 text-xs text-muted">{w.by}</p>
       </div>
