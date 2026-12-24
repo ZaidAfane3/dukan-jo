@@ -141,7 +141,7 @@ export default function PopupsPage() {
     <div>
       <PageHead
         title={t("Pop-ups", "النوافذ المنبثقة")}
-        /* the redesign mock-up's heading (V.popups, html:1332): one accent phrase, no line under it */
+        /* the redesign mock-up's heading (V.popups): one accent phrase, no line under it */
         headline={
           <>
             {t("A pop-up ", "نافذة ")}

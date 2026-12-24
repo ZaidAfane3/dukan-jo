@@ -124,7 +124,7 @@ export function ContactDialog({ info, onClose }: { info: ContactInfo; onClose: (
   );
 }
 
-/** The contact in a store row (the redesign mock-up's «التواصل» column, html:1312): the mobile hidden as «07••• ••••»
+/** The contact in a store row (the redesign mock-up's «التواصل» column): the mobile hidden as «07••• ••••»
     under a dashed line. A click asks for the staff member's own password (security F08: no list loads a merchant's
     mobile), then shows the number in its place and copies it, the mock-up's click-to-copy. The row's own click (which
     opens the store) is not triggered. */

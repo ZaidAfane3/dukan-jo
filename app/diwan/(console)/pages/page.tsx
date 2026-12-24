@@ -18,7 +18,7 @@ import { usePrefs } from "@/components/Prefs";
 /* Bastah's pages for merchants (guides, news, rules), read in the merchant dashboard at /from-bastah. Written here in
    English and Arabic, for every store, new stores or chosen stores; Draft → Live → Hidden. "In the menu" pins a page at the top
    of their list. Every change is in the activity log.
-   The list is the redesign mock-up's table (V.dpages, html:1333): «الصفحة / الحالة / آخر تعديل», with a green «منشورة» or
+   The list is the redesign mock-up's table (V.dpages): «الصفحة / الحالة / آخر تعديل», with a green «منشورة» or
    a grey «مسودة» pill; the app's own columns (how many stores opened it) and buttons follow. */
 
 type Row = {
@@ -191,7 +191,7 @@ function PageRow({ r, d, ring, onEdit, beforeDelete, onDeleted, reload }: {
         <td className={cell}>
           <Badge tone={STATUS_TONE[r.status]}>{w.status(r.status)}</Badge>
         </td>
-        {/* «آخر تعديل»: «اليوم», «أمس», «قبل أسبوع» (html:1333); the exact time and who in the tooltip */}
+        {/* «آخر تعديل»: «اليوم», «أمس», «قبل أسبوع»; the exact time and who in the tooltip */}
         <td className={`${cell} whitespace-nowrap text-dk-muted`} title={`${f.dateTime(r.updatedAt)}${r.by ? ` · ${r.by}` : ""}`}>
           {edited(r.updatedAt)}
         </td>

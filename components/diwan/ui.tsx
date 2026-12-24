@@ -9,7 +9,7 @@ import { usePrefs } from "../Prefs";
 import { DkIcon, type DkIconName } from "../dash/Icon";
 import { EmptyState } from "../dash/EmptyState";
 import { dkBtn } from "../dash/Button";
-import { ArchOutline, type IconName } from "./icons";
+import { ArchOutline } from "./icons";
 import { moreRows, rowKey } from "./moreRows";
 import { navItemFor } from "./nav";
 import type { Role } from "./perms";
@@ -118,7 +118,7 @@ export function useFmt() {
         Arabic by its own forms (components/arCount.ts arCount). A form can carry the words
         that go with it ("store matches" / "stores match", «متجر واحد مطابق» …). */
     count: (n: number, en: readonly [one: string, many: string], ar: ArForms) => (lang === "ar" ? arCount(Number(n), ar) : `${countNum(Number(n))} ${Number(n) === 1 ? en[0] : en[1]}`),
-    /** The day as the mock-up's short tables write it (html:1326): «اليوم» / «أمس» ("Today" / "Yesterday"), else the date */
+    /** The day as the mock-up's short tables write it: «اليوم» / «أمس» ("Today" / "Yesterday"), else the date */
     day: (v: string | number | null | undefined) => {
       if (!v) return "-";
       const now = Date.now();
@@ -128,7 +128,7 @@ export function useFmt() {
       if (ago === 1) return lang === "ar" ? "أمس" : "Yesterday";
       return dateText(v, lang, jordanParts(at).y === jordanParts(now).y ? "dayMonthShort" : "dayShort");
     },
-    /** The clock time only, «10:42» (the mock-up's logs, html:1339); `day` goes with it on lines older than today */
+    /** The clock time only, «10:42» (the mock-up's logs); `day` goes with it on lines older than today */
     time: (v: string | number | null | undefined) => (v ? dateText(v, lang, "time2") : "-"),
     ago: (v: string | number | null | undefined) => (v ? agoLong(new Date(v).getTime(), lang) : "-"),
   };
@@ -136,9 +136,9 @@ export function useFmt() {
 
 /* ---------------- pieces ---------------- */
 
-/* a card (the mock-up's .card, html:118): white, a thin Silver line, 18px corners. Written in Tailwind classes (not the
+/* a card (the mock-up's .card): white, a thin Silver line, 18px corners. Written in Tailwind classes (not the
    shared .dk-card) so a page can still change its padding (`${card} p-0`). `cardHov`: it lifts 3px with the soft
-   Dark shadow under the pointer (.card.hov, html:119), for cards in a grid. */
+   Dark shadow under the pointer (.card.hov), for cards in a grid. */
 export const card = "rounded-[18px] border border-dk-line bg-white p-5";
 export const cardHov = "transition-[box-shadow,transform] duration-[350ms] [transition-timing-function:var(--dk-ease)] hover:-translate-y-[3px] hover:shadow-[var(--dk-shadow)] motion-reduce:transform-none";
 export const field =
@@ -149,17 +149,16 @@ export const area =
 /** The one warm colour: saffron, only for what needs someone (open tickets, new reports). Calm things have no colour. */
 export const ATTENTION = "text-amber-700";
 
-/** The one accent word of a page's headline (the mock-up's acc(), html:1131): Ruq'ah in Arabic, Amiri italic in
+/** The one accent word of a page's headline (the mock-up's acc()): Ruq'ah in Arabic, Amiri italic in
     English, in brand purple (app/globals.css .dk-accent) */
 export function Accent({ children }: { children: React.ReactNode }) {
   return <span className="dk-accent">{children}</span>;
 }
 
-/** A page's header (the mock-up's head(), html:1132): the Lavender-wash pill with the page's own menu icon and its name,
+/** A page's header (the mock-up's head()): the Lavender-wash pill with the page's own menu icon and its name,
     then the big headline with one accent word (`headline`, built with Accent; the plain `title` when there is none), an
-    optional short line, and the page's buttons at the end. `eyebrow` replaces the pill's words (Overview: the date).
-    `icon` is kept for older callers; the pill takes the menu's icon. */
-export function PageHead({ title, headline, sub, actions, eyebrow }: { title: string; headline?: React.ReactNode; sub?: string; actions?: React.ReactNode; icon?: IconName; eyebrow?: string }) {
+    optional short line, and the page's buttons at the end. `eyebrow` replaces the pill's words (Overview: the date). */
+export function PageHead({ title, headline, sub, actions, eyebrow }: { title: string; headline?: React.ReactNode; sub?: string; actions?: React.ReactNode; eyebrow?: string }) {
   const t = useT();
   const path = usePathname() ?? "";
   const item = navItemFor(path);
@@ -219,17 +218,15 @@ export function ListBar({ tabs, filters, className = "mb-4", bottom = false }: {
   );
 }
 
-/** A filter chip (the mock-up's .chip, html:133-136): a white pill with a thin line, its border turning Lavender under the
+/** A filter chip (the mock-up's .chip): a white pill with a thin line, its border turning Lavender under the
     pointer; the chosen one Dark with white words. */
-// PARITY: use <PillNav> (the gliding pill, wip/pill-nav.js) around every chip row once build-shared-2026-12-13 has it
 export const chip = (on: boolean) =>
   `inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-[5px] text-[12.5px] transition-[background-color,border-color,color] duration-[250ms] [transition-timing-function:var(--dk-ease)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
     on ? "border-dk-ink bg-dk-ink text-white" : "border-dk-line bg-white text-dk-ink-2 hover:border-brand"
   }`;
 
-/** Tabs in a soft pill (the mock-up's .tabs, html:130-132): the chosen one white with a small shadow. Overview's
+/** Tabs in a soft pill (the mock-up's .tabs): the chosen one white with a small shadow. Overview's
     period («7 أيام / 30 يومًا / الكل»). */
-// PARITY: use <PillNav> (the gliding pill, wip/pill-nav.js) once build-shared-2026-12-13 has it
 export function Seg<V extends string>({ value, options, onChange, label }: { value: V; options: { value: V; label: string }[]; onChange: (v: V) => void; label: string }) {
   return (
     <div role="tablist" aria-label={label} className="inline-flex flex-wrap gap-0.5 rounded-full bg-dk-soft p-[3px]">
@@ -271,7 +268,7 @@ export function Figures({ items }: { items: Figure[] }) {
 }
 
 /** Nothing to show yet: an empty arch (Diwan's doorway) and a line, instead of an empty box */
-/** A log as a timeline in one card (the mock-up's logs, html:1339, css html:412-413): each line the clock time, a Lavender
+/** A log as a timeline in one card (the mock-up's logs): each line the clock time, a Lavender
     diamond and «<who> · <what>». The mock-up shows only the time, so the day is a small heading each time it changes
     («اليوم», «أمس», then the date); the full date and time is in each time's tooltip. Used by the Staff log, the Merchant
     log and a store's history. */
@@ -329,7 +326,7 @@ export function Empty({ icon, title, sub, action, compact = false }: { icon?: Dk
   );
 }
 
-/* a status is a coloured pill (the mock-up's .pill, html:136-142): Lavender wash for new, pale yellow for waiting, pale
+/* a status is a coloured pill (the mock-up's .pill): Lavender wash for new, pale yellow for waiting, pale
    green for live / done, pale red for bad, pale blue for ideas, grey for drafts and the closed */
 const tones = {
   grey: "bg-dk-soft text-dk-muted",
@@ -344,7 +341,7 @@ export function Badge({ tone = "grey", children }: { tone?: Tone; children: Reac
   return <span className={`inline-block whitespace-nowrap rounded-full px-[9px] py-0.5 text-[11px] font-semibold leading-[1.55] ${tones[tone]}`}>{children}</span>;
 }
 
-/* Diwan's buttons are the mock-up's pills (html:91-98, the shared .dk-btn): the main action black, the second white with
+/* Diwan's buttons are the mock-up's pills (the shared .dk-btn): the main action black, the second white with
    a thin line, a removal or decline pale red, an approval green. They lift 1px on hover and shrink while pressed. */
 type BtnKind = "primary" | "ghost" | "danger" | "good";
 const btnClass = (kind: BtnKind, className: string) =>
@@ -361,7 +358,7 @@ export function SaveBtn({ kind = "primary", className = "", ...p }: StatefulButt
 }
 
 /** A table that scrolls sideways on its own on small screens, never the page. Airy rows, soft lines between them. */
-/** dense: narrower cell padding (use tdDense in its rows), for a table with many columns that must fit its card */
+/** dense: narrower cell padding in its head, for a table with many columns that must fit its card */
 /** fit: no smallest width, for a small table in a narrow column (a few rows on the overview): its cells truncate
     instead, so it never scrolls sideways */
 /** empty: the line shown, in the app's one empty state in place of the table (no header row over nothing), when the

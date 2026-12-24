@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityText } from "@/components/diwan/ActivityLine";
-import { settingPartKnown } from "@/components/diwan/activityWords";
+import { settingPartWords } from "@/components/diwan/activityWords";
 import { SETTING_DEFAULTS } from "@/components/diwan/platformSettings";
 import { describeActivity } from "./activityDetail";
 
@@ -21,7 +21,7 @@ describe("a platform setting's change in the Staff log", () => {
   });
 
   it("every part of every setting has its words", () => {
-    const missing = Object.entries(SETTING_DEFAULTS).flatMap(([key, v]) => (v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).filter((p) => !settingPartKnown(key, p)).map((p) => `${key}.${p}`) : []));
+    const missing = Object.entries(SETTING_DEFAULTS).flatMap(([key, v]) => (v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).filter((p) => settingPartWords((en) => en, key, p) === "other details").map((p) => `${key}.${p}`) : []));
     expect(missing).toEqual([]);
   });
 

@@ -65,7 +65,7 @@ const LIST = {
   sort: oneOf(["newest", "seen", "name", "products", "orders", "sales"]),
 };
 
-/* Every shop, searched and filtered by the server (the redesign mock-up's Stores, html:1319): the heading, the status
+/* Every shop, searched and filtered by the server (the redesign mock-up's Stores): the heading, the status
    chips, then the mock-up's table (store, contact, theme, status, steps). The app's own figures (products, orders, sales,
    dates) stay as columns after those five, and the search, filters, sort, CSV and Load more stay as they were. A click
    anywhere on a row opens the store's page. */
@@ -163,10 +163,9 @@ export default function ShopsPage() {
         }
       />
 
-      {/* the status chips (html:1319). The states stay the app's three (open, under maintenance, suspended): the mock-up's
+      {/* the status chips. The states stay the app's three (open, under maintenance, suspended): the mock-up's
           «مباشر / بانتظار الإثبات / قيد التجهيز / متوقف» mix publishing and setup, which waits for the owner's decision.
           They set the same status filter as the list in «التصفية». */}
-      {/* PARITY: use <Pill> (the gliding pill, wip/pill-nav.js) once build-shared-2026-12-13 has it */}
       {!nothingAtAll && (
       <>
       <div role="group" aria-label={t("Status", "الحالة")} className="mb-3.5 flex flex-wrap gap-2">

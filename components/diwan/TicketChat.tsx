@@ -29,7 +29,7 @@ import { STAFF_TEXT } from "../limits";
 const TICKET_PICTURE_RULE = imageRules.ticket;
 
 /* One ticket (support, bug or idea) as a conversation between Bastah's team and the merchant, drawn as the redesign
-   mock-up's thread (html:1324, css html:329-336): his messages in white bubbles on one side, the team's in black ones on
+   mock-up's thread: his messages in white bubbles on one side, the team's in black ones on
    the other with «10:05 · <name>» under them, internal notes as yellow sticky notes (never sent to him), status lines in
    the middle, all on the soft grey. The newest message is at the bottom and the page opens there; the box to write in sits under the conversation
    like a chat's, with two clearly different modes (a reply he reads, or a note only staff see). Beside it: the store
@@ -229,7 +229,7 @@ function TicketView({ first, embedded, onChanged }: { first: Data; embedded: boo
     void refresh();
     return r.ok && r.data?.result === "ok";
   };
-  /* «إغلاق التذكرة» in the conversation's header (html:1324, 1455): the same status change as the list, closed; the
+  /* «إغلاق التذكرة» in the conversation's header: the same status change as the list, closed; the
      note «أُغلقت التذكرة» shows for a moment (the merchant is told by the server, as with the list) */
   const [details, setDetails] = useState(false);
   const [closedNote, setClosedNote] = useState(false);
@@ -317,10 +317,10 @@ function TicketView({ first, embedded, onChanged }: { first: Data; embedded: boo
     }
     const staffSide = m.author === "staff";
     const who = staffSide ? m.staff?.name ?? t("Bastah team", "فريق بسطة") : merchantName;
-    /* The mock-up's bubbles (css html:330-332): the merchant's white with a thin line at the start, the team's black at
+    /* The mock-up's bubbles: the merchant's white with a thin line at the start, the team's black at
        the end; they pop in. The time sits under the words, with the team member's name after it («10:05 · Zaid»); the
        merchant's name is in the conversation's header, so his bubbles carry only the time. An internal note is the
-       yellow sticky note in the middle (html:336, app/globals.css), never a bubble. */
+       yellow sticky note in the middle (app/globals.css), never a bubble. */
     const bubble = m.internal
       ? "diwan-note self-center max-w-[80%] !px-3.5 !py-2.5"
       : staffSide
@@ -355,7 +355,7 @@ function TicketView({ first, embedded, onChanged }: { first: Data; embedded: boo
     );
   }
 
-  /* the conversation itself, on the mock-up's soft grey (css html:329) */
+  /* the conversation itself, on the mock-up's soft grey */
   const thread = (cls: string) => (
     <div ref={scroller} onScroll={onScroll} className={`diwan-scroll relative flex flex-col gap-3 overflow-y-auto bg-dk-soft px-4 py-5 sm:px-5 ${cls}`}>
       {tk.where && (
@@ -370,7 +370,6 @@ function TicketView({ first, embedded, onChanged }: { first: Data; embedded: boo
   const composer = (
     <Composer
       number={tk.number}
-      merchant={merchantName}
       canned={canned.data?.replies ?? []}
       manage={manage}
       onManage={() => askCanned(() => setManage((v) => !v))}
@@ -388,7 +387,6 @@ function TicketView({ first, embedded, onChanged }: { first: Data; embedded: boo
     </section>
   );
   /* status, priority and who it is assigned to (app extras the mock-up doesn't draw) */
-  // PARITY: use <Gooey> for these three lists once build-shared-2026-12-13 has it
   const selects = (
     <>
       <div>
@@ -434,7 +432,7 @@ function TicketView({ first, embedded, onChanged }: { first: Data; embedded: boo
     document.body,
   );
 
-  /* Inside the Tickets page's split box (the mock-up's .thread, html:1324): a header with the store's initial on the dark
+  /* Inside the Tickets page's split box (the mock-up's .thread): a header with the store's initial on the dark
      tile, the store, «#n · subject» and «إغلاق التذكرة», then the conversation and the one-line reply. The app's extras
      (the store's contact, status, priority, assignee) fold away under «التفاصيل», so the box reads like the mock-up. */
   if (embedded)
@@ -452,7 +450,6 @@ function TicketView({ first, embedded, onChanged }: { first: Data; embedded: boo
             </div>
           </div>
           {closedNote && (
-            // PARITY: use the shared corner toast once build-shared-2026-12-13 has it
             <span role="status" className="text-[12px] font-semibold text-dk-good">{t("Ticket closed", "أُغلقت التذكرة")}</span>
           )}
           <button
@@ -544,7 +541,7 @@ function TicketView({ first, embedded, onChanged }: { first: Data; embedded: boo
    colours, and an internal note all in sticky-note yellow with a lock and a line that says he is not told. The mode stays
    after sending, but each ticket opens in Reply (the view is new per ticket), or on the draft left on it, in the mode it
    was written in. */
-function Composer({ number, canned, manage, onManage, onSent }: { number: number; merchant: string; canned: Canned[]; manage: boolean; onManage: () => void; onSent: () => void }) {
+function Composer({ number, canned, manage, onManage, onSent }: { number: number; canned: Canned[]; manage: boolean; onManage: () => void; onSent: () => void }) {
   const t = useT();
   /* what was typed here before another ticket was opened, in the mode it was typed in (ticketDrafts.ts) */
   const who = useStaff()?.email ?? "";
@@ -676,7 +673,7 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
       on ? "border-amber-500 bg-[#fff6c9] text-amber-900" : "border-dk-line bg-white text-dk-muted hover:border-brand hover:text-dk-ink"
     }`;
 
-  /* The mock-up's composer (html:1324, css html:333-334): one pill «اكتب ردًا واضغط إرسال…» and a black «إرسال»; Enter
+  /* The mock-up's composer: one pill «اكتب ردًا واضغط إرسال…» and a black «إرسال»; Enter
      sends, Shift+Enter starts a new line. The app's extras sit before it as small round buttons: the internal-note lock
      (the field turns sticky-note yellow and the button «حفظ الملاحظة», so a note can't be mistaken for a reply), ready
      answers and pictures. */
@@ -716,7 +713,6 @@ function Composer({ number, canned, manage, onManage, onSent }: { number: number
         {!note && (
           /* ready answers: the round button opens the list (a native one laid over it, for the keyboard and screen
              readers); its last row opens the editor of the ready answers */
-          // PARITY: use <Gooey> for the ready answers once build-shared-2026-12-13 has it
           <span className={ibtn(manage)} title={t("Ready answers", "الردود الجاهزة")}>
             <svg aria-hidden viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
               <path d="M5 5h14v10H9l-4 4V5Z" />

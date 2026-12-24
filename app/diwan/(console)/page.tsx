@@ -27,7 +27,7 @@ type Overview = {
   note: { body: string; created_at: string; author: string | null; store: string | null; shop: string } | null;
 };
 
-/* Diwan's first page, the redesign mock-up's dhome (html:1315-1318): the greeting with the date in the pill, the period
+/* Diwan's first page, the redesign mock-up's dhome: the greeting with the date in the pill, the period
    tabs, three tiles of what waits for the team, the newest stores beside the onboarding funnel (with the latest internal
    note), then the sales across all stores beside the latest tickets. The figures row of before stays at the foot.
    Everything is live from the database: counts and totals only (Diwan never looks at a merchant's products, orders or
@@ -61,7 +61,7 @@ export default function OverviewPage() {
       <Loaded s={s} skeleton={<HomeSkeleton />}>
         {(d) => (
           <div className="space-y-[18px]">
-            {/* what waits for the team (html:1316, 414-419): three tiles in one row, the first dark, each opening its page */}
+            {/* what waits for the team: three tiles in one row, the first dark, each opening its page */}
             <div className="diwan-stagger grid grid-cols-1 gap-3.5 sm:grid-cols-3">
               {[
                 { n: d.waiting.proofs, label: t("Courier proofs to review", "إثباتات توصيل للمراجعة"), href: "/diwan/documents", hot: true },
@@ -82,7 +82,7 @@ export default function OverviewPage() {
             </div>
 
             <div className="diwan-stagger grid grid-cols-1 gap-[18px] xl:grid-cols-12">
-              {/* the newest stores (html:1317): a click on a row opens the store */}
+              {/* the newest stores: a click on a row opens the store */}
               <section className={`${card} min-w-0 xl:col-span-8`}>
                 <div className="mb-3.5 flex items-center justify-between gap-2.5">
                   <h2 className="text-[16px] font-semibold">{t("New stores", "متاجر جديدة")}</h2>
@@ -90,7 +90,7 @@ export default function OverviewPage() {
                 </div>
                 <StoresTable rows={d.newest} onOpen={(id) => router.push(`/diwan/shops/${id}`)} />
               </section>
-              {/* the onboarding funnel (html:1313, 1317) and, under it, the team's latest internal note about a store */}
+              {/* the onboarding funnel and, under it, the team's latest internal note about a store */}
               <section className={`${card} min-w-0 xl:col-span-4`}>
                 <div className="mb-3.5 flex items-center justify-between gap-2.5">
                   <h2 className="text-[16px] font-semibold">{t("Onboarding funnel", "مراحل البدء")}</h2>
@@ -107,7 +107,7 @@ export default function OverviewPage() {
                 )}
               </section>
 
-              {/* sales across all stores (html:1318): the dark patterned card, the total and one bar a day (a month for All) */}
+              {/* sales across all stores: the dark patterned card, the total and one bar a day (a month for All) */}
               <section className="diwan-pattern min-w-0 rounded-[18px] border border-dk-ink bg-dk-ink p-5 text-white xl:col-span-6">
                 <div className="mb-3.5 flex items-center justify-between gap-2.5">
                   <h2 className="text-[16px] font-semibold">{t("Sales across all stores", "مبيعات كل المتاجر")}</h2>
@@ -119,7 +119,7 @@ export default function OverviewPage() {
                 <SalesBars bars={d.sales.bars} unit={d.sales.unit} />
               </section>
 
-              {/* the latest tickets (html:1318): number, subject, status, time ago; a row opens the ticket */}
+              {/* the latest tickets: number, subject, status, time ago; a row opens the ticket */}
               <section className={`${card} min-w-0 xl:col-span-6`}>
                 <div className="mb-3.5 flex items-center justify-between gap-2.5">
                   <h2 className="text-[16px] font-semibold">{t("Latest tickets", "أحدث التذاكر")}</h2>
@@ -174,7 +174,7 @@ export default function OverviewPage() {
   );
 }
 
-/* the sales bars (html:154-160, 1318): one a day (a month for All), the last one Lavender; they grow up one after another */
+/* the sales bars: one a day (a month for All), the last one Lavender; they grow up one after another */
 function SalesBars({ bars, unit }: { bars: Overview["sales"]["bars"]; unit: "day" | "month" }) {
   const t = useT();
   const f = useFmt();
@@ -198,7 +198,7 @@ function SalesBars({ bars, unit }: { bars: Overview["sales"]["bars"]; unit: "day
   );
 }
 
-/* The greeting (html:1315): today's date in the pill, «صباح الخير، <name>» with the name as the accent word, and the
+/* The greeting: today's date in the pill, «صباح الخير، <name>» with the name as the accent word, and the
    line «ما ينتظر الفريق اليوم، بالأرقام فقط.»; the period tabs at the end */
 function Welcome({ tabs }: { tabs: React.ReactNode }) {
   const t = useT();

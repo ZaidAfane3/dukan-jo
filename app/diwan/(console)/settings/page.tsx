@@ -575,7 +575,6 @@ function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
     >
       <div className="flex items-center gap-3">
         <p className="flex-1 text-sm font-semibold">{v.on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
-        {/* PARITY: use <GlassSwitch> (the same switch as the cards around it, until the shared one lands) */}
         <button
           type="button"
           role="switch"
@@ -976,7 +975,6 @@ function OrderArchive({ e }: { e: Entry<"order_archive"> }) {
           <p className="text-sm font-semibold">{t("The archive", "الأرشيف")}</p>
           <p className={`text-xs font-semibold ${on ? "text-success" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
         </div>
-        {/* PARITY: use <GlassSwitch> (the shared glass switch, build-shared branch) */}
         <button
           type="button"
           role="switch"
@@ -1456,7 +1454,7 @@ function ProductAlerts({ e }: { e: Entry<"product_alerts"> }) {
     >
       <div className="flex items-center gap-3">
         <p className="flex-1 text-sm font-semibold">{on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
-        {/* PARITY: use GlassSwitch. A switch, read by screen readers as one */}
+        {/* a switch, read by screen readers as one */}
         <button
           type="button"
           role="switch"
@@ -1540,7 +1538,6 @@ function InfoPagesEditor({ e }: { e: Entry<"info_pages"> }) {
                 <p className="text-sm font-semibold">{r.name}</p>
                 <p className="text-xs text-muted">{r.sub}</p>
               </div>
-              {/* PARITY: use <GlassSwitch> (built on build-shared-2026-12-13); the same switch as invoice printing above */}
               <button
                 type="button"
                 role="switch"
@@ -1640,7 +1637,6 @@ function CampaignOpens({ e }: { e: Entry<"merchant_campaign_opens"> }) {
     >
       <div className="flex items-center gap-3">
         <p className="flex-1 text-sm font-semibold">{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
-        {/* PARITY: use <GlassSwitch> */}
         <button
           type="button"
           role="switch"
@@ -2158,7 +2154,6 @@ function HomeOptions({ e }: { e: Entry<"home_options"> }) {
             <span className="block text-xs text-muted">{r.sub}</span>
             <span className={`text-xs font-semibold ${v[r.k] ? "text-success" : "text-muted"}`}>{v[r.k] ? t("On", "مفعّل") : t("Off", "متوقف")}</span>
           </span>
-          {/* PARITY: use <GlassSwitch> */}
           <button
             type="button"
             role="switch"
@@ -2179,7 +2174,6 @@ function HomeOptions({ e }: { e: Entry<"home_options"> }) {
 /* ---------------- what stores send their customers ---------------- */
 
 /* one on/off switch with its name and a line under it, read by screen readers as a switch */
-// PARITY: use GlassSwitch (the shared switch being built on build-shared-2026-12-13); this is the page's current switch
 function SwitchRow({ id, on, onChange, title, sub }: { id: string; on: boolean; onChange: (v: boolean) => void; title: string; sub: string }) {
   const t = useT();
   return (
@@ -2321,7 +2315,6 @@ function ReportsSwitches({ e }: { e: Entry<"reports_features"> }) {
               <p className="text-xs text-muted">{sub}</p>
               <p className={`mt-1 text-xs font-semibold ${on ? "text-success" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
             </div>
-            {/* PARITY: use GlassSwitch */}
             <button
               type="button"
               role="switch"

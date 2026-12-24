@@ -19,9 +19,9 @@ import { Empty, send, StaffContext, useT } from "./ui";
 
 export type ShellStaff = { name: string; email: string; role: Role };
 
-/* Diwan's look follows the redesign mock-up (work-in-progress-dashboard-diwan.html, 13 Dec 2026): a white page under a
-   white sidebar with thin Silver lines, Dark words, and purple only for what is chosen. The sidebar is one flat list
-   (html:1190), the top bar has the trail, search, help, the bell and «إعلان جديد» (html:1191). */
+/* Diwan's look follows the redesign mock-up (13 Dec 2026): a white page under a
+   white sidebar with thin Silver lines, Dark words, and purple only for what is chosen. The sidebar is one flat list,
+   the top bar has the trail, search, help, the bell and «إعلان جديد». */
 /** The sign-in page's paper (app/diwan/login): a warm off-white. The console itself is white, as the mock-up. */
 export const PAPER = "bg-page";
 
@@ -60,15 +60,15 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
     window.location.href = "/diwan/login";
   };
 
-  /* The fold button makes the sidebar slim (icons only), to give the page more room. Every visit starts with it open (the
-     mock-up, sidebar-fold.js: nothing is remembered); it slides only when someone asks for it. */
+  /* The fold button makes the sidebar slim (icons only), to give the page more room. Every visit starts with it open
+     (nothing is remembered); it slides only when someone asks for it. */
   const [rail, setRail] = useState(false);
   const railWord = rail ? t("Open the sidebar", "افتح القائمة") : t("Fold the sidebar", "اطوِ القائمة");
 
   const groups = (Object.keys(NAV_GROUPS) as NavGroup[]).filter((g) => items.some((i) => i.group === g));
 
   /* a page in the menu: its two-tone icon and name; the chosen one on the Lavender wash with a thin Lavender bar on the
-     sidebar's edge (html:59-60). Slim: the icon only, the name in the tooltip and for screen readers, the red number as a
+     sidebar's edge. Slim: the icon only, the name in the tooltip and for screen readers, the red number as a
      dot-sized badge on the icon's corner. */
   const link = (i: (typeof items)[number], slim = false) => {
     const on = active(i.href);
@@ -99,7 +99,7 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
     );
   };
 
-  /* The menu: Overview alone at the top, then every section always open under its small grey name (html:55, 1190). Slim:
+  /* The menu: Overview alone at the top, then every section always open under its small grey name. Slim:
      the section names go and only the icons stay. */
   const nav = (slim: boolean) => (
     <nav className="flex flex-col gap-[3px]" aria-label={t("Diwan menu", "قائمة الديوان")}>
@@ -136,8 +136,8 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
     </Link>
   );
 
-  /* the sidebar's foot (html:1190 .side-foot): who is signed in, a round initial, the name and the email (no role: Diwan
-     has no roles, the owner's decision of 19 Nov), and the way out; under a line, the fold button (sidebar-fold.js) */
+  /* the sidebar's foot: who is signed in, a round initial, the name and the email (no role: Diwan
+     has no roles, the owner's decision of 19 Nov), and the way out; under a line, the fold button */
   const foot = (slim: boolean, fold: boolean) => (
     <div className="mt-auto pt-3">
       <div className={`flex items-center gap-2.5 border-t border-dk-line pt-3 text-[13px] ${slim ? "flex-col" : ""}`}>
@@ -245,7 +245,7 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
 
 type News = { href: string; label: string; n: number; icon: import("../dash/Icon").DkIconName };
 
-/* The top bar (html:75-90, 1191): the trail «ديوان / <page>», the search pill with «Ctrl K», help, the bell (a red dot
+/* The top bar: the trail «ديوان / <page>», the search pill with «Ctrl K», help, the bell (a red dot
    when something is new, and it rings when the pointer comes over it) and «إعلان جديد». The language button stays at
    the end (the mock-up has its own review bar for that). */
 function TopBar({ pageName, menuButton, news, canAnnounce }: { pageName: string; menuButton: React.ReactNode; news: News[]; canAnnounce: boolean }) {
@@ -335,7 +335,7 @@ function TopBar({ pageName, menuButton, news, canAnnounce }: { pageName: string;
   );
 }
 
-/* The search pill (html:1191, 1651-1677): «ابحث عن متجر أو تذكرة…» with «Ctrl K». Typing offers the menu's pages that
+/* The search pill: «ابحث عن متجر أو تذكرة…» with «Ctrl K». Typing offers the menu's pages that
    match, a ticket by its number, and a search of the stores and of the tickets; Enter takes the first. It widens while
    in use. */
 function TopSearch() {

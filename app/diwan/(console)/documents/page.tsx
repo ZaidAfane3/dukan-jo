@@ -81,7 +81,7 @@ export default function DocumentsPage() {
 
   return (
     <div>
-      {/* the mock-up's heading (html:1327): «مستندات للمراجعة», no line under it */}
+      {/* the mock-up's heading: «مستندات للمراجعة», no line under it */}
       <PageHead
         title={t("Documents", "المستندات")}
         headline={
@@ -112,7 +112,6 @@ export default function DocumentsPage() {
           </button>
         ))}
       >
-        {/* PARITY: use <Gooey> (wip/gooey.js) */}
         <select className={`${field} sm:max-w-xs`} value={kind} onChange={(e) => setKind(e.target.value)} aria-label={t("Kind", "النوع")}>
           <option value="">{t("Every kind", "كل الأنواع")}</option>
           {(["courier_proof", "commercial_registration", "other"] as Kind[]).map((k) => (
@@ -136,7 +135,7 @@ export default function DocumentsPage() {
               sub={t("Stores send these when they add their own delivery partner.", "ترسلها المتاجر عند إضافة جهة التوصيل الخاصة بها.")}
             />
           ) : (
-            /* one table, as the mock-up (html:1327): «المتجر / المستند / الحالة / عرض →». A click on a row opens the
+            /* one table, as the mock-up: «المتجر / المستند / الحالة / عرض →». A click on a row opens the
                document's details and «قبول / رفض» under it; the link named in the address (#doc-<id>) starts open. */
             <>
             <div className={`${card} overflow-x-auto p-0`}>
@@ -354,7 +353,7 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
         </form>
       ) : (
         <div className="mt-4 flex flex-wrap gap-2 border-t border-dk-line pt-4">
-          {/* approve is the mock-up's green pill, reject its pale-red one (html:94-97) */}
+          {/* approve is the mock-up's green pill, reject its pale-red one */}
           <Btn kind="good" onClick={() => { setNext("approved"); setNote(""); }}>{t("Approve", "قبول")}</Btn>
           <Btn kind="danger" onClick={() => { setNext("rejected"); setNote(""); }}>{t("Reject", "رفض")}</Btn>
         </div>

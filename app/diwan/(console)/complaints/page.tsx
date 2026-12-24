@@ -41,7 +41,7 @@ type Row = {
 /* rows: the reports loaded so far ("Load more" asks for the ones before the last, next) */
 type Data = { counts: Partial<Record<Status, number>>; rows: Row[]; next: string | null };
 
-/* the mock-up's pills (html:1326): Lavender wash for new, pale yellow while it is followed up; closed is grey */
+/* the mock-up's pills: Lavender wash for new, pale yellow while it is followed up; closed is grey */
 const tone: Record<Status, Tone> = { new: "primary", checking: "amber", closed: "grey" };
 const FILTERS = ["open", "new", "checking", "closed", "all"] as const;
 /* the tab and filters, kept in the address so Back from a store brings the list back as it was */
@@ -70,7 +70,7 @@ export default function ComplaintsPage() {
 
   return (
     <div>
-      {/* the mock-up's heading (html:1326): «بلاغات من العملاء» with its accent, and the short line under it */}
+      {/* the mock-up's heading: «بلاغات من العملاء» with its accent, and the short line under it */}
       <PageHead
         title={t("Store reports", "بلاغات المتاجر")}
         headline={
@@ -103,7 +103,6 @@ export default function ComplaintsPage() {
           </button>
         ))}
       >
-        {/* PARITY: use <Gooey> for both lists (wip/gooey.js) */}
         <div className="grid gap-2 sm:grid-cols-2">
           <select className={field} value={reason} onChange={(e) => setReason(e.target.value)} aria-label={t("Reason", "السبب")}>
             <option value="">{t("Every reason", "كل الأسباب")}</option>
@@ -136,7 +135,7 @@ export default function ComplaintsPage() {
   );
 }
 
-/* The reports in one table, as the mock-up (html:1326): «المتجر / السبب / الحالة / متى», the day as «اليوم» / «أمس».
+/* The reports in one table, as the mock-up: «المتجر / السبب / الحالة / متى», the day as «اليوم» / «أمس».
    A click on a row opens it under itself: what was written, who sent it, the store's own link (suspending is done
    there) and the handling (status and staff notes), one report at a time. */
 function ReportTable({ reports, statusName, onDone }: { reports: Row[]; statusName: (x: Status) => string; onDone: () => void }) {
@@ -276,7 +275,6 @@ function ReportForm({ row, statusName, onClose, onDone }: { row: Row; statusName
       <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
         <div>
           <label htmlFor={`rs-${row.id}`} className="mb-1.5 block text-sm font-medium">{t("Status", "الحالة")}</label>
-          {/* PARITY: use <Gooey> (wip/gooey.js) */}
           <select id={`rs-${row.id}`} className={field} value={status} onChange={(e) => setStatus(e.target.value as Status)}>
             {(["new", "checking", "closed"] as Status[]).map((x) => (
               <option key={x} value={x}>{statusName(x)}</option>

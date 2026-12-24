@@ -7,7 +7,7 @@ import { NotesSkeleton } from "./skeletons";
 import { useUnsaved } from "./useUnsaved";
 import { STAFF_TEXT } from "../limits";
 
-/* The team's internal notes about one store (the redesign mock-up's store panel, html:1423 «ملاحظات داخلية»): each a
+/* The team's internal notes about one store («ملاحظات داخلية»): each a
    yellow sticky note with its writer's name after a dash («— رما»), newest first (50 at a time, then «عرض المزيد» /
    "Load more", as Diwan's other long lists), and a box to add one. Only Diwan reads
    them; the merchant never does (app/api/diwan/shops/[id]/notes). A note is written once and stays, like a ticket's
@@ -17,7 +17,7 @@ type Note = { id: string; body: string; created_at: string; author: string | nul
 
 const MAX = STAFF_TEXT.shopNote;
 
-/** One sticky note, the mock-up's .note (html:336): pale yellow paper, dark yellow words, a soft shadow, tilted a little */
+/** One sticky note, the mock-up's .note: pale yellow paper, dark yellow words, a soft shadow, tilted a little */
 export function StickyNote({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
     <div className={`diwan-note ${className}`}>

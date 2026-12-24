@@ -1,6 +1,6 @@
-/* Diwan has no roles: every staff member is an owner and may do everything. The Support and Marketing roles were removed
-   on 2026-11-19; a database that still has them is moved to owner by server/schema.ts, and the server treats every staff
-   member as an owner whatever is stored (server/staff.ts). The permission names stay on the routes and the menu as a
+/* Diwan has no roles: every staff member is an owner and may do everything. A database that still has the old roles is
+   moved to owner by server/schema.ts, and the server treats every staff member as an owner whatever is stored
+   (server/staff.ts). The permission names stay on the routes and the menu as a
    label of what each one is for; `can` answers yes for everyone who is signed in. */
 
 export type Role = "owner";

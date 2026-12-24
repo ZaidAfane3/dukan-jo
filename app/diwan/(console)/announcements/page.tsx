@@ -24,7 +24,7 @@ import { STAFF_TEXT } from "@/components/limits";
    merchants' bell (and as a banner on their home page when asked) between a start and an optional end. "Read by" counts
    the shops that opened or dismissed it. Ended ones are kept, under "Past", with who ended them, and can be started again.
    Everything here is live from the database; every change is in the activity log.
-   The page follows the redesign mock-up (V.announcements, html:1331): the editor is always open at the top, the form on
+   The page follows the redesign mock-up (V.announcements): the editor is always open at the top, the form on
    one side and «هكذا يراها التاجر:» on the other (one bell card that changes as you type), with «نشر» and «حفظ كمسودة».
    A draft is saved for later and never reaches a merchant (server/announce.ts FOR_ACCOUNT). The lists of what is live,
    scheduled, a draft or past follow under it (an app extra the mock-up does not draw). */
@@ -382,7 +382,7 @@ function Editor({ form, setForm, onSaved, onGone, onLoad }: {
   const published = !!form.id && !form.draft;
   return (
     <form ref={hold} onSubmit={(e) => void save(e)} className="mb-8 grid gap-[18px] xl:grid-cols-2">
-      {/* the form (html:1331 card span-6) */}
+      {/* the form */}
       <section className={`${card} min-w-0 space-y-4`}>
           {form.id && <h2 className="text-[16px] font-semibold">{form.draft ? t("Edit draft", "تعديل المسودة") : t("Edit announcement", "تعديل الإعلان")}</h2>}
           {/* both languages, the staff member's own first (the mock-up draws one language only) */}
@@ -408,7 +408,6 @@ function Editor({ form, setForm, onSaved, onGone, onLoad }: {
             <WhenBox id="ea" label={t("Ends (optional)", "ينتهي (اختياري)")} value={form.endsAt} onChange={(v) => set("endsAt", v)} />
           </div>
           <label className="flex items-center gap-2 text-sm font-semibold">
-            {/* PARITY: use <GlassCheck> */}
             <input type="checkbox" checked={form.banner} onChange={(e) => set("banner", e.target.checked)} />
             {t("Also show as a banner on their home page", "أظهره أيضًا كشريط في صفحتهم الرئيسية")}
           </label>
@@ -416,7 +415,7 @@ function Editor({ form, setForm, onSaved, onGone, onLoad }: {
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
           {gone && <DeletedMeanwhile />}
           {newer && <p><ChangedMeanwhile onLoad={() => onLoad(newer)} /></p>}
-          {/* «نشر» black, «حفظ كمسودة» white with a line (html:1331). One already published can't go back to a draft. */}
+          {/* «نشر» black, «حفظ كمسودة» white with a line. One already published can't go back to a draft. */}
           <div className="flex flex-wrap gap-2">
             <SaveBtn type="submit" state={saving.state} disabled={busy && saving.state === "idle"}>{published ? t("Save changes", "حفظ التعديلات") : t("Publish", "نشر")}</SaveBtn>
             {!published && (
@@ -429,7 +428,7 @@ function Editor({ form, setForm, onSaved, onGone, onLoad }: {
       </section>
 
       <div className="min-w-0 space-y-[18px] xl:sticky xl:top-20 xl:self-start">
-        {/* «هكذا يراها التاجر:» (html:1331, 1414): the soft card with one white bell card, changing as you type */}
+        {/* «هكذا يراها التاجر:»: the soft card with one white bell card, changing as you type */}
         <section className="rounded-[18px] bg-dk-soft p-5" aria-live="polite">
           <p className="mb-2.5 text-[12px] text-dk-muted">{t("How merchants see it:", "هكذا يراها التاجر:")}</p>
           <div dir={L === "ar" ? "rtl" : "ltr"} lang={L} className="max-w-[360px] rounded-[16px] bg-white p-4 shadow-[var(--dk-shadow)]">

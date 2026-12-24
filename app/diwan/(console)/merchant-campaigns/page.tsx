@@ -28,7 +28,7 @@ import { wholePercent } from "@/components/storeNumbers";
    copied into a new draft. A third tab shows the page the emails' "Stop" link opens: how many merchants paused or
    stopped these emails and why (counts only), and its message, which can be changed here. Numbers only: never a
    merchant's address. Every change is in the staff log.
-   The lists are the redesign mock-up's table (V.mcampaigns, html:1334): «الحملة / المستلمون / فتح», the open rate from
+   The lists are the redesign mock-up's table (V.mcampaigns): «الحملة / المستلمون / فتح», the open rate from
    the emails' open picture (server/merchantCampaigns.ts "opens"; «—» while nothing is known, or for a campaign that
    doesn't count opens). The status, numbers and buttons of before sit in the campaign's cell and at the row's end. */
 

@@ -14,12 +14,12 @@ const W: Record<string, [en: string, ar: string]> = {
   "staff.login_failed": ["Sign-in failed", "فشل تسجيل الدخول"],
   "staff.code_failed": ["Wrong 2-step code", "رمز تحقق خاطئ"],
   "staff.confirm_failed": ["Wrong password for a staff change", "كلمة مرور خاطئة لتغيير في الفريق"],
-  /* the emailed sign-in code (since 2026-11-22) */
+  /* the emailed sign-in code */
   "staff.email_confirmed": ["Confirmed their email with a sign-in code", "أكّد بريده برمز الدخول"],
   "staff.email_changed": ["Changed their email", "غيّر بريده الإلكتروني"],
   "staff.2step_on": ["Turned on 2-step sign-in", "فعّل التحقق بخطوتين"],
   "staff.password_changed": ["Changed their password", "غيّر كلمة المرور"],
-  /* remembered browsers (since 2026-11-22): a sign-in there says so in its details (server/activityDetail.ts) */
+  /* remembered browsers: a sign-in there says so in its details (server/activityDetail.ts) */
   "staff.devices_forgotten": ["Made their other browsers ask for a code again", "جعل متصفحاته الأخرى تطلب الرمز من جديد"],
   "staff.setup": ["Created the first owner", "أنشأ المالك الأول"],
   "staff.setup_wrong_key": ["Wrong setup key", "مفتاح إعداد خاطئ"],
@@ -44,12 +44,12 @@ const W: Record<string, [en: string, ar: string]> = {
   "shop.totp.off": ["Turned off a merchant's 2-step sign-in", "أوقف التحقق بخطوتين لتاجر"],
   /* "Show contacts" (security F08): a merchant's email and mobile shown, after the staff member's password */
   "shop.contacts": ["Looked at a merchant's email and mobile", "اطّلع على بريد تاجر وجواله"],
-  /* no longer written ("Log in as merchant" was removed on 2026-11-16); kept so older log lines still read in words */
+  /* no longer written; kept so older log lines still read in words */
   "shop.impersonate.start": ["Opened a store as its merchant", "دخل متجرًا كتاجر"],
   "shop.impersonate.end": ["Left a store opened as its merchant", "خرج من متجر دخله كتاجر"],
   "shops.export": ["Exported the store list", "صدّر قائمة المتاجر"],
   "payments.export": ["Exported payments", "صدّر المدفوعات"],
-  /* no longer written either (the subscriptions list is gone); kept for older log lines */
+  /* no longer written either; kept for older log lines */
   "subscriptions.export": ["Exported subscriptions", "صدّر الاشتراكات"],
   /* support */
   "ticket.reply": ["Replied to a ticket", "ردّ على تذكرة"],
@@ -89,8 +89,7 @@ const W: Record<string, [en: string, ar: string]> = {
   "page.edit": ["Edited a page", "عدّل صفحة"],
   "page.status": ["Changed a page's status", "غيّر حالة صفحة"],
   "page.delete": ["Deleted a page", "حذف صفحة"],
-  /* Diwan's Website page was removed on 2026-11-16 (the website's copy now lives in code), so nothing writes these two
-     any more. They stay so that the older lines in the activity log still read in plain words. */
+  /* no longer written (the website's copy lives in code); kept so older log lines still read in words */
   "website.change": ["Changed the website", "عدّل الموقع"],
   "website.reset": ["Reset part of the website", "أعاد جزءًا من الموقع لأصله"],
   /* theme store */
@@ -114,7 +113,7 @@ const W: Record<string, [en: string, ar: string]> = {
   "flag.add": ["Added a feature flag", "أضاف ميزة"],
   "flag.change": ["Changed a feature flag", "عدّل ميزة"],
   "flag.remove": ["Removed a feature flag", "أزال ميزة"],
-  /* the old plans table is gone (2026-11-16): these are no longer written, kept so older log lines still read in words */
+  /* no longer written; kept so older log lines still read in words */
   "plan.create": ["Created a plan", "أنشأ باقة"],
   "plan.update": ["Changed a plan", "عدّل باقة"],
   "plan.delete": ["Deleted a plan", "حذف باقة"],
@@ -127,8 +126,7 @@ export const actionWords = (t: (en: string, ar: string) => string, action: strin
 };
 
 /* Each platform setting's name (the target of a "settings.change" line), in the same words as its card on Diwan's
-   Settings page (or its own page: Bastah Ship). The keys no longer used stay here too, so their old lines still read
-   (components/diwan/platformSettings.ts says why each went). */
+   Settings page (or its own page: Bastah Ship). The keys no longer used stay here too, so their old lines still read. */
 const SETTING: Record<string, [en: string, ar: string]> = {
   payment_methods: ["Payment methods", "طرق الدفع"],
   dukkan_ship: ["Bastah Ship", "شحن بسطة"],
@@ -231,8 +229,6 @@ export const settingPartWords = (t: (en: string, ar: string) => string, key: str
   const w = SETTING_PART[key]?.[part] ?? (part === "on" ? (["the switch", "التشغيل"] as const) : null);
   return w ? t(w[0], w[1]) : t("other details", "تفاصيل أخرى");
 };
-/** Whether a part of a setting has words of its own (for the test) */
-export const settingPartKnown = (key: string, part: string) => part === "on" || !!SETTING_PART[key]?.[part];
 
 /* A document's kind, in the same words as the cards on Diwan's Documents page, so a log line and its card match */
 const DOCUMENT_KIND: Record<string, [en: string, ar: string]> = {

@@ -93,7 +93,7 @@ export default function StaffPage() {
 
   return (
     <div>
-      {/* the mock-up's heading (html:1337): «فريق ديوان», no line, and the black «+ عضو جديد» */}
+      {/* the mock-up's heading: «فريق ديوان», no line, and the black «+ عضو جديد» */}
       <PageHead
         title={t("Staff", "الفريق")}
         headline={
@@ -187,7 +187,7 @@ export default function StaffPage() {
       <Loaded s={s} skeleton={<StaffSkeleton />}>
         {(d) => (
           <>
-            {/* one card per member, four in a row (the mock-up, html:1337): the initial in a round circle, the name, then what
+            {/* one card per member, four in a row (the mock-up): the initial in a round circle, the name, then what
                 the app adds: the email, access, whether the email is confirmed, the last sign-in and the buttons. No role and
                 no 2-step pill: Diwan has no roles (19 Nov) and staff 2-step is off (23 Nov), so the owner decides those. */}
             {d.staff.length === 0 && <Empty title={t("No staff yet.", "لا يوجد فريق بعد.")} />}

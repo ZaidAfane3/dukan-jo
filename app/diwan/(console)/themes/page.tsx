@@ -62,7 +62,7 @@ function entryOf(row: ListingRow): Entry | null {
   return code ? { row, theme: withListing(code, row) } : null;
 }
 
-/* all: every theme in one grid, the free designs too (the redesign mock-up, html:1335); live / hidden: the store's two
+/* all: every theme in one grid, the free designs too (the redesign mock-up); live / hidden: the store's two
    lists, with the free designs in their own section under them (kept from before) */
 type Filter = "all" | "live" | "hidden";
 /* the tab, kept in the address (?show=hidden) so Back brings the list back as it was */
@@ -79,7 +79,7 @@ export default function ThemesPage() {
   useListScroll(s);
   return (
     <div>
-      {/* the mock-up's heading (html:1335): «ثيمات بسطة», no line, and the black «+ ثيم جديد» */}
+      {/* the mock-up's heading: «ثيمات بسطة», no line, and the black «+ ثيم جديد» */}
       <PageHead
         title={t("Themes", "الثيمات")}
         headline={
@@ -100,7 +100,6 @@ export default function ThemesPage() {
           return (
             <div className="space-y-10">
               <section>
-                {/* PARITY: use <Pill> (wip/pill-nav.js) */}
                 <div className="mb-3 flex flex-wrap gap-2" role="tablist">
                   {(["all", "live", "hidden"] as Filter[]).map((f) => (
                     <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)} className={chip(filter === f)}>
@@ -109,7 +108,7 @@ export default function ThemesPage() {
                   ))}
                 </div>
                 {filter === "all" ? (
-                  /* one grid of every theme, at least 260px each (html:1335) */
+                  /* one grid of every theme, at least 260px each */
                   <div className="diwan-stagger grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
                     {shown.map((e) => <ThemeCard key={e.row.id} theme={e.theme} row={e.row} nums={d.nums[e.row.id] ?? noNums} onOpen={() => setOpenId(e.row.id)} />)}
                     {FREE.map((th) => <ThemeCard key={th.id} theme={th} nums={d.nums[th.id] ?? noNums} onOpen={() => setOpenId(th.id)} />)}
@@ -176,7 +175,7 @@ function Steps() {
   );
 }
 
-/* A theme's card, the mock-up's theme card (html:318-322, 1297): a 4:3 picture with 18px corners that zooms a little under
+/* A theme's card, the mock-up's theme card: a 4:3 picture with 18px corners that zooms a little under
    the pointer, and a dark glass caption over its foot with the name, the price («19.99 د.أ» or «مجاني») and «→». The
    picture is the theme's own live store (real, not a sketch). Under the card, what the app adds: its state, featured,
    made in Diwan, and its numbers. */

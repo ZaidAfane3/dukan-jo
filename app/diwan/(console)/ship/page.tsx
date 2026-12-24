@@ -542,7 +542,6 @@ const okTime = (v: string) => lineLength(v) > 0 && lineLength(v) <= LIMITS.shipT
 const CUTOFFS = [10, 11, 12, 13, 14, 15, 16];
 
 /** A switch, read by screen readers as one (the ways to pay on the settings page use the same) */
-// PARITY: use GlassSwitch (the mock-up's Liquid Glass switch, from build-shared)
 function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (v: boolean) => void }) {
   return (
     <button
@@ -615,7 +614,6 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
       base.current = draftOf(v.levels, v.price);
       setDraft((cur) => keepNewer(cur, sent, draftOf(v.levels, v.price)));
       setLogged(dateText(Date.now(), "en", "time24"));
-      /* PARITY: use toast (the mock-up's corner toast «تم الحفظ» · «سرعات التوصيل» / "Saved" · "Delivery speeds") */
     });
   };
   const label = "grid gap-1.5 text-[11.5px] font-semibold text-muted";

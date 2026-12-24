@@ -290,7 +290,7 @@ export function ShopAndOwner({ id, shop, owner, number, className = "", truncate
   );
 }
 
-/** A theme's name in the page's language (the Stores list's «الثيم» column, the mock-up html:1312): Bastah's built-in
+/** A theme's name in the page's language (the Stores list's «الثيم» column, the mock-up): Bastah's built-in
     themes by their own names, a theme made in Diwan by its theme-store name, else its code name */
 export function themeNameOf(t: (en: string, ar: string) => string, id: string | null | undefined, catalogName?: { en?: string; ar?: string } | null): string {
   if (!id) return "-";

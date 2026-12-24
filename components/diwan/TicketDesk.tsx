@@ -12,7 +12,7 @@ import { ChatPaneSkeleton, TicketListSkeleton } from "./skeletons";
 import { FilterBar } from "./Filters";
 import { oneOf, shaped, typedText, useListScroll, useListState } from "./useListState";
 
-/* Support tickets as the redesign mock-up's V.tickets (html:1323-1324, css html:323-336): one white box split in two,
+/* Support tickets as the redesign mock-up's V.tickets: one white box split in two,
    the tickets on one side (320px) and the chosen one's conversation beside it, so the team answers one after another
    without leaving the list. The app's tabs, search and filters stay above the box (they are extras the mock-up doesn't
    draw). The chosen ticket is in the address: /diwan/tickets?t=<n> while choosing in the list (the path stays the same,
@@ -119,7 +119,6 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
       {/* the status tabs at the start of the row, the search and filters at its end (FilterBar) */}
       <FilterBar
         tabs={
-          // PARITY: use <Pill> (the gliding pill) around this chip row once build-shared-2026-12-13 has it
           <div role="tablist" className="flex flex-wrap gap-2">
             {tabs.map((x) => (
               <button key={x.key || "all"} role="tab" aria-selected={filters.status === x.key} onClick={() => set("status", x.key)} className={chip(filters.status === x.key)}>
@@ -143,7 +142,6 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
           </form>
         }
       >
-        {/* PARITY: use <Gooey> for these three lists once build-shared-2026-12-13 has it */}
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
             <label className={label} htmlFor="tp">{t("Priority", "الأولوية")}</label>
@@ -172,7 +170,7 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
         </div>
       </FilterBar>
 
-      {/* the split box (css html:323): the list beside the conversation; one column under 1100px wide (html:423) */}
+      {/* the split box: the list beside the conversation; one column under 1100px wide */}
       <div className="grid min-h-[560px] overflow-hidden rounded-[18px] border border-dk-line bg-white min-[1100px]:h-[max(560px,min(760px,calc(100dvh-300px)))] min-[1100px]:grid-cols-[320px_minmax(0,1fr)]">
         <div className="diwan-scroll min-h-0 overflow-y-auto border-dk-line max-[1099px]:max-h-[340px] max-[1099px]:border-b min-[1100px]:border-e" aria-label={t("Tickets", "التذاكر")}>
           <Loaded s={s} skeleton={<TicketListSkeleton />}>
@@ -211,7 +209,7 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
   );
 }
 
-/* one ticket in the list (html:1323): the store in bold with the time since its last activity, the subject, the status
+/* one ticket in the list: the store in bold with the time since its last activity, the subject, the status
    pill and the number; the chosen one on the Lavender wash. Urgent and high priority add their pill (an app extra). The
    link replaces the address (the same page, a new ?t=) and keeps the window where it is. */
 function Row({ r, on, href }: { r: TicketRow; on: boolean; href: string }) {

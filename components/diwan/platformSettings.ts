@@ -209,7 +209,7 @@ export type PlatformSettings = {
      change here also applies to the links already sent. */
   invoice_emails: { on: boolean; days: number };
   /* whether a merchant's dashboard pops up «طلب جديد #n» in the corner when a customer's order arrives while it is open
-     (components/dash/Toast.tsx, mock-up html:199-210). Off: the order still reaches the bell and the Orders page, with no
+     (components/dash/Toast.tsx). Off: the order still reaches the bell and the Orders page, with no
      pop-up. Owner's rule (13 Dec 2026): every new feature can be switched on and off in Diwan. Starts on. */
   new_order_popup: { on: boolean };
   home_options: HomeOptions;
@@ -219,10 +219,9 @@ export type PlatformSettings = {
   product_alerts: { on: boolean };
   cart_reminders: CartReminders;
   /* the QR code card on the merchant's Store link page (its logo switch, black or purple, PNG / SVG download). Off: the
-     card is gone from the page, and the store's QR choices ("seen-store-qr") are refused by app/api/store */
+     card is gone from the page, and the store's QR choices ("seen-store-qr") are refused by server/store/rules/settings.ts */
   store_qr: { on: boolean };
-  /* whether Bastah's own campaigns to merchants count how many were opened (Diwan's «فتح» column, the redesign mock-up
-     html:1334): a tiny picture in each email reports one open per merchant, counted only, never shown as who. Off: no
+  /* whether Bastah's own campaigns to merchants count how many were opened (Diwan's «فتح» column): a tiny picture in each email reports one open per merchant, counted only, never shown as who. Off: no
      new campaign carries the picture and opens that come in are not counted. Starts on. */
   merchant_campaign_opens: { on: boolean };
   /* whether a store opens to customers by itself when its merchant finishes the setup (the designer's first save). Off
@@ -301,11 +300,9 @@ export const HEARD_RESERVED = ["other", "skip"] as const;
 export const okHeardId = (id: unknown): id is string => typeof id === "string" && /^[a-z0-9-]{1,24}$/.test(id) && !(HEARD_RESERVED as readonly string[]).includes(id);
 export type SettingKey = keyof PlatformSettings;
 
-/* Bastah once sold domains, with a "domain_prices" setting; it no longer does, so that key is gone from here (a merchant
-   may connect a domain he already owns since 16 Dec 2026: custom_domains, a switch only; buying one comes later). The same goes for "trial_days": Bastah has no free trial (its plans came back on 22 Dec 2026: "plans").
-   Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
-   names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
-   (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
+/* A row still saved under a key that is not here ("domain_prices", "trial_days", "shipping_companies", "default_themes",
+   "seo_defaults") is never read, sent or shown; the free themes and the search engine defaults are set in the code
+   (components/platformDefaults.ts). */
 export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "bastah_card", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "order_returns", "discount_features", "merchant_campaign_opens", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "coupon_guesses", "campaign_limits", "sales_tax", "plans"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send

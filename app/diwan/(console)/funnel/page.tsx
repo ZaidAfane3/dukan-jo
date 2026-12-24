@@ -12,7 +12,7 @@ type Heard = { on: boolean; choices: { id: string; label: { en: string; ar: stri
 type Funnel = { period: string; signed_up: number; setup: number; product: number; published: number; ordered: number; heard: Heard };
 
 /* How far new shops get: of the shops that signed up in the period, how many reached each step. The redesign mock-up's
-   funnel (html:1313, 1330): one card (760px at most) of bars that get shorter step by step, the number inside, the step's
+   funnel: one card (760px at most) of bars that get shorter step by step, the number inside, the step's
    name beside it, filling in one after another (the same bars as on Overview, components/diwan/overviewBits.tsx). Kept
    from before, under the card: the period list, each step's share and drop-off, and the footnote. */
 export default function FunnelPage() {
@@ -35,7 +35,6 @@ export default function FunnelPage() {
         }
         sub={periodLine}
         actions={
-          /* PARITY: use <Gooey> (wip/gooey.js) */
           <Select
             label={t("Period", "الفترة")}
             value={period}
