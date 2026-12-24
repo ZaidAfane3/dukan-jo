@@ -26,17 +26,17 @@ export function designLanguage(design: unknown): StoreLanguage {
   return h.showLanguage === true ? "both" : "ar";
 }
 
-/** The language the designer's draft («seen-design-draft») keeps, or null when it keeps none: its design's choice, else
-    (a store with no design made yet) the language picked in the setup alone, `language`, which the designer puts on the
-    design it makes (storefront/storeLanguageNow.ts saveMyStoreLanguage, storage.ts pendingDraftLanguage) */
+/** The language the draft («seen-design-draft», store/design.ts DraftValue) keeps for a store not live yet, or null when
+    it keeps none: its kept design's choice, else (no design made yet) the one picked in the setup alone, `language`,
+    which the designer puts on the design it makes (storage.ts pendingDraftLanguage). His unsaved `work` is never asked. */
 export function draftLanguage(draft: unknown): StoreLanguage | null {
-  if (!draft || typeof draft !== "object" || Array.isArray(draft)) return null;
-  const d = draft as { config?: unknown; language?: unknown };
-  if (d.config && typeof d.config === "object" && !Array.isArray(d.config)) return designLanguage(d.config);
-  return isStoreLanguage(d.language) ? d.language : null;
+  const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+  if (!isObj(draft)) return null;
+  if (isObj(draft.kept) && isObj(draft.kept.config)) return designLanguage(draft.kept.config);
+  return isStoreLanguage(draft.language) ? draft.language : null;
 }
 
-/** The language a store's design chose, whatever Diwan has on: one rule for the merchant's pages (his browser's copy,
+/** The language a store's design chose, whatever Diwan has on: one rule for the merchant's pages (what they have of it,
     storefront/storeLanguageNow.ts) and the server (its copy, server/storeEnglish.ts storeLangOf), so both say the same
     before launch too. The store's own design once it has one (`published`; undefined when it has none: a store not live
     yet), else the designer's draft, where a store not live yet keeps its design (draftLanguage), else Arabic only. */

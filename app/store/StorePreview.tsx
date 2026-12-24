@@ -72,6 +72,10 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   /* his store's own words and choices, in his preview and on his own store */
   const mine = preview || own;
   const setup = useKind("setup", mine);
+  /* his own design, pages and saved themes, as saved */
+  const his = !staffStorePage();
+  const [design, draft, pages, themes] = [useKind("design", his), useKind("draft", his), useKind("pages", his), useKind("themes", his)];
+  const known = !his || [design, draft, pages, themes].every((x) => x.state !== "loading");
   const shut = own && pause.value.on;
   const paused = shut && !pause.value.ready;
   /* closed since its setup ended and never opened yet (maintenance.ts `ready`): visitors get "coming soon", not the
@@ -169,6 +173,9 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
       return;
     }
     /* /store?saved=<id>: a design he saved in My themes, on his own store */
+    /* (what the designer hands over needs none of his saved ones) */
+    if (fromDesigner.current === undefined) fromDesigner.current = preview || starter ? designFromOpener() : null;
+    if (!fromDesigner.current && !original && !starter && !known) return;
     const saved = loadThemeState().custom.find((c) => c.id === q.get("saved"));
     if (saved) {
       setConfig(onHisStore(saved.look));
@@ -176,7 +183,6 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
       setReady(true);
       return;
     }
-    if (fromDesigner.current === undefined) fromDesigner.current = preview || starter ? designFromOpener() : null;
     const drawn = fromDesigner.current;
     setLive(storeIsLive());
     if (drawn) {
@@ -202,7 +208,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
        opened (`ready`), visitors get "coming soon" too, so that is the page he sees. */
     setOwn(!preview && !original && !starter && q.get("demo") !== "1" && !demoActive() && storeIsLive());
     setReady(true);
-  }, [lang, preview, catalog, templateRev, setup]);
+  }, [lang, preview, catalog, templateRev, setup, known, design.value, draft.value, pages.value, themes.value]);
 
   useEffect(() => {
     /* only picture data or the site's own file: never a link to another site or a javascript: address */

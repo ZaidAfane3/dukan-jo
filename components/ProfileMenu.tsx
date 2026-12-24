@@ -90,6 +90,7 @@ export function ProfileMenu() {
   const [store, setStore] = useState<{ name: string; slug: string; logo: string }>({ name: "", slug: "", logo: "" });
   const setup = useKind("setup");
   useProductStep();
+  const design = useKind("design").value.config;
   /* the same answer as the designer's badge: the store opens to customers with its first save */
   const [live, setLive] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
@@ -106,10 +107,7 @@ export function ProfileMenu() {
       setStore({ name: s.name || accountName(), slug: s.slug, logo: storeLogo(s.logo ?? "") });
     };
     read();
-    /* A change made in the store designer (another tab or page) shows up here too. */
-    window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
-  }, [open, setup]);
+  }, [open, setup, design]);
 
   /* «تم نسخ الرابط» for a moment, then the words go back (mock-up: 1.6s) */
   useEffect(() => {

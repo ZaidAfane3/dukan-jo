@@ -1,15 +1,20 @@
-import { sanitizeDesign, sanitizePages } from "../safeDesign";
+import { sanitizePages } from "../safeDesign";
 import { sendChange } from "../sendChange";
 import { publicSettings, shipCityLists } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
 import { loadSetup } from "../setup";
-import { ANNOUNCE_MESSAGES_MAX, BAR_LINKS_MAX, defaultConfig, relinkPages, type Bi, type PageRef, type SectionConfig, type StorefrontConfig } from "./config";
+import { defaultConfig, relinkPages, type Bi, type PageRef, type StorefrontConfig } from "./config";
+import { designFrom } from "./designFrom";
 import { keptPageChanges, withPageChanges } from "../pageChanges";
 import type { InfoPage } from "../InfoPages";
-import { draftLanguage, headerWithLanguage, type StoreLanguage } from "../storeEnglish";
+import type { StoreLanguage } from "../storeEnglish";
+import type { DraftBody } from "../store/design";
+import { kindNow } from "../store/now";
 
-/* The merchant's design, kept in this browser. Missing parts fall back to the starter design,
-   so a design saved by an older version still loads after new options are added.
+export { designFrom };
+
+/* The merchant's design, as the pages have it (store/memory.ts). Missing parts fall back to the starter design,
+   so a design saved by an older version still loads after new options are added (designFrom.ts).
 
    There are two starter versions:
    - the ORIGINAL design, which is the one written in the code (`defaultConfig`) and never changes;
@@ -19,93 +24,14 @@ import { draftLanguage, headerWithLanguage, type StoreLanguage } from "../storeE
 const KEY = "seen-storefront";
 const TEMPLATE_KEY = "bastah-template";
 
-/* Sections saved by an older version miss settings that were added later. */
-function upgrade(sec: SectionConfig): SectionConfig {
-  const base = defaultConfig.sections.find((d) => d.type === sec.type);
-  if (!base) return sec;
-  const merged = { ...base.settings, ...sec.settings } as Record<string, unknown>;
-  /* The hero used to have one background color. It is now a list of backgrounds. */
-  const old = (sec.settings as Record<string, unknown>).background;
-  if (sec.type === "hero" && !Array.isArray((sec.settings as Record<string, unknown>).backgrounds)) {
-    merged.backgrounds = [{ kind: "color", color: typeof old === "string" ? old : "", image: "" }];
-  }
-  return { ...sec, settings: merged } as SectionConfig;
-}
-
-/* A bar saved by an older version had one message with its own link and color */
-function mergeAnnouncement(saved: unknown): StorefrontConfig["announcement"] {
-  const d = defaultConfig.announcement;
-  const a = (saved ?? {}) as Record<string, unknown>;
-  const base = d.messages[0];
-  const list = Array.isArray(a.messages) && a.messages.length
-    ? (a.messages as Partial<typeof base>[])
-    : a.text ? [{ text: a.text as typeof base.text, link: typeof a.link === "string" ? a.link : "", color: typeof a.color === "string" ? a.color : base.color }] : d.messages;
-  return {
-    show: typeof a.show === "boolean" ? a.show : d.show,
-    motion: a.motion === "ticker" ? "ticker" : "fade",
-    seconds: typeof a.seconds === "number" ? a.seconds : d.seconds,
-    ...(a.speed === "slow" || a.speed === "normal" || a.speed === "fast" ? { speed: a.speed } : {}),
-    ...(typeof a.arrows === "boolean" ? { arrows: a.arrows } : {}),
-    ...(typeof a.social === "boolean" ? { social: a.social } : {}),
-    ...(Array.isArray(a.links) ? { links: (a.links as ({ text?: Partial<Bi>; link?: unknown } | null)[]).slice(0, BAR_LINKS_MAX).map((l) => ({ text: { en: l?.text?.en ?? "", ar: l?.text?.ar ?? "" }, link: typeof l?.link === "string" ? l.link : "" })) } : {}),
-    messages: list.slice(0, ANNOUNCE_MESSAGES_MAX).map((m) => ({ ...base, ...m, text: { ...base.text, ...m.text } })),
-  };
-}
-
-/* A design saved before there was a choice of patterns has true (the stars) or false (none) */
-function patternOf(v: unknown): StorefrontConfig["texture"]["pattern"] {
-  if (v === true) return "stars";
-  return typeof v === "string" && ["stars", "dots", "lines", "diamonds", "waves"].includes(v) ? (v as StorefrontConfig["texture"]["pattern"]) : "none";
-}
-
-/* A design saved before the store menu could be arranged gets the default one; a kind that is missing is added at the end */
-function mergeDrawer(saved: unknown): StorefrontConfig["drawer"] {
-  const items = Array.isArray((saved as { items?: unknown } | undefined)?.items) ? ((saved as { items: StorefrontConfig["drawer"]["items"] }).items) : [];
-  const out = items.filter((x) => x && ["categories", "pages", "links", "custom"].includes(x.kind))/* his own heading, the items he left out and whether he used the switch himself stay (they were dropped on loading before) */
-    .map((x) => ({ kind: x.kind, visible: x.visible !== false, ...(x.title ? { title: x.title } : {}), ...(Array.isArray(x.hidden) ? { hidden: x.hidden } : {}), ...(x.byHim ? { byHim: true } : {}) }));
-  for (const d of defaultConfig.drawer.items) if (!out.some((x) => x.kind === d.kind)) out.push({ ...d });
-  const custom = (saved as { custom?: unknown } | undefined)?.custom;
-  return { items: out, custom: Array.isArray(custom) ? (custom as NonNullable<StorefrontConfig["drawer"]["custom"]>) : [] };
-}
-
-function merge(s: Partial<StorefrontConfig>): StorefrontConfig {
-  return {
-    drawer: mergeDrawer(s.drawer),
-    theme: { ...defaultConfig.theme, ...s.theme },
-    header: { ...defaultConfig.header, ...s.header },
-    nav: { ...defaultConfig.nav, ...s.nav },
-    texture: { ...defaultConfig.texture, ...s.texture, pattern: patternOf(s.texture?.pattern), watermark: { ...defaultConfig.texture.watermark, ...s.texture?.watermark } },
-    identity: { ...defaultConfig.identity, ...s.identity, logo: { ...defaultConfig.identity.logo, ...s.identity?.logo } },
-    footer: { ...defaultConfig.footer, ...s.footer, social: { ...defaultConfig.footer.social, ...s.footer?.social }, certificate: { ...defaultConfig.footer.certificate, ...s.footer?.certificate } },
-    announcement: mergeAnnouncement(s.announcement),
-    pageBackground: { ...defaultConfig.pageBackground, ...s.pageBackground },
-    cards: { ...defaultConfig.cards, ...s.cards },
-    cart: (({ off, ...rest }) => ({ ...rest, style: s.cart?.style ?? defaultConfig.cart?.style ?? "drawer", ...(Array.isArray(off) && off.length ? { off } : {}) }))(s.cart ?? ({} as NonNullable<typeof s.cart>)),
-    productPage: (({ off, ...rest }) => ({ ...rest, style: s.productPage?.style ?? defaultConfig.productPage?.style ?? "classic", ...(Array.isArray(off) && off.length ? { off } : {}) }))(s.productPage ?? ({} as NonNullable<typeof s.productPage>)),
-    /* the shoppers' filters and sorting (filters.ts); none saved: the default, both on with every filter */
-    categoryPage: { ...defaultConfig.categoryPage, ...s.categoryPage },
-    texts: { ...defaultConfig.texts, ...s.texts },
-    /* the other pages' own blocks (none saved: none) */
-    pageBlocks: Object.fromEntries(Object.entries(s.pageBlocks ?? {}).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, (v as SectionConfig[]).map(upgrade)])),
-    /* a page he emptied on purpose stays empty (the designer asks before saving one); only a design with no list at all gets the starter blocks */
-    sections: Array.isArray(s.sections) ? s.sections.map(upgrade) : defaultConfig.sections,
-    /* the designer's "Needs English" tags (designer/translations.ts markNeeds), when there are some */
-    ...(s.needsLang && (s.needsLang.en?.length || s.needsLang.ar?.length) ? { needsLang: s.needsLang } : {}),
-  };
-}
-
 function read(key: string): StorefrontConfig | null {
   try {
     const raw = localStorage.getItem(key);
-    /* A saved design is checked before it is used: it may have been changed by hand (see safeDesign.ts) */
-    return raw ? merge(sanitizeDesign(JSON.parse(raw))) : null;
+    return raw ? designFrom(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
 }
-
-/** A design kept anywhere else (a theme made in Diwan, sent by the server) as a whole design: checked, missing parts filled in */
-export const designFrom = (raw: unknown): StorefrontConfig => merge(sanitizeDesign(raw));
 
 /** The platform's template: what new stores start from. Null when the admin has not made one. */
 export const loadTemplate = () => read(TEMPLATE_KEY);
@@ -203,21 +129,19 @@ export const sendThemeDesign = (id: string, config: StorefrontConfig, was: strin
 /** New stores start from the original design again (staff only, like sendTemplate) */
 export const dropServerTemplate = (was: string | undefined) => sendStaffDesign("/api/diwan/settings/template", "DELETE", { was });
 
-/* The store's own pages as saved (see InfoPages). Null when he has none saved yet: then only a theme's sample pages count as missing. */
-function savedPages(): PageRef[] | null {
-  try {
-    const raw = localStorage.getItem("seen-pages");
-    return raw ? ((sanitizePages(JSON.parse(raw)) ?? null) as PageRef[] | null) : null;
-  } catch {
-    return null;
-  }
+/* The store's own pages. Null while they are not known, or when he has none saved yet: then only a theme's sample pages count
+   as missing. */
+function savedPages(): InfoPage[] | null {
+  const p = kindNow("pages");
+  return p && (p.saved || p.list.length) ? p.list : null;
 }
 
 /** A merchant's own design, or the template (or original) when he has not saved one. A design saved with links to pages his store
-    does not have (a theme's sample pages, a page he deleted) has them led to his own pages, or to his products (see relinkPages). */
+    does not have (a theme's sample pages, a page he deleted) has them led to his own pages, or to his products (see relinkPages).
+    Asked once the design is known (store/memory.ts useKind or ready): before, it gives the template. */
 export function loadConfig(): StorefrontConfig {
   void refreshTemplate();
-  const own = read(KEY);
+  const own = kindNow("design")?.config;
   return withDeliveryLine(own ? relinkPages(own, savedPages()) : loadTemplate() ?? defaultConfig, loadSetup()?.shipping?.mode);
 }
 
@@ -256,99 +180,47 @@ function withDeliveryLine(cfg: StorefrontConfig, shipMode: "own" | "seen" | unde
 /** Returns false when the browser could not keep it (for example, too many large pictures). */
 function write(key: string, config: StorefrontConfig): boolean {
   try {
-    localStorage.setItem(key, JSON.stringify(merge(sanitizeDesign(config))));
+    localStorage.setItem(key, JSON.stringify(designFrom(config)));
     return true;
   } catch {
     return false;
-  }
-}
-
-export const saveConfig = (config: StorefrontConfig) => write(KEY, config);
-
-/* The designer's draft: work not on the store yet, that the designer opens on next time (designer/Designer.tsx
-   loadDraft, which keeps it under this key with the store's name and contact as `identity`). Kept on the server too, as
-   every account key. */
-const DRAFT_KEY = "seen-design-draft";
-
-/* the designer's draft as this browser keeps it (any object), or null */
-function readDraft(): Record<string, unknown> | null {
-  try {
-    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as unknown;
-    return d && typeof d === "object" && !Array.isArray(d) ? (d as Record<string, unknown>) : null;
-  } catch {
-    return null;
   }
 }
 
 /* The pages a design in the draft leads to, as the designer shows them: the saved pages with his unsaved changes to them
    that the draft keeps (pages he made or deleted in the designer, pageChanges.ts) on top. A link to a new page of his not
    saved yet is his, so it is never led elsewhere. Null when no pages are saved and the draft changes none (see savedPages). */
-function draftPages(d: Record<string, unknown>): InfoPage[] | null {
-  const saved = savedPages() as InfoPage[] | null;
-  const changes = keptPageChanges(d, saved ?? []);
+function draftPages(d: DraftBody): InfoPage[] | null {
+  const saved = savedPages();
+  const changes = keptPageChanges({ pageChanges: d.pages }, saved ?? []);
   return changes && (changes.put.length || changes.gone.length) ? withPageChanges(saved ?? [], changes) : saved;
 }
 
-/** The design kept in the designer's draft (led to his pages, with the unsaved ones the draft keeps), or null when there is none */
+/** The design of a store not live yet, kept in the draft (led to his pages, with the unsaved ones it keeps), or null when
+    there is none */
 export function loadDesignDraft(): StorefrontConfig | null {
-  try {
-    const d = readDraft();
-    return d && d.config && typeof d.config === "object" ? relinkPages(designFrom(d.config), draftPages(d)) : null;
-  } catch {
-    return null;
-  }
+  const kept = kindNow("draft")?.kept;
+  return kept ? relinkPages(kept.config, draftPages(kept)) : null;
 }
 
-/** The store language picked in setup before the store had any design (storeLanguageNow.ts saveMyStoreLanguage keeps it
-    alone in the draft), for the designer to put on the design it makes (Designer.tsx initial); null when the draft has a
-    design (its own language counts) or the store is live (its own design counts) */
+/** The store language picked in setup before the store had any design (store/design.ts `language`), for the designer to put
+    on the design it makes (Designer.tsx initial); null when the draft has a design (its own language counts) or the store
+    is live (its own design counts) */
 export function pendingDraftLanguage(): StoreLanguage | null {
-  const d = readDraft();
-  return d && !d.config && !storeIsLive() ? draftLanguage(d) : null;
+  const d = kindNow("draft");
+  return d && !d.kept && !storeIsLive() ? d.language : null;
 }
 
 /** The pages the draft's design leads to (see draftPages), or null when there is no draft or it changes no page */
 export function loadDesignDraftPages(): InfoPage[] | null {
-  const d = readDraft();
-  return d && d.config && typeof d.config === "object" ? draftPages(d) : null;
+  const kept = kindNow("draft")?.kept;
+  return kept ? draftPages(kept) : null;
 }
 
-/** Puts a design in the draft. Only the design is this one's: everything else the draft keeps beside it (the store's name
-    and contact, his unsaved page changes, and anything a later version adds) stays as it is. False when the browser could
-    not keep it. `newTheme`: a theme put on, so the one an older draft was made with (its `theme`) goes. */
-export function saveDesignDraft(config: StorefrontConfig, newTheme = false): boolean {
-  try {
-    /* a draft with no design yet, only the language picked in setup (pendingDraftLanguage): the design takes it */
-    const { language: _language, ...rest } = readDraft() ?? {};
-    if (newTheme) delete rest.theme;
-    const pending = rest.config ? null : draftLanguage({ language: _language });
-    const cfg = pending ? { ...config, header: headerWithLanguage(config.header, pending) } : config;
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...rest, config: merge(sanitizeDesign(cfg)) }));
-    return true;
-  } catch {
-    return false;
-  }
-}
+/** Whether customers can see the store: once its design has been saved one time. The designer's badge and the dashboard's
+    "Visit store" both ask this, so they always agree. While the design is not known yet: no. */
+export const storeIsLive = (): boolean => !!kindNow("design")?.config;
 
-/** Whether customers can see the store: in this prototype, once its design has been saved one time. The designer's badge and the
-    dashboard's "Visit store" both ask this, so they always agree; a backend answers it from the store's real published state. */
-export function storeIsLive(): boolean {
-  try {
-    return localStorage.getItem(KEY) !== null;
-  } catch {
-    return false;
-  }
-}
-
-/** Forgets the store's own design, so the store starts again from the starter template. Used when a new account is created. */
-export function resetToStarterDesign() {
-  void refreshTemplate(true);
-  try {
-    localStorage.removeItem(KEY);
-  } catch {
-    /* storage unavailable */
-  }
-}
 export const saveTemplate = (config: StorefrontConfig) => write(TEMPLATE_KEY, config);
 
 export function clearTemplate() {

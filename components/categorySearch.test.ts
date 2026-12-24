@@ -5,6 +5,7 @@ import { productIndex } from "./GlobalSearch";
 import { categorySearchNames, type CategoryItem } from "./storefront/categories";
 import { searchIndex, searchProducts } from "./storefront/search";
 import type { StoreProduct } from "./storefront/useStoreData";
+import { reload } from "./store/memory";
 import { loadThemeState, renameTheme } from "./themes";
 
 const list: CategoryItem[] = [{ id: "c1", ar: "أحذية", en: "Shoes" }, { id: "c2", ar: "", en: "Bags" }];
@@ -30,15 +31,16 @@ describe("a category is found by either of its names", () => {
 });
 
 describe("renaming a theme", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     const m = new Map<string, string>();
     const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), clear: () => m.clear(), key: () => null, length: 0 } as Storage;
-    Object.assign(globalThis, { localStorage: store, sessionStorage: store });
+    Object.assign(globalThis, { localStorage: store, sessionStorage: store, document: Object.assign(new EventTarget(), { visibilityState: "visible" }), window: Object.assign(new EventTarget(), { localStorage: store, sessionStorage: store, location: new URL("https://x.test/themes") }) });
+    await reload(["themes"]);
   });
-  it("one deleted meanwhile keeps no name; a free one still takes his", () => {
-    expect(renameTheme("mine-gone", "Winter").names).toEqual(loadThemeState().names);
+  it("one deleted meanwhile keeps no name; a free one still takes his", async () => {
+    expect(await renameTheme("mine-gone", "Winter")).toMatchObject({ result: "changed" });
     expect(JSON.stringify(loadThemeState().names)).not.toContain("Winter");
-    renameTheme("bastah", "Mine");
+    await renameTheme("dukkan", "Mine");
     expect(JSON.stringify(loadThemeState().names)).toContain("Mine");
   });
 });

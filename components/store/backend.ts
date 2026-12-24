@@ -1,4 +1,4 @@
-import { demoActive, signedInAs } from "../demoSandbox";
+import { signedInAs } from "../demoSandbox";
 import type { MediaProblem } from "../media";
 import { PICTURE_KEYS, swapTexts } from "../mediaRules";
 import { merchantCall, onServer } from "../merchantApi";
@@ -8,7 +8,7 @@ import { decides } from "../sendChange";
 import { lostSession } from "../serverSync";
 import { bounceIfSuspended } from "../suspended";
 import { isObject } from "./item";
-import { checkKind, EVERY_KIND, isKind, isList, itemOf, keyOf, KINDS, readKind, type Kind, type Kinds, type ListKind, type Row } from "./kinds";
+import { checkKind, EVERY_KIND, isKind, isList, itemOf, keyOf, readKind, type Kind, type Kinds, type ListKind, type Row } from "./kinds";
 import { holdOver, itemsOf, kindIn, runOps, savedNow, type Facts, type Items, type Op } from "./ops";
 
 /* Where the store's values are (memory.ts asks here, the pages never do): Bastah's server for a signed-in merchant, or
@@ -164,7 +164,13 @@ function writeHere(all: readonly { key: string; was: string | null; text: string
   }
 }
 /* What Bastah has on, as this page knows it (ops.ts Facts) */
-const factsHere = (): Facts => ({});
+async function factsHere(ops: readonly Op[]): Promise<Facts> {
+  if (!ops.some((o) => DESIGNS.includes(o.kind))) return {};
+  const [{ findTheme, notBought }, { lightPage }, { publicSettings }] = await Promise.all([import("../themes"), import("../storefront/lightPage"), import("../platformPublic")]);
+  const { owned } = readKind("themes", textHere(keyOf("themes")));
+  return { design: { known: (id) => !!findTheme(id), owns: (id) => !notBought(id, owned), right: lightPage, opens: publicSettings().setup_auto_open.on } };
+}
+const DESIGNS: readonly Kind[] = ["design", "draft", "pages", "themes"];
 /* a version here is the text itself */
 const local: Backend = {
   async read(kinds, have) {
@@ -175,7 +181,7 @@ const local: Backend = {
   async send(ops) {
     const now = Date.now();
     const held = holdOver(async (key) => textHere(key), now);
-    const did = await runOps(held, ops, { now, facts: factsHere() });
+    const did = await runOps(held, ops, { now, facts: await factsHere(ops) });
     if ("no" in did) {
       if (did.no !== "changed") return { outcome: { result: "refused", code: did.no, ...(did.more ? { said: did.more } : {}) } };
       const op = ops.find((o) => o.id === did.id) ?? ops[0];
@@ -198,8 +204,3 @@ const local: Backend = {
 };
 
 export const backend = (): Backend => (onServer() ? server : local);
-
-/** The setup's end closes a store kept in this browser only, as the server does for a real one (server/store/rules/live.ts) */
-export function closeHere() {
-  if (demoActive() || !signedInAs()) writeHere([{ key: KINDS.pause.key, was: null, text: KINDS.pause.write({ on: true, ready: true }) }]);
-}

@@ -20,9 +20,6 @@ const words = {
 /* the theme the store just left, kept for this tab until the note is closed or the page is left: a reload that brings the
    server's copy right after (accounts.ts syncOnOpen) still shows it */
 const NOTE = "bastah-theme-back";
-/* the tab has the store as the server has it (accounts.ts SYNCED): the check waits for it, at most this many tries */
-const SYNCED = "bastah-synced";
-const TRIES = 10;
 
 const readNote = (): string => {
   try {
@@ -39,14 +36,6 @@ const writeNote = (id: string | null) => {
     /* storage blocked: the note shows on this page only */
   }
 };
-const synced = () => {
-  try {
-    return sessionStorage.getItem(SYNCED) === "1";
-  } catch {
-    return true;
-  }
-};
-
 /* once per page load and account: React may run the effect twice */
 let ran: string | null = null;
 
@@ -62,21 +51,11 @@ export function ThemeAccessNotice() {
     const me = signedInAs() ?? "";
     if (ran === me) return;
     ran = me;
-    let tries = 0;
-    let timer: number | undefined;
-    const check = () => {
-      if (!synced() && ++tries < TRIES) {
-        timer = window.setTimeout(check, 1000);
-        return;
-      }
-      void leaveUnboughtTheme(lang).then((id) => {
-        if (!id) return;
-        writeNote(id);
-        setLeft(id);
-      });
-    };
-    check();
-    return () => window.clearTimeout(timer);
+    void leaveUnboughtTheme(lang).then((id) => {
+      if (!id) return;
+      writeNote(id);
+      setLeft(id);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   /* leaving the page: said once */

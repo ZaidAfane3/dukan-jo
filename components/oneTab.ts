@@ -2,6 +2,7 @@ import { demoActive, signedInAs } from "./demoSandbox";
 import { isStaffPage } from "./diwan/nav";
 import { isSitePage, isStoreAddress, pageAccess } from "./safe";
 import { flushSaves, gateSaves } from "./serverSync";
+import { changesDone } from "./store/memory";
 import { SUSPENDED_PATH } from "./suspended";
 
 /* One Bastah tab at a time per account, in each browser (like WhatsApp Web). Two tabs editing the same store would each
@@ -331,7 +332,7 @@ async function handOver(to: string) {
   handing = true;
   keepUnsavedWork();
   /* taken now, while this tab may still save; what can't go in time stays in the outbox for the new tab */
-  const sending = flushSaves();
+  const sending = Promise.all([flushSaves(), changesDone()]);
   state = "inactive";
   emit();
   await Promise.race([sending, new Promise((r) => setTimeout(r, HANDOFF_WAIT))]);
@@ -349,7 +350,7 @@ async function handOver(to: string) {
 export async function stepAside(): Promise<void> {
   if (state !== "active" || handing) return;
   handing = true;
-  const sending = flushSaves();
+  const sending = Promise.all([flushSaves(), changesDone()]);
   state = "inactive";
   emit();
   await Promise.race([sending, new Promise((r) => setTimeout(r, HANDOFF_WAIT))]);

@@ -6,7 +6,8 @@ import { useSyncExternalStore } from "react";
 import { onAccountChange } from "./accountChange";
 import { signedInAs } from "./demoSandbox";
 import { serverMode } from "./notifications";
-import { cleanOrder, parseList, type Order } from "./records";
+import { kindNow } from "./store/now";
+import { cleanOrder, type Order } from "./records";
 import { cleanCategoryList, type CategoryItem } from "./storefront/categories";
 
 /** Fired on window when a search result is picked for the page already open (its address got a new ?open=ID): that
@@ -153,27 +154,10 @@ const bi = (v: unknown, max: number): Bi => {
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
   return { en: text(o.en, max), ar: text(o.ar, max) };
 };
-/* The pages a ready theme brings (9100 to 9299) belong to the theme, not to his list (as in InfoPages.tsx) */
-const themePage = (id: number) => id >= 9100 && id < 9300;
 
 export function readInfoPages(): SearchPage[] {
-  try {
-    const raw = localStorage.getItem("seen-pages");
-    if (raw !== null) {
-      const list: unknown = JSON.parse(raw);
-      if (!Array.isArray(list)) return [];
-      return list.slice(0, 200).flatMap((x): SearchPage[] => {
-        if (!x || typeof x !== "object") return [];
-        const p = x as Record<string, unknown>;
-        if (typeof p.id !== "number" || !Number.isInteger(p.id) || themePage(p.id)) return [];
-        const type = p.type === 1 || p.type === 2 ? p.type : 0;
-        return [{ id: p.id, type, published: p.published !== false, title: bi(p.title, 200), content: bi(p.content, 20000) }];
-      });
-    }
-  } catch {
-    return [];
-  }
-  return [];
+  /* (the search asks for them as it is used: GlobalSearch.tsx) */
+  return (kindNow("pages")?.list ?? []).slice(0, 200).map((p) => ({ id: p.id, type: p.type, published: p.published, title: bi(p.title, 200), content: bi(p.content, 20000) }));
 }
 
 /** His categories list, as the Products page keeps it (both names of each) */

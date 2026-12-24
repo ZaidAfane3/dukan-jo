@@ -1,7 +1,7 @@
 /* The starter template and Diwan's themes in the designer: nothing of the merchant signed in here is read or written. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadDiscounts, loadFreeDelivery } from "./freeDeliveryStore";
-import { load, loadSaved, saveSavedPages } from "./InfoPages";
+import { load, loadSaved, savePages } from "./InfoPages";
 import { canSendPictures } from "./media";
 import { accountPhone, loadSetup } from "./setup";
 import { cleanCoupon, type Coupon } from "./records";
@@ -14,7 +14,6 @@ import { buildStoreData, readProducts } from "./storefront/useStoreData";
 const page = { id: 7, type: 0, published: true, footer: true, title: { en: "About", ar: "من نحن" }, content: { en: "x", ar: "x" }, created: 1 };
 function at(address: string) {
   const kept: Record<string, string> = {
-    "seen-pages": JSON.stringify([page]),
     "seen-setup": JSON.stringify({ name: "Lina Shop", description: "", color: "#112233", phone: "790000000", slug: "lina", done: [true] }),
     "seen-products": JSON.stringify([{ id: 1, name: "Mug", price: 5, quantity: 2 }]),
   };
@@ -25,22 +24,21 @@ function at(address: string) {
   vi.stubGlobal("window", { location, localStorage: store, setTimeout: () => 0, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true });
   return kept;
 }
-/* his discounts, as his pages know them */
+/* his discounts and pages, as his pages know them */
+putSlot("pages", { state: "ready", value: { list: [page], saved: true } as never });
 putSlot("discounts", { state: "ready", value: [cleanCoupon({ id: "f", method: "auto", dtype: "ship", kind: "shipping", name: "Free delivery", minOrder: 30 }) as Coupon] });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("a page of Bastah's own design", () => {
   for (const address of ["/design?template=1", "/design?catalog=my-theme", "/store?starter=1&now=1", "/store?original=1"]) {
     it(`${address}: the merchant's pages, setup and products are not there`, () => {
-      const kept = at(address);
+      at(address);
       expect(staffStorePage()).toBe(true);
       expect([load(), loadSaved(), loadSetup(), accountPhone(), readProducts()]).toEqual([[], [], null, "", []]);
       expect([loadDiscounts(), loadFreeDelivery().on]).toEqual([[], false]);
       const shown = JSON.stringify(buildStoreData("en", true));
       for (const his of ["Lina", "112233", "lina", "79", "About", "Mug"]) expect(shown).not.toContain(his);
-      const was = kept["seen-pages"];
-      expect(saveSavedPages([])).toBe(false);
-      expect(kept["seen-pages"]).toBe(was);
+      expect(savePages([])).toBe(false);
     });
   }
 

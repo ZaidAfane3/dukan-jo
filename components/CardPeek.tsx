@@ -18,6 +18,7 @@ import { Jod } from "./Jod";
 function useStoreColours(): React.CSSProperties {
   const [c, setC] = useState({ primary: "#ae72ff", bg: "#f5f4f6", text: "#1f0433" });
   const setup = useKind("setup");
+  const design = useKind("design").value.config;
   useEffect(() => {
     if (setup.state === "loading") return;
     try {
@@ -27,7 +28,7 @@ function useStoreColours(): React.CSSProperties {
     } catch {
       /* storage blocked: the starting colours */
     }
-  }, [setup]);
+  }, [setup, design]);
   return { "--sf-primary": c.primary, "--sf-bg": c.bg, "--sf-text": c.text } as React.CSSProperties;
 }
 
@@ -41,13 +42,14 @@ export function CardPreview({ lang, values }: { lang: Lang; values: { name: stri
   const colours = useStoreColours();
   /* his store's «سطر قصير تحت الاسم» / "Short line under the name" card switch: the short description shows on this card too */
   const [short, setShort] = useState(false);
+  const design = useKind("design").value.config;
   useEffect(() => {
     try {
       setShort(loadConfig().cards.showShort === true);
     } catch {
       /* storage blocked: off, as a new store has it */
     }
-  }, []);
+  }, [design]);
   const price = values.price.trim() === "" ? null : Number(values.price);
   const sale = values.sale.trim() === "" ? null : Number(values.sale);
   const amount = (n: number) => (

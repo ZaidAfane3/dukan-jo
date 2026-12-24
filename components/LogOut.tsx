@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { logOut, readyToLogOut } from "./accounts";
 import type { Lang } from "./content";
 import { signedInAs } from "./demoSandbox";
+import { hasUnsent } from "./store/unsent";
 
 /* "Log out", wherever the merchant chooses it (the account menu, the sign-in page's guest button). A log out makes this
    browser forget the account (accounts.ts logOut, forgetAccount.ts), so first everything still waiting is sent and
@@ -72,7 +73,9 @@ export function useLogOut(lang: Lang) {
 
   /* sends what waits (at most `waitMs`), then logs out, or asks when something could not go or drafts would be removed */
   const check = async (waitMs?: number): Promise<Ask> => {
-    const r = await readyToLogOut(waitMs);
+    const { saved, drafts } = await readyToLogOut(waitMs);
+    /* and work kept only in this browser (store/unsent.ts), which a log out takes away */
+    const r = { saved: saved && !hasUnsent(), drafts };
     if (r.saved && !r.drafts) void finish();
     else setAsk(r);
     return r;

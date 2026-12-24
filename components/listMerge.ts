@@ -24,7 +24,6 @@
 export const LIST_KEYS = new Set([
   "seen-products",
   "seen-orders",
-  "seen-pages",
   "seen-categories",
   "seen-orders-deleted",
   "seen-subscribers",
@@ -33,15 +32,11 @@ export const LIST_KEYS = new Set([
 ]);
 
 /** Keys that are not lists but carry a version too: a change of one left waiting in the browser's outbox names the version
-    it was made from when it is sent later (the design: every save of it does, serverSync.ts request), and the server
+    it was made from when it is sent later (serverSync.ts request), and the server
     does not keep it when another device saved the key since (app/api/store "stale"; the browser then takes the server's
-    copy). Every key an account saves is a list, one of these, or one of the few that need neither: the two last numbers
-    given, which only go up (orderNumbers.ts, productIds.ts), and
-    whether the theme store's filters are folded (ThemeStore.tsx), a view of the page where the last one simply wins. */
+    copy). Every key an account saves is a list, one of these, or one of the two last numbers given, which only go up
+    (orderNumbers.ts, productIds.ts), and need neither. */
 export const VERSION_KEYS = new Set([
-  "seen-storefront",
-  "seen-themes",
-  "seen-design-draft",
   "seen-ig-draft",
 ]);
 

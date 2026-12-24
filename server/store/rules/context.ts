@@ -25,12 +25,11 @@ export type Save = {
   /** each key the server changed from what the browser sent, sent back for it to keep */
   rewritten: Record<string, string>;
   /** keys not kept, with the server's copy for the page to put back */
-  refused: Record<string, { result: "theme-not-bought"; theme: string; value: string | null } | { result: "not-ready"; missing: SellNeed[]; why: SellWhy; value: string | null }>;
+  refused: Record<string, { result: "not-ready"; missing: SellNeed[]; why: SellWhy; value: string | null }>;
   /** keys changed on the server since the page's copy, as they are now, for the page to merge or take */
   stale: Record<string, { value: string | null; v: string }>;
-  /** what his plan did not let in (server/plans.ts), said by the page (SaveNotice.tsx): how many products went to the bin,
-      a background video not kept. The rest of the save is kept. */
-  planHeld: { products?: number; limit?: number; backgroundVideo?: true };
+  /** what his plan did not let in (server/plans.ts), said by the page (SaveNotice.tsx): how many products went to the bin. The rest of the save is kept. */
+  planHeld: { products?: number; limit?: number };
   /** his own courier's phone in the setup as saved before this save, read under the save lock (rules/live.ts); undefined
       until read */
   courierBefore?: string | null;

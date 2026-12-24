@@ -28,15 +28,6 @@ export const dynamic = "force-dynamic";
    keeps the smaller copy too. The size limits below are checked after that, so they only count the merchant's words and
    numbers. Too big after that: 413 "too-big" with the key, and nothing is written.
 
-   Themes: the "seen-themes" key says which themes the store has and which one it uses. What it says about a paid theme
-   is kept only when Bastah recorded the purchase (server/themeOwnership.ts); the corrected value comes back in
-   "rewritten" too. A save that puts a paid theme he did not buy on the store is not kept for that key (and the design
-   sent with it): "refused" gives each such key { result: "theme-not-bought", theme, value: the server's copy }.
-   The same check runs on every save of the design (seen-storefront), also when it comes alone: against the theme in use
-   that the server has, it is refused the same way while that theme is a paid one he did not buy, and the looks of a paid
-   theme he did not buy are taken out of it (components/themeLooks.ts stripPaidLooks, as the public store does), the
-   kept value coming back in "rewritten".
-
    Store orders: customers' orders on the public store take stock out of the saved products on the server, and
    count them as online sales on each product (server/storeOrders.ts). A save of the products carries the counts of the copy it was made from, so the orders that copy has not seen are taken
    again from it before it is kept (mergeOnlineSales): a save from an older copy (another tab, a page left open) can't

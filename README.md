@@ -149,7 +149,8 @@ licenses/     Licences of the open-source pieces the site uses
 ## Store design: the starter template, themes and the demo
 
 **The starter template is the default design of every new store.** A store that has not saved a design of its own
-starts from it. `loadConfig()` in `components/storefront/storage.ts` picks a store's design in this order:
+starts from it. `loadConfig()` in `components/storefront/storage.ts` picks a store's design in this order
+(from the account's data the page has read, `components/store/memory.ts`):
 
 1. the store's own saved design (`seen-storefront`);
 2. the **starter template**, if Diwan has saved one (kept on the server, edited at `/design?template=1`);

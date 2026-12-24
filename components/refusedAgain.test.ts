@@ -62,34 +62,34 @@ describe("Save again after the server refused it", () => {
     sent.length = 0;
   });
   it("sends the same copy again, and says saved only once the server kept it", async () => {
-    localStorage.setItem("seen-themes", "A");
+    localStorage.setItem("seen-ig-draft", "A");
     status = 413;
     expect(await sendNow()).toBe("refused");
-    localStorage.setItem("seen-themes", "A");
+    localStorage.setItem("seen-ig-draft", "A");
     expect(await sendNow()).toBe("refused");
     status = 200;
-    localStorage.setItem("seen-themes", "A");
+    localStorage.setItem("seen-ig-draft", "A");
     expect(await sendNow()).toBe("ok");
-    expect(sent).toEqual([{ "seen-themes": "A" }, { "seen-themes": "A" }, { "seen-themes": "A" }]);
+    expect(sent).toEqual([{ "seen-ig-draft": "A" }, { "seen-ig-draft": "A" }, { "seen-ig-draft": "A" }]);
     /* kept now: the same copy again is no change */
-    localStorage.setItem("seen-themes", "A");
+    localStorage.setItem("seen-ig-draft", "A");
     expect(await sendNow()).toBe("ok");
     expect(sent).toHaveLength(3);
   });
   it("another form's Save does not send it when its page did not write it again", async () => {
     status = 413;
-    localStorage.setItem("seen-themes", "B");
+    localStorage.setItem("seen-ig-draft", "B");
     expect(await sendNow()).toBe("refused");
     status = 200;
     localStorage.setItem("seen-example", "5");
     expect(await sendNow()).toBe("ok");
-    expect(sent).toEqual([{ "seen-themes": "B" }, { "seen-example": "5" }]);
+    expect(sent).toEqual([{ "seen-ig-draft": "B" }, { "seen-example": "5" }]);
   });
   it("a page that writes it again when it hears of the refusal never loops", async () => {
-    const again = () => localStorage.setItem("seen-themes", "C");
+    const again = () => localStorage.setItem("seen-ig-draft", "C");
     win.addEventListener("bastah-save-refused", again);
     status = 413;
-    localStorage.setItem("seen-themes", "C");
+    localStorage.setItem("seen-ig-draft", "C");
     expect(await sendNow()).toBe("refused");
     await new Promise((r) => setTimeout(r, 1_000));
     win.removeEventListener("bastah-save-refused", again);
@@ -98,7 +98,7 @@ describe("Save again after the server refused it", () => {
 });
 
 describe("the forms saved with the account's data", () => {
-  it.each(["InfoPages", "MyThemes", "Products", "designer/Designer"])("%s knows its last save was refused (useSendSave.ts)", (f) => {
+  it.each(["Products"])("%s knows its last save was refused (useSendSave.ts)", (f) => {
     const code = readFileSync(path.join(__dirname, `${f}.tsx`), "utf8");
     expect(code).toContain("useSendSave()");
     expect(code).not.toContain('(await sendNow()) === "ok"');

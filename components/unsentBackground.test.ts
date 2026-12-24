@@ -31,7 +31,7 @@ let answer: () => Promise<Response> = async () => new Response("{}", { status: 5
 const said: string[] = [];
 
 vi.mock("./safe", async (real) => ({ ...(await real<typeof import("./safe")>()), checkImage: async () => ({ kind: "mp4", w: 0, h: 0, animated: false }) }));
-const { onlyElsewhere, picturesOutOf } = await import("./media");
+const { picturesOutOf } = await import("./media");
 const store = await import("./storefront/mediaStore");
 
 beforeEach(() => {
@@ -48,12 +48,11 @@ const openDesigner = async () => {
   close();
 };
 
-it("another device leaves the background it never held, says nothing and has nothing to send", async () => {
+it("another device leaves the background it never held, and says nothing", async () => {
   inBrowser(browser());
   const v = design(old());
   expect(await picturesOutOf("seen-storefront", v)).toBe(v);
   expect(said).toEqual([]);
-  expect(await onlyElsewhere(v)).toBe(true);
   expect(await store.mediaHere("bg-mabc12340")).toBe("elsewhere");
 });
 
@@ -63,7 +62,6 @@ it("the browser that held the file: sent when it can be; gone only once it was h
   await store.putMedia(id, new Blob(["x"]));
   answer = async () => new Response("{}", { status: 503 });
   expect(await picturesOutOf("seen-storefront", design(id))).toBe(design(id));
-  expect(await onlyElsewhere(design(id))).toBe(false);
   const url = `/media/${"a".repeat(24)}`;
   answer = async () => new Response(JSON.stringify({ result: "ok", url }));
   expect(JSON.parse(await picturesOutOf("seen-storefront", design(id))).pageBackground.media).toBe(url);

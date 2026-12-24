@@ -169,6 +169,8 @@ export function useSellReady({ designSaving = false, proof = false }: { designSa
   const platform = usePublicSettings();
   const checked = useSettingsChecked();
   const saved = useKind("setup");
+  /* whether the store is live is read from it (storeIsLive) */
+  useKind("design");
   const read = saved.state === "ready";
   const setup = read ? flatSetup(saved.value) : null;
   const asked = designSaving && setup ? { ...setup, done: Array.from({ length: SETUP_STEPS }, (_, i) => (i === SETUP_STEPS - 1 ? true : setup.done?.[i] === true)) } : setup;

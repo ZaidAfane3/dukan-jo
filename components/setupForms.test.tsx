@@ -90,7 +90,7 @@ const byId = (id: string) => draw().all.find((x) => x.type === "input" && x.prop
 const type = (id: string, value: string) => byId(id).onChange({ target: { value } });
 
 /* ---------------- the setup, as store/memory.ts has it ---------------- */
-const mem = vi.hoisted(() => ({ slot: {} as Record<string, unknown>, calls: [] as { kind?: string; ops: { op: string }[]; was?: object; now?: object }[], answer: null as unknown, asked: [] as string[], pause: { on: false, ready: false }, server: null as null | ((path: string) => object) }));
+const mem = vi.hoisted(() => ({ slot: {} as Record<string, unknown>, calls: [] as { kind?: string; ops: { op: string }[]; was?: object; now?: object }[], answer: null as unknown, asked: [] as string[], pause: { on: false, ready: false }, design: { config: null } as object | null, others: new Map<string, unknown>(), server: null as null | ((path: string) => object) }));
 type Answer = Outcome | (() => Outcome | Promise<Outcome>);
 const ok: Outcome = { result: "ok", data: {} };
 vi.mock("./store/memory", async (real) => {
@@ -101,10 +101,17 @@ vi.mock("./store/memory", async (real) => {
     return r;
   };
   const put = (value: object) => (mem.slot = { ...mem.slot, value, shown: value });
+  /* the kinds these forms only read: the same value at each reading */
+  const other = (k: string) => {
+    if (k === "pause") return mem.pause;
+    if (k === "design") return mem.design;
+    if (!mem.others.has(k)) mem.others.set(k, readKind(k as "draft", null));
+    return mem.others.get(k);
+  };
   return {
     ...(await real<object>()),
-    useKind: (k: string) => (k === "setup" ? mem.slot : { state: "ready", value: mem.pause, going: null }),
-    kindNow: (k: string) => (k === "pause" ? mem.pause : k === "setup" && mem.slot.state === "ready" ? mem.slot.value : null),
+    useKind: (k: string) => (k === "setup" ? mem.slot : k === "design" && !mem.design ? { state: "loading", value: { config: null }, going: null } : { state: "ready", value: other(k), going: null }),
+    kindNow: (k: string) => (k === "setup" ? (mem.slot.state === "ready" ? mem.slot.value : null) : other(k)),
     reload: async (kinds: string[]) => void mem.asked.push(...kinds),
     ready: async () => mem.slot.state === "ready",
     change: (kind: string, was: Record<string, unknown>, now: Record<string, unknown>, o: { also?: { op: string }[] } = {}) => {
@@ -119,7 +126,7 @@ vi.mock("./store/memory", async (real) => {
     },
   };
 });
-vi.mock("./store/now", async (real) => ({ ...(await real<object>()), kindNow: (k: string) => (k === "pause" ? mem.pause : k === "setup" && mem.slot.state === "ready" ? mem.slot.value : null) }));
+vi.mock("./store/now", async (real) => ({ ...(await real<object>()), kindNow: (k: string) => (k === "pause" ? mem.pause : k === "design" ? mem.design : k === "setup" && mem.slot.state === "ready" ? mem.slot.value : null) }));
 const appliers = await import("./store/apply");
 vi.mock("./Prefs", () => ({ usePrefs: () => ({ lang: "en" }) }));
 vi.mock("./DashboardBar", () => ({ DashboardBar: () => null }));
@@ -182,6 +189,7 @@ beforeEach(() => {
   mem.asked = [];
   mem.answer = ok;
   mem.pause = { on: false, ready: false };
+  mem.design = { config: null };
   mem.server = null;
   undos.last = null;
   store.clear();
@@ -446,13 +454,17 @@ describe("what only reads the setup, when it comes after the first draw", () => 
   const late = async (page: () => ReactNode) => {
     kept.clear();
     mem.server = (path) => (path === "/api/shop/opened" ? { greet: true } : {});
-    store.set("seen-storefront", "{}");
+    mem.design = null;
     mem.slot = { state: "loading", value: readKind("setup", null), going: null };
     root = createElement(page as () => ReactElement);
     draw();
     await settle();
     const before = draw();
     mem.slot = { state: "ready", value: readKind("setup", JSON.stringify(live)), going: null };
+    draw();
+    await settle();
+    /* the design last: nothing may have looked too early for good */
+    mem.design = readKind("design", "{}");
     draw();
     await settle();
     return { before, after: draw() };

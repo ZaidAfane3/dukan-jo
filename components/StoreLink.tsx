@@ -210,8 +210,9 @@ export function StoreLink() {
   const saveSlug = async (confirmed = false) => {
     if (saving.state === "loading" || !canSave) return;
     const v = draft;
-    /* a live store's link people already have: he is told what changing it does, and confirms first */
-    if (onServer() && slug && storeIsLive() && !(confirmed && confirming === v)) {
+    /* a live store's link people already have: he is told what changing it does, and confirms first (also while it is not
+       known whether the store is live) */
+    if (onServer() && slug && (storeIsLive() || !kindNow("design")) && !(confirmed && confirming === v)) {
       setConfirming(v);
       return;
     }

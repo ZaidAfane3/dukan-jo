@@ -141,7 +141,7 @@ export const LISTS: { readonly [K in ListKind]: ListRule<Lists[K]> } = {
 
 /** Written here already, still saved the old way: the whole save (PUT /api/store) takes them, the two routes of the kinds
     refuse them */
-export const SOON: readonly Kind[] = ["design", "draft", "pages", "themes", "themeFilters", "products", "categories", "igDraft", "orders", "reports"];
+export const SOON: readonly Kind[] = ["products", "categories", "igDraft", "orders", "reports"];
 /** The server's own numbers: no kind, refused by the whole save, never sent to a page */
 export const SERVER_KEYS: readonly string[] = [];
 

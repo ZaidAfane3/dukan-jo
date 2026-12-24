@@ -7,36 +7,36 @@ import { SEARCH_OPEN } from "./searchSources";
 import { searchMatches } from "./foldText";
 import { brandName } from "./content";
 import type { SectionConfig } from "./storefront/config";
-import { sanitizePages } from "./safeDesign";
 import { cleanLine, cleanLines, visibleLength } from "./safe";
 import { pageChanged, sideWritten } from "./pageWords";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
-import { publicSettings, refreshPublicSettings, usePublicSettings } from "./platformPublic";
+import { publicSettings, usePublicSettings } from "./platformPublic";
 import { LEGAL_PAGES, legalOf, legalStarter, type LegalPage } from "./diwan/platformSettings";
 import { useOwnLeave } from "./leaveGuard";
-import { leaveUnasked, sendNow, takeServerCopy } from "./serverSync";
+import { leaveUnasked } from "./serverSync";
 import { toast } from "./dash/Toast";
 import { StatefulButton } from "./StatefulButton";
-import { useSendSave } from "./useSendSave";
+import { useSending } from "./useSending";
 import { useSaveHold } from "./saveHold";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { onServer } from "./merchantApi";
-import { useKind } from "./store/memory";
+import { designMine, pageDiff, type DesignOp } from "./store/design";
+import { kindNow, send, useKind, type Outcome } from "./store/memory";
+import { KindFailed, notKept } from "./store/words";
 import { storeUrl } from "./siteAddress";
-import { keptOldAddresses, keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
+import { keptPageAddress, pageAddressProblem, pageParam, PAGE_ADDRESS_MAX, typedPageAddress, type PageAddressProblem } from "./pageAddress";
 import { PillGroup } from "./dash/PillGroup";
 import { loadConfig, loadDesignDraft, storeIsLive } from "./storefront/storage";
 import { MissingChip } from "./MissingWords";
-import { myOnlyLang, useStoreLanguage } from "./storefront/storeLanguageNow";
+import { myOnlyLang, useStoreLanguage, useStoreLanguageKnown } from "./storefront/storeLanguageNow";
 import { pageMissingIn, shownLangs } from "./storefront/pageLanguage";
 import { designLinksTo } from "./storefront/categoryLinks";
 import { plainToRich, richEmpty, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
 import { docHtml, fillEditor, readEditor, readPastedHtml } from "./richText";
 import { EmptyState } from "./dash/EmptyState";
 import { ToggleGroup } from "./dash/ToggleGroup";
-import { storageEventIs } from "./demoSandbox";
 import { staffStorePage } from "./staffStore";
 import { returnsBoth } from "./returnsPromise";
 import { returnDaysNow, useReturnDays } from "./storeReturnsNow";
@@ -74,8 +74,6 @@ const KEY = "seen-pages";
 /* The list of pages in use: the store's own */
 const scope = KEY;
 export const pagesScope = () => scope;
-/* The pages a ready theme brings (9101 and up) were once saved in the store's own list; they belong to their theme only */
-const themePage = (id: number) => id >= 9100 && id < 9300;
 
 /** The most characters a page's title keeps (the dashboard's editor and the designer's page panel) */
 export const PAGE_TITLE_MAX = 80;
@@ -413,20 +411,7 @@ export function load(): InfoPage[] {
 export function loadSaved(): InfoPage[] {
   /* Bastah's own design (the starter template, a Diwan theme): never the pages of the merchant signed in here */
   if (staffStorePage()) return starterPages();
-  try {
-    const raw = localStorage.getItem(scope);
-    if (raw) {
-      /* Pages saved in this browser are checked before they are used (see safeDesign.ts) */
-      const list = (sanitizePages(JSON.parse(raw)) ?? []) as InfoPage[];
-      if (scope !== KEY || !list.some((x) => themePage(x.id))) return list;
-      const own = list.filter((x) => !themePage(x.id));
-      localStorage.setItem(KEY, JSON.stringify(own));
-      return own;
-    }
-  } catch {
-    /* fall through to the defaults */
-  }
-  return starterPages();
+  return kindNow("pages")?.list ?? starterPages();
 }
 
 /** The pages a store has before it saved any of its own: none. Its policies start empty (owner, 9 Dec): he fills each
@@ -435,25 +420,16 @@ export function starterPages(): InfoPage[] {
   return [];
 }
 
-/** Saves the list of pages (the same list the Info pages dashboard shows) */
+/** Puts the list in the designer's unsaved copy (its Save sends it); false anywhere else: the Info pages dashboard saves
+    one page at a time (below) */
 export function savePages(list: InfoPage[]): boolean {
-  if (draftWrite) {
-    draftWrite(list);
-    return true;
-  }
-  return saveSavedPages(list);
+  draftWrite?.(list);
+  return !!draftWrite;
 }
 
-/** Saves the list of pages for real (the designer's Save), never into the designer's unsaved copy */
-export function saveSavedPages(list: InfoPage[]): boolean {
-  if (staffStorePage()) return false;
-  try {
-    localStorage.setItem(scope, JSON.stringify(scope === KEY ? list.filter((x) => !themePage(x.id)) : list));
-    return true;
-  } catch {
-    return false;
-  }
-}
+/* one change of his pages (store/design.ts) */
+const sendPage = (op: DesignOp): Promise<Outcome> => send([op], { mine: designMine(op) });
+const notKeptToast = (lang: Lang, r: Exclude<Outcome, { result: "ok" }>) => toast({ key: "pg-save", title: notKept[lang][r.result], tone: "bad" });
 
 /* His unsaved changes to the pages (the designer's draft keeps these): see pageChanges.ts */
 export { keptPageChanges, pageChanges, withPageChanges, type PageChanges } from "./pageChanges";
@@ -653,8 +629,10 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   const ps = usePublicSettings();
   const sw = ps.info_pages;
 
-  const [pages, setPages] = useState<InfoPage[]>([]);
-  const [ready, setReady] = useState(false);
+  const kept = useKind("pages");
+  const languageKnown = useStoreLanguageKnown();
+  const ready = kept.state === "ready" && languageKnown;
+  const pages = useMemo(() => (kept.state === "ready" ? (kept.value.list ?? starterPages()) : []), [kept]);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -673,13 +651,9 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     draftNow.current = draft;
   }, [draft]);
   const pagesNow = useRef<InfoPage[]>([]);
-  /* the list as read from storage (see the save below) */
-  const loadedList = useRef<InfoPage[] | null>(null);
+  pagesNow.current = pages;
   /* the store's link name, once the store is on Bastah's server and live (its pages open at their own address then) */
   const [liveSlug, setLiveSlug] = useState("");
-  useEffect(() => {
-    pagesNow.current = pages;
-  }, [pages]);
 
   /* the pages' words he writes: in the dashboard's language, but in a store in one language always in that one (its «لغة
      المتجر» / "Store language", storeEnglish.ts), so his customers read what he writes here */
@@ -697,39 +671,13 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   const isShown = (p: InfoPage) => p.published && shownLangs(storeLang).some((l) => pageMissingIn(p, [l]) === null);
   usePageTitle(`${brandName(lang)} | ${screen === "policies" ? c.policies : c.pagesTab}`);
   const { slug } = useKind("setup").value;
-  useEffect(() => setLiveSlug(onServer() && storeIsLive() ? slug : ""), [slug]);
+  const design = useKind("design").value.config;
+  useEffect(() => setLiveSlug(onServer() && storeIsLive() ? slug : ""), [slug, design]);
 
   /* a policy: one of Bastah's three, or his own (while Diwan has his own policies on) */
   const isPol = (p: InfoPage) => !!legalOf(p) || (sw.ownPolicies && p.pol === true);
 
   useEffect(() => {
-    /* A store with no pages saved in this browser takes the server's copy first (a store live from before has its
-       filled policies there: server/legalPages.ts). With none there either it starts with none. */
-    let gone = false;
-    let saved = true;
-    try {
-      saved = localStorage.getItem(pagesScope()) !== null;
-    } catch {
-      /* storage blocked: nothing is kept anyway */
-    }
-    void (saved ? Promise.resolve(true) : Promise.all([refreshPublicSettings(), takeServerCopy(pagesScope())]).then(([, took]) => took)).then((had) => {
-      if (gone) return;
-      const list = load();
-      loadedList.current = had ? list : null;
-      setPages(list);
-      pagesNow.current = list;
-      setReady(true);
-      openLatest.current();
-    });
-    /* His save was merged with another device's pages (serverSync.ts mergeStale), or another tab changed them: take that
-       list, so this page never writes its older one back over it */
-    const onStorage = (e: StorageEvent) => {
-      if (!storageEventIs(e, pagesScope())) return;
-      const list = load();
-      loadedList.current = list;
-      setPages(list);
-    };
-    window.addEventListener("storage", onStorage);
     /* another page picked in the dashboard search or a notice while this one has changes not saved: he is asked first, and
        the address stays this page's meanwhile */
     const fromSearch = () => {
@@ -745,12 +693,12 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
       });
     };
     window.addEventListener(SEARCH_OPEN, fromSearch);
-    return () => {
-      gone = true;
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener(SEARCH_OPEN, fromSearch);
-    };
+    return () => window.removeEventListener(SEARCH_OPEN, fromSearch);
   }, []);
+  /* ?open=<page>, once his pages are known */
+  useEffect(() => {
+    if (ready) openLatest.current();
+  }, [ready]);
 
   /* The editor's address in this tab's address bar: `key` null for the list. `push`: a new step of the history (opening
      it from the list), else this step changes (a reload, closing it when it was opened by its address). */
@@ -886,13 +834,6 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  /* the list as read from storage is not saved back (only a change he makes is), so opening the page on a device with
-     an older copy never sends that copy over a newer one */
-  useEffect(() => {
-    if (!ready || pages === loadedList.current) return;
-    savePages(pages);
-  }, [pages, ready]);
-
   /* `push`: opened from the list (its address becomes a step of the history); false: opened by its address */
   const openPage = (p: InfoPage, push = true) => {
     const legal = legalOf(p);
@@ -939,9 +880,21 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     window.scrollTo({ top: 0 });
   };
 
-  const commit = (next: InfoPage[]) => {
-    pagesNow.current = next;
-    setPages(next);
+  /* his pages as he puts them in order: shown at once, sent when he drops one (or presses an arrow) */
+  const [order, setOrder] = useState<InfoPage[] | null>(null);
+  const orderSent = useRef<number[] | null>(null);
+  const keepOrder = async (next: InfoPage[]) => {
+    const was = orderSent.current ?? pages.map((p) => p.id);
+    const set = next.map((p) => p.id);
+    if (was.join() === set.join()) return setOrder(null);
+    orderSent.current = set;
+    const r = await sendPage({ op: "order", kind: "pages", id: "order", was, set });
+    /* another one was dropped meanwhile: that one's answer says it */
+    if (orderSent.current !== set) return;
+    orderSent.current = null;
+    setOrder(null);
+    if (r.result === "ok") toast({ key: "pg-order", title: c.orderSaved });
+    else notKeptToast(lang, r);
   };
 
   if (draft)
@@ -956,7 +909,6 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
           both={storeLang === "both"}
           page={typeof draft.id === "number" ? pages.find((p) => p.id === draft.id) : undefined}
           pagesNow={pagesNow}
-          commit={commit}
           onMade={(id) => toAddress(String(id), false)}
           liveSlug={liveSlug}
           close={closeEditor}
@@ -989,7 +941,9 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
           lead={c.polLead}
           right={sw.ownPolicies ? <button type="button" onClick={() => openNew(true)} className={`${btnInk} h-10 px-4`}>+ {c.newPol}</button> : undefined}
         />
-        {!ready ? (
+        {kept.state === "failed" ? (
+          <KindFailed lang={lang} kinds={["pages"]} />
+        ) : !ready ? (
           <div className="rounded-2xl border border-dk-line bg-white p-1.5">{[0, 1, 2].map((i) => <div key={i} className="skeleton my-1 h-12 rounded-xl" />)}</div>
         ) : (
           <>
@@ -1038,7 +992,8 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   }
 
   /* «الصفحات»: his pages, policies left out */
-  const mine = pages.filter((p) => !isPol(p));
+  const listed = order ?? pages;
+  const mine = listed.filter((p) => !isPol(p));
   const q = query.trim();
   /* «ترتيب التذييل» / "Footer order": his pages as the store lists them (the order of the saved list: the footer's links
      and the phone menu's), which he changes here (pages test, 18 Dec 2026: the footer always showed the newest first) */
@@ -1046,24 +1001,27 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
   const found = mine.filter((p) => searchMatches([p.title.en, p.title.ar], q));
   const shown = ordering ? found : [...found].sort(sort === 0 ? (a, b) => b.created - a.created : (a, b) => t(a.title).localeCompare(t(b.title), lang));
   /* his pages in their new order, put back in the places his pages have in the whole list (the policies keep theirs) */
-  const reorderMine = (next: InfoPage[]) => {
-    const slots = pages.flatMap((p, i) => (isPol(p) ? [] : [i]));
-    if (next.length !== slots.length) return;
-    const out = [...pages];
+  const placed = (next: InfoPage[]): InfoPage[] | null => {
+    const slots = listed.flatMap((p, i) => (isPol(p) ? [] : [i]));
+    if (next.length !== slots.length) return null;
+    const out = [...listed];
     slots.forEach((at, k) => (out[at] = next[k]));
-    commit(out);
+    return out;
   };
-  /* the new order goes to the server now, and he is told once it is kept there (the shared toast stack; not kept: SaveNotice.tsx) */
+  const reorderMine = (next: InfoPage[]) => setOrder((o) => placed(next) ?? o);
+  /* the new order goes to the server as he drops the page, and he is told once it is kept there (the shared toast stack) */
   const orderKept = () => {
-    void sendNow().then((r) => r === "ok" && toast({ key: "pg-order", title: c.orderSaved }));
+    if (order) void keepOrder(order);
   };
   const moveMine = (i: number, by: -1 | 1) => {
     const j = i + by;
     if (j < 0 || j >= mine.length) return;
     const next = [...mine];
     [next[i], next[j]] = [next[j], next[i]];
-    reorderMine(next);
-    orderKept();
+    const all = placed(next);
+    if (!all) return;
+    setOrder(all);
+    void keepOrder(all);
   };
   /* two of his pages with the same name: each is marked in the list (the editor says so while he types) */
   const sameName = (p: InfoPage) => sameNamePage(mine, p.id, tl, p.title[tl] ?? "");
@@ -1072,7 +1030,9 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
       {/* PARITY: the mock-up's ghost «تخصيص» (gear) button opens «تخصيص الصفحات» (shared.md §18), a screen the app does not
           have yet: left out until that screen is built, so it never leads nowhere */}
       <Head eyebrow={c.group} title={[c.yours, ""]} lead={c.yoursLead} right={ready && mine.length === 0 ? undefined : <button type="button" onClick={() => openNew(false)} className={`${btnInk} h-10 px-4`}>+ {c.newPage}</button>} />
-      {!ready ? (
+      {kept.state === "failed" ? (
+        <KindFailed lang={lang} kinds={["pages"]} />
+      ) : !ready ? (
         <div className="rounded-[18px] border border-dk-line bg-white p-3">{[0, 1, 2].map((i) => <div key={i} className="skeleton my-1 h-12 rounded-xl" />)}</div>
       ) : mine.length === 0 ? (
         /* no page at all: the app's one empty state, without the search and sort (nothing to look through) */
@@ -1192,7 +1152,6 @@ function Editor({
   lang,
   page: pageNow,
   pagesNow,
-  commit,
   onMade,
   liveSlug,
   close,
@@ -1212,7 +1171,6 @@ function Editor({
   both: boolean;
   page: InfoPage | undefined;
   pagesNow: React.MutableRefObject<InfoPage[]>;
-  commit: (next: InfoPage[]) => void;
   /* a new page was made by its first save: its id */
   onMade: (id: number) => void;
   liveSlug: string;
@@ -1231,6 +1189,10 @@ function Editor({
   const pageSeen = useRef(pageNow);
   if (pageNow) pageSeen.current = pageNow;
   const page = pageNow ?? (typeof draft.id === "number" ? pageSeen.current : undefined);
+  /* the page his changes start from: as it opened, then as his last Save left it (or as it is now, once he was told it was
+     changed elsewhere); and the number of a new one, the same for each press of Save */
+  const saw = useRef(pageNow);
+  const madeId = useRef<number | null>(null);
   /* the language of the words he writes here: it starts as the dashboard's (or his store's one language, storeEnglish.ts);
      a store in both languages switches it here, without leaving the page (owner, 22 Dec 2026) */
   const [tl, setTl] = useState<Lang>(textLang);
@@ -1267,7 +1229,7 @@ function Editor({
   );
   /* PARITY: use <Toast> («تم حفظ الصفحة» + title on save, «عاد نص قالب بسطة» / «يمكنك تعديل النص الآن» on the switch;
      built on build-shared-2026-12-13). Until then the switch says it in its own hint line below. */
-  const saving = useSendSave();
+  const saving = useSending();
   /* what he had when it opened (or last saved): the side panel's choices and the text as the box reads it back */
   const startDraft = useRef(JSON.stringify(draft));
   const [textChanged, setTextChanged] = useState(false);
@@ -1276,11 +1238,10 @@ function Editor({
   const openedTitle = () => (JSON.parse(startDraft.current) as Draft).title;
   const keptTitle = !!kept && kept.title !== kept.from.title;
   const keptText = !!kept && JSON.stringify(kept.doc) !== kept.from.doc;
-  const dirty = saving.refused || pageChanged({ lock, draft: JSON.stringify(draft), start: startDraft.current, words: textChanged || keptTitle || keptText });
+  const dirty = pageChanged({ lock, draft: JSON.stringify(draft), start: startDraft.current, words: textChanged || keptTitle || keptText });
   useEffect(() => {
     onDirty(dirty);
-    /* (and at each step of a save: Save said nothing is left to lose, and the server may have refused it) */
-  }, [dirty, onDirty, saving.state]);
+  }, [dirty, onDirty]);
   /* «احفظ ثم غادر» in the leave question: where to go once the page is saved */
   const thenLeave = useRef<(() => void) | null>(null);
   /* (nothing changes in it from Save until it closes: what was typed meanwhile would be lost) */
@@ -1566,52 +1527,69 @@ function Editor({
       ...(!draft.legal && draft.pol && sw.ownPolicies ? { pol: true } : {}),
       ...(address ? { address } : {}),
     };
-    let list: InfoPage[];
+    let op: DesignOp | null;
     let stay = draft;
+    const value = (p: Omit<InfoPage, "id" | "created">) => JSON.parse(JSON.stringify(p)) as object;
     if (draft.id === "new") {
       /* a policy made from its empty row takes its starting page's id when no page has it (so it is known as that
          policy everywhere); any other new page never takes the id of a deleted one (links to that page would open this
          one): above every id in the list and above the starting pages (1 to 3), and at least the seconds since 2026
          began, which only grow */
       const st = draft.legal ? legalStarter(draft.legal) : null;
-      const id = st && !l.some((p) => p.id === st.id) ? st.id : newPageId(l);
-      const made: InfoPage = { id, type: st ? st.type : draft.type, created: st && id === st.id ? st.created : Date.now(), ...words(null), ...meta };
-      list = [made, ...l];
-      /* from now on this editor edits that page, so Save again (after "Try again") never makes a second one */
+      const id = (madeId.current ??= st && !l.some((p) => p.id === st.id) ? st.id : newPageId(l));
+      op = { op: "add", kind: "pages", id: String(id), value: value({ type: st ? st.type : draft.type, ...words(null), ...meta }) };
+      /* from now on this editor edits that page */
       stay = { ...draft, id, title: byOther ? "" : draft.title };
     } else {
-      list = (page && !l.some((p) => p.id === draft.id) ? [page, ...l] : l).map((p) => {
-        if (p.id !== draft.id) return p;
-        const { rich: _r, auto: _a, pol: _p, address: _ad, was: _w, ...rest } = p;
-        /* the address it leaves keeps working: old links are sent on to the new one (pageAddress.ts keptOldAddresses) */
-        const was = keptOldAddresses(p.address, address, p.was);
-        return { ...rest, ...words(p), ...meta, ...(was.length ? { was } : {}) };
-      });
+      const was = saw.current ?? page;
+      if (!was) return;
+      /* the address it leaves keeps working: the server keeps it with the page (pageAddress.ts keptOldAddresses) */
+      const { rich: _r, auto: _a, pol: _p, address: _ad, was: _w, id: _id, created: _c, ...rest } = was;
+      const now = { ...rest, ...words(was), ...meta };
+      if (l.some((p) => p.id === draft.id)) {
+        const diff = pageDiff(was, { ...now, id: was.id, created: was.created });
+        op = diff ? { op: "set", kind: "pages", id: String(draft.id), ...diff } : null;
+        /* deleted meanwhile: his Save brings it back */
+      } else op = { op: "add", kind: "pages", id: String(draft.id), value: value(now) };
     }
-    commit(list);
-    /* kept: nothing is left to lose by leaving */
-    startDraft.current = JSON.stringify(stay);
-    if (stay !== draft) {
-      setDraft(stay);
-      onMade(stay.id as number);
-    }
-    startDoc.current = JSON.stringify(now);
-    if (kept) setStash(isNew && !othWritten ? {} : { [other]: { ...kept, from: { title: kept.title, doc: JSON.stringify(kept.doc) } } });
-    setTextChanged(false);
-    onDirty(false);
     const after = thenLeave.current;
     thenLeave.current = null;
-    /* saving takes him back to the list (owner, 9 Dec), once the button says Saved (or where he was going: «احفظ ثم غادر») */
-    void saving.send().then((ok) => {
-      if (ok) saving.afterSaved(after ?? close);
+    void saving.send(async (): Promise<Outcome> => (op ? sendPage(op) : { result: "ok", data: {} }), (r) => r.result === "ok").then((r) => {
+      if (!r) return;
+      const there = kindNow("pages")?.list?.find((p) => p.id === stay.id);
+      if (r.result === "ok" || r.result === "changed") saw.current = there ?? saw.current;
+      /* made by a try whose answer was lost: his next Save changes that page */
+      if (there && stay !== draft) {
+        if (r.result !== "ok") startDraft.current = JSON.stringify({ ...(JSON.parse(startDraft.current) as Draft), id: stay.id });
+        setDraft(stay);
+        onMade(stay.id as number);
+      }
+      if (r.result !== "ok") {
+        if (r.result === "refused" && r.code === "address") {
+          setErrors({ address: c.addressErr.taken });
+          addressRef.current?.focus();
+        } else notKeptToast(lang, r);
+        return;
+      }
+      /* kept: nothing is left to lose by leaving */
+      startDraft.current = JSON.stringify(stay);
+      startDoc.current = JSON.stringify(now);
+      if (kept) setStash(isNew && !othWritten ? {} : { [other]: { ...kept, from: { title: kept.title, doc: JSON.stringify(kept.doc) } } });
+      setTextChanged(false);
+      onDirty(false);
+      /* saving takes him back to the list (owner, 9 Dec), once the button says Saved (or where he was going: «احفظ ثم غادر») */
+      saving.afterSaved(after ?? close);
     });
   };
 
-  const remove = () => {
+  const removing = useSending();
+  const remove = async () => {
     if (typeof draft.id !== "number") return;
-    commit(pagesNow.current.filter((p) => p.id !== draft.id));
-    void sendNow();
-    close();
+    const op: DesignOp = { op: "remove", kind: "pages", id: String(draft.id) };
+    const r = await removing.send(() => sendPage(op), (x) => x.result === "ok");
+    if (!r) return;
+    if (r.result === "ok") close();
+    else notKeptToast(lang, r);
   };
 
   const heading = (policy ? (isNew ? c.addPol : c.editPol) : isNew ? c.addPage : c.editPage) as [string, string];
@@ -1949,7 +1927,7 @@ function Editor({
                       <span>{c.deleteAsk}</span>
                       {/* the links of his store that lead here: he is told before it goes */}
                       {linksHere.count > 0 && <span className="basis-full rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] font-semibold text-amber-800">{c.linksHere(linksHere.names, linksHere.count)}</span>}
-                      <button type="button" onClick={remove} className="h-8 rounded-full bg-[#c0362c] px-3 text-xs font-semibold text-white">{c.deleteYes}</button>
+                      <button type="button" onClick={() => void remove()} disabled={removing.busy} className="h-8 rounded-full bg-[#c0362c] px-3 text-xs font-semibold text-white">{c.deleteYes}</button>
                       <button type="button" autoFocus onClick={() => setAsking(false)} className="h-8 rounded-full border border-dk-line px-3 text-xs font-semibold text-fg">{c.cancel}</button>
                     </motion.div>
                   ) : (

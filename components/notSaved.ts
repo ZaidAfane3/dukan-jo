@@ -25,10 +25,7 @@ const DESIGN = "seen-storefront";
 /* a picture sent on its own as he chose it, before any save: about the page he chose it on */
 const FILES = "*files";
 /* said by a page or a file's own sending, with no key: what they are about */
-const ABOUT: Record<string, string> = { "theme-not-bought": DESIGN, "background-gone": DESIGN, "plan-video": DESIGN, "media-day": FILES, "media-full": FILES };
-
-/* the key whose content another one's save takes the place of: the designer's draft goes with the design saved from it */
-const REPLACES: Record<string, string> = { [DESIGN]: "seen-design-draft" };
+const ABOUT: Record<string, string> = { "theme-not-bought": DESIGN, "background-gone": DESIGN, "background-day": DESIGN, "background-full": DESIGN, "background-later": DESIGN, "design-too-big": DESIGN, "plan-video": DESIGN, "media-day": FILES, "media-full": FILES };
 
 /* A saved value in its parts: a list by its items' ids, the rest by its fields */
 function partsOf(text: string | null | undefined): Map<string, string> {
@@ -75,7 +72,6 @@ export function noteSaved(key: string, value: string | null, at: number | undefi
   const path = window.location?.pathname ?? "";
   const now = partsOf(value);
   drop((r) => {
-    if (at > r.at && value !== null && r.key === REPLACES[key]) return true;
     if (at <= r.at || (r.key === FILES ? r.path !== path : r.key !== key)) return false;
     if (!r.parts) return true;
     const was = partsOf(r.kept);

@@ -180,7 +180,7 @@ export function MerchantPopup() {
     void tell(popup.id, "clicked");
     close();
     /* applyTheme refuses a paid theme the store has not bought (themes.ts unboughtBase): that one opens in the theme store too */
-    if (theme && ownsLook(theme.id) && applyTheme(theme, lang)) router.push("/themes/mine");
+    if (theme && ownsLook(theme.id) && (await applyTheme(theme, lang)).result === "ok") router.push("/themes/mine");
     else router.push("/themes");
   };
 

@@ -85,8 +85,10 @@ export function StoreOpenedGreeting() {
   /* opened here, in another tab or on his store's own page: looked at again */
   const pause = useKind("pause").value;
   const setup = useKind("setup").value;
+  /* (and when the design comes after the others: only then is it known that the store is open) */
+  const design = useKind("design").value;
   const look = useRef<(() => void) | null>(null);
-  useEffect(() => look.current?.(), [pause, setup]);
+  useEffect(() => look.current?.(), [pause, setup, design]);
   useEffect(() => {
     if (demoActive() || !onServer()) return;
     let live = true;

@@ -10,7 +10,7 @@ import { askPlanHref, type PlanAsk } from "./plans";
 import { usePlan } from "./planClient";
 import { planLockWords } from "./PlanLock";
 import { signInAddress } from "./safe";
-import { BACKGROUND_WENT, lastNotReady, noRoomKeys, SAVE_REFUSED, SAVE_WAITING, THEME_NOT_BOUGHT } from "./serverSync";
+import { lastNotReady, noRoomKeys, SAVE_REFUSED, SAVE_WAITING, THEME_NOT_BOUGHT } from "./serverSync";
 import { notSavedText } from "./ReadyToSell";
 import { forgetNotSaved, noteShown, SAVE_PUT_RIGHT, stillNotSaved } from "./notSaved";
 import { StackToast, ToastHost } from "./dash/Toast";
@@ -81,9 +81,6 @@ export const words = {
 const parts: Record<string, { en: string; ar: string }> = {
   "seen-products": { en: "products", ar: "المنتجات" },
   "seen-orders": { en: "orders you added yourself", ar: "الطلبات التي أضفتها بنفسك" },
-  "seen-pages": { en: "info pages", ar: "صفحات المعلومات" },
-  "seen-storefront": { en: "store design", ar: "تصميم المتجر" },
-  "seen-themes": { en: "themes", ar: "الثيمات" },
 };
 export const noRoomParts = (lang: "en" | "ar", keys: readonly string[]): string => {
   const named = keys.flatMap((k) => (Object.hasOwn(parts, k) ? [parts[k][lang]] : []));
@@ -188,7 +185,6 @@ export function SaveNotice() {
       setTheme(typeof d === "string" && /^[a-z][a-z0-9-]{1,30}$/.test(d) ? d : "");
     };
     const wait = (e: Event) => setWaiting((e as CustomEvent<unknown>).detail === true);
-    const went = () => setWhy((now) => (now === "background-day" || now === "background-full" || now === "background-later" ? (stillNotSaved().filter(said).pop() ?? null) : now));
     /* saved after all: its note goes, and one it had taken the place of, about something still not saved, is back */
     const right = (e: Event) => {
       const d = (e as CustomEvent<unknown>).detail;
@@ -197,13 +193,11 @@ export function SaveNotice() {
     };
     window.addEventListener(SAVE_PUT_RIGHT, right);
     window.addEventListener(SAVE_REFUSED, on);
-    window.addEventListener(BACKGROUND_WENT, went);
     window.addEventListener(THEME_NOT_BOUGHT, onTheme);
     window.addEventListener(SAVE_WAITING, wait);
     return () => {
       window.removeEventListener(SAVE_PUT_RIGHT, right);
       window.removeEventListener(SAVE_REFUSED, on);
-      window.removeEventListener(BACKGROUND_WENT, went);
       window.removeEventListener(THEME_NOT_BOUGHT, onTheme);
       window.removeEventListener(SAVE_WAITING, wait);
     };

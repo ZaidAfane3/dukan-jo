@@ -213,11 +213,14 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
   /* the store's name and logo, and its link for the QR code, read after the page loads (they are in this browser) */
   const [mine, setMine] = useState<SheetStore | null>(null);
   const setup = useKind("setup", !given);
+  const design = useKind("design", !given).value.config;
+  /* his return policy, for its line */
+  useKind("pages", !given);
   useEffect(() => {
     if (given || setup.state !== "ready") return;
     const { name, logo, color, slug } = setup.value;
     setMine({ name, logo: resolveLogo(loadConfig().identity.logo, logo ?? ""), color, url: slug ? storeUrl(slug) : "" });
-  }, [given, setup]);
+  }, [given, setup, design]);
   const store = given ?? mine;
   const watermark = marks && s.watermarkOn ? s.watermarkImage : "";
   const stamp = marks && s.stampOn ? s.stampImage : "";
