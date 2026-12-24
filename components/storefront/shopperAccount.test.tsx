@@ -3,6 +3,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sessionOver } from "../signedOut";
+import { onForgotten } from "./checkoutAttempt";
 import { lostGoesHome } from "./partWay";
 import { ratingAfter } from "./ratingRules";
 import { ConfirmRemove, meAfter, NOBODY, refreshShopper, signOutNow } from "./ShopperAccount";
@@ -40,6 +41,33 @@ describe("sign out", () => {
     await signedIn();
     server(null, answer(200, { signedIn: false }));
     expect(await signOutNow()).toBe(true);
+  });
+  it("what he typed at checkout goes from the browser once he is out, at every store, and never before", async () => {
+    const kept = (o: Record<string, string>) => {
+      const m = new Map(Object.entries(o));
+      return { get length() { return m.size; }, key: (i: number) => [...m.keys()][i] ?? null, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), keys: () => [...m.keys()] };
+    };
+    const mine = { "bastah-details:rose": "{}", "bastah-details:oud": "{}", "bastah-cart-key:rose": "{}", "bastah-cart-key:oud": "{}", "bastah-cart:rose": "{}" };
+    const now = { "bastah-checkout:rose": "{}", "bastah-checkout-quick:rose": "{}", "bastah-coupon:rose": "SAVE" };
+    const [local, session] = [kept(mine), kept(now)];
+    let emptied = 0;
+    const stop = onForgotten(() => void emptied++);
+    await signedIn();
+    vi.stubGlobal("localStorage", local);
+    vi.stubGlobal("sessionStorage", session);
+    server(answer(503), answer(503));
+    expect(await signOutNow()).toBe(false);
+    expect([local.keys(), session.keys(), emptied]).toEqual([Object.keys(mine), Object.keys(now), 0]);
+    /* its answer lost, and the server says he is out */
+    server(null, answer(200, { signedIn: false }));
+    expect(await signOutNow()).toBe(true);
+    expect([local.keys(), session.keys(), emptied]).toEqual([["bastah-cart:rose"], ["bastah-coupon:rose"], 1]);
+    /* a checkout no longer on the page is not told */
+    stop();
+    await signedIn();
+    server(answer(200, { result: "ok" }), null);
+    expect(await signOutNow()).toBe(true);
+    expect(emptied).toBe(1);
   });
   it("one rule for the merchant's too", () => {
     expect([200, 204, 401].map((status) => sessionOver({ status }))).toEqual([true, true, true]);

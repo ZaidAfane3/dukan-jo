@@ -21,6 +21,7 @@ import { RATING_TEXT_MAX, ratingAfter, type RatingForm } from "./ratingRules";
 import { ReturnRequest, type ReturnPolicy } from "./ReturnRequest";
 import { useStoreTone } from "./storeTone";
 import { useWindowFocus } from "./useWindowFocus";
+import { forgetCheckouts } from "./checkoutAttempt";
 import { Jod } from "../Jod";
 import { SHOPPER_NAME_MAX, EMAIL_MAX } from "../limits";
 
@@ -356,12 +357,15 @@ async function post(url: string, body: unknown, o?: SendOptions): Promise<{ stat
   return { status: r.status, json: r.data as Record<string, unknown> | null };
 }
 /** Signs out, and answers whether he is: only the server ends his session (its cookie can't be read or removed here).
+    Once he is, what he typed at checkout goes from this browser too.
     An answer lost on the way, or refused: the server is asked whether he is still signed in. */
 export async function signOutNow(): Promise<boolean> {
   const r = await post("/api/shopper/logout", {}, /* each sign-out is one of its own */ { fresh: true });
   if (sessionOver(r)) setOut();
   else await refreshShopper();
-  return me.status === "out";
+  const out = me.status === "out";
+  if (out) forgetCheckouts();
+  return out;
 }
 /* «تسجيل الخروج» where it is pressed: `done` runs only once he is signed out (and what he pressed is still there) */
 function useSignOut(done: () => void) {
@@ -1401,12 +1405,15 @@ function SettingsPage({ lang, onGone }: { lang: Lang; onGone: () => void }) {
       const r = await post("/api/shopper/delete", { account, confirm: "delete" });
       if (r.json?.result === "ok") {
         setOut();
+        forgetCheckouts();
         setAsk(false);
         onGone();
         return;
       }
-      /* signed out meanwhile (his session ended): the sign-in shows, as on the other pages */
+      /* signed out meanwhile (his session ended, or an earlier press deleted it and its answer got lost): the sign-in
+         shows, as on the other pages */
       if (r.status === 401) {
+        forgetCheckouts();
         setAsk(false);
         void refreshShopper(true);
         return;
