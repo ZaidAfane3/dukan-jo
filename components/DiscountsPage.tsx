@@ -594,14 +594,15 @@ function Head({ lang, eyebrow, h1, sub, right }: { lang: Lang; eyebrow: string; 
 
 function ListView({ w, lang, rows, state, tab, setTab, features, onCreate, onOpen, onToggle }: { w: DiscountWords; lang: Lang; rows: Coupon[]; state: "loading" | "ready" | "failed"; tab: Tab; setTab: (t: Tab) => void; features: DiscountFeatures; onCreate: () => void; onOpen: (c: Coupon) => void; onToggle: (c: Coupon) => void }) {
   const create = (
-    <button type="button" onClick={onCreate} className={btnInk}>
+    <button type="button" onClick={onCreate} disabled={state !== "ready"} className={btnInk}>
       + {w.create}
     </button>
   );
+  const head = <Head lang={lang} eyebrow={w.eyebrow} h1={w.h1} sub={w.sub} right={create} />;
   if (state !== "ready")
     return (
       <>
-        <Head lang={lang} eyebrow={w.eyebrow} h1={w.h1} />
+        {head}
         {state === "loading" ? <Skeleton className="h-[260px] !rounded-[28px]" /> : <KindFailed lang={lang} kinds={["discounts"]} />}
       </>
     );
@@ -622,7 +623,7 @@ function ListView({ w, lang, rows, state, tab, setTab, features, onCreate, onOpe
   const wide = "max-[600px]:hidden";
   return (
     <>
-      <Head lang={lang} eyebrow={w.eyebrow} h1={w.h1} sub={w.sub} right={create} />
+      {head}
       <section className={`rounded-[28px] ${tone.soft} px-5 py-[18px] max-[380px]:px-2.5`}>
         <div className="mb-3">
           {/* PARITY: use Pill (the gliding pill under the chosen tab) */}
