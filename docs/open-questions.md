@@ -7,8 +7,8 @@ Features we want but have not finished. Each one needs a talk with merchants bef
 Status: first version only, not finished. We want it, but it needs studying.
 
 What exists: a free delivery discount with a minimum amount (JOD), on the Discounts page
-(`components/DiscountsPage.tsx`). The storefront shows "free delivery above X" and how much is left to add.
-There is no checkout yet, so nothing actually removes a delivery fee.
+(`components/DiscountsPage.tsx`). The storefront shows "free delivery above X" and how much is left to add,
+and the checkout takes the delivery fee off an order that reaches it.
 
 Questions for merchants:
 - Is one amount for the whole store enough, or do they want it per city or per delivery company (Amman, Irbid, Salt)?

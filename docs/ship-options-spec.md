@@ -22,7 +22,7 @@ data migration that rewrites saved values; read old shape, default the new field
 - **Merchant > Delivery (Bastah Ship chosen)**: «سرعات التوصيل» / "Delivery speeds": a card in words for each level Bastah
   has on, with its price, time and cities, only to read: every store offers them all and a merchant can't switch one off
   (owner, 22 Dec 2026).
-- **Checkout (public store, components/Cart.tsx)**: when the address city has more than one level, the customer picks:
+- **Checkout (public store, components/storefront/Cart.tsx)**: when the address city has more than one level, the customer picks:
   radio cards «عادي · 3.000 د.أ · خلال 2–3 أيام عمل» etc. Same day shows only before the cut-off (Jordan time) and in its
   cities; express/same day only in their cities. Free delivery: always the standard speed (owner,
   22 Dec 2026, below).

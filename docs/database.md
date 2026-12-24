@@ -47,6 +47,9 @@ docker compose up -d
 | `sessions` | Sign-ins. The browser holds a random token in an http-only cookie (`bastah-session`); the table keeps only its SHA-256. Lasts 60 days and is renewed while it is used. |
 | `store_data` | Everything a store saves, one row per key (`seen-setup`, `seen-themes`, the store design, products, orders...). |
 
+Every other table (stores, the orders customers place, returns, pictures, tickets, Diwan...) is in `server/schema.ts` and
+`server/shopperSchema.ts`, each with a note that says what it is for.
+
 ## How a store is saved
 
 The server's copy is the store. A page asks for the values it shows (`components/store/memory.ts`,

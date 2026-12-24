@@ -75,15 +75,15 @@ const sampleOrder = (l) => ({
 const tr = (ar, en) => (l) => (l === "ar" ? ar : en);
 
 /* the same objects the senders build (the file each one copies is named on its line) */
-const dukkan = (words, extra = {}) => ({ ...words, ...extra });
+const mail = (words, extra = {}) => ({ ...words, ...extra });
 /* server/notify.ts sendToOwner: a merchant's notice */
-const notice = (words) => (l) => dukkan(words(l), { lang: l, help: "dashboard" });
+const notice = (words) => (l) => mail(words(l), { lang: l, help: "dashboard" });
 /* server/emailVerify.ts, server/staffSignin.ts, server/sendCode.ts: a code */
-const coded = (words) => (l) => dukkan(words(l), { lang: l, code: S.code });
-const plain = (words) => (l) => dukkan(words(l), { lang: l });
+const coded = (words) => (l) => mail(words(l), { lang: l, code: S.code });
+const plain = (words) => (l) => mail(words(l), { lang: l });
 /* server/emailVerify.ts and server/staffSignin.ts, server/staffNotice.ts: Diwan's team asks an owner for help */
-const staffCoded = (words) => (l) => dukkan(words(l), { lang: l, code: S.code, help: "staff" });
-const staffPlain = (words) => (l) => dukkan(words(l), { lang: l, help: "staff" });
+const staffCoded = (words) => (l) => mail(words(l), { lang: l, code: S.code, help: "staff" });
+const staffPlain = (words) => (l) => mail(words(l), { lang: l, help: "staff" });
 /* server/orderNotices.ts sendOrderNotice */
 const orderNotice = (step) => (l) => {
   const words = N.noticeWordsFor(step, null, l);

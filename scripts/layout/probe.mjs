@@ -160,8 +160,9 @@ export function installProbe() {
       if (cl.some((c) => c.x === "scroll")) continue;
       const p = seenPart(e, r);
       if (!p || p.right <= 0 || p.left >= W) continue;
-      if (p.left < -3 || p.right > W + 3) pageWide || say("off", `«${words(e)}» goes ${Math.round(Math.max(-p.left, p.right - W))}px past the screen's side`, e);
-      else if (css(e).display !== "inline" && r.width - (p.right - p.left) > 4 && r.width - (p.right - p.left) > r.width * 0.15 && !slides(e, cl.find((c) => c.x)?.e)) say("off", `«${words(e)}» is cut at its side (${Math.round(r.width - (p.right - p.left))}px of ${Math.round(r.width)})`, e);
+      if (p.left < -3 || p.right > W + 3) {
+        if (!pageWide) say("off", `«${words(e)}» goes ${Math.round(Math.max(-p.left, p.right - W))}px past the screen's side`, e);
+      } else if (css(e).display !== "inline" && r.width - (p.right - p.left) > 4 && r.width - (p.right - p.left) > r.width * 0.15 && !slides(e, cl.find((c) => c.x)?.e)) say("off", `«${words(e)}» is cut at its side (${Math.round(r.width - (p.right - p.left))}px of ${Math.round(r.width)})`, e);
     }
     const back = [scrollX, scrollY];
     const stays = (e) => { for (let p = e; p; p = parentOf(p)) if (/^(fixed|sticky)$/.test(css(p).position)) return true; return false; };

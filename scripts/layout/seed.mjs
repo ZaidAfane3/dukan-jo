@@ -73,10 +73,10 @@ export async function seed(load) {
     return id;
   }
   const seenPopups = (id) => q(`INSERT INTO popup_views (popup_id, account_id) SELECT id, $1 FROM popups ON CONFLICT DO NOTHING`, [id]);
-  async function store(slug, { name = "متجر الياسمين للأزياء والعطور", lang = "ar", design, plan = "pro", theme = "", over = {}, extra = {} } = {}) {
+  async function store(slug, { name = "متجر الياسمين للأزياء والعطور", lang = "ar", design, plan = "pro", theme = "", extra = {} } = {}) {
     const id = await account("هدى المجالي");
     const kv = { ...base[lang] };
-    const setup = { ...JSON.parse(kv["seen-setup"]), name, slug, ...over };
+    const setup = { ...JSON.parse(kv["seen-setup"]), name, slug };
     const products = JSON.parse(kv["seen-products"]);
     /* what stretches a layout: a long name in both languages, a big price with a sale, no picture */
     products.unshift({
@@ -107,7 +107,7 @@ export async function seed(load) {
     for (const align of ["start", "center", "end"]) {
       const c = five(defaultConfig);
       stores[`${style}-${align}`] = await store(`layout-${style}-${align}`, { name: "Amman Fashion House", lang: "en", design: { ...c, nav: { ...c.nav, style, links }, identity: { ...c.identity, align } } });
-      await store(`layout-${style}-${align}-logo`, { over: { logo: "/brand/bastah-lockup.png" }, design: { ...c, nav: { ...c.nav, style, links }, identity: { ...c.identity, align, showLogo: true, showName: false, logoSize: 120, logo: { ...c.identity.logo, kind: "image", image: "/themes/mada.jpg" } } } });
+      await store(`layout-${style}-${align}-logo`, { design: { ...c, nav: { ...c.nav, style, links }, identity: { ...c.identity, align, showLogo: true, showName: false, logoSize: 120, logo: { ...c.identity.logo, kind: "image", image: "/brand/bastah-email-logo.png" } } } });
     }
   /* one language only, and the states a visitor can meet */
   await store("layout-english", { name: "Amman Fashion House", lang: "en", design: { ...defaultConfig, header: headerWithLanguage(defaultConfig.header, "en") } });
