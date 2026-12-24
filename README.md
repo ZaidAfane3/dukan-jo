@@ -98,7 +98,8 @@ PostgreSQL.
 ## Typography
 
 Both English and Arabic use **Readex Pro** (open license, SIL OFL), loaded through `next/font/google`. The setup's
-"your store is ready" card alone uses **Alexandria** (also SIL OFL).
+"your store is ready" card alone uses **Alexandria** (also SIL OFL). A page asks for its font early: Readex Pro, or on a
+store's page the font that store is drawn in (`server/fontFiles.ts`, `components/PageFont.tsx`).
 
 ## Getting started
 
