@@ -43,14 +43,10 @@
 
 /* pickup from the store */
 .do-pickup { position: relative; display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-radius: 20px; border: 1.5px solid #E8E4EB; cursor: pointer; }
-.do-box { flex: none; box-sizing: border-box; width: 24px; height: 24px; border-radius: 8px; border: 2px solid #B9A9CC; background: #FFFFFF; display: flex; align-items: center; justify-content: center; }
-.do-box svg { width: 14px; height: 14px; fill: none; stroke: #FFFFFF; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
 .do-pickup .do-text { flex: 1; }
 .do-pickup .do-text strong { line-height: 26px; }
 .do-stall { flex: none; width: 64px; height: auto; display: block; }
 .do-pickup.is-on { border: 2px solid #6D33D6; padding: 15.5px 19.5px; }
-.do-pickup.is-on .do-box { background: #6D33D6; border-color: #6D33D6; }
-.do-pickup.is-on .do-box svg { opacity: 1; }
 .do-save { align-self: flex-start; height: 52px; padding: 0 30px; border: 0; border-radius: 18px; background: #AE72FF; color: #1F0433; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
 .do-save:focus-visible { outline: 3px solid #6D33D6; outline-offset: 3px; }
 @container do (max-width: 520px) {

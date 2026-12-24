@@ -1,14 +1,9 @@
-import { merchantMoney } from "./moneyText";
 import { StackToast, ToastHost } from "./dash/Toast";
 
 /* The Wallet's small pieces (components/Wallet.tsx): the amounts as the mock-up writes them, the two-tone icons and the
    pop-up's grow-and-shrink motion. */
 
 export type Lang = "ar" | "en";
-
-/** An amount on the Wallet: to the fils, as every merchant page writes it (moneyText.ts merchantMoney: "2,459.92",
-    "22.00", "0.234", never cut to 2 decimals), thousands with commas, Latin digits, so it matches Reports (R24) */
-export const money = (n: number) => merchantMoney(Number(n || 0));
 
 /* ---------- two-tone icons (the icon rule: Dark line, one Lavender-tint shape; tokens in wallet.css) ---------- */
 /** `tint`: the one filled shape, drawn first; `d`: the lines */
@@ -24,18 +19,8 @@ export function TT({ tint, d, size = 24 }: { tint?: string; d: string[]; size?: 
     </svg>
   );
 }
-export const CIRCLE = "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0Z";
 export const IC = {
-  /* a card (Keyline credit-card) */
-  pay: { tint: "M2 9H22V17C22 18.6569 20.6569 20 19 20H5C3.3431 20 2 18.6569 2 17Z", d: ["M2 9H22M2 7C2 5.3431 3.3431 4 5 4H19C20.6569 4 22 5.3431 22 7V17C22 18.6569 20.6569 20 19 20H5C3.3431 20 2 18.6569 2 17V7Z"] },
   cash: { tint: "M14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12Z", d: ["M22 17L22 7C22 5.8954 21.1046 5 20 5L4 5C2.8954 5 2 5.8954 2 7L2 17C2 18.1046 2.8954 19 4 19L20 19C21.1046 19 22 18.1046 22 17ZM14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12ZM17 9L18 9M7 15L6 15"] },
-  paid: { tint: CIRCLE, d: [CIRCLE, "M8 12.2l2.7 2.8L16 9.5"] },
-  wait: { tint: CIRCLE, d: [CIRCLE, "M12 7.5V12l3 2"] },
-  now: { tint: CIRCLE, d: [CIRCLE, "M12 7.5V12l3 2"] },
-  bell: { tint: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z", d: ["M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z", "M10 20.5a2 2 0 0 0 4 0"] },
-  pause: { tint: CIRCLE, d: [CIRCLE, "M10 9v6M14 9v6"] },
-  court: { tint: "M3.5 9.5L12 4l8.5 5.5Z", d: ["M3.5 9.5L12 4l8.5 5.5Z", "M6 12.5v5M10 12.5v5M14 12.5v5M18 12.5v5M3.5 20h17"] },
-  safe: { tint: "M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5c-4.3-1.5-7.5-5-7.5-9.5V6Z", d: ["M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5c-4.3-1.5-7.5-5-7.5-9.5V6Z", "M8.8 12.2l2.2 2.3L15.4 10"] },
   check: { tint: "M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z", d: ["M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z", "M8 12L10.6667 15L16 9"] },
   lock: { tint: "M5 11C5 9.8954 5.8954 9 7 9H17C18.1046 9 19 9.8954 19 11V19C19 20.1046 18.1046 21 17 21H7C5.8954 21 5 20.1046 5 19V11Z", d: ["M5 11C5 9.8954 5.8954 9 7 9H17C18.1046 9 19 9.8954 19 11V19C19 20.1046 18.1046 21 17 21H7C5.8954 21 5 20.1046 5 19V11Z", "M8 9V7C8 4.7909 9.7909 3 12 3C14.2091 3 16 4.7909 16 7V9"] },
 } as const;

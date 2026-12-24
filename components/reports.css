@@ -35,9 +35,6 @@
 .rp-reveal { animation: rpRise 0.7s var(--r-ease) both; }
 
 /* ---------- the head ---------- */
-.rp-eyebrow { display: inline-flex; align-items: center; gap: 8px; background: var(--r-brand-tint); color: var(--r-brand-ink); border-radius: 999px; padding: 7px 14px; font: 600 12.5px/1 var(--font-sans); }
-.rp-eyebrow svg { width: 15px; height: 15px; }
-.rp-eyebrow .tn { fill: var(--r-tint); }
 .rp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 10px 0 22px; flex-wrap: wrap; }
 .rp-head h1 { margin: 0; font-size: 32px; font-weight: 700; line-height: 1.2; }
 /* the accent word: Amiri slanted in English, Aref Ruqaa upright and a little larger in Arabic (the mock-up's .accent) */
@@ -67,21 +64,12 @@
 /* one button in two parts: neither shrinks alone when pressed (PressFeel.tsx leaves them too) */
 .rp-split > .rp-btn:active { scale: 1; }
 
-/* the period: PARITY: use Pill (the gliding pill) */
-.rp-tabs { display: inline-flex; background: var(--r-soft); border-radius: 999px; padding: 3px; gap: 2px; flex-wrap: wrap; }
-.rp-tabs button { padding: 5px 13px; border-radius: 999px; font-size: 12.5px; color: var(--r-muted); transition: background 0.25s, color 0.25s; }
-.rp-tabs button[aria-checked="true"] { background: var(--r-white); color: var(--r-ink); box-shadow: 0 1px 2px rgb(var(--dark) / 0.1); }
-.rp-tabs button:focus-visible { outline: 2px solid var(--r-brand-ink); outline-offset: 1px; }
-
 /* buttons: PARITY: the shared dark button style */
 .rp-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font: 600 13px/1.4 var(--font-sans); white-space: nowrap; transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.2s; }
 .rp-btn--ghost { background: var(--r-white); border: 1px solid var(--r-line); color: var(--r-ink); }
 .rp-btn--ghost:hover { border-color: var(--r-ink); }
 .rp-btn--ink { background: rgb(var(--dk-btn-ink)); color: #fff; }
 .rp-btn--ink:hover { background: rgb(var(--dk-btn-ink-hover)); transform: translateY(-1px); }
-/* «أقسام التقارير» while its sections are open: the Lavender wash with a Purple-text edge (pressed) */
-.rp-btn--on { background: var(--r-brand-tint); border-color: var(--r-brand-ink); color: var(--r-ink); }
-.rp-btn--on:hover { border-color: var(--r-brand-ink); }
 .rp-btn--sm { padding: 6px 12px; font-size: 12.5px; }
 .rp-btn:focus-visible { outline: 2px solid var(--r-brand-ink); outline-offset: 2px; }
 
@@ -121,7 +109,6 @@
 .rp-chartwrap { position: relative; }
 /* no sales yet: the shared empty card (components/dash/EmptyState.tsx) takes the chart's own height, so nothing jumps */
 .rp-chartempty { min-height: 220px; }
-.rp-chartwrap .rp-tip { position: absolute; top: 0; transform: translate(-50%, -100%); pointer-events: none; }
 .rp-cdot { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--r-brand); box-shadow: 0 0 0 3px var(--r-white); transform: translate(-50%, -50%); pointer-events: none; }
 .rp-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; }
 .rp-legend span { display: inline-flex; align-items: center; gap: 7px; }
@@ -178,9 +165,6 @@
 .rp[dir="ltr"] .rp-range { transform-origin: top right; }
 .rp-range > p { margin: 0; font: 600 13px/1.4 var(--font-sans); color: var(--r-ink); }
 .rp-range > small { font-size: 12px; line-height: 1.5; color: var(--r-muted); }
-/* the date picker's start / end pair, one above the other in the narrow popover */
-.rp-range .rp-dr { flex-direction: column; align-items: stretch; gap: 8px; }
-.rp-range .rp-dr > .dk-dp-field { flex: none; height: 38px; min-height: 38px; border-radius: 10px; padding: 0 12px; font-size: 13.5px; }
 /* «فترة أخرى»: the kind switch across the popover, then a month / quarter and a year side by side and «عرض» */
 .rp-range { width: 368px; max-width: calc(100vw - 32px); }
 /* a phone: the period sits mid-line in the one-line head, so the popover hangs from the whole head instead, edge to edge
@@ -247,15 +231,6 @@
 .rp-field:focus { border-color: var(--r-brand-ink); box-shadow: 0 0 0 3px rgb(var(--purple-text) / 0.2); }
 .rp-field.bad { border-color: var(--r-bad); }
 .rp-err { margin: 6px 0 0; color: var(--r-bad); font-size: 12.5px; font-weight: 600; }
-.rp-r2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
-@media (max-width: 520px) { .rp-r2 { grid-template-columns: 1fr; } }
-.rp-fmt { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.rp-fmt button { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: start; padding: 12px; border-radius: var(--r-radius); border: 1px solid var(--r-line); background: var(--r-white); color: var(--r-ink); transition: border-color 0.25s, box-shadow 0.25s; }
-.rp-fmt button .rp-fi { grid-row: span 2; }
-.rp-fmt b { font: 600 13.5px/1.2 var(--font-sans); }
-.rp-fmt small { color: var(--r-muted); font-size: 11.5px; }
-.rp-fmt button[aria-checked="true"] { border-color: var(--r-brand-ink); box-shadow: 0 0 0 3px rgb(var(--purple-text) / 0.18); }
-.rp-fmt button:focus-visible { outline: 2px solid var(--r-brand-ink); outline-offset: 2px; }
 .rp-fi { width: 38px; height: 44px; border-radius: 9px 14px 9px 9px; background: var(--r-soft); color: var(--r-brand-deep); display: grid; place-items: center; font: 700 10px/1 var(--font-sans); letter-spacing: 0.04em; flex: none; }
 
 /* the saved reports */
@@ -271,14 +246,6 @@
 .rp-rdel:hover { background: var(--r-bad-tint); color: var(--r-bad); border-color: var(--r-bad); }
 .rp-ri:disabled { opacity: 0.5; cursor: wait; }
 
-/* toasts: title and a second line. PARITY: use the shared toasts */
-.rp-toasts { position: fixed; bottom: 22px; inset-inline-end: 22px; z-index: 90; display: grid; gap: 10px; }
-.rp-toast { display: flex; align-items: center; gap: 12px; min-width: 260px; max-width: 380px; padding: 12px 14px; border-radius: 16px; background: var(--r-white); border: 1px solid var(--r-line); box-shadow: 0 18px 40px -18px rgb(var(--dark) / 0.45); animation: rpRise 0.45s var(--r-ease) both; }
-.rp-toast .ic { width: 36px; height: 36px; border-radius: 10px; background: var(--r-good-tint); color: var(--r-good); display: grid; place-items: center; font-weight: 700; flex: none; }
-.rp-toast.bad .ic { background: var(--r-bad-tint); color: var(--r-bad); }
-.rp-toast b { display: block; font-size: 14px; }
-.rp-toast div div { font-size: 12px; color: var(--r-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; padding-block: 0.2em; margin-block: -0.2em; }
-
 @media (max-width: 1100px) {
   .rp-s8, .rp-s4, .rp-s7, .rp-s5 { grid-column: span 12; }
   .rp-kpis { grid-template-columns: 1fr 1fr; }
@@ -290,9 +257,6 @@
 .rp-hm.rp-reveal { animation-delay: 0.2s; }
 
 /* ---------- «أقسام التقارير»: Summary, Sales, Orders (components/ReportSections.tsx) ---------- */
-/* the sections' switch and the way back to the overview */
-.rp-secbar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 18px; }
-.rp-secbar .rp-seg button { padding: 7px 18px; font-size: 13.5px; font-weight: 600; }
 .rp-link { color: var(--r-brand-ink); font: 600 13px/1.4 var(--font-sans); text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; }
 .rp-link:hover { text-decoration: underline; }
 .rp-link:focus-visible { outline: 2px solid var(--r-brand-ink); outline-offset: 2px; border-radius: 4px; }

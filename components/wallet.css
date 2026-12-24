@@ -18,11 +18,6 @@
   /* two-tone icons (the icon rule): Dark line, one Lavender-tint shape */
   --w-stroke: rgb(var(--dark));
   --w-tint: rgb(var(--lavender-tint));
-  /* the sales card's own colours (owner's spec, 12 Dec) */
-
-  /* the main dark buttons («ادفع», «إرسال», «التالي»): the dashboard's one button Dark (globals.css --dk-btn-ink) */
-  --w-paybtn: rgb(var(--dk-btn-ink));
-  --w-paybtn-hover: rgb(var(--dk-btn-ink-hover));
   /* the mock-up's Dark ink (its --ink), for the dark rules, ticks and step numbers; its Lavender-wash chip and the
      purple of small numbers (--brand-tint, --brand-ink); its pale hover and the soft spring of its switches */
   --w-dark: rgb(var(--dark));
@@ -127,11 +122,11 @@ html[lang="en"] .wl-title em { font-family: var(--font-lp-calli), Georgia, serif
 .dc-holder { font-size: 4.375cqw; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; padding-block: 0.2em; margin-block: -0.2em; }
 [dir="rtl"] .dc-holder { font-size: 4.5cqw; }
 /* the first card (key "orange", kept because it is stored) is Bastah's purple since 16 Dec 2026 (owner): brushed Lavender, Dark ink */
-.dc-orange { --dc-base: linear-gradient(135deg, #9f5ff5 0%, #ae72ff 50%, #9558ee 100%); --dc-ink: #1f0433; --dc-mark: #1f0433; --dc-emb: 0 1px 0 rgba(236, 220, 255, 0.55), 0 -1px 0 rgba(31, 4, 51, 0.14); --dc-es: 0 1px 0 rgba(236, 220, 255, 0.55); --dc-brush-op: 0.6; --dc-s1: 0.75; --dc-s2: 0.6; --dc-rim: rgba(230, 210, 255, 0.35); }
-.dc-silver { --dc-base: linear-gradient(135deg, #c3c6cb 0%, #cdd0d4 50%, #c0c3c8 100%); --dc-ink: #3b3f45; --dc-emb: 0 1px 0 rgba(255, 255, 255, 0.65), 0 -1px 0 rgba(0, 0, 0, 0.08); --dc-es: 0 1px 0 rgba(255, 255, 255, 0.65); --dc-brush-op: 0.55; --dc-s1: 0.85; --dc-s2: 0.7; }
-.dc-gold { --dc-base: linear-gradient(135deg, #cdb176 0%, #d6bd85 50%, #c9ab6e 100%); --dc-ink: #5e4a22; --dc-emb: 0 1px 0 rgba(255, 248, 225, 0.6), 0 -1px 0 rgba(70, 50, 10, 0.1); --dc-es: 0 1px 0 rgba(255, 248, 225, 0.6); --dc-brush-op: 0.6; --dc-s1: 0.8; --dc-s2: 0.65; --dc-rim: rgba(255, 244, 210, 0.35); }
+.dc-orange { --dc-base: linear-gradient(135deg, #9f5ff5 0%, #ae72ff 50%, #9558ee 100%); --dc-ink: #1f0433; --dc-mark: #1f0433; --dc-emb: 0 1px 0 rgba(236, 220, 255, 0.55), 0 -1px 0 rgba(31, 4, 51, 0.14); --dc-brush-op: 0.6; --dc-s1: 0.75; --dc-s2: 0.6; --dc-rim: rgba(230, 210, 255, 0.35); }
+.dc-silver { --dc-base: linear-gradient(135deg, #c3c6cb 0%, #cdd0d4 50%, #c0c3c8 100%); --dc-ink: #3b3f45; --dc-emb: 0 1px 0 rgba(255, 255, 255, 0.65), 0 -1px 0 rgba(0, 0, 0, 0.08); --dc-brush-op: 0.55; --dc-s1: 0.85; --dc-s2: 0.7; }
+.dc-gold { --dc-base: linear-gradient(135deg, #cdb176 0%, #d6bd85 50%, #c9ab6e 100%); --dc-ink: #5e4a22; --dc-emb: 0 1px 0 rgba(255, 248, 225, 0.6), 0 -1px 0 rgba(70, 50, 10, 0.1); --dc-brush-op: 0.6; --dc-s1: 0.8; --dc-s2: 0.65; --dc-rim: rgba(255, 244, 210, 0.35); }
 /* the top card (key "black", kept because it is stored): dark Bastah purple, brushed, with gold lettering (owner's pick 4, 16 Dec 2026) */
-.dc-black { --dc-base: linear-gradient(135deg, #1c0330 0%, #26073f 50%, #18022a 100%); --dc-ink: #e3cf9c; --dc-mark: #d6bd85; --dc-emb: 0 -1px 0 rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.06); --dc-es: 0 -1px 0 rgba(0, 0, 0, 0.6); --dc-brush-op: 0.45; --dc-brush-blend: overlay; --dc-s1: 0.16; --dc-s2: 0.13; --dc-shine-blend: screen; --dc-rim: rgba(214, 189, 133, 0.25); --dc-rim-top: 0.22; --dc-rim-bottom: 0.5; --dc-top-lift: 0.04; --dc-bottom-dip: 0.25; }
+.dc-black { --dc-base: linear-gradient(135deg, #1c0330 0%, #26073f 50%, #18022a 100%); --dc-ink: #e3cf9c; --dc-mark: #d6bd85; --dc-emb: 0 -1px 0 rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.06); --dc-brush-op: 0.45; --dc-brush-blend: overlay; --dc-s1: 0.16; --dc-s2: 0.13; --dc-shine-blend: screen; --dc-rim: rgba(214, 189, 133, 0.25); --dc-rim-top: 0.22; --dc-rim-bottom: 0.5; --dc-top-lift: 0.04; --dc-bottom-dip: 0.25; }
 
 /* ---------- the ways to pay ---------- */
 .wl-sec { padding: 28px 30px; }

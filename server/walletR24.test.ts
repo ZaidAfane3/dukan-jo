@@ -31,7 +31,7 @@ import { walletOf } from "@/server/wallet";
 import { factsOf, type HistoryRow } from "@/components/orderHistory";
 import { paymentsReport, type CountedOrder } from "@/components/storeNumbers";
 import { dayNumberOfKey, dayNumberStart } from "@/components/jordanTime";
-import { money } from "@/components/walletBits";
+import { merchantMoney as money } from "@/components/moneyText";
 
 const row = (id: string, o: Record<string, unknown>) => ({
   id, number: 1000 + Number(id), payment_method: "cash", payment_status: "unpaid", total: "52.500", delivered: null, ...o,
