@@ -1,6 +1,9 @@
 /* The public store's checkout, remembered in this tab while an order is not known to be in (Cart.tsx CartPanel): so one
    press never becomes two orders, and a reload never brings back details he has changed since. */
 
+import { dropKeys } from "./dropKeys";
+import { forgetCartKeys } from "./visitorCart";
+
 /** The basket's checkout and «اشترِ الآن» / "Buy it now" each keep their own: one never answers for the other */
 export type Checkout = "basket" | "quick";
 
@@ -12,7 +15,10 @@ const NOW_KEYS = ["note", "deliveryNote", "fulfil", "contact", "pay", "speed"] a
     `prev`: the keys of the sends before it that got no answer. `now`: his choices as they are now, not as sent. */
 export type KeptAttempt = { key: string; fp: string; prev: string[]; now: Partial<CheckoutNow> };
 
-const attemptStore = (slug: string, which: Checkout) => `bastah-checkout${which === "quick" ? "-quick" : ""}:${slug.trim().toLowerCase()}`;
+const ATTEMPTS = "bastah-checkout";
+/** Where a customer's details are kept for a store, in this browser (Cart.tsx keepDetails), before the store's link */
+export const DETAILS = "bastah-details:";
+const attemptStore = (slug: string, which: Checkout) => `${ATTEMPTS}${which === "quick" ? "-quick" : ""}:${slug.trim().toLowerCase()}`;
 const ATTEMPT_KEY = /^[A-Za-z0-9-]{16,64}$/;
 
 export function keptAttempt(slug: string, which: Checkout): KeptAttempt | null {
@@ -62,6 +68,23 @@ export function keepNow(slug: string, which: Checkout, now: CheckoutNow) {
   } catch {
     /* storage turned off */
   }
+}
+
+/* the checkouts open on the page: they hold the details too, and would keep them again */
+const open = new Set<() => void>();
+/** `f` runs when the shopper's details are forgotten; gives the function that stops it */
+export function onForgotten(f: () => void): () => void {
+  open.add(f);
+  return () => void open.delete(f);
+}
+/** The shopper signed out or deleted his account (ShopperAccount.tsx): what he typed at any store's checkout in this
+    browser goes, so the next person on a shared phone or computer doesn't find it filled in. A customer who never signed
+    in keeps his. */
+export function forgetCheckouts(): void {
+  dropKeys(() => localStorage, DETAILS);
+  dropKeys(() => sessionStorage, ATTEMPTS);
+  forgetCartKeys();
+  open.forEach((f) => f());
 }
 
 /** Whether the server said what became of an order. No answer, a server error (a gateway that gave up waiting) or a

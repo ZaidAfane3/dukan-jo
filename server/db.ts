@@ -89,7 +89,7 @@ function openAnswers(q: Queryable) {
    forever: a request that finds all 10 connections busy gives up after 10 s (the page says it can't load, rather than
    hanging), a query is stopped after 30 s, and a connection left inside a transaction is closed after 60 s so its
    locks are freed. The start-up setup below is the one thing allowed longer. */
-const g = globalThis as unknown as { dukkanPool?: Pool; dukkanReady?: Promise<void> };
+const g = globalThis as unknown as { dukkanPool?: Pool; dukkanReady?: Promise<void>; dukkanEmptySaid?: boolean };
 const pool = (g.dukkanPool ??= (() => {
   const p = new Pool({
     connectionString: process.env.DATABASE_URL,
@@ -116,11 +116,35 @@ const pool = (g.dukkanPool ??= (() => {
   return p;
 })());
 
+/* DATABASE_MUST_HAVE_DATA=on (off when not set): this server's database already has accounts, so one without any is a
+   lost disk or a wrong address, never a new installation. Nothing is made in it then: every request fails as when the
+   database can't be reached, the health check answers 503 (app/api/health), and the log says why, once. It is looked at
+   when the app sets itself up (setUp) and on every health check, so a database that comes back empty while the app runs
+   is noticed too. From then on each request looks again, so a database put back is set up and used without a restart. */
+export async function stopOnEmpty(): Promise<void> {
+  if (process.env.DATABASE_MUST_HAVE_DATA?.trim().toLowerCase() !== "on") return;
+  const { rows } = await pool.query(`SELECT to_regclass('accounts') IS NOT NULL AS made`);
+  if (rows[0]?.made && (await pool.query(`SELECT 1 FROM accounts LIMIT 1`)).rows.length) {
+    g.dukkanEmptySaid = false;
+    return;
+  }
+  /* what was set up is gone: the next request starts over (db below) */
+  g.dukkanReady = undefined;
+  if (!g.dukkanEmptySaid)
+    console.error(
+      "[db] REFUSING TO START ON AN EMPTY DATABASE: DATABASE_MUST_HAVE_DATA is on and there is no account in it (a lost disk or a wrong address?). " +
+        "Nothing was made in it. Put the data back (docs/restore.md); only for a new installation, turn the setting off.",
+    );
+  g.dukkanEmptySaid = true;
+  throw new Error("the database is empty and DATABASE_MUST_HAVE_DATA is on");
+}
+
 /* The tables and the sealing of older plain rows take locks and read whole tables, so they are done only when this
    database has not yet run this exact setup to the end: its fingerprint (the SQL above and what encryptData.ts seals) is
    kept in start_seeds once both succeeded. Any change to either runs them again, as before, on the next start. */
 const SETUP_KEY = `setup:${createHash("sha256").update(SCHEMA).update(ENCRYPT_PLAN).digest("hex").slice(0, 32)}`;
 async function setUp(): Promise<void> {
+  await stopOnEmpty();
   /* a new database has no start_seeds table yet: that counts as "not done" */
   const done = await pool.query(`SELECT 1 FROM start_seeds WHERE key = $1`, [SETUP_KEY]).then((r: { rows: unknown[] }) => r.rows.length > 0, () => false);
   if (done) return;
@@ -147,7 +171,7 @@ export async function db(): Promise<Pool> {
   try {
     await g.dukkanReady;
   } catch (e) {
-    /* the database was not reachable (or the key is missing): try again on the next request */
+    /* the database was not reachable (or is empty and must not be, or the key is missing): try again on the next request */
     g.dukkanReady = undefined;
     throw e;
   }

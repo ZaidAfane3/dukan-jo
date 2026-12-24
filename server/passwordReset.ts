@@ -99,7 +99,6 @@ const notSent = new Set<string>();
 /** Makes a code for this email or mobile and sends it when an account has it. Gives back only which kind of code it is
     (`long`), decided the same way whether there is an account or not. */
 export async function requestCode(req: NextRequest, c: Contact, asked: CodeLang | null): Promise<{ long: boolean }> {
-  const pool = await db();
   const col = c.channel === "phone" ? "phone_hash" : "email_hash";
   const { a, code, long, id } = await inTurn(c, async (q) => {
     /* the account row is read FOR SHARE, so a change of its email or mobile (app/api/account PUT) waits for this code to
@@ -132,9 +131,6 @@ export async function requestCode(req: NextRequest, c: Contact, asked: CodeLang 
     );
     return { a, code, long, id: String(made[0].id) };
   });
-  /* now and then, clear out what ran out more than a day ago */
-  if (Math.random() < 0.05)
-    pool.query(`DELETE FROM password_resets WHERE expires_at < now() - interval '1 day' AND (token_expires_at IS NULL OR token_expires_at < now() - interval '1 day')`).catch(() => {});
   if (!a) return { long };
   /* sent to what the account has (the same as what was typed, in its saved form). Not waited for: a slow provider must
      not make a real account answer later than an unknown one. Its failure is logged without the code. */

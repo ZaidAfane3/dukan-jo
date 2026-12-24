@@ -46,7 +46,7 @@ export const DIWAN_SCHEMA = `
      once (server/staff.ts useTotpCode) */
   ALTER TABLE staff ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
   ALTER TABLE accounts ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
-  /* the SHA-256 of each unused recovery code (server/recovery.ts): typed instead of the 6-digit code when the phone is lost */
+  /* a keyed fingerprint of each unused recovery code (server/recovery.ts recoveryHash): typed instead of the 6-digit code when the phone is lost */
   ALTER TABLE accounts ADD COLUMN IF NOT EXISTS totp_recovery TEXT[] NOT NULL DEFAULT '{}';
 
   CREATE TABLE IF NOT EXISTS audit_log (
@@ -500,6 +500,8 @@ export const DIWAN_SCHEMA = `
   DELETE FROM platform_settings WHERE key IN ('trial_days', 'site_content');
 
   /* ---------- theme and app marketplace ---------- */
+  /* name, email and company: sealed (server/crypto.ts). email_hash: the email's fingerprint, which keeps it unique (its
+     index is made by encryptOldRows, server/encryptData.ts) */
   CREATE TABLE IF NOT EXISTS developers (
     id         BIGSERIAL PRIMARY KEY,
     name       TEXT NOT NULL,
@@ -509,6 +511,7 @@ export const DIWAN_SCHEMA = `
     share_pct  NUMERIC(5, 2) NOT NULL DEFAULT 70,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
+  ALTER TABLE developers ADD COLUMN IF NOT EXISTS email_hash TEXT;
   CREATE TABLE IF NOT EXISTS marketplace_items (
     id           BIGSERIAL PRIMARY KEY,
     developer_id BIGINT REFERENCES developers (id),   -- NULL: made by Bastah
@@ -769,7 +772,7 @@ export const DIWAN_SCHEMA = `
      good code of a contact works until one is used (limits: server/passwordReset.ts). A right code gives a reset
      token (only its SHA-256 kept here) good for one password change within 15 minutes. ip_hash: a keyed fingerprint of
      the address that asked, never the address. attempts: wrong tries from the connection that asked; shared_tries: from
-     every other one. Rows are cleared a day after they ran out. */
+     every other one. Rows are cleared a day after they ran out (server/endedRows.ts). */
   CREATE TABLE IF NOT EXISTS password_resets (
     id               BIGSERIAL PRIMARY KEY,
     account_id       BIGINT REFERENCES accounts (id) ON DELETE CASCADE,
@@ -888,7 +891,8 @@ export const DIWAN_SCHEMA = `
      new_email: for "c:", the address the account moves to (sealed). confirmed_at: the code was right (a second tab
      sending the same code at once is answered "ok" too). cancelled_at: the email change was given up.
      signup_pending: a sign-up whose email code isn't typed yet. Nothing in accounts until it is, so an address
-     nobody confirmed holds nothing. Its browser holds the token (cookie dukkan-signup). Kept an hour.
+     nobody confirmed holds nothing. Its browser holds the token (cookie dukkan-signup). It
+     works for an hour; one never finished is deleted a day after that, as ended codes are (server/endedRows.ts).
      two_step_method: how a merchant with 2-step on (totp_on) gets the code: 'email', or 'phone' (two_step_phone below). The authenticator
      app is gone: accounts that used it get their codes by email. */
   CREATE TABLE IF NOT EXISTS email_codes (

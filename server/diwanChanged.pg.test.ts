@@ -173,16 +173,17 @@ describe.skipIf(!ok)("two staff with the same thing open in Diwan", () => {
   it("the marketplace: an item, its step, and a developer", async () => {
     const item = (await import("@/app/api/diwan/marketplace/items/[id]/route")).PATCH;
     const developer = (await import("@/app/api/diwan/marketplace/developers/[id]/route")).PATCH;
+    const { emailKey } = await import("./crypto");
     const k = ++n;
     const dev = { name: "Dev", email: `dev${k}@example.test`, company: "", status: "waiting", sharePct: 70 };
-    const devId = String((await pool.query(`INSERT INTO developers (name, email) VALUES ('Dev', $1) RETURNING id`, [dev.email])).rows[0].id);
+    const devId = String((await pool.query(`INSERT INTO developers (name, email, email_hash) VALUES ('Dev', $1, $2) RETURNING id`, [dev.email, emailKey(dev.email)])).rows[0].id);
     const b = { ...dev, sharePct: 62.5 };
     expect((await call(developer, "PATCH", devId, { ...b, was: dev })).status).toBe(200);
     expect(await call(developer, "PATCH", devId, { ...dev, status: "approved", was: dev })).toEqual({ status: 409, body: { result: "changed", now: b } });
     expect((await call(developer, "PATCH", devId, { ...b, was: dev })).status).toBe(200);
     expect((await call(developer, "PATCH", devId, dev)).status).toBe(200);
     const other = `x${dev.email}`;
-    await pool.query(`INSERT INTO developers (name, email) VALUES ('Other', $1)`, [other]);
+    await pool.query(`INSERT INTO developers (name, email, email_hash) VALUES ('Other', $1, $2)`, [other, emailKey(other)]);
     expect((await call(developer, "PATCH", devId, { ...dev, email: other, was: dev })).body).toEqual({ result: "taken" });
 
     const words = { name: "Item", description: "", price: 0, version: "1.0", developerId: devId };

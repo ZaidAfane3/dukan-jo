@@ -91,8 +91,6 @@ export async function startSession(
     await makeSession(c, accountId, token, minutes, !!opts.pendingTotp);
   });
   if (!made) return null;
-  /* now and then, clear out the sessions that have run out, and those replaced more than a day ago (signedOut) */
-  if (Math.random() < 0.05) (await db()).query(`DELETE FROM sessions WHERE expires_at < now() OR replaced_at < now() - interval '1 day'`).catch(() => {});
   setCookie(req, res, COOKIE, token, cookieOptions(req, minutes * 60));
   /* what a code for this session is kept under (server/emailVerify.ts "l:" refs) */
   return `l:${tokenHash(token)}`;

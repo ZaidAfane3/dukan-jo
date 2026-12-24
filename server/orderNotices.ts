@@ -5,15 +5,16 @@ import {
 } from "@/components/orderNoticeRules";
 import { reserveTry } from "./auth";
 import { shopOf } from "./campaigns";
-import { seal } from "./crypto";
+import { emailKey, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail } from "./email";
-import { nextLaterLine, orderNo, orderNoticeFrame } from "./emailWords";
+import { firstName, nextLaterLine, orderNo, orderNoticeFrame } from "./emailWords";
 import { nextCodeComes } from "./nextOrderCodes";
 import { orderForEmail } from "./orderEmailData";
 import { returnLinkFor } from "./returns";
 import { readSetting } from "./settings";
 import { langOr } from "@/components/langs";
+import { inboxKey } from "@/components/safeOrder";
 
 /* The emails a store's customer gets after each step of his order (the steps, their starting words and the rules of
    the merchant's texts: components/orderNoticeRules.ts). The merchant chooses them on Marketing > Customer notifications
@@ -31,7 +32,9 @@ import { langOr } from "@/components/langs";
    - it is not "out for delivery" for an order that isn't delivered (pickup, or nothing to deliver);
    - the order never got this step's email (store_order_notices_sent, claimed before sending, given back on failure);
    - the store is under Diwan's daily number of these emails (perDay; «وصلنا طلبك» counts apart from the other steps
-     and the invoice, which share theirs, so orders anyone can place can't use up the emails of real ones).
+     and the invoice, which share theirs, so orders anyone can place can't use up the emails of real ones);
+   - for «وصلنا طلبك», its inbox got fewer than RECEIVED_INBOX_DAY of them in a day from all stores together. The order
+     itself is in either way.
    It is one email in the language the customer ordered in (store_orders.lang; Arabic for orders from before), from the
    store's name, with his words (or the starting ones), the order under them (server/emailWords.ts orderNoticeFrame: the
    whole receipt on "confirmed", with a "Thank you ... for ordering from ..." heading; its number, products and total on
@@ -147,6 +150,12 @@ export function orderReceivedSoon(accountId: string | number, orderId: string | 
    invoice share. */
 const dayKey = (accountId: string, step: NoticeStep) => (step === "received" ? `order-received-shop:${accountId}` : `order-notice-shop:${accountId}`);
 
+/* The most «وصلنا طلبك» emails one inbox gets in a day from all stores together: it goes at once to an address nobody
+   checked, so orders placed in many stores can't flood a stranger's mailbox (one store's own limit is in
+   app/api/public/store/[slug]/orders). By the inbox it lands in, whatever "+tag" or dots were typed. */
+const RECEIVED_INBOX_DAY = 10;
+const inboxDay = (to: string) => reserveTry(`order-received-inbox:${emailKey(inboxKey(to))}`, RECEIVED_INBOX_DAY, 24 * 60);
+
 /* what a step's email of this order needs, or null when it is not sent: the rules at the top of this file, but the two
    that take something (the day's allowance and the once-per-order claim). The sending and orderNoticeGoes both ask it. */
 async function noticeReady(accountId: string, orderId: string, step: NoticeStep) {
@@ -186,8 +195,14 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
   if (!ready) return;
   const { perDay, saved, pool, shop, o, to, way } = ready;
   /* the day's allowance first, then the claim: two changes at once can't both send, and a refused one takes nothing */
-  const back = reserveTry(dayKey(accountId, step), perDay, 24 * 60);
-  if (!back) return void console.warn(`[order notices] store ${accountId} reached its ${perDay} order emails for the day`);
+  const backShop = reserveTry(dayKey(accountId, step), perDay, 24 * 60);
+  if (!backShop) return void console.warn(`[order notices] store ${accountId} reached its ${perDay} order emails for the day`);
+  const backInbox = step === "received" ? inboxDay(to) : () => {};
+  if (!backInbox) {
+    backShop();
+    return void console.warn(`[order notices] an inbox reached its ${RECEIVED_INBOX_DAY} "received" emails for the day (store ${accountId})`);
+  }
+  const back = () => (backShop(), backInbox());
   /* the step's own email, once per order */
   const took = (await pool.query(`INSERT INTO store_order_notices_sent (order_id, step) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1`, [orderId, step])).rows.length > 0;
   if (!took) return back();
@@ -195,7 +210,7 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
 
   const lang = langOr(o.lang);
   const words = noticeWordsFor(step, saved?.text ?? null, lang, way);
-  const first = text(o.name).trim().split(/\s+/)[0] || (lang === "ar" ? "عميلنا" : "there");
+  const first = firstName(o.name) || (lang === "ar" ? "عميلنا" : "there");
   /* the number kept left to right, so an Arabic sentence shows "#1042" and not "1042#" */
   const fill = (s: string) => fillNotice(s, { name: first, order: orderNo(o.number), store: shop.store });
   const frame = orderNoticeFrame(lang, step, o);

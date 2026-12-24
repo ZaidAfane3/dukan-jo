@@ -374,8 +374,6 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
   );
   const id = String(rows[0].id);
   if (endOthers) await pool.query(`UPDATE email_codes SET used_at = now() WHERE ref = $1 AND used_at IS NULL AND id <> $2`, [ref, id]);
-  /* now and then, clear out what ran out more than a day ago */
-  if (Math.random() < 0.05) pool.query(`DELETE FROM email_codes WHERE expires_at < now() - interval '1 day'`).catch(() => {});
   /* the staff codes always bring their words (server/staffSignin.ts) */
   const w = words ?? codeWords(purpose as MerchantCodePurpose, lang, purpose === "change-old" ? approves : "");
   try {

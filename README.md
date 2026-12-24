@@ -125,6 +125,7 @@ Put them in `.env.local` for local work. The main ones:
 | Variable | What it is for |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL connection |
+| `DATABASE_MUST_HAVE_DATA` | `on`: the app does not work on a database without any account (a lost disk), and `/api/health` answers 503. Off when not set; keep it off for a new installation. See `docs/restore.md` |
 | `DUKKAN_DATA_KEY` | 32 random bytes (base64) that encrypt customer details. The app refuses to start without it. Never change it on a database that already has data. |
 | `DIWAN_SETUP_KEY` | Creates the first Diwan owner while Diwan has no staff |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Sending emails |
@@ -140,8 +141,8 @@ components/   UI and shared logic: storefront/ (the store and its design JSON), 
               dash/ (dashboard parts), diwan/ (Diwan parts), site/ (website pages), the tour sandbox, the theme store
 server/       Server-side code: database schema, accounts and sessions, orders, media, emails, Diwan
 public/       Pictures, logos, theme pictures and the demo store's pictures
-scripts/      One-off tools run by hand: picture sizes, email pictures, email previews
-docs/         Specs and notes (database, security, launch list, open questions)
+scripts/      One-off tools run by hand: picture sizes, email pictures, email previews, after a database restore
+docs/         Specs and notes (database, restoring it, security, launch list, open questions)
 licenses/     Licences of the open-source pieces the site uses
 ```
 
@@ -198,7 +199,8 @@ Nothing a visitor does in the tour is saved on the server.
 
 Merchants' accounts and everything their store saves are kept in PostgreSQL, which `docker-compose.yml` starts next to
 the app. A merchant can sign up, set up their store, close the site and come back days later, or on another device, to carry on.
-See [docs/database.md](docs/database.md) for how it works and the one-time password setup on the server.
+See [docs/database.md](docs/database.md) for how it works and the one-time password setup on the server,
+and [docs/restore.md](docs/restore.md) for putting back an older copy of the database.
 
 For local development, run Postgres and set `DATABASE_URL` (for example `postgres://dukkan:pw@localhost:5432/dukkan`)
 before `npm run dev`. The tables are created on the first request.

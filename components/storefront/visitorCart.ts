@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { sendChange } from "../sendChange";
 import { jordanMobile } from "../phone";
 import { visitorEmail } from "../safeOrder";
+import { dropKeys } from "./dropKeys";
 
 /* The public store (app/[slug]) also keeps the visitor's basket on Bastah's server once he has typed a valid email or
    Jordan mobile at checkout, so the store's merchant can remind him of a cart he left (server/storeCarts.ts,
@@ -18,7 +19,8 @@ import { visitorEmail } from "../safeOrder";
    was bought): that one is sent again only once the basket or the contact changes. */
 
 /* a basket's key in this browser, per store, and whether the server holds an open cart for it now */
-const keyStore = (slug: string) => `bastah-cart-key:${slug.trim().toLowerCase()}`;
+const KEYS = "bastah-cart-key:";
+const keyStore = (slug: string) => `${KEYS}${slug.trim().toLowerCase()}`;
 const KEY = /^[A-Za-z0-9-]{16,64}$/;
 /* how long after the last change the basket is sent (typing an email sends once, not at every letter) */
 const WAIT_MS = 2500;
@@ -60,6 +62,14 @@ function writeKey(slug: string, v: KeyRecord) {
   } catch {
     /* kept in memory only */
   }
+}
+
+/** This browser's keys for its baskets, in every store, are forgotten (he signed out: checkoutAttempt.ts). The carts kept
+    on the server stay as he left them, for their merchants: under its old key, a checkout now empty would delete them,
+    and the next person's basket and order would go into his. */
+export function forgetCartKeys(): void {
+  memory.clear();
+  dropKeys(() => localStorage, KEYS);
 }
 
 /** This browser's key for its basket at this store (made the first time) */

@@ -2,6 +2,7 @@ import { readCookie, setCookie } from "@/components/legacyNames";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { answer, guarded, sameOrigin, secureCookies, tooManyFor, visitorIp } from "./auth";
+import { seal } from "./crypto";
 import { db } from "./db";
 import { onceByKey } from "./onceKey";
 import { cookieLang } from "./lang";
@@ -38,7 +39,7 @@ export async function startStaffSession(res: NextResponse, req: NextRequest, sta
   const r = await pool.query(
     `INSERT INTO staff_sessions (token_hash, staff_id, ip, verified, expires_at)
      SELECT $1, id, $3, $4, now() + make_interval(hours => $5) FROM staff WHERE id = $2 AND password_hash = $6 AND active FOR SHARE`,
-    [tokenHash(token), staffId, ipOf(req), verified, HOURS, passwordHash],
+    [tokenHash(token), staffId, seal(ipOf(req)), verified, HOURS, passwordHash],
   );
   if (!r.rowCount) return false;
   /* the session this browser held before ends: its cookie is replaced now, so a token the browser brought never lives on
@@ -48,7 +49,6 @@ export async function startStaffSession(res: NextResponse, req: NextRequest, sta
   /* the language the sign-in page is in, for the staff emails (server/lang.ts) */
   const lang = cookieLang(req);
   if (lang) await pool.query(`UPDATE staff SET lang = $2 WHERE id = $1 AND lang IS DISTINCT FROM $2`, [staffId, lang]);
-  if (Math.random() < 0.1) pool.query(`DELETE FROM staff_sessions WHERE expires_at < now()`).catch(() => {});
   setCookie(req, res, STAFF_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: secureCookies(req), path: "/", maxAge: HOURS * 3600 });
   return true;
 }
@@ -105,7 +105,7 @@ const gDev = globalThis as unknown as { diwanDevOwner?: Promise<Staff & { verifi
 /** The local dev owner (a real staff row, so the activity log can name it; it has no password, so it can't sign in) */
 function devOwner(): Promise<Staff & { verified: boolean }> {
   gDev.diwanDevOwner ??= (async () => {
-    const { emailKey, seal } = await import("./crypto");
+    const { emailKey } = await import("./crypto");
     const { rows } = await (await db()).query(
       `INSERT INTO staff (email, email_hash, name, role, password_hash) VALUES ($1, $2, 'Local dev', 'owner', 'none')
        ON CONFLICT (email_hash) DO UPDATE SET role = 'owner', active = true RETURNING id`,
@@ -163,7 +163,7 @@ export async function audit(
 ): Promise<void> {
   /* the reason, the address and the details' texts are private (notes, emails, reasons...): sealed like the tables they
      come from (server/crypto.ts), opened again when read */
-  const { seal, sealDeep } = await import("./crypto");
+  const { sealDeep } = await import("./crypto");
   await (q ?? (await db())).query(
     `INSERT INTO audit_log (staff_id, action, target_type, target_id, reason, ip, meta) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
     [staffId, action, target?.type ?? null, target ? String(target.id) : null, seal(reason ?? null), seal(ipOf(req)), meta ? JSON.stringify(sealDeep(meta)) : null],

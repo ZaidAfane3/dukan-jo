@@ -3,7 +3,7 @@ import { answer, readJson } from "@/server/auth";
 import { db } from "@/server/db";
 import { audit, staffRoute } from "@/server/staff";
 import { cleanDeveloper } from "../shape";
-import { plainParams } from "@/server/crypto";
+import { emailKey, seal } from "@/server/crypto";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +15,8 @@ export const POST = staffRoute("marketplace", async (req: NextRequest, me) => {
   let id: string;
   try {
     const { rows } = await (await db()).query(
-      `INSERT INTO developers (name, email, company, status, share_pct) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      plainParams([d.name, d.email, d.company, d.status, d.sharePct]),
+      `INSERT INTO developers (name, email, company, status, share_pct, email_hash) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [seal(d.name), seal(d.email), seal(d.company), d.status, d.sharePct, emailKey(d.email)],
     );
     id = String(rows[0].id);
   } catch (e) {

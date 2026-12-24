@@ -144,6 +144,36 @@ describe("the price in a caption", () => {
     expect(unsurePrice("2,500 JD")).toBe("2,500");
     expect(unsurePrice("iPhone 15 JOD 500")).toBeNull();
   });
+  it("long runs of spaces, emoji or dashes are read at once, with the same name and price", () => {
+    const many = 40_000;
+    const from = performance.now();
+    expect(productFromCaption(`Dress${" ".repeat(many)}25${" ".repeat(many)}JD${" ".repeat(many)}`)).toMatchObject({ name: "Dress", price: 25 });
+    expect(productFromCaption(`Dress 25 JD price${"\u{1F600}".repeat(many)}`)).toMatchObject({ price: 25 });
+    expect(productFromCaption(`Dress${"-".repeat(many)}Red`)).toMatchObject({ price: null });
+    expect(performance.now() - from).toBeLessThan(1500);
+  });
+  it("a caption full of amounts takes time by its length, not by its square", () => {
+    /* the quickest of a few readings, so a busy computer does not count */
+    const quickest = (caption: string, price: number) => {
+      let best = Infinity;
+      for (let i = 0; i < 6; i++) {
+        const from = performance.now();
+        expect(productFromCaption(caption).price).toBe(price);
+        best = Math.min(best, performance.now() - from);
+      }
+      return best;
+    };
+    /* 2,200 letters is Instagram's longest caption; four times as long takes about 4 times as long, not 16 */
+    for (const piece of ["2JDس", "2دينارس", "2 دينار س"]) {
+      const caption = piece.repeat(Math.floor(2_200 / piece.length));
+      const one = quickest(caption, 2);
+      expect(quickest(caption.repeat(4), 2) / one, piece).toBeLessThan(9);
+    }
+  }, 60_000);
+  it("what is said far from the amount does not change its price", () => {
+    expect(captionPrice(`${"قماش ناعم ".repeat(200)}فستان 25 دينار ${"قماش ناعم ".repeat(200)}`)).toBe(25);
+    expect(captionPrice(`${"soft ".repeat(200)}Delivery 3 JD ${"soft ".repeat(200)}`)).toBeNull();
+  });
   it("a doubted amount stays in the name, a clear one leaves it", () => {
     expect(productFromCaption("iPhone 15 JOD 500")).toMatchObject({ name: "iPhone 15 JOD 500", price: null });
     expect(productFromCaption("Dress 25 JDs")).toMatchObject({ name: "Dress", price: 25 });

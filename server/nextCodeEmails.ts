@@ -5,7 +5,7 @@ import { reserveTry } from "./auth";
 import { shopOf } from "./campaigns";
 import { db } from "./db";
 import { emailOn, sendEmail } from "./email";
-import { nextCodeEmail, nextCodeLine, orderNo, orderNoticeFrame } from "./emailWords";
+import { firstName, nextCodeEmail, nextCodeLine, orderNo, orderNoticeFrame } from "./emailWords";
 import { CODE_EMAIL_AFTER_MINUTES, liveOrderSql, nextCodeOfOrder } from "./nextOrderCodes";
 import { orderForEmail } from "./orderEmailData";
 import { ordersPaused, planOf } from "./plans";
@@ -63,7 +63,6 @@ const KEY_HOURS = 23;
 
 type Q = Pick<Pool, "query">;
 const isDev = () => process.env.NODE_ENV !== "production";
-const text = (v: unknown) => (v == null ? "" : String(v));
 /* what the development console shows of the address: enough to tell tries apart */
 const masked = (to: string) => `${to.split("@")[0]?.slice(0, 1) ?? ""}…@${to.split("@")[1] ?? ""}`;
 
@@ -223,7 +222,7 @@ async function sendCodeEmail(pool: Q, c: { accountId: string; code: string; orde
 
   const lang = langOr(o.lang);
   const words = nextCodeEmail(lang, noticeWay(o) === "delivery");
-  const first = text(o.name).trim().split(/\s+/)[0] || (lang === "ar" ? "عميلنا" : "there");
+  const first = firstName(o.name) || (lang === "ar" ? "عميلنا" : "there");
   const fill = (s: string) => fillNotice(s, { name: first, order: orderNo(o.number), store: shop.store });
   const frame = orderNoticeFrame(lang, "delivered", o);
   const subject = fill(words.subject);

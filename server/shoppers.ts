@@ -110,10 +110,15 @@ async function linkOlderOrders(pool: Pool): Promise<void> {
   }
 }
 
+/* The account's name follows the orders' names only until its owner signed in once (last_login_at): nobody checks the
+   mobile typed on an order, so after that only an order from a browser signed in to it changes the name
+   (nameFromOwnOrder); an account without a name takes the first that comes. */
 async function upsertAccount(c: PoolClient, hash: string, phone: string, name: string): Promise<void> {
   const { rows } = await c.query(
     `INSERT INTO shopper_accounts (phone_hash, phone, name) VALUES ($1, $2, $3)
-     ON CONFLICT (phone_hash) DO UPDATE SET name = EXCLUDED.name, updated_at = now() RETURNING id`,
+     ON CONFLICT (phone_hash) DO UPDATE SET updated_at = now(),
+       name = CASE WHEN shopper_accounts.last_login_at IS NULL THEN EXCLUDED.name ELSE COALESCE(shopper_accounts.name, EXCLUDED.name) END
+     RETURNING id`,
     [hash, seal(phone), name ? seal(name) : null],
   );
   await adoptPromoOff(c, String(rows[0].id), hash, phone);
@@ -142,7 +147,7 @@ async function adoptPromoOff(c: PoolClient, id: string, hash: string, phone: str
 }
 
 /** An order just placed (inside placeStoreOrder's transaction): it becomes the order of the account of its mobile, made
-    now if this is his first order anywhere on Bastah, and named after it. An order with no mobile belongs to none. Under
+    now if this is his first order anywhere on Bastah, and named after it (until he signs in: upsertAccount). An order with no mobile belongs to none. Under
     a savepoint, so nothing here can ever stop the order itself: an order that couldn't be noted keeps shopper_hash NULL
     and is linked at the next start (linkOlderOrders). */
 export async function noteShopperOrder(c: PoolClient, orderId: unknown, phone: string, name: string, email: string): Promise<void> {
@@ -170,6 +175,22 @@ export async function noteShopperOrder(c: PoolClient, orderId: unknown, phone: s
   } catch (e) {
     await c.query("ROLLBACK TO SAVEPOINT shopper_note").catch(() => {});
     console.error("[shopper] an order could not be noted on its account:", (e as Error)?.message ?? e);
+  }
+}
+
+/** An order just placed from this browser (app/api/public/store/[slug]/orders): when the browser is signed in to the
+    account the order belongs to, the account takes the order's name. Never stops the order: a failure is only logged. */
+export async function nameFromOwnOrder(req: NextRequest, storeId: string, number: number): Promise<void> {
+  try {
+    const me = await currentShopper(req);
+    if (!me) return;
+    await (await db()).query(
+      `UPDATE shopper_accounts a SET name = o.customer_name, updated_at = now() FROM store_orders o
+        WHERE a.id = $1 AND o.account_id = $2 AND o.number = $3 AND o.shopper_hash = a.phone_hash AND o.customer_name <> ''`,
+      [me.id, storeId, number],
+    );
+  } catch (e) {
+    console.error("[shopper] an account could not take its order's name:", (e as Error)?.message ?? e);
   }
 }
 
@@ -205,7 +226,6 @@ export async function startShopperSession(res: NextResponse, req: NextRequest, s
     [tokenHash(token), shopperId, SESSION_DAYS],
   );
   await pool.query(`UPDATE shopper_accounts SET last_login_at = now() WHERE id = $1`, [shopperId]);
-  if (Math.random() < 0.05) pool.query(`DELETE FROM shopper_sessions WHERE expires_at < now()`).catch(() => {});
   res.cookies.set(SHOPPER_COOKIE, token, cookieOptions(req, SESSION_DAYS * 86400));
 }
 
@@ -238,7 +258,7 @@ export async function endShopperSession(res: NextResponse, req: NextRequest): Pr
 /* ---------------- his details ---------------- */
 
 export type ShopperProfile = {
-  /** the name of his latest order (shown until he saves his own first and last name) */
+  /** the name of his latest order (upsertAccount, nameFromOwnOrder), shown until he saves his own first and last name */
   name: string;
   firstName: string;
   lastName: string;

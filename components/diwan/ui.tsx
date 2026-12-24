@@ -18,6 +18,7 @@ import { toSignIn } from "./signInAgain";
 import { StatefulButton, type StatefulButtonProps } from "../StatefulButton";
 import { countNum, arCount } from "../arCount";
 import { jodText } from "../moneyText";
+import { csvCell } from "../csvCell";
 
 /* Diwan's shared building blocks, so every page looks and behaves the same. Every page reads live data from
    /api/diwan/... with useApi; there is no sample data anywhere in Diwan. Merchant text is always shown as plain text
@@ -772,13 +773,7 @@ export function LoadMore({ s, total }: { s: MoreState<{ rows: unknown[] }>; tota
 
 /** Downloads rows as a CSV file (Excel-friendly: UTF-8 with BOM so Arabic shows correctly) */
 export function downloadCsv(name: string, rows: (string | number | null | undefined)[][]) {
-  const esc = (v: string | number | null | undefined) => {
-    let s = v == null ? "" : String(v);
-    /* a cell starting with = + - @ would run as a formula in Excel */
-    if (/^[=+\-@]/.test(s)) s = `'${s}`;
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const blob = new Blob(["﻿" + rows.map((r) => r.map(esc).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
+  const blob = new Blob(["﻿" + rows.map((r) => r.map((v) => csvCell(v)).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;

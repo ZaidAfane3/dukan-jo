@@ -32,8 +32,6 @@ export async function startPending(res: NextResponse, req: NextRequest, f: Pendi
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(mins => $10)) RETURNING id`,
     [hashOf(token), seal(f.email), f.emailHash, seal(f.name), seal(f.phone), f.phoneHash, f.passwordHash, nameKeys(f.name), NAME_KEYS_VERSION, PENDING_MINUTES],
   );
-  /* now and then, clear out sign-ups nobody finished */
-  if (Math.random() < 0.05) pool.query(`DELETE FROM signup_pending WHERE expires_at < now() - interval '1 day'`).catch(() => {});
   setPendingCookie(res, req, token);
   const id = String(rows[0].id);
   return { id, ref: `s:${id}` };
