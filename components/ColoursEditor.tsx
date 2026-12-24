@@ -336,7 +336,7 @@ export function ColoursEditor({ lang, languages = "both", colours, onChange, siz
                 {!sized && !unlimited && (
                   <span className="relative block w-[150px]">
                     <input data-first={preset ? "" : undefined} value={c.qty} onChange={(e) => edit(c.id, { qty: digits(e.target.value) })} inputMode="numeric" dir="ltr" placeholder={w.qty} aria-label={`${w.qty}: ${named(c)}`} className="pp-field h-10 pe-16 text-start" />
-                    {(c.ar.trim() || c.en.trim()) && c.qty.trim() !== "" && !(Number(c.qty) > 0) && <em className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-[#fbe6e4] px-[7px] py-1 text-[10.5px] font-semibold not-italic leading-none text-[#c0362c]">{lang === "ar" ? "نفد" : "Sold out"}</em>}
+                    {(c.ar.trim() || c.en.trim()) && c.qty.trim() !== "" && !(Number(c.qty) > 0) && <em className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-dk-bad-tint px-[7px] py-1 text-[10.5px] font-semibold not-italic leading-none text-dk-bad">{lang === "ar" ? "نفد" : "Sold out"}</em>}
                   </span>
                 )}
                 <div className="ms-auto flex items-center gap-1">

@@ -20,7 +20,7 @@
 @keyframes igSaved { from { opacity: 0; transform: translateY(3px); } }
 @keyframes igShake { 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
 
-/* ---------- the connect step (owner's design, 22 Dec 2026: Downloads/Bastah-instagram-import-m1-prompt.md) ----------
+/* ---------- the connect step (owner's design, 22 Dec 2026) ----------
    An Instagram post on the right, the product it becomes on the left, four lines joining the matching parts. The classes
    start with .im-. Colours are the brand's tokens; the hexes left are the design's own shades that have no token. */
 /* the window on this step: room for the button beside the picture (it needs 876px) */

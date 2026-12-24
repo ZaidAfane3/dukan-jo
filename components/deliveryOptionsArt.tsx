@@ -1,5 +1,5 @@
 /* The delivery options form's pictures (components/Delivery.tsx, deliveryOptions.css): owner's final art, 16 Dec 2026,
-   from Downloads/Bastah-delivery-options-demo.html, byte for byte but for the attribute names React needs (class ->
+   byte for byte but for the attribute names React needs (class ->
    className, stroke-width -> strokeWidth, ...). Its colours are the owner's art (hex on purpose, CLAUDE.md exception):
    the van is dark with a green stripe (another company), the scooter purple (Bastah's). Never redraw or recolour them. */
 

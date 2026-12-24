@@ -2,9 +2,7 @@
 
 /* The pieces of the merchant's order board (components/Orders.tsx) and its Archive page (components/OrdersArchive.tsx):
    an order card, the payment logo, the stage pills, the confirm box every move asks first, the order panel that slides in,
-   the manual order panel and the corner toasts. The owner's mock-up of 13 Dec 2026
-   (redesign/work-in-progress-dashboard-diwan.html V.orders / V.archive / orderDrawer / ord-confirm-js,
-   wip/manual-order.js), rebuilt on the page's own data and words (ordersContent.ts boardCopy). Its look is orders.css. */
+   the manual order panel and the corner toasts. The owner's mock-up of 13 Dec 2026, rebuilt on the page's own data and words (ordersContent.ts boardCopy). Its look is orders.css. */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "./content";
@@ -442,7 +440,6 @@ export function OrderPanel({
                 <>
                   <span aria-hidden>·</span>
                   <bdi dir="ltr">{shown}</bdi>
-                  {/* PARITY: the mock-up copies by clicking the number itself; the codebase's copy control is CopyButton */}
                   <CopyButton value={row.phone} label={o.phone} size="icon" />
                 </>
               )}
@@ -597,7 +594,7 @@ export function OrderPanel({
   );
 }
 
-/* ---------------- the manual order (wip/manual-order.js) ---------------- */
+/* ---------------- the manual order ---------------- */
 
 /* no Bastah Ship here: he sends an order he adds by hand himself, so Bastah never ships it (owner, 22 Dec 2026) */
 type Way = "own" | "pickup";
@@ -731,7 +728,6 @@ export function ManualOrderPanel({
             return (
               <div key={k} className="ob-mo-line">
                 <div className="flex min-w-0 gap-2">
-                  {/* PARITY: use <Gooey> (the shared gooey dropdown) for the product and the city */}
                   <select
                     className="ob-field min-w-0"
                     aria-label={b.productLabel}
@@ -789,7 +785,6 @@ export function ManualOrderPanel({
 
         <div className="ob-mo-g" role="group" aria-labelledby="mo-g2">
           <h3 id="mo-g2">{b.delivery}</h3>
-          {/* PARITY: use <GlidingPill> for the chips */}
           <div className="ob-mo-chips" role="radiogroup" aria-labelledby="mo-g2">
             {WAYS.map(([k, l]) => (
               <button

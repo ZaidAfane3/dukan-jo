@@ -1,7 +1,7 @@
 "use client";
 
-/* «الخصومات» / Discounts (13 Dec 2026): ONE page in place of Coupons and Free delivery, built from the owner's mock-up
-   (Downloads\Dukkan-QA\redesign\wip\discounts.js). A discount is a code the customer types at checkout (what a coupon
+/* «الخصومات» / Discounts (13 Dec 2026): ONE page in place of Coupons and Free delivery, built from the owner's mock-up.
+   A discount is a code the customer types at checkout (what a coupon
    was) or automatic (applied by itself, with the name customers see). Four kinds: amount off products, buy X get Y,
    amount off the order, free delivery.
 
@@ -12,10 +12,7 @@
    - Kept by the server one change at a time (store/memory.ts, the kind "discounts": store/discounts.ts). The cart and
      the server apply them (components/discounts.ts), and the server alone counts their uses.
    - Bastah's switches (Diwan > Platform settings > Discounts) hide the kinds and options that are off; the server
-     refuses them anyway (discounts.ts discountAllowed).
-
-   The shared widgets (the page heading, the gliding pill, the gooey menus, the date picker, the Liquid Glass tick box
-   and switch, the toasts) are being built on build-shared-2026-12-13: their places are marked "PARITY: use <Name>". */
+     refuses them anyway (discounts.ts discountAllowed). */
 
 import Link from "next/link";
 import { refreshPlan, usePlan } from "./planClient";
@@ -60,8 +57,7 @@ import { countNum } from "./arCount";
 import { Jod } from "./Jod";
 import { COUPON_MAX } from "./records";
 
-/* The mock-up's colours (redesign/work-in-progress-dashboard-diwan.html :root), in one place so the shared brand
-   tokens can replace them in one go. PARITY: use the shared brand colour tokens once build-shared lands. */
+/* The page's colours, in one place */
 const tone = {
   line: "border-dk-line",
   /* the mock-up's soft panel is drawn on its white page; this page is the app's Neutral page colour, so the panel
@@ -71,15 +67,15 @@ const tone = {
   panelLine: "border-divider",
   muted: "text-dk-muted",
   brandInk: "text-dk-brand-ink",
-  bad: "text-[#c0362c]",
+  bad: "text-dk-bad",
 };
 /* a white field on a soft panel, as the mock-up's .field */
-const field = `w-full rounded-xl border border-control bg-white px-3 py-2.5 text-sm outline-none transition focus:border-primary focus:shadow-[0_0_0_3px_rgb(var(--primary)/.2)] aria-[invalid=true]:border-[#c0362c]`;
+const field = `w-full rounded-xl border border-control bg-white px-3 py-2.5 text-sm outline-none transition focus:border-primary focus:shadow-[0_0_0_3px_rgb(var(--primary)/.2)] aria-[invalid=true]:border-dk-bad`;
 /* the mock-up's pill buttons: black (ink), outlined (ghost), pale red (bad) */
 const btn = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-[9px] text-[13px] font-semibold transition duration-200 dk-press";
 const btnInk = `${btn} bg-btn-ink text-white hover:bg-btn-ink-hover`;
 const btnGhost = `${btn} border ${tone.line} bg-white text-dk-ink hover:bg-dk-soft`;
-const btnBad = `${btn} bg-[#fbe6e4] text-[#c0362c] hover:bg-[#f7d3cf]`;
+const btnBad = `${btn} bg-dk-bad-tint text-dk-bad hover:bg-[#f7d3cf]`;
 /* the mock-up's spring for the windows */
 const spring = "[transition-timing-function:cubic-bezier(.34,1.56,.64,1)]";
 
@@ -382,7 +378,7 @@ function statusOf(c: Coupon): Exclude<Tab, "all"> {
 const PILL: Record<Exclude<Tab, "all">, string> = {
   on: "bg-dk-good-tint text-dk-good",
   sch: "bg-dk-info-tint text-dk-info",
-  exp: "bg-[#fbe6e4] text-[#c0362c]",
+  exp: "bg-dk-bad-tint text-dk-bad",
   off: "bg-dk-soft text-dk-muted",
 };
 
@@ -554,7 +550,7 @@ export function Discounts() {
 /* ---------------- the heading ---------------- */
 
 /* The eyebrow with the page's icon, the title with its last words in the accent colour, a line under it and a button on
-   the other side (the mock-up's head()). PARITY: use PageHead */
+   the other side (the mock-up's head()) */
 function Head({ lang, eyebrow, h1, sub, right }: { lang: Lang; eyebrow: string; h1: [string, string]; sub?: string; right?: React.ReactNode }) {
   return (
     <>
@@ -613,7 +609,6 @@ function ListView({ w, lang, rows, state, tab, setTab, features, onCreate, onOpe
       {head}
       <section className={`rounded-[28px] ${tone.soft} px-5 py-[18px] max-[380px]:px-2.5`}>
         <div className="mb-3">
-          {/* PARITY: use Pill (the gliding pill under the chosen tab) */}
           <div role="tablist" className={`inline-flex flex-wrap gap-0.5 rounded-full ${tone.soft} p-[3px]`}>
             {tabs.map((k) => (
               <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-full px-[13px] py-[5px] text-[12.5px] transition-colors duration-200 ${tab === k ? "bg-white text-dk-ink shadow-[0_1px_2px_rgb(var(--dark)/.1)]" : tone.muted}`}>
@@ -674,7 +669,6 @@ function ListView({ w, lang, rows, state, tab, setTab, features, onCreate, onOpe
                     </bdi>
                   </span>
                   <span className="flex justify-end">
-                    {/* PARITY: use GlassSwitch */}
                     <button
                       type="button"
                       role="switch"
@@ -803,7 +797,6 @@ function ProductsWindow({ w, products, chosen, onDone, onClose }: { w: DiscountW
           const on = sel.includes(p.id);
           return (
             <label key={p.id} className={`flex cursor-pointer items-center gap-3 border-b ${tone.line} px-[22px] py-3 transition-colors duration-200 hover:bg-white ${on ? "bg-brand/[.07]" : ""}`}>
-              {/* PARITY: use GlassCheck */}
               <input type="checkbox" checked={on} onChange={() => setSel((s) => (s.includes(p.id) ? s.filter((x) => x !== p.id) : [...s, p.id]))} className="h-[17px] w-[17px] accent-dk-ink" />
               <span className="grid h-[46px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-xl bg-dk-line">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -872,7 +865,6 @@ function Radio<K extends "buyBy" | "getKind" | "cities" | "min">({ k, v, label, 
     </>
   );
 }
-/* PARITY: use GlassCheck */
 function Check({ on, onChange, label, hint, children }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: string; children?: React.ReactNode }) {
   return (
     <>
@@ -914,7 +906,7 @@ function Count({ k }: { k: "buyQty" | "getQty" | "perOrderN" | "minQty" | "lim" 
     <>
       <div dir="ltr" className={`flex max-w-[180px] items-center rounded-xl border border-control bg-white`}>
         <button type="button" aria-label={w.less} onClick={() => set(k, String(Math.max(1, (parseInt(d[k], 10) || 0) - 1)))} className="h-10 w-10 shrink-0 text-[17px]">−</button>
-        <input id={`dz-${k}`} inputMode="numeric" value={d[k]} onChange={(e) => set(k, typedCount(e.target.value).slice(0, 4))} {...invOf(err, k)} className="h-10 min-w-0 flex-1 bg-transparent px-1 text-center text-sm outline-none aria-[invalid=true]:text-[#c0362c]" />
+        <input id={`dz-${k}`} inputMode="numeric" value={d[k]} onChange={(e) => set(k, typedCount(e.target.value).slice(0, 4))} {...invOf(err, k)} className="h-10 min-w-0 flex-1 bg-transparent px-1 text-center text-sm outline-none aria-[invalid=true]:text-dk-bad" />
         <button type="button" aria-label={w.more} onClick={() => set(k, String((parseInt(d[k], 10) || 0) + 1))} className="h-10 w-10 shrink-0 text-[17px]">+</button>
       </div>
       <Err k={k} />
@@ -955,7 +947,7 @@ function Browse({ k }: { k: BrowseKey }) {
   return (
     <>
       <div className="mt-2 flex flex-col items-start gap-2">
-        <button type="button" id={`dz-${k}`} onClick={() => browse(k)} {...invOf(err, k)} className={`${btnGhost} aria-[invalid=true]:border-[#c0362c]`}>{w.browse}</button>
+        <button type="button" id={`dz-${k}`} onClick={() => browse(k)} {...invOf(err, k)} className={`${btnGhost} aria-[invalid=true]:border-dk-bad`}>{w.browse}</button>
         {chosen.length || gone.length ? (
           <div className="flex flex-wrap gap-2">
             {chosen.map((p) => {
@@ -990,7 +982,6 @@ const Panel = ({ title, children }: { title?: string; children: React.ReactNode 
     {children}
   </section>
 );
-/* PARITY: use Gooey (the mock-up's menus open as the gooey menu) */
 function Select<V extends string>({ value, onChange, options, label }: { value: V; onChange: (v: V) => void; options: [V, string][]; label?: string }) {
   return (
     <select value={value} aria-label={label} onChange={(e) => onChange(e.target.value as V)} className={`${field} h-[42px]`}>
@@ -1126,7 +1117,6 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
             {showAuto && (
               <>
                 <L top={false}>{w.method}</L>
-                {/* PARITY: use Pill (the gliding pill) */}
                 <div role="radiogroup" className={`mb-0.5 inline-flex flex-wrap gap-0.5 rounded-full bg-white/70 p-[3px]`}>
                   {(["code", "auto"] as const).map((m) => (
                     <button key={m} type="button" role="radio" aria-checked={d.method === m} onClick={() => set("method", m)} className={`rounded-full px-[13px] py-[5px] text-[12.5px] transition-colors duration-200 ${d.method === m ? "bg-white text-dk-ink shadow-[0_1px_2px_rgb(var(--dark)/.1)]" : tone.muted}`}>
@@ -1231,7 +1221,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
                   </Check>
                 </>
               )}
-              {/* OWNER DECIDES (decisions-later.md, Mock-up parity 4): the old Free delivery page's note on Bastah Ship's fee
+              {/* OWNER DECIDES: the old Free delivery page's note on Bastah Ship's fee
                   stays until he answers */}
               <p className={`mt-3 rounded-xl border ${tone.line} bg-white px-4 py-3 text-xs leading-relaxed ${tone.muted}`}>{ship.price > 0 ? FD_NOTE[lang].paid(jod(ship.price, lang)) : FD_NOTE[lang].free}</p>
             </Panel>
@@ -1384,8 +1374,7 @@ function randomCode(length = 8): string {
   return Array.from(bytes, (b) => chars[b % chars.length]).join("");
 }
 
-/* OWNER DECIDES (decisions-later.md, Mock-up parity 4): the old Free delivery page's note on Bastah Ship's fee, word for
-   word, until he answers */
+/* OWNER DECIDES: the old Free delivery page's note on Bastah Ship's fee, word for word, until he answers */
 const FD_NOTE: Record<Lang, { paid: (fee: string) => string; free: string }> = {
   en: {
     paid: (fee) => `If you deliver with Bastah Ship, the delivery fee (${fee}) of each free-delivery order is paid by you: it is deducted from the order amount that is paid out to you. The customer pays nothing for delivery.`,

@@ -115,8 +115,8 @@ export const sharesOf = (parts: readonly number[], decimals: 0 | 1 = 0): number[
 /** A span of time in milliseconds: `from` is in it, `to` is not. */
 export type Span = { from: number; to: number };
 
-/* An order with no saved date (0) is in no span */
-const inSpan = (o: Pick<Order, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
+/** Whether an order was placed in the span; one with no saved date (0) is in none */
+export const inSpan = (o: Pick<Order, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
 
 /** An order's moves in and out of a sale, oldest first (owner, 19 Dec 2026: "last week's data never changes"): the
     first `+1` is the day it became a sale, which it stays forever (its sales, costs and units count on that day,

@@ -1,5 +1,5 @@
 /* The merchant's Orders board, its Archive page and the order panel (components/Orders.tsx): the owner-approved mock-up of
-   13 Dec 2026 (redesign/work-in-progress-dashboard-diwan.html V.orders, V.archive, ord-confirm; wip/manual-order.js),
+   13 Dec 2026,
    on the dashboard's own tokens (app/globals.css). The colours the tokens don't have are --o-* here. Everything stays
    inside .ob (the page) so the rest of the dashboard looks as it did. Light only. */
 
@@ -14,7 +14,7 @@
   --o-brand-ink: rgb(var(--purple-text));
   --o-brand-tint: rgb(var(--lavender-wash));
   --o-good: rgb(var(--success));
-  --o-bad: #c0362c;
+  --o-bad: rgb(var(--dk-bad));
   --o-r: 18px;
   --o-shadow: 0 1px 2px rgb(var(--dark) / 0.06), 0 12px 40px -12px rgb(var(--dark) / 0.18);
   --o-shadow-lg: 0 2px 4px rgb(var(--dark) / 0.06), 0 40px 80px -24px rgb(var(--dark) / 0.28);
@@ -28,7 +28,7 @@
 .ob .i2 { stroke: var(--o-stroke); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .ob .i2 .tn { fill: var(--o-tint); stroke: none; }
 
-/* ---------- the page heading (PARITY: use <PageHead> from the shared branch) ---------- */
+/* ---------- the page heading ---------- */
 .ob-eyebrow { display: inline-flex; align-items: center; gap: 8px; background: var(--o-brand-tint); color: var(--o-brand-ink); border-radius: 999px; padding: 7px 14px; font-weight: 600; font-size: 12.5px; line-height: 1; }
 .ob-eyebrow svg { width: 15px; height: 15px; }
 .ob-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 10px 0 22px; flex-wrap: wrap; position: relative; z-index: 30; }
@@ -45,7 +45,7 @@ html[lang="ar"] .ob-accent { font-style: normal; font-size: 1.12em; }
 /* a phone: under the title, from edge to edge of it, never past the screen */
 @media (max-width: 620px) { .ob-head h1 { position: relative; } .ob-help { position: static; } .ob-tip { inset-inline: 0; width: auto; } }
 
-/* ---------- buttons (PARITY: use the dark <Button> from the shared branch) ---------- */
+/* ---------- buttons ---------- */
 .ob-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13px; white-space: nowrap; transition: transform 0.2s var(--o-ease), scale 0.16s var(--o-ease), filter 0.12s, background 0.25s, color 0.25s, box-shadow 0.25s, border-color 0.25s; }
 .ob-btn:active { transform: none; }
 .ob-btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -57,7 +57,7 @@ html[lang="ar"] .ob-accent { font-style: normal; font-size: 1.12em; }
 .ob-btn--on { background: var(--o-ink); color: #fff; border-color: var(--o-ink); }
 .ob-btn svg { width: 18px; height: 18px; }
 .ob-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--o-brand); color: var(--o-ink); font-size: 11px; display: inline-grid; place-items: center; }
-/* Board / Table and the table's chips (PARITY: use <GlidingPill>) */
+/* Board / Table and the table's chips */
 .ob-tabs { display: inline-flex; background: var(--o-soft); border-radius: 999px; padding: 3px; gap: 2px; }
 .ob-tabs button { padding: 5px 13px; border-radius: 999px; font-size: 12.5px; color: var(--o-muted); transition: background 0.25s, color 0.25s; }
 .ob-tabs button[aria-pressed="true"] { background: var(--o-white); color: var(--o-ink); box-shadow: 0 1px 2px rgb(var(--dark) / 0.1); }
@@ -271,7 +271,7 @@ html[dir="ltr"] .ob-dlg .ft .ar svg { transform: scaleX(-1); }
 .ob-back { font-weight: 600; font-size: 12px; color: var(--o-brand-ink); padding: 5px 10px; border-radius: 999px; border: 1px solid rgb(var(--lavender-tint)); background: var(--o-brand-tint); transition: background 0.2s; }
 .ob-back:hover { background: rgb(var(--lavender-tint)); }
 
-/* ---------- the manual order (wip/manual-order.js) ---------- */
+/* ---------- the manual order ---------- */
 .ob-mo { display: flex; flex-direction: column; gap: 14px; }
 .ob-mo-g { padding: 14px 16px 16px; background: var(--o-soft); border-radius: var(--o-r); }
 .ob-mo-g h3, .ob-mo-lbl { display: block; margin: 0 0 6px; font-weight: 600; font-size: 14px; color: var(--o-ink); }

@@ -1,5 +1,5 @@
 /* The words of the merchant Reports page (components/Reports.tsx, ReportsActivity.tsx, reportFiles.ts), in the
-   mock-up's own words (redesign: V.reports, wip/heatmap.js, wip/home-products-reports.js section 14), Arabic and English
+   mock-up's own words, Arabic and English
    in step. The older section reports (?section=) keep their words in content.ts reports and Reports.tsx. */
 
 import { hourWords, dayRangeText, monthName } from "./jordanTime";
@@ -94,8 +94,8 @@ function words(ar: boolean) {
     create: t("إنشاء تقرير", "Create report"),
     /* the ▾ beside «إنشاء تقرير»: its menu holds «إدارة التقارير» */
     moreFiles: t("خيارات التقارير", "Report options"),
-    /* the owner's decision (decisions-later.md, Reports 12): the old side menu's sections become one button; it opens
-       the three sections below (sec), the owner's model being a store-performance report (18 Dec 2026) */
+    /* the owner's decision (18 Dec 2026): the old side menu's sections become one button; it opens
+       the three sections below (sec), the owner's model being a store-performance report */
     sections: t("أقسام التقارير", "Report sections"),
     kpis: [t("صافي المبيعات", "Net sales"), t("الطلبات", "Orders"), t("الزيارات", "Visits"), t("عملاء جدد", "New customers")],
     /* a change badge with nothing earlier to compare with */
@@ -125,7 +125,7 @@ function words(ar: boolean) {
     figuresFailed: t("تعذّر تحميل أرقام هذه الفترة. تحقق من الاتصال وحاول مرة أخرى.", "This period's figures couldn't be loaded. Check your connection and try again."),
     retry: t("حاول مرة أخرى", "Try again"),
 
-    /* «نشاط متجرك» (wip/heatmap.js) */
+    /* «نشاط متجرك» */
     heat: {
       title: t("نشاط متجرك", "Your store's activity"),
       hoursTitle: t("أوقات الذروة", "Busiest times"),
@@ -452,7 +452,7 @@ function words(ar: boolean) {
       noData: t("لا بيانات في هذه الفترة", "No data in this period"),
     },
 
-    /* «إدارة التقارير» and «إنشاء تقرير» (wip/home-products-reports.js section 14) */
+    /* «إدارة التقارير» and «إنشاء تقرير» */
     files: {
       /* the panels' titles (the same words as the buttons that open them) */
       manageTitle: t("إدارة التقارير", "Manage reports"),
@@ -474,7 +474,7 @@ function words(ar: boolean) {
       types: [t("المبيعات", "Sales"), t("الطلبات", "Orders"), t("العملاء", "Customers"), t("الزوار", "Visitors"), t("السلات المتروكة", "Abandoned carts"), t("المدفوعات", "Payments"), t("المخزون", "Inventory"), t("الطلبات بالتفصيل", "Order lines")],
       /* the saved report's line in «إدارة التقارير» */
       columnsLine: (n: number, all: number) => (ar ? `الأعمدة: ${n} من ${all}` : `Columns: ${n} of ${all}`),
-      /* the column picker (owner, 20 Dec 2026: IDEA 2 «مجموعات جاهزة وأقسام» of Downloads/Dukkan-QA/column-picker-ideas.html,
+      /* the column picker (owner, 20 Dec 2026: «مجموعات جاهزة وأقسام»,
          components/reportPicker.ts); the sections' names and each column's «؟» are in reportColumnsContent.ts */
       picker: {
         /* the heading over the sections */

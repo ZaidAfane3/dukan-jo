@@ -27,7 +27,7 @@ import { InvoiceSheet, sampleSheet } from "./InvoiceSheet";
 import { INVOICE_MAX } from "./records";
 
 /* «تخصيص الفواتير»: the settings of the merchant's one invoice, the A4 invoice, with a live preview beside them. Built from
-   the owner's mock-up of 13 Dec 2026 (redesign/wip/store-settings.js, item 29): the same boxes in the same order (the
+   the owner's mock-up of 13 Dec 2026: the same boxes in the same order (the
    show/hide options, the invoice settings, design and branding, then how it is issued with Save), the same words in
    both languages, and the sheet the order's «الفاتورة» prints (components/InvoiceSheet.tsx). */
 

@@ -1,7 +1,7 @@
 "use client";
 
 /* The report file's columns in «إنشاء تقرير» (components/ReportsPanels.tsx CreateForm): the owner's pick of 20 Dec 2026,
-   IDEA 2 «مجموعات جاهزة وأقسام» / "Ready-made sets + groups" of Downloads/Dukkan-QA/column-picker-ideas.html, as he
+   «مجموعات جاهزة وأقسام» / "Ready-made sets + groups", as he
    trimmed it the same day (no ready-made cards: a new report simply starts with the type's «نظرة سريعة» / Quick look
    columns switched on): the type's columns in folding sections with a switch each (the app's Switch) and a plain on/off
    switch per section, a «؟» beside every column that says what it counts (reportColumnsContent.ts), and the dark bar at

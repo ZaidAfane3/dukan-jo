@@ -25,7 +25,7 @@ import type { Product } from "./records";
 import { inLang, KNOWN_CITIES } from "./safeOrder";
 import { promotionName, promotionNames, summaryFiguresSteps, wayOf } from "./sectionNumbers";
 import { atOnce, mapSteps, STEP_ROWS, type Steps } from "./steps";
-import { collectInPeriod, customerKey, customerTotalsSteps, divFils, freeDeliveryEntries, fromFils, inventoryReportSteps, isSale, isTestOrder, orderAt, orderSplit, ordersReportSteps, orderVat, paymentsReportSteps, periodSpans, placedOrders, ratePercent, refundsInSteps, saleEntries, salesFiguresSteps, saleState, soldIn, toFils, type CountedOrder, type OrdersReport, type Period, type SalesFigures, type Span } from "./storeNumbers";
+import { collectInPeriod, customerKey, customerTotalsSteps, divFils, freeDeliveryEntries, fromFils, inSpan, inventoryReportSteps, isSale, isTestOrder, orderAt, orderSplit, ordersReportSteps, orderVat, paymentsReportSteps, periodSpans, placedOrders, ratePercent, refundsInSteps, saleEntries, salesFiguresSteps, saleState, soldIn, toFils, type CountedOrder, type OrdersReport, type Period, type SalesFigures, type Span } from "./storeNumbers";
 import { dayNumberOfKey, jordanDayKey, jordanDayNumber, jordanDays, keyOfDayNumber, dateText } from "./jordanTime";
 import { VISITS_DAYS_KEPT, type VisitStats } from "./visitStats";
 import { PAY_WORDS, PAY_UNKNOWN, WAY_WORDS } from "./orderWords";
@@ -172,8 +172,6 @@ export function* lineIdsOf(orders: ReportOrder[]): Steps<ReadonlyMap<string, rea
    screen: gross − discounts = net; net + delivery = charged; profit = net − cost of goods − sales tax due − free
    delivery he paid for (sales with no known cost left out). A day's sales are on the day the
    order became a sale (storeNumbers.ts salesDay), like everywhere. */
-
-const inSpan = (o: Pick<CountedOrder, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
 
 export type SalesSplit = {
   /** orders that count as sales (saleState "sale") */
@@ -798,7 +796,7 @@ function skuText(p: Product, x: Ctx): string {
 }
 
 /** A product's stock at the end of the file's period, null: no limit (owner, 20 Dec 2026, R35): the server's stock
-    history (server/reportData.ts stockAt, fetched whenever a column below needs it: reportFiles.ts STOCK_AT_END), so a
+    history (server/reportData.ts stockAt, fetched whenever a column below needs it: STOCK_AT_END_COLUMNS), so a
     file of a period that ended never changes and its row never shows two stocks; without it (the tour): as it is now.
     The one figure the In stock, Status, Stock value and Stock at period end columns read. */
 const stockAtEnd = (p: Product, x: Ctx): number | null => {

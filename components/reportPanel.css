@@ -1,5 +1,5 @@
-/* «إنشاء تقرير», the create-report side panel (components/ReportsPanels.tsx, CreateForm): the owner's spec of 18 Dec 2026
-   (Downloads/Bastah-create-report-prompt.md, demo Bastah-create-report-demo.html), its CSS as given, hex colours included
+/* «إنشاء تقرير», the create-report side panel (components/ReportsPanels.tsx, CreateForm): the owner's spec of 18 Dec 2026,
+   its CSS as given, hex colours included
    (the spec fixes them: Dark #1F0433, Lavender #AE72FF, Purple text #6D33D6, Silver #E8E4EB, Neutral #F5F4F6, Muted
    #6A5C78, placeholder #A99DB5, Success #1B6E37 on #E3F4E7, red #B42318).
 
@@ -142,8 +142,8 @@
 .rp-cr .rp-grid { display: block; gap: 0; }
 .rp-cr .rp-chart { width: auto; overflow: visible; }
 
-/* ---------- the column picker (owner, 20 Dec 2026: IDEA 2 «مجموعات جاهزة وأقسام» of
-   Downloads/Dukkan-QA/column-picker-ideas.html, components/ReportColumnPicker.tsx), the mock-up's look and motion at the
+/* ---------- the column picker (owner, 20 Dec 2026: «مجموعات جاهزة وأقسام»,
+   components/ReportColumnPicker.tsx), the mock-up's look and motion at the
    panel's 7/8 sizes, on the app's colour tokens (reports.css --r-*, app/globals.css) ---------- */
 .rp-cr .rp-pick { display: block; }
 .rp-cr .rp-pick-t { margin: 0 0 9px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--r-ink); }

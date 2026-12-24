@@ -241,7 +241,7 @@ export type Payment = (typeof PAYMENTS)[number];
 export const savedPays = (v: unknown): Payment[] | undefined => (Array.isArray(v) ? PAYMENTS.filter((p) => v.includes(p)) : undefined);
 
 /** The ways a store's customer can pay now, the same on the page (Cart.tsx) and on the server (server/storeOrders.ts):
-    the ones Bastah has on (Diwan, `dukkanOn`) that the merchant chose (`chosen`, see savedPays; not saved: all of
+    the ones Bastah has on (Diwan, `bastahOn`) that the merchant chose (`chosen`, see savedPays; not saved: all of
     Bastah's). None: the store can't take orders. */
 export const orderPays = (bastahOn: readonly Payment[], chosen: readonly Payment[] | undefined): Payment[] =>
   PAYMENTS.filter((p) => bastahOn.includes(p) && (chosen === undefined || chosen.includes(p)));
@@ -800,7 +800,7 @@ export function takeStock(list: unknown[], items: { id?: unknown; qty: number; s
     if (!mine.length) return raw;
     let p = raw as Record<string, unknown>;
     const sizes = productSizes(p);
-    /* an order from the public store also counts, on the product, how many it sold online (per size): see SOLD_ONLINE */
+    /* an order from the public store also counts, on the product, how many it sold online (per size): see soldOnline */
     if (o.online) {
       const sold = { ...soldOnline(p.soldOnline) };
       /* a line with a quantity below zero gives stock back (an order cancelled: server/storeOrders.ts), and the count
@@ -1010,7 +1010,7 @@ export function stockNotBack<T extends { id?: unknown; size?: string; colour?: u
 }
 
 /* ============================== stock sold on the public store ==============================
-   SOLD_ONLINE: every product an order from the public store took stock from carries `soldOnline`, how many the store
+   Every product an order from the public store took stock from carries `soldOnline`, how many the store
    sold online, per size ("" for a product without sizes). The server alone counts it: no change of a
    page sets it (store/products.ts). */
 

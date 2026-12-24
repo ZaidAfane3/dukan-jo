@@ -971,7 +971,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
 }
 
 /* ====================================================================
-   The Reports page (the mock-up's V.reports, wip/heatmap.js and wip/home-products-reports.js section 14): the heading
+   The Reports page (the owner's mock-up): the heading
    with the period, the 4 figures, daily sales, payment methods, «نشاط متجرك» and best sellers, all from the store's
    own orders, products and visits. «إدارة التقارير» / «إنشاء تقرير» open side panels (ReportsPanels.tsx). Styled by
    components/reports.css. The older section reports stay at /reports?section=… (below), and the platform tour keeps
@@ -1528,8 +1528,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
 
   return (
     <div className="rp" dir={rtl ? "rtl" : "ltr"}>
-      {/* The heading on one line (owner, 20 Dec 2026, Downloads/Dukkan-QA/reports-header-ideas.html idea 1, with the
-          create button's drop-down): «التقارير» and whether the period is saved, then the period and «+ إنشاء تقرير ▾»
+      {/* The heading on one line (owner, 20 Dec 2026, with the create button's drop-down): «التقارير» and whether the period is saved, then the period and «+ إنشاء تقرير ▾»
           (its ▾: «إدارة التقارير»); under it the tabs «نظرة عامة | الملخص | المبيعات | الطلبات». No eyebrow, no line
           under the title, no «أقسام التقارير» button or back link, no icons on the buttons. */}
       <div className="rp-head rp-head--line rp-reveal">
@@ -1750,7 +1749,7 @@ function OldSummary({ lang, orders, products, span, prev, period, at }: { lang: 
 type WidgetId = string;
 
 /** /reports: the Reports page. The older section reports (/reports?section=…, which nothing links to any more)
-    keep the page that was here before, until the owner decides whether to delete them (decisions-later.md). The platform
+    keep the page that was here before, until the owner decides whether to delete them. The platform
     tour shows the new page too, with the made-up store's orders (owner, 18 Dec 2026: "why is Reports the old one"). */
 export function Reports() {
   const { lang } = usePrefs();
@@ -1967,7 +1966,7 @@ function SectionReports() {
 
   return (
     <div className="dash min-h-screen bg-page">
-      {/* TODO: the "Reports" subtab (saved reports) has no page yet, so a real store shows only "Store performance";
+      {/* The "Reports" subtab (saved reports) has no page yet, so a real store shows only "Store performance";
           the tour keeps its look */}
       <DashboardBar
         active="reports"

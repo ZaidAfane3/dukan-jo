@@ -1,7 +1,7 @@
 "use client";
 
-/* «إدارة التقارير» and «إنشاء تقرير» on the Reports page (components/Reports.tsx), from the mock-up's
-   wip/home-products-reports.js section 14: two side panels over the page, and the toasts they leave.
+/* «إدارة التقارير» and «إنشاء تقرير» on the Reports page (components/Reports.tsx), from the owner's
+   mock-up: two side panels over the page, and the toasts they leave.
 
    Creating a report keeps it in his list (store/reports.ts, on his other devices too) and makes its file
    at once: a real CSV download, or the print window on a clean report page where "Save as PDF" makes the PDF; then
@@ -318,7 +318,7 @@ function Manage({ list, state, lang, noProfit, making, onDownload, onDelete, onE
   );
 }
 
-/* «إنشاء تقرير»: the owner's spec of 18 Dec 2026 (Downloads/Bastah-create-report-prompt.md; styles in reportPanel.css).
+/* «إنشاء تقرير»: the owner's spec of 18 Dec 2026 (styles in reportPanel.css).
    Solid file icons on the two format cards, and a live preview under the form: a spreadsheet for CSV, a printed page
    for PDF, showing the name, the type and the period as he fills them in. The drawings' hex colours are the spec's own
    (it fixes them), as are the grey placeholder bars: decoration, never figures. */

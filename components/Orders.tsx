@@ -901,7 +901,7 @@ export function Orders() {
       .catch(() => setArchMore("failed"));
   };
 
-  /* the board fits the window with no page scroll (wip/fit-board.js): the columns take the height left under the title,
+  /* the board fits the window with no page scroll: the columns take the height left under the title,
      the archive box and the line under it; a stage with many orders scrolls inside its own column */
   useEffect(() => {
     if (layout !== "board") return;
@@ -1222,7 +1222,6 @@ export function Orders() {
       <DashboardBar active="orders" subtabs={o.tabs} subHrefs={["/orders", "/orders/invoices"]} activeSub={0} />
 
       <main data-lang-fade className="ob mx-auto max-w-[1720px] px-5 py-8 md:px-10">
-        {/* PARITY: use <PageHead> (eyebrow pill + icon, title with the accent word, the line under it) */}
         <span className="ob-eyebrow ob-reveal">
           <TwoTone {...IC.orders} size={15} />
           {b.eyebrow}
@@ -1250,7 +1249,6 @@ export function Orders() {
             <button type="button" className={`ob-btn ob-btn--ghost${selMode ? " ob-btn--on" : ""}`} aria-pressed={selMode} onClick={() => (selMode ? endSelection() : setSelMode(true))}>
               {selMode ? b.doneSelecting : b.select}
             </button>
-            {/* PARITY: use <GlidingPill> (the shared gliding pill) */}
             <div className="ob-tabs" role="group">
               <button type="button" aria-pressed={layout === "board"} onClick={() => setLayout("board")}>{b.board}</button>
               <button type="button" aria-pressed={layout === "table"} onClick={() => setLayout("table")}>{b.table}</button>
@@ -1414,7 +1412,6 @@ export function Orders() {
           </div>
         ) : (
           <div className="ob-cardbox ob-reveal">
-            {/* PARITY: use <GlidingPill> for the chips */}
             <div className="ob-chips mb-3" role="group">
               {([["all", b.all], ...BOARD_STAGES.map((k) => [k, o.statuses[k]]), ...(setting.on ? [["arch", b.archived]] : []), ["cancelled", o.statuses.cancelled], ["refunded", o.statuses.refunded]] as [StatusKey | "all" | "arch", string][]).map(([k, l]) => (
                 <button key={k} type="button" className="ob-chip" aria-pressed={chip === k} onClick={() => setChip(k)}>{l}</button>

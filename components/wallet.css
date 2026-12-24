@@ -1,4 +1,4 @@
-/* The merchant's Wallet (components/Wallet.tsx): the owner-approved mock-up of 12 Dec 2026 (redesign/wip/payments.js),
+/* The merchant's Wallet (components/Wallet.tsx): the owner-approved mock-up of 12 Dec 2026,
    on the dashboard's own tokens (app/globals.css). The colours the tokens don't have are --w-* here. The
    pop-ups are drawn inside the page's .dash wrapper (not the body), so they take the same tokens. */
 
@@ -33,7 +33,6 @@
 
 /* ---------- the head ---------- */
 .wl-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; position: relative; z-index: 6; }
-/* PARITY: use PageHead (the shared page head, branch build-shared-2026-12-13); until then the mock-up's head drawn here */
 .wl-eyebrow { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 7px 14px; border-radius: 999px; background: var(--w-chip); color: var(--w-chip-ink); font-size: 12.5px; line-height: 1; font-weight: 600; }
 .wl-eyebrow svg { width: 15px; height: 15px; flex: none; }
 .wl-title { margin: 0; font-size: 32px; line-height: 1.2; font-weight: 700; }
@@ -96,7 +95,7 @@ html[lang="en"] .wl-title em { font-family: var(--font-lp-calli), Georgia, serif
   .wl-fig + .wl-fig { border-inline-start: 0; padding-inline-start: 0; }
 }
 
-/* ---------- «بطاقة دكان»: the brushed-metal card (sizes in cqw of its own width) ---------- */
+/* ---------- «بطاقة بسطة»: the brushed-metal card (sizes in cqw of its own width) ---------- */
 .dc-wrap { width: 100%; container-type: inline-size; }
 .dc-card { --mx: 50%; position: relative; width: 100%; aspect-ratio: 85.6 / 54; border-radius: 3.75cqw; overflow: hidden; isolation: isolate; box-shadow: 0 1px 1px rgb(var(--dark) / 0.1), 0 10px 16px -8px rgb(var(--dark) / 0.28), 0 30px 44px -22px rgb(var(--dark) / 0.5); background: var(--dc-base); color: var(--dc-ink); user-select: none; font-family: var(--font-sans), system-ui, sans-serif; }
 .dc-card::before { content: ""; position: absolute; inset: 0; background-image: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0 1px, rgba(0, 0, 0, 0.035) 1px 2px, transparent 2px 3px), var(--dc-brush); background-size: 100% 100%, 100% 100%; mix-blend-mode: var(--dc-brush-blend, soft-light); opacity: var(--dc-brush-op, 0.55); z-index: 0; pointer-events: none; }
@@ -121,7 +120,7 @@ html[lang="en"] .wl-title em { font-family: var(--font-lp-calli), Georgia, serif
 [dir="rtl"] .dc-num { text-align: right; }
 .dc-holder { font-size: 4.375cqw; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; padding-block: 0.2em; margin-block: -0.2em; }
 [dir="rtl"] .dc-holder { font-size: 4.5cqw; }
-/* the first card (key "orange", kept because it is stored) is Bastah's purple since 16 Dec 2026 (owner): brushed Lavender, Dark ink */
+/* the first card (key "orange", kept because it is stored): Bastah's purple, brushed Lavender with Dark ink */
 .dc-orange { --dc-base: linear-gradient(135deg, #9f5ff5 0%, #ae72ff 50%, #9558ee 100%); --dc-ink: #1f0433; --dc-mark: #1f0433; --dc-emb: 0 1px 0 rgba(236, 220, 255, 0.55), 0 -1px 0 rgba(31, 4, 51, 0.14); --dc-brush-op: 0.6; --dc-s1: 0.75; --dc-s2: 0.6; --dc-rim: rgba(230, 210, 255, 0.35); }
 .dc-silver { --dc-base: linear-gradient(135deg, #c3c6cb 0%, #cdd0d4 50%, #c0c3c8 100%); --dc-ink: #3b3f45; --dc-emb: 0 1px 0 rgba(255, 255, 255, 0.65), 0 -1px 0 rgba(0, 0, 0, 0.08); --dc-brush-op: 0.55; --dc-s1: 0.85; --dc-s2: 0.7; }
 .dc-gold { --dc-base: linear-gradient(135deg, #cdb176 0%, #d6bd85 50%, #c9ab6e 100%); --dc-ink: #5e4a22; --dc-emb: 0 1px 0 rgba(255, 248, 225, 0.6), 0 -1px 0 rgba(70, 50, 10, 0.1); --dc-brush-op: 0.6; --dc-s1: 0.8; --dc-s2: 0.65; --dc-rim: rgba(255, 244, 210, 0.35); }

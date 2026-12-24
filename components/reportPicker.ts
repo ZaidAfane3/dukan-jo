@@ -1,5 +1,5 @@
-/* The report file's column picker (owner, 20 Dec 2026: IDEA 2 «مجموعات جاهزة وأقسام» / "Ready-made sets + groups" of
-   Downloads/Dukkan-QA/column-picker-ideas.html), as the owner trimmed it the same day: no ready-made cards; a new report
+/* The report file's column picker (owner, 20 Dec 2026: «مجموعات جاهزة وأقسام» / "Ready-made sets + groups"),
+   as the owner trimmed it the same day: no ready-made cards; a new report
    starts with the type's «نظرة سريعة» / Quick look columns (reportColumns.ts `on`) switched on, and he adjusts them in
    the type's folding sections, each column with a switch, and a plain on/off switch per section (on only when every
    column in it is). The rules only, no React (the form is components/ReportsPanels.tsx CreateForm,

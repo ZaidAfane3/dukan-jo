@@ -14,7 +14,7 @@ import { PLAN_NUMBER_MAX } from "./plans";
 import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, MONEY_MAX, safeColor, safeImage, shownName, visibleLength } from "./safe";
 import { otherLang, wordKey, type ProductWords, type WordField } from "./productWords";
 import { cleanSku, cleanSkus, cleanVatBp, lineFactsOf } from "./reportFacts";
-import { COLOUR_MAX, inBin, isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, lineColour, productColours, productKind, productSizes, sizeName, soldOnline, tookColoursOf, visitorEmail, withColourTotals, type LineColour, type ProductKind, type SizeStock } from "./safeOrder";
+import { COLOUR_MAX, inBin, isKnownCity, isUnlimited, kindHasSizes, lineColour, productColours, productKind, productSizes, savedCities, sizeName, soldOnline, tookColoursOf, visitorEmail, withColourTotals, type LineColour, type ProductKind, type SizeStock } from "./safeOrder";
 import { ORDER_LIMITS } from "./safeOrder";
 
 /* ============================== shared ============================== */
@@ -144,7 +144,7 @@ export type Product = ProductWords & {
   created: number;
   deletedAt?: number;
   /* How many the public store sold online, per size ("" without sizes): kept as it is, so the server can tell how many
-     orders his copy has not seen yet (safeOrder.ts SOLD_ONLINE) */
+     orders his copy has not seen yet (safeOrder.ts soldOnline) */
   soldOnline?: Record<string, number>;
   /* Made from one of his Instagram posts (components/InstagramImport.tsx): Instagram's id of the post. The server also
      keeps it (instagram_imports), so the same post is never imported twice */
@@ -574,7 +574,7 @@ export const cleanCouponDescription = (v: unknown) => {
 
 /** Where a coupon is in its dates today, in Jordan time with both days counting: before its start day ("soon"), after
     its end day ("ended"), or inside them ("now"). The checkout (checkCoupon, here and on the server) and the merchant's
-    coupons list (Coupons.tsx) both go by this. */
+    coupons list (DiscountsPage.tsx) both go by this. */
 export function couponDates(c: { start: string; end: string; startT?: string; endT?: string }, today = storeToday(), now = storeTime()): "soon" | "ended" | "now" {
   /* a discount with hours (the Discounts page) starts and ends at them on its first and last day */
   if (c.start && (today < c.start || (today === c.start && !!c.startT && now < c.startT))) return "soon";
@@ -646,7 +646,6 @@ export const PICKS_MAX = PLAN_NUMBER_MAX.products;
 /* a list of product ids or of short names, each once, at most `max` */
 const idList = (v: unknown, max = PICKS_MAX): number[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is number => recordId(x) !== null))].slice(0, max) : []);
 const nameList = (v: unknown, max: number, len: number): string[] => (Array.isArray(v) ? [...new Set(v.map((x) => cleanLine(x, len)).filter(Boolean))].slice(0, max) : []);
-const cityList = (v: unknown): string[] => (Array.isArray(v) ? KNOWN_CITIES.en.filter((c) => v.includes(c)) : []);
 const hhmm = (v: unknown): string => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : "");
 
 export function cleanCoupon(x: Record<string, unknown>): Coupon | null {
@@ -695,7 +694,7 @@ export function cleanCoupon(x: Record<string, unknown>): Coupon | null {
     ...(x.getKind === "pct" || x.getKind === "each" ? { getKind: x.getKind } : {}),
     ...(amt(x.getVal) ? { getVal: x.getKind === "pct" ? Math.min(100, amt(x.getVal)) : amt(x.getVal) } : {}),
     ...(pos(x.perOrder) ? { perOrder: pos(x.perOrder) } : {}),
-    ...(cityList(x.cities).length ? { cities: cityList(x.cities) } : {}),
+    ...(savedCities(x.cities).length ? { cities: savedCities(x.cities) } : {}),
     ...(amt(x.cap) ? { cap: amt(x.cap) } : {}),
     ...(x.who === "new" || x.who === "back" ? { who: x.who } : {}),
     ...(pos(x.minQty) ? { minQty: pos(x.minQty) } : {}),

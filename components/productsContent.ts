@@ -363,7 +363,6 @@ export const productsCopy: Record<Lang, Copy> = {
     hideSelected: "Hide",
     undoHidden: (n) => (n === 1 ? "Product hidden from your store" : `${countNum(n)} products hidden from your store`),
     undoShown: (n) => (n === 1 ? "Product shown on your store" : `${countNum(n)} products shown on your store`),
-    /* PARITY: the shared toast shows the name on its own line under «Saved»; until then it follows the title */
     undoSaved: (name) => `Saved · ${name}`,
     undoForever: (n) => (n === 1 ? "Product deleted for good" : `${countNum(n)} products deleted for good`),
     undoCat: (c) => `Category “${c}” removed`,

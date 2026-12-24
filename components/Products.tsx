@@ -1,6 +1,6 @@
 "use client";
 
-/* The merchant's Products page, built to the owner-approved mock-up of 13 Dec 2026 (redesign/wip/products.js): the list
+/* The merchant's Products page, built to the owner-approved mock-up of 13 Dec 2026: the list
    card at the start (search, the 12 filters in one dropdown, the sort, select all, refresh) and the editor beside it, in
    cards: product type, basic information, price, category, description, how it looks in the store, sizes, visibility,
    quantity and alerts, with a floating footer. Its look is components/products.css. */
@@ -214,7 +214,7 @@ function useLinger<T>(v: T | null, ms = 220): [T | null, boolean] {
   return [v ?? kept, on && v !== null];
 }
 
-/** A switch row: the label, its line (or why it can't be changed, in its place), and the switch. PARITY: use GlassSwitch */
+/** A switch row: the label, its line (or why it can't be changed, in its place), and the switch. */
 function SwitchRow({ label, hint, on, onChange, off }: { label: string; hint: string; on: boolean; onChange: (v: boolean) => void; off?: string }) {
   return (
     <div className={`pp-swr ${off ? "off" : ""}`}>
@@ -227,7 +227,6 @@ function SwitchRow({ label, hint, on, onChange, off }: { label: string; hint: st
   );
 }
 
-/** WhatsApp / Email / Both. PARITY: use Pill (the gliding pill) */
 /* The add/edit form's sections fold, so the ones he is done with (or never uses) take one line (owner, 22 Dec 2026). The
    ones a product can do without start closed; what he opens and closes is remembered on this device. A closed section stays
    in the page, hidden: nothing typed in it is lost, and it opens by itself when Save finds a mistake in it. */
@@ -288,7 +287,7 @@ type Ask = { msg: string; yes: string; danger: boolean; then: () => void; note?:
 
 /** What the store design loses when the products become `after` (menu test #5): the links to a category no product
     shows any more, or to a product that is deleted or hidden, said in one sentence; "" when nothing links there.
-    `renames`: the categories window's renames and deletes, which the design takes too (renameInDesign): a link to
+    `renames`: the categories window's renames and deletes, which the design takes too: a link to
     a renamed category still leads there, so only a deleted one (or one left with no product) is said. */
 function linksLost(before: Product[], after: Product[], lang: "en" | "ar", listBefore: CategoryItem[] = kindNow("categories") ?? [], listAfter: CategoryItem[] = listBefore, renames: CategoryRenames = new Map()): string {
   const shown = (list: Product[]) => list.filter((x) => !x.deletedAt && !x.hidden);
@@ -1266,7 +1265,6 @@ export function Products() {
       <DashboardBar active="products" subtabs={[]} activeSub={0} />
 
       <main data-lang-fade className="pp mx-auto max-w-[1720px] px-5 py-8 md:px-10">
-        {/* PARITY: use PageHead */}
         <span className="pp-eyebrow">
           <Ico {...IC.box} size={15} />
           {p.title}
@@ -1358,7 +1356,6 @@ export function Products() {
                     ))}
                   </div>
                 </div>
-                {/* PARITY: use Gooey */}
                 <select value={sort} onChange={(e) => setSort(Number(e.target.value))} aria-label={p.sort} className="pp-sort">
                   {p.sorts.map((s, i) => <option key={s} value={i}>{s}</option>)}
                 </select>
@@ -1374,7 +1371,6 @@ export function Products() {
 
             {!noProducts && selecting && (
             <div className="pp-tool">
-              {/* PARITY: use GlassCheck */}
               <label className="pp-all">
                 <input type="checkbox" className="pp-ck" checked={allPicked} disabled={!shown.length} onChange={() => setPicked(allPicked ? [] : shown.map((x) => x.id))} />
                 {p.selectAll}
@@ -1430,7 +1426,6 @@ export function Products() {
                 ) : (
                   shown.map((x) => (
                     <li key={x.id} data-row={x.id} className={`pp-r ${editing === x.id ? "on" : ""} ${flash === x.id ? "flash" : ""} ${x.deletedAt ? "del" : ""}`} onClick={() => rowPress(x)}>
-                      {/* PARITY: use GlassCheck */}
                       {selecting && <input type="checkbox" className="pp-ck" checked={picked.includes(x.id)} onClick={(e) => e.stopPropagation()} onChange={() => togglePick(x.id)} aria-label={x.name} />}
                       <button type="button" className="pp-ropen" onClick={(e) => { e.stopPropagation(); rowPress(x); }}>
                         {/* the store's own placeholder when there is no photo, so the product looks the same here as in the store */}
@@ -1878,7 +1873,6 @@ export function Products() {
                       </button>
                     )}
                     <button type="button" onClick={cancel} className="pp-btn pp-btn--ghost">{p.cancel}</button>
-                    {/* PARITY: use the shared ink button */}
                     <StatefulButton type="submit" state={saving.state} aria-busy={saving.state === "loading"} className="pp-btn pp-btn--ink pp-save">{p.save}</StatefulButton>
                   </div>
                 </form>

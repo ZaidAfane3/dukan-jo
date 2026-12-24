@@ -82,7 +82,6 @@ export function StockChoice({
   /* the choice turned to Unlimited by itself: the note under the cards says why, until he picks a choice himself */
   const [turned, setTurned] = useState(false);
   /* the mock-up's choice cards: the picked one tinted Lavender with a purple edge, no marks */
-  // PARITY: use Pill (the gliding pill motion between the two choices)
   const choice = (on: boolean, title: string, hint: string) => (
     <button
       type="button"

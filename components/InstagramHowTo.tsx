@@ -1,7 +1,7 @@
 "use client";
 
 /* «لا تعرف كيف؟» / "Not sure how?" in the Instagram import (components/InstagramImport.tsx): the owner's recorded how-to
-   (switching Instagram to a business account; Downloads/Dukkan-QA/instagram-switch-video) cut into its 9 steps and the
+   (switching Instagram to a business account) cut into its 9 steps and the
    end card, one animated picture each in public/help (instagram-business-<lang>-<n>.webp, and -<n>-still.webp: one frame
    of it for when it is paused). It plays the steps one after another and stops on the end card (no endless loop);
    pause, play, previous and next let him follow it at his own pace, on a phone too. With reduced motion it starts

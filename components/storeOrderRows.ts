@@ -81,7 +81,7 @@ export const localRows = (orders: CountedOrder[], facts: Map<number, OrderFacts>
   return rows.map((o) => (o.channel === 1 || moves.some((m) => m.id === o.id) ? { ...o, ...tourFacts(o, moves) } : o));
 };
 
-/** One status change made in the platform tour (kept in the tour's storage: tourClosedMonths.ts noteTourMove): the
+/** One status change made in the platform tour (kept in the tour's storage: tourMoves.ts noteTourMove): the
     order, its status before and after, when, and (left delivered) the time it had been delivered. `part`: no status
     change but a return's money given back (tourReturns.ts), as order_refunds keeps it */
 export type TourMove = { id: number; from: string; to: string; at: number; doneAt?: number; part?: Omit<PartBack, "at"> };

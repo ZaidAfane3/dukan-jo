@@ -127,7 +127,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
               <input value={lockedQty ? String(lockedQty[i] ?? 0) : z.quantity} readOnly={!!lockedQty} tabIndex={lockedQty ? -1 : undefined} onChange={(e) => edit(i, { quantity: typedCount(e.target.value).slice(0, 6) })} inputMode="numeric" dir="ltr" aria-label={`${w.sizeQty} ${z.name}`} className={`${inputClass} h-10 pe-16 text-start ${lockedQty ? "cursor-default !border-dk-line !bg-page !text-dk-muted" : ""}`} />
               {/* a named size with none left: the customer sees it as sold out */}
               {/* «نفد» once a quantity of 0 is written (not while the box is still empty), with room kept for it so it never covers the number */}
-              {z.name.trim() && (lockedQty ? !((lockedQty[i] ?? 0) > 0) : z.quantity.trim() !== "" && !(Number(z.quantity) > 0)) && <em className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-[#fbe6e4] px-[7px] py-1 text-[10.5px] font-semibold not-italic leading-none text-[#c0362c]">{p.soldOut}</em>}
+              {z.name.trim() && (lockedQty ? !((lockedQty[i] ?? 0) > 0) : z.quantity.trim() !== "" && !(Number(z.quantity) > 0)) && <em className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-dk-bad-tint px-[7px] py-1 text-[10.5px] font-semibold not-italic leading-none text-dk-bad">{p.soldOut}</em>}
             </span>
             {lockedSizes ? <span /> : <button type="button" onClick={() => change(sizes.filter((_, j) => j !== i), keys.current.filter((_, j) => j !== i))} aria-label={`${w.removeSize} ${z.name}`} title={w.removeSize} className="grid h-8 w-8 place-items-center rounded-full border border-dk-line bg-white text-dk-muted transition hover:border-dk-ink-2 hover:text-dk-ink">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 7L17 17M17 7L7 17" /></svg>
@@ -135,7 +135,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
           </div>
         ))}
       </div>
-      {(error || twice) && <p role="alert" className="mt-1.5 text-[12.5px] text-[#c0362c]">{error || w.errSizesTwice(twice)}</p>}
+      {(error || twice) && <p role="alert" className="mt-1.5 text-[12.5px] text-dk-bad">{error || w.errSizesTwice(twice)}</p>}
       <div className="mt-3 flex items-center justify-between">
         {sizes.length < SIZE_MAX.count && !lockedSizes ? (
           <button type="button" onClick={() => { const order = change([...sizes, { name: "", quantity: "" }], [...keys.current, ++lastKey.current]); focusNew.current = { row: order.indexOf(sizes.length), box: 0 }; }} className="text-[12.5px] font-semibold text-primary hover:underline">{w.addSize}</button>
@@ -152,7 +152,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
         <div className="min-w-[200px] flex-1">
           <b className="text-[13.5px] font-semibold">{w.chart} <span className="text-xs font-normal text-dk-muted">{w.optional}</span></b>
           <p className="mt-1 text-[12.5px] leading-relaxed text-dk-muted">{w.chartHint}</p>
-          {chartBad && <p role="alert" className="mt-1.5 text-[12.5px] text-[#c0362c]">{chartBad === true ? w.chartBad : pictureLimitWords[lang][chartBad]}</p>}
+          {chartBad && <p role="alert" className="mt-1.5 text-[12.5px] text-dk-bad">{chartBad === true ? w.chartBad : pictureLimitWords[lang][chartBad]}</p>}
         </div>
         {/* OWNER DECIDES (gap 11): the mock-up has a plain "Upload the chart picture" button; single pictures use FileDrop */}
         {/* a set width: the picker fills its box, so a box sized by its content would be 0 wide and nothing could be pressed */}

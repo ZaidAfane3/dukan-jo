@@ -36,8 +36,8 @@ import { EmptyState } from "./dash/EmptyState";
 import { Jod } from "./Jod";
 import { PAY_WORDS } from "./orderWords";
 
-/* The merchant's Wallet («المحفظة»): his store's money, as the owner approved it on 12 Dec 2026 (the mock-up
-   redesign/wip/payments.js, its words word for word). Customers pay him directly; Bastah never holds their money. His
+/* The merchant's Wallet («المحفظة»): his store's money, as the owner approved it on 12 Dec 2026 (the mock-up's
+   words, word for word). Customers pay him directly; Bastah never holds their money. His
    Bastah Card rises with his delivered orders. Every number comes from
    the server (GET /api/wallet, server/wallet.ts); in the tour, or for a guest, the page shows his store with nothing in
    it.
@@ -406,7 +406,6 @@ export function Wallet() {
         {/* the head: the page's name and the round button (the card's progress) */}
         <div className="wl-head">
           <div>
-            {/* PARITY: use PageHead */}
             <p className="wl-eyebrow">
               <WalletGlyph />
               {t("المحفظة", "Wallet")}
@@ -493,7 +492,6 @@ export function Wallet() {
           close={() => setModal(null)}
         />
       )}
-      {/* PARITY: use Toast */}
       <WalletToast msg={toast} />
     </div>
   );

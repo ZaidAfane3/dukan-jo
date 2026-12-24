@@ -34,7 +34,7 @@ import { langOr } from "./langs";
 /* The A4 invoice, the merchant's only invoice (owner, 13 Dec 2026: the printer receipt is gone). One sheet, drawn two
    ways: on «تخصيص الفواتير» (components/Invoices.tsx) with sample data, so every setting shows at once, and from an
    order (components/Orders.tsx, OrderInvoice below) with that order's own data, to print. Its look follows the owner's
-   mock-up (redesign/wip/store-settings.js, item 29): white paper in A4 shape, dashed rules, the logo in a circle. The
+   mock-up: white paper in A4 shape, dashed rules, the logo in a circle. The
    paper stays white with near-black text whatever the page around it, because it is what gets printed. */
 
 /** What one invoice prints. The sample fills every line; an order leaves out what it doesn't know (no receiver, no

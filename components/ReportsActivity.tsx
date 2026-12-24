@@ -1,7 +1,7 @@
 "use client";
 
-/* «نشاط متجرك» / "Your store's activity", the Reports page's activity card (components/Reports.tsx), from the mock-up's
-   wip/heatmap.js. That file is based on easyui ActivityHeatmap, MIT License, Copyright (c) 2026 Suraj Maurya
+/* «نشاط متجرك» / "Your store's activity", the Reports page's activity card (components/Reports.tsx), from the owner's
+   mock-up. It is based on easyui ActivityHeatmap, MIT License, Copyright (c) 2026 Suraj Maurya
    (https://github.com/Surajmaurya1/easyui, src/components/ui/ActivityHeatmap.tsx + src/lib/chart-primitives.tsx); the
    licence is in licenses/easyui-LICENSE.txt.
 
@@ -139,7 +139,6 @@ function makeSpring(apply: (x: number, y: number) => void) {
 }
 
 /** A segmented switch with a thumb that slides under the chosen option; arrow keys move along it */
-// PARITY: use Pill
 export function Seg<T extends string>({ label, options, value, onPick, rtl }: { label: string; options: [T, string][]; value: T; onPick: (v: T) => void; rtl: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);

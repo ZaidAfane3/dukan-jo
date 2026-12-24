@@ -337,8 +337,8 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
   },
 };
 
-/* The order board, its archive and the order panel (Orders.tsx), in the mock-up's words (redesign, 13 Dec 2026:
-   work-in-progress-dashboard-diwan.html V.orders / V.archive, wip/manual-order.js). {n}: an order number, {x}: a count,
+/* The order board, its archive and the order panel (Orders.tsx), in the mock-up's words (13 Dec 2026).
+   {n}: an order number, {x}: a count,
    {status}: a status's name. */
 const boardEn = {
   eyebrow: "Orders",
@@ -462,7 +462,7 @@ const boardEn = {
   ruleAuto: (when: string) => `Delivered orders move to the archive ${when} of delivery, or drag one onto it. Cancelled and refunded orders move there at once.`,
   ruleManual: "Delivered orders stay until you drag them onto «Archive». Cancelled and refunded orders move there at once.",
   archiveOff: "The archive is switched off by Bastah for now.",
-  /* the manual order (wip/manual-order.js) */
+  /* the manual order */
   manual: "Manual order",
   manualSub: "For an order that came by phone or message.",
   errPhone: "A 9-digit Jordanian mobile starting 77, 78 or 79.",
@@ -642,8 +642,8 @@ export function placedAgo(t: number, lang: Lang, now = Date.now()): string {
 
 type Row = { key: keyof InvoiceSettings; label: string; hint?: string };
 
-/* The «تخصيص الفواتير» page (components/Invoices.tsx), as in the owner's mock-up of 13 Dec 2026 (redesign/wip/store-settings.js,
-   item 29): one A4 invoice for every store (no printer receipt and no choice between the two). */
+/* The «تخصيص الفواتير» page (components/Invoices.tsx), as in the owner's mock-up of 13 Dec 2026:
+   one A4 invoice for every store (no printer receipt and no choice between the two). */
 type InvoiceCopy = {
   title: string;
   /* the page head: its small label, its title (the last words in the brand colour) and the line under it */

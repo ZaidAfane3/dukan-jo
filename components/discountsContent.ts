@@ -1,5 +1,5 @@
 /* The words of the «الخصومات» / Discounts page (components/DiscountsPage.tsx), Arabic and English in step. They are the
-   mock-up's words exactly (Downloads\Dukkan-QA\redesign\wip\discounts.js, the owner's design of 9 Dec 2026): change one
+   mock-up's words exactly (the owner's design of 9 Dec 2026): change one
    language, change the other. The few lines the mock-up has no words for are marked where they are. */
 
 import type { Lang } from "./content";

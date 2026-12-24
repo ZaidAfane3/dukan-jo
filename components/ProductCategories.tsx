@@ -368,7 +368,7 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
                         </label>
                       )}
                       <span className="mt-1 block text-[12px] text-dk-muted">{w.count(n)}</span>
-                      {bad && <span role="alert" className="mt-1 block text-[12.5px] text-[#c0362c]">{bad}</span>}
+                      {bad && <span role="alert" className="mt-1 block text-[12.5px] text-dk-bad">{bad}</span>}
                     </div>
                     <button type="button" onClick={() => edit(r.id, { gone: true })} aria-label={`${w.remove}: ${nameOf(r)}`} title={w.remove} className={`${both ? "mt-6" : "mt-1.5"} grid h-8 w-8 shrink-0 place-items-center rounded-full border border-dk-line bg-white text-dk-muted transition hover:border-dk-ink-2 hover:text-dk-ink`}>
                       <XIcon />
@@ -407,7 +407,7 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
         <p className="mt-4 text-[12.5px] text-dk-muted">{w.max(CATEGORY_LIST_MAX)}</p>
       )}
       </div>
-      {typedBad && <p id="pp-cats-new-e" role="alert" className="mt-1 text-[12.5px] text-[#c0362c]">{typedBad === "full" ? w.max(CATEGORY_LIST_MAX) : w.twice}</p>}
+      {typedBad && <p id="pp-cats-new-e" role="alert" className="mt-1 text-[12.5px] text-dk-bad">{typedBad === "full" ? w.max(CATEGORY_LIST_MAX) : w.twice}</p>}
     </DashModal>
   );
 }

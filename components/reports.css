@@ -1,5 +1,5 @@
-/* The merchant Reports page (components/Reports.tsx, ReportsActivity.tsx): the mock-up's reports page (redesign:
-   V.reports, wip/heatmap.js, wip/home-products-reports.js section 14) on the dashboard's own tokens (app/globals.css).
+/* The merchant Reports page (components/Reports.tsx, ReportsActivity.tsx): the mock-up's reports page,
+   on the dashboard's own tokens (app/globals.css).
    The colours the tokens don't have are --r-* here. Every rule stays inside .rp (the page) or .rp-layer (its side
    panels and toasts), so nothing else on the dashboard changes. Light only. */
 
@@ -17,8 +17,8 @@
   --r-brand-tint: rgb(var(--lavender-wash));
   --r-good: rgb(var(--success));
   --r-good-tint: rgb(var(--emerald-tint));
-  --r-bad: #c0362c;
-  --r-bad-tint: #fbe6e4;
+  --r-bad: rgb(var(--dk-bad));
+  --r-bad-tint: rgb(var(--dk-bad-tint));
   --r-ease: cubic-bezier(0.22, 1, 0.36, 1);
   /* two-tone icons (the icon rule): Dark line, one Lavender-tint shape */
   --r-stroke: rgb(var(--dark));
@@ -30,7 +30,7 @@
 .rp-tt .tn { fill: var(--r-tint); stroke: none; }
 .rp-tt { color: var(--r-stroke); flex: none; display: block; }
 
-/* ---------- entrance: the heading and every card rise in (14 px, 0.7 s); PARITY: use the shared entrance animation ---------- */
+/* ---------- entrance: the heading and every card rise in (14 px, 0.7 s) ---------- */
 @keyframes rpRise { from { opacity: 0; transform: translateY(14px); } }
 .rp-reveal { animation: rpRise 0.7s var(--r-ease) both; }
 
@@ -64,7 +64,7 @@
 /* one button in two parts: neither shrinks alone when pressed (PressFeel.tsx leaves them too) */
 .rp-split > .rp-btn:active { scale: 1; }
 
-/* buttons: PARITY: the shared dark button style */
+/* buttons */
 .rp-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font: 600 13px/1.4 var(--font-sans); white-space: nowrap; transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.2s; }
 .rp-btn--ghost { background: var(--r-white); border: 1px solid var(--r-line); color: var(--r-ink); }
 .rp-btn--ghost:hover { border-color: var(--r-ink); }
@@ -142,12 +142,12 @@
 @keyframes rpFill { from { width: 0; } }
 .rp-none { display: grid; place-items: center; text-align: center; gap: 10px; padding: 30px 10px; color: var(--r-muted); font-size: 13.5px; }
 
-/* ---------- «نشاط متجرك» (wip/heatmap.js) ---------- */
+/* ---------- «نشاط متجرك» ---------- */
 .rp-hm-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .rp-hm-hd h2 { margin: 0; font: 600 16px/1.3 var(--font-sans); }
 .rp-hm-hd p { margin: 3px 0 0; color: var(--r-muted); font-size: 12.5px; }
 .rp-hm-sw { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-/* PARITY: use Pill (the heatmap's own segmented switches, a thumb sliding under the chosen one) */
+/* the heatmap's own segmented switches, a thumb sliding under the chosen one */
 .rp-seg { position: relative; display: inline-flex; padding: 3px; border-radius: 999px; background: var(--r-soft); isolation: isolate; }
 .rp-seg button { position: relative; z-index: 1; padding: 5px 12px; border-radius: 999px; font: 500 12.5px/1.2 var(--font-sans); color: var(--r-muted); transition: color 0.25s; white-space: nowrap; }
 .rp-seg button[aria-checked="true"] { color: var(--r-ink); }

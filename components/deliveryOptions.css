@@ -1,9 +1,8 @@
-/* Delivery options form («خيارات التوصيل», components/Delivery.tsx): owner's final art, 16 Dec 2026
-   (Downloads/Bastah-delivery-options-prompt.md and its working demo Bastah-delivery-options-demo.html).
+/* Delivery options form («خيارات التوصيل», components/Delivery.tsx): owner's final art, 16 Dec 2026.
    The rules below are the owner's, byte for byte, with one change: the font, "Readex Pro" in the demo, is the app's
    own Readex Pro from next/font (app/layout.tsx --font-sans). The hex colours are the owner's art and stay as they are
    (CLAUDE.md: a hard-coded hex needs a comment; this is it). Everything is under .do, so nothing reaches another page.
-   `.do input` hides the real radios and the checkbox (still focusable, drawn by .do-radio and .do-box): the page keeps
+   `.do input` hides the real radios (still focusable, drawn by .do-radio): the page keeps
    every other field (city, address, his courier's details, the note for the courier) outside the .do blocks. */
 
 .do { container: do / inline-size; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; font-family: var(--font-sans), system-ui, sans-serif; color: #1F0433; }
