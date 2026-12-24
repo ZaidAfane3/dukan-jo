@@ -8,7 +8,7 @@ import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { BOARD_STAGES, archiveNote, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey, orderStatusName } from "./ordersContent";
 import { usePrefs } from "./Prefs";
-import { cleanProduct, orderMatches, parseList, type Order } from "./records";
+import { orderMatches, type Order } from "./records";
 import { maskEmail } from "./safeEmail";
 import { ownCities } from "./safeOrder";
 import { OrderReturnOpen } from "./OrderReturnOpen";
@@ -19,7 +19,6 @@ import { DELETE_REASON, cleanDeleteReason, deleteReasonOk, everSale } from "./or
 import type { OrderFacts } from "./orderFacts";
 import { serverMode } from "./notifications";
 import { useLeaveGuard } from "./leaveGuard";
-import { onlineRev, pullOnlineKeys } from "./serverSync";
 import { dropUndos, offerUndo } from "./undo";
 import { handFactsNow, serverRows, type StoreOrderRow } from "./useStoreOrders";
 import { listStep } from "./storeOrderRows";
@@ -45,7 +44,7 @@ import "./orders.css";
 import { useDemo } from "./demoSandbox";
 import type { Outcome } from "./store/backend";
 import type { ManualForm } from "./store/manualOrder";
-import { reload as reloadKinds, send, undone, useKind } from "./store/memory";
+import { changedOutside, reload as reloadKinds, send, undone, useKind } from "./store/memory";
 import { MOVE_BATCH, ownArchive, ownMove } from "./store/ownOrders";
 import { MANY } from "./store/products";
 import { notKept } from "./store/words";
@@ -172,8 +171,6 @@ export function Orders() {
   const [serverCounts, setServerCounts] = useState<Record<StatusKey, number> | null>(null);
   const all = useMemo<Row[]>(() => [...orders, ...serverOrders], [orders, serverOrders]);
   const [creating, setCreating] = useState(false);
-  /* the products were read again while the manual order panel is open */
-  const [productTurn, setProductTurn] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
   /* the facts of the orders he keeps himself, from their status history on the server (GET /api/orders?hand=1): one that
      was ever a sale can't be deleted (R31, orderDeleteRule.ts everSale). null while being read, "failed" when the read
@@ -206,6 +203,8 @@ export function Orders() {
   /* his own orders as they are now (the confirm box may have waited) */
   const ordersNow = useRef(orders);
   ordersNow.current = orders;
+  /* the newest store order as the last check gave it: another one, and his stock is asked for */
+  const stockRev = useRef<number | null>(null);
   /* the store orders as they are now: an undo of a status sends the old one back only while the order still has the new one */
   const serverNow = useRef<Row[]>([]);
   useEffect(() => {
@@ -339,8 +338,10 @@ export function Orders() {
         ok = true;
         if (!changes.anySince(began) && typeof j.total === "number") setServerTotal(j.total);
         /* those orders took stock on the server: this browser's copy of the products is brought up to date */
-        const mine = onlineRev();
-        if (typeof j.rev === "number" && (mine === null || j.rev > mine)) void pullOnlineKeys();
+        if (typeof j.rev === "number" && j.rev !== stockRev.current) {
+          void reloadKinds(["products"]);
+          stockRev.current = j.rev;
+        }
       } catch {
         /* offline or aborted: the list keeps what it has */
       } finally {
@@ -548,7 +549,7 @@ export function Orders() {
   const createManual = async (form: ManualForm, id: string, total: number): Promise<Outcome> => {
     const r = await send([{ op: "add", kind: "orders", id, value: form, expect: total }]);
     /* a product he saw is not as it was: the panel shows it as it is now */
-    if (r.result === "changed") await pullOnlineKeys().then(() => setProductTurn((n) => n + 1));
+    if (r.result === "changed") await reloadKinds(["products"]);
     if (r.result !== "ok") return r;
     setCreating(false);
     toast(`${b.created} #${r.data.number}`, `${form.customer.trim()} · ${jodText(total, lang, MERCHANT_MONEY)}`);
@@ -605,8 +606,9 @@ export function Orders() {
         out.push({ x, why });
         if (why) setNotice({ key: keyOf(x), text: why });
       }
+      /* the server moved their stock with them: his products as they are now */
+      if (part.some(({ x }) => x.channel === 1)) void reloadKinds(["products"]);
       if (notBack.length && part.length === 1) setNotice({ key: keyOf(part[0].x), text: notBackText(notBack), warn: true });
-      if (part.some(({ x }) => x.channel === 1)) void pullOnlineKeys();
     }
     return out;
   };
@@ -725,7 +727,7 @@ export function Orders() {
       else void reload();
       return refusal(r);
     }
-    if (r.moved) void pullOnlineKeys();
+    if (r.moved) changedOutside(["products"]);
     if (r.notBack.length) setNotice({ key, text: notBackText(r.notBack), warn: true });
     stuck.push(...r.notBack);
     /* asked first in the confirm box (the customer may be told by email of the new step), so not undone */
@@ -751,7 +753,7 @@ export function Orders() {
     };
     if (r.ok) {
       take((x) => ({ ...x, payment: "paid" }));
-      if (r.moved) void pullOnlineKeys();
+      if (r.moved) changedOutside(["products"]);
       return;
     }
     if (r.why === "no-stock") return setNotice({ key, text: shortText(r.short, lang) });
@@ -777,7 +779,8 @@ export function Orders() {
     setConfirmDelete(false);
     /* (before the Undo note, which stays in front) */
     sayNotBack(stockLines(r.data.notBack));
-    const stock = () => void (row.channel === 1 && pullOnlineKeys());
+    /* the stock it held goes back on the server: his products as they are now */
+    const stock = () => void (row.channel === 1 && reloadKinds(["products"]));
     stock();
     offerUndo({
       scope: "orders",
@@ -1147,24 +1150,19 @@ export function Orders() {
   const whenWords = (h: number) => (lang === "en" ? b.archiveWhen(h).replace(/^After/, "after") : b.archiveWhen(h));
   const rule = !setting.on ? "" : setting.hours > 0 ? b.ruleAuto(whenWords(setting.hours)) : b.ruleManual;
 
+  const products = useKind("products").shown;
   const setup = useKind("setup").value;
   /* the manual order panel's lists, read when it opens: his products, his own delivery's cities and fee */
   const manual = useMemo(() => {
     if (!creating) return null;
     const { shipping: ship } = setup.delivery;
-    let products: ReturnType<typeof parseList<NonNullable<ReturnType<typeof cleanProduct>>>> = [];
-    try {
-      products = parseList(localStorage.getItem("seen-products"), cleanProduct);
-    } catch {
-      /* storage blocked: no products to pick */
-    }
     return {
       products,
       cities: ownCities(ship?.cities),
       fee: typeof ship?.fee === "number" ? ship.fee : null,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [creating, productTurn, setup]);
+  }, [creating, products, setup]);
   /* his store's orders and his own: the board waits for both */
   const states = [serverState, own.state];
   const failed = states.includes("failed");

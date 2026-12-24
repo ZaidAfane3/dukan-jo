@@ -4,16 +4,13 @@
      LOCAL_PG=1 DATABASE_URL=postgres://.../bastah_categories_test npx vitest run server/store/categories.pg.test.ts */
 import { NextRequest, NextResponse } from "next/server";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cleanProduct, type Product } from "@/components/records";
 import { REQUEST_KEY } from "@/components/sendChange";
 import { LIST, rowsToSend, withProductCategories, type CategoryRow } from "@/components/store/categories";
 import { readKind, type Row } from "@/components/store/kinds";
 import { productDiff } from "@/components/store/products";
 import type { CategoryItem } from "@/components/storefront/categories";
-
-/* the categories are still saved the old way too: here their new way is open */
-vi.mock("@/components/store/kinds", async (real) => ({ ...(await real<object>()), SOON: [] }));
 
 const url = process.env.DATABASE_URL ?? "";
 const ok = process.env.LOCAL_PG === "1" && /@(127\.0\.0\.1|localhost)(:\d+)?\/\w*_test$/.test(url);

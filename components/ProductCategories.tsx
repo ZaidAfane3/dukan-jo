@@ -7,26 +7,27 @@
    shopper's language, or the one name he wrote when he wrote only one. A store in Arabic only gets one name.
    Each category can sit under a main category (decision #18): the store's menus, side menu and filters show it there,
    and the main category's page shows its products too. One level: a main category is under none.
-   The list is kept as "seen-categories" (storefront/categories.ts CategoryItem); products keep naming their categories
-   by their words (categoryKey), and so do his discounts and his store design: a rename or a delete changes all of them
-   at once on Save (applyCategoryChanges). */
+   Products keep naming their categories by their words (categoryKey), and so do his discounts, his Instagram import's
+   draft and his store design: a rename or a delete changes all of them on Save (store/categories.ts, and renameInDesign
+   for the design). */
 
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { DashModal } from "./DashModal";
 import { renamedCats } from "./discounts";
+import { withDraftCategories } from "./store/igDraft";
 import { kindNow } from "./store/now";
 import { useLeaveGuard } from "./leaveGuard";
 import { useSaveHold } from "./saveHold";
 import { StatefulButton, type SaveState } from "./StatefulButton";
 import { NEW_CATEGORY_MAX, productCategories, type Product } from "./records";
 import { cleanLine } from "./safe";
-import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, madeCategory, renamedCategories, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
+import { CATEGORY_LIST_MAX, categoryItemOf, categoryOfName, categoryRenames, madeCategory, withCategoryNames, type CategoryItem, type CategoryRenames } from "./storefront/categories";
 import { designListsLosing, designWithCategoryRenames } from "./storefront/categoryLinks";
 import { arCount, countNum } from "./arCount";
 import { sameJson } from "./undo";
-import { loadCategoryList, newCategoryId, saveCategoryList, useCategoryItems, XIcon } from "./productFields";
-import { DRAFT_KEY as IMPORT_DRAFT_KEY } from "./instagramDraft";
+import { useCategoryItems, XIcon } from "./productFields";
+import { tempId } from "./store/item";
 import { announceCategoryRenames } from "./categoryChanges";
 import { oneNameField, type StoreLanguage } from "./storeEnglish";
 import { langOr } from "./langs";
@@ -156,22 +157,6 @@ export function rebaseCategoryRows(rows: Row[], start: CategoryItem[], fresh: Ca
   return out;
 }
 
-/** The products after the categories were renamed or deleted (`r`: categoryRenames): a renamed category takes its new
-    name on each product, a deleted one leaves them, the rest stays (the same list when nothing changed) */
-export function productsWithCategories(products: Product[], r: CategoryRenames): Product[] {
-  if (!r.size) return products;
-  let changed = false;
-  const next = products.map((x) => {
-    const names = renamedCategories(x.categories, r);
-    if (names === x.categories) return x;
-    const categories = productCategories({ categories: names });
-    if (categories.length === x.categories.length && categories.every((c, i) => c === x.categories[i])) return x;
-    changed = true;
-    return { ...x, categories, category: categories[0] ?? "" };
-  });
-  return changed ? next : products;
-}
-
 function readKey(key: string): unknown {
   try {
     const raw = localStorage.getItem(key);
@@ -204,88 +189,56 @@ export function listsLosing(r: CategoryRenames, lang: Lang, onlyLang: "ar" | "en
   return count ? words[lang].listsLose(names.slice(0, 5), count, emptied) : "";
 }
 
-/* the Instagram import's waiting draft (instagramDraft.ts) with each product's categories renamed (a deleted one left
-   out); the same value when none changed */
-function importDraftWithCategories(v: unknown, r: CategoryRenames): unknown {
-  const items = v && typeof v === "object" ? (v as { items?: unknown }).items : null;
-  if (!Array.isArray(items)) return v;
-  let changed = false;
-  const next = items.map((x) => {
-    const cats = x && typeof x === "object" ? (x as { categories?: unknown }).categories : null;
-    if (!Array.isArray(cats) || !cats.every((c) => typeof c === "string")) return x;
-    const now = renamedCategories(cats as string[], r);
-    if (now === cats) return x;
-    changed = true;
-    return { ...(x as object), categories: now };
-  });
-  return changed ? { ...(v as object), items: next } : v;
-}
-
-/** EVERY key of this browser (each sent to the server with the next save: serverSync) that keeps a category by its
-    words, besides his products, with how it takes a rename or a delete. A new place that keeps a category name goes
-    here, or, saved one change at a time, in store/categoryNames.ts HOLDERS, so the categories window reaches it too and
+/** Every key of this browser (each sent to the server with the next save: serverSync) that keeps a category by its
+    words, with how it takes a rename or a delete. What is saved one change at a time is in store/categoryNames.ts
+    HOLDERS. A new place that keeps a category name goes in one of the two, so the categories window reaches it and
     nothing brings an old name back later. */
 const CATEGORY_KEYS: [string, (v: unknown, r: CategoryRenames) => unknown][] = [
   /* his store design: the store's, the designer's draft (its design and its unsaved pages) and his pages (their blocks) */
   ...DESIGN_KEYS.map((k): [string, typeof designWithCategoryRenames] => [k, designWithCategoryRenames]),
   /* his saved themes (My themes): each look is a whole design, put on the store again later */
   ["seen-themes", designWithCategoryRenames],
-  /* the Instagram import's draft: finishing the import later gives its products their categories */
-  [IMPORT_DRAFT_KEY, importDraftWithCategories],
 ];
 
 /** The ids of the categories of `cands` that only his list names: not made on purpose in this window (the store lists
-    those, so a menu can link to them) and named by no discount and no key of CATEGORY_KEYS (no store design, saved theme
-    or Instagram import draft). While his discounts are not known, one of them may name it: none is given. Only such a category, with no product in it either, may go without this window (the × under
-    a product's categories, a product form closed unsaved: productFields.tsx): taking it out of the list loses nothing,
-    so there is nothing to warn about. Any other delete goes through this window, its warnings and applyCategoryChanges. */
+    those, so a menu can link to them) and named by no discount, no waiting Instagram import and no key of CATEGORY_KEYS
+    (no store design, no saved theme). While his discounts or that import are not known, one of them may name it: none is
+    given. Only such a category, with no product in it either, may go without this window (the × under a product's
+    categories: productFields.tsx): taking it out of the list loses nothing, so there is nothing to warn about. Any other
+    delete goes through this window and its warnings. */
 export function listOnlyCategories(cands: CategoryItem[]): Set<string> {
   const out = new Set<string>();
   const loose = cands.filter((c) => !madeCategory(c));
   const discounts = kindNow("discounts");
-  if (!loose.length || !discounts) return out;
+  const draft = kindNow("igDraft");
+  if (!loose.length || !discounts || !draft) return out;
   const kept = CATEGORY_KEYS.map(([k, fn]) => [readKey(k), fn] as const).filter(([v]) => v !== null);
   for (const c of loose) {
     const r = categoryRenames([c], []);
-    if (discounts.every((d) => renamedCats(d, r) === d) && kept.every(([v, fn]) => fn(v, r) === v)) out.add(c.id);
+    if (discounts.every((d) => renamedCats(d, r) === d) && withDraftCategories(draft, r) === draft && kept.every(([v, fn]) => fn(v, r) === v)) out.add(c.id);
   }
   return out;
 }
 
-/** His categories list saved from the window (`list`; `before`: as the window opened): the ONE place a rename or a delete
-    reaches everything that keeps a category by its words, so nothing still names the old one: the list itself, his
-    products (returned, for the Products page to show) and every key of CATEGORY_KEYS (his store design saved and in the designer's draft: links to a category, product blocks and their tabs, the menus'
-    left-out categories, categoryLinks.ts designWithCategoryRenames; his saved themes; the Instagram import's draft).
-    Each is written to this browser's storage, which sends it with the next save (serverSync). His discounts took the
-    names before it: the Products page asks for that first (store/categoryNames.ts). */
-export function applyCategoryChanges(list: CategoryItem[], before: CategoryItem[], products: Product[]): Product[] {
-  const r = categoryRenames(before, list);
-  saveCategoryList(list);
-  const after = productsWithCategories(products, r);
-  if (!r.size) return after;
-  const write = (key: string, fn: (v: unknown) => unknown) => {
+/** After the window's Save is kept (`r`: the renames the server gives with it): his store design in this browser, saved and
+    in the designer's draft (links to a category, product blocks and their tabs, the menus' left-out categories:
+    categoryLinks.ts designWithCategoryRenames), and his saved themes take the names too. Each is written to this
+    browser's storage, which sends it with the next save (serverSync). */
+export function renameInDesign(r: CategoryRenames) {
+  if (!r.size) return;
+  for (const [key, fn] of CATEGORY_KEYS) {
     const v = readKey(key);
-    if (v === null) return;
-    const next = fn(v);
-    if (next === v) return;
+    const next = v === null ? v : fn(v, r);
+    if (next === v) continue;
     try {
       localStorage.setItem(key, JSON.stringify(next));
     } catch {
       /* storage unavailable: that part keeps the old name */
     }
-  };
-  if (after !== products) {
-    try {
-      localStorage.setItem("seen-products", JSON.stringify(after));
-    } catch {
-      /* storage unavailable: the Products page still shows them, and keeps them with its next save */
-    }
   }
-  for (const [k, fn] of CATEGORY_KEYS) write(k, (v) => fn(v, r));
   /* a page holding a copy in memory (the designer open in another tab, an open form) takes the same renames, so it never
      writes the old names back (categoryChanges.ts) */
   announceCategoryRenames(r);
-  return after;
 }
 
 /** What the name typed in the «Add» box makes: its new row, "twice" when the list has that name, "full" when the list
@@ -296,35 +249,30 @@ export function typedCategory(typed: string, live: Row[]): Row | "twice" | "full
   if (live.some((r) => [r.ar, r.en].some((n) => cleanLine(n, NEW_CATEGORY_MAX).toLowerCase() === v.toLowerCase()))) return "twice";
   if (live.length >= CATEGORY_LIST_MAX) return "full";
   /* its one name goes in the language its letters are in; with both languages the other box waits for its twin */
-  const c = categoryOfName(v, newCategoryId());
+  const c = categoryOfName(v, tempId());
   return { id: c.id, ar: c.ar, en: c.en, made: true };
 }
 
-export function ProductCategories({ lang, languages, products, onClose, onSave, state, refused = false, asking = false }: {
+export function ProductCategories({ lang, languages, products, onClose, onSave, state, asking = false }: {
   lang: Lang;
   /* the languages the store shows (its «لغة المتجر» / "Store language": storeEnglish.ts): both, an Arabic and an English
      name for each; one, a name in it */
   languages: StoreLanguage;
   products: Product[];
   onClose: () => void;
-  /* the list and the products as they are once saved (Products.tsx keeps both and sends them); `applied`: called once
-     the list was put on everything (applyCategoryChanges), with that list */
-  onSave: (list: CategoryItem[], before: CategoryItem[], applied: (list: CategoryItem[]) => void) => void;
+  /* the list as he wants it, and as it was: what he deleted is in `before` only (Products.tsx sends it) */
+  onSave: (list: CategoryItem[], before: CategoryItem[]) => void;
   state: SaveState;
-  /* the server did not keep the last Save (useSendSave.ts): leaving asks */
-  refused?: boolean;
   /* the page's own question is open over this window: Escape answers that one only */
   asking?: boolean;
 }) {
   const w = words[lang];
-  /* the list as everything names it now: as the window opened, then the list its last Save put on everything. A Save
-     changes only what differs from it, so each rename or delete is made once: "Try again" after a failed send (or a
-     second Save) renames nothing again, and only his new edits are changes */
-  const [start, setStart] = useState(() => loadCategoryList(products));
-  const [rows, setRows] = useState<Row[]>(() => start.map(rowOf));
-  /* his list changed while the window is open (another tab renamed, deleted or added one; its products changed): the
-     window goes on from the list as it is now, keeping what he typed (rebaseCategoryRows) */
+  /* his list, which a Save's changes are told from. It changes while the window is open (a Save that was kept, another tab
+     renamed, deleted or added one; its products changed): the window goes on from the list as it is now, keeping what he
+     typed (rebaseCategoryRows) */
   const fresh = useCategoryItems(products);
+  const [start, setStart] = useState(fresh);
+  const [rows, setRows] = useState<Row[]>(() => start.map(rowOf));
   const startNow = useRef(start);
   startNow.current = start;
   useEffect(() => {
@@ -386,22 +334,11 @@ export function ProductCategories({ lang, languages, products, onClose, onSave, 
     /* a name still in the «Add» box is added first, never dropped */
     const more = takeTyped();
     if (more === false) return;
-    onSave((more ? [...live, more] : live).map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}), ...(r.made ? { made: true as const } : {}) })), start, applied);
-  };
-  /* The list his Save put on everything (`list`; the products, his discounts and his store design took it already, even
-     when sending it then fails): the window goes on from it, so it only offers what can still be undone. A category it
-     deleted is gone from the rows (no "Keep it": its products, discounts and lists lost it already, so keeping it would
-     bring it back empty, with no warning); the next Save changes only what differs from it. Any row he changed since stays
-     as he typed it. */
-  const applied = (list: CategoryItem[]) => {
-    const was = new Set(start.map((c) => c.id));
-    const now = new Set(list.map((c) => c.id));
-    setRows((all) => all.filter((r) => now.has(r.id) || !was.has(r.id)));
-    setStart(list);
+    onSave((more ? [...live, more] : live).map((r) => ({ id: r.id, ar: clean(r.ar), en: clean(r.en), ...(mainOf(r) ? { main: mainOf(r) } : {}), ...(r.made ? { made: true as const } : {}) })), start);
   };
   /* the names as a Save would keep them, against the list it opened with (or last saved) */
   const key = (all: Row[]) => JSON.stringify(all.map((r) => [r.id, clean(r.ar), clean(r.en), r.main && all.some((o) => o.id === r.main) ? r.main : ""]));
-  const leave = useLeaveGuard(state !== "success" && (refused || typed.trim() !== "" || key(live) !== key(start.map(rowOf))));
+  const leave = useLeaveGuard(state !== "success" && (typed.trim() !== "" || key(live) !== key(start.map(rowOf))));
   const close = () => leave(onClose);
   /* nothing typed while it saves, or as it closes, is lost: the fields wait */
   const hold = useSaveHold(state === "loading" || state === "success");

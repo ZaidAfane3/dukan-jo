@@ -28,7 +28,7 @@ import { ConfirmMove, IC, Money, OrderPanel, StagePill, Toasts, TwoTone, keyOf, 
 import { PayReceived, orderNow, sendPaid } from "./OrderPaid";
 import { whyRefused } from "./whyRefused";
 import { shortText } from "./orderStock";
-import { pullOnlineKeys } from "./serverSync";
+import { changedOutside } from "./store/memory";
 import "./orders.css";
 import { EmptyState } from "./dash/EmptyState";
 import { reload as reloadKinds, send, useKind } from "./store/memory";
@@ -195,7 +195,7 @@ export function OrdersArchive() {
     };
     if (r.ok) {
       take((x) => ({ ...x, payment: "paid" }));
-      if (r.moved) void pullOnlineKeys();
+      if (r.moved) changedOutside(["products"]);
       return;
     }
     if (r.why === "no-stock") return toast(shortText(r.short, lang), "", true);

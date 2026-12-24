@@ -16,6 +16,8 @@ const LIMITS: Readonly<Record<string, { body?: number; rate?: readonly [string, 
   "draft/kept": { body: 8_000_000 },
   "draft/work": { body: 8_000_000, rate: ["store-work", 120, 10] },
   "themes/undo": { body: 8_000_000 },
+  /* the review sends what he changed by itself while he goes through it */
+  igDraft: { rate: ["store-ig-draft", 120, 10] },
   themes: { body: 1_500_000 },
   pages: { body: 1_500_000 },
 };

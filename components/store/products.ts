@@ -107,13 +107,13 @@ function withCounts(p: Product, n: ReadonlyMap<string, number>): Product {
   return clean({ ...p, quantity: n.get(at("", "")) ?? p.quantity, ...(sizes ? { sizes } : {}), ...(colours ? { colours } : {}) });
 }
 
-/* more pieces than a set number can be: it has no limit (server/storeOrders.ts bigStockUnlimited, for one product). One
+/* more pieces than a set number can be: it has no limit (safeOrder.ts LIMITED_STOCK_MAX). One
    that had as many before keeps its number. */
 const tooMany = (p: Product) => !kindHasSizes(productKind(p.kind)) && !p.colours?.length && !p.unlimited && p.quantity > LIMITED_STOCK_MAX;
 const limited = (next: Product, before: Product): Product => (tooMany(next) && !tooMany(before) ? { ...next, unlimited: true, quantity: 0 } : next);
 
 /* the change without what Diwan has off. A product in colours then keeps its kind, sizes and stock too: they are its
-   colours' (server/productColours.ts). */
+   colours'. */
 function allowed(p: Product, c: ProductChange, off: Off): ProductChange {
   const held = !!off.colours && !!p.colours?.length;
   const left = [...(off.alerts ? ALERTS : []), ...(held ? [...SHAPE, "unlimited"] : [])];
@@ -338,7 +338,7 @@ export function addOf(p: Product): { value: Row; stock: Cell[] } {
   return { value: pick(c, FIELDS), stock: cellsOf(c).map((x) => ({ ...named(x.size, x.colour), was: null, set: x.n })) };
 }
 
-/** The alerts of a new product while Diwan has them off (server/productAlerts.ts ALERT_START) */
+/** The alerts of a new product while Diwan has them off */
 const ALERT_START = { lowAt: 3, lowBy: "whatsapp", restockMin: 15, restockBy: "email" };
 
 /** A new product as it is kept */

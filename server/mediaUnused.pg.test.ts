@@ -37,7 +37,6 @@ describe.skipIf(!ok)("files no page uses", () => {
     return r;
   };
   const save = async (cookie: string, set: Record<string, string>) => (await (await import("@/app/api/store/route")).PUT(req("PUT", cookie, JSON.stringify({ set })))).json() as Promise<{ result: string; gone?: Record<string, string[]> }>;
-  const products = (...urls: string[]) => JSON.stringify([{ id: 1, name: "Lamp", price: 5, stock: 1, images: urls }]);
   const ago = (id: string, hours: number) => pool.query(`UPDATE media SET created_at = now() - make_interval(hours => $2::int), unused_since = CASE WHEN unused_since IS NULL THEN NULL ELSE now() - make_interval(hours => $2::int) END WHERE account_id = $1`, [id, hours]);
   const here = async (id: string) => (await pool.query(`SELECT 1 FROM media WHERE id = $1`, [id])).rowCount === 1;
   const sweep = async (id: string, hours?: number) => (await import("./media")).sweepUnusedMedia(pool, id, hours);
@@ -60,13 +59,13 @@ describe.skipIf(!ok)("files no page uses", () => {
     const m = await merchant();
     const data = await pic();
     const p = await put(m.id, data);
-    expect((await save(m.cookie, { "seen-categories": JSON.stringify([{ id: 1, name: "A", image: p.url }]) })).result).toBe("ok");
+    expect((await save(m.cookie, { "seen-example-list": JSON.stringify([{ id: 1, name: "A", image: p.url }]) })).result).toBe("ok");
     await pool.query(`DELETE FROM store_data WHERE account_id = $1`, [m.id]);
     await sweep(m.id);
     await ago(m.id, 3);
     expect(await sweep(m.id, 1)).toBe(1);
     const q = await put(m.id, data);
-    await save(m.cookie, { "seen-categories": JSON.stringify([{ id: 1, name: "A", image: q.url }]) });
+    await save(m.cookie, { "seen-example-list": JSON.stringify([{ id: 1, name: "A", image: q.url }]) });
     expect((await put(m.id, data)).existed).toBe(true);
     expect((await pool.query(`SELECT was_used FROM media WHERE id = $1`, [q.id])).rows[0].was_used).toBe(false);
   });
@@ -74,7 +73,7 @@ describe.skipIf(!ok)("files no page uses", () => {
   it("used from before the column was there: the sweep that finds it used marks it", async () => {
     const m = await merchant();
     const p = await put(m.id);
-    await save(m.cookie, { "seen-categories": JSON.stringify([{ id: 1, name: "A", image: p.url }]) });
+    await save(m.cookie, { "seen-example-list": JSON.stringify([{ id: 1, name: "A", image: p.url }]) });
     await pool.query(`UPDATE media SET was_used = false WHERE id = $1`, [p.id]);
     await sweep(m.id);
     expect((await pool.query(`SELECT was_used, unused_since FROM media WHERE id = $1`, [p.id])).rows[0]).toEqual({ was_used: true, unused_since: null });
@@ -84,11 +83,11 @@ describe.skipIf(!ok)("files no page uses", () => {
     const m = await merchant();
     const p = await put(m.id);
     const dead = "x".repeat(24);
-    expect((await save(m.cookie, { "seen-products": products(p.url) })).gone).toBeUndefined();
-    const design = JSON.stringify({ pageBackground: { kind: "image", media: `/media/${dead}` } });
-    const r = await save(m.cookie, { "seen-products": products(p.url, `/media/${dead}`), "seen-design-draft": design });
+    const design = (...media: string[]) => JSON.stringify({ pageBackground: { kind: "image", media: media[0] }, more: media.slice(1) });
+    expect((await save(m.cookie, { "seen-design-draft": design(p.url) })).gone).toBeUndefined();
+    const r = await save(m.cookie, { "seen-design-draft": design(p.url, `/media/${dead}`) });
     expect(r.result).toBe("ok");
-    expect(r.gone).toEqual({ "seen-products": [dead], "seen-design-draft": [dead] });
-    expect((await save(m.cookie, { "seen-products": products(`/media/${dead}`, p.url) })).gone).toBeUndefined();
+    expect(r.gone).toEqual({ "seen-design-draft": [dead] });
+    expect((await save(m.cookie, { "seen-design-draft": design(`/media/${dead}`, p.url) })).gone).toBeUndefined();
   });
 });

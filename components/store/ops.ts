@@ -2,7 +2,7 @@ import { VALUE_MAX } from "../listMerge";
 import type { readyToSell } from "../safeOrder";
 import { applyChange, readChange, type Change } from "./apply";
 import { categoryOps, productHolder } from "./categories";
-import { HOLDERS, renameCategories } from "./categoryNames";
+import { HOLDERS } from "./categoryNames";
 import { designOps, draftOps, pagesOps, themesOps, type DesignFacts } from "./design";
 import { draftHolder, draftOps as igDraftOps, type DraftFacts } from "./igDraft";
 import { applySet, groupsDiff, hasExactly, isObject, same, TEMP_ID, tempId, wholeGroups, withSet } from "./item";
@@ -64,7 +64,6 @@ export type OpRule = {
     add, set, remove, restore. */
 export const OPS: { readonly [K in Kind]?: Readonly<Record<string, OpRule>> } = {
   setup: setupOps,
-  discounts: { categories: renameCategories },
   design: designOps,
   draft: draftOps,
   pages: pagesOps,

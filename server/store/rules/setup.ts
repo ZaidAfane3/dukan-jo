@@ -9,7 +9,7 @@ import { slugTaken } from "@/server/shops";
 import { holdOldSlug, slugHeld } from "@/server/slugHolds";
 import type { No, Tx } from "../change";
 import { putValue, savedValue } from "../values";
-import type { Client, Entry } from "./context";
+import type { Client } from "./context";
 import { sellRule } from "./live";
 
 const no = (result: string, more?: { held: true }): No => ({ status: 409, body: { result, ...more } });
@@ -55,20 +55,12 @@ export async function handOver(a: { id: string }, setup: Kinds["setup"], courier
   if (ship?.mode === "own" && courierPhoneKey(ship.phone)) await handOverProofs(await db(), a.id, ship.phone, courierBefore).catch((e) => console.error("[documents] hand over", a.id, e));
 }
 
-/** Whether a saved list of products has one that is not in the bin */
-export const hasProduct = (products: string): boolean => parseList(products, cleanProduct).some((p) => !p.deletedAt);
-
 /** The setup's product step is done once he has a product of his own, wherever he added it (owner, 16 Dec 2026), and stays
-    done when he deletes it. Inside the save that keeps these `products`, under the save lock. `set`: that save's entries:
-    the setup may be one of them already (rules/live.ts, the design's step), and goes out with them. */
-export async function productStep(client: Client, a: { id: string }, products: string, set?: Entry[]): Promise<void> {
-  const entry = set?.find(([k]) => k === setupKind.key);
-  const text = entry ? entry[1] : await savedValue(client, a.id, setupKind.key, "hold");
+    done when he deletes it. Inside the import that keeps these `products` (server/instagram.ts), under the save lock. */
+export async function productStep(client: Client, a: { id: string }, products: string): Promise<void> {
+  const text = await savedValue(client, a.id, setupKind.key, "hold");
   if (text === null) return;
   const setup = readKind("setup", text);
-  if (setup.done[STEP.product] || !hasProduct(products)) return;
-  const next = setupKind.write(withStep(setup, STEP.product));
-  if (entry) entry[1] = next;
-  else if (set) set.push([setupKind.key, next]);
-  else await putValue(client, a.id, setupKind.key, next);
+  if (setup.done[STEP.product] || !parseList(products, cleanProduct).some((p) => !p.deletedAt)) return;
+  await putValue(client, a.id, setupKind.key, setupKind.write(withStep(setup, STEP.product)));
 }

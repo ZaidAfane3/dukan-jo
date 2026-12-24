@@ -40,7 +40,7 @@ vi.mock("./stockAlerts", () => ({ noteStockAlerts: async () => {}, stockCrossing
 vi.mock("./nextOrderCodes", async (orig) => ({ ...(await orig<object>()), giveNextCode: async () => {}, nextCodesFollowOrder: async () => {} }));
 
 const { setStoreOrderStatus, confirmStoreOrderPayment } = await import("./storeOrders");
-const { noteMerchantSave, noteStatusMove, storeTax } = await import("./reportData");
+const { noteStatusMove, storeTax } = await import("./reportData");
 const { SALES_TAX_DEFAULTS } = await import("@/components/diwan/platformSettings");
 
 const inserts = (table: string) => fake.asked.filter((q: Asked) => new RegExp(`INSERT INTO ${table}\\b`).test(q.sql));
@@ -129,25 +129,11 @@ describe("store orders: every status change is kept, in its transaction", () => 
   });
 });
 
-describe("the merchant's own orders and products", () => {
+describe("the merchant's own orders", () => {
   it("a hand order refunded, by the merchant: its status and one refund of its total", async () => {
     await noteStatusMove(client as never, { accountId: "7", orderNo: 2002, from: "delivered", to: "refunded", actor: "merchant", total: 15.5 });
     expect(history()).toEqual([{ orderNo: 2002, store: null, source: "hand", field: "status", from: "delivered", to: "refunded", actor: "merchant" }]);
     expect(inserts("order_refunds").map((q) => q.values)).toEqual([["7", 2002, null, "hand", 15.5, "merchant"]]);
-  });
-
-  it("his product edits: each changed stock, a new product as new", async () => {
-    fake.stored["seen-products"] = JSON.stringify([oud(10)]);
-    await noteMerchantSave(client as never, "7", [["seen-products", JSON.stringify([oud(14), { id: 2, name: "Musk", price: 9, quantity: 3 }])]]);
-    expect(stock()).toEqual([
-      { product: 1, size: "", change: 4, after: 14, reason: "edit", orderNo: null },
-      { product: 2, size: "", change: 3, after: 3, reason: "new", orderNo: null },
-    ]);
-  });
-
-  it("a save without products reads and writes nothing", async () => {
-    await noteMerchantSave(client as never, "7", [["seen-setup", "{}"]]);
-    expect(fake.asked).toEqual([]);
   });
 
   it("no status change: no row", async () => {

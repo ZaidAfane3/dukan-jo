@@ -44,7 +44,6 @@ vi.stubGlobal("fetch", async (url: string) => {
 const { installAccounts, signInAs } = await import("./demoSandbox");
 const { SAVE_REFUSED, sendNow, VIDEO_HELD } = await import("./serverSync");
 const { joinPlan, PLAN_ASK, words } = await import("./SaveNotice");
-const { dropUndos, offerUndo, undoShowing } = await import("./undo");
 installAccounts();
 signInAs(ME);
 
@@ -66,7 +65,6 @@ describe("what the plan held back is said", () => {
     said.length = shown.length = asked.length = 0;
   });
   for (const [kind, key, planHeld, why, about] of [
-    ["products over the limit", "seen-products", { products: 1, limit: 3 }, "plan-products", "products"],
     ["a background video", "seen-storefront", { backgroundVideo: true }, "plan-video", "backgroundVideo"],
   ] as const)
     it(kind, async () => {
@@ -84,10 +82,8 @@ describe("what the plan held back is said", () => {
     expect([words.en["plan-next"], words.ar["plan-next"]].every(Boolean)).toBe(true);
     expect(PLAN_ASK["plan-next"]).toBe("nextOrder");
   });
-  it("two or three things held are all said, each once", async () => {
-    expect(await save("seen-products", { result: "ok", planHeld: { products: 2, limit: 3, backgroundVideo: true } })).toBe("ok");
-    expect(said).toEqual(["plan-products", "plan-video"]);
-    const all = ["plan-products", "plan-next", "plan-video"];
+  it("two things held are both said, each once", () => {
+    const all = ["plan-next", "plan-video"];
     expect([...all, "plan-next", "stale"].reduce<ReturnType<typeof joinPlan>>(joinPlan, [])).toEqual(all);
   });
   it("the open designer is given the design as the server kept it", async () => {
@@ -100,31 +96,10 @@ describe("what the plan held back is said", () => {
     expect(got).toEqual([{ sent: JSON.stringify([{ id: n }]), kept }]);
     expect(localStorage.getItem("seen-storefront")).toBe(kept);
   });
-  it("the product that went to the bin is not also said saved; another product's undo stays", async () => {
-    const kept = JSON.stringify([{ id: 7, deletedAt: 5 }, { id: 8 }]);
-    const held = { result: "ok", planHeld: { products: 1, limit: 1 }, rewritten: { "seen-products": kept } };
-    const offer = (adds: number[]) => offerUndo({ scope: "products", label: () => "Saved", undo: () => true, adds });
-    const send = (list: unknown[], body: Record<string, unknown>) => {
-      reply = { status: 200, body };
-      localStorage.setItem("seen-products", JSON.stringify(list));
-      return sendNow();
-    };
-    const added = offer([7]);
-    expect(await send([{ id: 7 }, { id: 8 }], held)).toBe("ok");
-    expect(undoShowing(added)).toBe(false);
-    const edited = offer([]);
-    await send([{ id: 7 }, { id: 8, name: "b" }], held);
-    expect(undoShowing(edited)).toBe(true);
-    /* room again: a restored product keeps its undo */
-    const back = offer([7]);
-    await send([{ id: 7 }, { id: 8, name: "c" }], { result: "ok" });
-    expect(undoShowing(back)).toBe(true);
-    dropUndos("products");
-  });
   it("a save with nothing held says nothing; a refused one is still refused", async () => {
-    expect(await save("seen-products", { result: "ok" })).toBe("ok");
+    expect(await save("seen-orders", { result: "ok" })).toBe("ok");
     expect(said).toEqual([]);
-    expect(await save("seen-products", { result: "invalid" }, 400)).toBe("refused");
+    expect(await save("seen-orders", { result: "invalid" }, 400)).toBe("refused");
     expect(said).toEqual(["invalid"]);
   });
 });

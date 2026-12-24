@@ -98,7 +98,7 @@ describe("Save again after the server refused it", () => {
 });
 
 describe("the forms saved with the account's data", () => {
-  it.each(["InfoPages", "MyThemes", "Products", "designer/Designer"])("%s knows its last save was refused (useSendSave.ts)", (f) => {
+  it.each(["InfoPages", "MyThemes", "designer/Designer"])("%s knows its last save was refused (useSendSave.ts)", (f) => {
     const code = readFileSync(path.join(__dirname, `${f}.tsx`), "utf8");
     expect(code).toContain("useSendSave()");
     expect(code).not.toContain('(await sendNow()) === "ok"');

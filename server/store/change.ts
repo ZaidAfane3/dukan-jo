@@ -1,6 +1,6 @@
 import type { NextResponse } from "next/server";
 import { EVERY_KIND, isList, KINDS, keyOf, SOON, type Kind, type Kinds, type ListKind, type Lists, type One, type OneKind, type Row } from "@/components/store/kinds";
-import { holdOver, itemsOf, kindIn, readOp, runOps, savedNow, type Ctx, type Facts, type Held, type Not, type Op } from "@/components/store/ops";
+import { holdOver, itemsOf, kindIn, readOp, runOps, savedNow, type Ctx, type Facts, type Holding, type Not, type Op } from "@/components/store/ops";
 import { same } from "@/components/store/item";
 import { MAINTENANCE_KEY } from "@/components/maintenance";
 import { db } from "@/server/db";
@@ -34,7 +34,7 @@ export type No = { status: 400 | 409 | 413; body: Record<string, unknown> };
 export type Tx = {
   client: Client;
   a: { id: string; email: string };
-  held: Held;
+  held: Holding;
   ctx: Ctx;
   ops: readonly Op[];
   /** a kind as it was saved before this request */

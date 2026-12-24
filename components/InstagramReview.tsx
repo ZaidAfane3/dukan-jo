@@ -6,12 +6,12 @@
    in what order, the first the main one), name, price, sale, quantity, description and categories. The fields are the
    Products page's own (components/productFields.tsx Lbl and CategoryPicker, StockChoice, RudeNote, products.css), so a
    product is edited the same way here as there. Save shows the stateful save, keeps it in the draft
-   (components/instagramDraft.ts) and closes back to the list. Look and motion: components/instagramImport.css. */
+   (components/store/igDraft.ts) and closes back to the list. Look and motion: components/instagramImport.css. */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { arCount } from "./arCount";
-import { categoryOver, CategoryPicker, Lbl, loadCategoryList, XIcon } from "./productFields";
+import { categoryOver, CategoryPicker, Lbl, useCategoryItems, XIcon } from "./productFields";
 import { leaveAsking, useLeaveGuard } from "./leaveGuard";
 import { useSaveHold } from "./saveHold";
 import { useBoxErrors } from "./useSending";
@@ -22,8 +22,9 @@ import { merchantMoney, currencyWord } from "./moneyText";
 import { productsCopy } from "./productsContent";
 import { cleanLine, visibleLength } from "./safe";
 import { doubtfulPrice, unsurePrice } from "./instagramCaption";
-import { cleanProduct, money, parseList, PRODUCT_MAX, typedCount, typedMoney, type Product } from "./records";
-import type { DraftItem } from "./instagramDraft";
+import { money, PRODUCT_MAX, typedCount, typedMoney } from "./records";
+import type { DraftItem } from "./store/igDraft";
+import { useKind } from "./store/memory";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import type { Lang } from "./content";
 import { Jod } from "./Jod";
@@ -187,8 +188,8 @@ function useLinger<T>(v: T | null, ms = 320): [T | null, boolean] {
 type Errors = { name?: string; price?: string; sale?: string; images?: string; quantity?: string };
 
 /** The big editor of one draft product. `item` null: closed (it shrinks back toward `origin`, the card pressed).
-    `onSave` keeps it in the draft (false: the browser's storage refused it); then "Saved" shows a moment and it closes. */
-export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: Lang; item: DraftItem | null; origin: { x: number; y: number } | null; onSave: (it: DraftItem) => boolean; onClose: () => void }) {
+    `onSave` keeps it in the draft (false: not kept); then "Saved" shows a moment and it closes. */
+export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: Lang; item: DraftItem | null; origin: { x: number; y: number } | null; onSave: (it: DraftItem) => Promise<boolean>; onClose: () => void }) {
   const [shown, on] = useLinger(item);
   const sheet = useRef<HTMLDivElement>(null);
   const [f, setF] = useState<DraftItem | null>(item);
@@ -197,8 +198,9 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
   const saving = useSaveState();
   /* nothing typed while it saves, or as it closes, is lost: the fields wait */
   const hold = useSaveHold<HTMLFormElement>(saving.state === "loading" || saving.state === "success");
-  /* his products (for the categories they use), read once as the editor opens */
-  const [products, setProducts] = useState<Product[]>([]);
+  /* his products (for the categories they use) */
+  const products = useKind("products").shown;
+  const list = useCategoryItems(products);
   const [typedCat, setTypedCat] = useState("");
   const w = words[lang];
   const p = productsCopy[lang];
@@ -209,24 +211,14 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
     setErrors({});
     saving.reset();
     setTypedCat("");
-    try {
-      setProducts(parseList(localStorage.getItem("seen-products"), cleanProduct));
-    } catch {
-      setProducts([]);
-    }
     requestAnimationFrame(() => document.getElementById("ig-name")?.focus({ preventScroll: true }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id]);
   /* his categories window renamed or deleted categories (maybe in another tab): the product open here takes the same
-     names, keeping what he typed, and the names his products use are read again (categoryChanges.ts) */
+     names, keeping what he typed (categoryChanges.ts) */
   useEffect(() => onCategoryRenames((r) => {
     /* (the post as opened, which it is compared with for unsaved changes, is the review's own: InstagramImport.tsx renames it) */
     setF((x) => x && withRenamedCategories(x, "categories", r));
-    try {
-      setProducts(parseList(localStorage.getItem("seen-products"), cleanProduct));
-    } catch {
-      /* storage blocked: the names stay as read */
-    }
   }), []);
 
   /* it grows out of the card pressed (and shrinks back into it) */
@@ -246,7 +238,7 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
   const leave = useLeaveGuard(dirty && saving.state !== "success", saving.state === "loading");
   const tryClose = () => leave(onClose);
 
-  const save = () => {
+  const save = async () => {
     if (!f || saving.state === "loading" || saving.state === "success") return;
     const next: Errors = {};
     const price = f.price.trim() === "" ? null : money(f.price);
@@ -260,7 +252,7 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
     if (!f.unlimited && f.quantity.trim() === "") next.quantity = p.errQuantity;
     setErrors(next);
     /* a category typed with no room for it: the picker says so under its box, and nothing typed is lost */
-    if (categoryOver(f.categories, typedCat, loadCategoryList(products))) return document.getElementById("p-category")?.focus();
+    if (categoryOver(f.categories, typedCat, list)) return document.getElementById("p-category")?.focus();
     const first = (["name", "images", "price", "sale", "quantity"] as const).find((k) => next[k]);
     if (first) {
       const el = document.getElementById(first === "images" ? "ig-pics" : first === "quantity" ? "ig-qty" : `ig-${first}`);
@@ -270,7 +262,7 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
     }
     const done = { ...f, categories, name: cleanLine(f.name, PRODUCT_MAX.name), edited: true };
     saving.start();
-    const ok = onSave(done);
+    const ok = await onSave(done);
     saving.finish(ok);
     if (ok) saving.afterSaved(onClose);
   };
@@ -287,7 +279,7 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         e.stopPropagation();
-        save();
+        void save();
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -319,7 +311,7 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
           <button type="button" onClick={tryClose} aria-label={p.cancel} title={p.cancel} className="pp-ib"><XIcon /></button>
         </div>
 
-        <form ref={hold} className="ig-sbody" noValidate onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <form ref={hold} className="ig-sbody" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
           {/* the pictures: the main one big, the rest under it to pick, order and remove; the post's others to add back */}
           <div className="ig-gal">
             <div className="ig-main">
@@ -421,7 +413,7 @@ export function ReviewEditor({ lang, item, origin, onSave, onClose }: { lang: La
           <span className="pp-reqn">{p.requiredNote}</span>
           <span className="flex-1" />
           <button type="button" onClick={tryClose} className="pp-btn pp-btn--ghost">{p.cancel}</button>
-          <StatefulButton type="button" onClick={save} state={saving.state} aria-busy={saving.state === "loading"} className="pp-btn pp-btn--ink pp-save">{p.save}</StatefulButton>
+          <StatefulButton type="button" onClick={() => void save()} state={saving.state} aria-busy={saving.state === "loading"} className="pp-btn pp-btn--ink pp-save">{p.save}</StatefulButton>
         </div>
       </div>
     </div>,

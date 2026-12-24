@@ -6,6 +6,9 @@ import type pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { REQUEST_KEY } from "@/components/sendChange";
+import { cleanProduct, type Product } from "@/components/records";
+import { tempId } from "@/components/store/item";
+import { addOf } from "@/components/store/products";
 
 vi.mock("../email", async (real) => ({ ...(await real<typeof import("../email")>()), emailOn: () => false }));
 
@@ -53,6 +56,13 @@ describe.skipIf(!ok)("the setup of a store on a local Postgres", () => {
   const put = async (s: Store, values: Record<string, unknown>) => {
     const { PUT } = await import("@/app/api/store/route");
     const r = await PUT(req(s, "/api/store", "PUT", { set: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, JSON.stringify(v)])) }));
+    return { status: r.status, body: (await r.json()) as Body };
+  };
+  /* a product of his own, as the Products page adds it */
+  const addProduct = async (s: Store) => {
+    const { POST } = await import("@/app/api/store/change/[kind]/[id]/route");
+    const id = tempId();
+    const r = await POST(req(s, `/api/store/change/products/${id}`, "POST", { do: [{ op: "add", kind: "products", id, ...addOf(cleanProduct({ id: 1, name: "Oud", price: 5, quantity: 1, kind: "standard", images: [`/media/${"a".repeat(24)}`] }) as Product) }] }));
     return { status: r.status, body: (await r.json()) as Body };
   };
   const text = async (s: Store, key = "seen-setup") => (await import("./values")).savedValue(pool, s.id, key);
@@ -249,14 +259,16 @@ describe.skipIf(!ok)("the setup of a store on a local Postgres", () => {
     });
 
     it("of the first product is finished by a product of his own, from the products page or Instagram", async () => {
-      const s = await store();
-      await put(s, { "seen-products": [{ ...PRODUCT, deletedAt: Date.now() }] });
+      const s = await store(SELLS, { "seen-products": [{ ...PRODUCT, deletedAt: Date.now() }] });
       expect((await saved(s)).done[3]).toBe(false);
-      await put(s, { "seen-products": [PRODUCT] });
+      const added = await addProduct(s);
+      expect(added.status).toBe(200);
       expect((await saved(s)).done[3]).toBe(true);
       expect(await row(s)).toMatchObject({ setup_done: 4 });
       /* deleted later: it stays done */
-      await put(s, { "seen-products": [] });
+      const { POST } = await import("@/app/api/store/change/[kind]/[id]/route");
+      const pid = (added.body as { items: { products: { id: string }[] } }).items.products[0].id;
+      expect((await POST(req(s, `/api/store/change/products/${pid}`, "POST", { do: [{ op: "bin", kind: "products", id: pid }] }))).status).toBe(200);
       expect((await saved(s)).done[3]).toBe(true);
       const ig = await store();
       const { importPosts, rememberPosts } = await import("../instagram");
@@ -275,9 +287,10 @@ describe.skipIf(!ok)("the setup of a store on a local Postgres", () => {
       const no = await store({ ...SELLS, slug: named("design"), done: [true, true, true, true, true, false], pays: [] });
       expect(await put(no, { "seen-storefront": {} })).toMatchObject({ status: 409, body: { result: "not-ready", missing: ["pay"] } });
       expect((await saved(no)).done[5]).toBe(false);
-      /* both of the last two in one save */
+      /* the last two, one after the other */
       const both = await store({ ...SELLS, slug: named("design"), done: [true, true, true, false, true, false] });
-      expect(await put(both, { "seen-storefront": {}, "seen-products": [PRODUCT] })).toMatchObject({ status: 200, body: { result: "ok" } });
+      expect((await addProduct(both)).status).toBe(200);
+      expect(await put(both, { "seen-storefront": {} })).toMatchObject({ status: 200, body: { result: "ok" } });
       expect([(await saved(both)).done, await text(both, "seen-storefront")]).toEqual([DONE, "{}"]);
       expect(await row(both)).toMatchObject({ setup_done: 6, published: true, paused: true });
     });

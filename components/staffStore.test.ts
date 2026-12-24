@@ -4,7 +4,7 @@ import { loadDiscounts, loadFreeDelivery } from "./freeDeliveryStore";
 import { load, loadSaved, saveSavedPages } from "./InfoPages";
 import { canSendPictures } from "./media";
 import { accountPhone, loadSetup } from "./setup";
-import { cleanCoupon, type Coupon } from "./records";
+import { cleanCoupon, cleanProduct, type Coupon, type Product } from "./records";
 import { staffStorePage } from "./staffStore";
 import { putSlot } from "./store/now";
 import { sendTemplate } from "./storefront/storage";
@@ -16,7 +16,6 @@ function at(address: string) {
   const kept: Record<string, string> = {
     "seen-pages": JSON.stringify([page]),
     "seen-setup": JSON.stringify({ name: "Lina Shop", description: "", color: "#112233", phone: "790000000", slug: "lina", done: [true] }),
-    "seen-products": JSON.stringify([{ id: 1, name: "Mug", price: 5, quantity: 2 }]),
   };
   const store = { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => void (kept[k] = v), removeItem: () => {} };
   const location = new URL(address, "https://bastah.test");
@@ -25,7 +24,9 @@ function at(address: string) {
   vi.stubGlobal("window", { location, localStorage: store, setTimeout: () => 0, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true });
   return kept;
 }
-/* his discounts, as his pages know them */
+/* his products and discounts, as his pages know them */
+const mug = [cleanProduct({ id: 1, name: "Mug", price: 5, quantity: 2 }) as Product];
+putSlot("products", { state: "ready", value: mug, shown: mug });
 putSlot("discounts", { state: "ready", value: [cleanCoupon({ id: "f", method: "auto", dtype: "ship", kind: "shipping", name: "Free delivery", minOrder: 30 }) as Coupon] });
 afterEach(() => vi.unstubAllGlobals());
 

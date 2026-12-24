@@ -79,31 +79,6 @@ const inStore = (p: unknown): p is Item => isItem(p) && !inBin(p);
 /** How many products a saved list has in the store */
 export const productsIn = (text: string | null): number => (listOf(text) ?? []).filter(inStore).length;
 
-/** A save of the products kept within the plan (app/api/store, under the store's lock): `stored` is the list the server
-    has. A list over the limit is kept whole when it adds nothing: what he has stays, and he edits and deletes it freely.
-    What goes over by adding (new products, or ones taken back out of the bin) is kept in the bin instead, the last ones
-    in the list first, so nothing he typed is lost; he takes them out once there is room. Null: the list is kept as sent. */
-export function productsWithin(stored: string | null, sent: string, limit: number, now = Date.now()): { value: string; held: number } | null {
-  const next = listOf(sent);
-  if (!next) return null;
-  const over = next.filter(inStore).length - limit;
-  if (over <= 0) return null;
-  const had = new Set((listOf(stored) ?? []).filter(inStore).map((p) => String(p.id)));
-  const seen = new Set<string>();
-  const added: unknown[] = [];
-  for (const p of next) {
-    if (!inStore(p)) continue;
-    const id = String(p.id);
-    /* a second product under an id that was in the store is an added one too */
-    if (!had.has(id) || seen.has(id)) added.push(p);
-    seen.add(id);
-  }
-  /* he also deleted some in the same save: only what is over the limit now is held */
-  const held = new Set(added.slice(-Math.min(over, added.length)));
-  if (!added.length) return null;
-  return { value: JSON.stringify(next.map((p) => (held.has(p) ? { ...(p as Item), deletedAt: now } : p))), held: held.size };
-}
-
 /* ---------------- the background video ---------------- */
 
 /** A save of the design while the plan has no background video: a video put behind the page now is not kept, and the page

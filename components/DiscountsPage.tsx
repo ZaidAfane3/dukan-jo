@@ -30,7 +30,7 @@ import { pushNotification } from "./notifications";
 import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
 import { searchMatches } from "./foldText";
-import { CATEGORY_LIST_MAX, cleanCoupon, cleanCouponName, cleanProduct, COUPON_CODE, couponDates, discountType, MAX_MONEY, parseList, PICKS_MAX, typedCount, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
+import { CATEGORY_LIST_MAX, cleanCoupon, cleanCouponName, COUPON_CODE, couponDates, discountType, MAX_MONEY, PICKS_MAX, typedCount, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
 import { combOf, discountAllowed, ALL_FEATURES } from "./discounts";
 import { discountWords, type DiscountWords } from "./discountsContent";
 import { KNOWN_CITIES, isUnlimited, salePrice, sellableStock } from "./safeOrder";
@@ -53,7 +53,6 @@ import { jod, usePublicSettings } from "./platformPublic";
 import { EmptyState } from "./dash/EmptyState";
 import { StackToast, toast as say } from "./dash/Toast";
 import type { DiscountFeature, DiscountFeatures } from "./diwan/platformSettings";
-import { storageEventIs } from "./demoSandbox";
 import { InfoNote, marketingNotes } from "./dash/InfoNote";
 import { storeToday, storeTime, dateText } from "./jordanTime";
 import { jodText, currencyWord, moneyText } from "./moneyText";
@@ -387,15 +386,6 @@ const PILL: Record<Exclude<Tab, "all">, string> = {
   off: "bg-dk-soft text-dk-muted",
 };
 
-/* his products as the products window lists them (not the deleted ones) */
-function loadProducts(): Product[] {
-  try {
-    return parseList(localStorage.getItem("seen-products"), cleanProduct).filter((p) => !p.deletedAt);
-  } catch {
-    return [];
-  }
-}
-
 /* the name a row and the undo note use: the code, or the automatic discount's name */
 const shownName = (c: Coupon) => (c.method === "auto" ? c.name : c.code);
 
@@ -410,7 +400,9 @@ export function Discounts() {
   const features: DiscountFeatures = { ...ALL_FEATURES, ...(platform.discount_features ?? {}) };
 
   const { state, shown: rows } = useKind("discounts");
-  const [products, setProducts] = useState<Product[]>([]);
+  const his = useKind("products").shown;
+  /* as the products window lists them (not the deleted ones) */
+  const products = useMemo(() => his.filter((p) => !p.deletedAt), [his]);
   const [tab, setTab] = useState<Tab>("all");
   const [picking, setPicking] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -418,14 +410,8 @@ export function Discounts() {
   const plan = usePlan();
 
   useEffect(() => {
-    const read = () => setProducts(loadProducts());
-    read();
-    /* another tab changed them */
-    const onStorage = (e: StorageEvent) => storageEventIs(e, "seen-products") && read();
-    window.addEventListener("storage", onStorage);
     /* the uses as they are now: orders count them */
     void reload(["discounts"]);
-    return () => window.removeEventListener("storage", onStorage);
   }, []);
   /* only this page can put its discounts back: its undos go when it closes */
   const here = useRef(true);

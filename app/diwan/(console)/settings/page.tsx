@@ -1439,7 +1439,7 @@ function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_orde
 
 /* The product editor's Alerts section (Products.tsx): on, merchants set when they are warned of low stock and how
    customers hear it is back; off, the section is gone and the server keeps the alert values each product already has
-   (server/productAlerts.ts). Owner's rule (13 Dec 2026): every new option has a switch here. */
+   (components/store/products.ts). Owner's rule (13 Dec 2026): every new option has a switch here. */
 function ProductAlerts({ e }: { e: Entry<"product_alerts"> }) {
   const t = useT();
   const s = useSaver("product_alerts", e);

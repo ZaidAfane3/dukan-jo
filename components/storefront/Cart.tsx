@@ -20,7 +20,7 @@ import { loadDiscounts } from "../freeDeliveryStore";
 import type { PlacedPreview } from "../store/previewOrder";
 import type { CartPart, CartStyle } from "./config";
 import { basketMost, freeWord, icons, mostWords, priceOf, ProductImage } from "./parts";
-import { categoriesOf, type StoreProduct } from "./useStoreData";
+import { categoriesOf, productsNow, type StoreProduct } from "./useStoreData";
 import { anyCategoryOf, type CategoryItem } from "./categories";
 import { lineStock } from "./basketKeys";
 import { attemptRefused, keepAttempt, keepNow, keptAttempt, orderAnswered, type Checkout } from "./checkoutAttempt";

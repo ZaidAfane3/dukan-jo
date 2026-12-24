@@ -1,6 +1,6 @@
 import type { PoolClient, QueryResultRow } from "pg";
 import { cleanInvoice } from "@/components/records";
-import { stockLeaves, stockMoves, taxRegistered, type StockMove } from "@/components/reportFacts";
+import { stockLeaves, taxRegistered, type StockMove } from "@/components/reportFacts";
 import { cleanOrder, type Order } from "@/components/records";
 import { sizeName } from "@/components/safeOrder";
 import { isRemoved, rowsOf } from "@/components/store/kinds";
@@ -124,16 +124,6 @@ const parse = (v: unknown): unknown => {
     return null;
   }
 };
-
-/** A merchant's save (app/api/store PUT), inside its transaction and before it is written: the stock changes of his
-    products, found against what the server has now (read here, in the same transaction, under the shop's lock the save
-    already holds). `set`: the keys and values the save keeps, as it will
-    write them. */
-export async function noteMerchantSave(c: Q, accountId: string | number, set: readonly (readonly [string, unknown])[]): Promise<void> {
-  const products = set.find(([k]) => k === "seen-products");
-  /* a first save of his products (nothing kept yet) counts every product as new */
-  if (products) await noteStockMoves(c, accountId, stockMoves(parse(await savedValue(c, accountId, "seen-products")) ?? [], parse(products[1]) ?? []), "edit");
-}
 
 /** The store's sales tax rates for its order lines now: Diwan's rates when the store is registered for sales tax (its
     invoice settings, `invoice`: the saved INVOICE_KEY value), else null (it keeps no rate) */

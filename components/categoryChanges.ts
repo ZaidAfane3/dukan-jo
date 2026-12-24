@@ -2,8 +2,8 @@ import { demoActive, signedInAs } from "./demoSandbox";
 import { renamedCategories, type CategoryRenames } from "./storefront/categories";
 import { dropAllUndos } from "./undo";
 
-/* His categories window (ProductCategories.tsx applyCategoryChanges) renames and deletes categories in everything this
-   browser keeps (his products, discounts, store design, the designer's draft, saved themes, the Instagram import's
+/* His categories window (ProductCategories.tsx) renames and deletes categories in everything the
+   store keeps (his products, discounts, store design, the designer's draft, saved themes, the Instagram import's
    draft). A page that holds a copy of one of those in memory (the designer's draft and its Undo steps, an open product or
    discount form, the Instagram import's review), here or in another tab of this browser, would write its old names
    back with its next change or Save. So the window tells every such page what it renamed (announceCategoryRenames),

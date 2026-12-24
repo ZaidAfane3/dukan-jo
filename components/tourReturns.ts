@@ -11,6 +11,7 @@ import { cleanOrder, parseList, type Order, type OrderItem } from "./records";
 import { piecesLeft, returnPart } from "./returnRules";
 import { stockNotBack, takeStock } from "./safeOrder";
 import { keyOf } from "./store/kinds";
+import { reload } from "./store/memory";
 import { noteTourMove, readTourMoves } from "./tourMoves";
 import type { MerchantReturn } from "@/server/returns";
 
@@ -33,7 +34,10 @@ function backToStock(order: Order, r: MerchantReturn, on: boolean[]): { items: O
     items[l.i] = { ...it, took: took - give };
   });
   const products = listOf("seen-products");
-  if (back.length) keep("seen-products", takeStock(products, back.map((x) => ({ ...x, qty: -x.took }))));
+  if (back.length) {
+    keep("seen-products", takeStock(products, back.map((x) => ({ ...x, qty: -x.took }))));
+    void reload(["products"]);
+  }
   return { items, notBack: stockNotBack(products, back).map((x) => ({ name: x.name, qty: x.took, ...(x.size ? { size: x.size } : {}) })) };
 }
 

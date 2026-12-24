@@ -45,7 +45,7 @@ import { usePublicSettings } from "../platformPublic";
 import { changed, withFields } from "../store/apply";
 import type { Outcome } from "../store/backend";
 import type { Kinds } from "../store/kinds";
-import { change, closedByFirstDesign, kindNow, reload as reloadKinds, useKind } from "../store/memory";
+import { change, closedByFirstDesign, kindNow, reload as reloadKinds, setItem, useKind } from "../store/memory";
 import { STEP } from "../store/setup";
 import { KindFailed, notKept } from "../store/words";
 import type { Design } from "../storefront/sections";
@@ -53,7 +53,7 @@ import type { Design } from "../storefront/sections";
 /* What can stop a save. The last five live in the footer (its contact form, and its social accounts). */
 type Problem = "name" | "color" | "background" | "text" | "email" | "social" | "whatsapp" | "phone" | "contact";
 const footerProblem = { email: "email", whatsapp: "whatsapp", phone: "phone", contact: "phone" } as const;
-import { readProducts, saveProductFocus, StoreShownIn, type StoreProduct } from "../storefront/useStoreData";
+import { readProducts, StoreShownIn, useStoreLists, type StoreProduct } from "../storefront/useStoreData";
 import type { SectionConfig, StorefrontConfig } from "../storefront/config";
 import type { Lang } from "../content";
 import { shownMobile } from "../phone";
@@ -670,14 +670,9 @@ export function Designer() {
   }, [lang]);
   useEffect(showThemeInUse, [showThemeInUse]);
   const [sample, setSample] = useState(false);
-  /* whether the store has products of its own (read again when the dashboard changes them in another tab) */
-  const [hasOwnProducts, setHasOwnProducts] = useState(true);
-  useEffect(() => {
-    const read = () => setHasOwnProducts(readProducts().length > 0);
-    read();
-    window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
-  }, []);
+  /* whether the store has products of its own (it has, while they are not known) */
+  const ownProducts = useStoreLists().products;
+  const hasOwnProducts = !staffStorePage() && (ownProducts.state !== "ready" || ownProducts.shown.some((p) => !p.deletedAt));
   /* /design?template=1: the admin edits the starter template, the default design that every new store begins with */
   const [templateMode, setTemplateMode] = useState(false);
   /* the server did not keep the last save of the starter template */
@@ -1016,7 +1011,7 @@ export function Designer() {
   }, [draft, readOnly]);
 
   /* His categories window (on the Products page, maybe in another tab) renamed or deleted categories: the design's copies
-     here take the same renames as the saved ones did (ProductCategories.tsx applyCategoryChanges): his draft with all he
+     here take the same renames as the saved ones did (ProductCategories.tsx renameInDesign): his draft with all he
      typed, each Undo and Redo step, the saved design it is compared with and the one "Throw them away" goes back to. So
      the next Save never brings an old name back (a tab of products showing all, a link to a category leading nowhere),
      and nothing is saved for it. The starter template and a Diwan theme are not his store's: they keep theirs. */
@@ -1589,12 +1584,39 @@ export function Designer() {
       items.splice(to, 0, x);
       return { ...sec, settings: { ...sec.settings, items } };
     });
+  /* a point he moved, sent a moment after the last move, and at once when he goes; not kept, it is back where it was */
+  const focusWaits = useRef<{ id: number; f: { x: number; y: number }; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const sendFocus = useRef(async (_leaving?: boolean) => {});
+  sendFocus.current = async (leaving = false) => {
+    const w = focusWaits.current;
+    if (!w) return;
+    clearTimeout(w.timer);
+    focusWaits.current = null;
+    const saw = kindNow("products")?.find((p) => p.id === w.id);
+    if (!saw) return;
+    const r = await setItem("products", saw, { ...saw, focus: w.f }, { leaving, show: (now) => now.map((p) => (p.id === w.id ? { ...p, focus: w.f } : p)) });
+    if (r.result === "ok") return;
+    toast({ key: "designer-focus", title: notKept[lang][r.result], tone: "bad" });
+    setPic((p) => (p?.id === w.id ? { ...p, focus: saw.focus ?? { x: 50, y: 50 } } : p));
+  };
+  useEffect(() => {
+    const leaves = () => void sendFocus.current(true);
+    window.addEventListener("pagehide", leaves);
+    return () => {
+      window.removeEventListener("pagehide", leaves);
+      void sendFocus.current();
+    };
+  }, []);
   /* The chosen point is kept with the product (sample products of a theme try-out live only on screen) */
   const setPicFocus = (f: { x: number; y: number }) => {
     if (!pic) return;
     setPic({ ...pic, focus: f });
     if (pic.id < 0 || trying) setFocusOverrides((m) => ({ ...m, [pic.id]: f }));
-    else saveProductFocus(pic.id, f);
+    else {
+      if (focusWaits.current?.id !== pic.id) void sendFocus.current();
+      if (focusWaits.current) clearTimeout(focusWaits.current.timer);
+      focusWaits.current = { id: pic.id, f, timer: setTimeout(() => void sendFocus.current(), 600) };
+    }
   };
   /* Designing a page: its elements are edited with the same panel as the home page's, and saved with the page */
   /* The product, category and search pages: their own blocks, edited with the same panel and kept in the design (they wait

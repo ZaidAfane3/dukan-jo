@@ -289,7 +289,7 @@ it("a picture the server no longer has is said, beside a save that was kept, unt
   localStorage.setItem(D, design(bg(url("z"))));
   expect(await sync.sendNow()).toBe("ok");
   expect(said).toEqual(["picture-gone-design"]);
-  for (const w of ["picture-gone-design", "picture-gone-product", "picture-gone"] as const) for (const l of ["ar", "en"] as const) expect(words[l][w]).toBeTruthy();
+  for (const w of ["picture-gone-design", "picture-gone"] as const) for (const l of ["ar", "en"] as const) expect(words[l][w]).toBeTruthy();
   localStorage.setItem(D, design(bg(url("a"))));
   await sync.sendNow();
   expect(stillNotSaved()).toEqual([]);

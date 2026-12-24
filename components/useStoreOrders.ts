@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { demoActive, storageEventIs } from "./demoSandbox";
+import { demoActive } from "./demoSandbox";
 import { merchantCall } from "./merchantApi";
 import { serverMode } from "./notifications";
-import { cleanProduct, parseList, type Product } from "./records";
+import type { Product } from "./records";
 import { timeoutSignal } from "./timeoutSignal";
 import type { OrderFacts } from "./orderFacts";
 import { STORE_ORDERS_PAGES } from "./orderCut";
@@ -52,15 +52,6 @@ export async function handFactsNow(): Promise<Map<number, OrderFacts> | null> {
   return r && r.status === 200 && r.data.result === "ok" ? handFactsOf(r.data.handFacts) : null;
 }
 
-function readProducts(): Product[] {
-  try {
-    return parseList(localStorage.getItem("seen-products"), cleanProduct);
-  } catch {
-    /* storage blocked: nothing to count */
-    return [];
-  }
-}
-
 export type StoreOrders = {
   /** The orders he keeps himself and the store's orders together */
   orders: StoreOrderRow[];
@@ -84,7 +75,7 @@ export type StoreOrders = {
     show their made-up numbers). */
 export function useStoreOrders(): StoreOrders {
   const own = useKind("orders");
-  const [products, setProducts] = useState<Product[]>([]);
+  const products = useKind("products");
   const [server, setServer] = useState<StoreOrderRow[]>([]);
   const [handFacts, setHandFacts] = useState<Map<number, OrderFacts>>(() => new Map());
   const [state, setState] = useState<StoreOrders["state"]>("loading");
@@ -95,7 +86,6 @@ export function useStoreOrders(): StoreOrders {
   const loaded = useRef(false);
 
   const load = useCallback(async (fresh: boolean) => {
-    setProducts(readProducts());
     /* the platform tour counts its made-up store's orders (kept in this browser), never the server's */
     if (demoActive() || !serverMode()) {
       loaded.current = true;
@@ -131,13 +121,9 @@ export function useStoreOrders(): StoreOrders {
     const inView = () => document.visibilityState === "visible" && void load(false);
     const timer = window.setInterval(inView, 60_000);
     document.addEventListener("visibilitychange", inView);
-    /* a product changed in another tab (a cost price added) */
-    const onStorage = (e: StorageEvent) => storageEventIs(e, "seen-products") && setProducts(readProducts());
-    window.addEventListener("storage", onStorage);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", inView);
-      window.removeEventListener("storage", onStorage);
       live.current?.abort();
       live.current = null;
     };
@@ -154,11 +140,11 @@ export function useStoreOrders(): StoreOrders {
 
   const reload = useCallback(async () => {
     if (!loaded.current) setState("loading");
-    await Promise.all([load(true), reloadKinds(["orders"])]);
+    await Promise.all([load(true), reloadKinds(["orders", "products"])]);
   }, [load]);
 
   /* the tour's orders dated by the status changes made in it (its status log, read with the orders it changed) */
   const orders = useMemo<StoreOrderRow[]>(() => [...localRows(own.value, handFacts, demoActive(), demoActive() ? readTourMoves() : []), ...server], [own.value, handFacts, server]);
-  const both = [state, own.state];
-  return { orders, products, state: both.includes("failed") ? "failed" : both.includes("loading") ? "loading" : "ready", at, reload, cutBefore };
+  const all = [state, own.state, products.state];
+  return { orders, products: products.shown, state: all.includes("failed") ? "failed" : all.includes("loading") ? "loading" : "ready", at, reload, cutBefore };
 }

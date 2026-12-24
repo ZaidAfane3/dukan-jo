@@ -226,8 +226,10 @@ export function Invoices() {
   const set = <K extends keyof InvoiceSettings>(k: K, v: InvoiceSettings[K]) => setS((x) => ({ ...x, [k]: v }));
   /* the sample's return line says his days */
   const returnDays = useReturnDays();
+  /* and names his first products */
+  const products = useKind("products").value;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const sample = useMemo(() => (ready ? sampleSheet(s.invoiceLang) : null), [ready, s.invoiceLang, returnDays, setup]);
+  const sample = useMemo(() => (ready ? sampleSheet(s.invoiceLang) : null), [ready, s.invoiceLang, returnDays, setup, products]);
 
   /* only this page can put its settings back: its undo goes when it closes */
   useEffect(() => () => dropUndos("invoices"), []);

@@ -6,8 +6,7 @@ import { useSyncExternalStore } from "react";
 import { onAccountChange } from "./accountChange";
 import { signedInAs } from "./demoSandbox";
 import { serverMode } from "./notifications";
-import { cleanOrder, parseList, type Order } from "./records";
-import { cleanCategoryList, type CategoryItem } from "./storefront/categories";
+import { cleanOrder, type Order } from "./records";
 
 /** Fired on window when a search result is picked for the page already open (its address got a new ?open=ID): that
     page opens the item, as it does when it opens with ?open (Products, Coupons, Info pages) */
@@ -174,13 +173,4 @@ export function readInfoPages(): SearchPage[] {
     return [];
   }
   return [];
-}
-
-/** His categories list, as the Products page keeps it (both names of each) */
-export function readCategories(): CategoryItem[] {
-  try {
-    return cleanCategoryList(JSON.parse(localStorage.getItem("seen-categories") ?? "[]"));
-  } catch {
-    return [];
-  }
 }

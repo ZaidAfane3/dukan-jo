@@ -12,6 +12,7 @@ import { noteTourMove } from "../tourMoves";
 import { isObject } from "./item";
 import { checkKind, EVERY_KIND, isKind, isList, itemOf, keyOf, KINDS, readKind, type Kind, type Kinds, type ListKind, type Row } from "./kinds";
 import { holdOver, itemsOf, kindIn, runOps, savedNow, type Facts, type Items, type Op } from "./ops";
+import { setupAfterProducts } from "./setup";
 
 /* Where the store's values are (memory.ts asks here, the pages never do): Bastah's server for a signed-in merchant, or
    this browser's own storage for a guest and for the tour's made-up store, which send nothing. */
@@ -170,6 +171,7 @@ async function factsHere(): Promise<Facts> {
   const s = publicSettings();
   return {
     files: true,
+    alertsOff: !s.product_alerts.on,
     coloursOff: !s.product_colours.on,
     archive: s.order_archive,
     /* (the starting values may offer a rate Diwan no longer gives) */
@@ -196,6 +198,7 @@ const local: Backend = {
       const there = { values: {}, items: {}, ...(await savedNow(held, op, did.id ?? op.id)) };
       return { outcome: { result: "changed", ...withItems(there.items) }, said: { rev: 0, now, versions: { [op.kind]: { from: v, to: v } }, ...there } };
     }
+    if (ops.some((o) => o.kind === "products")) await setupAfterProducts(held);
     const written = await held.written();
     if (!writeHere(written)) return { outcome: { result: "refused" } };
     /* the tour has no server to keep its orders' history: their moves are in its own log (a delete is none) */

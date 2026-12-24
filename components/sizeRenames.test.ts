@@ -2,7 +2,7 @@
    orders waiting for M refused as out of stock). */
 import { describe, expect, it } from "vitest";
 import { cleanProduct } from "./records";
-import { mergeSoldOnline, priceCart, productColours, productSizes, renamedSizes, sizeOf, stockNotBack, stockTaken, takeStock } from "./safeOrder";
+import { priceCart, productColours, productSizes, renamedSizes, sizeOf, stockNotBack, stockTaken, takeStock } from "./safeOrder";
 import { shortText, stockLines } from "./orderStock";
 import { withSizesNow } from "./storefront/basketKeys";
 import type { StoreProduct } from "./storefront/useStoreData";
@@ -54,11 +54,6 @@ describe("an order for the old name", () => {
       expect(t.short).toEqual([]);
       expect(productColours(takeStock([c], t.lines)[0] as typeof c)[0].sizes).toEqual({ Medium: 3 });
     }
-  });
-  it("sold while his copy was older than the rename: taken from the renamed size", () => {
-    const mine = shirt([{ name: "Medium", quantity: 5, was: ["M"] }]);
-    const merged = mergeSoldOnline([mine], [shirt([{ name: "M", quantity: 3 }], { soldOnline: { M: 2 } })]);
-    expect(productSizes(merged[0] as typeof mine)[0].quantity).toBe(3);
   });
   it("a size really removed is said to be gone, not short of stock", () => {
     const t = stockTaken([shirt([{ name: "S", quantity: 5 }])], [{ id: 5, name: "Shirt", qty: 1, size: "M" }, { id: 5, name: "Shirt", qty: 9, size: "S" }]);
