@@ -18,8 +18,7 @@ const words = {
   ar: { back: (name: string) => `عاد متجرك إلى الثيم المجاني: لم يتم شراء ${name}.`, buy: "اشترِه", close: "إغلاق" },
 };
 
-/* the theme the store just left, kept for this tab until the note is closed or the page is left: a reload that brings the
-   server's copy right after (accounts.ts syncOnOpen) still shows it */
+/* the theme the store just left, kept for this tab until the note is closed or the page is left: a reload still shows it */
 const NOTE = "bastah-theme-back";
 
 const readNote = (): string => {

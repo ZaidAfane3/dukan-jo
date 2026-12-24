@@ -22,7 +22,7 @@ beforeEach(async () => {
     const method = o?.method ?? "GET";
     const name = `${method} ${path}`;
     asked.push(name);
-    const said = path.startsWith("/api/store") ? ([200, { result: "ok", data: {}, rev: 1, versions: {} }] as Said) : server(path, method, asked.filter((x) => x === name).length);
+    const said = server(path, method, asked.filter((x) => x === name).length);
     if (said === "lost") throw new TypeError("Failed to fetch");
     return new Response(JSON.stringify(said[1]), { status: said[0] });
   });

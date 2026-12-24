@@ -520,9 +520,11 @@ export const versionNow = (kind: Kind): string => slot(kind).v ?? "";
 export const onItsWay = (kind: Kind): Promise<Outcome> | null => queue.get(kind) ?? null;
 /** A change is on its way */
 export const changing = (): boolean => queue.size > 0;
-/** Waits for all of them, also those made meanwhile */
-export async function changesDone(): Promise<void> {
-  while (changing()) await Promise.all(queue.values());
+/** Waits for all of them, also those made meanwhile. False: one of them had no answer, so it may not be kept. */
+export async function changesDone(): Promise<boolean> {
+  let answered = true;
+  while (changing()) if ((await Promise.all(queue.values())).some(unsure)) answered = false;
+  return answered;
 }
 
 /** What an Undo made of a change says (undo.ts). `said`: a kind's own words for a refusal, by its code. */

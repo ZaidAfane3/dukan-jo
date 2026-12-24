@@ -22,7 +22,19 @@ export function stopSending(): void {
 export function sendAgain(): void {
   over = false;
 }
-export const stopped = (): boolean => over;
+/* While the account's email changes: whatever named it by the old one would be refused as another account's. Apart from
+   `over`, so its end never lets a tab send whose session was lost meanwhile. */
+let pauses = 0;
+/** Nothing is asked or sent from this tab until the function it gives is called */
+export function pauseSending(): () => void {
+  pauses++;
+  let done = false;
+  return () => {
+    if (!done) pauses--;
+    done = true;
+  };
+}
+export const stopped = (): boolean => over || pauses > 0;
 
 /* what accounts.ts does when a read or a change is answered "signed out" (it sends the tab to sign in, or to the suspended page) */
 let onLost: (() => void) | null = null;
@@ -41,16 +53,11 @@ let gate: () => boolean = () => true;
 export const gateChanges = (fn: () => boolean) => {
   gate = fn;
 };
-export const maySend = (): boolean => !over && gate();
+export const maySend = (): boolean => !stopped() && gate();
 
-/* the page reloads itself on purpose (accounts.ts syncOnOpen) */
-let onPurpose = false;
-export const leaveWithoutAsking = () => {
-  onPurpose = true;
-};
-/** True when this tab is being left on purpose (signed out, or reloading itself): a page with work not sent keeps it
-    but does not ask the browser to hold the leave (components/Support.tsx drafts) */
-export const leaveUnasked = (): boolean => over || onPurpose;
+/** True when this tab has to leave (its session is over): a page with work not sent keeps it but does not ask the browser to
+    hold the leave (components/Support.tsx drafts) */
+export const leaveUnasked = (): boolean => over;
 
 /** Fired on window for what no form can say, since it is learnt after the form's own answer (SaveNotice.tsx); detail is
     which: a picture he saved is no longer on the server */

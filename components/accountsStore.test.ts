@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ME = { email: "sara@example.test", name: "Sara", phone: "+962790001111" };
+const OMAR = { email: "omar@example.test", name: "Omar", phone: "+962790002222" };
 class FakeStorage {
   kept = new Map<string, string>();
   get length() {
@@ -22,7 +23,8 @@ class FakeStorage {
   }
 }
 let local: FakeStorage;
-let session: boolean;
+let session: string | null;
+let gone: boolean;
 let changed: string[];
 let went: string[];
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -44,13 +46,15 @@ async function tab(path: string) {
 beforeEach(() => {
   local = new FakeStorage();
   local.setItem("bastah-account", ME.email);
-  [session, changed, went] = [true, [], []];
+  [session, gone, changed, went] = [ME.email, false, [], []];
   vi.stubGlobal("fetch", async (path: string, o?: { method?: string; body?: string }) => {
     const json = (status: number, body: object) => new Response(JSON.stringify(body), { status });
-    if (path === "/api/auth/login") return (session = true), json(200, { result: "ok", account: ME });
-    if (path === "/api/auth/logout") return (session = false), json(200, { result: "ok" });
+    const who = (id: string | null) => [ME, OMAR].find((a) => a.email === id) ?? { ...ME, email: id };
+    if (gone) throw new TypeError("Failed to fetch");
+    if (path === "/api/auth/login") return (session = JSON.parse(o?.body ?? "{}").id), json(200, { result: "ok", account: who(session) });
+    if (path === "/api/auth/logout") return (session = null), json(200, { result: "ok" });
     if (!session) return json(401, { result: "none" });
-    if (path === "/api/auth/me") return json(200, { result: "ok", account: ME });
+    if (path === "/api/auth/me") return json(200, { result: "ok", account: who(session) });
     if (path.startsWith("/api/store/change/")) {
       changed.push(o?.body ?? "");
       return json(200, { result: "ok", rev: 2, now: Date.now(), versions: { goal: { from: "", to: "b" } }, values: { goal: { amount: 5 } }, items: {} });
@@ -65,7 +69,7 @@ describe("after the session ended with the page still open", () => {
   /* on the sign-in page itself nothing is loaded again */
   const ended = async () => {
     const t = await tab("/signup");
-    session = false;
+    session = null;
     await t.reload(["goal"]);
     await settle();
     expect(t.stopped()).toBe(true);
@@ -84,9 +88,68 @@ describe("after the session ended with the page still open", () => {
   it("without an account (the guest button logs out first): the next change is kept in this browser", async () => {
     const t = await ended();
     await t.logOut();
+    t.sendAgain();
     expect((await press(t)).result).toBe("ok");
     expect([local.getItem("seen-goal"), changed]).toEqual(["5", []]);
   });
+});
+
+describe("logging out", () => {
+  it("the page still closing keeps nothing in this browser; the next sign-in, his or another's, saves again", async () => {
+    const t = await tab("/dashboard");
+    await t.ready("goal");
+    for (const next of [ME, OMAR]) {
+      await t.logOut();
+      expect(await press(t)).toEqual({ result: "refused" });
+      expect(local.getItem("seen-goal")).toBeNull();
+      expect(await t.logIn(next.email, "x")).toBe("ok");
+      expect((await press(t)).result).toBe("ok");
+    }
+    expect(changed).toHaveLength(2);
+  });
+
+  it("a change on its way is waited for; one still going, or that had no answer, is asked about", async () => {
+    const t = await tab("/dashboard");
+    await t.ready("goal");
+    const answer = vi.mocked(fetch);
+    let letGo = () => {};
+    const held = new Promise<void>((r) => (letGo = r));
+    vi.stubGlobal("fetch", async (path: string, o?: object) => (path.startsWith("/api/store/change/") && (await held), answer(path, o)));
+    const going = press(t);
+    expect(await t.readyToLogOut(5)).toEqual({ saved: false, going: true, drafts: 0 });
+    const ready = t.readyToLogOut();
+    letGo();
+    expect([await ready, (await going).result]).toEqual([{ saved: true, going: false, drafts: 0 }, "ok"]);
+    gone = true;
+    void t.change("goal", { amount: 5 }, { amount: 9 });
+    expect(await t.readyToLogOut()).toEqual({ saved: false, going: false, drafts: 0 });
+  });
+});
+
+it("another tab gave the account its new email: this one follows, with its store and his words, and saves under it", async () => {
+  const NEW = "sara.new@example.test";
+  const t = await tab("/dashboard");
+  await t.ready("goal", "products");
+  /* a ticket reply held for Undo in this tab */
+  sessionStorage.setItem(`seen-reply-draft-12:${ME.email}`, JSON.stringify({ text: "Hi", owner: ME.email }));
+  session = NEW;
+  local.setItem("bastah-account", NEW);
+  window.dispatchEvent(Object.assign(new Event("storage"), { key: "bastah-account", storageArea: local }));
+  /* named by the old email it would be refused as another account's */
+  expect(await press(t)).toEqual({ result: "refused" });
+  await settle();
+  expect([went, t.kindNow("products"), sessionStorage.getItem(`seen-reply-draft-12:${NEW}`)]).toEqual([[], [], JSON.stringify({ text: "Hi", owner: NEW })]);
+  expect((await press(t)).result).toBe("ok");
+  expect(changed).toHaveLength(1);
+});
+
+it("a suspended store: his page keeps nothing more, and nothing of his is left but his unsent words", async () => {
+  local.setItem(`bastah-unsent:${ME.email}`, "work");
+  local.setItem(`bastah-heard-done:${ME.email}`, "1");
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ result: "suspended", reason: "x" }), { status: 423 }));
+  const t = await tab("/dashboard");
+  expect(await press(t)).toEqual({ result: "refused" });
+  expect([...local.kept.keys()].filter((k) => k.includes(ME.email) || k.startsWith("seen-"))).toEqual([`bastah-unsent:${ME.email}`]);
 });
 
 it("a refused read, and the session is his all the same: the tab goes on, and what could not be read is asked again", async () => {

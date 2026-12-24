@@ -44,6 +44,20 @@ it("a lost session stops this tab until someone signs in; an inactive tab may no
   expect([s.stopped(), s.maySend()]).toEqual([false, false]);
 });
 
+it("while the email changes nothing goes; its end never lets a tab send whose session was lost meanwhile", () => {
+  const [resume, again] = [s.pauseSending(), s.pauseSending()];
+  expect([s.stopped(), s.maySend(), s.leaveUnasked()]).toEqual([true, false, false]);
+  resume();
+  resume();
+  expect(s.maySend()).toBe(false);
+  s.whenSignedOut(() => {});
+  s.lostSession();
+  again();
+  expect(s.maySend()).toBe(false);
+  s.sendAgain();
+  expect(s.maySend()).toBe(true);
+});
+
 describe("the account's new email", () => {
   const [OLD, NEW] = ["a@x.com", "a-longer-name@x.com"];
 

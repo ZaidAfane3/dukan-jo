@@ -129,7 +129,7 @@ vi.stubGlobal("fetch", async (url: string, o: { method?: string; body?: string; 
 });
 
 const { installAccounts, signInAs } = await import("../demoSandbox");
-const { gateChanges, leaveWithoutAsking, NOTE, sendAgain, stopSending, whenSignedOut } = await import("../session");
+const { gateChanges, NOTE, sendAgain, stopSending, whenSignedOut } = await import("../session");
 const { addItem, change, changedOutside, changesDone, changing, kindNow, listen, onItsWay, ready, reload, removeItem, restoreItem, send, setItem, undone, useKind } = await import("./memory");
 installAccounts();
 const signedOut = vi.fn();
@@ -981,14 +981,20 @@ describe("a list", () => {
     const [a, b] = [held({ late: true }), held({ late: true })];
     let done = false;
     void removeItem("reminders", 1);
-    const all = changesDone().then(() => void (done = true));
+    const all = changesDone().then((answered) => {
+      done = true;
+      return answered;
+    });
     void removeItem("reminders", 2);
     a();
     await settle();
     expect([done, changing()]).toEqual([false, true]);
     b();
-    await all;
-    expect(changing()).toBe(false);
+    expect([await all, changing()]).toEqual([true, false]);
+    /* one with no answer may not be kept */
+    next = [noAnswer, noAnswer];
+    void setItem("reminders", one, { ...one, active: false });
+    expect(await changesDone()).toBe(false);
   });
 });
 
@@ -1074,8 +1080,6 @@ describe("a tab that may not send", () => {
     expect(leave()).toBe("goes");
     sendAgain();
     expect(leave()).toBe("asks");
-    leaveWithoutAsking();
-    expect(leave()).toBe("goes");
     await changesDone();
   });
 });
