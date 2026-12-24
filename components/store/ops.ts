@@ -2,6 +2,9 @@ import { VALUE_MAX } from "../listMerge";
 import type { readyToSell } from "../safeOrder";
 import { applyChange, readChange, type Change } from "./apply";
 import { applySet, groupsDiff, hasExactly, isObject, same, TEMP_ID, tempId, wholeGroups, withSet } from "./item";
+import { addOrder } from "./manualOrder";
+import { orderOps, type OrderFacts } from "./ownOrders";
+import { previewOrder } from "./previewOrder";
 import { isKind, isList, isRemoved, itemOf, keyOf, KINDS, LISTS, listOf, readKind, rowsOf, type ItemSet, type Kind, type Kinds, type ListKind, type ListRule, type Lists, type One, type OneKind, type Row } from "./kinds";
 
 export { applySet, tempId };
@@ -29,7 +32,11 @@ export type Held = {
 /** What decides whether a store can sell (safeOrder.ts readyToSell) */
 export type SellPlatform = Parameters<typeof readyToSell>[1];
 /** What Bastah has on, read before the change starts. Each step adds its lines. */
-export type Facts = { platform?: SellPlatform };
+export type Facts = {
+  platform?: SellPlatform;
+  /** Diwan has report files on */
+  files?: boolean;
+} & OrderFacts;
 export type Ctx = { now: number; facts: Facts };
 /** `outcomes`: only the ids that were not simply done, each with a word (sent as { word: ids }) */
 export type Did = { outcomes?: Record<string, string>; data?: Record<string, unknown> };
@@ -48,7 +55,9 @@ export type OpRule = {
 
 /** A step's own ops, before the ones below. One value: "set" is there by itself when it has fields. A list with groups:
     add, set, remove, restore. */
-export const OPS: { readonly [K in Kind]?: Readonly<Record<string, OpRule>> } = {};
+export const OPS: { readonly [K in Kind]?: Readonly<Record<string, OpRule>> } = {
+  orders: { ...orderOps, add: addOrder, preview: previewOrder },
+};
 
 const setOne: OpRule = {
   read: readChange,

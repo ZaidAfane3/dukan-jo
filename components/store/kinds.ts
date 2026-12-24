@@ -1,7 +1,13 @@
 import { MAINTENANCE_KEY, maintenanceText } from "../maintenance";
 import { INVOICE_KEY, type InvoiceSettings } from "../ordersContent";
-import { cleanInvoice, cleanReminder, money, recordId, type Reminder } from "../records";
+import { cleanInvoice, cleanReminder, money, recordId, type Coupon, type Product, type Reminder } from "../records";
+import type { CategoryItem } from "../storefront/categories";
 import { cleanQrPrefs, STORE_QR_KEY, type StoreQrPrefs } from "../storeQr";
+import { categoryList } from "./categories";
+import { discountList } from "./discounts";
+import { ordersList, type OwnOrder } from "./ownOrders";
+import { productList } from "./products";
+import { reportList, type SavedReport } from "./reports";
 
 /* THE KINDS A STORE SAVES, the ones that go one change at a time (POST /api/store/change/<kind>/<id>): what each looks
    like, how it is read from the saved text and written back, and which of its fields a page may set. The server, the
@@ -25,6 +31,13 @@ export type Lists = {
   reminders: Reminder;
   /** the reminders to buy again */
   repurchase: Reminder;
+  discounts: Coupon;
+  products: Product;
+  categories: CategoryItem;
+  /** the orders he adds himself, and those from his store preview */
+  orders: OwnOrder;
+  /** the reports he made */
+  reports: SavedReport;
 };
 export type OneKind = keyof One;
 export type ListKind = keyof Lists;
@@ -98,11 +111,16 @@ const reminderList = (key: string): ListRule<Reminder> => ({
 export const LISTS: { readonly [K in ListKind]: ListRule<Lists[K]> } = {
   reminders: reminderList("seen-reminders"),
   repurchase: reminderList("seen-repurchase"),
+  discounts: discountList,
+  products: productList,
+  categories: categoryList,
+  orders: ordersList,
+  reports: reportList,
 };
 
 /** Written here already, still saved the old way: the whole save (PUT /api/store) takes them, the two routes of the kinds
     refuse them */
-export const SOON: readonly Kind[] = [];
+export const SOON: readonly Kind[] = ["discounts", "products", "categories", "orders", "reports"];
 /** The server's own numbers: no kind, refused by the whole save, never sent to a page */
 export const SERVER_KEYS: readonly string[] = [];
 

@@ -13,11 +13,12 @@ import { STORE_QR_KEY } from "@/components/storeQr";
 import { ONLINE_KEYS as SERVER_ONLINE_KEYS } from "@/server/storeOrders";
 import { VERSIONED } from "@/server/store/rules/lists";
 import { applyChange, onTop, readChange, type Change } from "./apply";
-import { KIND_KEYS, KIND_NAMES, keyOf, KINDS, LISTS, ONE, readKind, SOON, type Kind, type ListKind, type Row } from "./kinds";
+import { KIND_KEYS, KIND_NAMES, keyOf, KINDS, LISTS, ONE, readKind, SOON, type Kind, type ListKind, type ListRule, type Lists, type Row } from "./kinds";
 import "@/components/oldEngineKeys";
 
 /* a save let through its first checks asks the database: no test here has one */
 vi.mock("@/server/db", async (real) => ({ ...(await real<object>()), db: async () => { throw new Error("asked the database"); } }));
+vi.mock("@/server/settings", async (real) => ({ ...(await real<object>()), readSetting: async () => { throw new Error("asked the database"); } }));
 const { saveStore } = await import("@/server/store/save");
 
 const LIST_NAMES = Object.keys(LISTS) as ListKind[];
@@ -65,6 +66,12 @@ describe("read twice gives the same", () => {
   const seeds = [demoSeed("ar").local, demoSeed("en").local];
   const saved = (kind: Kind) => seeds.flatMap((s) => (s[keyOf(kind)] ? [JSON.parse(s[keyOf(kind)]) as unknown] : []));
 
+  /* the tour starts with none of these */
+  const NOT_IN_TOUR: Partial<Record<Kind, Row[]>> = {
+    categories: [{ id: "c1", ar: "عطور", en: "Perfume" }, { id: "c2", ar: "هدايا", en: "", made: true }],
+    reports: [{ id: 1, name: "Month", section: 7, range: 2, format: 0, columns: ["number", "total"] }, { id: 2, name: "November", section: 0, range: 3, format: 1, period: { kind: "month", year: 2026, month: 11 } }],
+  };
+
   it.each(KIND_NAMES)("%s", (kind) => {
     const { read, write } = KINDS[kind] as { read: (v: unknown) => unknown; write: (v: unknown) => string };
     const none = read(null) as Row;
@@ -77,9 +84,9 @@ describe("read twice gives the same", () => {
   });
 
   it.each(LIST_NAMES)("%s", (kind) => {
-    const { clean, tidy, groups } = LISTS[kind];
-    const rows = saved(kind).flat() as Row[];
-    expect(rows.length, "the tour shows one").toBeGreaterThan(0);
+    const { clean, tidy, groups } = LISTS[kind] as ListRule<Lists[ListKind]>;
+    const rows = [...saved(kind).flat(), ...(NOT_IN_TOUR[kind] ?? [])] as Row[];
+    expect(rows.length, "one to read").toBeGreaterThan(0);
     const fields = new Set([...rows.flatMap((r) => Object.keys(r)), ...groups.flat()]);
     for (const x of [...rows, {}, ...rows.slice(0, 5).flatMap((r) => [...fields].flatMap((f) => ODD.map((v) => ({ ...r, [f]: v }))))]) {
       const once = clean(x);

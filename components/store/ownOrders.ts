@@ -1,7 +1,7 @@
 import { ARCHIVE_BATCH, inArchive, type ArchiveSetting } from "../orderArchive";
 import { cleanDeleteReason, deleteReasonOk, everSale } from "../orderDeleteRule";
 import { highestOrderNumber, lastOrderNumber, ORDER_NUMBER_KEY, ORDER_NUMBER_START } from "../orderNumbers";
-import type { StockLine } from "../orderStock";
+import { sumLines, type StockLine } from "../orderStock";
 import { STATUS_KEYS, type InvoiceSettings, type StatusKey } from "../ordersContent";
 import { cleanOrder, countCouponUse, recordId, time, type Order } from "../records";
 import { countDiscountUses } from "../discounts";
@@ -193,9 +193,11 @@ export async function putOrder(held: OrderHeld, o: OwnOrder): Promise<void> {
   held.setRows("orders", (await held.rows("orders")).map((r) => (r.id === o.id ? o : r)));
 }
 
+/* the most lines of each kind an answer names: it has to stay short enough to be kept with its change (server/store/change.ts) */
+const SAID_LINES = 75;
 /* some may be refused while the others are done; none done: the first one's reason */
 function answer(asked: number, refused: [id: number, why: string][], data: { short: StockLine[]; notBack: StockLine[] }): Did | Not {
-  const said = Object.fromEntries(Object.entries(data).filter(([, lines]) => lines.length));
+  const said = Object.fromEntries(Object.entries(data).flatMap(([k, lines]) => (lines.length ? [[k, sumLines(lines).slice(0, SAID_LINES)]] : [])));
   if (refused.length === asked) return { no: refused[0][1], id: String(refused[0][0]), more: said };
   return { ...(refused.length ? { outcomes: Object.fromEntries(refused) } : {}), data: said };
 }

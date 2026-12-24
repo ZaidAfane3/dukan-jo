@@ -1,8 +1,8 @@
-import type { PoolClient } from "pg";
+import type { PoolClient, QueryResultRow } from "pg";
 import { STATUS_KEYS } from "@/components/ordersContent";
 import { cleanInvoice } from "@/components/records";
 import { handOrderMoves, stockLeaves, stockMoves, taxRegistered, type StockMove } from "@/components/reportFacts";
-import { cleanOrder } from "@/components/records";
+import { cleanOrder, type Order } from "@/components/records";
 import { sizeName } from "@/components/safeOrder";
 import { factsOf, type HistoryRow, type RefundRow } from "@/components/orderHistory";
 import { cleanPartLines, type OrderFacts, type PartLine } from "@/components/orderFacts";
@@ -161,6 +161,25 @@ export function storeTax(invoice: unknown, tax: SalesTax): SalesTax | null {
 export const handAllBackSql = (r: string) =>
   `(${r}.source = 'hand' AND ${r}.status = 'refunded' AND ${r}.full_return AND NOT EXISTS (SELECT 1 FROM order_status_history h WHERE h.account_id = ${r}.account_id AND h.order_no = ${r}.order_no AND h.source = 'hand' AND h.field = 'status' AND h.changed_at > ${r}.refunded_at))`;
 
+/* a row of order_status_history and one of order_refunds, as factsOf reads them. `at`: the moment each one counts at */
+const historyRow = (r: QueryResultRow, at: number): HistoryRow => ({ field: r.field === "payment" ? "payment" : "status", from: r.from_value == null ? null : String(r.from_value), to: String(r.to_value), at });
+const refundRow = (r: QueryResultRow, at: number, undoneAt: number | null): RefundRow => ({ amount: roundFils(Number(r.amount)), at, undoneAt, ...(r.lines ? { lines: cleanPartLines(r.lines) ?? [] } : {}) });
+const timeOf = (v: unknown) => new Date(v as string).getTime();
+
+/** The facts of one order he keeps himself, through a change's own connection (server/store/ownOrders.ts: was it ever a
+    sale?). Its moments are the database's own, not moved by the closed months. */
+export async function handOrderFacts(c: Q, accountId: string | number, o: Order): Promise<OrderFacts> {
+  const mine = [accountId, o.id];
+  const hist = await c.query(`SELECT field, from_value, to_value, changed_at FROM order_status_history WHERE account_id = $1 AND source = 'hand' AND order_no = $2 ORDER BY id`, mine);
+  const refunds = await c.query(`SELECT amount, lines, refunded_at, undone_at FROM order_refunds WHERE account_id = $1 AND source = 'hand' AND order_no = $2 ORDER BY id`, mine);
+  return factsOf(
+    o as CountedOrder,
+    hist.rows.map((r) => historyRow(r, timeOf(r.changed_at))),
+    refunds.rows.map((r) => refundRow(r, timeOf(r.refunded_at), r.undone_at ? timeOf(r.undone_at) : null)),
+    false,
+  );
+}
+
 /** Each order's facts from its status history and refunds (components/orderHistory.ts factsOf), for the merchant's
     pages (GET /api/orders?all=1): his store orders by their server id, and the orders he keeps himself (store_data
     "seen-orders", read here as his last save has them) by their number. An order taken out of his list (deleted) is not
@@ -184,20 +203,20 @@ export async function orderFactsFor(c: Q, accountId: string | number, store: rea
   const allBack = new Set(back.rows.map((r) => Number(r.order_no)));
   /* each change at the moment the closed months' watermarks count it (components/closedMonths.ts markedAt): one a
      closed month did not see (written just before its end, committed after it closed) counts in a later month */
-  const at = (kind: "h" | "r" | "u", id: unknown, v: unknown) => markedAt(marks, kind, Number(id), new Date(v as string).getTime());
+  const at = (kind: "h" | "r" | "u", id: unknown, v: unknown) => markedAt(marks, kind, Number(id), timeOf(v));
   const keyOf = (r: { source: string; store_order_id: unknown; order_no: unknown }) => (r.source === "store" ? `s:${String(r.store_order_id)}` : `h:${Number(r.order_no)}`);
   const rowsBy = new Map<string, HistoryRow[]>();
   for (const r of hist.rows) {
     const k = keyOf(r);
     const list = rowsBy.get(k) ?? [];
-    list.push({ field: r.field === "payment" ? "payment" : "status", from: r.from_value == null ? null : String(r.from_value), to: String(r.to_value), at: at("h", r.id, r.changed_at) });
+    list.push(historyRow(r, at("h", r.id, r.changed_at)));
     rowsBy.set(k, list);
   }
   const refundsBy = new Map<string, RefundRow[]>();
   for (const r of refunds.rows) {
     const k = keyOf(r);
     const list = refundsBy.get(k) ?? [];
-    list.push({ amount: roundFils(Number(r.amount)), at: at("r", r.id, r.refunded_at), undoneAt: r.undone_at ? at("u", r.id, r.undone_at) : null, ...(r.lines ? { lines: cleanPartLines(r.lines) ?? [] } : {}) });
+    list.push(refundRow(r, at("r", r.id, r.refunded_at), r.undone_at ? at("u", r.id, r.undone_at) : null));
     refundsBy.set(k, list);
   }
   for (const o of store) {
