@@ -659,7 +659,7 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
       const list = (await orders(one)).map(({ form: _f, deletedFrom: _d, ...o }) => o);
       set["seen-orders"] = JSON.stringify(list);
       set["seen-order-last-number"] = String(Math.max(1000, ...list.map((o) => o.id)));
-      for (const key of ["seen-products", "seen-coupons"]) set[key] = JSON.stringify(await saved(one, key));
+      set["seen-products"] = JSON.stringify(await saved(one, "seen-products"));
       expect((await PUT(req(whole, "/api/store", "PUT", { set }))).status).toBe(200);
     };
     const go = async (r: Promise<Answer>) => {

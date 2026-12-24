@@ -14,12 +14,15 @@ const url = process.env.DATABASE_URL ?? "";
 const ok = process.env.LOCAL_PG === "1" && /@(127\.0\.0\.1|localhost)(:\d+)?\/\w*_test$/.test(url);
 const HOST = "localhost:3999";
 
-/* the next query whose words match is done, but its answer is lost on the way back */
+/* the next query whose words match is done, but its answer is lost on the way back: one of the change itself (it gave the
+   store its number), never of the picture clean-up that runs beside it */
 let lose: RegExp | null = null;
+const changing = new WeakSet<pg.Client>();
 const send = pg.Client.prototype.query as (...a: unknown[]) => unknown;
 (pg.Client.prototype as { query: unknown }).query = function (this: pg.Client, ...a: unknown[]) {
   const text = String(typeof a[0] === "string" ? a[0] : ((a[0] as { text?: string })?.text ?? ""));
-  if (!lose?.test(text)) return send.apply(this, a);
+  if (text.startsWith("INSERT INTO store_rev")) changing.add(this);
+  if (!changing.has(this) || !lose?.test(text)) return send.apply(this, a);
   lose = null;
   return (send.apply(this, a) as Promise<unknown>).then(() => Promise.reject(new Error("lost")));
 };
@@ -189,8 +192,9 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
     expect([await used(), await rev(s)]).toEqual([0, 2]);
     await move(s, oid, "pending");
     expect([await used(), await rev(s)]).toEqual([1, 3]);
+    /* (confirmed, it takes its stock: his products changed) */
     await move(s, oid, "processing");
-    expect([await used(), await rev(s)]).toEqual([1, 3]);
+    expect([await used(), await rev(s)]).toEqual([1, 4]);
     /* an edit from a page that saw it unused lowers nothing */
     expect((await ask(s, [off(a, 10, 20)])).status).toBe(200);
     expect(await used()).toBe(1);
