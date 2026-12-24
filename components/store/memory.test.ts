@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { valueVersion } from "@/server/storeVersion";
 import type { Reminder } from "../records";
+import type { DesignOp } from "./design";
 import type { Kind, Kinds, ListRule, OneKind } from "./kinds";
 import type { Op, OpRule } from "./ops";
 
@@ -131,7 +132,8 @@ vi.stubGlobal("fetch", async (url: string, o: { method?: string; body?: string; 
 
 const { installAccounts, signInAs } = await import("../demoSandbox");
 const { gateChanges, NOTE, sendAgain, stopSending, whenSignedOut } = await import("../session");
-const { addItem, change, changedOutside, changesDone, changing, kindNow, listen, onItsWay, ready, reload, removeItem, restoreItem, send, sendOnLast, setItem, undone, useKind } = await import("./memory");
+const { addItem, change, changedOutside, changesDone, changing, kindNow, listen, onItsWay, ready, reload, removeItem, restoreItem, send, sendOnLast, setItem, undone, useKind, versionNow } = await import("./memory");
+const { designMine } = await import("./design");
 installAccounts();
 const signedOut = vi.fn();
 whenSignedOut(signedOut);
@@ -930,6 +932,24 @@ describe("a list", () => {
     await settle();
     expect(l().value).toEqual([two, three, reminder(4)]);
     expect(l().shown).toBe(l().value);
+  });
+
+  it("a design the server put right without room to say how: answered once it is read again, so his next change names the version it left", async () => {
+    await ready("draft", "design", "pages", "themes", "setup");
+    const op = { op: "language", kind: "design", id: "main", was: "ar", set: "both" } as DesignOp;
+    next.push(async () => {
+      const [from, text] = [version(server.saved[keyOf("draft")]), JSON.stringify({ language: "both" })];
+      server.saved = { ...server.saved, [keyOf("draft")]: text };
+      return json(200, { result: "ok", rev: ++server.rev, now: Date.now(), versions: { draft: { from, to: version(text) } }, values: {}, items: {}, data: { fixed: null } });
+    });
+    const read = held();
+    const job = send([op], { mine: designMine(op) });
+    await settle();
+    expect(onItsWay("design")).not.toBeNull();
+    read();
+    expect(await job).toEqual({ result: "ok", data: { fixed: null } });
+    expect(versionNow("draft")).toBe(version(server.saved[keyOf("draft")]));
+    expect(versionNow("draft")).not.toBe("");
   });
 
   it("the page's own way to bring its values up to date, only from the version it has", async () => {

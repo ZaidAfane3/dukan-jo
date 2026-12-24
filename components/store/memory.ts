@@ -253,7 +253,8 @@ export type SendOptions<K extends Kind = Kind> = {
   also?: readonly Op[];
   /** what shows at once (Slot.shown), taken off when it is not kept */
   show?: (now: Kinds[K]) => Kinds[K];
-  /** what this change makes of the values the page has, when its answer does not carry them */
+  /** what this change makes of the values the page has, when its answer does not carry them. One that can't say is answered
+      once they are read again: his next change goes by them and names their versions. */
   mine?: (had: Partial<Kinds>, r: { now: number; data: Record<string, unknown> }) => Partial<Kinds>;
   /** how long an answer may take: 15 s, a list's 90 s */
   wait?: number;
@@ -322,6 +323,7 @@ async function post(mine: number, ops: readonly Op[], o: Sending, seen = 0, anew
     tellNote("picture-gone");
     void import("../media").then((m) => m.forgetSent(gone));
   }
+  if (said && outcome.result === "ok" && o.mine) await Promise.all(EVERY_KIND.map((k) => said.versions[k] && rereading.get(k)));
   return { outcome, said };
 }
 /* A change waits for those of its kinds still on their way. It never throws. Whether this tab may send is asked as he

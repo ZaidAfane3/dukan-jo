@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useCatalog } from "./catalog";
 import { signedInAs } from "./demoSandbox";
 import { pageTab } from "./pageStorage";
-import { usePrefs } from "./Prefs";
+import { usePrefs, usePrefsReady } from "./Prefs";
 import { findTheme, leaveUnboughtTheme, themeAddress } from "./themes";
 
 /* On the merchant's home page (Dashboard.tsx): a store whose theme in use is a paid one it never bought (no purchase
@@ -41,11 +41,14 @@ let ran: string | null = null;
 
 export function ThemeAccessNotice() {
   const { lang } = usePrefs();
+  const langRead = usePrefsReady();
   /* the theme's name, also for a theme made in Diwan (the theme store's list) */
   useCatalog();
   const [left, setLeft] = useState("");
 
+  /* not before his language is read: his copy is named, and the free theme's words are written, in it */
   useEffect(() => {
+    if (!langRead) return;
     const before = readNote();
     if (before) setLeft(before);
     const me = signedInAs() ?? "";
@@ -57,7 +60,7 @@ export function ThemeAccessNotice() {
       setLeft(id);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [langRead]);
   /* leaving the page: said once */
   useEffect(() => () => writeNote(null), []);
 

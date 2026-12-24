@@ -10,7 +10,7 @@ import { searchMatches } from "./foldText";
 import { jordanDayKey, dateText } from "./jordanTime";
 import { DashboardBar } from "./DashboardBar";
 import { pushNotification, refreshServerNotifications, serverMode } from "./notifications";
-import { usePrefs } from "./Prefs";
+import { usePrefs, usePrefsReady } from "./Prefs";
 import { cleanLine, cleanLines, imageRules, uploadProblemFor, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { ACCOUNT_LIMITS, cleanTickets, ticketKind, TICKET_MIN, TICKET_PICTURES, type Ticket } from "./safeAccount";
@@ -232,6 +232,7 @@ async function readTicketPictures(files: File[], server: boolean, lang: Lang): P
 
 export function Support() {
   const { lang } = usePrefs();
+  const langRead = usePrefsReady();
   const s = content[lang].support;
   const sv = s.server;
 
@@ -347,8 +348,15 @@ export function Support() {
       const n = Number(new URLSearchParams(window.location.search).get("ticket"));
       if (Number.isInteger(n) && n > 0) setOpenNo(n);
     } else setTickets(loadTickets());
-    /* "Choose a plan", "Renew" and "Ask to upgrade" (components/plans.ts askPlanHref): a new ticket with its words
-       written, for him to read, change and send himself. The address is cleaned, so a reload doesn't write it again. */
+    setDrafts(loadDrafts());
+    setReady(true);
+  }, [reload]);
+
+  /* "Choose a plan", "Renew" and "Ask to upgrade" (components/plans.ts askPlanHref): a new ticket with its words written,
+     for him to read, change and send himself: in his language, so not before it is read. The address is cleaned, so a
+     reload doesn't write it again. */
+  useEffect(() => {
+    if (!langRead) return;
     const q = new URLSearchParams(window.location.search);
     const ask = planTicket(q.get("plan"), q.get("about"), lang);
     if (ask) {
@@ -358,9 +366,8 @@ export function Support() {
       setCreating(true);
       window.history.replaceState(window.history.state, "", window.location.pathname);
     }
-    setDrafts(loadDrafts());
-    setReady(true);
-  }, [reload]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [langRead]);
 
   useEffect(() => {
     if (!server) return;
