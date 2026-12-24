@@ -164,7 +164,7 @@ describe("the forms that send one change (store/memory.ts)", () => {
     /* no Undo is offered for one that was not kept */
     expect(code.indexOf('offer("saved"')).toBeGreaterThan(code.indexOf('if (o.result !== "ok") return o;'));
     expect(code).toMatch(/\{why && <p role="alert"[^>]*>\{why\}/);
-    expect(code).toContain("useLeaveGuard(!form.saved && key(d) !== key(from), form.busy)");
+    expect(code).toContain("useLeaveGuard(!form.saved && key(d) !== key(from), form.busy || removing)");
     expect(code).not.toMatch(/useSendSave|sendNow/);
   });
   /* the button never says "Saved", nothing closes and no Undo is offered before the answer is "ok"; why it is not is said

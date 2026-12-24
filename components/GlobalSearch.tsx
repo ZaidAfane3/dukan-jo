@@ -139,7 +139,7 @@ export function GlobalSearch() {
   const store = useStoreOrders();
   /* his discounts, asked for once the search is used */
   const [used, setUsed] = useState(false);
-  const { shown: discounts } = useKind("discounts", used);
+  const { shown: discounts, state: discountsRead } = useKind("discounts", used);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
@@ -179,14 +179,16 @@ export function GlobalSearch() {
     const coupons = discounts.map((x) => ({ x, hay: norm(`${x.code}\n${x.name}`) }));
     const infoPages = data.infoPages.map((p) => ({ p, title: norm(`${p.title.en}\n${p.title.ar}`), body: norm(`${p.content.en}\n${p.content.ar}`) }));
     return { orders, products, coupons, infoPages };
-  }, [data, store.orders, store.numbers]);
+  }, [data, discounts, store.orders, store.numbers]);
 
   const t = norm(q);
   /* a number typed (with or without "#"): an order older than those fetched is asked for by it */
   const number = /^#?\d{1,12}$/.test(t) ? t.replace(/^#/, "") : "";
   const asked = number ? store.numbers[number] : undefined;
-  /* The store's orders are still on their way, or failed: "Nothing found" is never said for them */
+  /* The store's orders are still on their way, or failed: "Nothing found" is never said for them, nor for the discounts
+     on their way */
   const ordersPending = store.status === "loading" || asked === "loading";
+  const pending = ordersPending || discountsRead === "loading";
   const ordersFailed = store.status === "failed" || asked === "failed";
 
   useEffect(() => {
@@ -304,7 +306,7 @@ export function GlobalSearch() {
      showing them in the list are hidden from it, so nothing is read twice) */
   const live = !showPanel || !typed
     ? ""
-    : ordersPending
+    : ordersPending || (pending && !results.length)
       ? c.searching
       : results.length
         ? ordersFailed
@@ -430,7 +432,7 @@ export function GlobalSearch() {
 
       <div id="global-search-list" role="listbox" aria-label={c.label} className="dk-isb-res">
         {!showPanel ? null : results.length === 0 ? (
-          ordersPending ? (
+          pending ? (
             <div aria-hidden className="flex items-center justify-center gap-2 px-4 py-6 text-sm text-dk-muted">
               <Spinner />
               <span>{c.searching}</span>

@@ -14,16 +14,17 @@ const url = process.env.DATABASE_URL ?? "";
 const ok = process.env.LOCAL_PG === "1" && /@(127\.0\.0\.1|localhost)(:\d+)?\/\w*_test$/.test(url);
 const HOST = "localhost:3999";
 
-/* the next query whose words match is done, but its answer is lost on the way back: one of the change itself (it gave the
-   store its number), never of the picture clean-up that runs beside it */
-let lose: RegExp | null = null;
-const changing = new WeakSet<pg.Client>();
+/* the next change is written, but the answer of its COMMIT is lost on the way back. (Not that of work going on beside it, as
+   the sweep of the pictures: it keeps no answer.) */
+let lose = false;
+const keeps = new WeakSet<object>();
 const send = pg.Client.prototype.query as (...a: unknown[]) => unknown;
 (pg.Client.prototype as { query: unknown }).query = function (this: pg.Client, ...a: unknown[]) {
   const text = String(typeof a[0] === "string" ? a[0] : ((a[0] as { text?: string })?.text ?? ""));
-  if (text.startsWith("INSERT INTO store_rev")) changing.add(this);
-  if (!changing.has(this) || !lose?.test(text)) return send.apply(this, a);
-  lose = null;
+  if (/^BEGIN/.test(text)) keeps.delete(this);
+  if (/^INSERT INTO request_answers/.test(text)) keeps.add(this);
+  if (!lose || !/^COMMIT/.test(text) || !keeps.has(this)) return send.apply(this, a);
+  lose = false;
   return (send.apply(this, a) as Promise<unknown>).then(() => Promise.reject(new Error("lost")));
 };
 
@@ -77,7 +78,7 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
   beforeAll(async () => {
     pool = await (await import("../db")).db();
   }, 60_000);
-  beforeEach(() => void (lose = null));
+  beforeEach(() => void (lose = false));
   afterAll(() => pool?.end());
 
   it("each change sent twice, one after the other or both at once, is done once and answered the same", async () => {
@@ -99,7 +100,7 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
     const a = id();
     const s = await store();
     const make = add(a, "AAA");
-    lose = /^COMMIT/;
+    lose = true;
     expect((await ask(s, [make], "lost-key-0001")).status).toBe(503);
     vi.resetModules();
     const r = await ask(s, [make], "lost-key-0001");
@@ -114,7 +115,7 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
     const a = id();
     const s = await store([row(a, "AAA", { applies: "cats", cats: ["Women"] }), { ...row(id(), "BBB", { applies: "cats", cats: ["Kids"] }), removed: Date.now() }]);
     const swap = op("categories", "categories", { renames: [["women", "Kids"], ["kids", "Women"]] });
-    lose = /^COMMIT/;
+    lose = true;
     expect((await ask(s, [swap], "swap-key-0001")).status).toBe(503);
     await pool.query(`UPDATE request_answers SET made_at = made_at - interval '20 hours'`);
     vi.resetModules();
@@ -274,7 +275,7 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
     const picks = Array.from({ length: 20_000 }, (_, i) => 1_000_000_000 + i);
     const make = add(a, "AAA", { dtype: "prod", picks });
     expect(JSON.stringify(make).length).toBeGreaterThan(200_000);
-    lose = /^COMMIT/;
+    lose = true;
     expect((await ask(s, [make], "long-key-0002")).status).toBe(503);
     /* the page sends the first one again, then what he changed on it (memory.ts addItem) */
     expect((await ask(s, [make], "long-key-0002")).status).toBe(200);
@@ -291,6 +292,18 @@ describe.skipIf(!ok)("the discounts of a store on a local Postgres", () => {
     for (const x of bad) expect(await ask(s, [x]), JSON.stringify(x)).toEqual({ status: 400, body: { result: "invalid" } });
     expect(await saved(s)).toEqual(before);
     expect(await rev(s)).toBe(0);
+  });
+
+  it("a next-order prefix leaves room for each customer's letters, also when another kind of discount becomes one", async () => {
+    const [a, b] = [id(), id()];
+    const s = await store([row(a, "ABCDEFGHIJKLMNOPQR"), row(b, "NEXTORDERPREFIX", { type: 3, validDays: 30 })]);
+    const kind = (type: number, validDays: number) => ({ type, dtype: "order", kind: "percent", value: 10, validDays });
+    const next = op("set", a, { was: kind(0, 0), set: kind(3, 30) });
+    expect(await ask(s, [next])).toEqual({ status: 400, body: { result: "invalid" } });
+    expect(await one(s, a)).toMatchObject({ type: 0 });
+    expect((await ask(s, [next, recode(a, "ABCDEFGHIJKLMNOPQR", "NEXT")])).status).toBe(200);
+    /* one that is long already: its other fields can still be changed */
+    expect((await ask(s, [op("set", b, { was: kind(3, 30), set: kind(3, 60) })])).status).toBe(200);
   });
 
   it("20,000 chosen products are kept with a short answer; past the most a value holds it is refused, and a deleted one makes room", async () => {
