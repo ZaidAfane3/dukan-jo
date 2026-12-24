@@ -229,6 +229,10 @@ describe("Undo", () => {
       [product(), sized({ S: 4, M: 6 })],
       [sized({ S: 4, M: 6 }), product({ quantity: 2 })],
       [product({ quantity: 590 }), product({ colours: [colour("red", 602), colour("green", 603)] })],
+      /* sold out before it had colours: sold out again */
+      [product({ quantity: 0 }), product({ colours: [colour("red", 4), colour("green", 3)] })],
+      [sized({ M: 5, L: 0 }), sized({ M: 2, L: 9 }, { colours: [colour("red", { M: 2, L: 9 })] })],
+      [sized({ S: 0, M: 0 }, { colours: cols(5) }), sized({ S: 3, M: 0 })],
       [sized({ S: 4, M: 6, L: 1 }), sized({ S: 4, Medium: 9, XL: 3 }), { M: "Medium" }],
       [sized({ L: 3, M: 5 }), sized({ L: 5, M: 3 }), { M: "L", L: "M" }],
       [sized({ M: 5, L: 3 }), sized({ L: 6 }), { M: "L" }],
@@ -644,8 +648,10 @@ describe("what can be done to his products", () => {
     expect(await ask("remove", 5, { was })).toMatchObject({ no: "changed" });
     keep(old(5, { soldOnline: { "": 1 } }));
     expect(await ask("remove", 5, { was })).toMatchObject({ no: "changed" });
+    /* one with no limit gives an order none of its pieces: the server says an order names it */
     keep(old(5));
-    expect(await ask("remove", 5, { was })).toEqual({});
+    expect(await ask("remove", 5, { was }, { ordered: ["4", "5"] })).toMatchObject({ no: "changed" });
+    expect(await ask("remove", 5, { was }, { ordered: ["4"] })).toEqual({});
     expect(await ask("remove", 5, { was })).toEqual({});
     expect(await ask("remove", 5, { was: {} })).toBe("not an op");
   });
@@ -725,8 +731,11 @@ describe("what can be done to his products", () => {
     expect(await ask("set", 5, diff(saw, now), { alertsOff: true, coloursOff: true })).toEqual({ data: { moved: [] } });
     expect(row(5)).toMatchObject({ name: "Coat", lowAt: 3, quantity: 4 });
     await ask("add", N1, addOf(product({ colours: [colour("red", 4)], lowAt: 9 })), { alertsOff: true, coloursOff: true });
-    expect(row(6)).toMatchObject({ lowAt: 3 });
+    /* a new one typed in colours keeps all its pieces, in each size it has */
+    expect(row(6)).toMatchObject({ lowAt: 3, quantity: 4 });
     expect(row(6).colours).toBeUndefined();
+    await ask("add", N2, addOf(product({ kind: "clothing", sizes: [{ name: "S", quantity: 0 }, { name: "M", quantity: 0 }], colours: [colour("red", { S: 1, M: 0 }), colour("blue", { S: 2, M: 0 })] })), { coloursOff: true });
+    expect(stock(cleanProduct(row(7)) as Product)).toEqual({ S: 3, M: 0 });
   });
 
   it("an own order takes its stock all or not at all, and gives back what it took", async () => {
@@ -750,5 +759,18 @@ describe("what can be done to his products", () => {
     expect(orderStock(rows(), [{ at: 0, id: 7, name: "C", qty: 5, took: 5 }], true, true)).toMatchObject({ ok: true, lines: [{ qty: 5, took: 0 }] });
     expect(row(7).quantity).toBe(1);
     expect(await ask("order-stock", "5", { take: true, lines: few })).toBe("not an op");
+  });
+
+  it("an own order's lines are as many and as long as an order's, no more", async () => {
+    const line = { at: 0, id: 5, name: "A", qty: 1, took: 0 };
+    const red = { id: "red", ar: "أحمر", en: "Red", hex: "#112233" };
+    keep(old(5, { quantity: 100 }));
+    const full = Array.from({ length: 50 }, (_, at) => ({ ...line, at }));
+    expect(await ask("order-stock", "order-1001", { take: true, lines: [...full, line] })).toBe("not an op");
+    expect(await ask("order-stock", "order-1001", { take: true, lines: full })).toMatchObject({ data: { notBack: [] } });
+    expect(row(5).quantity).toBe(50);
+    for (const bad of [{ name: "x".repeat(121) }, { size: 4 }, { size: "x".repeat(13) }, { colour: "red" }, { colour: { ...red, en: 5 } }, { colour: { ...red, more: "x" } }, { tookColours: [1] }, { tookColours: { red: "1" } }, { tookColours: { "": 1 } }])
+      expect(await ask("order-stock", "order-1001", { take: false, lines: [{ ...line, ...bad }] }), JSON.stringify(bad)).toBe("not an op");
+    expect(await ask("order-stock", "order-1001", { take: false, lines: [{ ...line, size: "M", colour: red }, { ...line, at: 1, tookColours: { red: 1, blue: 0 } }] })).toMatchObject({ data: { lines: [{ size: "M" }, { at: 1 }] } });
   });
 });

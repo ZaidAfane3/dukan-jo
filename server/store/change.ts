@@ -15,7 +15,7 @@ import { ordersServer } from "./ownOrders";
 import { discountRule } from "./rules/discounts";
 import { draftAhead, draftCheck } from "./rules/igDraft";
 import { pauseRules, sellAhead } from "./rules/live";
-import { productAhead, productKept, productRule } from "./rules/products";
+import { productAhead, productCheck, productKept, productRule } from "./rules/products";
 import { reportsServer } from "./rules/reports";
 import { invoiceRule, storeQrRule } from "./rules/settings";
 import { setupRule } from "./rules/setup";
@@ -107,7 +107,7 @@ export const SERVER: { readonly [K in Kind]?: KindServer } = {
   draft: looksServer,
   pages: looksServer,
   themes: looksServer,
-  products: { ahead: productAhead, rule: productRule, kept: productKept },
+  products: { ahead: productAhead, check: productCheck, rule: productRule, kept: productKept },
   igDraft: { ahead: draftAhead, check: draftCheck },
   orders: ordersServer,
   reports: reportsServer,

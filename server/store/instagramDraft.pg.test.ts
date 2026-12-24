@@ -101,4 +101,12 @@ describe.skipIf(!ok)("the draft of the Instagram import on a local Postgres", ()
     expect((await send(s, { put: [post(1, { urls: ["data:image/png;base64,AAAA"] })] })).body.result).toBe("picture");
     expect(await draft(s)).toEqual(now);
   });
+
+  it("sent as he types, it has a limit of its own, and one store's is not another's", async () => {
+    const [s, other] = [await store(), await store()];
+    const said: number[] = [];
+    for (let k = 0; k < 121; k++) said.push((await send(s, {})).status);
+    expect([said.slice(0, 120).every((x) => x === 400), said[120]]).toEqual([true, 429]);
+    expect((await send(other, { put: [post(1)] })).status).toBe(200);
+  }, 60_000);
 });

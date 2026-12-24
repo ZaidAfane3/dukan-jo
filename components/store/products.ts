@@ -1,7 +1,7 @@
 import { PRODUCT_LAST_ID } from "../productIds";
-import { cleanProduct, type OrderItem, type Product, type ProductColour } from "../records";
+import { cleanProduct, PRODUCT_MAX, type OrderItem, type Product, type ProductColour } from "../records";
 import { sizeSkuKey, stockLeaves } from "../reportFacts";
-import { COLOUR_MAX, inBin, kindHasSizes, LIMITED_STOCK_MAX, productKind, renamedSizes, SIZE_MAX, sizeKey, sizeOf, sizeTwice, stockNotBack, stockTaken, takeStock, type LineColour, type SizeStock } from "../safeOrder";
+import { COLOUR_MAX, colourIdOf, inBin, kindHasSizes, LIMITED_STOCK_MAX, ORDER_LIMITS, productKind, renamedSizes, SIZE_MAX, sizeKey, sizeName, sizeOf, sizeTwice, stockNotBack, stockTaken, takeStock, type LineColour, type SizeStock } from "../safeOrder";
 import type { StockLine } from "../orderStock";
 import { groupsDiff, hasExactly, isObject, same, TEMP_ID, wholeGroups } from "./item";
 import type { ItemSet, ListKind, ListRule, Row } from "./kinds";
@@ -322,8 +322,10 @@ export function undoOf(c: ProductChange, item: Product, moved: readonly Moved[])
   back.stock = moved.flatMap((m): Cell[] => {
     const size = m.size ? (m.gone ? m.size : (renamed[m.size] ?? m.size)) : "";
     const is = size ? (sizeOf(before.next.sizes ?? [], size)?.name ?? NONE) : "";
-    if (!m.by || !cells.has(at(is, m.colour ?? ""))) return [];
-    if (m.gone) return [{ ...named(size, m.colour ?? ""), was: null, set: -m.by }];
+    if (!cells.has(at(is, m.colour ?? ""))) return [];
+    /* one that is back says its number also when it had none: without it, it would keep what its colours have */
+    if (m.gone) return [{ ...named(size, m.colour ?? ""), was: null, set: Math.abs(m.by) }];
+    if (!m.by) return [];
     const n = counts.get(at(m.size ? (sizeOf(item.sizes ?? [], m.size)?.name ?? "") : "", m.colour ?? "")) ?? 0;
     return [{ ...named(size, m.colour ?? ""), was: n, set: n - m.by }];
   });
@@ -341,10 +343,16 @@ export function addOf(p: Product): { value: Row; stock: Cell[] } {
 /** The alerts of a new product while Diwan has them off */
 const ALERT_START = { lowAt: 3, lowBy: "whatsapp", restockMin: 15, restockBy: "email" };
 
-/** A new product as it is kept */
+/* the cells without their colours: each size (or the product) with all its colours have */
+function inOne(stock: readonly Cell[]): Cell[] {
+  const all = new Map<string, number>();
+  for (const c of stock) all.set(c.size ?? "", pieces((all.get(c.size ?? "") ?? 0) + c.set));
+  return [...all].map(([size, set]) => ({ ...named(size, ""), was: null, set }));
+}
+/** A new product as it is kept. With colours off in Diwan it has none, and all the pieces he typed in them. */
 export function newProduct({ value, stock }: { value: Row; stock: Cell[] }, id: number, now: number, off: Off = {}): ReturnType<typeof applyProduct> {
   const none = cleanProduct({ id, created: now, unlimited: true, ...ALERT_START });
-  return none ? applyProduct(none, { was: pick(none, FIELDS), set: value, stock }, off) : "invalid";
+  return none ? applyProduct(none, { was: pick(none, FIELDS), set: value, stock: off.colours ? inOne(stock) : stock }, off) : "invalid";
 }
 
 /** `n` new ids: above the last one given (`last`), every product's (a deleted one's too) and every one his own orders name,
@@ -398,8 +406,9 @@ export function orderStock<P>(products: readonly P[], lines: readonly OrderLine[
 /** For LISTS in kinds.ts */
 export const productList: ListRule<Product> = { key: "seen-products", clean: cleanProduct, groups: PRODUCT_GROUPS, added: (p) => addOf({ ...p, id: 1 } as Product), diff: productDiff, onTop: productOnTop };
 
-/** What the ops need of Diwan's settings, for `Facts` in ops.ts */
-export type ProductFacts = { alertsOff?: boolean; coloursOff?: boolean };
+/** What the ops need of the server, for `Facts` in ops.ts: Diwan's settings, and the products a customer's order names,
+    of the ones whose Undo of a new product is asked */
+export type ProductFacts = { alertsOff?: boolean; coloursOff?: boolean; ordered?: readonly string[] };
 const offOf = ({ facts }: Ctx): Off => {
   const f = facts as ProductFacts;
   return { alerts: f.alertsOff, colours: f.coloursOff };
@@ -420,6 +429,12 @@ const isRenamed = (v: unknown): v is Record<string, string> => {
   const names = isObject(v) ? Object.values(v) : [];
   return names.length > 0 && names.length <= SIZE_MAX.count && names.every((n) => typeof n === "string" && n) && new Set(names).size === names.length;
 };
+/* a line of an order, its words as an order keeps them: the answer says them again, so none may be longer */
+const isOrderLine = (l: unknown): l is OrderLine =>
+  isObject(l) && hasExactly(l, ["at", "id", "name", "qty", "took"], ["size", "colour", "tookColours"]) && isCount(l.at) && Number.isSafeInteger(l.id) && typeof l.name === "string" && l.name.length <= PRODUCT_MAX.name && isCount(l.qty) && isCount(l.took) &&
+  (l.size === undefined || l.size === sizeName(l.size)) &&
+  (l.colour === undefined || (isObject(l.colour) && hasExactly(l.colour, ["id", "ar", "en"], ["hex"]) && Object.values(l.colour).every((x) => typeof x === "string" && x.length <= COLOUR_MAX.name))) &&
+  (l.tookColours === undefined || (isObject(l.tookColours) && Object.keys(l.tookColours).length <= COLOUR_MAX.count && Object.entries(l.tookColours).every(([c, n]) => !!c && colourIdOf(c) === c && isCount(n))));
 /* one product by its address, or several with their ids */
 const readMany = (v: Row, more: readonly string[] = [], maybe: readonly string[] = []): Op | null => {
   if (v.id !== MANY) return hasExactly(v, ["op", "kind", "id", ...more], maybe) && !more.length ? (v as Op) : null;
@@ -517,7 +532,7 @@ export const productOps: Readonly<Record<string, OpRule>> = {
   /* for good, only out of the bin; `was`: the Undo of a new one, which then goes completely */
   remove: {
     read: (v) => (Object.hasOwn(v, "was") && !(isObject(v.was) && hasExactly(v.was, [...FIELDS, "stock"])) ? null : readMany(v, [], ["was"])),
-    async run(held, op: Part<{ ids?: number[]; was?: Row }>, { now }) {
+    async run(held, op: Part<{ ids?: number[]; was?: Row }>, { now, facts }) {
       const { was } = op;
       if (!was) return each(held, op, (row) => (isRemoved(row) ? "already" : inBin(row) ? { ...row, removed: now } : "changed"), "already");
       const rows = await held.rows(op.kind);
@@ -525,7 +540,8 @@ export const productOps: Readonly<Record<string, OpRule>> = {
       const p = row && !isRemoved(row) ? cleanProduct(row) : null;
       if (!p) return;
       const is = undoAddOf(p);
-      if (p.soldOnline || Object.keys(was).some((f) => !same(is[f], was[f]))) return { no: "changed" };
+      /* one with no limit takes no pieces of an order: only the order itself says it sold */
+      if (p.soldOnline || facts.ordered?.includes(op.id) || Object.keys(was).some((f) => !same(is[f], was[f]))) return { no: "changed" };
       held.setRows(op.kind, rows.filter((x) => x !== row));
     },
   },
@@ -537,8 +553,7 @@ export const productOps: Readonly<Record<string, OpRule>> = {
   "order-stock": {
     once: true,
     read: (v) =>
-      hasExactly(v, ["op", "kind", "id", "take", "lines"]) && /^order-\d{1,9}$/.test(String(v.id)) && typeof v.take === "boolean" && Array.isArray(v.lines) && v.lines.length > 0 &&
-      v.lines.every((l) => isObject(l) && hasExactly(l, ["at", "id", "name", "qty", "took"], ["size", "colour", "tookColours"]) && isCount(l.at) && Number.isSafeInteger(l.id) && typeof l.name === "string" && isCount(l.qty) && isCount(l.took))
+      hasExactly(v, ["op", "kind", "id", "take", "lines"]) && /^order-\d{1,9}$/.test(String(v.id)) && typeof v.take === "boolean" && Array.isArray(v.lines) && v.lines.length > 0 && v.lines.length <= ORDER_LIMITS.lines && v.lines.every(isOrderLine)
         ? (v as Op)
         : null,
     async run(held, op: Part<{ take: boolean; lines: OrderLine[] }>, ctx: Ctx) {
