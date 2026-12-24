@@ -21,7 +21,7 @@ import { ColoursEditor, colourTotal, colourWords, moveCells, type ColourDraft } 
 import { moveSizeSkus } from "./sizeMoves";
 import { usePrefs } from "./Prefs";
 import { cleanSku, cleanSkus, cleanVatBp, colourSkuKey, sizeSkuKey, SKU_MAX, taxRegistered, typedSku } from "./reportFacts";
-import { kindNow, reload, useKind } from "./store/memory";
+import { reload, useKind } from "./store/memory";
 import { keptInBrowser, readPhoto } from "./designer/image";
 import { demoActive, storageEventIs } from "./demoSandbox";
 import { nextProductId } from "./productIds";
