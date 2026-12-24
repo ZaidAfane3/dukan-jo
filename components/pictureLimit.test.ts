@@ -19,7 +19,7 @@ const picture = (s: string) => `data:image/gif;base64,${btoa(s)}`;
 
 beforeEach(() => {
   said.length = 0;
-  vi.stubGlobal("window", { dispatchEvent: (e: CustomEvent) => said.push(e.detail), location: { pathname: "/products", search: "" }, localStorage: {}, sessionStorage: {} });
+  vi.stubGlobal("window", { dispatchEvent: (e: CustomEvent) => said.push(e.detail.what), location: { pathname: "/products", search: "" }, localStorage: {}, sessionStorage: {} });
   vi.stubGlobal("fetch", vi.fn(async () => answer()));
 });
 afterEach(() => vi.unstubAllGlobals());

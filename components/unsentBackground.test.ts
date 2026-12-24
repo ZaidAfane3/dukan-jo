@@ -36,7 +36,7 @@ const store = await import("./storefront/mediaStore");
 
 beforeEach(() => {
   said.length = 0;
-  vi.stubGlobal("window", { dispatchEvent: (e: CustomEvent) => said.push(e.detail), location: { pathname: "/design", search: "" }, localStorage: {}, sessionStorage: {} });
+  vi.stubGlobal("window", { dispatchEvent: (e: CustomEvent) => said.push(e.detail.what), location: { pathname: "/design", search: "" }, localStorage: {}, sessionStorage: {} });
   vi.stubGlobal("fetch", vi.fn(() => answer()));
   /* the only designer open */
   vi.stubGlobal("navigator", { locks: { request: async (_n: string, o: object, fn: (l: object) => unknown) => ("ifAvailable" in o ? fn({}) : undefined) } });

@@ -60,12 +60,12 @@ import { withSetupFill } from "./setupFill";
 import { identityFromDraft, identityKeptHere, setupIdentity } from "./keptIdentity";
 import { keepOp, picturesReady, publishOp, workBody } from "./publish";
 import { useWorkDraft, workToKeep } from "./workDraft";
-import { noteSaved, stamp } from "../notSaved";
 import { canSendPictures, keepPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
 import { keptInBrowser, picturesReading, pictureWaitWords, tooBigToKeepMoving } from "./image";
 import { onHandOver } from "../oneTab";
-import { pictureSavesHeld, SAVE_REFUSED, tellNotReady, THEME_NOT_BOUGHT } from "../serverSync";
+import { pictureSavesHeld } from "../serverSync";
+import { tellNote } from "../session";
 import { StatefulButton } from "../StatefulButton";
 import { useSending } from "../useSending";
 import { usePageTitle } from "../pageTitle";
@@ -1496,7 +1496,7 @@ export function Designer() {
   /* the paid theme he has not bought that saving this design would put on his store: the theme being tried, or (not
      trying one) the theme in use or the theme under his copy in use; "" when there is none (themes.ts notBought) */
   const unbought = (): string => (trying ? (notBought(trying.id) ? trying.id : "") : unboughtBase(loadThemeState().active) ?? "");
-  const tellNotBought = (id: string) => window.dispatchEvent(new CustomEvent(THEME_NOT_BOUGHT, { detail: id }));
+  const tellNotBought = (theme: string) => tellNote("theme-not-bought", { theme });
 
   /* the store has never been saved (its first save opens it to customers) and it can't sell yet: Save keeps the work as
      the draft (saveAsDraft) and never publishes it, the button says so, and the bar lists what is missing (the server
@@ -1537,7 +1537,6 @@ export function Designer() {
     const kept = storeIsLive() ? null : kindNow("draft")?.kept;
     return kept ? fromBody(kept, d) : d;
   };
-  const tell = (why: string) => window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: why }));
   /* His Save was not kept: his work stays on screen, counted as not saved (and in this browser, should the page close) */
   const notSaved = async (r: Exclude<Outcome, { result: "ok" }>) => {
     if (draftRef.current) keepHere(draftRef.current);
@@ -1549,9 +1548,9 @@ export function Designer() {
       return setElsewhere(true);
     }
     if (r.result === "refused" && r.code === "theme-not-bought") return tellNotBought(String(r.said?.theme ?? ""));
-    if (r.result === "refused" && r.missing) return tellNotReady(r.missing, r.why);
-    if (r.result === "refused" && r.code === "too-big") return tell("design-too-big");
-    if (r.result === "refused" && (r.picture === "day" || r.picture === "full")) return tell(`media-${r.picture}`);
+    if (r.result === "refused" && r.missing) return tellNote("not-ready", { missing: r.missing, why: r.why });
+    if (r.result === "refused" && r.code === "too-big") return tellNote("design-too-big");
+    if (r.result === "refused" && (r.picture === "day" || r.picture === "full")) return tellNote(`media-${r.picture}`);
     toast({ key: "designer-save", title: notKept[lang][r.result], tone: "bad" });
   };
   /* Sends the design as it is now, and gives whether it was kept. `asDraft`: the store can't open yet. */
@@ -1567,6 +1566,7 @@ export function Designer() {
     /* the last setup step: once it is kept, the setup's end («متجرك جاهز», StoreReadyCard.tsx) comes up (owner, 22 Dec 2026) */
     const setupEnds = firstSave && loadSetup()?.done.every((x, i) => x || i === STEP.design) === true;
     const here = dropOnceKept(HERE);
+    const since = Date.now();
     let sent: Awaited<ReturnType<typeof picturesReady>> = { config: kept.config };
     const r = await saving.send(async (): Promise<Outcome> => {
       sent = await picturesReady(kept.config, kindNow("design")?.config ?? null);
@@ -1585,19 +1585,19 @@ export function Designer() {
     here();
     dropUnsent(HERE);
     nowOnNewest();
-    noteSaved(designRule.key, JSON.stringify(sent.config), stamp());
+    tellNote("design-saved", { since });
     /* typed on while it went: that stays his unsaved work */
     const still = draftRef.current === d;
     const was = kept.config.pageBackground;
     let shows = sent.config.pageBackground;
     if (!sent.waits && JSON.stringify(was) !== JSON.stringify(shows)) swapBackground(was, shows);
-    if (sent.waits) tell(sent.waits === "gone" ? "background-gone" : isOpen || sent.waits === "later" ? `background-${sent.waits}` : `media-${sent.waits}`);
+    if (sent.waits) tellNote(sent.waits === "gone" ? "background-gone" : isOpen || sent.waits === "later" ? `background-${sent.waits}` : `media-${sent.waits}`);
     /* his plan has no background video: the store kept its own */
     const own = kindNow("design")?.config?.pageBackground;
     if ((r.data.held as { backgroundVideo?: unknown } | undefined)?.backgroundVideo && own) {
       swapBackground(shows, own);
       shows = own;
-      tell("plan-video");
+      tellNote("plan-video");
       void import("../planClient").then((m) => m.refreshPlan());
     }
     if (d.pages) pagesSavedNow(before);

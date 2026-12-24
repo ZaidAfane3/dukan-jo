@@ -19,8 +19,7 @@ import { useSaveState } from "./StatefulButton";
      <form ref={form.hold} …> … <SaveBtn state={form.state}>    // nothing can be typed while it saves or closes
 
    A form that stays open after its save leaves `ref={form.hold}` out and compares what is typed with what was sent, so
-   words typed meanwhile stay and count as unsaved. One saved with the account's own saves (localStorage, serverSync.ts)
-   uses useSendSave.ts instead. */
+   words typed meanwhile stay and count as unsaved. */
 
 const kept = (r: unknown) => {
   const a = r as { ok?: unknown; status?: unknown } | null | undefined;

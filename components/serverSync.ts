@@ -21,7 +21,6 @@ import { fitList, LIST_KEYS, listMarks, marksOf, mergeList, textMark, VALUE_MAX,
 import { accountHeader, leaveUnasked, lostSession, renameKept, sendAgain, stopped, stopSending } from "./session";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
-import { changeNotKept } from "./undo";
 import { forgetNotSaved, noteGone, noteNotSaved, notePutBack, noteSaved, stamp } from "./notSaved";
 import { browserOnlyKey } from "./browserKeys";
 
@@ -393,22 +392,6 @@ const nothingWaits = () => {
   if (!pending.size && !onTheWay.size && !marks.size) waiting(false);
 };
 
-/** What the server said was missing the last time it refused a save as "not-ready" (app/api/store PUT: `missing`, and
-    `why`: components/sellWhy.ts), read by SaveNotice.tsx when SAVE_REFUSED says "not-ready", to name exactly what this
-    store is missing. Raw as the server sent it: the reader cleans it (sellWhy.ts cleanWhy). */
-let notReadyReason: { missing: unknown; why: unknown } = { missing: null, why: null };
-export const lastNotReady = () => notReadyReason;
-/** Says it: his design was not kept, because the store is missing this */
-export const tellNotReady = (missing: unknown, why: unknown) => {
-  notReadyReason = { missing, why };
-  refused("not-ready");
-};
-
-/** Fired on window when a theme was not put on the store because it is a paid one this store has not bought: the server
-    refused it, or the page (the designer, My themes) stopped it before sending anything; detail is the theme's id.
-    SaveNotice.tsx says so, with a way to buy it. */
-export const THEME_NOT_BOUGHT = "bastah-theme-not-bought";
-
 /* The keys a page could not keep here for want of room, and when: a Save pressed with one says it was not saved */
 const failedWrites = new Map<string, number>();
 const justFailed = (k?: string) => [...failedWrites].some(([x, at]) => (k === undefined || x === k) && Date.now() - at < 1_000);
@@ -418,7 +401,6 @@ let toldFull = 0;
 export function storageFull(key: string) {
   if (typeof window === "undefined") return;
   failedWrites.set(key, Date.now());
-  changeNotKept();
   noteNotSaved("too-big", key);
   if (Date.now() - toldFull < 1_000) return;
   toldFull = Date.now();

@@ -1,10 +1,9 @@
 import { onAccountChange } from "./accountChange";
-import { noteSaved, stamp } from "./notSaved";
 import type { Lang } from "./content";
 import { demoSeed } from "./demoData";
 import { demoActive, isOwnCopy, signedInAs } from "./demoSandbox";
 import { merchantCall, onServer, type Said } from "./merchantApi";
-import { lostSession } from "./session";
+import { lostSession, tellNote } from "./session";
 import { FREE_THEME_IDS } from "./platformDefaults";
 import { refreshPublicSettings } from "./platformPublic";
 import { THEME_PRICES } from "./themePrices";
@@ -408,8 +407,8 @@ async function known(): Promise<boolean> {
 }
 const sendOp = async (op: DesignOp): Promise<Outcome> => {
   const r = await send([op], { mine: designMine(op) });
-  /* a note that a theme was not put on the store is about the one before (notSaved.ts) */
-  if (r.result === "ok") noteSaved(designRule.key, null, stamp());
+  /* a note that a theme was not put on the store is about the one before */
+  if (r.result === "ok") tellNote("design-saved");
   return r;
 };
 /* the design a theme is put on, by its version, and the look put on it */

@@ -14,8 +14,7 @@ import { sendChange } from "./sendChange";
 import { checkImage, type FileKind, type UploadProblem } from "./safe";
 import { isMovablePicture, MEDIA_SIDE, mediaRule, PICTURE_KEYS, swapInSaved, type MediaKind, type PictureLimit } from "./mediaRules";
 import { onServer } from "./merchantApi";
-import { SAVE_REFUSED } from "./serverSync";
-import { accountHeader, lostSession } from "./session";
+import { accountHeader, lostSession, tellNote } from "./session";
 import { decode } from "./designer/image";
 import { staffStorePage } from "./staffStore";
 
@@ -127,16 +126,16 @@ async function send(file: Blob, kind: MediaKind, quiet = false): Promise<Uploade
     return { problem: "refused" };
   }
   if (r.status === 403 && reply?.result === "plan") {
-    window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "plan-video" }));
+    tellNote("plan-video");
     return { problem: "refused" };
   }
   /* what a store may send in one day is used up: its space is not full, tomorrow it can go on */
   if (r.status === 409 && reply?.result === "day") {
-    if (!quiet) window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "media-day" }));
+    if (!quiet) tellNote("media-day");
     return { problem: "day" };
   }
   if (r.status === 409) {
-    if (!quiet) window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "media-full" }));
+    if (!quiet) tellNote("media-full");
     return { problem: "full" };
   }
   if (r.status === 413) return { problem: "size" };
@@ -332,6 +331,6 @@ function withoutBackground(value: string, lost: string): string {
   const d = JSON.parse(value) as { pageBackground?: { kind?: string; media?: string } };
   const bg = d.pageBackground;
   if (!bg || bg.media !== lost) return value;
-  if (bg.kind !== "none") window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "background-gone" }));
+  if (bg.kind !== "none") tellNote("background-gone");
   return JSON.stringify({ ...d, pageBackground: { ...bg, kind: "none", media: "", name: "", size: 0, was: undefined } });
 }

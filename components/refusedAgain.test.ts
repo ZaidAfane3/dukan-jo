@@ -157,7 +157,7 @@ describe("the forms that send one change (store/memory.ts)", () => {
     expect(code.indexOf('offer("saved"')).toBeGreaterThan(code.indexOf('if (o.result !== "ok") return o;'));
     expect(code).toMatch(/\{why && <p role="alert"[^>]*>\{why\}/);
     expect(code).toContain("useLeaveGuard(!form.saved && key(d) !== key(from), form.busy || removing)");
-    expect(code).not.toMatch(/useSendSave|sendNow/);
+    expect(code).not.toMatch(/sendNow/);
   });
   /* the button never says "Saved", nothing closes and no Undo is offered before the answer is "ok"; why it is not is said
      on the form, and leaving asks while what is typed is not what is saved */
@@ -173,6 +173,6 @@ describe("the forms that send one change (store/memory.ts)", () => {
     expect(code.slice(at[2])).toContain("offerUndo({");
     expect(code).toMatch(shown);
     expect(code).toContain(leaving);
-    expect(code).not.toMatch(/useSendSave|sendNow/);
+    expect(code).not.toMatch(/sendNow/);
   });
 });

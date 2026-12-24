@@ -577,7 +577,7 @@ describe("a change", () => {
     expect(await change("invoice", inv, { ...inv, watermarkImage: `/media/${"b".repeat(24)}` })).toEqual({ ...KEPT, gone: ["pic1"] });
     await settle();
     win.removeEventListener(NOTE, hear);
-    expect(said).toEqual(["picture-gone"]);
+    expect(said).toEqual([{ what: "picture-gone" }]);
     expect(media.forgotten).toEqual([["pic1"]]);
   });
 });

@@ -19,7 +19,7 @@ beforeEach(() => {
   here.file = undefined;
   here.state = "gone";
   said.length = 0;
-  vi.stubGlobal("window", { dispatchEvent: (e: CustomEvent) => said.push(e.detail), location: { pathname: "/design", search: "" } });
+  vi.stubGlobal("window", { dispatchEvent: (e: CustomEvent) => said.push(e.detail.what), location: { pathname: "/design", search: "" } });
 });
 afterEach(() => {
   vi.unstubAllGlobals();

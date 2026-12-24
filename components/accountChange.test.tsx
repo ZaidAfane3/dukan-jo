@@ -44,7 +44,7 @@ const bell = await import("./notifications");
 const { refreshProofs, useProofs } = await import("./proofStatus");
 const { notBought, refreshThemeAccess } = await import("./themes");
 const { keepPicture } = await import("./media");
-const { SAVE_REFUSED } = await import("./serverSync");
+const { NOTE } = await import("./session");
 installAccounts();
 
 const A = "a@x.com";
@@ -143,8 +143,8 @@ describe("another account on the same tab", () => {
   it("the same picture is sent again for B, never given A's address", async () => {
     const pic = `data:image/png;base64,${"A".repeat(40)}`;
     const shown: unknown[] = [];
-    const on = (e: Event) => shown.push((e as CustomEvent).detail);
-    window.addEventListener(SAVE_REFUSED, on);
+    const on = (e: Event) => shown.push((e as CustomEvent).detail.what);
+    window.addEventListener(NOTE, on);
     vi.spyOn(await import("./safe"), "checkImage").mockResolvedValue({ kind: "gif", animated: true } as never);
     answers["/api/media"] = () => json({ result: "ok", url: "/media/of-a" });
     const first = await keepPicture(pic, "product");
@@ -160,6 +160,6 @@ describe("another account on the same tab", () => {
     answers["/api/media"] = () => json({ result: "full" }, 409);
     expect(await keepPicture(pic, "product")).toBe(pic);
     expect(shown).toEqual(["media-day", "media-full"]);
-    window.removeEventListener(SAVE_REFUSED, on);
+    window.removeEventListener(NOTE, on);
   });
 });

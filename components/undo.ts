@@ -80,31 +80,10 @@ const fresh = () => {
     Answers its id (for undoShowing and hideUndo). */
 export function offerUndo(o: UndoOffer): number {
   const e: Entry = { ...o, id: ++seq, at: Date.now() };
-  /* the change could not even be kept in this browser: nothing was saved, so nothing says it was */
-  if (!o.onSettle && Date.now() - notKeptAt < SAME_PRESS) return e.id;
   stack = [...fresh(), e].slice(-UNDO_KEEP);
   settle(state.toast);
   emit({ toast: e, note: null });
   return e.id;
-}
-
-/* a page offers its undo in the same press as the change and its save: this long apart at most */
-const SAME_PRESS = 300;
-/* the undos offered in the press at `at` go, with their "Saved" */
-const dropPress = (at: number) => {
-  const gone = (e: Entry) => !e.onSettle && !e.undoing && Math.abs(at - e.at) < SAME_PRESS;
-  stack = stack.filter((e) => !gone(e));
-  if (state.toast && gone(state.toast)) emit({ toast: null });
-};
-/** The server refused for good what was saved in the press at `at` (useSendSave.ts): nothing says it was saved */
-export const changeRefused = (at: number) => dropPress(at);
-
-let notKeptAt = 0;
-/** This browser had no room to keep a change (serverSync.ts storageFull): the undo a page offered for it in the same
-    press goes, with its "Saved" */
-export function changeNotKept() {
-  notKeptAt = Date.now();
-  dropPress(notKeptAt);
 }
 
 /** Whether the toast of this offer still shows (its countdown not over, not closed, not undone or replaced) */
@@ -221,91 +200,9 @@ const subscribe = (l: () => void) => {
 const empty: State = { toast: null, note: null };
 export const useUndo = (): State => useSyncExternalStore(subscribe, () => state, () => empty);
 
-/* ---------------- lists ---------------- */
-
 /** A value written the same way whatever the order of its keys, to tell whether a saved item changed */
 export const sameJson = (v: unknown): string =>
   JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
-
-/** The undo of a change to a list kept by a page: every item the change added, removed or changed goes back to how it
-    was in `before`, and every other item stays as it is now. It does nothing (and answers false) when one of those items
-    changed since (`now()` no longer has it as `after` left it). `put` saves the list the way the page saves any change. */
-export function listUndo<T, K extends string | number>(o: { before: T[]; after: T[]; key: (x: T) => K; now: () => T[]; put: (list: T[]) => void }): () => boolean {
-  const { before, after, key } = o;
-  const was = new Map(before.map((x) => [key(x), x] as const));
-  const became = new Map(after.map((x) => [key(x), x] as const));
-  const touched = [...new Set([...was.keys(), ...became.keys()])].filter((k) => {
-    const a = was.get(k);
-    const b = became.get(k);
-    return !a || !b || sameJson(a) !== sameJson(b);
-  });
-  return () => {
-    const cur = o.now();
-    const curBy = new Map(cur.map((x) => [key(x), x] as const));
-    for (const k of touched) {
-      const c = curBy.get(k);
-      const b = became.get(k);
-      if (!c !== !b || (c && b && sameJson(c) !== sameJson(b))) return false;
-    }
-    const gone = new Set(touched.filter((k) => !was.has(k)));
-    let next = cur.filter((x) => !gone.has(key(x))).map((x) => (touched.includes(key(x)) && was.has(key(x)) ? (was.get(key(x)) as T) : x));
-    /* the ones the change took out come back where they were */
-    before.forEach((x, i) => {
-      const k = key(x);
-      if (touched.includes(k) && !curBy.has(k)) next = [...next.slice(0, i), x, ...next.slice(i)];
-    });
-    o.put(next);
-    return true;
-  };
-}
-
-/** The undo of a saved value (a settings form, a switch): `put` saves `before` again the way the page saves it, unless
-    the value changed since (`now()` is no longer `after`). Null when the save changed nothing (no undo is offered). */
-export function valueUndo<T>(o: { before: T; after: T; now: () => T; put: (v: T) => void | boolean }): (() => boolean) | null {
-  const after = sameJson(o.after);
-  if (sameJson(o.before) === after) return null;
-  return () => {
-    if (sameJson(o.now()) !== after) return false;
-    return o.put(o.before) !== false;
-  };
-}
-
-/** What this browser's storage holds under each key (null: nothing), for storageUndo */
-export function snapshot(keys: string[]): Record<string, string | null> {
-  const out: Record<string, string | null> = {};
-  for (const k of keys) {
-    try {
-      out[k] = localStorage.getItem(k);
-    } catch {
-      out[k] = null;
-    }
-  }
-  return out;
-}
-
-/** The undo of a change a page saved straight into this browser's storage (several keys at once, as My themes does): every
-    key goes back to what it held `before`, unless one of them changed since the change (`after`). `then` lets the page
-    show it again. Null when the change wrote nothing. */
-export function storageUndo(before: Record<string, string | null>, after: Record<string, string | null>, then?: () => void): (() => boolean) | null {
-  const keys = Object.keys(before);
-  if (keys.every((k) => before[k] === after[k])) return null;
-  return () => {
-    const now = snapshot(keys);
-    if (keys.some((k) => now[k] !== after[k])) return false;
-    try {
-      for (const k of keys) {
-        if (before[k] === after[k]) continue;
-        const v = before[k];
-        if (v === null) localStorage.removeItem(k);
-        else localStorage.setItem(k, v);
-      }
-    } catch {
-      return false;
-    }
-    then?.();
-    return true;
-  };
-}
 
 /* ---------------- words ---------------- */
 

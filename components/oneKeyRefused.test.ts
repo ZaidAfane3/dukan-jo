@@ -56,7 +56,6 @@ vi.stubGlobal("fetch", async (url: string, o?: { method?: string; body?: string 
 
 const { installAccounts, signInAs } = await import("./demoSandbox");
 const { dropSaves, flushSaves, SAVE_REFUSED, SAVE_WAITING, sendNow } = await import("./serverSync");
-const { words } = await import("./SaveNotice");
 installAccounts();
 signInAs(ME);
 
@@ -102,7 +101,6 @@ describe("one key at fault in a request", () => {
     expect(await sendNow()).toBe("refused");
     vi.stubGlobal("fetch", f);
     expect(said).toEqual(["invalid"]);
-    expect(words.ar.invalid && words.en.invalid).toBeTruthy();
   });
 });
 

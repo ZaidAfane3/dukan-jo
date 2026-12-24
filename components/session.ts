@@ -59,10 +59,27 @@ export const maySend = (): boolean => !stopped() && gate();
     hold the leave (components/Support.tsx drafts) */
 export const leaveUnasked = (): boolean => over;
 
-/** Fired on window for what no form can say, since it is learnt after the form's own answer (SaveNotice.tsx); detail is
-    which: a picture he saved is no longer on the server */
+/* What is said beside the form (SaveNotice.tsx): learnt after its answer, or with its own way out (a theme to buy, a plan to
+   ask for). "design-saved" says nothing: it takes away what was said of the design before this Save. */
 export const NOTE = "bastah-note";
-export const tellNote = (what: "picture-gone") => window.dispatchEvent(new CustomEvent(NOTE, { detail: what }));
+export type Note =
+  | "picture-gone"
+  | "theme-not-bought"
+  | "not-ready"
+  | "design-too-big"
+  | "media-day"
+  | "media-full"
+  | "background-gone"
+  | "background-day"
+  | "background-full"
+  | "background-later"
+  | "plan-next"
+  | "plan-video"
+  | "design-saved";
+/** `theme`: the one he has not bought. `missing`, `why`: what the store that can't open needs (the server's answer). `since`:
+    when the Save that was kept began. */
+export type Told = { what: Note; theme?: string; missing?: unknown; why?: unknown; since?: number };
+export const tellNote = (what: Note, about: Omit<Told, "what"> = {}) => window.dispatchEvent(new CustomEvent<Told>(NOTE, { detail: { what, ...about } }));
 
 /* ---------------- the account's email changed ----------------
    What this browser keeps for an account is named after its email. Left under the old one nothing would read it again, and

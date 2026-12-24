@@ -41,7 +41,7 @@ import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
 import { dropUndos, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { leaveFirst, useLeaveGuard } from "./leaveGuard";
-import { SAVE_REFUSED } from "./serverSync";
+import { tellNote } from "./session";
 import { StatefulButton } from "./StatefulButton";
 import { useBoxErrors, useSaid, useSending } from "./useSending";
 import { Skeleton } from "./Skeleton";
@@ -449,7 +449,7 @@ export function Discounts() {
   /* kept switched off, as his plan has no next-order code: the note says so (SaveNotice.tsx), with the way to ask for it */
   const heldOff = (o: Outcome) => {
     if (o.result !== "ok" || o.data.planHeld !== "nextOrder") return false;
-    window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: "plan-next" }));
+    tellNote("plan-next");
     void refreshPlan();
     return true;
   };
