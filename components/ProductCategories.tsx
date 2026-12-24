@@ -155,14 +155,6 @@ export function rebaseCategoryRows(rows: Row[], start: CategoryItem[], fresh: Ca
   return out;
 }
 
-function readKey(key: string): unknown {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw === null ? null : (JSON.parse(raw) as unknown);
-  } catch {
-    return null;
-  }
-}
 /** What his discounts lose when the categories window deletes categories, said in one sentence ("" when none): each
     discount on categories that loses one of its categories. They have to be known (store/memory.ts ready). */
 export function discountsLosing(r: CategoryRenames, lang: Lang): string {

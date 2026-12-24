@@ -16,7 +16,6 @@ import { useSending } from "./useSending";
 import { cleanOrder, parseList } from "./records";
 import { demoActive } from "./demoSandbox";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
-import { arCount } from "./arCount";
 import { dayNumberOfKey, dayNumberStart, yearEnd, storeToday, dateText, dayRangeText, agoText } from "./jordanTime";
 import { firstSale, fromFils, orderAt, sharesOf, toFils } from "./storeNumbers";
 import { noPaymentsText, rowsCutText, walletPeriod, walletRow, type WalletTab as Tab } from "./walletRows";
@@ -30,7 +29,7 @@ import { orderStatusName } from "./ordersContent";
 import { BASTAH_B } from "./bastahLogoArt";
 import { DateRangePicker } from "./dash/DatePicker";
 import { levelOf, deliveredText, ordersText, thresholdsOf, type WalletData, type WalletPay } from "./bastahCard";
-import { growIn, Icon, Line, money, reduced, shrinkOut, TICK, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
+import { growIn, Icon, Line, reduced, shrinkOut, TICK, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
 import "./wallet.css";
 import { EmptyState } from "./dash/EmptyState";
 import { Jod } from "./Jod";
@@ -83,8 +82,6 @@ function periodOf(per: Per, range: Range, today: string) {
   if (range) return { from: range.from, to: range.to, kind: range.from === range.to ? (range.from === today ? ("day" as const) : ("date" as const)) : ("range" as const) };
   return per === "day" ? { from: today, to: today, kind: "day" as const } : { from: monthStart(today), to: today, kind: "month" as const };
 }
-/* a Jordan day ("2026-12-12") written in the page's language; noon UTC keeps it on its own day */
-const dayDate = (iso: string) => new Date(`${iso}T12:00:00Z`);
 
 /* ---------- the store's card (the CSS-drawn brushed metal; never moves, only its shine follows the cursor) ---------- */
 const BRUSH = `url("data:image/svg+xml,${encodeURIComponent(
