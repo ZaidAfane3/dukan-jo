@@ -1,6 +1,6 @@
 /* The return page a paused store still opens, and the names the /return page takes (app/return, PausedReturns.tsx) */
 import type { ReactElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import robots from "@/app/robots";
 import type { PublicStoreOpen } from "./publicStore";
@@ -38,8 +38,11 @@ describe("a paused store", () => {
     expect(html).not.toContain("العربية");
     expect(draw(<PausedReturns store={store} />)).toContain("المتجر مغلق مؤقتًا");
   });
-  it("still shows only the maintenance page when nothing was asked", () => {
+  it("still shows only the maintenance page when nothing was asked", async () => {
     expect(draw(<PublicStore store={paused} />)).not.toContain("--sf-primary");
-    expect(draw(<PublicStore store={paused} returns={store} />)).toContain("المتجر مغلق مؤقتًا");
+    /* (its return page is code of its own, so the drawing waits for it, as the server does) */
+    const page = await renderToReadableStream(<PrefsProvider><PublicStore store={paused} returns={store} /></PrefsProvider>);
+    await page.allReady;
+    expect(await new Response(page).text()).toContain("المتجر مغلق مؤقتًا");
   });
 });

@@ -38,7 +38,8 @@ import { ARCHIVE_BATCH, archivedAtOnce, archiveInBatches, inArchive, type Archiv
 import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayMark, StagePill, Toasts, TwoTone, canMove, dialOf, keyOf, nextStage, placeOf, useToasts, type ConfirmAsk, Money } from "./OrderBoard";
 import { PayReceived, orderNow, sendPaid } from "./OrderPaid";
 import { whyRefused } from "./whyRefused";
-import { itemsText, shortText, undoShortText, stockLines, sumLines, type StockLine } from "./orderStock";
+import { itemsText, shortText, undoShortText, stockLines } from "./orderStock";
+import { sumLines, type StockLine } from "./stockLines";
 import { dismissToast, toast as showToast } from "./dash/Toast";
 import "./orders.css";
 import { useDemo } from "./demoSandbox";

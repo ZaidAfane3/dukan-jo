@@ -15,7 +15,8 @@ import { usePublicSettings } from "./platformPublic";
 import { signInAddress } from "./safe";
 import { useLeaveGuard } from "./leaveGuard";
 import { Skeleton } from "./Skeleton";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { useSaveState } from "./saveState";
+import { StatefulButton } from "./StatefulButton";
 
 /* «اربط نطاقك الخاص» / "Connect your own domain" (owner, 16 Dec 2026), the Store link page's card under the free address
    (StoreLink.tsx). A merchant who already owns a domain types it (example.com), adds the records shown here where he

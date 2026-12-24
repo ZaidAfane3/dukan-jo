@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const now = vi.hoisted(() => ({ state: "idle" }));
-vi.mock("./StatefulButton", async (real) => ({ ...(await real<typeof import("./StatefulButton")>()), useSaveState: () => ({ state: now.state, start() {}, finish() {}, reset() {}, afterSaved() {} }) }));
+vi.mock("./saveState", async (real) => ({ ...(await real<typeof import("./saveState")>()), useSaveState: () => ({ state: now.state, start() {}, finish() {}, reset() {}, afterSaved() {} }) }));
 vi.mock("./Prefs", async (real) => ({ ...(await real<typeof import("./Prefs")>()), usePrefs: () => ({ lang: "en", t: {} }) }));
 import { ContactReplyDialog, OrderMessageDialog } from "./CustomerMail";
 

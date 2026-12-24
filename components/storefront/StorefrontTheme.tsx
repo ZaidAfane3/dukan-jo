@@ -4,7 +4,7 @@ import { pageLocal } from "../pageStorage";
 import { KeyArrow, StoreMissingArt } from "../StoreMissingArt";
 import { sendChange } from "../sendChange";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
 import { KindFailed } from "../store/words";
 import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, samplePageId, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
@@ -39,7 +39,9 @@ import { latin } from "../digits";
 import { hasArabic } from "../safe";
 import { useSpots } from "./spotSignal";
 import { richPlain } from "../richDoc";
-import { AccountButton, AccountButtonLook, AccountView, accountTabOf, type AccountTab } from "./ShopperAccount";
+import { AccountButton, AccountButtonLook, AccountLoading, accountTabOf, type AccountTab } from "./ShopperAccount";
+/* the shopper's pages, once he opens one */
+const AccountView = lazy(() => import("./ShopperPages").then((m) => ({ default: m.AccountView })));
 /* the report form loads after the page, only in the browser: a visitor sees the store first (the cart stays: the
    sections use it too) */
 const ReportStore = dynamic(() => import("./ReportStore").then((m) => m.ReportStore), { ssr: false });
@@ -2268,7 +2270,9 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
       {!design && interactive && <CartPanel catList={data.catList} onFree={quick ? undefined : setCartFree} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} basketAsked={basketAsked} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(from, ordered) => (from === "quick" ? setQuick((m) => (m ? {} : m)) : setQtyMap((m) => withoutOrdered(m, ordered)))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": `${headH}px` } as React.CSSProperties) : {}) }}>
         {acct && routed && visitor ? (
-          <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} slug={visitor.setup.slug} policy={returnPolicy} onTab={openAccount} onClose={closeAccount} />
+          <Suspense fallback={<AccountLoading lang={lang} compact={compact} />}>
+            <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} slug={visitor.setup.slug} policy={returnPolicy} onTab={openAccount} onClose={closeAccount} />
+          </Suspense>
         ) : shownProduct ? (
           <>
           {sampleProduct && (

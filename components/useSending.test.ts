@@ -40,7 +40,7 @@ const react = vi.hoisted(() => {
   };
 });
 vi.mock("react", async (real) => ({ ...(await real<object>()), ...react.hooks }));
-vi.mock("./StatefulButton", () => ({
+vi.mock("./saveState", () => ({
   useSaveState: () => {
     const [state, setState] = react.hooks.useState("idle");
     const closing = react.hooks.useRef(null);

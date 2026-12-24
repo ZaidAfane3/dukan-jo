@@ -16,7 +16,7 @@ import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { fromJordanBox, toJordanBox, agoOf } from "@/components/jordanTime";
 import { WhenBox } from "@/components/diwan/WhenBox";
 import { DeletedMeanwhile, saveFail, saveFailWords } from "@/components/diwan/saveFail";
-import { useSaveState } from "@/components/StatefulButton";
+import { useSaveState } from "@/components/saveState";
 import { AnnouncementsSkeleton } from "@/components/diwan/skeletons";
 import { STAFF_TEXT } from "@/components/limits";
 

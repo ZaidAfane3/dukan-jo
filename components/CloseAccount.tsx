@@ -12,7 +12,8 @@ import { pushNotification } from "./notifications";
 import { usePrefs } from "./Prefs";
 import { useLeaveGuard } from "./leaveGuard";
 import { useSaveHold } from "./saveHold";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { useSaveState } from "./saveState";
+import { StatefulButton } from "./StatefulButton";
 import { CodeInput } from "./TwoStepSettings";
 
 /* "Close my account", on the settings page. The privacy policy and the terms (legalContent.ts) say a merchant can ask

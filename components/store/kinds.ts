@@ -1,5 +1,5 @@
 import { MAINTENANCE_KEY, maintenanceText } from "../maintenance";
-import { INVOICE_KEY, type InvoiceSettings } from "../ordersContent";
+import { INVOICE_KEY, type InvoiceSettings } from "../orderKeys";
 import { ORDER_NUMBER_KEY } from "../orderNumbers";
 import { PRODUCT_LAST_ID } from "../productIds";
 import { cleanInvoice, cleanReminder, money, recordId, type Coupon, type Product, type Reminder } from "../records";

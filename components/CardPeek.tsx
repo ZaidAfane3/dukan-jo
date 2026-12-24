@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Lang } from "./content";
-import { focusStyle, type Focus } from "./FocusPicker";
+import { focusStyle, type Focus } from "./pictureFocus";
 import { moneyText } from "./moneyText";
 import { productsCopy } from "./productsContent";
 import { noPhotoHue, ProductPhoto, StoreToneContext } from "./storefront/NoPhoto";
