@@ -16,11 +16,11 @@ import { usePrefs } from "./Prefs";
 import { shipCityShown, shipServes, shipWords, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
 import { storeUrl } from "./siteAddress";
 import { DashSkeleton } from "./DashSkeleton";
-import { withFields } from "./store/apply";
+import { onTop, withFields } from "./store/apply";
 import type { Outcome } from "./store/backend";
 import type { Fields } from "./store/kinds";
 import { change, kindNow, send, useKind } from "./store/memory";
-import { linkOp, STEP, stepOp, type SetupValue } from "./store/setup";
+import { deliveryOnTop, linkOp, STEP, stepOp, type SetupValue } from "./store/setup";
 import { KindFailed, notKept } from "./store/words";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
 import { pushNotification } from "./notifications";
@@ -403,6 +403,14 @@ function IdentityStep({ store, onSave }: StepProps) {
     logoNow.current = logo;
   }, [logo]);
 
+  /* after his Save: the saved values, or newer ones with what he changed on top */
+  useEffect(() => {
+    setName(store.name);
+    setDescriptions({ ar: store.description, en: store.descriptionEn });
+    setLogo(store.logo);
+    setColor(store.color);
+    setHex(store.color.toUpperCase());
+  }, [store]);
   /* Free preview URLs that were never saved when the step closes (its undo goes first: it needs them) */
   useEffect(() => {
     const urls = created.current;
@@ -794,7 +802,7 @@ function ServiceStep({ store, onSave }: StepProps) {
       setWaField(registered ? "" : shownMobile(store.phone));
       setCallSame(true);
       setCallField("");
-      setOpened(JSON.stringify([registered !== "", registered ? "" : shownMobile(store.phone), true, ""]));
+      setOpened((o) => o || JSON.stringify([registered !== "", registered ? "" : shownMobile(store.phone), true, ""]));
       return;
     }
     /* reopening a saved step: show what he chose */
@@ -805,7 +813,7 @@ function ServiceStep({ store, onSave }: StepProps) {
     setWaField(same ? "" : w);
     setCallSame(p !== "" && p === w);
     setCallField(p !== "" && p !== w ? p : "");
-    setOpened(JSON.stringify([same, same ? "" : w, p !== "" && p === w, p !== "" && p !== w ? p : ""]));
+    setOpened((o) => o || JSON.stringify([same, same ? "" : w, p !== "" && p === w, p !== "" && p !== w ? p : ""]));
   }, [store.phone, store.whatsapp]);
 
   const hasAccount = account !== "";
@@ -1502,6 +1510,22 @@ function ShippingStep({ store, onSave }: StepProps) {
   /* what customers pay for delivery: the same field, limit and saved value as the Delivery page (0 is free) */
   const [fee, setFee] = useState(own?.fee !== undefined ? String(own.fee) : "");
   const [cities, setCities] = useState<string[]>(savedCities(own?.cities)); /* none picked until he picks (owner, 18 Dec 2026) */
+  /* after his Save: the saved values, or newer ones with what he changed on top */
+  useEffect(() => {
+    const s = store.shipping;
+    const own = s?.mode === "own" ? s : null;
+    setMode(s?.mode ?? null);
+    if (store.pays) setPays(store.pays);
+    setCity(inLang(s?.city ?? "", { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang));
+    setAddress(s?.address ?? "");
+    if (!own) return;
+    setKind(own.kind);
+    setName(own.name);
+    setPhone(shownMobile(own.phone));
+    setFee(own.fee !== undefined ? String(own.fee) : "");
+    setCities(savedCities(own.cities));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the language alone is followed below
+  }, [store]);
   /* the proofs go to Bastah's server as soon as they are picked (components/partnerProofs.tsx) */
   const { proofs, error, busy, ready: proofsReady, unread: proofsUnread, retry: retryProofs, sends: proofsSent, add: addProofs, remove: removeProof, keep: keepProofs } = usePartnerProofs(own?.proofs ?? [], s, lang);
   const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; pays?: string; proof?: string }>({});
@@ -1951,8 +1975,8 @@ function SetupTasks({ now }: { now: SetupValue }) {
 
   const [here, setHere] = useState<Here>({ logo: null, proofs: [] });
   const [view, setView] = useState<number | null>(() => firstOpen(done));
-  /* the setup as the open task's form started from it (what he types stays when it is changed elsewhere meanwhile), and as
-     its next Save goes from it */
+  /* the setup as the open task's form shows it (what he types stays when it is changed elsewhere meanwhile, and newer
+     values come in after his Save met them), and as its next Save goes from it */
   const [opened, setOpened] = useState(now);
   const saw = useRef(now);
   /* the open task's Save button (StepSave above), and why its last Save was not kept */
@@ -2014,13 +2038,19 @@ function SetupTasks({ now }: { now: SetupValue }) {
 
   const finish = async (index: number, patch: Partial<Store>, then?: () => boolean): Promise<Outcome | undefined> => {
     const was = saw.current;
+    const mine = withFields("setup", was, fieldsOf(patch));
     let r: Outcome | undefined;
     setWhy("");
     const ok = await stepSave.run(async () => {
       const step = ({ [STEP.store]: 1, [STEP.contact]: 2, [STEP.delivery]: 5 } as const)[index];
-      r = await (index === STEP.link ? send([linkOp(was.slug, patch.slug ?? "")]) : change("setup", was, withFields("setup", was, fieldsOf(patch)), step ? { also: [stepOp(step)] } : {}));
-      /* kept, or changed elsewhere: his next Save goes from what is there now */
-      if (r.result === "ok" || r.result === "changed") saw.current = kindNow("setup") ?? was;
+      r = await (index === STEP.link ? send([linkOp(was.slug, patch.slug ?? "")]) : change("setup", was, mine, step ? { also: [stepOp(step)] } : {}));
+      /* kept, or changed elsewhere: his next Save goes from what is there now, and the step shows it with what he changed */
+      if (r.result === "ok" || r.result === "changed") {
+        const there = kindNow("setup") ?? was;
+        saw.current = there;
+        setOpened({ ...onTop("setup", was, mine, there), delivery: deliveryOnTop(was.delivery, mine.delivery, there.delivery) });
+        setHere((x) => ({ logo: patch.logo ?? x.logo, proofs: patch.shipping?.proofs ?? x.proofs }));
+      }
       if (r.result !== "ok") return false;
       return !then || (then() && (await sendNow()) === "ok");
     });
@@ -2032,7 +2062,6 @@ function SetupTasks({ now }: { now: SetupValue }) {
     }
     if (!ok) return r;
     pushNotification("taskDone", { task: String(index) });
-    setHere((x) => ({ logo: patch.logo ?? x.logo, proofs: patch.shipping?.proofs ?? x.proofs }));
     /* its form closes once its button says "Saved" */
     setTimeout(() => {
       if (viewNow.current !== index) return;
@@ -2050,7 +2079,7 @@ function SetupTasks({ now }: { now: SetupValue }) {
   const sell = useSellReady({ proof: true });
   const over = doneCount >= TOTAL_TASKS && !!slug && !(sell.read && !sell.ok) && view === null;
 
-  /* the steps copy it into their own state once, as they open */
+  /* the steps copy it into their own state as they open, and again after a Save */
   const store = useMemo(() => storeOf(opened, here), [opened, here]);
   const stepBody = (i: number) =>
     i === 0 ? <IdentityStep store={store} onSave={(p, then) => finish(0, p, then)} />

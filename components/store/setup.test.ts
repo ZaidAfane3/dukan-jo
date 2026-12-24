@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { KINDS, readKind } from "./kinds";
 import { readOp } from "./ops";
-import { flatSetup, linkOp, STEP, stepOp, withStep } from "./setup";
+import { deliveryOnTop, flatSetup, linkOp, STEP, stepOp, withStep } from "./setup";
 
 const { read, write } = KINDS.setup;
 const saved = (o: object) => write(read(o));
@@ -43,5 +43,23 @@ describe("what a page may send", () => {
     const set = (to: object) => readOp({ op: "set", kind: "setup", id: "main", was: Object.fromEntries(Object.keys(to).map((k) => [k, ""])), set: to });
     expect(set({ name: "Green" })).toBeTruthy();
     expect([set({ slug: "green" }), set({ done: [true] }), set({ pickup: true }), set({ shipping: null })]).toEqual([null, null, null, null]);
+  });
+});
+
+describe("the delivery changed on two devices (deliveryOnTop)", () => {
+  const own = { mode: "own" as const, kind: 1, name: "Sami", phone: "+962791234567", city: "Amman", address: "Street 1", fee: 2, cities: ["Amman"] };
+  const seen = { mode: "seen" as const, kind: 0, name: "Bastah Ship", phone: "", city: "Amman", address: "Street 1" };
+  const at = (shipping: typeof own | typeof seen | null, pickup = false) => ({ pickup, shipping });
+
+  it("each part: his where he changed it, the newer one elsewhere", () => {
+    expect(deliveryOnTop(at(own), at({ ...own, fee: 3 }), at({ ...own, name: "Rami", cities: ["Irbid"] }, true))).toEqual(at({ ...own, fee: 3, name: "Rami", cities: ["Irbid"] }, true));
+    expect(deliveryOnTop(at(own, true), at(own, false), at({ ...own, fee: 9 }, true))).toEqual(at({ ...own, fee: 9 }, false));
+    expect(deliveryOnTop(at(own), at(own), at(null, true))).toEqual(at(null, true));
+  });
+  it("another way of delivering keeps its own fields together; the pickup place is the newer one", () => {
+    const moved = { ...seen, address: "Street 9" };
+    expect(deliveryOnTop(at(seen), at(own), at(moved))).toEqual(at({ ...own, address: "Street 9" }));
+    expect(deliveryOnTop(at(own), at({ ...own, fee: 3 }), at(moved))).toEqual(at({ ...own, fee: 3, address: "Street 9" }));
+    expect(deliveryOnTop(at(null), at(own), at(seen))).toEqual(at(own));
   });
 });

@@ -1340,10 +1340,11 @@ export function Orders() {
   const rule = !setting.on ? "" : setting.hours > 0 ? b.ruleAuto(whenWords(setting.hours)) : b.ruleManual;
 
   const invoiceKind = useKind("invoice");
-  const setup = useKind("setup").value;
-  /* the manual order panel's lists, read when it opens: his products, his own delivery's cities and fee */
+  const { value: setup, state: setupRead } = useKind("setup");
+  /* the manual order panel's lists, read when it opens: his products, his own delivery's cities and fee. It fills its
+     fee once, so it waits for the setup */
   const manual = useMemo(() => {
-    if (!creating) return null;
+    if (!creating || setupRead === "loading") return null;
     const { shipping: ship } = setup.delivery;
     let products: ReturnType<typeof parseList<NonNullable<ReturnType<typeof cleanProduct>>>> = [];
     /* a store registered for sales tax (its invoice settings): each line keeps its product's VAT rate, from Diwan's list
@@ -1365,7 +1366,7 @@ export function Orders() {
       cities: ownCities(ship?.cities),
       fee: typeof ship?.fee === "number" ? ship.fee : null,
     };
-  }, [creating, platform, settingsHeard, invoiceKind, setup]);
+  }, [creating, platform, settingsHeard, invoiceKind, setup, setupRead]);
   /* the panel opens before Bastah's settings came (or the last ask failed): ask again now, so its lines can keep a rate */
   useEffect(() => {
     if (creating && !settingsHeard) void refreshPublicSettings(true);

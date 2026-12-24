@@ -51,7 +51,7 @@ import { dropUndos, listUndo, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
 import { useLeaveGuard } from "./leaveGuard";
-import { pullOnlineKeys, SAVES_CONFIRMED } from "./serverSync";
+import { pullOnlineKeys } from "./serverSync";
 import { StatefulButton } from "./StatefulButton";
 import { useBoxErrors } from "./useSending";
 import { useSendSave } from "./useSendSave";
@@ -678,15 +678,6 @@ export function Products() {
       /* storage unavailable */
     }
   }, [items, ready]);
-
-  /* the server finishes the setup's product step as it keeps the first product: the setup is read again then */
-  useEffect(() => {
-    const onKept = (e: Event) => {
-      if ((e as CustomEvent<string[]>).detail.includes(KEY) && kindNow("setup")?.done[STEP.product] === false) void reload(["setup"]);
-    };
-    window.addEventListener(SAVES_CONFIRMED, onKept);
-    return () => window.removeEventListener(SAVES_CONFIRMED, onKept);
-  }, []);
 
   const test = (k: FilterKey) => (x: Product) => (k === "deleted" ? !!x.deletedAt : !x.deletedAt && matches[k](x));
   const counts = useMemo(() => Object.fromEntries(FILTER_KEYS.map((k) => [k, items.filter(test(k)).length])) as Record<FilterKey, number>, [items]);

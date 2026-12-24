@@ -53,7 +53,7 @@ vi.stubGlobal("fetch", async (url: string, o?: { body?: string }) => {
 const { installAccounts, signInAs } = await import("../demoSandbox");
 installAccounts();
 signInAs("a@x.com");
-const { identityFromDraft, keepWorkAndTheme, setupFrom, setupSent } = await import("./Designer");
+const { draftAfterSave, identityFromDraft, keepWorkAndTheme, setupFrom, setupSent, workLeft } = await import("./Designer");
 const { defaultConfig } = await import("../storefront/config");
 const { kindNow, reload } = await import("../store/memory");
 const { readKind } = await import("../store/kinds");
@@ -129,5 +129,45 @@ describe("a name typed in the designer of a store not live yet", () => {
     keep("Green");
     expect(await setupSent()).toEqual({ result: "changed" });
     expect(saved.name).toBe("Theirs");
+  });
+});
+
+describe("the name and the design saved on a live store, the name still on its way", () => {
+  const DRAFT = "seen-design-draft";
+  const left = () => JSON.parse(localStorage.getItem(DRAFT) ?? "null");
+  const store = (background: string) => ({ config: { ...defaultConfig, theme: { ...defaultConfig.theme, background } }, identity: id(String(saved.name)) });
+  /* the change is on its way, then what the Save does with the draft */
+  const save = () => {
+    keep("Green");
+    draftAfterSave(id("Green"));
+  };
+
+  it("both kept: the draft goes", async () => {
+    save();
+    expect(left().config).toBeUndefined();
+    await setupSent();
+    expect(left()).toBeNull();
+  });
+
+  it("the design refused meanwhile: it stays in the draft when the name is kept", async () => {
+    save();
+    /* as serverSync.ts keepRefusedDesign puts it there */
+    const refused = store("#123456").config;
+    localStorage.setItem(DRAFT, JSON.stringify({ ...left(), config: refused }));
+    await setupSent();
+    expect(saved.name).toBe("Green");
+    expect(left().config).toEqual(refused);
+    expect(workLeft(store("#ffffff"))?.identity.name).toBe("Green");
+  });
+
+  it.each(["lost", "down"] as const)("the page closed before the answer (%s): opened later on the store's design as it is then, with only a name that was not kept", async (how) => {
+    mode = how;
+    save();
+    await setupSent();
+    expect(left()).not.toBeNull();
+    const now = store("#abcdef");
+    const back = workLeft(now);
+    if (how === "lost") return expect([back, left()]).toEqual([null, null]);
+    expect(back).toEqual({ config: now.config, identity: { ...now.identity, name: "Green" } });
   });
 });
