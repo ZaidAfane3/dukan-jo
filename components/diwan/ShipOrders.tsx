@@ -244,7 +244,7 @@ function OrderCard({ o, open, onToggle, onChanged, onStale }: { o: ShipOrder; op
             {/* the merchant's note for the courier, on every pickup of his store (read-only) */}
             {o.store.courierNote && (
               <p dir="auto" className="mt-1 line-clamp-2 text-xs font-semibold text-amber-800 [overflow-wrap:anywhere]">
-                {t("Merchant's note: ", "ملاحظة التاجر: ")}{o.store.courierNote}
+                {t("Merchant's note: ", "ملاحظة التاجر: ")}<bdi>{o.store.courierNote}</bdi>
               </p>
             )}
           </div>

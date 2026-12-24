@@ -22,3 +22,9 @@ describe("the account chip's face over the open menu", () => {
     expect(face).toMatch(/flex-shrink\s*:\s*0/);
   });
 });
+
+describe("the search box on a phone", () => {
+  it("narrows to its row, never wider than the page: a text box's own width would hold it open", () => {
+    expect(css).toMatch(/@media \(max-width: 760px\) \{ \.dk-isb \{[^}]*min-width: 0;/);
+  });
+});

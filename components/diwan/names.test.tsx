@@ -65,6 +65,11 @@ describe("a saved pickup city", () => {
     /* one that is not on the list stays as it was saved */
     expect(await orders("Petra")).toContain(">Petra<");
   });
+  it("the merchant's note for the courier keeps its own direction beside the label", async () => {
+    const o = order("Amman");
+    now.data["/api/diwan/ship/orders"] = { result: "ok", rows: [{ ...o, store: { ...o.store, courierNote: "الباب الجانبي." } }], next: null, total: 1, counts: { waiting: 1, delivered: 0, failed: 0, cancelled: 0, all: 1 } };
+    expect(draw((await import("./ShipOrders")).ShipOrders)).toContain("note: <bdi>الباب الجانبي.</bdi>");
+  });
 });
 
 describe("a name in the other language", () => {
