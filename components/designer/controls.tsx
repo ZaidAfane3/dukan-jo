@@ -108,8 +108,7 @@ export function afterPress(fn: () => void) {
   if (!down) id = window.setTimeout(done, WAIT);
 }
 
-/* Bastah's Lavender, Dark and Lavender tint first (they were orange, espresso and light orange; before that teal, owner 14 Dec).
-   Forest #2e7d32 in place of the teal-green #1f7a4d (merchant colour choices, owner 16 Dec 2026) */
+/* Bastah's Lavender and Dark first, then Forest, Cobalt and red (merchant colour choices, owner 16 Dec 2026) */
 const swatches = ["#ae72ff", "#1f0433", "#2e7d32", "#2f6fde", "#d9534f"];
 export const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -211,6 +210,9 @@ export function ColorPicker({ value: given, onChange, label, bad, list = swatche
   );
 }
 
+/** The nearest whole number from `min` to `max` */
+export const clampTo = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
+
 /**
  * A box to type a whole number in. While typing, the box keeps exactly what was typed: it can be emptied, and Arabic or
  * Persian digits become Latin ones. A number inside the range is used at once (live preview); leaving the box or Enter
@@ -219,7 +221,7 @@ export function ColorPicker({ value: given, onChange, label, bad, list = swatche
  */
 export function NumberBox({ value, min, max, onChange, onBlank, onFocus, live = true, label, className }: { value: number; min: number; max: number; onChange: (n: number) => void; onBlank?: () => void; onFocus?: () => void; live?: boolean; label: string; className?: string }) {
   const [typed, setTyped] = useState<string | null>(null);
-  const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
+  const clamp = (n: number) => clampTo(n, min, max);
   const finish = () => {
     if (typed === null) return;
     if (typed === "") onBlank?.();

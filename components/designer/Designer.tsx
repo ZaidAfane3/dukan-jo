@@ -31,7 +31,7 @@ import { dc } from "./copy";
 import { DraftLeaveDialog } from "./DraftLeaveDialog";
 import { ownDialogOpen } from "./ownDialog";
 import { setupEndStep } from "./setupEnd";
-import { countStep, cutCancelling, cutting, dropCut, handOf, onCutCancel, watchPointer, type Steps } from "./hand";
+import { countStep, cutCancelling, cutting, dropCut, handOf, onCutCancel, ownStep, watchPointer, type Steps } from "./hand";
 import { keptSteps, withKeptBackground } from "./heldVideo";
 /* loaded only when they are shown: a page being edited, the "report a problem" button after the page is up */
 const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor), { ssr: false });
@@ -755,7 +755,7 @@ export function Designer() {
   }, [draft, readOnly]);
 
   /* His categories window (on the Products page, maybe in another tab) renamed or deleted categories: the design's copies
-     here take the same renames as the saved ones did (ProductCategories.tsx renameInDesign): his draft with all he
+     here take the same renames as the saved ones did (storefront/categoryLinks.ts designWithCategoryRenames): his draft with all he
      typed, each Undo and Redo step, the saved design it is compared with and the one "Throw them away" goes back to. So
      the next Save never brings an old name back (a tab of products showing all, a link to a category leading nowhere),
      and nothing is saved for it. The starter template and a Diwan theme are not his store's: they keep theirs. */
@@ -1830,7 +1830,7 @@ export function Designer() {
   };
 
   const colorOk = HEX.test(draft.identity.color) ? draft.identity.color : undefined;
-  /* what the Preview tab shows: the design as it is here now, saved or not (see showNowInPreview) */
+  /* what the Preview tab shows: the design as it is here now, saved or not (storefront/designNow.ts) */
   designNow.current = {
     config: draft.config,
     store: { name: draft.identity.name, description: draft.identity.description, descriptionEn: draft.identity.descriptionEn ?? "", color: colorOk, phone: draft.identity.phone },
@@ -2034,13 +2034,7 @@ export function Designer() {
                 /* the other device's unsaved work is the newest then: shown as unsaved here too, never dropped */
                 const theirs = elsewhere === "work" ? kindNow("draft")?.work : null;
                 const newest = theirs ? fromBody(theirs, saved) : saved;
-                if (cur) {
-                  hist.current.past.push(cur);
-                  hist.current.future = [];
-                  hist.current.key = null;
-                  hist.current.el = null;
-                  hist.current.hand = 0;
-                }
+                if (cur) ownStep(hist.current, cur);
                 /* The newest design is the store's own, not the theme being tried (?theme=): it is no longer tried, or the next
                    Save would name that theme as the one in use for a design that is not it, in My themes,
                    in Diwan and in the server's check of a paid theme. The theme in use is read again, as it may have
@@ -2083,11 +2077,7 @@ export function Designer() {
                 /* the newest design; his own stays one Undo away */
                 const cur = draftRef.current;
                 if (!cur) return;
-                hist.current.past.push(cur);
-                hist.current.future = [];
-                hist.current.key = null;
-                hist.current.el = null;
-                hist.current.hand = 0;
+                ownStep(hist.current, cur);
                 const next: Draft = { ...cur, config: staffNewer.config };
                 draftRef.current = next;
                 staffVersion.current = staffNewer.version;
@@ -2117,13 +2107,7 @@ export function Designer() {
               onClick={() => {
                 /* back to the design the store has; his unsaved changes stay one Undo away */
                 const cur = draftRef.current;
-                if (cur) {
-                  hist.current.past.push(cur);
-                  hist.current.future = [];
-                  hist.current.key = null;
-                  hist.current.el = null;
-                  hist.current.hand = 0;
-                }
+                if (cur) ownStep(hist.current, cur);
                 draftRef.current = restored;
                 dropWork();
                 setDraft(restored);

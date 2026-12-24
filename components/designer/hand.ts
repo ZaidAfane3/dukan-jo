@@ -1,7 +1,7 @@
 /* One movement of the hand is one Undo step in the designer (QA, 23 Dec 2026): pulling a picture inside its frame, holding
    a button down, dragging something in the preview, or a whole cut of a picture (components/ImageCropper.tsx, from its
    opening to Done). Each small move still changes the design, so the preview follows; only the first one makes a step.
-   Typing and sliders keep their own rule (a step per box, see joinsStep's `key` and `el`).
+   Typing and sliders keep their own rule (a step per box, countStep's `key` and `el`).
    A "hand" is a number: 0 is none. */
 
 let last = 0;
@@ -110,6 +110,15 @@ export function countStep<T>(h: Steps<T>, cur: T, c: { key: string | null; el: E
   h.el = c.el;
   h.hand = c.hand;
   return step;
+}
+
+/** `cur` is a step of its own, whatever was being typed or held: one Undo brings it back */
+export function ownStep<T>(h: Steps<T>, cur: T) {
+  h.past.push(cur);
+  h.future = [];
+  h.key = null;
+  h.el = null;
+  h.hand = 0;
 }
 
 /** A cut was cancelled, and `cur` is as it was before: its step goes (with the one that put the new picture in place, when

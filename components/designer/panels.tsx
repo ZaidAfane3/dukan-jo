@@ -37,7 +37,7 @@ import { canSendPictures, uploadImage } from "../media";
 import { PictureDrop } from "../FileDrop";
 import { showSlide } from "../storefront/slideSignal";
 import { useSpotWhile, type Spot } from "../storefront/spotSignal";
-import { Blocked, ColorPicker, Field, input, NumberBox, SecondsPicker, Toggle } from "./controls";
+import { Blocked, clampTo, ColorPicker, Field, input, NumberBox, SecondsPicker, Toggle } from "./controls";
 
 /* the reason a setting is greyed out (see Blocked), in his language */
 const why = (lang: Lang, ar: string, en: string) => (lang === "ar" ? ar : en);
@@ -71,6 +71,12 @@ export type Identity = { name: string; description: string; descriptionEn: strin
 export type Draft = { config: StorefrontConfig; identity: Identity; pages?: InfoPage[]; theme?: string };
 export type Update = (fn: (d: Draft) => Draft) => void;
 export type Focus = { id: string; field?: string; n: number } | null;
+
+type SetCfg = (fn: (c: StorefrontConfig) => StorefrontConfig) => void;
+/* changes the design alone: his store's name and pages stay */
+const configSetter = (update: Update): SetCfg => (fn) => update((d) => ({ ...d, config: fn(d.config) }));
+/* changes some settings of a block, the others stay */
+const settingsSetter = <S extends SectionConfig>(s: S, onChange: (s: S) => void) => (patch: Partial<S["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
 
 const icon = { viewBox: "0 0 24 24", className: "h-[18px] w-[18px]", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
 
@@ -118,6 +124,11 @@ const ic = {
     products: <svg {...icon}><rect x="4" y="4" width="7" height="7" rx="1.500" /><rect x="13" y="4" width="7" height="7" rx="1.500" /><rect x="4" y="13" width="7" height="7" rx="1.500" /><rect x="13" y="13" width="7" height="7" rx="1.500" /></svg>,
   } satisfies Record<SectionType, React.ReactNode>,
 };
+
+/* the six dots a row is dragged by */
+const gripIcon = <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><circle cx="9" cy="6" r="1.500" /><circle cx="15" cy="6" r="1.500" /><circle cx="9" cy="12" r="1.500" /><circle cx="15" cy="12" r="1.500" /><circle cx="9" cy="18" r="1.500" /><circle cx="15" cy="18" r="1.500" /></svg>;
+/* the small ruler beside a recommended picture size */
+const sizeIcon = <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>;
 
 const noText = { en: "", ar: "" };
 
@@ -903,7 +914,7 @@ function FillPicker({ lang, value, fallback, onChange, label, list }: { lang: La
   const bad = dc[lang].identity.hexBad;
   const grad = isGradient(value);
   const [a, b] = grad ? [fillColors(value)[0] ?? fallback, fillColors(value)[1] ?? "#dcc6ff"] : [value || fallback, ""];
-  /* switching to a gradient starts it fading into the Lavender tint #dcc6ff (it was the pale orange #fbd9bf, before that mint) */
+  /* switching to a gradient starts it fading into the Lavender tint #dcc6ff */
   /* a moving gradient stays moving when its colors change */
   const flow = isFlowing(value);
   const make = (x: string, y: string) => (flow ? flowingOf(x, y) : gradientOf(x, y));
@@ -1014,7 +1025,6 @@ function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?:
   );
 }
 
-/** A text size with a - and a + (2 px at a time), a box to type any size, and a way back to the theme's own size. */
 /** The cover's width and height in px, each with a slider and a box to type in. Linked at first: moving one moves the other
     so the cover keeps its shape; the chain between them separates them. */
 type CoverBox = { width?: number; height?: number; unlinked?: boolean };
@@ -1103,9 +1113,10 @@ function TitleLookFields({ lang, s, value, auto, onChange }: { lang: Lang; /* th
   );
 }
 
+/** A text size with a - and a + (2 px at a time), a box to type any size, and a way back to the theme's own size. */
 function Stepper({ lang, label, value, auto, onChange, onReset, min = 10, max = 160 }: { lang: Lang; label: string; value: number; auto: boolean; onChange: (v: number) => void; onReset: () => void; min?: number; max?: number }) {
   const lx = dc[lang].luxe;
-  const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
+  const clamp = (n: number) => clampTo(n, min, max);
   /* the size right now, so holding − or + keeps counting from the last step */
   const now = useRef(value);
   now.current = value;
@@ -1760,7 +1771,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
     }
   }, [focus]);
 
-  const setCfg = (fn: (c: StorefrontConfig) => StorefrontConfig) => update((d) => ({ ...d, config: fn(d.config) }));
+  const setCfg = configSetter(update);
   const setSections = (fn: (s: SectionConfig[]) => SectionConfig[]) => setCfg((c) => ({ ...c, sections: fn(c.sections) }));
   /* a block customers don't see (hidden, or nothing in it yet: the same check as the store's, emptyForCustomers): its row
      says so, and the link lists mark it (designer notes: empty blocks showed in the designer but not on the live store) */
@@ -1876,7 +1887,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
             >
               <div className="flex items-center gap-1 px-1.5 py-1">
                 <span aria-hidden title={t.actions.drag} className="grid h-7 w-5 shrink-0 cursor-grab place-items-center text-muted/70 active:cursor-grabbing">
-                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><circle cx="9" cy="6" r="1.500" /><circle cx="15" cy="6" r="1.500" /><circle cx="9" cy="12" r="1.500" /><circle cx="15" cy="12" r="1.500" /><circle cx="9" cy="18" r="1.500" /><circle cx="15" cy="18" r="1.500" /></svg>
+                  {gripIcon}
                 </span>
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-soft text-primary">{ic.types[s.type]}</span>
                 <button type="button" onClick={() => setEditing(s.id)} className="flex min-w-0 flex-1 items-center gap-1.5 px-1 text-start text-sm font-semibold">
@@ -2240,7 +2251,7 @@ function ElementForm({ lang, section, home, focusField, nonce, onBack, onChange:
         <FontGrid lang={lang} value={s.settings.titleFont} onChange={(k) => onChange({ ...s, settings: { ...s.settings, titleFont: k ?? "" } })} first={t.luxe.fontDefault} />
       </div>
     );
-    const set = (patch: Partial<typeof s.settings>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+    const set = settingsSetter(s, onChange);
     const link2 = <Leads lang={lang} label={popT[lang].button2Leads} value={s.settings.link2 ?? ""} onChange={(link2) => set({ link2 })} words={s.settings.button2} />;
     const photoField = (label: string, ratio: string, radius: string, max: number, fill = false, hint?: string) => (
       <Part lang={lang} label={label} hint={hint}>
@@ -2482,7 +2493,7 @@ function ElementForm({ lang, section, home, focusField, nonce, onBack, onChange:
       </>
     );
   } else if (s.type === "video") {
-    const set = (patch: Partial<Extract<SectionConfig, { type: "video" }>["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+    const set = settingsSetter(s, onChange);
     const vw = videoT[lang];
     const link = s.settings.link ?? "";
     body = (
@@ -2502,7 +2513,7 @@ function ElementForm({ lang, section, home, focusField, nonce, onBack, onChange:
       </>
     );
   } else if (s.type === "contact") {
-    const set = (patch: Partial<Extract<SectionConfig, { type: "contact" }>["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+    const set = settingsSetter(s, onChange);
     const cw = contactT[lang];
     body = (
       <>
@@ -2574,7 +2585,7 @@ function ElementForm({ lang, section, home, focusField, nonce, onBack, onChange:
       </>
     );
   } else if (s.type === "text") {
-    const set = (patch: Partial<typeof s.settings>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+    const set = settingsSetter(s, onChange);
     const statement = s.settings.style === "statement";
     type TextKey = "title" | "body" | "eyebrow" | "button";
     const defaults: Record<TextKey, number> = { title: statement ? 56 : 24, body: statement ? 18 : 15, eyebrow: 22, button: 15 };
@@ -3029,7 +3040,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
       )}
       <PicNoteLine note={problem ? { tone: "error", text: problem } : gone ? { tone: "error", text: lang === "ar" ? "ملف هذه الخلفية لم يعد على هذا الجهاز، فلن يراها أحد. اختر الملف مرة أخرى أو أزل الخلفية." : "This background's file is no longer on this device, so nobody will see it. Choose the file again or remove the background." } : small ? { tone: "warn", text: small } : null} />
       <div className="flex items-start gap-1.5 text-xs text-muted">
-        <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
+        {sizeIcon}
         {/* one short plain line; the sizes and limits behind a small "More" (designer notes: too technical for a merchant) */}
         <div>
           {lang === "ar" ? "صورة كبيرة عريضة، أو فيديو قصير يتكرر بلا صوت." : "A big wide picture, or a short silent video that loops."}{" "}
@@ -3085,8 +3096,7 @@ function SampleSwitch({ lang }: { lang: Lang }) {
 /* What the discount color paints, drawn small under its colors: a discount badge, a price after a discount (with the old price
    beside it, which keeps the text color) and the number on the basket. No color of his own: the store color, and the price
    stays in the text color, like the store does. */
-/* Merchant colour choices, owner 16 Dec 2026: fresh sets with none of the old Dukkan orange, espresso browns or
-   mint/teal, Bastah's Lavender in each. The discount colours fill a badge with white or Dark words (onColor): reds and
+/* Merchant colour choices, owner 16 Dec 2026: Bastah's Lavender in each. The discount colours fill a badge with white or Dark words (onColor): reds and
    pinks first, then Cobalt, Dark and Lavender. The title colours are words on the light page, so each has 3:1 or more
    on white (Lavender, the brand, about 3:1): Lavender, Royal, Forest, Cobalt, Crimson, Raspberry, Plum, Dark. */
 const SALE_SWATCHES = ["#e11d48", "#b0265e", "#2f54c8", "#1f0433", "#ae72ff"];
@@ -3119,7 +3129,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: 
   const th = draft.config.theme;
   const lx = dc[lang].luxe;
   const set = (patch: Partial<StorefrontConfig["theme"]>) => update((d) => ({ ...d, config: { ...d.config, theme: { ...d.config.theme, ...patch } } }));
-  const setCfg: SetCfg = (fn) => update((d) => ({ ...d, config: fn(d.config) }));
+  const setCfg = configSetter(update);
   /* Store identity (name, logo, store color...) is the first screen of the design options */
   const [screen, setScreen] = useState<OptionsScreen | "sections" | null>(ask ?? null);
   useEffect(() => {
@@ -3727,7 +3737,7 @@ function UploadBox<W>({ lang, current, onImage, onRemove, had, onBack, size = 25
     <div>
       <PictureDrop lang={lang} compact fit="contain" accept={PICTURE_ACCEPT} value={current} label={words[0]} hint={t.uploadHint} onFile={take} />
       <p className="mt-2 flex items-start gap-1.5 text-xs text-muted">
-        <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
+        {sizeIcon}
         <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {spec}</span>
       </p>
       {current && (
@@ -4189,7 +4199,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
         </div>
       )}
       <p className="flex items-start gap-1.5 text-xs text-muted">
-        <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
+        {sizeIcon}
         <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {t.sizes.banner}</span>
       </p>
       <p className="text-xs text-muted">{t.picturesNote}</p>
@@ -4209,8 +4219,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
 }
 
 const draftColor = "#ae72ff";
-/* Dark second, so "Add color" after the Lavender slide gives a Dark one (before: orange then espresso, and the old dark teal before that).
-   Forest #2e7d32 in place of the teal-green #1f7a4d (merchant colour choices, owner 16 Dec 2026) */
+/* Dark second, so "Add color" after the Lavender slide gives a Dark one (merchant colour choices, owner 16 Dec 2026) */
 const bgSwatches = ["#ae72ff", "#1f0433", "#2e7d32", "#2f6fde", "#d9534f"];
 /* a new color slide takes the first color of the list that no other slide has yet (an empty color is the store color) */
 const nextColor = (list: HeroBg[]) => {
@@ -4221,7 +4230,7 @@ const nextColor = (list: HeroBg[]) => {
 /** Which products the Product grid shows: all of them, the ones in categories he ticks, or the ones he picks (in his order) */
 function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionConfig, { type: "products" }>; onChange: (s: SectionConfig) => void }) {
   const t = dc[lang].form;
-  const set = (patch: Partial<typeof s.settings>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+  const set = settingsSetter(s, onChange);
   const source = s.settings.source ?? "all";
   const chosen = (s.settings.categories ?? []).filter((c) => c.trim());
   const ids = s.settings.productIds ?? [];
@@ -4294,7 +4303,7 @@ const tabsT = {
 function GridTabs({ lang, s, onChange }: { lang: Lang; s: Extract<SectionConfig, { type: "products" }>; onChange: (s: SectionConfig) => void }) {
   const w = tabsT[lang];
   const tabs = s.settings.tabs ?? [];
-  const set = (patch: Partial<typeof s.settings>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+  const set = settingsSetter(s, onChange);
   const edit = (i: number, patch: Partial<ProductTab>) => set({ tabs: tabs.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const first = s.settings.tabName ?? { en: "", ar: "" };
   return (
@@ -4539,7 +4548,7 @@ type CollectionEl = Extract<SectionConfig, { type: "collection" }>;
 function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: CollectionEl; onChange: (s: SectionConfig) => void; text: (v: { en: string; ar: string }, set: (b: { en: string; ar: string }) => void, label: string, area?: boolean, field?: string, more?: React.ReactNode) => React.ReactNode }) {
   const t = dc[lang].form;
   const ids = s.settings.productIds ?? [];
-  const set = (patch: Partial<CollectionEl["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+  const set = settingsSetter(s, onChange);
 
   return (
     <>
@@ -4592,7 +4601,6 @@ const slantWords: Record<Lang, { label: string; none: string; last: string; all:
 type SubKey = "nameLogo" | "sidebarSettings" | "navigation" | "searchCart" | "headerLook" | "announcement" | "footerSettings";
 /* The parts of the footer's screen */
 type FootBlock = "layout" | "links" | "contact" | "social" | "licenses" | "look";
-type SetCfg = (fn: (c: StorefrontConfig) => StorefrontConfig) => void;
 /* The part of the store each screen changes, outlined in the preview while it is open (see spotSignal) */
 const subSpot: Record<SubKey, string> = { nameLogo: "identity", sidebarSettings: "sidebar", navigation: "nav", searchCart: "search", headerLook: "header", announcement: "announcement", footerSettings: "footer" };
 /* the footer's column each part of its screen fills (its layout and colors are the whole footer) */
@@ -5700,7 +5708,7 @@ function FooterForm({ lang, draft, update, ask }: { lang: Lang; draft: Draft; up
   const fb = t.footBlocks;
   const cfg = draft.config;
   const f = cfg.footer;
-  const setCfg: SetCfg = (fn) => update((d) => ({ ...d, config: fn(d.config) }));
+  const setCfg = configSetter(update);
   const [opened, setOpened] = useState<FootBlock[]>(() => [ask?.block ?? "layout"]);
   /* opens a part (the others stay as they are) and brings it into view */
   const go = (b: FootBlock) => {
@@ -5897,7 +5905,7 @@ function ServiceForm({ lang, draft, update, go }: { lang: Lang; draft: Draft; up
   const t = dc[lang];
   const pp = popT[lang];
   const f = draft.config.footer;
-  const setCfg: SetCfg = (fn) => update((d) => ({ ...d, config: fn(d.config) }));
+  const setCfg = configSetter(update);
   const set = (patch: Partial<StorefrontConfig["footer"]>) => setCfg((c) => ({ ...c, footer: { ...c.footer, ...patch } }));
   /* A number is said to be wrong once he has left its field (or it was already there when the form opened), not while he types it.
      A letter or symbol typed in it is not kept, and that is said right away. */
@@ -6068,7 +6076,7 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
   const t = dc[lang].form;
   const slides = s.settings.slides ?? [];
   const [bad, setBad] = useState<PicNote>(null);
-  const set = (patch: Partial<SlidesEl["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+  const set = settingsSetter(s, onChange);
   const edit = (i: number, patch: Partial<Slide>) => set({ slides: slides.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const move = (i: number, dir: -1 | 1) => {
     const j = i + dir;
@@ -6195,7 +6203,7 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
       <AddLimited count={slides.length} max={8} label={t.addSlide} words={limitWords[lang].pictures} multiple onPick={(el) => void add(el.files).then(() => { el.value = ""; })} />
       <PicNoteLine note={bad} />
       <p className="flex items-start gap-1.5 text-xs text-muted">
-        <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
+        {sizeIcon}
         <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {t.slidesSpec}</span>
       </p>
 
@@ -6331,7 +6339,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
     const pid = productOfLink(l);
     return pid !== null && !tileProducts.some((p) => p.id === pid);
   };
-  const set = (patch: Partial<TilesEl["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+  const set = settingsSetter(s, onChange);
   const edit = (i: number, patch: Partial<Tile>) => set({ items: items.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const move = (i: number, dir: -1 | 1) => {
     const j = i + dir;
@@ -6469,7 +6477,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
       <AddLimited count={items.length} max={10} label={t.addTile} words={limitWords[lang].pictures} multiple onPick={(el) => void add(el.files).then(() => { el.value = ""; })} />
       <PicNoteLine note={bad} />
       <p className="flex items-start gap-1.5 text-xs text-muted">
-        <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
+        {sizeIcon}
         {/* the size that fits the shape he picked (designer notes: it said tall pictures work best even for circles) */}
         <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {s.settings.style === "circles" ? (lang === "ar" ? "1000 × 1000 بكسل (مربعة)" : "1000 × 1000 px (square)") : s.settings.style === "editorial" ? (lang === "ar" ? "1200 × 900 بكسل (عريضة، 4 إلى 3)" : "1200 × 900 px (wide, 4 to 3)") : s.settings.style === "logos" ? (lang === "ar" ? "شعار بخلفية شفافة (PNG أو SVG)" : "A logo on a clear background (PNG or SVG)") : t.tilesSpec}</span>
       </p>
@@ -6688,7 +6696,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
       {/* up to 12 (what a saved design keeps); three sit in a row and the rest go on the next rows */}
       <AddLimited count={items.length} max={12} label={t.addBanner} words={limitWords[lang].banners} onAdd={() => set([...items, { ...newBanner(), variant: items[items.length - 1]?.variant }])} />
       <p className="flex items-start gap-1.5 text-xs text-muted">
-        <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
+        {sizeIcon}
         <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {t.bannersSpec}</span>
       </p>
     </>
@@ -6704,7 +6712,7 @@ type RibbonEl = Extract<SectionConfig, { type: "ribbon" }>;
 function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: (s: SectionConfig) => void }) {
   const lx = dc[lang].luxe;
   const items = s.settings.items ?? [];
-  const set = (patch: Partial<RibbonEl["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+  const set = settingsSetter(s, onChange);
   return (
     <>
       <p className="text-xs leading-relaxed text-muted">{lx.ribbonHint}</p>
@@ -6766,12 +6774,9 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
   const pp = popT[lang];
   const t = dc[lang];
   const items = s.settings.items ?? [];
-  const [dragAt, setDragAt] = useState<number | null>(null);
-  const [overAt, setOverAt] = useState<number | null>(null);
-  /* a card is only pulled by its handle, so the text fields and the color keep working with the mouse */
   const [handle, setHandle] = useState<number | null>(null);
   const set = (next: ChipsEl["settings"]["items"]) => onChange({ ...s, settings: { ...s.settings, items: next } });
-  const setRule = (patch: Partial<ChipsEl["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+  const setRule = settingsSetter(s, onChange);
   const edit = (i: number, patch: Partial<ChipsEl["settings"]["items"][number]>) => set(items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   /* Moves the button at `from` to the place `to` */
   const move = (from: number, to: number) => {
@@ -6781,6 +6786,7 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
     next.splice(to, 0, x);
     set(next);
   };
+  const dragRow = useDragRow(move, handle, setHandle);
   return (
     <>
       <p className="text-xs leading-relaxed text-muted">{pp.chipsHint}</p>
@@ -6789,27 +6795,7 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
       {items.map((x, i) => (
         <div
           key={x.key ?? i}
-          draggable={handle === i}
-          onDragStart={(e) => {
-            setDragAt(i);
-            e.dataTransfer.effectAllowed = "move";
-          }}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setOverAt(i);
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            if (dragAt !== null) move(dragAt, i);
-            setDragAt(null);
-            setOverAt(null);
-          }}
-          onDragEnd={() => {
-            setDragAt(null);
-            setOverAt(null);
-            setHandle(null);
-          }}
-          className={`rounded-2xl transition ${overAt === i && dragAt !== null && dragAt !== i ? "ring-2 ring-primary/50" : ""} ${dragAt === i ? "opacity-40" : ""}`}
+          {...dragRow(i)}
         >
           <ItemCard
             lang={lang}
@@ -6818,7 +6804,7 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
             icon={<span aria-hidden className="h-5 w-5 shrink-0 rounded-full ring-1 ring-black/10" style={{ background: x.color }} />}
             extra={
               <span aria-hidden title={t.actions.drag} onMouseDown={() => setHandle(i)} onMouseUp={() => setHandle(null)} className="-ms-1 grid h-7 w-6 shrink-0 cursor-grab place-items-center text-muted/70 active:cursor-grabbing">
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><circle cx="9" cy="6" r="1.500" /><circle cx="15" cy="6" r="1.500" /><circle cx="9" cy="12" r="1.500" /><circle cx="15" cy="12" r="1.500" /><circle cx="9" cy="18" r="1.500" /><circle cx="15" cy="18" r="1.500" /></svg>
+                {gripIcon}
               </span>
             }
             onRemove={() => set(items.filter((_, j) => j !== i))}
@@ -6871,7 +6857,7 @@ const footSignT = {
 } as const;
 function NewsletterForm({ lang, s, home, onChange, text }: { lang: Lang; s: NewsEl; /* a block of the home page: only there can it sit inside the footer or pop up (config.ts drawnWhere) */ home: boolean; onChange: (s: SectionConfig) => void; text: (v: { en: string; ar: string }, set: (b: { en: string; ar: string }) => void, label: string, area?: boolean, field?: string, more?: React.ReactNode) => React.ReactNode }) {
   const pp = popT[lang];
-  const set = (patch: Partial<NewsEl["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+  const set = settingsSetter(s, onChange);
   const st = s.settings;
   /* inside the footer as the store draws it: a page's own sign-up never is (it is drawn in its place there) */
   const inFoot = home && !!st.inFooter;
@@ -6955,8 +6941,6 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
   const catsOn = usePublicSettings().mega_menu.on;
   const t = dc[lang];
   const items = cfg.drawer.items;
-  const [dragAt, setDragAt] = useState<number | null>(null);
-  const [overAt, setOverAt] = useState<number | null>(null);
   const [handle, setHandle] = useState<number | null>(null);
   const names = { categories: pp.dCategories, pages: pp.dPages, links: pp.dLinks, custom: pp.dCustom };
   const storePages = useStorePages(useTextLang(lang));
@@ -6985,6 +6969,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
     next.splice(to, 0, x);
     set(next);
   };
+  const dragRow = useDragRow(move, handle, setHandle);
   return (
     <div className="space-y-2">
       <p className="text-sm font-semibold">{pp.drawerTitle}</p>
@@ -6993,27 +6978,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
       {items.map((it, i) => (
         <div
           key={it.kind}
-          draggable={handle === i}
-          onDragStart={(e) => {
-            setDragAt(i);
-            e.dataTransfer.effectAllowed = "move";
-          }}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setOverAt(i);
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            if (dragAt !== null) move(dragAt, i);
-            setDragAt(null);
-            setOverAt(null);
-          }}
-          onDragEnd={() => {
-            setDragAt(null);
-            setOverAt(null);
-            setHandle(null);
-          }}
-          className={`rounded-2xl transition ${overAt === i && dragAt !== null && dragAt !== i ? "ring-2 ring-primary/50" : ""} ${dragAt === i ? "opacity-40" : ""}`}
+          {...dragRow(i)}
         >
           <ItemCard
             lang={lang}
@@ -7022,7 +6987,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
             empty={drawerHeading(it.kind, lang)}
             extra={
               <span aria-hidden title={t.actions.drag} onMouseDown={() => setHandle(i)} onMouseUp={() => setHandle(null)} className="-ms-1 grid h-7 w-6 shrink-0 cursor-grab place-items-center text-muted/70 active:cursor-grabbing">
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><circle cx="9" cy="6" r="1.500" /><circle cx="15" cy="6" r="1.500" /><circle cx="9" cy="12" r="1.500" /><circle cx="15" cy="12" r="1.500" /><circle cx="9" cy="18" r="1.500" /><circle cx="15" cy="18" r="1.500" /></svg>
+                {gripIcon}
               </span>
             }
             end={<OnOff on={drawerShows(it)} onChange={(visible) => set(items.map((x, j) => (j === i ? { ...x, visible, byHim: true } : x)))} label={it.title?.[lang]?.trim() || drawerHeading(it.kind, lang)} />}
@@ -7085,10 +7050,40 @@ function useGrip() {
   return [handle, setHandle] as const;
 }
 
+/** Dragging the rows of a list. A row is pulled only by its grip (`handle`: the row whose grip is held), so its text fields
+    keep working with the mouse. Gives each row its drag settings and its look while something is dragged. */
+function useDragRow(move: (from: number, to: number) => void, handle: number | null, setHandle: (i: number | null) => void) {
+  const [dragAt, setDragAt] = useState<number | null>(null);
+  const [overAt, setOverAt] = useState<number | null>(null);
+  return (i: number, more = "") => ({
+    draggable: handle === i,
+    onDragStart: (e: React.DragEvent) => {
+      setDragAt(i);
+      e.dataTransfer.effectAllowed = "move";
+    },
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault();
+      setOverAt(i);
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      if (dragAt !== null) move(dragAt, i);
+      setDragAt(null);
+      setOverAt(null);
+    },
+    onDragEnd: () => {
+      setDragAt(null);
+      setOverAt(null);
+      setHandle(null);
+    },
+    className: `rounded-2xl transition ${overAt === i && dragAt !== null && dragAt !== i ? "ring-2 ring-primary/50" : ""} ${dragAt === i ? "opacity-40" : ""} ${more}`,
+  });
+}
+
 function Grip({ lang, onDown }: { lang: Lang; onDown: () => void }) {
   return (
     <span aria-hidden title={dc[lang].actions.drag} onPointerDown={onDown} className="grid h-7 w-6 shrink-0 cursor-grab touch-none place-items-center text-muted/70 active:cursor-grabbing">
-      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><circle cx="9" cy="6" r="1.500" /><circle cx="15" cy="6" r="1.500" /><circle cx="9" cy="12" r="1.500" /><circle cx="15" cy="12" r="1.500" /><circle cx="9" cy="18" r="1.500" /><circle cx="15" cy="18" r="1.500" /></svg>
+      {gripIcon}
     </span>
   );
 }
@@ -7180,8 +7175,6 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
   const pp = popT[lang];
   const ol = dc[lang].ownLinks;
   const other = lang === "ar" ? "en" : "ar";
-  const [dragAt, setDragAt] = useState<number | null>(null);
-  const [overAt, setOverAt] = useState<number | null>(null);
   const [handle, setHandle] = useGrip();
   /* the link whose trash was pressed: it asks before it goes */
   const [asking, setAsking] = useState<string | null>(null);
@@ -7196,6 +7189,7 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
   useEffect(() => setPages(loadInfoPages().map((p) => p.id)), [links]);
   const edit = (id: string, patch: Partial<OwnLink>) => update((all) => all.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const move = (from: number, to: number) => update((all) => reorder(all, from, to));
+  const dragRow = useDragRow(move, handle, setHandle);
   /* a list that leads only inside the store (the sidebar) is offered only links that stay inside it */
   const copyable = others.map((g) => ({ ...g, links: g.links.filter((x) => (web || insideLink(x.link, sections)) && !tabs.some((y) => y.link.trim() === x.link.trim() && (y.label[lang] ?? "").trim() === (x.label[lang] ?? "").trim())) })).filter((g) => g.links.length);
   return (
@@ -7212,27 +7206,7 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
           <div
             key={x.id}
             data-own-link={x.id}
-            draggable={handle === i}
-            onDragStart={(e) => {
-              setDragAt(i);
-              e.dataTransfer.effectAllowed = "move";
-            }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setOverAt(i);
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              if (dragAt !== null) move(dragAt, i);
-              setDragAt(null);
-              setOverAt(null);
-            }}
-            onDragEnd={() => {
-              setDragAt(null);
-              setOverAt(null);
-              setHandle(null);
-            }}
-            className={`rounded-2xl transition [&:has(button[aria-expanded=true])>p]:hidden ${overAt === i && dragAt !== null && dragAt !== i ? "ring-2 ring-primary/50" : ""} ${dragAt === i ? "opacity-40" : ""} ${x.visible ? "" : "opacity-70"}`}
+            {...dragRow(i, `[&:has(button[aria-expanded=true])>p]:hidden ${x.visible ? "" : "opacity-70"}`)}
           >
             <ItemCard
               lang={lang}
@@ -7309,8 +7283,6 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
   const f = cfg.footer;
   const other = lang === "ar" ? "en" : "ar";
   const cols = footerColumns(f);
-  const [dragAt, setDragAt] = useState<number | null>(null);
-  const [overAt, setOverAt] = useState<number | null>(null);
   const [handle, setHandle] = useGrip();
   const [open, setOpen] = useState<string | null>(null);
   /* the custom column whose trash was pressed: it asks before it goes */
@@ -7321,6 +7293,7 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
   /* every change is made on the columns as they are at that moment */
   const setCols = (fn: (all: FooterColumn[]) => FooterColumn[]) => setCfg((c) => ({ ...c, footer: { ...c.footer, columns: fn(footerColumns(c.footer)) } }));
   const move = (from: number, to: number) => setCols((all) => reorder(all, from, to));
+  const dragRow = useDragRow(move, handle, setHandle);
   const setTabs = (fn: (prev: Tabs) => Tabs) => setCfg((c) => ({ ...c, footer: { ...c.footer, tabs: fn(c.footer.tabs ?? []) } }));
   /* the part of the footer's screen where the content of each built-in column is edited */
   const contentOf: Partial<Record<FooterColumn["kind"], FootBlock>> = { pages: "links", contact: "contact", social: "social", licenses: "licenses" };
@@ -7337,27 +7310,7 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
         return (
           <div
             key={col.id}
-            draggable={handle === i}
-            onDragStart={(e) => {
-              setDragAt(i);
-              e.dataTransfer.effectAllowed = "move";
-            }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setOverAt(i);
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              if (dragAt !== null) move(dragAt, i);
-              setDragAt(null);
-              setOverAt(null);
-            }}
-            onDragEnd={() => {
-              setDragAt(null);
-              setOverAt(null);
-              setHandle(null);
-            }}
-            className={`rounded-2xl transition ${overAt === i && dragAt !== null && dragAt !== i ? "ring-2 ring-primary/50" : ""} ${dragAt === i ? "opacity-40" : ""}`}
+            {...dragRow(i)}
           >
             <ItemCard
               lang={lang}

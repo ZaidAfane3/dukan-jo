@@ -7,8 +7,8 @@ import type { StorefrontConfig } from "../storefront/config";
    store language picked in setup, storeLanguageNow.ts; a theme put on in My themes, themes.ts applyTheme). Without it such a draft opened with no WhatsApp, and its Save wrote
    the setup's WhatsApp away (Designer.tsx: the setup follows the footer's).
 
-   `keptAgainst`: the setup's WhatsApp when the designer kept the draft (Designer.tsx WA_BASE, written beside the design
-   by every keep of the draft, like Store identity's `base`). With it the draft's footer is his own choice, a number he
+   `keptAgainst`: the setup's WhatsApp when the designer kept the draft (publish.ts setupWhatsapp, written beside the
+   design by every keep of the draft, like Store identity's `base`). With it the draft's footer is his own choice, a number he
    removed included: it stays while the setup still has that WhatsApp, and only a WhatsApp changed in the setup since
    (its Service step) takes its place. A draft with none (never kept by the designer, or kept before this) is filled
    only where its footer has no WhatsApp. */
