@@ -309,20 +309,11 @@ export function GlobalSearch() {
           : c.noResults;
 
   /* The pill: 260px at rest; focused, it springs open up to 420px (what the bar has room for), and back when it is left
-     empty (mock-up html:1806-1830, easyui IOSSearchBar's spring: stiffness 200, damping 28, mass 0.85) */
+     empty; on a phone it has a row of its own (globals.css .dk-isb), from the first paint on (mock-up html:1806-1830, easyui IOSSearchBar's spring: stiffness 200, damping 28, mass 0.85) */
   const reduce = useReducedMotion();
   const width = useMotionValue(260);
-  const [phone, setPhone] = useState(false);
-  useEffect(() => {
-    const m = window.matchMedia("(max-width: 760px)");
-    const f = () => setPhone(m.matches);
-    f();
-    m.addEventListener("change", f);
-    return () => m.removeEventListener("change", f);
-  }, []);
   const wide = open || typed;
   useEffect(() => {
-    if (phone) return;
     const room = box.current?.parentElement?.clientWidth ?? 1200;
     const to = wide ? Math.max(260, Math.min(420, room - 420)) : 260;
     if (reduce) {
@@ -331,7 +322,7 @@ export function GlobalSearch() {
     }
     const a = animate(width, to, { type: "spring", stiffness: 200, damping: 28, mass: 0.85 });
     return () => a.stop();
-  }, [wide, phone, reduce, width]);
+  }, [wide, reduce, width]);
 
   const statusRow = (pending: boolean) => (
     <div aria-hidden className="flex items-center gap-2 px-3 py-2.5 text-xs text-muted">
@@ -369,8 +360,8 @@ export function GlobalSearch() {
   return (
     <motion.div
       ref={box}
-      style={phone ? undefined : { width }}
-      className={`dk-isb relative ms-auto ${phone ? "order-last basis-full pb-1" : "flex-none"}${open ? " on" : ""}${typed ? " has" : ""}`}
+      style={{ width }}
+      className={`dk-isb relative ms-auto${open ? " on" : ""}${typed ? " has" : ""}`}
     >
       {/* the whole pill is the target (mock-up html:1836) */}
       <div data-nav-item className="dk-isb-pill" onClick={(e) => e.target === e.currentTarget && input.current?.focus()}>

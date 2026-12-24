@@ -207,7 +207,8 @@ it("a suspended store: his page keeps nothing more, and nothing of his is left b
 });
 
 it("a refused read, and the session is his all the same: the tab goes on, and what could not be read is asked again", async () => {
-  const t = await tab("/dashboard");
+  /* (a page that reads nothing early: opening.ts) */
+  const t = await tab("/settings");
   await t.ready("goal");
   const asked = vi.mocked(fetch);
   let once = true;

@@ -255,6 +255,9 @@ const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia
 const postsOf = (data: Record<string, any>): Post[] =>
   (data.posts as Post[]).map((p) => ({ ...p, urls: Array.isArray(p.urls) ? p.urls.filter((u) => typeof u === "string") : [], description: typeof p.description === "string" ? p.description : "" }));
 
+/* the server could not say: no button, and no room kept for it */
+const NOT_SAID: Status = { on: false, maxPosts: 0, connected: false };
+
 /** The Products page's button and its pop-up */
 export function InstagramImport({ lang, onShowHidden, onShowImported }: { lang: Lang; onShowHidden: () => void; onShowImported: () => void }) {
   const t = copy[lang];
@@ -275,28 +278,34 @@ export function InstagramImport({ lang, onShowHidden, onShowImported }: { lang: 
     /* without an account: Diwan's switch from the guest route (never connected: Meta's sign-in needs an account) */
     if (guestMode()) {
       void call("/api/instagram/guest", "GET").then((r) => {
-        if (live && r?.status === 200 && r.data.result === "ok") setStatus({ on: r.data.on === true, maxPosts: Number(r.data.maxPosts) || 0, connected: false });
+        if (live) setStatus(r?.status === 200 && r.data.result === "ok" ? { on: r.data.on === true, maxPosts: Number(r.data.maxPosts) || 0, connected: false } : NOT_SAID);
       });
       return () => {
         live = false;
       };
     }
     void call("/api/instagram", "GET").then((r) => {
-      if (live && r?.status === 200 && r.data.result === "ok") setStatus({ on: r.data.on === true, maxPosts: Number(r.data.maxPosts) || 0, connected: r.data.connected === true, username: typeof r.data.username === "string" ? r.data.username : undefined, login: r.data.login === true });
+      if (live) setStatus(r?.status === 200 && r.data.result === "ok" ? { on: r.data.on === true, maxPosts: Number(r.data.maxPosts) || 0, connected: r.data.connected === true, username: typeof r.data.username === "string" ? r.data.username : undefined, login: r.data.login === true } : NOT_SAID);
     });
     return () => {
       live = false;
     };
   }, []);
 
-  if (!status) return null;
+  const face = (
+    <>
+      <InstagramIcon />
+      {t.open}
+    </>
+  );
+  /* its room until the answer comes: the list under it would move when the button takes a row more */
+  if (!status) return <span aria-hidden className="pp-btn pp-btn--ghost invisible">{face}</span>;
   /* Diwan has the import off: only the account connected before, to disconnect it */
   if (!status.on) return status.connected ? <InstagramLinked lang={lang} /> : null;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="pp-btn pp-btn--ghost">
-        <InstagramIcon />
-        {t.open}
+        {face}
       </button>
       {open && <ImportBox lang={lang} status={status} setStatus={setStatus} back={back} onClose={() => { setOpen(false); setBack(null); }} onShowHidden={() => { setOpen(false); setBack(null); onShowHidden(); }} onShowImported={() => { setOpen(false); setBack(null); onShowImported(); }} />}
     </>

@@ -7,6 +7,7 @@ import { pauseSending, renameKept, sendAgain, stopSending, whenSignedOut } from 
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
 import { loadDrafts } from "./ticketDrafts";
 import { keepUnsavedWork, releaseTab, tabState } from "./oneTab";
+import { askFirst } from "./opening";
 import { asSuspension, forgetSuspension, rememberSuspension, SUSPENDED_PATH } from "./suspended";
 import { isSitePage, pageAccess, signInAddress } from "./safe";
 import { OTHER_DEVICE_EVENT, sessionOver } from "./signedOut";
@@ -607,6 +608,9 @@ export async function syncOnOpen() {
   /* not the account's active Bastah tab (oneTab.ts): it asks nothing until "Use here", which loads it again */
   if (tabState() === "inactive") return;
   lastCheck = Date.now();
+  /* what the page needs goes with the check (it names this tab's account, as the page's own asks do; a signed-out tab and
+     a suspended store are given none of it) */
+  askFirst(window.location.pathname);
   const me = await call("/api/auth/me", "GET");
   /* the server can't be reached: carry on, the pages say what they can't read */
   if (!me || me.status >= 500 || leaving) return;

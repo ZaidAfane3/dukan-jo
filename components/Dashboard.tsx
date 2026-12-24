@@ -24,6 +24,8 @@ import { cutNote } from "./orderCut";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { ThemeAccessNotice } from "./ThemeAccessNotice";
 import { PlanNotice } from "./PlanCard";
+import { useHomeRoom } from "./keptRoom";
+import { usePlan, usePlanFailed } from "./planClient";
 import { useStoreVisits } from "./storeVisits";
 import { useCartSums } from "./storeCartsSummary";
 import { arNoun, ordersText, viewsText, visitsText, countNum } from "./arCount";
@@ -419,6 +421,11 @@ export function Dashboard() {
   const goalPercent = reachedPercent(toFils(netSales), toFils(goal));
   const grow = useGoalGrow(goalProgress, goalPercent, netSales, `${goal}-${goalOpen}`);
 
+  /* what stands over the cards is known: his plan's line and the setup's ribbon */
+  const planKnown = usePlan() !== null;
+  const planFailed = usePlanFailed();
+  const room = useHomeRoom(setupRead && (planKnown || planFailed), lang);
+
   /* ---------- The setup card ---------- */
   const storeName = name || defaultStoreName(lang);
   const [titlePre, titlePost = ""] = h.setupTitle.split("{name}");
@@ -431,6 +438,7 @@ export function Dashboard() {
       <DashboardBar active="home" subtabs={[h.summaryTab]} activeSub={0} />
 
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-6 px-5 py-8 md:px-10">
+        {room.above}
         {/* Bastah's announcements meant for this shop (signed in only) */}
         <AnnouncementBanner />
         {/* a paid theme in use that was never bought: the store goes back to the free theme, and this says so once */}
@@ -517,7 +525,7 @@ export function Dashboard() {
 
         {/* Greeting: today's date in a pill, the store's name in the script font, and the Monthly / Daily switch.
             PARITY: use <PageHead eyebrow={todayText} icon="home" title={…} accent={name} sub={h.welcomeSub} right={…} /> */}
-        <div className={rise}>
+        <div {...room.greet} className={rise}>
           <span className="inline-flex items-center gap-2 rounded-full bg-brand-mist px-3.5 py-[7px] text-[12.5px] font-semibold text-brand-deep">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="dh-ic">
               <path className="tn" stroke="none" d="M4 9.15L12 3l8 6.15V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" />

@@ -106,9 +106,9 @@ export function StoreOpenedGreeting() {
       const s = loadSetup();
       if (!s?.slug || s.done.filter(Boolean).length < SETUP_STEPS || !storeLiveNow()) return;
       /* something is open over the page (another pop-up, a dialog, the account menu) or he is typing: this one waits a
-         moment and looks again (not on the tab's pop-up place alone: a pop-up still deciding whether to show holds it
-         with nothing on screen) */
-      if (!pageIsCalm() || document.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')) {
+         moment and looks again. A pop-up still deciding whether to show holds the tab's pop-up place with nothing on
+         screen: it goes first, but is waited for a few moments only */
+      if ((popupSlot.open && tries < 3) || !pageIsCalm() || document.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')) {
         window.clearTimeout(wait);
         if (tries++ < 120) wait = window.setTimeout(() => void check(), 1500);
         return;

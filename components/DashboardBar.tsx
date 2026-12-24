@@ -30,6 +30,7 @@ import {
   fetchContactNotice,
 } from "./notifications";
 import { GlobalSearch } from "./GlobalSearch";
+import { keepRoom, KeptRoomScript } from "./keptRoom";
 import { LeaveAsk } from "./LeaveAsk";
 import { leaveFirst } from "./leaveGuard";
 import { SEARCH_OPEN } from "./searchSources";
@@ -136,6 +137,7 @@ const PROOF_SEEN = "bastah-proof-approved-seen";
 function ProofMark() {
   const { lang } = usePrefs();
   const path = usePathname();
+  const tour = useDemo();
   const p = useProofs();
   const [seen, setSeen] = useState<string | null>(null);
   useEffect(() => {
@@ -161,8 +163,13 @@ function ProofMark() {
     if (onDelivery && p.state === "approved") markSeen();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onDelivery, p.state, newestApproved]);
-  if (!p.read || !p.docs.length || p.state === "none") return null;
-  if (p.state === "approved" && seen === newestApproved) return null;
+  const shown = p.docs.length > 0 && p.state !== "none" && !(p.state === "approved" && seen === newestApproved);
+  useEffect(() => {
+    if (p.read) keepRoom({ mark: shown });
+  }, [p.read, shown]);
+  /* its room until the server said, when it was there the last time (keptRoom.tsx) */
+  if (!p.read) return tour ? null : <span aria-hidden className="dk-proof-room h-9 w-9" />;
+  if (!shown || p.state === "none") return null;
   const tone =
     p.state === "approved" ? "text-success" : p.state === "rejected" ? "text-rose-600" : "text-amber-600";
   const icon =
@@ -172,7 +179,7 @@ function ProofMark() {
     : <svg {...ico}><path d="M12 4 3 19.5h18L12 4Z" /><path d="M12 10v4.5M12 17v.01" /></svg>;
   const label = proofWords[lang][p.state];
   return (
-    <Link
+    <MenuLink
       href={PROOF_LINK}
       data-nav-item
       aria-label={label}
@@ -181,7 +188,7 @@ function ProofMark() {
     >
       {icon}
       <TopTip>{label}</TopTip>
-    </Link>
+    </MenuLink>
   );
 }
 
@@ -516,6 +523,14 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
 
 /* the open sidebar's width and the folded rail's (mock-up html:43, sidebar-fold.js: 268px and 76px) are in globals.css */
 
+/** A link to another page of the dashboard: its page is fetched ahead once he points at it, touches it or tabs to it. The
+    menu is on every page, so left to itself it fetched every page it names each time one opened. */
+function MenuLink(props: React.ComponentProps<typeof Link>) {
+  const [near, setNear] = useState(false);
+  const come = () => setNear(true);
+  return <Link {...props} prefetch={near ? null : false} onMouseEnter={come} onTouchStart={come} onFocus={come} />;
+}
+
 /** The logo at the top of the sidebar (mock-up html:46-49, :1186): Bastah's full logo on the white sidebar
     (components/BastahLogo.tsx, on light); folded, the B alone in Purple (globals.css .dk-logo). A link to the dashboard
     named "Bastah"; the drawings are hidden so it is read once. No slide-in or sheen: the brand kit allows no effect or
@@ -633,6 +648,7 @@ export function DashboardBar({
 
   return (
     <>
+      <KeptRoomScript />
       {/* Sidebar (mock-up renderSide + sidebar-fold.js) */}
       <aside
         aria-label={sb.main}
@@ -669,9 +685,9 @@ export function DashboardBar({
                     {rowInner(e, total, true, open)}
                   </button>
                 ) : e.href ? (
-                  <Link href={e.href} title={e.label} aria-current={isOn ? "page" : undefined} onClick={() => setMobileOpen(false)} className={`dk-nav${isOn ? " on" : ""}`}>
+                  <MenuLink href={e.href} title={e.label} aria-current={isOn ? "page" : undefined} onClick={() => setMobileOpen(false)} className={`dk-nav${isOn ? " on" : ""}`}>
                     {rowInner(e, total, false)}
-                  </Link>
+                  </MenuLink>
                 ) : (
                   <span aria-disabled="true" title={`${e.label} (${sb.soon})`} className="dk-nav cursor-not-allowed opacity-60">
                     {rowInner(e, total, false)}
@@ -687,7 +703,7 @@ export function DashboardBar({
                         const here = subOn(s);
                         return s.href ? (
                           <li key={s.label}>
-                            <Link
+                            <MenuLink
                               href={s.href}
                               target={s.newTab ? "_blank" : undefined}
                               onClick={(ev) => {
@@ -713,7 +729,7 @@ export function DashboardBar({
                               <span className="min-w-0 flex-1">{s.label}</span>
                               {s.newTab && <span aria-hidden="true" className="flex-none opacity-70 [&_svg]:h-[15px] [&_svg]:w-[15px]">{icons.exportIcon}</span>}
                               <Badge n={subNew} label={subNew ? sep + newWords(subNew, lang) : null} />
-                            </Link>
+                            </MenuLink>
                           </li>
                         ) : (
                           <li key={s.label}>
@@ -736,10 +752,10 @@ export function DashboardBar({
             fold button on the far side of its own row (closing the drawer on a phone) */}
         <div className="dk-side-foot">
           {menuFoot(lang).map((e) => (
-            <Link key={e.key} data-guide={e.key} href={e.href} title={e.label} onClick={() => setMobileOpen(false)} aria-current={active === e.section ? "page" : undefined} className={`dk-nav${active === e.section ? " on" : ""}`}>
+            <MenuLink key={e.key} data-guide={e.key} href={e.href} title={e.label} onClick={() => setMobileOpen(false)} aria-current={active === e.section ? "page" : undefined} className={`dk-nav${active === e.section ? " on" : ""}`}>
               {e.icon}
               <span className="dk-nav-label min-w-0 flex-1 truncate">{e.label}</span>
-            </Link>
+            </MenuLink>
           ))}
           <div className="dk-sf-row">
             {mobileOpen ? (
@@ -787,7 +803,7 @@ export function DashboardBar({
                 («إعداد متجرك: باقي …%») was removed on the owner's word, 16 Dec 2026 */}
             {action}
             <ProofMark />
-            <Link
+            <MenuLink
               href="/support"
               data-nav-item
               aria-label={support.title}
@@ -795,7 +811,7 @@ export function DashboardBar({
             >
               {tt("headset")}
               <TopTip>{support.title}</TopTip>
-            </Link>
+            </MenuLink>
             <NotificationBell seenAt={seenAt} />
             <ProfileMenu />
           </div>

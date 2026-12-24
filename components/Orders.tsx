@@ -33,6 +33,7 @@ import { EmptyState } from "./dash/EmptyState";
 import { OrderInvoice } from "./InvoiceSheet";
 import { jodText, MERCHANT_MONEY } from "./moneyText";
 import { ArchiveTime } from "./ArchiveTime";
+import { firstAnswer } from "./firstAnswers";
 import { useOrderFilter } from "./OrderFilter";
 import { ARCHIVE_BATCH, archivedAtOnce, archiveInBatches, inArchive, type ArchiveSetting } from "./orderArchive";
 import { ConfirmMove, IC, ManualOrderPanel, OrderCard, OrderPanel, PayMark, StagePill, Toasts, TwoTone, canMove, dialOf, keyOf, nextStage, placeOf, useToasts, type ConfirmAsk, Money } from "./OrderBoard";
@@ -299,7 +300,7 @@ export function Orders() {
            left it anywhere in the list, so it starts again */
         let newRule = false;
         for (let page = 0; ; page++) {
-          const r = await fetch(url, { credentials: "same-origin", cache: "no-store", signal: req.signal });
+          const r = await (firstAnswer(url) ?? fetch(url, { credentials: "same-origin", cache: "no-store", signal: req.signal }));
           if (!r.ok || !current()) return;
           const got = (await r.json()) as typeof j;
           if (!current()) return;

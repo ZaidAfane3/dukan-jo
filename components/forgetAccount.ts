@@ -8,7 +8,7 @@ import { UNSENT } from "./store/unsent";
    What is the account's in this browser:
    - the "bastah-<name>:<email>" keys in localStorage: the work he made and could not send (store/unsent.ts), the support
      ticket drafts (ticketDrafts.ts), the "Use here" message between tabs (oneTab.ts), when this browser first saw the
-     account (TwoStepPrompt.tsx), that "How did you hear about Bastah?" is settled for it (HeardAbout.tsx), that its
+     account (TwoStepPrompt.tsx), how much room its pages start with (keptRoom.tsx), that "How did you hear about Bastah?" is settled for it (HeardAbout.tsx), that its
      welcome guide ended (welcomeGuideState.ts);
    - "acct:..." keys there: the copy of a store that pages kept before 24 Dec 2026;
    - in this tab (sessionStorage): the sends held for "Undo" ("<key>:<email>", heldSend.tsx), that this tab asks no more
@@ -37,7 +37,7 @@ const DRAFTS = "bastah-ticket-drafts:";
 const GUIDE = "bastah-guide-done:";
 
 /* the "bastah-<name>:<email>" keys (see the list at the top) */
-const NAMED = [DRAFTS, "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:", GUIDE, UNSENT];
+const NAMED = [DRAFTS, "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:", "bastah-room:", GUIDE, UNSENT];
 /* the same in this tab (sessionStorage) */
 const TAB_NAMED = ["bastah-heard-checked:", "bastah-guide-step:"];
 /* the sends held for Undo (heldSend.tsx keepDraft): a new ticket, a bug report or idea, a reply on a ticket */

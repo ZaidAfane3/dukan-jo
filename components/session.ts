@@ -90,9 +90,9 @@ export const tellNote = (what: Note, about: Omit<Told, "what"> = {}) => window.d
 
 /* "<name>:<email>" in localStorage: his ticket drafts (ticketDrafts.ts), when this browser first saw the account
    (TwoStepPrompt.tsx: the 2-step reminder's clock), the "Use here" message between tabs (oneTab.ts), that "How did you hear
-   about Bastah?" is settled (HeardAbout.tsx), that his store's opening was celebrated (StoreOpenedPopup.tsx,
+   about Bastah?" is settled (HeardAbout.tsx), how much room its pages start with (keptRoom.tsx), that his store's opening was celebrated (StoreOpenedPopup.tsx,
    StoreReadyCard.tsx), that its welcome guide ended (welcomeGuideState.ts), and his unsent work */
-const NAMED = ["bastah-ticket-drafts:", "bastah-2fa-first-seen:", "bastah-tab-message:", "bastah-heard-done:", "bastah-open-greeted:", "bastah-ribbon-cut:", "bastah-guide-done:", UNSENT];
+const NAMED = ["bastah-ticket-drafts:", "bastah-2fa-first-seen:", "bastah-tab-message:", "bastah-heard-done:", "bastah-room:", "bastah-open-greeted:", "bastah-ribbon-cut:", "bastah-guide-done:", UNSENT];
 /* this tab's sends held for Undo, "<key>:<email>", each naming its account inside too (heldSend.tsx keepDraft) */
 const HELD_SENDS = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
 
