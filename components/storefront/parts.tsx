@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { focusStyle } from "../FocusPicker";
 import { noPhotoHue, ProductPhoto } from "./NoPhoto";
 import { pictureProps } from "../picture";
@@ -226,8 +227,25 @@ export const sampleMarks: Record<MarkKey, React.ReactNode> = {
 };
 export const markKeys = Object.keys(sampleMarks) as MarkKey[];
 
+/* The merchant's logo picture alone in the header (LogoMark `alone`): as high as he set where that fits, else as wide as the
+   room left and lower. Its shape is read from the picture once it is in; until then it is held inside a place of the full height. */
+function LogoAlone({ src, size, pad, className, style }: { src: string; size: number; pad: number; className: string; style: React.CSSProperties }) {
+  const [shape, setShape] = useState(0);
+  const read = (el: HTMLImageElement | null) => { if (el?.complete && el.naturalWidth && el.naturalHeight) setShape(el.naturalWidth / el.naturalHeight); };
+  const high = size - 2 * pad;
+  /* at most 4 times as wide as it is high, as beside a name */
+  const wide = Math.min(high * shape, size * 4 - 2 * pad);
+  return (
+    <span className={`flex min-w-0 items-center justify-center overflow-hidden ${className}`} style={{ maxWidth: `min(${size * 4}px, 100%)`, ...(shape ? {} : { height: size }), ...style }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img ref={read} onLoad={(e) => read(e.currentTarget)} {...pictureProps(src, `${Math.min(1600, size * 8)}px`)} alt="" className="block object-contain" style={{ maxWidth: "100%", ...(shape ? { width: wide, height: "auto", aspectRatio: shape } : { width: "auto", height: high }) }} />
+    </span>
+  );
+}
+
 /** The store logo: the first letter of the name, a sample mark, or the merchant's own picture. */
-export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-lg", size, give = false, tile = false }: { /* his uploaded picture sits on a
+export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-lg", size, give = false, alone = false, tile = false }: { /* a picture with no store name beside it: it takes the room the header has left (never over the buttons),
+   and its place gets lower with it, so the logo keeps its shape */ alone?: boolean; /* his uploaded picture sits on a
    small white tile, rounded like the store's corners (--sf-ri), so a see-through logo reads on any store colour (owner's
    decision #2, 17 Dec 2026): the store's header, side menu and footer ask for it */ tile?: boolean; /* a picture beside the store's name: it gives up width when the header is short of room (it stays its height, drawn
    smaller inside it, down to its height or 40% of the place), so the name always keeps room to show and is never pushed
@@ -241,6 +259,7 @@ export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-l
     const pad = tile ? (size ? Math.max(3, Math.round(size * 0.1)) : 4) : 0;
     const tileCls = tile ? " bg-white ring-1 ring-black/[0.06]" : "";
     const tileStyle: React.CSSProperties = tile ? { padding: pad, borderRadius: `min(var(--sf-ri, 8px), ${size ? Math.round(size * 0.3) : 12}px)` } : {};
+    if (size && alone) return <LogoAlone src={logo.image} size={size} pad={pad} className={`${cls}${tileCls}`} style={tileStyle} />;
     if (size)
       return (
         /* a flex box with the picture's height given in pixels: in the grid box a picture's own width/height attributes and

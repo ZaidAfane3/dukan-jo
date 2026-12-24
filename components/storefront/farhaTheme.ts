@@ -46,7 +46,7 @@ export function farhaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   const kind = (k: Kind) => (S ? categoryLink(L(...KINDS[k])) : "products");
   const photo = (f: string) => `/demo/farha/${f}.jpg`;
 
-  c.theme = { ...c.theme, primary: "#000000", background: FARHA_PAGE, text: FARHA_INK, titleColor: "", radius: "md", font: "readex", headingFont: "readex", accent: DEEP, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "soft", buttonColor: FARHA_YELLOW, saleColor: RED, sectionTitleSize: 18, fx: ["buyPair", "phoneMenu", "ownInk", "twoLineNames", "plainOffers", "cartInk", "farha", "evenWords"] };
+  c.theme = { ...c.theme, primary: "#000000", background: FARHA_PAGE, text: FARHA_INK, titleColor: "", radius: "md", font: "readex", headingFont: "readex", accent: DEEP, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "normal", buttonShape: "square", buttonColor: FARHA_YELLOW, saleColor: RED, sectionTitleSize: 18, fx: ["buyPair", "phoneMenu", "ownInk", "twoLineNames", "plainOffers", "cartInk", "farha", "evenWords"] };
   c.texture = { pattern: "none", watermark: NONE };
   c.header = { ...c.header, showMenu: false, showSearch: true, showUser: true, showCart: true, showLanguage: S, ...(S ? { storeLanguage: "both" as const } : {}), sticky: true, overCover: true };
   c.nav = {
@@ -130,7 +130,7 @@ export function farhaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       textPos: "middle",
       shade: !S, /* the sample's photos are dark enough behind the words; his own photo keeps the tint */
       title: S ? bi("Easy clothes, longer play", "لبس مريح ولعب أطول") : bi("Something they will love", "شيء سيحبونه"),
-      subtitle: S ? bi("Soft clothes, and toys they come back to.", "ملابس ناعمة وألعاب يعودون إليها.") : bi("Write a line here about what you sell and why families come back.", "اكتب هنا سطرًا عمّا تبيعه ولماذا تعود إليك العائلات."),
+      subtitle: S ? bi("Soft clothes, and toys they come back to.", "ملابس ناعمة وألعاب يعودون إليها.") : bi("Look around at your own pace. We are happy to help you choose.", "تصفّحوا على مهلكم، ويسعدنا أن نساعدكم في الاختيار."),
       button: S ? bi("See what's new", "شاهد الجديد") : bi("Shop now", "تسوّق الآن"),
       link: S ? "latest" : "products",
       backgrounds: S ? [slide("cover-toys")] : [slide("cover-crayons")],
@@ -159,7 +159,7 @@ export function farhaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     bg: BAND,
     settings: {
       title: S ? bi("Two shirts for every week", "قميصان لكل أسبوع") : bi("Welcome to our store", "أهلًا بك في متجرنا"),
-      body: S ? bi("One in the wash and one in the playground. Our car T-shirt and our checked shirt, in sizes from 2 years up.", "واحد في الغسيل وواحد في ساحة اللعب. تيشيرت السيارات والقميص المربّع، بمقاسات تبدأ من سنتين.") : bi("Tell families what makes your store a good place for their children.", "أخبر العائلات بما يجعل متجرك مكانًا جيدًا لأطفالهم."),
+      body: S ? bi("One in the wash and one in the playground. Our car T-shirt and our checked shirt, in sizes from 2 years up.", "واحد في الغسيل وواحد في ساحة اللعب. تيشيرت السيارات والقميص المربّع، بمقاسات تبدأ من سنتين.") : bi("Things for children, chosen with care.", "أشياء للأطفال نختارها بعناية."),
       align: "start",
       tint: false,
       image: photo(S ? "band-shirts" : "band-denim"),
@@ -188,7 +188,7 @@ export function farhaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     settings: {
       style: "statement",
       title: S ? bi("Ready for the school break", "جاهزون لعطلة المدرسة") : bi("Made for busy days", "لأيام مليئة بالحركة"),
-      body: S ? bi("Things to wear, build and solve, picked for days with no school bell.", "أشياء للّبس والبناء والتركيب، اخترناها لأيام بلا جرس مدرسة.") : bi("Write a line or two about an offer or something new.", "اكتب سطرًا أو سطرين عن عرض أو شيء جديد."),
+      body: S ? bi("Things to wear, build and solve, picked for days with no school bell.", "أشياء للّبس والبناء والتركيب، اخترناها لأيام بلا جرس مدرسة.") : bi("Take a look at our latest products.", "ألقِ نظرة على أحدث منتجاتنا."),
       align: "center",
       tint: false,
       button: S ? bi("Shop toys", "تسوّق الألعاب") : bi("Shop now", "تسوّق الآن"),
@@ -206,7 +206,7 @@ export function farhaConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     visible: true,
     settings: {
       title: bi("Why families choose us", "لماذا تختارنا العائلات"),
-      body: S ? bi("We are parents too. We choose soft cloth, honest sizes and toys that last longer than a week, and we answer when you ask which one to buy.", "نحن أهل أيضًا. نختار القماش الناعم والمقاس الصادق واللعبة التي تعيش أكثر من أسبوع، ونجيبك حين تسأل أيها تشتري.") : bi("Write a few lines about how you choose your products and look after your customers.", "اكتب بضعة أسطر عن طريقة اختيارك لمنتجاتك واهتمامك بعملائك."),
+      body: S ? bi("We are parents too. We choose soft cloth, honest sizes and toys that last longer than a week, and we answer when you ask which one to buy.", "نحن أهل أيضًا. نختار القماش الناعم والمقاس الصادق واللعبة التي تعيش أكثر من أسبوع، ونجيبك حين تسأل أيها تشتري.") : bi("We choose what we sell with care, and we answer when you ask which one to buy.", "نختار ما نبيعه بعناية، ونجيبك حين تسأل أيها تشتري."),
       align: "start",
       tint: false,
       image: photo(S ? "why-rail" : "why-linen"),

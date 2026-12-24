@@ -140,8 +140,8 @@ export function masarConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       height: "tall",
       textPos: "bottom-start",
       /* a title in both languages, never a copy of the store name (that would stay behind when he renames the store) */
-      title: S ? bi("Loose fits for\nthe street", "قصّات واسعة\nللشارع") : bi("Your title\ngoes here", "اكتب عنوانك\nهنا"),
-      subtitle: S ? bi("Shirts, jeans and shoes that are easy to wear every day.", "قمصان وجينزات وأحذية مريحة لكل يوم.") : bi("A short line about what you sell", "سطر قصير عمّا تبيعه"),
+      title: S ? bi("Loose fits for\nthe street", "قصّات واسعة\nللشارع") : bi("Find your\nnext one", "اختر\nقطعتك القادمة"),
+      subtitle: S ? bi("Shirts, jeans and shoes that are easy to wear every day.", "قمصان وجينزات وأحذية مريحة لكل يوم.") : bi("New pieces, ready to order", "قطع جديدة جاهزة للطلب"),
       button: bi("SHOP ALL", "تسوّق الكل"),
       link: "products",
       backgrounds: [
@@ -168,8 +168,8 @@ export function masarConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   });
   const campaign = wide("campaign", {
     image: photo("road"),
-    title: S ? bi("The longboard edit", "مجموعة الألواح الطويلة") : bi("Your title here", "اكتب عنوانك هنا"),
-    text: S ? bi("Long boards and the clothes that go with them.", "ألواح طويلة والملابس التي تناسبها.") : bi("Say something about these products.", "اكتب شيئًا عن هذه المنتجات."),
+    title: S ? bi("The longboard edit", "مجموعة الألواح الطويلة") : bi("New in", "وصل حديثًا"),
+    text: S ? bi("Long boards and the clothes that go with them.", "ألواح طويلة والملابس التي تناسبها.") : bi("Take a look at our latest products.", "ألقِ نظرة على أحدث منتجاتنا."),
     button: bi("EXPLORE", "اكتشف"),
     link: "products",
     titleSize: 52,
@@ -222,7 +222,7 @@ export function masarConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       photo: photo("city"),
       photoSide: "start",
       panelColor: MASAR_INK,
-      title: S ? bi("Lower prices on selected pieces", "أسعار أقل على قطع مختارة") : bi("Your title here", "اكتب عنوانك هنا"),
+      title: S ? bi("Lower prices on selected pieces", "أسعار أقل على قطع مختارة") : bi("Have a look around", "تصفّح على مهلك"),
       subtitle: S ? bi("See what is on sale now.", "شاهد القطع المخفّضة الآن.") : bi("A line about a product or a service you offer.", "سطر عن منتج أو خدمة تقدّمها."),
       button: S ? bi("SHOP SALE", "تسوّق التنزيلات") : bi("SHOP NOW", "تسوّق الآن"),
       link: "products",
@@ -255,7 +255,7 @@ export function masarConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     settings: {
       eyebrow: bi("OUR STORY", "قصتنا"),
       title: S ? bi("A small store that started with one rail of shirts", "متجر صغير بدأ بعلّاقة قمصان واحدة") : bi("Our story", "قصتنا"),
-      body: S ? bi("We choose clothes, shoes and boards that last, and we wear them ourselves first.", "نختار ملابس وأحذية وألواحًا تدوم، ونجرّبها بأنفسنا أولًا.") : bi("Write a few lines here: who you are, how you started and what you sell.", "اكتب هنا بضعة أسطر: من أنتم، وكيف بدأتم، وماذا تبيعون."),
+      body: S ? bi("We choose clothes, shoes and boards that last, and we wear them ourselves first.", "نختار ملابس وأحذية وألواحًا تدوم، ونجرّبها بأنفسنا أولًا.") : bi("We choose each product with care and answer your questions ourselves. Have a look around, and write to us if you need help.", "نختار كل منتج بعناية ونرد على أسئلتكم بأنفسنا. تصفّحوا على مهلكم، واكتبوا لنا إن احتجتم إلى مساعدة."),
       align: "start",
       tint: false,
       image: photo("wardrobe"),
@@ -269,7 +269,7 @@ export function masarConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   const season = wide("season", {
     image: photo("pier"),
     eyebrow: S ? bi("SEASONAL LOOKS", "إطلالات الموسم") : NONE,
-    title: S ? bi("The warm season", "الموسم الدافئ") : bi("Your title here", "اكتب عنوانك هنا"),
+    title: S ? bi("The warm season", "الموسم الدافئ") : bi("For every day", "لكل يوم"),
     text: S ? bi("Light pieces for long days outside.", "قطع خفيفة للأيام الطويلة في الخارج.") : bi("A short line under your picture.", "سطر قصير تحت صورتك."),
     button: bi("SHOP NOW", "تسوّق الآن"),
     link: "products",

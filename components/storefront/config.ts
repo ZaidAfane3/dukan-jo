@@ -275,7 +275,7 @@ export type SectionConfig = (
   | { id: string; type: "perks"; visible: boolean; settings: { items: Perk[]; /* where the icon and words sit in each box: in a row on the left or the right, or stacked in the middle ("start": the side the words begin on, the default) */ align?: "start" | "left" | "center" | "right"; /* the boxes' own background (a color or a gradient) and border (empty: the theme's white box with a faint line) */ cardBg?: string; border?: "none" | "thin" | "thick"; borderColor?: string } }
   | { id: string; type: "featured"; visible: boolean; settings: { title: Bi; count: number; /* the products he picked for it, in his order (none: the ones marked featured) */ productIds?: number[]; /* «أي المنتجات» / "Which products" (decision #38): the ones he pins on the Products page, or the ones he picks here (none: as before, the picked ones when he picked any, else the pinned ones) */ source?: FeaturedSource } & ProductRows }
   | { id: string; type: "discounts"; visible: boolean; settings: { title: Bi; count: number } & ProductRows }
-  | { id: string; type: "tiles"; visible: boolean; settings: { title: Bi; items: Tile[]; /* while it has no pictures of its own: the store's categories, each with the photo of one of its products (a theme's row, so it is not empty on his store) */ auto?: boolean; columns: 3 | 4 | 5 | 6 | 8; /* "circles": round pictures in thin rings, the name under each */ style?: "classic" | "editorial" | "circles" | /* one open picture and narrow ones that open under the mouse */ "accordion" | /* one big picture beside a list of the others */ "journal" | /* a row of brand logos, each shown whole */ "logos"; /* where its "view all" leads (editorial; "": every product) */ link?: string; /* «شكل الاسم» (classic): on a dark fade over the picture (default), on a small white label, or under the picture */ nameLook?: "shade" | "label" | "under" } }
+  | { id: string; type: "tiles"; visible: boolean; settings: { title: Bi; items: Tile[]; /* while it has no pictures of its own: the store's categories, each with the photo of one of its products (a theme's row, so it is not empty on his store) */ auto?: boolean; /* the pictures he chose for some of those categories, by the category's name; the others keep their product's photo */ catPics?: { name: string; image: string }[]; columns: 3 | 4 | 5 | 6 | 8; /* "circles": round pictures in thin rings, the name under each */ style?: "classic" | "editorial" | "circles" | /* one open picture and narrow ones that open under the mouse */ "accordion" | /* one big picture beside a list of the others */ "journal" | /* a row of brand logos, each shown whole */ "logos"; /* where its "view all" leads (editorial; "": every product) */ link?: string; /* «شكل الاسم» (classic): on a dark fade over the picture (default), on a small white label, or under the picture */ nameLook?: "shade" | "label" | "under" } }
   | { id: string; type: "banners"; visible: boolean; settings: { items: Banner[]; height?: "normal" | "tall" } }
   | { id: string; type: "ribbon"; visible: boolean; settings: { items: Bi[]; background: string; color: string; /* the words slide across in one line (default) or stand still */ motion?: "move" | "still"; speed?: "slow" | "normal" | "fast"; /* the words' size in px (empty: 18) */ size?: number } }
   | { id: string; type: "chips"; visible: boolean; settings: { items: { /* its own name, so it keeps its place in the designer when reordered */ key?: string; label: Bi; color: string; link: string }[]; /* how the row sits: where the buttons gather, whether they are tilted, how big */ align?: "start" | "center" | "end"; tilt?: boolean; size?: "sm" | "md" | "lg" } }
@@ -301,9 +301,13 @@ export type SectionConfig = (
   | { id: string; type: "products"; visible: boolean; settings: ProductRows & { title: Bi; columns: RowColumns; showFilters: boolean; limit?: number; /* which products it shows: all (default), the ones in his chosen categories, or the ones he picked, in his order. Ids and category names only, never copies of products */ source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[]; /* «تبويبات» / "Tabs": the name of the list above as a tab, and more lists the visitor switches to, each with its own name and products (shown as tabs only when two or more have a name in the visitor's language) */ tabName?: Bi; tabs?: ProductTab[] } }
 ) & { /* «يظهر على» / "Show on" (the block's ⋯ menu in the designer): only on a phone or only on a computer (none: both); the
      store leaves it out on the other screen size, the designer shows it with a marker */ showOn?: "phone" | "computer"; /* «خلفية القسم» / "Section background": a color or gradient of its own behind the whole block, edge to edge, its words
-     turned to colors that read on it (none: the page shows through, as before) */ bg?: string; moves?: SectionMoves; titleLook?: TitleLook; /* the subtitle's own font (empty: the theme's) */ subFont?: HeroFont; /* by the picture's place in the section ("img:0") */ pics?: Record<string, PicEdit> };
+     turned to colors that read on it (none: the page shows through, as before) */ bg?: string; moves?: SectionMoves; titleLook?: TitleLook; /* the subtitle's own font (empty: the theme's) */ subFont?: HeroFont; /* by the picture's place in the section ("img:0") */ pics?: Record<string, PicEdit>; /* a block he copied: the id of the first one, whose look in the theme it keeps (a theme styles its blocks by their ids) */ like?: string };
 
 export type SectionType = SectionConfig["type"];
+
+/** Finds a block on the page by its id. A block he copied carries the first one's name in data-sf (the themes style blocks by
+    it) and its own id in data-sf-copy. */
+export const blockSel = (id: string) => `[data-sf="${CSS.escape(id)}"]:not([data-sf-copy]), [data-sf-copy="${CSS.escape(id)}"]`;
 
 /* What the store menu (the burger button) shows, in this order: the categories, the pages of the store, the links of the header */
 /* title: his own name for the group, shown as its heading in the sidebar (empty: the usual one).
@@ -544,7 +548,9 @@ export type NavMenu = { kind: "categories" | "links"; pictures?: boolean; counts
 /** One link of the header: its words, where it leads, its own color, and its dropdown when it is one */
 /* `key`: the link's own name, kept while it moves (the designer's "Needs English" tags follow it: designer/translations.ts);
    given (withNavKeys) on loading to a link of an older design (safeDesign.ts), and to a theme's links when they are put on */
-export type NavLink = Bi & { key?: string; to?: string; color?: string; menu?: NavMenu };
+/* `was`: the block it led to, while a theme without that block is on (`to` is then the products or the categories);
+   `beside`: a theme's links stood beside it, while a theme with no links of its own is on (both: themes.ts mergeNavLinks) */
+export type NavLink = Bi & { key?: string; to?: string; color?: string; menu?: NavMenu; was?: string; beside?: boolean };
 /** The header's links, each with its own key: a link with none (an older design, a theme's link) is given one by its place,
     and two links never share one. The same links (the same object) when all have theirs. */
 export function withNavKeys<T extends { key?: unknown }>(links: T[]): (T & { key: string })[] {
@@ -658,7 +664,7 @@ export type StorefrontConfig = {
      design from before it: components/storeEnglish.ts designLanguage): on for both, off for a store in one language. */
   /* background, text: the header bar's own color and the color of its words and links («ألوان رأس الصفحة» / "Header colors").
      "" or none: the page's background and text, as before. Words that would not read on the bar get an automatic color. */
-  header: { showMenu: boolean; showSearch: boolean; showUser: boolean; showCart: boolean; showLanguage: boolean; storeLanguage?: StoreLanguage; sticky: boolean; background?: string; text?: string; /* «رأس شفاف فوق الغلاف» / "See-through over the cover": on the home page the header sits over an edge-to-edge cover with white words, and turns solid once the shopper scrolls (only where coverUnderHeader) */ overCover?: boolean };
+  header: { showMenu: boolean; showSearch: boolean; showUser: boolean; showCart: boolean; showLanguage: boolean; storeLanguage?: StoreLanguage; sticky: boolean; background?: string; text?: string; /* «رأس شفاف فوق الغلاف» / "See-through over the cover": on the home page the header sits over an edge-to-edge cover with white words, and turns solid once the shopper scrolls (only where coverUnderHeader) */ overCover?: boolean; /* the bar at the bottom of a phone, in a theme that has one (theme.fx bottomBar): on unless he turns it off */ phoneBar?: boolean };
   /* favicon: the small icon in the browser tab, a small data URL kept in this browser */
   /* nameFont, nameColor: the store name in a font and a color of its own (header and footer). tagline: a small line under the name,
      with its own font and color (none: thin and slanted, in the accent color) */
@@ -869,7 +875,7 @@ export function newTextSection(id: string): SectionConfig {
     visible: true,
     settings: {
       title: { en: "Welcome to our store", ar: "أهلًا بك في متجرنا" },
-      body: { en: "Write something here: who you are, what you sell, or a message for your customers.", ar: "اكتب هنا ما تريد: من أنتم، وماذا تبيعون، أو رسالة لعملائكم." },
+      body: { en: "Have a look around. If you have a question about anything we sell, write to us and we will help.", ar: "تصفّح منتجاتنا على راحتك، وإن كان لديك سؤال عن أي منتج فراسلنا وسنساعدك." },
       align: "center",
       tint: false,
     },

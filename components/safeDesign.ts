@@ -231,7 +231,7 @@ const shapes: Shapes = {
   perks: { items: list(obj({ title: bi(), desc: para, icon: oneOf("truck", "shield", "returns", "gift", "clock", "chat", "image"), image: pic }, () => ({ icon: "truck", title: E(), desc: E() })), 12), align: oneOf("start", "left", "center", "right"), cardBg: color, border: oneOf("none", "thin", "thick"), borderColor: color },
   featured: { title: bi(), count: num(0, 48, true), productIds: list(productId, 48), source: oneOf("pinned", "picked"), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool },
   discounts: { title: bi(), count: num(0, 48, true), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), edge: bool },
-  tiles: { title: bi(), items: list(obj({ key: itemKey, image: pic, label: bi(), link, chip: oneOf("light", "dark"), pos, text: para, button: bi(), big: bool }, () => ({ image: "", label: E(), link: "" })), 24), columns: oneOf(3, 4, 5, 6, 8), style: oneOf("classic", "editorial", "circles", "logos", "accordion", "journal"), link, nameLook: oneOf("shade", "label", "under"), auto: bool },
+  tiles: { title: bi(), items: list(obj({ key: itemKey, image: pic, label: bi(), link, chip: oneOf("light", "dark"), pos, text: para, button: bi(), big: bool }, () => ({ image: "", label: E(), link: "" })), 24), columns: oneOf(3, 4, 5, 6, 8), style: oneOf("classic", "editorial", "circles", "logos", "accordion", "journal"), link, nameLook: oneOf("shade", "label", "under"), auto: bool, catPics: list(obj({ name: text(CATEGORY_LINK_MAX), image: pic }, () => ({ name: "", image: "" })), 24) },
   banners: {
     items: list(obj({
       image: pic, title: bi(), text: para, button: bi(), link, eyebrow: bi(), font: displayFont, titleColor: color, panel: oneOf("light", "dark", "none"),
@@ -336,7 +336,8 @@ export function sanitizeSection(v: unknown, i = 0): SectionConfig | undefined {
   const bg = safeDesignColor(v.bg);
   /* «يظهر على»: only on a phone or only on a computer; anything else is both */
   const showOn = v.showOn === "phone" || v.showOn === "computer" ? v.showOn : undefined;
-  return { id: sid, type, visible: v.visible !== false, settings: { ...start, ...clean }, ...(showOn ? { showOn } : {}), ...(bg ? { bg } : {}), ...(moves ? { moves } : {}), ...(titleLook ? { titleLook } : {}), ...(pics ? { pics } : {}), ...(subFont ? { subFont } : {}) } as SectionConfig;
+  const like = typeof v.like === "string" && /^[\w-]{1,60}$/.test(v.like) ? v.like : undefined;
+  return { id: sid, type, visible: v.visible !== false, ...(like ? { like } : {}), settings: { ...start, ...clean }, ...(showOn ? { showOn } : {}), ...(bg ? { bg } : {}), ...(moves ? { moves } : {}), ...(titleLook ? { titleLook } : {}), ...(pics ? { pics } : {}), ...(subFont ? { subFont } : {}) } as SectionConfig;
 }
 
 /** The sections of a page: known kinds only, at most 60, each id once. */
@@ -390,7 +391,7 @@ const navMenu: Spec = (v) => {
     English" tag follows the link when links move or one goes, designer/translations.ts); a link of a design saved before
     links had one is given one by its place (withNavKeys). */
 const navLinks: Spec = (v) => {
-  const out = list((x, i) => (isObj(x) ? { ...(id(x.key, i) !== undefined ? { key: id(x.key, i) } : {}), en: cleanWords(x.en, 120) ?? "", ar: cleanWords(x.ar, 120) ?? "", ...(link(x.to, 0) !== undefined ? { to: link(x.to, 0) } : {}), ...(color(x.color, 0) !== undefined ? { color: color(x.color, 0) } : {}), ...(navMenu(x.menu, 0) !== undefined ? { menu: navMenu(x.menu, 0) } : {}) } : undefined), 20)(v, 0) as Obj[] | undefined;
+  const out = list((x, i) => (isObj(x) ? { ...(id(x.key, i) !== undefined ? { key: id(x.key, i) } : {}), en: cleanWords(x.en, 120) ?? "", ar: cleanWords(x.ar, 120) ?? "", ...(link(x.to, 0) !== undefined ? { to: link(x.to, 0) } : {}), ...(color(x.color, 0) !== undefined ? { color: color(x.color, 0) } : {}), ...(navMenu(x.menu, 0) !== undefined ? { menu: navMenu(x.menu, 0) } : {}), ...(x.was && link(x.was, 0) !== undefined ? { was: link(x.was, 0) } : {}), ...(x.beside === true ? { beside: true } : {}) } : undefined), 20)(v, 0) as Obj[] | undefined;
   return out && withNavKeys(out);
 };
 
@@ -408,7 +409,7 @@ const top: Top = {
     activeColor: color, cartColor: color, place: oneOf("below", "start"), cartLook: oneOf("icon", "text"), searchLook: oneOf("bar", "icon"), searchSize: oneOf("small", "medium", "large"), searchPlace: oneOf("middle", "cart"), suggest: bool, cartTotal: bool, showSaved: bool,
   }),
   texture: obj({ pattern: (v) => (v === true ? "stars" : v === false ? "none" : oneOf("none", "stars", "dots", "lines", "diamonds", "waves")(v, 0)), watermark: bi(80), area: oneOf("all", "below", "top"), strength: oneOf("light", "medium", "strong"), fade: bool }),
-  header: obj({ showMenu: bool, showSearch: bool, showUser: bool, showCart: bool, showLanguage: bool, storeLanguage: oneOf("ar", "en", "both"), sticky: bool, background: color, text: color, overCover: bool }),
+  header: obj({ showMenu: bool, showSearch: bool, showUser: bool, showCart: bool, showLanguage: bool, storeLanguage: oneOf("ar", "en", "both"), sticky: bool, background: color, text: color, overCover: bool, phoneBar: bool }),
   identity: obj({
     showLogo: bool, showLogoByHim: bool, align: oneOf("start", "center", "end"), logo: obj({ kind: oneOf("auto", "letter", "sample", "image"), sample: oneOf("shop", "bag", "star", "heart", "leaf", "bolt"), image: pic }),
     favicon: pic, showName: bool, nameFont: heroFont, nameColor: color, nameSize: num(12, 72, true), logoSize: num(24, 120, true), tagline: bi(160), taglineFont: heroFont, taglineColor: color,

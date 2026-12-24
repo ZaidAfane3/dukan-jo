@@ -133,7 +133,7 @@ export function nabdConfig(lang: Lang, o: { samples: boolean; storeName?: string
       eyebrow: bi("New in the store", "جديد المتجر"),
       /* a title in both languages, never a copy of the store name (that would stay behind when he renames the store) */
       title: S ? bi("Start the day\nwith a smart watch", "ابدأ يومك\nبساعة ذكية") : bi("Good mornings\nstart here", "صباحك الجميل\nيبدأ من هنا"),
-      subtitle: S ? bi("A silent alarm, your steps and sleep, and a full week on one charge.", "منبّه صامت، وخطواتك ونومك في مكان واحد، وأسبوع كامل بشحنة واحدة.") : bi("Write a line here about what you sell and why customers come back.", "اكتب هنا سطرًا عمّا تبيعه ولماذا يعود العملاء إلى متجرك."),
+      subtitle: S ? bi("A silent alarm, your steps and sleep, and a full week on one charge.", "منبّه صامت، وخطواتك ونومك في مكان واحد، وأسبوع كامل بشحنة واحدة.") : bi("Look around at your own pace, and ask us anything before you buy.", "تصفّح على مهلك، واسألنا عن أي شيء قبل أن تشتري."),
       button: S ? bi("Shop watches", "تسوّق الساعات") : bi("Shop now", "تسوّق الآن"),
       link: kind("watches"),
       button2: bi("See the deals", "شاهد العروض"),
@@ -142,13 +142,13 @@ export function nabdConfig(lang: Lang, o: { samples: boolean; storeName?: string
         slide("07"),
         slide("13", {
           title: S ? bi("A laptop that lasts\nthe workday", "لابتوب يكفي\nيوم العمل كله") : bi("What you need\nthrough the day", "ما تحتاجه\nخلال يومك"),
-          subtitle: S ? bi("Light to carry, quick to start, and up to 12 hours on one charge.", "خفيف في الحقيبة وسريع التشغيل، ويعمل حتى ١٢ ساعة بشحنة واحدة.") : bi("Show your best sellers here, and say why they are worth buying.", "اعرض هنا أكثر منتجاتك مبيعًا، ووضّح لماذا تستحق الشراء."),
+          subtitle: S ? bi("Light to carry, quick to start, and up to 12 hours on one charge.", "خفيف في الحقيبة وسريع التشغيل، ويعمل حتى ١٢ ساعة بشحنة واحدة.") : bi("Everything we have, in one place.", "كل ما لدينا في مكان واحد."),
           button: S ? bi("Shop laptops", "تسوّق اللابتوبات") : bi("Shop now", "تسوّق الآن"),
           link: kind("laptops"),
         }),
         slide("21", {
           title: S ? bi("Game night,\nsorted", "سهرة الألعاب\nجاهزة") : bi("Something nice\nfor the evening", "شيء جميل\nلمسائك"),
-          subtitle: S ? bi("Controllers, headsets and keyboards that stay comfortable for hours.", "أيدي تحكم وسماعات ولوحات مفاتيح تبقى مريحة لساعات طويلة.") : bi("Tell customers about an offer, and send them straight to your products.", "أخبر عملاءك عن عرض جديد، وخذهم مباشرة إلى منتجاتك."),
+          subtitle: S ? bi("Controllers, headsets and keyboards that stay comfortable for hours.", "أيدي تحكم وسماعات ولوحات مفاتيح تبقى مريحة لساعات طويلة.") : bi("Have a question? Write to us and we will help you choose.", "لديك سؤال؟ اكتب لنا ونساعدك في الاختيار."),
           button: S ? bi("Shop gaming", "تسوّق الألعاب") : bi("Shop now", "تسوّق الآن"),
           link: kind("gaming"),
         }),
@@ -222,7 +222,7 @@ export function nabdConfig(lang: Lang, o: { samples: boolean; storeName?: string
             banner("banner-21", NONE, bi("Sound for every room", "صوت لكل غرفة"), bi("Speakers and headphones from 19 JOD.", "مكبرات وسماعات تبدأ من ١٩ دينارًا."), kind("audio"), bi("Shop audio", "تسوّق الصوتيات")),
           ]
         : [
-            banner("sky-09", NONE, bi("New arrivals", "وصل حديثًا"), bi("Tell customers what is new.", "أخبر عملاءك بالجديد."), "products"),
+            banner("sky-09", NONE, bi("New arrivals", "وصل حديثًا"), bi("Take a look at our latest products.", "ألقِ نظرة على أحدث منتجاتنا."), "products"),
             banner("sky-22", NONE, bi("Deals", "العروض"), bi("Good prices, for a while.", "أسعار جيدة لفترة."), "deals", bi("See the deals", "شاهد العروض")),
           ],
     },
@@ -241,7 +241,7 @@ export function nabdConfig(lang: Lang, o: { samples: boolean; storeName?: string
       style: "statement",
       eyebrow: NONE,
       title: S ? bi("We use it for a day before we sell it", "نستعمله يومًا كاملًا قبل أن نبيعه") : bi("Here for every part of your day", "معك في كل جزء من يومك"),
-      body: S ? bi("Battery, sound, screen and comfort, from morning to night. What disappoints us never reaches the store.", "البطارية والصوت والشاشة والراحة، من الصباح إلى الليل. وما لا يعجبنا لا يصل إلى المتجر.") : bi("Write a line or two about what makes your store different.", "اكتب سطرًا أو سطرين عمّا يميّز متجرك."),
+      body: S ? bi("Battery, sound, screen and comfort, from morning to night. What disappoints us never reaches the store.", "البطارية والصوت والشاشة والراحة، من الصباح إلى الليل. وما لا يعجبنا لا يصل إلى المتجر.") : bi("We choose what we sell with care, and we are here when you need us.", "نختار ما نبيعه بعناية، ونحن هنا متى احتجت إلينا."),
       align: "center",
       tint: false,
       button: S ? bi("How we test", "كيف نجرّب") : bi("Shop now", "تسوّق الآن"),

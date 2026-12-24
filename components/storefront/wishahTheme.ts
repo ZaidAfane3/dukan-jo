@@ -137,7 +137,7 @@ export function wishahConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       eyebrow: S ? bi("Winter collection", "كولكشن الشتاء") : bi("New collection", "التشكيلة الجديدة"),
       /* a title in both languages, never a copy of the store name (that would stay behind when he renames the store) */
       title: S ? bi("Quiet abayas\nfor busy days", "عبايات هادئة\nلأيام مزدحمة") : bi("Simple pieces\nyou will wear often", "قطع بسيطة\nستعود إليها دائمًا"),
-      subtitle: S ? bi("Crepe, linen, satin and wool, in lengths from 52 to 58.", "كريب وكتان وساتان وصوف، بمقاسات من ٥٢ إلى ٥٨.") : bi("Write a line here about what you sell and why customers come back.", "اكتب هنا سطرًا عمّا تبيعه ولماذا يعود العملاء إلى متجرك."),
+      subtitle: S ? bi("Crepe, linen, satin and wool, in lengths from 52 to 58.", "كريب وكتان وساتان وصوف، بمقاسات من ٥٢ إلى ٥٨.") : bi("Look around at your own pace, and ask us anything before you buy.", "تصفّح على مهلك، واسألنا عن أي شيء قبل أن تشتري."),
       button: shopNow,
       link: "products",
       backgrounds: [{ kind: "image", color: "", image: photo(S ? "cover" : "cover-plain"), pos: { x: 0, y: 0, zoom: 1 } }],
@@ -181,9 +181,9 @@ export function wishahConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       items: S
         ? [kindBanner("tile-black", "black", bi("For work and every day", "للدوام ولكل يوم")), kindBanner("tile-color", "color", bi("Sand, olive and blue-gray", "رملي وزيتي ورمادي مزرق")), kindBanner("tile-winter", "winter", bi("Warm wool, wide sleeves", "صوف دافئ وأكمام واسعة"))]
         : [
-            banner("tile-plain-one", bi("New arrivals", "وصل حديثًا"), bi("Tell customers what is new.", "أخبر عملاءك بالجديد."), "products"),
-            banner("tile-plain-two", bi("Best sellers", "الأكثر مبيعًا"), bi("Put your picture and words here.", "ضع صورتك وكلماتك هنا."), "products"),
-            banner("tile-plain-three", bi("For every day", "لكل يوم"), bi("Pick a category and link it here.", "اختر تصنيفًا واربطه هنا."), "products"),
+            banner("tile-plain-one", bi("New arrivals", "وصل حديثًا"), bi("Take a look at our latest products.", "ألقِ نظرة على أحدث منتجاتنا."), "products"),
+            banner("tile-plain-two", bi("Best sellers", "الأكثر مبيعًا"), bi("Browse everything we have.", "تصفّح كل ما لدينا."), "products"),
+            banner("tile-plain-three", bi("For every day", "لكل يوم"), bi("Find what suits you.", "اختر ما يناسبك."), "products"),
           ],
     },
   };
@@ -248,7 +248,7 @@ export function wishahConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       textPos: "middle",
       eyebrow: NONE,
       title: S ? bi("Made to your length", "مُفصّلة على طولك") : bi("Chosen with care", "مختارة بعناية"),
-      subtitle: S ? bi("Tell us your height and we shorten the abaya by hand before it leaves for you.", "أخبرينا بطولك ونقصّر العباية يدويًا قبل أن تخرج إليك.") : bi("Put a picture you love here, and write what makes your products special.", "ضع هنا صورة تحبها، واكتب ما يميّز منتجاتك."),
+      subtitle: S ? bi("Tell us your height and we shorten the abaya by hand before it leaves for you.", "أخبرينا بطولك ونقصّر العباية يدويًا قبل أن تخرج إليك.") : bi("Chosen with care, for every day.", "مختارة بعناية لكل يوم."),
       button: NONE,
       link: "",
       backgrounds: [{ kind: "image", color: "", image: photo(S ? "film" : "film-plain"), pos: { x: 0, y: 0, zoom: 1 } }],
@@ -289,7 +289,7 @@ export function wishahConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     visible: true,
     settings: {
       title: S ? bi("The everyday\ncollection", "كولكشن\nالعبايات اليومية") : bi("Our story", "قصتنا"),
-      body: S ? bi("Three abayas that carry most of the week: washed linen, black with linen cuffs, and wool for cold mornings. They go with each other's scarves, so getting dressed takes a minute.", "ثلاث عبايات تكفي معظم الأسبوع: كتان مغسول، وأسود بأطراف كتان، وصوف للصباحات الباردة. تتناسق أوشحتها معًا، فلا يأخذ اللبس أكثر من دقيقة.") : bi("Write a few lines about your store: how it started, how you choose what you sell, and what customers can expect.", "اكتب بضعة أسطر عن متجرك: كيف بدأ، وكيف تختار ما تبيعه، وما الذي ينتظر العملاء."),
+      body: S ? bi("Three abayas that carry most of the week: washed linen, black with linen cuffs, and wool for cold mornings. They go with each other's scarves, so getting dressed takes a minute.", "ثلاث عبايات تكفي معظم الأسبوع: كتان مغسول، وأسود بأطراف كتان، وصوف للصباحات الباردة. تتناسق أوشحتها معًا، فلا يأخذ اللبس أكثر من دقيقة.") : bi("We choose each piece with care, and we are happy to help you choose yours. Have a question about a size or a color? Write to us before you order.", "نختار كل قطعة بعناية، ويسعدنا أن نساعدك في اختيار قطعتك. لديك سؤال عن المقاس أو اللون؟ اكتب لنا قبل الطلب."),
       align: "start",
       tint: false,
       button: shopNow,

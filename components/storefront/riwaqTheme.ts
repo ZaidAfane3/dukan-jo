@@ -107,8 +107,9 @@ export function riwaqConfig(_lang: Lang, o: { samples: boolean; storeName?: stri
       eyebrow: bi("", ""),
       /* a title in both languages, never a copy of the store name (that would stay behind when he renames the store) */
       title: S ? bi("Made slowly,\nused daily", "تصنع على مهل\nوتستعمل كل يوم") : bi("Good things,\nwell chosen", "أشياء جميلة\nمختارة بعناية"),
-      subtitle: S ? bi("", "") : bi("A short line about what you sell", "سطر قصير عمّا تبيعه"),
+      subtitle: S ? bi("", "") : bi("New pieces, ready to order", "قطع جديدة جاهزة للطلب"),
       button: bi("SHOP NOW", "تسوّق الآن"),
+      sizes: { title: 40 },
       link: "products",
       button2: bi("", ""),
       link2: "",
@@ -147,7 +148,7 @@ export function riwaqConfig(_lang: Lang, o: { samples: boolean; storeName?: stri
           image: photo("craft"),
           eyebrow: bi("How we work", "كيف نعمل"),
           title: bi("Care in every detail", "عناية في كل تفصيل"),
-          text: S ? bi("From wet clay to the last glaze, one maker per piece.", "من الطين الرطب حتى آخر طبقة تزجيج، صانع واحد لكل قطعة.") : bi("Tell your customers what makes your products different.", "أخبر عملاءك بما يميّز منتجاتك."),
+          text: S ? bi("From wet clay to the last glaze, one maker per piece.", "من الطين الرطب حتى آخر طبقة تزجيج، صانع واحد لكل قطعة.") : bi("Every product here is one we chose ourselves.", "كل منتج هنا اخترناه بأنفسنا."),
           button: bi("SHOP NOW", "تسوّق الآن"),
           link: "products",
           variant: "photo",
@@ -173,7 +174,7 @@ export function riwaqConfig(_lang: Lang, o: { samples: boolean; storeName?: stri
     visible: true,
     settings: {
       title: S ? bi("One shelf and a kiln", "رفّ واحد وفرن فخار") : bi("Our story", "قصتنا"),
-      body: S ? bi("That is how we started. Today we work with small workshops across the country, and we still try every piece at our own table first.", "هكذا بدأنا. واليوم نعمل مع ورش صغيرة في أنحاء البلاد، وما زلنا نجرّب كل قطعة على مائدتنا أولًا.") : bi("Write a few lines here: who you are, how you started, and why customers come back to you.", "اكتب هنا بضعة أسطر: من أنتم، وكيف بدأتم، ولماذا يعود إليكم عملاؤكم."),
+      body: S ? bi("That is how we started. Today we work with small workshops across the country, and we still try every piece at our own table first.", "هكذا بدأنا. واليوم نعمل مع ورش صغيرة في أنحاء البلاد، وما زلنا نجرّب كل قطعة على مائدتنا أولًا.") : bi("We choose each product with care and answer your questions ourselves. Have a look around, and write to us if you need help.", "نختار كل منتج بعناية ونرد على أسئلتكم بأنفسنا. تصفّحوا على مهلكم، واكتبوا لنا إن احتجتم إلى مساعدة."),
       align: "start",
       tint: false,
       image: photo("story"),

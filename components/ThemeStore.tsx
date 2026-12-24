@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { brandName, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
@@ -19,6 +20,13 @@ import { Drawer } from "./dash/Drawer";
 import { DkIcon } from "./dash/Icon";
 import { EmptyState } from "./dash/EmptyState";
 import { usePageTitle } from "./pageTitle";
+import { DESIGNER_PATH, openDesigner } from "./openDesigner";
+import { putThemeOn, THEME_UNDOS } from "./themeUse";
+import { dropUndos } from "./undo";
+import { onServer } from "./merchantApi";
+import { sendNow } from "./serverSync";
+import { loadSetup } from "./setup";
+import { storeUrl } from "./siteAddress";
 
 /** A theme's price: JOD has 3 decimals (fils), so up to 3 decimals and no trailing zeros (12.345, 12.5, 12), in the dates'
     locale (Western digits in Arabic too). As the mock-up writes it (themes-account.js TA.price): «39 د.أ» in Arabic,
@@ -60,6 +68,8 @@ export function ThemeStore() {
 
   usePageTitle(`${brandName(lang)} | ${w.store.title}`);
   useEffect(() => setState(loadThemeState()), []);
+  /* the undo of "Use it now" goes when the page closes */
+  useEffect(() => () => dropUndos(THEME_UNDOS), []);
   /* The themes are drawn once this browser has the theme store's list (its saved copy, or the server's answer), so the page
      never shows a theme staff took out, or an old price, for a moment, and its first draw is the server's (the server can't
      know the list in this browser). With no answer at all (no server), the code's own list is shown. */
@@ -146,7 +156,7 @@ export function ThemeStore() {
      tag). Both catch a soft light sweeping across once on hover. */
   const action = (t: ThemeInfo, owned: boolean, cls: string, withPrice = false) =>
     owned ? (
-      <Link href="/themes/mine" className={`${ownedBtn} ${cls}`}>
+      <Link href={`/themes/mine#theme-${t.id}`} className={`${ownedBtn} ${cls}`}>
         <span aria-hidden className={shine} />
         {w.store.goMine}
         <ArrowIcon />
@@ -584,7 +594,8 @@ function SidePanel({ children, onClose, label }: { children: React.ReactNode; on
 
 type Refusal = "method-off" | "failed" | "price-changed" | "gone";
 
-/* The checkout. Prototype: it asks for nothing and takes nothing; it only adds the theme to My themes. */
+/* The checkout. Prototype: it asks for nothing and takes nothing; it only adds the theme to My themes. Its last step puts
+   the theme on the store ("Use it now", as "Use this theme" in My themes does: themeUse.ts), then says what comes next. */
 function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () => void; onDone: (method: ThemePay | undefined) => Promise<Refusal | null> }) {
   const { lang } = usePrefs();
   const w = themeWords[lang];
@@ -599,6 +610,20 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
   const free = !(theme.price > 0);
   const [step, setStep] = useState<"pick" | "paying" | "done">("pick");
   const [refused, setRefused] = useState<Refusal | null>(null);
+  /* "Use it now": on the store, in the designer's draft (the store is not live yet), or not saved */
+  const [used, setUsed] = useState<"" | "applied" | "appliedDraft" | "failed">("");
+  const router = useRouter();
+  const putOn = () => {
+    const r = putThemeOn(theme, lang, () => setUsed(""));
+    /* sent now, so "See my store" opens on it */
+    if (r === "applied") void sendNow();
+    setUsed(r === "held" ? "" : r);
+  };
+  const on = used === "applied" || used === "appliedDraft";
+  /* his store at its address; with no account or in the tour, as customers would see it (as the profile menu does) */
+  const slug = loadSetup()?.slug;
+  const storeHref = onServer() && slug ? storeUrl(slug) : "/store";
+  const title = free ? w.checkout.titleFree : w.checkout.title;
 
   const pay = () => {
     if (!method && !free) return;
@@ -614,11 +639,11 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
   const close = step === "paying" ? () => {} : onClose;
 
   return (
-    <SidePanel onClose={close} label={w.checkout.title}>
+    <SidePanel onClose={close} label={title}>
       <header className="flex items-center gap-2.5 border-b border-dk-line px-[22px] py-[18px]">
         <TwoTone name="palette" size={22} />
         <div className="min-w-0">
-          <b className="block text-[17px] font-bold leading-snug">{w.checkout.title}</b>
+          <b className="block text-[17px] font-bold leading-snug">{title}</b>
           <small className="text-[12.5px] text-muted">{w.store.title}</small>
         </div>
         <button type="button" data-close onClick={close} disabled={step === "paying"} aria-label={w.checkout.close} title={w.checkout.close} className={`${roundBtn} ms-auto disabled:opacity-40`}>
@@ -638,15 +663,38 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
                   <motion.path d={KL.check[1]} initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.5, delay: 0.35, ease: EASE }} />
                 </svg>
               </motion.span>
-              <h2 className="text-[22px] font-bold">{w.checkout.doneTitle}</h2>
-              <p className="mx-auto mt-2 max-w-[340px] text-[13.5px] leading-[1.7] text-muted">
-                <b className="text-fg">{theme.name[lang]}</b> {w.checkout.doneBody}
-              </p>
+              <div role="status">
+                <h2 className="text-[22px] font-bold">{on ? w.checkout.usedTitle : w.checkout.doneTitle}</h2>
+                <p className="mx-auto mt-2 max-w-[340px] text-[13.5px] leading-[1.7] text-muted">
+                  {on ? (used === "applied" ? w.mine.applied : w.mine.appliedDraft) : <><b className="text-fg">{theme.name[lang]}</b> {w.checkout.doneBody}</>}
+                </p>
+              </div>
+              {!on && (
+                <ul className="mx-auto mt-5 grid max-w-[340px] gap-2 text-start text-[13.5px] leading-[1.6]">
+                  {w.checkout.doneKeeps.map((k) => (
+                    <li key={k} className="flex items-start gap-2">
+                      <TwoTone name="check" size={20} />
+                      <span>{k}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {used === "failed" && <p role="alert" className="mt-4 text-sm text-[#c0362c]">{w.mine.failed}</p>}
             </div>
           </div>
-          <footer className="flex gap-2 border-t border-dk-line px-[22px] py-3.5">
-            <Link href="/themes/mine" className={`${btnInk} h-12 flex-1 text-sm`}>{w.store.goMine}</Link>
-            <button type="button" onClick={onClose} className={`${btnGhost} h-12 flex-1 text-sm`}>{w.checkout.close}</button>
+          <footer className="grid gap-2 border-t border-dk-line px-[22px] py-3.5 sm:grid-cols-2">
+            {on ? (
+              /* the designer opens in a new tab, as from My themes; a browser that blocks it gets it in this one */
+              <button type="button" onClick={() => { if (!openDesigner()) router.push(DESIGNER_PATH); }} className={`${btnInk} h-12 px-3 text-sm`}>{w.checkout.customizeNext}</button>
+            ) : (
+              <button type="button" onClick={putOn} className={`${btnInk} h-12 px-3 text-sm`}>{w.checkout.useNow}</button>
+            )}
+            {/* a store not live yet has nothing to see: the theme is in the designer's draft */}
+            {used === "applied" ? (
+              <a href={storeHref} target="_blank" rel="noopener noreferrer" className={`${btnGhost} h-12 px-3 text-sm`}>{w.checkout.seeStore}</a>
+            ) : (
+              <Link href={`/themes/mine#theme-${theme.id}`} className={`${btnGhost} h-12 px-3 text-sm`}>{w.store.goMine}</Link>
+            )}
           </footer>
         </>
       ) : (

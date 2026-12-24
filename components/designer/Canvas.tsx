@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { dc } from "./copy";
 import { useSpots, type Spot } from "../storefront/spotSignal";
+import { blockSel } from "../storefront/config";
 
 const BASE = 1100; /* the width of the store at 100% */
 const MIN = 0.25; /* the smallest zoom of the buttons and the wheel */
@@ -31,7 +32,7 @@ const seen = (el: HTMLElement) => {
 };
 function spotEl(frame: HTMLElement, key: string): HTMLElement | null {
   const sec = /^sec:([^:]+)(?::(.+))?$/.exec(key);
-  const inSec = sec ? `[data-sf="${CSS.escape(sec[1])}"]` : "";
+  const inSec = sec ? `:is(${blockSel(sec[1])})` : "";
   /* a block's title drawn as its usual heading has no data-pick of its own: its h2 */
   const at = SPOT_AT[key] ?? (sec ? (sec[2] ? [`${inSec} [data-pick="${CSS.escape(sec[2])}"]`, ...(sec[2] === "title" ? [`${inSec} h2`] : [])] : [inSec]) : [`[data-spot="${CSS.escape(key)}"]`]);
   for (const sel of at) {
@@ -142,7 +143,7 @@ export const Canvas = memo(function Canvas({ lang, reveal, frameOn = null, devic
     let id = 0;
     const go = () => {
       const b = box.current;
-      const el = frame.current?.querySelector<HTMLElement>(`[data-sf="${reveal.id}"]`);
+      const el = frame.current?.querySelector<HTMLElement>(blockSel(reveal.id));
       if (!b || !el) {
         if (tries++ < 20) id = requestAnimationFrame(go);
         return;

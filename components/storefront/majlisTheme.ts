@@ -298,7 +298,6 @@ export function majlisConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     settings: {
       align: "start",
       border: "none",
-      cardBg: GREY,
       items: [
         { icon: "clock", title: bi("Pick your day", "اختر اليوم المناسب"), desc: bi("We come when you are home", "نأتي وأنت في البيت") },
         { icon: "shield", title: bi("Put together for you", "نركّبها لك"), desc: bi("On the day it arrives", "يوم وصولها") },

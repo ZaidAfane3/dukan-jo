@@ -15,7 +15,7 @@ import { basketMost, copy, currency, fillColors, freeWord, icons, isGradient, mo
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { categoryLink, categoryOfLink, productOfLink } from "./categoryLinks";
-import { menuCategories, nestCategories } from "./categories";
+import { inCategory, menuCategories, nestCategories } from "./categories";
 import { chosenProducts, type CategoryItem } from "./categories";
 import { videoEmbed, videoOf } from "./video";
 import { sizeOrder } from "../sizeOrder";
@@ -323,7 +323,7 @@ export const inLang = (b: Partial<Record<Lang, string>> | undefined, lang: Lang)
 
 /** In the designer, a part of the store that can be clicked to edit it. Elsewhere it is just its children.
     In the designer an emptied text keeps its place with a faint hint in its own font and size; the store itself shows nothing. */
-export function Pick({ ctx, id, field, children, block = false }: { ctx: Ctx; id: string; field?: string; children: React.ReactNode; block?: boolean }) {
+export function Pick({ ctx, id, field, children, block = false, className = "" }: { ctx: Ctx; id: string; field?: string; children: React.ReactNode; block?: boolean; /* its place in a row (order-last), which the store has on the part itself */ className?: string }) {
   if (!ctx.design) return <>{children}</>;
   const d = ctx.design;
   if (blank(children)) {
@@ -349,7 +349,7 @@ export function Pick({ ctx, id, field, children, block = false }: { ctx: Ctx; id
           d.select(id, field);
         }
       }}
-      className={`cursor-pointer rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary focus-visible:outline-dashed focus-visible:outline-primary ${block ? "block" : "inline-block"}`}
+      className={`cursor-pointer rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary focus-visible:outline-dashed focus-visible:outline-primary ${block ? "block" : "inline-block"} ${className}`}
     >
       {children}
     </span>
@@ -368,7 +368,11 @@ function Heading({ title, ctx, more: moreOn, right, link: own, moreHole, onMore 
   const more = !ctx.config.theme.fx?.includes("noViewAll") && (moreOn && (!!ctx.design || !!link || !!onMore)) || (!!moreHole && !!ctx.design && spots.some((x) => x.key === "viewall"));
   /* his own size, color and font for this section's title, over the theme's (a color that vanishes on the page: the theme's) */
   const look = useContext(SectionTitleLook);
-  const lookStyle = (size: number): React.CSSProperties => ({ fontFamily: look?.font ? heroTitleFamily(look.font) : "var(--sf-heading)", fontSize: scaled(look?.size ?? size, ctx.compact), ...(look?.color && readsOn(look.color, ctx.config.theme.background) ? { color: look.color } : {}) });
+  /* --sf-hs: the same size for the themes' own rules (globals.css), so a theme that draws its titles bigger or smaller still follows his */
+  const lookStyle = (size: number): React.CSSProperties => {
+    const px = scaled(look?.size ?? size, ctx.compact);
+    return { fontFamily: look?.font ? heroTitleFamily(look.font) : "var(--sf-heading)", fontSize: px, ...({ "--sf-hs": `${px}px` } as React.CSSProperties), ...(look?.color && readsOn(look.color, ctx.config.theme.background) ? { color: look.color } : {}) };
+  };
   const viewAll = ctx.config.texts.viewAll[ctx.lang] || c.viewAll;
   const light = ctx.config.theme.titleStyle === "light";
   const pop = ctx.config.theme.titleStyle === "pop";
@@ -587,6 +591,8 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
   /* his choice: the wide button sits on the picture and shows under the mouse, or when the keyboard reaches it */
   /* (ghosn: on a phone its button stands under the price, as nothing is over a picture without a mouse) */
   const over = k.add === "hover" && !(ctx.compact && ctx.config.theme.fx?.includes("ghosn"));
+  /* the words of the add button: also on it as data-word, for a theme that writes them in its own way (globals.css attr(data-word)) */
+  const addWord = out ? (ctx.openProduct && !plus ? backWords[ctx.lang].button : c.soldOut) : !plus && p.colours?.length ? (ctx.lang === "ar" ? "اختر اللون" : "Choose a colour") : !plus && p.sizes?.length ? (ctx.lang === "ar" ? "اختر المقاس" : "Choose a size") : ownWords(ctx, "addToCart") || c.add;
   const wideAdd = withAdd && !plus && (inBasket > 0 && !out ? (
           <div dir="ltr" data-sf-step="" className="mt-3 flex h-11 w-full items-center justify-between overflow-hidden rounded-[min(var(--sf-r),12px)] border-2 border-[var(--sf-text)] bg-white text-[var(--sf-text)]" style={surfaceInk(ctx, "#ffffff")}>
             <button
@@ -616,6 +622,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
             onClick={() => (out ? ctx.openProduct?.(p.id) : (ctx.interactive || ctx.design) && ctx.setQty(p, 1))}
             aria-label={out ? (ctx.openProduct ? `${backWords[ctx.lang].button}: ${p.name}` : c.soldOut) : `${(ownWords(ctx, "addToCart") || c.add)}: ${p.name}`}
             data-sf-add=""
+            data-word={addWord}
             className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[min(var(--sf-r),12px)] border text-sm font-bold transition ${
               out && !ctx.openProduct
                 ? "cursor-not-allowed border-black/10 bg-black/[0.05] text-sf-text/40"
@@ -624,7 +631,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
                   : "border-sf-primary/50 text-[var(--sf-primarytext,var(--sf-primary))] hover:bg-[var(--sf-primary)] hover:text-[var(--sf-on)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             }`}
           >
-            {out ? (ctx.openProduct ? backWords[ctx.lang].button : c.soldOut) : p.colours?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر اللون" : "Choose a colour"}</> : p.sizes?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر المقاس" : "Choose a size"}</> : <>{icons.bag}{(ownWords(ctx, "addToCart") || c.add)}</>}
+            {!out && icons.bag}{addWord}
           </button>
         ));
 
@@ -744,6 +751,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
               type="button"
               disabled={out || p.price === null}
               onClick={() => (ctx.interactive || ctx.design) && ctx.setQty(p, 1)}
+              data-word={addWord}
               aria-label={out ? c.soldOut : `${(ownWords(ctx, "addToCart") || c.add)}: ${p.name}`}
               className="absolute bottom-2 end-1.5 grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--sf-text)] text-xl font-extrabold leading-none text-[var(--sf-text)] transition hover:scale-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
               /* a dark button color gets a white + so it stays visible (mid tones keep the dark +, which reads better on them).
@@ -1910,8 +1918,9 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   const enough = (s.cardLook?.arrange ?? "fan") === "single" ? 1 : 2;
   const real = chosen ? picked.slice(0, 3) : buyablePick(ctx.data.products, 3, enough);
   /* With no products yet, empty cards keep the banner from looking bare: three shades of the store's own colour (NoPhoto.tsx
-     StoreToneContext; the hues only pick the shade) */
-  const tiles: StoreProduct[] = real.length || chosen ? real : ([WARM_HUE.orange, WARM_HUE.peach, WARM_HUE.cream] as number[]).map((hue, i) => ({ id: -i - 1, name: "", category: "", price: null, sale: null, featured: false, quantity: 0, hue }));
+     StoreToneContext; the hues only pick the shade). The one big picture is not drawn empty on the store: it is a bare card
+     floating on the cover; the designer still shows its place */
+  const tiles: StoreProduct[] = real.length || chosen || (enough === 1 && !ctx.design) ? real : ([WARM_HUE.orange, WARM_HUE.peach, WARM_HUE.cream] as number[]).map((hue, i) => ({ id: -i - 1, name: "", category: "", price: null, sale: null, featured: false, quantity: 0, hue }));
   const primary = ctx.config.theme.primary || ctx.data.color;
   const bgs = s.backgrounds?.length ? s.backgrounds : [{ kind: "color" as const, color: "", image: "" }];
   const [shown, setShown] = useState(0);
@@ -2705,11 +2714,12 @@ function JournalTiles({ list, title, ctx }: { list: Tile[]; title: string; ctx: 
 
 /** The store's categories as picture tiles (settings.auto): each main category that has a product with a photo, with its first
     such photo (one no tile before it shows, where there is one: a product can be in several categories), up to eight. One category alone is no choice: nothing then. */
-export function categoryTiles(data: Pick<StoreData, "categories" | "products" | "catList">): Tile[] {
+export function categoryTiles(data: Pick<StoreData, "categories" | "products" | "catList">, own?: { name: string; image: string }[]): Tile[] {
   const used = new Set<string>();
   const list = nestCategories(menuCategories(data.categories), data.catList ?? []).flatMap((g): Tile[] => {
     const pics = data.products.flatMap((p) => (p.image && categoriesOf(p).some((c) => c === g.name || g.subs.includes(c)) ? [p.image] : []));
-    const pic = pics.find((x) => !used.has(x)) ?? pics[0];
+    /* the picture he chose for this category in the designer comes first (settings.catPics) */
+    const pic = own?.find((x) => x.name === g.name && x.image)?.image ?? pics.find((x) => !used.has(x)) ?? pics[0];
     if (pic) used.add(pic);
     return pic ? [{ image: pic, label: { en: g.name, ar: g.name }, link: categoryLink(g.name) }] : [];
   });
@@ -2717,13 +2727,13 @@ export function categoryTiles(data: Pick<StoreData, "categories" | "products" | 
 }
 /** The tiles of a block: his own, or with settings.auto and none of his the store's categories. The block and the check that
     leaves an empty one out (emptyForCustomers) both read them here. */
-const tilesOf = (s: Extract<SectionConfig, { type: "tiles" }>["settings"], data: Pick<StoreData, "categories" | "products" | "catList">): Tile[] => (s.auto && !s.items?.length ? categoryTiles(data) : s.items ?? []);
+const tilesOf = (s: Extract<SectionConfig, { type: "tiles" }>["settings"], data: Pick<StoreData, "categories" | "products" | "catList">): Tile[] => (s.auto && !s.items?.length ? categoryTiles(data, s.catPics) : s.items ?? []);
 
 /* how many products the category of a tile has (theme.fx tileCount); a tile that leads elsewhere, or an empty category, says nothing */
 function tileCount(x: Tile, ctx: Ctx): React.ReactNode {
   if (!ctx.config.theme.fx?.includes("tileCount")) return null;
   const cat = linkCategory([x.label?.en, x.label?.ar], x.link, ctx);
-  const n = cat === null ? 0 : ctx.data.products.filter((p) => p.category === cat).length;
+  const n = cat === null ? 0 : ctx.data.products.filter((p) => inCategory(p, cat)).length;
   if (!n) return null;
   const words = ctx.lang === "en" ? `${n} ${n === 1 ? "product" : "products"}` : n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? "منتجات" : "منتجًا"}`;
   return <span data-sf-count="">{words}</span>;
@@ -3492,7 +3502,8 @@ function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { typ
         style={s.tint ? { background: "color-mix(in srgb, var(--sf-primary) 8%, var(--sf-bg))" } : undefined}
       >
         {pic && (
-          <Pick ctx={ctx} id={id} field="image" block>
+          /* the picture's side is on the place itself too: in the designer that is what stands in the row (Pick) */
+          <Pick ctx={ctx} id={id} field="image" block className={!ctx.compact && s.imageSide === "end" ? "order-last" : ""}>
             <div className={`relative aspect-[4/3] overflow-hidden rounded-[var(--sf-r)] ${!ctx.compact && s.imageSide === "end" ? "order-last" : ""}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img {...pictureProps(pic, PIC_SIZES.half)} alt="" loading="lazy" className="h-full w-full object-cover" style={picFill(s.imagePos)} />
@@ -3519,7 +3530,7 @@ function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { typ
           {/* Wishah: a wide search bar under the words, which opens the store's own search in the header */}
           {id === "model" && ctx.config.theme.fx?.includes("wishah") && (
             <button type="button" data-sf-modelsearch="" onClick={() => { if (ctx.design) return; const bar = document.querySelector<HTMLInputElement>('header[data-spot="header"] input[role="combobox"]'); if (bar) bar.focus(); else document.querySelector<HTMLElement>('header[data-spot="header"] [data-search-zone] button')?.click(); }}>
-              <span>{ctx.lang === "ar" ? "ابحث في المتجر" : "Search the store"}</span>
+              <span>{ctx.config.texts.search?.[ctx.lang]?.trim() || (ctx.lang === "ar" ? "ابحث في المتجر" : "Search the store")}</span>
               <span aria-hidden>{icons.search}</span>
             </button>
           )}
@@ -3890,9 +3901,10 @@ function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["set
   if (moving) {
     const chars = words.reduce((n, w) => n + w.length + 3, 0);
     const pace = { slow: 1.6, normal: 1, fast: 0.6 }[s.speed ?? "normal"];
-    /* enough copies to fill a wide screen; each half is the same, so sliding by half starts over without a jump. Big words
+    /* enough copies to fill a wide screen (a letter is about 0.4 of its size wide, less in Arabic than in English: too few
+       copies left a part of the strip empty); each half is the same, so sliding by half starts over without a jump. Big words
        take longer, so they pass at the same pace as small ones */
-    const reps = Math.max(2, Math.ceil(60 / Math.max(1, chars)));
+    const reps = Math.min(40, Math.max(2, Math.ceil(60 / Math.max(1, chars)), Math.ceil((ctx.compact ? 900 : 2600) / Math.max(1, chars * size * 0.4))));
     const half = (k: string) => (
       /* each half reads in the store's direction (word 1 then word 2 from the right in Arabic); the halves sit side by side */
       <div key={k} dir={ctx.lang === "ar" ? "rtl" : "ltr"} className="flex shrink-0 items-center" aria-hidden={k !== "a"}>
@@ -4721,6 +4733,8 @@ export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the 
      says so (decision #30) */
   const empty = emptyForCustomers(s, ctx.data, ctx.lang, ctx.sells, ctx.shop ?? "");
   if (empty && !ctx.design) return null;
+  /* a store with no products yet: only its main products block says so (two of them said "No products" twice) */
+  if (home && !ctx.design && s.type === "products" && !ctx.data.products.length && ctx.shop && s.id !== ctx.shop) return null;
   /* a block shown only on a phone or only on a computer: the designer marks it (decision #64) */
   const showOn = ctx.design && s.showOn ? showOnWords[ctx.lang][s.showOn] : "";
   if (empty || showOn || where === "popup") {
@@ -4811,7 +4825,7 @@ const SectionView = memo(function SectionView({ s, ctx, first }: { s: SectionCon
     }
   })();
   return (
-    <Movers id={s.id} moves={s.type === "chips" ? rowMoves(s.moves) : s.moves} pics={s.pics} subFont={s.subFont} design={ctx.design} lang={ctx.lang} flat={s.type === "hero"}>
+    <Movers id={s.id} moves={s.type === "chips" ? rowMoves(s.moves) : s.moves} pics={s.pics} subFont={s.subFont} like={s.like} design={ctx.design} lang={ctx.lang} flat={s.type === "hero"}>
       <Selectable id={s.id} name={sectionNames[ctx.lang][s.type]} ctx={ctx}>
         <FirstSection.Provider value={first}>
           <SectionTitleLook.Provider value={s.titleLook}>
@@ -4872,7 +4886,7 @@ function moveTarget(root: HTMLElement, key: string): HTMLElement | null {
     the picture inside its frame. Escape, or a press outside the group, comes back out.
     flat (the main cover): its pieces only slide sideways, so they always sit at the height the cover's layout gives them;
     an up or down move saved before that is left out. */
-function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id: string; moves?: SectionMoves; pics?: Record<string, PicEdit>; subFont?: HeroFont; design?: Design; lang: Lang; flat?: boolean; children: React.ReactNode }) {
+function Movers({ id, like, moves, pics, subFont, design, lang, flat, children }: { id: string; /* a copied block: the block it was copied from, whose look in the theme it has */ like?: string; moves?: SectionMoves; pics?: Record<string, PicEdit>; subFont?: HeroFont; design?: Design; lang: Lang; flat?: boolean; children: React.ReactNode }) {
   const flatRef = useRef(flat);
   flatRef.current = flat;
   const root = useRef<HTMLDivElement>(null);
@@ -5079,7 +5093,7 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
   };
   const editImg = editing ? (root.current?.querySelectorAll<HTMLElement>("img")[Number(editing.split(":")[1])] ?? null) : null;
   return (
-    <div ref={root} data-sf={id} data-subfont={subFont || undefined} style={subFont ? ({ "--sub-font": heroTitleFamily(subFont) } as React.CSSProperties) : undefined} onPointerDownCapture={save ? down : undefined} data-flat={save && flat ? "" : undefined} className={save ? "sf-movers" : undefined}>
+    <div ref={root} data-sf={like ?? id} data-sf-copy={like ? id : undefined} data-subfont={subFont || undefined} style={subFont ? ({ "--sub-font": heroTitleFamily(subFont) } as React.CSSProperties) : undefined} onPointerDownCapture={save ? down : undefined} data-flat={save && flat ? "" : undefined} className={save ? "sf-movers" : undefined}>
       {children}
       {editing && editImg && design?.editPic && createPortal(
         <PicEditor

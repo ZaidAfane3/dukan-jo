@@ -222,7 +222,7 @@ const bastahCities = (platform?: PublicSettings): Bi => {
 };
 const anyCity: Bi = { en: "Straight to your door", ar: "حتى باب بيتك" };
 /* `shipMode`: how the store delivers (none chosen yet: undefined); the merchant's own pages read it from his setup */
-function withDeliveryLine(cfg: StorefrontConfig, shipMode: "own" | "seen" | undefined, platform?: PublicSettings): StorefrontConfig {
+export function withDeliveryLine(cfg: StorefrontConfig, shipMode: "own" | "seen" | undefined, platform?: PublicSettings): StorefrontConfig {
   const stock = [{ en: "Irbid, Amman and Salt", ar: "إربد وعمّان والسلط" }, bastahCities(platform), anyCity];
   const ours = (d?: Bi) => !!d && stock.some((x) => x.en === d.en && x.ar === d.ar);
   if (!cfg.sections.some((s) => s.type === "perks" && s.settings.items.some((p) => ours(p.desc)))) return cfg;

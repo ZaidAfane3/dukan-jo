@@ -162,7 +162,7 @@ export function raneenConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       eyebrow: bi("New in store", "جديد في المتجر"),
       /* a title in both languages, never a copy of the store name (that would stay behind when he renames the store) */
       title: S ? bi("Turn\nit up", "ارفع\nالصوت") : bi("Good things\njust came in", "أشياء جميلة\nوصلت الآن"),
-      subtitle: S ? bi("The size of a lemon,\nlouder than you think.", "بحجم ليمونة،\nوصوته أعلى مما تظن.") : bi("Say in one line what\nyour store sells.", "قل في سطر واحد\nماذا يبيع متجرك."),
+      subtitle: S ? bi("The size of a lemon,\nlouder than you think.", "بحجم ليمونة،\nوصوته أعلى مما تظن.") : bi("Find what you need,\nin a few steps.", "تجد ما تحتاجه\nبخطوات قليلة."),
       button: S ? bi("Shop speakers", "تسوّق المكبّرات") : SHOP,
       link: S ? type(TYPES.speakers) : "products",
       backgrounds: [{ kind: "image", color: "", image: photo(S ? "real-cover" : "free-cover"), pos: at }],
@@ -183,7 +183,7 @@ export function raneenConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       height: "normal",
       items: S
         ? [panel("real-side-teal", bi("Charge any phone", "شاحن لأي هاتف"), bi("9.50 JOD this week", "9.50 د.أ هذا الأسبوع"), type(TYPES.chargers)), panel("real-side-olive", bi("Dress your phone", "غيّر شكل هاتفك"), bi("Nine cases from 7.50 JOD", "9 أغطية من 7.50 د.أ"), type(TYPES.cases))]
-        : [panel("free-teal", bi("Just arrived", "وصل الآن"), bi("Tell customers what is new.", "أخبر عملاءك بالجديد."), "products"), panel("free-olive", bi("Everyone's favorites", "المفضلة لدى الجميع"), bi("Tell customers what sells most.", "أخبر عملاءك بما يُباع أكثر."), "best")],
+        : [panel("free-teal", bi("Just arrived", "وصل الآن"), bi("Take a look at our latest products.", "ألقِ نظرة على أحدث منتجاتنا."), "products"), panel("free-olive", bi("Everyone's favorites", "المفضلة لدى الجميع"), bi("Not sure? Start with these.", "محتار؟ ابدأ من هنا."), "best")],
     },
   };
   const perks: SectionConfig = {
@@ -194,7 +194,6 @@ export function raneenConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     settings: {
       align: "start",
       border: "none",
-      cardBg: GREY,
       items: [
         { icon: "truck", title: bi("Fast delivery", "توصيل سريع"), desc: S ? bi("Order before 14:00, it leaves today", "اطلب قبل 14:00 ويخرج اليوم") : bi("To your door", "حتى باب بيتك") },
         { icon: "returns", title: bi("Easy exchange", "استبدال سهل"), desc: S ? bi("14 days in the sealed box", "14 يومًا في العلبة المغلقة") : bi("Ask us how", "اسألنا كيف") },
@@ -279,7 +278,7 @@ export function raneenConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   const beside = (id: string, f: string, side: "start" | "end", title: Bi, body: Bi, button: Bi, to: string, bg?: string): SectionConfig => ({ id, type: "text", visible: true, ...(bg ? { bg } : {}), settings: { title, body, align: "start", tint: false, image: photo(f), imageSide: side, sizes: { title: 40, body: 16 }, button, link: to } });
   const story = S
     ? beside("story", "real-story", "start", bi("We open every box first", "نفتح كل علبة أولًا"), bi("We try each case on a phone.\nWe charge with every cable.\nWhat we would not use ourselves goes back.", "نجرّب كل غطاء على هاتف.\nونشحن بكل سلك.\nوما لا نستعمله نحن نعيده."), bi("About us", "من نحن"), raneenLink("about"))
-    : beside("story", "free-story", "start", bi("Get to know us", "تعرّف علينا"), bi("Write a line or two about your store and what makes it different.", "اكتب سطرًا أو سطرين عن متجرك وما يميّزه."), SHOP, "products");
+    : beside("story", "free-story", "start", bi("Get to know us", "تعرّف علينا"), bi("We choose what we sell with care, and we are here when you need us.", "نختار ما نبيعه بعناية، ونحن هنا متى احتجت إلينا."), SHOP, "products");
   const band = beside("band", "real-band", "end", bi("Dandan Splash", "دندن سبلاش"), bi("Press it on the bathroom tiles and sing. It answers calls too.", "ثبّته على بلاط الحمّام وغنِّ. ويرد على المكالمات أيضًا."), SHOP, type(TYPES.speakers), BLUE);
 
   const deals: SectionConfig = { id: "deals", type: "discounts", visible: true, settings: { title: S ? bi("Save up to 25%", "وفّر حتى 25%") : bi("Deals", "العروض"), count: 5, columns: 5, phoneColumns: 2, arrange: "slide" } };
@@ -319,7 +318,7 @@ export function raneenConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     type: "text",
     visible: true,
     bg: GREY,
-    settings: { title: bi("Why shop with us", "لماذا تتسوّق معنا"), body: S ? bi("A small shop with a short shelf, and every thing on it tried.", "محل صغير ورفّه قصير، وكل ما عليه مجرَّب.") : bi("Tell customers what they can count on.", "أخبر عملاءك بما يمكنهم الاعتماد عليه."), align: "start", tint: false, sizes: { title: 40, body: 16 }, button: bi("Contact us", "تواصل معنا"), link: S ? raneenLink("contact") : "footer" },
+    settings: { title: bi("Why shop with us", "لماذا تتسوّق معنا"), body: S ? bi("A small shop with a short shelf, and every thing on it tried.", "محل صغير ورفّه قصير، وكل ما عليه مجرَّب.") : bi("Clear prices, careful packing, and a reply when you write to us.", "أسعار واضحة وتغليف بعناية ورد حين تكتب لنا."), align: "start", tint: false, sizes: { title: 40, body: 16 }, button: bi("Contact us", "تواصل معنا"), link: S ? raneenLink("contact") : "footer" },
   };
   const reasons: SectionConfig = {
     id: "reasons",

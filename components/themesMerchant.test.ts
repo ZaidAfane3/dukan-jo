@@ -10,7 +10,7 @@ Object.assign(globalThis, {
 });
 
 const { cartAfterOf, defaultConfig, footerColumns, pageIdOf } = await import("./storefront/config");
-const { adoptTheme, applyTheme, composeDesign, customizeTheme, defaultTheme, loadThemeState, lookOf, themes } = await import("./themes");
+const { adoptTheme, applyTheme, baseTheme, composeDesign, customizeTheme, defaultTheme, loadThemeState, lookOf, resetCopy, themes } = await import("./themes");
 const { loadConfig } = await import("./storefront/storage");
 const { sanitizeDesign } = await import("./safeDesign");
 const { cleanProduct } = await import("./records");
@@ -131,7 +131,8 @@ describe("a merchant puts a theme on his store", () => {
     store.set("seen-storefront", JSON.stringify(cur));
     expect(applyTheme(t, lang)).toBe(true);
     const applied = loadConfig();
-    expect(loadThemeState().active).toBe(t.id);
+    /* the theme itself, or his copy of it with what he had changed (themes.ts keepWork) */
+    expect(baseTheme(loadThemeState().active)).toBe(t.id);
     store.set("seen-storefront", JSON.stringify(cur));
     expect(customizeTheme(t, lang)).toBe("ok");
     const ways: [string, Config][] = [["used", applied], ["customized", loadConfig()], ["composed", composeDesign(cur, lookOf(built()), pages)], ["adopted", adoptTheme(cur, built(), pages)]];
@@ -225,13 +226,16 @@ describe("a merchant puts a theme on his store", () => {
 
   it("a trip through every theme and back leaves nothing behind", () => {
     const left: string[] = [];
+    const themesNow = store.get("seen-themes")!;
+    /* a new store each time, with none of the designs kept from the one before */
+    const begin = (c: Config) => (store.set("seen-storefront", JSON.stringify(c)), store.set("seen-themes", themesNow));
     for (const start of [full, fresh]) {
       for (const t of all) {
-        store.set("seen-storefront", JSON.stringify(start()));
+        begin(start());
         applyTheme(t, "ar");
         const once = noKeys(loadConfig()) as Record<string, unknown>;
         for (const other of all) {
-          store.set("seen-storefront", JSON.stringify(start()));
+          begin(start());
           applyTheme(other, "ar");
           applyTheme(t, "ar");
           const back = noKeys(loadConfig()) as Record<string, unknown>;
@@ -241,4 +245,149 @@ describe("a merchant puts a theme on his store", () => {
     }
     expect(left).toEqual([]);
   }, 60_000 /* every theme with every other one */);
+});
+
+/* What he changed in a theme's own menu and footer goes with him to the next themes and is there, once, when he comes back */
+describe("a merchant leaves a theme and comes back to it", () => {
+  type Link = Config["nav"]["links"][number];
+  const save = (c: Config) => store.set("seen-storefront", JSON.stringify(sanitizeDesign(clone(c))));
+  const themesNow = () => JSON.stringify({ owned: themes.map((t) => ({ id: t.id, at: 1, paid: 0 })), custom: [], active: "dukkan" });
+  /** The theme on a store whose menu is still the theme's own */
+  const start = (t: Theme, lang: "ar" | "en"): Config => {
+    store.set("seen-themes", themesNow());
+    const c = full();
+    c.nav.links = [];
+    save(c);
+    expect(applyTheme(t, lang)).toBe(true);
+    return loadConfig();
+  };
+  /** The ways out and back: through one theme, through a few (with a change in a block too: `block`), and, for the first link
+      or column, through every theme of the code */
+  const routes = (t: Theme, first: boolean): [Theme[], boolean][] => {
+    const others = all.filter((x) => x.id !== t.id), at = all.indexOf(t);
+    const turned = [...others.slice(at), ...others.slice(0, at)];
+    return [[[turned[0]], false], [turned.slice(1, 4), true], ...(first ? [[turned, false] as [Theme[], boolean]] : [])];
+  };
+  const go = (way: Theme[], lang: "ar" | "en", each?: (on: Theme) => void) => way.forEach((x) => (expect(applyTheme(x, lang)).toBe(true), each?.(x)));
+  const plain = (l: Link) => JSON.stringify([l.en, l.ar, l.to ?? "", l.menu?.kind ?? ""]);
+  /** A change in a block too: then the theme is kept as his copy (themes.ts keepWork), the other way back */
+  const alsoBlock = (c: Config) => { const s = c.sections.find((x) => "title" in x.settings); if (s) Object.assign(s.settings, { title: bi("My own title", "عنواني أنا") }); };
+  /** Doors to all the categories: the dropdown of them, a link to the row that fills itself with them, or one called so */
+  const NAMES = /^(categories|shop by category|الأقسام|التصنيفات|تسوّق حسب القسم)$/i;
+  const doors = (c: Config) => c.nav.links.filter((l) => l.menu?.kind === "categories" || NAMES.test(l.en.trim()) || NAMES.test(l.ar.trim()) || c.sections.some((s) => s.id === l.to && s.type === "tiles" && s.settings.auto));
+
+  it.each(cases)("%s (%s): a menu link he renamed leads where it did, once, and the theme's own is not back beside it", (_id, lang, t) => {
+    const theirs = start(t, lang).nav.links.length;
+    for (let i = 0; i < theirs; i++) {
+      for (const [way, block] of routes(t, i === 0)) {
+        const c = start(t, lang);
+        c.nav.links[i] = { ...c.nav.links[i], en: "My words", ar: "كلماتي" };
+        if (block) alsoBlock(c);
+        save(c);
+        const before = loadConfig().nav.links.map(plain).sort();
+        go(way, lang, (on) => {
+          const now = loadConfig();
+          const mine = now.nav.links.filter((l) => l.en === "My words");
+          expect(mine.length, on.id).toBe(1);
+          /* it leads to something that is there */
+          if (mine[0].to && !["products", "footer"].includes(mine[0].to)) expect(now.sections.map((s) => s.id), on.id).toContain(mine[0].to);
+        });
+        go([t], lang);
+        expect(loadConfig().nav.links.map(plain).sort(), `${way.map((x) => x.id)} ${block}`).toEqual(before);
+      }
+    }
+  });
+
+  /* Lamsa and the default design have no menu: after them the next theme's links were gone for good */
+  it.each(cases)("%s (%s): its menu is whole beside his own links after a theme with no menu, and a link he deleted stays deleted", (_id, lang, t) => {
+    const none = all.filter((x) => x.id !== t.id && !x.build(lang, { samples: false }).nav.links.length);
+    expect(none.length).toBeGreaterThan(0);
+    const own: Link[] = [{ en: "Wholesale", ar: "جملة", to: "page:77" }, { en: "Soap", ar: "صابون", to: "cat:Soap" }];
+    const menu = () => loadConfig().nav.links.map(plain).sort();
+    const other = themes.find((x) => x.id === (t.id === "souq" ? "atyab" : "souq"))!;
+    for (const empty of none) {
+      /* he wrote his links beside another theme's, then: that theme, the one with no menu, this one */
+      const begin = () => { const c = start(other, lang); c.nav.links.push(...clone(own)); save(c); };
+      begin();
+      go([t], lang);
+      const straight = menu();
+      begin();
+      go([empty], lang);
+      expect(menu(), empty.id).toEqual(own.map(plain).sort());
+      /* one more of his, written there */
+      const c = loadConfig();
+      c.nav.links.push({ en: "Third", ar: "ثالث", to: "page:78" });
+      save(c);
+      go([t], lang);
+      const third = plain({ en: "Third", ar: "ثالث", to: "page:78" });
+      expect(menu().filter((l) => l !== third), empty.id).toEqual(straight);
+      go([empty, t], lang);
+      expect(menu().filter((l) => l !== third), `${empty.id} twice`).toEqual(straight);
+      /* what he deletes from this theme's menu: one link, then all of the theme's */
+      const theirs = t.build(lang, { samples: false }).nav.links;
+      for (const gone of [theirs.slice(0, 1), theirs]) {
+        const d = start(t, lang);
+        d.nav.links = [...d.nav.links.filter((l) => !gone.some((g) => plain(g) === plain(l))), ...clone(own)];
+        save(d);
+        const left = menu();
+        go([empty, t], lang);
+        expect(menu(), `${empty.id}: ${gone.length} deleted`).toEqual(left);
+        go([other, empty, t], lang);
+        expect(menu(), `${other.id}, ${empty.id}: ${gone.length} deleted`).toEqual(left);
+      }
+    }
+  });
+
+  it.each(cases)("%s (%s): a categories link he renamed never stands beside another theme's own", (_id, lang, t) => {
+    const from = doors(start(t, lang))[0];
+    if (!from) return;
+    const twice: string[] = [];
+    for (const on of all.filter((x) => x.id !== t.id)) {
+      const c = start(t, lang);
+      c.nav.links = c.nav.links.map((l) => (plain(l) === plain(from) ? { ...l, en: "My shelves", ar: "رفوفي" } : l));
+      save(c);
+      go([on], lang);
+      const now = loadConfig();
+      expect(now.nav.links.filter((l) => l.en === "My shelves").length).toBe(1);
+      if (doors(now).filter((l) => l.en !== "My shelves" && (NAMES.test(l.en) || NAMES.test(l.ar))).length) twice.push(on.id);
+    }
+    expect(twice).toEqual([]);
+  });
+
+  it.each(cases)("%s (%s): a footer link he added to the theme's column is there on every theme and when he comes back", (_id, lang, t) => {
+    const own = footerColumns(start(t, lang).footer).filter((x) => x.kind === "custom" && x.id !== "his-col").map((x) => x.id);
+    for (const id of own) {
+      for (const [way, block] of routes(t, id === own[0])) {
+        const c = start(t, lang);
+        const col = c.footer.columns!.find((x) => x.id === id)!;
+        col.links!.push({ id: "mine-1", label: bi("Big orders", "طلبات كبيرة"), link: "page:77", visible: true });
+        if (block) alsoBlock(c);
+        save(c);
+        const before = clone(loadConfig().footer.columns);
+        const count = (label: string) => footerColumns(loadConfig().footer).flatMap((x) => x.links ?? []).filter((l) => l.label.en === label).length;
+        go(way, lang, (on) => expect(count("Big orders"), on.id).toBe(1));
+        /* one more, added while the last theme is on */
+        const there = loadConfig();
+        there.footer.columns!.find((x) => x.id === id)!.links!.push({ id: "mine-2", label: bi("Gift boxes", "علب هدايا"), link: "page:77", visible: true });
+        save(there);
+        go([t], lang);
+        expect([count("Big orders"), count("Gift boxes")], `${way.map((x) => x.id)} ${block}`).toEqual([1, 1]);
+        const back = loadConfig().footer.columns!;
+        expect(back.map((x) => x.id)).toEqual(before!.map((x) => x.id));
+        expect(back.map((x) => ({ ...x, links: x.links?.filter((l) => l.id !== "mine-2") }))).toEqual(before!.map((x) => ({ ...x, links: x.links })));
+      }
+    }
+  });
+
+  it.each(cases)("%s (%s): \"Reset\" on his copy gives the theme's own footer columns back", (_id, lang, t) => {
+    start(t, lang);
+    expect(customizeTheme(t, lang)).toBe("ok");
+    const first = clone(loadConfig().footer.columns);
+    const c = loadConfig();
+    for (const col of c.footer.columns!) if (col.kind === "custom" && col.id !== "his-col") Object.assign(col, { title: bi("Mine", "لي"), links: [...col.links!, { id: "mine-1", label: bi("Big orders", "طلبات كبيرة"), link: "page:77", visible: true }] });
+    save(c);
+    expect(resetCopy(loadThemeState().active, lang)).toBe("ok");
+    expect(loadConfig().footer.columns).toEqual(first);
+    expect(adoptTheme(c, t.build(lang, { samples: false, storeName: setup.name }), pages).footer.columns).toEqual(first);
+  });
 });

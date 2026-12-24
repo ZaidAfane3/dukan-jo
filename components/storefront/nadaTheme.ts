@@ -65,7 +65,7 @@ export function nadaConfig(lang: Lang, o: { samples: boolean; storeName?: string
         : [{ ...bi("Questions", "الأسئلة"), to: "questions" }, { ...bi("Contact", "تواصل معنا"), to: "footer" }]),
     ],
   };
-  c.identity = { ...c.identity, showLogo: false, align: "center", nameSize: 32, nameFont: "work" };
+  c.identity = { ...c.identity, showLogo: false, align: "center", nameFont: "work" };
   /* the amount is the store's own free delivery setting (FREE_DELIVERY_AMOUNT); a store without the offer does not show that line */
   const say = (text: Bi, link = "products") => ({ text, link, color: BANDS.lilac, textColor: NADA_INK });
   c.announcement = {
@@ -265,7 +265,6 @@ export function nadaConfig(lang: Lang, o: { samples: boolean; storeName?: string
     settings: {
       align: "start",
       border: "none",
-      cardBg: "#e9ddff",
       items: [
         { icon: "shield", title: S ? bi("Every ingredient listed", "كل المكوّنات مكتوبة") : bi("Secure payment", "دفع آمن"), desc: S ? bi("On the page and on the pack", "في الصفحة وعلى العبوة") : bi("Choose what suits you", "اختر ما يناسبك") },
         { icon: "chat", title: S ? bi("Help choosing", "نساعدك في الاختيار") : bi("Here to help", "جاهزون للمساعدة"), desc: S ? bi("Send a message, we answer", "أرسل رسالة ونرد عليك") : bi("Ask us before you buy", "اسألنا قبل أن تشتري") },

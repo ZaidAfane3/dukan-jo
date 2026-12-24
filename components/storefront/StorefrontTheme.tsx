@@ -2,9 +2,9 @@
 
 import { KeyArrow, StoreMissingArt } from "../StoreMissingArt";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
-import { cartAfterOf, coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, radiusValue, samplePageId, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
+import { blockSel, cartAfterOf, coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, radiusValue, samplePageId, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, currency, icons, ProductImage, LogoMark, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
@@ -18,6 +18,7 @@ import { useMediaUrl } from "./mediaStore";
 import { StoreToneContext } from "./NoPhoto";
 import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
 import { fontFamily, headingFamily, pageWords } from "./config";
+import { sidedBlocks } from "./sidedPictures";
 import { storeLinkLang } from "./pageLanguage";
 import { categoriesOf, inCategory, matchCategory, pageShows, sampleProducts, storeDataReady, useStoreData, type StoreData, type StoreProduct } from "./useStoreData";
 import { isOther, menuCategories, nestCategories, sameCategory, type CategoryItem } from "./categories";
@@ -213,7 +214,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const ids = new Set(openIds ? openIds.split(",").map(Number) : []);
     return (id: number) => ids.has(id) || samplePageId(id);
   }, [openIds]);
-  const config = useMemo(() => (forCustomers ? hideDeadPageLinks(shaped, pageOpens) : shaped), [shaped, forCustomers, pageOpens]);
+  const linked = useMemo(() => (forCustomers ? hideDeadPageLinks(shaped, pageOpens) : shaped), [shaped, forCustomers, pageOpens]);
+  /* a theme's pictures that come in two (the thing on the side the words leave free): the one of the visitor's language */
+  const config = useMemo(() => {
+    const sections = sidedBlocks(linked.sections, lang);
+    return sections === linked.sections ? linked : { ...linked, sections };
+  }, [linked, lang]);
   /* the public store (app/[slug]): the store as Bastah's server sent it, for a visitor (see visitorStore.ts) */
   const visitor = useVisitorStore();
   /* Kept the same object while nothing in it changes, so the parts of the store that use it do not draw again on every key in the designer */
@@ -1414,23 +1420,24 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   };
   const brand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center ${compact ? "gap-2" : "gap-2.5"} ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary" : ""}`}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown} tile />}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} give={nameShown} alone={!nameShown} tile />}
       {(nameShown || tagline || taglineHole) && (
         /* beside a wide logo the logo gives way first (LogoMark give), so the name keeps its room; when the row is shorter
            still the name ends with "…" in its own place (a fixed least width pushed it out under the buttons, cut with no "…") */
         <span className={`flex min-w-0 flex-col ${centered ? "items-center" : nameEnd ? "items-end" : ""}`}>
           {/* his own size wins (a little smaller on a phone); without one, the theme's */}
           {!nameShown ? null : namePlace ?? (config.identity.nameFont ? (
-            <span dir="auto" data-sf-bigname={compact && data.name.trim().length > 7 ? "long" : ""} className={`max-w-full truncate font-bold ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40), lineHeight: NAME_LINE }} title={data.name}>{data.name}</span>
+            <span dir="auto" data-sf-bigname={compact && data.name.trim().length > 7 ? "long" : ""} /* a size he set wins over a theme's own */ data-sf-ownsize={config.identity.nameSize ? "" : undefined} className={`max-w-full truncate font-bold ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40), lineHeight: NAME_LINE }} title={data.name}>{data.name}</span>
           ) : (
             /* on a phone a name with no room on one line goes on to a second (whole words), and only then ends with "…"
                (pages test, 18 Dec 2026: «متجر الحافة» showed as «متجر...» at 360–390px beside the language button) */
             <span dir="auto" className={`max-w-full font-extrabold tracking-tight ${compact ? "line-clamp-2 break-words text-base leading-tight" : "truncate text-xl"} ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ color: nameColor, fontSize: nameSizeOwn, lineHeight: nameSizeOwn ? NAME_LINE : undefined }} title={data.name}>{data.name}</span>
           ))}
-          {/* the small line under the name ("FINE JEWELRY"), in an elegant italic; Arabic is never slanted or spaced out (it breaks the joined letters) */}
+          {/* the small line under the name ("FINE JEWELRY"), in an elegant italic; Arabic is never slanted or spaced out (it breaks the joined letters).
+              On a phone it is smaller and not spaced out: the row has little room, and it was cut */}
           {taglineHole && <SpotHole spot="identity:tagline" text={holeWords[lang].tagline} className="mt-1" />}
           {tagline && (
-            <span data-spot="identity:tagline" dir="auto" className={`mt-1 max-w-full truncate ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} text-sm ${config.identity.taglineFont || hasArabic(tagline) ? "" : "tracking-[0.2em]"}`} style={{ fontFamily: config.identity.taglineFont ? heroTitleFamily(config.identity.taglineFont) : "var(--font-elegant-latin), Georgia, serif", fontStyle: config.identity.taglineFont || hasArabic(tagline) ? undefined : "italic", color: taglineColor }}>{tagline}</span>
+            <span data-spot="identity:tagline" dir="auto" title={tagline} className={`mt-1 max-w-full truncate ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} ${compact ? "text-xs" : "text-sm"} ${compact || config.identity.taglineFont || hasArabic(tagline) ? "" : "tracking-[0.2em]"}`} style={{ fontFamily: config.identity.taglineFont ? heroTitleFamily(config.identity.taglineFont) : "var(--font-elegant-latin), Georgia, serif", fontStyle: config.identity.taglineFont || hasArabic(tagline) ? undefined : "italic", color: taglineColor }}>{tagline}</span>
           )}
         </span>
       )}
@@ -1649,7 +1656,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
        which is drawn with the home page, so "empty" means customers see nothing of it wherever it is (round 10: a footer
        sign-up measured in the home blocks was always "empty", and every link to it was taken away) */
     const foot = root.current?.querySelector('[data-sf="footer"]');
-    const empty = config.sections.filter((s) => !(drawnWhere(s, true) === "footer" ? foot : home)?.querySelector(`[data-sf="${CSS.escape(s.id)}"]`)?.childElementCount).map((s) => s.id);
+    const empty = config.sections.filter((s) => !(drawnWhere(s, true) === "footer" ? foot : home)?.querySelector(blockSel(s.id))?.childElementCount).map((s) => s.id);
     setEmptyParts((was) => (was.join() === empty.join() ? was : empty));
   });
 
@@ -1747,6 +1754,18 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     sideListed.add(r.page);
     return true;
   };
+  /* A header link that would repeat what the side menu lists already: the dropdown of all the categories while the menu has its
+     own list of them (one with pictures of his stays), and a link to a part of the page with the same words as a store page listed there
+     («تواصل معنا»). Turning that list off brings the link back, so nothing is ever missing from the menu. */
+  const sideGroup = (kind: "categories" | "pages") => config.drawer.items.find((x) => x.kind === kind && drawerShows(x));
+  const sideTwice = (l: { name: string; to?: string; cat?: string | null; menu?: NavMenu }) => {
+    if (l.menu) {
+      const group = sideGroup("categories");
+      return l.menu.kind === "categories" && !l.menu.cards?.length && !!group && menuCategories(data.categories).some((name) => !(group.hidden ?? []).some((h) => sameCategory(h, name, data.catList)));
+    }
+    const group = !l.cat && resolveLink(l.to ?? "", { sections: [...config.sections.map((s) => s.id), "footer"] })?.kind === "section" ? sideGroup("pages") : undefined;
+    return !!group && data.links.some((p) => p.title.trim() === l.name && !(group.hidden ?? []).includes(String(p.id)));
+  };
   const navOwn = config.nav.links
     .map((l, at) => ({ at, name: inLang(l, lang).trim(), to: l.to?.trim() || undefined, color: l.color as string | undefined, hole: false, cat: l.menu ? null : linkCategory([l.en, l.ar], l.to), menu: l.menu as NavMenu | undefined }))
     /* a link to a category stays while its part of the page is hidden: it leads to the category's own page. A dropdown
@@ -1824,8 +1843,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   });
   /* From a page of the store back to the home page, then to its part */
   const showSection = (to: string) => {
-    const find = () => root.current?.querySelector(`[data-sf="${CSS.escape(to)}"]`);
-    const scroll = () => find()?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    const find = () => root.current?.querySelector(blockSel(to));
+    /* a button to a block customers do not see (hidden, deleted, or empty: no sale now) leads to the products, never nowhere */
+    const seen = (el?: Element | null) => (el && (design || el.childElementCount) ? el : null);
+    const scroll = () => (seen(find()) ?? (shop ? root.current?.querySelector(blockSel(shop)) : null))?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
     /* the shopper's account open: the home page first, then its part */
     if (acctNow.current) {
       moveTo({ product: null, page: null });
@@ -2324,9 +2345,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             </p>
           </div>
           <div data-sf-addedbtns="" className="grid grid-cols-2 gap-3 text-sm font-semibold">
-            <button type="button" data-sf-checkout="" onClick={() => { setAddedBox(null); setQuick(null); setCartStart("details"); setCartWide(true); setCartOpen(true); }} className="flex h-11 items-center justify-center gap-2 bg-[var(--sf-primary)] text-[var(--sf-on)] transition hover:opacity-90">
-              {lang === "ar" ? "إتمام الطلب" : "Checkout"}
-              <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M3 10h18M14 15h4" /></svg>
+            <button type="button" data-sf-checkout="" onClick={() => { setAddedBox(null); setQuick(null); setCartStart("details"); setCartWide(true); setCartOpen(true); }} className="flex h-11 min-w-0 items-center justify-center gap-2 bg-[var(--sf-primary)] px-2 text-[var(--sf-on)] transition hover:opacity-90">
+              {/* his own words for the button (Store wording), as in the basket; long ones end with "…" */}
+              <span className="min-w-0 truncate">{config.texts.checkout?.[lang]?.trim() || (lang === "ar" ? "إتمام الطلب" : "Checkout")}</span>
+              <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M3 10h18M14 15h4" /></svg>
             </button>
             <button type="button" data-sf-viewcart="" onClick={() => { setAddedBox(null); setQuick(null); setCartStart("cart"); setCartWide(true); setCartOpen(true); }} className="flex h-11 items-center justify-center gap-2 border border-black/10 bg-white transition hover:bg-black/[0.04]">
               {lang === "ar" ? "عرض السلة" : "View cart"}
@@ -2426,8 +2448,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       <Footer shop={shop} pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} pageHref={pageHref} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} partShows={partShows} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
 
       {config.footer.backToTop && <BackToTop lang={lang} design={!!design} />}
-      {/* a theme's phone bar (theme.fx bottomBar): home, menu, search and basket within the thumb's reach */}
-      {compact && config.theme.fx?.includes("bottomBar") && (
+      {/* a theme's phone bar (theme.fx bottomBar): home, menu, search and basket within the thumb's reach; he can switch it off (header.phoneBar) */}
+      {compact && config.theme.fx?.includes("bottomBar") && config.header.phoneBar !== false && (
         <nav data-sf-bottombar="" aria-label={lang === "ar" ? "التنقل السريع" : "Quick links"} className="sticky bottom-0 z-40 flex items-stretch justify-around border-t border-sf-text/10 bg-[var(--sf-bg)] px-2 pb-[env(safe-area-inset-bottom)] text-[11px] text-[var(--sf-text)] shadow-[0_-6px_20px_-12px_rgb(0_0_0/0.35)]">
           {([
             ["home", lang === "ar" ? "الرئيسية" : "Home", <svg key="i" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m3 11 9-7 9 7M5 9.500V20h5v-6h4v6h5V9.500" /></svg>, () => { goHome(); window.scrollTo({ top: 0 }); }],
@@ -2493,7 +2515,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                               if (lp.onClick) lp.onClick({ preventDefault() {} } as React.MouseEvent<HTMLAnchorElement>);
                             },
                           }))
-                    : navLinks.filter((l) => !l.hole).map((l) => ({ key: l.at, title: l.name, color: l.color, page: l.menu || l.cat ? undefined : sidePageOf(l.to ?? ""), href: l.cat ? categoryHref(l.cat) : undefined, on: () => { setMenu(false); goTo({ preventDefault() {} } as React.MouseEvent, l.to, l.cat); }, ...(l.menu ? { sub: megaOf(l.menu, l.to) } : {}) }));
+                    : navLinks.filter((l) => !l.hole && !sideTwice(l)).map((l) => ({ key: l.at, title: l.name, color: l.color, page: l.menu || l.cat ? undefined : sidePageOf(l.to ?? ""), href: l.cat ? categoryHref(l.cat) : undefined, on: () => { setMenu(false); goTo({ preventDefault() {} } as React.MouseEvent, l.to, l.cat); }, ...(l.menu ? { sub: megaOf(l.menu, l.to) } : {}) }));
               /* the items he left out of this group in the designer */
               /* (the "Other" group left out in one language is left out in the other too: «أخرى» / "Other") */
               const left = (key: string) => (it.hidden ?? []).some((h) => h === key || (it.kind === "categories" && ((isOther(h) && isOther(key)) || sameCategory(h, key, data.catList))));
@@ -2535,6 +2557,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     </div>
     </StoreToneContext.Provider>
   );
+}
+
+/* An email address in a narrow column: on one line where it fits, else the part after its @ goes to the next line whole, and only
+   a part too long for a line of its own is cut, after a dot first (it broke in the middle of a word) */
+function Address({ text }: { text: string }) {
+  const at = text.indexOf("@") + 1;
+  const dots = (s: string) => (s.match(/[^.]+\.*|\.+/g) ?? []).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>);
+  return <>{dots(text.slice(0, at))}<wbr /><span className="inline-block max-w-full">{dots(text.slice(at))}</span></>;
 }
 
 /* The free delivery amount with its currency ("25 JOD" / "٢٥ د.أ"), as the bar's offer writes it */
@@ -2655,9 +2685,12 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
     /* one bar: every message in the colors of the first one (the free delivery offer too) */
     const bar = { color: list[0].color, textColor: list[0].textColor };
     const pace = { slow: 1.6, normal: 1, fast: 0.6 }[a.speed ?? "normal"];
+    /* enough copies to fill a wide screen: a letter is about 4.5px wide or more, and each message has
+       about 70px of room and a dot after it (three copies left up to half of the bar empty in Arabic) */
+    const reps = Math.min(40, Math.max(3, Math.ceil(2600 / Math.max(1, chars * 4.5 + list.length * 70))));
     const copies = (k: string) => (
       <div key={k} className="flex shrink-0 items-center" aria-hidden={k !== "a"}>
-        {[0, 1, 2].map((r) => list.map((m, n) => (
+        {Array.from({ length: reps }, (_, r) => list.map((m, n) => (
           <span key={`${r}-${n}`} className="flex items-center">
             {item({ ...m, ...bar }, `${k}${r}${n}`, "px-8")}
             <span aria-hidden className="opacity-50" style={{ color: inkOn(bar) }}>•</span>
@@ -2667,7 +2700,7 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
     );
     return frame(bar, (
       <div dir="ltr" className="dk-ticker overflow-hidden py-2">
-        <div className={`dk-marquee flex w-max ${lang === "ar" ? "dk-marquee-rev" : ""}`} style={{ "--dk-d": `${Math.round(Math.max(20, chars * 0.9 * 3 / 2) * pace)}s` } as React.CSSProperties}>
+        <div className={`dk-marquee flex w-max ${lang === "ar" ? "dk-marquee-rev" : ""}`} style={{ "--dk-d": `${Math.round(Math.max(20, chars * 0.9 * 3 / 2) * (reps / 3) * pace)}s` } as React.CSSProperties}>
           {copies("a")}
           {copies("b")}
         </div>
@@ -2862,7 +2895,7 @@ function Footer({ config, data, compact, lang, shop, design, logo, namePlace, on
     const to = resolveLink(f.social[key] ?? "", { social: key });
     return to?.kind === "url" ? [{ key, href: to.href, blank: to.blank, icon: icons.social[i] }] : [];
   });
-  type Line = { key: string; icon: React.ReactNode; text: string; ltr: boolean; href: string; blank?: boolean };
+  type Line = { key: string; icon: React.ReactNode; text: string; /* an address with no spaces: too long for its column, it goes on after its @ or a dot (Address) */ breaks?: boolean; ltr: boolean; href: string; blank?: boolean };
   /* a Jordan number calls +962 and the number without its 0 (a "+962 079…" would call nowhere) */
   const tel = jordanNumber(data.phone) ? ({ kind: "url", href: `tel:+962${jordanNumber(data.phone)}`, blank: false } as const) : resolveLink(data.phone);
   const mail = resolveLink(f.email);
@@ -2873,7 +2906,7 @@ function Footer({ config, data, compact, lang, shop, design, logo, namePlace, on
     data.phone && { key: "phone", icon: icons.phone, text: data.phone, ltr: true, href: tel?.kind === "url" && tel.href.startsWith("tel:") ? tel.href : "" },
     whatsapp && { key: "whatsapp", icon: icons.whatsapp, text: whatsapp, ltr: true, href: whatsappHref(whatsapp), blank: true },
     f.telegram?.trim() && { key: "telegram", icon: icons.telegram, text: f.telegram, ltr: true, href: telegramHref(f.telegram), blank: true },
-    f.email?.trim() && { key: "email", icon: icons.mail, text: f.email, ltr: true, href: mail?.kind === "url" && mail.href.startsWith("mailto:") ? mail.href : "" },
+    f.email?.trim() && { key: "email", icon: icons.mail, text: f.email, breaks: true, ltr: true, href: mail?.kind === "url" && mail.href.startsWith("mailto:") ? mail.href : "" },
     address && { key: "address", icon: icons.pin, text: address, ltr: false, href: "" },
   ] as (Line | false | "" | undefined)[]).filter((x): x is Line => !!x);
   /* The about text: the footer's own words when it has some, otherwise the store's description (Store identity) */
@@ -2965,7 +2998,7 @@ function Footer({ config, data, compact, lang, shop, design, logo, namePlace, on
         const body = (
           <>
             <span className="shrink-0">{x.icon}</span>
-            <span dir={x.ltr ? "ltr" : undefined} className="min-w-0">{x.ltr ? x.text : <bdi>{x.text}</bdi>}</span>
+            <span dir={x.ltr ? "ltr" : undefined} className="min-w-0">{x.breaks ? <Address text={x.text} /> : x.ltr ? x.text : <bdi>{x.text}</bdi>}</span>
           </>
         );
         return (

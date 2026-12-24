@@ -43,7 +43,7 @@ export function baytiConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   const S = o.samples;
   const photo = (f: string) => `/demo/bayti/${f}.jpg`;
 
-  c.theme = { ...c.theme, primary: BAYTI_GREEN, background: WHITE, text: INK, titleColor: INK, radius: "none", font: "rubik", headingFont: "rubik", accent: BAYTI_GREEN, titleStyle: "bold", titleAlign: "center", hairlines: false, spacing: "normal", buttonShape: "slight", reveal: true, fx: ["bayti", "phoneMenu", "bottomBar", "zoom", "ownInk", "lineTabs", "evenCards", "twoLineNames", "bareIcons", "plainOffers", "squareForms", "evenWords", "cartInk", "photoApart", "buyPair"], sectionTitleSize: 24, buttonColor: BAYTI_GREEN, saleColor: SALE };
+  c.theme = { ...c.theme, primary: BAYTI_GREEN, background: WHITE, text: INK, titleColor: INK, radius: "none", font: "rubik", headingFont: "rubik", accent: BAYTI_GREEN, titleStyle: "bold", titleAlign: "center", hairlines: false, spacing: "normal", buttonShape: "slight", reveal: true, fx: ["bayti", "phoneMenu", "bottomBar", "zoom", "ownInk", "lineTabs", "evenCards", "twoLineNames", "bareIcons", "plainOffers", "squareForms", "evenWords", "cartInk", "photoApart", "buyPair"], sectionTitleSize: 24, saleColor: SALE };
   c.texture = { pattern: "none", watermark: NONE };
   /* see-through over the cover, solid white once the shopper scrolls and on the other pages. The sample store is written in
      both languages, so it has the language button; on a merchant's store the button follows his own store language */
@@ -150,7 +150,7 @@ export function baytiConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       autoplay: true,
       seconds: 6,
       showCards: false,
-      colors: { title: WHITE, subtitle: WHITE, button: INK },
+      colors: { title: WHITE, subtitle: WHITE },
       sizes: { title: 48, subtitle: 20, button: 15 },
     },
   };
@@ -464,7 +464,7 @@ export function baytiConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       autoplay: false,
       seconds: 6,
       showCards: false,
-      colors: { title: WHITE, subtitle: WHITE, button: INK },
+      colors: { title: WHITE, subtitle: WHITE },
       sizes: { title: 48, subtitle: 20, button: 15 },
     },
   };

@@ -171,7 +171,7 @@ export function khatwaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       box: { height: 690 },
       textPos: S ? "middle" : "center",
       title: S ? bi("FROM STREET TO TRAIL", "من الشارع إلى الدرب") : bi("WELCOME TO OUR STORE", "أهلًا بك في متجرنا"),
-      subtitle: S ? bi("Comfortable shoes for wherever the day goes", "أحذية مريحة أينما أخذك يومك") : bi("A short line about what you sell", "سطر قصير عمّا تبيعه"),
+      subtitle: S ? bi("Comfortable shoes for wherever the day goes", "أحذية مريحة أينما أخذك يومك") : bi("New pieces, ready to order", "قطع جديدة جاهزة للطلب"),
       button: bi("Shop now", "تسوّق الآن"),
       link: "products",
       backgrounds: S
@@ -186,7 +186,6 @@ export function khatwaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       seconds: 6,
       showCards: false,
       sizes: { title: 36, subtitle: 18, button: 16 },
-      colors: { button: "#000000" },
     },
   };
 
@@ -289,7 +288,7 @@ export function khatwaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       title: S ? bi("STITCHED BY HAND, MADE TO LAST", "مخيطة باليد ومصنوعة لتدوم") : bi("ABOUT US", "من نحن"),
       body: S
         ? bi("A soft upper that takes the shape of your foot.\n\nA thread you can follow all the way around the sole.\n\nA sole that can be changed when it wears out.", "وجه ناعم يأخذ شكل قدمك.\n\nخيط يمكنك أن تتبعه حول النعل كله.\n\nنعل يمكن تبديله حين يبلى.")
-        : bi("Write a few lines here: who you are, how you started, and why customers come back to you.", "اكتب هنا بضعة أسطر: من أنتم، وكيف بدأتم، ولماذا يعود إليكم عملاؤكم."),
+        : bi("We choose each product with care and answer your questions ourselves. Have a look around, and write to us if you need help.", "نختار كل منتج بعناية ونرد على أسئلتكم بأنفسنا. تصفّحوا على مهلكم، واكتبوا لنا إن احتجتم إلى مساعدة."),
       align: S ? "start" : "center",
       tint: false,
       ...(S ? { image: photo("bench"), imageSide: "start" as const } : {}),

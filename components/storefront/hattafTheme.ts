@@ -44,7 +44,7 @@ export function hattafConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   /* a link to one kind of the sample products (the preview builds the sample again when its language changes) */
   const type = (t: Bi) => `cat:${L(t)}`;
 
-  c.theme = { ...c.theme, primary: HATTAF_BUTTON, background: PAPER, text: HATTAF_INK, titleColor: "", radius: "none", font: "rubik", headingFont: "oswald", accent: HATTAF_INK, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "airy", buttonShape: "square", buttonColor: HATTAF_BUTTON, saleColor: HATTAF_INK, sectionTitleSize: 44, fx: ["hattaf", "cartTable", "squareForms", "phoneMenu", "flush", "greyLinks", "barAdd", "hideHeader", "plainOffers", "evenWords", "cartFoot"] };
+  c.theme = { ...c.theme, primary: HATTAF_BUTTON, background: PAPER, text: HATTAF_INK, titleColor: "", radius: "none", font: "rubik", headingFont: "oswald", accent: HATTAF_INK, titleStyle: "bold", titleAlign: "start", hairlines: false, spacing: "airy", buttonShape: "square", buttonColor: "#1f1f1f", saleColor: HATTAF_INK, sectionTitleSize: 44, fx: ["hattaf", "cartTable", "squareForms", "phoneMenu", "flush", "greyLinks", "barAdd", "hideHeader", "plainOffers", "evenWords", "cartFoot"] };
   c.texture = { pattern: "none", watermark: NONE };
   /* the sample store is written in both languages, so it has the language button; on a merchant's store the button follows
      his own store language */
@@ -141,7 +141,7 @@ export function hattafConfig(lang: Lang, o: { samples: boolean; storeName?: stri
       panelColor: PAPER,
       /* a title in both languages, never a copy of the store name (that would stay behind when he renames the store) */
       title: S ? bi("PICK\nYOUR SHIRT", "اختر\nقميصك") : bi("READY\nFOR KICK-OFF", "جاهزون\nللبداية"),
-      subtitle: S ? bi("Home, away and the ones your father wore.", "الأرض والضيف، وتلك التي كان يلبسها والدك.") : bi("A short line about what you sell.", "سطر قصير عمّا تبيعه."),
+      subtitle: S ? bi("Home, away and the ones your father wore.", "الأرض والضيف، وتلك التي كان يلبسها والدك.") : bi("Look through everything we have.", "تصفّح كل ما لدينا."),
       button: bi("SHOP ALL", "تسوّق الكل"),
       link: "products",
       backgrounds: [{ kind: "color", color: PAPER, image: "" }],
@@ -176,7 +176,7 @@ export function hattafConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     visible: true,
     settings: {
       title: S ? bi("THE WINTER STAND", "مدرج الشتاء") : bi("OUR STORY", "قصتنا"),
-      body: S ? bi("The long-sleeve retro shirt, green shorts, the bar scarf and a street ball for the walk home.", "القميص الكلاسيكي بأكمام طويلة، والشورت الأخضر، والوشاح المخطّط، وكرة شارع لطريق العودة.") : bi("Write a few lines here: who you are, how you started, and why customers come back to you.", "اكتب هنا بضعة أسطر: من أنتم، وكيف بدأتم، ولماذا يعود إليكم عملاؤكم."),
+      body: S ? bi("The long-sleeve retro shirt, green shorts, the bar scarf and a street ball for the walk home.", "القميص الكلاسيكي بأكمام طويلة، والشورت الأخضر، والوشاح المخطّط، وكرة شارع لطريق العودة.") : bi("We choose each product with care and answer your questions ourselves. Have a look around, and write to us if you need help.", "نختار كل منتج بعناية ونرد على أسئلتكم بأنفسنا. تصفّحوا على مهلكم، واكتبوا لنا إن احتجتم إلى مساعدة."),
       align: "start",
       tint: false,
       image: photo(S ? "look" : "pitch-plain"),
@@ -199,12 +199,11 @@ export function hattafConfig(lang: Lang, o: { samples: boolean; storeName?: stri
         banner(S ? "offer" : "offer-plain", {
           position: "bottom-start",
           title: S ? bi("END OF SEASON SALE", "تخفيضات نهاية الموسم") : bi("NEW SEASON", "موسم جديد"),
-          text: S ? bi("Shirts, kits and scarves at a lower price while they last.", "قمصان وأطقم وأوشحة بسعر أقل حتى نفاد الكمية.") : bi("Tell customers what this season brings.", "أخبر عملاءك بما يحمله هذا الموسم."),
+          text: S ? bi("Shirts, kits and scarves at a lower price while they last.", "قمصان وأطقم وأوشحة بسعر أقل حتى نفاد الكمية.") : bi("See what this season brings.", "شاهد ما يحمله هذا الموسم."),
           /* (a store with no offers yet has no offers block to lead to) */
           button: S ? bi("SHOP OFFERS", "تسوّق العروض") : bi("SHOP NOW", "تسوّق الآن"),
           link: S ? "deals" : "products",
-          buttonStyle: "outline",
-          accent: "#ffffff",
+          titleSize: 64,
         }),
       ],
     },
@@ -220,7 +219,7 @@ export function hattafConfig(lang: Lang, o: { samples: boolean; storeName?: stri
     settings: {
       height: "normal",
       items: [
-        banner("ink", { eyebrow: S ? bi("From the training ground", "من ملعب التدريب") : bi("New", "جديد"), title: S ? bi("WARM-UP ESSENTIALS", "أساسيات الإحماء") : bi("NEW ARRIVALS", "وصل حديثًا"), text: S ? bi("Quarter zips, tees and shorts for the cold half hour before kick-off.", "بلوزات وقمصان وشورتات لنصف الساعة البارد قبل البداية.") : bi("Tell customers what is new.", "أخبر عملاءك بالجديد."), button: bi("SHOP NOW", "تسوّق الآن"), link: S ? type(TYPES.training) : "products", buttonStyle: "outline", accent: "#ffffff" }),
+        banner("ink", { eyebrow: S ? bi("From the training ground", "من ملعب التدريب") : bi("New", "جديد"), title: S ? bi("WARM-UP ESSENTIALS", "أساسيات الإحماء") : bi("NEW ARRIVALS", "وصل حديثًا"), text: S ? bi("Quarter zips, tees and shorts for the cold half hour before kick-off.", "بلوزات وقمصان وشورتات لنصف الساعة البارد قبل البداية.") : bi("Take a look at our latest products.", "ألقِ نظرة على أحدث منتجاتنا."), button: bi("SHOP NOW", "تسوّق الآن"), link: S ? type(TYPES.training) : "products", buttonStyle: "filled", accent: "#1f1f1f" }),
         banner(S ? "crowd" : "crowd-plain", { title: S ? bi("UP TO 30% OFF", "خصم حتى 30%") : bi("SHOP EVERYTHING", "تسوّق كل المنتجات"), titleSize: 56, link: S ? "deals" : "products" }),
       ],
     },

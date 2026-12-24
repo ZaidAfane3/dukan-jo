@@ -99,7 +99,7 @@ export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: strin
       eyebrow: S ? bi("Autumn collection 2026", "مجموعة الخريف ٢٠٢٦") : bi("New season", "موسم جديد"),
       /* a title in both languages, never a copy of the store name (that would stay behind when he renames the store) */
       title: bi("Style\nevery day", "أناقة\nكل يوم"),
-      subtitle: S ? bi("Comfortable cuts and warm colors for the new season.", "قصّات مريحة وألوان دافئة للموسم الجديد.") : bi("A short line about your new collection", "سطر قصير عن مجموعتك الجديدة"),
+      subtitle: S ? bi("Comfortable cuts and warm colors for the new season.", "قصّات مريحة وألوان دافئة للموسم الجديد.") : bi("Have a look at what just arrived", "ألقِ نظرة على ما وصل حديثًا"),
       button: S ? bi("Shop women", "تسوّقي النساء") : bi("Shop now", "تسوّق الآن"),
       link: S ? "collections" : "trending",
       button2: S ? bi("Shop men", "تسوّق الرجال") : bi("Sale", "التخفيضات"),

@@ -142,10 +142,10 @@ export function atyabConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       pic("cover-smoke"),
       S
         ? pic("cover-night", { title: bi("Cedar, oud\nand a quiet night", "أرز وعود\nوليلة هادئة"), subtitle: bi("Our deepest perfumes, for the colder months.", "أعمق عطورنا، لأيام البرد.") })
-        : pic("cover-night", { title: bi("Scents for\nevery evening", "رائحة\nلكل مساء"), subtitle: bi("Say here what makes your scents yours.", "اكتب هنا ما يميّز عطورك.") }),
+        : pic("cover-night", { title: bi("Scents for\nevery evening", "رائحة\nلكل مساء"), subtitle: bi("Find the one that feels like you.", "اختر الرائحة التي تشبهك.") }),
     ],
     S ? bi("A scent that\nstays with you", "عطر يبقى معك\nأينما ذهبت") : bi("Welcome to\na world of scent", "أهلًا بك\nفي عالم العطور"),
-    S ? bi("Perfumes for him and for her, oud and bakhoor, blended in small batches.", "عطور رجالية ونسائية وعود وبخور، نمزجها بكميات صغيرة.") : bi("Write a line here about what you sell and why customers come back.", "اكتب هنا سطرًا عمّا تبيعه ولماذا يعود العملاء إلى متجرك."),
+    S ? bi("Perfumes for him and for her, oud and bakhoor, blended in small batches.", "عطور رجالية ونسائية وعود وبخور، نمزجها بكميات صغيرة.") : bi("Look around at your own pace, and ask us anything before you buy.", "تصفّح على مهلك، واسألنا عن أي شيء قبل أن تشتري."),
   );
 
   /* 2. the moving line on green */
@@ -173,7 +173,7 @@ export function atyabConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   };
 
   /* 4. a wide banner */
-  const banner = cover("banner", 417, false, "center", [pic("banner-peony")], S ? bi("Up to 25% off", "خصم حتى 25%") : bi("New in the store", "جديد المتجر"), S ? bi("On chosen perfumes, while they last.", "على عطور مختارة، حتى نفاد الكمية.") : bi("Tell customers what is new.", "أخبر عملاءك بالجديد."), { link: S ? "offers" : "products", outline: S ? bi("See the offers", "شاهد العروض") : SHOP, size: 48 });
+  const banner = cover("banner", 417, false, "center", [pic("banner-peony")], S ? bi("Up to 25% off", "خصم حتى 25%") : bi("New in the store", "جديد المتجر"), S ? bi("On chosen perfumes, while they last.", "على عطور مختارة، حتى نفاد الكمية.") : bi("Take a look at our latest products.", "ألقِ نظرة على أحدث منتجاتنا."), { link: S ? "offers" : "products", outline: S ? bi("See the offers", "شاهد العروض") : SHOP, size: 48 });
 
   const row = (id: string, title: Bi, ids: number[], to: string): SectionConfig => ({ id, type: "collection", visible: true, settings: { title, productIds: S ? ids : [], ...(S ? {} : { source: "pinned" as const }), count: 8, columns: 4, phoneColumns: 2, arrange: "slide", link: to } });
 
@@ -218,7 +218,7 @@ export function atyabConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   const offers: SectionConfig = { id: "offers", type: "discounts", visible: true, settings: { title: bi("Offers", "العروض"), count: 8, columns: 4, phoneColumns: 2, arrange: "slide" } };
 
   /* 8. a dark photo band, then four pictures on the same dark */
-  const band = cover("band", 700, true, "middle", [pic("band-frankincense")], S ? bi("An old craft,\nstill by hand", "حرفة قديمة\nما زالت باليد") : bi("The story of your store", "حكاية متجرك"), S ? bi("We still sort the resin, grind it and wait, the way it was always done.", "ما زلنا ننتقي اللبان ونطحنه وننتظر، كما كان يُصنع دائمًا.") : bi("Write a line or two about how your scents are made.", "اكتب سطرًا أو سطرين عن كيف تُصنع عطورك."), { outline: S ? bi("Read our story", "اقرأ حكايتنا") : SHOP, link: S ? atyabLink("about") : "products" });
+  const band = cover("band", 700, true, "middle", [pic("band-frankincense")], S ? bi("An old craft,\nstill by hand", "حرفة قديمة\nما زالت باليد") : bi("Chosen with\npatience", "نختارها\nبصبر"), S ? bi("We still sort the resin, grind it and wait, the way it was always done.", "ما زلنا ننتقي اللبان ونطحنه وننتظر، كما كان يُصنع دائمًا.") : bi("One scent at a time, until each one is right.", "رائحة بعد رائحة، حتى نرضى عن كل واحدة."), { outline: S ? bi("Read our story", "اقرأ حكايتنا") : SHOP, link: S ? atyabLink("about") : "products" });
   const bandCards: SectionConfig = {
     id: "band-cards",
     type: "tiles",
@@ -242,7 +242,7 @@ export function atyabConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     visible: true,
     settings: {
       title: S ? bi("One rose, from morning to night", "وردة واحدة من الصباح إلى المساء") : bi("Why customers choose you", "لماذا يختارك عملاؤك"),
-      body: S ? bi("It opens fresh, turns soft by noon and leaves a warm trace in the evening. We kept the blend simple so you notice each part.", "تبدأ منعشة، وتهدأ عند الظهر، وتترك أثرًا دافئًا في المساء. أبقينا المزيج بسيطًا لتلاحظ كل جزء منه.") : bi("Write a few lines about your store: where you began, and what you care about.", "اكتب بضعة أسطر عن متجرك: كيف بدأت، وما الذي تهتم به."),
+      body: S ? bi("It opens fresh, turns soft by noon and leaves a warm trace in the evening. We kept the blend simple so you notice each part.", "تبدأ منعشة، وتهدأ عند الظهر، وتترك أثرًا دافئًا في المساء. أبقينا المزيج بسيطًا لتلاحظ كل جزء منه.") : bi("We care about what we sell, and about the people who wear it. Write to us and we will help you choose your scent.", "نهتم بما نبيعه وبمن يضعه. اكتب لنا ونساعدك في اختيار رائحتك."),
       align: "start",
       tint: false,
       image: photo(S ? "beside-rose" : "t-petals"),
@@ -276,7 +276,7 @@ export function atyabConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     visible: true,
     settings: {
       title: S ? bi("Here you will find your scent", "هنا تجد عطرك المفضّل") : bi("Why shop with us", "لماذا تتسوّق معنا"),
-      body: S ? bi("Tell us what you like and what you don't. We suggest three, and send samples first.", "أخبرنا بما تحب وما لا تحب. نقترح عليك ثلاثة، ونرسل العيّنات أولًا.") : bi("Say what customers can count on when they order from you.", "اكتب ما يمكن للعملاء الاعتماد عليه حين يطلبون منك."),
+      body: S ? bi("Tell us what you like and what you don't. We suggest three, and send samples first.", "أخبرنا بما تحب وما لا تحب. نقترح عليك ثلاثة، ونرسل العيّنات أولًا.") : bi("Clear prices, careful packing, and a reply when you write to us.", "أسعار واضحة وتغليف بعناية ورد حين تكتب لنا."),
       align: "start",
       tint: false,
       image: photo(S ? "half-candle" : "t-orange"),
@@ -301,7 +301,7 @@ export function atyabConfig(lang: Lang, o: { samples: boolean; storeName?: strin
   };
 
   /* 19. a second cover near the end */
-  const fresh = cover("fresh", 800, true, "middle", [pic("fresh-lavender")], S ? bi("Fresh, from field\nto bottle", "انتعاش من الحقل\nإلى الزجاجة") : bi("Something fresh\nfor the day", "انتعاش ليومك"), S ? bi("Our lightest home scents, for open windows and long mornings.", "أخفّ عطور المنزل، لنوافذ مفتوحة وصباحات طويلة.") : bi("Send customers to what you love most.", "خذ عملاءك إلى أكثر ما تحب."), { outline: SHOP, link: kind("home") });
+  const fresh = cover("fresh", 800, true, "middle", [pic("fresh-lavender")], S ? bi("Fresh, from field\nto bottle", "انتعاش من الحقل\nإلى الزجاجة") : bi("Something fresh\nfor the day", "انتعاش ليومك"), S ? bi("Our lightest home scents, for open windows and long mornings.", "أخفّ عطور المنزل، لنوافذ مفتوحة وصباحات طويلة.") : bi("A few of the ones we love.", "بعض مما نحب."), { outline: SHOP, link: kind("home") });
 
   /* 20. made-up reviews only in the sample; on his store the block shows his customers' real ratings */
   const reviews: SectionConfig = {

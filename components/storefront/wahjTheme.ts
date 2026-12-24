@@ -139,6 +139,7 @@ export function wahjConfig(lang: Lang, o: { samples: boolean; storeName?: string
       subtitle: S ? bi("Shirts, trousers, knitwear, shoes and bags in colors that look right in any light.", "قمصان وبناطيل وكنزات وأحذية وحقائب بألوان تناسب كل ضوء.") : bi("Something for every hour of the day. Scroll down and the day goes by.", "شيء لكل ساعة من اليوم. مرّر للأسفل ويمضي النهار."),
       button: S ? bi("SHOP NEW IN", "تسوّق الجديد") : bi("START THE DAY", "ابدأ يومك"),
       link: "products",
+      sizes: { title: 70 },
       backgrounds: [{ kind: "image", color: "", image: photo("cover"), pos: { x: 0, y: 0, zoom: 1 } }],
       autoplay: false,
       seconds: 6,

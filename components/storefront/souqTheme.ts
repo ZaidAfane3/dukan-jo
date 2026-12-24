@@ -124,7 +124,7 @@ export function souqConfig(lang: Lang, o: { samples: boolean; storeName?: string
       orbs: false,
       showCards: !!look.cards,
       ...(look.cards ? { cardLook: { arrange: "single" as const, shape: "portrait" as const, showName: false } } : {}),
-      colors: { title: look.ink, subtitle: look.ink, button: SOUQ_INK },
+      colors: { title: look.ink, subtitle: look.ink, button: look.ink },
       sizes: { title: look.size, subtitle: 18, button: 16 },
     },
   });
@@ -135,7 +135,7 @@ export function souqConfig(lang: Lang, o: { samples: boolean; storeName?: string
     { image: pic("ph-cover-jacket"), title: bi("A jacket for\nevery outing", "جاكيت لكل\nمشوار"), subtitle: bi("Light, hooded and easy to zip, in children's sizes from 2 to 9.", "خفيف بقبعة وسحّاب سهل، بمقاسات الأطفال من سنتين إلى ٩."), button: MORE, link: kind("jackets") },
     { image: pic("ph-cover-loafer"), title: bi("Leather that suits\nevery day", "جلد يناسب\nكل يوم"), subtitle: bi("Tan loafers for work, for visits and for the walk between them.", "لوفر عسلي للعمل وللزيارات وللمشي بينهما."), button: MORE, link: kind("shoes") },
   ];
-  const mine: Slide[] = [{ image: photo("ph-wall-beige"), title: bi("What's new\nin our store", "جديدنا\nبين يديك"), subtitle: bi("Write a line here about what you sell and why customers come back.", "اكتب هنا سطرًا عمّا تبيعه ولماذا يعود العملاء إلى متجرك."), button: SHOP, link: "products" }];
+  const mine: Slide[] = [{ image: photo("ph-wall-beige"), title: bi("What's new\nin our store", "جديدنا\nبين يديك"), subtitle: bi("Look around at your own pace, and ask us anything before you buy.", "تصفّح على مهلك، واسألنا عن أي شيء قبل أن تشتري."), button: SHOP, link: "products" }];
   /* the sample has a cover for a phone too: the product above, the words under it */
   const covers: SectionConfig[] = S
     ? [cover("hero", slides(sided), { height: 800, ink: SOUQ_INK, size: 48, full: true, showOn: "computer" }), cover("hero-phone", slides((f) => photo(`${f}-m`)), { height: 840, ink: SOUQ_INK, size: 36, full: true, showOn: "phone", low: true })]
@@ -209,7 +209,7 @@ export function souqConfig(lang: Lang, o: { samples: boolean; storeName?: string
       height: "normal",
       items: S
         ? [soft(sided("ph-ban-hat"), "#e2d4c0", bi("Shade included", "الظل معك"), bi("A straw hat with a wide brim.", "قبعة قش بحافة عريضة."), kind("accessories")), soft(sided("ph-ban-socks"), "#e4dece", bi("Happy feet", "أقدام مرحة"), bi("Striped socks with a cat face.", "جوارب مخططة بوجه قطة."), kind("accessories"))]
-        : [soft(photo("ph-linen"), "#ece4d6", bi("New arrivals", "وصل حديثًا"), bi("Tell customers what is new.", "أخبر عملاءك بالجديد."), "products"), soft(photo("ph-rail-frame"), "#d8d2c4", bi("Our favorites", "المفضّل لدينا"), bi("The pieces we recommend.", "القطع التي ننصح بها."), "products")],
+        : [soft(photo("ph-linen"), "#ece4d6", bi("New arrivals", "وصل حديثًا"), bi("Take a look at our latest products.", "ألقِ نظرة على أحدث منتجاتنا."), "products"), soft(photo("ph-rail-frame"), "#d8d2c4", bi("Our favorites", "المفضّل لدينا"), bi("The pieces we recommend.", "القطع التي ننصح بها."), "products")],
     },
   };
 

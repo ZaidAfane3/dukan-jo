@@ -65,8 +65,8 @@ import { riwaqPages } from "./storefront/riwaqPages";
 import { riwaqConfig, riwaqProducts } from "./storefront/riwaqTheme";
 import { wahjPages } from "./storefront/wahjPages";
 import { wahjConfig, wahjProducts } from "./storefront/wahjTheme";
-import { categoryLook, footerColumns, withThemeLook, type CategoryLook, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
-import { designFrom, loadConfig, loadDesignDraft, loadDesignDraftPages, loadTemplate, saveConfig, saveDesignDraft, storeIsLive } from "./storefront/storage";
+import { categoryLook, footerColumns, withThemeLook, type CategoryLook, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type SectionConfig, type StorefrontConfig } from "./storefront/config";
+import { designFrom, loadConfig, loadDesignDraft, loadDesignDraftPages, loadTemplate, saveConfig, saveDesignDraft, storeIsLive, withDeliveryLine } from "./storefront/storage";
 import type { ListingRow } from "./themeListing";
 import { defaultConfig } from "./storefront/config";
 import { sanitizeDesign } from "./safeDesign";
@@ -1276,6 +1276,15 @@ function fromATheme(col: FooterColumn, pages: InfoPage[]): boolean {
   }
   return (themeCols.get(col.id) ?? []).some((t) => sameBi(t.title, col.title) && (col.links ?? []).every((l) => (t.links ?? []).some((x) => x.id === l.id && (sameBi(x.label, l.label) || asHisPage(x, l)))));
 }
+/** A column of a theme with what he changed in it since (`his`: the same column in his footer now): the links he wrote, or gave
+    other words, and a title of his own. The rest is the design's (his own copy of a theme keeps what else he did there). */
+function withHisLinks(col: FooterColumn, his: FooterColumn | undefined, pages: InfoPage[]): FooterColumn {
+  if (!his || fromATheme(his, pages)) return col;
+  const mine = (his.links ?? []).filter((l) => !fromATheme({ ...his, title: themeCols!.get(col.id)?.[0]?.title ?? his.title, links: [l] }, pages));
+  const links = col.links ?? [];
+  const title = (themeCols!.get(col.id) ?? []).some((t) => sameBi(t.title, his.title)) ? col.title : his.title;
+  return { ...col, title, links: [...links.map((l) => mine.find((m) => m.id === l.id) ?? l), ...mine.filter((m) => !links.some((l) => l.id === m.id || (sameBi(l.label, m.label) && l.link === m.link)))] };
+}
 /** The words of a link to one of his pages: the page's own title, in a language it has none the theme's word */
 const pageWords = (p: { title: Bi }, label: Bi): Bi => ({ en: p.title.en?.trim() ? p.title.en : label.en, ar: p.title.ar?.trim() ? p.title.ar : label.ar });
 
@@ -1289,15 +1298,40 @@ const menuShape = (m: NavLink["menu"]) => JSON.stringify(m ?? null, (k, v) => (k
 const fromThemeNav = (l: NavLink) => (themeNav ??= [defaultTheme, ...themes].flatMap((t) => t.build("en", { samples: false }).nav.links)).some((x) => sameBi(x, l) && (x.to ?? "") === (l.to ?? "") && (x.color ?? "") === (l.color ?? "") && menuShape(x.menu) === menuShape(l.menu));
 /** The menu links of a store with a new design put on: the links he wrote himself stay; links a theme brought (as it wrote them)
     go, and the new design's links fill a menu that has none of his. A menu that mixed both keeps his and gets the new design's
-    links beside them (but one to a place his own already lead to; a dropdown always comes, it leads to more than one), so a link he renamed does not cost him the others. */
-function mergeNavLinks(cur: NavLink[] | undefined, theirs: NavLink[], was: { id: string }[] = [], now: { id: string }[] = []): NavLink[] {
-  /* a link of his to a block of the old design that the new one does not have would be hidden from customers: it leads to the products */
-  const lost = (to?: string) => !!to && was.some((s) => s.id === to) && !now.some((s) => s.id === to);
-  const mine = (cur ?? []).filter((l) => !fromThemeNav(l)).map((l) => (lost(l.to) ? { ...l, to: "products" } : l));
+    links beside them (but one to a place his own already lead to; a dropdown always comes, it leads to more than one), so a link he renamed does not cost him the others.
+    Only one of them leads to the categories: his, when he has one. */
+function mergeNavLinks(cur: NavLink[] | undefined, theirs: NavLink[], was: SectionConfig[] = [], now: SectionConfig[] = []): NavLink[] {
+  const has = (list: SectionConfig[], id?: string) => !!id && list.some((s) => s.id === id);
+  /* a link of his to a block of the old design that the new one does not have would be hidden from customers: it leads to the
+     products (one to the row of all the categories: to the new design's row), and `was` keeps the block, so it leads there
+     again with a design that has it. One he pointed somewhere else since then stays where he pointed it. */
+  const lead = ({ was: first, ...l }: NavLink): NavLink => {
+    const moved = !!first && (l.to === "products" || (categoryRows().has(first) && l.to === categoryRow(was)));
+    if (moved && has(now, first)) return { ...l, to: first };
+    if (!moved && (l.to === "products" || !has(was, l.to) || has(now, l.to))) return l;
+    const from = moved ? first : l.to!;
+    return { ...l, to: (!l.menu && categoryRows().has(from) && categoryRow(now)) || "products", was: from };
+  };
+  const his = (cur ?? []).filter((l) => !fromThemeNav(l));
+  const mine = his.map(({ beside: _beside, ...l }) => (void _beside, lead(l)));
   if (!mine.length) return theirs;
-  if (mine.length === (cur ?? []).length) return mine;
-  return [...mine, ...theirs.filter((t) => !mine.some((m) => sameBi(m, t) || (!!t.to && !t.menu && m.to === t.to)))];
+  /* a menu all his own stays as it is, unless a theme's links went only because the design before this one has none */
+  if (his.length === (cur ?? []).length && !his.some((l) => l.beside)) return mine;
+  const all = mine.some(toCategories), dropdown = mine.some((m) => m.menu?.kind === "categories");
+  const twice = (t: NavLink) => (all && !t.menu && toCategories(t)) || (all && categoryName(t)) || (dropdown && t.menu?.kind === "categories");
+  const rest = theirs.filter((t) => !twice(t) && !mine.some((m) => sameBi(m, t) || (!!t.to && !t.menu && !m.menu && m.to === t.to)));
+  /* none of a theme's here (Lamsa has no menu): the next design's come back beside his */
+  const menu = [...mine, ...rest];
+  return rest.some(fromThemeNav) ? menu : menu.map((l) => ({ ...l, beside: true }));
 }
+/** The row of a design that fills itself with all his categories */
+const categoryRow = (sections: SectionConfig[]) => sections.find((s) => s.type === "tiles" && s.settings.auto)?.id;
+/* the ids those rows have in Bastah's themes, where a theme's menu leads to one */
+let rowIds: Set<string> | null = null;
+const categoryRows = () => (rowIds ??= new Set([defaultTheme, ...themes].flatMap((t) => { const c = t.build("en", { samples: false }); return c.sections.filter((s) => s.type === "tiles" && s.settings.auto && c.nav.links.some((l) => l.to === s.id)).map((s) => s.id); })));
+const categoryName = (l: Bi) => /^(categories|shop by category)$/i.test(l.en.trim()) || /^(الأقسام|التصنيفات|تسوّق حسب القسم)$/.test(l.ar.trim());
+/** A menu link that opens the store's categories: the dropdown of all of them, a link to their row, or one with that name */
+const toCategories = (l: NavLink) => l.menu?.kind === "categories" || categoryRows().has(l.was ?? l.to ?? "") || categoryName(l);
 /** The places of his header links that go when a design is put on (see mergeNavLinks): the side menu forgets them (dropNavHidden) */
 const navGone = (cur: NavLink[] | undefined): number[] => (cur ?? []).flatMap((l, i) => (fromThemeNav(l) ? [i] : []));
 
@@ -1323,8 +1357,9 @@ const fixLinks = (list: FooterTab[] | undefined, fix: (x: FooterTab) => FooterTa
 
 /** His footer with the footer of a theme (or of a saved look) put on it. The layout (colors, style, columns, sizes, titles) comes from
     the theme; his own details (contact, socials, about, address, licenses, his links) stay. The theme's words only fill what he left
-    empty, never the social accounts. No link is kept to a page the store does not have. */
-export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Footer>, pages: InfoPage[] = loadPages()): Footer {
+    empty, never the social accounts. No link is kept to a page the store does not have. `asMade`: the design's own columns
+    come as it has them, without what he changed in the same ones since (a reset, and a copy of his that has its own). */
+export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Footer>, pages: InfoPage[] = loadPages(), asMade = false): Footer {
   const fix = pageLinker(pages);
   const fill = (k: "email" | "whatsapp" | "telegram") => (cur[k]?.trim() ? cur[k] : look[k]?.trim() || "");
   const fillBi = (mine: Bi, theirs?: Bi): Bi => ({ en: mine?.en?.trim() ? mine.en : theirs?.en ?? "", ar: mine?.ar?.trim() ? mine.ar : theirs?.ar ?? "" });
@@ -1346,9 +1381,10 @@ export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Foo
       return [{ id: col.id, kind: col.kind, visible: !byHim || now?.visible !== false, ...(byHim ? { byHim: true } : {}) }];
     }
     if (col.kind !== "custom") return [{ id: col.id, kind: col.kind, visible: col.visible !== false }];
-    const links = fixLinks(col.links, fix);
+    const full = asMade ? col : withHisLinks(col, mineNow.find((c) => c.kind === "custom" && c.id === col.id), pages);
+    const links = fixLinks(full.links, fix);
     /* a column whose every link led to a missing page goes with them */
-    return links.length || !col.links?.length ? [{ ...col, visible: col.visible !== false, links }] : [];
+    return links.length || !col.links?.length ? [{ ...full, visible: col.visible !== false, links }] : [];
   });
   /* His own columns that the theme does not have stay at the end, with the links that still lead somewhere. A column another
      theme brought, as that theme wrote it, is not his: it goes with that theme. */
@@ -1364,8 +1400,8 @@ export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Foo
 /** A store design with a look put on it. It starts from his design and only the look's parts change (storefront/config.ts
     withThemeLook, the one list of them): his logo, store name, the line under it, his menu links, contact details,
     announcement bar, page background, words and page blocks stay as they are (the list he is shown before: applyKeeps
-    in themesContent.ts, keep it in step). */
-export function composeDesign(cur: StorefrontConfig, look: ThemeLook, pages?: InfoPage[]): StorefrontConfig {
+    in themesContent.ts, keep it in step). `asMade`: see mergeFooter. */
+export function composeDesign(cur: StorefrontConfig, look: ThemeLook, pages?: InfoPage[], asMade = false): StorefrontConfig {
   const l = JSON.parse(JSON.stringify(look)) as ThemeLook;
   const list = pages ?? loadPages();
   /* the theme's links to its sample pages lead to his own pages (or his products) */
@@ -1373,7 +1409,7 @@ export function composeDesign(cur: StorefrontConfig, look: ThemeLook, pages?: In
     withThemeLook(cur, l, {
       navLinks: mergeNavLinks(cur.nav?.links, l.nav?.links ?? [], cur.sections, l.sections),
       navGone: navGone(cur.nav?.links),
-      footer: mergeFooter(cur.footer, l.footer, list),
+      footer: mergeFooter(cur.footer, l.footer, list, asMade),
       showLogo: (theirs) => keptShowLogo(cur, theirs),
     }),
     list,
@@ -1384,15 +1420,16 @@ export function composeDesign(cur: StorefrontConfig, look: ThemeLook, pages?: In
 /** A whole theme design (as its build makes it) on his store: the same as putting its look on (composeDesign, withThemeLook),
     so everything of his stays, every part of the design not a look included. As it is a whole design, a look part it
     leaves out is the plain one (the category page's title and rows), and its footer's words fill what his leaves empty
-    (see mergeFooter). */
-export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages?: InfoPage[]): StorefrontConfig {
+    (see mergeFooter). The theme's own footer columns come as it made them (`asMade`: the designer's "back to the original"
+    uses this); false keeps the links he added to them. */
+export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages?: InfoPage[], asMade = true): StorefrontConfig {
   const b = JSON.parse(JSON.stringify(built)) as StorefrontConfig;
   const list = pages ?? loadPages();
   return relinkPages(
     withThemeLook(cur, { ...b, categoryPage: categoryLook(b.categoryPage) ?? {} }, {
       navLinks: mergeNavLinks(cur.nav?.links, b.nav.links, cur.sections, b.sections),
       navGone: navGone(cur.nav?.links),
-      footer: mergeFooter(cur.footer, { ...b.footer, columns: footerColumns(b.footer) }, list),
+      footer: mergeFooter(cur.footer, { ...b.footer, columns: footerColumns(b.footer) }, list, asMade),
       showLogo: (theirs) => keptShowLogo(cur, theirs),
     }),
     list,
@@ -1417,13 +1454,52 @@ const designNow = (): StorefrontConfig => (designGoesToDraft() && loadDesignDraf
 const pagesNow = (): InfoPage[] | undefined => (designGoesToDraft() && loadDesignDraftPages()) || undefined;
 const putDesign = (c: StorefrontConfig): boolean => (designGoesToDraft() ? saveDesignDraft(c) : saveConfig(c));
 
+/* a design as text, to see whether he changed it: read like a saved one, without the names its rows get when built,
+   and with one line under the delivery perk, which follows how the store delivers */
+const plainLook = (c: StorefrontConfig) => JSON.stringify(lookOf(withDeliveryLine(designFrom(JSON.parse(JSON.stringify(c))), undefined)), (k, v) => (k === "key" ? undefined : v));
+/** His themes with the design in use kept, before another theme takes its place: what he changed in a theme (its pictures,
+    words, blocks, colors) must be there when he comes back. A theme he changed is kept as his copy of it in My themes, the
+    one "Customize" makes ("Bayti (my copy)"), so a trip to another theme loses nothing and applyTheme brings it back. A
+    design he saved, or a copy in use, keeps its last state. A theme left as it came needs no copy. */
+function keepWork(s: ThemeState, lang: Lang): ThemeState {
+  if (demoActive()) return s;
+  const cur = designNow();
+  if (s.custom.some((c) => c.id === s.active)) return { ...s, custom: s.custom.map((c) => (c.id === s.active ? { ...c, look: lookOf(cur) } : c)) };
+  const t = findTheme(s.active) ?? defaultTheme;
+  if (unboughtBase(t.id, s)) return s;
+  const now = plainLook(cur);
+  /* the default design also as a new store has it */
+  const first = [...(["ar", "en"] as const).map((l) => lookOf(t.build(l, { samples: false, storeName: loadSetup()?.name }))), ...(t.id === DEFAULT_THEME_ID ? [lookOf(defaultConfig)] : [])];
+  const asItCame = first.some((l) => plainLook(composeDesign(cur, l, pagesNow())) === now);
+  if (asItCame) return s;
+  const name = `${s.names?.[t.id] ?? t.name[lang]} ${lang === "ar" ? "(نسختي)" : "(my copy)"}`.slice(0, NAME_MAX);
+  const mine = s.custom.find((c) => c.from === t.id && !isOwnMade(c));
+  /* he has a copy of this theme already, and changed the theme itself as well: both are kept */
+  const kept: CustomTheme = { id: newId(), name: mine ? copyName(name, lang === "ar" ? "نسخة" : "copy", s.custom.map((c) => c.name)) : name, at: Date.now(), look: lookOf(cur), from: t.id, ...(mine ? { copyOf: t.name[lang] } : {}) };
+  return { ...s, custom: [...s.custom, kept] };
+}
+
+/** Whether the design he leaves was kept as his and the one he goes to is another of the same theme (or one he saved himself):
+    each has its own footer links, and neither gets the other's (`s`: after keepWork). */
+function ownFooters(before: ThemeState, s: ThemeState, to: CustomTheme | undefined): boolean {
+  const left = s.custom.find((c) => c.id === before.active) ?? s.custom[before.custom.length];
+  return !!to && !!left && (!left.from || !to.from || left.from === to.from);
+}
+
 /** Makes the theme the store's design (the designer's draft while the store is not live: designGoesToDraft). A paid theme
-    he has not bought (or a copy of one) is not put on: false, nothing changes (the pages ask unboughtBase first, to say why). */
+    he has not bought (or a copy of one) is not put on: false, nothing changes (the pages ask unboughtBase first, to say why).
+    The design he leaves is kept first (keepWork), and a theme he changed before comes back as he left it: his copy of it
+    goes on ("Reset" on the copy gives the theme as it was made). */
 export function applyTheme(t: ThemeInfo, lang: Lang): boolean {
   if (unboughtBase(t.id)) return false;
-  const look = t.look ?? lookOf(t.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
-  if (!putDesign(composeDesign(designNow(), look, pagesNow()))) return false;
-  return saveThemeState({ ...loadThemeState(), active: t.id });
+  const before = loadThemeState();
+  const s = keepWork(before, lang);
+  const mine = t.look ? undefined : s.custom.find((c) => c.from === t.id && !isOwnMade(c));
+  const saved = s.custom.find((c) => c.id === t.id) ?? mine;
+  const look = saved?.look ?? t.look ?? lookOf(t.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
+  /* the kept design first: with no room for it, his design is not replaced */
+  if (!saveThemeState(s) || !putDesign(composeDesign(designNow(), look, pagesNow(), ownFooters(before, s, saved)))) return false;
+  return saveThemeState({ ...s, active: saved?.id ?? t.id });
 }
 
 /** Keeps a design as a theme in My themes. `full` means the browser had no room (usually too many pictures). */
@@ -1490,12 +1566,13 @@ export function savedThemeInfo(c: CustomTheme): ThemeInfo {
 export function customizeTheme(t: ThemeInfo, lang: Lang): "ok" | "full" | "not-bought" {
   /* his copy goes on the store: a copy of a paid theme he has not bought can't */
   if (unboughtBase(t.id)) return "not-bought";
-  const s = loadThemeState();
+  const before = loadThemeState();
+  const s = keepWork(before, lang);
   const mine = s.custom.find((c) => c.from === t.id && !isOwnMade(c));
   const look = mine ? mine.look : lookOf(t.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
   const id = mine ? mine.id : newId();
   const custom = mine ? s.custom : [...s.custom, { id, name: `${t.name[lang]} ${lang === "ar" ? "(نسختي)" : "(my copy)"}`, at: Date.now(), look, from: t.id }];
-  if (!putDesign(composeDesign(designNow(), look, pagesNow()))) return "full";
+  if (!saveThemeState({ ...s, custom }) || !putDesign(composeDesign(designNow(), look, pagesNow(), ownFooters(before, s, mine)))) return "full";
   return saveThemeState({ ...s, custom, active: id }) ? "ok" : "full";
 }
 
@@ -1506,7 +1583,7 @@ export function resetCopy(id: string, lang: Lang): "ok" | "full" {
   const original = findTheme(c?.from);
   if (!c || !original) return "full";
   const look = lookOf(original.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
-  if (s.active === id && !putDesign(composeDesign(designNow(), look, pagesNow()))) return "full";
+  if (s.active === id && !putDesign(composeDesign(designNow(), look, pagesNow(), true))) return "full";
   return saveThemeState({ ...s, custom: s.custom.map((x) => (x.id === id ? { ...x, look } : x)) }) ? "ok" : "full";
 }
 

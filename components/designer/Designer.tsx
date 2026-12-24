@@ -157,6 +157,12 @@ function changedPaths(a: unknown, b: unknown, path = "", out: { path: string; le
   out.push({ path, leaf: typeof a === "string" && typeof b === "string" ? "text" : typeof a === "number" && typeof b === "number" ? "number" : null });
   return out;
 }
+/** The place of the one picture that is new in this change (null: none, or more than one) */
+function changedPicture(a: unknown, b: unknown): string | null {
+  const at = (v: unknown, path: string) => path.split(".").slice(1).reduce<unknown>((x, k) => (x as Record<string, unknown> | undefined)?.[k], v);
+  const pics = changedPaths(a, b).filter((c) => /^data:image\//.test(String(at(b, c.path) ?? "")));
+  return pics.length === 1 ? pics[0].path : null;
+}
 const TASKS = 6; /* the store design task is the last one of the setup list */
 
 /* Work he left before it could be saved (the store name or a contact number was missing, or the store could not sell yet),
@@ -385,7 +391,7 @@ export function Designer() {
   /* `el`: the box the last step was typed in (typing on in the same box stays that step, even when its first letter also
      made what it is written in, such as the first change to a page's text) */
   /* `at`: when the last step was typed (typing again after a pause starts a step of its own) */
-  const hist = useRef<{ past: Draft[]; future: Draft[]; key: string | null; tick: boolean; el?: EventTarget | null; at?: number }>({ past: [], future: [], key: null, tick: false });
+  const hist = useRef<{ past: Draft[]; future: Draft[]; key: string | null; tick: boolean; el?: EventTarget | null; at?: number; /* the picture the last step changed */ pic?: string | null }>({ past: [], future: [], key: null, tick: false });
   /* Each edit of a box is its own Undo step: leaving the box ends the step it was typing (a number box changed, left, then
      changed again was one step, so one Undo took back both) */
   useEffect(() => {
@@ -731,7 +737,7 @@ export function Designer() {
 
     function begin(tryTheme: ThemeInfo | null) {
       /* The theme's look on his store: his contact details, socials and pages stay (see adoptTheme) */
-      if (tryTheme) d.config = adoptTheme(d.config, tryTheme.build(lang, { samples: true, storeName: d.identity.name }));
+      if (tryTheme) d.config = adoptTheme(d.config, tryTheme.build(lang, { samples: true, storeName: d.identity.name }), undefined, false);
       setTrying(tryTheme);
       setTemplateMode(template);
       /* Without his own products the template would look empty, so it is shown with sample products */
@@ -1176,7 +1182,10 @@ export function Designer() {
   const textNowD = draft ? legibleOn(draft.config.theme.text, pageBgNow) : "#1f0433";
   const titleNowD = draft ? legibleOn(draft.config.theme.titleColor || textNowD, pageBgNow, textNowD) : textNowD;
   const accentNowD = draft?.config.theme.accent || primaryNow;
-  const pageLook = useMemo(() => ({ bg: pageBgNow, primary: primaryNow, text: textNowD, title: titleNowD, accent: accentNowD }), [pageBgNow, primaryNow, textNowD, titleNowD, accentNowD]);
+  /* the size of the blocks' titles, where a block has none of its own */
+  const titleStyleD = draft?.config.theme.titleStyle;
+  const titleSizeD = draft?.config.theme.sectionTitleSize ?? (titleStyleD === "light" ? 34 : titleStyleD === "pop" || titleStyleD === "ornament" ? 44 : 24);
+  const pageLook = useMemo(() => ({ bg: pageBgNow, primary: primaryNow, text: textNowD, title: titleNowD, accent: accentNowD, titleSize: titleSizeD }), [pageBgNow, primaryNow, textNowD, titleNowD, accentNowD, titleSizeD]);
 
   if (!draft) return <DesignerSkeleton />;
 
@@ -1217,6 +1226,11 @@ export function Designer() {
     const made = fn(cur);
     if (made === cur) return;
     const h = hist.current;
+    /* a picture just put in, and every cut of it while he crops (ImageCropper onLive), are one step: Undo gives the picture
+       that was there before, never one of the cuts in between */
+    const pic = changedPicture(cur, made);
+    const cutting = pic !== null && pic === h.pic && pictureSavesHeld();
+    h.pic = pic;
     /* What changed: typing (or a slider) in fields gives their paths; a click, a toggle or a list that grew or shrank gives none */
     const changed = changedPaths(cur, made);
     const typed = typeof window !== "undefined" && window.event?.type === "input" && changed.length > 0 && changed.every((c) => c.leaf !== null);
@@ -1233,7 +1247,7 @@ export function Designer() {
     const paused = h.at !== undefined && now - h.at > UNDO_PAUSE_MS;
     h.at = now;
     /* Changes made by one click (several updates at once) are one step too */
-    if (!h.tick && (paused || (!(key !== null && key === h.key) && !(el && el === h.el)))) {
+    if (!h.tick && !cutting && (paused || (!(key !== null && key === h.key) && !(el && el === h.el)))) {
       h.past.push(cur);
       if (h.past.length > 100) h.past.shift();
       h.future = [];
@@ -2324,6 +2338,7 @@ export function Designer() {
       <BugReport
         lang={lang}
         /* small and round also while the preview shows the cart or checkout, so it doesn't sit over their Checkout button */
+        over={phone && (!panelOpen || phoneStore)}
         lift={(phone && panelOpen && !phoneStore) || sysView === "cart" || sysView === "checkout"}
         where={[
           activeTheme || t.themeName,
