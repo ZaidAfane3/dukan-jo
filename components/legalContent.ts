@@ -28,8 +28,8 @@ import type { Bi } from "./siteContent";
    registration number in siteContent.ts legal), {privacy} and {terms} (links to the other page). */
 
 /** A paragraph, or a list of points */
-export type LegalBlock = Bi | { list: Bi[] };
-export type LegalSection = { title: Bi; body: LegalBlock[] };
+type LegalBlock = Bi | { list: Bi[] };
+type LegalSection = { title: Bi; body: LegalBlock[] };
 export type LegalDoc = {
   /* the date of the version on the page, YYYY-MM-DD */
   updated: string;

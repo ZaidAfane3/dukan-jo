@@ -12,7 +12,7 @@ import { isObj } from "@/components/isObj";
    change them. The rest of the invoice settings are saved as usual. */
 
 /** The invoice settings' fields that belong to the watermark and the stamp */
-export const MARK_FIELDS = ["watermarkOn", "watermarkImage", "watermarkOpacity", "stampOn", "stampImage", "stampOpacity", "stampPos"] as const;
+const MARK_FIELDS = ["watermarkOn", "watermarkImage", "watermarkOpacity", "stampOn", "stampImage", "stampOpacity", "stampPos"] as const;
 
 type Obj = Record<string, unknown>;
 

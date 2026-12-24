@@ -116,7 +116,7 @@ export function useSaver<K extends SettingKey>(key: K, e: Entry<K>) {
   return { value, setValue, save, state, button: button.state, info, load, was, fill, saves, starts, kept, refused, unsaved, setUnsaved, boxes };
 }
 
-export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** A box (or boxes) of a card that keeps what is typed, even half written, until Save. It takes the saved value when the
     card does, but never over something typed while the save was running. */

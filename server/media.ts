@@ -35,7 +35,7 @@ type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: Query
 export type ByteRange = { start: number; end: number };
 
 /** Where the bytes of the files live. The media row is written by the caller; a backend only keeps the bytes. */
-export interface MediaBlobs {
+interface MediaBlobs {
   readonly name: "postgres" | "s3";
   /** Keeps the bytes of a new file. Called inside the transaction that adds its row: if this throws, the row goes too. */
   put(tx: Query, id: string, bytes: Buffer, mime: string): Promise<void>;
@@ -92,7 +92,7 @@ const s3Blobs: MediaBlobs = {
 const BACKENDS: Record<MediaBlobs["name"], MediaBlobs> = { postgres: postgresBlobs, s3: s3Blobs };
 
 /** The backend new files go to (MEDIA_BACKEND, postgres when unset) */
-export function mediaBackend(): MediaBlobs {
+function mediaBackend(): MediaBlobs {
   const name = (process.env.MEDIA_BACKEND ?? "postgres").trim().toLowerCase();
   if (name === "s3") return s3Blobs;
   if (name !== "postgres" && name !== "") console.warn(`[media] unknown MEDIA_BACKEND "${name}": using postgres`);
@@ -379,10 +379,10 @@ export function sweepSoon(pool: Pool, accountId: string): void {
 
 /* How long a file no saved page mentions is kept before it is cleared: time for a picture just sent whose page has not
    been saved yet (a product being written, a design being made). It used to be a week. */
-export const UNUSED_DAYS = 2;
+const UNUSED_DAYS = 2;
 /* the same wait for a store that is full and is sending a file (putMedia): it can't send anything until room is made.
    Only for a file a saved page used and dropped. */
-export const FULL_UNUSED_HOURS = 1;
+const FULL_UNUSED_HOURS = 1;
 
 /** Clears an account's files that none of its saved data mentions any more (a photo replaced or removed, a picture cut
     again), once they have gone unused for `hours` (UNUSED_DAYS, or FULL_UNUSED_HOURS for a full store) and are at
@@ -520,7 +520,7 @@ export async function takeDownMedia(pool: Pool, id: string, staffId: string): Pr
     CLOUDFLARE_API_TOKEN are set (a token allowed only "Zone > Cache Purge" on Bastah's zone is enough). The address
     is the site's own (components/siteAddress.ts SITE_HOST) on https. A failure is logged and nothing more: the file is
     already gone from Bastah, and Cloudflare's copy ends within a day anyway. */
-export async function purgeFromCache(ids: string[]): Promise<void> {
+async function purgeFromCache(ids: string[]): Promise<void> {
   const zone = process.env.CLOUDFLARE_ZONE_ID?.trim();
   const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
   if (!zone || !token || !ids.length) return;

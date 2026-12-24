@@ -8,7 +8,7 @@ const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
 
 /** A number as typed or pasted, read the one way everywhere (checkout, sign-up, a store's contact form, the server):
     Arabic and Persian digits as Latin ones, invisible marks removed, trimmed. */
-export const cleanPhone = (value: string) => latin(value).replace(INVISIBLE, "").trim();
+const cleanPhone = (value: string) => latin(value).replace(INVISIBLE, "").trim();
 
 /** A number without its spaces, dashes, brackets, country code (+962, 00962 or 962) and leading 0, also the 0 kept after the
     code ("+962 079…", "+962 (0)79…"). Letters stay, so they fail the checks below. */

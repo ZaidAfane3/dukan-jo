@@ -27,7 +27,7 @@ export interface CodeSender {
 /* The message itself, for whichever provider sends it: its words are in server/emailWords.ts (resetCodeEmail), with
    every other email's. The text does not repeat the code: the email shows it large on its own (an SMS provider would
    add it to the text). */
-export const codeMessage = (code: string, lang: CodeLang, minutes?: number) => ({ ...resetCodeEmail(lang, minutes), code });
+const codeMessage = (code: string, lang: CodeLang, minutes?: number) => ({ ...resetCodeEmail(lang, minutes), code });
 
 /* email: through Resend (server/email.ts), on when RESEND_API_KEY and EMAIL_FROM are set */
 const resendEmail: CodeSender = {

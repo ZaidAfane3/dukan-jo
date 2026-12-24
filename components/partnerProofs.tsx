@@ -36,7 +36,7 @@ const undoWords = {
 /* the same file picked again while the list has it */
 const alreadyHere = { en: "This file is already in your list.", ar: "هذا الملف موجود في قائمتك." };
 
-export type ProofStatus = "waiting" | "approved" | "rejected";
+type ProofStatus = "waiting" | "approved" | "rejected";
 /* url: a picture to show (the server's file route, or a picture still only in this browser); null for a PDF.
    approvedPhone: an approved proof's courier, by phone (server/courierProof.ts); null for an approval from before that
    was kept, which counts for any courier */
@@ -47,7 +47,7 @@ type ServerDoc = { id: string; kind: string; name: string; status: ProofStatus; 
 
 /* A file's size in the units its limit is said in: "5 MB" is 5,000,000 bytes (components/safe.ts MB), so a 4.9 MB
    file never shows as "4.7 MB" next to a limit it nearly reaches, nor a refused one as "4.8 MB" */
-export function formatSize(bytes: number): string {
+function formatSize(bytes: number): string {
   return bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
 }
 
@@ -417,7 +417,7 @@ export function syncProofPartner(name: string, kind: number) {
 
 /** The team's answer on one file, under its name. `phone`: the courier on the page now; an approval for another one
     says so */
-export function ProofStatusLine({ f, s, phone }: { f: ProofFile; s: Words; phone?: string }) {
+function ProofStatusLine({ f, s, phone }: { f: ProofFile; s: Words; phone?: string }) {
   if (!f.status) return null;
   const other = f.status === "approved" && !approvedForPhone(f, phone);
   const text = other ? s.proofApprovedOther : f.status === "approved" ? s.proofApproved : f.status === "rejected" ? s.proofRejected : s.proofWaiting;

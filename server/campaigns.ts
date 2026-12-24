@@ -102,7 +102,7 @@ const TOKEN = /^(\d{1,18})-([0-9a-f]{64})-([0-9a-f]{32})$/;
 
 export const unsubToken = (accountId: string, hash: string) => `${accountId}-${hash}-${unsubSig(accountId, hash)}`;
 /** The page a campaign email's "Unsubscribe" opens (app/unsubscribe) */
-export const unsubPage = (token: string, lang: Lang) => `https://${SITE_HOST}/unsubscribe?t=${token}&l=${lang}`;
+const unsubPage = (token: string, lang: Lang) => `https://${SITE_HOST}/unsubscribe?t=${token}&l=${lang}`;
 /** The List-Unsubscribe address (app/api/public/unsubscribe): a POST of "List-Unsubscribe=One-Click" unsubscribes at
     once (RFC 8058); a GET only leads on to the page above */
 const unsubOneClick = (token: string, lang: Lang) => `https://${SITE_HOST}/api/public/unsubscribe?t=${token}&l=${lang}`;
@@ -174,7 +174,7 @@ export async function noteCampaignView(t: unknown, click: boolean): Promise<{ ur
 const OUT = `(paused_until IS NULL OR paused_until > now())`;
 
 /** Where an address stands after a choice on the unsubscribe page (the page never offers a pause any more) */
-export type UnsubState = { state: "none" | "unsubscribed" };
+type UnsubState = { state: "none" | "unsubscribed" };
 
 /** What the unsubscribe page shows: the store's name and logo (null: the link is not a real one, or the store is gone).
     Reading it changes nothing: the page's own script unsubscribes. */
@@ -312,7 +312,7 @@ const matches = (p: Person, a: CampaignAudience, now: number) =>
 
 /** How a store's campaigns are limited now (Diwan's campaign_limits; `q`: the connection to read through, a held one
     when the caller holds one, server/settings.ts Reader) */
-export const campaignLimits = (q?: Reader): Promise<CampaignLimits> => readSetting("campaign_limits", q);
+const campaignLimits = (q?: Reader): Promise<CampaignLimits> => readSetting("campaign_limits", q);
 
 /** How many of the store's customers a campaign with this audience would reach now */
 export async function countAudience(accountId: string, channel: CampaignChannel, audience: CampaignAudience): Promise<{ count: number }> {
@@ -322,7 +322,7 @@ export async function countAudience(accountId: string, channel: CampaignChannel,
 
 /* ---------------- the merchant's campaigns ---------------- */
 
-export type CampaignStatus = "draft" | "sending" | "sent" | "failed" | "stopped";
+type CampaignStatus = "draft" | "sending" | "sent" | "failed" | "stopped";
 export type CampaignRow = {
   id: string;
   channel: CampaignChannel;
@@ -991,7 +991,7 @@ async function resumeStale(pool: Pool): Promise<void> {
 
 /* ---------------- Diwan ---------------- */
 
-export const STAFF_PAGE = 25;
+const STAFF_PAGE = 25;
 export type StaffCampaignRow = CampaignRow & { accountId: string; shop: string; slug: string; owner: string; stoppedBy: string | null };
 
 const STAFF_COLUMNS = `c.id, c.account_id, c.channel, c.status, c.subject, c.body, c.audience, c.recipients, c.sent, c.failed, c.skipped, c.note,

@@ -18,8 +18,7 @@ import { isObj } from "../isObj";
 /* Where the store's values are (memory.ts asks here, the pages never do): Bastah's server for a signed-in merchant, or
    this browser (pageStorage.ts) for a guest and for the tour's made-up store, which send nothing. */
 
-export type { Items };
-export type Values = Partial<Kinds>;
+type Values = Partial<Kinds>;
 /** Values with their versions. `same`: those the page has already. */
 export type Read = { rev: number; values: Values; versions: Partial<Record<Kind, string>>; same: readonly Kind[] };
 /** What a done change says of the kinds it named or wrote (not done: of the one that was changed elsewhere) */

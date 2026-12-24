@@ -99,7 +99,7 @@ export const statusOptions = (t: (en: string, ar: string) => string) =>
   (Object.keys(STATUS) as ShopStatus[]).map((k) => ({ value: k, label: t(STATUS[k].en, STATUS[k].ar) }));
 
 /* The ways staff can mark a payment received (app/api/diwan/shops/[id]/payments accepts only these) */
-export const MARK_METHODS = ["bank", "cliq", "cash", "card"] as const;
+const MARK_METHODS = ["bank", "cliq", "cash", "card"] as const;
 /* A theme bought before the checkout recorded the way to pay has no method, so it reads "Not recorded" */
 export const methodText = (t: (en: string, ar: string) => string, m: string | null) =>
   !m

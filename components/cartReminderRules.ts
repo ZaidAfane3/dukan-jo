@@ -22,7 +22,7 @@ import { isObj } from "./isObj";
 /** The hours the first reminder can wait after the cart was left */
 export const FIRST_HOURS = [1, 3, 6, 12, 24] as const;
 /** The hours a later reminder can wait after the one before it (1, 2, 3, 5 and 7 days) */
-export const LATER_HOURS = [24, 48, 72, 120, 168] as const;
+const LATER_HOURS = [24, 48, 72, 120, 168] as const;
 /** The most characters of his message, per language */
 export const CART_MESSAGE_MAX = 300;
 /* a coupon id as records.ts cleanCoupon keeps it (at most 60 characters), with nothing that could break out of a value */

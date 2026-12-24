@@ -7,7 +7,7 @@ import { db } from "./db";
    (app/[slug]), so the links and QR codes his customers have still lead to him for a while. Then it is free again. The
    store itself may take its old link back at any time. */
 
-export const HOLD_DAYS = 2;
+const HOLD_DAYS = 2;
 
 type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[]; rowCount?: number | null }> };
 

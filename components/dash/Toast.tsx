@@ -31,7 +31,7 @@ import "./toastStack.css";
      corner, or up, when it would cover the page's main button or a dialog's (as the Undo note always did);
    - reduced motion: nothing moves, the toasts only appear and disappear. */
 
-export type ToastTone = "good" | "bad" | "warn" | "info" | "none";
+type ToastTone = "good" | "bad" | "warn" | "info" | "none";
 
 export type ToastInput = {
   /** a toast with the same key takes the place of the one showing (that one leaves) */

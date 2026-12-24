@@ -84,18 +84,18 @@ export const PLANS_DEFAULT: PlansSetting = {
 };
 
 /** The most free orders Diwan can set (at least 1) */
-export const FREE_ORDERS_MAX = 1_000;
+const FREE_ORDERS_MAX = 1_000;
 /** The most days to choose a plan Diwan can set (at least 1) */
-export const CHOOSE_DAYS_MAX = 365;
+const CHOOSE_DAYS_MAX = 365;
 /** The most warning days and days after the end Diwan can set */
-export const WARN_DAYS_MAX = 30;
+const WARN_DAYS_MAX = 30;
 export const GRACE_DAYS_MAX = 90;
 
 /** The most Diwan can set for each number */
 export const PLAN_NUMBER_MAX: PlanNumbers = { price: 1_000, products: 20_000, pictureMb: 20_000, campaignEmails: 1_000_000, cartReminders: 3, reportMonths: 120 };
 
 /** What a plan has or doesn't have */
-export const PLAN_FEATURES = [
+const PLAN_FEATURES = [
   "campaigns",
   "cartReminders",
   "ownDomain",
@@ -110,7 +110,7 @@ export const PLAN_FEATURES = [
   "priority",
 ] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number];
-export const isPlanFeature = (v: unknown): v is PlanFeature => PLAN_FEATURES.includes(v as PlanFeature);
+const isPlanFeature = (v: unknown): v is PlanFeature => PLAN_FEATURES.includes(v as PlanFeature);
 
 /** The features a plan has or not by itself; the others follow from its numbers (allows) */
 export type FixedFeature = Exclude<PlanFeature, "campaigns" | "cartReminders" | "reportHistory">;
@@ -153,7 +153,7 @@ export type StorePlanRow = {
 };
 
 /** "Paid until" is the last day paid for: overdue from the day after it. A store with no date is never overdue. */
-export const planOverdue = (paidUntil: string | null, today: string): boolean => paidUntil !== null && today > paidUntil;
+const planOverdue = (paidUntil: string | null, today: string): boolean => paidUntil !== null && today > paidUntil;
 
 /** The plan a store has, and the one whose limits count now (`active`: Basic when overdue and Diwan chose that) */
 export function planNow(s: PlansSetting, row: StorePlanRow, today: string): { plan: PlanId; active: PlanId; overdue: boolean } {
@@ -376,7 +376,7 @@ export const FEATURE_NAMES: Record<PlanFeature, Record<Lang, string>> = {
 };
 
 /** What an upgrade is asked for: a feature, more of a number, renewing, or choosing a first plan */
-export const PLAN_ASKS = [...PLAN_FEATURES, "products", "pictures", "campaignEmails", "renew", "start"] as const;
+const PLAN_ASKS = [...PLAN_FEATURES, "products", "pictures", "campaignEmails", "renew", "start"] as const;
 export type PlanAsk = (typeof PLAN_ASKS)[number];
 /** The Support page with a new ticket already written (components/Support.tsx): nothing is sent until he sends it */
 export const askPlanHref = (about: PlanAsk, plan: PlanId | null): string => `/support?plan=${plan ?? "any"}&about=${about}`;

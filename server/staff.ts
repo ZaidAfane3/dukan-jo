@@ -15,7 +15,7 @@ import { tokenHash } from "./tokenHash";
    Diwan route goes through staffRoute(). */
 
 import { can, type Perm, type Role } from "@/components/diwan/perms";
-export { can, type Perm, type Role };
+export { can, type Perm };
 export type Staff = { id: string; email: string; name: string; role: Role };
 
 export const STAFF_COOKIE = "bastah-diwan";
@@ -197,7 +197,7 @@ function totpAt(secret: string, step: number): string {
 }
 
 /** The 30-second step a code belongs to (now, or one step either side for clock drift), or null when it matches none */
-export function totpStep(secret: string, code: string): number | null {
+function totpStep(secret: string, code: string): number | null {
   const c = code.replace(/\s/g, "");
   if (!/^\d{6}$/.test(c)) return null;
   const step = Math.floor(Date.now() / 30_000);

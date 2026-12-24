@@ -172,7 +172,7 @@ function OpenedBadge() {
   );
 }
 
-export function StoreOpenedPopup({ lang, slug, name, href, onClose }: Shown & { lang: Lang; onClose: () => void }) {
+function StoreOpenedPopup({ lang, slug, name, href, onClose }: Shown & { lang: Lang; onClose: () => void }) {
   const w = words[lang];
   const url = storeUrl(slug);
   /* the tab's one pop-up place (MerchantPopup.tsx): Bastah's pop-ups wait until this one is closed */

@@ -5,7 +5,7 @@ import { jodText } from "./moneyText";
 import { ammanFirst } from "./safeOrder";
 import { spanText } from "./arCount";
 
-export { THEME_PAYS, type ThemePay };
+export { type ThemePay };
 
 /* The platform settings Bastah's staff save in Diwan that the merchant pages and the stores read (GET
    /api/platform/settings): the ways to pay, Bastah Ship, Bastah support's contact and the legal pages a new
@@ -138,7 +138,7 @@ export const storePays = (s: Pick<PublicSettings, "payment_methods">): StorePay[
 export const themePays = (s: Pick<PublicSettings, "payment_methods">): ThemePay[] => THEME_PAYS.filter((p) => s.payment_methods[p].on);
 
 /** A note staff wrote in both languages, in the visitor's language; the other language when his is empty ("" when both are) */
-export const noteFor = (note: Bi, lang: "en" | "ar"): string => note[lang] || note[lang === "ar" ? "en" : "ar"];
+const noteFor = (note: Bi, lang: "en" | "ar"): string => note[lang] || note[lang === "ar" ? "en" : "ar"];
 
 /** The note Diwan wrote beside a way to pay, in the page's language ("" when none) */
 export const payNote = (s: Pick<PublicSettings, "payment_methods">, m: PayMethod, lang: "en" | "ar" = "en"): string => noteFor(s.payment_methods[m].note, lang);
@@ -190,7 +190,7 @@ export function useSettingsChecked(): boolean {
 
 /** A WhatsApp link for a number: wa.me wants the country code and digits only, so a local Jordanian 07... number gets 962
     in front and a leading 00 is dropped; "" when it is too short to be a number */
-export function waLink(n: string): string {
+function waLink(n: string): string {
   /* a Jordan mobile in any of its forms ("+962 079…", "00962…", "07…", Arabic digits): 962 and the number without its 0 */
   const jo = jordanNumber(n);
   if (jo) return `https://wa.me/962${jo}`;

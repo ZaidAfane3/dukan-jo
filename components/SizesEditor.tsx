@@ -15,7 +15,7 @@ import { kindWords, productsCopy, sizePresets } from "./productsContent";
 import { SIZE_MAX, sizeName, sizeTwice, type ProductKind } from "./safeOrder";
 
 import { sizeOrder, sortSizes } from "./sizeOrder";
-export { sizeOrder, sortSizes };
+export { sortSizes };
 
 /** A size as a form holds it: `from` the name it was opened with (none: he added it here) and `was` its older ones, which
     stay with the row while he renames it (safeOrder renamedSizes) */

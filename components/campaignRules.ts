@@ -76,7 +76,7 @@ export const storeHome = (slug: string) => `https://${SITE_HOST}/${slug}`;
 
 /** The button's address when it is one of the store's own pages on Bastah (https, Bastah's address, the store's link
     name first), else null. Only these: an email sent in Bastah's name never sends its readers to another site. */
-export function campaignLink(url: string, slug: string): string | null {
+function campaignLink(url: string, slug: string): string | null {
   if (!url || !slug) return null;
   try {
     const u = new URL(url);

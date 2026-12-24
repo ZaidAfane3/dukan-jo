@@ -57,7 +57,7 @@ const countsAsSale = (o: CountedOrder) => saleState(o) === "sale";
 /** Money still to collect on an order: it is on its way (saleState "expected": pending, being prepared, out
     for delivery; one he added himself still pending), never a refunded or cancelled one. The one rule the Payments card
     and file («ما زال للتحصيل») and the Wallet («يُحصّل عند التسليم») share. */
-export const stillToCollect = (o: Pick<CountedOrder, "status" | "channel" | "pay" | "payment">): boolean => saleState(o) === "expected";
+const stillToCollect = (o: Pick<CountedOrder, "status" | "channel" | "pay" | "payment">): boolean => saleState(o) === "expected";
 /** The one rule for money "still to collect" in a period (owner, 20 Dec 2026, R17/R24), shared by Reports' Payments
     (paymentsReport) and the Wallet's «يُحصّل عند التسليم» (server/wallet.ts walletOf): the order was placed in the
     period, it was still to collect as it stood at the period's end (`atEnd`: orderAt(o, end)), and it did NOT become a
@@ -1043,7 +1043,7 @@ export function* customerTotalsSteps(orders: CountedOrder[], span: Span): Steps<
   return { people, unknown };
 }
 /** The same, all at once */
-export const customerTotals = (orders: CountedOrder[], span: Span): { people: Map<string, { name: string; city: string; orders: number; spent: number; net: number; at: number; first: number; last: number; since: number }>; unknown: number } => atOnce(customerTotalsSteps(orders, span));
+const customerTotals = (orders: CountedOrder[], span: Span): { people: Map<string, { name: string; city: string; orders: number; spent: number; net: number; at: number; first: number; last: number; since: number }>; unknown: number } => atOnce(customerTotalsSteps(orders, span));
 
 export function customersReport(orders: CountedOrder[], span: Span): CustomersReport {
   const { people, unknown } = customerTotals(orders, span);

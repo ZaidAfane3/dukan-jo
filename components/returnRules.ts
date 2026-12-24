@@ -17,7 +17,7 @@ import { fromFils, lineShares, orderLeft, orderSplit, splitFils, takeReturn, toF
 export const RETURN_STATES = ["requested", "accepted", "refused", "received", "refunded", "closed"] as const;
 export type ReturnState = (typeof RETURN_STATES)[number];
 /** Still being worked on: an order has one at most */
-export const OPEN_RETURNS: readonly ReturnState[] = ["requested", "accepted", "received"];
+const OPEN_RETURNS: readonly ReturnState[] = ["requested", "accepted", "received"];
 export const isOpenReturn = (s: ReturnState): boolean => OPEN_RETURNS.includes(s);
 
 export const RETURN_REASONS = ["damaged", "wrong", "different", "size", "changed", "other"] as const;

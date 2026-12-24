@@ -108,7 +108,7 @@ export async function looseCategories(held: Held, holders: readonly CategoryHold
 
 /* ---------------- the categories window's Save ---------------- */
 
-export type CategoryNames = { ar: string; en: string; main: string | null };
+type CategoryNames = { ar: string; en: string; main: string | null };
 /** One row of the window, in his order: as it was; changed (`was`, `set`); deleted (`was`, `gone`); or new (`set`) */
 export type CategoryRow = { id: string; was?: CategoryNames; set?: CategoryNames; gone?: true };
 const namesOf = (c: CategoryItem): CategoryNames => ({ ar: c.ar, en: c.en, main: c.main ?? null });

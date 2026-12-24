@@ -12,29 +12,29 @@ import { isObj } from "./isObj";
 export type Bi = { en: string; ar: string };
 /** A link: its words in both languages and where it goes. An empty `href` hides the link instead of a dead "#".
     `soon`: a part that does not exist yet (none today): it gets a «قريبًا» / "Coming soon" badge (home.css a[data-pricing]). */
-export type SiteLink = { label: Bi; href: string; soon?: boolean };
+type SiteLink = { label: Bi; href: string; soon?: boolean };
 /** A heading with one word in the purple calligraphic hand: before, the word, after (partGap puts the spaces) */
 export type Headline = { before: Bi; highlight: Bi; after: Bi };
 
 /** A link's address that stands for Bastah support's email as staff set it in Diwan (Platform settings > Support
     contact): the page puts in the address there is now (platformPublic.ts supportLinks), so a change in Diwan reaches
     these links too, and with no email set the link is left out like any link with no address */
-export const SUPPORT_EMAIL = "support:email";
+const SUPPORT_EMAIL = "support:email";
 export const withSupport = (href: string, mailto: string) => (href === SUPPORT_EMAIL ? mailto : href);
 
 /* The pictures each menu item, feature, industry and social link can have. They are drawn in code (components/Nav.tsx,
    components/Sections.tsx), and each item below picks one by name. */
-export const MENU_ICONS = ["card", "truck", "brush", "megaphone", "help", "book", "building", "mail"] as const;
+const MENU_ICONS = ["card", "truck", "brush", "megaphone", "help", "book", "building", "mail"] as const;
 export type MenuIcon = (typeof MENU_ICONS)[number];
-export const INDUSTRY_ICONS = ["fashion", "perfume", "jewelry", "digital", "electronics", "beauty", "home"] as const;
+const INDUSTRY_ICONS = ["fashion", "perfume", "jewelry", "digital", "electronics", "beauty", "home"] as const;
 export type IndustryIcon = (typeof INDUSTRY_ICONS)[number];
 /** The features grid's tiles; each kind has its own picture or live card (Sections.tsx Features) */
-export const FEATURE_KINDS = ["launch", "design", "payments", "shipping", "marketing", "reports", "invoices"] as const;
+const FEATURE_KINDS = ["launch", "design", "payments", "shipping", "marketing", "reports", "invoices"] as const;
 export type FeatureKind = (typeof FEATURE_KINDS)[number];
 /** Bastah's commercial registration number: written once here, used by the hero's note and the footer and legal line */
-export const REGISTRATION_NUMBER = "016703";
+const REGISTRATION_NUMBER = "016703";
 
-export const SOCIAL_KINDS = ["tiktok", "x", "youtube", "instagram", "facebook", "linkedin"] as const;
+const SOCIAL_KINDS = ["tiktok", "x", "youtube", "instagram", "facebook", "linkedin"] as const;
 export type SocialKind = (typeof SOCIAL_KINDS)[number];
 export const SOCIAL_NAMES: Record<SocialKind, Bi> = {
   tiktok: { en: "TikTok", ar: "تيك توك" },
@@ -46,19 +46,19 @@ export const SOCIAL_NAMES: Record<SocialKind, Bi> = {
 };
 
 /** A link in a header menu: its words, a short line under them and its icon */
-export type MenuLink = SiteLink & { desc: Bi; icon: MenuIcon };
-export type SiteIndustry = { icon: IndustryIcon; name: Bi; blurb: Bi };
+type MenuLink = SiteLink & { desc: Bi; icon: MenuIcon };
+type SiteIndustry = { icon: IndustryIcon; name: Bi; blurb: Bi };
 /** `wide`: two columns of the grid; `tone`: the dark or the Lavender tile; `more`: the "More on ..." line of a small tile;
     `alt`: what its picture shows */
-export type SiteFeature = { kind: FeatureKind; title: Bi; body: Bi; href: string; wide: boolean; tone: "" | "dark" | "brand"; more: Bi; alt: Bi };
+type SiteFeature = { kind: FeatureKind; title: Bi; body: Bi; href: string; wide: boolean; tone: "" | "dark" | "brand"; more: Bi; alt: Bi };
 /** One of the three rows under the features (buying, delivery, the dashboard) */
 export type SiteRow = { eyebrow: Bi; title: Headline; points: Bi[]; link: SiteLink };
 /** A theme card. `src` per language (a picture with words in it has one per language), kept in `widths` (landingPicture.ts) */
-export type SiteTheme = { name: Bi; href: string; src: Bi; widths: number[]; width: number; height: number; alt: Bi };
+type SiteTheme = { name: Bi; href: string; src: Bi; widths: number[]; width: number; height: number; alt: Bi };
 /** One question of the FAQ section (/#faq) and its answer. `pending`: a part of the answer still to be confirmed,
     marked on the page and left out of the search engines' copy (components/jsonLd.tsx) */
 export type SiteQuestion = { q: Bi; a: Bi; pending?: Bi };
-export type PaymentLogo = { name: Bi; src: string; width: number; height: number };
+type PaymentLogo = { name: Bi; src: string; width: number; height: number };
 
 export type SiteContent = {
   nav: {
@@ -476,7 +476,7 @@ export const SITE_DEFAULTS: SiteContent = {
 /* ---------------- links and pictures ---------------- */
 
 /** Whether a link leaves Bastah's site, so it opens in a new tab */
-export const isOutside = (href: string) => /^https?:\/\//i.test(href);
+const isOutside = (href: string) => /^https?:\/\//i.test(href);
 
 /** The attributes of a link: one that leaves the site opens in a new tab, without giving that site a hold on this page */
 export const linkAttrs = (href: string) => (isOutside(href) ? { href, target: "_blank", rel: "noreferrer" } : { href });

@@ -399,7 +399,7 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
 
 /** His products as this page knows them, with what is on its way: none until they were asked for (useStoreLists), nor in
     Bastah's own design (the starter template, a Diwan theme) */
-export const productsNow = (): Record<string, unknown>[] => (staffStorePage() ? [] : (slot("products").shown as unknown as Record<string, unknown>[]));
+const productsNow = (): Record<string, unknown>[] => (staffStorePage() ? [] : (slot("products").shown as unknown as Record<string, unknown>[]));
 
 /** Asks for his products and categories, and draws the page again when they change: what reads them below is then as it is
     now. `wait`: not known yet; `failed`: they could not be read (asked for again by itself, so not known yet either). `on` false: a visitor's page, which never asks. */

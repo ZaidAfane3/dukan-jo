@@ -9,7 +9,7 @@ import { textIn } from "../langs";
 
 /** The group of products that have no category. A category the merchant named "Other" or "أخرى" himself is the
     same group, so the store never shows two of them. */
-export const OTHER_CATEGORY: Record<Lang, string> = { en: "Other", ar: "أخرى" };
+const OTHER_CATEGORY: Record<Lang, string> = { en: "Other", ar: "أخرى" };
 /** The "Other" group (no category), in either language: «أخرى» and "Other" are the same group */
 export const isOther = (c: string) => {
   const v = c.trim().toLowerCase();
@@ -19,7 +19,7 @@ export const isOther = (c: string) => {
 /** How the designer names the products with no category (owner, 17 Dec 2026, decision #59): never «أخرى», which reads
     like a category he made. The store's menus and its side menu leave that group out (menuCategories); its product grid
     filters still offer it as «أخرى» / "Other". */
-export const NO_CATEGORY: Record<Lang, string> = { en: "No category", ar: "بلا تصنيف" };
+const NO_CATEGORY: Record<Lang, string> = { en: "No category", ar: "بلا تصنيف" };
 /** A category as the designer names it: the group with no category is «بلا تصنيف» / "No category" */
 export const designerCategoryName = (c: string, lang: Lang) => (isOther(c) ? NO_CATEGORY[lang] : c);
 /** The categories a menu lists (the header's dropdown, the side menu, a link's choices): all but the "Other" group */
@@ -237,7 +237,7 @@ export function publicCategoryList(list: CategoryItem[], shown: { category?: unk
 }
 
 /** The main category of a category of his list, or null */
-export const mainCategoryOf = (c: CategoryItem, list: CategoryItem[]) => (c.main ? list.find((x) => x.id === c.main) ?? null : null);
+const mainCategoryOf = (c: CategoryItem, list: CategoryItem[]) => (c.main ? list.find((x) => x.id === c.main) ?? null : null);
 
 /** The categories (as the store names them) in groups: each main category with its sub-categories under it, in the
     order given (decision #18: the menus, the side menu and the filters nest them); a category under none, or whose main

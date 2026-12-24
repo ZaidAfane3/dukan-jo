@@ -521,7 +521,7 @@ const fixLinks = (list: FooterTab[] | undefined, fix: (x: FooterTab) => FooterTa
 /** His footer with the footer of a theme (or of a saved look) put on it. The layout (colors, style, columns, sizes, titles) comes from
     the theme; his own details (contact, socials, about, address, licenses, his links) stay. The theme's words only fill what he left
     empty, never the social accounts. No link is kept to a page the store does not have. */
-export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Footer>, pages: InfoPage[] = loadPages()): Footer {
+function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Footer>, pages: InfoPage[] = loadPages()): Footer {
   const fix = pageLinker(pages);
   const fill = (k: "email" | "whatsapp" | "telegram") => (cur[k]?.trim() ? cur[k] : look[k]?.trim() || "");
   const fillBi = (mine: Bi, theirs?: Bi): Bi => ({ en: mine?.en?.trim() ? mine.en : theirs?.en ?? "", ar: mine?.ar?.trim() ? mine.ar : theirs?.ar ?? "" });
@@ -562,7 +562,7 @@ export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Foo
     withThemeLook, the one list of them): his logo, store name, the line under it, his menu links, contact details,
     announcement bar, page background, words and page blocks stay as they are (the list he is shown before: applyKeeps
     in themesContent.ts, keep it in step). */
-export function composeDesign(cur: StorefrontConfig, look: ThemeLook, pages?: InfoPage[]): StorefrontConfig {
+function composeDesign(cur: StorefrontConfig, look: ThemeLook, pages?: InfoPage[]): StorefrontConfig {
   const l = JSON.parse(JSON.stringify(look)) as ThemeLook;
   const list = pages ?? loadPages();
   /* the theme's links to its sample pages lead to his own pages (or his products) */

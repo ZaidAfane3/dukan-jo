@@ -62,7 +62,7 @@ import { isObj } from "@/components/isObj";
 /** A cart with no change for this long counts as abandoned */
 export const CART_IDLE_MINUTES = 60;
 /** Carts untouched for this long are deleted */
-export const CART_KEEP_DAYS = 30;
+const CART_KEEP_DAYS = 30;
 /* the most carts one store keeps: a script can't fill the database through one store (its open carts still update) */
 const CARTS_MAX = 20_000;
 /* one page of the merchant's list (the next ones come with "Show more") */
@@ -86,7 +86,7 @@ const phoneHash = (accountId: string, phone: string) => blind(`cart-phone:${acco
 const linkSig = (accountId: string, cartId: string) => blind(`cart-link:${accountId}:${cartId}`).slice(0, 32);
 
 /** The address in a reminder that opens the store with this cart in the basket */
-export const cartLink = (slug: string, accountId: string, cartId: string) => `https://${SITE_HOST}/${slug}?cart=${cartId}-${linkSig(accountId, cartId)}`;
+const cartLink = (slug: string, accountId: string, cartId: string) => `https://${SITE_HOST}/${slug}?cart=${cartId}-${linkSig(accountId, cartId)}`;
 
 /* the cart a reminder's link names (<id>-<signature>), when the signature is this store's own for that cart; else null */
 function linkedCart(accountId: string, link: unknown): string | null {
@@ -426,7 +426,7 @@ export type CartRow = {
    it was left before the store turned them on ("before"), or because its next one's time passed more than LATE_HOURS
    ago while reminders were held ("missed": the sweep never sends one that late; a change he makes starts it again);
    ended by an order ("recovered") */
-export type AutoState = "next" | "soon" | "full" | "closed" | "done" | "phone" | "off" | "before" | "missed" | "recovered";
+type AutoState = "next" | "soon" | "full" | "closed" | "done" | "phone" | "off" | "before" | "missed" | "recovered";
 
 /* a cart was abandoned: reminded, left an hour with no change and then saved again (abandoned_at: he came back to
    it), or left an hour with no change (still open, or ordered only after that hour) */

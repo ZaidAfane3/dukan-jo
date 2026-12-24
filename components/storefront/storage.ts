@@ -232,7 +232,7 @@ export const storeIsLive = (): boolean => !!kindNow("design")?.config;
 
 export const saveTemplate = (config: StorefrontConfig) => write(TEMPLATE_KEY, config);
 
-export function clearTemplate() {
+function clearTemplate() {
   try {
     localStorage.removeItem(TEMPLATE_KEY);
   } catch {

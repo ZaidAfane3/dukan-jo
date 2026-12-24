@@ -49,14 +49,14 @@ function walk(v: unknown, path: string, key: string, out: Texts) {
   else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, path ? `${path}.${k}` : k, key ? `${key}.${k}` : k, out);
 }
 
-export function storeTexts(config: unknown): Texts {
+function storeTexts(config: unknown): Texts {
   const out: Texts = new Map();
   walk(config, "", "", out);
   return out;
 }
 
 /** The sample words of the designs the store can have started from (Bastah's, its theme's, a new block's) */
-export function sampleTexts(configs: unknown[]): Samples {
+function sampleTexts(configs: unknown[]): Samples {
   const out: Samples = new Map();
   for (const c of configs)
     storeTexts(c).forEach(({ key, text }) => {

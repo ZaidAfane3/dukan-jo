@@ -664,7 +664,7 @@ const priceLine = (n: number, lang: Lang) => jodText(n, lang, { fils: true });
     speed Bastah's team has on is offered to his customers, he can't switch one off (owner, 22 Dec 2026; the checkout and
     the server go by the same rule: safeOrder shipSpeeds). Nothing at all while Diwan has the speed choice off: Bastah
     Ship is then its one price. */
-export function SpeedList({ lang, platform }: { lang: Lang; platform: Pick<PublicSettings, "dukkan_ship"> }) {
+function SpeedList({ lang, platform }: { lang: Lang; platform: Pick<PublicSettings, "dukkan_ship"> }) {
   const t = speedWords[lang];
   const ship = platform.dukkan_ship;
   if (!ship.levels.on) return null;
@@ -703,7 +703,7 @@ export function SpeedList({ lang, platform }: { lang: Lang; platform: Pick<Publi
 
 /** «هكذا يختار عميلك عند الدفع»: the merchant sees his checkout's speed choice as his customers will, city by city (the
     same rule as the checkout and the server: safeOrder shipSpeeds). */
-export function CheckoutPreview({ lang, platform }: { lang: Lang; platform: Pick<PublicSettings, "dukkan_ship"> }) {
+function CheckoutPreview({ lang, platform }: { lang: Lang; platform: Pick<PublicSettings, "dukkan_ship"> }) {
   const t = speedWords[lang];
   const ship = platform.dukkan_ship;
   const [city, setCity] = useState(() => ship.cities.find((c) => c.en === "Amman")?.en ?? ship.cities[0]?.en ?? "");
@@ -807,7 +807,7 @@ export function freeTicked(free: string[] | undefined, options: readonly Pick<Ow
     "offered" box, and (while Diwan lets merchants choose) whether his free delivery covers it. At most Diwan's cap
     (rules.ownMax). Saved in his setup's shipping.options (and shipping.free); the checkout and the server offer only
     the ones that are on (safeOrder ownSpeeds). While Diwan has the feature off only a note shows (nothing is lost). */
-export function OwnOptions({ lang, rules, value, onChange, free, onFree, error }: { lang: Lang; rules: DeliveryRules; value: OptDraft[]; onChange: (v: OptDraft[]) => void; free: string[] | undefined; onFree: (v: string[]) => void; error?: string }) {
+function OwnOptions({ lang, rules, value, onChange, free, onFree, error }: { lang: Lang; rules: DeliveryRules; value: OptDraft[]; onChange: (v: OptDraft[]) => void; free: string[] | undefined; onFree: (v: string[]) => void; error?: string }) {
   const t = optWords[lang];
   /* the boxes of his store's languages only (its «لغة المتجر» / "Store language": storeEnglish.ts). A store in one language
      also writes what he types into the other language while that one is empty or said the same (an option is kept only

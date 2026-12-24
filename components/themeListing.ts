@@ -89,7 +89,7 @@ const LISTING_FIELDS = {
   demoName: { max: LISTING_LIMITS.name, en: "Sample store's name", ar: "اسم المتجر التجريبي" },
   demoAbout: { max: LISTING_LIMITS.tagline, en: "What the sample store sells", ar: "ماذا يبيع المتجر التجريبي" },
 } as const;
-export type ListingField = keyof typeof LISTING_FIELDS;
+type ListingField = keyof typeof LISTING_FIELDS;
 /** long: a text (or one line of a list) in `lang` is over `max` characters; many: `count` lines, over `max` */
 export type ListingProblem = { field: ListingField; why: "long"; lang: "en" | "ar"; max: number } | { field: ListingField; why: "many"; count: number; max: number };
 

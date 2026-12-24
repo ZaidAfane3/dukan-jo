@@ -259,7 +259,7 @@ const table = (head: string[], body: string[][]) =>
 const lines = (l: [string, string][] | undefined) => (l?.length ? `<div class="b">${l.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join("")}</div>` : "");
 
 /** The report as its own page (A4, the store's name and the report's details above the table), for the print window */
-export function reportPage(t: Table, section: string, lang: "ar" | "en"): string {
+function reportPage(t: Table, section: string, lang: "ar" | "en"): string {
   const f = reportsCopy[lang].files.fileWords;
   const { faces, family } = pageFonts();
   const [head, ...body] = t.rows;

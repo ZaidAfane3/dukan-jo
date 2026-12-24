@@ -27,7 +27,7 @@ export type ColourDraft = { id: string; ar: string; en: string; hex: string; qty
 
 /** The usual colours: one press adds one with its name in both languages (his own: "+ Another colour" and the custom
     swatch). These are colours the merchant picks for his products, not Bastah's. */
-export const COLOUR_PRESETS: { ar: string; en: string; hex: string }[] = [
+const COLOUR_PRESETS: { ar: string; en: string; hex: string }[] = [
   { ar: "أسود", en: "Black", hex: "#111111" },
   { ar: "أبيض", en: "White", hex: "#ffffff" },
   { ar: "رمادي", en: "Grey", hex: "#9ca3af" },
@@ -48,7 +48,7 @@ const QUICK_HEX = ["#2f9e44", "#2f6fdb", "#d62828", "#111111", "#ffffff", "#7b3f
 const QUICK_COLOURS = QUICK_HEX.map((h) => COLOUR_PRESETS.find((x) => x.hex === h)!);
 
 /** A new colour's id: a few small letters and digits (safeOrder colourIdOf), never one the product already has */
-export function newColourId(taken: { id: string }[]): string {
+function newColourId(taken: { id: string }[]): string {
   for (;;) {
     const id = Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, "");
     if (id && !taken.some((c) => c.id === id)) return id;
@@ -119,7 +119,7 @@ export const colourWords: Record<Lang, {
 };
 
 /** The usual colour a colour is (its two names and its swatch exactly one of COLOUR_PRESETS'), or undefined: his own */
-export const presetOf = (c: { ar: string; en: string; hex: string }) => COLOUR_PRESETS.find((x) => x.ar === c.ar.trim() && x.en === c.en.trim() && x.hex === c.hex.toLowerCase());
+const presetOf = (c: { ar: string; en: string; hex: string }) => COLOUR_PRESETS.find((x) => x.ar === c.ar.trim() && x.en === c.en.trim() && x.hex === c.hex.toLowerCase());
 
 /** What typing `v` in a colour's name box for language `l` changes. In a store in both languages: that name only. In a
     store in one language (`oneLanguage`; the box's language chosen once, oneNameField): the other name follows what he

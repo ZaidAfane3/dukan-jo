@@ -110,7 +110,7 @@ export function countShop(data: Map<string, string>, back: ReadonlyMap<number, B
 /** The rule order_count and total_sales are counted by (schema.ts shops.counts_v): a row counted by an older one is
     counted again by prepareShops. 1: the merchant's own rule (storeNumbers.ts isTestOrder / saleState); also fills
     ship_name and pickup. 2: what he kept of an order whose every piece came back (keptOf). */
-export const SHOP_COUNTS_VERSION = 2;
+const SHOP_COUNTS_VERSION = 2;
 
 /** Works the shops row out again from the account's saved data, and saves it. `fresh`: what a save just wrote (the
     values, plain) and removed, so those keys are not read and opened again (the products and orders can be megabytes). */
@@ -392,7 +392,7 @@ const SORTS: Record<string, string> = {
   orders: `so.n DESC, s.order_count DESC`,
   sales: `so.sales DESC, s.total_sales DESC`,
 };
-export const SHOP_STATUSES = ["open", "ready", "paused", "suspended"] as const;
+const SHOP_STATUSES = ["open", "ready", "paused", "suspended"] as const;
 
 /** The WHERE and ORDER BY of the shop list from the page's search and filters. `plans`: Diwan's plans (the free start's orders and days). Only values from fixed lists are put in
     the SQL; everything typed goes in as a parameter. */

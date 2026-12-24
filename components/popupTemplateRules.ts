@@ -14,7 +14,7 @@ import { isObj } from "./isObj";
 export type Bi = { en: string; ar: string };
 export type BiList = { en: string[]; ar: string[] };
 /** text, longText and list slots are in both languages; image, link and theme are one value for both */
-export type SlotValue = string | Bi | BiList;
+type SlotValue = string | Bi | BiList;
 export type SlotValues = Record<string, SlotValue>;
 
 /** text: one line · longText: lines · image: a picture (picture data, /... on Bastah, or https) · link: where a button goes

@@ -17,7 +17,7 @@ import { tokenHash } from "./tokenHash";
    only its hash is kept. It lasts PENDING_MINUTES. The account is made only once the code is right, so an address
    nobody confirmed never holds an account. */
 
-export const SIGNUP_COOKIE = "bastah-signup";
+const SIGNUP_COOKIE = "bastah-signup";
 const PENDING_MINUTES = 60;
 
 export type PendingFields = { email: string; emailHash: string; name: string; phone: string; phoneHash: string; passwordHash: string };
@@ -36,7 +36,7 @@ export async function startPending(res: NextResponse, req: NextRequest, f: Pendi
   return { id, ref: `s:${id}` };
 }
 
-export function setPendingCookie(res: NextResponse, req: NextRequest, token: string) {
+function setPendingCookie(res: NextResponse, req: NextRequest, token: string) {
   res.cookies.set(SIGNUP_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: secureCookies(req), path: "/api/auth/signup", maxAge: PENDING_MINUTES * 60 });
 }
 export function clearPendingCookie(res: NextResponse, req: NextRequest) {

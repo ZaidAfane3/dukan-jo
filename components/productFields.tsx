@@ -56,9 +56,6 @@ export function Lbl({ id, children, required = false, opt }: { id?: string; chil
    categories list (store/categories.ts, edited whole on the Products page's «التصنيفات» list, ProductCategories.tsx),
    with the categories his products already have. */
 
-/** The name a product keeps for a category of the list (a product names its categories by their words) */
-export { categoryKey };
-
 /** His categories list as it is now, with what is on its way: the one way a page holds his list, never a copy read once.
     With `products`: then each category a product has that the list has not (an older product, an Instagram import), as a
     category of that one name */

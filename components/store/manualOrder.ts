@@ -16,7 +16,7 @@ import { isObj } from "../isObj";
 /* AN ORDER HE ADDS BY HAND («+ New order»): what its form asks, what is wrong with it, and the order it makes from his
    saved products. The form shows these answers and the server gives the same ones. */
 
-export type ManualLine = { id: number; qty: number; size?: string };
+type ManualLine = { id: number; qty: number; size?: string };
 /** The form as it is sent. `fee`: as he typed it. */
 export type ManualForm = { customer: string; phone: string; way: "own" | "pickup"; city?: string; address?: string; fee?: string; pay: "cliq" | "cash"; note?: string; lines: ManualLine[] };
 /** `total`: past what an order can be kept at */
@@ -68,7 +68,7 @@ function manualWords(f: ManualForm, cities: { en: readonly string[]; ar: readonl
   };
 }
 
-export type ManualFrom = {
+type ManualFrom = {
   products: readonly Product[];
   /** the cities his own delivery goes to */
   cities: { en: readonly string[]; ar: readonly string[] };
@@ -78,7 +78,7 @@ export type ManualFrom = {
   taxNumber: string;
 };
 /** The order of a form with nothing wrong. Each line keeps its product's price, cost, tax rate and SKU as they are now. */
-export function manualOrder(f: ManualForm, { products, cities, tax, taxNumber }: ManualFrom): Omit<Order, "id" | "status" | "created"> {
+function manualOrder(f: ManualForm, { products, cities, tax, taxNumber }: ManualFrom): Omit<Order, "id" | "status" | "created"> {
   const items: OrderItem[] = priced(f, products).map(({ p, l, price }) => ({
     id: p.id,
     name: p.name,

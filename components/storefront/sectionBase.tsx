@@ -128,7 +128,7 @@ export const pageOf = (l: string) => {
 /** A link the merchant wrote that leads to a part of the page, with words that name one of the store's categories (in
     either language: "Women" to the products), leads to that category's own page instead (the menu's rule,
     StorefrontTheme linkCategory). Null for any other link, in the designer, and where no category page opens. */
-export function linkCategory(labels: (string | undefined)[] | undefined, link: string | undefined, ctx: Ctx): string | null {
+function linkCategory(labels: (string | undefined)[] | undefined, link: string | undefined, ctx: Ctx): string | null {
   const l = (link ?? "").trim();
   /* a link to a category he picked ("cat:Women", categoryLinks.ts): that category, while the store still has it */
   const named = categoryOfLink(l);

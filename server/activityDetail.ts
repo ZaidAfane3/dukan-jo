@@ -16,7 +16,7 @@ export type Change = { field: string; from: string | null; to: string | null };
 /* the document a review was about: its kind, its number among its store's documents of that kind, and whether the
    merchant has removed it since; publicId is its address, as its card on the Documents page is named (#doc-<publicId>) */
 export type DocumentFacts = { kind: string; seq: number | null; removed: boolean; publicId?: string };
-export type Detail = {
+type Detail = {
   changes?: Change[]; title?: string; amount?: string; method?: string; member?: string; count?: number; changedFields?: string[];
   /* a Diwan page's title in both languages (the page picks the staff's, else the other): its title now, else the ones
      the line kept; `title` is then left out */

@@ -42,7 +42,7 @@ export type ActivityData = {
 };
 
 /** The day number of a moment's Jordan date */
-export const dayNumber = (d: Date) => jordanDayNumber(d.getTime());
+const dayNumber = (d: Date) => jordanDayNumber(d.getTime());
 /* Sunday 0 (day 0, 1 Jan 1970, was a Thursday) */
 const weekday = (day: number) => (((day + 4) % 7) + 7) % 7;
 const grid = () => Array.from({ length: 7 }, () => Array<number>(24).fill(0));

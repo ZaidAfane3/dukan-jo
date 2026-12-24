@@ -15,7 +15,7 @@ import { listShowsAll, matchCategory, renamedCategories, renamedCategory, type C
    browser for his own preview). Nothing saved is changed, so turning it back on brings them back.
    Plain TypeScript, read by the server and the browser alike. */
 
-export const CATEGORY_LINK = "cat:";
+const CATEGORY_LINK = "cat:";
 /** The longest category name a link keeps (the store's address reads at most this much: StorefrontTheme viewInAddress) */
 export const CATEGORY_LINK_MAX = 120;
 
@@ -34,7 +34,7 @@ export function categoryOfLink(link: string | null | undefined): string | null {
    (any link of the design, like a category). The store opens that product's own page; a product he deleted since (or
    hid from customers) shows all the products instead, and the designer marks it. Not tied to Diwan's mega_menu switch:
    a product page is a plain page of every store. */
-export const PRODUCT_LINK = "product:";
+const PRODUCT_LINK = "product:";
 /** The link that leads to a product */
 export const productLink = (id: number) => `${PRODUCT_LINK}${id}`;
 /** The product a link names ("product:12" → 12), or null when it is not a product link */

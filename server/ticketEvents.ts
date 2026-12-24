@@ -143,7 +143,7 @@ const RECHECK_EVERY = 3;
 /* and a stream ends after 30 minutes anyway; the page opens a new one at once, checked from the start */
 const LIFETIME_MS = 30 * 60_000;
 
-export const STREAM_HEADERS = {
+const STREAM_HEADERS = {
   "Content-Type": "text/event-stream; charset=utf-8",
   /* no-transform: neither Next's own compression nor a proxy may hold the stream back to squeeze it */
   "Cache-Control": "no-cache, no-transform",

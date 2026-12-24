@@ -21,7 +21,7 @@ import { howPaid } from "./orderWords";
 /* remindAllSent: «ذكّر الكل» / "Remind all" sent reminders ({n}: how many carts) */
 export type LocalKind = "taskDone" | "couponCreated" | "reminderSent" | "remindAllSent" | "ticketCreated" | "orderCreated";
 /* supportViewed is no longer sent ("Log in as merchant" was removed on 2026-11-16); kept so older messages still read */
-export type ServerKind =
+type ServerKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
   | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "contactMessage" | "freeUsed" | "freePaused" | "planEnding" | "planLate" | "planPaused" | "returnRequested";
 export type NotificationKind = LocalKind | ServerKind;

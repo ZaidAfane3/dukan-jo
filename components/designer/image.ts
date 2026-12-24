@@ -8,7 +8,7 @@ import { checkImage, imageRules, isMediaUrl, PICTURE_GIF_MAX, smallPictureNote, 
 
 /* A GIF (or an animated WebP) must be kept exactly as it is, or it stops moving, so it has its own size limit (10 MB, the
    same everywhere: PICTURE_GIF_MAX). Any still photo is shrunk instead, whatever its size (checkImage). */
-export const MAX_GIF = PICTURE_GIF_MAX;
+const MAX_GIF = PICTURE_GIF_MAX;
 
 export type Picked =
   | { url: string; /* the picture's own size, before it was shrunk (none for an SVG) */ w?: number; h?: number; /* a moving picture too big to keep moving, kept still */ still?: boolean }
@@ -92,14 +92,14 @@ async function pick(file: File | undefined, rule: ImageRule, max: number, type: 
   return url ? { url, w: check.w, h: check.h, ...(check.stilled ? { still: true } : {}) } : { problem: "broken" };
 }
 
-export const pickedUrl = (p: Picked) => ("url" in p ? p.url : null);
+const pickedUrl = (p: Picked) => ("url" in p ? p.url : null);
 
 /* ---------------- a picture kept in this browser ----------------
    A picture that can't go to Bastah's server (signed out, or the upload failed) is kept in this browser's storage, which holds
    only a few MB for everything: a moving picture there is kept moving only up to the old limit for moving pictures, and a
    bigger one is kept as its first frame, so the product or the design it is in can still be kept (a 10 MB GIF there was lost
    on reload). Once on the server, a moving picture keeps its own limit (MAX_GIF). */
-export const BROWSER_MOVING_MAX = 1_200_000;
+const BROWSER_MOVING_MAX = 1_200_000;
 /* the bytes of picture data (base64 holds 3 bytes in 4 letters) */
 const dataBytes = (url: string) => Math.floor(((url.length - url.indexOf(",") - 1) * 3) / 4);
 /** Whether picture data would be kept as its first frame in this browser (keptInBrowser) */
@@ -123,7 +123,7 @@ export async function keptInBrowser(url: string, o: { max?: number; type?: "imag
 }
 
 /** A logo or an icon: a small PNG, transparency kept. An SVG becomes a PNG. */
-export const readLogo = async (file: File, size = 256) => pickedUrl(await pickPicture(file, imageRules.logo, size, "image/png"));
+const readLogo = async (file: File, size = 256) => pickedUrl(await pickPicture(file, imageRules.logo, size, "image/png"));
 
 /** A photo: shrunk to a screen-sized JPEG so several fit in the browser's storage. */
 export const readPhoto = async (file: File, max = 1600) => pickedUrl(await pickPicture(file, imageRules.photo, max, "image/jpeg", 0.78));

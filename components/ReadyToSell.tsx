@@ -90,7 +90,7 @@ export const sellWords = {
 };
 
 /** Where each missing thing is fixed: the Delivery options page, its Ways to pay card for a way to pay */
-export const SELL_LINKS: Record<SellNeed, string> = { pay: "/wallet#wl-methods", delivery: "/delivery", setup: "/onboarding" };
+const SELL_LINKS: Record<SellNeed, string> = { pay: "/wallet#wl-methods", delivery: "/delivery", setup: "/onboarding" };
 /** The Delivery page's proof part (his own courier's proofs), where a "proof-..." reason is fixed */
 export const PROOF_LINK = "/delivery#courier-proof";
 
@@ -138,7 +138,7 @@ export function notSavedText(lang: Lang, missing: unknown, rawWhy: unknown): str
 }
 
 /** The rule's inputs from Diwan's settings as the pages have them */
-export const sellPlatformOf = (s: PublicSettingsLike) => ({ pays: storePays(s), shipCities: shipCityLists(s) });
+const sellPlatformOf = (s: PublicSettingsLike) => ({ pays: storePays(s), shipCities: shipCityLists(s) });
 
 /** readyToSell for a setup (the saved one when left out) with Diwan's settings as this page has them */
 export const sellCheck = (s: PublicSettingsLike, setup: SavedSetup | null = loadSetup()) => readyToSell(setup, sellPlatformOf(s));

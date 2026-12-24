@@ -48,9 +48,6 @@ import { bumpRev, MAX_TOTAL, putValue, savedSize, savedValue, savedValues, saveL
      …/instagram-api-with-unified-login/authentication, …/instagram-api-with-instagram-login/migration-guide,
      …/instagram-graph-api/reference/ig-user/media, …/reference/instagram-media,
      …/instagram-api-with-facebook-login/get-started. */
-/* The stock an imported product starts with (owner, 16 Dec 2026: 100): components/instagramEdits.ts, shared with the
-   page's review and its import without an account */
-export { IMPORTED_QUANTITY };
 const IG_GRAPH = "https://graph.instagram.com";
 const FB_GRAPH = "https://graph.facebook.com";
 /* the Graph API version asked at graph.facebook.com (the version Meta's Instagram docs use, Dec 2026) */
@@ -210,7 +207,7 @@ export type IgPost = { id: string; caption: string; type: "IMAGE" | "VIDEO" | "C
 
 /** Whether an address is one of Instagram's picture servers: https, a host ending in .cdninstagram.com or .fbcdn.net,
     no name or password in it, the usual port */
-export function igPictureUrl(v: unknown): v is string {
+function igPictureUrl(v: unknown): v is string {
   if (typeof v !== "string" || v.length > 4000) return false;
   let u: URL;
   try {
@@ -293,7 +290,7 @@ export async function listPosts(token: string, max: number, igUserId: string): P
 
 /** One post of his, read again from Instagram (a post the list did not keep, see rememberPosts), or null when it is not
     his. `wait`: the most to wait for Instagram. */
-export async function readPost(token: string, id: string, wait = GRAPH_WAIT): Promise<IgPost | null> {
+async function readPost(token: string, id: string, wait = GRAPH_WAIT): Promise<IgPost | null> {
   if (!INSTAGRAM_ID.test(id)) return null;
   const u = new URL(`${baseOf(kindOf(token))}/${id}`);
   u.searchParams.set("fields", POST_FIELDS);
@@ -374,7 +371,7 @@ export async function importedOf(pool: Pick<Pool, "query">, accountId: string, i
 
 /** One picture's bytes from Instagram's picture servers, or null. A redirect is followed only to another of those
     servers (at most 3); at most MEDIA_LIMITS.picture bytes; never longer than `wait` (PICTURE_WAIT) in all. */
-export async function fetchPicture(url: string, wait = PICTURE_WAIT): Promise<Uint8Array | null> {
+async function fetchPicture(url: string, wait = PICTURE_WAIT): Promise<Uint8Array | null> {
   const signal = AbortSignal.timeout(wait);
   let at = url;
   try {
@@ -436,7 +433,7 @@ async function eachLimited<T>(items: T[], n: number, fn: (x: T) => Promise<void>
 /** Why one post was not imported: none of its pictures could be fetched or kept ("pictures"), the store's room for
     files is used up ("full") or what it may send in a day is ("day"), the post is not there (deleted, or not his: "gone"), his products are too big to add
     more to ("too-big"), or his plan has no room for more products ("plan") */
-export type ImportFail = "pictures" | "full" | "day" | "gone" | "too-big" | "plan";
+type ImportFail = "pictures" | "full" | "day" | "gone" | "too-big" | "plan";
 export type ImportResult = { added: string[]; skipped: string[]; failed: { id: string; why: ImportFail }[] };
 
 /** Imports these posts (one call of the page: a few at a time) as hidden products. Each post on its own: one whose

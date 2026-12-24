@@ -32,8 +32,8 @@ import { storeToday, storeTime } from "./jordanTime";
 import { isObj } from "./isObj";
 
 /** The three kinds a discount combines with (amount off products and buy X get Y are both product discounts) */
-export type DiscountClass = "prod" | "order" | "ship";
-export const classOf = (t: DiscountType): DiscountClass => (t === "bxgy" ? "prod" : t);
+type DiscountClass = "prod" | "order" | "ship";
+const classOf = (t: DiscountType): DiscountClass => (t === "bxgy" ? "prod" : t);
 
 /** What a discount combines with. A coupon off the order saved before the Discounts page (no `dtype`) combines with free
     delivery; one saved from the page has its own choice. */
@@ -101,7 +101,7 @@ export function discountTerms(c: Coupon): Coupon {
 }
 
 /** One line of the cart as the discounts read it: its product, how many, the price of one, and its categories */
-export type DiscountLine = { id: number; qty: number; price: number; cats?: string[] };
+type DiscountLine = { id: number; qty: number; price: number; cats?: string[] };
 
 /** The customer, known by the mobile or email at checkout: how many orders he placed at the store before (not counting
     cancelled or refunded ones), and the discounts those orders used (ids). null: not known yet (the cart before he

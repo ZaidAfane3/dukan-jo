@@ -147,7 +147,7 @@ const eyeOff = (
 const RESEND_SECONDS = 60;
 
 /** Where the code went, partly hidden: "079 ••• ••67" or "na•••@example.com" */
-export function maskedContact(typed: string): string {
+function maskedContact(typed: string): string {
   const d = jordanMobile(typed);
   if (d) return `0${d.slice(0, 2)} ••• ••${d.slice(-2)}`;
   const email = emailOf(typed);

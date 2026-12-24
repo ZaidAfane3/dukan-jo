@@ -22,7 +22,7 @@ import { forgetCheckouts } from "./checkoutAttempt";
 export type Lang = "ar" | "en";
 /* "returns": the return page (ReturnRequest.tsx), open without signing in too */
 export type AccountTab = "signin" | "orders" | "pending" | "profile" | "settings" | "returns";
-export const ACCOUNT_TABS: AccountTab[] = ["signin", "orders", "pending", "profile", "settings", "returns"];
+const ACCOUNT_TABS: AccountTab[] = ["signin", "orders", "pending", "profile", "settings", "returns"];
 /** The tab an address names (?account=<tab>), or null */
 export const accountTabOf = (v: string | null | undefined): AccountTab | null => (ACCOUNT_TABS.includes(v as AccountTab) ? (v as AccountTab) : null);
 

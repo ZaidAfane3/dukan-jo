@@ -18,7 +18,7 @@ type Note = { id: string; body: string; created_at: string; author: string | nul
 const MAX = STAFF_TEXT.shopNote;
 
 /** One sticky note, the mock-up's .note: pale yellow paper, dark yellow words, a soft shadow, tilted a little */
-export function StickyNote({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+function StickyNote({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
     <div className={`diwan-note ${className}`}>
       {children}

@@ -8,7 +8,7 @@ export type Lang = "ar" | "en";
 
 /* ---------- two-tone icons (the icon rule: Dark line, one Lavender-tint shape; tokens in wallet.css) ---------- */
 /** `tint`: the one filled shape, drawn first; `d`: the lines */
-export function TT({ tint, d, size = 24 }: { tint?: string; d: string[]; size?: number }) {
+function TT({ tint, d, size = 24 }: { tint?: string; d: string[]; size?: number }) {
   return (
     <svg className="wl-tt" viewBox="0 0 24 24" width={size} height={size} aria-hidden focusable="false">
       {tint && <path className="tn" d={tint} />}
@@ -36,8 +36,8 @@ export const Line = ({ d, size = 18, width = 1.9 }: { d: string; size?: number; 
 export const X_PATH = "M7 7l10 10M17 7L7 17";
 export const TICK = "M5 12.5l4.2 4L19 7";
 /* ---------- motion: a dialog grows out of the control that opened it and shrinks back into it ---------- */
-export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-export function fromTo(box: Element, btn: Element) {
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+function fromTo(box: Element, btn: Element) {
   const r = box.getBoundingClientRect();
   const b = btn.getBoundingClientRect();
   return `translate(${b.left + b.width / 2 - (r.left + r.width / 2)}px,${b.top + b.height / 2 - (r.top + r.height / 2)}px) scale(.06)`;

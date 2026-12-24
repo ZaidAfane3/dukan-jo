@@ -3,7 +3,7 @@ import { PAY_WORDS } from "../orderWords";
    at (but for a merchant's contacts shown, "shop.contacts", the one reading of private details that is logged): the old "opened a page" lines (any "….view") and the half-way "password right, waiting for the code" stay in the database,
    which allows no deleting, but are left out of every list (HIDDEN_ACTIONS, read by the routes). */
 
-export const HIDDEN_ACTIONS = ["staff.password_ok"];
+const HIDDEN_ACTIONS = ["staff.password_ok"];
 /** SQL that leaves the hidden lines out (any "….view", and HIDDEN_ACTIONS), for a WHERE on audit_log as `l` or `a` */
 export const SHOWN_SQL = (alias: string) => `(${alias}.action NOT LIKE '%.view' AND ${alias}.action NOT IN (${HIDDEN_ACTIONS.map((a) => `'${a}'`).join(", ")}))`;
 

@@ -17,8 +17,8 @@ import type { StoreProduct } from "./useStoreData";
 
 const bi = (en: string, ar: string): Bi => ({ en, ar });
 
-export const MADA_INK = "#111111";
-export const MADA_SALE = "#C8102E";
+const MADA_INK = "#111111";
+const MADA_SALE = "#C8102E";
 
 export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: string }): StorefrontConfig {
   const c = JSON.parse(JSON.stringify(defaultConfig)) as StorefrontConfig;

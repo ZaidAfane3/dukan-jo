@@ -80,7 +80,7 @@ const LEVEL_DEFAULTS: ShipLevels = {
   express: { on: true, price: 4, time: { en: "next day", ar: "في اليوم التالي" }, cities: null },
   sameDay: { on: false, price: 6, time: { en: "today, for orders before 1 pm", ar: "اليوم، للطلبات قبل 1 ظهرًا" }, cities: ["Amman"], cutoff: 13 },
 };
-export type LegalTemplate = { title: Bi; body: Bi };
+type LegalTemplate = { title: Bi; body: Bi };
 /* The return, terms and privacy pages a new store starts with (the merchant edits his own copy) */
 export const LEGAL_PAGES = ["returns", "terms", "privacy"] as const;
 export type LegalPage = (typeof LEGAL_PAGES)[number];
@@ -96,7 +96,7 @@ export type CardSettings = { silver: number; gold: number; black: number };
    was removed, owner 16 Dec 2026; kept in the type so saved values still read);
    changeBadges = each figure of the month summary shows its change from the same days of last month (off: no badges).
    Both sample values (13 Dec 2026). */
-export type HomeOptions = { goalColor: boolean; changeBadges: boolean };
+type HomeOptions = { goalColor: boolean; changeBadges: boolean };
 /* Automatic reminders of abandoned carts (Marketing > Automatic reminders, server/storeCarts.ts; owner, 16 Dec 2026:
    automatic only, no button that sends to all). `on`: whether any store's reminders go out at all (off: the sweep sends
    none and the merchant's page says they are off). The limits every store's reminders keep, so no store can use them to
@@ -123,15 +123,15 @@ export type InfoPagesSwitches = { rich: boolean; auto: boolean; ownPolicies: boo
    each step on or off for every store (off: merchants don't see it and nothing is sent), and the most of them one store
    can send in a day (a sample value, not decided: a guard against a store emailing addresses that never ordered) */
 /* `received`: the «وصلنا طلبك» email the moment the customer places his order (owner, 15 Dec 2026) */
-export type OrderNotices = { received: boolean; confirmed: boolean; shipping: boolean; delivered: boolean; refund: boolean; perDay: number };
+type OrderNotices = { received: boolean; confirmed: boolean; shipping: boolean; delivered: boolean; refund: boolean; perDay: number };
 /* Whether a store's campaign emails count who opened them and who pressed their button (server/campaigns.ts). Off: new
    campaigns carry no counting, the merchant sees no Opened / Clicked numbers, and the counting links record nothing. */
-export type CampaignTracking = { on: boolean };
+type CampaignTracking = { on: boolean };
 /* The merchant Reports page's newer parts, each switched on or off by staff: activity, the «نشاط متجرك» card (orders,
    sales and visits by day and by hour; off: the card is gone and GET /api/visits leaves out the visits by hour); files,
    making and keeping reports to download as CSV or PDF («إنشاء تقرير» / «إدارة التقارير»; off: the buttons are gone and
    the server keeps no saved report list) */
-export type ReportsFeatures = { activity: boolean; files: boolean };
+type ReportsFeatures = { activity: boolean; files: boolean };
 
 /* The Discounts page's four kinds and its options (13 Dec 2026), each one Bastah can switch off for every store (owner's
    rule: every option has its switch in Diwan): amount off products, buy X get Y, amount off the order, free delivery;
@@ -295,9 +295,9 @@ export type PlatformSettings = {
 };
 /** One answer of the "How did you hear about Bastah?" pop-up: its id (a-z, 0-9 and "-", never "other" or "skip") and words */
 export type HeardChoice = { id: string; en: string; ar: string };
-export type HeardAboutSetting = { on: boolean; choices: HeardChoice[]; other: boolean };
+type HeardAboutSetting = { on: boolean; choices: HeardChoice[]; other: boolean };
 /* the answers kept for the pop-up's own buttons, never a choice's id */
-export const HEARD_RESERVED = ["other", "skip"] as const;
+const HEARD_RESERVED = ["other", "skip"] as const;
 export const okHeardId = (id: unknown): id is string => typeof id === "string" && /^[a-z0-9-]{1,24}$/.test(id) && !(HEARD_RESERVED as readonly string[]).includes(id);
 export type SettingKey = keyof PlatformSettings;
 
@@ -315,7 +315,7 @@ export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "st
    its orders, GET /api/orders). Nor is the custom domains switch: the Store link page hides its card with it, nor the
    stores' English switch (the designer shows it or the header's language button by it). */
 export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive", "order_returns", "discount_features", "setup_auto_open", "email_checkout", "custom_domains", "store_english", "product_colours", "mega_menu", "best_selling", "sales_tax"] as const satisfies readonly SettingKey[];
-export type PublicKey = (typeof PUBLIC_KEYS)[number];
+type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
 /* The pages every new store starts with, as they were written in the code before Diwan could change them */
@@ -465,7 +465,7 @@ export function starterLegalPages(t: StoreLegalTemplates) {
 const FIXED_STARTERS_SINCE = Date.UTC(2026, 10, 23, 18, 30);
 /** Which legal template a starting page (ids 1 to 3, of the matching type, made as a starting page: its "created" time)
     came from, or null for any other page. A page the merchant added himself never gets the template's text. */
-export function legalTemplateOf(page: { id: number; type: number; created: number }): LegalPage | null {
+function legalTemplateOf(page: { id: number; type: number; created: number }): LegalPage | null {
   const i = page.id - 1;
   const k = (["returns", "terms", "privacy"] as const)[i];
   if (!k || page.type !== (k === "returns" ? 1 : 2)) return null;

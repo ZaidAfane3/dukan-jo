@@ -147,7 +147,7 @@ export const area =
   "w-full rounded-xl border border-control bg-card px-3 py-2 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 
 /** The one warm colour: saffron, only for what needs someone (open tickets, new reports). Calm things have no colour. */
-export const ATTENTION = "text-amber-700";
+const ATTENTION = "text-amber-700";
 
 /** The one accent word of a page's headline (the mock-up's acc()): Ruq'ah in Arabic, Amiri italic in
     English, in brand purple (app/globals.css .dk-accent) */
@@ -485,7 +485,7 @@ export const SkelBtn = ({ w = "w-28" }: { w?: string }) => <Bone className={`h-1
 /** The place of a page's heading (PageHead), the same size as the real one in both languages: its pill, its title (with
     its Accent word, `accent`), the line under it (`sub`), and the heading's buttons at the end (`actions`: true for one
     button, or the buttons' own skeleton) */
-export function SkelHead({ actions = false, sub = true, accent = true }: { actions?: boolean | React.ReactNode; sub?: boolean; accent?: boolean }) {
+function SkelHead({ actions = false, sub = true, accent = true }: { actions?: boolean | React.ReactNode; sub?: boolean; accent?: boolean }) {
   return (
     <>
       <Bone className="h-[29px] w-28" />

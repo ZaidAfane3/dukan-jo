@@ -6,7 +6,7 @@ import { collectInPeriod, fromFils, saleState, toFils, type CountedOrder } from 
    tour (Wallet.tsx tourWallet). Plain TypeScript: no React, no browser, no database. */
 
 /** The most rows the table gets; the table says how many older ones were left out */
-export const ROWS_MAX = 300;
+const ROWS_MAX = 300;
 
 export type WalletEntry = {
   n: number;

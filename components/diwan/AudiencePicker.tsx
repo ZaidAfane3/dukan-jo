@@ -10,7 +10,7 @@ import { field, useT } from "./ui";
    (server/audience.ts) and applied in SQL (server/announce.ts AUDIENCE_HAS). */
 
 export type Audience = { all: true } | { newStores: true } | { accounts: (number | string)[] };
-export type Who = "all" | "newStores" | "accounts";
+type Who = "all" | "newStores" | "accounts";
 /* a store is told apart by its link, never by its owner's email (security F08: the search would list them 20 at a time) */
 export type Shop = { id: string; name: string; slug?: string | null };
 export type ShopNames = Record<string, { name: string; slug?: string | null }>;

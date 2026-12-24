@@ -76,12 +76,12 @@ async function takeDaily(accountId: string): Promise<(() => void) | null> {
    about, so the same key can never stand for another store's or another order's email; none without a key */
 const mailKey = (accountId: string, about: string, key: unknown) => (okKey(key) ? `customer-mail:${accountId}:${about}:${key}` : undefined);
 
-export type Delivery = "sent" | "refused" | "unsure";
+type Delivery = "sent" | "refused" | "unsure";
 
 /** What became of an email, from sendEmail's error (server/email.ts: "Resend refused the email (<status>)"), or none
     (sent). `key`: it went with an Idempotency-Key, so Resend's 409 (the same key sent before, still being answered)
     means it went already. A 4xx is a refusal (nothing was sent); a 5xx, a timeout or no connection may have been sent. */
-export function deliveryOf(err: unknown, key?: string): Delivery {
+function deliveryOf(err: unknown, key?: string): Delivery {
   if (err === undefined) return "sent";
   const code = Number(/\((\d{3})\)/.exec(String((err as Error)?.message ?? err))?.[1] ?? 0);
   if (code === 409 && key) return "sent";

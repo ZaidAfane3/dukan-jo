@@ -124,7 +124,7 @@ function Badge({ on, children }: { on: boolean; children: React.ReactNode }) {
 /** Whether a page of his is missing its words in a language of a store in both (pages test, 18 Dec 2026): no title in
     it, or text in the other language but none in it. His customers in that language don't see all of it (a page with
     no title in it is not in it at all, no footer link and no page: storefront/pageLanguage.ts). An automated policy is never: Bastah writes both. */
-export function missingIn(p: Pick<InfoPage, "title" | "content" | "rich" | "auto">, l: Lang, autoOn: boolean): boolean {
+function missingIn(p: Pick<InfoPage, "title" | "content" | "rich" | "auto">, l: Lang, autoOn: boolean): boolean {
   if (autoOn && p.auto === true) return false;
   const text = (x: Lang) => !!p.content?.[x]?.trim() || !richEmpty(p.rich?.[x]);
   return !p.title?.[l]?.trim() || (text(l === "ar" ? "en" : "ar") && !text(l));

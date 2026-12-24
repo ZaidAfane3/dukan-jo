@@ -175,7 +175,7 @@ export function previewCatalog(products: readonly Row[], lines: readonly Preview
 }
 
 /** Whether something in the cart is delivered to an address */
-export const previewShips = (lines: readonly PreviewLine[], catalog: PreviewCatalog): boolean => lines.some((l) => !catalog.noShip.has(l.id));
+const previewShips = (lines: readonly PreviewLine[], catalog: PreviewCatalog): boolean => lines.some((l) => !catalog.noShip.has(l.id));
 
 export type PreviewIn = {
   lines: readonly PreviewLine[];

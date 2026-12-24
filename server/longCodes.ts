@@ -6,7 +6,7 @@ import { latin } from "@/components/digits";
    tries and on how many are sent, and a stranger can use both up. A long one is 1 of 2^50, so its tries need no limit;
    and it lives long enough to be shared by everyone who asks: while it has LONG_LEFT minutes left, asking again sends
    nothing new (the code already in the mailbox is the answer), so one mailbox gets at most one an hour. */
-export const LONG_LENGTH = 10;
+const LONG_LENGTH = 10;
 export const LONG_MINUTES = 90;
 export const LONG_LEFT = 30;
 /* letters and digits that can't be mistaken for each other */

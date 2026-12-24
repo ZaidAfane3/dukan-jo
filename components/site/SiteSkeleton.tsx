@@ -306,7 +306,7 @@ const PAGES: Record<string, { hero: Hero; part: React.ReactNode }> = {
 
 /** The frame of a website loading screen: the header and `children` in the page's own frame (SitePage.tsx), held back
     from readers and the keyboard; `lang="en"` for the English twins under /en, drawn in English from the server on */
-export function SkeletonFrame({ lang, children }: { lang?: "en"; children: React.ReactNode }) {
+function SkeletonFrame({ lang, children }: { lang?: "en"; children: React.ReactNode }) {
   const screen = (
     <div role="status" aria-label="Loading" data-site-skeleton className="lp lp--page">
       <div aria-hidden inert>

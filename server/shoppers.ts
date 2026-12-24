@@ -207,7 +207,7 @@ export async function shopperByPhone(phone: string): Promise<{ id: string } | nu
 /* The browser holds a random token in an http-only cookie (SameSite=Lax, Secure on https, the whole site: one sign-in
    for every store at Bastah's address); the database keeps only its SHA-256, so a leaked database can't sign anyone in.
    A session lasts SESSION_DAYS and is not renewed; signing out or deleting the account ends it at once. */
-export const SHOPPER_COOKIE = "bastah-shopper";
+const SHOPPER_COOKIE = "bastah-shopper";
 const SESSION_DAYS = 60;
 const tokenOf = (req: NextRequest) => {
   const t = req.cookies.get(SHOPPER_COOKIE)?.value;
@@ -449,7 +449,7 @@ export async function deleteShopper(me: { id: string; hash: string }): Promise<v
 /* ---------------- his orders ---------------- */
 
 /* nameAr / nameEn: its name in the store's other language, as it was when he bought it (components/productWords.ts) */
-export type ShopperOrderLine = { name: string; nameAr?: string; nameEn?: string; qty: number; price: number; size?: string; colour?: { ar: string; en: string }; image?: string };
+type ShopperOrderLine = { name: string; nameAr?: string; nameEn?: string; qty: number; price: number; size?: string; colour?: { ar: string; en: string }; image?: string };
 export type ShopperOrder = {
   /** the store's link name and the order's number together: the order's key on the page */
   key: string;
@@ -506,7 +506,7 @@ function lineOf(x: unknown): ShopperOrderLine[] {
 }
 
 /** Every order of his, in every Bastah store, newest first (the last ORDERS_MAX): only what he needs to see of each */
-export const ORDERS_MAX = 200;
+const ORDERS_MAX = 200;
 export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[]> {
   const pool = await db();
   const { rows } = await pool.query(

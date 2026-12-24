@@ -281,7 +281,7 @@ export async function countMerchants(audience: unknown): Promise<{ count: number
 
 /* ---------------- the campaigns ---------------- */
 
-export type MerchantCampaignStatus = "draft" | "sending" | "sent" | "failed" | "stopped";
+type MerchantCampaignStatus = "draft" | "sending" | "sent" | "failed" | "stopped";
 export type MerchantCampaign = MerchantCampaignContent & {
   id: string;
   status: MerchantCampaignStatus;

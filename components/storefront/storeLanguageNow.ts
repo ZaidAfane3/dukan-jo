@@ -22,7 +22,7 @@ export function myDesignLanguage(): StoreLanguage {
 }
 
 /** The languages his store is in now: its design's choice while Diwan's store_english switch is on, both with it off */
-export function myStoreLanguage(featureOn: boolean): StoreLanguage {
+function myStoreLanguage(featureOn: boolean): StoreLanguage {
   return featureOn ? myDesignLanguage() : "both";
 }
 

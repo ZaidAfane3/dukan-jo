@@ -23,7 +23,7 @@ export type PopupInput = {
 
 /** The picture: a PNG, JPEG or WebP sent as picture data (its bytes checked, at most 400 KB), a picture on Bastah itself
     (/...), or an https address. "" for none; null when it is none of these. */
-export function cleanPopupImage(v: unknown): string | null {
+function cleanPopupImage(v: unknown): string | null {
   if (v === undefined || v === null || v === "") return "";
   if (typeof v !== "string") return null;
   if (v.startsWith("data:")) {
@@ -43,7 +43,7 @@ const httpsOnly = (v: string): string | null => {
 };
 
 /** Where the button goes: a page of Bastah itself (/...) or an https address. "" for none; null when it is neither. */
-export function cleanPopupLink(v: unknown): string | null {
+function cleanPopupLink(v: unknown): string | null {
   if (v === undefined || v === null || v === "") return "";
   if (typeof v !== "string" || v.length > STAFF_TEXT.popupLink) return null;
   const s = v.trim();
@@ -68,7 +68,7 @@ const filled = (v: SlotValues[string] | undefined) =>
 /** Checks a template's slots: each one as its kind says, nothing the template does not have. A slot in both languages is
     filled in both or in neither; a required one in both. Slots that go together (a button's words and its link) are all
     filled or all empty. Gives the cleaned slots, or the key of the first wrong one. */
-export async function cleanSlots(template: TemplateId, raw: unknown): Promise<{ slots: SlotValues } | { bad: string }> {
+async function cleanSlots(template: TemplateId, raw: unknown): Promise<{ slots: SlotValues } | { bad: string }> {
   const rule = templateRule(template);
   const b = isObj(raw) ? raw : {};
   const out: SlotValues = {};

@@ -13,7 +13,7 @@ export type NotifyEvent = (typeof NOTIFY_EVENTS)[number];
 export const NOTIFY_CHANNELS = ["whatsapp", "email"] as const;
 export type NotifyChannel = (typeof NOTIFY_CHANNELS)[number];
 
-export type NotifyChoice = Record<NotifyChannel, boolean>;
+type NotifyChoice = Record<NotifyChannel, boolean>;
 export type NotifyPrefs = Record<NotifyEvent, NotifyChoice>;
 
 /** The events Bastah really emails today (server/notify.ts), each only while its email switch is on:
@@ -24,7 +24,7 @@ export type NotifyPrefs = Record<NotifyEvent, NotifyChoice>;
     store opens a WhatsApp chat with the merchant, so nothing of storeRating, productRating, shippingRating or
     customerQuestion ever reaches the server: those rows say "Coming soon". WhatsApp is not built, for any event: every
     WhatsApp switch says "Coming soon". The saved values of those switches are kept as they are, for when they come. */
-export const LIVE_EMAIL: readonly NotifyEvent[] = ["newOrder", "lowStock", "outOfStock"];
+const LIVE_EMAIL: readonly NotifyEvent[] = ["newOrder", "lowStock", "outOfStock"];
 
 /** Whether a switch does something today (the page shows the others as "Coming soon", and can't flip them) */
 export const notifyLive = (event: NotifyEvent, channel: NotifyChannel): boolean => channel === "email" && LIVE_EMAIL.includes(event);

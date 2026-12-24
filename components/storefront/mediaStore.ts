@@ -54,7 +54,7 @@ const DESIGNERS = "bastah-designer-files";
 const LEFT_OVER_MS = 24 * 60 * 60_000;
 
 /** The files among `ids` to clear: a background's ("bg-" and when it was chosen), old enough, named nowhere in `texts` */
-export function leftOverFiles(ids: string[], texts: string[], now: number): string[] {
+function leftOverFiles(ids: string[], texts: string[], now: number): string[] {
   return ids.filter((id) => {
     const at = /^bg-[0-9a-z]{9,}$/.test(id) ? parseInt(id.slice(3, 11), 36) : NaN;
     return now - at > LEFT_OVER_MS && !texts.some((t) => t.includes(id));

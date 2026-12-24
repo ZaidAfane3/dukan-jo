@@ -341,7 +341,7 @@ export function sanitizeSection(v: unknown, i = 0): SectionConfig | undefined {
 }
 
 /** The sections of a page: known kinds only, at most 60, each id once. */
-export function sanitizeSections(v: unknown): SectionConfig[] | undefined {
+function sanitizeSections(v: unknown): SectionConfig[] | undefined {
   if (!Array.isArray(v)) return undefined;
   const seen = new Set<string>();
   const out: SectionConfig[] = [];

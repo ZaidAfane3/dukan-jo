@@ -24,7 +24,7 @@ export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; spe
 
 /** Bastah Ship's delivery of a store order, when Bastah Ship delivers it (staff mark it in Diwan), and the speed it goes
     at (an older order, or an answer without it: standard) */
-export type Ship = { state: "waiting" | "delivered" | "failed"; note?: string; at?: number; level: ShipLevel };
+type Ship = { state: "waiting" | "delivered" | "failed"; note?: string; at?: number; level: ShipLevel };
 function shipOf(v: unknown): { ship?: Ship } {
   if (!v || typeof v !== "object") return {};
   const s = v as Record<string, unknown>;
@@ -96,7 +96,7 @@ const TOUR_FEES = { dukkan: 3, own: 2.5 } as const;
     made after a month closed counts in the month it was made, never lost and never twice (closed months C2); and its
     free delivery over 25 (demoData.ts: the older automatic offer) is a fee he paid the courier: exact with Bastah Ship,
     an estimate with his own courier. */
-export function tourFacts(o: CountedOrder, moves: readonly TourMove[] = []): WithFacts {
+function tourFacts(o: CountedOrder, moves: readonly TourMove[] = []): WithFacts {
   let out: OrderFacts = {};
   const mine = moves.filter((m) => m.id === o.id).sort((a, b) => a.at - b.at);
   if (mine.length) {

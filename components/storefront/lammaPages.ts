@@ -9,7 +9,7 @@ import { newNewsletter } from "./config";
 const bi = (en: string, ar: string): Bi => ({ en, ar });
 
 /** The id of each page. They are fixed, so the links of the theme can point at them. */
-export const lammaPageId = { men: 9101, women: 9102, hoodies: 9103, tees: 9104, pants: 9105, accessories: 9106, about: 9107, contact: 9108 } as const;
+const lammaPageId = { men: 9101, women: 9102, hoodies: 9103, tees: 9104, pants: 9105, accessories: 9106, about: 9107, contact: 9108 } as const;
 export type LammaPage = keyof typeof lammaPageId;
 export const lammaLink = (k: LammaPage) => `page:${lammaPageId[k]}`;
 

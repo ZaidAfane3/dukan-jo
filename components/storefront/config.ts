@@ -6,12 +6,12 @@ import { isObj } from "../isObj";
 
 export type Bi = { en: string; ar: string };
 /** The store's other pages that have blocks of their own (see StorefrontConfig.pageBlocks) */
-export const blockPages = ["product", "category", "search"] as const;
+const blockPages = ["product", "category", "search"] as const;
 export type BlockPage = (typeof blockPages)[number];
 /** Words the store uses in small places, each in both languages (an empty one: the store's own wording). The keys after
     noProducts belong to the store's other pages: the category page, the search results, the page not found and the
     thank-you step of the checkout. */
-export const textKeys = ["search", "viewAll", "allFilter", "noProducts", "back", "catEmpty", "searchNone", "notFound", "notFoundText", "doneTitle", "doneText", "addToCart", "checkout"] as const;
+const textKeys = ["search", "viewAll", "allFilter", "noProducts", "back", "catEmpty", "searchNone", "notFound", "notFoundText", "doneTitle", "doneText", "addToCart", "checkout"] as const;
 /** The parts of the product page and of the cart a merchant can switch off: the "Ask about this product" button, the
     delivery and payment boxes, "You may also like"; the cart's suggestions and its coupon box */
 export const productPageParts = ["ask", "perks", "also", "share"] as const;
@@ -19,10 +19,10 @@ export type ProductPagePart = (typeof productPageParts)[number];
 export const cartParts = ["suggest", "coupon"] as const;
 /** What happens when a shopper presses "Add to cart" (StorefrontConfig.cart.after) */
 export const cartAfters = ["box", "open", "stay"] as const;
-export type CartAfter = (typeof cartAfters)[number];
+type CartAfter = (typeof cartAfters)[number];
 export type CartPart = (typeof cartParts)[number];
 export type TextKey = (typeof textKeys)[number];
-export type StoreTexts = Record<TextKey, Bi>;
+type StoreTexts = Record<TextKey, Bi>;
 /** The store's own wording for the words of its other pages (what an empty text of the merchant shows). doneText has none:
     his message under the order number shows only when he wrote one. */
 export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "searchNone" | "notFound" | "notFoundText" | "doneTitle", string>> = {
@@ -66,14 +66,14 @@ export function categoryLook(c: CategoryPageConfig | undefined): CategoryLook | 
 }
 /** The store's category page with a theme's look on it (none: the store's own, as it was). The look replaces his title
     and rows choices whole, so a theme with the theme's own title size never keeps his old size. */
-export function withCategoryLook(cur: CategoryPageConfig | undefined, look: CategoryLook | undefined): CategoryPageConfig | undefined {
+function withCategoryLook(cur: CategoryPageConfig | undefined, look: CategoryLook | undefined): CategoryPageConfig | undefined {
   if (!look) return cur;
   const { titleSize: _s, titleAlign: _a, rows: _r, ...own } = cur ?? {};
   return { ...own, ...categoryLook(look) };
 }
 /** The store's basket with a theme's basket look on it: only the look (style) is the theme's; his terms tick box, its
     words and page, the parts he switched off and what "Add to cart" does stay his (none of his: the side panel). */
-export function withCartLook(cur: StorefrontConfig["cart"], look: StorefrontConfig["cart"]): NonNullable<StorefrontConfig["cart"]> {
+function withCartLook(cur: StorefrontConfig["cart"], look: StorefrontConfig["cart"]): NonNullable<StorefrontConfig["cart"]> {
   return { ...cur, style: look?.style ?? cur?.style ?? "drawer" };
 }
 /* the sizes the category page's title can have, in px (on a phone it shrinks, like every big title) */
@@ -90,9 +90,9 @@ export const showsRatings = (s: { source?: "ratings" | "typed"; items?: Review[]
 
 /* One message of the bar above the header. Each has its own colors: "" for the text color means automatic. */
 /* lead: a few words in bold before the message ("Free delivery" | "on orders over 20 JOD"); empty: none */
-export type AnnouncementMessage = { text: Bi; link: string; color: string; textColor: string; lead?: Bi };
+type AnnouncementMessage = { text: Bi; link: string; color: string; textColor: string; lead?: Bi };
 /* A link at the side of the announcement bar («روابط على طرف الشريط» / "Links at the side of the bar"): its words and where it leads */
-export type BarLink = { text: Bi; link: string };
+type BarLink = { text: Bi; link: string };
 
 export type Perk = { title: Bi; desc: Bi; icon: PerkIcon | "image"; image?: string };
 
@@ -219,7 +219,7 @@ export type PicEdit = { x: number; y: number; sx: number; sy: number; r: number 
 export type TitleLook = { size?: number; color?: string; font?: HeroFont };
 
 /* How many products a row of product cards holds on a computer (none: 4) */
-export type RowColumns = 2 | 3 | 4 | 5 | 6;
+type RowColumns = 2 | 3 | 4 | 5 | 6;
 /* «عدد المنتجات في الصف» (owner: "show more than 4 products in a row"): the products of a product block on a computer and on a
    phone, and whether they sit in one row that slides (default) or in as many rows as they need */
 export type ProductRows = { columns?: RowColumns; phoneColumns?: 1 | 2 | 3; arrange?: "slide" | "rows"; /* «حتى حافة الصفحة» (sliding row): the row runs off the page's edge, the next card peeking, with a page count ("1/3") instead of dots */ edge?: boolean };
@@ -331,7 +331,7 @@ export function dropNavHidden(drawer: StorefrontConfig["drawer"], gone: number[]
 }
 /** The side menu's groups with a theme's (or a saved look's) order and switches put on. His own heading for a group, the
     items he left out of it and a switch he used himself stay his; a group the look does not list keeps his at the end. */
-export function withDrawerLook(cur: DrawerItem[] | undefined, look: DrawerItem[]): DrawerItem[] {
+function withDrawerLook(cur: DrawerItem[] | undefined, look: DrawerItem[]): DrawerItem[] {
   const now = Array.isArray(cur) ? cur : [];
   const kinds = new Set(look.map((x) => x.kind));
   return [
@@ -544,7 +544,7 @@ const builtinColumns = ["about", "pages", "contact", "social", "licenses"] as co
 /* The built-in columns that show his own details: his about text, his info pages, his contact details and his social accounts.
    "Use this theme" tells him these stay (applyKeeps in themesContent.ts), so a theme never hides them: they follow his own switch
    (byHim) and are on when he never used it (themes.ts mergeFooter). Keep this list in step with that promise. */
-export const hisColumnKinds: readonly FooterColumn["kind"][] = ["about", "pages", "contact", "social"];
+const hisColumnKinds: readonly FooterColumn["kind"][] = ["about", "pages", "contact", "social"];
 export const isHisColumn = (kind: FooterColumn["kind"]) => hisColumnKinds.includes(kind);
 
 /** The columns of a footer in their order. A design saved before columns existed gets the usual five; a missing built-in one is added at the end. */
@@ -953,7 +953,7 @@ export function headingFamily(theme: Pick<StorefrontConfig["theme"], "font" | "h
    would fall back to another font. noAr: in Arabic it writes exactly like another font of the list, so the Arabic pickers
    leave it out. titles: a display font, for titles only (never the store's body text).
    A font already picked always shows, so it can be seen and changed. */
-export type FontKey = Exclude<HeroFont, "">;
+type FontKey = Exclude<HeroFont, "">;
 export type FontChoice = { key: FontKey; name: Bi; latin: boolean; noAr?: boolean; titles?: boolean };
 export const storeFonts: FontChoice[] = [
   { key: "readex", name: { en: "Readex (default)", ar: "ريديكس (الافتراضي)" }, latin: true },
@@ -1068,7 +1068,7 @@ const pageTopics: [string, RegExp][] = [
   ["privacy", /privacy|خصوصية/i],
   ["terms", /terms|conditions|أحكام|شروط/i],
 ];
-export const pageTopicOf = (words: string[]) => pageTopics.find(([, re]) => words.some((w) => re.test(w)))?.[0] ?? null;
+const pageTopicOf = (words: string[]) => pageTopics.find(([, re]) => words.some((w) => re.test(w)))?.[0] ?? null;
 const sameWord = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** His page that a link with these words should lead to: one of the same title, then one of the same kind (a returns page for

@@ -52,7 +52,7 @@ export const planRefusal = (p: StorePlan, feature: PlanFeature) => ({ result: "p
 
 /** The plan whose limits count now, as SQL over a shops row (the same rule as components/plans.ts planNow), for a query
     over many stores. Only fixed words go into the text. */
-export function activePlanSql(s: PlansSetting, shop: string): string {
+function activePlanSql(s: PlansSetting, shop: string): string {
   const own = `COALESCE(${shop}.plan, '${s.fallback}')`;
   return s.overdue === "basic" ? `CASE WHEN ${shop}.plan_paid_until < ${JORDAN_TODAY} THEN 'basic' ELSE ${own} END` : own;
 }
@@ -117,7 +117,7 @@ export async function campaignEmailsUsed(accountId: string, q: Reader): Promise<
 /** The orders that use up the free start: the ones customers placed on the store's page, counted as Diwan and the
     merchant's Home count them (server/orderSql.ts REAL_STORE_ORDER): a cash order whatever its status, a cancelled one too;
     a card or CliQ one once its payment was received. Never the orders the merchant added himself. */
-export async function customerOrders(accountId: string, q: Reader): Promise<number> {
+async function customerOrders(accountId: string, q: Reader): Promise<number> {
   const { rows } = await q.query(`SELECT count(*)::int AS n FROM store_orders o WHERE o.account_id = $1 AND ${REAL_STORE_ORDER()}`, [accountId]);
   return Number(rows[0]?.n) || 0;
 }

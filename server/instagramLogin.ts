@@ -69,7 +69,7 @@ export function siteBase(req: NextRequest): string {
 }
 
 /** The callback address registered with Meta: exactly <origin>/api/instagram/callback */
-export const callbackUrl = (req: NextRequest) => `${siteBase(req)}/api/instagram/callback`;
+const callbackUrl = (req: NextRequest) => `${siteBase(req)}/api/instagram/callback`;
 
 /** A new random state for one sign-in (against cross-site requests): kept in the state cookie with the account it is for */
 export const newState = () => randomBytes(24).toString("base64url");

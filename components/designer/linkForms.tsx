@@ -148,7 +148,7 @@ const insideLink = (raw: string, sections: string[]) => {
     starts hidden), and the picker says it is hidden (PageLink hiddenPageNote); only a page he no longer has is "gone". `sections`: the parts it can scroll to.
     `web` false: a list that leads only inside the store (the sidebar): any other link (a web address, an email or a phone
     from an older or imported design) is "outside", since the store does not show it there (StorefrontTheme). */
-export function ownLinkProblem(raw: string, pages: number[] | null, sections: string[], web = true): LinkProblem {
+function ownLinkProblem(raw: string, pages: number[] | null, sections: string[], web = true): LinkProblem {
   const l = (raw ?? "").trim();
   if (!l) return "target";
   const pg = /^page:(\d+)$/.exec(l);

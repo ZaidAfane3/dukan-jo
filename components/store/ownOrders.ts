@@ -25,7 +25,7 @@ import { isObj } from "../isObj";
    made in manualOrder.ts and previewOrder.ts. */
 
 /** What an Undo of a delete puts back */
-export type DeletedFrom = Pick<Order, "status" | "held" | "boardAt" | "doneAt" | "archived">;
+type DeletedFrom = Pick<Order, "status" | "held" | "boardAt" | "doneAt" | "archived">;
 export type OwnOrder = Order & {
   /** only beside `deletedWhy` */
   deletedFrom?: DeletedFrom;

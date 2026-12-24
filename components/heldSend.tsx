@@ -18,7 +18,7 @@ import { StackToast } from "./dash/Toast";
 import { isObj } from "./isObj";
 
 /** How long it is held before it goes */
-export const HOLD_MS = 3000;
+const HOLD_MS = 3000;
 
 export const heldWords: Record<Lang, { ticket: string; report: string; idea: string; reply: string; undo: string }> = {
   en: { ticket: "Sending your ticket…", report: "Sending your report…", idea: "Sending your idea…", reply: "Sending your reply…", undo: "Undo" },

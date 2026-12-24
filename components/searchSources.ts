@@ -19,7 +19,7 @@ type Bi = { en: string; ar: string };
 
 /** off: there are none to fetch (the tour, or signed out); loading: the first list is on its way; ready: in (a later
     refresh keeps it while it runs); failed: the first list could not be fetched */
-export type SourceStatus = "off" | "loading" | "ready" | "failed";
+type SourceStatus = "off" | "loading" | "ready" | "failed";
 
 type StoreOrders = {
   account: string | null;

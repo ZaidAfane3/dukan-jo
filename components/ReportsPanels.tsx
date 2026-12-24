@@ -53,7 +53,7 @@ export function TwoTone({ d, tint, size = 20 }: { d: string; tint?: string; size
     </svg>
   );
 }
-export const FileIcon = ({ size = 20 }: { size?: number }) => <TwoTone d={FILE_D} tint={FILE_TINT} size={size} />;
+const FileIcon = ({ size = 20 }: { size?: number }) => <TwoTone d={FILE_D} tint={FILE_TINT} size={size} />;
 
 export type PanelKind = "manage" | "create" | null;
 

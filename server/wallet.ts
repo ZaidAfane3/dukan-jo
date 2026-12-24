@@ -29,7 +29,7 @@ const pool = async (q?: Q): Promise<Q> => q ?? ((await db()) as unknown as Q);
 
 /** The delivered orders each Bastah Card needs: Diwan's, the same for every store (owner, 14 Dec 2026: "no specific
     store will get its own specific number") */
-export async function cardSettings(q?: Q): Promise<CardSettings> {
+async function cardSettings(q?: Q): Promise<CardSettings> {
   /* through the caller's connection: one held in a snapshot never waits for a second (r2 PR #47) */
   const { bastah_card } = await readSettings(["bastah_card"] as const, await pool(q));
   return bastah_card ?? SETTING_DEFAULTS.bastah_card;
@@ -42,7 +42,7 @@ export async function deliveredCount(accountId: string | number, q?: Q): Promise
 }
 
 /** A store's card: its delivered orders and the card they reach */
-export async function cardOf(accountId: string | number, q?: Q, settings?: CardSettings) {
+async function cardOf(accountId: string | number, q?: Q, settings?: CardSettings) {
   const c = await pool(q);
   const [s, delivered] = await Promise.all([settings ? Promise.resolve(settings) : cardSettings(c), deliveredCount(accountId, c)]);
   return { delivered, index: levelOf(delivered, s) };
@@ -175,7 +175,7 @@ const walletOrderNow = (o: WalletOrder) => ({ status: o.status as CountedOrder["
 
 /** A store order as it stood just before `t` (storeNumbers orderAt, from its status history), as the pages' rules read
     it (a store order, channel 1) */
-export function walletOrderAt(o: WalletOrder, t: number): CountedOrder {
+function walletOrderAt(o: WalletOrder, t: number): CountedOrder {
   const now = walletOrderNow(o);
   const facts = o.history.length ? factsOf(now, o.history, [], true) : undefined;
   return orderAt({ ...now, ...(facts ? { facts } : {}) } as unknown as CountedOrder, t);

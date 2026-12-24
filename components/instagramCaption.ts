@@ -10,7 +10,7 @@ import { cleanLine, cleanLines, cutText, visibleLength } from "./safe";
 
 /** The longest name a post gives its product: shorter than a product name may be, as a caption's first line is often a
     whole sentence (the rest goes to the description) */
-export const IG_NAME_MAX = 80;
+const IG_NAME_MAX = 80;
 
 /* hashtags (#سهرة, #dress_2024), with what is in front of them kept */
 const HASHTAG = /(^|[^\p{L}\p{N}_&])#[\p{L}\p{N}_]+/gu;

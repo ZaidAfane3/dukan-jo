@@ -24,7 +24,7 @@ function randomBelow(n: number) {
 }
 
 /** A strong random password: 18 characters with capitals, small letters, digits and signs, at least one of each */
-export function strongPassword() {
+function strongPassword() {
   const all = SETS.join("");
   const chars = SETS.map((s) => s[randomBelow(s.length)]);
   while (chars.length < GENERATED_LENGTH) chars.push(all[randomBelow(all.length)]);

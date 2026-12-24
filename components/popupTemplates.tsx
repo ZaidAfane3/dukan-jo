@@ -162,7 +162,7 @@ function WhatsNewPopup({ slots, lang, act, titleId }: TemplateProps) {
 }
 
 /** Every template's component, by its id (every id of POPUP_TEMPLATE_RULES must have one) */
-export const POPUP_TEMPLATES: Record<TemplateId, (p: TemplateProps) => React.JSX.Element> = {
+const POPUP_TEMPLATES: Record<TemplateId, (p: TemplateProps) => React.JSX.Element> = {
   card: CardPopup,
   "theme-gift": ThemeGiftPopup,
   "whats-new": WhatsNewPopup,

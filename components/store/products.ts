@@ -25,7 +25,7 @@ export type ProductView = Omit<Product, "id" | "created" | "deletedAt" | "soldOn
   colours?: Omit<ProductColour, "quantity" | "sizes">[];
 };
 /** What a page may set, the fields that travel together in one group */
-export const PRODUCT_GROUPS = [
+const PRODUCT_GROUPS = [
   ["price", "sale"],
   ["name", "nameAr", "nameEn"],
   ["description", "descriptionAr", "descriptionEn"],
@@ -48,7 +48,7 @@ export type Cell = { size?: string; colour?: string; was: number | null; set: nu
     cell is here also with none in it. */
 export type Moved = { size?: string; colour?: string; by: number; gone?: true };
 /** One cell that goes, with the number he counts on there */
-export type CellWas = { size?: string; colour?: string; was: number };
+type CellWas = { size?: string; colour?: string; was: number };
 /** `renamed`: the sizes he renamed, the name he saw: its new one. `stockWas`: every cell there was, when `stock` puts the
     pieces in other ones. */
 export type ProductChange = { was: Row; set: Row; renamed?: Record<string, string>; stock?: Cell[]; stockWas?: CellWas[] };

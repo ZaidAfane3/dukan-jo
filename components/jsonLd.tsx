@@ -12,7 +12,7 @@ import { keptMoney } from "./moneyText";
    No React hooks and no browser APIs: drawn by server components (app/page.tsx, app/[slug]/page.tsx). Addresses are
    absolute, on the site's address (components/siteAddress.ts). Bastah's own prices are never given (it shows none). */
 
-export const SITE_URL = `https://${SITE_HOST}`;
+const SITE_URL = `https://${SITE_HOST}`;
 
 type Json = Record<string, unknown>;
 

@@ -7,7 +7,7 @@
 import { countNum } from "./arCount";
 
 /** How the number is written: up to 99, then "99+". `num` writes a number in the page's own digits. */
-export const badgeText = (n: number, num: (v: number) => string = String) => (n > 99 ? `${num(99)}+` : num(Math.floor(n)));
+const badgeText = (n: number, num: (v: number) => string = String) => (n > 99 ? `${num(99)}+` : num(Math.floor(n)));
 
 /** The words for the badge, for screen readers: "3 new", «3 جديدة» (the merchant dashboard; Diwan has its own) */
 export const newWords = (n: number, lang: "en" | "ar") => (lang === "ar" ? `${countNum(n)} ${n === 1 ? "جديد" : "جديدة"}` : `${countNum(n)} new`);

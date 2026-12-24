@@ -27,7 +27,7 @@ import type { Said } from "./merchantApi";
 import { whyRefused } from "./whyRefused";
 
 /** A theme's price: "39 JOD" / «39 د.أ». A free theme says so. */
-export const priceText = (n: number, lang: "en" | "ar", free: string) => (n === 0 ? free : jodText(Number(n), lang));
+const priceText = (n: number, lang: "en" | "ar", free: string) => (n === 0 ? free : jodText(Number(n), lang));
 
 /* The theme checkout's ways to pay, each shown by its logo; only the ones Bastah's staff have on in Diwan (platform
    settings) are offered */

@@ -42,7 +42,7 @@ export const NOTHING_PICKED: Picked = { min: null, max: null, stock: false, size
 export const pickedCount = (f: Picked) => (f.min !== null || f.max !== null ? 1 : 0) + (f.stock ? 1 : 0) + f.sizes.length + f.colours.length + f.cats.length;
 
 /** What one piece of a product costs now (its sale price when it has one), or null when it has no price */
-export const priceNow = (p: StoreProduct): number | null => (p.price === null ? null : p.sale ?? p.price);
+const priceNow = (p: StoreProduct): number | null => (p.price === null ? null : p.sale ?? p.price);
 
 /** A colour's key: its name in the language shown, folded, so "Red" on two products is one choice */
 const colourKey = (c: { ar?: string; en?: string }, lang: Lang) => foldText(colourName(c, lang));

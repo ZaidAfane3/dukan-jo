@@ -130,7 +130,7 @@ const phoneWords = {
 };
 
 type W = (typeof words)["en"];
-export const codeProblem = (w: W, r: CodeAnswer | undefined): string =>
+const codeProblem = (w: W, r: CodeAnswer | undefined): string =>
   r === "wrong" ? w.wrong
   : r === "expired" ? w.expired
   : r === "too-many" ? w.tooMany

@@ -103,7 +103,7 @@ export function PostPic({ src, className = "" }: { src: string | undefined; clas
 }
 
 /** A price as the cards show it: the sale with the price struck through, or «بدون سعر» */
-export function PriceLine({ lang, price, sale }: { lang: Lang; price: string; sale: string }) {
+function PriceLine({ lang, price, sale }: { lang: Lang; price: string; sale: string }) {
   const p = productsCopy[lang];
   const a = money(price);
   const s = money(sale);

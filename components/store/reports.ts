@@ -10,7 +10,7 @@ export const REPORT_TYPES = 8;
 /** The periods, by the number a saved report keeps: 2 this month, 3 any month, 4 any quarter, 5 any year. 0 and 1 (the
     last 7 and 30 days) and 6 (a custom range) are no longer offered: files cover whole months only, and a report saved
     with one reads as "this month". */
-export const REPORT_RANGES = 7;
+const REPORT_RANGES = 7;
 /** The periods a new report can have, in the picker's order */
 export const OFFERED_RANGES: readonly number[] = [2, 3, 4, 5];
 /** The first of the periods that keep their month, quarter or year in `period` */

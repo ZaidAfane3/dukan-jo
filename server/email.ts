@@ -106,7 +106,7 @@ export async function sendEmailBatch(list: Email[], key: string): Promise<number
    codes are not counted here: they keep their own limits (passwordReset.ts).
    One visitor also has only a share of an address's day (visitorDay), so no one connection can use it all up. */
 export type CodeKind = "signup" | "login" | "change" | "twostep" | "change-old" | "close" | "staff-login" | "staff-change" | "staff-change-old" | "shopper-login" | "order-return";
-export const CODE_LIMITS: Record<CodeKind, { visitorHour: number; visitorDay: number; hour: number; day: number }> = {
+const CODE_LIMITS: Record<CodeKind, { visitorHour: number; visitorDay: number; hour: number; day: number }> = {
   /* every sign-in with 2-step on sends one */
   login: { visitorHour: 8, visitorDay: 24, hour: 20, day: 60 },
   /* past these a long code goes instead, once an hour (server/emailVerify.ts sendCodeOrLong) */

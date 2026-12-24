@@ -23,7 +23,7 @@ const MEDIA = /^\/media\/[A-Za-z0-9_-]{24}$/;
 const MEDIA_FILE_WIDTH = 2400;
 
 /** The srcset of a picture, or undefined when it has no smaller copies */
-export function pictureSrcSet(src: string | null | undefined): string | undefined {
+function pictureSrcSet(src: string | null | undefined): string | undefined {
   const url = typeof src === "string" ? src.trim() : "";
   if (!url) return undefined;
   const own = PICTURE_WIDTHS[url];

@@ -59,7 +59,7 @@ export type KindServer = {
   kept?: (t: Tx) => Promise<void>;
 };
 /** The shape most rules want, for a value: the one to keep, or a refusal. Asked only when it is not as it was saved. */
-export const oneRule =
+const oneRule =
   <K extends OneKind>(kind: K, f: (t: Tx, next: One[K], was: One[K]) => Promise<One[K] | { no: No }>): NonNullable<KindServer["rule"]> =>
   async (t) => {
     const [next, was] = [await t.held.value(kind), (await t.was(kind)) as One[K]];

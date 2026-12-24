@@ -55,7 +55,7 @@ const mixInBg = (pct: number) => `color-mix(in srgb, var(--sf-primary) ${pct}%, 
     bag, so a photo that is still loading never looks like a product with no photo */
 const storeGround = (k: number) => `linear-gradient(145deg, ${mixInBg(STORE_WASH[k][0])}, ${mixInBg(STORE_WASH[k][1])})`;
 
-export function NoPhoto({ hue = TONE_HUES[0], flat = false, className = "", style, children, loading = false }: { hue?: number; flat?: boolean; className?: string; style?: CSSProperties; children?: ReactNode; /* a photo is on its way: the ground only (inside a store), no bag */ loading?: boolean }) {
+function NoPhoto({ hue = TONE_HUES[0], flat = false, className = "", style, children, loading = false }: { hue?: number; flat?: boolean; className?: string; style?: CSSProperties; children?: ReactNode; /* a photo is on its way: the ground only (inside a store), no bag */ loading?: boolean }) {
   const inStore = useContext(StoreToneContext);
   const h = ((Math.round(hue) % 360) + 360) % 360;
   /* the flat look keeps its pastels for a product with no photo; a photo still on its way is the store's wash in every look */

@@ -89,7 +89,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("click", () => setTimeout(() => (pressing = false), 0), true);
 }
 /** Runs `fn` now, or, when a press is under way, just after its click (so the click lands where it was aimed). */
-export function afterPress(fn: () => void) {
+function afterPress(fn: () => void) {
   if (!pressing) return fn();
   let id = 0;
   const done = () => {

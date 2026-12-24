@@ -40,7 +40,7 @@ type Copy = (typeof ordersCopy)[Lang];
 
 export const keyOf = (x: Row) => (x.serverId ? `s:${x.serverId}` : `l:${x.id}`);
 /* a store order (from his public store or his own preview of it) is paid the way the customer chose at checkout */
-export const fromStore = (x: Row) => !!x.pay && (x.channel === 1 || x.payment === "test");
+const fromStore = (x: Row) => !!x.pay && (x.channel === 1 || x.payment === "test");
 
 /** How a store order is paid, worked out from its way to pay and its status (nothing is kept for it in the browser):
     cash is "Cash on delivery" (or on pickup, or "Cash" with nothing to deliver) until it is delivered, then "Paid (cash)", the same rule the home page and

@@ -69,14 +69,14 @@ import { langOr } from "@/components/langs";
      asked for. A code just used answers "ok" again (a second tab) only to the connection that used it. */
 
 export const CODE_MINUTES = 10;
-export const CODE_TRIES = 5;
-export const REF_TRIES = 10;
-export const SEND_PER_REF = { max: 3, minutes: 15 };
-export const SEND_PER_IP = { max: 20, minutes: 60 };
+const CODE_TRIES = 5;
+const REF_TRIES = 10;
+const SEND_PER_REF = { max: 3, minutes: 15 };
+const SEND_PER_IP = { max: 20, minutes: 60 };
 /** A shopper's code: the tries of all the connections that didn't ask for it, together (see the top of this file) */
-export const SHOPPER_SHARED_TRIES = 10;
+const SHOPPER_SHARED_TRIES = 10;
 /** A shopper's code: every try on it, its asker's included */
-export const SHOPPER_CODE_MAX = SHOPPER_SHARED_TRIES + CODE_TRIES;
+const SHOPPER_CODE_MAX = SHOPPER_SHARED_TRIES + CODE_TRIES;
 /* "rt:<order id>": the code that opens an order's return page (server/returns.ts), held back the same way: anyone can type
    an order's number, so a stranger's wrong codes must never keep its customer out */
 const isShopperRef = (ref: string) => ref.startsWith("sh:") || ref.startsWith("rt:");
@@ -118,7 +118,7 @@ const rowHash = (ref: string, row: { purpose: string; email_hash: string; new_em
   codeHash(ref, row.email_hash, code, approvesOf(row.purpose, row.new_email));
 
 /** True while this ref had REF_TRIES wrong tries in the last hour: no checking and no new codes until it passes */
-export async function refLocked(ref: string): Promise<boolean> {
+async function refLocked(ref: string): Promise<boolean> {
   const { rows } = await (await db()).query(
     `SELECT COALESCE(sum(attempts), 0)::int AS n FROM email_codes WHERE ref = $1 AND created_at > now() - interval '1 hour'`,
     [ref],

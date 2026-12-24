@@ -48,7 +48,7 @@ import type { VisitStats } from "./visitStats";
 
 /** A Jordan calendar month, "YYYY-MM" */
 export type MonthKey = string;
-export const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 /** The Jordan month a moment is in */
 export const monthOf = (t: number): MonthKey => jordanDayKey(t).slice(0, 7);
@@ -162,7 +162,7 @@ export function monthsOfPeriod(p: Period, now: number): MonthKey[] {
 }
 
 /** The visits of the days of `span` (Jordan dates, as the server keeps them) */
-export function visitsIn(history: readonly { day: string; visits: number }[], span: Span): number {
+function visitsIn(history: readonly { day: string; visits: number }[], span: Span): number {
   let n = 0;
   for (const h of history) {
     const [y, m, d] = h.day.split("-").map(Number);
@@ -359,7 +359,7 @@ function addOrders(list: readonly OrdersReport[]): OrdersReport {
 
 /** Customers of several months as one period's: by their key, their orders, spend and lost orders added up, their first
     and last purchase the earliest and latest, the name and city of their newest order */
-export function* addPeople(list: readonly (readonly PersonRow[])[]): Steps<PersonRow[]> {
+function* addPeople(list: readonly (readonly PersonRow[])[]): Steps<PersonRow[]> {
   const out = new Map<string, PersonRow>();
   let n = 0;
   for (const people of list)
@@ -428,7 +428,7 @@ function addSections(list: readonly SectionNumbers[], people: readonly PersonRow
 /** The figures of a period made of several months (oldest first; the open month's live figures among them when it is
     inside): every amount added up in whole fils, every rate worked out again from the added parts, customers told apart
     by their key. `span`: the whole period (who is a new customer). */
-export function* mergeFiguresSteps(list: readonly PageFigures[], span: Span): Steps<PageFigures> {
+function* mergeFiguresSteps(list: readonly PageFigures[], span: Span): Steps<PageFigures> {
   if (list.length === 1) return list[0];
   const people = yield* addPeople(list.map((f) => f.people));
   const byName = new Map<string, number>();
@@ -467,7 +467,7 @@ export const mergeFigures = (list: readonly PageFigures[], span: Span): PageFigu
     fils) and sold orders (its average), the customers (by their key), every way to pay's row, and each Inventory row's
     product (p:<id> for one in his products; one no longer in them keeps its id too, marked gone: p:<id>!, so a product
     deleted during a quarter is one row; n:<name> only when its id is not known) */
-export type FileAux = { orders: { net: number; sold: number }; people: PersonRow[]; pay: PayRow[]; stock: string[] };
+type FileAux = { orders: { net: number; sold: number }; people: PersonRow[]; pay: PayRow[]; stock: string[] };
 
 /** One month's part of a file: the file with every column, and what it keeps beside it */
 export type FilePart = { file: FrozenFile; aux: FileAux };
@@ -501,7 +501,7 @@ const fileInput = (lang: Lang, m: MonthInput): FileInput => ({
 
 /** What a period's files keep beside them (FileAux), from the same functions as the files. `people`: its customers when
     already worked out (their keys as kept) */
-export function* fileAux(m: MonthInput, span: Span, hashKey: (k: string) => string, people?: PersonRow[]): Steps<FileAux> {
+function* fileAux(m: MonthInput, span: Span, hashKey: (k: string) => string, people?: PersonRow[]): Steps<FileAux> {
   const lineIds = yield* lineIdsOf(m.orders);
   const orders = yield* ordersIn(m.orders, span);
   const s = yield* salesFiguresSteps(orders, m.products, span);
@@ -659,7 +659,7 @@ export type EndFile = { ids: string[]; rows?: Record<string, Raw[]>; total?: Raw
 /** What the Reports page reads at a quarter's or a year's end: the orders placed in it as they stood then (the orders
     report, each day's orders, the orders by channel, the delivery ways and the open orders with no courier), what was
     still on its way, still to collect, not charged */
-export type EndFigures = {
+type EndFigures = {
   o: OrdersReport;
   pay: PageFigures["pay"];
   expected: SalesFigures["expected"];
@@ -686,7 +686,7 @@ function rowKey(section: number, ids: readonly string[], row: readonly Raw[]): s
 
 /** One file's end: the period's own file, read at its end, with its end columns only. `made`: what the other language's
     already worked out */
-export function* endFile(section: number, lang: Lang, p: Period, all: MonthInput, hashKey: (k: string) => string, made: MadeRows & { end?: EndFile } = {}): Steps<EndFile | null> {
+function* endFile(section: number, lang: Lang, p: Period, all: MonthInput, hashKey: (k: string) => string, made: MadeRows & { end?: EndFile } = {}): Steps<EndFile | null> {
   if (made.end) return made.end;
   const span = periodSpans(p, all.now).span;
   const m = { ...all, orders: yield* ordersIn(all.orders, span) };
@@ -712,7 +712,7 @@ export function* endFile(section: number, lang: Lang, p: Period, all: MonthInput
 }
 
 /** The page's end figures of a period */
-export function* endFigures(p: Period, m: MonthInput): Steps<EndFigures> {
+function* endFigures(p: Period, m: MonthInput): Steps<EndFigures> {
   const span = periodSpans(p, m.now).span;
   const orders = yield* ordersIn(m.orders, span);
   const s = yield* salesFiguresSteps(orders, m.products, span);
@@ -730,7 +730,7 @@ export function* endFigures(p: Period, m: MonthInput): Steps<EndFigures> {
 }
 
 /** A quarter's or a year's end, from the data of the moment it is worked out */
-export function* periodEnd(p: Period, m: MonthInput, hashKey: (k: string) => string): Steps<PeriodEnd> {
+function* periodEnd(p: Period, m: MonthInput, hashKey: (k: string) => string): Steps<PeriodEnd> {
   const files: PeriodEnd["files"] = { ar: [], en: [] };
   for (let s = 0; s < SECTIONS; s++) {
     const made = {};
@@ -775,7 +775,7 @@ function* withEnd(section: number, f: FrozenFile, end: EndFile): Steps<FrozenFil
 }
 
 /** A quarter's or a year's page figures made of months, with what is read at the end taken from its end */
-export function withEndFigures(f: PageFigures, e: EndFigures): PageFigures {
+function withEndFigures(f: PageFigures, e: EndFigures): PageFigures {
   const pay = Object.fromEntries(
     (["card", "cliq", "cash", "none"] as PayKey[]).map((k) => {
       const r = f.pay[k];
@@ -800,7 +800,7 @@ export function withEndFigures(f: PageFigures, e: EndFigures): PageFigures {
 }
 
 /** The quarter (and, for December, the year) a month ends: their end is worked out when it closes */
-export function periodsEndingIn(month: MonthKey): { quarter: Period | null; year: Period | null } {
+function periodsEndingIn(month: MonthKey): { quarter: Period | null; year: Period | null } {
   const { year, month: m } = monthParts(month);
   return { quarter: m % 3 === 0 ? { kind: "quarter", year, quarter: m / 3 } : null, year: m === 12 ? { kind: "year", year } : null };
 }
@@ -914,7 +914,7 @@ function* livePart(month: MonthKey, section: number, lang: Lang, m: MonthInput, 
 }
 
 /** A month's year and month for its name */
-export const monthParts = (m: MonthKey): { year: number; month: number } => {
+const monthParts = (m: MonthKey): { year: number; month: number } => {
   const [year, month] = parts(m);
   return { year, month };
 };

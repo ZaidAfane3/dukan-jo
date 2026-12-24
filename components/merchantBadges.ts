@@ -18,7 +18,7 @@ export type MerchantBadgeTab = "orders" | "carts" | "signups";
 type State = { counts: Partial<Record<MerchantBadgeTab, number>>; bellSeen: number | null };
 
 /** The page that clears each number when opened */
-export const BADGE_PAGE: Record<MerchantBadgeTab, string> = {
+const BADGE_PAGE: Record<MerchantBadgeTab, string> = {
   orders: "/orders",
   carts: "/marketing/abandoned-carts",
   signups: "/marketing/emails",
@@ -78,7 +78,7 @@ export function loadBadges() {
 }
 
 /** He opened this page: its number goes at once, and the server starts it again from now */
-export function badgeSeen(tab: MerchantBadgeTab) {
+function badgeSeen(tab: MerchantBadgeTab) {
   if (!serverMode()) return;
   stopped = false;
   set({ ...state, counts: { ...state.counts, [tab]: 0 } });

@@ -9,7 +9,7 @@
 import { imageRules, PICTURE_MAX, PICTURE_VIDEO_MAX, type ImageRule } from "./safe";
 
 /** What a file is for. It sets the rules it is checked with and how far the browser shrinks it. */
-export const MEDIA_KINDS = ["product", "logo", "design", "background"] as const;
+const MEDIA_KINDS = ["product", "logo", "design", "background"] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 export const isMediaKind = (v: unknown): v is MediaKind => MEDIA_KINDS.includes(v as MediaKind);
 
@@ -76,9 +76,9 @@ export const PICTURE_KEYS: Record<string, MediaKind> = {
 };
 
 /** Picture data embedded in saved data that is worth moving out. Smaller ones (a tiny icon) cost less inline than a file. */
-export const EMBED_MIN = 2_048;
-export const DATA_PICTURE = /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
-export const isMovablePicture = (s: string) => s.length >= EMBED_MIN && DATA_PICTURE.test(s);
+const EMBED_MIN = 2_048;
+const DATA_PICTURE = /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
+const isMovablePicture = (s: string) => s.length >= EMBED_MIN && DATA_PICTURE.test(s);
 
 /** The bytes of picture data ("data:image/png;base64,..."), or null when it is not well-formed base64 picture data */
 export function dataUrlBytes(s: string): Uint8Array | null {

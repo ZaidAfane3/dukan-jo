@@ -14,7 +14,7 @@ import { themeAddress, type ThemeInfo } from "./themes";
    now (the "theme-gift" template, components/popupTemplates.tsx). */
 
 /** Where a theme's view-only page is: a theme's sample store, or a design he saved, drawn on his own store */
-export const previewUrl = (t: ThemeInfo) => (t.custom ? `/store?saved=${t.id}` : `/store?theme=${themeAddress(t.id)}`);
+const previewUrl = (t: ThemeInfo) => (t.custom ? `/store?saved=${t.id}` : `/store?theme=${themeAddress(t.id)}`);
 
 /* a theme's own sample store is not his store: the window says so instead of showing his address over it, and says it
    is opening until the store has loaded */

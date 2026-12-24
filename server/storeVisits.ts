@@ -68,7 +68,7 @@ const clientIp = (req: NextRequest) => visitorIp(req);
 
 /** The visitor key: the same for one browser on one network in one shop on one day, different on any other day or shop,
     and meaningless without the server's secret. The address and browser name it is made from are not kept. */
-export function visitorKey(req: NextRequest, accountId: string, now = new Date()): string {
+function visitorKey(req: NextRequest, accountId: string, now = new Date()): string {
   const ua = (req.headers.get("user-agent") ?? "").slice(0, 400);
   return blind(`visit|${clientIp(req)}|${ua}|${accountId}|${storeToday(now)}`).slice(0, 16);
 }
@@ -92,7 +92,7 @@ const SOURCE_SITES: [VisitSource, RegExp][] = [
 
 /** One of a few words for where a visit came from: the link's utm_source first, else the site name the visitor came
     from (only its name is sent, never the page), else "direct" */
-export function visitSource(ref: unknown, utm: unknown): VisitSource {
+function visitSource(ref: unknown, utm: unknown): VisitSource {
   const u = typeof utm === "string" ? utm.trim().toLowerCase().slice(0, 40) : "";
   if (u) return SOURCE_WORDS.find(([, re]) => re.test(u))?.[0] ?? "other";
   const host = typeof ref === "string" ? ref.trim().toLowerCase().slice(0, 100) : "";
@@ -187,7 +187,7 @@ const g = globalThis as unknown as { dukkanVisitRollup?: number };
 const ROLLUP_EVERY = 10 * 60_000;
 
 /** Rolls up the days before yesterday if it has not been done for a while, in the background */
-export function rollUpSoon(pool: Pool) {
+function rollUpSoon(pool: Pool) {
   const now = Date.now();
   if (g.dukkanVisitRollup && now - g.dukkanVisitRollup < ROLLUP_EVERY) return;
   g.dukkanVisitRollup = now;

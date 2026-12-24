@@ -4,8 +4,8 @@ import type { DesignOp } from "../store/design";
 import { same } from "../store/item";
 
 /** After his last edit, and at most this long after the first one not kept yet */
-export const WORK_AFTER_MS = 3_000;
-export const WORK_MOST_MS = 6_000;
+const WORK_AFTER_MS = 3_000;
+const WORK_MOST_MS = 6_000;
 
 /** The work to keep, as text; "" when he took his changes back, so what was kept of them goes. `left`: this page let go of
     the work with it kept (another tab took over, or he left with "keep"): it counts as saved here, but it is still his

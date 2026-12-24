@@ -18,7 +18,7 @@ import { motion, useReducedMotion } from "framer-motion";
 const MORPH = { type: "spring", visualDuration: 0.24, bounce: 0 } as const;
 const NONE = { duration: 0 } as const;
 
-export type ToggleItem = {
+type ToggleItem = {
   id: string;
   /** its accessible name and tooltip */
   label: string;

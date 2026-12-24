@@ -79,10 +79,10 @@ const TOKEN = /^(\d{1,18})-(\d{1,18})-(\d{9,11})-([0-9a-f]{32})$/;
 /** The token of one order's invoice link, sent at `sent` (seconds since 1970; now by default) */
 export const invoiceToken = (accountId: string, orderId: string, sent = Math.floor(Date.now() / 1000)) => `${accountId}-${orderId}-${sent}-${invoiceSig(accountId, orderId, String(sent))}`;
 /** The page an invoice email's button opens (app/invoice) */
-export const invoicePage = (token: string) => `https://${SITE_HOST}/invoice?t=${token}`;
+const invoicePage = (token: string) => `https://${SITE_HOST}/invoice?t=${token}`;
 
 /** The store and the order a link names, and when it was sent, when its signature is right; else null */
-export function readInvoiceToken(t: unknown): { accountId: string; orderId: string; sent: number } | null {
+function readInvoiceToken(t: unknown): { accountId: string; orderId: string; sent: number } | null {
   const m = typeof t === "string" ? TOKEN.exec(t) : null;
   if (!m) return null;
   const want = Buffer.from(invoiceSig(m[1], m[2], m[3]));
@@ -171,7 +171,7 @@ export type InvoiceView = {
 
 /** The store a link that stopped working names, so its customer can ask it for the invoice: its name, its page, and a way
     to reach it (its WhatsApp, else its phone; "" when it has neither) */
-export type InvoiceStore = { name: string; url: string; contact: string };
+type InvoiceStore = { name: string; url: string; contact: string };
 
 /** Why a link opens no invoice: "missing" (not a real link, or its store is gone or suspended), "off" (Diwan has invoice
     emails off), "expired" (older than Diwan's days) or "gone" (its order was cancelled or deleted). The last two name
@@ -204,7 +204,7 @@ function contactOf(setup: ReturnType<typeof cleanSetup>): string {
    rest dots (0791234567: 07•••••567). A number is 7 digits or more, written with spaces or dashes between or not, in
    Latin or Arabic digits. */
 const NUMBER = /\+?[0-9٠-٩۰-۹](?:[\s-]?[0-9٠-٩۰-۹]){6,}/g;
-export function maskPhones(v: string): string {
+function maskPhones(v: string): string {
   return v.replace(NUMBER, (m) => {
     const d = latin(m).replace(/\D/g, "");
     return `${d.slice(0, 2)}${"•".repeat(Math.max(0, d.length - 5))}${d.slice(-3)}`;
@@ -213,7 +213,7 @@ export function maskPhones(v: string): string {
 
 /* Only the start of a street address: its first part (up to the first comma or line), at most 3 words and 24 letters,
    then "…" when anything was left out. «شارع الجامعة، عمارة 12، الطابق 3» → «شارع الجامعة …» */
-export function streetStart(address: string): string {
+function streetStart(address: string): string {
   const all = address.replace(/\s+/g, " ").trim();
   if (!all) return "";
   let start = all.split(/[,،؛;\n]/)[0].trim().split(" ").slice(0, 3).join(" ");

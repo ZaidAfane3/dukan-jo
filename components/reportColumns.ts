@@ -60,7 +60,7 @@ export const addDays = (day: string, n: number): string => keyOfDayNumber((dayNu
 
 /** A file's rows are Jordan days up to this many; a longer period has one row per month (owner, 19 Dec 2026: never a
     silent cut), and the file says so in a line above its table */
-export const DAY_ROWS_MAX = 400;
+const DAY_ROWS_MAX = 400;
 
 /** A report period: its first and last Jordan day, its span, and its rows (`days`): each Jordan day (yyyy-mm-dd), or each
     month (yyyy-mm, `monthly`) when it has more than DAY_ROWS_MAX days, with the span each row covers. The rows cover
@@ -88,7 +88,7 @@ export function reportPeriod(p: Period, now: Date): ReportPeriod {
     never by reading every order again for each day): every order goes into each row one of its own moments falls in (it
     was placed, it became a sale, a later refund or sale again). A row's figures read only its own orders, and every
     figure counts an order only by one of those moments, so a row's figures are the same as over all the orders. */
-export function* rowOrdersSteps(x: Pick<Ctx, "orders" | "period">): Steps<ReportOrder[][]> {
+function* rowOrdersSteps(x: Pick<Ctx, "orders" | "period">): Steps<ReportOrder[][]> {
   const rows = x.period.days;
   const out: ReportOrder[][] = rows.map(() => []);
   const { from, to } = x.period.span;
@@ -171,7 +171,7 @@ export function* lineIdsOf(orders: ReportOrder[]): Steps<ReadonlyMap<string, rea
    delivery he paid for (sales with no known cost left out). A day's sales are on the day the
    order became a sale (storeNumbers.ts salesDay), like everywhere. */
 
-export type SalesSplit = {
+type SalesSplit = {
   /** orders that count as sales (saleState "sale") */
   sold: number;
   gross: number;
@@ -225,7 +225,7 @@ export function orderMoney(o: ReportOrder): OrderMoney {
 
 /** One order's cost of goods from the cost each line kept when it was sold (orderFacts.ts lineCostAtSale), or null when
     any line's cost is not known (or it was added by hand with only a total). Today's product cost is never used. */
-export function orderCostOfGoods(o: ReportOrder): number | null {
+function orderCostOfGoods(o: ReportOrder): number | null {
   const lines = o.items ?? [];
   if (!lines.length) return null;
   let f = 0;
@@ -264,9 +264,9 @@ export type FileInput = {
   now: Date;
 };
 
-export type Ctx = FileInput & { period: ReportPeriod; t: (ar: string, en: string) => string };
+type Ctx = FileInput & { period: ReportPeriod; t: (ar: string, en: string) => string };
 
-export type Column<R> = {
+type Column<R> = {
   id: string;
   ar: string;
   en: string;
@@ -293,7 +293,7 @@ export type Column<R> = {
   total?: (rows: R[], x: Ctx) => Raw;
 };
 
-export type FileRows<R> = R[] | "untracked" | { note: string };
+type FileRows<R> = R[] | "untracked" | { note: string };
 
 /** One file type: its columns, its rows, whether it ends on a "Total" line, and lines above the table */
 export type FileDef<R> = {
@@ -914,11 +914,11 @@ const CARTS: FileDef<ReportCart> = {
 /* online: the row's orders placed in the store itself (never the ones he added by hand), what the conversion rate counts.
    visitors and views: null when a day of the row is older than the server keeps them (VISITOR_DAYS_KEPT); visits: null
    when older than the two years of visits it sends (VISITS_DAYS_KEPT) */
-export type VisitRow = { day: string; visitors: number | null; visits: number | null; views: number | null; orders: number; online: number };
+type VisitRow = { day: string; visitors: number | null; visits: number | null; views: number | null; orders: number; online: number };
 
 /** The server sends visitors and page views for the last 30 Jordan days only (server/storeVisits.ts `days`, today
     included) and visits for two years (`history`) */
-export const VISITOR_DAYS_KEPT = 30;
+const VISITOR_DAYS_KEPT = 30;
 
 /* the first Jordan day whose visitors and page views the server keeps (as the file is made) */
 const visitorsKeptFrom = (x: Ctx): string => addDays(jordanDayKey(x.now.getTime()), -(VISITOR_DAYS_KEPT - 1));
@@ -1147,7 +1147,7 @@ export function sumCells(kind: Kind, vals: readonly Raw[]): Raw {
 }
 
 /** The context a file's columns are worked out in */
-export const fileCtx = (period: Period, input: FileInput): Ctx => ({ ...input, period: reportPeriod(period, input.now), t: (ar, en) => (input.lang === "ar" ? ar : en) });
+const fileCtx = (period: Period, input: FileInput): Ctx => ({ ...input, period: reportPeriod(period, input.now), t: (ar, en) => (input.lang === "ar" ? ar : en) });
 
 /** A file's rows and its whole period's row, worked out once for the file in both languages (they are the same in each) */
 export type MadeRows = { rows?: unknown[]; whole?: unknown };

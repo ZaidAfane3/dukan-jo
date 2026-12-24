@@ -7,7 +7,7 @@
    address it keeps. Diwan's staff are not merchants: their pages are not masked by this. */
 
 /** What stands for the hidden part */
-export const EMAIL_MASK = "***";
+const EMAIL_MASK = "***";
 
 /* characters, not UTF-16 units, so an Arabic or emoji letter is never cut in half */
 const chars = (s: string) => Array.from(s);

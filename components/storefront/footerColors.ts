@@ -21,7 +21,7 @@ const rgb = (h: string) => {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 /** WCAG relative luminance (0 black … 1 white) */
-export const luminance = (h: string) => {
+const luminance = (h: string) => {
   const [r, g, b] = rgb(h).map((v) => {
     const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;

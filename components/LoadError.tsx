@@ -20,7 +20,7 @@ import { usePageTitle } from "./pageTitle";
 const LOAD_FAILED = /ChunkLoadError|Loading (CSS )?chunk|Failed to load chunk|Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Failed to fetch RSC payload|Connection closed/i;
 
 /** A part of the page (its code, its styles, or the server's answer for it) that failed to arrive */
-export const isLoadError = (e: unknown): boolean =>
+const isLoadError = (e: unknown): boolean =>
   e instanceof Error && (e.name === "ChunkLoadError" || LOAD_FAILED.test(`${e.name}: ${e.message}`));
 
 /** Loads the page again, unless this same page was already loaded again for this in the last minute. True when it does. */

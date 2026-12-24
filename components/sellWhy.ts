@@ -50,7 +50,7 @@ type Platform = Parameters<typeof readyToSell>[1];
 
 /** The setup steps (1 to SETUP_STEPS) a setup has not finished: not marked done, or the shipping step saved with his own
     courier and no proof sent (`courierProof`, as readyToSell reads it) */
-export const stepsLeft = (setup: Setup, courierProof?: boolean): number[] =>
+const stepsLeft = (setup: Setup, courierProof?: boolean): number[] =>
   Array.from({ length: SETUP_STEPS }, (_, i) => i + 1).filter((n) => setup?.done?.[n - 1] !== true || (n === SHIP_STEP && !shipStepProved(setup, courierProof)));
 
 /** Why each of `missing` is missing for this setup. `proofs`: his courier proofs (only asked when delivery is missing

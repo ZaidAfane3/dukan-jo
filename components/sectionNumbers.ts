@@ -211,7 +211,7 @@ type ProfitIn = { profit: number; costs: number; cogs: number; cogsBack: number;
     - `estimated`: some of the free delivery inside `costs` and `profit` is an estimate (his own courier); the free
       delivery of an order whose cost is not known is in neither, so it never marks them (finding 6 of 20 Dec 2026).
     A period with none costed has a profit of 0. Any period is the sum of its days, and a closed one never changes. */
-export function* profitInSteps(
+function* profitInSteps(
   orders: CountedOrder[],
   span: Span,
 ): Steps<ProfitIn> {

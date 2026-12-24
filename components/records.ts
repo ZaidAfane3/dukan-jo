@@ -51,7 +51,7 @@ export const typedCount = (v: string, max?: number) => {
   return max !== undefined && d && Number(d) > max ? String(max) : d;
 };
 
-export const oneOf =<T>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
+const oneOf =<T>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
 
 /** A record's id: a whole number above 0, or null. */
 export const recordId = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null);
@@ -478,7 +478,7 @@ function shipNamesOf(x: Record<string, unknown>): Pick<Order, "shipNames"> {
 /* ============================== coupons ============================== */
 
 export type CouponType = 0 | 1 | 2 | 3; /* discount, free shipping, custom, next order */
-export type CouponKind = "percent" | "fixed" | "shipping";
+type CouponKind = "percent" | "fixed" | "shipping";
 
 export type Coupon = {
   id: string;
@@ -546,7 +546,7 @@ export type Coupon = {
 };
 
 /** The four kinds of discount, in the order the type window lists them */
-export const DISCOUNT_TYPES = ["prod", "bxgy", "order", "ship"] as const;
+const DISCOUNT_TYPES = ["prod", "bxgy", "order", "ship"] as const;
 export type DiscountType = (typeof DISCOUNT_TYPES)[number];
 
 /** What a discount takes off. A coupon saved before discounts had types: a free shipping one is free delivery, any other
@@ -566,7 +566,7 @@ export const cleanCouponName = (v: unknown) => {
 };
 
 /** A coupon's description as it is saved: "" when nothing visible is left. */
-export const cleanCouponDescription = (v: unknown) => {
+const cleanCouponDescription = (v: unknown) => {
   const s = cleanLines(v, COUPON_MAX.description);
   return visibleLength(s) ? s : "";
 };

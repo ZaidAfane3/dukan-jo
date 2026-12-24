@@ -33,7 +33,7 @@ export const ORDER_LIMITS = {
 };
 
 /** The cities orders are delivered to today. Anything else sent as a city for a new order is refused. */
-export const CITIES = {
+const CITIES = {
   ar: ["عمّان", "إربد", "السلط"],
   en: ["Amman", "Irbid", "Salt"],
 };
@@ -55,7 +55,7 @@ export const KNOWN_CITIES = {
 export const isKnownCity = (s: unknown): s is string => typeof s === "string" && (KNOWN_CITIES.en.includes(s) || KNOWN_CITIES.ar.includes(s));
 
 /** How the order reaches the customer. Pickup is offered only when the store allows it. */
-export const FULFILS = ["delivery", "pickup"] as const;
+const FULFILS = ["delivery", "pickup"] as const;
 export type Fulfil = (typeof FULFILS)[number];
 
 /** The cities a merchant with his own courier delivers to, from the list he saved (the English names of KNOWN_CITIES, as
@@ -77,7 +77,7 @@ export const savedCities = (v: unknown): string[] => (Array.isArray(v) ? KNOWN_C
     (Cart.tsx) and the server (server/storeOrders.ts) take the list from here, so they accept the same cities; the
     add-order form (Orders.tsx) takes every city when he has no choice yet (he types his own order). An order already
     placed keeps its city when he takes that city off later. */
-export const deliveryCities = (mode: "own" | "seen" | null | undefined, ship: { en: readonly string[]; ar: readonly string[] }, own?: unknown): { en: readonly string[]; ar: readonly string[] } =>
+const deliveryCities = (mode: "own" | "seen" | null | undefined, ship: { en: readonly string[]; ar: readonly string[] }, own?: unknown): { en: readonly string[]; ar: readonly string[] } =>
   mode === "own" ? ownCities(own) : mode === "seen" ? ship : { en: [], ar: [] };
 
 /** What a store's checkout offers for home delivery, the same on the page (Cart.tsx) and on the server
@@ -583,7 +583,7 @@ export function withColourTotals<T extends Record<string, unknown>>(p: T): T {
 export const variantKey = (size: string, colour: string) => (colour ? `${size}#${colour}` : size);
 /** The size and the colour id a variantKey would name if its end is a colour id; without the product it can't be told
     from a size named so (variantOf tells them apart) */
-export const variantParts = (k: string): { size: string; colour: string } => {
+const variantParts = (k: string): { size: string; colour: string } => {
   const m = /^([^]*)#([a-z0-9]{1,12})$/.exec(k);
   return m ? { size: m[1], colour: m[2] } : { size: k, colour: "" };
 };

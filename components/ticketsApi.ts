@@ -18,7 +18,7 @@ export type ServerTicket = {
   unread: boolean;
 };
 
-export type ThreadMessage = { id: string; from: "me" | "dukkan" | "system"; body: string; at: number; pictures: string[] };
+type ThreadMessage = { id: string; from: "me" | "dukkan" | "system"; body: string; at: number; pictures: string[] };
 export type Thread = Omit<ServerTicket, "preview" | "pictures" | "unread"> & { where: string; messages: ThreadMessage[] };
 
 /** "ok", or why it failed: "bad" (refused: field says which), "too-many", "signed-out", "pictures-full" (the account sent

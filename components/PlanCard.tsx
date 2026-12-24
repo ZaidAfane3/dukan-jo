@@ -109,7 +109,7 @@ function renewText(w: (typeof words)["en"], p: MerchantPlan, lang: Lang): { titl
 }
 
 /** A size in MB, or GB from a thousand up (1 MB is a million bytes, as components/mediaRules.ts counts) */
-export const roomText = (bytes: number): string =>
+const roomText = (bytes: number): string =>
   /* kept left to right inside an Arabic line, so "3 GB" never reads "GB 3" */
   `\u2066${bytes >= 1_000_000_000 ? `${countNum(Math.round(bytes / 100_000_000) / 10)} GB` : `${countNum(bytes > 0 && bytes < 1_000_000 ? 1 : Math.round(bytes / 1_000_000))} MB`}\u2069`;
 

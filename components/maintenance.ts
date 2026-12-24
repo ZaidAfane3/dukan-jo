@@ -10,7 +10,7 @@ import { cleanLines } from "./safe";
 export type Maintenance = { on: boolean; ready?: boolean; message: { en: string; ar: string } };
 
 export const MAINTENANCE_KEY = "seen-maintenance";
-export const MAINTENANCE_MAX = 300;
+const MAINTENANCE_MAX = 300;
 
 /** What the visitors' page says (MaintenancePage.tsx): Bastah's words, then his own message when one is kept. Only
     visitors are told "maintenance"; to him his store is "not live" (StoreStatus.tsx). */

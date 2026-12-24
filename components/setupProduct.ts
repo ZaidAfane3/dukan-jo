@@ -43,7 +43,7 @@ export function setupProductNow(id: number): (SetupProduct & { id: number }) | n
     step never changes its kind, sizes, quantity or "no limit" (the step shows them locked; this holds even if it was given
     colours on the Products page after the step opened). Its name, price, picture, description and delivery still change.
     Null: not a product the Products page would keep. */
-export function setupProductOver(p: SetupProduct, old: Product | undefined, opened: SetupProduct | undefined): Product | null {
+function setupProductOver(p: SetupProduct, old: Product | undefined, opened: SetupProduct | undefined): Product | null {
   const was = old ? opened : undefined;
   const held = !!old?.colours?.length;
   /* the kind the product will have: a product in colours keeps its own */

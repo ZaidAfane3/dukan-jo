@@ -20,7 +20,7 @@ import { isObj } from "@/components/isObj";
 type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[]; rowCount?: number | null }> };
 
 /** The themes for sale at a price now */
-export async function paidThemes(q: Query): Promise<Set<string>> {
+async function paidThemes(q: Query): Promise<Set<string>> {
   const { rows } = await q.query(`SELECT id, status, price::float AS price FROM catalog_themes`);
   const listed = new Map<string, { status: string; price: number }>(rows.map((r) => [String(r.id), { status: r.status, price: Number(r.price) }]));
   const paid = new Set<string>();

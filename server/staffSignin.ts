@@ -30,7 +30,7 @@ import { tokenHash } from "./tokenHash";
    its row names the address it approves), so someone holding a session and the password but not the mailbox can't move
    the sign-in codes away; then a code to the new address proves it (ref "sc:<staff id>"); then a notice to the old one. */
 
-export const WAIT_COOKIE = "bastah-diwan-wait";
+const WAIT_COOKIE = "bastah-diwan-wait";
 const WAIT_MINUTES = 15;
 const WAIT_PATH = "/api/diwan/auth";
 const signinRef = (hash: string) => `sl:${hash}`;
@@ -190,7 +190,7 @@ export function noticeOldStaffEmail(oldEmail: string, newEmail: string, lang: un
    taking access away forget all the member's browsers (forgetDevices); signing out does not. At most 10 a member: the
    one used longest ago goes first. */
 
-export const DEVICE_COOKIE = "bastah-diwan-device";
+const DEVICE_COOKIE = "bastah-diwan-device";
 const DEVICE_DAYS = 365;
 const DEVICE_MAX = 10;
 const deviceHash = (req: NextRequest): string | null => {

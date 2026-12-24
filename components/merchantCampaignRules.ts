@@ -66,7 +66,7 @@ export type MerchantCampaignContent = {
   buttonLabelEn: string; buttonLabelAr: string;
   buttonUrl: string;
 };
-export const CONTENT_KEYS = ["subjectEn", "subjectAr", "headingEn", "headingAr", "bodyEn", "bodyAr", "buttonLabelEn", "buttonLabelAr", "buttonUrl"] as const;
+const CONTENT_KEYS = ["subjectEn", "subjectAr", "headingEn", "headingAr", "bodyEn", "bodyAr", "buttonLabelEn", "buttonLabelAr", "buttonUrl"] as const;
 
 /* long enough to see that a text is over its limit, never kept that long */
 const ROOM = 4;

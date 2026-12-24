@@ -61,7 +61,7 @@ const cardOf = (r: MerchantReturn): Card =>
   ({ id: r.number, customer: r.customer, phone: r.phone, city: r.city, pay: r.paid, status: "delivered", channel: r.source === "store" ? 1 : 0, created: r.created, total: r.amount ?? r.offer, items: r.lines.map((l) => ({ name: l.name, qty: l.q, price: l.price, image: l.image, id: l.id })), ret: r }) as unknown as Card;
 const jod = (n: number, lang: Lang) => jodText(n, lang, MERCHANT_MONEY);
 
-export function RetPill({ state, lang }: { state: ReturnState; lang: Lang }) {
+function RetPill({ state, lang }: { state: ReturnState; lang: Lang }) {
   return <span className={`ob-pill ret-pill ret-${state}`}>{RETURN_STATE_WORDS[state][lang]}</span>;
 }
 

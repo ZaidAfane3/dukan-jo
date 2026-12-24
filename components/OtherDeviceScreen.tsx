@@ -8,7 +8,7 @@ import { pageTab } from "./pageStorage";
 import { usePrefs } from "./Prefs";
 import { unsentLeft } from "./store/unsent";
 
-export const words = {
+const words = {
   en: {
     title: "Your account was opened on another device",
     body: "Bastah works on one device and one browser at a time, so you were signed out here.",

@@ -34,7 +34,7 @@ import { popT, hiddenWords } from "./panelWords";
 export const why = (lang: Lang, ar: string, en: string) => (lang === "ar" ? ar : en);
 
 /* `description` the Arabic one, `descriptionEn` the English one (setup.ts SavedSetup): each language its own box */
-export type Identity = { name: string; description: string; descriptionEn: string; color: string; phone: string };
+type Identity = { name: string; description: string; descriptionEn: string; color: string; phone: string };
 /* `pages`: the store's pages as he changed them in the designer, not saved yet (none: the saved pages, unchanged). Saved
    with the design by its Save button (Designer.tsx), never before. */
 /* theme: the theme the design was put on with, not saved yet: in use once it is */

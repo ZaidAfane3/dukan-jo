@@ -45,8 +45,8 @@ export function ticketNumber(v: string | undefined): number | null {
 /* ---------------- pictures ---------------- */
 
 /* the pages' pickers keep to the same number (components/safe.ts imageRules.ticket) */
-export const PICTURE_BYTES = TICKET_PICTURE_BYTES;
-export const PICTURES_MAX = 5;
+const PICTURE_BYTES = TICKET_PICTURE_BYTES;
+const PICTURES_MAX = 5;
 type Mime = "image/jpeg" | "image/png" | "image/webp";
 export type Picture = { data: string; mime: Mime; bytes: number };
 
@@ -89,7 +89,7 @@ export function checkPictures(v: unknown): Picture[] | null {
    sent in the last 30 days, 50 MB (counted before encryption). Plenty for real tickets (the page shrinks each picture,
    usually to a few hundred KB), while one account can't pour gigabytes in. Above it the platform's own ceiling
    applies (server/media.ts storageFull), counted at the size the database really keeps (about 1.8 times bigger). */
-export const ACCOUNT_PICTURE_BYTES = 50_000_000;
+const ACCOUNT_PICTURE_BYTES = 50_000_000;
 const PICTURE_DAYS = 30;
 
 /** Whether an account may keep these pictures now: "ok", "full" (its 30-day ceiling) or "space" (the platform has no
@@ -223,7 +223,7 @@ export function merchantRoute(fn: (req: NextRequest, me: Merchant, ctx: { params
 
 /* ---------------- Diwan's lists ---------------- */
 
-export const PAGE_SIZE = 25;
+const PAGE_SIZE = 25;
 /* a Pro store's open ticket comes first (app/api/tickets sets plan_priority), until staff lower its priority or close it */
 const PLAN_FIRST = `(t.plan_priority AND t.priority IN ('high', 'urgent') AND t.status NOT IN ('resolved', 'closed')) DESC`;
 const SORTS: Record<string, string> = {

@@ -40,7 +40,7 @@ import { ThreadView } from "./SupportThread";
 
 const KEY = "seen-tickets";
 /** The bell asks Support to open a ticket when the page is already open (detail: the ticket number) */
-export const OPEN_TICKET_EVENT = "bastah-open-ticket";
+const OPEN_TICKET_EVENT = "bastah-open-ticket";
 /* a field's name over it (mock-up .mpf .l: 13px, semibold, in the titles' face) */
 const label = "mb-[7px] flex items-center gap-2 font-display text-[13px] font-semibold leading-snug text-dk-ink";
 /* how long a changed row stays Lavender wash (the flash itself is 2.4s, .dk-flash) */
