@@ -44,11 +44,12 @@ export function useSending(item: unknown = "") {
     (then: () => void) => {
       over.current = Infinity;
       closeAfter(() => {
-        over.current = 0;
+        /* closed: a form that stays on the page (the sales goal's) is not saving any more, so nothing waits for it */
+        reset();
         then();
       });
     },
-    [closeAfter],
+    [closeAfter, reset],
   );
   const saved = state === "success";
   const busy = state === "loading" || saved;

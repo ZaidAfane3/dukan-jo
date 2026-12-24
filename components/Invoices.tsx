@@ -22,7 +22,7 @@ import { useSaid, useSending } from "./useSending";
 import { onTop } from "./store/apply";
 import { change as saveChange, kindNow, undone, useKind } from "./store/memory";
 import { KindFailed, notKept } from "./store/words";
-import { Skeleton } from "./Skeleton";
+import { InvoiceShape } from "./DashSkeleton";
 import { useReturnDays } from "./storeReturnsNow";
 import { InvoiceSheet, sampleSheet } from "./InvoiceSheet";
 import { INVOICE_MAX } from "./records";
@@ -307,19 +307,15 @@ export function Invoices() {
             </h1>
             <p className="mt-1.5 max-w-[620px] text-muted">{c.headSub}</p>
           </div>
-          <button type="button" onClick={reset} disabled={!ready} className="inline-flex items-center gap-2 rounded-full border border-fg/10 bg-card px-4 py-[9px] text-[13px] font-semibold transition hover:bg-soft">
+          <button type="button" onClick={reset} disabled={!ready} className="inline-flex items-center gap-2 rounded-full border border-fg/10 bg-card px-4 py-[9px] text-[13px] font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-45">
             {c.reset}
           </button>
         </div>
 
         {!ready && kind.state === "failed" && <KindFailed lang={lang} />}
         {!ready && kind.state !== "failed" && (
-          <div aria-busy="true" className="grid grid-cols-12 items-start gap-[18px]">
-            <div className="col-span-5 grid gap-[18px] max-[1100px]:col-span-12">
-              <Skeleton className="h-[320px] !rounded-[18px]" />
-              <Skeleton className="h-[420px] !rounded-[18px]" />
-            </div>
-            <Skeleton className="col-span-7 h-[758px] !rounded-[18px] max-[1100px]:col-span-12" />
+          <div aria-busy="true">
+            <InvoiceShape />
           </div>
         )}
         <div className={`grid grid-cols-12 items-start gap-[18px] ${ready ? "" : "hidden"}`}>

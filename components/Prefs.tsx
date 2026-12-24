@@ -77,6 +77,9 @@ export function usePrefs(): Ctx {
   return ctx;
 }
 
+/** Whether the visitor's language has been read: until then every page is drawn in Arabic */
+export const usePrefsReady = () => !!useContext(PrefsContext)?.ready;
+
 function safeGet(key: string) {
   try {
     return localStorage.getItem(key);

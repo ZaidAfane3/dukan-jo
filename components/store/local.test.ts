@@ -196,3 +196,16 @@ describe("the tour", () => {
     expect(goal).not.toBe(3000);
   });
 });
+
+describe("the tour's language", () => {
+  it("stays with its data, so a page opened again in it keeps what the visitor changed", async () => {
+    const s = await browser();
+    expect(s.tourLang()).toBeNull();
+    s.startDemo("en");
+    s.installDemoIfActive();
+    expect(s.tourLang()).toBe("en");
+    s.reseedDemo("ar");
+    expect(s.tourLang()).toBe("ar");
+    expect(JSON.parse(win.sessionStorage.kept.get("bastah-demo-data")!).lang).toBe("ar");
+  });
+});
