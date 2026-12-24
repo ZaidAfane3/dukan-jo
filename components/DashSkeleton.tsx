@@ -1144,7 +1144,7 @@ function Pages() {
 function FromBastah() {
   return (
     <>
-      <div className="-mb-6">
+      <div>
         <Chip w="w-[129px]" />
         <div className="mb-[22px] mt-2.5">
           <Line h={42} ar={51} w="w-72" bar="h-8" />

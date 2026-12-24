@@ -124,7 +124,7 @@ export function FromBastahList() {
   return (
     <Frame>
       {/* the shared page header: eyebrow «من بسطة», «أدلة وأخبار من فريقنا» */}
-      <PageHead icon="mega" eyebrow={w.title} title={w.h1[0]} accent={w.h1[1]} note={w.sub} className="-mb-6" />
+      <PageHead icon="mega" eyebrow={w.title} title={w.h1[0]} accent={w.h1[1]} note={w.sub} />
       {s.kind === "loading" ? (
         <div className="space-y-3" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-card ring-1 ring-fg/10" />)}</div>
       ) : s.kind === "out" ? (

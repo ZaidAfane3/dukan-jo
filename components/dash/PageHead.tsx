@@ -18,7 +18,6 @@ export function PageHead({
   note,
   action,
   still = false,
-  className = "",
 }: {
   icon?: DkIconName;
   eyebrow: React.ReactNode;
@@ -27,11 +26,10 @@ export function PageHead({
   note?: React.ReactNode;
   action?: React.ReactNode;
   still?: boolean;
-  className?: string;
 }) {
   const rise = still ? "" : " dk-reveal";
   return (
-    <div className={className}>
+    <div>
       <span className={`dk-eyebrow${rise}`}>
         {icon && <DkIcon name={icon} size={15} />}
         {eyebrow}
