@@ -8,6 +8,8 @@ import { onPopupSlot, popupSlot, popupSlotChanged, watchStarted } from "./Mercha
 import { loadGuideCard } from "./WelcomeGuide";
 import { askGuide, guideNow, guideWaiting, openGuide, sendGuideEnd, useGuide } from "./welcomeGuideState";
 import { stepAt } from "./welcomeGuidePages";
+/* the card's look, here and not with its own code: while a style file is on its way no other page opens */
+import "./welcomeGuide.css";
 
 /* the server's answer and the card's code later than this: it waits for the next visit to Home */
 const LATE = 6000;

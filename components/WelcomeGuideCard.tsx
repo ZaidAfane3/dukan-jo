@@ -9,7 +9,6 @@ import { usePrefs } from "./Prefs";
 import { endGuide, guideTo, type Guide } from "./welcomeGuideState";
 import { GUIDE_PAGES } from "./welcomeGuidePages";
 import { guideWords } from "./welcomeGuideWords";
-import "./welcomeGuide.css";
 
 const ALL = GUIDE_PAGES.length;
 /* the sidebar shows from here (Tailwind lg); below it the menu is behind the ☰ button, and the card is a sheet */
