@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sendChange } from "./sendChange";
 import { flushSync } from "react-dom";
 
@@ -87,6 +87,7 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
      paints again, so the page hidden by app/layout.tsx is shown here, already switched. */
   useIsoLayoutEffect(() => {
     const savedLang = safeGet("seen-lang");
+    let asked: Lang | null = savedLang === "ar" || savedLang === "en" ? savedLang : null;
     /* an address in a language of its own (/en, components/PageLang.tsx) opens in it, quietly: the saved choice stays */
     const p = location.pathname;
     if (p === "/en" || p.startsWith("/en/")) {
@@ -95,21 +96,27 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
         safeSet("seen-lang", "en");
         quietLang.current = null;
       } else quietLang.current = "en";
-      setLangState("en");
+      asked = "en";
     } else if (/[?&]lang=(ar|en)/.test(location.search)) {
       /* ?lang=ar or ?lang=en (the language link opened in a new tab, components/Nav.tsx): shown in it quietly, the saved
          choice stays */
-      const asked = /[?&]lang=(ar|en)/.exec(location.search)![1] as Lang;
+      asked = /[?&]lang=(ar|en)/.exec(location.search)![1] as Lang;
       quietLang.current = asked;
-      setLangState(asked);
-    } else if (savedLang === "ar" || savedLang === "en") setLangState(savedLang);
+    }
     /* the dark mode is gone: a dark choice saved before is dropped, so the page is light */
     try {
       localStorage.removeItem("seen-theme");
     } catch {
       /* storage unavailable: nothing was saved */
     }
-    setReady(true);
+    const read = () => {
+      if (asked) setLangState(asked);
+      setReady(true);
+    };
+    /* A page already in view stays while the rest of its code comes: told at once, React takes off the parts it has not
+       reached yet and shows the loading screen in their place. A hidden one has nothing to lose, and shows sooner. */
+    if (document.documentElement.dataset.boot) read();
+    else startTransition(read);
     delete document.documentElement.dataset.boot;
     /* the page's code is running: a file that fails from now on is left to the pages' error pages (components/loadFailScript.ts) */
     (window as unknown as Record<string, unknown>)[UP] = true;

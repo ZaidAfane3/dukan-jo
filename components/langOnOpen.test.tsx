@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /* ---------------- React, for components called by hand ---------------- */
 type Cell = { v?: unknown; deps?: unknown[]; stop?: unknown };
-const hand = vi.hoisted(() => ({ cells: [] as unknown[], at: 0, stale: false, effects: [] as (() => void)[] }));
+const hand = vi.hoisted(() => ({ cells: [] as unknown[], at: 0, stale: false, later: 0, effects: [] as (() => void)[] }));
 vi.mock("react", async (real) => {
   const react = await real<typeof import("react")>();
   const cell = (first: () => object) => (hand.cells[hand.at++] ??= first()) as Cell;
@@ -44,6 +44,7 @@ vi.mock("react", async (real) => {
     useRef: (v: unknown) => cell(() => ({ current: v })),
     useId: () => "id",
     useContext: (c: { given?: unknown; _currentValue: unknown }) => c.given ?? c._currentValue,
+    startTransition: (run: () => void) => (hand.later++, run()),
     useSyncExternalStore: (_listen: unknown, get: () => unknown) => get(),
   };
 });
@@ -116,5 +117,17 @@ describe("a page opened whole by a merchant who chose English", () => {
     root = createElement(PrefsProvider, null, createElement(ThemeAccessNotice));
     draw();
     expect(left.mock.calls).toEqual([["en"]]);
+  });
+  /* told at once, React takes a page in view off again until the rest of its code comes */
+  it("says the language is read without taking a page in view off, and at once for a hidden one", () => {
+    const opened = (dataset: Record<string, string>) => {
+      Object.assign(document.documentElement, { dataset });
+      hand.later = 0;
+      kept.clear();
+      root = createElement(PrefsProvider, null, null);
+      draw();
+      return [hand.later, document.documentElement.dataset.boot];
+    };
+    expect([opened({}), opened({ boot: "1" })]).toEqual([[1, undefined], [0, undefined]]);
   });
 });
