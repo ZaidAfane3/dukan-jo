@@ -27,6 +27,10 @@ export async function register() {
     /* the next-order codes' own emails, within the hour after delivery: a sweep every minute (server/nextCodeEmails.ts) */
     const { kickNextCodeEmails } = await import("./server/nextCodeEmails");
     setTimeout(kickNextCodeEmails, 20_000);
+    /* the orders' step emails and invoices still in line, or refused for a moment: a sweep every minute (server/orderMail.ts) */
+    const { sweepOrderNotices } = await import("./server/orderNotices");
+    const { sweepInvoiceEmails } = await import("./server/invoiceEmails");
+    setInterval(() => (void sweepOrderNotices(), void sweepInvoiceEmails()), 60_000);
     /* the free start: a sweep every minute saves when a store's free orders ran out and tells him when orders pause
        (server/freeStart.ts) */
     const { kickFreeStarts } = await import("./server/freeStart");

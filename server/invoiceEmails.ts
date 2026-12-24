@@ -25,11 +25,12 @@ import { reserveTry } from "./auth";
 import { shopOf } from "./campaigns";
 import { blind } from "./crypto";
 import { db } from "./db";
-import { isDev, masked } from "./devMail";
-import { emailOn, sendEmail } from "./email";
+import { isDev } from "./devMail";
+import { emailOn, type Email } from "./email";
 import { invoiceEmail } from "./emailWords";
 import { startingPages } from "./legalPages";
 import { orderForEmail } from "./orderEmailData";
+import { orderMailLine } from "./orderMail";
 import { storeReturns } from "./returns";
 import { parsed, text } from "./rowValues";
 import { readSetting, readSettings } from "./settings";
@@ -49,10 +50,11 @@ import { isObj } from "@/components/isObj";
    - the new status is the one the store's invoice settings name, or a later stage;
    - the order has the customer's email, and the store isn't suspended;
    - the order never got its invoice (store_invoice_emails_sent, one row per order, claimed before sending, given back
-     on failure), so moving an order back and forth, or the store changing its choice later, never sends it twice;
+     when it can never go), so moving an order back and forth, or the store changing its choice later, never sends it twice;
    - the store is under Diwan's daily number of order emails (order_notices.perDay, shared with the order emails but
      not «وصلنا طلبك», which has its own: server/orderNotices.ts).
-   It never stops or slows the status change; a failure is only logged. Nothing is logged of the address.
+   It never stops or slows the status change: it waits its turn in a line of its own and is tried again when it is
+   refused for now (server/orderMail.ts). Nothing is logged of the address.
 
    The invoice is a link, not an attached PDF: the app makes no PDFs (the merchant prints the A4 sheet from his browser),
    and a link needs no new library, can't carry a forged attachment, and stops working when Diwan switches invoice emails
@@ -100,38 +102,47 @@ async function invoiceSettingsOf(accountId: string): Promise<InvoiceSettings> {
 /** Emails the customer his invoice if this new status is the one the store sends it at (see the top of this file).
     Never throws and never waits: call it once the status change is committed. */
 export function invoiceEmailSoon(accountId: string | number, orderId: string | number, status: string): void {
-  void sendInvoiceEmail(String(accountId), String(orderId), status).catch((e) => console.error(`[invoice emails] ${status} could not be sent:`, (e as Error)?.message ?? e));
+  void claimInvoiceEmail(String(accountId), String(orderId), status).then((c) => (c ? line.go() : undefined)).catch((e) => console.error(`[invoice emails] ${status} could not be sent:`, (e as Error)?.message ?? e));
 }
 
-async function sendInvoiceEmail(accountId: string, orderId: string, status: string): Promise<void> {
-  if (!emailOn() && !isDev()) return;
-  if (!(await readSetting("invoice_emails")).on) return;
+/* what the invoice's email of an order at this status needs, or null when it is not sent */
+async function invoiceReady(accountId: string, orderId: string, status: string) {
+  if (!emailOn() && !isDev()) return null;
+  if (!(await readSetting("invoice_emails")).on) return null;
   const settings = await invoiceSettingsOf(accountId);
   /* this status is the chosen one or a later stage of the board (Bastah Ship can take an order from confirmed straight
      to delivered, and a cash order can go from new to delivered: the chosen stage was passed, not skipped) */
   const stages = BOARD_STAGES as readonly string[];
   const want = stages.indexOf(settings.sendStatuses[settings.sendStatuses.length - 1] ?? "delivered");
-  if (want < 0 || stages.indexOf(status) < want) return;
+  if (want < 0 || stages.indexOf(status) < want) return null;
   const pool = await db();
   const shop = await shopOf(pool, accountId);
-  if (!shop || shop.status === "suspended") return;
+  if (!shop || shop.status === "suspended") return null;
   const o = await orderForEmail(pool, accountId, { id: orderId }, shop.store, "customer");
-  const to = o?.email ?? "";
-  if (!o || !to) return;
+  return o?.email ? { shop, o } : null;
+}
+
+async function claimInvoiceEmail(accountId: string, orderId: string, status: string) {
+  if (!(await invoiceReady(accountId, orderId, status))) return null;
 
   /* the day's allowance first (the same one as the order emails), then the claim: two changes at once can't both send */
   const { perDay } = await readSetting("order_notices");
   const back = reserveTry(`order-notice-shop:${accountId}`, perDay, 24 * 60);
-  if (!back) return void console.warn(`[invoice emails] store ${accountId} reached its ${perDay} order emails for the day`);
+  if (!back) return (console.warn(`[invoice emails] store ${accountId} reached its ${perDay} order emails for the day`), null);
   /* once per order, whatever status it went at (order_id is unique: server/schema.ts) */
-  const claimed = await pool.query(`INSERT INTO store_invoice_emails_sent (order_id, status) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1`, [orderId, status]);
-  if (!claimed.rows.length) return back();
-  const unclaim = () => pool.query(`DELETE FROM store_invoice_emails_sent WHERE order_id = $1`, [orderId]).catch(() => {});
+  const claimed = await line.claim(accountId, orderId, status);
+  if (!claimed) back();
+  return claimed;
+}
 
+async function invoiceEmailNow(accountId: string, orderId: string, status: string): Promise<Email | null> {
+  const ready = await invoiceReady(accountId, orderId, status);
+  if (!ready) return null;
+  const { shop, o } = ready;
   const lang = langOr(o.lang);
   const w = invoiceEmail(lang, o);
-  const email = {
-    to,
+  return {
+    to: o.email,
     lang,
     subject: w.subject,
     heading: w.heading,
@@ -141,21 +152,12 @@ async function sendInvoiceEmail(accountId: string, orderId: string, status: stri
     contact: storeHome(shop.slug),
     button: { label: w.button, url: invoicePage(invoiceToken(accountId, orderId)) },
     foot: { lang, text: w.foot },
-  } as const;
-  if (!emailOn()) {
-    /* development without email: the claim stays (as if it went), so the once-per-order rule can be tried */
-    back();
-    console.info(`[dev] invoice email at "${status}" for order #${o.number} to ${masked(to)} in ${lang} (email is off, nothing was sent): ${w.subject} ${email.button.url}`);
-    return;
-  }
-  try {
-    await sendEmail(email);
-  } catch (e) {
-    back();
-    await unclaim();
-    throw e;
-  }
+  };
 }
+
+const line = orderMailLine({ table: "store_invoice_emails_sent", what: "status", log: "invoice emails", stage: (s) => s, email: invoiceEmailNow });
+/** Sends the invoices that wait in line (every minute: instrumentation.ts) */
+export const sweepInvoiceEmails = line.sweep;
 
 /* ---------------- the invoice page ---------------- */
 

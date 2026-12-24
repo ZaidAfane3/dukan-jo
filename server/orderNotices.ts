@@ -7,11 +7,12 @@ import { reserveTry } from "./auth";
 import { shopOf } from "./campaigns";
 import { emailKey, seal } from "./crypto";
 import { db } from "./db";
-import { isDev, masked } from "./devMail";
-import { emailOn, sendEmail } from "./email";
+import { isDev } from "./devMail";
+import { emailOn, type Email } from "./email";
 import { firstName, nextLaterLine, orderNo, orderNoticeFrame } from "./emailWords";
 import { nextCodeComes } from "./nextOrderCodes";
 import { orderForEmail } from "./orderEmailData";
+import { orderMailLine } from "./orderMail";
 import { returnLinkFor } from "./returns";
 import { text } from "./rowValues";
 import { readSetting } from "./settings";
@@ -26,13 +27,14 @@ import { inboxKey } from "@/components/safeOrder";
    The «وصلنا طلبك» step ("received", owner 15 Dec 2026) is sent by orderReceivedSoon once a customer's order from the
    store's page is committed (server/storeOrders.ts placeStoreOrder), with the same rules below.
    Sending (orderNoticeSoon): called once an order's new status is committed (server/storeOrders.ts setStoreOrderStatus,
-   server/shipOrders.ts markShipOrder). It never stops or slows the status change: the email goes out after, and a
-   failure is only logged. It goes when:
+   server/shipOrders.ts markShipOrder). It never stops or slows the status change: the email waits its turn in a line of
+   its own and is tried again when it is refused for now (server/orderMail.ts); «وصلنا طلبك» goes at once, then the same
+   way. It goes when:
    - the status starts a step (STEP_OF_STATUS) and Diwan has that step on;
    - the merchant has it on (or never chose and it starts on);
    - the order has the customer's email, and the store isn't suspended;
    - it is not "out for delivery" for an order that isn't delivered (pickup, or nothing to deliver);
-   - the order never got this step's email (store_order_notices_sent, claimed before sending, given back on failure);
+   - the order never got this step's email (store_order_notices_sent, claimed before sending, given back when it can never go);
    - the store is under Diwan's daily number of these emails (perDay; «وصلنا طلبك» counts apart from the other steps
      and the invoice, which share theirs, so orders anyone can place can't use up the emails of real ones);
    - for «وصلنا طلبك», its inbox got fewer than RECEIVED_INBOX_DAY of them in a day from all stores together. The order
@@ -133,14 +135,18 @@ export async function saveOrderNotice(accountId: string, body: Record<string, un
 export function orderNoticeSoon(accountId: string | number, orderId: string | number, status: string): void {
   const step = STEP_OF_STATUS[status];
   if (!step) return;
-  void sendOrderNotice(String(accountId), String(orderId), step).catch((e) => console.error(`[order notices] ${step} could not be sent:`, (e as Error)?.message ?? e));
+  void claimOrderNotice(String(accountId), String(orderId), step).then((c) => (c ? line.go() : undefined)).catch((e) => console.error(`[order notices] ${step} could not be sent:`, (e as Error)?.message ?? e));
 }
 
 /** Sends the customer the «وصلنا طلبك» email of an order he just placed on the store's page (the "received" step), to
     the email he gave, if any, with the same rules as the other steps. Never throws and never waits: call it once the
-    order is committed. */
+    order is committed (or corrected, its claim taken back: server/storeOrders.ts placeStoreOrder). */
 export function orderReceivedSoon(accountId: string | number, orderId: string | number): void {
-  void sendOrderNotice(String(accountId), String(orderId), "received").catch((e) => console.error("[order notices] received could not be sent:", (e as Error)?.message ?? e));
+  void (async () => {
+    const c = await claimOrderNotice(String(accountId), String(orderId), "received", true);
+    /* one that can never go takes nothing of the day */
+    if (c && !(await line.sendNow(c.claimed))) c.back();
+  })().catch((e) => console.error("[order notices] received could not be sent:", (e as Error)?.message ?? e));
 }
 
 /* the day's allowance a step's email takes from. «وصلنا طلبك» has one of its own (the same number): it goes for every
@@ -188,24 +194,32 @@ export async function orderNoticeGoes(accountId: string, orderId: string, status
   return !!back;
 }
 
-async function sendOrderNotice(accountId: string, orderId: string, step: NoticeStep): Promise<void> {
+/* this step's email of this order claimed, or null when it is not sent. `now`: it doesn't wait in line. */
+async function claimOrderNotice(accountId: string, orderId: string, step: NoticeStep, now = false) {
   const ready = await noticeReady(accountId, orderId, step);
-  if (!ready) return;
-  const { perDay, saved, pool, shop, o, to, way } = ready;
+  if (!ready) return null;
+  const { perDay, to } = ready;
   /* the day's allowance first, then the claim: two changes at once can't both send, and a refused one takes nothing */
   const backShop = reserveTry(dayKey(accountId, step), perDay, 24 * 60);
-  if (!backShop) return void console.warn(`[order notices] store ${accountId} reached its ${perDay} order emails for the day`);
+  if (!backShop) return (console.warn(`[order notices] store ${accountId} reached its ${perDay} order emails for the day`), null);
   const backInbox = step === "received" ? inboxDay(to) : () => {};
   if (!backInbox) {
     backShop();
-    return void console.warn(`[order notices] an inbox reached its ${RECEIVED_INBOX_DAY} "received" emails for the day (store ${accountId})`);
+    console.warn(`[order notices] an inbox reached its ${RECEIVED_INBOX_DAY} "received" emails for the day (store ${accountId})`);
+    return null;
   }
   const back = () => (backShop(), backInbox());
   /* the step's own email, once per order */
-  const took = (await pool.query(`INSERT INTO store_order_notices_sent (order_id, step) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1`, [orderId, step])).rows.length > 0;
-  if (!took) return back();
-  const unclaim = () => pool.query(`DELETE FROM store_order_notices_sent WHERE order_id = $1 AND step = $2`, [orderId, step]).catch(() => {});
+  const claimed = await line.claim(accountId, orderId, step, now);
+  if (!claimed) return (back(), null);
+  return { claimed, back };
+}
 
+/* the step's email as the order and the merchant's words are now, or null when it is not to go any more */
+async function noticeEmail(accountId: string, orderId: string, step: NoticeStep): Promise<Email | null> {
+  const ready = await noticeReady(accountId, orderId, step);
+  if (!ready) return null;
+  const { saved, pool, shop, o, to, way } = ready;
   const lang = langOr(o.lang);
   const words = noticeWordsFor(step, saved?.text ?? null, lang, way);
   const first = firstName(o.name) || (lang === "ar" ? "عميلنا" : "there");
@@ -218,7 +232,7 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
   /* the "delivered" email: the private link to this order's return page, while the store takes requests (a failure only
      leaves the link out: the store's page opens it with a code too) */
   const ret = step === "delivered" && emailOn() ? await returnLinkFor(accountId, orderId, shop.slug).catch(() => null) : null;
-  const email = {
+  return {
     to,
     lang,
     subject,
@@ -229,21 +243,14 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
     contact: storeHome(shop.slug),
     button: { label: frame.button, url: storeHome(shop.slug) },
     foot: { lang, text: frame.foot, ...(ret ? { link: { label: lang === "ar" ? "تريد إرجاع منتج؟ اطلب الإرجاع من هنا" : "Want to return a product? Ask from here", url: ret.url } } : {}) },
-  } as const;
-  if (!emailOn()) {
-    /* development without email: the claim stays (as if it went), so the once-per-step rule can be tried */
-    back();
-    console.info(`[dev] order email "${step}" for order #${o.number} to ${masked(to)} in ${lang} (email is off, nothing was sent): ${subject}`);
-    return;
-  }
-  try {
-    await sendEmail(email);
-  } catch (e) {
-    back();
-    await unclaim();
-    throw e;
-  }
+  };
 }
+
+/* the status that starts a step («وصلنا طلبك»: the order as it was placed) */
+const STATUS_OF_STEP: Record<string, string> = { received: "pending", ...Object.fromEntries(Object.entries(STEP_OF_STATUS).map(([status, step]) => [step, status])) };
+const line = orderMailLine({ table: "store_order_notices_sent", what: "step", log: "order notices", stage: (s) => STATUS_OF_STEP[s] ?? "", email: async (a, o, s) => ((step) => (step ? noticeEmail(a, o, step) : null))(noticeStep(s)) });
+/** Sends the steps' emails that wait in line (every minute: instrumentation.ts) */
+export const sweepOrderNotices = line.sweep;
 
 /* whether the order was placed while a next-order coupon ran and it is still on (its code comes once it is delivered) */
 async function nextCodeLater(pool: Awaited<ReturnType<typeof db>>, accountId: string, orderId: string): Promise<boolean> {

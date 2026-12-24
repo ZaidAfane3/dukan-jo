@@ -1487,6 +1487,11 @@ export const DIWAN_SCHEMA = `
   DELETE FROM store_invoice_emails_sent a USING store_invoice_emails_sent b
     WHERE a.order_id = b.order_id AND (a.sent_at, a.status) > (b.sent_at, b.status);
   CREATE UNIQUE INDEX IF NOT EXISTS store_invoice_emails_sent_order ON store_invoice_emails_sent (order_id);
+  /* 24 Dec 2026, a new column in both: when the email is to be sent (again); NULL: it went (server/orderMail.ts) */
+  ALTER TABLE store_order_notices_sent ADD COLUMN IF NOT EXISTS email_at TIMESTAMPTZ;
+  ALTER TABLE store_invoice_emails_sent ADD COLUMN IF NOT EXISTS email_at TIMESTAMPTZ;
+  CREATE INDEX IF NOT EXISTS store_order_notices_sent_due ON store_order_notices_sent (email_at) WHERE email_at IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS store_invoice_emails_sent_due ON store_invoice_emails_sent (email_at) WHERE email_at IS NOT NULL;
 
   /* ---------- who opened a store's campaign and who pressed its button (server/campaigns.ts) ----------
      Added 2026-12-13, only new columns. tracked: the campaign's emails carry the counting (Diwan's campaign_tracking

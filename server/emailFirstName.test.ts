@@ -11,11 +11,20 @@ let failing = false;
 vi.mock("./email", () => ({
   emailOn: () => true,
   sendEmail: async (e: Sent) => {
-    if (failing) throw new Error("Resend refused the email (500)");
+    if (failing) throw new Error("Resend refused the email (422)");
     sent.push(e);
   },
 }));
-vi.mock("./db", () => ({ db: async () => ({ query: async (sql: string) => ({ rows: sql.startsWith("INSERT INTO store_order_notices_sent") ? [{}] : [] }) }) }));
+/* the claims waiting in line (server/orderMail.ts) */
+const line: { order_id: unknown; what: unknown }[] = [];
+vi.mock("./db", () => ({
+  db: async () => ({
+    query: async (sql: string, [order_id, what]: unknown[] = []) => {
+      if (sql.startsWith("INSERT INTO store_order_notices_sent")) return { rows: (sql.includes("5 minutes") || line.push({ order_id, what }), [{}]) };
+      return { rows: sql.includes("SKIP LOCKED") ? line.splice(0, 1) : [] };
+    },
+  }),
+}));
 vi.mock("./settings", () => ({ readSetting: async () => ({ received: true, confirmed: true, shipping: true, delivered: true, refund: true, perDay: 200 }) }));
 vi.mock("./campaigns", () => ({ shopOf: async () => ({ slug: "shop", store: "Shop", status: "active", logo: "" }) }));
 vi.mock("./returns", () => ({ returnLinkFor: async () => null }));
