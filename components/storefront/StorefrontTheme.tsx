@@ -4,7 +4,7 @@ import { pageLocal } from "../pageStorage";
 import { KeyArrow, StoreMissingArt } from "../StoreMissingArt";
 import { sendChange } from "../sendChange";
 import dynamic from "next/dynamic";
-import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
 import { KindFailed } from "../store/words";
 import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, footerColumns, homeOrder, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, samplePageId, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
@@ -39,9 +39,9 @@ import { latin } from "../digits";
 import { hasArabic } from "../safe";
 import { useSpots } from "./spotSignal";
 import { richPlain } from "../richDoc";
-import { AccountButton, AccountButtonLook, AccountLoading, accountTabOf, type AccountTab } from "./ShopperAccount";
+import { AccountButton, AccountButtonLook, accountTabOf, loadedPage, type AccountTab } from "./ShopperAccount";
 /* the shopper's pages, once he opens one */
-const AccountView = lazy(() => import("./ShopperPages").then((m) => ({ default: m.AccountView })));
+const AccountView = loadedPage(() => import("./ShopperPages").then((m) => m.AccountView));
 /* the report form loads after the page, only in the browser: a visitor sees the store first (the cart stays: the
    sections use it too) */
 const ReportStore = dynamic(() => import("./ReportStore").then((m) => m.ReportStore), { ssr: false });
@@ -603,9 +603,12 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   const [acct, setAcct] = useState<AccountTab | null>(null);
   const acctNow = useRef(acct);
   acctNow.current = acct;
+  /* its page is the one the address opened on, not one he pressed for */
+  const acctLanded = useRef(false);
   /* opened or closed: known at once to what runs before the next draw (the address a search writes, markQuery) */
-  const putAcct = (tab: AccountTab | null) => {
+  const putAcct = (tab: AccountTab | null, landed = false) => {
     acctNow.current = tab;
+    acctLanded.current = landed;
     setAcct(tab);
   };
   /* the public store: a new address for what opens (Back comes back here, to where he was on the page) */
@@ -777,7 +780,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
       }
     }
     /* the shopper's account (?account=<tab>) on the store's home address */
-    if (visitor && product === null && page === null && !cat && !q) putAcct(accountTabOf(new URLSearchParams(window.location.search).get("account")));
+    if (visitor && product === null && page === null && !cat && !q) putAcct(accountTabOf(new URLSearchParams(window.location.search).get("account")), true);
     setSettled(true);
   }, [settled, measured, saved, basketStore, data.products, data.pages, data.categories]); // eslint-disable-line react-hooks/exhaustive-deps
   /* the basket is kept on every change (an order placed empties it, so it is removed) */
@@ -2270,9 +2273,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
       {!design && interactive && <CartPanel catList={data.catList} onFree={quick ? undefined : setCartFree} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} basketAsked={basketAsked} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(from, ordered) => (from === "quick" ? setQuick((m) => (m ? {} : m)) : setQtyMap((m) => withoutOrdered(m, ordered)))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": `${headH}px` } as React.CSSProperties) : {}) }}>
         {acct && routed && visitor ? (
-          <Suspense fallback={<AccountLoading lang={lang} compact={compact} />}>
-            <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} slug={visitor.setup.slug} policy={returnPolicy} onTab={openAccount} onClose={closeAccount} />
-          </Suspense>
+          <AccountView tab={acct} landed={acctLanded.current} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} slug={visitor.setup.slug} policy={returnPolicy} onTab={openAccount} onClose={closeAccount} />
         ) : shownProduct ? (
           <>
           {sampleProduct && (

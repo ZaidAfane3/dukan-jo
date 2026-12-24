@@ -19,7 +19,8 @@ const store = (x: object = {}) => ({
 type Json = { "@graph": Record<string, unknown>[] };
 const props = (q: Record<string, string>) => ({ params: Promise.resolve({ slug: "gifts" }), searchParams: Promise.resolve(q) });
 const data = async (q: Record<string, string>): Promise<Json> => {
-  const body = (await StorePage(props(q))) as ReactElement<object>;
+  /* (its font's links, then the store) */
+  const body = ((await StorePage(props(q))) as ReactElement<{ children: ReactElement<object>[] }>).props.children[1];
   const page = (await (body.type as (p: object) => Promise<ReactElement<{ children: unknown[] }>>)(body.props)).props.children;
   return page.map((c) => (c as ReactElement<{ data?: Json }> | null)?.props?.data).find(Boolean)!;
 };

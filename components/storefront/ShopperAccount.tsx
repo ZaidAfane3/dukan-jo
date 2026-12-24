@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { sendChange, type SendOptions } from "../sendChange";
 import { sessionOver } from "../signedOut";
 import { forgetWords, wordsOwner } from "./keptWords";
@@ -42,6 +42,8 @@ export const ACCOUNT_WORDS = {
     menu: "قائمة الحساب",
     loading: "جارٍ التحميل…",
     hello: "أهلًا {name}",
+    net: "تعذّر الاتصال. تأكد من اتصالك وحاول مرة أخرى.",
+    retry: "حاول مرة أخرى",
   },
   en: {
     signIn: "Sign in",
@@ -55,6 +57,8 @@ export const ACCOUNT_WORDS = {
     menu: "Account menu",
     loading: "Loading…",
     hello: "Hello {name}",
+    net: "Couldn't connect. Check your connection and try again.",
+    retry: "Try again",
   },
 };
 
@@ -211,6 +215,37 @@ export const hello = (line: string, name: string) => {
 };
 /** While the account's pages are on their way */
 export const AccountLoading = ({ lang, compact }: { lang: Lang; compact: boolean }) => <div className={`${compact ? "px-4 py-16" : "px-8 py-24"} text-center text-sm opacity-60`} role="status">{ACCOUNT_WORDS[lang].loading}</div>;
+/** A page of the account whose code is loaded when it is opened. Not loaded (no connection): said in its place, with the
+    store still around it */
+export function loadedPage<P extends { lang: Lang; compact: boolean }>(load: () => Promise<ComponentType<P>>) {
+  let page: ComponentType<P> | null = null;
+  return function LoadedPage(props: P) {
+    const [Page, setPage] = useState(() => page);
+    const [failed, setFailed] = useState(false);
+    const get = useCallback(() => {
+      setFailed(false);
+      load().then(
+        (P) => {
+          page = P;
+          setPage(() => P);
+        },
+        () => setFailed(true),
+      );
+    }, []);
+    useEffect(() => {
+      if (!page) get();
+    }, [get]);
+    if (Page) return <Page {...props} />;
+    if (!failed) return <AccountLoading lang={props.lang} compact={props.compact} />;
+    const w = ACCOUNT_WORDS[props.lang];
+    return (
+      <div role="alert" className={`${props.compact ? "px-4 py-16" : "px-8 py-24"} text-center`}>
+        <p className="text-sm font-semibold">{w.net}</p>
+        <button type="button" onClick={get} className="mt-3 text-sm font-bold text-[var(--sf-primarytext,var(--sf-primary))] hover:underline">{w.retry}</button>
+      </div>
+    );
+  };
+}
 
 /* ---------------- the header's account icon and its menu ---------------- */
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useBoxErrors, useSaid, useSending } from "../useSending";
 import { isOrderStatus, statusWord, type OrderStatus, payWord } from "../orderWords";
 import { DatePicker } from "../dash/DatePicker";
@@ -17,7 +17,7 @@ import { colourName, inLang, KNOWN_CITIES } from "../safeOrder";
 import type { NoticeWay } from "../orderNoticeRules";
 import { RATING_TEXT_MAX, ratingAfter, type RatingForm } from "./ratingRules";
 import type { ReturnPolicy } from "./ReturnRequest";
-import { ACCOUNT_WORDS, AccountLoading, hello, I, MENU, meNow, notThisAccount, post, RED, refreshShopper, setMe, setOut, svg, tabWord, TINT, useShopper, useSignOut, type AccountTab, type Lang } from "./ShopperAccount";
+import { ACCOUNT_WORDS, AccountLoading, hello, I, loadedPage, MENU, meNow, notThisAccount, post, RED, refreshShopper, setMe, setOut, svg, tabWord, TINT, useShopper, useSignOut, type AccountTab, type Lang } from "./ShopperAccount";
 import { useStoreTone } from "./storeTone";
 import { useWindowFocus } from "./useWindowFocus";
 import { forgetCheckouts } from "./checkoutAttempt";
@@ -27,7 +27,7 @@ import { SHOPPER_NAME_MAX, EMAIL_MAX } from "../limits";
 /* The account's pages of ShopperAccount.tsx (AccountView), loaded when a shopper opens one */
 
 /* the return page alone, and its picture box: only for who asks for a return */
-const ReturnRequest = lazy(() => import("./ReturnRequest").then((m) => ({ default: m.ReturnRequest })));
+const ReturnRequest = loadedPage(() => import("./ReturnRequest").then((m) => m.ReturnRequest));
 
 /* (Arabic and English in step) */
 const W = {
@@ -52,7 +52,6 @@ const W = {
     codeShort: "اكتب الرمز المكوّن من 6 أرقام.",
     slow: "محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.",
     off: "تسجيل الدخول بالرمز غير متاح الآن. حاول لاحقًا.",
-    net: "تعذّر الاتصال. تأكد من اتصالك وحاول مرة أخرى.",
     /* another shopper signed in from another tab of this browser while this page was open */
     switched: "تغيّر الحساب المسجَّل في هذا المتصفح، وهذه الصفحة تعرض الآن الحساب المسجَّل حاليًا. أي تغيير لم تحفظه من قبل لم يُحفظ.",
     /* his session ended while this page was open (signed out from another tab, or it ran out) */
@@ -68,7 +67,6 @@ const W = {
     noPending: "لا توجد طلبات بانتظار الدفع",
     noPendingHint: "عندما يكون لديك طلب لم تدفعه بعد يظهر هنا مع طريقة الدفع.",
     loadFailed: "تعذّر تحميل طلباتك.",
-    retry: "حاول مرة أخرى",
     details: "تفاصيل الطلب",
     items: "المنتجات",
     qty: "الكمية",
@@ -157,7 +155,6 @@ const W = {
     codeShort: "Type the 6-digit code.",
     slow: "Too many tries. Wait a little and try again.",
     off: "Signing in with a code isn't available right now. Please try later.",
-    net: "Couldn't connect. Check your connection and try again.",
     switched: "The account signed in on this browser changed, and this page now shows the account signed in now. Any change you hadn't saved was not kept.",
     ended: "You're signed out on this browser. Sign in again to go on. Any change you hadn't saved was not kept.",
     all: "All",
@@ -171,7 +168,6 @@ const W = {
     noPending: "No orders awaiting payment",
     noPendingHint: "An order you still need to pay for shows here, with how to pay.",
     loadFailed: "Your orders couldn't be loaded.",
-    retry: "Try again",
     details: "Order details",
     items: "Products",
     qty: "Qty",
@@ -297,7 +293,7 @@ const primaryStyle: CSSProperties = { background: "var(--sf-primary)", color: "v
 
 /** The account's pages, in place of the store's content. `tab`: the page of the address; `onTab` opens another (a new
     address); `onClose` goes back to the store. `prices`: the language the store writes its amounts in. */
-export function AccountView({ tab, lang, prices, compact, slug, policy, onTab, onClose }: { tab: AccountTab; lang: Lang; prices: Lang; compact: boolean; /** this store, and its return policy: the return page */ slug: string; policy: ReturnPolicy; onTab: (t: AccountTab) => void; onClose: () => void }) {
+export function AccountView({ tab, landed, lang, prices, compact, slug, policy, onTab, onClose }: { tab: AccountTab; /** the address opened on it: the store is at its top already, and this page comes a moment after it */ landed: boolean; lang: Lang; prices: Lang; compact: boolean; /** this store, and its return policy: the return page */ slug: string; policy: ReturnPolicy; onTab: (t: AccountTab) => void; onClose: () => void }) {
   const w = W[lang];
   const who = useShopper(true);
   /* signed out (or the session ended): every page but the sign-in shows the sign-in, and goes on to that page after */
@@ -305,8 +301,10 @@ export function AccountView({ tab, lang, prices, compact, slug, policy, onTab, o
   const after = tab === "signin" ? "orders" : tab;
   const top = useRef<HTMLDivElement>(null);
   const { state: leaving, run: signOut } = useSignOut(onClose);
+  const inPlace = useRef(landed);
   useEffect(() => {
-    top.current?.scrollIntoView({ block: "start" });
+    if (!inPlace.current) top.current?.scrollIntoView({ block: "start" });
+    inPlace.current = false;
   }, [shown]);
   /* another account took his place, or he was signed out, while this page was open (he may be far down it, on a phone):
      back to the top, on the line that says so. What he had typed is gone with his page, never in the next one's form. */
@@ -326,9 +324,7 @@ export function AccountView({ tab, lang, prices, compact, slug, policy, onTab, o
         {who.switched && <div className="mx-auto max-w-2xl">{notice(w.switched)}</div>}
         {/* (an order opened by one account's sign-in never stays for the next; signed out, the form stays his own order's,
             and sending it asks for a new code: ReturnRequest onLost) */}
-        <Suspense fallback={<AccountLoading lang={lang} compact={compact} />}>
-          <ReturnRequest key={who.turn} slug={slug} lang={lang} prices={prices} compact={compact} policy={policy} onClose={onClose} />
-        </Suspense>
+        <ReturnRequest key={who.turn} slug={slug} lang={lang} prices={prices} compact={compact} policy={policy} onClose={onClose} />
       </div>
     );
   if (who.status === "unknown") return <div ref={top}><AccountLoading lang={lang} compact={compact} /></div>;
