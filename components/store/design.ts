@@ -397,7 +397,8 @@ function pagesKept(list: InfoPage[], ids: readonly number[]): Partial<DesignValu
   return taken ? { no: "address", id: String(taken.id) } : { pages: { list: cleanPages(list), saved: true } };
 }
 
-/* his page changes from the designer on the pages saved now. A page he changed that was deleted since stays deleted. */
+/* his page changes from the designer on the pages saved now. One he changed that was deleted since is changed elsewhere:
+   his words are never lost without a word. */
 function withHisPages(now: DesignValues, c: PageChanges | undefined, f: DesignAsk): Partial<DesignValues> | Not {
   if (!c) return {};
   const { put: his, gone, was = [] } = keptPageChanges({ pageChanges: c }, []) as PageChanges;
@@ -413,8 +414,12 @@ function withHisPages(now: DesignValues, c: PageChanges | undefined, f: DesignAs
       if (!page) return invalid;
       if (!there) made.push(page);
       else if (!same(unmade(there), unmade(page))) return changed("pages");
-    } else if (there) {
+    } else {
       const diff = pageDiff(saw, p);
+      if (!there) {
+        if (diff && !gone.includes(p.id)) return changed("pages");
+        continue;
+      }
       const next = diff ? putPageDiff(there, diff) : there;
       if (typeof next === "string") return next === "changed" ? changed("pages") : invalid;
       if (next !== there) out = out.map((x) => (x === there ? next : x));

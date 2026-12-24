@@ -254,10 +254,15 @@ describe("publish with his page changes", () => {
     await refused(publish({ config: LIVE, pages }), "changed", { kinds: ["pages"] });
   });
 
-  it("one deleted elsewhere stays deleted; an address another page took is said", async () => {
-    put("pages", { list: [{ ...B, address: "about" }], saved: true });
-    await did(publish({ pages: pageChanges([{ ...A, title: { en: "his", ar: "a" } }, B], [A, B]) }), ["design", "setup"]);
+  it("one deleted elsewhere: said when he changed it, nothing to say when he left it or deleted it too", async () => {
+    put("pages", { list: [B], saved: true });
+    await refused(publish({ pages: pageChanges([{ ...A, title: { en: "his", ar: "a" } }, B], [A, B]) }), "changed", { kinds: ["pages"] });
+    await did(publish({ pages: pageChanges([B], [A, B]) }), ["design", "setup"]);
     expect(value("pages").list.map((p) => p.id)).toEqual([2]);
+  });
+
+  it("an address another page took is said", async () => {
+    put("pages", { list: [{ ...B, address: "about" }], saved: true });
     const r = await ask(publish({ config: LIVE, pages: pageChanges([page(50, "new", { address: "about" })], []) }));
     expect(r).toEqual({ no: "address", id: "50" });
   });

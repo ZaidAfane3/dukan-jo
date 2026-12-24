@@ -13,6 +13,7 @@ import { load as loadPages, loadSaved as loadSavedPages, savePages, setDesignerP
 import { usePrefs } from "../Prefs";
 import { arabicUpdate, arabicView, markNeeds, NeedsTexts, needsTexts, oneSided, startingWords, TextLang, textsNow, TRANSLATE_WORDS } from "./translations";
 import { headerWithLanguage, storeOnlyLang } from "../storeEnglish";
+import { SAME_PRESS_MS } from "../sendChange";
 import { loadSetup } from "../setup";
 import { StorefrontTheme, type DesignView } from "../storefront/StorefrontTheme";
 import { dismissToast, toast, ToastHost } from "../dash/Toast";
@@ -65,7 +66,7 @@ import { noteSaved, stamp } from "../notSaved";
 import { canSendPictures, keepPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
 import { keptInBrowser, picturesReading, pictureWaitWords, tooBigToKeepMoving } from "./image";
-import { onHandOver } from "../oneTab";
+import { onHandOver, tabState } from "../oneTab";
 import { pictureSavesHeld, SAVE_REFUSED, tellNotReady, THEME_NOT_BOUGHT } from "../serverSync";
 import { StatefulButton } from "../StatefulButton";
 import { useSending } from "../useSending";
@@ -522,6 +523,8 @@ export function Designer() {
      starter template (templateMode), but it is saved to that theme on the server. */
   const [catalogTheme, setCatalogTheme] = useState<{ id: string; name: string } | null>(null);
   const [exiting, setExiting] = useState(false);
+  /* the Save on its way */
+  const sending = useRef<Promise<boolean> | null>(null);
   const [, setShowErrors] = useState(false);
   const [attn, setAttn] = useState<{ id: Problem; tab: Tab; n: number } | null>(null);
   const [flash, setFlash] = useState<"saved" | "savedExcept" | "errors" | "full" | "demo" | "theme" | "themeFail" | "empty" | null>(null);
@@ -668,8 +671,11 @@ export function Designer() {
          time comes back over it, still unsaved: what this browser kept when it could not go, else the draft's `work`. */
       const { kept, work } = kindNow("draft") ?? { kept: null, work: null };
       const base = kept && !storeIsLive() && !tryTheme ? fromBody(kept, d) : d;
-      const here = ro || tryTheme ? null : unsentWork(HERE, [work]);
-      const left = ro || tryTheme ? null : ((here?.value as DraftBody | undefined) ?? work);
+      const found = ro || tryTheme ? null : unsentWork(HERE, [work]);
+      const here = found?.value ? found : null;
+      /* (null: he threw that work away, and the server has not heard of it: see dropWork) */
+      const thrown = found?.value === null && found.v === versionNow("draft");
+      const left = ro || tryTheme || thrown ? null : ((here?.value as DraftBody | undefined) ?? work);
       const back = left?.config ? fromBody(left, base) : null;
       if (back && designText(back) !== designText(base)) {
         if (!here) workKept.isKept(designText(back));
@@ -921,11 +927,18 @@ export function Designer() {
     } else keepHere(d);
     return r;
   };
-  /* nothing differs any more (he took his changes back): nothing is left unsaved */
+  /* nothing differs any more (he took his changes back, or threw them away): nothing is left unsaved. Until the server has
+     heard so, this browser remembers it (null), or the designer would open on them again. */
   const dropWork = () => {
     dropUnsent(HERE);
     if (!kindNow("draft")?.work && !onItsWay("draft")) return;
-    void sendInTurn(() => ({ op: "drop", kind: "draft", id: "work" }), keptAfterAll).then((r) => r.result === "ok" && (madeFrom.current.draft = versionNow("draft")));
+    keepUnsent(HERE, madeFrom.current.draft, null);
+    const heard = dropOnceKept(HERE);
+    void sendInTurn(() => ({ op: "drop", kind: "draft", id: "work" }), keptAfterAll).then((r) => {
+      if (r.result !== "ok") return;
+      madeFrom.current.draft = versionNow("draft");
+      heard();
+    });
   };
   /* he lets go of his work here with it kept */
   const leftKept = (d: Draft) => {
@@ -940,7 +953,8 @@ export function Designer() {
   };
   const workKept = useWorkDraft(
     his && !elsewhere && edited && draft ? workToKeep(dirty, designText(draft), savedIsLeft.current) : null,
-    () => pictureSavesHeld() || picturesReading() || saving.state === "loading",
+    /* (nor in a tab another one took the place of: that one works on the design now) */
+    () => pictureSavesHeld() || picturesReading() || saving.state === "loading" || tabState() === "inactive",
     async () => {
       if (!dirtyNow.current && !savedIsLeft.current) return dropWork();
       if ((await keepWork()).result === "changed") await changedElsewhere("work");
@@ -1054,6 +1068,10 @@ export function Designer() {
       exitBtn.current?.focus();
     };
   }, [exiting]);
+  /* the Save on its way was kept meanwhile: nothing to ask any more (as leaveGuard.ts does) */
+  useEffect(() => {
+    if (!dirty && !leavingPage.current) setExiting(false);
+  }, [dirty]);
 
   /* An element just added is shown in the preview: it scrolls down to it (see Canvas) */
   const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
@@ -1575,7 +1593,13 @@ export function Designer() {
     toast({ key: "designer-save", title: notKept[lang][r.result], tone: "bad", duration: null, closable: true });
   };
   /* Sends the design as it is now, and gives whether it was kept. `asDraft`: the store can't open yet. */
-  const sendDesign = async (asDraft: boolean): Promise<boolean> => {
+  const sendDesign = (asDraft: boolean): Promise<boolean> => {
+    const job = sendDesignNow(asDraft);
+    if (sending.current) return job;
+    sending.current = job;
+    return job.finally(() => void (sending.current = null));
+  };
+  const sendDesignNow = async (asDraft: boolean): Promise<boolean> => {
     const d = draft;
     dismissToast("designer-save");
     /* A look of a theme he has not bought can be tried in the preview, but the store keeps only what he owns */
@@ -1771,6 +1795,12 @@ export function Designer() {
   /* the leave question's two ways out: keep (as a draft, or saved to the store) and leave, or drop the changes and leave */
   const exitSave = async () => {
     if (waitsForPicture()) return setExiting(false);
+    /* a Save is on its way already: he leaves with it, and what he did since is saved after it */
+    if (sending.current) {
+      if (!(await sending.current)) return setExiting(false);
+      await new Promise((r) => setTimeout(r, SAME_PRESS_MS));
+      if (!dirtyNow.current) return leave();
+    }
     if (!asDraft) return (await save()) ? leave() : setExiting(false);
     /* kept on the server, or at least in this browser: the designer opens on it next time */
     const ok = notReadyToOpen ? await sendDesign(true) : (await keepWork()).result === "ok" || keepHere(draft);

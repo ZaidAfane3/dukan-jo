@@ -42,13 +42,17 @@ describe("a page he edited here was changed elsewhere", () => {
     expect(titles(saved)).toEqual([["Our shop", "عن المتجر"], ["Returns", "الإرجاع"], ["Added since", "جديدة"]]);
     expect(titles(stepNow.pages as InfoPage[])[0]).toEqual(["Our story", "عن المتجر"]);
   });
-  it("nothing of his left (the same words there, or the page deleted): no pages of his own", () => {
+  it("deleted there: his Save is refused once; over the newest pages the page comes back with his words", () => {
+    const his = edited({}, named("Our shop"));
+    saved = [saved[1]];
+    expect(save(his.pages)).toBe("changed");
+    expect(save(onNewestPages(his).pages as InfoPage[])).toBe("ok");
+    expect(titles(saved)).toEqual([["Our shop", "من نحن"], ["Returns", "الإرجاع"]]);
+  });
+  it("nothing of his left (the same words there): no pages of his own", () => {
     const his = edited({}, named("Our shop"));
     saved = named("Our shop")(saved);
     expect(onNewestPages(his)).not.toHaveProperty("pages");
-    const gone = edited({}, named("Mine"));
-    saved = [saved[1]];
-    expect(onNewestPages(gone)).not.toHaveProperty("pages");
     const none = {};
     expect(onNewestPages(none)).toBe(none);
   });

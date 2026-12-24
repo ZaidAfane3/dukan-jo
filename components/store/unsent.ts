@@ -10,7 +10,8 @@ import { isObject, same } from "./item";
 
 export const UNSENT = "bastah-unsent:";
 
-/** `v`: the version of what he worked on (the draft's, or the product's as he opened it) */
+/** `v`: the version of what he worked on (the draft's, or the product's as he opened it). `value` null: he threw the work
+    of that version away, and the server has not heard of it yet. */
 export type Unsent = { v: string; value: unknown };
 
 const place = (): string | null => {
@@ -72,4 +73,4 @@ export function dropOnceKept(item: string): () => void {
 }
 
 /** Whether this account has unsent work here: a log out takes it away, so it asks first */
-export const hasUnsent = (): boolean => Object.keys(all()).length > 0;
+export const hasUnsent = (): boolean => Object.values(all()).some((x) => x.value !== null);

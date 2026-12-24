@@ -43,9 +43,12 @@ export function keptPages(kept: PageChanges | undefined): InfoPage[] | undefined
   return changes ? madeOnSaved(changes) : undefined;
 }
 /** The draft (or an Undo step) with his page changes made from the pages saved now, once he was told that they changed
-    elsewhere: a Save names the ones he saw, so one made from the older pages would be refused every time */
+    elsewhere: a Save names the ones he saw, so one made from the older pages would be refused every time. A page he
+    changed that was deleted there is one of his own now: saved over theirs, it comes back with his words. */
 export function onNewestPages<D extends WithPages>(d: D): D {
   if (!d.pages) return d;
-  const pages = madeOnSaved(changesOf(d.pages));
+  const his = changesOf(d.pages);
+  const there = new Set(loadSavedPages().map((p) => p.id));
+  const pages = madeOnSaved({ ...his, was: his.was?.filter((p) => there.has(p.id)) });
   return pages ? { ...d, pages } : withoutPages(d);
 }

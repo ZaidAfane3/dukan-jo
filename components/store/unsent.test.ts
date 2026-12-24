@@ -111,3 +111,10 @@ describe("gone", () => {
     expect(unsentWork("design")).toEqual({ v: "v2", value: WORK });
   });
 });
+
+it("work he threw away before the server heard of it: remembered, and nothing to ask about as he logs out", () => {
+  keepUnsent("design", "v1", null);
+  expect([unsentWork("design"), hasUnsent()]).toEqual([{ v: "v1", value: null }, false]);
+  dropOnceKept("design")();
+  expect(unsentWork("design")).toBeNull();
+});
