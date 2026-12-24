@@ -215,7 +215,7 @@ export const skins: Record<CartStyle, Skin> = {
     sImg: "aspect-square rounded-[10px]",
     sName: "mt-1.5 line-clamp-1 text-xs font-extrabold",
     sPrice: "text-[11px] font-bold opacity-60",
-    sPlus: "absolute -bottom-2 end-1 grid h-8 w-8 place-items-center rounded-full border-2 border-[var(--sf-text)] bg-[var(--sf-primary)] text-lg font-extrabold text-[var(--sf-on)] transition hover:-translate-y-0.5",
+    sPlus: "absolute bottom-1 end-1 grid h-8 w-8 place-items-center rounded-full border-2 border-[var(--sf-text)] bg-[var(--sf-primary)] text-lg font-extrabold text-[var(--sf-on)] transition hover:-translate-y-0.5",
     sAdd: "",
     couponBtn: "rounded-full border-2 border-[var(--sf-text)] bg-[var(--sf-primary)] text-[var(--sf-on)] shadow-[2px_2px_0_var(--sf-text)] active:translate-y-0.5 active:shadow-none",
     couponOn: "rounded-[14px] border-2 border-dashed border-[var(--sf-text)]",

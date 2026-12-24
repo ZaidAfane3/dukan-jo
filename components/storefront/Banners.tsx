@@ -259,7 +259,7 @@ export function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners
             const shape = b.shape ?? "arch";
             const arrow = ctx.lang === "ar" ? "\u2190" : "\u2192";
             const pillStyle = { background: dark, color: b.accent ? onBtn(b.accent) : hex(ink) ? onColor(ink) : "#ffffff" };
-            const pill = "mt-5 inline-flex w-fit items-center rounded-full px-5 py-2 text-sm font-bold transition hover:-translate-y-0.5";
+            const pill = "mt-5 inline-flex w-fit items-center gap-1 rounded-full px-5 py-2 text-sm font-bold transition hover:-translate-y-0.5";
             return (
               <div key={n} data-item={itemOf(b)} className={`relative flex items-center justify-between gap-4 overflow-hidden [container-type:inline-size] ${ctx.compact ? "min-h-[220px] p-5" : "min-h-[300px] p-8"}`} style={{ background: cardBg, color: ink, ...surfaceInk(ctx, cardBg), border: `2px solid ${ink}`, borderRadius: "var(--sf-r2)", gridColumn: cardMode && !ctx.compact && list.length % 2 === 1 && n === list.length - 1 ? "1 / -1" : undefined }}>
                 {(() => {

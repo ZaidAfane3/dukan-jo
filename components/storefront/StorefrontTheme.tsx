@@ -4,7 +4,7 @@ import { pageLocal } from "../pageStorage";
 import { KeyArrow, StoreMissingArt } from "../StoreMissingArt";
 import { sendChange } from "../sendChange";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { usePrefs } from "../Prefs";
+import { usePrefs, usePrefsReady } from "../Prefs";
 import { KindFailed } from "../store/words";
 import { coverUnderHeader, defaultConfig, drawerShows, drawnAt, drawnWhere, firstDrawn, homeOrder, HAS_SAVED_LIST, heroTitleFamily, hideDeadPageLinks, pageIdOf, samplePageId, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, icons, ProductImage, LogoMark, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading, freeWord } from "./parts";
@@ -205,7 +205,9 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   /* before the first paint, so a browser whose own choice differs never shows the server's language */
   const [awake, setAwake] = useState(false);
   useLayoutEffect(() => setAwake(true), []);
-  const lang = onlyLang ?? (firstLang && !awake ? firstLang : prefs.lang);
+  /* (nor before that choice is read: until then prefs.lang is only its starting value) */
+  const langRead = usePrefsReady();
+  const lang = onlyLang ?? (firstLang && !(awake && langRead) ? firstLang : prefs.lang);
   const c = copy[lang];
   const saved = useStoreData(lang, sample);
   /* For customers (never in the designer, whose panels mark such a link in red), nothing leads to a page they can't open:
@@ -1442,10 +1444,9 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
       document.removeEventListener("keydown", esc);
     };
   }, [searchOpen, searchSpotted]);
-  /* where the pressed search button sits in the header (its half of the row, and the room from it to the far side), so the
-     field opens toward the middle and never past the edge, whichever side the name and buttons are on */
+  /* where the pressed search button (by the keyboard too) sits in the header (its half of the row, and the room from it
+     to the far side), so the field opens toward the middle and never past the edge, whichever side the name and buttons are on */
   const [searchAt, setSearchAt] = useState<{ right: boolean; room: number }>({ right: true, room: 288 });
-  const measureSearch = (e: React.PointerEvent<HTMLElement>) => measureAt(e.currentTarget);
   function measureAt(el: Element) {
     const row = el.closest("header")?.getBoundingClientRect();
     const r = el.getBoundingClientRect();
@@ -1515,7 +1516,7 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
   /* the field a search icon opens: as wide as he chose (small, medium, large), never past the row */
   const popWidth = { small: 200, medium: 288, large: 420 }[config.nav.searchSize ?? "medium"];
   const searchPop = (trigger: React.ReactNode) => (
-    <span data-search-zone onPointerDownCapture={measureSearch} className="relative inline-flex shrink-0">
+    <span data-search-zone onClickCapture={(e) => measureAt(e.currentTarget)} className="relative inline-flex shrink-0">
       {trigger}
       {searchOpen && h.showSearch && (
         <span className={`absolute z-30 ${compact ? `top-full mt-2 ${searchAt.right ? "right-0" : "left-0"}` : `top-1/2 -translate-y-1/2 ${searchAt.right ? "right-full mr-2" : "left-full ml-2"}`}`} style={{ width: Math.max(160, Math.min(compact ? 256 : popWidth, searchAt.room)) }}>
@@ -2241,7 +2242,9 @@ function Store({ config: given = defaultConfig, device = "auto", interactive = t
           </button>
         </div>
       )}
-      {!design && interactive && <CartPanel catList={data.catList} onFree={quick ? undefined : setCartFree} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} basketAsked={basketAsked} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(from, ordered) => (from === "quick" ? setQuick((m) => (m ? {} : m)) : setQtyMap((m) => withoutOrdered(m, ordered)))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
+      {/* never in the loading screen: its cart asked about an order on its way, took the answer and forgot the order, so the
+          store that replaced it showed a full basket and no thank-you, and he ordered twice */}
+      {!design && interactive && !skeleton && <CartPanel catList={data.catList} onFree={quick ? undefined : setCartFree} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} basketAsked={basketAsked} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={(from, ordered) => (from === "quick" ? setQuick((m) => (m ? {} : m)) : setQtyMap((m) => withoutOrdered(m, ordered)))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} buyNowWord={config.productPage?.buyNowText?.[lang]?.trim() ?? ""} terms={cartTerms} policies={cartPolicies} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto", ...(overCover ? ({ "--sf-over": `${headH}px` } as React.CSSProperties) : {}) }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} landed={acctLanded.current} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} slug={visitor.setup.slug} policy={returnPolicy} onTab={openAccount} onClose={closeAccount} />
