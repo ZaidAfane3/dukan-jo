@@ -4,6 +4,7 @@ import { productProblems, type Product, type ProductProblem } from "@/components
 import { stockMoves } from "@/components/reportFacts";
 import { inBin } from "@/components/safeOrder";
 import { same } from "@/components/store/item";
+import type { Op } from "@/components/store/ops";
 import type { ProductFacts } from "@/components/store/products";
 import { planOf, productsWithin, type StorePlan } from "@/server/plans";
 import { keepAlertsWhenOff } from "@/server/productAlerts";
@@ -59,6 +60,15 @@ export async function productIdRule({ a, sent, rewritten }: Save, client: Client
 export async function productAhead(): Promise<ProductFacts> {
   const [alerts, colours] = await Promise.all([readSetting("product_alerts"), readSetting("product_colours")]);
   return { alertsOff: !alerts.on, coloursOff: !colours.on };
+}
+
+/** The Undo of a new product: whether an order names it since. One with no limit has nothing else that says it sold. */
+export async function productCheck(t: Tx, op: Op): Promise<null> {
+  if (op.op === "remove" && op.was) {
+    const r = await t.client.query(`SELECT 1 FROM store_orders WHERE account_id = $1 AND items @> $2::jsonb LIMIT 1`, [t.a.id, JSON.stringify([{ id: Number(op.id) }])]);
+    if (r.rowCount) t.ctx.facts.ordered = [...(t.ctx.facts.ordered ?? []), op.id];
+  }
+  return null;
 }
 
 /* what each check of the form looks at */

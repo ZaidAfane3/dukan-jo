@@ -318,6 +318,17 @@ describe.skipIf(!ok)("his products on a local Postgres", () => {
     expect(await stock(s, 2)).toEqual({ M: 5, L: 5 });
     was[1] = (await rows(s))[1];
 
+    /* sold out, then in colours: its Undo makes it sold out again, not as many as its colours had */
+    const out = await store([oud({ quantity: 0 }), shirt({ sizes: [{ name: "M", quantity: 5 }, { name: "L", quantity: 0 }], quantity: 5 })]);
+    for (const [id, colours, had] of [[1, [colour("c1", 4), colour("c2", 3)], { all: 0 }], [2, [colour("c1", { M: 2, L: 9 })], { M: 5, L: 0 }]] as const) {
+      const c = edit(await item(out, id), { colours });
+      const a = await send(out, c);
+      expect(a.status).toBe(200);
+      expect((await send(out, { op: "set", id: String(id), ...undoOf(c as unknown as ProductChange, a.body.items.products[0].value, a.body.data.moved) })).status).toBe(200);
+      expect(await stock(out, id)).toEqual(had);
+    }
+    expect(await order(out, [{ id: 1, qty: 5 }])).toBeNull();
+
     for (const [op, undo] of [
       [{ op: "set", id: MANY, ids: [1, 2], set: { hidden: true } }, { op: "set", id: MANY, ids: [1, 2], set: { hidden: false } }],
       [{ op: "bin", id: "1" }, { op: "unbin", id: "1" }],
@@ -439,8 +450,8 @@ describe.skipIf(!ok)("his products on a local Postgres", () => {
     expect([(await item(s, 3)).price, await stock(s, 3)]).toEqual([7, { c1: 5, c2: 5 }]);
     const r = await send(s, { op: "order-stock", id: "order-1001", take: true, lines: [{ at: 0, id: 3, name: "Bag", qty: 2, took: 0 }] });
     expect([r.body.data.lines[0].took, await stock(s, 3)]).toEqual([0, { c1: 5, c2: 5 }]);
-    const made = await send(s, { op: "add", id: TEMP, ...fresh({ lowAt: 9, colours: [colour("c1", 3)] }) });
-    expect(made.body.items?.products[0].value).toMatchObject({ lowAt: 3, lowBy: "whatsapp" });
+    const made = await send(s, { op: "add", id: TEMP, ...fresh({ lowAt: 9, colours: [colour("c1", 9), colour("c2", 6)] }) });
+    expect(made.body.items?.products[0].value).toMatchObject({ lowAt: 3, lowBy: "whatsapp", quantity: 15 });
   }, 60_000);
 
   it("what only the server sets is never taken from a page, nor half a group, nor a picture's data", async () => {
@@ -591,6 +602,29 @@ describe.skipIf(!ok)("his products on a local Postgres", () => {
     expect((await send(s, { op: "add", id: TEMP, ...fresh() })).body.items.products[0].id).toBe("10");
     expect((await rows(s)).map((p) => p.id)).toEqual([10, 2]);
     expect((await send(s, { op: "restore", id: "9" })).body).toMatchObject({ result: "changed", items: { products: [{ id: "9", value: null }] } });
+  }, 60_000);
+
+  it("the Undo of a new product takes none that a customer ordered since, also one with no limit", async () => {
+    const s = await store([shirt()]);
+    const other = await store([oud()]);
+    for (const x of [{ unlimited: true, quantity: 0 }, { quantity: 9 }]) {
+      const made = (await send(s, { op: "add", id: TEMP, ...fresh(x) })).body.items.products[0].value as Product;
+      /* another store's order of the same number is nothing to it */
+      await sell(other, [{ id: 1, qty: 1 }]);
+      await sell(s, [{ id: made.id, qty: 2 }]);
+      const was = undoAddOf(made);
+      expect(await send(s, { op: "remove", id: String(made.id), was })).toMatchObject({ status: 409, body: { result: "changed", items: { products: [{ id: String(made.id), value: { name: "New" } }] } } });
+      expect((await rows(s)).some((p) => p.id === made.id)).toBe(true);
+    }
+    const made = (await send(s, { op: "add", id: TEMP, ...fresh({ unlimited: true, quantity: 0 }) })).body.items.products[0].value as Product;
+    expect((await send(s, { op: "remove", id: String(made.id), was: undoAddOf(made) })).status).toBe(200);
+    expect((await rows(s)).some((p) => p.id === made.id)).toBe(false);
+  }, 60_000);
+
+  it("a categories list still saved as names alone keeps its order in the store", async () => {
+    const s = await store([oud({ categories: ["Bags"], category: "Bags" }), shirt({ categories: ["Shoes"], category: "Shoes" })], { "seen-categories": ["Shoes", "Bags"] });
+    const { publicStore } = await import("../publicStore");
+    expect(((await publicStore(s.slug)) as unknown as { categories: { en: string }[] }).categories.map((c) => c.en)).toEqual(["Shoes", "Bags"]);
   }, 60_000);
 
   it("a new category goes with its product; with no room for it the product keeps the name", async () => {

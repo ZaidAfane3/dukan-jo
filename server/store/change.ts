@@ -12,7 +12,7 @@ import { valueVersion } from "@/server/storeVersion";
 import { MAX_VALUE, tooBig, type Client } from "./rules/context";
 import { draftAhead, draftCheck } from "./rules/igDraft";
 import { pauseRules } from "./rules/live";
-import { productAhead, productKept, productRule } from "./rules/products";
+import { productAhead, productCheck, productKept, productRule } from "./rules/products";
 import { invoiceRule, storeQrRule } from "./rules/settings";
 import { MAX_TOTAL } from "./save";
 import { FILL } from "./read";
@@ -96,7 +96,7 @@ export const SERVER: { readonly [K in Kind]?: KindServer } = {
   qr: { rule: oneRule("qr", storeQrRule) },
   invoice: { rule: oneRule("invoice", invoiceRule) },
   pause: pauseRules,
-  products: { ahead: productAhead, rule: productRule, kept: productKept },
+  products: { ahead: productAhead, check: productCheck, rule: productRule, kept: productKept },
   igDraft: { ahead: draftAhead, check: draftCheck },
 };
 const each = <P extends keyof KindServer>(kinds: readonly Kind[], part: P) => [...new Set(kinds.flatMap((k) => SERVER[k]?.[part] ?? []))] as NonNullable<KindServer[P]>[];
