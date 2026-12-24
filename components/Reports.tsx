@@ -518,7 +518,7 @@ function Bars({ rows }: { rows: { label: string; value: number; shown?: string; 
                 <span className="flex min-w-0 items-center gap-2.5">
                   {row.pay ? <PaymentMark method={row.pay} name={row.label} /> : <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right">{row.label}</span>}
                 </span>
-                <span dir="ltr" className="shrink-0 text-muted">{row.shown ?? countNum(row.value)}</span>
+                <span className="shrink-0 text-muted">{row.shown ?? countNum(row.value)}</span>
               </div>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-fg/10">
                 <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${(row.value / max) * 100}%` }} />

@@ -14,7 +14,7 @@ import { loadSetup } from "./setup";
 import { LogoMark, resolveLogo } from "./storefront/parts";
 import { loadConfig } from "./storefront/storage";
 import type { LogoConfig } from "./storefront/config";
-import { rateText } from "./moneyText";
+import { moneyText, rateText } from "./moneyText";
 import { invoiceTax, sheetVat } from "./sheetVat";
 import { invoiceCarrier } from "./invoiceCarrier";
 import { dateText } from "./jordanTime";
@@ -235,7 +235,8 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
   const logo = Math.round((22 + s.logoSize * 0.5) * 1.3);
   const main = { color: s.primaryColor, fontWeight: s.primaryBold ? 700 : 400 };
   const sub = { color: s.secondaryColor, fontWeight: s.secondaryBold ? 700 : 400 };
-  const money = (n: number) => <Jod n={n} lang={s.invoiceLang} fixed curAs="span" />;
+  /* `sign`: written in the number's own piece, so it stays in front of it in Arabic too, as a minus does */
+  const money = (n: number, sign = "") => <Jod num={`${sign}${moneyText(n, { fixed: true })}`} lang={s.invoiceLang} curAs="span" />;
   const qr = s.qr && store?.url ? qrMatrix(store.url) : null;
   const thanks = s.thanksText.trim() || w.thanks;
   const h = "mb-[3px] underline decoration-1 underline-offset-[3px]";
@@ -296,7 +297,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
             <div>
               <p className={grey}>{w.shipping}</p>
               {data.carrier && <p>{w.carrier}: {data.carrier}</p>}
-              {data.weight && <p>{w.weight}: <span dir="ltr">{data.weight}</span></p>}
+              {data.weight && <p>{w.weight}: <bdi>{data.weight}</bdi></p>}
               {data.eta && <p>{w.eta}: {data.eta}</p>}
             </div>
           )}
@@ -330,14 +331,14 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
             </div>
             <span className="text-center">{it.qty}</span>
             <span className="text-center" dir="ltr">{money(it.price)}</span>
-            <span className="text-end" dir="ltr">{money(it.price * it.qty)}</span>
+            <span className="text-end">{money(it.price * it.qty)}</span>
           </div>
         ))}
 
         {s.summary && (
           <div className="mt-[10px] border-y border-divider [&>p+p]:border-t [&>p+p]:border-silver">
             <p className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.sub}</span><span dir="ltr">{money(data.subtotal)}</span></p>
-            {!data.noShip && <p className="flex justify-between px-[10px] py-[6px]" style={sub}><span>{w.ship}</span>{data.feeOpen ? <span>{feeOpenWords[s.invoiceLang].byStore}</span> : <span dir="ltr">+ {money(data.delivery)}</span>}</p>}
+            {!data.noShip && <p className="flex justify-between px-[10px] py-[6px]" style={sub}><span>{w.ship}</span>{data.feeOpen ? <span>{feeOpenWords[s.invoiceLang].byStore}</span> : <span dir="ltr">{money(data.delivery, "+")}</span>}</p>}
             {/* the order's discount, a typed code's or an automatic one's, with their names (an order only; the total is
                 already after it), so the lines add up to the total */}
             {!!data.discount && (
