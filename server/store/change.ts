@@ -149,6 +149,7 @@ export async function changeStore(a: { id: string; email: string }, at: { kind: 
   let written: { key: string; was: string | null; text: string }[] = [];
   let r: No | { status: 200; body: Record<string, unknown> };
   const { c: client, free } = await connectInLine(a.id);
+  let broken = false;
   try {
     await client.query("BEGIN");
     await shopLock(client, a.id);
@@ -240,10 +241,10 @@ export async function changeStore(a: { id: string; email: string }, at: { kind: 
     r = await inside();
     await client.query(r.status === 200 ? "COMMIT" : "ROLLBACK");
   } catch (e) {
-    await client.query("ROLLBACK").catch(() => {});
+    await client.query("ROLLBACK").catch(() => (broken = true));
     throw e;
   } finally {
-    free();
+    free(broken);
   }
   /* kept already: a problem here only leaves Diwan behind until the next save (no page shows a store with no row) */
   const done = r.status === 200;

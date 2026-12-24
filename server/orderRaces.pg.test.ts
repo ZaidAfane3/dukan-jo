@@ -302,7 +302,7 @@ describe.skipIf(!ok)("orders changed at the same moment", () => {
     await other;
     expect(got.map((r) => r.status)).toEqual(Array(60).fill(200));
     expect(await sound(s, 60)).toHaveLength(60);
-    expect(mostHeld).toBeLessThanOrEqual(2);
+    expect(mostHeld).toBeLessThanOrEqual((await import("./storeLine")).STORE_AT_ONCE);
     expect(reads).toBeGreaterThan(20);
     expect(slowest).toBeLessThan(whole / 4);
   }, 60_000);

@@ -328,20 +328,21 @@ export async function findStoreAttempt(slug: unknown, key: unknown): Promise<{ s
 }
 
 /** Runs fn in a transaction: on the client given (a caller's transaction, left open), else on a new one, waiting for it in
-    the line of the `store` whose lock fn takes (server/storeLine.ts: its link name or its account) */
-export async function inTransaction<T>(client: PoolClient | undefined, store: string, fn: (c: PoolClient) => Promise<T>): Promise<T> {
+    the line of the account whose store's lock fn takes (server/storeLine.ts) */
+export async function inTransaction<T>(client: PoolClient | undefined, accountId: string | number, fn: (c: PoolClient) => Promise<T>): Promise<T> {
   if (client) return fn(client);
-  const { c, free } = await connectInLine(store);
+  const { c, free } = await connectInLine(accountId);
+  let broken = false;
   try {
     await c.query("BEGIN");
     const out = await fn(c);
     await c.query("COMMIT");
     return out;
   } catch (e) {
-    await c.query("ROLLBACK").catch(() => {});
+    await c.query("ROLLBACK").catch(() => (broken = true));
     throw e;
   } finally {
-    free();
+    free(broken);
   }
 }
 
@@ -349,8 +350,8 @@ export async function inTransaction<T>(client: PoolClient | undefined, store: st
     email, contact, city, address, note, fulfil, pay }, coupon?, expect?, attempt?, cart?, lang? } where `expect` is the total the customer was shown:
     when the store's prices or terms changed since, nothing is placed and the cart is answered again; `attempt` is the
     checkout's own key (see above); `cart` is the key of the basket the cart keeps on the server (server/storeCarts.ts); `lang` the language the customer shops in ("ar" / "en", his order emails' language). `client`: run inside that open transaction (for tests); otherwise the order has its
-    own. */
-export async function placeStoreOrder(slug: unknown, body: Record<string, unknown>, client?: PoolClient): Promise<PlaceResult> {
+    own. `account`: the store's, when the caller has found it already. */
+export async function placeStoreOrder(slug: unknown, body: Record<string, unknown>, client?: PoolClient, account?: string): Promise<PlaceResult> {
   const lines = Array.isArray(body.lines) ? body.lines : null;
   if (!lines || lines.length === 0 || lines.length > ORDER_LIMITS.lines) return { status: 400, body: { result: "invalid", fields: ["lines"] } };
   const customer = isObj(body.customer) ? body.customer : {};
@@ -365,10 +366,13 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
      waits on a failure there (its account is linked at the next start) */
   await shopperReady().catch(() => {});
 
+  const store = client ? "" : (account ?? (await findShop(await db(), slug))?.account_id);
+  if (store === undefined) return { status: 404, body: { result: "none" } };
+
   /* the owner's email about the order: sent once the order is committed (on a caller's client, the caller's COMMIT
      comes later, so no email from here) */
   const after: { notice?: () => void; received?: () => void; free?: () => void } = {};
-  const placed = await inTransaction(client, `link:${String(slug).toLowerCase()}`, async (c): Promise<PlaceResult> => {
+  const placed = await inTransaction(client, store, async (c): Promise<PlaceResult> => {
     const found = await findShop(c, slug);
     if (!found) return { status: 404, body: { result: "none" } };
     /* one order at a time per shop: the stock read below is the stock this order takes from */
@@ -867,7 +871,7 @@ export async function archiveStoreOrders(accountId: string, ids: unknown, archiv
   if (!list.every((x) => /^\d{1,18}$/.test(x))) return { result: "invalid" };
   const a = await storeArchive(accountId);
   if (!a.on) return { result: "off" };
-  const done = await inTransaction(undefined, String(accountId), async (c): Promise<{ moved: number; open: string[] } | null> => {
+  const done = await inTransaction(undefined, accountId, async (c): Promise<{ moved: number; open: string[] } | null> => {
     const { rows } = await c.query(`SELECT id, status FROM store_orders WHERE account_id = $1 AND id = ANY($2::bigint[]) FOR UPDATE`, [accountId, list]);
     if (rows.length !== list.length) return null;
     const ids = (can: boolean) => rows.filter((r: { status: string }) => archivable(r.status) === can).map((r: { id: unknown }) => String(r.id));
@@ -1145,7 +1149,7 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
   const alerts: StockAlert[] = [];
   /* the status the order had: a step's email goes to the customer only when the status really changed */
   const was: StatusWas = { status: "" };
-  const done = await inTransaction(undefined, String(accountId), async (c): Promise<StatusResult> => {
+  const done = await inTransaction(undefined, accountId, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
     const r = await changeStatusIn(c, accountId, serverId, status as StatusKey, { from, alerts, was });
     /* his products or his discounts' uses changed: the number of it last, as every other change of the store waits for it */
@@ -1225,7 +1229,7 @@ export async function confirmStoreOrderPayment(accountId: string, serverId: stri
   if (!/^\d{1,18}$/.test(serverId)) return { result: "none" };
   const alerts: StockAlert[] = [];
   let freeUsed: FreeNotice[] = [];
-  const done = await inTransaction(undefined, String(accountId), async (c): Promise<StatusResult> => {
+  const done = await inTransaction(undefined, accountId, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
     const cur = await c.query(`SELECT number, status, items, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
     const o = cur.rows[0] as { number: number; status: string; items: unknown; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;

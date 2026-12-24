@@ -102,7 +102,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     }
     let r: PlaceResult | null = null;
     try {
-      r = await placeStoreOrder(p.slug, body);
+      r = await placeStoreOrder(p.slug, body, undefined, shop);
       if (r.status === 200) await nameFromOwnOrder(req, shop, r.body.order.number);
       return answer(r.body, r.status);
     } finally {
