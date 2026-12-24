@@ -108,9 +108,18 @@ vi.mock("./store/memory", async (real) => {
     if (!mem.others.has(k)) mem.others.set(k, readKind(k as "draft", null));
     return mem.others.get(k);
   };
+  /* one object until its value changes, as memory.ts gives it */
+  const slots = new Map<string, { value: unknown }>();
+  const slotOf = (k: string) => {
+    const read = k !== "design" || !!mem.design;
+    const value = read ? other(k) : unread;
+    if (slots.get(k)?.value !== value) slots.set(k, { state: read ? "ready" : "loading", value, shown: value, going: null } as { value: unknown });
+    return slots.get(k);
+  };
+  const unread = { config: null };
   return {
     ...(await real<object>()),
-    useKind: (k: string) => (k === "setup" ? mem.slot : k === "design" && !mem.design ? { state: "loading", value: { config: null }, going: null } : { state: "ready", value: other(k), going: null }),
+    useKind: (k: string) => (k === "setup" ? mem.slot : slotOf(k)),
     kindNow: (k: string) => (k === "setup" ? (mem.slot.state === "ready" ? mem.slot.value : null) : other(k)),
     reload: async (kinds: string[]) => void mem.asked.push(...kinds),
     ready: async () => mem.slot.state === "ready",

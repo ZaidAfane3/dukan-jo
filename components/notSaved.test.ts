@@ -136,14 +136,12 @@ describe("the note of a save the server refused", () => {
     expect(gone).toEqual(["too-big"]);
   });
 
-  it("over his plan: stays while the video is held back, goes once it is let in", async () => {
-    const video = { kind: "video", media: `/media/${"a".repeat(24)}` };
-    const none = { kind: "none", media: "" };
-    await save("seen-storefront", { pageBackground: video, tone: "a" }, { body: { result: "ok", planHeld: { backgroundVideo: true }, rewritten: { "seen-storefront": JSON.stringify({ pageBackground: none, tone: "a" }) } } });
-    expect(said).toEqual(["plan-video"]);
-    await save("seen-storefront", { pageBackground: none, tone: "b" });
+  it("a background video his plan has not: goes once a design of his is saved", async () => {
+    const { noteSaved, noteShown, stamp } = await import("./notSaved");
+    noteShown("plan-video");
+    await save("seen-example", { a: 3 });
     expect(gone).toEqual([]);
-    await save("seen-storefront", { pageBackground: video, tone: "b" });
+    noteSaved("seen-storefront", "{}", stamp());
     expect(gone).toEqual(["plan-video"]);
   });
 
