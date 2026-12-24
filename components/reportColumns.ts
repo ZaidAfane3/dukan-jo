@@ -115,8 +115,6 @@ export function* rowOrdersSteps(x: Pick<Ctx, "orders" | "period">): Steps<Report
   }
   return out;
 }
-/** The same, all at once */
-export const rowOrders = (x: Pick<Ctx, "orders" | "period">): ReportOrder[][] => atOnce(rowOrdersSteps(x));
 
 /* every moment an order counts at: placed, became a sale, each later refund or sale again, each return */
 const momentsOf = (o: ReportOrder): number[] => [o.created, ...saleEntries(o).map((e) => e.at), ...partsOf(o).map((p) => p.at)];
@@ -147,7 +145,7 @@ function* viewOf(orders: ReportOrder[]): Steps<OrdersView> {
   return view;
 }
 
-/** The orders the figures and files of `span` are made of, in the same order: those with a moment in it (rowOrders'
+/** The orders the figures and files of `span` are made of, in the same order: those with a moment in it (rowOrdersSteps'
     rule), and every earlier purchase of the customers who bought in it (their first purchase ever: customerTotals) */
 export function* ordersIn(orders: ReportOrder[], span: Span): Steps<ReportOrder[]> {
   const { list } = yield* viewOf(orders);
