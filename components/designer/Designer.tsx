@@ -47,7 +47,6 @@ import { kindNow, onItsWay, reload as reloadKinds, send, setItem, useKind, versi
 import { STEP } from "../store/setup";
 import { dropOnceKept, dropUnsent, keepUnsent, unsentWork } from "../store/unsent";
 import { KindFailed, notKept } from "../store/words";
-import { useProductStep } from "../useProductStep";
 import type { Design } from "../storefront/sections";
 
 /* What can stop a save. The last five live in the footer (its contact form, and its social accounts). */
@@ -615,7 +614,6 @@ export function Designer() {
 
   usePageTitle(`${brandName(lang)} | ${t.title}`);
 
-  useProductStep();
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     /* the starter template is staff work (checked below and by the server), never locked by the platform tour */

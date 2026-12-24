@@ -145,8 +145,8 @@ export const LISTS: { readonly [K in ListKind]: ListRule<Lists[K]> } = {
     refuse them */
 export const SOON: readonly Kind[] = [];
 /** The server's own: no kind, refused by the whole save, never sent to a page. The last order number and the last product id
-    given; the record of the orders deleted, which an older page kept and Bastah has in a table (server/store/ownOrders.ts). */
-export const SERVER_KEYS: readonly string[] = [ORDER_NUMBER_KEY, PRODUCT_LAST_ID, "seen-orders-deleted"];
+    given. */
+export const SERVER_KEYS: readonly string[] = [ORDER_NUMBER_KEY, PRODUCT_LAST_ID];
 
 export const KIND_NAMES = Object.keys(KINDS) as OneKind[];
 const LIST_NAMES = Object.keys(LISTS) as ListKind[];

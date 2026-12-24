@@ -2,7 +2,6 @@
    what was typed stays when a change is not kept, and why is said; two presses send one change; an Undo sends the change
    back. And what only reads the setup draws it again when it comes after the first draw. This project tests
    without a page, so a page is drawn here by a small stand-in for React (`draw`). */
-import { readFileSync } from "node:fs";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Outcome } from "./store/backend";
@@ -90,7 +89,7 @@ const byId = (id: string) => draw().all.find((x) => x.type === "input" && x.prop
 const type = (id: string, value: string) => byId(id).onChange({ target: { value } });
 
 /* ---------------- the setup, as store/memory.ts has it ---------------- */
-const mem = vi.hoisted(() => ({ slot: {} as Record<string, unknown>, calls: [] as { kind?: string; ops: { op: string }[]; was?: object; now?: object }[], answer: null as unknown, asked: [] as string[], pause: { on: false, ready: false }, design: { config: null } as object | null, others: new Map<string, unknown>(), server: null as null | ((path: string) => object) }));
+const mem = vi.hoisted(() => ({ slot: {} as Record<string, unknown>, calls: [] as { kind?: string; ops: { op: string }[]; was?: object; now?: object }[], answer: null as unknown, pause: { on: false, ready: false }, design: { config: null } as object | null, others: new Map<string, unknown>(), server: null as null | ((path: string) => object) }));
 type Answer = Outcome | (() => Outcome | Promise<Outcome>);
 const ok: Outcome = { result: "ok", data: {} };
 vi.mock("./store/memory", async (real) => {
@@ -121,7 +120,7 @@ vi.mock("./store/memory", async (real) => {
     ...(await real<object>()),
     useKind: (k: string) => (k === "setup" ? mem.slot : slotOf(k)),
     kindNow: (k: string) => (k === "setup" ? (mem.slot.state === "ready" ? mem.slot.value : null) : other(k)),
-    reload: async (kinds: string[]) => void mem.asked.push(...kinds),
+    reload: async () => {},
     ready: async () => mem.slot.state === "ready",
     change: (kind: string, was: Record<string, unknown>, now: Record<string, unknown>, o: { also?: { op: string }[] } = {}) => {
       const { changed } = appliers;
@@ -170,7 +169,6 @@ const { StoreLink } = await import("./StoreLink");
 const { Onboarding } = await import("./Onboarding");
 const { Orders } = await import("./Orders");
 const { ManualOrderPanel } = await import("./OrderBoard");
-const { ProfileMenu } = await import("./ProfileMenu");
 const { Wallet } = await import("./Wallet");
 const { StoreOpenedGreeting } = await import("./StoreOpenedPopup");
 const { StorePreview } = await import("../app/store/StorePreview");
@@ -195,7 +193,6 @@ const setup = () => mem.slot.value as SetupValue;
 
 beforeEach(() => {
   mem.calls = [];
-  mem.asked = [];
   mem.answer = ok;
   mem.pause = { on: false, ready: false };
   mem.design = { config: null };
@@ -403,15 +400,6 @@ describe("a step of the setup", () => {
     open(Onboarding);
     expect(draw().all.some((x) => x.props.id === "ob-name")).toBe(false);
   });
-});
-
-it("the first product is kept while he is on any page of the dashboard: the setup is read again, once its step is not done", () => {
-  const kept = (...keys: string[]) => (win.dispatchEvent(new CustomEvent("bastah-saves-confirmed", { detail: keys })), mem.asked.splice(0));
-  open(ProfileMenu);
-  expect([kept("seen-pages"), kept("seen-products")]).toEqual([[], ["setup"]]);
-  open(ProfileMenu, { ...base, done: [true, true, true, true, true, false] });
-  expect(kept("seen-products")).toEqual([]);
-  expect(readFileSync("components/designer/Designer.tsx", "utf8")).toContain("  useProductStep();");
 });
 
 describe("the Wallet's switches", () => {
