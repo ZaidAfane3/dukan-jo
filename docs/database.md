@@ -43,7 +43,7 @@ docker compose up -d
 
 | Table | What it holds |
 | --- | --- |
-| `accounts` | Email (unique), name, mobile (unique, `+9627XXXXXXXX`), the password hash (scrypt, salted), created date. |
+| `accounts` | Email (unique), name, mobile (unique, `+9627XXXXXXXX`), the password hash (scrypt, salted), created date; and how far the welcome guide got and that it ended (`guide_step`, `guide_end`, `guide_ended_at`), so it opens by itself once. |
 | `sessions` | Sign-ins. The browser holds a random token in an http-only cookie (`bastah-session`); the table keeps only its SHA-256. Lasts 60 days and is renewed while it is used. |
 | `store_data` | Everything a store saves, one row per key (`seen-setup`, `seen-themes`, the store design, products, orders...). |
 

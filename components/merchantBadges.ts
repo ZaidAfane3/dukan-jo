@@ -5,6 +5,7 @@ import { merchantCall } from "./merchantApi";
 import { onAccountChange } from "./accountChange";
 import { serverMode } from "./notifications";
 import { signedInAs } from "./demoSandbox";
+import { guideOn } from "./welcomeGuideState";
 
 /* The red numbers of the merchant dashboard (server/merchantBadges.ts says what counts): beside Orders, Abandoned carts
    and Customer notifications in the side menu, and the bell's (DashboardBar.tsx). Kept on the server per account, so his phone
@@ -117,7 +118,8 @@ export function useMerchantBadges(path: string | null) {
   const here = tabOf(path);
   useLayoutEffect(() => {
     stopped = false;
-    if (here) badgeSeen(here);
+    /* (a page the welcome guide opened is not him opening it, also when that page is loaded again) */
+    if (here && !guideOn()) badgeSeen(here);
     else loadBadges();
   }, [path, here]);
   const seen = useCallback((tab: MerchantBadgeTab) => badgeSeen(tab), []);

@@ -35,6 +35,8 @@ const DIRECT: Record<string, string> = {
   "components/loadFailScript.ts": "the language, and a page reloaded once",
   "app/layout.tsx": "the language, before the page shows",
   "app/[slug]/page.tsx": "the language, before the page shows",
+  "components/welcomeGuideState.ts": "that an account's welcome guide ended or is running, never in the tour",
+  "components/WelcomeGuideStart.tsx": "that it asked already in this tab, never in the tour",
   "components/DashboardBar.tsx": "takes away an old setting",
   "components/catalog.ts": "the theme store's list, the same for all",
   "components/platformPublic.ts": "Bastah's own settings, the same for all",

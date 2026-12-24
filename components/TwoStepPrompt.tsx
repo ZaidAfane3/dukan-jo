@@ -13,6 +13,7 @@ import { merchantCall, onServer } from "./merchantApi";
 import { pageTab } from "./pageStorage";
 import { LangSwitch, usePrefs } from "./Prefs";
 import { BastahLogo } from "./BastahLogo";
+import { guideOn } from "./welcomeGuideState";
 import "./twoStep.css";
 
 /* Right after signing up or in (accounts.ts marks the tab with TWO_STEP_ASK; signing in with a 2-step code does not), a
@@ -248,7 +249,8 @@ export function TwoStepPrompt() {
     if (mark !== "1" && mark !== "off") return;
     if (!mayAsk(path)) return;
     if (heardAboutPending()) return;
-    if (popupSlot.open) return;
+    /* (the welcome guide is open: the mark stays, so it is asked on a page that opens after it) */
+    if (popupSlot.open || guideOn()) return;
     popupSlot.open = true;
     const h = holds.current;
     h.on = true;

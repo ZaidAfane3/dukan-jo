@@ -10,6 +10,7 @@ import { usePrefs, usePrefsReady } from "./Prefs";
 import { OtherDeviceScreen } from "./OtherDeviceScreen";
 import { OtherTabScreen } from "./OtherTabScreen";
 import { SaveNotice } from "./SaveNotice";
+import { WelcomeGuide } from "./WelcomeGuide";
 
 const words = {
   en: { create: "Create your own store", end: "End the tour" },
@@ -146,8 +147,8 @@ export function DemoBoot() {
   if (staff) return null;
   /* a signed-in store: a change the server refused for good is said, on every page (the tour saves nothing) */
   /* ...and when another tab of the account is the active one, the screen that says so (oneTab.ts), or signed out by
-     another device, the one that says that */
-  if (!on || site) return <><SaveNotice /><OtherTabScreen /><OtherDeviceScreen /></>;
+     another device, the one that says that. The welcome guide is here too: it stays while its pages change */
+  if (!on || site) return <><SaveNotice /><WelcomeGuide /><OtherTabScreen /><OtherDeviceScreen /></>;
   return (
     <div role="status" data-undo-avoid className={`demo-pill dash fixed ${inDesigner ? "bottom-20" : "bottom-4"} start-1/2 z-[70] flex w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-2xl bg-brand-dark px-4 py-2.5 text-white shadow-2xl ring-1 ring-white/15 rtl:translate-x-1/2`}>
       <div className="flex gap-2">

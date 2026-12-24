@@ -8,11 +8,13 @@ import { UNSENT } from "./store/unsent";
    What is the account's in this browser:
    - the "bastah-<name>:<email>" keys in localStorage: the work he made and could not send (store/unsent.ts), the support
      ticket drafts (ticketDrafts.ts), the "Use here" message between tabs (oneTab.ts), when this browser first saw the
-     account (TwoStepPrompt.tsx), that "How did you hear about Bastah?" is settled for it (HeardAbout.tsx);
+     account (TwoStepPrompt.tsx), that "How did you hear about Bastah?" is settled for it (HeardAbout.tsx), that its
+     welcome guide ended (welcomeGuideState.ts);
    - "acct:..." keys there: the copy of a store that pages kept before 24 Dec 2026;
    - in this tab (sessionStorage): the sends held for "Undo" ("<key>:<email>", heldSend.tsx), that this tab asks no more
-     how it heard about Bastah ("bastah-heard-checked:<email>", HeardAbout.tsx), and the tab's own notes
-     of the account below (its profile, the 2-step ask, the bell and ticket lists of this tab).
+     how it heard about Bastah ("bastah-heard-checked:<email>", HeardAbout.tsx), that its welcome guide is running here
+     ("bastah-guide-step:<email>"), and the tab's own notes of the account below (its profile, the 2-step ask, the bell
+     and ticket lists of this tab).
    The language, the theme and the other device preferences are nobody's, and stay. So do Bastah's own copies (the
    theme catalog, the platform settings, the starter design) and the tab lease's id (the lease cookies themselves go
    with the account, oneTab.ts releaseTab). */
@@ -31,11 +33,13 @@ const TAB_NOTES = [
 ];
 
 const DRAFTS = "bastah-ticket-drafts:";
+/* that he finished or skipped the welcome guide, until the server has it ("1": it has) */
+const GUIDE = "bastah-guide-done:";
 
 /* the "bastah-<name>:<email>" keys (see the list at the top) */
-const NAMED = [DRAFTS, "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:", UNSENT];
+const NAMED = [DRAFTS, "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:", GUIDE, UNSENT];
 /* the same in this tab (sessionStorage) */
-const TAB_NAMED = ["bastah-heard-checked:"];
+const TAB_NAMED = ["bastah-heard-checked:", "bastah-guide-step:"];
 /* the sends held for Undo (heldSend.tsx keepDraft): a new ticket, a bug report or idea, a reply on a ticket */
 const HELD = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
 
@@ -56,12 +60,12 @@ const ownKey = (k: string, email: string) => k.startsWith("acct:") || (k.startsW
 const heldDraft = (k: string, email: string) => HELD.some((p) => p.test(k)) && k.endsWith(`:${email}`);
 
 /** Removes from this browser everything kept for `email`. `keepUnsent`: the account was signed out without choosing to
-    (its session was replaced by another device, ran out, or the store was suspended): only the work and the ticket words it
-    has not sent (drafts, sends held for Undo) stay, for its next sign-in here. */
+    (its session was replaced by another device, ran out, or the store was suspended): only the work, the ticket words
+    (drafts, sends held for Undo) and the end of the welcome guide it has not sent stay, for its next sign-in here. */
 export function forgetAccount(email: string, o: { keepUnsent: boolean }) {
   if (!email) return;
-  const keep = o.keepUnsent ? [UNSENT + email, DRAFTS + email] : [];
-  storedKeys("local").forEach((k) => ownKey(k, email) && !keep.includes(k) && unstore("local", k));
+  const unsent = (k: string) => k === UNSENT + email || k === DRAFTS + email || (k === GUIDE + email && areaOf("local").getItem(k) !== "1");
+  storedKeys("local").forEach((k) => ownKey(k, email) && !(o.keepUnsent && unsent(k)) && unstore("local", k));
   storedKeys("session").forEach((k) => {
     if (TAB_NOTES.includes(k) || TAB_NAMED.some((p) => k === p + email) || (!o.keepUnsent && heldDraft(k, email))) unstore("session", k);
   });

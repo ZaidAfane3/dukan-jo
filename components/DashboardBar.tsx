@@ -40,6 +40,8 @@ import { PROOF_LINK } from "./ReadyToSell";
 import { RevealAdded } from "./RevealAdded";
 import { HeardAbout } from "./HeardAbout";
 import { TwoStepPrompt } from "./TwoStepPrompt";
+import { useGuide } from "./welcomeGuideState";
+import { WelcomeGuideStart } from "./WelcomeGuideStart";
 import { UndoToast } from "./UndoToast";
 import { Badge, newWords } from "./Badge";
 import { bellSeen as markBellSeen, countFor, tabOf, useMerchantBadges } from "./merchantBadges";
@@ -600,8 +602,9 @@ export function DashboardBar({
   }, []);
 
   /* the red numbers: what is new on Orders, Abandoned carts and Customer notifications since he last opened them, and the bell's
-     moment (merchantBadges.ts). Opening one of those pages clears its number. */
-  const { counts, bellSeen: seenAt, seen } = useMerchantBadges(pathname);
+     moment (merchantBadges.ts). Opening one of those pages clears its number, but not when the welcome guide opened it. */
+  const guided = !!useGuide();
+  const { counts, bellSeen: seenAt, seen } = useMerchantBadges(guided ? null : pathname);
   const allNew = Object.values(counts).reduce((a, b) => a + (b || 0), 0);
   const sep = ar ? "، " : ", ";
 
@@ -646,7 +649,7 @@ export function DashboardBar({
             const isOn = hasSub ? parentOf === e.key : e.href === pathname || (!!e.section && e.section === active && !parentOf && !e.sub);
             const total = e.sub ? e.sub.reduce((sum, x) => sum + countFor(counts, x.href), 0) : countFor(counts, e.href);
             return (
-              <div key={e.key} data-side-item>
+              <div key={e.key} data-side-item data-guide={e.key}>
                 {hasSub ? (
                   <button
                     type="button"
@@ -733,7 +736,7 @@ export function DashboardBar({
             fold button on the far side of its own row (closing the drawer on a phone) */}
         <div className="dk-side-foot">
           {menuFoot(lang).map((e) => (
-            <Link key={e.key} href={e.href} title={e.label} onClick={() => setMobileOpen(false)} aria-current={active === e.section ? "page" : undefined} className={`dk-nav${active === e.section ? " on" : ""}`}>
+            <Link key={e.key} data-guide={e.key} href={e.href} title={e.label} onClick={() => setMobileOpen(false)} aria-current={active === e.section ? "page" : undefined} className={`dk-nav${active === e.section ? " on" : ""}`}>
               {e.icon}
               <span className="dk-nav-label min-w-0 flex-1 truncate">{e.label}</span>
             </Link>
@@ -767,7 +770,7 @@ export function DashboardBar({
       <header data-dash-header className="dk-top sticky top-0 z-[35]">
         <div className="flex min-h-[62px] flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 md:flex-nowrap md:px-7">
           {/* the menu is hidden behind this button on a small screen: it carries the red number of everything new in it */}
-          <button type="button" onClick={() => setMobileOpen(true)} aria-label={allNew ? sb.open + sep + newWords(allNew, lang) : sb.open} className="dk-ibtn lg:hidden">
+          <button type="button" data-guide="menu" onClick={() => setMobileOpen(true)} aria-label={allNew ? sb.open + sep + newWords(allNew, lang) : sb.open} className="dk-ibtn lg:hidden">
             {icons.menu}
             <Badge n={allNew} corner ring="ring-white" />
           </button>
@@ -807,6 +810,8 @@ export function DashboardBar({
           a page opens and never over something already started. It takes the tab's pop-up place first, before the two
           below (TwoStepPrompt.tsx) */}
       <TwoStepPrompt />
+      {/* the welcome guide, by itself once in an account's life, when those two are over (WelcomeGuideStart.tsx) */}
+      <WelcomeGuideStart />
       {/* Bastah's pop-ups (Diwan: /diwan/popups): every merchant page draws this bar, so a pop-up for "any page" can show on
           any of them, and one for the home page on /dashboard */}
       <MerchantPopup />

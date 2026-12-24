@@ -75,6 +75,7 @@ reads; Checks = zod schema first, or the route's own checks only. Generated from
 | `/api/account/email` | GET, POST | merchant, own data | yes | own + account ceiling | JSON max 1_000 B | - | own |
 | `/api/account/heard-about` | GET, POST | merchant, own data | yes | own + account ceiling | JSON max 2_000 B | - | own |
 | `/api/account/password` | POST | merchant, own data | yes | own | JSON max 2_000 B | cookie | own |
+| `/api/account/welcome-guide` | GET, POST | merchant, own data | yes | own + account ceiling | JSON max 200 B | - | own |
 | `/api/account` | GET, PUT | merchant, own data | yes | own + account ceiling | JSON max 4_000 B | - | own |
 | `/api/auth/login` | POST | anyone | yes | own | JSON max 2_000 B | cookie | zod + own |
 | `/api/auth/logout` | POST | merchant, own data | yes | - | - | - | own |
