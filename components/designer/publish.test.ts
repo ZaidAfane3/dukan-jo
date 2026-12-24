@@ -3,14 +3,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const files = new Map<string, Blob>();
-const place = { here: true, server: true };
+const place = { server: true };
 vi.mock("../merchantApi", async (real) => ({ ...(await real<typeof import("../merchantApi")>()), onServer: () => place.server }));
 vi.mock("../demoSandbox", async (real) => ({ ...(await real<typeof import("../demoSandbox")>()), demoActive: () => false, signedInAs: () => "a@b.co" }));
 vi.mock("../storefront/mediaStore", async (real) => ({
   ...(await real<typeof import("../storefront/mediaStore")>()),
   getMedia: async (id: string) => files.get(id),
-  markMedia: async () => {},
-  mediaHere: async (id: string) => (files.has(id) ? "here" : place.here ? "gone" : "elsewhere"),
+  mediaGone: async (id: string) => !files.has(id),
 }));
 vi.mock("../safe", async (real) => ({ ...(await real<typeof import("../safe")>()), checkImage: async () => ({ kind: "mp4", w: 0, h: 0, animated: false }) }));
 const { identityChange, identityFromDraft, identityKeptHere, setupIdentity } = await import("./keptIdentity");
@@ -75,7 +74,7 @@ describe("a new page background", () => {
   let upload: () => Response;
   const answer = (body: object, status = 200) => () => new Response(JSON.stringify(body), { status });
   beforeEach(() => {
-    Object.assign(place, { here: true, server: true });
+    place.server = true;
     vi.stubGlobal("window", { dispatchEvent: () => true, location: { pathname: "/design", search: "" }, localStorage: {}, sessionStorage: {}, setTimeout, clearTimeout });
     vi.stubGlobal("fetch", async () => upload());
   });

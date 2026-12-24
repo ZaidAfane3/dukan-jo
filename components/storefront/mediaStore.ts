@@ -8,8 +8,7 @@ import { isMediaUrl } from "../safe";
 
    Today this is where the page background waits while it is being cut, and where it stays for a store that is not on
    the server (signed out, the tour). A signed-in store keeps it on Bastah's server instead, and the design names it by
-   its address ("/media/<id>", see components/media.ts); a background kept here before that is sent there the next
-   time the store is opened (serverSync.ts resendOldPictures). useMediaUrl shows both. */
+   its address ("/media/<id>", see components/media.ts sendBackground). useMediaUrl shows both. */
 
 const DB = "dukkan-media";  /* kept through the Bastah rename (legacyNames.ts): a new name would be a new, empty database in every browser */
 const STORE = "media";
@@ -36,46 +35,29 @@ function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<
   );
 }
 
-/* A background's file has a small mark beside it, in this same store (so both go together, whoever is signed in): that
-   this browser held the file, and whether it is done with (Bastah's server has it, or refused it for good) */
-const markOf = (id: string) => `mark:${id}`;
-type Mark = { done: boolean };
-
 export const putMedia = (id: string, blob: Blob) =>
-  run("readwrite", (s) => {
-    if (id.startsWith("bg-")) s.put({ done: false } satisfies Mark, markOf(id));
-    return s.put(blob, id);
-  })
+  run("readwrite", (s) => s.put(blob, id))
     .then(() => true)
     .catch(() => false);
-/** Says whether a background's file is done with here: until then it is the only copy there is */
-export const markMedia = (id: string, done: boolean) => run("readwrite", (s) => s.put({ done } satisfies Mark, markOf(id))).then(() => {}, () => {});
 export const getMedia = (id: string) => run<Blob | undefined>("readonly", (s) => s.get(id) as IDBRequest<Blob | undefined>).catch(() => undefined);
-export type MediaPlace = "here" | "gone" | "elsewhere" | "unknown";
-/** Where a file a design names is: here; "gone" (this browser held it once); "elsewhere" (it never did: he chose it on
-    another device, which has not sent it yet); "unknown" when the browser's storage could not be read */
-export const mediaHere = (id: string): Promise<MediaPlace> =>
-  Promise.all([run<number>("readonly", (s) => s.count(id)), run<number>("readonly", (s) => s.count(markOf(id)))])
-    .then(([file, mark]): MediaPlace => (file ? "here" : mark ? "gone" : "elsewhere"))
-    .catch(() => "unknown" as const);
+/** Whether a background's file is not here any more; false when the browser's storage could not be read */
+export const mediaGone = (id: string): Promise<boolean> => run<number>("readonly", (s) => s.count(id)).then((n) => !n, () => false);
 export const deleteMedia = (id: string) => run("readwrite", (s) => s.delete(id)).catch(() => undefined);
 
 /* ---------------- background files no design names any more ----------------
    A background replaced or removed keeps its file here, as the designer's Undo can bring it back. The files are cleared
    when a designer opens, only while no other tab of this browser has one open (each holds DESIGNERS while it is, so no
    Undo history is left that names one), and only those older than a day that nothing kept in this browser names: the
-   designs, drafts and saved themes of every account, the tour's too. One the server never got waits 60 days instead:
-   after a log out nothing here names it, though the store's design still does. A browser without locks clears nothing. */
+   designs, drafts, saved themes and unsaved work of every account, the tour's too. A browser without locks clears
+   nothing. */
 const DESIGNERS = "bastah-designer-files";
 const LEFT_OVER_MS = 24 * 60 * 60_000;
-const NEVER_SENT_MS = 60 * LEFT_OVER_MS;
 
-/** The files among `ids` to clear: a background's ("bg-" and when it was chosen), old enough, named nowhere in `texts`.
-    `done`: the ones the server has (or refused) */
-export function leftOverFiles(ids: string[], texts: string[], now: number, done: ReadonlySet<string>): string[] {
+/** The files among `ids` to clear: a background's ("bg-" and when it was chosen), old enough, named nowhere in `texts` */
+export function leftOverFiles(ids: string[], texts: string[], now: number): string[] {
   return ids.filter((id) => {
     const at = /^bg-[0-9a-z]{9,}$/.test(id) ? parseInt(id.slice(3, 11), 36) : NaN;
-    return now - at > (done.has(id) ? LEFT_OVER_MS : NEVER_SENT_MS) && !texts.some((t) => t.includes(id));
+    return now - at > LEFT_OVER_MS && !texts.some((t) => t.includes(id));
   });
 }
 
@@ -84,9 +66,7 @@ async function clearLeftOver() {
   /* read by its entries: getItem gives only the signed-in account's own (demoSandbox.ts) */
   for (const s of [window.localStorage, window.sessionStorage]) for (const [, v] of Object.entries(s)) texts.push(String(v));
   const ids = (await run<IDBValidKey[]>("readonly", (s) => s.getAllKeys())).filter((k): k is string => typeof k === "string");
-  const done = new Set<string>();
-  for (const id of ids) if (id.startsWith("bg-") && (await run<Mark | undefined>("readonly", (s) => s.get(markOf(id))))?.done) done.add(id);
-  for (const id of leftOverFiles(ids, texts, Date.now(), done)) await deleteMedia(id);
+  for (const id of leftOverFiles(ids, texts, Date.now())) await deleteMedia(id);
 }
 
 /** Called while a designer is open: clears the left over files if it is the only one, then keeps every file until the
@@ -107,18 +87,18 @@ export function holdDesignerFiles(): () => void {
   };
 }
 
-/** Why a background's file can't be shown here (see mediaHere), or null when it can or it isn't known */
-export function useMediaMissing(id: string): "gone" | "elsewhere" | null {
-  const [missing, setMissing] = useState<{ id: string; place: MediaPlace } | null>(null);
+/** Whether a background's file is known to be gone from this browser */
+export function useMediaGone(id: string): boolean {
+  const [gone, setGone] = useState("");
   useEffect(() => {
     if (!id.startsWith("bg-")) return;
     let alive = true;
-    void mediaHere(id).then((h) => alive && setMissing({ id, place: h }));
+    void mediaGone(id).then((g) => alive && setGone(g ? id : ""));
     return () => {
       alive = false;
     };
   }, [id]);
-  return missing?.id === id && (missing.place === "gone" || missing.place === "elsewhere") ? missing.place : null;
+  return !!id && gone === id;
 }
 
 /* While a picture is being cropped, the page shows the cut picture as it is right now (a data URL) in place of the stored

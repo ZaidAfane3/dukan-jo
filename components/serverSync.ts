@@ -3,9 +3,8 @@
    changes are sent to /api/store in small batches. On sign-in the whole store comes back from the server, so the
    merchant can close the site, come back days later or on another device, and carry on where they stopped.
 
-   Pictures: before a key is sent, the picture data still inside it is sent on its own as files (components/media.ts
-   picturesOutOf) and the key goes with their addresses; the browser's copy gets the smaller value too. The server does
-   the same for anything that still arrives with pictures inside and answers with the values it kept ("rewritten").
+   Pictures: the server moves picture data that arrives inside a key out to files, and answers with the values it kept
+   ("rewritten").
 
    A save is never lost quietly, and one change can't sink the others: a big batch goes key by key, a refused batch is
    sent again key by key, and a key the server still refuses (too big, not valid) is announced with SAVE_REFUSED so the
@@ -67,8 +66,6 @@ let failures = 0;
 let listening = false;
 /* the save being sent now: the next one waits for it, so an older value can never land after a newer one */
 let running: Promise<void> | null = null;
-/* while a picture is being cut (ImageCropper), the key showing it changes many times a second: it waits */
-let holds = 0;
 /* each batch taken gets a number, and each key the number of the last batch that took it: a batch never sends a key a
    later batch already has (a quick save while the tab closes can overtake a batch still sending its pictures) */
 let taken = 0;
@@ -345,26 +342,6 @@ function schedule(ms: number) {
   timer = setTimeout(() => void flushSaves(), ms);
 }
 
-/** Keeps the keys that hold picture data from being sent while a picture is being cut (each cut would become a file).
-    Gives the function that ends the wait. */
-export function holdPictureSaves(): () => void {
-  holds++;
-  let done = false;
-  return () => {
-    if (done) return;
-    done = true;
-    holds = Math.max(0, holds - 1);
-    if (!holds && pending.size) schedule(300);
-  };
-}
-
-/** True while a picture is being cut (see holdPictureSaves) */
-export const pictureSavesHeld = () => holds > 0;
-/* while a Save he pressed is sending (sendNow): a picture still being cut does not hold it up. The preview already shows
-   each cut as he moves it, and that is what Save keeps (a later cut is saved by the next Save); waiting for the crop box
-   instead left the button saying «جارٍ الحفظ» for a minute and a half with nothing sent (tester b5) */
-let savePressed = 0;
-
 /** Fired on window when the server refused a save for good; detail is its answer ("suspended", "not-ready", "too-big",
     "invalid", "media-full" when the store's space for pictures is full, or "media-day" when it sent all it may in a day),
     or when this browser has no room for a list the server has ("no-room": noRoomKeys) */
@@ -467,7 +444,6 @@ export async function sendNow(): Promise<"ok" | "refused" | "waiting"> {
     if (!why.startsWith("plan-") && !/^(background-(day|full|later)|media-(day|full)|picture-gone.*)$/.test(why)) no = true;
   };
   window.addEventListener(SAVE_REFUSED, hear);
-  savePressed++;
   /* what an earlier save met is not this one's answer (its page may write the change just after the press) */
   unheard = false;
   const pressed = stamp();
@@ -500,7 +476,6 @@ export async function sendNow(): Promise<"ok" | "refused" | "waiting"> {
     if (justFailed()) no = true;
     failedWrites.clear();
   } finally {
-    savePressed--;
     window.removeEventListener(SAVE_REFUSED, hear);
   }
   if (no) return "refused";
@@ -511,9 +486,6 @@ export async function sendNow(): Promise<"ok" | "refused" | "waiting"> {
 
 /* A batch body above this goes key by key (the server reads at most 8 MB, and one key's problem must not stop the rest) */
 const SPLIT = 1_000_000;
-/* A key longer than this that still holds picture data is not sent as it is (the server would refuse it: it reads at most
-   8 MB, and keeps at most 3 MB per key once the pictures are out) */
-const WAIT_OVER = 7_000_000;
 
 type Stale = { value: string | null; v: string };
 /* a key the server did not keep while it kept the rest: a paid theme put on the store without a purchase
@@ -767,12 +739,6 @@ function mergeStale(who: string | null, k: string, sent: string, theirs: Stale):
   return true;
 }
 
-/* A key put back from the outbox, as it was before its picture data was sent as files (picturesOutOf, in sendBatch):
-   { out: what went, src: the copy with the picture data }. The server kept the lost save's pictures from the data
-   itself, and the browser may have made each picture smaller before sending it, so the two files differ: takeTheirs
-   compares the server's copy with the data. Only the keys being sent; cleared once answered. */
-const withPictureData = new Map<string, { out: string; src: string }>();
-
 /** True when `theirs` is `mine` with some picture data (data:image/...) replaced by file addresses (/media/<id>), and
     nothing else different. Only the places that held picture data may differ, so another device's change of a picture
     already kept as a file, or of anything else, is never taken for this one. */
@@ -815,9 +781,7 @@ function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale):
   /* the same, but that save went with its picture data inside (sent as the tab closed, when they are not sent first)
      and the server kept each picture as a file: equal once every picture data of this copy is matched with a file
      address at the same place. This browser takes the server's copy (the files), and nothing is said. */
-  const before = withPictureData.get(k);
-  withPictureData.delete(k);
-  if (typeof theirs.value === "string" && sameButFiles(before && before.out === sent ? before.src : sent, theirs.value)) {
+  if (typeof theirs.value === "string" && sameButFiles(sent, theirs.value)) {
     replaceAccountValue(k, theirs.value, sent);
     return true;
   }
@@ -945,7 +909,6 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
     for (const [k, v] of Object.entries(r.rewritten ?? {})) {
       if (typeof v !== "string" || typeof sent[k] !== "string" || !replaceAccountValue(k, v, sent[k])) continue;
     }
-    for (const k of Object.keys(sent)) withPictureData.delete(k);
     /* saved, but naming pictures the server no longer has (app/api/store "gone"): customers would see an empty place, so he
        is told to choose them again, and the same file chosen again is sent again */
     for (const [k, list] of Object.entries(r.gone ?? {})) {
@@ -1024,48 +987,6 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
     return !stopped() && (now === follow(owner) || now === null);
   };
   const newer = (k: string) => pending.has(k) || (latest.get(k) ?? 0) > n;
-  /* some keys were put back to wait for their pictures */
-  let wait = false;
-  if (!quick) {
-    /* a picture being cut: its key waits until the cut is done */
-    if (holds && !savePressed) {
-      const { holdsPictures } = await import("./media");
-      batch.forEach((v, k) => {
-        if (v !== null && holdsPictures(k, v)) {
-          batch.delete(k);
-          putBack(owner, k, v);
-        }
-      });
-      if (pending.size) schedule(1_500);
-    }
-    /* picture data still inside a key is sent on its own first (see media.ts), and this browser keeps the smaller copy */
-    if (Array.from(batch.values()).some((v) => v !== null && v.includes("data:image/"))) {
-      const { holdsPictures, picturesOutOf } = await import("./media");
-      for (const [k, v] of Array.from(batch)) {
-        if (v === null || !batch.has(k) || !holdsPictures(k, v) || !stillOwner()) continue;
-        const next = await picturesOutOf(k, v).catch(() => v);
-        if (next === v || !stillOwner()) continue;
-        /* a change left in the outbox: kept with its picture data until answered (takeTheirs) */
-        if (replay.has(k) && VERSION_KEYS.has(k)) withPictureData.set(k, { out: next, src: v });
-        replaceAccountValue(k, next, v);
-        batch.set(k, next);
-      }
-    }
-    if (!stillOwner()) return;
-    /* a key still too big with its pictures inside (some could not be sent yet: no connection, or too many at once)
-       would be refused: it waits and tries again later, when the pictures already sent are not sent again */
-    batch.forEach((v, k) => {
-      if (v !== null && v.length > WAIT_OVER && v.includes("data:image/")) {
-        batch.delete(k);
-        putBack(owner, k, v);
-        wait = true;
-      }
-    });
-    if (wait) {
-      failures++;
-      schedule(Math.min(60_000, 2_000 * 2 ** failures));
-    }
-  }
   /* the saves of one key reach the server in order: a request still carrying one of these keys (an older value: a quick
      save as the tab hid does not wait in line with the others) is answered first */
   const ahead = new Set(Array.from(batch.keys(), (k) => onTheWay.get(k)).filter((p): p is Promise<Reply> => !!p));
@@ -1128,11 +1049,10 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
   const done = Array.from(batch.keys()).filter((k) => !again.has(k));
   if (done.length && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(SAVES_CONFIRMED, { detail: done }));
   if (!again.size) {
-    /* a key waiting for its pictures keeps the growing wait between tries */
-    if (!wait) failures = 0;
+    failures = 0;
     /* answered, all of it: the server is there, also when something goes again by itself (a list merged with another
-       device's). Only pictures that could not be sent still wait. */
-    if (!wait) unheard = false;
+       device's) */
+    unheard = false;
     nothingWaits();
     return;
   }
@@ -1143,42 +1063,6 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
   waiting(true);
   failures++;
   schedule(Math.min(60_000, 2_000 * 2 ** failures));
-}
-
-/** Sends again, once, the keys of this browser that still hold pictures inside them (saved before pictures went to the
-    server as files): they are moved out on the way (see sendBatch). Called
-    once the tab has the store as the server has it (accounts.ts syncOnOpen), or keeps its own because changes were
-    still waiting: those go first (resumeSaves).
-    `check`: the tab did not ask the server for the store on this load (it synced earlier), so its copy may be older than
-    what another device saved since: a key is sent again only when the server still has exactly this browser's copy of
-    it, never over a newer one. Only a key with a picture that can still become a file is sent (a tiny icon is kept inside
-    its key for good, and would otherwise go again on every load). */
-export async function resendOldPictures(data: Record<string, string>, { check = false }: { check?: boolean } = {}) {
-  resumeSaves();
-  const { holdsPictures } = await import("./media");
-  const { picturesIn } = await import("./mediaRules");
-  const me = signedInAs();
-  let keys = Object.keys(data).filter((k) => !pending.has(k) && holdsPictures(k, data[k]) && picturesIn(data[k]).length > 0);
-  if (stopped() || signedInAs() !== me) return;
-  if (keys.length && check) {
-    try {
-      const r = await fetch(`/api/store?keys=${keys.map(encodeURIComponent).join(",")}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
-      if (!r.ok || stopped() || signedInAs() !== me) return;
-      const j = (await r.json()) as { data?: Record<string, unknown> };
-      keys = keys.filter((k) => j.data?.[k] === data[k] && accountValue(k) === data[k]);
-    } catch {
-      /* offline: the next page load tries again */
-      return;
-    }
-  }
-  let any = false;
-  for (const k of keys) {
-    if (pending.has(k)) continue;
-    pending.set(k, data[k]);
-    any = true;
-  }
-  /* a save already coming takes them along */
-  if (any && !timer) schedule(2_000);
 }
 
 /** Before a log out: sends every change of the signed-in account the server has not confirmed yet (this page's, and any

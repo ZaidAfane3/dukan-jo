@@ -1,6 +1,6 @@
 import { onServer } from "../merchantApi";
 import type { PageChanges } from "../pageChanges";
-import { designRule, holdsBrowserFile, type DesignOp, type SentBody } from "../store/design";
+import { holdsBrowserFile, type DesignOp, type SentBody } from "../store/design";
 import type { Kinds } from "../store/kinds";
 import type { StorefrontConfig } from "../storefront/config";
 import { designFrom } from "../storefront/designFrom";
@@ -38,12 +38,12 @@ export function keepOp({ draft, v, saw, pages }: Work): DesignOp {
     why. */
 export async function picturesReady(config: StorefrontConfig, live: StorefrontConfig | null): Promise<{ config: StorefrontConfig; waits?: BackgroundWait }> {
   if (!onServer() || !holdsBrowserFile(config)) return { config };
-  const { picturesOutOf } = await import("../media");
-  const said: BackgroundWait[] = [];
-  const out = designFrom(JSON.parse(await picturesOutOf(designRule.key, JSON.stringify(config), (why) => said.push(why))));
-  if (!holdsBrowserFile(out)) return { config: out };
-  const none = { ...out.pageBackground, kind: "none" as const, media: "", name: "", size: 0, was: undefined };
-  if (out.pageBackground.kind === "none") return { config: designFrom({ ...out, pageBackground: none }) };
+  const { sendBackground } = await import("../media");
+  const bg = config.pageBackground;
+  const sent = await sendBackground(bg.media);
+  if ("url" in sent) return { config: designFrom({ ...config, pageBackground: { ...bg, media: sent.url } }) };
+  const none = { ...bg, kind: "none" as const, media: "", name: "", size: 0, was: undefined };
+  if (bg.kind === "none") return { config: designFrom({ ...config, pageBackground: none }) };
   const own = live && !holdsBrowserFile(live) ? live.pageBackground : none;
-  return { config: designFrom({ ...out, pageBackground: own }), waits: said[0] ?? "later" };
+  return { config: designFrom({ ...config, pageBackground: own }), waits: sent.waits };
 }

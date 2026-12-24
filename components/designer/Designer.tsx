@@ -29,7 +29,7 @@ import { dc } from "./copy";
 import { DraftLeaveDialog } from "./DraftLeaveDialog";
 import { ownDialogOpen } from "./ownDialog";
 import { setupEndStep } from "./setupEnd";
-import { countStep, cutCancelling, dropCut, handOf, onCutCancel, watchPointer, type Steps } from "./hand";
+import { countStep, cutCancelling, cutting, dropCut, handOf, onCutCancel, watchPointer, type Steps } from "./hand";
 import { keptSteps, withKeptBackground } from "./heldVideo";
 /* loaded only when they are shown: a page being edited, the "report a problem" button after the page is up */
 const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor), { ssr: false });
@@ -42,7 +42,7 @@ import { OptionsPanel, StorePagePanel, storePageList, storePageT, type StorePage
 import { hasStoreContact, pageAccess, visibleLength } from "../safe";
 import { SellNeeds, useSellReady } from "../ReadyToSell";
 import { usePublicSettings } from "../platformPublic";
-import { designMine, designRule, holdsBrowserFile, type DesignOp, type DraftBody } from "../store/design";
+import { designMine, holdsBrowserFile, type DesignOp, type DraftBody } from "../store/design";
 import type { Kinds } from "../store/kinds";
 import { kindNow, onItsWay, reload as reloadKinds, send, setItem, useKind, versionNow, type Outcome } from "../store/memory";
 import { STEP } from "../store/setup";
@@ -60,11 +60,10 @@ import { withSetupFill } from "./setupFill";
 import { identityFromDraft, identityKeptHere, setupIdentity } from "./keptIdentity";
 import { keepOp, picturesReady, publishOp, workBody } from "./publish";
 import { useWorkDraft, workToKeep } from "./workDraft";
-import { canSendPictures, keepPicture } from "../media";
+import { canSendPictures, sendNewPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
 import { keptInBrowser, picturesReading, pictureWaitWords, tooBigToKeepMoving } from "./image";
 import { onHandOver } from "../oneTab";
-import { pictureSavesHeld } from "../serverSync";
 import { tellNote } from "../session";
 import { StatefulButton } from "../StatefulButton";
 import { useSending } from "../useSending";
@@ -726,10 +725,12 @@ export function Designer() {
     if (!found.length) return;
     let alive = true;
     const t = setTimeout(async () => {
-      if (pictureSavesHeld()) return;
+      if (cutting()) return;
       const map = new Map<string, string>();
       for (const u of found) {
-        const sent = server ? await keepPicture(u, "design") : u;
+        const r = server ? await sendNewPicture(u, "design") : null;
+        if (r && "problem" in r && (r.problem === "day" || r.problem === "full")) tellNote(`media-${r.problem}`);
+        const sent = r && "url" in r ? r.url : u;
         const url = sent === u ? await keptInBrowser(u, { type: "image/webp" }) : sent;
         if (url !== u) map.set(u, url);
       }
@@ -942,7 +943,7 @@ export function Designer() {
   };
   const workKept = useWorkDraft(
     his && !elsewhere && edited && draft ? workToKeep(dirty, designText(draft), leftWith.current) : null,
-    () => pictureSavesHeld() || picturesReading() || saving.state === "loading",
+    () => cutting() || picturesReading() || saving.state === "loading",
     async () => void (dirtyNow.current || (draftRef.current && designText(draftRef.current) === leftWith.current) ? await keepWork() : dropWork()),
   );
   /* Another tab takes over this account's Bastah (oneTab.ts): his unsaved work is kept in this browser and the designer
@@ -1635,7 +1636,7 @@ export function Designer() {
     /* after a moment for the button to say "Saved"; not when he left, or started something else meanwhile (setupEnd.ts) */
     if (setupEnds && hereNow.current) {
       setupEndTimer.current = setTimeout(() => {
-        const step = setupEndStep({ here: hereNow.current, leaving: leavingPage.current, dirty: dirtyNow.current, dialog: ownDialogOpen(document), cutting: pictureSavesHeld(), naming: namingNow.current });
+        const step = setupEndStep({ here: hereNow.current, leaving: leavingPage.current, dirty: dirtyNow.current, dialog: ownDialogOpen(document), cutting: cutting(), naming: namingNow.current });
         if (step === "stay" && kindNow("pause")?.ready) sayNotOpen();
         if (step !== "go") return;
         leavingPage.current = true;

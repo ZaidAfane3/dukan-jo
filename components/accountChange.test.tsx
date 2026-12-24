@@ -43,7 +43,7 @@ const badges = await import("./merchantBadges");
 const bell = await import("./notifications");
 const { refreshProofs, useProofs } = await import("./proofStatus");
 const { notBought, refreshThemeAccess } = await import("./themes");
-const { keepPicture } = await import("./media");
+const { sendNewPicture, uploadImage } = await import("./media");
 const { NOTE } = await import("./session");
 installAccounts();
 
@@ -147,18 +147,34 @@ describe("another account on the same tab", () => {
     window.addEventListener(NOTE, on);
     vi.spyOn(await import("./safe"), "checkImage").mockResolvedValue({ kind: "gif", animated: true } as never);
     answers["/api/media"] = () => json({ result: "ok", url: "/media/of-a" });
-    const first = await keepPicture(pic, "product");
+    const first = await sendNewPicture(pic, "product");
     signInAs(B);
+    /* asked twice at once, it goes once */
     answers["/api/media"] = () => json({ result: "ok", url: "/media/of-b" });
-    const second = await keepPicture(pic, "product");
-    expect([first, second]).toEqual(["/media/of-a", "/media/of-b"]);
+    calls.length = 0;
+    const second = await Promise.all([sendNewPicture(pic, "product"), sendNewPicture(pic, "product")]);
+    expect([first, ...second].map((x) => "url" in x && x.url)).toEqual(["/media/of-a", "/media/of-b", "/media/of-b"]);
+    expect(calls).toHaveLength(1);
+
+    /* A's answer that comes once B is here is not B's */
+    signInAs(A);
+    let late = (_: Response) => {};
+    answers["/api/media"] = () => new Promise<Response>((r) => (late = r));
+    const slow = sendNewPicture(pic, "product");
+    await settle();
+    signInAs(B);
+    answers["/api/media"] = () => json({ result: "ok", url: "/media/of-b2" });
+    const own = sendNewPicture(pic, "product");
+    late(json({ result: "ok", url: "/media/of-a" }));
+    await slow;
+    expect([await own, await sendNewPicture(pic, "product")]).toEqual([{ url: "/media/of-b2" }, { url: "/media/of-b2" }]);
 
     /* what may be sent in a day is used up: its own words, not "your space is full" */
     signInAs(A);
     answers["/api/media"] = () => json({ result: "day" }, 409);
-    expect(await keepPicture(pic, "product")).toBe(pic);
+    expect(await uploadImage(pic, "product")).toEqual({ problem: "day" });
     answers["/api/media"] = () => json({ result: "full" }, 409);
-    expect(await keepPicture(pic, "product")).toBe(pic);
+    expect(await uploadImage(pic, "product")).toEqual({ problem: "full" });
     expect(shown).toEqual(["media-day", "media-full"]);
     window.removeEventListener(NOTE, on);
   });

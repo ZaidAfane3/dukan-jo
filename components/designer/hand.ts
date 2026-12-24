@@ -45,6 +45,9 @@ export function openCut(hand: number): () => void {
   };
 }
 
+/** Whether a picture is being cut: each cut shown as he moves it is not sent as a file, nor kept as his work */
+export const cutting = () => cuts.length > 0;
+
 /** Runs `fn` as a part of this cut (what it shows as it goes, and its Done) */
 export function inCut<T>(hand: number, fn: () => T): T {
   const was = making;

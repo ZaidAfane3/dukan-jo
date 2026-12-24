@@ -4,15 +4,13 @@
    before.
 
    - uploadImage: shrinks a picture in the browser first (see planShrink), then sends it and gives its address.
-   - keepPicture: for a picture a page has just made (a cut from the cropper): sent when the store is on the server,
-     kept as it is otherwise or when it could not be sent (the save sends it later, see picturesOutOf).
-   - picturesOutOf: used by serverSync.ts before a save, so picture data that is still inside a saved key (from any page,
-     or saved before files existed) is sent on its own first and the key goes to the server small. */
+   - keepNewPicture, sendNewPicture: for a picture a page has just made (a cut from the cropper), once each.
+   - sendBackground: for the page background, whose file waits in this browser while it is cut (storefront/mediaStore.ts). */
 
 import { onAccountChange } from "./accountChange";
 import { sendChange } from "./sendChange";
 import { checkImage, type FileKind, type UploadProblem } from "./safe";
-import { isMovablePicture, MEDIA_SIDE, mediaRule, PICTURE_KEYS, swapInSaved, type MediaKind, type PictureLimit } from "./mediaRules";
+import { MEDIA_SIDE, mediaRule, type MediaKind, type PictureLimit } from "./mediaRules";
 import { onServer } from "./merchantApi";
 import { accountHeader, lostSession, tellNote } from "./session";
 import { decode } from "./designer/image";
@@ -120,7 +118,7 @@ async function send(file: Blob, kind: MediaKind, quiet = false): Promise<Uploade
   if (r.ok && typeof reply?.url === "string") return { url: reply.url };
   /* the staff session ended: the merchant's tab messages below are not about it, and Save says it was not kept */
   if (staff && (r.status === 401 || r.status === 403)) return { problem: "refused" };
-  /* signed out, or the browser's session is now another account's: the tab stops saving and leaves (serverSync.ts) */
+  /* signed out, or the browser's session is now another account's: the tab stops saving and leaves (session.ts) */
   if (r.status === 401 || (r.status === 409 && reply?.result === "other-account")) {
     lostSession();
     return { problem: "refused" };
@@ -180,157 +178,70 @@ export async function uploadImage(input: Blob | string, kind: MediaKind, o: { re
   return out ? send(out, kind, o.quiet) : { problem: "broken" };
 }
 
-/** Picture data a page just made, kept on the server when the store is there: its address, or the picture data itself
-    (signed out, in the tour, or when it could not be sent now; the next save sends it, see picturesOutOf). Anything that
-    is not picture data is given back as it is. */
-export async function keepPicture(url: string, kind: MediaKind): Promise<string> {
-  if (!url.startsWith("data:image/") || !canSendPictures()) return url;
-  return (await once(await fingerprint(url), async () => {
-    const r = await uploadImage(url, kind, { redraw: false });
-    return "url" in r ? r.url : null;
-  })) ?? url;
+/* What was already sent in this tab, by a fingerprint of the picture: the same one met again (the page still has it, and
+   saves it again) is not sent again. One that could not go is forgotten, so the next save tries again. */
+const sent = new Map<string, Promise<Uploaded>>();
+/* another account keeps its own file of the same picture: the address of the one before's would go with that store */
+onAccountChange(() => sent.clear());
+
+function once(picture: string, make: () => Promise<Uploaded>): Promise<Uploaded> {
+  /* a store's own file of a picture is never given to a platform design, or the other way round */
+  const key = staffStorePage() ? `staff:${picture}` : picture;
+  const had = sent.get(key);
+  if (had) return had;
+  const p = make().catch((): Uploaded => ({ problem: "offline" }));
+  sent.set(key, p);
+  void p.then((r) => "problem" in r && sent.get(key) === p && sent.delete(key));
+  return p;
 }
 
-/** A picture he just put in a form (picture data): its address, or itself as keepPicture gives it, but the store's room for
-    pictures or the day's limit being used up is told, for the form to say: it is then never kept inside the saved data. */
+/** These files are gone from the server: the same picture chosen again is sent again */
+export async function forgetSent(ids: string[]) {
+  for (const [k, p] of [...sent]) {
+    const r = await p;
+    if ("url" in r && ids.some((id) => r.url.includes(id)) && sent.get(k) === p) sent.delete(k);
+  }
+}
+
+async function fingerprint(bytes: BufferSource): Promise<string | null> {
+  try {
+    const d = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    /* no crypto.subtle (a page not served over https) */
+    return null;
+  }
+}
+
+/** A picture he just put in a form (picture data): its address, or itself when it could not be sent now (signed out, in the
+    tour, no connection: his next save sends it), but the store's room for pictures or the day's limit being used up is
+    told, for the form to say: it is then never kept inside the saved data. */
 export async function keepNewPicture(url: string, kind: MediaKind): Promise<{ url: string } | { problem: PictureLimit }> {
   const r = await sendNewPicture(url, kind);
   if ("problem" in r) return r.problem === "full" || r.problem === "day" ? { problem: r.problem } : { url };
   return r;
 }
 
-/** The same where only an address can be kept (a change: store/backend.ts): whatever stopped it is told */
+/** The same where only an address can be kept (a change: store/backend.ts): whatever stopped it is told. Anything that is
+    not picture data is given back as it is. */
 export async function sendNewPicture(url: string, kind: MediaKind): Promise<Uploaded> {
   if (!url.startsWith("data:image/") || !canSendPictures()) return { url };
-  const print = await fingerprint(url);
-  const key = staffStorePage() ? `staff:${print}` : print;
-  const had = await sent.get(key);
-  if (had) return { url: had };
-  const r = await uploadImage(url, kind, { redraw: false, quiet: true });
-  if ("url" in r) sent.set(key, Promise.resolve(r.url));
-  return r;
+  return once((await fingerprint(new TextEncoder().encode(url))) ?? url, () => uploadImage(url, kind, { redraw: false, quiet: true }));
 }
 
-/* ---------------- before a save: picture data still inside the saved data ---------------- */
+/** Why a page background kept in this browser could not be sent now; "gone": it never can be (its file is not here any
+    more, or the server refused it) */
+export type BackgroundWait = PictureLimit | "later" | "gone";
 
-/* What was already sent in this tab: the same picture met again (the page still has it, and saves it again) is not
-   sent again. Keyed by a fingerprint of the picture data. A failure is forgotten, so the next save tries again. */
-const sent = new Map<string, Promise<string | null>>();
-/* another account keeps its own file of the same picture: the address of the one before's would go with that store */
-onAccountChange(() => sent.clear());
-
-/** These files are gone from the server: the same picture chosen again is sent again */
-export async function forgetSent(ids: string[]) {
-  for (const [k, p] of [...sent]) {
-    const url = await p;
-    if (url && ids.some((id) => url.includes(id)) && sent.get(k) === p) sent.delete(k);
-  }
-}
-
-async function fingerprint(text: string): Promise<string> {
-  try {
-    const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-    return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
-  } catch {
-    /* no crypto.subtle (a page not served over https): the text itself */
-    return text;
-  }
-}
-
-/* the same for a file: a background's name stays while it is cut again (designer/panels.tsx), its bytes tell the cuts apart */
-async function fingerprintFile(b: Blob): Promise<string> {
-  try {
-    const d = await crypto.subtle.digest("SHA-256", await b.arrayBuffer());
-    return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, "0")).join("");
-  } catch {
-    /* no crypto.subtle: never taken for another one */
-    return `${b.size}:${Math.random()}`;
-  }
-}
-
-function once(picture: string, make: () => Promise<string | null>): Promise<string | null> {
-  /* a store's own file of a picture is never given to a platform design, or the other way round */
-  const key = staffStorePage() ? `staff:${picture}` : picture;
-  let p = sent.get(key);
-  if (!p) {
-    p = make().catch(() => null);
-    sent.set(key, p);
-    void p.then((url) => url || sent.delete(key));
-  }
-  return p;
-}
-
-/* The page background was kept in this browser's own file store (storefront/mediaStore.ts) before it went to the
-   server: the design names it "bg-..." */
-const OLD_BACKGROUND = /^bg-[a-z0-9]+$/i;
-const HAS_OLD_BACKGROUND = /"media":"bg-[a-z0-9]+"/i;
-
-/** Whether a saved key still holds pictures that belong on the server */
-export const holdsPictures = (key: string, value: string) => !!PICTURE_KEYS[key] && (value.includes("data:image/") || HAS_OLD_BACKGROUND.test(value));
-
-/** Why a background this browser has could not be sent now; "gone": it never can be (its file is not here any more, or the
-    server refused it) */
-export type BackgroundWait = "day" | "full" | "later" | "gone";
-
-/** A saved key's value with the pictures still inside it sent as files and replaced by their addresses (the value as it
-    was when there are none, or when none could be sent now). `waits` is told of a page background that could not be sent
-    now, instead of him: the caller says what became of it (serverSync.ts keepLiveBackground) */
-export async function picturesOutOf(key: string, value: string, waits?: (why: BackgroundWait) => void): Promise<string> {
-  const kind = PICTURE_KEYS[key];
-  if (!kind || !holdsPictures(key, value) || !canSendPictures()) return value;
-  let stop: "" | PictureLimit | "refused" = "";
-  /* a background whose file can't be sent, now or later: gone from this browser, or refused by the server */
-  let lost = "";
-  const next = await swapInSaved(value, async (text, field) => {
-    let url: string | null = null;
-    if (isMovablePicture(text)) {
-      if (stop) return null;
-      url = await once(await fingerprint(text), async () => {
-        /* no room for it as a file: it stays inside, where it was, and is saved there. Nothing to say. */
-        const r = await uploadImage(text, kind, { redraw: false, quiet: true });
-        if ("problem" in r && (r.problem === "full" || r.problem === "day" || r.problem === "refused")) stop = r.problem;
-        return "url" in r ? r.url : null;
-      });
-    } else if (field === "media" && OLD_BACKGROUND.test(text)) {
-      const { getMedia, markMedia, mediaHere } = await import("./storefront/mediaStore");
-      const blob = await getMedia(text);
-      if (!blob) {
-        /* never held here ("elsewhere"): the device he chose it on still sends it, so its name stays */
-        if ((await mediaHere(text)) === "gone") lost = text;
-        return null;
-      }
-      /* a picture before it met the limit: the background waits for the same reason, and that is told too */
-      if (stop) {
-        if (stop !== "refused") waits?.(stop);
-        return null;
-      }
-      let why: BackgroundWait | null = "later";
-      url = await once(`idb:${text}:${await fingerprintFile(blob)}`, async () => {
-        /* named by saved data again (an Undo): the only copy until the server answers */
-        await markMedia(text, false);
-        const r = await uploadImage(blob, "background", { redraw: false, quiet: !!waits });
-        if ("problem" in r) why = r.problem === "day" || r.problem === "full" ? r.problem : r.problem === "offline" ? "later" : null;
-        if ("problem" in r && (r.problem === "size" || r.problem === "type" || r.problem === "broken")) lost = text;
-        if ("url" in r || lost === text) await markMedia(text, true);
-        return "url" in r ? r.url : null;
-      });
-      if (!url && why) waits?.(why);
-    }
-    return url;
-  });
-  const out = next ?? value;
-  if (!lost || key !== "seen-storefront") return out;
-  if (!waits) return withoutBackground(out, lost);
-  waits("gone");
-  return out;
-}
-
-/* The store's design is never saved naming a background nobody can see: it goes without one, and he is told
-   (SaveNotice.tsx) when it was showing */
-function withoutBackground(value: string, lost: string): string {
-  const d = JSON.parse(value) as { pageBackground?: { kind?: string; media?: string } };
-  const bg = d.pageBackground;
-  if (!bg || bg.media !== lost) return value;
-  if (bg.kind !== "none") tellNote("background-gone");
-  return JSON.stringify({ ...d, pageBackground: { ...bg, kind: "none", media: "", name: "", size: 0, was: undefined } });
+/** The page background whose file is in this browser under `id`, sent: its address, or why not */
+export async function sendBackground(id: string): Promise<{ url: string } | { waits: BackgroundWait }> {
+  const { getMedia, mediaGone } = await import("./storefront/mediaStore");
+  const file = await getMedia(id);
+  if (!file) return { waits: (await mediaGone(id)) ? "gone" : "later" };
+  /* its name stays while it is cut again (designer/panels.tsx): its bytes tell the cuts apart */
+  const print = (await fingerprint(await file.arrayBuffer())) ?? `${file.size}:${Math.random()}`;
+  const r = await once(`${id}:${print}`, () => uploadImage(file, "background", { redraw: false, quiet: true }));
+  if ("url" in r) return r;
+  if (r.problem === "day" || r.problem === "full") return { waits: r.problem };
+  return { waits: r.problem === "size" || r.problem === "type" || r.problem === "broken" ? "gone" : "later" };
 }

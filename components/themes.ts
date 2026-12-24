@@ -17,7 +17,7 @@ import { madaConfig, madaProducts } from "./storefront/madaTheme";
 import { categoryLook, footerColumns, withThemeLook, type CategoryLook, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
 import { designFrom, loadConfig, loadDesignDraft, loadDesignDraftPages, loadTemplate, storeIsLive } from "./storefront/storage";
 import type { Outcome } from "./store/backend";
-import { designMine, designRule, type DesignOp, type ThemesValue } from "./store/design";
+import { designMine, type DesignOp, type ThemesValue } from "./store/design";
 import { KINDS } from "./store/kinds";
 import { onItsWay, ready, reload, send, versionNow } from "./store/memory";
 import { kindNow } from "./store/now";
