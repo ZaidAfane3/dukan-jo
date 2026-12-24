@@ -2,7 +2,7 @@ import { everSale } from "@/components/orderDeleteRule";
 import type { WithFacts } from "@/components/orderFacts";
 import { stockMoves } from "@/components/reportFacts";
 import { checkoutShipMode } from "@/components/safeOrder";
-import { cleanOwnOrder, orderBooks, ownMove, setupOf, type OwnOrder } from "@/components/store/ownOrders";
+import { cleanOwnOrder, findOrder, madeBy, orderBooks, ownMove, setupOf, type OwnOrder } from "@/components/store/ownOrders";
 import { keyOf, rowsOf } from "@/components/store/kinds";
 import type { Facts, Op } from "@/components/store/ops";
 import { courierApproved } from "@/server/courierProof";
@@ -27,18 +27,24 @@ async function ordersAhead(): Promise<Partial<Facts>> {
   };
 }
 
-/* The order was ever a sale (R31), as its history says */
-async function soldOnce({ client, a, held }: Tx, id: string): Promise<boolean> {
-  const row = (await held.rows("orders")).find((r) => String(r.id) === id);
-  const o = row ? cleanOwnOrder(row) : null;
-  return !!o && !o.deletedWhy && everSale({ ...o, facts: await handOrderFacts(client, a.id, o) } as OwnOrder & WithFacts);
+/* The order was ever a sale (R31), as its history says: as it is now, and as it was saved before the ops of this request */
+async function soldOnce({ client, a, held, touched }: Tx, id: number): Promise<boolean> {
+  const o = await findOrder(held, id);
+  if (!o || o.deletedWhy) return false;
+  const was = touched("orders").find((x) => x.id === String(id))?.before;
+  for (const x of was ? [o, was] : [o]) if (everSale({ ...x, facts: await handOrderFacts(client, a.id, x) } as OwnOrder & WithFacts)) return true;
+  return false;
 }
 
 /** What the store's own tables say, for the op about to be done */
 async function ordersCheck(t: Tx, { op, id }: Op): Promise<No | null> {
   const { client, a, held, ctx } = t;
   if (op === "archive") ctx.facts.archive = await storeArchive(a.id, client);
-  if (op === "delete" && (await soldOnce(t, id))) return { status: 409, body: { result: "sold", id } };
+  if (op === "delete" && (await soldOnce(t, Number(id)))) return { status: 409, body: { result: "sold", id } };
+  if (op === "add") {
+    const had = await madeBy(held, id);
+    ctx.facts.formSold = !!had && (await soldOnce(t, had.id));
+  }
   if (op === "add" || op === "preview") {
     const { rows } = await client.query(`SELECT COALESCE(MAX(number), 0) AS n FROM store_orders WHERE account_id = $1`, [a.id]);
     ctx.facts.storeNumber = Number(rows[0].n);

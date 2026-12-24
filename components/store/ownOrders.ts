@@ -165,6 +165,8 @@ export type OrderFacts = {
   hold?: (o: Order, to: StatusKey) => string | null;
   /** the highest number of the public store's orders */
   storeNumber?: number;
+  /** the order this form made was a sale since, as its history says */
+  formSold?: boolean;
   /** Diwan's sales tax rates; not known: an added order's lines keep none */
   tax?: SalesTax;
   preview?: PreviewSettings;
@@ -183,14 +185,18 @@ const isStatus = (v: unknown): v is StatusKey => (STATUS_KEYS as readonly unknow
 /* the numbers named, each once, under the address of the one or MANY */
 const numbersOk = (id: string, numbers: unknown[], most: number) =>
   numbers.length > 0 && numbers.length <= most && numbers.every((n) => recordId(n) !== null) && new Set(numbers).size === numbers.length && (id === MANY || (numbers.length === 1 && id === String(numbers[0])));
+/* the one order an op is for, its number written the one way it can be: the server asks its history by the same id */
+const oneOrder = (id: unknown) => numbersOk(String(id), [Number(id)], 1);
 
-async function findOrder(held: OrderHeld, id: number): Promise<OwnOrder | null> {
+export async function findOrder(held: OrderHeld, id: number): Promise<OwnOrder | null> {
   const row = (await held.rows("orders")).find((r) => r.id === id);
   return row ? cleanOwnOrder(row) : null;
 }
-/** The order in its place */
+/** The order in its place: the row findOrder reads, never another one saved with the same number */
 export async function putOrder(held: OrderHeld, o: OwnOrder): Promise<void> {
-  held.setRows("orders", (await held.rows("orders")).map((r) => (r.id === o.id ? o : r)));
+  const rows = await held.rows("orders");
+  const at = rows.findIndex((r) => r.id === o.id);
+  held.setRows("orders", rows.map((r, i) => (i === at ? o : r)));
 }
 
 /* the most lines of each kind an answer names: it has to stay short enough to be kept with its change (server/store/change.ts) */
@@ -250,7 +256,7 @@ export const orderOps = {
   },
   /** Never one that was a sale. The server asks its history too, before this. */
   delete: {
-    read: (v: Row): DeleteOp | null => (hasExactly(v, ["op", "kind", "id", "from", "reason"]) && isStatus(v.from) && typeof v.reason === "string" && deleteReasonOk(v.reason) ? (v as DeleteOp) : null),
+    read: (v: Row): DeleteOp | null => (hasExactly(v, ["op", "kind", "id", "from", "reason"]) && oneOrder(v.id) && isStatus(v.from) && typeof v.reason === "string" && deleteReasonOk(v.reason) ? (v as DeleteOp) : null),
     async run(held: OrderHeld, op: DeleteOp, { now, facts }: OrderCtx): Promise<Did | Not> {
       const o = await findOrder(held, Number(op.id));
       if (o?.deletedWhy) return {};
@@ -260,12 +266,11 @@ export const orderOps = {
       return answer(1, [], { short: [], notBack: "notBack" in r ? r.notBack : [] });
     },
   },
-  /** The Undo of a delete, while there is still enough stock */
+  /** The Undo of a delete, while it is still deleted and there is enough stock. Put back or moved since: "changed". */
   undelete: {
-    read: (v: Row): UndeleteOp | null => (hasExactly(v, ["op", "kind", "id"]) ? (v as UndeleteOp) : null),
+    read: (v: Row): UndeleteOp | null => (hasExactly(v, ["op", "kind", "id"]) && oneOrder(v.id) ? (v as UndeleteOp) : null),
     async run(held: OrderHeld, op: UndeleteOp, { facts }: OrderCtx): Promise<Did | Not> {
       const o = await findOrder(held, Number(op.id));
-      if (o && !o.deletedWhy) return {};
       const back = o && ownUndelete(o);
       if (!back) return { no: "changed" };
       const r = await change(held, o, back, facts.coloursOff);

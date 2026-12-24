@@ -507,7 +507,8 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     /* it comes back as cancelled, and is an order again for Diwan */
     expect(await order(s, id)).toMatchObject({ status: "cancelled", boardAt: expect.any(Number) });
     expect(await deletions(s)).toEqual([]);
-    expect(await ask(s, "undelete", id)).toMatchObject({ status: 200 });
+    /* the Undo still on another page can't bring it back to its stage, and says so */
+    expect(await ask(s, "undelete", id)).toMatchObject({ status: 409, body: { result: "changed", items: { orders: [{ id: String(id), value: { status: "cancelled" } }] } } });
     expect((await order(s, id)).status).toBe("cancelled");
     expect(await steps(s, id)).toEqual(["null>pending", "pending>cancelled", "cancelled>pending", "pending>cancelled"]);
     await sound(s);
@@ -522,7 +523,37 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     expect(await order(s, id)).toMatchObject({ status: "pending" });
     const before = await everything(s);
     expect(await ask(s, "delete", id, { from: "pending", reason: "made by mistake" })).toEqual({ status: 409, body: { result: "sold", id: String(id) } });
+    /* its number written another way is no order's */
+    for (const other of [`0${id}`, `+${id}`, `${id}.0`]) {
+      expect((await post(s, "orders", encodeURIComponent(other), [{ op: "delete", id: other, from: "pending", reason: "made by mistake" }])).status, other).toBe(400);
+      expect((await post(s, "orders", other, [{ op: "delete", from: "pending", reason: "made by mistake" }])).status, other).toBe(400);
+    }
     expect(await everything(s)).toEqual(before);
+  });
+
+  it("a sale moved and deleted in one request is still a sale, also with no history of its own", async () => {
+    const old = { id: 1500, customer: "Rana", phone: "0791234567", total: 5, status: "delivered", channel: 0, pay: "cash", created: Date.now(), doneAt: Date.now() };
+    const s = await store({ "seen-orders": [old] });
+    const before = await everything(s);
+    const steps = [{ op: "move", moves: [{ id: 1500, from: "delivered", to: "cancelled" }] }, { op: "delete", from: "cancelled", reason: "made by mistake" }];
+    expect(await post(s, "orders", 1500, steps)).toEqual({ status: 409, body: { result: "sold", id: "1500" } });
+    expect(await everything(s)).toEqual(before);
+  });
+
+  it("a form sent again never rewrites an order that was a sale, nor the one his preview made", async () => {
+    const s = await store();
+    const [id, other] = [form(), form()];
+    const words = { lines: [{ id: 1, qty: 1 }] };
+    const a = await numbered(add(s, { id }));
+    await move(s, a, "pending", "delivered");
+    await move(s, a, "delivered", "pending");
+    await numbered(preview(s, { id: other, ...PREVIEW_CODE }));
+    const before = await everything(s);
+    for (const [at, no] of [[id, a], [other, a + 1]] as const) expect(await add(s, { id: at, value: words, expect: 12 })).toMatchObject({ status: 409, body: { result: "changed", id: String(no) } });
+    /* the same words: it is that order */
+    expect(await numbered(add(s, { id }))).toBe(a);
+    expect(await everything(s)).toEqual(before);
+    await sound(s);
   });
 
   /* ---------------- the archive ---------------- */
