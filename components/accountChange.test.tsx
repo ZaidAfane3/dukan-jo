@@ -138,7 +138,7 @@ describe("another account on the same tab", () => {
     expect(bell.getNotifications().every((n) => n.read)).toBe(true);
     const kept = win.sessionStorage.getItem("seen-notifications");
     expect(kept).toContain("taskDone");
-    expect(kept).not.toMatch(/Lina|OUD10|41/);
+    expect(kept).not.toMatch(/Lina|OUD10|orderCreated/);
     signInAs(B);
     expect(kinds()).toEqual(["taskDone"]);
     win.sessionStorage.removeItem("seen-notifications");
