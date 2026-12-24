@@ -84,6 +84,21 @@ const line = (s: unknown, max = 200) => {
   return cut ? `⁨${cut}⁩` : cut;
 };
 
+/* a word a mail app may turn into a link or a number to call: a web or email address, or five digits or more. A dot
+   counts when two letters or a digit follow it ("shop.com", not "Dr." nor "M.A."); the dots of an Arabic title are no
+   address («د.محمد», «أ.د.سارة») */
+const LINK_WORD = /[/\\:@。]|\.(?:\p{L}\p{M}*\p{L}|\p{Nd})|(?:\p{Nd}\P{Nd}*){5}/u;
+const ARABIC_TITLE = /^(?:[أادم]\.)+(?=[\p{Script=Arabic}،]+$)/u;
+
+/** A customer's first name as every email writes it: the first word of what was typed at checkout, at most 40 letters.
+    Anyone can type anything there, and the email goes to an address nobody checked, so a word that may become a link is
+    left out: "" then, as when no name was given, and the email says its neutral word instead. */
+export function firstName(name: unknown): string {
+  const word = String(name ?? "").trim().split(/\s+/)[0] ?? "";
+  if (LINK_WORD.test(word.normalize("NFKC").replace(ARABIC_TITLE, ""))) return "";
+  return word.length > 40 ? `${cutText(word, 39)}…` : word;
+}
+
 /* "متجر عطور" and not "متجر متجر عطور": an Arabic sentence names a store as «متجر X», unless its name already starts with
    «متجر» (the name as `line` gave it, inside its isolate marks) */
 const arStore = (name: string) => (/^\u2068?\s*متجر(\s|\u2069|$)/.test(name) ? name : `متجر ${name}`);
@@ -145,7 +160,7 @@ export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; 
   const button = { label: lang === "ar" ? "افتح الطلب" : "Open the order", url: link(`/orders?open=${p.number}`) };
   const o = !many ? p.order : undefined;
   /* the customer's first name only: the heading is a greeting, not his details */
-  const first = o ? line(String(o.name ?? "").trim().split(/\s+/)[0] ?? "", 40) : "";
+  const first = o ? line(firstName(o.name), 40) : "";
   if (lang === "ar")
     return many
       ? {
@@ -944,7 +959,7 @@ export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder)
   const s = line(o.store, 80);
   /* his first name only, as the subject's {name} (server/orderNotices.ts): the whole name is typed by anyone at checkout,
      and a heading in Bastah's email must not carry a sentence of a stranger's under the store's name */
-  const name = line(String(o.name ?? "").trim().split(/\s+/)[0] ?? "", 40);
+  const name = line(firstName(o.name), 40);
   const thanks =
     step !== "confirmed" && step !== "received" ? undefined : lang === "ar" ? `شكرًا ${name ? `${name} ` : ""}لطلبك من ${arStore(s)}` : `Thank you${name ? ` ${name}` : ""} for ordering from ${s}`;
   const receipt = orderReceipt(lang, o, step === "confirmed" || step === "received" ? "customer" : "short");
@@ -996,7 +1011,7 @@ export function returnEmail(lang: EmailLang, m: ReturnMail): { subject: string; 
   const s = line(m.order.store, 80);
   const store = ar ? arStore(s) : s;
   const no = orderNo(m.order.number);
-  const first = line(String(m.order.name ?? "").trim().split(/\s+/)[0] ?? "", 40);
+  const first = line(firstName(m.order.name), 40);
   const hi = ar ? `مرحبًا ${first || "عميلنا"}،` : `Hi ${first || "there"},`;
   const items = m.lines.flatMap(({ i, q }) => (m.order.items[i] ? [{ ...m.order.items[i], qty: q }] : []));
   const by = m.pay === "cliq" ? (ar ? "عبر كليك" : "by CliQ") : ar ? "نقدًا" : "in cash";
@@ -1035,7 +1050,7 @@ export function returnCodeEmail(lang: EmailLang, o: { store: string; number: num
 /** A customer asked to return products of an order: to the merchant */
 export const returnRequestedEmail = (lang: EmailLang, p: { number: number | string; name: string; count: number }): EmailWords => {
   const no = orderNo(p.number);
-  const who = line(p.name, 40);
+  const who = line(firstName(p.name), 40);
   const button = { label: lang === "ar" ? "اعرض طلب الإرجاع" : "View the return request", url: link("/orders/returns") };
   return lang === "ar"
     ? { subject: `طلب إرجاع جديد للطلب ${no}`, heading: "طلب إرجاع جديد", text: `طلب ${who || "عميل"} إرجاع منتجات من الطلب ${no}. عدد القطع: ${p.count}.\nافتح الطلب لترى السبب والصور، ثم اقبله أو ارفضه.`, button }
@@ -1047,7 +1062,7 @@ export const returnRequestedEmail = (lang: EmailLang, p: { number: number | stri
     line under it as the store's order emails. */
 export function invoiceEmail(lang: EmailLang, o: ReceiptOrder): { subject: string; heading: string; text: string; receipt: EmailReceipt; button: string; foot: string } {
   const s = line(o.store, 80);
-  const first = line(String(o.name ?? "").trim().split(/\s+/)[0] ?? "", 40);
+  const first = line(firstName(o.name), 40);
   const no = orderNo(o.number);
   const receipt = orderReceipt(lang, o, "short");
   const foot = orderNoticeFrame(lang, "shipping", o).foot;
