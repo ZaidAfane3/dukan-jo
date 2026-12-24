@@ -18,6 +18,9 @@ vi.mock("./email", async (real) => ({
   sendEmailBatch: async () => 200,
 }));
 
+/* the emails of the orders delivered here go in line, one after the other: no wait between them */
+vi.mock("./resendPace", () => ({ PACE_MS: 0, resendTurn: async () => {} }));
+
 /* the code check reads the visitor from the request's own headers (next/headers): the last request made here */
 const now = vi.hoisted(() => ({ ip: "" }));
 vi.mock("next/headers", async (real) => ({ ...(await real<object>()), headers: async () => new Headers({ "x-forwarded-for": now.ip }) }));
