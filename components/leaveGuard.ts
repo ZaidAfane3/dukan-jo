@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef } from "react";
    - LeaveAsk.tsx, drawn once by DashboardBar, draws the question; leaveWatch.ts watches the ways out of the page: a menu
      link, the browser's Back, a reload and closing the tab. Diwan has the same with its own box (diwan/useUnsaved.tsx).
    - What moves to another page from code (the search, the bell, the account menu, log out) goes through leaveFirst().
-   `busy`: a message on its way. Nothing closes it meanwhile, so its answer is always seen.
+   `busy`: a message on its way. Nothing closes it meanwhile, so its answer is always seen. (A log out waits for it: LogOut.tsx.)
    The page editor and a new support ticket have a question of their own ("Save as draft"): useOwnLeave puts it in this
    one's place. */
 
@@ -41,6 +41,21 @@ export const releaseLeave = () => {
 export const leaveExits = () => exits;
 /** Something typed here would be lost (a form with its own question watches the page's exits by itself) */
 export const leaveHeld = () => [...forms].some((f) => !f.own && (f.dirty() || f.busy()));
+
+/** A form of this page has a message on its way */
+export const leaveBusy = () => [...forms].some((f) => f.busy());
+/** Waits for those messages, at most `ms` */
+export const leaveFree = (ms: number) =>
+  new Promise<void>((done) => {
+    if (!leaveBusy()) return done();
+    const end = () => {
+      clearTimeout(late);
+      stop();
+      done();
+    };
+    const stop = onLeaveChange(() => !leaveBusy() && end());
+    const late = setTimeout(end, ms);
+  });
 
 export function addLeaveForm(form: LeaveForm) {
   forms.add(form);

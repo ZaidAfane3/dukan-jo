@@ -286,16 +286,14 @@ export function ProfileMenu() {
             className="dk-out"
             onClick={() => {
               close();
-              leaveFirst(() =>
-                out.start(() => {
-                  try {
-                    sessionStorage.removeItem("seen-signed-in");
-                  } catch {
-                    /* storage blocked */
-                  }
-                  router.push("/");
-                }),
-              );
+              out.start(() => {
+                try {
+                  sessionStorage.removeItem("seen-signed-in");
+                } catch {
+                  /* storage blocked */
+                }
+                router.push("/");
+              });
             }}
           >
             <DkIcon name="power" size={20} />

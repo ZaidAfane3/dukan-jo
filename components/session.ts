@@ -1,6 +1,7 @@
 import { signedInAs } from "./demoSandbox";
+import { HELD, NAMED } from "./forgetAccount";
 import { keysIn } from "./pageStorage";
-import { UNSENT } from "./store/unsent";
+import { forgetSending } from "./sendChange";
 import { bounceIfSuspended } from "./suspended";
 
 /* Whether this tab may send anything for the account signed in here, and what it does once it may not. The session is the
@@ -88,14 +89,6 @@ export const tellNote = (what: Note, about: Omit<Told, "what"> = {}) => window.d
    What this browser keeps for an account is named after its email. Left under the old one nothing would read it again, and
    the next sign-in would remove it as another account's (forgetAccount.ts). */
 
-/* "<name>:<email>" in localStorage: his ticket drafts (ticketDrafts.ts), when this browser first saw the account
-   (TwoStepPrompt.tsx: the 2-step reminder's clock), the "Use here" message between tabs (oneTab.ts), that "How did you hear
-   about Bastah?" is settled (HeardAbout.tsx), that his store's opening was celebrated (StoreOpenedPopup.tsx,
-   StoreReadyCard.tsx), that its welcome guide ended (welcomeGuideState.ts), and his unsent work */
-const NAMED = ["bastah-ticket-drafts:", "bastah-2fa-first-seen:", "bastah-tab-message:", "bastah-heard-done:", "bastah-open-greeted:", "bastah-ribbon-cut:", "bastah-guide-done:", UNSENT];
-/* this tab's sends held for Undo, "<key>:<email>", each naming its account inside too (heldSend.tsx keepDraft) */
-const HELD_SENDS = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
-
 /* The old key goes first, since a nearly full browser has no room for both; with no room for the new one either (a longer
    email), it is put back as it was: false. */
 function moveKey(from: string, to: string): boolean {
@@ -116,14 +109,16 @@ function moveKey(from: string, to: string): boolean {
   return true;
 }
 
-/** The browser's own keys named after the account follow its new email, each on its own: one that can't be moved never
-    stops the others. False: one of them had no room. */
+/** The browser's own keys named after the account follow its new email (this tab's sends held for Undo name it inside too),
+    each on its own: one that can't be moved never stops the others. False: one of them had no room. */
 export function renameKept(from: string, to: string): boolean {
   if (!from || !to || from === to) return true;
   const moved = NAMED.map((name) => moveKey(name + from, name + to));
+  /* under the new email the same words are another request anyway */
+  forgetSending((who) => who === from);
   try {
     const ss = window.sessionStorage;
-    const keys = keysIn(ss).filter((k) => k.endsWith(`:${from}`) && HELD_SENDS.some((p) => p.test(k)));
+    const keys = keysIn(ss).filter((k) => k.endsWith(`:${from}`) && HELD.some((p) => p.test(k)));
     for (const k of keys) {
       const raw = ss.getItem(k);
       if (raw === null) continue;

@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { logOut, readyToLogOut } from "./accounts";
 import type { Lang } from "./content";
-import { signedInAs } from "./demoSandbox";
+import { demoActive, signedInAs } from "./demoSandbox";
+import { leaveBusy, leaveFirst, leaveFree } from "./leaveGuard";
 import { hasUnsent } from "./store/unsent";
 
 /* "Log out", wherever the merchant chooses it (the account menu, the sign-in page's guest button). A log out makes this
-   browser forget the account (accounts.ts logOut, forgetAccount.ts), so first his changes on their way are waited for.
+   browser forget the account (accounts.ts logOut, forgetAccount.ts), so first his changes on their way are waited for, a
+   form still sending too, and a form with changes not saved asks its own question (leaveGuard.ts).
    When one of them has no answer (no connection, the server not answering), or work of his is only in this browser, he is
    asked: wait and try again, or log out anyway and lose it. His support ticket drafts are kept only in this browser and never sent: when he
    has some, he is told they will be removed and asked once. Asked in the page: the dashboard never uses the browser's
@@ -57,6 +59,8 @@ export function useLogOut(lang: Lang) {
   const [leaving, setLeaving] = useState(false);
   const then = useRef<() => void>(() => {});
   const running = useRef(false);
+  /* whether the forms of the page asked their own question already (not one that was still sending) */
+  const asked = useRef(false);
   const first = useRef<HTMLButtonElement>(null);
 
   const finish = async () => {
@@ -75,16 +79,39 @@ export function useLogOut(lang: Lang) {
   const check = async (waitMs?: number): Promise<Ask> => {
     const { saved, going, drafts } = await readyToLogOut(waitMs);
     /* and work kept only in this browser (store/unsent.ts), which a log out takes away */
-    const r = { saved: saved && !hasUnsent(), lost: !saved && !going, drafts };
-    if (r.saved && !r.drafts) void finish();
-    else setAsk(r);
+    const r = { saved: saved && !hasUnsent() && !leaveBusy(), lost: !saved && !going, drafts };
+    if (!r.saved || r.drafts) setAsk(r);
+    else if (asked.current) void finish();
+    else {
+      running.current = false;
+      leaveFirst(() => void finish());
+    }
     return r;
   };
 
   const start = (after: () => void) => {
     if (running.current) return;
+    const ask = () => leaveFirst(() => {
+      asked.current = true;
+      begin(after);
+    });
+    asked.current = false;
+    if (!leaveBusy()) return ask();
+    /* dropped, he would believe he is logged out. One that takes longer is asked about below. */
+    running.current = true;
+    setChecking(true);
+    void leaveFree(5_000).then(() => {
+      running.current = false;
+      setChecking(false);
+      if (leaveBusy()) begin(after);
+      else ask();
+    });
+  };
+  const begin = (after: () => void) => {
+    /* the tour only ends (accounts.ts): that page opens again by itself */
+    if (demoActive()) return void logOut();
     then.current = after;
-    /* nobody signed in (the guest button, a guest, the tour): nothing to send or to ask */
+    /* nobody signed in (the guest button, a guest): nothing to send or to ask */
     if (!signedInAs()) {
       void logOut();
       after();

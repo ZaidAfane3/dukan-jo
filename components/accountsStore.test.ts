@@ -42,9 +42,9 @@ async function tab(path: string, tabs = new FakeStorage()) {
   vi.stubGlobal("BroadcastChannel", undefined);
   vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible", cookie: "", documentElement: { lang: "en" } }));
   (await import("./demoSandbox")).installAccounts();
-  const [accounts, memory, sending] = [await import("./accounts"), await import("./store/memory"), await import("./session")];
+  const [accounts, memory, sending, calls] = [await import("./accounts"), await import("./store/memory"), await import("./session"), await import("./merchantApi")];
   await accounts.syncOnOpen();
-  return { ...accounts, ...memory, ...sending };
+  return { ...accounts, ...memory, ...sending, ...calls };
 }
 beforeEach(() => {
   local = new FakeStorage();
@@ -129,6 +129,79 @@ describe("logging out", () => {
     gone = true;
     void t.change("goal", { amount: 5 }, { amount: 9 });
     expect(await t.readyToLogOut()).toEqual({ saved: false, going: false, drafts: 0 });
+  });
+});
+
+describe("what a log out leaves, and waits for", () => {
+  const order = (t: Awaited<ReturnType<typeof tab>>, status = "out") => t.merchantCall("/api/orders/18", "PATCH", { status, from: "processing" });
+
+  it("an order's change on its way is waited for; one still going, or that had no answer, is asked about", async () => {
+    const t = await tab("/orders");
+    const answer = vi.mocked(fetch);
+    let letGo = () => {};
+    const held = new Promise<void>((r) => (letGo = r));
+    vi.stubGlobal("fetch", async (path: string, o?: object) => (path.startsWith("/api/orders/") && (await held), answer(path, o)));
+    void order(t);
+    expect(await t.readyToLogOut(5)).toEqual({ saved: false, going: true, drafts: 0 });
+    const ready = t.readyToLogOut();
+    letGo();
+    expect(await ready).toEqual({ saved: true, going: false, drafts: 0 });
+    gone = true;
+    void order(t, "delivered");
+    expect(await t.readyToLogOut()).toEqual({ saved: false, going: false, drafts: 0 });
+  });
+
+  it("nothing of a change with no answer names him, or what it was of", async () => {
+    const t = await tab("/orders");
+    gone = true;
+    await order(t);
+    expect(local.getItem("bastah-sending")).toContain(ME.email);
+    gone = false;
+    await t.logOut();
+    expect(local.getItem("bastah-sending")).not.toMatch(/sara|orders/);
+  });
+
+  it("another account signed in over it: the same, and what this browser knew of his store's opening", async () => {
+    const t = await tab("/orders");
+    gone = true;
+    await order(t);
+    gone = false;
+    local.setItem(`bastah-open-greeted:${ME.email}`, "1");
+    expect(await t.logIn(OMAR.email, "x")).toBe("ok");
+    expect([...local.kept].filter((e) => e.join().includes("sara"))).toEqual([]);
+  });
+
+  it("a guest's own notes in this tab are not the next account's", async () => {
+    local.removeItem("bastah-account");
+    const t = await tab("/signup");
+    sessionStorage.setItem("seen-notifications", '[{"kind":"taskDone"}]');
+    expect(await t.logIn(ME.email, "x")).toBe("ok");
+    expect(sessionStorage.getItem("seen-notifications")).toBeNull();
+  });
+
+  it("in the tour it ends the tour: the account signed in here stays so", async () => {
+    const tabs = new FakeStorage();
+    tabs.setItem("bastah-demo", "1");
+    const t = await tab("/dashboard", tabs);
+    await t.logOut();
+    expect([local.getItem("bastah-account"), session, tabs.getItem("bastah-demo"), (window.location as { href?: string }).href]).toEqual([ME.email, ME.email, null, "/dashboard"]);
+    /* a visitor with no account goes to the home page */
+    local.removeItem("bastah-account");
+    tabs.setItem("bastah-demo", "1");
+    await (await tab("/dashboard", tabs)).logOut();
+    expect((window.location as { href?: string }).href).toBe("/");
+  });
+
+  it("another account signed in in another tab: this one leaves with nothing of his in it, and says why there", async () => {
+    const tabs = new FakeStorage();
+    const t = await tab("/products", tabs);
+    expect(tabs.getItem("seen-account-profile")).toContain("Sara");
+    session = OMAR.email;
+    local.setItem("bastah-account", OMAR.email);
+    window.dispatchEvent(Object.assign(new Event("storage"), { key: "bastah-account", storageArea: local }));
+    await settle();
+    expect(went).toHaveLength(1);
+    expect([tabs.getItem("seen-account-profile"), tabs.getItem(t.SIGNED_OUT_NOTE), local.getItem("bastah-account")]).toEqual([null, t.SIGNED_OUT_OTHER_ACCOUNT, OMAR.email]);
   });
 });
 

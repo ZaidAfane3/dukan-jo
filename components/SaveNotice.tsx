@@ -1,10 +1,10 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { pageTab } from "./pageStorage";
 import { usePrefs } from "./Prefs";
-import { SIGNED_OUT_NOTE } from "./accounts";
+import { SIGNED_OUT_NOTE, SIGNED_OUT_OTHER_ACCOUNT } from "./accounts";
 import { onAccountChange } from "./accountChange";
 import { signedInAs } from "./demoSandbox";
 import { askPlanHref, type PlanAsk } from "./plans";
@@ -101,12 +101,14 @@ export function SaveNotice() {
   /* ...and it goes as soon as the account is signed in again, here or in another tab of this browser (the page may stay
      where it is: the bar must never outlive the sign-out it is about) */
   const signedOutNote = note?.what === "signed-out";
+  /* another account was signed in in another tab: it is there from the start, and the note is why this tab left */
+  const overIt = useRef(false);
   useEffect(() => {
     if (!signedOutNote) return;
     /* signed in in this tab, or another tab of this browser just named an account (accounts.ts "bastah-account") */
     const look = (e?: Event) => {
       const named = e instanceof StorageEvent && e.key === "bastah-account" && !!e.newValue;
-      if (signedInAs() || named) drop((x) => x === "signed-out");
+      if ((signedInAs() && !overIt.current) || named) drop((x) => x === "signed-out");
     };
     window.addEventListener("storage", look);
     window.addEventListener("focus", look);
@@ -122,7 +124,9 @@ export function SaveNotice() {
     const say = (told: Said) => setNotes((l) => notesAfter(l, told, Date.now()));
     /* this tab was sent to sign in because its session ended (accounts.ts): said once, here */
     try {
-      if (pageTab.getItem(SIGNED_OUT_NOTE) === "1") {
+      const why = pageTab.getItem(SIGNED_OUT_NOTE);
+      if (why === "1" || why === SIGNED_OUT_OTHER_ACCOUNT) {
+        overIt.current = why === SIGNED_OUT_OTHER_ACCOUNT;
         pageTab.removeItem(SIGNED_OUT_NOTE);
         say({ what: "signed-out" });
       }

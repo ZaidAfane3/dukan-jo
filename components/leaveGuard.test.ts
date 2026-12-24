@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addLeaveForm, answerLeave, leaveAsking, leaveFirst, leaveHeld, leaveReleased, onLeaveChange, type LeaveForm } from "./leaveGuard";
+import { addLeaveForm, answerLeave, leaveAsking, leaveBusy, leaveFirst, leaveFree, leaveHeld, leaveReleased, onLeaveChange, type LeaveForm } from "./leaveGuard";
 
 const offs: (() => void)[] = [];
 const form = (s: { dirty?: boolean; busy?: boolean; own?: LeaveForm["own"] } = {}) => {
@@ -92,6 +92,27 @@ describe("leaving a form", () => {
     expect(go).not.toHaveBeenCalled();
     expect(leaveAsking()).toBeNull();
     expect(leaveHeld()).toBe(true);
+  });
+
+  it("a log out waits for a message on its way, at most so long, and asks only about what is left", async () => {
+    const s = { dirty: true, busy: true };
+    const f = form(s);
+    let free = 0;
+    void leaveFree(5_000).then(() => free++);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect([free, leaveBusy()]).toEqual([0, true]);
+    Object.assign(s, { dirty: false, busy: false });
+    /* any form's news is heard */
+    offs.push(addLeaveForm({ dirty: () => false, busy: () => false }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect([free, leaveBusy()]).toEqual([1, false]);
+    const go = vi.fn();
+    leaveFirst(go);
+    expect(go).toHaveBeenCalled();
+    s.busy = true;
+    void leaveFree(5_000).then(() => free++);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect([free, f.busy()]).toEqual([2, true]);
   });
 
   it("saved or gone while the question is open: the question goes, nothing is left behind", () => {

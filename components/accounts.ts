@@ -1,7 +1,7 @@
 import { pageTab } from "./pageStorage";
 import { timeoutSignal } from "./timeoutSignal";
 import { sendChange } from "./sendChange";
-import { demoActive, signedInAs, signInAs } from "./demoSandbox";
+import { demoActive, endDemo, signedInAs, signInAs } from "./demoSandbox";
 import { pauseSending, renameKept, sendAgain, stopSending, whenSignedOut } from "./session";
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
 import { loadDrafts } from "./ticketDrafts";
@@ -10,6 +10,7 @@ import { asSuspension, forgetSuspension, rememberSuspension, SUSPENDED_PATH } fr
 import { isSitePage, pageAccess, signInAddress } from "./safe";
 import { OTHER_DEVICE_EVENT, sessionOver } from "./signedOut";
 import { endGuest, isGuest } from "./guest";
+import { callsDone } from "./merchantApi";
 import { changesDone, reload } from "./store/memory";
 import { undosDone } from "./undo";
 
@@ -289,7 +290,8 @@ export async function readyToLogOut(waitMs = 5_000): Promise<{ saved: boolean; g
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), waitMs)));
   /* an Undo still running puts something back: it ends first, so its change is waited for too */
-  const saved = await Promise.race([undosDone().then(changesDone), late]);
+  const answered = Promise.all([callsDone(), undosDone().then(() => Promise.all([changesDone(), callsDone()]))]);
+  const saved = await Promise.race([answered.then((all) => all.flat().every(Boolean)), late]);
   clearTimeout(timer);
   return { saved: saved === true, going: saved === null, drafts: signedInAs() ? loadDrafts().length : 0 };
 }
@@ -298,6 +300,9 @@ export async function readyToLogOut(waitMs = 5_000): Promise<{ saved: boolean; g
     session ends and this browser forgets the account: its unsent work, its drafts and this tab's notes of it
     (forgetAccount.ts). The store is on the server, for the next sign-in, here or anywhere. */
 export async function logOut(): Promise<void> {
+  /* in the tour it only ends the tour: the account signed in here for real is not the tour's to sign out. He is back in his
+     own dashboard then, and sees that he is still signed in. */
+  if (demoActive()) return endDemo(browserAccount() ? "/dashboard" : "/");
   forgetSuspension();
   /* a guest's log out ends guest mode: the dashboard sends him to sign in again (guest.ts). Before anything is awaited,
      so the guest button, which logs out first, sets its mark only after this. */
@@ -372,6 +377,8 @@ export const SIGNED_OUT_NOTE = "bastah-signed-out";
 /** The note's value when the account was signed in on another device (one device at a time: server/auth.ts makeSession):
     the sign-in page is covered by the message that says so (OtherDeviceScreen.tsx) */
 export const SIGNED_OUT_OTHER_DEVICE = "other-device";
+/** And when another account was signed in in another tab: that one is signed in while the note is read */
+export const SIGNED_OUT_OTHER_ACCOUNT = "other-account";
 /** The browser's mark of the signed-in account */
 export const ACCOUNT_MARK = "bastah-account";
 /* The account the browser is signed in to now, whichever tab did it. Null: none, or storage blocked. */
@@ -408,9 +415,9 @@ const otherDeviceLately = () => {
   }
 };
 /* the note for the sign-in page this tab is about to open */
-function noteWhySignedOut() {
+function noteWhySignedOut(otherAccount = false) {
   try {
-    pageTab.setItem(SIGNED_OUT_NOTE, otherDeviceLately() ? SIGNED_OUT_OTHER_DEVICE : "1");
+    pageTab.setItem(SIGNED_OUT_NOTE, otherAccount ? SIGNED_OUT_OTHER_ACCOUNT : otherDeviceLately() ? SIGNED_OUT_OTHER_DEVICE : "1");
   } catch {
     /* storage blocked */
   }
@@ -431,9 +438,10 @@ function leaveForSignIn(otherDevice = false) {
   const mark = browserAccount();
   /* the browser still names this account, or none (another tab of it signed out): it is signed out for every tab, and
      this browser keeps only what the account had not sent yet, for its next sign-in here (forgetAccount.ts). Another
-     account's sign-in is left alone: that sign-in forgets this one (forgetOtherAccounts). */
+     account's sign-in is left alone: that sign-in forgot this one (forgetOtherAccounts), but this tab's own notes of it. */
   const mine = signedInAs() ?? profileEmail();
-  if (mine && (mark === null || mark === mine)) {
+  const other = !!mine && mark !== null && mark !== mine;
+  if (mine && !other) {
     /* the pages keep their unsaved work first, as before a hand-over (oneTab.ts): the designer opens on it again, still
        unsaved, after signing in here */
     keepUnsavedWork();
@@ -444,8 +452,8 @@ function leaveForSignIn(otherDevice = false) {
       releaseTab(true);
     }
     markTabHadAccount();
-    forgetAccount(mine, { keepUnsent: true });
   }
+  if (mine) forgetAccount(mine, { keepUnsent: true });
   try {
     sessionStorage.removeItem("seen-signed-in");
   } catch {
@@ -453,7 +461,7 @@ function leaveForSignIn(otherDevice = false) {
   }
   const path = window.location.pathname;
   if (onDashboard(path)) {
-    noteWhySignedOut();
+    noteWhySignedOut(other);
     window.location.replace(signInPage());
   } else if (path === "/") window.location.reload();
 }

@@ -20,14 +20,28 @@ export const FILE_TIMEOUT = 120_000;
 /** `before`: sendChange.ts Answer */
 export type Said = { status: number; data: Record<string, any>; before?: true } | null;
 
+/* his changes on their way. Not what the pages note by themselves (`fresh`), nor the store's own, which has its line
+   (store/memory.ts changesDone). */
+const going = new Set<Promise<Said>>();
+/** Waits for all of them, also those made meanwhile. False: one of them had no answer, so it may not be kept. */
+export async function callsDone(): Promise<boolean> {
+  let answered = true;
+  while (going.size) if ((await Promise.all(going)).some((r) => !r || r.status >= 500)) answered = false;
+  return answered;
+}
+
 /** One call: its status and JSON answer, or null when the server could not be reached (or took longer than `wait`: 15 s,
     FILE_TIMEOUT for a file). It names the account the page is signed in as (server/auth.ts otherAccount), so a tab left
     on another account never changes this one's. A change goes through sendChange.ts: once, however often it is pressed.
     `leaving`, `fresh`, `anew`, `retry`: sendChange.ts. `signal`: stops a read the page no longer needs. */
 export async function merchantCall(path: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", body?: unknown, { wait = CALL_TIMEOUT, signal, ...o }: { wait?: number; signal?: AbortSignal; leaving?: boolean; fresh?: boolean; anew?: boolean; retry?: boolean } = {}): Promise<Said> {
   if (method !== "GET") {
-    const r = await sendChange(path, method, body, { ...o, wait, who: signedInAs(), headers: accountHeader() });
-    return r.status ? { status: r.status, data: r.data ?? {}, ...(r.before ? { before: r.before } : {}) } : null;
+    const call = sendChange(path, method, body, { ...o, wait, who: signedInAs(), headers: accountHeader() }).then((r): Said => {
+      going.delete(call);
+      return r.status ? { status: r.status, data: r.data ?? {}, ...(r.before ? { before: r.before } : {}) } : null;
+    });
+    if (!o.fresh && !path.startsWith("/api/store/change/")) going.add(call);
+    return call;
   }
   try {
     const r = await fetch(path, {

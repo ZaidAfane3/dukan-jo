@@ -1,4 +1,5 @@
 import { keysIn } from "./pageStorage";
+import { forgetSending } from "./sendChange";
 import { UNSENT } from "./store/unsent";
 
 /* Forgetting an account in this browser. Its store is on the server only (accounts.ts), but his pages keep some notes and
@@ -9,7 +10,9 @@ import { UNSENT } from "./store/unsent";
    - the "bastah-<name>:<email>" keys in localStorage: the work he made and could not send (store/unsent.ts), the support
      ticket drafts (ticketDrafts.ts), the "Use here" message between tabs (oneTab.ts), when this browser first saw the
      account (TwoStepPrompt.tsx), that "How did you hear about Bastah?" is settled for it (HeardAbout.tsx), that its
-     welcome guide ended (welcomeGuideState.ts);
+     store's opening was celebrated (StoreOpenedPopup.tsx, StoreReadyCard.tsx), that its welcome guide ended
+     (welcomeGuideState.ts);
+   - in "bastah-sending" there: its changes that had no answer yet, each under its email (sendChange.ts);
    - "acct:..." keys there: the copy of a store that pages kept before 24 Dec 2026;
    - in this tab (sessionStorage): the sends held for "Undo" ("<key>:<email>", heldSend.tsx), that this tab asks no more
      how it heard about Bastah ("bastah-heard-checked:<email>", HeardAbout.tsx), that its welcome guide is running here
@@ -36,12 +39,12 @@ const DRAFTS = "bastah-ticket-drafts:";
 /* that he finished or skipped the welcome guide, until the server has it ("1": it has) */
 const GUIDE = "bastah-guide-done:";
 
-/* the "bastah-<name>:<email>" keys (see the list at the top) */
-const NAMED = [DRAFTS, "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:", GUIDE, UNSENT];
+/** The "bastah-<name>:<email>" keys (see the list at the top): they also follow the account to a new email (session.ts) */
+export const NAMED = [DRAFTS, "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:", "bastah-open-greeted:", "bastah-ribbon-cut:", GUIDE, UNSENT];
 /* the same in this tab (sessionStorage) */
 const TAB_NAMED = ["bastah-heard-checked:", "bastah-guide-step:"];
-/* the sends held for Undo (heldSend.tsx keepDraft): a new ticket, a bug report or idea, a reply on a ticket */
-const HELD = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
+/** The sends held for Undo (heldSend.tsx keepDraft): a new ticket, a bug report or idea, a reply on a ticket */
+export const HELD = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
 
 type Area = "local" | "session";
 const areaOf = (a: Area) => (a === "local" ? window.localStorage : window.sessionStorage);
@@ -61,11 +64,13 @@ const heldDraft = (k: string, email: string) => HELD.some((p) => p.test(k)) && k
 
 /** Removes from this browser everything kept for `email`. `keepUnsent`: the account was signed out without choosing to
     (its session was replaced by another device, ran out, or the store was suspended): only the work, the ticket words
-    (drafts, sends held for Undo) and the end of the welcome guide it has not sent stay, for its next sign-in here. */
+    (drafts, sends held for Undo), the changes with no answer yet and the end of the welcome guide it has not sent stay, for
+    its next sign-in here. */
 export function forgetAccount(email: string, o: { keepUnsent: boolean }) {
   if (!email) return;
   const unsent = (k: string) => k === UNSENT + email || k === DRAFTS + email || (k === GUIDE + email && areaOf("local").getItem(k) !== "1");
   storedKeys("local").forEach((k) => ownKey(k, email) && !(o.keepUnsent && unsent(k)) && unstore("local", k));
+  if (!o.keepUnsent) forgetSending((who) => who === email);
   storedKeys("session").forEach((k) => {
     if (TAB_NOTES.includes(k) || TAB_NAMED.some((p) => k === p + email) || (!o.keepUnsent && heldDraft(k, email))) unstore("session", k);
   });
@@ -87,16 +92,17 @@ export function forgetHeldSince(before: Map<string, string | null>) {
 }
 
 /** Removes what any account but `email` left in this browser (an account signing in or up here: the one before it was
-    signed out without a log out). `before`: the account this tab went by until now; when it is another one (signed in over it, from
-    the sign-in page, without a log out), this tab's notes of it go too (call this before keeping the new profile). */
+    signed out without a log out). `before`: the account this tab went by until now; when it is not this one (another signed in
+    over it without a log out, or a guest), this tab's notes go too (call this before keeping the new profile). */
 export function forgetOtherAccounts(email: string, before: string | null = null) {
   if (!email) return;
-  if (before && before !== email) storedKeys("session").forEach((k) => TAB_NOTES.includes(k) && unstore("session", k));
+  if (before !== email) storedKeys("session").forEach((k) => TAB_NOTES.includes(k) && unstore("session", k));
   storedKeys("local").forEach((k) => {
     const named = NAMED.find((p) => k.startsWith(p));
     const other = k.startsWith("acct:") || (!!named && k !== named + email);
     if (other) unstore("local", k);
   });
+  forgetSending((who) => !!who && who !== email);
   /* this tab's sends held for Undo by another account ("" is the signed-out tab's own), and its notes named by another
      account */
   storedKeys("session").forEach((k) => {

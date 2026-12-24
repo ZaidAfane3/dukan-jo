@@ -79,6 +79,12 @@ function answered(mark: string, path: string) {
   here = Object.fromEntries(Object.entries(unanswered()).filter(([m, x]) => m !== mark && !about(x)));
   keep(here);
 }
+/** Lets go of those that these people sent (`whose`: by the email they were signed in with): forgetAccount.ts */
+export function forgetSending(whose: (who: string) => boolean) {
+  const all = Object.entries(unanswered());
+  const left = all.filter(([, x]) => !whose(String(x?.path).split(" ")[0]));
+  if (left.length < all.length) keep(Object.fromEntries(left));
+}
 const placeOf = (path: string, who?: string | null) => `${who ?? ""} ${path.split("?")[0]}`;
 /** A short mark of a text (two 32-bit sums and its length) */
 function markOf(text: string): string {

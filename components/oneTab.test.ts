@@ -78,6 +78,27 @@ describe("what a tab may send", () => {
     expect(kept.mock.results.map((r) => r.value)).toEqual([false]);
   });
 
+  it("«Use here» with something typed that is not saved: the page goes on as it is, never loaded again", async () => {
+    server.mockImplementation(async () => new Response("{}", { status: 503 }));
+    const t = await tab();
+    cookies.set(lease()[0], `another.${Date.now()}.0`);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(t.tabState()).toBe("inactive");
+    const typed = (e: Event) => e.preventDefault();
+    window.addEventListener("beforeunload", typed);
+    const taken = t.takeThisTab();
+    await vi.advanceTimersByTimeAsync(6_000);
+    await taken;
+    expect([t.tabState(), t.tabTaking(), t.maySend(), vi.mocked(window.location.reload).mock.calls.length]).toEqual(["active", false, true, 0]);
+    /* nothing typed: it loads again */
+    window.removeEventListener("beforeunload", typed);
+    cookies.set(lease()[0], `another.${Date.now()}.0`);
+    await vi.advanceTimersByTimeAsync(2_000);
+    void t.takeThisTab();
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(window.location.reload).toHaveBeenCalledTimes(1);
+  });
+
   it("asked to hand over: the work is kept first, the change on its way is waited for, nothing new goes", async () => {
     const t = await tab();
     server.mockImplementation(async () => new Response(JSON.stringify({ result: "ok", rev: 1, values: { goal: { amount: 1 } }, versions: { goal: "a" }, same: [] }), { status: 200 }));

@@ -2,7 +2,8 @@ import { demoActive, signedInAs } from "./demoSandbox";
 import { isStaffPage } from "./diwan/nav";
 import { isSitePage, isStoreAddress, pageAccess } from "./safe";
 import { gateChanges } from "./session";
-import { changesDone } from "./store/memory";
+import { callsDone } from "./merchantApi";
+import { changesDone, reload } from "./store/memory";
 import { SUSPENDED_PATH } from "./suspended";
 
 /* One Bastah tab at a time per account, in each browser (like WhatsApp Web). Two tabs editing the same store would each
@@ -17,7 +18,8 @@ import { SUSPENDED_PATH } from "./suspended";
    "Use here": the new tab asks the active one (BroadcastChannel, or a localStorage message where that is missing). The
    active one keeps its unsaved work (onHandOver: the designer's), waits for its changes on their way (at most 3 seconds),
    turns into the same screen, and hands the lease over. The new tab then loads again. If the active one does not answer in 5 seconds, the new tab takes the lease anyway (the old one
-   finds it gone on its next renewal and stops).
+   finds it gone on its next renewal and stops). A tab with something typed that is not saved never loads again: it goes on
+   as it is (takeOver).
 
    The tab's id is kept in sessionStorage, so a reload of the active tab keeps the lease. A copy of a tab (the browser's
    "Duplicate") gets a copy of its sessionStorage: the id is marked there as in use until its page leaves (ALIVE_KEY),
@@ -267,8 +269,18 @@ function watchFree() {
   if (state === "inactive" && !taking && document.visibilityState === "visible" && expired(readLease())) takeOver();
 }
 
-/* This tab becomes the active one: it loads again */
+/* what is typed here would be lost by loading again: every page that says so asks the browser to hold the leave */
+const holdsWork = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+/* This tab becomes the active one: it loads again, or goes on with what is typed here on the store's newest values. (Each
+   change names what he saw, so none goes over the other tab's without a word. Loading again, the browser would ask to leave:
+   "Leave" lost his words, "Cancel" left both tabs covered.) */
 function takeOver() {
+  if (holdsWork()) {
+    taking = false;
+    becomeActive();
+    return void reload();
+  }
   writeLease({ id: myId, at: Date.now(), left: true, took: true });
   window.location.reload();
 }
@@ -299,7 +311,7 @@ async function handOver(to: string) {
   if (state !== "active" || handing) return;
   handing = true;
   keepUnsavedWork();
-  const sending = changesDone();
+  const sending = Promise.all([changesDone(), callsDone()]);
   state = "inactive";
   emit();
   await Promise.race([sending, new Promise((r) => setTimeout(r, HANDOFF_WAIT))]);
@@ -317,7 +329,7 @@ async function handOver(to: string) {
 export async function stepAside(): Promise<void> {
   if (state !== "active" || handing) return;
   handing = true;
-  const sending = changesDone();
+  const sending = Promise.all([changesDone(), callsDone()]);
   state = "inactive";
   emit();
   await Promise.race([sending, new Promise((r) => setTimeout(r, HANDOFF_WAIT))]);
