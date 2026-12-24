@@ -31,7 +31,7 @@ import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
 import { searchMatches } from "./foldText";
 import { CATEGORY_LIST_MAX, cleanCoupon, cleanCouponName, cleanProduct, COUPON_CODE, couponDates, discountType, MAX_MONEY, parseList, PICKS_MAX, typedCount, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
-import { combOf, discountAllowed, ALL_FEATURES } from "./discounts";
+import { combOf, discountAllowed, ALL_FEATURES, NEXT_PREFIX_MAX } from "./discounts";
 import { freshUses } from "./freeDeliveryStore";
 import { discountWords, type DiscountWords } from "./discountsContent";
 import { KNOWN_CITIES, isUnlimited, salePrice, sellableStock } from "./safeOrder";
@@ -305,7 +305,7 @@ export function validate(d: Draft, list: Coupon[], w: DiscountWords): Errors {
     if (!COUPON_CODE.test(c)) e.code = w.errCode;
     else if (list.some((x) => x.id !== d.id && x.method !== "auto" && x.code.toUpperCase() === c)) e.code = w.errDup;
     /* a next-order coupon's prefix leaves room for the 6 letters/digits added to each code (server/nextOrderCodes.ts) */
-    else if (d.next && c.length > 14) e.code = w.errPrefix;
+    else if (d.next && c.length > NEXT_PREFIX_MAX) e.code = w.errPrefix;
   } else if (visibleLength(cleanCouponName(d.title)) < 2) e.title = w.errTitle;
   if (d.next && !(num(d.validDays) >= 1 && num(d.validDays) <= 365)) e.validDays = w.errDays;
   if (d.type === "prod" || d.type === "order") {
@@ -1024,12 +1024,14 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
   const key = (x: Draft) => JSON.stringify({ ...x, id: null, base: null });
   /* the id of a new one, the same for each Save of this form */
   const [newId] = useState(tempId);
+  /* his other discounts: the list has this form's new one too, once it was kept and its answer was lost */
+  const others = list.filter((x) => x.id !== newId);
   /* Save shows the discount reaching the server (StatefulButton.tsx); the form closes once it says it was saved */
   const form = useSending();
   const [removing, setRemoving] = useState(false);
   /* why it was not kept: goes as soon as he changes something */
   const [why, setWhy] = useSaid(d);
-  const leave = useLeaveGuard(!form.saved && key(d) !== key(from), form.busy);
+  const leave = useLeaveGuard(!form.saved && key(d) !== key(from), form.busy || removing);
   const close = () => leave(onClose);
   /* his categories window renamed or deleted categories (maybe in another tab): the discount open here takes the same
      names, keeping what he typed, so its Save never brings an old one back (categoryChanges.ts). The saved discount it
@@ -1066,8 +1068,8 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
 
   /* «كوبون خصم N» before a code is typed: N counts up with the store's discounts, newest first in the list */
   const defName = () => {
-    const i = list.findIndex((x) => x.id === d.id);
-    return w.defName + (i >= 0 ? list.length - i : list.length + 1);
+    const i = others.findIndex((x) => x.id === d.id);
+    return w.defName + (i >= 0 ? others.length - i : others.length + 1);
   };
 
   /* the first marked field comes into view with the cursor in it */
@@ -1079,7 +1081,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
     });
   const submit = async () => {
     if (form.busy || removing) return;
-    const e = validate(d, list, w);
+    const e = validate(d, others, w);
     setErr(e);
     const keys = Object.keys(e);
     if (keys.length) {
