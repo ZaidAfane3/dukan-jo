@@ -14,7 +14,8 @@ const withOld = (names: string[]) => [...names, ...names.flatMap((n) => oldName(
    - the "bastah-<name>:<email>" keys kept beside it: the changes not sent yet (serverSync.ts outbox), the versions the
      next save names (bases) and the store orders the copy goes on from (revs), the support ticket drafts
      (ticketDrafts.ts), the "Use here" message between tabs (oneTab.ts), when this browser first saw the account
-     (TwoStepPrompt.tsx), that "How did you hear about Bastah?" is settled for it (HeardAbout.tsx);
+     (TwoStepPrompt.tsx), that "How did you hear about Bastah?" is settled for it (HeardAbout.tsx), that his first design
+     still waits to be sent (store/memory.ts);
    - in this tab (sessionStorage): the sends held for "Undo" ("<key>:<email>", heldSend.tsx), that this tab asks no more
      how it heard about Bastah ("bastah-heard-checked:<email>", HeardAbout.tsx), and the tab's own notes
      of the account below (its profile, the store being synced, the 2-step ask, the bell and ticket lists of this tab).
@@ -46,7 +47,7 @@ const BASES = "bastah-base:";
 const DRAFTS = "bastah-ticket-drafts:";
 
 /* the "bastah-<name>:<email>" keys (see the list at the top) */
-const NAMED = withOld([OUTBOX, BASES, DRAFTS, "bastah-revs:", "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:"]);
+const NAMED = withOld([OUTBOX, BASES, DRAFTS, "bastah-revs:", "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:", "bastah-first-design:"]);
 /* the same in this tab (sessionStorage) */
 const TAB_NAMED = withOld(["bastah-heard-checked:"]);
 /* the sends held for Undo (heldSend.tsx keepDraft): a new ticket, a bug report or idea, a reply on a ticket */
@@ -77,6 +78,7 @@ export function forgetAccount(email: string, o: { keepUnsent: boolean }) {
   if (o.keepUnsent) {
     unsent.forEach((k) => keep.add(`acct:${email}:${k}`));
     if (unsent.size) keep.add(OUTBOX + email);
+    if (unsent.has("seen-storefront")) keep.add("bastah-first-design:" + email);
     keep.add(DRAFTS + email);
     /* only the versions of the keys still waiting: the others' come back with the store at the next sign-in */
     try {

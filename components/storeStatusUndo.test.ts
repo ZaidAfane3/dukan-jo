@@ -86,11 +86,11 @@ describe("undoing a pause", () => {
     expect(kindNow("pause")?.on).toBe(false);
     expect(sent).toEqual([{ op: "set", kind: "pause", id: "main", was: { on: true }, set: { on: false } }]);
   });
-  for (const no of ["down", "busy"] as const)
-    it(`${no}: said as no connection, still paused, and it works once the server answers`, async () => {
+  for (const [no, says] of [["down", "offline"], ["busy", "failed"]] as const)
+    it(`${no}: said as ${says}, still paused, and it works once the server answers`, async () => {
       const id = offerUndo({ label: () => "x", scope: "store-status", undo: () => undoStatus(true) });
       mode = no;
-      expect(await undoStatus(true)).toBe("offline");
+      expect(await undoStatus(true)).toBe(says);
       expect(await runUndo(id)).toBe(false);
       expect(undoShowing(id)).toBe(true);
       expect(kindNow("pause")?.on).toBe(true);

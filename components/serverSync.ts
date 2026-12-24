@@ -201,10 +201,10 @@ const follow = (owner: string | null): string | null => (owner ? renamed.get(own
 const revsKeyOf = (owner: string) => `bastah-revs:${owner}`;
 
 /* the other "bastah-<name>:<email>" keys kept beside the store (forgetAccount.ts has the whole list): the support ticket
-   drafts (ticketDrafts.ts), when this browser first saw the account (TwoStepPrompt.tsx: the 2-step reminder's clock) and
-   the "Use here" message between tabs (oneTab.ts). Left under the old email, nothing would read them again, and the next
+   drafts (ticketDrafts.ts), when this browser first saw the account (TwoStepPrompt.tsx: the 2-step reminder's clock),
+   the "Use here" message between tabs (oneTab.ts) and that his first design still waits (store/memory.ts). Left under the old email, nothing would read them again, and the next
    sign-in would remove them as another account's. */
-const NAMED_BESIDE = ["bastah-ticket-drafts:", "bastah-2fa-first-seen:", "bastah-tab-message:"];
+const NAMED_BESIDE = ["bastah-ticket-drafts:", "bastah-2fa-first-seen:", "bastah-tab-message:", "bastah-first-design:"];
 /* this tab's sends held for Undo, "<key>:<email>", each naming its account inside too (heldSend.tsx keepDraft) */
 const HELD_SENDS = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
 

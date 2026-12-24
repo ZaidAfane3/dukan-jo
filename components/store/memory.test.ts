@@ -321,7 +321,44 @@ it("the first design closes the store also for a read answered before the server
   expect(p().value).toEqual({ on: false, ready: false });
 });
 
+/* the page loaded again before the design was sent: nothing of the last page is left but what the browser keeps */
+it("the first design closes the store also on a page that loads again before the server has that design", async () => {
+  await ready("pause");
+  win.localStorage.setItem("seen-storefront", "{}");
+  closedByFirstDesign();
+  const me = `m${n}@x.com`;
+  signInAs("other@x.com");
+  await ready("pause");
+  expect(kindNow("pause")).toEqual({ on: false, ready: false });
+  signInAs(me);
+  expect(waitingKeys().has("seen-storefront")).toBe(true);
+  const p = open("pause");
+  next = [noAnswer];
+  await settle();
+  expect(p()).toMatchObject({ state: "ready", value: { on: true, ready: true } });
+  await reload();
+  expect(p().value).toEqual({ on: true, ready: true });
+  /* the server has it: what it says is what it is, and nothing is left here */
+  dropSaves();
+  await reload();
+  expect(p().value).toEqual({ on: false, ready: false });
+  expect(win.localStorage.getItem(`bastah-first-design:${me}`)).toBeNull();
+});
+
 describe("a change", () => {
+  it("the server's own error twice: not said to be the connection, and pressed again it is the same request", async () => {
+    await ready("goal");
+    calls = [];
+    const broken = () => json(503, { result: "busy" });
+    next = [noAnswer, broken];
+    const o = await change("goal", goal(100), goal(200));
+    expect([o, undone(o)]).toEqual([{ result: "failed" }, "failed"]);
+    next = [broken, noAnswer];
+    expect(await change("goal", goal(100), goal(200))).toEqual({ result: "offline" });
+    expect(await change("goal", goal(100), goal(200))).toEqual(KEPT);
+    expect(new Set(posts().map((c) => c.key)).size).toBe(1);
+  });
+
   it("sends only the fields that differ, as he saw them and as he wants them", async () => {
     const q = open("qr");
     await settle();
@@ -1170,9 +1207,9 @@ describe("a Save after one that had no answer", () => {
     it("told to slow down after its answer got lost: it may be made, so the same request goes next", async () => {
       const id = tempId();
       next = [lost, () => json(429, { result: "slow-down" })];
-      await off(addItem("reminders", id, value));
+      expect(await addItem("reminders", id, value)).toEqual({ result: "failed" });
       next = [() => new Response("<html>", { status: 403 })];
-      await off(addItem("reminders", id, value));
+      expect(await addItem("reminders", id, value)).toEqual({ result: "failed" });
       expect((await addItem("reminders", id, value)).result).toBe("ok");
       expect(mine()).toHaveLength(1);
       expect(new Set(posts().map((c) => c.key)).size).toBe(1);

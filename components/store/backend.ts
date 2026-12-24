@@ -26,12 +26,13 @@ export type Said = { rev: number; now: number; versions: Partial<Record<Kind, { 
     - changed: the same thing was changed elsewhere since he saw it; nothing was kept, and the page has the newer value now;
     - refused: not kept. `code`: the server's word for why, `said`: what it says with it. `missing` and `why`: the store
       can't open yet, and what it needs. `picture`: why a picture in it could not be sent;
-    - offline: there was no answer, twice. It may be done all the same. */
+    - offline: there was no answer, twice. It may be done all the same;
+    - failed: the server had an error of its own, twice, or could not say what became of it. It may be done all the same. */
 export type Outcome =
   | { result: "ok"; gone?: string[]; items?: Items; outcomes?: Record<string, string>; data: Record<string, unknown> }
   | { result: "changed"; items?: Items }
   | { result: "refused"; code?: string; said?: Record<string, unknown>; missing?: SellNeed[]; why?: SellWhy; picture?: Exclude<MediaProblem, "offline"> }
-  | { result: "offline" };
+  | { result: "offline" | "failed" };
 /** `before`: an earlier press sent this same request, so this may be its answer, from then */
 export type Done = { outcome: Outcome; said?: Said; before?: true };
 
@@ -104,11 +105,13 @@ const server: Backend = {
     const ops = await picturesFirst(asked);
     if ("problem" in ops) return { outcome: ops.problem === "offline" ? { result: "offline" } : { result: "refused", picture: ops.problem } };
     let before: true | undefined;
+    let answered = false;
     const go = async (again: boolean) => {
       /* signed out, or another account, while a picture went or an answer was waited for */
       if (signedInAs() !== who) return "refused" as const;
       const r = await merchantCall(`/api/store/change/${ops[0].kind}/${encodeURIComponent(ops[0].id)}`, "POST", { do: ops }, { wait: wait ?? (ops.some((o) => isList(o.kind)) ? LIST_WAIT : WAIT), leaving, anew: anew && !again, retry: again });
       before = r?.before;
+      answered = !!r;
       return r && r.status < 500 ? r : null;
     };
     /* no answer: it may have been done all the same. The same request again is answered with what it did, or done now
@@ -117,7 +120,7 @@ const server: Backend = {
     const r = first ?? (leaving ? null : await go(true));
     if (r === "refused") return { outcome: { result: "refused" } };
     /* (an answer that says nothing of the change is none, when it was sent before) */
-    if (!r || ((!first || before) && !decides(r))) return { outcome: { result: "offline" } };
+    if (!r || ((!first || before) && !decides(r))) return { outcome: { result: answered ? "failed" : "offline" } };
     const d = r.data;
     const said = saidIn(d);
     if (r.status === 200) {

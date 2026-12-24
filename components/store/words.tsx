@@ -11,11 +11,13 @@ export const notKept: Record<Lang, Record<Exclude<Outcome["result"], "ok">, stri
     changed: "This was changed somewhere else. Check it, then save again.",
     refused: "Couldn't save. Try again.",
     offline: "No internet. Nothing was saved.",
+    failed: "Couldn't save. Try again.",
   },
   ar: {
     changed: "تغيّر هذا من مكان آخر. راجعه ثم احفظ مجددًا.",
     refused: "تعذّر الحفظ. حاول مرة أخرى.",
     offline: "لا يوجد اتصال بالإنترنت، ولم يُحفظ شيء.",
+    failed: "تعذّر الحفظ. حاول مرة أخرى.",
   },
 };
 

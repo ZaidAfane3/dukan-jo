@@ -12,7 +12,7 @@ import type { Lang } from "./content";
 import { UNDO_TOAST_MS, canUndo, hideUndo, hideUndoNote, runUndo, useUndo } from "./undo";
 import { dismissToast, toast as showToast, updateToast, type ToastInput } from "./dash/Toast";
 
-const words: Record<Lang, { undo: string; undoHint: string; close: string; undone: string; changed: string; offline: string; refused: string }> = {
+const words: Record<Lang, { undo: string; undoHint: string; close: string; undone: string; changed: string; offline: string; failed: string; refused: string }> = {
   en: {
     undo: "Undo",
     undoHint: "Undo (Ctrl+Z or ⌘Z)",
@@ -20,6 +20,7 @@ const words: Record<Lang, { undo: string; undoHint: string; close: string; undon
     undone: "Undone",
     changed: "Can't undo: it changed since.",
     offline: "Can't undo right now: no connection. Check your connection and try again.",
+    failed: "Couldn't save. Try again.",
     refused: "Can't undo: Bastah didn't accept the change.",
   },
   ar: {
@@ -29,6 +30,7 @@ const words: Record<Lang, { undo: string; undoHint: string; close: string; undon
     undone: "تم التراجع",
     changed: "تعذّر التراجع: تغيّر منذ ذلك الحين.",
     offline: "تعذّر التراجع الآن: لا يوجد اتصال. تحقق من اتصالك وحاول مرة أخرى.",
+    failed: "تعذّر الحفظ. حاول مرة أخرى.",
     refused: "تعذّر التراجع: لم تقبل بسطة التغيير.",
   },
 };

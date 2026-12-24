@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { onAccountChange, onTourWritten } from "../accountChange";
 import type { Lang } from "../content";
-import { storageEventIs } from "../demoSandbox";
+import { signedInAs, storageEventIs } from "../demoSandbox";
 import { onServer } from "../merchantApi";
 import { DESIGN_KEPT, SAVE_REFUSED, waitingKeys } from "../serverSync";
 import { changed, withFields } from "./apply";
@@ -65,16 +65,28 @@ function forget() {
   revs = {};
   for (const m of [readAt, queue, showing, onWay, rereading, forms]) m.clear();
   together = null;
-  firstDesignWaits = false;
   clearSlots();
   EVERY_KIND.forEach((k) => drawn.add(k));
 }
 
-/* closed here by his first design, which the server may not have yet: until then it would say the store is open */
-let firstDesignWaits = false;
-function pauseWaits() {
-  if (firstDesignWaits && !waitingKeys().has("seen-storefront")) firstDesignWaits = false;
-  return firstDesignWaits;
+/* it may be done all the same */
+const unsure = (o: Outcome) => o.result === "offline" || o.result === "failed";
+
+/* Closed here by his first design, which the server may not have yet: until then it would say the store is open. Kept in
+   this browser beside the design that waits (serverSync.ts outbox), for a page that loads again meanwhile. */
+const FIRST_DESIGN = "bastah-first-design:";
+const CLOSED: Kinds["pause"] = { on: true, ready: true };
+function pauseWaits(): boolean {
+  const me = onServer() ? signedInAs() : null;
+  if (!me) return false;
+  try {
+    if (window.localStorage.getItem(FIRST_DESIGN + me) === null) return false;
+    if (waitingKeys().has("seen-storefront")) return true;
+    window.localStorage.removeItem(FIRST_DESIGN + me);
+  } catch {
+    /* storage blocked */
+  }
+  return false;
 }
 /* an answer of this number says something of the kind that this page did not know already */
 const newer = (k: Kind, rev: number) => rev >= (revs[k] ?? 0) && !(k === "pause" && pauseWaits());
@@ -120,6 +132,10 @@ async function readThese(kinds: Set<Kind>): Promise<void> {
   await null;
   if (mine !== turn) return;
   together = null;
+  if (kinds.has("pause") && slot("pause").state !== "ready" && pauseWaits()) {
+    set("pause", { state: "ready", value: CLOSED, v: null });
+    tell();
+  }
   const have = Object.fromEntries([...kinds].flatMap((k) => (slot(k).state === "ready" && slot(k).v !== null ? [[k, slot(k).v]] : []))) as Partial<Record<Kind, string>>;
   const read = await backend().read([...kinds], have);
   if (mine !== turn) return;
@@ -441,7 +457,7 @@ async function save<K extends ListKind>(mine: number, { key, kind, add, saw: ope
   if (form.lost && !same(form.lost.ops, ops)) {
     const { ops: lost, seen: then } = form.lost;
     const { outcome, said } = await post(mine, lost, o, then);
-    if (outcome.result === "offline" || mine !== turn) return outcome;
+    if (unsure(outcome) || mine !== turn) return outcome;
     form.lost = undefined;
     /* refused: his words go as he typed them */
     if (outcome.result === "ok" && said) {
@@ -465,7 +481,7 @@ async function save<K extends ListKind>(mine: number, { key, kind, add, saw: ope
   const at = seen();
   const { outcome } = await post(mine, ops, o, at);
   if (mine !== turn) return NOT_HIS;
-  if (outcome.result === "offline") forms.set(key, { ...form, lost: { ops, seen: at } });
+  if (unsure(outcome)) forms.set(key, { ...form, lost: { ops, seen: at } });
   else {
     const there = outcome.result === "changed" ? outcome.items?.[kind] : undefined;
     const made = add && there?.[0]?.value;
@@ -514,15 +530,20 @@ export async function changesDone(): Promise<void> {
 }
 
 /** What an Undo made of a change says (undo.ts). `said`: a kind's own words for a refusal, by its code. */
-export const undone = (o: Outcome, said?: Record<string, (l: Lang) => string>): boolean | "offline" | "refused" | { why: (l: Lang) => string } =>
+export const undone = (o: Outcome, said?: Record<string, (l: Lang) => string>): boolean | "offline" | "failed" | "refused" | { why: (l: Lang) => string } =>
   o.result === "ok" ? true : o.result === "changed" ? false : o.result === "refused" && o.code && said && Object.hasOwn(said, o.code) ? { why: said[o.code] } : o.result;
 
 /** The design is saved for the first time (Designer.tsx): the store is closed until he opens it, shown so at once. For a
     real store the server says so itself, once it kept the design (DESIGN_KEPT). */
 export function closedByFirstDesign() {
   closeHere();
-  firstDesignWaits = true;
+  const me = onServer() ? signedInAs() : null;
+  try {
+    if (me) window.localStorage.setItem(FIRST_DESIGN + me, "1");
+  } catch {
+    /* no room: a page that loads again before the server has the design shows what the server says */
+  }
   asked.add("pause");
-  set("pause", { state: "ready", value: { on: true, ready: true }, v: null });
+  set("pause", { state: "ready", value: CLOSED, v: null });
   tell();
 }
