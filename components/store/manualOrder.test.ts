@@ -145,6 +145,19 @@ describe("one form, one order", () => {
     expect(order(1001).customer).toBe("Ali Ahmad");
   });
 
+  it("never the order his preview made, nor one that was a sale since", async () => {
+    await add();
+    const [had] = orders();
+    saved["seen-orders"] = JSON.stringify([{ ...had, channel: 1, held: false, coupon: { code: "TEN", discount: 1 } }]);
+    const before = { ...saved };
+    expect(await add({ customer: "Omar" })).toEqual({ no: "changed", id: "1001" });
+    expect(saved).toEqual(before);
+    saved["seen-orders"] = JSON.stringify([had]);
+    expect(await add({ customer: "Omar" }, 47.425, FORM, { formSold: true })).toEqual({ no: "changed", id: "1001" });
+    expect(await add({}, 47.425, FORM, { formSold: true })).toEqual({ data: { number: 1001 } });
+    expect(orders()).toEqual([had]);
+  });
+
   it("two forms with the very same words are two orders", async () => {
     await add();
     expect(await add({}, 47.425, "nabcdefgh2")).toEqual({ data: { number: 1002 } });

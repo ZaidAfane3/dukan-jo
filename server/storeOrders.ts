@@ -50,6 +50,7 @@ import {
   inBin,
 } from "@/components/safeOrder";
 import { highestOrderNumber, lastOrderNumber, ORDER_NUMBER_KEY, ORDER_NUMBER_START } from "@/components/orderNumbers";
+import { nextNumber } from "@/components/store/ownOrders";
 import { courierApproved } from "./courierProof";
 import { blind, open, plainDeep, plainText, seal } from "./crypto";
 import { db } from "./db";
@@ -530,7 +531,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        merchant never sees two orders with one number, and the last number is raised with it */
     const own = parse(data.get("seen-orders"));
     const last = await c.query(`SELECT COALESCE(MAX(number), 0) AS n FROM store_orders WHERE account_id = $1`, [id]);
-    const number = Math.max(ORDER_NUMBER_START, lastOrderNumber(parse(data.get(ORDER_NUMBER_KEY))), Array.isArray(own) ? highestOrderNumber(own) : 0, Number(last.rows[0].n)) + 1;
+    const number = nextNumber(Array.isArray(own) ? own : [], parse(data.get(ORDER_NUMBER_KEY)), Number(last.rows[0].n));
 
     /* no stock is taken yet: each line gets what it takes (`took`) when the order is confirmed (moveOrderStock) */
     /* a colour with its own picture shows it on the order; otherwise the product's first picture */

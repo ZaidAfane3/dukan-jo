@@ -121,7 +121,7 @@ function blank(o: OwnOrder): Row {
 }
 
 /** For OPS. `expect`: the total he saw. `data.number`: the order's. Sent again by the same form it is the same order,
-    with the words he changed since while it is still new. */
+    with the words he changed since while it is still new: one that was a sale, or his preview's, is never rewritten. */
 export const addOrder = {
   once: true as const,
   read: (v: Row): AddOrderOp | null =>
@@ -133,7 +133,7 @@ export const addOrder = {
       const again = cleanOwnOrder({ ...blank(had), ...manualWords(form, cities) });
       const lines = (had.items ?? []).map((it) => ({ id: it.id, qty: it.qty, size: it.size }));
       if (same(again, had) && same(lines, form.lines)) return { data: { number: had.id } };
-      if (had.status !== "pending") return { no: "changed", id: String(had.id) };
+      if (had.status !== "pending" || had.channel === 1 || ctx.facts.formSold) return { no: "changed", id: String(had.id) };
     }
     const ids = new Set(form.lines.map((l) => l.id));
     const products = (await held.rows("products")).flatMap((r) => (ids.has(r.id as number) && typeof r.removed !== "number" ? cleanProduct(r) ?? [] : [])).filter(canAdd);
