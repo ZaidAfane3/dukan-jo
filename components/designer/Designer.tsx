@@ -1869,8 +1869,9 @@ export function Designer() {
       return true;
     }
     const id: Draft["identity"] = { name: draft.identity.name.trim(), description: draft.identity.description.trim(), descriptionEn: (draft.identity.descriptionEn ?? "").trim(), color: draft.identity.color, phone: draft.identity.phone };
-    /* the footer's WhatsApp is now the one: setup follows it, so a number removed here does not come back from setup */
-    sendSetup((s) => ({ ...s, ...id, phone: savedPhone(id.phone), whatsapp: savedPhone(kept.config.footer.whatsapp ?? "") }));
+    /* the footer's WhatsApp is now the one: setup follows it, so a number removed here does not come back from setup.
+       An English description never written stays that way: an empty one over it is no change */
+    sendSetup((s) => ({ ...s, ...id, descriptionEn: id.descriptionEn || (s.descriptionEn && ""), phone: savedPhone(id.phone), whatsapp: savedPhone(kept.config.footer.whatsapp ?? "") }));
     /* the design finishes the setup's last step (the server does it with the design, server/store/rules/live.ts) */
     if (firstSave) stepDoneHere(STEP.design);
     /* the setup's end leaves the store closed, "ready", until he opens it himself on his home page (unless Diwan's
