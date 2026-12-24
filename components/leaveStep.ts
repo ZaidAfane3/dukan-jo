@@ -87,6 +87,14 @@ export function askOnBack({ held, ask, home }: { held: () => boolean; ask: (then
    would take him out of the page he has just saved */
 let droppingUntil = 0;
 
+/** Goes back from the step without moving the page: the browser puts back where he was when the step was added, the top of
+    a long form he has just saved at its end */
+function backInPlace() {
+  const [left, top] = [window.scrollX, window.scrollY];
+  window.addEventListener("popstate", () => window.requestAnimationFrame(() => window.scrollTo({ left, top, behavior: "instant" })), { once: true });
+  window.history.back();
+}
+
 /** Nothing to ask (saved, typed back, reloaded): the extra step goes, a moment later. Not once another page is being
     opened: that page takes its place (leaveStep.ts), and a Back now would stop it from opening. */
 export function dropLeaveStep() {
@@ -105,7 +113,7 @@ export function dropLeaveStep() {
       if (!onLeaveStep() || Date.now() < droppingUntil) return;
       droppingUntil = Date.now() + 1000;
       going = true;
-      window.history.back();
+      backInPlace();
     };
     drop = window.setTimeout(go, 400);
   };

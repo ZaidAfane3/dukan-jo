@@ -97,6 +97,10 @@ describe("the browser's Back while something is not saved (the dashboard's forms
     held = true;
     Object.assign(window.history, { go, forward: () => go(1), back: () => go(-1) });
     Object.assign(window, {
+      scrollX: 0,
+      scrollY: 0,
+      scrollTo: ({ top }: { top: number }) => Object.assign(window, { scrollY: top }),
+      requestAnimationFrame: (f: () => void) => setTimeout(f, 16),
       setTimeout: (f: () => void, ms: number) => setTimeout(f, ms),
       clearTimeout: (n: ReturnType<typeof setTimeout>) => clearTimeout(n),
       addEventListener: (_: string, f: () => void) => pops.push(f),
@@ -207,6 +211,18 @@ describe("the browser's Back while something is not saved (the dashboard's forms
     vi.advanceTimersByTime(3000);
     expect([at, paths()[at]]).toEqual([1, "/settings"]);
     again.forEach((f) => f());
+  });
+
+  it("saved at the end of a long form: he stays there", () => {
+    watch()();
+    Object.assign(window, { scrollY: 1161 });
+    /* the browser puts back where the entry under the step was left */
+    const back = window.history.back.bind(window.history);
+    Object.assign(window.history, { back: () => (back(), Object.assign(window, { scrollY: 68 })) });
+    const stop = step.dropLeaveStep();
+    vi.advanceTimersByTime(500);
+    expect([at, window.scrollY]).toEqual([1, 1161]);
+    stop();
   });
 
   it("saved, or loaded again with nothing changed: the step goes", () => {
