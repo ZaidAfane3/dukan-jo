@@ -6,7 +6,7 @@ import { isBot, isPrefetch, recordVisit } from "@/server/storeVisits";
 export const dynamic = "force-dynamic";
 
 /* A visitor opened a page of a store at its address: POST /api/public/store/<link name>/visit, sent by the store's page
-   in the visitor's browser (components/storeVisits.ts sendVisit) once per page, without a session. server/storeVisits.ts
+   in the visitor's browser (components/sendVisit.ts) once per page, without a session. server/storeVisits.ts
    decides what is counted and keeps nothing that names the visitor.
 
    Not counted: requests from other sites (the same origin check as the other routes), programs (search engines, link

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { InfoPage } from "../InfoPages";
 
 let saved: InfoPage[] = [];
-vi.mock("../InfoPages", () => ({ loadSaved: () => saved }));
+vi.mock("../infoPagesStore", () => ({ loadSaved: () => saved }));
 const { changesOf, onNewestPages, pagesMade } = await import("./hisPages");
 const { runDesignOp } = await import("../store/design");
 const { readKind } = await import("../store/kinds");

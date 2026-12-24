@@ -7,6 +7,7 @@ import { serverMode } from "./notifications";
 import type { Product } from "./records";
 import { timeoutSignal } from "./timeoutSignal";
 import type { OrderFacts } from "./orderFacts";
+import { firstAnswer } from "./firstAnswers";
 import { STORE_ORDERS_PAGES } from "./orderCut";
 import { reload as reloadKinds, useKind } from "./store/memory";
 
@@ -29,7 +30,8 @@ export async function fetchStoreOrders(signal: AbortSignal, get: typeof fetch = 
   let hand = new Map<number, OrderFacts>();
   let before: string | null = null;
   for (let page = 0; page < STORE_ORDERS_PAGES; page++) {
-    const r = await get(`/api/orders?all=1${before ? `&before=${before}` : ""}`, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(30_000, signal) });
+    const url = `/api/orders?all=1${before ? `&before=${before}` : ""}`;
+    const r = await (firstAnswer(url) ?? get(url, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(30_000, signal) }));
     if (!r.ok) throw new Error(`orders ${r.status}`);
     const j = (await r.json()) as { orders?: unknown; handFacts?: unknown; next?: unknown };
     /* one by one: a 10,000-order page spread into push() would pass every row as an argument */

@@ -4,8 +4,7 @@ import { STORE_PREFIX } from "./siteAddress";
 
 export type Lang = "en" | "ar";
 
-/** The brand is "Bastah" in English and "بسطة" in Arabic. */
-export const brandName = (lang: Lang) => (lang === "ar" ? "بسطة" : "Bastah");
+export { brandName } from "./brandName";
 
 /** One card on a report page. The kind decides how it is drawn. */
 export type ReportWidget = {

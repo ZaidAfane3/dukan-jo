@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { landingPicture } from "./landingPicture";
 import { Arrow, Icon, menuIcons, SiteLogo, useAppLink, useMagnetic } from "./Nav";
 import { supportLinks, useSupportContact } from "./platformPublic";
 import { linkAttrs, partGap, SOCIAL_NAMES, withSupport, type SocialKind, type FeatureKind, type Headline as HeadlineParts, type IndustryIcon, type Localized, type SiteRow } from "./siteContent";
@@ -170,7 +171,7 @@ export function Features() {
               ) : t.kind === "design" ? (
                 <div className="tile__img">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/landing/themes/mada-designer/designer-${lang}.jpg`} alt={t.alt} loading="lazy" decoding="async" width={2160} height={1350} />
+                  <img {...landingPicture(`/landing/themes/mada-designer/designer-${lang}`, [800, 1200, 2160], "(max-width: 980px) 100vw, 600px")} alt={t.alt} loading="lazy" decoding="async" width={2160} height={1350} />
                 </div>
               ) : t.kind === "invoices" ? (
                 <ReceiptPrinter key={lang} lang={lang} />
@@ -292,15 +293,15 @@ export function Themes() {
   const { s } = useSite();
   const t = s.themes;
   const [first, ...rest] = t.items;
-  const card = (x: (typeof t.items)[number], rv: string, arrow: boolean, key?: number) => (
+  const card = (x: (typeof t.items)[number], rv: string, big: boolean, key?: number) => (
     <a key={key} className="theme" {...linkAttrs(x.href)} data-rv={rv}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={x.src} alt={x.alt} loading="lazy" decoding="async" width={x.width} height={x.height} />
+      <img {...landingPicture(x.src, x.widths, `(max-width: 860px) 100vw, ${big ? 690 : 540}px`)} alt={x.alt} loading="lazy" decoding="async" width={x.width} height={x.height} />
       <span className="theme__cap">
         <span>
           <b>{x.name}</b>
         </span>
-        {arrow && <Arrow />}
+        {big && <Arrow />}
       </span>
     </a>
   );

@@ -30,6 +30,7 @@ import {
   fetchContactNotice,
 } from "./notifications";
 import { GlobalSearch } from "./GlobalSearch";
+import { keepRoom, KeptRoomScript } from "./keptRoom";
 import { LeaveAsk } from "./LeaveAsk";
 import { leaveFirst } from "./leaveGuard";
 import { SEARCH_OPEN } from "./searchSources";
@@ -74,7 +75,7 @@ export const barIcons = {
   marketing: <svg {...ico}><path d="M4 10v4l12 5V5L4 10ZM8 15l1 5h3l-1-4M19 9v6" /></svg>,
   channels: <svg {...ico}><path d="M4 9 5.5 4h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6" /></svg>,
   reports: <svg {...ico}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>,
-  /* the Wallet (app/wallet): a wallet with its clasp, drawn like the bar's other icons (one line, the text colour) */
+  /* the Wallet (app/(merchant)/wallet): a wallet with its clasp, drawn like the bar's other icons (one line, the text colour) */
   wallet: <svg {...ico}><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17a1 1 0 0 1 1 1v2M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 1 4 7.5ZM16 13.5h.01" /></svg>,
   apps: <svg {...ico}><rect x="4" y="4" width="6" height="6" rx="1.5" /><rect x="14" y="4" width="6" height="6" rx="1.5" /><rect x="4" y="14" width="6" height="6" rx="1.5" /><path d="M17 14v6M14 17h6" /></svg>,
   settings: <svg {...ico}><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2.1-1.2L14 3h-4l-.5 2.7a7 7 0 0 0-2.1 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2.1 1.2L10 21h4l.5-2.7a7 7 0 0 0 2.1-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2Z" /></svg>,
@@ -136,6 +137,7 @@ const PROOF_SEEN = "bastah-proof-approved-seen";
 function ProofMark() {
   const { lang } = usePrefs();
   const path = usePathname();
+  const tour = useDemo();
   const p = useProofs();
   const [seen, setSeen] = useState<string | null>(null);
   useEffect(() => {
@@ -161,8 +163,13 @@ function ProofMark() {
     if (onDelivery && p.state === "approved") markSeen();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onDelivery, p.state, newestApproved]);
-  if (!p.read || !p.docs.length || p.state === "none") return null;
-  if (p.state === "approved" && seen === newestApproved) return null;
+  const shown = p.docs.length > 0 && p.state !== "none" && !(p.state === "approved" && seen === newestApproved);
+  useEffect(() => {
+    if (p.read) keepRoom({ mark: shown });
+  }, [p.read, shown]);
+  /* its room until the server said, when it was there the last time (keptRoom.tsx) */
+  if (!p.read) return tour ? null : <span aria-hidden className="dk-proof-room h-9 w-9" />;
+  if (!shown || p.state === "none") return null;
   const tone =
     p.state === "approved" ? "text-success" : p.state === "rejected" ? "text-rose-600" : "text-amber-600";
   const icon =
@@ -172,7 +179,7 @@ function ProofMark() {
     : <svg {...ico}><path d="M12 4 3 19.5h18L12 4Z" /><path d="M12 10v4.5M12 17v.01" /></svg>;
   const label = proofWords[lang][p.state];
   return (
-    <Link
+    <MenuLink
       href={PROOF_LINK}
       data-nav-item
       aria-label={label}
@@ -181,7 +188,7 @@ function ProofMark() {
     >
       {icon}
       <TopTip>{label}</TopTip>
-    </Link>
+    </MenuLink>
   );
 }
 
@@ -516,6 +523,14 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
 
 /* the open sidebar's width and the folded rail's (mock-up html:43, sidebar-fold.js: 268px and 76px) are in globals.css */
 
+/** A link to another page of the dashboard: its page is fetched ahead once he points at it, touches it or tabs to it. The
+    menu is on every page, so left to itself it fetched every page it names each time one opened. */
+function MenuLink(props: React.ComponentProps<typeof Link>) {
+  const [near, setNear] = useState(false);
+  const come = () => setNear(true);
+  return <Link {...props} prefetch={near ? null : false} onMouseEnter={come} onTouchStart={come} onFocus={come} />;
+}
+
 /** The logo at the top of the sidebar (mock-up html:46-49, :1186): Bastah's full logo on the white sidebar
     (components/BastahLogo.tsx, on light); folded, the B alone in Purple (globals.css .dk-logo). A link to the dashboard
     named "Bastah"; the drawings are hidden so it is read once. No slide-in or sheen: the brand kit allows no effect or
@@ -633,6 +648,7 @@ export function DashboardBar({
 
   return (
     <>
+      <KeptRoomScript />
       {/* Sidebar (mock-up renderSide + sidebar-fold.js) */}
       <aside
         aria-label={sb.main}
@@ -669,9 +685,9 @@ export function DashboardBar({
                     {rowInner(e, total, true, open)}
                   </button>
                 ) : e.href ? (
-                  <Link href={e.href} title={e.label} aria-current={isOn ? "page" : undefined} onClick={() => setMobileOpen(false)} className={`dk-nav${isOn ? " on" : ""}`}>
+                  <MenuLink href={e.href} title={e.label} aria-current={isOn ? "page" : undefined} onClick={() => setMobileOpen(false)} className={`dk-nav${isOn ? " on" : ""}`}>
                     {rowInner(e, total, false)}
-                  </Link>
+                  </MenuLink>
                 ) : (
                   <span aria-disabled="true" title={`${e.label} (${sb.soon})`} className="dk-nav cursor-not-allowed opacity-60">
                     {rowInner(e, total, false)}
@@ -687,7 +703,7 @@ export function DashboardBar({
                         const here = subOn(s);
                         return s.href ? (
                           <li key={s.label}>
-                            <Link
+                            <MenuLink
                               href={s.href}
                               target={s.newTab ? "_blank" : undefined}
                               onClick={(ev) => {
@@ -713,7 +729,7 @@ export function DashboardBar({
                               <span className="min-w-0 flex-1">{s.label}</span>
                               {s.newTab && <span aria-hidden="true" className="flex-none opacity-70 [&_svg]:h-[15px] [&_svg]:w-[15px]">{icons.exportIcon}</span>}
                               <Badge n={subNew} label={subNew ? sep + newWords(subNew, lang) : null} />
-                            </Link>
+                            </MenuLink>
                           </li>
                         ) : (
                           <li key={s.label}>
@@ -736,10 +752,10 @@ export function DashboardBar({
             fold button on the far side of its own row (closing the drawer on a phone) */}
         <div className="dk-side-foot">
           {menuFoot(lang).map((e) => (
-            <Link key={e.key} data-guide={e.key} href={e.href} title={e.label} onClick={() => setMobileOpen(false)} aria-current={active === e.section ? "page" : undefined} className={`dk-nav${active === e.section ? " on" : ""}`}>
+            <MenuLink key={e.key} data-guide={e.key} href={e.href} title={e.label} onClick={() => setMobileOpen(false)} aria-current={active === e.section ? "page" : undefined} className={`dk-nav${active === e.section ? " on" : ""}`}>
               {e.icon}
               <span className="dk-nav-label min-w-0 flex-1 truncate">{e.label}</span>
-            </Link>
+            </MenuLink>
           ))}
           <div className="dk-sf-row">
             {mobileOpen ? (
@@ -787,7 +803,7 @@ export function DashboardBar({
                 («إعداد متجرك: باقي …%») was removed on the owner's word, 16 Dec 2026 */}
             {action}
             <ProofMark />
-            <Link
+            <MenuLink
               href="/support"
               data-nav-item
               aria-label={support.title}
@@ -795,7 +811,7 @@ export function DashboardBar({
             >
               {tt("headset")}
               <TopTip>{support.title}</TopTip>
-            </Link>
+            </MenuLink>
             <NotificationBell seenAt={seenAt} />
             <ProfileMenu />
           </div>

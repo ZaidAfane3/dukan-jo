@@ -39,7 +39,7 @@ describe("an error of a form that says it through useSending.ts", () => {
     ["OrderReturnOpen.tsx", ["useSaid([pick, reason, note])"]],
     ["CustomerEmails.tsx", ["useSaid(text)"]],
     ["storefront/ReturnRequest.tsx", ["useSaid([step, number, code, long])"]],
-    ["storefront/ShopperAccount.tsx", ["useSaid([step, phone, code])", "useBoxErrors<"]],
+    ["storefront/ShopperPages.tsx", ["useSaid([step, phone, code])", "useBoxErrors<"]],
     ["storefront/ReportStore.tsx", ["useBoxErrors<"]],
     ["CartAutoReminders.tsx", ["useSaid(v)"]],
     ["Products.tsx", ["useBoxErrors<"]],

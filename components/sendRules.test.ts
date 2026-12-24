@@ -17,7 +17,7 @@ const isRoute = (p: string) => /\/route\.tsx?$/.test(p);
 const OWN_DOOR: Record<string, string> = {
   "components/sendChange.ts": "the door itself",
   "components/storefront/Cart.tsx": "placing an order: its keys are kept with the order in the database (attempt, previous)",
-  "components/storeVisits.ts": "a visit counted with sendBeacon as the page goes",
+  "components/sendVisit.ts": "a visit counted with sendBeacon as the page goes",
 };
 
 /** The text of each call of `name(` in a file, its brackets matched */

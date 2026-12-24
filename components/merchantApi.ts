@@ -1,5 +1,6 @@
 import { demoActive, signedInAs } from "./demoSandbox";
 import { noteNoConnection } from "./connection";
+import { firstAnswer } from "./firstAnswers";
 import { sendChange } from "./sendChange";
 import { accountHeader } from "./session";
 import { timeoutSignal } from "./timeoutSignal";
@@ -44,12 +45,13 @@ export async function merchantCall(path: string, method: "GET" | "POST" | "PUT" 
     return call;
   }
   try {
-    const r = await fetch(path, {
-      credentials: "same-origin",
-      cache: "no-store",
-      signal: timeoutSignal(wait, signal),
-      headers: accountHeader(),
-    });
+    const r = await (firstAnswer(path) ??
+      fetch(path, {
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: timeoutSignal(wait, signal),
+        headers: accountHeader(),
+      }));
     return { status: r.status, data: ((await r.json().catch(() => ({}))) ?? {}) as Record<string, any> };
   } catch {
     /* (a read this page stopped itself does not count) */

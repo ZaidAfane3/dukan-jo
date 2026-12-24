@@ -1,3 +1,4 @@
+import { ACCOUNT_MARK, HAD_ACCOUNT, LOGOUT_PENDING, SIGNED_OUT_NOTE, SIGNED_OUT_OTHER_ACCOUNT, SIGNED_OUT_OTHER_DEVICE, tabHadAccount } from "./accountMarks";
 import { pageTab } from "./pageStorage";
 import { timeoutSignal } from "./timeoutSignal";
 import { sendChange } from "./sendChange";
@@ -6,6 +7,7 @@ import { pauseSending, renameKept, sendAgain, stopSending, whenSignedOut } from 
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
 import { loadDrafts } from "./ticketDrafts";
 import { keepUnsavedWork, releaseTab, tabState } from "./oneTab";
+import { askFirst } from "./opening";
 import { asSuspension, forgetSuspension, rememberSuspension, SUSPENDED_PATH } from "./suspended";
 import { isSitePage, pageAccess, signInAddress } from "./safe";
 import { OTHER_DEVICE_EVENT, sessionOver } from "./signedOut";
@@ -33,17 +35,9 @@ function rememberProfile(a: PublicAccount) {
   }
 }
 
-/* Whether this tab was signed in to an account: its profile is kept here from the sign-in until a log out (forgetProfile).
+/* Whether this tab was signed in to an account (accountMarks.ts tabHadAccount): its profile is kept here from the sign-in until a log out (forgetProfile).
    A sign-out the merchant did not choose forgets the profile too (forgetAccount.ts: it is his name, email and number),
    and leaves only this mark, which names nobody */
-const HAD_ACCOUNT = "bastah-had-account";
-function tabHadAccount(): boolean {
-  try {
-    return pageTab.getItem("seen-account-profile") !== null || pageTab.getItem(HAD_ACCOUNT) === "1";
-  } catch {
-    return false;
-  }
-}
 function markTabHadAccount() {
   try {
     if (tabHadAccount()) pageTab.setItem(HAD_ACCOUNT, "1");
@@ -335,7 +329,6 @@ export async function logOut(): Promise<void> {
    which the page can't read or remove, would still open the store on the server for whoever uses this browser next.
    A mark that names nobody is kept until it is told: when the connection comes back, and on the next page load
    (syncOnOpen). A sign-in here drops it: its new session takes the cookie's place. */
-const LOGOUT_PENDING = "bastah-logout-pending";
 async function endServerSession() {
   /* kept before asking: the page may close before the answer comes */
   try {
@@ -372,15 +365,6 @@ const dropPendingLogOut = () => {
    an empty store, nor saves the old account's data under the new session. Work his pages had not sent stays in this
    browser for the same account (store/unsent.ts). */
 
-/** Set in sessionStorage when a tab was sent to sign in because its session ended: the sign-in page says so (SaveNotice.tsx) */
-export const SIGNED_OUT_NOTE = "bastah-signed-out";
-/** The note's value when the account was signed in on another device (one device at a time: server/auth.ts makeSession):
-    the sign-in page is covered by the message that says so (OtherDeviceScreen.tsx) */
-export const SIGNED_OUT_OTHER_DEVICE = "other-device";
-/** And when another account was signed in in another tab: that one is signed in while the note is read */
-export const SIGNED_OUT_OTHER_ACCOUNT = "other-account";
-/** The browser's mark of the signed-in account */
-export const ACCOUNT_MARK = "bastah-account";
 /* The account the browser is signed in to now, whichever tab did it. Null: none, or storage blocked. */
 function browserAccount(): string | null {
   try {
@@ -617,7 +601,7 @@ export async function syncOnOpen() {
     /* Nobody was ever signed in here: a dashboard page is for a signed-in merchant only (there is no store of no account
        to show). middleware.ts sends a visitor without a session cookie to sign in before the page is sent; this covers a
        browser that still has the cookie but names no account (its site data cleared). The tour never comes here (it
-       returns above), and it starts only after signing in or as a guest (app/demo). A guest ("Continue without an
+       returns above), and it starts only after signing in or as a guest (app/(merchant)/demo). A guest ("Continue without an
        account", guest.ts) stays: his dashboard is a store kept in this browser only. */
     else if (onDashboard(window.location.pathname) && pageAccess(window.location.pathname, window.location.search) === "merchant" && !isGuest()) {
       leaving = true;
@@ -630,6 +614,9 @@ export async function syncOnOpen() {
   /* not the account's active Bastah tab (oneTab.ts): it asks nothing until "Use here", which loads it again */
   if (tabState() === "inactive") return;
   lastCheck = Date.now();
+  /* what the page needs goes with the check (it names this tab's account, as the page's own asks do; a signed-out tab and
+     a suspended store are given none of it) */
+  askFirst(window.location.pathname);
   const me = await call("/api/auth/me", "GET");
   /* the server can't be reached: carry on, the pages say what they can't read */
   if (!me || me.status >= 500 || leaving) return;

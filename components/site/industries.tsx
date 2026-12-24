@@ -1,6 +1,7 @@
 "use client";
 
 import { Icon } from "@/components/Nav";
+import { landingPicture } from "@/components/landingPicture";
 import { Shot } from "@/components/Sections";
 import { useHomeLink, useSiteLang } from "@/components/useSiteContent";
 import { INDUSTRIES, INDUSTRIES_PAGE, INDUSTRY_ORDER, INDUSTRY_PAGE, type IndustryPicture } from "./industriesContent";
@@ -60,14 +61,10 @@ export function IndustriesPage() {
 function Picture({ pic }: { pic: IndustryPicture }) {
   const lang = useSiteLang();
   if ("shot" in pic) return <Shot name={pic.shot} widths={[480, 800, 1200, 1600, 2000]} fallback={1200} sizes="(max-width: 900px) 100vw, 640px" alt={pic.alt[lang]} width={2880} height={1800} />;
-  const src = pic.src[lang];
-  const last = pic.widths[pic.widths.length - 1];
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={last ? `${src}-${last}.webp` : src}
-      srcSet={pic.widths.length ? pic.widths.map((w) => `${src}-${w}.webp ${w}w`).join(", ") : undefined}
-      sizes={pic.widths.length ? "(max-width: 900px) 100vw, 640px" : undefined}
+      {...landingPicture(pic.src[lang], pic.widths, "(max-width: 900px) 100vw, 640px")}
       alt={pic.alt[lang]}
       loading="lazy"
       decoding="async"

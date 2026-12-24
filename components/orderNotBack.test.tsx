@@ -7,7 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Row } from "./OrderBoard";
 import { PayReceived } from "./OrderPaid";
-import { itemsText, sumLines } from "./orderStock";
+import { itemsText } from "./orderStock";
+import { sumLines } from "./stockLines";
 import { boardCopy, ordersCopy } from "./ordersContent";
 
 const src = (f: string) => readFileSync(path.join(__dirname, f), "utf8").replace(/\r\n/g, "\n");

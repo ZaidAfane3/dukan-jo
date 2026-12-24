@@ -23,7 +23,7 @@ import { dateText } from "./jordanTime";
 import { qrMatrix, qrPath } from "./qr";
 import { storeUrl } from "./siteAddress";
 import { PaymentMark } from "./PaymentMethodIcon";
-import { load as loadPages } from "./InfoPages";
+import { load as loadPages } from "./infoPagesStore";
 import { publicSettings, usePublicSettings } from "./platformPublic";
 import { pagesForShow } from "./diwan/platformSettings";
 import { returnsText } from "./returnsPromise";

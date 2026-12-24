@@ -13,6 +13,7 @@ import { productCategories } from "@/components/records";
 import { productInLang } from "@/components/productWords";
 import { productId } from "@/components/safeOrder";
 import { cleanCategoryList, matchCategory, storeCategories, withCategoryNames, withOtherCategory } from "@/components/storefront/categories";
+import { fontFiles } from "@/server/fontFiles";
 import { LANG_COOKIE } from "@/server/lang";
 import { pagesOpenIn } from "@/components/storefront/pageLanguage";
 import { shareMeta } from "@/components/shareMeta";
@@ -90,6 +91,14 @@ function shownPage(pages: unknown[] | null, v: string): { id: number; address?: 
   const list = (pages ?? []).flatMap((x) => (x && typeof x === "object" && typeof (x as { id?: unknown }).id === "number" ? [x as { id: number; address?: string }] : []));
   const id = pageIdOfParam(v, list);
   return list.find((p) => p.id === id) ?? null;
+}
+
+/* The store's own font, asked for early (Bastah's own on a page that is not an open store: "not found", closed). Its saved
+   design's, else the starter's it began from, as the store itself takes it (storefront/storage.ts visitorDesign) */
+async function StoreFont({ store }: { store: Store | null }) {
+  const from = store?.status === "open" ? (store.design ?? store.template) : null;
+  const theme = from && typeof from === "object" ? (from as { theme?: { font?: unknown } }).theme : undefined;
+  return (await fontFiles(theme?.font)).map((f) => <link key={f} rel="preload" href={f} as="font" type="font/woff2" crossOrigin="" />);
 }
 
 /* What the address opens, for the store's first drawing on the server (StorefrontTheme checks it again in the browser) */
@@ -194,12 +203,19 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
      once publicStore has asked the rest, the store, in its place. Anything else (no such store, not open) waits for
      publicStore and is drawn as it always was. */
   const early = await look(params.slug);
-  if (early?.status !== "open") return <StoreBody slug={params.slug} searchParams={props.searchParams} />;
+  if (early?.status !== "open")
+    return (
+      <>
+        <StoreFont store={early} />
+        <StoreBody slug={params.slug} searchParams={props.searchParams} />
+      </>
+    );
   const q = await props.searchParams;
   /* the language and the view the store itself will be drawn with (StoreBody works them out the same way) */
   const lang = early.onlyLang ?? (await visitorLang(q));
   return (
     <>
+      <StoreFont store={early} />
       {showScript(lang, !!early.onlyLang) && <StoreBootScript code={showScript(lang, !!early.onlyLang)!} />}
       <StoreBootScript code={HEADER_FIT_SCRIPT} />
       <Suspense fallback={<PublicStore store={withoutLongWords(early, q)} view={firstView(early, q, lang)} phone={await onPhone()} lang={lang} skeleton />}>

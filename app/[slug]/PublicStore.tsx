@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { MaintenancePage } from "@/components/MaintenancePage";
 import { Notice } from "@/components/StoreNotice";
 import { usePrefs } from "@/components/Prefs";
@@ -8,10 +8,12 @@ import { usePublicSettings } from "@/components/platformPublic";
 import type { PublicStore as Store, PublicStoreOpen } from "@/components/publicStore";
 import { safeStoredImage } from "@/components/safe";
 import { visitorDesign } from "@/components/storefront/storage";
-import { PausedReturns } from "@/components/storefront/PausedReturns";
 import { StorefrontTheme, type FirstView } from "@/components/storefront/StorefrontTheme";
 import { clockDiffers, heardClock } from "@/components/storefront/storeClock";
 import { VisitorRefreshContext, VisitorStoreContext } from "@/components/storefront/visitorStore";
+
+/* the return page a paused store still opens: only for who asks for it (drawn by the server as before) */
+const PausedReturns = lazy(() => import("@/components/storefront/PausedReturns").then((m) => ({ default: m.PausedReturns })));
 
 /* A merchant's store at its address, for its visitors (app/[slug]/page.tsx). Everything shown comes from what the server
    sent; the visitor's own browser storage is never read or written for it (see storefront/visitorStore.ts), so a visitor
@@ -105,7 +107,12 @@ export function PublicStore({ store, view, phone, lang: firstLang, skeleton = fa
   if (store.status === "unavailable") return <Notice kind="unavailable" lang={lang} />;
   if (store.status === "soon") return <Notice kind="soon" name={store.name} lang={lang} />;
   if (store.status === "paused") {
-    if (returns) return <PausedReturns store={returns} />;
+    if (returns)
+      return (
+        <Suspense>
+          <PausedReturns store={returns} />
+        </Suspense>
+      );
     return <MaintenancePage lang={lang} name={store.name} message={store.message[lang]} />;
   }
   return <OpenStore store={store} view={view} phone={phone} lang={firstLang} skeleton={skeleton} clock={clock} />;

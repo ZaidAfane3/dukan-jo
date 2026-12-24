@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, useState } from "react";
-import { ACCOUNT_MARK, SIGNED_OUT_NOTE, SIGNED_OUT_OTHER_DEVICE } from "./accounts";
+import { ACCOUNT_MARK, SIGNED_OUT_NOTE, SIGNED_OUT_OTHER_DEVICE } from "./accountMarks";
 import { CoverScreen } from "./OtherTabScreen";
 import { pageTab } from "./pageStorage";
 import { usePrefs } from "./Prefs";
@@ -29,7 +29,7 @@ export const words = {
 
 /** Covers the sign-in page when this tab was sent there because the account was signed in on another device (accounts.ts
     leaveForSignIn), until "Sign in again": the form under it goes back to the page he was on (?next=). A reload shows it
-    again. Mounted once, by DemoBoot. */
+    again. Mounted once, by DemoBoot.tsx. */
 export function OtherDeviceScreen() {
   const { lang } = usePrefs();
   const pathname = usePathname() ?? "";

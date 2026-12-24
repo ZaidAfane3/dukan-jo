@@ -30,7 +30,8 @@ import { dropUndos, offerUndo } from "./undo";
 import { toast } from "./dash/Toast";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
-import { DESIGNER_PATH, openDesigner as openDesignerTab } from "./openDesigner";
+import { DESIGNER_PATH } from "./designerPath";
+import { openDesigner as openDesignerTab } from "./openDesigner";
 
 /* what a change in My themes can change: his themes and the store design, or the designer's draft while the store is not live
    yet (themes.ts designGoesToDraft) */

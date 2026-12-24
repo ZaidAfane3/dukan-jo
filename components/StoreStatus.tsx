@@ -235,7 +235,7 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
 }
 
 /** "Open your store now" on the page visitors see while his store is not live, when he looks at it himself
-    (MaintenancePage.tsx `ownerAction`, app/store): makes it live by the same rules as the profile menu's switch (no
+    (MaintenancePage.tsx `ownerAction`, app/(merchant)/store): makes it live by the same rules as the profile menu's switch (no
     question first: only taking it offline asks). Not ready to sell: it says exactly what is missing instead. `onOpened`:
     the server kept it (the page then shows his store). */
 export function OpenStoreButton({ lang, onOpened }: { lang: Lang; onOpened: () => void }) {

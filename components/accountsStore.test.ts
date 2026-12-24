@@ -42,9 +42,9 @@ async function tab(path: string, tabs = new FakeStorage()) {
   vi.stubGlobal("BroadcastChannel", undefined);
   vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible", cookie: "", documentElement: { lang: "en" } }));
   (await import("./demoSandbox")).installAccounts();
-  const [accounts, memory, sending, calls] = [await import("./accounts"), await import("./store/memory"), await import("./session"), await import("./merchantApi")];
+  const [marks, accounts, memory, sending, calls] = [await import("./accountMarks"), await import("./accounts"), await import("./store/memory"), await import("./session"), await import("./merchantApi")];
   await accounts.syncOnOpen();
-  return { ...accounts, ...memory, ...sending, ...calls };
+  return { ...marks, ...accounts, ...memory, ...sending, ...calls };
 }
 beforeEach(() => {
   local = new FakeStorage();
@@ -280,7 +280,8 @@ it("a suspended store: his page keeps nothing more, and nothing of his is left b
 });
 
 it("a refused read, and the session is his all the same: the tab goes on, and what could not be read is asked again", async () => {
-  const t = await tab("/dashboard");
+  /* (a page that reads nothing early: opening.ts) */
+  const t = await tab("/settings");
   await t.ready("goal");
   const asked = vi.mocked(fetch);
   let once = true;

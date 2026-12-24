@@ -99,7 +99,8 @@ PostgreSQL.
 ## Typography
 
 Both English and Arabic use **Readex Pro** (open license, SIL OFL), loaded through `next/font/google`. The setup's
-"your store is ready" card alone uses **Alexandria** (also SIL OFL).
+"your store is ready" card alone uses **Alexandria** (also SIL OFL). A page asks for its font early: Readex Pro, or on a
+store's page the font that store is drawn in (`server/fontFiles.ts`, `components/PageFont.tsx`).
 
 ## Getting started
 
@@ -140,7 +141,8 @@ Put them in `.env.local` for local work. The main ones:
 ## Project structure
 
 ```
-app/          Next.js App Router: website pages, dashboard, /design, /diwan, public stores ([slug]) and the API (app/api)
+app/          Next.js App Router: website pages, /diwan, public stores ([slug]), the API (app/api), and in app/(merchant) the
+              merchant's own pages (dashboard, /design, sign-in, the tour): only they bring the merchant's code (components/Boot.tsx)
 components/   UI and shared logic: storefront/ (the store and its design JSON), designer/ (the store designer),
               dash/ (dashboard parts), diwan/ (Diwan parts), site/ (website pages), store/ (reading and changing a store's data), the tour, the theme store
 server/       Server-side code: database schema, accounts and sessions, orders, media, emails, Diwan

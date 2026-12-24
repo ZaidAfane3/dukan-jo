@@ -27,7 +27,9 @@ const THEMES = ["dukkan", "mada", "atelier", "lamma"];
 const HEADERS = ["button", "links", "pill"].flatMap((s) => ["start", "center", "end"].flatMap((a) => [`${s}-${a}`, `${s}-${a}-logo`]));
 const store = (at, more = {}) => ({ file: "[slug]", at, who: "visitor", title: "own", ...more });
 const site = (file, more = {}) => ({ file, at: `/${file}`, en: `en/${file}`, who: "visitor", press: 8, ...more });
-const tour = (file, press = 40, more = {}) => ({ file, at: `/${file}`, who: "tour", press, ...more });
+/* the merchant's pages (app/(merchant): the folder is not in their address) */
+const his = (file) => `(merchant)/${file}`;
+const tour = (file, press = 40, more = {}) => ({ file: his(file), at: `/${file}`, who: "tour", press, ...more });
 const diwan = (file, press = 30, more = {}) => ({ file: `diwan/(console)${file ? `/${file}` : ""}`, at: `/diwan${file ? `/${file}` : ""}`, who: "staff", press, ...more });
 const DASHBOARD = ["dashboard", "delivery", "orders", "orders/archive", "orders/invoices", "orders/returns", "products", "marketing/abandoned-carts", "marketing/campaigns", "marketing/discounts", "marketing/emails", "marketing/reminders", "marketing/repurchase", "pages", "pages/mine", "reports", "settings", "settings/notifications", "store-design", "store-link", "support", "themes", "themes/mine", "wallet"];
 
@@ -36,26 +38,26 @@ export const PAGES = [
   { file: "", at: "/", en: "en", who: "visitor", press: 10 },
   ...["about", "contact", "faq", "pricing", "industries", "solutions/marketing", "solutions/payments", "solutions/shipping", "solutions/store-design", "solutions/themes"].map((f) => site(f)),
   { file: "industries/[slug]", at: "/industries/digital-products", en: "en/industries/[slug]", who: "visitor" },
-  { file: "signup", at: "/signup", who: "visitor", press: 10 },
-  { file: "signup", at: "/signup?tab=login", who: "visitor", press: 10 },
+  { file: his("signup"), at: "/signup", who: "visitor", press: 10 },
+  { file: his("signup"), at: "/signup?tab=login", who: "visitor", press: 10 },
   { file: "privacy", at: "/privacy", who: "visitor" },
   { file: "terms", at: "/terms", who: "visitor" },
   { file: "your-store", at: "/your-store", who: "visitor", press: 5 },
 
   /* the merchant's dashboard: a full store (the tour), and one that just signed up (the empty pages) */
   ...DASHBOARD.map((f) => tour(f)),
-  { file: "from-bastah", at: "/from-bastah", who: "merchant" },
-  { file: "from-bastah/[slug]", at: "/from-bastah/photos-0", who: "merchant" },
-  { file: "orders", at: "/orders?tab=table", who: "tour", press: 40 },
-  { file: "design", at: "/design", who: "tour", press: 60 },
-  { file: "design", at: "/design?template=1", who: "staff", press: 60 },
-  { file: "store", at: "/store", who: "tour", title: "own" },
-  { file: "preview", at: "/preview", who: "tour", title: "own" },
-  ...THEMES.map((t) => ({ file: "store", at: `/store?theme=${t === "dukkan" ? "bastah" : t}`, who: "visitor", title: "own" })),
-  ...["onboarding", ...DASHBOARD].map((f) => ({ file: f, at: `/${f}`, who: "fresh", ...(f === "onboarding" ? { press: 30 } : {}) })),
-  ...["dashboard", "orders", "products", "support", "orders/returns", "settings", "reports", "wallet"].map((f) => ({ file: f, at: `/${f}`, who: "merchant" })),
-  { file: "dashboard", at: "/dashboard", who: "gift" },
-  { file: "suspended", at: "/suspended", who: "suspended" },
+  { file: his("from-bastah"), at: "/from-bastah", who: "merchant" },
+  { file: his("from-bastah/[slug]"), at: "/from-bastah/photos-0", who: "merchant" },
+  { file: his("orders"), at: "/orders?tab=table", who: "tour", press: 40 },
+  { file: his("design"), at: "/design", who: "tour", press: 60 },
+  { file: his("design"), at: "/design?template=1", who: "staff", press: 60 },
+  { file: his("store"), at: "/store", who: "tour", title: "own" },
+  { file: his("preview"), at: "/preview", who: "tour", title: "own" },
+  ...THEMES.map((t) => ({ file: his("store"), at: `/store?theme=${t === "dukkan" ? "bastah" : t}`, who: "visitor", title: "own" })),
+  ...["onboarding", ...DASHBOARD].map((f) => ({ file: his(f), at: `/${f}`, who: "fresh", ...(f === "onboarding" ? { press: 30 } : {}) })),
+  ...["dashboard", "orders", "products", "support", "orders/returns", "settings", "reports", "wallet"].map((f) => ({ file: his(f), at: `/${f}`, who: "merchant" })),
+  { file: his("dashboard"), at: "/dashboard", who: "gift" },
+  { file: his("suspended"), at: "/suspended", who: "suspended" },
 
   /* the stores */
   ...THEMES.flatMap((t) => [
@@ -97,7 +99,7 @@ export const PAGES = [
 
 /** Pages under app/ the check does not open on their own, and why */
 export const NOT_OPENED = {
-  demo: "it only starts the tour and goes on to /dashboard; every tour page starts from it",
+  [his("demo")]: "it only starts the tour and goes on to /dashboard; every tour page starts from it",
 };
 
 /** What the check finds that is right as it is. page: the address starts with it (none: any page); kind: probe.mjs's word;

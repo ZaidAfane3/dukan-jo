@@ -1,7 +1,7 @@
 import { content } from "./content";
 import { ordersCopy } from "./ordersContent";
 import { DkIcon, type DkIconName } from "./dash/Icon";
-import { DESIGNER_PATH } from "./openDesigner";
+import { DESIGNER_PATH } from "./designerPath";
 
 /* The dashboard side menu's own list: its entries, their order, names and icons. Kept apart from DashboardBar.tsx so the
    pictures of the menu (Diwan's preview of the dashboard, the landing page's dashboard row: components/DashMenuPicture.tsx)

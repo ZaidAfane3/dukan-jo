@@ -2,7 +2,7 @@ import { PRODUCT_LAST_ID } from "../productIds";
 import { cleanProduct, PRODUCT_MAX, type OrderItem, type Product, type ProductColour } from "../records";
 import { sizeSkuKey, stockLeaves } from "../reportFacts";
 import { COLOUR_MAX, colourIdOf, inBin, kindHasSizes, LIMITED_STOCK_MAX, ORDER_LIMITS, productKind, renamedSizes, SIZE_MAX, sizeKey, sizeName, sizeOf, sizeTwice, stockNotBack, stockTaken, takeStock, type LineColour, type SizeStock } from "../safeOrder";
-import type { StockLine } from "../orderStock";
+import type { StockLine } from "../stockLines";
 import { groupsDiff, hasExactly, isObject, same, TEMP_ID, wholeGroups } from "./item";
 import type { ItemSet, ListKind, ListRule, Row } from "./kinds";
 import type { Ctx, Did, Held, Not, Op, OpRule } from "./ops";

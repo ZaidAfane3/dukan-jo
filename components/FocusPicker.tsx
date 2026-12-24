@@ -1,18 +1,13 @@
 "use client";
 
 import { useRef } from "react";
+import { focusStyle, type Focus } from "./pictureFocus";
 
 /* Choose the part of a picture that stays visible when the store crops it (tall, square or wide), and how much to zoom in on it
    (to crop closer). The merchant taps (or with a mouse, drags) on the picture and moves the zoom; the three small pictures
    show the result. On a touch screen a swipe over the picture scrolls the page as anywhere else, and only a tap moves the
    point, so a tall picture never traps the page.
    Used in the product form and in the store designer. */
-
-export type Focus = { x: number; y: number; /* 1 = the whole picture; up to 3 = zoomed in on the point */ zoom?: number };
-
-/** How a picture sits in its frame for a focus: the point stays visible, and with a zoom the picture grows around that point */
-export const focusStyle = (f?: Focus): React.CSSProperties | undefined =>
-  f ? { objectPosition: `${f.x}% ${f.y}%`, ...(f.zoom && f.zoom > 1 ? { transform: `scale(${f.zoom})`, transformOrigin: `${f.x}% ${f.y}%` } : {}) } : undefined;
 
 export function FocusPicker({
   image,

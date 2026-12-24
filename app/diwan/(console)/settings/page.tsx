@@ -15,7 +15,7 @@ import { askConfirm, Dialog } from "@/components/diwan/dialogs";
 import { MethodBadge, Select } from "@/components/diwan/shopBits";
 import { arCount, countNum } from "@/components/arCount";
 import { Badge, Btn, SaveBtn, card, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
-import { useSaveState, type SaveState } from "@/components/StatefulButton";
+import { useSaveState, type SaveState } from "@/components/saveState";
 import { SettingsSkeleton } from "@/components/diwan/skeletons";
 import { ChangedMeanwhile } from "@/components/diwan/ChangedMeanwhile";
 import { NotSaved, saveFail, saveFailWords, type SaveFail } from "@/components/diwan/saveFail";

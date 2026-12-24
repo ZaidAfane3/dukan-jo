@@ -4,7 +4,7 @@
 
    No React and no browser APIs here: once Bastah has a backend, the server runs the same rules on what it receives. */
 
-import { INVOICE_SEND_AT, STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./ordersContent";
+import { INVOICE_SEND_AT, STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./orderKeys";
 import { latin, plainAmount } from "./digits";
 import { foldText, searchMatches } from "./foldText";
 import { yearsBefore, storeToday, storeTime } from "./jordanTime";

@@ -118,7 +118,7 @@ describe("the reminders", () => {
 /* pages too big to draw here */
 describe("the other pages", () => {
   const read = (f: string) => readFileSync(path.resolve(__dirname, "../..", f), "utf8");
-  it.each(["components/Dashboard.tsx", "components/Invoices.tsx", "components/InvoiceSheet.tsx", "components/Onboarding.tsx", "app/store/StorePreview.tsx", "components/ReportsPanels.tsx"])("%s says when it could not be read", (f) => {
+  it.each(["components/Dashboard.tsx", "components/Invoices.tsx", "components/InvoiceSheet.tsx", "components/Onboarding.tsx", "app/(merchant)/store/StorePreview.tsx", "components/ReportsPanels.tsx"])("%s says when it could not be read", (f) => {
     expect(read(f)).toContain("<KindFailed ");
   });
   it("a visitor's checkout loads nothing that asks for the merchant's store", () => {

@@ -9,9 +9,9 @@ import { UNSENT } from "./store/unsent";
    What is the account's in this browser:
    - the "bastah-<name>:<email>" keys in localStorage: the work he made and could not send (store/unsent.ts), the support
      ticket drafts (ticketDrafts.ts), the "Use here" message between tabs (oneTab.ts), when this browser first saw the
-     account (TwoStepPrompt.tsx), that "How did you hear about Bastah?" is settled for it (HeardAbout.tsx), that its
-     store's opening was celebrated (StoreOpenedPopup.tsx, StoreReadyCard.tsx), that its welcome guide ended
-     (welcomeGuideState.ts);
+     account (TwoStepPrompt.tsx), how much room its pages start with (keptRoom.tsx), that "How did you hear about Bastah?"
+     is settled for it (HeardAbout.tsx), that its store's opening was celebrated (StoreOpenedPopup.tsx,
+     StoreReadyCard.tsx), that its welcome guide ended (welcomeGuideState.ts);
    - in "bastah-sending" there: its changes that had no answer yet, each under its email (sendChange.ts);
    - "acct:..." keys there: the copy of a store that pages kept before 24 Dec 2026;
    - in this tab (sessionStorage): the sends held for "Undo" ("<key>:<email>", heldSend.tsx), that this tab asks no more
@@ -40,7 +40,7 @@ const DRAFTS = "bastah-ticket-drafts:";
 const GUIDE = "bastah-guide-done:";
 
 /** The "bastah-<name>:<email>" keys (see the list at the top): they also follow the account to a new email (session.ts) */
-export const NAMED = [DRAFTS, "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:", "bastah-open-greeted:", "bastah-ribbon-cut:", GUIDE, UNSENT];
+export const NAMED = [DRAFTS, "bastah-tab-message:", "bastah-2fa-first-seen:", "bastah-heard-done:", "bastah-room:", "bastah-open-greeted:", "bastah-ribbon-cut:", GUIDE, UNSENT];
 /* the same in this tab (sessionStorage) */
 const TAB_NAMED = ["bastah-heard-checked:", "bastah-guide-step:"];
 /** The sends held for Undo (heldSend.tsx keepDraft): a new ticket, a bug report or idea, a reply on a ticket */

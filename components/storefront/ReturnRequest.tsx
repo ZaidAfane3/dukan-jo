@@ -1,6 +1,6 @@
 "use client";
 
-/* The store's return page (?account=returns, drawn by ShopperAccount.tsx AccountView): a customer sends back products of one
+/* The store's return page (?account=returns, drawn by ShopperPages.tsx AccountView): a customer sends back products of one
    delivered order. It opens in one of three ways (server/returns.ts checks each):
    - from his orders while signed in: "#o=<order number>";
    - from the private link in the order's "delivered" email (app/return sends it on here): "#r=<token>" (after the "#", so no server or other site sees it);

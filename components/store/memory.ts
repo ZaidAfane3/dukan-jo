@@ -154,6 +154,12 @@ export function reload(kinds: readonly Kind[] = [...asked]): Promise<void> {
   kinds.forEach((k) => asked.add(k));
   return ask(kinds);
 }
+/** Asks for what a page that is about to run needs (opening.ts), in one request */
+export function readFirst(kinds: readonly Kind[]): void {
+  watch();
+  kinds.forEach((k) => asked.add(k));
+  void ask(kinds.filter((k) => slot(k).state !== "ready"));
+}
 /* after a change made elsewhere: an ask already on its way may have been answered before it */
 async function again(kinds: readonly Kind[] = [...asked]) {
   const mine = turn;

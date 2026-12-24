@@ -89,7 +89,7 @@ describe("the nine steps", () => {
   it("are every section of the side menu in its order, then Settings", () => {
     expect(GUIDE_PAGES.map((p) => p.key)).toEqual([...menuEntries("ar").map((e) => e.key), "settings"]);
     expect(GUIDE_PAGES).toHaveLength(9);
-    for (const p of GUIDE_PAGES) expect(existsSync(`app${p.href}/page.tsx`), p.href).toBe(true);
+    for (const p of GUIDE_PAGES) expect(existsSync(`app/(merchant)${p.href}/page.tsx`), p.href).toBe(true);
   });
 
   it.each(["ar", "en"] as const)("say each page in %s: short, no long dash, the right number of steps", (lang) => {

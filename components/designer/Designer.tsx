@@ -10,7 +10,8 @@ import { demoActive, setOwnCopy } from "../demoSandbox";
 import { pageLocal, pageTab } from "../pageStorage";
 import { adoptTheme, baseTheme, defaultTheme, findTheme, themeAddress, loadThemeState, newThemeId, notBought, previewProducts, refreshThemeAccess, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
-import { load as loadPages, loadSaved as loadSavedPages, savePages, setDesignerPages, type InfoPage } from "../InfoPages";
+import type { InfoPage } from "../InfoPages";
+import { load as loadPages, loadSaved as loadSavedPages, savePages, setDesignerPages } from "../infoPagesStore";
 import { usePrefs } from "../Prefs";
 import { arabicUpdate, arabicView, markNeeds, NeedsTexts, needsTexts, oneSided, startingWords, TextLang, textsNow, TRANSLATE_WORDS } from "./translations";
 import { headerWithLanguage, storeOnlyLang } from "../storeEnglish";
@@ -968,7 +969,7 @@ export function Designer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [dirty, draft, his, edited]);
 
-  /* The tab Preview opens (in the ⋯ menu; app/store/StorePreview.tsx, /preview?draft=1) shows the design as it is here now, his
+  /* The tab Preview opens (in the ⋯ menu; app/(merchant)/store/StorePreview.tsx, /preview?draft=1) shows the design as it is here now, his
      unsaved changes too (owner's rule: Preview shows what he sees in the designer; nothing goes live before Save): that
      tab reads it from this window, which opened it, once as it opens. Nothing is saved or sent for it. */
   const designNow = useRef<DesignNow | null>(null);

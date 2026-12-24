@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { brandName } from "./content";
+import { brandName } from "./brandName";
 import { MaintenanceArt } from "./MaintenanceArt";
 import { OwnerBar } from "./MaintenancePage";
-import { Arrow } from "./Nav";
+import { Arrow } from "./siteIcon";
 import { usePrefs } from "./Prefs";
 import { isStoreAddress } from "./safe";
 import { usePageTitle } from "./pageTitle";
@@ -28,7 +28,7 @@ const notices = {
 };
 
 /* A short, polite page in place of a store that can't be shown: suspended by Bastah, or not open yet.
-   `ownerAction`: the merchant looks at his own store not opened yet (app/store/StorePreview.tsx): the same page his
+   `ownerAction`: the merchant looks at his own store not opened yet (app/(merchant)/store/StorePreview.tsx): the same page his
    visitors get, with the owner's bar on top (MaintenancePage.tsx OwnerBar) and this (his "Open your store now") under it */
 export function Notice({ kind, name, lang, ownerAction }: { kind: keyof typeof notices; name?: string; lang: "en" | "ar"; ownerAction?: ReactNode }) {
   const w = notices[kind][lang];

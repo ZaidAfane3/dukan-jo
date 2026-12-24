@@ -2,7 +2,7 @@
    in public/themes) and writes the list the pages use to offer them (components/pictureSizes.ts). Run it again after
    adding or changing a picture there:  node scripts/picture-sizes.mjs
 
-   For each picture "x.jpg" (or "x.webp"), it makes WebP copies at fixed widths next to it ("x.w480.webp", "x.w960.webp",
+   For each picture "x.jpg" (or "x.webp", or a big "x.png", a logo), it makes WebP copies at fixed widths next to it ("x.w480.webp", "x.w960.webp",
    "x.w1600.webp", never wider than the picture itself), and a browser picks the smallest one that is sharp enough for the
    box it fills (srcset). The picture itself keeps its name and type, because saved store designs point at it
    ("/demo/mada/hero.jpg"); a JPEG is only made lighter in place (re-encoded, never smaller than it was drawn), so an old
@@ -20,7 +20,7 @@ const JPEG_Q = 78;
 const WEBP_Q = 74;
 
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
-const isSource = (f) => /\.(jpe?g|webp)$/i.test(f) && !/\.w\d+\.webp$/i.test(f);
+const isSource = (f) => /\.(jpe?g|webp|png)$/i.test(f) && !/\.w\d+\.webp$/i.test(f);
 
 const list = {};
 let before = 0;
@@ -30,7 +30,9 @@ for (const dir of DIRS) {
     const input = fs.readFileSync(file);
     const meta = await sharp(input).metadata();
     const web = "/" + path.relative(path.join(ROOT, "public"), file).split(path.sep).join("/");
-    const stem = file.replace(/\.(jpe?g|webp)$/i, "");
+    const stem = file.replace(/\.(jpe?g|webp|png)$/i, "");
+    /* a tab icon is small already */
+    if (/\.png$/i.test(file) && meta.width <= WIDTHS[0]) continue;
     /* a screenshot of a theme ("x.jpg" next to "x.webp") is shown as its WebP: its copies are made once, from the WebP */
     if (/\.jpe?g$/i.test(file) && fs.existsSync(stem + ".webp")) {
       before += input.length;

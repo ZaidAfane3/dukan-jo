@@ -24,7 +24,7 @@ inputs that are not API routes, and the checks every route shares.
 |---|---|
 | `middleware.ts` (every page) | Reads only the path, the guest cookie and the store-exists answer; a broken `%` in an address gets its own small page; the Diwan "come back here" address is set here, never taken from the visitor. |
 | `app/diwan/login` `?next=` | `components/diwan/safeNext.ts`: only a `/diwan/...` page on Bastah's own address; `//evil`, `/\evil`, `https://...`, control characters all go to `/diwan`. |
-| `app/signup` `?next=` / `?tab=` | `components/safe.ts` `dashboardNext` (only Bastah's own dashboard pages). |
+| `app/(merchant)/signup` `?next=` / `?tab=` | `components/safe.ts` `dashboardNext` (only Bastah's own dashboard pages). |
 | `app/[slug]` `?p=`, `?category=` | Looked up in the store's own data; shown through React (escaped). |
 | `app/invoice`, `app/unsubscribe`, `app/unsubscribe/bastah` `?t=` | Signed tokens, checked on the server; a wrong one shows the "link expired / not found" page. Opening an unsubscribe page changes nothing on the server (mail scanners open links); its own script then sends the one-click POST (owner, 19 Dec 2026). |
 | Visitor address (`cf-connecting-ip`, `x-forwarded-for`) | `server/auth.ts` `visitorIp`: Cloudflare's header first, cut to 64 characters, IPv6 counted by its /64. Safe because the app port is only open on 127.0.0.1 and visitors come through the Cloudflare tunnel (docker-compose.yml). |

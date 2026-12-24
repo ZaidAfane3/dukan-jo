@@ -11,7 +11,7 @@ import { useAskUnsaved, useUnsaved } from "@/components/diwan/useUnsaved";
 import { useLeaveCheck } from "@/components/leaveGuard";
 import { Dialog } from "@/components/diwan/dialogs";
 import { Empty, area, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
-import { useSaveState, type SaveState } from "@/components/StatefulButton";
+import { useSaveState, type SaveState } from "@/components/saveState";
 import { ShipSkeleton } from "@/components/diwan/skeletons";
 import { useUrlParam } from "@/components/diwan/shopBits";
 import { ShipOrders } from "@/components/diwan/ShipOrders";

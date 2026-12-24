@@ -46,7 +46,7 @@ async function tab(at = "/orders?tab=new", session = new FakeStorage()) {
   vi.stubGlobal("navigator", { cookieEnabled: false });
   vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible", cookie: "", documentElement: { lang: "en" } }));
   (await import("./demoSandbox")).installAccounts();
-  const accounts = await import("./accounts");
+  const accounts = { ...(await import("./accounts")), ...(await import("./accountMarks")) };
   return { win, session, accounts, note: () => session.getItem(accounts.SIGNED_OUT_NOTE) };
 }
 beforeEach(() => {

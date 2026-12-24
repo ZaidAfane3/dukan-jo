@@ -79,7 +79,7 @@ type Shown = { slug: string; name: string; href: string };
 
 /** Watches for the moment his store is open with every setup step done, and then shows the congratulations once (the
     server claims it: only one tab or device gets { greet: true }). Mounted by the dashboard's bar (every dashboard page)
-    and by his store's own page (app/store/StorePreview.tsx). Signed in only; never in the platform tour. */
+    and by his store's own page (app/(merchant)/store/StorePreview.tsx). Signed in only; never in the platform tour. */
 export function StoreOpenedGreeting() {
   const { lang } = usePrefs();
   const [shown, setShown] = useState<Shown | null>(null);
@@ -106,9 +106,9 @@ export function StoreOpenedGreeting() {
       const s = loadSetup();
       if (!s?.slug || s.done.filter(Boolean).length < SETUP_STEPS || !storeLiveNow()) return;
       /* something is open over the page (another pop-up, a dialog, the account menu) or he is typing: this one waits a
-         moment and looks again (not on the tab's pop-up place alone: a pop-up still deciding whether to show holds it
-         with nothing on screen) */
-      if (!pageIsCalm() || document.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')) {
+         moment and looks again. A pop-up still deciding whether to show holds the tab's pop-up place with nothing on
+         screen: it goes first, but is waited for a few moments only */
+      if ((popupSlot.open && tries < 3) || !pageIsCalm() || document.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')) {
         window.clearTimeout(wait);
         if (tries++ < 120) wait = window.setTimeout(() => void check(), 1500);
         return;

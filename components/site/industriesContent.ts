@@ -50,8 +50,8 @@ export const INDUSTRIES: Record<IndustrySlug, Industry> = {
       ...COMMON,
     ],
     picture: {
-      src: bi("/landing/themes/lamma-store-en.jpg", "/landing/themes/lamma-store-ar.jpg"),
-      widths: [],
+      src: bi("/landing/themes/lamma-store-en", "/landing/themes/lamma-store-ar"),
+      widths: [800, 1200, 1600, 2360],
       width: 2360,
       height: 1622,
       alt: bi("The Lamma theme for clothing stores", "ثيم لَمّة لمتاجر الملابس"),

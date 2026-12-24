@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { notificationLink, type AppNotification } from "./notifications";
-import { demoSeed, tourVisitStats, TOUR_CARTS_KEY, TOUR_RETURNS_KEY, type TourCart } from "./demoData";
+import { demoSeed, tourVisitStats, TOUR_CARTS_KEY, type TourCart } from "./demoData";
+import { TOUR_RETURNS_KEY } from "./tourReturnsKept";
 
 /* The platform tour shows every dashboard feature with sample data (owner, 18 Dec 2026): these check that the made-up
    store has what the pages need, in both languages. */

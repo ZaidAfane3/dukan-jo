@@ -1,6 +1,6 @@
 "use client";
 
-import { focusStyle } from "../FocusPicker";
+import { focusStyle } from "../pictureFocus";
 import { noPhotoHue, ProductPhoto } from "./NoPhoto";
 import { pictureProps } from "../picture";
 import { initialOf } from "../safe";

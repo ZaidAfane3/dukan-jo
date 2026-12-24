@@ -1,5 +1,5 @@
 import type { Lang } from "./content";
-import { hereValue, setHereValues } from "./pageStorage";
+import { hereValue } from "./pageStorage";
 import { maskEmail } from "./safeEmail";
 import { headerWithLanguage } from "./storeEnglish";
 import { demoConfig, perfumeStore } from "./storefront/demoStores";
@@ -8,15 +8,15 @@ import { FREE_DELIVERY_OFFER } from "./records";
 import { merchantPlan, PLANS_DEFAULT, type MerchantPlan } from "./plans";
 import { jordanDayKey, jordanHour, jordanParts } from "./jordanTime";
 import { cartRangeStart, ratePercent } from "./storeNumbers";
-import { returnAmount, type ReturnReason, type ReturnState, type StoreReturns } from "./returnRules";
+import { returnAmount, type ReturnReason, type ReturnState } from "./returnRules";
 import type { MerchantReturn } from "@/server/returns";
+import { TOUR_RETURNS_KEY, type TourReturns } from "./tourReturnsKept";
 import { roundFils, keptMoney } from "./moneyText";
 
 /* Everything the platform tour shows: a made-up perfume store with made-up products, orders,
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
 
-/* Raise this whenever the demo's data changes: a tab that holds an older copy then loads the new one by itself */
-export const DEMO_SEED_VERSION = 29;
+/* Whenever the demo's data changes, raise DEMO_SEED_VERSION (demoSandbox.ts) */
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -47,10 +47,6 @@ export const TOUR_COURIER_KEY = "seen-tour-courier";
 
 /** The tour's sign-ups (Customer notifications: the newsletter and back-in-stock numbers, counts only) */
 export const TOUR_SIGNUPS_KEY = "seen-tour-signups";
-/* the tour's return requests (components/OrderReturns.tsx) and their settings, kept in this tab */
-export type TourReturns = { settings: StoreReturns & { on: boolean }; list: MerchantReturn[] };
-export const TOUR_RETURNS_KEY = "seen-tour-returns";
-
 /** The tour's data (pageStorage.ts Tour), its store written as the server keeps one. Names follow the language chosen. */
 export function demoSeed(lang: Lang): { values: Record<string, string>; local: Record<string, string>; tab: Record<string, string> } {
   const now = Date.now();
@@ -572,19 +568,6 @@ export function demoSeed(lang: Lang): { values: Record<string, string>; local: R
     },
   };
 }
-
-/** The tour's return requests and settings, as kept in its storage */
-export function readTourReturns(): TourReturns {
-  try {
-    const v = JSON.parse(hereValue(TOUR_RETURNS_KEY) ?? "null") as TourReturns | null;
-    if (v && Array.isArray(v.list) && v.settings) return v;
-  } catch {
-    /* none kept */
-  }
-  return { settings: { on: true, ask: true, days: 7, except: [], digital: false }, list: [] };
-}
-/** (no room: it stays as it was) */
-export const saveTourReturns = (v: TourReturns): void => void setHereValues({ [TOUR_RETURNS_KEY]: JSON.stringify(v) });
 
 /** The tour's carts, as kept in its storage (empty outside the tour or when they can't be read) */
 export function readTourCarts(): TourCart[] {

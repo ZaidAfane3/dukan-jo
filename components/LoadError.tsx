@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Lang } from "./content";
-import { brandName } from "./content";
+import { brandName } from "./brandName";
 import { AGAIN_AFTER, RELOADED } from "./loadFailKeys";
 import { usePageTitle } from "./pageTitle";
 

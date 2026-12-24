@@ -8,7 +8,6 @@ import type { FreeDelivery } from "../freeDeliveryStore";
 import { feeOpenWords } from "../feeOpen";
 import { CLIQ_SENT, payWord } from "../orderWords";
 import type { NoticeWay } from "../orderNoticeRules";
-import { pushNotification } from "../notifications";
 import { payNote, refreshPublicSettings, shipCityLists, storePayKey, storePays, usePublicSettings } from "../platformPublic";
 import { LEVEL_NAMES, SHIP_LEVELS, type LegalPage, type ShipLevel } from "../diwan/platformSettings";
 import { CountUp, hourWords, SpeedArt, SpeedChoice } from "../ShipSpeed";
@@ -29,9 +28,8 @@ import { cartKey, cartLinkOf, useServerCart } from "./visitorCart";
 import { PIC_SIZES } from "../picture";
 import { useVisitorRefresh, useVisitorStore } from "./visitorStore";
 import { discountNow, heardClock, rightTime, useStoreClock } from "./storeClock";
-import { motion, useReducedMotion } from "framer-motion";
 import { hasPayLogo, PaymentMethodIcon } from "../PaymentMethodIcon";
-import { CopyGlyph, CopyStatus, useCopyFeedback } from "../CopyButton";
+import { CopyStatus, StillGlyph, useCopyFeedback } from "../copyFeedback";
 import { jodText, roundFils } from "../moneyText";
 
 /* The customer's basket: what is in it, the free delivery progress and a few suggestions, then the checkout (who, where,
@@ -553,7 +551,7 @@ function keepCoupon(slug: string, code: string) {
   }
 }
 
-/** The page shows a made-up store, not the merchant's: a ready theme's own, or Bastah's sample one (app/store/StorePreview.tsx).
+/** The page shows a made-up store, not the merchant's: a ready theme's own, or Bastah's sample one (app/(merchant)/store/StorePreview.tsx).
     An order placed there stays on the page. */
 export const MadeUpStore = createContext(false);
 
@@ -1506,7 +1504,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       const got = asked.data.placed as PlacedPreview;
       const items = got.items.map((it) => ({ ...it, id: it.id ?? 0 }));
       /* (his bell never tells of an order that was not kept) */
-      if (!madeUp) pushNotification("orderCreated", { id: String(got.number), name: to.customer, total: amount(got.total) });
+      if (!madeUp) void import("../notifications").then((n) => n.pushNotification("orderCreated", { id: String(got.number), name: to.customer, total: amount(got.total) }));
       /* the same thank-you as on the public store (this checkout starts again: its notes go) */
       const placedNow: Placed = {
         nextLater: got.nextLater,
@@ -1587,6 +1585,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   };
   useEffect(() => {
     if (step !== "done") placing.current = false;
+    if (step === "details") void loadThanks();
   }, [step]);
 
   const s = skins[look] ?? skins.drawer;
@@ -2289,20 +2288,25 @@ const mailGlyph = (
   </svg>
 );
 
-/* The thank-you's tick: the store's colour pops in with a soft ring going out from it, then the tick draws itself
-   (still, already drawn, for a visitor who asked for less motion) */
+/* What moves on the thank-you page (ThanksMotion.tsx) comes with a big animation library, so it is loaded as the checkout
+   opens and is here by the time the order is placed. null: on its way; "still": it could not be loaded, so nothing moves */
+let thanks: typeof import("./ThanksMotion") | "still" | null = null;
+const loadThanks = () => import("./ThanksMotion").then((m) => (thanks = m), () => (thanks = "still" as const));
+function useThanks() {
+  const [now, setNow] = useState(thanks);
+  useEffect(() => {
+    if (!now) void loadThanks().then(setNow);
+  }, [now]);
+  return now;
+}
 function SuccessMark() {
-  const reduced = useReducedMotion() ?? false;
-  const ease = [0.22, 1, 0.36, 1] as [number, number, number, number];
+  const moving = useThanks();
+  if (!moving) return <span aria-hidden className="mx-auto block h-20 w-20" />;
+  if (moving !== "still") return <moving.SuccessMark />;
   return (
     <span aria-hidden className="relative mx-auto grid h-20 w-20 place-items-center">
-      {!reduced && <motion.span className="absolute inset-2 rounded-full bg-[var(--sf-primary)]" initial={{ scale: 0.8, opacity: 0.35 }} animate={{ scale: 1.45, opacity: 0 }} transition={{ duration: 1, ease: "easeOut", delay: 0.3 }} />}
-      <motion.span className="absolute inset-0 rounded-full bg-sf-primary/15" initial={reduced ? false : { scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 240, damping: 18 }} />
-      <motion.span className="relative grid h-14 w-14 place-items-center rounded-full" style={{ background: "var(--sf-primary)", color: "var(--sf-on)" }} initial={reduced ? false : { scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 320, damping: 17, delay: 0.08 }}>
-        <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-          <motion.path d="m5.5 12.5 4 4L18.5 7.5" initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.38, delay: 0.32, ease }} />
-        </svg>
-      </motion.span>
+      <span className="absolute inset-0 rounded-full bg-sf-primary/15" />
+      <span className="relative grid h-14 w-14 place-items-center rounded-full" style={{ background: "var(--sf-primary)", color: "var(--sf-on)" }}>{check}</span>
     </span>
   );
 }
@@ -2311,12 +2315,14 @@ function SuccessMark() {
    moment and a screen reader hears that it was copied (components/CopyButton.tsx, the row-as-button pieces) */
 function OrderChip({ number, words }: { number: number; words: { orderNo: string; copyNo: string; copied: string; notCopied: string } }) {
   const { state, pulse, copy } = useCopyFeedback();
+  const moving = useThanks();
+  const Glyph = moving && moving !== "still" ? moving.CopyGlyph : StillGlyph;
   return (
     <>
       <button type="button" onClick={() => void copy(String(number))} aria-label={`${words.copyNo} ${number}`} className="mx-auto mt-3 inline-flex items-center gap-2 rounded-full border border-sf-text/15 bg-sf-text/[0.04] py-1.5 pe-2.5 ps-3.5 text-sm font-bold transition hover:bg-sf-text/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-primary)]">
         <span className="font-semibold opacity-70">{words.orderNo}</span>
         <bdi dir="ltr">#{number}</bdi>
-        <CopyGlyph state={state} pulse={pulse} size={18} className="![--icon-line:currentColor] ![--icon-tint:color-mix(in_srgb,var(--sf-primary)_28%,transparent)]" />
+        <Glyph state={state} pulse={pulse} size={18} className="![--icon-line:currentColor] ![--icon-tint:color-mix(in_srgb,var(--sf-primary)_28%,transparent)]" />
       </button>
       <CopyStatus state={state} copied={words.copied} failed={words.notCopied} />
     </>

@@ -131,7 +131,8 @@ html[data-side="collapsed"] { --side-w: 76px; }
   }
 }
 
-html:has(.dash) {
+/* ...and so are the website and Bastah's other pages (Boot.tsx marks them); a store and Diwan keep 16px */
+html:has(.dash, .lp, [data-bastah-page]) {
   font-size: 15px;
 }
 /* The store preview inside the designer keeps the store's own weights, so it looks like the live store */
@@ -1132,6 +1133,9 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 .dk-top { border-bottom: 1px solid rgb(var(--dk-line)); background: color-mix(in srgb, #fff 86%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .dk-crumbs { font-size: 13px; color: rgb(var(--dk-muted)); display: flex; gap: 6px; align-items: center; white-space: nowrap; min-width: 0; }
 .dk-crumbs b { color: rgb(var(--dk-ink)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; padding-block: 0.2em; margin-block: -0.2em; }
+/* the room of the courier proof's mark until it is known (keptRoom.tsx) */
+.dk-proof-room { display: none; flex: none; }
+html[data-proof-room] .dk-proof-room { display: block; }
 /* the round buttons: a 38px white circle with a line that lifts 1px on hover */
 .dk-ibtn { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgb(var(--dk-line)); background: #fff; position: relative; transition: transform .2s var(--dk-ease), border-color .2s; flex: none; color: rgb(var(--dk-ink)); }
 .dk-ibtn:hover { transform: translateY(-1px); }
@@ -1150,6 +1154,7 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 /* ---- the top bar's search pill (mock-up html:1646-1673, easyui IOSSearchBar, MIT, Suraj Maurya: licenses/easyui-LICENSE.txt) ---- */
 /* a field, so its edge is the Control border (3.69:1 on white), darker under the mouse; Purple text with a soft Lavender
    glow while typing */
+.dk-isb { flex: none; }
 .dk-isb-pill { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-radius: 999px; background: #fff; border: 1px solid rgb(var(--control)); transition: border-color .2s, box-shadow .2s; cursor: text; }
 .dk-isb-pill:hover { border-color: rgb(var(--dk-muted)); }
 .dk-isb.on .dk-isb-pill { border-color: rgb(var(--primary)); box-shadow: 0 0 0 3px rgb(var(--brand) / .18), var(--dk-shadow); }
@@ -1165,7 +1170,8 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 .dk-isb.on .dk-isb-k, .dk-isb.has .dk-isb-k { display: none; }
 .dk-isb-res { position: absolute; top: calc(100% + 8px); inset-inline: 0; z-index: 60; background: #fff; border: 1px solid rgb(var(--dk-line)); border-radius: 18px; box-shadow: var(--dk-shadow-lg); padding: 6px; max-height: min(380px, 60vh); overflow: auto; opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: 50% 0; pointer-events: none; transition: opacity .18s, transform .25s var(--dk-ease); }
 .dk-isb.on .dk-isb-res { opacity: 1; transform: none; pointer-events: auto; }
-@media (max-width: 760px) { .dk-isb-k { display: none; } }
+/* a phone: the whole row under the bar's buttons, known before any code runs, so the page under it never moves */
+@media (max-width: 760px) { .dk-isb { order: 9999; flex: 0 1 100%; width: auto !important; padding-bottom: .25rem; } .dk-isb-k { display: none; } }
 @media (prefers-reduced-motion: reduce) { .dk-isb-res, .dk-isb-x { transition: none; } }
 /* ---- the bell's panel (mock-up hpr.js section 1): it drops in 8px and grows from .98; its tabs on a 16px track ---- */
 @keyframes dk-pop-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } }

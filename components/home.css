@@ -520,7 +520,7 @@ html[dir=ltr] .lp .btn:hover svg{transform:translate(4px)}
 .lp .msd__edit .msd__new{position:absolute;inset:0;opacity:0;transition:opacity .6s var(--ease)}
 .lp .msd__edit.swapped .msd__new{opacity:1}
 .lp .msd__edit.on{outline-color:var(--brand)}
-.lp .msd__tb{position:absolute;display:block;background-repeat:no-repeat;border-radius:12px;box-shadow:0 4px 14px rgba(var(--shade),.12)}
+.lp .msd__tb{position:absolute;display:block;overflow:hidden;border-radius:12px;box-shadow:0 4px 14px rgba(var(--shade),.12)}
 .lp .msd__panel{position:absolute;display:block;height:auto}
 .lp .msd__field{position:absolute;display:none;height:auto;border-radius:12px;box-shadow:0 0 0 2px var(--brand)}
 .lp .msd__replay{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--page) 82%,transparent);backdrop-filter:blur(2px);opacity:0;transition:opacity .45s var(--ease);pointer-events:none}

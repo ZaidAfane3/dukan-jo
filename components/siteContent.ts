@@ -53,8 +53,8 @@ export type SiteIndustry = { icon: IndustryIcon; name: Bi; blurb: Bi };
 export type SiteFeature = { kind: FeatureKind; title: Bi; body: Bi; href: string; wide: boolean; tone: "" | "dark" | "brand"; more: Bi; alt: Bi };
 /** One of the three rows under the features (buying, delivery, the dashboard) */
 export type SiteRow = { eyebrow: Bi; title: Headline; points: Bi[]; link: SiteLink };
-/** A theme card. `src` per language (a picture with words in it has one per language) */
-export type SiteTheme = { name: Bi; href: string; src: Bi; width: number; height: number; alt: Bi };
+/** A theme card. `src` per language (a picture with words in it has one per language), kept in `widths` (landingPicture.ts) */
+export type SiteTheme = { name: Bi; href: string; src: Bi; widths: number[]; width: number; height: number; alt: Bi };
 /** One question of the FAQ section (/#faq) and its answer. `pending`: a part of the answer still to be confirmed,
     marked on the page and left out of the search engines' copy (components/jsonLd.tsx) */
 export type SiteQuestion = { q: Bi; a: Bi; pending?: Bi };
@@ -342,9 +342,9 @@ export const SITE_DEFAULTS: SiteContent = {
       "اختر ثيمًا واستخدمه، ثم اجعله لك في مصمّم المتجر: غيّر كل نص وكل صورة وكل لون، وتُستورد منتجاتك الحالية فيه تلقائيًا.",
     ),
     items: [
-      { name: bi("Bastah Founders", "مؤسسو بسطة"), href: "/store?theme=mada", src: bi("/landing/themes/mada-card.jpg", "/landing/themes/mada-card.jpg"), width: 1440, height: 1440, alt: bi("The Bastah Founders theme on Bastah", "ثيم «مؤسسو بسطة» على بسطة") },
-      { name: bi("Lamma", "لَمّة"), href: "/store?theme=lamma", src: bi("/landing/themes/lamma-store-en.jpg", "/landing/themes/lamma-store-ar.jpg"), width: 2360, height: 1622, alt: bi("The Lamma theme on Bastah", "ثيم لَمّة على بسطة") },
-      { name: bi("Misk", "مِسك"), href: "/store?theme=atelier", src: bi("/landing/themes/atelier-card.jpg", "/landing/themes/atelier-card.jpg"), width: 1440, height: 900, alt: bi("The Misk theme on Bastah", "ثيم مِسك على بسطة") },
+      { name: bi("Bastah Founders", "مؤسسو بسطة"), href: "/store?theme=mada", src: bi("/landing/themes/mada-card", "/landing/themes/mada-card"), widths: [800, 1200, 1440], width: 1440, height: 1440, alt: bi("The Bastah Founders theme on Bastah", "ثيم «مؤسسو بسطة» على بسطة") },
+      { name: bi("Lamma", "لَمّة"), href: "/store?theme=lamma", src: bi("/landing/themes/lamma-store-en", "/landing/themes/lamma-store-ar"), widths: [800, 1200, 1600, 2360], width: 2360, height: 1622, alt: bi("The Lamma theme on Bastah", "ثيم لَمّة على بسطة") },
+      { name: bi("Misk", "مِسك"), href: "/store?theme=atelier", src: bi("/landing/themes/atelier-card", "/landing/themes/atelier-card"), widths: [800, 1200, 1440], width: 1440, height: 900, alt: bi("The Misk theme on Bastah", "ثيم مِسك على بسطة") },
     ],
   },
   industries: {

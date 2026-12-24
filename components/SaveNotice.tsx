@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { pageTab } from "./pageStorage";
 import { usePrefs } from "./Prefs";
-import { SIGNED_OUT_NOTE, SIGNED_OUT_OTHER_ACCOUNT } from "./accounts";
+import { SIGNED_OUT_NOTE, SIGNED_OUT_OTHER_ACCOUNT } from "./accountMarks";
 import { onAccountChange } from "./accountChange";
 import { signedInAs } from "./demoSandbox";
 import { askPlanHref, type PlanAsk } from "./plans";
@@ -17,7 +17,7 @@ import { StackToast, ToastHost } from "./dash/Toast";
 
 /* What no form can say itself (session.ts tellNote): a picture he saved is gone from the server, a paid theme was not put on
    the store, his plan held something back, why the designer's Save was not kept as it was. And, once, that this tab was
-   sent to sign in because its session ended (accounts.ts SIGNED_OUT_NOTE; by another device: OtherDeviceScreen.tsx). They
+   sent to sign in because its session ended (accountMarks.ts SIGNED_OUT_NOTE; by another device: OtherDeviceScreen.tsx). They
    are toasts in the shared stack (components/dash/Toast.tsx), which stay until closed; this also draws that stack on every
    merchant page (mounted by DemoBoot: the store designer has no dashboard bar). */
 

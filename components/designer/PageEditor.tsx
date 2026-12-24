@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { editLocked } from "../demoSandbox";
-import { formattedIn, load as loadPages, PAGE_TITLE_MAX, SAME_NAME_WORDS, sameNamePage, savePages, TITLE_SIGNS_WORDS, titleHasDroppedSigns, typedPageTitle, type InfoPage } from "../InfoPages";
+import { load as loadPages, savePages } from "../infoPagesStore";
+import { formattedIn, PAGE_TITLE_MAX, SAME_NAME_WORDS, sameNamePage, TITLE_SIGNS_WORDS, titleHasDroppedSigns, typedPageTitle, type InfoPage } from "../InfoPages";
 import { legalOf } from "../diwan/platformSettings";
 import { Field, input, Toggle } from "./controls";
 import { pageLinksNote } from "./PageLink";

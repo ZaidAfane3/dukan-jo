@@ -15,7 +15,8 @@ import { categoryOver, CategoryPicker, Lbl, useCategoryItems, XIcon } from "./pr
 import { leaveAsking, useLeaveGuard } from "./leaveGuard";
 import { useSaveHold } from "./saveHold";
 import { useBoxErrors } from "./useSending";
-import { StatefulButton, useSaveState } from "./StatefulButton";
+import { useSaveState } from "./saveState";
+import { StatefulButton } from "./StatefulButton";
 import { StockChoice } from "./StockChoice";
 import { RudeNote } from "./RudeNote";
 import { merchantMoney, currencyWord } from "./moneyText";

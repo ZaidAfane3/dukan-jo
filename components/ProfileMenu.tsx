@@ -16,6 +16,7 @@ import { useLogOut } from "./LogOut";
 import { leaveFirst } from "./leaveGuard";
 import { useStoreLanguagesRow } from "./StoreLanguages";
 import { copyToClipboard } from "./CopyButton";
+import { PIC_SIZES, pictureProps } from "./picture";
 import { DkIcon } from "./dash/Icon";
 import { GooeyChevron, GooeyMenu } from "./dash/Select";
 import { guideTo } from "./welcomeGuideState";
@@ -60,7 +61,7 @@ function Avatar({ name, logo, big = false }: { name: string; logo: string; big?:
     return (
       <span aria-hidden className={`dk-av is-img${big ? " big" : ""}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logo} alt="" />
+        <img {...pictureProps(logo, PIC_SIZES.thumb)} alt="" />
       </span>
     );
   return (

@@ -1,7 +1,7 @@
 /* The dashboard search listed Bastah's three policies as this store's published pages when it had saved none; its
    policies start empty, so picking one opened nothing (23 Dec 2026) */
 import { afterEach, describe, expect, it } from "vitest";
-import { load, starterPages } from "./InfoPages";
+import { load, starterPages } from "./infoPagesStore";
 import { readInfoPages } from "./searchSources";
 import { clearSlots, putSlot } from "./store/now";
 import { readKind } from "./store/kinds";

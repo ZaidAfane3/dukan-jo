@@ -634,13 +634,13 @@ const PAGES_ADDED_LATER = [
   /* the website's own pages (components/site/sitePages.ts), added 2026-12-07 ("guides": pages deleted
      16 Dec 2026, the name stays reserved) */
   "solutions", "industries", "guides", "faq", "about", "contact",
-  /* the merchant's Wallet (app/wallet), added 2026-12-12 */
+  /* the merchant's Wallet (app/(merchant)/wallet), added 2026-12-12 */
   "wallet",
-  /* the dashboard's Store design page (app/store-design), added 2026-12-13 */
+  /* the dashboard's Store design page (app/(merchant)/store-design), added 2026-12-13 */
   "store-design",
   /* the invoice page a store's customer opens from his invoice email (app/invoice), added 2026-12-14 */
   "invoice",
-  /* Bastah's pages for merchants at their Bastah name (app/from-bastah; /from-dukkan, above, still sends there), 2026-12-16 */
+  /* Bastah's pages for merchants at their Bastah name (app/(merchant)/from-bastah; /from-dukkan, above, still sends there), 2026-12-16 */
   "from-bastah",
   /* the website's pricing page (components/site/pricing.tsx), added 2026-12-22 */
   "pricing",

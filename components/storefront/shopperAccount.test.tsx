@@ -6,7 +6,8 @@ import { sessionOver } from "../signedOut";
 import { onForgotten } from "./checkoutAttempt";
 import { lostGoesHome } from "./partWay";
 import { ratingAfter } from "./ratingRules";
-import { ConfirmRemove, meAfter, NOBODY, refreshShopper, signOutNow } from "./ShopperAccount";
+import { meAfter, NOBODY, refreshShopper, signOutNow } from "./ShopperAccount";
+import { ConfirmRemove } from "./ShopperPages";
 
 const answer = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
 /* each address answers in turn (null: no connection) */
