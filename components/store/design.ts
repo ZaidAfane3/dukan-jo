@@ -141,24 +141,31 @@ export const themeFiltersRule: KindRule<ThemeFilters> = {
 /* ---------------- the ops ---------------- */
 
 type IdentityPart = Partial<Record<IdentityField, string>>;
+/** What he changed in the store's identity, and only that: the setup's saved values as he saw them, and the ones he wants */
+export type IdentityChange = { was: Partial<Record<IdentityField, string | null>>; set: IdentityPart };
+/** A draft as it is sent: what ties it to the setup is the server's */
+export type SentBody = Pick<DraftBody, "config" | "theme" | "pages"> & { identity?: IdentityChange };
 /** Parts of a page: a title by its language, a text with its formatted text by its language, every other field alone. A
     null takes the part away. */
 export type PageDiff = { was: Row; set: Row };
 type Seen = "design" | "draft" | "themes";
-/** `v`: the version of the design he saw, or of the draft while the store is not live. A `config` or a `look` is sent as
-    `designFrom` makes it: an item without a key would get another one at each reading, and a repeat be another change. */
+/** `v`: the version of the design he saw, or of the draft while the store is not live (it is the store's design then).
+    A `config` or a `look` is sent as `designFrom` makes it: an item without a key would get another one at each reading,
+    and a repeat be another change. */
 export type DesignOp =
   /** Save: the design, what he changed in the store's identity (as the setup saves it) and in his pages, and the theme it
       was put on with, in one. His first one is the setup's last step, and leaves the store closed until he opens it. */
-  | { op: "publish"; kind: "design"; id: "main"; v: string; config: StorefrontConfig; identity?: { was: IdentityPart; set: IdentityPart }; pages?: PageChanges; theme?: string }
+  | { op: "publish"; kind: "design"; id: "main"; v: string; config: StorefrontConfig; identity?: IdentityChange; pages?: PageChanges; theme?: string }
   | { op: "language"; kind: "design"; id: "main"; was: StoreLanguage; set: StoreLanguage }
   /** the setup's WhatsApp, sent after the change of it: a live store shows the one in its footer. A draft takes it as the
       designer opens it (designer/setupFill.ts). */
   | { op: "whatsapp"; kind: "design"; id: "main" }
   /** the design of a store not live yet. `pages`, `theme`: saved for real, and in use. `trying`: a theme is only tried, so
       the one in use keeps its look. */
-  | { op: "keep"; kind: "draft"; id: "kept"; v: string; body: DraftBody; pages?: PageChanges; theme?: string; trying?: true }
-  | { op: "work"; kind: "draft"; id: "work"; v: string; body: DraftBody }
+  | { op: "keep"; kind: "draft"; id: "kept"; v: string; body: SentBody; pages?: PageChanges; theme?: string; trying?: true }
+  /** what he left unsaved. `v`: of the draft. `on`: of the design he works on, "" while there is none: work on one that was
+      changed since is not kept, or its Save would pass as made from the newest. */
+  | { op: "work"; kind: "draft"; id: "work"; v: string; on: string; body: SentBody }
   | { op: "drop"; kind: "draft"; id: "work" }
   | { op: "use"; kind: "themes"; id: string; v: string; config: StorefrontConfig }
   | { op: "customize"; kind: "themes"; id: string; v: string; copy: { id: string; name: string; look: ThemeLook }; config: StorefrontConfig }
@@ -210,10 +217,12 @@ type Rule = {
   needs: (op: Row) => readonly (keyof DesignValues)[];
   run: (now: DesignValues, op: never, f: Doing) => Partial<DesignValues> | Not;
   /** the versions he saw, by value: one that is another now refuses the op, unless that value stays as it is anyway */
-  seen?: (op: Row, now: DesignValues) => Partial<Record<Seen, string>>;
+  seen?: (op: Row, live: boolean) => Partial<Record<Seen, string>>;
 };
 const changed = (kind: keyof DesignValues): Not => ({ no: "changed", more: { kinds: [kind] } });
 const invalid: Not = { no: "invalid" };
+/* live from its first design on, also with one that can't be read: what is saved says so, or in a page the design it has */
+const isLive = (now: DesignValues, f: DesignAsk) => !!now.design.config || !!f.v?.design;
 
 /* ---------------- parts of a design ---------------- */
 
@@ -238,13 +247,13 @@ const inLanguage = (c: StorefrontConfig, l: StoreLanguage): StorefrontConfig => 
 /* a theme's design put on: the store's own, or the kept draft of a store not live yet (what the draft keeps beside its
    design stays, and so does the store's language) */
 function putOn(now: DesignValues, config: StorefrontConfig, f: Doing): Partial<DesignValues> {
-  if (now.design.config) return { design: { config: f.fit(config) } };
+  if (isLive(now, f)) return { design: { config: f.fit(config) } };
   const { theme: _theme, ...kept } = now.draft.kept ?? {};
   const l = draftLanguage({ config: now.draft.kept?.config, language: now.draft.language });
   const next = f.fit(config, true);
   return { draft: { ...now.draft, kept: { ...kept, config: l && designLanguage(next) !== l ? inLanguage(next, l) : next }, language: null } };
 }
-const designSeen = (op: Row, now: DesignValues) => ({ [now.design.config ? "design" : "draft"]: op.v as string });
+const designSeen = (op: Row, live: boolean) => ({ [live ? "design" : "draft"]: op.v as string });
 
 /* ---------------- the store's identity ---------------- */
 
@@ -268,10 +277,24 @@ function withIdentity(s: SetupPart, id: IdentityPart): SetupPart {
   return { ...next, ...(descriptionEn ? { descriptionEn } : {}) };
 }
 
-/* the draft's own marks, written from the setup as it is after the op */
-function bodyOf(sent: unknown, s: SetupPart, config?: StorefrontConfig): DraftBody {
-  const b = cleanBody(sent) as DraftBody;
-  return { ...b, ...(config ? { config } : {}), ...(b.identity ? { identity: { ...plainIdentity(b.identity), base: shownIdentity(s) } } : {}), setupWhatsapp: s.whatsapp ?? "" };
+const asSeen = (s: SetupPart, was: IdentityChange["was"], x: IdentityField) => (s[x] ?? "") === (was[x] ?? "");
+/* The setup with what he changed of the identity. `waits`: what it can't take. `moved`: a field is neither as he saw it nor
+   as he wants it. */
+function takeIdentity(s: SetupPart, change: IdentityChange | undefined, whatsapp: string): { setup: SetupPart; waits: IdentityPart; moved: boolean } {
+  const { was, set } = change ?? { was: {}, set: {} };
+  const ok = takes(set, whatsapp);
+  const fields = Object.keys(set) as IdentityField[];
+  const part = (good: boolean): IdentityPart => Object.fromEntries(fields.filter((x) => ok[x] === good).map((x) => [x, set[x]]));
+  const setup = fields.some((x) => ok[x]) ? withIdentity(s, part(true)) : s;
+  return { setup, waits: part(false), moved: fields.some((x) => !asSeen(s, was, x) && !(ok[x] && (s[x] ?? "") === (setup[x] ?? ""))) };
+}
+
+/* A draft as it is kept. Of the identity only what the setup does not have (`his`) is his; the rest, and what ties the draft
+   to the setup, is the setup's as it is after the op. */
+function bodyOf(sent: SentBody, s: SetupPart, his: IdentityPart, config?: StorefrontConfig): DraftBody {
+  const base = shownIdentity(s);
+  const phone = his.phone === undefined ? {} : { phone: shownMobile(his.phone) };
+  return { ...(cleanBody({ ...sent, identity: null }) as DraftBody), ...(config ? { config } : {}), ...(Object.keys(his).length ? { identity: { ...base, ...his, ...phone, base } } : {}), setupWhatsapp: s.whatsapp ?? "" };
 }
 
 /* ---------------- the themes ---------------- */
@@ -294,6 +317,8 @@ const notBought = (t: ThemesValue, id: string, f: DesignAsk): Not | null => {
 const inUse = (t: ThemesValue, id: string | undefined, f: DesignAsk): ThemesValue => (id && has(t, id, f) ? { ...t, active: id } : t);
 /* a theme of his own in use is the design he saved */
 const withLook = (t: ThemesValue, id: string, look: ThemeLook): ThemesValue => ({ ...t, custom: t.custom.map((c) => (c.id === id ? { ...c, look } : c)) });
+/* with a theme he has no more, the design is not the one in use's */
+const wornLook = (t: ThemesValue, named: string | undefined, config: StorefrontConfig) => (named && named !== t.active ? t : withLook(t, t.active, lookOf(config)));
 const cleanLook = (v: unknown): ThemeLook => {
   const l = sanitizeDesign(v) as Row;
   return Object.fromEntries(LOOK_PARTS.flatMap((p) => (l[p] === undefined ? [] : [[p, l[p]]]))) as ThemeLook;
@@ -406,9 +431,8 @@ const maybe = (v: Row, part: string, ok: (x: unknown) => boolean) => !Object.has
 const isOwnTheme = (v: Row) => isThemeId(v.id);
 const isPageId = (v: unknown) => text(v) && /^[1-9]\d{0,11}$/.test(v) && !themePage(Number(v));
 const isIds = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => Number.isInteger(x)) && new Set(v).size === v.length;
-/* what he may send of a draft: what ties it to the setup is the server's */
 const isBody = (v: unknown) =>
-  isObject(v) && hasExactly(v, ["config"], ["identity", "theme", "pages"]) && isObject(v.config) && maybe(v, "identity", (x) => isIdentity(x) && hasExactly(x as Row, IDENTITY_FIELDS)) && maybe(v, "theme", isThemeId) && maybe(v, "pages", isPageChanges);
+  isObject(v) && hasExactly(v, ["config"], ["identity", "theme", "pages"]) && isObject(v.config) && maybe(v, "identity", isIdentityChange) && maybe(v, "theme", isThemeId) && maybe(v, "pages", isPageChanges);
 const isIdentityChange = (v: unknown) => {
   if (!isObject(v) || !hasExactly(v, ["was", "set"]) || !isObject(v.was) || !isObject(v.set)) return false;
   const [was, set] = [v.was, v.set];
@@ -426,7 +450,7 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
     publish: rule<Of<"design", "publish">>({
       read: (v) => hasExactly(v, ["op", "kind", "id", "v", "config"], ["identity", "pages", "theme"]) && v.id === "main" && text(v.v) && isObject(v.config) && maybe(v, "identity", isIdentityChange) && maybe(v, "pages", isPageChanges) && maybe(v, "theme", isThemeId),
       needs: (op) => ["design", "draft", "themes", "setup", "pause", ...(op.pages ? (["pages"] as const) : [])],
-      seen: (op) => ({ design: op.v as string }),
+      seen: designSeen,
       run(now, op, f) {
         const config = f.fit(designFrom(op.config));
         /* a theme he has no more changes nothing: the one in use stays */
@@ -436,19 +460,17 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
         const pages = withHisPages(now, op.pages, f);
         if ("no" in pages) return pages;
         const whatsapp = savedPhone(config.footer.whatsapp ?? "");
-        const { was = {}, set = {} } = op.identity ?? {};
-        const ok = takes(set, whatsapp);
-        if (Object.keys(set).some((x) => !ok[x as IdentityField])) return invalid;
-        const named = withIdentity(now.setup, set);
-        if (Object.keys(set).some((x) => !same(now.setup[x as IdentityField] ?? "", named[x as IdentityField] ?? "") && !same(now.setup[x as IdentityField] ?? "", was[x as IdentityField] ?? ""))) return changed("setup");
+        const { setup, waits, moved } = takeIdentity(now.setup, op.identity, whatsapp);
+        if (Object.keys(waits).length) return invalid;
+        if (moved) return changed("setup");
         return {
           design: { config },
-          themes: withLook(themes, themes.active, lookOf(config)),
+          themes: wornLook(themes, op.theme, config),
           ...pages,
           /* the footer's WhatsApp is the store's; the design is the setup's last step */
-          setup: { ...named, whatsapp, done: Array.from({ length: SETUP_STEPS }, (_, i) => i === SETUP_STEPS - 1 || now.setup.done[i] === true) },
+          setup: { ...setup, whatsapp, done: Array.from({ length: SETUP_STEPS }, (_, i) => i === SETUP_STEPS - 1 || now.setup.done[i] === true) },
           draft: { kept: null, work: null, language: null },
-          ...(!now.design.config && !now.pause.on && !f.opens ? { pause: { on: true, ready: true } } : {}),
+          ...(!isLive(now, f) && !now.pause.on && !f.opens ? { pause: { on: true, ready: true } } : {}),
         };
       },
     }),
@@ -481,27 +503,31 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
       needs: (op) => ["design", "draft", "themes", "setup", ...(op.pages ? (["pages"] as const) : [])],
       seen: (op) => ({ draft: op.v as string }),
       run(now, op, f) {
-        if (now.design.config) return { no: "live" };
+        if (isLive(now, f)) return { no: "live" };
         const themes = inUse(now.themes, op.theme, f);
         const no = op.theme ? notBought(themes, themes.active, f) : null;
         if (no) return no;
         const pages = withHisPages(now, op.pages, f);
         if ("no" in pages) return pages;
         const config = f.fit(designFrom(op.body.config), true);
-        /* what he changed of the store's identity, as far as the setup can take it: the rest waits in the draft */
-        const shown = shownIdentity(now.setup);
-        const id = op.body.identity ?? shown;
-        const ok = takes(id, now.setup.whatsapp ?? "");
-        const mine = Object.fromEntries(IDENTITY_FIELDS.filter((x) => id[x] !== shown[x] && ok[x]).map((x) => [x, id[x]]));
-        const setup = Object.keys(mine).length ? withIdentity(now.setup, mine) : now.setup;
-        return { draft: { kept: bodyOf(op.body, setup, config), work: null, language: null }, setup, themes: op.trying ? themes : withLook(themes, themes.active, lookOf(config)), ...pages };
+        /* what the setup can't take waits in the draft */
+        const { setup, waits, moved } = takeIdentity(now.setup, op.body.identity, now.setup.whatsapp ?? "");
+        if (moved) return changed("setup");
+        return { draft: { kept: bodyOf(op.body, setup, waits, config), work: null, language: null }, setup, themes: op.trying ? themes : wornLook(themes, op.theme, config), ...pages };
       },
     }),
     work: rule<Of<"draft", "work">>({
-      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "body"]) && v.id === "work" && text(v.v) && isBody(v.body),
-      needs: () => ["draft", "setup"],
+      read: (v) => hasExactly(v, ["op", "kind", "id", "v", "on", "body"]) && v.id === "work" && text(v.v) && text(v.on) && isBody(v.body),
+      needs: () => ["design", "draft", "setup"],
       seen: (op) => ({ draft: op.v as string }),
-      run: (now, op) => ({ draft: { ...now.draft, work: bodyOf(op.body, now.setup) } }),
+      run({ draft, setup }, op, f) {
+        /* a field the setup got another value for since is the setup's */
+        const { was, set } = op.body.identity ?? { was: {}, set: {} };
+        const his = Object.fromEntries(Object.entries(set).filter(([x]) => asSeen(setup, was, x as IdentityField)));
+        const next = { ...draft, work: bodyOf(op.body, setup, his) };
+        if (f.v && op.on !== f.v.design && !same(next, draft)) return changed("design");
+        return { draft: next };
+      },
     }),
     drop: rule<Of<"draft", "drop">>({
       read: (v) => hasExactly(v, ["op", "kind", "id"]) && v.id === "work",
@@ -534,7 +560,8 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
       },
     }),
     add: rule<Of<"themes", "add">>({
-      read: (v) => hasExactly(v, ["op", "kind", "id", "name", "look"], ["from", "copyOf"]) && text(v.id) && OWN_ID.test(v.id) && isName(v.name) && isLook(v.look) && maybe(v, "from", (x) => isThemeId(x) && !x.startsWith("mine-")) && maybe(v, "copyOf", isName),
+      /* (`from` alone is the one copy "Customize" makes: that is another op) */
+      read: (v) => hasExactly(v, ["op", "kind", "id", "name", "look"], v.copyOf === undefined ? [] : ["from", "copyOf"]) && text(v.id) && OWN_ID.test(v.id) && isName(v.name) && isLook(v.look) && maybe(v, "from", (x) => isThemeId(x) && !x.startsWith("mine-")) && maybe(v, "copyOf", isName),
       needs: () => ["themes"],
       run({ themes }, op, f) {
         const made = newTheme(op.id, op, f.now, { ...(op.from ? { from: op.from } : {}), ...(op.copyOf ? { copyOf: op.copyOf.trim() } : {}) });
@@ -613,15 +640,19 @@ const RULES: Readonly<Record<DesignOp["kind"], Readonly<Record<string, Rule>>>> 
       seen: (op) => op.v as Partial<Record<Seen, string>>,
       run(now, op, f) {
         const themes = { ...cleanThemes(op.to.themes), owned: now.themes.owned };
-        if (themes.active && !has(themes, themes.active, f)) return changed("themes");
-        const no = notBought(themes, themes.active, f);
+        /* only what it puts on is asked about: the theme in use, and how many he has, may be that way already */
+        const other = themes.active !== now.themes.active;
+        if (other && themes.active && !has(themes, themes.active, f)) return changed("themes");
+        const no = other || op.to.design || op.to.draft ? notBought(themes, themes.active, f) : null;
         if (no) return no;
-        if (themes.custom.filter((c) => ownMade(c, f)).length > MAX_SAVED) return { no: "limit" };
+        /* (the customized copy of a theme Bastah has no more is his to delete, but was never one he added) */
+        const added = (t: ThemesValue) => t.custom.filter((c) => c.copyOf !== undefined || !c.from || copyFrom(t, c.from) !== c).length;
+        if (added(themes) > Math.max(MAX_SAVED, added(now.themes))) return { no: "limit" };
         const design = op.to.design && designRule.read(op.to.design).config;
         const draft = op.to.draft && draftRule.read(op.to.draft);
         /* only a Save publishes a store, and a live one has no kept draft */
-        if (design && !now.design.config) return changed("design");
-        if (draft?.kept && now.design.config) return changed("design");
+        if (design && !isLive(now, f)) return changed("design");
+        if (draft?.kept && isLive(now, f)) return changed("design");
         return { themes, ...(design ? { design: { config: f.fit(design) } } : {}), ...(draft ? { draft: { ...draft, kept: draft.kept && { ...draft.kept, config: f.fit(draft.kept.config, true) } } } : {}) };
       },
     }),
@@ -705,7 +736,7 @@ export function runDesignOp(now: DesignValues, op: DesignOp, ask: DesignAsk): Ra
   const done = r.run(now, op as never, { ...ask, plain, fit });
   if ("no" in done) return done as Not;
   const next = Object.fromEntries(Object.entries(done).filter(([k, v]) => !same(v, now[k as keyof DesignValues]))) as Partial<DesignValues>;
-  const saw = ask.v ? r.seen?.(op as unknown as Row, now) ?? {} : {};
+  const saw = ask.v ? r.seen?.(op as unknown as Row, isLive(now, ask)) ?? {} : {};
   const moved = (Object.keys(saw) as Seen[]).filter((k) => next[k] && saw[k] !== ask.v?.[k]);
   if (moved.length) return { no: "changed", more: { kinds: moved } };
   return { next, ...(fixed && Object.keys(next).length ? { fixed: JSON.stringify(fixed).length > FIXED_MOST ? null : fixed } : {}) };
