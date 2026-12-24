@@ -129,7 +129,8 @@ describe.skipIf(!ok)("the design, its draft, its pages and its themes on a local
     expect(await whole(s)).toEqual(after);
     return r.body;
   }
-  const publish = async (s: Store, o: Partial<Extract<DesignOp, { op: "publish" }>> = {}): Promise<DesignOp> => ({ op: "publish", kind: "design", id: "main", v: await v(s, "seen-storefront"), config: design("next"), ...o });
+  const publish = async (s: Store, o: Partial<Extract<DesignOp, { op: "publish" }>> = {}): Promise<DesignOp> => ({ op: "publish", kind: "design", id: "main", v: (await v(s, "seen-storefront")) || (await v(s, "seen-design-draft")), config: design("next"), ...o });
+  const work = async (s: Store, config: StorefrontConfig, more: object = {}) => ({ op: "work", kind: "draft", id: "work", v: await v(s, "seen-design-draft"), on: await v(s, "seen-storefront"), body: { config }, ...more });
   const buy = (s: Store, theme: string, price = 39) => pool.query(`INSERT INTO theme_purchases (account_id, theme_id, price) VALUES ($1, $2, $3)`, [s.id, theme, price]);
   const diwan = (key: string, value: object) => pool.query(`INSERT INTO platform_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2`, [key, JSON.stringify(value)]);
 
@@ -242,12 +243,12 @@ describe.skipIf(!ok)("the design, its draft, its pages and its themes on a local
     it("beside the pause, a page saved on the Info pages and his unsaved work: all of them stay, and no draft is left", async () => {
       const A = page(1, "a", { created: 5 });
       const s = await live({ "seen-pages": [A], "seen-design-draft": { kept: null, work: { config: design("work") }, language: null } });
-      const d = await v(s, "seen-design-draft");
+      const late = await work(s, design("late"));
       const rs = await Promise.all([
         post(s, await publish(s, { pages: pageChanges([{ ...A, title: { en: "his", ar: "a" } }], [A]) })),
         post(s, { op: "set", kind: "pause", id: "main", was: { on: false }, set: { on: true } }),
         post(s, { op: "set", kind: "pages", id: "1", ...pageDiff(A, { ...A, title: { en: "a", ar: "elsewhere" } }) }),
-        post(s, { op: "work", kind: "draft", id: "work", v: d, body: { config: design("late") } }),
+        post(s, late),
       ]);
       expect(rs.slice(0, 3).map((r) => r.status)).toEqual([200, 200, 200]);
       expect((await kept(s, "seen-pages"))[0].title).toEqual({ en: "his", ar: "elsewhere" });
@@ -370,6 +371,12 @@ describe.skipIf(!ok)("the design, its draft, its pages and its themes on a local
       const less = await old();
       await did(less, { op: "remove", kind: "pages", id: "2" });
       expect(await ids(less)).toEqual([1, 3]);
+    });
+
+    it("more such stores at once than there are connections: each change goes on with its own", async () => {
+      const stores = await Promise.all(Array.from({ length: 12 }, old));
+      const ops = await Promise.all(stores.map(async (s) => ({ op: "use", kind: "themes", id: "mada", v: await v(s, "seen-storefront"), config: design("mada") })));
+      expect((await Promise.all(stores.map((s, i) => post(s, ops[i]).catch(() => ({ status: 500 }))))).map((r) => r.status)).toEqual(stores.map(() => 200));
     });
 
     it("a first design keeps the pages as he had them: none, in the same transaction", async () => {
@@ -515,15 +522,35 @@ describe.skipIf(!ok)("the design, its draft, its pages and its themes on a local
   describe("the draft", () => {
     it("Save before it can open: the design kept, his pages, his name and the theme for real; a live store has none", async () => {
       const s = await store({ "seen-setup": { ...SETUP, pickup: false } });
-      const identity = { name: "Olive & Co", description: "", descriptionEn: "", color: "#112233", phone: "123" };
+      const identity = { was: { name: "Olive", phone: SETUP.phone }, set: { name: "Olive & Co", phone: "123" } };
       await did(s, { op: "keep", kind: "draft", id: "kept", v: "", body: { config: design("kept"), identity }, pages: pageChanges([page(50, "p")], []), theme: "mada" });
-      expect((await kept(s, "seen-design-draft")).kept).toMatchObject({ identity: { ...identity, base: { name: "Olive & Co", phone: "791234567" } }, setupWhatsapp: "" });
+      expect((await kept(s, "seen-design-draft")).kept).toMatchObject({ identity: { name: "Olive & Co", description: "", descriptionEn: "", color: "#112233", phone: "123", base: { name: "Olive & Co", phone: "791234567" } }, setupWhatsapp: "" });
       /* a number that is none waits in the draft */
       expect(await kept(s, "seen-setup")).toMatchObject({ name: "Olive & Co", phone: SETUP.phone });
       expect([(await kept(s, "seen-pages"))[0].id, (await kept(s, "seen-themes")).active]).toEqual([50, "mada"]);
       expect((await whole(s)).shop).toMatchObject({ published: false, theme_id: "mada" });
       const on = await live();
       await refused(on, { op: "keep", kind: "draft", id: "kept", v: "", body: { config: design("x") } }, 409, { result: "live" });
+    });
+
+    it("kept on one device: a publish of an older one from another is refused, and so is unsaved work after a publish", async () => {
+      const s = await store();
+      const older = await publish(s, { config: design("older") });
+      await did(s, { op: "keep", kind: "draft", id: "kept", v: "", body: { config: design("newer") } });
+      await refused(s, older, 409, { result: "changed", kinds: ["draft"] });
+      expect(nameOf((await kept(s, "seen-design-draft")).kept.config)).toBe("newer");
+      const l = await live();
+      const late = await work(l, design("late"));
+      await did(l, await publish(l));
+      await refused(l, late, 409, { result: "changed", kinds: ["design"] });
+    });
+
+    it("the setup changed elsewhere since: kept or left unsaved, the draft takes nothing of it back", async () => {
+      const s = await store();
+      await pool.query(`UPDATE store_data SET value = $2 WHERE account_id = $1 AND key = 'seen-setup'`, [s.id, JSON.stringify({ ...(await kept(s, "seen-setup")), name: "New name", phone: "+962788888888" })]);
+      await did(s, { op: "keep", kind: "draft", id: "kept", v: "", body: { config: design("k"), identity: { was: { color: "#112233" }, set: { color: "#445566" } } } });
+      expect(await kept(s, "seen-setup")).toMatchObject({ name: "New name", phone: "+962788888888", color: "#445566" });
+      await refused(s, { op: "keep", kind: "draft", id: "kept", v: await v(s, "seen-design-draft"), body: { config: design("k"), identity: { was: { name: "Olive" }, set: { name: "Mine" } } } }, 409, { result: "changed", kinds: ["setup"] });
     });
 
     const pic = async (s: Store) => {
@@ -541,7 +568,7 @@ describe.skipIf(!ok)("the design, its draft, its pages and its themes on a local
       const id = await pic(s);
       /* marked unused before the work named it: in use from then on */
       await pool.query(`UPDATE media SET unused_since = now() - interval '1 hour' WHERE id = $1`, [id]);
-      await did(s, { op: "work", kind: "draft", id: "work", v: "", body: { config: withPicture(id) } });
+      await did(s, await work(s, withPicture(id)));
       expect((await pool.query(`SELECT unused_since, was_used FROM media WHERE id = $1`, [id])).rows[0]).toEqual({ unused_since: null, was_used: true });
       await old(s);
       await sweepUnusedMedia(pool, s.id);
@@ -555,7 +582,7 @@ describe.skipIf(!ok)("the design, its draft, its pages and its themes on a local
       const d = await store();
       const [a, b] = [await pic(d), await pic(d)];
       await did(d, { op: "keep", kind: "draft", id: "kept", v: "", body: { config: withPicture(a) } });
-      await did(d, { op: "work", kind: "draft", id: "work", v: await v(d, "seen-design-draft"), body: { config: withPicture(b) } });
+      await did(d, await work(d, withPicture(b)));
       await sweepUnusedMedia(pool, d.id);
       await old(d);
       await sweepUnusedMedia(pool, d.id);
@@ -565,7 +592,7 @@ describe.skipIf(!ok)("the design, its draft, its pages and its themes on a local
     it("a picture that is gone is said, once", async () => {
       const s = await live();
       const dead = "x".repeat(24);
-      const op = { op: "work", kind: "draft", id: "work", v: "", body: { config: withPicture(dead) } };
+      const op = await work(s, withPicture(dead));
       expect((await post(s, op)).body.gone).toEqual([dead]);
       expect((await post(s, { ...op, v: await v(s, "seen-design-draft"), body: { config: { ...withPicture(dead), texts: { ...defaultConfig.texts } } } })).body.gone).toBeUndefined();
       expect((await post(s, await publish(s, { config: withPicture(dead) }))).body.gone).toEqual([dead]);

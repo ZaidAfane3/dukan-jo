@@ -31,7 +31,7 @@ async function factsFor(t: Tx, op: Op): Promise<DesignFacts> {
   };
 }
 
-/* unsaved work touches nothing but itself, and is sent often: nothing else is read for it */
+/* unsaved work touches nothing but itself, and is sent often: only the store's own values are read for it */
 const onlyWork = (op: Op) => op.kind === "draft" && (op.op === "work" || op.op === "drop");
 
 async function check(t: Tx, op: Op): Promise<No | null> {

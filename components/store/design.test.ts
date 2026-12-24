@@ -90,7 +90,7 @@ const SETUP = { name: "Olive", description: "", color: "#112233", phone: "+96279
 const shown: Identity = { name: "Olive", description: "", descriptionEn: "", color: "#112233", phone: "791234567" };
 const mine = (id: string, name: string, from?: string, copyOf?: string): CustomTheme => ({ id, name, at: 1, look: lookOf(design(name)), ...(from ? { from } : {}), ...(copyOf ? { copyOf } : {}) });
 const themesNow = (o: Partial<ThemesValue> = {}): ThemesValue => ({ owned: [], custom: [], active: "", names: {}, ...o });
-const publish = (o: Partial<Extract<DesignOp, { op: "publish" }>> = {}): DesignOp => ({ op: "publish", kind: "design", id: "main", v: v("design"), config: NEXT, ...o });
+const publish = (o: Partial<Extract<DesignOp, { op: "publish" }>> = {}): DesignOp => ({ op: "publish", kind: "design", id: "main", v: on(), config: NEXT, ...o });
 const live = () => put("design", { config: LIVE });
 const draft = (kept: DraftBody | null, work: DraftBody | null = null) => put("draft", { kept, work, language: null });
 const NEW = "mine-abcdef12";
@@ -194,10 +194,13 @@ describe("publish", () => {
     expect(value("themes").active).toBe("lamma");
   });
 
-  it("a theme of his own in use keeps what he saved; one he has no more changes nothing", async () => {
+  it("a theme of his own in use keeps what he saved; one he has no more changes nothing, its look neither", async () => {
     live();
     put("themes", themesNow({ custom: [mine(NEW, "Copy", "mada"), mine("mine-other123", "Other")], active: NEW }));
-    await did(publish({ theme: "mine-gone1234" }), ["design", "themes", "setup"]);
+    await did(publish({ theme: "mine-gone1234" }), ["design", "setup"]);
+    expect([value("themes").active, nameOf(value("themes").custom[0].look)]).toEqual([NEW, "Copy"]);
+    await did(publish({ config: LIVE, theme: NEW }), ["design", "themes"]);
+    await did(publish(), ["design", "themes"]);
     const t = value("themes");
     expect([t.active, nameOf(t.custom[0].look), nameOf(t.custom[1].look)]).toEqual([NEW, "next", "Other"]);
   });
@@ -309,15 +312,67 @@ it("the setup's WhatsApp goes in a live store's footer, and nowhere else", async
 });
 
 describe("the draft", () => {
-  const keep = (o: object = {}, body: object = {}) => ({ op: "keep", kind: "draft", id: "kept", v: v("draft"), body: { config: DRAFT, identity: shown, ...body }, ...o }) as DesignOp;
-  const work = (body: object = {}, seen = v("draft")) => ({ op: "work", kind: "draft", id: "work", v: seen, body: { config: WORK, identity: shown, ...body } }) as DesignOp;
+  const keep = (o: object = {}, body: object = {}) => ({ op: "keep", kind: "draft", id: "kept", v: v("draft"), body: { config: DRAFT, ...body }, ...o }) as DesignOp;
+  const work = (body: object = {}, seen = v("draft"), made = v("design")) => ({ op: "work", kind: "draft", id: "work", v: seen, on: made, body: { config: WORK, ...body } }) as DesignOp;
+  /* what he changed in the store's identity, from the setup as he saw it */
+  const his = (set: Partial<Identity>, saw = value("setup")) => ({ was: Object.fromEntries(Object.keys(set).map((x) => [x, saw[x as "name"] ?? null])), set });
 
   it("kept: his work goes, and the setup takes what passes; the rest waits in the draft", async () => {
     put("draft", { kept: null, work: { config: WORK }, language: "en" });
-    await did(keep({}, { identity: { ...shown, name: "a", color: "#445566", phone: "078 123 4567" } }), ["draft", "setup"]);
+    await did(keep({}, { identity: his({ name: "a", color: "#445566", phone: "078 123 4567" }) }), ["draft", "setup"]);
     expect(value("setup")).toMatchObject({ name: "Olive", color: "#445566", phone: "+962781234567", done: SETUP.done, slug: "olive" });
     expect(value("draft")).toMatchObject({ work: null, language: null, kept: { identity: { name: "a", base: { name: "Olive", color: "#445566", phone: "781234567" } }, setupWhatsapp: "" } });
     expect(nameOf(kept().config)).toBe("draft");
+  });
+
+  it("kept or left unsaved: what the setup got elsewhere since stays, and what he did not change is never his", async () => {
+    const saw = value("setup");
+    put("setup", { ...saw, name: "New name", phone: "+962788888888", description: "since" });
+    const now = value("setup");
+    await did(keep({}, { identity: his({ color: "#445566" }, saw) }), ["draft", "setup"]);
+    expect(value("setup")).toEqual({ ...now, color: "#445566" });
+    expect(kept().identity).toBeUndefined();
+    await refused(keep({}, { identity: his({ name: "Mine" }, saw) }), "changed", { kinds: ["setup"] });
+    await refused(keep({}, { identity: his({ name: "a" }, saw) }), "changed", { kinds: ["setup"] });
+    await did(work({ identity: his({ name: "Mine", descriptionEn: "Hi" }, saw) }), ["draft"]);
+    expect(unsaved().identity).toMatchObject({ name: "New name", description: "since", descriptionEn: "Hi", phone: "788888888", base: { name: "New name", descriptionEn: "" } });
+  });
+
+  it("kept elsewhere since: his first publish is refused, and nothing of either is lost", async () => {
+    draft({ config: DRAFT });
+    const older = publish();
+    await did(keep({}, { config: design("newer") }), ["draft"]);
+    await refused(older, "changed", { kinds: ["draft"] });
+    expect(nameOf(kept().config)).toBe("newer");
+    /* "Save mine over it" */
+    await did(publish(), ["design", "draft", "setup", "pause"]);
+  });
+
+  it("unsaved work on a design that was changed since is not kept", async () => {
+    live();
+    const older = work();
+    await did(publish());
+    await refused(older, "changed", { kinds: ["design"] });
+    const first = work();
+    await did(first, ["draft"]);
+    /* another theme put on after it: the work stays, and sent again it is no change */
+    put("design", { config: LIVE });
+    expect(await ask(first)).toEqual({ wrote: [] });
+    expect(nameOf(unsaved().config)).toBe("work");
+    /* and one made while there was no design, once there is one */
+    saved = { "seen-setup": saved["seen-setup"] };
+    const before = work();
+    live();
+    await refused(before, "changed", { kinds: ["design"] });
+  });
+
+  it("a design that can't be read is a live store's all the same: a Save puts it right and never closes the store", async () => {
+    for (const broken of ["{broken", "null", "[]", '"x"']) {
+      saved = { "seen-setup": saved["seen-setup"], "seen-storefront": broken };
+      await refused(keep(), "live");
+      expect(await ask(publish({ v: broken }))).toMatchObject({ wrote: expect.arrayContaining(["design"]) });
+      expect([nameOf(published()), value("pause").on]).toEqual(["next", false]);
+    }
   });
 
   it("kept on a live store: refused", async () => {
@@ -353,7 +408,7 @@ describe("the draft", () => {
 
   it("his unsaved work writes nothing else, live or not, and goes with drop", async () => {
     draft({ config: DRAFT });
-    await did(work({ identity: { ...shown, name: "Unsaved" }, theme: "lamma", pages: pageChanges([page(50, "new")], []) }), ["draft"]);
+    await did(work({ identity: his({ name: "Unsaved" }), theme: "lamma", pages: pageChanges([page(50, "new")], []) }), ["draft"]);
     expect(value("draft").work).toMatchObject({ theme: "lamma", identity: { name: "Unsaved", base: shown }, setupWhatsapp: "" });
     await refused(work({ config: NEXT }, "older"), "changed", { kinds: ["draft"] });
     await did({ op: "drop", kind: "draft", id: "work" }, ["draft"]);
@@ -411,6 +466,28 @@ describe("themes", () => {
     expect(readDesignOp({ op: "putBack", kind: "themes", id: "undo", v: v2, to: { ...to, design: { config: null } } })).toBeNull();
     live();
     await refused({ op: "putBack", kind: "themes", id: "undo", v: { themes: v("themes"), draft: v("draft") }, to: { ...to, draft: { kept: { config: NEXT }, work: null, language: null } } }, "changed", { kinds: ["design"] });
+  });
+
+  it("an Undo goes by what it changes: more than 10 of his own, or a theme Bastah has no more in use, may be so already", async () => {
+    live();
+    const ten = Array.from({ length: 10 }, (_, i) => mine(`mine-aaaaaa${i}`, "x"));
+    const rename = { op: "rename", kind: "themes", id: "mine-aaaaaa0", was: "x", set: "y" } as DesignOp;
+    /* the copy counts as his since its theme is gone */
+    put("themes", themesNow({ custom: [...ten, mine(NEW, "Copy", "gone-theme")] }));
+    let saw = all();
+    await did(rename);
+    await did(back(saw, "themes"));
+    await ask({ op: "remove", kind: "themes", id: NEW, v: on() });
+    await did(back(saw, "themes"));
+    expect(all()).toEqual(saw);
+    await refused({ ...back(all(), "themes"), to: { themes: { ...value("themes"), custom: [...value("themes").custom, mine("mine-twelfth1", "z")] } } }, "limit");
+    put("themes", themesNow({ custom: ten, active: "gone-theme" }));
+    saw = all();
+    await did(rename);
+    await did(back(saw, "themes"));
+    /* put on again, it is refused */
+    await did(use("mada"));
+    await refused(back(saw, "themes", "design"), "changed", { kinds: ["themes"] });
   });
 
   it("a theme not bought, or gone, is not put on; nor over a newer design", async () => {
@@ -587,10 +664,12 @@ describe("what is no op", () => {
     ["a design taken away", () => ({ ...base(), config: null })],
     ["a setup field that is not the identity's", () => ({ ...base(), identity: { was: { slug: "a" }, set: { slug: "b" } } })],
     ["a field without what he saw", () => ({ ...base(), identity: { was: {}, set: { name: "Olive" } } })],
-    ["the draft's own marks", () => ({ op: "work", kind: "draft", id: "work", v: "", body: { config: WORK, setupWhatsapp: "" } })],
-    ["the setup's values in his identity", () => ({ op: "work", kind: "draft", id: "work", v: "", body: { config: WORK, identity: { ...shown, base: shown } } })],
+    ["the draft's own marks", () => ({ op: "work", kind: "draft", id: "work", v: "", on: "", body: { config: WORK, setupWhatsapp: "" } })],
+    ["the setup's values in his identity", () => ({ op: "work", kind: "draft", id: "work", v: "", on: "", body: { config: WORK, identity: { ...shown, base: shown } } })],
+    ["unsaved work that does not say on which design", () => ({ op: "work", kind: "draft", id: "work", v: "", body: { config: WORK } })],
     ["the time of a theme", () => ({ op: "add", kind: "themes", id: NEW, name: "a", look: lookOf(NEXT), at: 1 })],
     ["a theme id that is not his", () => ({ op: "add", kind: "themes", id: "lamma", name: "a", look: lookOf(NEXT) })],
+    ["a second customized copy, past the ten", () => ({ op: "add", kind: "themes", id: NEW, name: "a", look: lookOf(NEXT), from: "mada" })],
     ["half a look", () => ({ op: "add", kind: "themes", id: NEW, name: "a", look: { theme: NEXT.theme } as ThemeLook })],
     ["a page's time", () => ({ op: "add", kind: "pages", id: "50", value: { title: { en: "a", ar: "" }, content: { en: "b", ar: "" }, created: 1 } })],
     ["a page's old addresses", () => ({ op: "set", kind: "pages", id: "4", was: { was: null }, set: { was: ["x"] } })],
