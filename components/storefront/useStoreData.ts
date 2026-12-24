@@ -369,11 +369,11 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
   const lists = useStoreLists(!visitor);
   /* The public store has its data at once, from what the server sent: the server draws the store's products in the
      page's first HTML, and the browser's first drawing is the same, so a visitor sees the products before the page's
-     code has even run. Everywhere else it is read from this browser's storage once the page is in the browser. */
+     code has even run. Everywhere else it comes from his store as the page has it (store/memory.ts). */
   const [data, setData] = useState<StoreData>(() => (visitor ? buildStoreData(lang, sample, visitor, legal) : empty));
   const built = useRef(visitor ? { lang, sample, visitor, legal } : null);
   useEffect(() => {
-    /* the public store: the server's copy, which this browser's storage can't change (already built for the first drawing) */
+    /* the public store: the server's copy, which nothing here changes (already built for the first drawing) */
     if (visitor) {
       const b = built.current;
       if (b && b.lang === lang && b.sample === sample && b.visitor === visitor && b.legal === legal) return;
@@ -384,7 +384,7 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
     built.current = null;
     if (lists.wait) return;
     setData(buildStoreData(lang, sample, null, undefined, shownIn, returnDays));
-    /* Other tabs (the dashboard) can change the data while the storefront is open. */
+    /* The designer says so when its unsaved work changed (Designer.tsx). */
     const onStorage = () => setData(buildStoreData(lang, sample, null, undefined, shownIn, returnDays));
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);

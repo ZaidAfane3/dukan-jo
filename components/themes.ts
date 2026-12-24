@@ -324,11 +324,7 @@ export type CustomTheme = { id: string; name: string; at: number; look: ThemeLoo
 /* names: the names he gave to Bastah's and bought themes in My themes (his saved designs keep theirs in `custom`) */
 export type ThemeState = ThemesValue;
 
-/** How many themes of his own a merchant can keep: designs he saved and copies he made, together (their looks are all in
-    one value on the server, which has little room). The one customized copy of each
-    bought theme does not count. */
-export const MAX_SAVED = 10;
-/** A theme he made himself (a saved design or a copy): it counts toward MAX_SAVED and can be deleted */
+/** A theme he made himself (a saved design or a copy): it counts toward the ten he can keep (store/design.ts MAX_SAVED) and can be deleted */
 export const isOwnMade = (c: CustomTheme) => !fromOf(c) || typeof c.copyOf === "string";
 /** The theme a copy was made from; undefined for a design he saved, and for a copy of a theme removed from Bastah (said
     only once the theme store's list is known): that copy counts as a design he saved himself, so it can be deleted */
