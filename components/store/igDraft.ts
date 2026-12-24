@@ -168,6 +168,13 @@ export const draftHolder: CategoryHolder = {
   },
 };
 
+/** The draft (`was`) after `now` was sent and may not be kept: each post it changed may be there as it was, as it was sent or
+    not at all. None of these is known, so draftParts sends it again whatever he makes of it. */
+export const afterUnkept = (was: readonly DraftItem[], now: readonly DraftItem[]): DraftItem[] => {
+  const unknown = (x: DraftItem): DraftItem => Object.assign({ unknown: true }, x);
+  return [...was.map((x) => (same(now.find((y) => y.id === x.id), x) ? x : unknown(x))), ...now.filter((x) => !was.some((y) => y.id === x.id)).map(unknown)];
+};
+
 /** The most one request of it takes */
 const PART_BYTES = 200_000;
 /** What is sent for the review as it is `now`, over the draft as it is `kept`, in as many requests as it takes (none:

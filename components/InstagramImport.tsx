@@ -45,7 +45,7 @@ import { merchantMoney } from "./moneyText";
 import { Skeleton } from "./Skeleton";
 import { CountUp } from "./ShipSpeed";
 import { onCategoryRenames, withRenamedCategories } from "./categoryChanges";
-import { DRAFT, draftParts, editOf, itemOf, withFreshPost, type DraftItem, type Post } from "./store/igDraft";
+import { afterUnkept, DRAFT, draftParts, editOf, itemOf, withFreshPost, type DraftItem, type Post } from "./store/igDraft";
 import { PostPic, ReviewCard, ReviewEditor, Tick } from "./InstagramReview";
 import { CONNECT_PATH, connectButton, connectCopy, connectReturn, type ConnectReturn } from "./instagramConnect";
 import type { Lang } from "./content";
@@ -439,9 +439,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onShowHidden, onSho
     for (const [first, ...rest] of leaving ? [ops] : ops.map((op) => [op])) {
       const r = await send([first, ...rest], { leaving });
       if (r.result === "ok") continue;
-      /* it may be there all the same: each of them is sent again, or taken out */
-      const had = kept.current ?? [];
-      kept.current = [...was, ...[...now, ...had].filter((x, i, all) => !was.some((y) => y.id === x.id) && all.findIndex((y) => y.id === x.id) === i).map((x) => ({ ...x, type: "" }))];
+      kept.current = afterUnkept(was, now);
       return lost(r.result);
     }
     if (!quiet && now.length) setSavedTick((n) => n + 1);

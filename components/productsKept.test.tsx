@@ -194,6 +194,17 @@ describe("the Instagram review", () => {
     expect(box()).toBeUndefined();
   });
 
+  it("a change with no answer, put back as it was: sent again, as it may have been kept", async () => {
+    mem.answer = { result: "offline" };
+    await edit("Oud 50 ml");
+    mem.answer = ok;
+    await edit("Oud");
+    expect(names()).toEqual([["Oud 50 ml"], ["Oud"]]);
+    /* and once it is kept, nothing more */
+    await close();
+    expect(mem.sent).toHaveLength(2);
+  });
+
   it("not kept: goes once more with the page", async () => {
     mem.answer = { result: "failed" };
     await edit("Oud 50 ml");
