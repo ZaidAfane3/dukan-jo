@@ -144,6 +144,14 @@ describe("the price in a caption", () => {
     expect(unsurePrice("2,500 JD")).toBe("2,500");
     expect(unsurePrice("iPhone 15 JOD 500")).toBeNull();
   });
+  it("long runs of spaces, emoji or dashes are read at once, with the same name and price", () => {
+    const many = 40_000;
+    const from = performance.now();
+    expect(productFromCaption(`Dress${" ".repeat(many)}25${" ".repeat(many)}JD${" ".repeat(many)}`)).toMatchObject({ name: "Dress", price: 25 });
+    expect(productFromCaption(`Dress 25 JD price${"\u{1F600}".repeat(many)}`)).toMatchObject({ price: 25 });
+    expect(productFromCaption(`Dress${"-".repeat(many)}Red`)).toMatchObject({ price: null });
+    expect(performance.now() - from).toBeLessThan(1500);
+  });
   it("a doubted amount stays in the name, a clear one leaves it", () => {
     expect(productFromCaption("iPhone 15 JOD 500")).toMatchObject({ name: "iPhone 15 JOD 500", price: null });
     expect(productFromCaption("Dress 25 JDs")).toMatchObject({ name: "Dress", price: 25 });

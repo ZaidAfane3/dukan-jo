@@ -134,11 +134,13 @@ export function doubtfulPrice(caption: string): boolean {
 /* the caption with Arabic digits made Latin, so the patterns read «١٥» as 15; an Arabic comma «،» or thousands mark «٬»
    between two digits with exactly three digits after it is a "," first («٢،٥٠٠» / «٢٬٥٠٠» are "2,500", which may be
    dinars or fils: UNSURE), not cut out or read as the end of the amount. Any other one between digits separates a list
-   («١٥،٢٠،٢٥», «١٠،١٥»): it stays a «،», and AMOUNT reads no price out of such a run */
+   («١٥،٢٠،٢٥», «١٠،١٥»): it stays a «،», and AMOUNT reads no price out of such a run. A run of spaces is one space: the
+   patterns try every split of a run, so a caption full of spaces would hold the server (200 posts are read in one go) */
 const DIGIT = "[\\d٠-٩۰-۹]";
+const oneSpace = (s: string) => s.replace(/[^\S\r\n]+/g, " ");
 const plain = (s: string) =>
   latin(
-    s.replace(new RegExp(`(?<=${DIGIT})[،٬](?=${DIGIT})`, "g"), (_, at: number, all: string) =>
+    oneSpace(s).replace(new RegExp(`(?<=${DIGIT})[،٬](?=${DIGIT})`, "g"), (_, at: number, all: string) =>
       new RegExp(`^${DIGIT}{3}(?!${DIGIT})`).test(all.slice(at + 1)) ? "," : "،",
     ),
   );
@@ -162,12 +164,12 @@ export function captionPrice(caption: string): number | null {
    caption's price is clear, with the words around it (PRICE_AROUND: «فستان السعر 25 دينار» is «فستان»; `price`; two
    prices, "was 20 JD now 15 JD", stay in the name, as no price is taken) */
 function nameOf(line: string, price: boolean): string {
-  let t = plain(line).replace(HASHTAG, "$1").replace(EMOJI, " ");
+  let t = oneSpace(plain(line).replace(HASHTAG, "$1").replace(EMOJI, " "));
   if (price) {
     t = t.replace(PRICE, PRICE_MARK);
     t = t.replace(PRICE_AROUND, " ");
   }
-  t = t.replace(/\s+/g, " ").replace(/^[\s\-–—|:：•·*.,،/]+|[\s\-–—|:：•·*,،/]+$/gu, "");
+  t = t.replace(/\s+/g, " ").replace(/^[\s\-–—|:：•·*.,،/]+|(?<![\s\-–—|:：•·*,،/])[\s\-–—|:：•·*,،/]+$/gu, "");
   return cleanLine(t, PRODUCT_MAX.name);
 }
 

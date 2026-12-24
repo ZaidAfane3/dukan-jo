@@ -182,8 +182,16 @@ export const isAnimatedWebp = (b: Uint8Array) => b.length > 20 && String.fromCha
 
 /** A vector picture (SVG) is text that starts with an <svg> tag. It is only ever turned into a normal picture, never kept. */
 export function looksLikeSvg(b: Uint8Array): boolean {
-  const head = String.fromCharCode(...Array.from(b.subarray(0, 1024))).replace(/^\xef\xbb\xbf/, "").trimStart();
-  return /^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype svg[^>]*>\s*)?<svg[\s>]/i.test(head);
+  let s = String.fromCharCode(...Array.from(b.subarray(0, 1024))).replace(/^\xef\xbb\xbf/, "").trimStart();
+  s = s.replace(/^<\?xml[^>]*>/i, "").trimStart();
+  /* its comments one by one, each looked at once: one pattern for all of them takes twice as long with every comment more,
+     and a small file full of them would freeze the page */
+  while (s.startsWith("<!--")) {
+    const end = s.indexOf("-->", 4);
+    if (end < 0) return false;
+    s = s.slice(end + 3).trimStart();
+  }
+  return /^(<!doctype svg[^>]*>\s*)?<svg[\s>]/i.test(s);
 }
 
 export type ImageRule = UploadRule & { /* an SVG is accepted and turned into a PNG */ svg?: boolean; /* a picture smaller than this on its shorter side is taken, with a warning that it may look blurry */ minSide?: number; /* the browser redraws a still picture smaller before keeping it: any still photo up to STILL_MAX is taken (a GIF keeps its own limit) */ shrink?: boolean; /* the biggest moving WebP kept moving here (none: a GIF's limit, GIF_MAX); a bigger one is drawn as its first frame */ movingMax?: number };
