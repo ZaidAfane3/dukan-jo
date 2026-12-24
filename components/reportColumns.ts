@@ -963,7 +963,7 @@ const VISITORS: FileDef<VisitRow> = {
 /** Every file type, by its saved section number (0-6 kept from before the picker, 7 new) */
 export const FILES: Record<number, FileDef<any>> = { 0: SALES, 1: ORDERS, 2: CUSTOMERS, 3: VISITORS, 4: CARTS, 5: PAYMENTS, 6: INVENTORY, 7: LINES };
 /* eslint-enable @typescript-eslint/no-explicit-any */
-export const REPORT_TYPES = 8;
+export { REPORT_TYPES } from "./store/reports";
 /** The order the types are offered in (the owner's list): Sales, Orders, Order lines, Customers, Payments, Inventory,
     Abandoned carts, Visitors */
 export const TYPE_ORDER = [0, 1, 7, 2, 5, 6, 4, 3] as const;

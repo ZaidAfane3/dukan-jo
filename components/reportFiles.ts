@@ -9,82 +9,31 @@
    (server/storeCarts.ts). A file is named after the
    report and the day it was made ("<name> 2026-12-13.csv"). */
 
-import { cleanLine } from "./safe";
 import { merchantCall } from "./merchantApi";
 import type { Product } from "./records";
 import { reportsCopy } from "./reportsContent";
-import { cleanPeriod, periodSpans, RANGE_PERIODS, type Period } from "./storeNumbers";
+import { periodSpans, RANGE_PERIODS, type Period } from "./storeNumbers";
 import { jordanDayKey, dateText } from "./jordanTime";
 import { cutNote } from "./orderCut";
-import { buildFile, formatFile, pickedColumns, PROFIT_COLUMNS, REPORT_TYPES, STOCK_AT_END_COLUMNS, withoutProfitColumns, type FrozenFile, type ReportCart, type ReportOrder } from "./reportColumns";
+import { buildFile, formatFile, pickedColumns, PROFIT_COLUMNS, STOCK_AT_END_COLUMNS, withoutProfitColumns, type FrozenFile, type ReportCart, type ReportOrder } from "./reportColumns";
 import { shownColumns } from "./reportPicker";
 import { browserSource, tourCarts } from "./tourClosedMonths";
 import { cleanFrozen, monthsStatus, periodFile, type MonthState } from "./closedMonths";
 import type { VisitStats } from "./visitStats";
 import { countNum } from "./arCount";
+import { cleanReport, PICKED_RANGE, reportList, type SavedReport } from "./store/reports";
 
-export { REPORT_TYPES };
-export const REPORTS_KEY = "seen-reports";
-/* the newest 50 are kept */
-const KEEP = 50;
-/* the periods (reportsContent files.ranges), by the number a saved report keeps: 2 this month, 3 any month, 4 any
-   quarter, 5 any year. 0 and 1 (the last 7 and 30 days) and 6 (a custom range) are no longer offered (closed months,
-   owner 20 Dec 2026: files cover whole months only, a closed month as it was saved): a report saved with one reads as
-   "this month" (accounts are reset at launch, so nothing more is moved). */
-export const REPORT_RANGES = 7;
-/** The periods a new report can have, in the picker's order */
-export const OFFERED_RANGES: readonly number[] = [2, 3, 4, 5];
-/** The first of the periods that keep their month, quarter or year in `period` */
-export const PICKED_RANGE = 3;
-/* a period no longer offered: "this month" */
-const THIS_MONTH_RANGE = 2;
-/* the most columns a report keeps (every type has fewer) */
-const COLUMNS_MAX = 40;
-
-/** A report he made: its name, what it reports (0 Sales, 1 Orders, 2 Customers, 3 Visitors, 4 Abandoned carts,
-    5 Payments, 6 Inventory, 7 Order lines: components/reportColumns.ts FILES; one of a type no longer made is left out), the period
-    (2 this month; 3 any month, 4 any quarter, 5 any year, kept with its `period`), the file (0 CSV, 1 PDF) and the columns he ticked (their ids; left out on a report saved before
-    the picker, which keeps the columns its file had then). id: when it was made (ms), which also names it in the list.
-    Every day is a Jordan day. */
-export type SavedReport = { id: number; name: string; section: number; range: number; format: number; period?: Period; columns?: string[] };
+export { OFFERED_RANGES, PICKED_RANGE, REPORT_RANGES, REPORT_TYPES, type SavedReport } from "./store/reports";
+export const REPORTS_KEY = reportList.key;
 
 /** The period a report covers: a fixed one (worked out again from the day the file is made), else the one kept */
 export const reportPeriod = (r: Pick<SavedReport, "range" | "period">): Period => (r.range < PICKED_RANGE ? RANGE_PERIODS[r.range] : r.period ?? RANGE_PERIODS[1]);
-/** The kinds of period the picked ranges keep, in their order (3–5) */
-const PICKED_KINDS: readonly Period["kind"][] = ["month", "quarter", "year"];
-
-const whole = (v: unknown, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < max ? v : null);
-
-/** A report's saved columns, cleaned: the ids, each a short word, at most COLUMNS_MAX; undefined when none were saved */
-function savedColumns(v: unknown): string[] | undefined {
-  if (!Array.isArray(v)) return undefined;
-  const ids = v.filter((x): x is string => typeof x === "string" && /^[A-Za-z][A-Za-z0-9]{0,30}$/.test(x)).slice(0, COLUMNS_MAX);
-  return ids.length ? Array.from(new Set(ids)) : undefined;
-}
 
 /** The saved reports, newest first. Anything broken in storage is left out (an older version saved the same shape). */
 export function readReports(): SavedReport[] {
   try {
     const raw = JSON.parse(localStorage.getItem(REPORTS_KEY) ?? "[]");
-    if (!Array.isArray(raw)) return [];
-    const out: SavedReport[] = [];
-    for (const x of raw) {
-      if (!x || typeof x !== "object") continue;
-      const r = x as Record<string, unknown>;
-      const name = cleanLine(r.name, 60);
-      const section = whole(r.section, REPORT_TYPES);
-      const kept = whole(r.range, REPORT_RANGES);
-      /* the last 7 or 30 days or a custom range (no longer offered): this month */
-      const range = kept !== null && !OFFERED_RANGES.includes(kept) ? THIS_MONTH_RANGE : kept;
-      const format = whole(r.format, 2) ?? 0;
-      if (typeof r.id !== "number" || !Number.isSafeInteger(r.id) || name.length < 2 || section === null || range === null) continue;
-      /* a picked period keeps its month, quarter, year or days, of the kind its range names */
-      const period = range >= PICKED_RANGE ? cleanPeriod(r.period) : null;
-      if (range >= PICKED_RANGE && period?.kind !== PICKED_KINDS[range - PICKED_RANGE]) continue;
-      const columns = savedColumns(r.columns);
-      out.push({ id: r.id, name, section, range, format, ...(period ? { period } : {}), ...(columns ? { columns } : {}) });
-    }
-    return out;
+    return Array.isArray(raw) ? raw.flatMap((x) => (x && typeof x === "object" ? (cleanReport(x as Record<string, unknown>) ?? []) : [])) : [];
   } catch {
     return [];
   }
@@ -93,7 +42,7 @@ export function readReports(): SavedReport[] {
 /** Keeps the list (newest first, at most 50). False when this browser's storage refused it. */
 export function writeReports(list: SavedReport[]): boolean {
   try {
-    localStorage.setItem(REPORTS_KEY, JSON.stringify(list.slice(0, KEEP)));
+    localStorage.setItem(REPORTS_KEY, JSON.stringify(list.slice(0, reportList.most)));
     return true;
   } catch {
     return false;

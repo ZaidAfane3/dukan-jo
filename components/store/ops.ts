@@ -6,6 +6,9 @@ import { HOLDERS, renameCategories } from "./categoryNames";
 import { designOps, draftOps, pagesOps, themesOps, type DesignFacts } from "./design";
 import { draftHolder, draftOps as igDraftOps, type DraftFacts } from "./igDraft";
 import { applySet, groupsDiff, hasExactly, isObject, same, TEMP_ID, tempId, wholeGroups, withSet } from "./item";
+import { addOrder } from "./manualOrder";
+import { orderOps, type OrderFacts } from "./ownOrders";
+import { previewOrder } from "./previewOrder";
 import { isKind, isList, isRemoved, itemOf, keyOf, KINDS, LISTS, listOf, readKind, rowsOf, type ItemSet, type Kind, type Kinds, type ListKind, type ListRule, type Lists, type One, type OneKind, type Row } from "./kinds";
 import { productOps, type ProductFacts } from "./products";
 import { setupOps } from "./setup";
@@ -35,7 +38,12 @@ export type Held = {
 /** What decides whether a store can sell (safeOrder.ts readyToSell) */
 export type SellPlatform = Parameters<typeof readyToSell>[1];
 /** What Bastah has on, read before the change starts. Each step adds its lines. */
-export type Facts = { platform?: SellPlatform; design?: DesignFacts } & ProductFacts & DraftFacts;
+export type Facts = {
+  platform?: SellPlatform;
+  design?: DesignFacts;
+  /** Diwan has report files on */
+  files?: boolean;
+} & ProductFacts & DraftFacts & OrderFacts;
 export type Ctx = { now: number; facts: Facts };
 /** `outcomes`: only the ids that were not simply done, each with a word (sent as { word: ids }) */
 export type Did = { outcomes?: Record<string, string>; data?: Record<string, unknown> };
@@ -64,6 +72,7 @@ export const OPS: { readonly [K in Kind]?: Readonly<Record<string, OpRule>> } = 
   products: productOps,
   categories: categoryOps([productHolder, draftHolder, ...HOLDERS]),
   igDraft: igDraftOps,
+  orders: { ...orderOps, add: addOrder, preview: previewOrder },
 };
 
 const setOne: OpRule = {

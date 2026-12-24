@@ -11,10 +11,12 @@ import { shopLock } from "@/server/storeOrders";
 import { valueVersion } from "@/server/storeVersion";
 import { designServer, looksServer } from "./design";
 import { MAX_VALUE, tooBig, type Client } from "./rules/context";
+import { ordersServer } from "./ownOrders";
 import { discountRule } from "./rules/discounts";
 import { draftAhead, draftCheck } from "./rules/igDraft";
 import { pauseRules, sellAhead } from "./rules/live";
 import { productAhead, productKept, productRule } from "./rules/products";
+import { reportsServer } from "./rules/reports";
 import { invoiceRule, storeQrRule } from "./rules/settings";
 import { setupRule } from "./rules/setup";
 import { MAX_TOTAL } from "./save";
@@ -107,6 +109,8 @@ export const SERVER: { readonly [K in Kind]?: KindServer } = {
   themes: looksServer,
   products: { ahead: productAhead, rule: productRule, kept: productKept },
   igDraft: { ahead: draftAhead, check: draftCheck },
+  orders: ordersServer,
+  reports: reportsServer,
 };
 const each = <P extends keyof KindServer>(kinds: readonly Kind[], part: P) => [...new Set(kinds.flatMap((k) => SERVER[k]?.[part] ?? []))] as NonNullable<KindServer[P]>[];
 

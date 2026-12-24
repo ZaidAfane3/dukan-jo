@@ -18,6 +18,7 @@ import "@/components/oldEngineKeys";
 
 /* a save let through its first checks asks the database: no test here has one */
 vi.mock("@/server/db", async (real) => ({ ...(await real<object>()), db: async () => { throw new Error("asked the database"); } }));
+vi.mock("@/server/settings", async (real) => ({ ...(await real<object>()), readSetting: async () => { throw new Error("asked the database"); } }));
 const { saveStore } = await import("@/server/store/save");
 
 const LIST_NAMES = Object.keys(LISTS) as ListKind[];
@@ -63,10 +64,11 @@ describe("read twice gives the same", () => {
   /* what a field may hold that is not one for it, or not as it is kept */
   const ODD: unknown[] = [null, true, false, 0, -1, 3.7, 1e12, "", "abc", "  a \u00a0 b ", "12", "x".repeat(5000), "ض ".repeat(3000), [], ["a", "a", null, 5], [{}], {}, { id: 1 }, "data:image/png;base64,AAAA", "/media/1", "#ABCDEF"];
   const seeds = [demoSeed("ar").local, demoSeed("en").local];
-  /* the tour has no import going on, and its categories are the ones its products name */
+  /* the tour has no import going on and no report he made, and its categories are the ones its products name */
   const POST = { id: "17900000000000001", urls: ["https://scontent.cdninstagram.com/a.jpg", "https://scontent.cdninstagram.com/b.jpg"], order: [1, 0], type: "CAROUSEL_ALBUM", name: "Oud", price: "12.50", sale: "", quantity: "5", unlimited: false, description: "Two\nlines", categories: ["Oud"], edited: true };
   const CATEGORIES = [{ id: "n:oud", ar: "عود", en: "Oud", made: true }, { id: "naaaaaaaaa", ar: "", en: "Musk", main: "n:oud" }];
-  const MORE: Partial<Record<Kind, unknown[]>> = { igDraft: [[POST]], categories: [CATEGORIES] };
+  const REPORTS = [{ id: 1, name: "Month", section: 7, range: 2, format: 0, columns: ["number", "total"] }, { id: 2, name: "November", section: 0, range: 3, format: 1, period: { kind: "month", year: 2026, month: 11 } }];
+  const MORE: Partial<Record<Kind, unknown[]>> = { igDraft: [[POST]], categories: [CATEGORIES], reports: [REPORTS] };
   const saved = (kind: Kind) => MORE[kind] ?? seeds.flatMap((s) => (s[keyOf(kind)] ? [JSON.parse(s[keyOf(kind)]) as unknown] : []));
 
   it.each(KIND_NAMES)("%s", (kind) => {
@@ -83,7 +85,7 @@ describe("read twice gives the same", () => {
   it.each(LIST_NAMES)("%s", (kind) => {
     const { clean, tidy, groups } = LISTS[kind] as ListRule<Lists[ListKind]>;
     const rows = saved(kind).flat() as Row[];
-    expect(rows.length, "the tour shows one").toBeGreaterThan(0);
+    expect(rows.length, "one to read").toBeGreaterThan(0);
     const fields = new Set([...rows.flatMap((r) => Object.keys(r)), ...groups.flat()]);
     for (const x of [...rows, {}, ...rows.slice(0, 5).flatMap((r) => [...fields].flatMap((f) => ODD.map((v) => ({ ...r, [f]: v }))))]) {
       const once = clean(x);

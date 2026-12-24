@@ -7,7 +7,9 @@ import { categoryList } from "./categories";
 import { designRule, draftRule, pagesRule, themeFiltersRule, themesRule, type DesignValue, type DraftValue, type PagesValue, type ThemeFilters, type ThemesValue } from "./design";
 import { discountList } from "./discounts";
 import { draftList, type DraftItem } from "./igDraft";
+import { ordersList, type OwnOrder } from "./ownOrders";
 import { productList } from "./products";
+import { reportList, type SavedReport } from "./reports";
 import { setupKind, type SetupValue } from "./setup";
 
 /* THE KINDS A STORE SAVES, the ones that go one change at a time (POST /api/store/change/<kind>/<id>): what each looks
@@ -46,6 +48,10 @@ export type Lists = {
   categories: CategoryItem;
   /** the posts of the Instagram import he is about to add */
   igDraft: DraftItem;
+  /** the orders he adds himself, and those from his store preview */
+  orders: OwnOrder;
+  /** the reports he made */
+  reports: SavedReport;
 };
 export type OneKind = keyof One;
 export type ListKind = keyof Lists;
@@ -129,11 +135,13 @@ export const LISTS: { readonly [K in ListKind]: ListRule<Lists[K]> } = {
   products: productList,
   categories: categoryList,
   igDraft: draftList,
+  orders: ordersList,
+  reports: reportList,
 };
 
 /** Written here already, still saved the old way: the whole save (PUT /api/store) takes them, the two routes of the kinds
     refuse them */
-export const SOON: readonly Kind[] = ["design", "draft", "pages", "themes", "themeFilters", "products", "categories", "igDraft"];
+export const SOON: readonly Kind[] = ["design", "draft", "pages", "themes", "themeFilters", "products", "categories", "igDraft", "orders", "reports"];
 /** The server's own numbers: no kind, refused by the whole save, never sent to a page */
 export const SERVER_KEYS: readonly string[] = [];
 
