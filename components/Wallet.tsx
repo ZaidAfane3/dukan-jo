@@ -386,13 +386,16 @@ export function Wallet() {
     const chosen = saw.pays ?? storePays(platform);
     const was = d.pays;
     setData((x) => (x ? { ...x, pays: on ? x.pays.filter((p) => p !== k) : PAYMENTS.filter((p) => p === k || x.pays.includes(p)) } : x));
-    say(
-      on
-        ? { title: `${t("أُوقفت ", "Turned off: ")}${name}`, sub: t("لن تظهر لعملائك عند الدفع.", "Customers won't see it at checkout.") }
-        : { title: `${t("فُعّلت ", "Turned on: ")}${name}`, sub: t("تظهر لعملائك عند الدفع.", "Customers see it at checkout.") },
-    );
     const r = await change("setup", saw, { ...saw, pays: PAYMENTS.filter((p) => (p === k ? !on : chosen.includes(p))) });
-    if (r.result === "ok") return true;
+    /* said once the answer is in: a refused change is never said to be on or off */
+    if (r.result === "ok") {
+      say(
+        on
+          ? { title: `${t("أُوقفت ", "Turned off: ")}${name}`, sub: t("لن تظهر لعملائك عند الدفع.", "Customers won't see it at checkout.") }
+          : { title: `${t("فُعّلت ", "Turned on: ")}${name}`, sub: t("تظهر لعملائك عند الدفع.", "Customers see it at checkout.") },
+      );
+      return true;
+    }
     /* changed elsewhere meanwhile: the ways to pay as they are there now */
     const now = r.result === "changed" ? kindNow("setup")?.pays : null;
     setData((x) => (x ? { ...x, pays: now ? PAYMENTS.filter((p): p is WalletPay => p !== "card" && now.includes(p)) : was } : x));

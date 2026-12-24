@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { defaultConfig, newBanner, newCollection, newContact, newFaq, newRibbon, newSlides, newVideo, type SectionConfig } from "./config";
 import { marqueeCopies } from "./Marquee";
 import { onColor } from "./parts";
-import { emptyForCustomers, perkHiddenBy, railPage, renderSection, titleOn, type Ctx, type Sells } from "./sections";
+import { emptyForCustomers, perkHiddenBy, ProductPage, railPage, renderSection, titleOn, type Ctx, type Sells } from "./sections";
 
 const sells: Sells = { pays: ["cash"], delivers: true, returns: 1 } as Sells;
 const product = (id: number) => ({ id, name: `P${id}`, price: 5, sale: null, quantity: 3, image: "", category: "", featured: true });
@@ -147,4 +147,16 @@ it("a product's name gets two lines on a card with something beside it (the pric
   };
   expect(h3({ info: "row" })).toContain("line-clamp-2");
   expect(h3({ info: "stack", showAdd: true, add: "plus" })).toContain("line-clamp-2");
+});
+
+describe("the product page's line for what is in the cart", () => {
+  it("is not a paragraph: the tall line of Arabic paragraphs (globals.css) pushed its second line out of the pill on a phone", () => {
+    for (const lang of ["ar", "en"] as const) {
+      const c = { ...ctx(lang), qty: { 1: 2 }, compact: true } as Ctx;
+      const html = renderToStaticMarkup(<ProductPage p={c.data.products[0]} ctx={c} onBack={() => {}} />);
+      const pill = html.match(/<(\w+) role="status" class="([^"]*min-w-\[12rem\][^"]*)"/);
+      expect(pill?.[1]).toBe("div");
+      expect(pill?.[2]).toContain("leading-tight");
+    }
+  });
 });

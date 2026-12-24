@@ -571,7 +571,8 @@ function Preview({ t, lang, v, live, tour, languages, steps, code }: { t: Words;
     const n = ++asking.current;
     setBusy(true);
     const id = window.setTimeout(async () => {
-      const r = await merchantCall("/api/abandoned-carts/auto/preview", "POST", { settings: v, lang: plang });
+      /* (`fresh`: it only draws; counted as a change it would let go of the key of a save whose answer was lost) */
+      const r = await merchantCall("/api/abandoned-carts/auto/preview", "POST", { settings: v, lang: plang }, { fresh: true });
       if (n !== asking.current) return;
       setBusy(false);
       if (r?.status === 200 && typeof r.data.html === "string") {

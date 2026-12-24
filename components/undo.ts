@@ -83,21 +83,30 @@ const fresh = () => {
 export function offerUndo(o: UndoOffer): number {
   const e: Entry = { ...o, id: ++seq, at: Date.now() };
   /* the change could not even be kept in this browser: nothing was saved, so nothing says it was */
-  if (!o.onSettle && Date.now() - notKeptAt < 300) return e.id;
+  if (!o.onSettle && Date.now() - notKeptAt < SAME_PRESS) return e.id;
   stack = [...fresh(), e].slice(-UNDO_KEEP);
   settle(state.toast);
   emit({ toast: e, note: null });
   return e.id;
 }
 
+/* a page offers its undo in the same press as the change and its save: this long apart at most */
+const SAME_PRESS = 300;
+/* the undos offered in the press at `at` go, with their "Saved" */
+const dropPress = (at: number) => {
+  const gone = (e: Entry) => !e.onSettle && !e.undoing && Math.abs(at - e.at) < SAME_PRESS;
+  stack = stack.filter((e) => !gone(e));
+  if (state.toast && gone(state.toast)) emit({ toast: null });
+};
+/** The server refused for good what was saved in the press at `at` (useSendSave.ts): nothing says it was saved */
+export const changeRefused = (at: number) => dropPress(at);
+
 let notKeptAt = 0;
 /** This browser had no room to keep a change (serverSync.ts storageFull): the undo a page offered for it in the same
     press goes, with its "Saved" */
 export function changeNotKept() {
   notKeptAt = Date.now();
-  const gone = (e: Entry) => !e.onSettle && !e.undoing && notKeptAt - e.at < 300;
-  stack = stack.filter((e) => !gone(e));
-  if (state.toast && gone(state.toast)) emit({ toast: null });
+  dropPress(notKeptAt);
 }
 
 /** The server kept these out of the list (over his plan's number of products: they wait in Deleted products): the undo of

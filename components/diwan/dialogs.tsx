@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useLeaveGuard } from "../leaveGuard";
+import { useSaveHold } from "../saveHold";
 import { area, Btn, field, useT } from "./ui";
 
 /* Diwan's own dialogs, instead of the browser's confirm / prompt / alert: those look like a warning from the browser,
@@ -99,6 +100,8 @@ export function Dialog({
   const titleId = useId();
   const bodyId = useId();
   const panel = useRef<HTMLFormElement>(null);
+  /* its boxes can't change while its answer is awaited: words typed then would be lost as it closes */
+  const hold = useSaveHold(busy);
   /* the latest values, for the key handler that is set up once */
   const live = useRef({ onClose, busy });
   live.current = { onClose, busy };
@@ -185,7 +188,7 @@ export function Dialog({
             {body && <div id={bodyId} className="mt-1.5 text-[15px] leading-relaxed text-muted">{body}</div>}
           </div>
         </div>
-        {children && <div className="mt-5">{children}</div>}
+        {children && <div ref={hold} className="mt-5">{children}</div>}
         <div className="mt-6 flex flex-wrap-reverse justify-end gap-2">{footer}</div>
       </form>
     </div>

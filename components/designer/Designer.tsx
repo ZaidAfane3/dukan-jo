@@ -1300,7 +1300,7 @@ export function Designer() {
   useEffect(() => {
     if (!pagesMenu && !moreMenu) return;
     const close = () => {
-      if (leaveAsking()) return;
+      if (leaveAsking() || ownDialogOpen(document)) return;
       setPagesMenu(false);
       leaveName(() => {
         setMoreMenu(false);
@@ -2696,7 +2696,7 @@ export function Designer() {
       />}
 
       {exiting && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-4">
           {asDraft ? (
             /* kept as a draft (the store can't open yet, or its name or a contact number is missing): the stall in dashes
                with the «مسودة» stamp (owner's spec, 18 Dec 2026); the same buttons, Escape and keyboard as below */

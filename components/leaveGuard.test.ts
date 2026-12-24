@@ -46,6 +46,24 @@ describe("leaving a form", () => {
     expect(leaveReleased()).toBe(false);
   });
 
+  it("a form's own sentence goes with the question, only while that form is what it asks about", () => {
+    const words = { en: "These codes won't be shown again.", ar: "لن تظهر الرموز مرة أخرى." };
+    const codes = { dirty: true };
+    offs.push(addLeaveForm({ dirty: () => codes.dirty, busy: () => false, words }));
+    const name = form({ dirty: true });
+    leaveFirst(() => {});
+    expect(leaveAsking()?.about.find((f) => f.words)?.words).toBe(words);
+    answerLeave(false);
+    /* closing the other form asks about that one alone */
+    leaveFirst(() => {}, name);
+    expect(leaveAsking()?.about.some((f) => f.words)).toBe(false);
+    answerLeave(false);
+    /* copied or saved: nothing left to say about them */
+    codes.dirty = false;
+    leaveFirst(() => {});
+    expect(leaveAsking()?.about).toEqual([name]);
+  });
+
   it("a clean form closes without asking about another one", () => {
     form({ dirty: true });
     const go = vi.fn();

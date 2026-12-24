@@ -5,6 +5,7 @@ import { OwnPasswordField, passwordAgainWords } from "./passwordAgain";
 import { useUnsaved } from "./useUnsaved";
 import { area, Btn, card, field, refusedWords, send, useFmt, useT } from "./ui";
 import { STAFF_TEXT } from "../limits";
+import { useSaveHold } from "../saveHold";
 
 /* Takes one store file down for good (app/api/diwan/media): a merchant's picture or video at /media/<id> that should not
    be public, such as an ID card uploaded by mistake or something against the rules. Staff paste its address, see what it
@@ -22,6 +23,8 @@ export default function MediaTakedown() {
   const [myPassword, setMyPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "error" | "ok"; text: string } | null>(null);
+  /* the reason can't change while the file goes: words typed then would be lost as the box closes */
+  const hold = useSaveHold<HTMLElement>(busy);
 
   useUnsaved(reason.trim(), 0, busy, "takedown");
   /* what was wrong goes when it is corrected */
@@ -75,7 +78,7 @@ export default function MediaTakedown() {
   };
 
   return (
-    <section className={card}>
+    <section ref={hold} className={card}>
       <h2 className="text-base font-bold">{t("Take a store file down", "إزالة ملف من متجر")}</h2>
       <p className="mt-0.5 text-sm text-muted">
         {t(

@@ -191,6 +191,24 @@ describe("the browser's Back while something is not saved (the dashboard's forms
     stop();
   });
 
+  it("two watchers of the page (the designer's and the small forms') take the step away once, not him out of the page", () => {
+    watch()();
+    /* as in a browser: a Back is done a moment after it is asked */
+    const back = window.history.back.bind(window.history);
+    Object.assign(window.history, { back: () => void setTimeout(back, 20) });
+    const stops = [step.dropLeaveStep(), step.dropLeaveStep()];
+    vi.advanceTimersByTime(3000);
+    expect([at, paths()[at], step.onLeaveStep()]).toEqual([1, "/settings", false]);
+    /* changed and saved again: the new step goes too */
+    stops.forEach((f) => f());
+    watch()();
+    expect(at).toBe(2);
+    const again = [step.dropLeaveStep(), step.dropLeaveStep()];
+    vi.advanceTimersByTime(3000);
+    expect([at, paths()[at]]).toEqual([1, "/settings"]);
+    again.forEach((f) => f());
+  });
+
   it("saved, or loaded again with nothing changed: the step goes", () => {
     watch()();
     expect(at).toBe(2);
