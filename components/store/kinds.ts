@@ -63,9 +63,12 @@ export type ListRule<T extends { id: string | number }> = {
   most?: number;
   /** how long a removed one can come back: a day when left out */
   keepMs?: number;
+  /** a list whose new item says more than its fields: the parts of its "add" op, `value` among them */
+  added?: (item: Partial<T>) => { value: Row } & Row;
   /** a list whose Save says more than its fields */
   diff?: (saw: T, now: T, more?: unknown) => ItemSet | null;
-  /** what a Save sends after one that had no answer (`lost`) was done and gave `had` */
+  /** what a Save sends after one that had no answer (`lost`) was done and gave `had`. `lost`: all the parts of its op and
+      what its answer said (`data`), and in `before` the one before it that ended the same way. */
   onTop?: (lost: ItemSet, had: T, saw: T, now: T, more?: unknown) => ItemSet | null;
 };
 

@@ -31,7 +31,7 @@ export type SellPlatform = Parameters<typeof readyToSell>[1];
 /** What Bastah has on, read before the change starts. Each step adds its lines. */
 export type Facts = { platform?: SellPlatform };
 export type Ctx = { now: number; facts: Facts };
-/** `outcomes`: only the ids that were not simply done */
+/** `outcomes`: only the ids that were not simply done, each with a word (sent as { word: ids }) */
 export type Did = { outcomes?: Record<string, string>; data?: Record<string, unknown> };
 export type Not = { no: "changed" | "invalid" | (string & {}); id?: string; more?: Record<string, unknown> };
 export type OpRule = {
@@ -42,6 +42,8 @@ export type OpRule = {
   run: (held: Held, op: any, ctx: Ctx) => Promise<Did | Not | void>;
   /** done again it would be another one: the first answer is always the right one */
   once?: true;
+  /** this one says by how much, not how many: done again on what it did already, it counts twice */
+  counts?: (op: Op) => boolean;
 };
 
 /** A step's own ops, before the ones below. One value: "set" is there by itself when it has fields. A list with groups:

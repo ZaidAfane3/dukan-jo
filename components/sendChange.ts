@@ -15,7 +15,14 @@ import { timeoutSignal } from "./timeoutSignal";
 /** The header with the request's key (server/onceKey.ts reads it) */
 export const REQUEST_KEY = "X-Request-Key";
 
-export type Answer = { ok: boolean; /* 0: no answer came, it may or may not have been done */ status: number; data: any };
+export type Answer = {
+  ok: boolean;
+  /** 0: no answer came, it may or may not have been done */
+  status: number;
+  data: any;
+  /** an earlier press sent this same request: the answer may be the one kept from then */
+  before?: true;
+};
 export type SendOptions = {
   headers?: Record<string, string>;
   /** who is signed in: the same words sent by the next person are another request */
@@ -29,6 +36,8 @@ export type SendOptions = {
   /** the same words are a new change all the same: a new key (store/memory.ts: the answer kept under the old one is from
       before something else changed) */
   anew?: boolean;
+  /** the same press sent once more by itself, as it had no answer */
+  retry?: boolean;
 };
 
 export const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
@@ -39,7 +48,7 @@ export const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in cr
 const STORE = "bastah-sending";
 const KEEP_MS = 24 * 60 * 60_000;
 const MOST = 30;
-type Unanswered = Record<string, { key: string; at: number; path: string; made: boolean }>;
+type Unanswered = Record<string, { key: string; at: number; path: string; made: boolean; before?: true }>;
 let here: Unanswered = {};
 /* the browser had no room for the last ones: only this page's memory has them */
 let onlyHere = false;
@@ -84,6 +93,10 @@ function markOf(text: string): string {
 
 /* ---------------- sending ---------------- */
 
+/** An answer that says what became of the change. "Slow down", and one that is not Bastah's own (from what stands before
+    the server), say nothing of it: sent before, it may be done all the same. */
+export const decides = (r: Pick<Answer, "status" | "data">): boolean => r.status > 0 && r.status < 500 && r.status !== 429 && (r.status < 300 || typeof r.data?.result === "string");
+
 /* a second press this soon after the answer is the same press (the answer can come between the two clicks) */
 export const SAME_PRESS_MS = 600;
 /* the latest change of each address: an equal one joins it, while "on, off, on" sends all three */
@@ -102,19 +115,21 @@ export function sendChange(path: string, method: "POST" | "PUT" | "PATCH" | "DEL
   const place = placeOf(path, o.who);
   const text = `${method} ${path} ${sent ?? ""}`;
   const before = latest.get(place);
-  if (!o.anew && before && before.text === text && Date.now() < before.until) return before.answer;
+  if (!o.anew && before && before.text === text && Date.now() < before.until) return before.until === Infinity ? before.answer : before.answer.then((r) => ({ ...r, before: true }));
 
   const mark = markOf(`${o.who ?? ""} ${method} ${path} ${same}`);
   const all = unanswered();
   const had = all[mark];
-  const key = !o.anew && had && Date.now() - had.at < KEEP_MS ? had.key : newKey();
+  const again = !o.anew && had && Date.now() - had.at < KEEP_MS;
+  const key = again ? had.key : newKey();
+  const earlier = again && (!o.retry || had.before) ? { before: true as const } : null;
   /* kept from the start: the page may close before the answer */
-  keep({ ...all, [mark]: { key, at: Date.now(), path: place, made: method === "POST" } });
+  keep({ ...all, [mark]: { key, at: Date.now(), path: place, made: method === "POST", ...earlier } });
   const mine = { text, until: Infinity, answer: Promise.resolve<Answer>({ ok: false, status: 0, data: null }) };
   mine.answer = request(path, method, sent, o, { ...o.headers, [REQUEST_KEY]: key }).then((r) => {
     mine.until = r.ok ? Date.now() + SAME_PRESS_MS : 0;
-    if (r.status > 0 && r.status < 500) answered(mark, place);
-    return r;
+    if (decides(r)) answered(mark, place);
+    return { ...r, ...earlier };
   });
   latest.set(place, mine);
   if (latest.size > 200) latest.delete(latest.keys().next().value!);

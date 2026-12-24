@@ -128,7 +128,7 @@ vi.stubGlobal("fetch", async (url: string, o: { method?: string; body?: string; 
 
 const { installAccounts, signInAs } = await import("../demoSandbox");
 const { DESIGN_KEPT, dropSaves, SAVE_REFUSED, waitingKeys, whenSignedOut } = await import("../serverSync");
-const { addItem, change, changesDone, changing, closedByFirstDesign, kindNow, listen, onItsWay, ready, reload, removeItem, restoreItem, send, setItem, undone, useKind } = await import("./memory");
+const { addItem, change, changedOutside, changesDone, changing, closedByFirstDesign, kindNow, listen, onItsWay, ready, reload, removeItem, restoreItem, send, setItem, undone, useKind } = await import("./memory");
 installAccounts();
 const signedOut = vi.fn();
 whenSignedOut(signedOut);
@@ -474,9 +474,38 @@ describe("a change", () => {
     next = [lost, noAnswer];
     expect(await change("goal", goal(100), goal(200))).toEqual({ result: "offline" });
     expect(await change("goal", goal(100), goal(200))).toEqual(KEPT);
-    expect(new Set(calls.map((c) => `${c.key} ${c.body}`)).size).toBe(1);
+    expect(new Set(posts().map((c) => `${c.key} ${c.body}`)).size).toBe(1);
     expect(kindNow("goal")).toEqual(goal(200));
     expect(server.rev).toBe(2);
+  });
+
+  it("lost twice, put back on another device, and pressed again before this page heard of it: done now, not said to be", async () => {
+    const g = open("goal");
+    await settle();
+    next = [lost, noAnswer];
+    expect(await change("goal", goal(100), goal(200))).toEqual({ result: "offline" });
+    elsewhere("goal", goal(100));
+    expect(await change("goal", goal(100), goal(200))).toEqual(KEPT);
+    expect([has("goal"), g().value]).toEqual([goal(200), goal(200)]);
+  });
+
+  it("lost twice, and something else saved there since: his same words say so, and the page has the newer value", async () => {
+    const g = open("goal");
+    await settle();
+    next = [lost, noAnswer];
+    expect(await change("goal", goal(100), goal(200))).toEqual({ result: "offline" });
+    elsewhere("goal", goal(700));
+    expect(await change("goal", goal(100), goal(200))).toEqual({ result: "changed" });
+    expect([has("goal"), g().value]).toEqual([goal(700), goal(700)]);
+  });
+
+  it("of nothing, with something that goes with it: that alone is sent", async () => {
+    await ready("goal", "reminders");
+    const also: Op[] = [{ op: "set", kind: "qr", id: "main", was: { logo: false }, set: { logo: true } }];
+    expect((await change("goal", goal(100), goal(100), { also })).result).toBe("ok");
+    expect((await setItem("reminders", one, one, { also: [{ op: "set", kind: "goal", id: "main", was: { amount: 100 }, set: { amount: 5 } }] })).result).toBe("ok");
+    expect(posts().map((c) => c.path)).toEqual(["/api/store/change/qr/main", "/api/store/change/goal/main"]);
+    expect([has("qr").logo, has("goal")]).toEqual([true, goal(5)]);
   });
 
   it("with the page closing: sent once", async () => {
@@ -491,6 +520,22 @@ describe("a change", () => {
     next = [() => (signInAs(`c${n}@x.com`), noAnswer())];
     expect(await change("goal", goal(100), goal(200))).toEqual({ result: "refused" });
     expect(sent()).toHaveLength(1);
+  });
+
+  it("another account while a lost one was sent first: his new words are not sent as the next merchant's", async () => {
+    await ready("reminders");
+    const id = tempId();
+    const value = { name: "Secret of A", amount: 2, unit: 1 as const, channel: 0 as const, discount: 0, active: true };
+    next = [noAnswer, noAnswer];
+    expect(await addItem("reminders", id, value)).toEqual({ result: "offline" });
+    next = [async (c) => {
+      const r = await serve(c);
+      signInAs(`g${n}@x.com`);
+      return r;
+    }];
+    calls = [];
+    expect(await addItem("reminders", id, { ...value, name: "Secret of A, 2" })).toEqual({ result: "refused" });
+    expect(posts()).toHaveLength(1);
   });
 
   it("on its way: a page opened again meanwhile can wait for its answer", async () => {
@@ -580,6 +625,21 @@ describe("answers out of their order", () => {
   });
 });
 
+it("a read that found the same as the page asked with, answered once the page has another value: asked again", async () => {
+  const g = open("goal");
+  await settle();
+  const letGo = held({ late: true });
+  const read = reload();
+  await settle();
+  await change("goal", goal(100), goal(200));
+  elsewhere("goal", goal(100));
+  letGo();
+  await read;
+  await settle();
+  expect(g().value).toEqual(goal(100));
+  expect(kindNow("goal")).toEqual(has("goal"));
+});
+
 describe("another account", () => {
   it("empties what is kept and asks for its own; the late answers of the one before are dropped", async () => {
     const g = open("goal");
@@ -634,6 +694,19 @@ describe("the other tabs of this browser", () => {
     await change("qr", has("qr"), { ...has("qr"), logo: true });
     expect(FakeChannel.open.map((c) => c.name)).toEqual(["bastah-store"]);
     expect(FakeChannel.posted).toEqual([["goal"]]);
+  });
+
+  it("told of a change from outside: read again here when a page asked for it, and said to them", async () => {
+    const g = open("goal");
+    await settle();
+    calls = [];
+    elsewhere("goal", goal(900));
+    changedOutside(["goal", "reminders"]);
+    await settle();
+    expect(g().value).toEqual(goal(900));
+    expect(calls).toHaveLength(1);
+    expect(calls[0].path).not.toContain("reminders");
+    expect(FakeChannel.posted).toEqual([["goal", "reminders"]]);
   });
 
   it("told by another tab: asks the server, again when a read was already on its way", async () => {
@@ -878,11 +951,12 @@ describe("a list", () => {
     (OPS as Record<string, unknown>).reminders = { empty: { read: (v) => v as Op, run: async (held) => (held.setRows("reminders", []), { data: { gone: 3 } }) } satisfies OpRule };
     const mine = vi.fn((had: Partial<Kinds>, r: { data: Record<string, unknown> }) => ({ reminders: (had.reminders ?? []).slice(Number(r.data.gone)) }));
     const empty = { op: "empty", kind: "reminders", id: "many" } as Op;
+    const emptyToo = { ...empty, id: "all" };
     expect(await send([empty], { mine })).toEqual({ result: "ok", items: expect.anything(), data: { gone: 3 } });
     expect(mine).toHaveBeenCalledWith({ reminders: REMINDERS }, expect.objectContaining({ data: { gone: 3 } }));
     expect([l().value, calls.length]).toEqual([[], 1]);
     elsewhere("reminders", REMINDERS);
-    await send([empty], { mine });
+    await send([emptyToo], { mine });
     await settle();
     expect(mine.mock.calls[1][0]).toEqual({});
     expect(l().value).toEqual([]);
@@ -953,6 +1027,17 @@ describe("a Save after one that had no answer", () => {
     expect(sent()).toMatchObject([{ set: { name: "Second", active: false } }, { was: { name: "Second", active: false }, set: { name: "Third", active: true } }]);
     expect(has("reminders")[0]).toEqual({ ...one, name: "Third" });
     expect(kindNow("reminders")).toEqual(has("reminders"));
+  });
+
+  it("done, and its answer had no room for the item: his last words go on the item as it is read again", async () => {
+    next = [lost, noAnswer];
+    await off(setItem("reminders", one, { ...one, name: "Second", active: false }));
+    next = [async (c) => {
+      const { items: _, ...said } = (await (await serve(c)).json()) as Record<string, unknown>;
+      return json(200, said);
+    }];
+    expect((await setItem("reminders", one, { ...one, name: "Third" })).result).toBe("ok");
+    expect(has("reminders")[0]).toEqual({ ...one, name: "Third" });
   });
 
   it("put back as he saw it: the lost one is undone", async () => {
@@ -1039,7 +1124,8 @@ describe("a Save after one that had no answer", () => {
       const id = tempId();
       next = [lost, noAnswer];
       await off(addItem("reminders", id, value));
-      next = [serve, () => json(409, { result: "off" })];
+      /* (the lost one, what is there now, and his new words) */
+      next = [serve, serve, () => json(409, { result: "off" })];
       expect(await addItem("reminders", id, { ...value, name: "Bad" })).toEqual({ result: "refused", code: "off" });
       expect((await addItem("reminders", id, { ...value, name: "Good" })).result).toBe("ok");
       expect(mine()).toEqual([{ ...value, id: 4, name: "Good" }]);
@@ -1053,6 +1139,43 @@ describe("a Save after one that had no answer", () => {
       expect((await addItem("reminders", id, { ...value, name: "Better" })).result).toBe("changed");
       expect((await addItem("reminders", id, { ...value, name: "Better" })).result).toBe("ok");
       expect(mine()).toEqual([{ ...value, id: 4, name: "Better" }]);
+    });
+
+    it("made, then a change of it lost and refused as changed elsewhere: still one", async () => {
+      const id = tempId();
+      next = [lost, noAnswer];
+      await off(addItem("reminders", id, value));
+      next = [serve, serve, noAnswer, noAnswer];
+      await off(addItem("reminders", id, { ...value, name: "B" }));
+      elsewhere("reminders", has("reminders").map((r) => (r.id === 4 ? { ...r, name: "Theirs" } : r)));
+      expect((await addItem("reminders", id, { ...value, name: "C" })).result).toBe("changed");
+      expect(mine().map((r) => r.name)).toEqual(["Theirs"]);
+      expect((await addItem("reminders", id, { ...value, name: "C" })).result).toBe("ok");
+      expect(mine().map((r) => r.name)).toEqual(["C"]);
+    });
+
+    it("made, and what goes with his next words was changed elsewhere: still one", async () => {
+      await ready("goal");
+      const id = tempId();
+      next = [lost, noAnswer];
+      await off(addItem("reminders", id, value));
+      const also = (was: number): Op[] => [{ op: "set", kind: "goal", id: "main", was: { amount: was }, set: { amount: 5 } }];
+      elsewhere("goal", goal(700));
+      expect((await addItem("reminders", id, { ...value, name: "B" }, { also: also(100) })).result).toBe("changed");
+      expect((await addItem("reminders", id, { ...value, name: "B" }, { also: also(700) })).result).toBe("ok");
+      expect(mine()).toEqual([{ ...value, id: 4, name: "B" }]);
+      expect(has("goal")).toEqual(goal(5));
+    });
+
+    it("told to slow down after its answer got lost: it may be made, so the same request goes next", async () => {
+      const id = tempId();
+      next = [lost, () => json(429, { result: "slow-down" })];
+      await off(addItem("reminders", id, value));
+      next = [() => new Response("<html>", { status: 403 })];
+      await off(addItem("reminders", id, value));
+      expect((await addItem("reminders", id, value)).result).toBe("ok");
+      expect(mine()).toHaveLength(1);
+      expect(new Set(posts().map((c) => c.key)).size).toBe(1);
     });
 
     it("an old answer is never asked for anew: it would be made twice", async () => {
