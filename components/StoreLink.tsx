@@ -7,7 +7,7 @@ import { demoOffText, useDemo } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
 import { isPlatformPage, isSlug, slugDropped, slugDroppedText, slugProblem, type SlugProblem } from "./safe";
 import { reservedSlugError } from "./safeAccount";
-import { kindNow, send, sendOnLast, undone, useKind } from "./store/memory";
+import { kindNow, sendOnLast, undone, useKind } from "./store/memory";
 import { linkOp, STEP, type LinkOp } from "./store/setup";
 import { KindFailed, notKept } from "./store/words";
 import { pushNotification } from "./notifications";
@@ -245,7 +245,8 @@ export function StoreLink() {
       scope: "store-link",
       label: (l) => undoLink[l](v),
       undo: async () => {
-        const back = await send([linkOp(v, was)]);
+        /* (known until it is answered, as a Save is: a link typed after it goes on from what it did) */
+        const back = await sendOnLast("setup", "link", (did: readonly LinkOp[]) => linkOp(did.at(-1)?.slug ?? v, was));
         if (back.result === "refused" && (back.code === "slug-taken" || back.code === "slug-reserved")) return false;
         if (back.result === "ok") {
           setSlug(was);

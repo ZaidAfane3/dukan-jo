@@ -89,7 +89,7 @@ const byId = (id: string) => draw().all.find((x) => x.type === "input" && x.prop
 const type = (id: string, value: string) => byId(id).onChange({ target: { value } });
 
 /* ---------------- the setup, as store/memory.ts has it ---------------- */
-const mem = vi.hoisted(() => ({ slot: {} as Record<string, unknown>, calls: [] as { kind?: string; ops: { op: string }[]; was?: object; now?: object }[], answer: null as unknown, pause: { on: false, ready: false }, design: { config: null } as object | null, others: new Map<string, unknown>(), late: [] as string[], server: null as null | ((path: string) => object) }));
+const mem = vi.hoisted(() => ({ slot: {} as Record<string, unknown>, calls: [] as { kind?: string; ops: { op: string }[]; was?: object; now?: object }[], answer: null as unknown, pause: { on: false, ready: false }, design: { config: null } as object | null, others: new Map<string, unknown>(), late: [] as string[], lost: [] as object[], server: null as null | ((path: string) => object) }));
 type Answer = Outcome | (() => Outcome | Promise<Outcome>);
 const ok: Outcome = { result: "ok", data: {} };
 vi.mock("./store/memory", async (real) => {
@@ -132,8 +132,17 @@ vi.mock("./store/memory", async (real) => {
       mem.calls.push({ kind, ops: o.also ?? [], was: diff?.was, now: diff?.set });
       return answered(() => put({ ...(mem.slot.value as object), ...diff?.set }));
     },
-    send,
-    sendOnLast: (_kind: string, _id: string, make: (did: never[]) => { op: string; slug: string }) => send([make([])]),
+    /* one that had no answer was done all the same: other words go on from it, and a plain send forgets it */
+    send: (ops: Parameters<typeof send>[0]) => {
+      mem.lost = [];
+      return send(ops);
+    },
+    sendOnLast: async (_kind: string, _id: string, make: (did: never[]) => { op: string; slug: string }) => {
+      const op = JSON.stringify(mem.lost) === JSON.stringify([make([])]) ? make([]) : make(mem.lost as never[]);
+      const r = await send([op]);
+      mem.lost = r.result === "offline" ? [op] : [];
+      return r;
+    },
   };
 });
 vi.mock("./store/now", async (real) => ({ ...(await real<object>()), kindNow: (k: string) => (k === "pause" ? mem.pause : k === "design" ? mem.design : k === "setup" && mem.slot.state === "ready" ? mem.slot.value : null) }));
@@ -180,6 +189,7 @@ const { SETTING_DEFAULTS } = await import("./diwan/platformSettings");
 const { readKind } = await import("./store/kinds");
 const { linkOp, stepOp } = await import("./store/setup");
 const { notKept } = await import("./store/words");
+const { SAME_PRESS_MS } = await import("./sendChange");
 const said = notKept.en;
 
 const own = { mode: "own", kind: 0, name: "Sami", phone: "+962791234567", city: "", address: "", fee: 2, cities: ["Amman"] };
@@ -200,6 +210,7 @@ beforeEach(() => {
   mem.design = { config: null };
   mem.server = null;
   mem.late = [];
+  mem.lost = [];
   undos.last = null;
   store.clear();
   win.location = new URL("https://x.test/onboarding");
@@ -314,6 +325,24 @@ describe("the store link", () => {
     expect(await undos.last!.undo()).toBe(true);
     expect(mem.calls[1].ops).toEqual([linkOp("green", "olive")]);
     expect(box().value).toBe("olive");
+  });
+
+  it("an Undo with no answer may be done: the link typed next goes on from it, never \"changed elsewhere\"", async () => {
+    open(StoreLink);
+    box().onChange({ target: { value: "green" } });
+    await press();
+    mem.answer = { result: "offline" };
+    const { undo } = undos.last!;
+    expect([await undo(), await undo()]).toEqual(["offline", "offline"]);
+    expect(mem.calls[2].ops).toEqual([linkOp("green", "olive")]);
+    expect(box().value).toBe("green");
+    mem.answer = ok;
+    /* (a press this soon after the Save is the same one) */
+    await new Promise((r) => setTimeout(r, SAME_PRESS_MS));
+    box().onChange({ target: { value: "blue" } });
+    await press();
+    expect(mem.calls.at(-1)!.ops).toEqual([linkOp("olive", "blue")]);
+    expect(box().value).toBe("blue");
   });
 });
 
