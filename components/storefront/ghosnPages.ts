@@ -67,7 +67,7 @@ export function ghosnPages(): InfoPage[] {
       picks("ghosn-use-picks", bi("To start with", "للبداية"), [-1, -6, -2, -8]),
     ]),
     page("journal", 0, bi("Journal", "المدونة"), bi("Short reads about plants and simple care.", "قراءات قصيرة عن النباتات والعناية البسيطة."), [
-      beside("ghosn-journal-evening", "dark-stones", "start", bi("A quiet evening for your skin, in four steps", "مساء هادئ لبشرتك في أربع خطوات"), bi("Fifteen minutes, warm water, and three things from the shelf.", "ربع ساعة وماء دافئ وثلاثة أشياء من الرف."), bi("Read more", "اقرأ المزيد"), ghosnLink("article")),
+      beside("ghosn-journal-evening", "evening-look", "start", bi("A quiet evening for your skin, in four steps", "مساء هادئ لبشرتك في أربع خطوات"), bi("Fifteen minutes, warm water, and three things from the shelf.", "ربع ساعة وماء دافئ وثلاثة أشياء من الرف."), bi("Read more", "اقرأ المزيد"), ghosnLink("article")),
       beside("ghosn-journal-balm", "light-mortar", "end", bi("How we make a balm", "كيف نصنع البلسم"), bi("Beeswax melts first, then the butter, then the oil. We stir, pour, and leave the tins alone until morning. That is all the secret there is.", "يذوب شمع العسل أولًا ثم الزبدة ثم الزيت. نحرّك ونصبّ ونترك العلب حتى الصباح. هذا كل السر."), bi("Shop the balms", "تسوّق البلسم"), "products"),
       beside("ghosn-journal-eucalyptus", "dark-eucalyptus", "start", bi("A branch in the shower", "غصن في الحمّام"), bi("Tie a eucalyptus branch under the shower head. The steam does the rest, and it stays nice for about two weeks.", "اربط غصن أوكالبتوس تحت رأس الدش. البخار يكمل الباقي، ويبقى جميلًا نحو أسبوعين.")),
     ]),

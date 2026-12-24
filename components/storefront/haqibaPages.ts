@@ -44,7 +44,7 @@ export function haqibaPages(): InfoPage[] {
   const page = (k: HaqibaPage, title: Bi, content: Bi, sections: SectionConfig[] = []): InfoPage => ({ id: haqibaPageId[k], type: k === "returns" ? 1 : 0, published: true, footer: false, title, content, created: now - n++ * 1000, sections });
   return [
     page("about", bi("About us", "من نحن"), bi("A small bag store: backpacks, handbags, shoulder bags and clutches.", "متجر حقائب صغير: حقائب ظهر ويد وكتف وكلتش."), [
-      beside("haqiba-about-start", "story", "start", bi("Few bags, chosen with care", "حقائب قليلة مختارة بعناية"), bi("We look at the stitching, the zips and the handles before anything else. A bag is carried every day, so those are the parts that matter.", "ننظر إلى الخياطة والسحابات والمقابض قبل أي شيء آخر. فالحقيبة تُحمل كل يوم، وهذه هي الأجزاء المهمة."), { button: bi("See the products", "شاهد المنتجات"), link: "products" }),
+      beside("haqiba-about-start", "story-look", "start", bi("Few bags, chosen with care", "حقائب قليلة مختارة بعناية"), bi("We look at the stitching, the zips and the handles before anything else. A bag is carried every day, so those are the parts that matter.", "ننظر إلى الخياطة والسحابات والمقابض قبل أي شيء آخر. فالحقيبة تُحمل كل يوم، وهذه هي الأجزاء المهمة."), { button: bi("See the products", "شاهد المنتجات"), link: "products" }),
       points("haqiba-about-points", [
         { icon: "shield", title: bi("Checked by hand", "فحص باليد"), desc: bi("Seams, zips and handles", "الخياطة والسحابات والمقابض") },
         { icon: "gift", title: bi("In a cloth bag", "في كيس قماشي"), desc: bi("Ready to give", "جاهزة للإهداء") },

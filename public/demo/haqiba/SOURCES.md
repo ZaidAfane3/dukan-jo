@@ -1,6 +1,6 @@
 # Pictures of the Haqiba theme
 
-Every picture the theme shows is a photo, cropped and toned by us (darker and less colourful; the bags for sale are cut out on the page's grey #efefef). No maker's name shows on any of them, and no face.
+A merchant's store gets real photos, cropped and toned by us (darker and less colourful); the sample store shows AI pictures. No maker's name shows on any of them, and no face.
 
 "merchants": public domain (CC0), may go to a merchant's store with the theme. "sample only": shown in the preview, never put in a merchant's store. haqibaTheme.test.ts checks both against this table. No credit is required for any of them.
 
@@ -8,39 +8,46 @@ Every picture the theme shows is a photo, cropped and toned by us (darker and le
 |---|---|---|---|---|---|
 | cover.jpg | 1920 x 1000 | Harsh Jadav | https://commons.wikimedia.org/wiki/File:Leather_duffel_bag_on_the_ground_(Unsplash).jpg | CC0 1.0 (on Unsplash since 15 Nov 2016, under its former CC0 terms) | merchants |
 | story.jpg | 900 x 1000 | Harsh Jadav | https://commons.wikimedia.org/wiki/File:Leather_duffel_bag_on_the_ground_(Unsplash).jpg | CC0 1.0 (on Unsplash since 15 Nov 2016, under its former CC0 terms) | merchants |
-| detail.jpg | 1600 x 833 | Harsh Jadav | https://commons.wikimedia.org/wiki/File:Leather_duffel_bag_on_the_ground_(Unsplash).jpg | CC0 1.0 (on Unsplash since 15 Nov 2016, under its former CC0 terms) | merchants |
-| p-pack.jpg | 1200 x 1200 | Shopify Partners | https://www.shopify.com/stock-photos/photos/backpack-in-black | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| p-pack-2.jpg | 1200 x 1200 | Shopify Partners | https://www.shopify.com/stock-photos/photos/black-fashion-backpack | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| p-zip.jpg | 1200 x 1200 | Shopify Photos | https://www.shopify.com/stock-photos/photos/gold-zipper-on-black-fashion-backpack | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| p-zip-2.jpg | 1200 x 1200 | Shopify Photos | https://www.shopify.com/stock-photos/photos/gold-zipper-on-black-fashion-backpack | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| p-black.jpg | 1200 x 1200 | Shopify Partners | https://www.shopify.com/stock-photos/photos/black-tote-with-strap-options | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| p-black-2.jpg | 1200 x 1200 | Shopify Partners | https://www.shopify.com/stock-photos/photos/black-tote-with-strap-options | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| p-wine.jpg | 1200 x 1200 | Shopify Partners | https://www.shopify.com/stock-photos/photos/brown-purse-with-black-detail | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| p-wine-2.jpg | 1200 x 1200 | Shopify Partners | https://www.shopify.com/stock-photos/photos/brown-purse-with-black-detail | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| p-tan.jpg | 1200 x 1200 | Shopify Partners | https://www.shopify.com/stock-photos/photos/light-brown-clutch | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| p-tan-2.jpg | 1200 x 1200 | Shopify Partners | https://www.shopify.com/stock-photos/photos/brown-purse-with-shoulder-strap | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| p-pink.jpg | 1200 x 1200 | Shopify Partners | https://www.shopify.com/stock-photos/photos/light-pink-purse | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| p-pink-2.jpg | 1200 x 1200 | Shopify Partners | https://www.shopify.com/stock-photos/photos/light-pink-purse | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
 | band-travel.jpg | 1920 x 1000 | Thoda | https://www.shopify.com/stock-photos/photos/man-holding-his-leather-travel-bag | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| band-soft.jpg | 1920 x 1000 | Avelino Calvar Martinez | https://www.shopify.com/stock-photos/photos/hands-lay-on-a-brown-leather-bag-on-a-persons-lap | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| side-satchel.jpg | 1920 x 1000 | Thoda | https://www.shopify.com/stock-photos/photos/man-holding-a-leather-bag-on-a-set-of-stairs | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| side-satchel-ar.jpg | 1920 x 1000 | Thoda | https://www.shopify.com/stock-photos/photos/man-holding-a-leather-bag-on-a-set-of-stairs | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| kind-back.jpg | 1200 x 1620 | Sarah Pflug | https://www.shopify.com/stock-photos/photos/black-gold-fashion-backpack | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| kind-hand.jpg | 1000 x 1000 | Shopify Partners | https://www.shopify.com/stock-photos/photos/black-tote-with-strap-options | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| kind-clutch.jpg | 1000 x 1000 | Sarah Pflug | https://www.shopify.com/stock-photos/photos/brown-clutch-gently-held | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| type-back.jpg | 1000 x 1000 | Shopify Partners | https://www.shopify.com/stock-photos/photos/backpack-in-black | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| type-hand.jpg | 1000 x 1000 | Shopify Partners | https://www.shopify.com/stock-photos/photos/black-tote-with-strap-options | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| type-shoulder.jpg | 1000 x 1000 | Shopify Partners | https://www.shopify.com/stock-photos/photos/brown-purse-with-black-detail | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| type-clutch.jpg | 1000 x 1000 | Shopify Partners | https://www.shopify.com/stock-photos/photos/light-brown-clutch | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| set-evening.jpg | 2000 x 1000 | Shopify Partners | https://www.shopify.com/stock-photos/photos/brown-purse-with-black-detail | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| set-city.jpg | 2000 x 1000 | Shopify Partners | https://www.shopify.com/stock-photos/photos/black-fashion-backpack | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| set-light.jpg | 2000 x 1000 | Shopify Partners | https://www.shopify.com/stock-photos/photos/brown-purse-with-shoulder-strap | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
-| tote-blue.jpg | 900 x 1000 | Sarah Pflug | https://www.shopify.com/stock-photos/photos/modern-blue-handbag | Shopify some rights reserved (Burst, https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved) | sample only |
 | cloth-linen.jpg | 1600 x 833 | not named on the page | https://isorepublic.com/photo/cloth-fabric/ | CC0 (ISO Republic, https://isorepublic.com/license/) | merchants |
 | cloth-taupe.jpg | 1600 x 833 | Tim Sullivan | https://isorepublic.com/photo/fabric-texture-background/ | CC0 (ISO Republic, https://isorepublic.com/license/) | merchants |
 | cloth-dark.jpg | 1600 x 833 | Tim Sullivan | https://isorepublic.com/photo/linen-fabric/ | CC0 (ISO Republic, https://isorepublic.com/license/) | merchants |
 
 The webp files beside them are smaller copies of the same pictures.
+
+## Made by AI: for the sample preview only
+
+Made in Canva's image generator on 24 Dec 2026 from a description in words. No picture of another shop was given to it, any people are
+made up, and there is no logo or brand. They are never put on a merchant's store.
+Before publishing: check that the Canva plan used allows commercial use of its AI pictures.
+
+| File | Size | Author | Page | Licence | Use |
+|---|---|---|---|---|---|
+| p-pack.jpg | 1000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| p-zip.jpg | 1000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| p-black.jpg | 1000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| p-wine.jpg | 1000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| p-tan.jpg | 1000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| p-pink.jpg | 1000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| p-wine-2.jpg | 1000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| p-zip-2.jpg | 1000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| cover-look.jpg | 1920 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| band-soft.jpg | 1920 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| detail.jpg | 1600 x 833 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| kind-back.jpg | 1200 x 1620 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| kind-hand.jpg | 1000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| kind-clutch.jpg | 1000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| tote-blue.jpg | 900 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| story-look.jpg | 900 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| side-satchel-ar.jpg | 1920 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| side-satchel.jpg | 1920 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| type-shoulder.jpg | 1000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| type-back.jpg | 1000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| type-clutch.jpg | 1000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| type-hand.jpg | 1000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| set-evening.jpg | 2000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| set-city.jpg | 2000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
+| set-light.jpg | 2000 x 1000 | made by AI (Canva) | none | Canva's AI terms, still to be checked | sample only |
 
 ## Not used any more
 

@@ -146,7 +146,7 @@ export function baytiConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       subtitle: S ? bi("From the first cup in the morning to the lamp you turn off last.", "من أول فنجان في الصباح إلى آخر مصباح تطفئه في الليل.") : bi("Pieces we chose with care for every day.", "قطع اخترناها بعناية لكل يوم."),
       button: S ? bi("See the collection", "اكتشف التشكيلة") : bi("Shop now", "تسوّق الآن"),
       link: "products",
-      backgrounds: [cover("cover"), { ...cover("cover-2"), title: S ? bi("One quiet corner", "ركن هادئ واحد") : bi("Take your time", "خذ وقتك"), subtitle: S ? bi("Chairs, lamps and small tables for the end of the day.", "كراسي وإضاءة وطاولات صغيرة لآخر النهار.") : bi("Look around, and ask us before you buy.", "تصفّح على مهل، واسألنا قبل أن تشتري.") }],
+      backgrounds: [cover(S ? "cover-look" : "cover"), { ...cover("cover-2"), title: S ? bi("One quiet corner", "ركن هادئ واحد") : bi("Take your time", "خذ وقتك"), subtitle: S ? bi("Chairs, lamps and small tables for the end of the day.", "كراسي وإضاءة وطاولات صغيرة لآخر النهار.") : bi("Look around, and ask us before you buy.", "تصفّح على مهل، واسألنا قبل أن تشتري.") }],
       autoplay: true,
       seconds: 6,
       showCards: false,
@@ -285,7 +285,7 @@ export function baytiConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     type: "tiles",
     visible: true,
     bg: GREY,
-    settings: { title: NONE, columns: 5, style: "classic", items: [rowTile("row-1", bi("Long evenings", "سهرات طويلة"), TYPES.sofas), rowTile("row-2", bi("A second cup", "فنجان ثانٍ"), TYPES.cups), rowTile("row-3", bi("On the floor", "جلسة أرضية"), TYPES.tables), rowTile("row-4", bi("Soft light", "ضوء هادئ"), TYPES.candles), rowTile("row-5", bi("An old favorite", "قطعة قديمة"), TYPES.chairs)] },
+    settings: { title: NONE, columns: 5, style: "classic", items: [rowTile("row-1", bi("Long evenings", "سهرات طويلة"), TYPES.sofas), rowTile("row-2", bi("A second cup", "فنجان ثانٍ"), TYPES.cups), rowTile("row-3", bi("In the fresh air", "في الهواء الطلق"), TYPES.tables), rowTile("row-4", bi("Soft light", "ضوء هادئ"), TYPES.candles), rowTile("row-5", bi("An old favorite", "قطعة قديمة"), TYPES.chairs)] },
   };
 
   /* ---- a full row of products under tabs (sample only: his own products are in the row above) ---- */
@@ -330,7 +330,7 @@ export function baytiConfig(lang: Lang, o: { samples: boolean; storeName?: strin
       body: S ? bi("Before we sell a plate we wash it many times. Before we sell a chair we sit on it for a week. What we would not keep, we do not sell.", "قبل أن نبيع الصحن نغسله مرات كثيرة، وقبل أن نبيع الكرسي نجلس عليه أسبوعًا. وما لا نحتفظ به لا نبيعه.") : bi("Have a question about a piece? Write to us and we will help you choose.", "لديك سؤال عن قطعة؟ اكتب لنا ونساعدك على الاختيار."),
       align: "start",
       tint: false,
-      image: photo("collage"),
+      image: photo(S ? "collage-look" : "collage"),
       imageSide: "end",
       sizes: { title: 60, body: 18 },
       button: S ? bi("About the store", "عن المتجر") : shop,
@@ -373,7 +373,7 @@ export function baytiConfig(lang: Lang, o: { samples: boolean; storeName?: strin
     visible: true,
     settings: { title: more.heading ?? NONE, ...(S ? {} : { source: "pinned" as const }), productIds: S ? ids : [], count: more.count, columns: more.columns, phoneColumns: 2, arrange: more.rows ? "rows" : "slide", photo: photo(f), photoTitle: title, photoText: text, photoButton: S ? bi("View all", "عرض الكل") : shop, photoLink: link, photoSide },
   });
-  const room = side("room", "room", "start", S ? bi("What an evening room needs", "ما تحتاجه غرفة المساء") : bi("Picked for you", "مختارة لك"), S ? bi("Low light, soft seats and something warm to drink.", "إضاءة خافتة ومقاعد مريحة ومشروب دافئ.") : NONE, [-22, -17, -5, -16, -8, -20], S ? type(TYPES.sofas) : "products", { columns: S ? 3 : 2, count: S ? 6 : 4, rows: true });
+  const room = side("room", S ? "room-look" : "room", "start", S ? bi("What an evening room needs", "ما تحتاجه غرفة المساء") : bi("Picked for you", "مختارة لك"), S ? bi("Low light, soft seats and something warm to drink.", "إضاءة خافتة ومقاعد مريحة ومشروب دافئ.") : NONE, [-22, -17, -5, -16, -8, -20], S ? type(TYPES.sofas) : "products", { columns: S ? 3 : 2, count: S ? 6 : 4, rows: true });
   const half1 = side("half-1", "half-1", "end", bi("The reading corner", "ركن القراءة"), bi("A chair, a lamp and a small table, all you need.", "كرسي ومصباح وطاولة صغيرة، وهذا يكفي."), [-15, -20], type(TYPES.chairs), { heading: bi("Good for reading", "تناسب القراءة"), columns: 2, count: 2, rows: true });
   const half2 = side("half-2", "half-2", "start", bi("The living room", "غرفة الجلوس"), bi("Seats that stay comfortable after the guests leave.", "مقاعد تبقى مريحة بعد أن يذهب الضيوف."), [-18, -16, -14, -17], type(TYPES.sofas), { heading: bi("For the whole family", "للعائلة كلها"), columns: 2, count: 4 });
 
@@ -533,21 +533,21 @@ export function baytiProducts(lang: Lang): StoreProduct[] {
     notes: L(made),
     description: L(about),
     image: `/demo/bayti/${photo}.jpg`,
-    images: [`/demo/bayti/${photo}.jpg`, `/demo/bayti/${photo}-near.jpg`],
+    images: [`/demo/bayti/${photo}.jpg`],
     ...extra,
   });
   const fresh = { badge: L(bi("New", "جديد")) };
   const T = TYPES;
   return [
     mk(1, "white-plates", T.plates, 34, bi("White set, 8 pieces", "طقم أبيض، ٨ قطع"), bi("Glazed porcelain", "بورسلان مزجج"), bi("Four large plates, two small ones and two bowls with a wavy edge. Safe in the dishwasher and the microwave.", "أربعة صحون كبيرة وصحنان صغيران وزبديتان بحافة متموجة. آمنة في الجلاية والميكروويف."), { sale: 27 }),
-    mk(2, "pattern-bowls", T.plates, 18, bi("Three patterned bowls", "ثلاث زبديات مزخرفة"), bi("Painted stoneware", "خزف مرسوم"), bi("Yellow, rose and blue, one inside the other. The largest holds a salad for four.", "أصفر ووردي وأزرق، واحدة داخل الأخرى. أكبرها تتسع لسلطة تكفي أربعة."), fresh),
+    mk(2, "pattern-bowls", T.plates, 18, bi("Three colored bowls", "ثلاث زبديات ملونة"), bi("Glazed stoneware", "خزف مزجج"), bi("Yellow, rose and blue, one inside the other. The largest holds a salad for four.", "أصفر ووردي وأزرق، واحدة داخل الأخرى. أكبرها تتسع لسلطة تكفي أربعة."), fresh),
     mk(3, "blue-bowls", T.plates, 22, bi("Four blue bowls", "أربع زبديات بزهور زرقاء"), bi("White porcelain, blue print", "بورسلان أبيض بنقشة زرقاء"), bi("Deep bowls for soup, rice and breakfast. 16 cm wide, and they stack.", "زبديات عميقة للشوربة والأرز والفطور. قطرها ١٦ سم ويمكن رصّها.")),
     mk(4, "coffee-cup", T.cups, 9, bi("Coffee cup and saucer", "فنجان قهوة مع صحنه"), bi("Porcelain, 90 ml", "بورسلان، ٩٠ مل"), bi("A thin rim and a pattern that goes around the cup and its saucer.", "حافة رقيقة ونقشة تلف الفنجان وصحنه.")),
     mk(5, "bamboo-teapot", T.cups, 28, bi("Bamboo teapot", "إبريق الخيزران"), bi("White porcelain, metal handle", "بورسلان أبيض بيد معدنية"), bi("Holds five cups. The bamboo leaves are drawn in blue under the glaze, so they do not wash away.", "يكفي خمسة أكواب. أوراق الخيزران مرسومة بالأزرق تحت الطلاء، فلا تزول بالغسل."), fresh),
     mk(6, "cream-teapot", T.cups, 21, bi("Small cream teapot", "إبريق صغير كريمي"), bi("Porcelain, no handle", "بورسلان بلا يد"), bi("For one or two cups. A strainer is cut into the spout, so no leaves reach the cup.", "لكوب أو كوبين. المصفاة داخل فوهته، فلا تصل الأوراق إلى الكوب."), { quantity: 0 }),
     mk(7, "wood-spoons", T.tools, 11, bi("Wooden spoons, pair", "ملعقتان من الخشب"), bi("Olive wood", "خشب الزيتون"), bi("For salt, spices and stirring. Wash them by hand and dry them standing up.", "للملح والبهارات والتحريك. تُغسل باليد وتُجفف واقفة.")),
     mk(8, "pillar-candles", T.candles, 16, bi("Pillar candles, set of 4", "أربع شموع أسطوانية"), bi("Unscented wax", "شمع بلا رائحة"), bi("Four heights with their stands. The tallest burns for about 40 hours.", "أربعة ارتفاعات مع قواعدها. أطولها تدوم نحو ٤٠ ساعة."), { sale: 13 }),
-    mk(9, "jar-candle", T.candles, 9.5, bi("Jar candle", "شمعة في مرطبان"), bi("Soy wax, wooden wick", "شمع صويا وفتيل خشبي"), bi("A light cotton scent and a lid that keeps the dust out.", "رائحة قطن خفيفة وغطاء يحميها من الغبار.")),
+    mk(9, "jar-candle", T.candles, 9.5, bi("Jar candle", "شمعة في مرطبان"), bi("Soy wax, cotton wick", "شمع صويا وفتيل قطني"), bi("A light cotton scent and a lid that keeps the dust out.", "رائحة قطن خفيفة وغطاء يحميها من الغبار.")),
     mk(10, "plant-pot", T.vases, 14, bi("Round black pot", "أصيص أسود دائري"), bi("Matte ceramic, 14 cm", "سيراميك مطفي، ١٤ سم"), bi("For a small plant on the desk or the shelf. The plant is sold separately.", "لنبتة صغيرة على المكتب أو الرف. النبتة تُباع منفصلة.")),
     mk(11, "white-vase", T.vases, 19, bi("White ribbed vase", "مزهرية بيضاء مضلّعة"), bi("Matte ceramic, 24 cm", "سيراميك مطفي، ٢٤ سم"), bi("Fine lines around it and a narrow neck that holds a small bunch upright.", "خطوط رفيعة حولها ورقبة ضيقة تثبّت باقة صغيرة."), fresh),
     mk(12, "lilac-vase", T.vases, 38, bi("Lilac vase", "مزهرية ليلكية"), bi("Carved porcelain, 28 cm", "بورسلان محفور، ٢٨ سم"), bi("One soft color with a carved drawing that shows when the light moves.", "لون هادئ واحد ورسم محفور يظهر مع حركة الضوء."), { sale: 29 }),
@@ -560,8 +560,8 @@ export function baytiProducts(lang: Lang): StoreProduct[] {
     mk(19, "flower-vase", T.vases, 39, bi("Blue flower vase", "مزهرية بزهور زرقاء"), bi("Hand painted ceramic", "سيراميك مرسوم باليد"), bi("Wide shoulders and a loose blue drawing. It stands well on its own, with no flowers.", "أكتاف عريضة ورسم أزرق حر. جميلة وحدها حتى من دون ورد."), fresh),
     mk(20, "side-table", T.tables, 48, bi("Round wood side table", "طاولة جانبية من الخشب"), bi("A slice of a trunk, metal legs", "قطعة من جذع وأرجل معدنية"), bi("35 cm across, with the bark left on its edge, so each one is a little different.", "قطرها ٣٥ سم، والقشرة باقية على حافتها، فتختلف كل قطعة قليلًا عن الأخرى.")),
     mk(21, "folding-set", T.tables, 89, bi("Folding balcony set", "طقم شرفة قابل للطي"), bi("Acacia wood", "خشب الأكاسيا"), bi("One table and two chairs that fold flat for the winter.", "طاولة وكرسيان تُطوى وتُحفظ في الشتاء."), { sale: 75 }),
-    mk(23, "flower-teapot", T.cups, 32, bi("Garden teapot", "إبريق الحديقة"), bi("Porcelain, side handle", "بورسلان بيد جانبية"), bi("Daisies and purple asters around the body, and a short handle at the side that stays cool.", "أقحوان وزهور بنفسجية حول الإبريق، ويد جانبية قصيرة تبقى باردة."), fresh),
-    mk(24, "green-bowl", T.plates, 26, bi("Green serving bowl", "زبدية تقديم خضراء"), bi("Crackle glaze stoneware", "خزف بطلاء متشقق"), bi("Fine lines run through the glaze. 22 cm wide, enough for a family salad.", "خطوط دقيقة داخل الطلاء. قطرها ٢٢ سم، وتكفي سلطة لعائلة.")),
+    mk(23, "flower-teapot", T.cups, 32, bi("Garden teapot", "إبريق الحديقة"), bi("Painted porcelain", "بورسلان مرسوم"), bi("Lavender and small daisies climb around the body. Holds four cups.", "خزامى وأقحوان صغير حول الإبريق. يكفي أربعة أكواب."), fresh),
+    mk(24, "green-bowl", T.plates, 26, bi("Green serving bowl", "زبدية تقديم خضراء"), bi("Glazed stoneware", "خزف مزجج"), bi("A soft green glaze inside and out. 30 cm wide, enough for a family salad.", "طلاء أخضر هادئ من الداخل والخارج. قطرها ٣٠ سم، وتكفي سلطة لعائلة.")),
     mk(22, "pendant-lamp", T.tables, 36, bi("Hanging metal lamp", "مصباح معدني معلّق"), bi("Enameled steel, 36 cm", "فولاذ مطلي، ٣٦ سم"), bi("Throws a wide warm light on the table. The bulb is included.", "يرسل ضوءًا دافئًا واسعًا على الطاولة. اللمبة مرفقة.")),
   ];
 }

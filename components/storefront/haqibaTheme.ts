@@ -152,7 +152,7 @@ export function haqibaConfig(lang: Lang, o: { samples: boolean; storeName?: stri
   });
 
   /* ---- the cover ---- */
-  const hero = cover("hero", ["cover"], S ? { eyebrow: bi("Made for every day", "صُنعت لكل يوم"), title: bi("The new collection", "التشكيلة الجديدة"), button: shop, link: "products" } : { eyebrow: bi("Welcome", "أهلًا بك"), title: bi("Discover what is new", "اكتشف الجديد"), button: shop, link: "products" }, "middle");
+  const hero = cover("hero", [S ? "cover-look" : "cover"], S ? { eyebrow: bi("Made for every day", "صُنعت لكل يوم"), title: bi("The new collection", "التشكيلة الجديدة"), button: shop, link: "products" } : { eyebrow: bi("Welcome", "أهلًا بك"), title: bi("Discover what is new", "اكتشف الجديد"), button: shop, link: "products" }, "middle");
 
   /* ---- the products, in rows of four; in the sample one row, with tabs ---- */
   const products: SectionConfig = {
@@ -286,14 +286,14 @@ export function haqibaProducts(lang: Lang): StoreProduct[] {
     notes: L(line),
     description: L(about),
     image: `/demo/haqiba/${file}.jpg`,
-    images: [`/demo/haqiba/${file}.jpg`, `/demo/haqiba/${file}-2.jpg`],
+    images: [`/demo/haqiba/${file}.jpg`],
     ...extra,
   });
   const K = KINDS;
   return [
-    mk(1, "p-pack", K.back, 85, bi("Black backpack", "حقيبة ظهر سوداء"), bi("Both hands free", "ويداك حرتان"), bi("A grained black backpack with a zipped pocket in front, an open pocket on each side and long zip pulls.", "حقيبة ظهر سوداء بسطح محبب، وجيب أمامي بسحاب وجيب مفتوح على كل جانب.")),
-    mk(2, "p-zip", K.back, 95, bi("Gold zip backpack", "حقيبة بسحاب ذهبي"), bi("A flap with a gold-tone bar", "غطاء بقطعة ذهبية اللون"), bi("A black backpack with a wide flap, a gold-tone zip down each side and two cords with metal tips.", "حقيبة ظهر سوداء بغطاء عريض وسحاب ذهبي اللون على كل جانب وحبلين بطرفين معدنيين.")),
-    mk(3, "p-black", K.hand, 110, bi("Black handbag", "حقيبة يد سوداء"), bi("Soft and roomy", "لينة وواسعة"), bi("Two round handles, gold-tone fittings and a longer strap for the shoulder.", "مقبضان مستديران وتفاصيل ذهبية اللون وحزام أطول للكتف."), { sale: 89 }),
+    mk(1, "p-pack", K.back, 85, bi("Black backpack", "حقيبة ظهر سوداء"), bi("Both hands free", "ويداك حرتان"), bi("A grained black backpack with a zipped pocket in front and padded straps.", "حقيبة ظهر سوداء بسطح محبب، وجيب أمامي بسحاب وحزامان مبطنان.")),
+    mk(2, "p-zip", K.back, 95, bi("Gold zip backpack", "حقيبة بسحاب ذهبي"), bi("A flap and gold-tone zips", "غطاء وسحابات ذهبية اللون"), bi("A black backpack with a wide flap, a gold-tone zip down each side and two cords with metal tips.", "حقيبة ظهر سوداء بغطاء عريض وسحاب ذهبي اللون على كل جانب وحبلين بطرفين معدنيين.")),
+    mk(3, "p-black", K.hand, 110, bi("Black handbag", "حقيبة يد سوداء"), bi("Soft and roomy", "لينة وواسعة"), bi("Two round handles, soft sides and room for a whole day.", "مقبضان مستديران وجوانب لينة ومساحة تكفي ليوم كامل."), { sale: 89 }),
     mk(4, "p-wine", K.shoulder, 65, bi("Burgundy bag", "حقيبة كتف عنابية"), bi("With a dark square clasp", "بقفل مربع داكن"), bi("A small flap bag with a crackled surface and a strap in the same color.", "حقيبة صغيرة بغطاء وسطح بتشققات ناعمة وحزام باللون نفسه.")),
     mk(5, "p-tan", K.clutch, 48, bi("Tan clutch", "كلتش عسلي"), bi("With or without its strap", "بحزام أو بدونه"), bi("A slim envelope shape with a stitched flap. Carry it in the hand, or add the strap.", "شكل رفيع كالمغلف بغطاء مخيط. احمله بيدك أو أضف إليه الحزام.")),
     mk(6, "p-pink", K.shoulder, 55, bi("Pink bag", "حقيبة كتف وردية"), bi("With a chain and a tassel", "بسلسلة وشرّابة"), bi("A small bag with a rounded base, a wavy flap and a tassel on a gold-tone chain.", "حقيبة صغيرة بقاعدة مستديرة وغطاء متموج وشرّابة على سلسلة ذهبية اللون."), { quantity: 4 }),

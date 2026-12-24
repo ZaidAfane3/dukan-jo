@@ -57,9 +57,9 @@ describe("Haqiba", () => {
     expect(all.length).toBeGreaterThan(3);
     for (const p of all) expect(existsSync(path.join(process.cwd(), "public", p)), p).toBe(true);
   });
-  it("shows each sample piece closer under the cursor", () => {
+  it("shows each sample piece with one picture", () => {
     expect(haqibaConfig("en", { samples: true }).cards.hoverImage).toBe(true);
-    for (const p of haqibaProducts("en")) expect(p.images).toEqual([p.image, String(p.image).replace(".jpg", "-2.jpg")]);
+    for (const p of haqibaProducts("en")) expect(p.images).toEqual([p.image]);
   });
   it("names the author, page and licence of every photo, and gives a merchant only the public domain ones", () => {
     const text = readFileSync(path.join(process.cwd(), "public/demo/haqiba/SOURCES.md"), "utf8");
@@ -76,7 +76,7 @@ describe("Haqiba", () => {
     for (const p of [...shown, ...given]) {
       const row = rows.get(p);
       expect(row, p).toBeDefined();
-      expect(row?.author && row.page.startsWith("https://") && row.licence, p).toBeTruthy();
+      expect(row?.author && (row.page.startsWith("https://") || row.author.startsWith("made by AI")) && row.licence, p).toBeTruthy();
       expect(["merchants", "sample only"], p).toContain(row?.use);
     }
     for (const p of given) expect(rows.get(p)?.use, p).toBe("merchants");

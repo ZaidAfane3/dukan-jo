@@ -1,7 +1,17 @@
 # Farha pictures
 
-Every product, cover, band, promo and page picture is a real photo, cut and graded by us (plain walls painted deep teal or pale
+The covers and the band are real photos, cut and graded by us (plain walls painted deep teal or pale
 blue, garments cut out of their brown ground and the display bust taken out). No children, faces or readable brands in them.
+
+## Made by AI: for the sample preview only
+
+Made in Canva's image generator on 24 Dec 2026 from a description in words. No picture of another shop was given to it, any people are
+made up, and there is no logo or brand. They are never put on a merchant's store.
+Before publishing: check that the Canva plan used allows commercial use of its AI pictures.
+
+| Our files | Made by |
+|---|---|
+| `wear-dress-stripe`, `wear-dress-mouse`, `wear-shirt-check`, `wear-tee-cars`, `wear-shirt-anchor`, `wear-top-pocket`, `wear-hoodie`, `wear-jeans-light`, `wear-jeans-soft`, `wear-joggers`, `wear-shorts`, `toy-caterpillar`, `toy-train`, `toy-puzzle`, `toy-robot`, `toy-blocks`, `baby-shoes`, `baby-cloths`, `promo-toybox`, `why-rail`, `page-puzzle`, `page-sizes`, `page-shelf`, `page-shoes`, `page-toybox` | made by AI (Canva) |
 
 ## Public domain (CC0): for the sample and for a merchant's store
 
@@ -13,8 +23,6 @@ A merchant's design only ever gets pictures from this table (the theme's test ch
 | `band-denim` | Denim Fabric Texture | Tim Sullivan | CC0 (ISO Republic) | https://isorepublic.com/photo/denim-fabric-texture/ |
 | `promo-sea` | Drone view of ocean waves 1 (Unsplash) | Matthew Kane | CC0 1.0 (Unsplash, before 5 June 2017) | https://commons.wikimedia.org/wiki/File:Drone_view_of_ocean_waves_1_(Unsplash).jpg |
 | `why-linen` | Cloth Fabric | not named on the page | CC0 (ISO Republic) | https://isorepublic.com/photo/cloth-fabric/ |
-| `baby-shoes`, `baby-shoes-near`, `page-shoes` | Baby Shoes | Lisa Johnson | CC0 1.0 (Burst "Creative Commons Photo") | https://www.shopify.com/stock-photos/photos/baby-shoes |
-| `page-shelf` | Babys Toys On Shelf | Lisa Johnson | CC0 1.0 (Burst "Creative Commons Photo") | https://www.shopify.com/stock-photos/photos/babys-toys-on-shelf |
 
 ## Shopify "some rights reserved": for the sample preview only
 
@@ -24,25 +32,10 @@ be sold or given away as photo files, so they never go into a merchant's design 
 | Our files | Photo | By | Licence | Page |
 |---|---|---|---|---|
 | `cover-toys` | Colorful Kids Toys | Matthew Henry | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/colorful-kids-toys |
-| `cover-train`, `toy-train`, `toy-train-near` | Wooden Toy Train | Matthew Henry | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/wooden-toy-train |
-| `promo-toybox`, `page-toybox` | Box Full Of Childrens Toys | Matthew Henry | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/box-full-of-childrens-toys |
-| `why-rail` | Childrens Clothing In Funky Colors | Markus Winkler | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/childrens-clothing-in-funky-colors |
-| `baby-cloths`, `baby-cloths-near`, `page-cloths` | Baby Nursery Supplies | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/baby-nursery-supplies |
-| `toy-caterpillar`, `toy-caterpillar-near` | Wooden Baby Toy Worm | Matthew Henry | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/wooden-baby-toy-worm |
-| `toy-robot`, `toy-robot-near` | Vintage Blue Robot With A Shadow | Matthew Henry | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/vintage-blue-robot-with-a-shadow |
-| `toy-puzzle`, `toy-puzzle-near`, `page-puzzle` | Color Wood Puzzle | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/color-wood-puzzle |
-| `toy-blocks`, `toy-blocks-near` | Color Foam Shape Flatlay | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/color-foam-shape-flatlay |
-| `wear-dress-stripe`, `wear-dress-stripe-near`, `page-sizes` | Girl's Striped Dress | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/girls-striped-dress |
-| `wear-dress-mouse`, `wear-dress-mouse-near` | Toddler Mouse Dress | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/toddler-mouse-dress |
-| `wear-shirt-check`, `wear-shirt-check-near`, `band-shirts` | Plaid Shirt For Kids | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/plaid-shirt-for-kids |
-| `wear-tee-cars`, `wear-tee-cars-near`, `band-shirts`, `page-sizes` | Kid's T-Shirt | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/kids-t-shirt |
-| `wear-shirt-anchor`, `wear-shirt-anchor-near`, `page-sizes` | Kid's Anchor Shirt | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/kids-anchor-shirt |
-| `wear-top-pocket`, `wear-top-pocket-near` | Kid's Long Sleeve | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/kids-long-sleeve |
-| `wear-hoodie`, `wear-hoodie-near` | Grey Kids Zip Up | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/grey-kids-zip-up |
-| `wear-jeans-light`, `wear-jeans-light-near` | Distressed Kids Jeans | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/distressed-kids-jeans |
-| `wear-jeans-soft`, `wear-jeans-soft-near` | Children's Fashion Jeans | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/childrens-fashion-jeans |
-| `wear-shorts`, `wear-shorts-near` | Kid's Fashion Shorts | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/kids-fashion-shorts |
-| `wear-joggers`, `wear-joggers-near` | Child Grey Sweatpants | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/child-grey-sweatpants |
+| `cover-train` | Wooden Toy Train | Matthew Henry | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/wooden-toy-train |
+| `page-cloths` | Baby Nursery Supplies | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/baby-nursery-supplies |
+| `band-shirts` | Plaid Shirt For Kids | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/plaid-shirt-for-kids |
+| `band-shirts` | Kid's T-Shirt | Shopify Partners | Shopify some rights reserved | https://www.shopify.com/stock-photos/photos/kids-t-shirt |
 
 ## Drawn by us and still shown
 

@@ -65,8 +65,8 @@ describe("Hadiya", () => {
     const all = [...picturesIn(hadiyaConfig("ar", { samples })), ...picturesIn(hadiyaPages()), ...picturesIn(hadiyaProducts("ar"))];
     for (const p of all) expect(existsSync(path.join(process.cwd(), "public", p)), p).toBe(true);
   });
-  it("shows only photos in the sample shop, each listed with its free licence, and gives a merchant none of them", () => {
-    const listed = readFileSync(path.join(process.cwd(), "public/demo/hadiya/SOURCES.md"), "utf8").split("\n").filter((l) => l.includes("CC0"));
+  it("lists where every picture of the sample shop comes from, and gives a merchant none of them", () => {
+    const listed = readFileSync(path.join(process.cwd(), "public/demo/hadiya/SOURCES.md"), "utf8").split("\n").filter((l) => l.includes("CC0") || l.includes("made by AI"));
     const shown = [...picturesIn(hadiyaConfig("ar", { samples: true })), ...picturesIn(hadiyaPages()), ...picturesIn(hadiyaProducts("ar"))];
     for (const p of shown) expect(listed.some((l) => l.includes(`\`${path.basename(p)}\``)), p).toBe(true);
     expect(picturesIn(hadiyaConfig("ar", { samples: false })).filter((p) => shown.includes(p))).toEqual([]);

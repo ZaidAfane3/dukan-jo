@@ -59,7 +59,7 @@ describe("Bayti", () => {
   });
   it("shows each sample piece closer under the cursor", () => {
     expect(baytiConfig("en", { samples: true }).cards.hoverImage).toBe(true);
-    for (const p of baytiProducts("en")) expect(p.images).toEqual([p.image, String(p.image).replace(".jpg", "-near.jpg")]);
+    for (const p of baytiProducts("en")) expect(p.images).toEqual([p.image]);
   });
   it("the sample shop opens with its clothing types, each with something in it, in both languages", () => {
     for (const lang of ["en", "ar"] as const) {

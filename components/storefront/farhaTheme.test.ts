@@ -73,7 +73,7 @@ describe("Farha", () => {
   });
   it("names the photographer, the licence and the page of every photo it shows", () => {
     const all = [...both.flatMap((samples) => picturesIn(farhaConfig("en", { samples }))), ...picturesIn(farhaPages()), ...picturesIn(farhaProducts("en"))];
-    for (const p of new Set(all.filter((x) => !/\/brand-\d\.jpg$/.test(x)))) expect(rowOf(p), p).toMatch(/\| (CC0|Shopify some rights reserved)[^|]*\| https:\/\/\S+ \|$/);
+    for (const p of new Set(all.filter((x) => !/\/brand-\d\.jpg$/.test(x)))) expect(rowOf(p), p).toMatch(/\| (CC0|Shopify some rights reserved)[^|]*\| https:\/\/\S+ \|$|made by AI/);
   });
   it("shows no old drawing", () => {
     const old = sources.split("## Old drawings")[1] ?? "";
@@ -116,7 +116,7 @@ describe("Farha", () => {
       for (const k of kinds) expect(list.filter((p) => `cat:${p.category}` === k).length, k).toBeGreaterThanOrEqual(2);
       for (const p of list) {
         expect(!!p.notes && !!p.description, p.name).toBe(true);
-        expect(p.images, p.name).toHaveLength(2);
+        expect(p.images, p.name).toHaveLength(1);
         for (const src of [...(p.images ?? []), ...(p.colours ?? []).flatMap((c) => c.images ?? [])]) expect(isFile(src), src).toBe(true);
         if (p.colours) expect(p.quantity).toBe(p.colours.reduce((n, c) => n + c.quantity, 0));
         if (p.sale) expect(p.sale / (p.price ?? 1), p.name).toBeGreaterThan(0.7);

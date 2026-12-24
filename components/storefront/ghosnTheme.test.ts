@@ -83,7 +83,7 @@ describe("Ghosn", () => {
         expect(rowOf(path.basename(p, ".jpg")), p).toMatch(/\| CC0/);
       }
   });
-  it("names the photographer and the licence of every photo it shows", () => {
+  it("names where every picture it shows comes from", () => {
     const list = readFileSync(path.join(process.cwd(), "public/demo/ghosn/SOURCES.md"), "utf8");
     const all = [...picturesIn(both.map((samples) => (["en", "ar"] as const).map((l) => ghosnConfig(l, { samples })))), ...picturesIn(ghosnPages()), ...picturesIn(ghosnProducts("en"))];
     for (const p of new Set(all)) if (p.endsWith(".jpg")) expect(list, p).toContain(`\`${path.basename(p, ".jpg")}\``);
@@ -112,7 +112,7 @@ describe("Ghosn", () => {
       expect(own).toHaveLength(4);
       for (const k of own) expect(list.filter((p) => `cat:${p.category}` === k.link).length, k.link).toBeGreaterThanOrEqual(2);
       for (const p of list) {
-        expect(p.images, p.name).toHaveLength(2);
+        expect(p.images, p.name).toHaveLength(1);
         expect(!!p.notes && !!p.description, p.name).toBe(true);
         if (p.sale) expect(p.sale / (p.price ?? 1), p.name).toBeGreaterThan(0.7);
       }
