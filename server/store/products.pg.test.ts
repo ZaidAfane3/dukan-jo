@@ -414,6 +414,20 @@ describe.skipIf(!ok)("his products on a local Postgres", () => {
     expect((await send(s, { op: "remove", id: String(value.id), was: undoAddOf(value) })).body.result).toBe("changed");
   });
 
+  it("an order while he puts it in colours: told with what is there now, and the order's pieces stay sold until he saves again", async () => {
+    const s = await store([oud()]);
+    const now = { colours: [colour("c1", 5), colour("c2", 5)] };
+    const c = edit(await item(s, 1), now);
+    const o = await order(s, [{ id: 1, qty: 2 }]);
+    await so.setStoreOrderStatus(s.id, o!.id, "processing", "pending");
+    const r = await send(s, c);
+    expect([r.status, r.body.result, r.body.items.products[0].value.quantity]).toEqual([409, "changed", 8]);
+    expect(await stock(s)).toEqual({ all: 8 });
+    expect((await send(s, edit(await item(s, 1), { colours: [colour("c1", 5), colour("c2", 3)] }))).status).toBe(200);
+    expect(await stock(s)).toEqual({ c1: 5, c2: 3 });
+    /* not a number, not a cell: no change at all */
+    expect((await send(s, { ...c, stockWas: [{ was: "10" }] })).status).toBe(400);
+  });
   it("over his plan nothing comes in, and nothing of it is kept; what he has stays his to change", async () => {
     await limit(2);
     const s = await store([oud(), shirt(), bag({ deletedAt: 1_700_000_100_000 }), shoe({ deletedAt: 1_700_000_100_000 })], {}, "basic");

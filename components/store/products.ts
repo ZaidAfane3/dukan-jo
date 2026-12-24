@@ -11,7 +11,9 @@ import type { Ctx, Did, Held, Not, Op, OpRule } from "./ops";
 
    A page never sends how many there are, only by how much he changed it: each cell of the stock (no size, a size, a
    colour, or a colour of a size) goes with what he saw in it and what he made of it, and the difference is put on what
-   is there now, never below none. So what sold while he typed stays sold. A difference done twice would count twice:
+   is there now, never below none. So what sold while he typed stays sold. A product put in sizes or colours (or out of them)
+   has other cells, with no difference to put on them: it goes with what he saw in the old ones too (`stockWas`), and is
+   "changed" when one of them sold or came back since. A difference done twice would count twice:
    the kept answer of its request is what stops that, and `counts` below tells the page never to ask it anew unless he saw
    what it did (memory.ts). */
 
@@ -44,8 +46,11 @@ export type Cell = { size?: string; colour?: string; was: number | null; set: nu
 /** By how much a cell really changed. `gone`: it is no cell any more (`size`: the name it had); `by` is all it had. A new
     cell is here also with none in it. */
 export type Moved = { size?: string; colour?: string; by: number; gone?: true };
-/** `renamed`: the sizes he renamed, the name he saw: its new one */
-export type ProductChange = { was: Row; set: Row; renamed?: Record<string, string>; stock?: Cell[] };
+/** One cell that goes, with the number he counts on there */
+export type CellWas = { size?: string; colour?: string; was: number };
+/** `renamed`: the sizes he renamed, the name he saw: its new one. `stockWas`: every cell there was, when `stock` puts the
+    pieces in other ones. */
+export type ProductChange = { was: Row; set: Row; renamed?: Record<string, string>; stock?: Cell[]; stockWas?: CellWas[] };
 /** A change that had no answer at first and is done now: with its answer's `moved`, and the one before it that ended the
     same way, when there was one */
 export type Lost = Omit<ProductChange, "stock"> & { stock?: Cell[]; moved?: readonly Moved[]; before?: Lost };
@@ -68,6 +73,9 @@ export const cellsOf = (p: Product): { size: string; colour: string; n: number }
 const NONE = "<";
 const at = (size: string, colour: string) => `${colour}|${size}`;
 const countsOf = (p: Product) => new Map(cellsOf(p).map((c) => [at(c.size, c.colour), c.n]));
+/* what its pieces are counted by: two products not counted alike have no cell in common */
+const countedBy = (p: Product) => `${!!p.sizes?.length} ${!!p.colours?.length}`;
+const cellsWas = (cells: { size: string; colour: string; n: number }[]): CellWas[] => cells.map((c) => ({ ...named(c.size, c.colour), was: c.n }));
 const named = (size: string, colour: string) => ({ ...(size ? { size } : {}), ...(colour ? { colour } : {}) });
 const pieces = (n: number) => Math.max(0, Math.min(1_000_000, n));
 
@@ -122,7 +130,7 @@ function allowed(p: Product, c: ProductChange, off: Off): ProductChange {
   return {
     was: { ...keep(c.was), ...none },
     set: { ...keep(c.set), ...none },
-    ...(held ? {} : { renamed: c.renamed, stock: off.colours ? c.stock?.filter((x) => !x.colour) : c.stock }),
+    ...(held ? {} : { renamed: c.renamed, stock: off.colours ? c.stock?.filter((x) => !x.colour) : c.stock, stockWas: c.stockWas }),
   };
 }
 
@@ -166,10 +174,12 @@ export function applyProduct(p: Product, change: ProductChange, off: Off = {}): 
   const r = withFields(p, mine);
   if (typeof r === "string") return r;
   const { next, wasOne } = r;
-  const { stock = [] } = mine;
+  const { stock = [], stockWas = [] } = mine;
 
   /* the cells: each number that was there under its size's name now, then his differences on them */
   const had = countsOf(p);
+  /* other cells take the place of these: a piece that sold since would be back in stock */
+  if (countedBy(p) !== countedBy(next) && stockWas.some((c) => had.get(at(c.size ? (sizeOf(p.sizes ?? [], c.size)?.name ?? NONE) : "", c.colour ?? "")) !== c.was)) return "changed";
   const before = (size: string, colour: string) => at(size ? (wasOne(size)?.name ?? NONE) : "", colour);
   const cells = countsOf(next);
   const counts = new Map<string, number>();
@@ -200,7 +210,7 @@ const views = { groups: PRODUCT_GROUPS } as unknown as ListRule<{ id: number }>;
 const fieldsDiff = (saw: Product, now: Product): ProductChange => (groupsDiff(views, { ...viewOf(saw), id: 0 }, { ...viewOf(now), id: 0 }) as ProductChange | null) ?? { was: {}, set: {} };
 const pick = (p: Product, fields: readonly string[]): Row => Object.fromEntries(fields.map((f) => [f, (viewOf(p) as unknown as Row)[f] ?? null]));
 const sent = (c: ProductChange): (ItemSet & ProductChange) | null =>
-  Object.keys(c.set).length || c.stock?.length ? { was: c.was, set: c.set, ...(Object.keys(c.renamed ?? {}).length ? { renamed: c.renamed } : {}), ...(c.stock?.length ? { stock: c.stock } : {}) } : null;
+  Object.keys(c.set).length || c.stock?.length ? { was: c.was, set: c.set, ...(Object.keys(c.renamed ?? {}).length ? { renamed: c.renamed } : {}), ...(c.stock?.length ? { stock: c.stock, ...(c.stockWas?.length ? { stockWas: c.stockWas } : {}) } : {}) } : null;
 
 /** What the form sends: the groups he changed since `saw`, the sizes he renamed (`more`: the name he saw: its new one) and
     the cells whose number he changed; or null */
@@ -219,6 +229,7 @@ export function productDiff(saw: Product, now: Product, more?: unknown): (ItemSe
     const n = had.get(at(x.size ? (was(x.size)?.name ?? NONE) : "", x.colour));
     return n === x.n ? [] : [{ ...named(x.size, x.colour), was: n ?? null, set: x.n }];
   });
+  if (countedBy(a) !== countedBy(b)) c.stockWas = cellsWas(cellsOf(a));
   return sent(c);
 }
 
@@ -245,6 +256,18 @@ function followed(done: readonly Lost[], size: string, colour: string, there: bo
     name = next;
   }
   return { size: name, by, ours };
+}
+
+/* the cells he counts on after the changes `done`: what he saw, and what the answers say they made of it */
+function countedOn(done: readonly Lost[], saw: Product): CellWas[] {
+  let all = cellsOf(saw);
+  for (const { renamed = {}, moved = [] } of done) {
+    const of = (gone: boolean, x: { size: string; colour: string }) => moved.find((m) => !!m.gone === gone && (m.size ?? "") === x.size && (m.colour ?? "") === x.colour);
+    all = all.filter((x) => !of(true, x)).map((x) => ({ ...x, size: renamed[x.size] ?? x.size }));
+    const added = moved.filter((m) => !m.gone && !all.some((x) => x.size === (m.size ?? "") && x.colour === (m.colour ?? "")));
+    all = [...all.map((x) => ({ ...x, n: x.n + (of(false, x)?.by ?? 0) })), ...added.map((m) => ({ size: m.size ?? "", colour: m.colour ?? "", n: m.by }))];
+  }
+  return cellsWas(all);
 }
 
 /* The form's `now` (opened on `saw`) on the product as it is, `had`, once the changes `done` were done to it. `told`: he
@@ -289,6 +312,7 @@ function rebased(done: readonly Lost[], had: Product, saw: Product, now: Product
     const was = Math.max(n, -by);
     return by ? [{ ...cell, was, set: Math.min(1_000_000, was + by) }] : [];
   });
+  if (shape && !told && countedBy(h) !== countedBy(b)) c.stockWas = countedOn(done, a);
   return c;
 }
 
@@ -355,6 +379,7 @@ export function undoOf(c: ProductChange, item: Product, moved: readonly Moved[])
     const n = counts.get(at(m.size ? (sizeOf(item.sizes ?? [], m.size)?.name ?? "") : "", m.colour ?? "")) ?? 0;
     return [{ ...named(size, m.colour ?? ""), was: n, set: n - m.by }];
   });
+  if (countedBy(item) !== countedBy(before.next)) back.stockWas = cellsWas(cellsOf(item));
   return sent(back);
 }
 
@@ -448,9 +473,11 @@ type Part<P> = P & { op: string; kind: ListKind; id: string };
 type Many = Part<{ ids?: number[] }>;
 
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 1_000_000;
-const isCells = (v: unknown): v is Cell[] =>
+const areCells = (v: unknown, numbers: readonly string[], ok: (c: Row) => boolean) =>
   Array.isArray(v) && v.length <= (SIZE_MAX.count + 1) * (COLOUR_MAX.count + 1) &&
-  v.every((c) => isObject(c) && hasExactly(c, ["was", "set"], ["size", "colour"]) && (c.was === null || isCount(c.was)) && isCount(c.set) && [c.size, c.colour].every((x) => x === undefined || typeof x === "string"));
+  v.every((c) => isObject(c) && hasExactly(c, numbers, ["size", "colour"]) && ok(c) && [c.size, c.colour].every((x) => x === undefined || typeof x === "string"));
+const isCells = (v: unknown): v is Cell[] => areCells(v, ["was", "set"], (c) => (c.was === null || isCount(c.was)) && isCount(c.set));
+const isCellsWas = (v: unknown): v is CellWas[] => areCells(v, ["was"], (c) => isCount(c.was));
 const isRenamed = (v: unknown): v is Record<string, string> => {
   const names = isObject(v) ? Object.values(v) : [];
   return names.length > 0 && names.length <= SIZE_MAX.count && names.every((n) => typeof n === "string" && n) && new Set(names).size === names.length;
@@ -522,9 +549,9 @@ export const productOps: Readonly<Record<string, OpRule>> = {
     read(v) {
       /* several: only shown or hidden */
       if (v.id === MANY) return isObject(v.set) && hasExactly(v.set, ["hidden"]) && typeof v.set.hidden === "boolean" ? readMany(v, ["set"]) : null;
-      if (!hasExactly(v, ["op", "kind", "id", "was", "set"], ["renamed", "stock"]) || !isObject(v.was) || !isObject(v.set)) return null;
+      if (!hasExactly(v, ["op", "kind", "id", "was", "set"], ["renamed", "stock", "stockWas"]) || !isObject(v.was) || !isObject(v.set)) return null;
       const fields = Object.keys(v.set).length || Object.keys(v.was).length;
-      return (fields ? wholeGroups(views, v.was, v.set) : v.stock !== undefined) && (v.stock === undefined || (isCells(v.stock) && v.stock.length)) && (v.renamed === undefined || isRenamed(v.renamed)) ? (v as Op) : null;
+      return (fields ? wholeGroups(views, v.was, v.set) : v.stock !== undefined) && (v.stock === undefined || (isCells(v.stock) && v.stock.length)) && (v.stockWas === undefined || isCellsWas(v.stockWas)) && (v.renamed === undefined || isRenamed(v.renamed)) ? (v as Op) : null;
     },
     async run(held, op: Part<ProductChange & { ids?: number[] }>, ctx: Ctx) {
       if (op.ids) {

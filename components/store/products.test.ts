@@ -20,11 +20,16 @@ function server(start: Product) {
   const s = {
     item: start,
     send(key: string, c: ProductChange | null): Done {
+      const r = s.ask(key, c);
+      if (typeof r === "string") throw new Error(r);
+      return r;
+    },
+    ask(key: string, c: ProductChange | null): Done | string {
       if (!c) return { item: s.item, moved: [] };
       const had = kept.get(key);
       if (had) return had;
       const r = applyProduct(s.item, wire(c));
-      if (typeof r === "string") throw new Error(r);
+      if (typeof r === "string") return r;
       s.item = wire(r.item);
       kept.set(key, wire(r));
       return wire(r);
@@ -180,6 +185,33 @@ describe("sizes and colours", () => {
     expect(back.item.colours).toBeUndefined();
   });
 
+  it("put in colours or sizes, or out of them, while some sold: told, never back in stock; saved again on what is there", () => {
+    const plain = product();
+    const sizes = sized({ S: 5, M: 5 });
+    const cases: [Product, Product, string?][] = [
+      [plain, product({ colours: [colour("red", 5), colour("blue", 5)] })],
+      [plain, sized({ S: 5, M: 5 })],
+      [sizes, plain, "S"],
+      [sizes, sized({ S: 0, M: 0 }, { colours: [colour("red", { S: 5, M: 5 })] }), "M"],
+    ];
+    for (const [saw, now, size] of cases) {
+      const s = server(saw);
+      const c = diff(saw, now);
+      expect(c.stockWas).toEqual(cellsOf(saw).map((x) => ({ ...(x.size ? { size: x.size } : {}), was: x.n })));
+      s.sell(2, size);
+      expect(s.ask("a", c)).toBe("changed");
+      s.back(2, size);
+      expect(s.ask("a", c)).toMatchObject({ item: { quantity: 10 } });
+      /* the same on the newer product he was shown */
+      const t = server(saw);
+      t.sell(2, size);
+      expect(t.ask("b", diff(t.item, productOnForm(saw, now, t.item).item))).toMatchObject({ item: { quantity: 10 } });
+    }
+    /* no limit any more, or a size only taken away: nothing is put anywhere */
+    expect(diff(plain, product({ unlimited: true })).stockWas).toBeUndefined();
+    expect(diff(sizes, sized({ S: 5 })).stockWas).toBeUndefined();
+  });
+
   it("a size another device renamed: his number still finds it, his own rename is told", () => {
     const there = product({ kind: "clothing", sizes: [{ name: "Mid", quantity: 5, was: ["M"] }] });
     const saw = sized({ M: 5 });
@@ -251,6 +283,16 @@ describe("Undo", () => {
       s.send("other", diff(s.item, { ...s.item, brand: "B" }));
     });
     expect(r.after).toMatchObject({ name: "Shirt", brand: "B", quantity: 5 });
+  });
+
+  it("put in colours, then one sold: it can't be undone into the pieces there were before", () => {
+    const s = server(product());
+    const c = diff(s.item, product({ colours: [colour("red", 5), colour("blue", 5)] }));
+    const a = s.send("a", c);
+    s.sell(1, undefined, "red");
+    expect(s.ask("b", undoOf(c, a.item, a.moved))).toBe("changed");
+    s.back(1, undefined, "red");
+    expect(s.ask("b", undoOf(c, a.item, a.moved))).toMatchObject({ item: { quantity: 10 } });
   });
 
   it("what the server did not take is not undone", () => {
@@ -469,7 +511,7 @@ function live(seed: number, shape: { sizes: boolean; colours: boolean }, start: 
   /* what sold (less) and came back (more) since the form opened */
   let since: Record<string, number> = {};
   const orders: { name?: string; col?: string; took: number }[] = [];
-  const count = { sold: 0, back: 0, saves: 0, lost: 0, undone: 0 };
+  const count = { sold: 0, back: 0, saves: 0, lost: 0, undone: 0, refused: 0 };
   const move = (cell: string, by: number) => {
     for (const l of [meant, told, since]) l[cell] = (l[cell] ?? 0) + by;
   };
@@ -556,6 +598,14 @@ function live(seed: number, shape: { sizes: boolean; colours: boolean }, start: 
     ({ colours, unlimited } = to);
   };
 
+  /* "changed" exactly when the pieces go from cells that sold or got some back to other ones altogether */
+  const refused = (a: Done | string, from: Form, to: Form, moves: Record<string, number>): a is string => {
+    const recounted = !!from.sizes.length !== !!to.sizes.length || !!from.colours.length !== !!to.colours.length;
+    expect(a === "changed").toBe(recounted && cellsIn(to).length > 0 && cellsIn(from).some((c) => moves[c]));
+    if (a === "changed") count.refused++;
+    return a === "changed";
+  };
+
   for (let k = 0; k < steps; k++) {
     const what = r();
     if (what < 0.35) sell();
@@ -574,12 +624,17 @@ function live(seed: number, shape: { sizes: boolean; colours: boolean }, start: 
       for (let lost = r() < 0.4 ? 1 + int(3) : 0; lost > 0 && sent; lost--) {
         count.lost++;
         meanwhile();
-        const arrived = r() < 0.5 ? s.send(key, sent) : null;
+        const first = r() < 0.5 ? s.ask(key, sent) : null;
+        const arrived = first && !refused(first, last, form, since) ? (first as Done) : null;
         if (arrived) done(arrived, last, form);
         meanwhile();
-        const a = s.send(key, sent);
+        const a = s.ask(key, sent) as Done;
         if (arrived) expect(a).toEqual(arrived);
-        else done(a, last, form);
+        else if (refused(a, last, form, since)) {
+          /* he leaves it there: the product stays as the last one that was done left it */
+          [sent, form] = [null, last];
+          break;
+        } else done(a, last, form);
         meanwhile();
         const next = edit(form);
         const kept: Lost = { ...sent, moved: a.moved, before };
@@ -588,14 +643,19 @@ function live(seed: number, shape: { sizes: boolean; colours: boolean }, start: 
       }
       meanwhile();
       const sold = { ...since };
-      const a = s.send(key, sent);
+      let a = s.ask(key, sent) as Done;
+      if (sent && refused(a, last, form, since)) {
+        [a, sent, form] = [{ item: s.item, moved: [] }, null, last];
+      }
       done(a, last, form);
       if (r() < 0.3 && sent) expect(s.send(key, sent)).toEqual(a);
       meant = Object.fromEntries(cellsIn(form).map((c) => [c, form.n[c] + (since[c] ?? 0)]));
       if (r() < 0.25 && sent && !before) {
         meanwhile();
         count.undone++;
-        const b = s.send(`${key}-undo`, undoOf(sent, a.item, a.moved));
+        const back = undoOf(sent, a.item, a.moved);
+        const b = s.ask(`${key}-undo`, back) as Done;
+        if (back && refused(b, form, start, Object.fromEntries(Object.keys(since).map((c) => [c, since[c] - (sold[c] ?? 0)])))) continue;
         done(b, form, start);
         const still = new Set(cellsIn(form));
         meant = Object.fromEntries(cellsIn(start).map((c) => [c, still.has(c) ? meant[c] - form.n[c] + start.n[c] : start.n[c] + (sold[c] ?? 0)]));
@@ -614,16 +674,17 @@ function live(seed: number, shape: { sizes: boolean; colours: boolean }, start: 
 describe("thousands of sales, returns, edits, lost answers and Undos", () => {
   const shapes = [{ sizes: false, colours: false }, { sizes: true, colours: false }, { sizes: false, colours: true }, { sizes: true, colours: true }];
   it.each([[600, "nothing runs out: what he meant, less what sold"], [2, "it runs out all the time: what the answers said, never below none"]] as const)("starting at %i: %s", (start, _why) => {
-    const all = { sold: 0, back: 0, saves: 0, lost: 0, undone: 0 };
+    const all = { sold: 0, back: 0, saves: 0, lost: 0, undone: 0, refused: 0 };
     for (const shape of shapes)
       for (let seed = 1; seed <= 12; seed++) {
-        const c = live(seed * 7919 + start, shape, start, 60);
+        const c = live(seed * 7919 + start, shape, start, 70);
         for (const k of Object.keys(all) as (keyof typeof all)[]) all[k] += c[k];
       }
     expect(all.sold).toBeGreaterThan(1000);
     expect(all.saves).toBeGreaterThan(1000);
     expect(all.lost).toBeGreaterThan(500);
     expect(all.undone).toBeGreaterThan(100);
+    expect(all.refused).toBeGreaterThan(50);
   }, 30_000);
 });
 
