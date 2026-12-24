@@ -324,6 +324,17 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     await sound(s);
   });
 
+  it("many at once: one moved meanwhile stays, the others go on", async () => {
+    const s = await store();
+    const [a, b, c] = [await numbered(add(s)), await numbered(preview(s)), await numbered(add(s))];
+    await move(s, b, "pending", "cancelled");
+    const r = await ask(s, "move", "many", { moves: [a, b, c].map((id) => ({ id, from: "pending", to: "processing" })) });
+    expect(r).toMatchObject({ status: 200, body: { result: "ok" } });
+    expect(r.body.outcomes).toEqual({ changed: [String(b)] });
+    expect((await orders(s)).map((o) => o.status).sort()).toEqual(["cancelled", "processing", "processing"]);
+    await sound(s);
+  });
+
   it("a hundred at once: each value written once, one number, and an answer that is kept", async () => {
     const list = Array.from({ length: 100 }, (_, i) => ({
       id: 2001 + i, customer: `Customer ${i}`, phone: "0791234567", total: 10, status: "pending", channel: 1, held: false, pay: "cash", created: Date.now() - i * 1000, note: "x".repeat(300),
@@ -426,6 +437,48 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
     await sound(s);
   }, 60_000);
 
+  it("hundreds of steps in any order, each sent twice, some with their answer lost, beside customers' orders: stock, uses, refunds and history always agree", async () => {
+    const so = await import("../storeOrders");
+    let seed = 20261224;
+    const pick = <T>(l: readonly T[]): T => l[(seed = (seed * 1103515245 + 12345) & 0x7fffffff) % l.length];
+    const s = await store({ "seen-products": [{ ...PRODUCTS[0], quantity: 9 }] });
+    const all = ["pending", "processing", "shipping", "delivered", "cancelled", "refunded"];
+    const theirs: string[] = [];
+    let [done, lost] = [0, 0];
+    for (let i = 0; i < 150; i++) {
+      const list = await orders(s);
+      const o = list.length ? pick(list) : null;
+      const what = o && list.length >= 6 ? pick(["move", "move", "move", "move", "delete", "undelete", "theirs", "bulk"]) : pick(["preview", "add", "theirs"]);
+      const key = `own-many-${s.id}-${i}`;
+      const id = form();
+      const send = (): Promise<Answer> =>
+        what === "preview" ? preview(s, { id, key, value: { code: "TEN10", lines: [{ id: 1, qty: 3 }] }, expect: 27 })
+          : what === "add" ? add(s, { id, key })
+            : what === "delete" ? ask(s, "delete", o?.id, { from: o?.status, reason: "made by mistake" }, key)
+              : what === "undelete" ? ask(s, "undelete", o?.id, {}, key)
+                : what === "bulk" ? ask(s, "move", "many", { moves: list.slice(0, 4).map((x) => ({ id: x.id, from: x.status, to })) }, key)
+                  : move(s, o?.id, o?.status, to, key);
+      const to = pick(all);
+      if (what === "theirs") {
+        if (theirs.length < 3) theirs.push((await customerOrder(s)).id);
+        else await so.setStoreOrderStatus(s.id, pick(theirs), pick(all));
+      } else {
+        const drop = pick([true, false, false]);
+        if (drop) lose = /^COMMIT/;
+        const first = await send();
+        lost += Number(drop && first.status >= 500);
+        lose = null;
+        const again = await send();
+        expect([200, 409]).toContain(again.status);
+        if (first.status < 500) expect(again).toEqual(first);
+        done += Number(again.status === 200);
+      }
+      await sound(s, 9);
+      expect(await stock(s)).toBeGreaterThanOrEqual(0);
+    }
+    expect([done > 80, lost > 10]).toEqual([true, true]);
+  }, 120_000);
+
   /* ---------------- deleted ---------------- */
 
   it("deleted with its reason, undone, deleted again and put back: Bastah's record follows, and never the order's words", async () => {
@@ -493,6 +546,15 @@ describe.skipIf(!ok)("his own orders on a local Postgres", () => {
   });
 
   /* ---------------- refused ---------------- */
+
+  it("an account Diwan suspended changes nothing", async () => {
+    const s = await store();
+    const id = await numbered(add(s));
+    await pool.query(`UPDATE shops SET status = 'suspended' WHERE account_id = $1`, [s.id]);
+    const before = await everything(s);
+    expect((await move(s, id, "pending", "processing")).status).toBeGreaterThanOrEqual(400);
+    expect(await everything(s)).toEqual(before);
+  });
 
   it("another store's order, and what a page may not say", async () => {
     const [s, other] = [await store(), await store()];
