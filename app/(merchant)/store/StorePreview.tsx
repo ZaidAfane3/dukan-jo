@@ -12,7 +12,8 @@ import { loadConfig, loadTemplate, refreshTemplate, storeIsLive, TEMPLATE_EVENT 
 import { defaultStoreName } from "@/components/setup";
 import { useCatalog } from "@/components/catalog";
 import { designNow, findTheme, loadThemeState, onHisStore, previewProducts } from "@/components/themes";
-import { sampleProducts, type StoreProduct } from "@/components/storefront/useStoreData";
+import { sampleProducts, useStoreLists, type StoreProduct } from "@/components/storefront/useStoreData";
+import { refreshProofs } from "@/components/proofStatus";
 import { useKind } from "@/components/store/memory";
 import { KindFailed } from "@/components/store/words";
 import { MaintenancePage } from "@/components/MaintenancePage";
@@ -73,6 +74,13 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   /* his store's own words and choices, in his preview and on his own store */
   const mine = preview || own;
   const setup = useKind("setup", mine);
+  /* and his products and categories: drawn without them, his store is one with nothing in it, and it all moves as they come */
+  const lists = useStoreLists();
+  const stocked = !!showcase?.products || !lists.wait || lists.failed;
+  /* his own courier is offered only once approved (useStoreData): asked before the store is drawn, answered or not */
+  const [courierAsked, setCourierAsked] = useState(false);
+  useEffect(() => void refreshProofs().finally(() => setCourierAsked(true)), []);
+  const courierKnown = courierAsked || !mine || setup.value.delivery.shipping?.mode !== "own";
   /* his own design, pages and saved themes, as saved */
   const his = !staffStorePage();
   const [design, draft, pages, themes] = [useKind("design", his), useKind("draft", his), useKind("pages", his), useKind("themes", his)];
@@ -217,7 +225,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
      storefront's own code with its words and pictures held back (StorefrontTheme `skeleton`), when the server could tell
      which (a ready theme, the original design); his own design lives in this browser only, so nothing is drawn for it
      (no made-up store shape). The preview's bar is drawn as it will be, so nothing moves when the store comes. */
-  if (!ready || (own && pause.state === "loading") || (mine && setup.state === "loading")) {
+  if (!ready || !stocked || !courierKnown || (own && pause.state === "loading") || (mine && setup.state === "loading")) {
     return (
       <div role="status" aria-label="Loading" className="min-h-screen bg-white">
         {early && <StorefrontTheme skeleton config={early.config} products={early.products} store={early.store} />}

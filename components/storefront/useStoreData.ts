@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { accountPhone, defaultStoreName, loadSetup } from "../setup";
 import { load as loadPages, pagesScope, starterPages } from "../infoPagesStore";
@@ -372,7 +372,8 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
      code has even run. Everywhere else it comes from his store as the page has it (store/memory.ts). */
   const [data, setData] = useState<StoreData>(() => (visitor ? buildStoreData(lang, sample, visitor, legal) : empty));
   const built = useRef(visitor ? { lang, sample, visitor, legal } : null);
-  useEffect(() => {
+  /* before the paint, so his store never shows for a moment as one with no name, products or delivery */
+  useLayoutEffect(() => {
     /* the public store: the server's copy, which nothing here changes (already built for the first drawing) */
     if (visitor) {
       const b = built.current;
