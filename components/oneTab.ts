@@ -2,6 +2,7 @@ import { demoActive, signedInAs } from "./demoSandbox";
 import { isStaffPage } from "./diwan/nav";
 import { isSitePage, isStoreAddress, pageAccess } from "./safe";
 import { flushSaves, gateSaves } from "./serverSync";
+import { gateChanges } from "./session";
 import { changesDone } from "./store/memory";
 import { SUSPENDED_PATH } from "./suspended";
 
@@ -12,7 +13,7 @@ import { SUSPENDED_PATH } from "./suspended";
    it; the email itself is never in a cookie, which goes with every request), renewed every 2 seconds. A cookie, not localStorage: writing localStorage would wake every other tab's storage listeners every 2
    seconds (some read the whole product list again), and a cookie can still be read at once by a tab opening. A lease not renewed for 5 seconds (the tab closed or crashed) is free, and so is one its tab let go of while
    leaving the page ("left"): a new tab then takes it without asking. Otherwise the new tab shows "Bastah is open in
-   another tab" (OtherTabScreen.tsx), loads nothing, saves nothing (serverSync.ts gate), and waits for "Use here".
+   another tab" (OtherTabScreen.tsx), loads nothing, saves nothing (session.ts maySend), and waits for "Use here".
 
    "Use here": the new tab asks the active one (BroadcastChannel, or a localStorage message where that is missing). The
    active one keeps its unsaved work (onHandOver: the designer's draft), sends what is waiting (at most 3 seconds: the
@@ -26,7 +27,7 @@ import { SUSPENDED_PATH } from "./suspended";
 
    Browsers slow down the timers of a tab in the background, so the lease of a tab left there can run out and another
    tab take it while the first still thinks it is active. The rule does not rest on the timer: the lease is looked at
-   again when the tab comes back to the front and before every save (gateSaves), and a tab that finds it taken stops.
+   again when the tab comes back to the front and before every change (gateChanges), and a tab that finds it taken stops.
 
    Only on a signed-in merchant's dashboard pages: never the public store, an address that leads nowhere, sign-in, the
    tour, Diwan or the suspended page. Without working storage nothing is held back. Signing out, or another account
@@ -100,9 +101,8 @@ export function keepUnsavedWork() {
   });
 }
 
-/* True while the pages keep their unsaved work after this tab found its place taken (keepWorkHere): those writes still go
-   into the account's outbox, so they are not lost, and are sent by the tab that holds the place, or by this one once
-   "Use here" loads it again (accounts.ts syncOnOpen keeps the outbox's keys over the server's copy) */
+/* True while the pages keep their unsaved work after this tab found its place taken (keepWorkHere): it is kept in this
+   browser (store/unsent.ts), not sent */
 let keeping = false;
 /* Another tab took this tab's place without asking it (this tab's timers were slowed in the background, so its lease ran
    out): its unsaved work is kept now, as in a hand-over (QA: licence fields typed in the designer were gone after "Use
@@ -230,13 +230,9 @@ export function tabState(): TabState {
 /** True while the new tab waits for the active one to hand over */
 export const tabTaking = () => taking;
 
-/* the account's saves go only from its active tab, and only while it still holds the lease: a tab whose timers were
-   slowed in the background may have lost it to another tab meanwhile, and then stops at once (it sends nothing: the
-   tab that took over sends what the account's outbox has) */
-gateSaves(() => {
-  /* a preview beside the dashboard never sends the account's saves: that stays the dashboard tab's job */
-  if (typeof window !== "undefined" && previewPage()) return false;
-  if (keeping) return true;
+/* the account's changes go only from its active tab, and only while it still holds the lease: a tab whose timers were
+   slowed in the background may have lost it to another tab meanwhile, and then stops at once */
+function holdsPlace(): boolean {
   if (tabState() === "inactive") return false;
   if (state !== "active" || handing) return true;
   const l = readLease();
@@ -247,7 +243,12 @@ gateSaves(() => {
   }
   if (!l || l.id !== myId || Date.now() - l.at >= RENEW_MS) writeLease({ id: myId, at: Date.now() });
   return true;
-});
+}
+/* What he presses in a preview beside the dashboard ("open the store" on /store) is its own change and goes. A tab that found
+   its place taken sends nothing of the work it keeps: that stays in this browser (store/unsent.ts). */
+gateChanges(() => !keeping && holdsPlace());
+/* the old saves: never from a preview, that stays the dashboard tab's job */
+gateSaves(() => !(typeof window !== "undefined" && previewPage()) && (keeping || holdsPlace()));
 
 function setTimer(fn: () => void, ms: number) {
   if (timer) clearInterval(timer);
@@ -277,13 +278,12 @@ function goOff() {
 }
 
 /* Active: keeps the lease, or finds that another tab took it (it waited for an answer that did not come) and stops,
-   sending first what it still has */
+   keeping first the work it has not sent */
 function renew() {
   if (state !== "active" || handing) return;
   const l = readLease();
   if (l && l.id !== myId && (!l.left || l.took)) {
     keepWorkHere();
-    void flushSaves();
     becomeInactive();
     return;
   }

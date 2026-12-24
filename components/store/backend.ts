@@ -6,7 +6,7 @@ import { publicSettings, settingsHeard, storePays } from "../platformPublic";
 import type { SellNeed } from "../safeOrder";
 import { cleanWhy, type SellWhy } from "../sellWhy";
 import { decides } from "../sendChange";
-import { lostSession } from "../session";
+import { lostSession, stopped } from "../session";
 import { bounceIfSuspended } from "../suspended";
 import { noteTourMove } from "../tourMoves";
 import { isObject } from "./item";
@@ -111,7 +111,7 @@ const server: Backend = {
     let answered = false;
     const go = async (again: boolean) => {
       /* signed out, or another account, while a picture went or an answer was waited for */
-      if (signedInAs() !== who) return "refused" as const;
+      if (signedInAs() !== who || stopped()) return "refused" as const;
       const r = await merchantCall(`/api/store/change/${ops[0].kind}/${encodeURIComponent(ops[0].id)}`, "POST", { do: ops }, { wait: wait ?? (ops.some((o) => isList(o.kind)) ? LIST_WAIT : WAIT), leaving, anew: anew && !again, retry: again });
       before = r?.before;
       answered = !!r;

@@ -10,6 +10,7 @@ import { asSuspension, forgetSuspension, rememberSuspension, SUSPENDED_PATH } fr
 import { isSitePage, pageAccess, signInAddress } from "./safe";
 import { OTHER_DEVICE_EVENT, sessionOver } from "./signedOut";
 import { endGuest, isGuest } from "./guest";
+import { reload } from "./store/memory";
 import { undosDone } from "./undo";
 
 /* The merchants' accounts. They live on the server (app/api/auth, the passwords hashed with scrypt, in a session cookie
@@ -546,6 +547,13 @@ function signInPage(): string {
   return pageAccess(pathname, search) === "merchant" ? signInAddress(`${pathname}${search}`) : "/signup";
 }
 
+/* The session is still this tab's account's after all: it sends again, and what its pages asked for meanwhile is read */
+function goOn() {
+  dropSaves({ keepOutbox: true });
+  resumeSaves();
+  void reload();
+}
+
 /* Asks the server whose session this browser has, and leaves when it is not this tab's account any more. `lost`: a save
    or load was just answered "signed out", so only a session that is this account's again lets the tab carry on. */
 let asking = false;
@@ -563,10 +571,7 @@ async function checkSession(lost = false) {
     /* this tab took the account's new email meanwhile (Settings.tsx) and the session is that account's: what stopped
        waits in the outbox and goes now */
     const now = signedInAs();
-    if (lost && now && me?.status === 200 && me.reply.account?.email === now) {
-      dropSaves({ keepOutbox: true });
-      resumeSaves();
-    }
+    if (lost && now && me?.status === 200 && me.reply.account?.email === now) goOn();
     return;
   }
   const suspension = me ? asSuspension(me.reply) : null;
@@ -579,10 +584,7 @@ async function checkSession(lost = false) {
   }
   if (me && me.status === 200 && me.reply.account?.email === email) {
     /* still (or again) this account's: what stopped waits in the outbox and goes now */
-    if (lost) {
-      dropSaves({ keepOutbox: true });
-      resumeSaves();
-    }
+    if (lost) goOn();
     return;
   }
   /* can't tell (offline, the server restarting): carry on, unless a save was just refused for it */
