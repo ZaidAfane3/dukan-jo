@@ -418,28 +418,35 @@ export function Designer() {
   const showCartPage = useCallback(() => { setOpenedPage(null); setSysView((v) => (v === "cart" || v === "checkout" || v === "thanks" ? v : "cart")); }, []);
   /* The page asked about in the trash question of the page menu */
   const [delAsk, setDelAsk] = useState<number | null>(null);
+  /* what this page opens with (OPENS_WITH; never in staff work) */
+  const mine = !staffStorePage();
+  const savedPages = useKind("pages", mine);
   /* The page open in the designer, with its elements */
   const draftPages = draft?.pages;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const pageRec = useMemo(() => (openedPage === null ? null : loadPages().find((p) => p.id === openedPage) ?? null), [openedPage, pagesVersion, draftPages]);
-  /* the draft's pages changed (an edit, undo, redo): the page list, the link lists and the preview read them again */
-  const pagesSeen = useRef(draftPages);
+  /* the draft's pages changed (an edit, undo, redo), or the saved ones came or changed: the page list, the link lists and
+     the preview read them again */
+  const pagesSeen = useRef([draftPages, savedPages.value]);
   useEffect(() => {
-    if (pagesSeen.current === draftPages) return;
-    pagesSeen.current = draftPages;
+    const now = [draftPages, savedPages.value];
+    if (now.every((x, i) => x === pagesSeen.current[i])) return;
+    pagesSeen.current = now;
     setPagesVersion((v) => v + 1);
     window.dispatchEvent(new Event("storage"));
-  }, [draftPages]);
+  }, [draftPages, savedPages.value]);
   /* A click in the preview on the header, the footer or the product cards edits the whole store, even while a page is open */
   const [pagePanel, setPagePanel] = useState(true);
   useEffect(() => {
     setEditingRaw(null);
     setPagePanel(true);
   }, [openedPage, sysView]);
-  /* If the page open in the designer is gone (deleted from the menu or from the dashboard), go back to the home page */
+  /* If the page open in the designer is gone (deleted from the menu or from the dashboard), go back to the home page (not
+     before the pages are here: a page opened again after a reload stays) */
+  const isHere = draft !== null;
   useEffect(() => {
-    if (openedPage !== null && !loadPages().some((p) => p.id === openedPage)) setOpenedPage(null);
-  }, [openedPage, pagesVersion]);
+    if (isHere && openedPage !== null && !loadPages().some((p) => p.id === openedPage)) setOpenedPage(null);
+  }, [isHere, openedPage, pagesVersion]);
   /* The page shown in the preview is kept for this tab (VIEW_KEY), so the designer opens on it again after a reload or
      after signing in again (accounts.ts sends a signed-out tab to sign in and back here), never back on the home page */
   const viewRead = useRef(false);
@@ -474,10 +481,8 @@ export function Designer() {
     setActiveTheme(s.names?.[id] || s.custom.find((c) => c.id === id)?.name || findTheme(id)?.name[lang] || "");
     setUsingTheme(baseTheme(id));
   }, [lang]);
-  /* what this page opens with (never in staff work) */
-  const mine = !staffStorePage();
   const design = useKind("design", mine);
-  const reads = [useKind("setup", mine).state, design.state, useKind("draft", mine).state, useKind("pages", mine).state, useKind("themes", mine).state];
+  const reads = [useKind("setup", mine).state, design.state, useKind("draft", mine).state, savedPages.state, useKind("themes", mine).state];
   const read = reads.includes("failed") ? "failed" : reads.includes("loading") ? "loading" : "ready";
   useEffect(showThemeInUse, [showThemeInUse, read]);
   const [sample, setSample] = useState(false);
